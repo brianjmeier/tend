@@ -206,30 +206,54 @@ export const endMarkerOf = (nonce: string): string => `\x1b]tend-terminal-ended;
 
 export type Scanned = { readonly data: Uint8Array; readonly ended: boolean }
 
-const startsAt = (bytes: Uint8Array, at: number, marker: Uint8Array): boolean => marker.every((byte, offset) => bytes[at + offset] === byte)
+const matchesAt = (bytes: Uint8Array, at: number, marker: Uint8Array, length: number): boolean => {
+  for (let offset = 1; offset < length; offset += 1) if (bytes[at + offset] !== marker[offset]) return false
+  return true
+}
 
 const indexOfMarker = (bytes: Uint8Array, marker: Uint8Array): number => {
-  for (let at = 0; at + marker.length <= bytes.length; at += 1) if (startsAt(bytes, at, marker)) return at
+  const first = marker[0]
+  if (first === undefined) return 0
+  const limit = bytes.length - marker.length
+  for (let at = bytes.indexOf(first); at !== -1 && at <= limit; at = bytes.indexOf(first, at + 1)) {
+    if (matchesAt(bytes, at, marker, marker.length)) return at
+  }
   return -1
 }
 
 const heldTail = (bytes: Uint8Array, marker: Uint8Array): number => {
-  for (let tail = Math.min(marker.length - 1, bytes.length); tail > 0; tail -= 1) if (startsAt(bytes, bytes.length - tail, marker.subarray(0, tail))) return tail
+  const first = marker[0]
+  if (first === undefined) return 0
+  const start = Math.max(0, bytes.length - marker.length + 1)
+  for (let at = bytes.indexOf(first, start); at !== -1; at = bytes.indexOf(first, at + 1)) {
+    const tail = bytes.length - at
+    if (matchesAt(bytes, at, marker, tail)) return tail
+  }
   return 0
+}
+
+const joinedBytes = (held: Uint8Array, chunk: Uint8Array): Uint8Array => {
+  if (held.length === 0) return chunk
+  const bytes = new Uint8Array(held.length + chunk.length)
+  bytes.set(held)
+  bytes.set(chunk, held.length)
+  return bytes
 }
 
 export const outputBeforeMarker = (text: string): ((chunk: Uint8Array) => Scanned) => {
   const marker = new TextEncoder().encode(text)
   let held = new Uint8Array()
   return (chunk) => {
-    const bytes = new Uint8Array(held.length + chunk.length)
-    bytes.set(held)
-    bytes.set(chunk, held.length)
+    const bytes = joinedBytes(held, chunk)
     const at = indexOfMarker(bytes, marker)
-    if (at >= 0) return { data: bytes.slice(0, at), ended: true }
+    if (at >= 0) return { data: bytes.subarray(0, at), ended: true }
     const keep = heldTail(bytes, marker)
+    if (keep === 0) {
+      if (held.length > 0) held = new Uint8Array()
+      return { data: bytes, ended: false }
+    }
     held = bytes.slice(bytes.length - keep)
-    return { data: bytes.slice(0, bytes.length - keep), ended: false }
+    return { data: bytes.subarray(0, bytes.length - keep), ended: false }
   }
 }
 

@@ -2,7 +2,7 @@ import { HEALTH_PATH, type LineMethod, type ProcedureName } from "../../protocol
 import { LINE_REQUEST_BYTES_BOUND } from "../../protocol/src/phone"
 import type { WireOurs } from "../../protocol/src/wire"
 import type { Clock, KeyPair } from "../../world/src/index"
-import { answerOf, parsedJson, readingData, readingLive, refusal, refusedWords, type Client, type Read } from "./index"
+import { answerOf, parsedJson, readingData, readingLive, readingTerminal, refusal, refusedWords, type Client, type Read } from "./index"
 import { LINE_DOWN, openLine, UNANSWERED, wholeOf, type Down, type Opening, type Place, type Reach, type SealedLine, type Stage } from "./sealed"
 
 export const FIRST_RUNG_MS = 1_000
@@ -188,6 +188,7 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, t
     },
     data: (signal, seen) => followed("the data stream", "GET", "/v1/data/stream", new Uint8Array(), signal, readingData(seen)),
     live: (ask, signal, seen) => followed("the line of changes", "POST", "/v1/live", encoded(ask), signal, readingLive(seen)),
+    terminal: (ask, signal, seen) => followed("the terminal stream", "POST", "/v1/terminals/stream", encoded(ask), signal, readingTerminal(seen)),
     state: () => state,
     watch: (seen) => {
       watchers.add(seen)

@@ -107,6 +107,7 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
         yield STAND
       })(),
     }),
+    terminal: () => ({ kind: "refused", error: "invalid", why: "no terminal" }),
     pulse: pulse(),
     closing: new AbortController().signal,
   })

@@ -45,6 +45,7 @@ const frontDoor = (health: DaemonHealth, calls: string[]): Serve =>
     mcp: { list: async () => [], call: async () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "no tools" } }) as never },
     data: () => DATA,
     live: () => ({ kind: "refused", error: "unknown", why: "nothing to follow" }),
+    terminal: () => ({ kind: "refused", error: "invalid", why: "no terminal" }),
     pulse: pulse(),
     closing: new AbortController().signal,
   })

@@ -9,7 +9,7 @@ use std::{
     time::Duration,
 };
 
-use tend_window::door::{self, Called, Door, Ended, Route};
+use tend_window::door::{self, Called, Door, Ended, Pool, Route};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{UnixListener, UnixStream},
@@ -255,4 +255,53 @@ async fn a_stream_whose_reader_no_longer_takes_lines_is_closed_at_the_daemon() {
     let ended = door::stream(&served.door, Route::Data, 1024, std::future::pending::<()>(), |_| false).await;
     assert_eq!(ended, Ended::Stopped);
     assert!(hung_up_within(&served.hung_up, Duration::from_secs(2)).await, "the daemon's side of the stream stayed open");
+}
+
+#[tokio::test]
+async fn a_terminals_stream_posts_its_lease_to_terminals_stream() {
+    let served = served(Reply::Pieces { pieces: vec!["{\"kind\":\"output\",\"chunks\":[\"aGk=\"]}\n"], then: Then::Close });
+    let (seen, ended) = followed(&served.door, Route::Terminal { ask: r#"{"tendy":"t-moss","lease":"lease-1"}"#.to_owned() }, 1024, None).await;
+    assert_eq!((seen, ended), (vec![r#"{"kind":"output","chunks":["aGk="]}"#.to_owned()], Ended::Closed));
+    let asked = &served.asked()[0];
+    assert!(asked.starts_with("POST /v1/terminals/stream HTTP/1.1\r\n"), "{asked}");
+    assert!(asked.ends_with(r#"{"tendy":"t-moss","lease":"lease-1"}"#), "{asked}");
+}
+
+#[tokio::test]
+async fn a_pool_reuses_one_socket_across_calls_and_recovers_after_credential_rotation() {
+    let scratch = tempfile::Builder::new().prefix("tp").tempdir_in("/tmp").expect("a scratch folder");
+    let socket = scratch.path().join("daemon.sock");
+    let credential = scratch.path().join("credential");
+    std::fs::write(&credential, "first\n").expect("the credential is written");
+    let listener = UnixListener::bind(&socket).expect("the door listens");
+    let accepts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let expected = Arc::new(Mutex::new("Bearer first".to_owned()));
+    let (keep_accepts, keep_expected) = (Arc::clone(&accepts), Arc::clone(&expected));
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            keep_accepts.fetch_add(1, Ordering::SeqCst);
+            let expected = Arc::clone(&keep_expected);
+            tokio::spawn(async move {
+                while let Some(req) = read_request(&mut stream).await {
+                    let want = expected.lock().map(|held| held.clone()).unwrap_or_default();
+                    let (status, body) = if req.contains(&format!("authorization: {want}\r\n")) { (200, "ok") } else { (401, "nope") };
+                    let text = format!("HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}", body.len());
+                    if stream.write_all(text.as_bytes()).await.is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    let pool = Pool::new(Door { socket, credential: credential.clone() });
+    assert_eq!(pool.call("terminals.write", "{}".to_owned()).await, Called::Answered { status: 200, body: "ok".to_owned() });
+    assert_eq!(pool.call("terminals.write", "{}".to_owned()).await, Called::Answered { status: 200, body: "ok".to_owned() });
+    assert_eq!(accepts.load(Ordering::SeqCst), 1);
+
+    std::fs::write(&credential, "second\n").expect("the rotated credential is written");
+    if let Ok(mut held) = expected.lock() {
+        *held = "Bearer second".to_owned();
+    }
+    assert_eq!(pool.call("terminals.write", "{}".to_owned()).await, Called::Answered { status: 200, body: "ok".to_owned() });
+    assert_eq!(accepts.load(Ordering::SeqCst), 2);
 }

@@ -22,7 +22,7 @@ describe("a Tendy's terminal, through the daemon's procedures", () => {
       stream: [],
       live: [],
     })
-    const port = terminalPort(client.call, FERN)
+    const port = terminalPort(client, FERN)
 
     expect(await port.open("lease-1", { rows: 24, cols: 80 })).toEqual({ kind: "opened" })
     const read = await port.read("lease-1")
@@ -43,10 +43,21 @@ describe("a Tendy's terminal, through the daemon's procedures", () => {
   test("a read the daemon answers closed or failed is passed on as it is, and an unreachable daemon fails it in words", async () => {
     const answers = [answered({ kind: "closed" }), answered({ kind: "failed", why: "The terminal viewer stopped reading." })]
     const client = fakeClient({ reachable: true, script: { "terminals.read": () => answers.shift()! }, stream: [], live: [] })
-    const port = terminalPort(client.call, FERN)
+    const port = terminalPort(client, FERN)
     const reads = [await port.read("lease-1"), await port.read("lease-1")]
     client.reaches(false)
     reads.push(await port.read("lease-1"))
     expect(reads).toEqual([{ kind: "closed" }, { kind: "failed", why: "The terminal viewer stopped reading." }, { kind: "failed", why: "nothing answers at the daemon's address" }])
+  })
+
+  test("streaming delivers decoded chunks and ends on closed", async () => {
+    const answers = [answered({ kind: "output", chunks: ["cmVhZHk="] }), answered({ kind: "closed" })]
+    const client = fakeClient({ reachable: true, script: { "terminals.read": () => answers.shift()! }, stream: [], live: [] })
+    const port = terminalPort(client, FERN)
+    const seen: string[] = []
+    await port.stream("lease-1", new AbortController().signal, (reading) => {
+      seen.push(reading.kind === "output" ? reading.chunks.map((chunk) => new TextDecoder().decode(chunk)).join("") : reading.kind)
+    })
+    expect(seen).toEqual(["ready", "closed"])
   })
 })

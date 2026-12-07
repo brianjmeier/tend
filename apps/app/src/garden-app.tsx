@@ -85,9 +85,9 @@ import { useLeaving, type Archiving } from "./shell/leaving"
 import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { SpawnTendyDialog, type ReadPicks, type Spawned } from "./spawn/spawn"
 import { TerminalKeep, TerminalSeat, useTerminalHosts } from "./terminal/keep"
-import { TerminalPanel } from "./terminal/panel"
+import { TerminalPanel, type TerminalOutside } from "./terminal/panel"
+import { couldNotOpen, fileMachineOf, noHostFor, opensFromTheDesktop, type FileOpened, type Outside } from "./transcript/markdown"
 import { terminalPort } from "./terminal/port"
-import type { Outside } from "./transcript/markdown"
 import type { Leaves } from "./transcript/tail-loader"
 import { instantWords, type ViewerClock } from "./transcript/turn-time"
 import type { Scroll } from "./transcript/scroll"
@@ -815,7 +815,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
             <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">
               <Surface text={frame} ports={drawnOf("tend", { data, now, here: onScreen, inView }, NOTHING_TOLD, { ...seats, outlet: gardens }, IN_THE_WINDOW, NOTHING_COVERED, { kind: "shared", acts: frameActs, state: frameState }, frameListing)} />
             </div>
-            <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} />} />
+            <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} outside={outside} notice={setNotice} opensFiles={offered.openFiles} />} />
       {jumping === null ? null : (
         <JumpPalette
           platform={platform}
@@ -872,11 +872,66 @@ const terminalsOpen = (tabs: readonly Subject[]): readonly TendyId[] => [...new 
 
 const GONE_MACHINE = "the machine it ran on"
 
-function TendyTerminal({ client, ids, data, tendy, appearance, still }: { readonly client: Client; readonly ids: Ids; readonly data: Data; readonly tendy: TendyId; readonly appearance: Appearances; readonly still: boolean }) {
-  const port = useMemo(() => terminalPort(client.call, tendy), [client, tendy])
+const fileOpenNotice = (machine: string, path: string, opened: FileOpened): Notice | null => {
+  if (opened.kind === "desktop") return { words: opensFromTheDesktop(machine), tone: "info" }
+  if (opened.kind === "refused") return { words: opened.why === "" ? couldNotOpen(path) : opened.why, tone: "error" }
+  return null
+}
+
+function TendyTerminal({
+  client,
+  ids,
+  data,
+  tendy,
+  appearance,
+  still,
+  outside,
+  notice,
+  opensFiles,
+}: {
+  readonly client: Client
+  readonly ids: Ids
+  readonly data: Data
+  readonly tendy: TendyId
+  readonly appearance: Appearances
+  readonly still: boolean
+  readonly outside: Outside
+  readonly notice: (note: Notice) => void
+  readonly opensFiles: boolean
+}) {
+  const port = useMemo(() => terminalPort(client, tendy), [client, tendy])
   const lease = useCallback(() => ids.mint(), [ids])
   const found = data.tendies.find((each) => each.id === tendy)
-  return <TerminalPanel port={port} lease={lease} appearance={appearance} still={still} machine={found === undefined ? GONE_MACHINE : machineWords(found.machine)} />
+  const machineId = found?.machine ?? null
+  const here = machineId !== null && data.machines.some((one) => one.kind === "here" && one.machine === machineId)
+  const fileMachine = useMemo(
+    () =>
+      opensFiles && machineId !== null
+        ? fileMachineOf(machineId, here, async () => {
+            const outcome = outcomeOf(await client.call("machines.links", {}))
+            return outcome.kind === "answer" ? outcome.answer : []
+          })
+        : null,
+    [client, machineId, here, opensFiles],
+  )
+  const terminalOutside = useMemo<TerminalOutside>(
+    () => ({
+      open: outside.open,
+      copy: outside.copy,
+      readClipboard: () => navigator.clipboard.readText(),
+      openFile: async (file) => {
+        if (fileMachine === null) return
+        const host = await fileMachine.host()
+        if (host === null) return notice({ words: noHostFor(fileMachine.name, file.path), tone: "error" })
+        const opened = await outside.file({ machine: fileMachine.name, host, path: file.path, position: file.position })
+        const note = fileOpenNotice(fileMachine.name, file.path, opened)
+        if (note !== null) notice(note)
+      },
+      notice,
+    }),
+    [outside, fileMachine, notice],
+  )
+  return <TerminalPanel port={port} lease={lease} appearance={appearance} still={still} machine={found === undefined ? GONE_MACHINE : machineWords(found.machine)} outside={terminalOutside} />
 }
 
 type SetUp = "unseen" | "shown" | "again" | "left"

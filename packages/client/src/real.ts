@@ -1,5 +1,5 @@
 import type { ProcedureName } from "../../protocol/src/index"
-import { answerOf, parsedJson, readingData, readingLive, refusal, refusedWords, type Client, type Read } from "./index"
+import { answerOf, parsedJson, readingData, readingLive, readingTerminal, refusal, refusedWords, type Client, type Read } from "./index"
 
 export const UNREACHABLE = "nothing answers at the daemon's address"
 
@@ -52,4 +52,6 @@ export const realClient = (origin: string): Client => ({
   data: (signal, seen) => streamed("the data stream", sent(`${origin}/v1/data/stream`, { signal }), signal, readingData(seen)),
   live: (ask, signal, seen) =>
     streamed("the line of changes", sent(`${origin}/v1/live`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ask), signal }), signal, readingLive(seen)),
+  terminal: (ask, signal, seen) =>
+    streamed("the terminal stream", sent(`${origin}/v1/terminals/stream`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ask), signal }), signal, readingTerminal(seen)),
 })

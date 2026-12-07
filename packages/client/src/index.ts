@@ -40,6 +40,7 @@ import {
   workState,
   liveLine,
   dataLine,
+  terminalRead,
   appliedTo,
   type Lists,
   type Parts,
@@ -52,6 +53,8 @@ import {
   type GardenBoard,
   type InputOf,
   type ProcedureName,
+  type TerminalLease,
+  type TerminalRead,
 } from "../../protocol/src/index"
 import type { Data, Drawn, DrawnPage, Tendy } from "../../view/src/index"
 
@@ -91,6 +94,7 @@ export type Client = {
   readonly call: Call
   readonly data: (signal: AbortSignal, seen: (data: Data) => void) => Promise<void>
   readonly live: (ask: LiveAsk, signal: AbortSignal, seen: (line: LiveLine) => void) => Promise<void>
+  readonly terminal: (ask: TerminalLease, signal: AbortSignal, seen: (read: TerminalRead) => void) => Promise<void>
 }
 
 export type WireError = { readonly kind: string; readonly why: string }
@@ -218,6 +222,15 @@ export const readingLive = (seen: (line: LiveLine) => void): ((text: string) => 
   const line = followedOf(text)
   if (line.kind === "broken") return { kind: "broken", error: new Error(line.why) }
   seen(line.line)
+  return { kind: "read" }
+}
+
+export const readingTerminal = (seen: (read: TerminalRead) => void): ((text: string) => Read) => (text) => {
+  const parsed = parsedJson(text)
+  if (parsed.kind === "broken") return { kind: "broken", error: new Error(parsed.why) }
+  const decoded = decodeWith(terminalRead, parsed.value)
+  if (decoded.kind === "refused") return { kind: "broken", error: new Error(`a terminal stream line does not decode: ${decoded.why}`) }
+  seen(decoded.value)
   return { kind: "read" }
 }
 

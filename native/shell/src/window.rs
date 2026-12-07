@@ -14,7 +14,7 @@ use tauri_plugin_notification::NotificationExt;
 use tokio::sync::oneshot;
 
 use crate::{
-    door::{self, Called, Door, Ended, LINE_BOUND, Route},
+    door::{self, Called, Door, Ended, LINE_BOUND, Pool, Route},
     download, machine_file,
     notify::{Note, Notices, Permission, Poster},
     outside,
@@ -34,6 +34,7 @@ const SIDE: std::ops::RangeInclusive<f64> = 320.0..=4096.0;
 
 pub struct Shell {
     door: Door,
+    pool: Pool,
     data: PathBuf,
     store: Option<[u8; 16]>,
     streams: Mutex<HashMap<(String, u32), oneshot::Sender<()>>>,
@@ -44,7 +45,9 @@ pub struct Shell {
 impl Shell {
     pub fn placed(place: &Place, told: &Told, home: Option<PathBuf>) -> Shell {
         let downloads = home.filter(|home| home.is_absolute()).map(|home| home.join(download::DOWNLOADS)).ok_or_else(|| "Tend shows a download in its folder under your home folder, and HOME is not an absolute path".to_owned());
-        Shell { door: place::door_of(place, told), data: place::data_of(place, told), store: store_of(told), streams: Mutex::default(), downloads, notices: Notices::default() }
+        let door = place::door_of(place, told);
+        let pool = Pool::new(door.clone());
+        Shell { door, pool, data: place::data_of(place, told), store: store_of(told), streams: Mutex::default(), downloads, notices: Notices::default() }
     }
 
     fn stop(&self, label: &str, stream: u32) {
@@ -130,7 +133,7 @@ fn windowed(app: &AppHandle, shell: &Shell, label: &str, page: &str, title: &str
 
 #[tauri::command]
 pub(crate) async fn daemon_call(shell: State<'_, Arc<Shell>>, name: String, body: String) -> Result<Called, ()> {
-    Ok(door::call(&shell.door, &name, body).await)
+    Ok(shell.pool.call(&name, body).await)
 }
 
 #[tauri::command]

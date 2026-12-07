@@ -989,6 +989,7 @@ const gatedWrites = (inner: Client): Gated => {
     client: {
       data: inner.data,
       live: inner.live,
+      terminal: inner.terminal,
       call: (name, input) => (name === "settings.write" ? new Promise<void>((resolve) => held.push(resolve)).then(() => inner.call(name, input)) : inner.call(name, input)),
     },
     open: () => held.splice(0).forEach((resolve) => resolve()),

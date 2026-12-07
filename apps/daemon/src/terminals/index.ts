@@ -29,6 +29,8 @@ export type Did = { readonly kind: "done" } | Refused
 
 export type Read = TerminalRead | Refused
 
+export type TerminalStream = { readonly kind: "follows"; readonly lines: AsyncIterable<TerminalRead> } | Refused
+
 export type Opening = { readonly lease: string; readonly tendy: TendyId; readonly rows: number; readonly cols: number }
 
 export type TerminalsOptions = {
@@ -42,6 +44,7 @@ export type TerminalsOptions = {
 export type Terminals = {
   open(owner: string, input: Opening, signal: AbortSignal): Promise<Opened>
   read(owner: string, lease: string, signal: AbortSignal): Promise<Read>
+  stream(owner: string, lease: string, signal: AbortSignal): TerminalStream
   write(owner: string, lease: string, bytes: string): Did
   resize(owner: string, lease: string, rows: number, cols: number): Did
   close(owner: string, lease: string): Promise<void>
@@ -268,6 +271,53 @@ export const terminals = (options: TerminalsOptions): Terminals => {
     return waited
   }
 
+  const stream = (owner: string, id: string, signal: AbortSignal): TerminalStream => {
+    const key = keyOf(owner, id)
+    const outbox = outboxes.get(key)
+    if (outbox === undefined) return refused(UNAVAILABLE)
+    const lease = leases.get(key)
+    const live = lease !== undefined && !lease.ended ? lease : null
+    answer(outbox, EMPTY)
+    timers.clearTimeout(outbox.gone)
+    const lines = async function* (): AsyncGenerator<TerminalRead> {
+      try {
+        while (!signal.aborted) {
+          const now = taken(outbox)
+          if (now !== EMPTY) {
+            if (now.kind === "refused") return
+            yield now
+            if (now.kind !== "output") return
+          } else if (live === null || live.ended) {
+            return
+          } else {
+            const next = await new Promise<Read>((resolve) => {
+              const left = (): void => {
+                if (outbox.waiter === deliver) outbox.waiter = null
+                resolve(EMPTY)
+                retiring(live, null)
+              }
+              const deliver = (heard: Read): void => {
+                signal.removeEventListener("abort", left)
+                resolve(heard)
+              }
+              signal.addEventListener("abort", left, { once: true })
+              outbox.waiter = deliver
+              if (signal.aborted) left()
+            })
+            if (next.kind === "refused") return
+            if (next.kind !== "output" || next.chunks.length > 0) {
+              yield next
+              if (next.kind !== "output") return
+            }
+          }
+        }
+      } finally {
+        if (signal.aborted && live !== null && !live.ended) retiring(live, null)
+      }
+    }
+    return { kind: "follows", lines: lines() }
+  }
+
   const write = (owner: string, id: string, bytes: string): Did => {
     const lease = alive(owner, id)
     if (lease === null || !BASE64.test(bytes)) return refused(UNAVAILABLE)
@@ -299,5 +349,5 @@ export const terminals = (options: TerminalsOptions): Terminals => {
     await Promise.all([...leases.values()].filter((lease) => !lease.ended && !live(lease.tendy)).map((lease) => retire(lease, { kind: "closed" })))
   }
 
-  return { open, read, write, resize, close, keepFor, stop: () => scope.close() }
+  return { open, read, stream, write, resize, close, keepFor, stop: () => scope.close() }
 }

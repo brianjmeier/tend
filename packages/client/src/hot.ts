@@ -30,7 +30,7 @@ type EndedFrame = { readonly id: number; readonly ended: Ended }
 
 export const callFrame: Decoder<CallFrame> = struct<CallFrame>({ id: whole, name: text, body: text })
 
-export const streamFrame: Decoder<StreamFrame> = struct<StreamFrame>({ id: whole, route: union<Route>({ data: {}, live: { ask: text } }) })
+export const streamFrame: Decoder<StreamFrame> = struct<StreamFrame>({ id: whole, route: union<Route>({ data: {}, live: { ask: text }, terminal: { ask: text } }) })
 
 export const stopFrame: Decoder<StopFrame> = struct<StopFrame>({ id: whole })
 

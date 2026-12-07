@@ -71,6 +71,7 @@ const made = () => {
       if (ask.tendy !== BUILDER) return { kind: "refused", error: "unknown", why: `no Tendy ${ask.tendy} is kept here` }
       return { kind: "follows", lines: liveLines(signal) }
     },
+    terminal: (ask) => ({ kind: "refused", error: "invalid", why: `no terminal ${ask.lease}` }),
     pulse: changes,
     closing: closing.signal,
   })

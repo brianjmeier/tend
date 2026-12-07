@@ -35,6 +35,8 @@ const terminalHosts = (): TerminalHosts => {
 
 export const useTerminalHosts = (): TerminalHosts => useState(terminalHosts)[0]
 
+export const TERMINAL_SEATED = "tend:terminal-seated"
+
 export function TerminalSeat({ hosts, tendy }: { readonly hosts: TerminalHosts; readonly tendy: TendyId }) {
   const seat = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -42,6 +44,8 @@ export function TerminalSeat({ hosts, tendy }: { readonly hosts: TerminalHosts; 
     const host = hosts.hostOf(tendy)
     if (here === null) return
     here.append(host)
+    const SeatedEvent = host.ownerDocument.defaultView?.Event ?? Event
+    host.dispatchEvent(new SeatedEvent(TERMINAL_SEATED))
     return () => {
       if (host.parentElement === here) hosts.parking.current?.append(host)
     }
@@ -56,8 +60,8 @@ export function TerminalKeep({ hosts, open, panel }: { readonly hosts: TerminalH
       const host = hosts.hostOf(tendy)
       if (host.parentElement === null) parking.current?.append(host)
     }
-  })
-  useEffect(() => hosts.keepOnly(open))
+  }, [hosts, open, parking])
+  useEffect(() => hosts.keepOnly(open), [hosts, open])
   return (
     <div ref={(element) => {
         parking.current = element

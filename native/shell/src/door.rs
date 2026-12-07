@@ -1,4 +1,4 @@
-use std::{future::Future, path::PathBuf};
+use std::{future::Future, path::PathBuf, sync::Mutex};
 
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
@@ -33,6 +33,7 @@ pub enum Called {
 pub enum Route {
     Data,
     Live { ask: String },
+    Terminal { ask: String },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -86,6 +87,99 @@ async fn answered(sender: &mut SendRequest<Full<Bytes>>, request: Request<Full<B
     let status = response.status().as_u16();
     let bytes = response.into_body().collect().await.ok()?.to_bytes();
     Some((status, String::from_utf8_lossy(&bytes).into_owned()))
+}
+
+const MAX_IDLE: usize = 4;
+
+struct Pooled {
+    sender: SendRequest<Full<Bytes>>,
+    credential: String,
+}
+
+pub struct Pool {
+    door: Door,
+    idle: Mutex<Vec<Pooled>>,
+}
+
+impl Pool {
+    pub fn new(door: Door) -> Pool {
+        Pool { door, idle: Mutex::default() }
+    }
+
+    pub fn door(&self) -> &Door {
+        &self.door
+    }
+
+    fn take(&self) -> Option<Pooled> {
+        let mut idle = self.idle.lock().ok()?;
+        while let Some(pooled) = idle.pop() {
+            if !pooled.sender.is_closed() {
+                return Some(pooled);
+            }
+        }
+        None
+    }
+
+    fn put(&self, pooled: Pooled) {
+        if pooled.sender.is_closed() {
+            return;
+        }
+        if let Ok(mut idle) = self.idle.lock()
+            && idle.len() < MAX_IDLE
+        {
+            idle.push(pooled);
+        }
+    }
+
+    fn clear(&self) {
+        if let Ok(mut idle) = self.idle.lock() {
+            idle.clear();
+        }
+    }
+
+    async fn open(&self) -> Option<Pooled> {
+        let (sender, connection, credential) = opened(&self.door).await?;
+        drop(tokio::spawn(async move {
+            drop(connection.await);
+        }));
+        Some(Pooled { sender, credential })
+    }
+
+    pub async fn call(&self, name: &str, body: String) -> Called {
+        if !plain_name(name) {
+            return Called::Refused { why: name_refusal(name) };
+        }
+        let path = format!("/v1/rpc/{name}");
+        if let Some(mut pooled) = self.take()
+            && pooled.sender.ready().await.is_ok()
+            && let Some(req) = request(Method::POST, &path, &pooled.credential, Some(body.clone()))
+            && let Some((status, answer)) = answered(&mut pooled.sender, req).await
+        {
+            if status != 401 {
+                self.put(pooled);
+                return Called::Answered { status, body: answer };
+            }
+            self.clear();
+        }
+        let Some(mut pooled) = self.open().await else {
+            return Called::Unreachable;
+        };
+        if pooled.sender.ready().await.is_err() {
+            return Called::Unreachable;
+        }
+        let Some(req) = request(Method::POST, &path, &pooled.credential, Some(body)) else {
+            return Called::Unreachable;
+        };
+        match answered(&mut pooled.sender, req).await {
+            Some((status, answer)) => {
+                if status != 401 {
+                    self.put(pooled);
+                }
+                Called::Answered { status, body: answer }
+            }
+            None => Called::Unreachable,
+        }
+    }
 }
 
 pub async fn call(door: &Door, name: &str, body: String) -> Called {
@@ -153,6 +247,7 @@ pub async fn stream(door: &Door, route: Route, bound: usize, stop: impl Future<O
     let asked = match route {
         Route::Data => request(Method::GET, "/v1/data/stream", &credential, None),
         Route::Live { ask } => request(Method::POST, "/v1/live", &credential, Some(ask)),
+        Route::Terminal { ask } => request(Method::POST, "/v1/terminals/stream", &credential, Some(ask)),
     };
     let Some(asked) = asked else {
         return Ended::Unreachable;

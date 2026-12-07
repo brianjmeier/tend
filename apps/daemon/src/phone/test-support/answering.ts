@@ -28,6 +28,7 @@ export const frontDoor = (door: FrontDoor, served: string[]): Serve => {
     mcp: { list: async () => [], call: async () => refused("invalid", "no tools") },
     data: () => door.data,
     live: () => ({ kind: "refused", error: "unknown", why: "nothing to follow" }),
+    terminal: () => ({ kind: "refused", error: "invalid", why: "no terminal" }),
     pulse: pulse(),
     closing: new AbortController().signal,
   })

@@ -113,6 +113,7 @@ import { faultWords, strays, sweepEvery, worktrees } from "./worktrees/index"
 import { givenAnswer, strayGroups, worktreesToolkit } from "./worktrees/give-up"
 import { terminals } from "./terminals/index"
 import { terminalVerbs } from "./terminals/verbs"
+import { terminalFollow } from "./terminals/stream"
 import { loginShell } from "./terminals/login-shell"
 
 export { refusedUnder } from "./boot/folder"
@@ -1334,6 +1335,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
     data: joinedData,
     live: liveFollow({ local: liveHere, host: showing.host, link: machines.link, ids: world.ids }),
+    terminal: terminalFollow({ shells, host: showing.host, link: machines.link, ids: world.ids, clock: world.clock }),
     pulse: changes,
     closing: closing.signal,
     held: diagnostics.held,

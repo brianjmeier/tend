@@ -1,9 +1,9 @@
 import type { ProcedureName } from "../../protocol/src/index"
 import { thrownWords } from "../../world/src/index"
-import { answerOf, parsedJson, readingData, readingLive, refusal, refusedWords, type Client, type Read } from "./index"
+import { answerOf, parsedJson, readingData, readingLive, readingTerminal, refusal, refusedWords, type Client, type Read } from "./index"
 import { UNREACHABLE } from "./real"
 
-export type Route = { readonly kind: "data" } | { readonly kind: "live"; readonly ask: string }
+export type Route = { readonly kind: "data" } | { readonly kind: "live"; readonly ask: string } | { readonly kind: "terminal"; readonly ask: string }
 
 export type Bridged =
   | { readonly kind: "answered"; readonly status: number; readonly body: string }
@@ -68,5 +68,6 @@ export const bridgeClient = (bridge: Bridge): Client => {
     },
     data: (signal, seen) => followed("the data stream", { kind: "data" }, signal, readingData(seen)),
     live: (ask, signal, seen) => followed("the line of changes", { kind: "live", ask: JSON.stringify(ask) }, signal, readingLive(seen)),
+    terminal: (ask, signal, seen) => followed("the terminal stream", { kind: "terminal", ask: JSON.stringify(ask) }, signal, readingTerminal(seen)),
   }
 }

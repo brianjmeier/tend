@@ -7,7 +7,7 @@ import { useState } from "react"
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { TerminalKeep, TerminalSeat, useTerminalHosts } from "./keep"
-import { TerminalPanel } from "./panel"
+import { QUIET_TERMINAL_OUTSIDE, TerminalPanel } from "./panel"
 import { leases, OPENS, scriptedPort, type ScriptedPort } from "./test-port"
 
 afterEach(cleanup)
@@ -24,7 +24,7 @@ function Tabs({ open, shown, ports }: { readonly open: readonly TendyId[]; reado
   return (
     <>
       <main>{shown.kind === "terminal" ? <TerminalSeat hosts={hosts} tendy={shown.tendy} /> : <p>A board</p>}</main>
-      <TerminalKeep hosts={hosts} open={open} panel={(tendy) => <TerminalPanel port={ports.get(tendy)!} lease={mint} appearance={RESTING_APPEARANCE} still={false} machine="mac" />} />
+      <TerminalKeep hosts={hosts} open={open} panel={(tendy) => <TerminalPanel port={ports.get(tendy)!} lease={mint} appearance={RESTING_APPEARANCE} still={false} machine="mac" outside={QUIET_TERMINAL_OUTSIDE} />} />
     </>
   )
 }

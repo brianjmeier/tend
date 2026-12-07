@@ -6,12 +6,12 @@ import { join } from "node:path"
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
-import { applyTerminalAppearance, createTendyTerminal, createTerminalInputQueue, FONT_SIZE, fontSizeAfter, handleTerminalCopyShortcut, PAPER, sendTerminalInput, TerminalPanel, terminalSizeFor } from "./panel"
+import { applyTerminalAppearance, createTendyTerminal, createTerminalInputQueue, FONT_SIZE, fontSizeAfter, handleTerminalCopyShortcut, PAPER, QUIET_TERMINAL_OUTSIDE, SCROLLBACK_LINES, sendTerminalInput, TerminalPanel, terminalSizeFor, type TerminalOutside } from "./panel"
 import { leases, OPENS, scriptedPort, turn, type ScriptedPort } from "./test-port"
 
 afterEach(cleanup)
 
-const panel = (port: ScriptedPort) => render(<TerminalPanel port={port} lease={leases()} appearance={RESTING_APPEARANCE} still={false} machine="devbox" />)
+const panel = (port: ScriptedPort, outside: TerminalOutside = QUIET_TERMINAL_OUTSIDE) => render(<TerminalPanel port={port} lease={leases()} appearance={RESTING_APPEARANCE} still={false} machine="devbox" outside={outside} />)
 
 const stateOf = (view: ReturnType<typeof render>): string | null => view.container.querySelector("[data-terminal-state]")?.getAttribute("data-terminal-state") ?? null
 
@@ -23,7 +23,7 @@ describe("a Tendy's terminal (from packages/renderer/src/platform/TerminalAttach
     fireEvent.click(view.getByRole("button", { name: "Escape" }))
     fireEvent.click(view.getByRole("button", { name: "Tab" }))
     fireEvent.click(view.getByRole("button", { name: "Interrupt (Ctrl+C)" }))
-    await waitFor(() => expect(port.calls.filter((call) => call.kind === "write").map((call) => call.kind === "write" && call.text)).toEqual(["\u001b", "\t", "\u0003"]))
+    await waitFor(() => expect(port.calls.filter((call) => call.kind === "write").map((call) => (call.kind === "write" ? call.text : "")).join("")).toBe("\u001b\t\u0003"))
     expect(view.getByRole("button", { name: "Show keyboard" })).toBeDefined()
   })
 
@@ -116,7 +116,39 @@ describe("a Tendy's terminal (from packages/renderer/src/platform/TerminalAttach
     const afterwards = queue.write("after it stopped")
     firstWrite.resolve()
     await Promise.all([first, second, afterwards, queue.drain()])
-    expect(writes).toEqual(["a".repeat(8_192), "a", "tail"])
+    expect(writes).toEqual(["a".repeat(8_192), "atail"])
+  })
+
+  test("coalesces burst keystrokes arriving while a write is in flight into a single transport call", async () => {
+    const writes: string[] = []
+    const firstWrite = Promise.withResolvers<void>()
+    const queue = createTerminalInputQueue(
+      async (input) => {
+        writes.push(input)
+        if (writes.length === 1) await firstWrite.promise
+      },
+      () => true,
+      () => {},
+    )
+    const first = queue.write("a")
+    queue.write("b")
+    queue.write("c")
+    queue.write("d")
+    await Promise.resolve()
+    expect(writes).toEqual(["a"])
+    firstWrite.resolve()
+    await Promise.all([first, queue.drain()])
+    expect(writes).toEqual(["a", "bcd"])
+  })
+
+  test("gives the terminal generous scrollback and outline inactive cursor", () => {
+    const terminal = createTendyTerminal("light", false)
+    try {
+      expect(terminal.options.scrollback).toBe(SCROLLBACK_LINES)
+      expect(terminal.options.cursorInactiveStyle).toBe("outline")
+    } finally {
+      terminal.dispose()
+    }
   })
 
   test("stops the ordered queue after a rejected transport write and reports the error", async () => {
@@ -141,7 +173,7 @@ describe("a Tendy's terminal (from packages/renderer/src/platform/TerminalAttach
     expect(errors).toEqual([failure])
   })
 
-  test("uses xterm native copy only for selected Ctrl+C and leaves interrupts alone", () => {
+  test("handles Cmd+C and selected Ctrl+C for copy and leaves bare Ctrl+C interrupts alone", () => {
     let prevented = 0
     let copies = 0
     const key = (overrides: Partial<KeyboardEvent>) => ({
@@ -161,9 +193,10 @@ describe("a Tendy's terminal (from packages/renderer/src/platform/TerminalAttach
     expect(handleTerminalCopyShortcut(key({}), true, copy)).toBe(true)
     expect(handleTerminalCopyShortcut(key({}), false, copy)).toBe(false)
     expect(handleTerminalCopyShortcut(key({ type: "keyup" }), true, copy)).toBe(false)
-    expect(handleTerminalCopyShortcut(key({ ctrlKey: false, metaKey: true }), true, copy)).toBe(false)
-    expect(prevented).toBe(1)
-    expect(copies).toBe(1)
+    expect(handleTerminalCopyShortcut(key({ ctrlKey: false, metaKey: true }), true, copy)).toBe(true)
+    expect(handleTerminalCopyShortcut(key({ ctrlKey: false, metaKey: true }), false, copy)).toBe(false)
+    expect(prevented).toBe(2)
+    expect(copies).toBe(2)
   })
 
   test("the font keys grow and shrink the text between 10 and 24, and 0 puts it back", () => {

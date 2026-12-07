@@ -1,4 +1,4 @@
-import { decodeWith, HEALTH_PATH, liveAsk, PROCEDURES, type AnswerOf, type DaemonHealth, type Hand, type InputOf, type LiveAsk, type LiveLine, type Pressed, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, HEALTH_PATH, liveAsk, PROCEDURES, terminalLease, type AnswerOf, type DaemonHealth, type Hand, type InputOf, type LiveAsk, type LiveLine, type Pressed, type ProcedureName, type TendyId, type TerminalLease, type TerminalRead } from "../../../../packages/protocol/src/index"
 import { WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Arrived, MachineId, Serve, Served } from "../../../../packages/world/src/index"
@@ -77,6 +77,10 @@ export type LiveFollow =
   | { readonly kind: "follows"; readonly lines: AsyncIterable<LiveLine> }
   | { readonly kind: "refused"; readonly error: "unknown" | "gone" | "machine"; readonly why: string }
 
+export type TerminalFollow =
+  | { readonly kind: "follows"; readonly lines: AsyncIterable<TerminalRead> }
+  | { readonly kind: "refused"; readonly error: "invalid" | "unknown" | "gone" | "machine"; readonly why: string }
+
 export type ServeOptions = {
   readonly health: DaemonHealth
   readonly app: string
@@ -85,6 +89,7 @@ export type ServeOptions = {
   readonly mcp: McpDoor
   readonly data: () => Data
   readonly live: (ask: LiveAsk, signal: AbortSignal) => LiveFollow
+  readonly terminal: (ask: TerminalLease, signal: AbortSignal) => TerminalFollow
   readonly pulse: Pulse
   readonly closing: AbortSignal
   readonly held: Diagnostics["held"]
@@ -174,7 +179,7 @@ export const serve = (options: ServeOptions): Serve => {
     return { kind: "lines", status: 200, headers: NDJSON, lines: lines(AbortSignal.any([arrived.signal, closing])) }
   }
 
-  const encodedLines = async function* (lines: AsyncIterable<LiveLine>): AsyncGenerator<Uint8Array> {
+  const encodedLines = async function* (lines: AsyncIterable<unknown>): AsyncGenerator<Uint8Array> {
     for await (const line of lines) yield encoder.encode(`${JSON.stringify(line)}\n`)
   }
 
@@ -187,6 +192,19 @@ export const serve = (options: ServeOptions): Serve => {
     const ask = decodeWith(liveAsk, body.value)
     if (ask.kind === "refused") return refusedWith("invalid", ask.why)
     const follow = options.live(ask.value, AbortSignal.any([arrived.signal, closing]))
+    if (follow.kind === "refused") return refusedWith(follow.error, follow.why)
+    return { kind: "lines", status: 200, headers: NDJSON, lines: encodedLines(follow.lines) }
+  }
+
+  const terminal = (arrived: Arrived): Served => {
+    const caller = callerOf(arrived)
+    if (caller === null) return unheld()
+    if (caller.kind !== "app") return refusedWith("unauthorized", "a Tendy's terminal stream is the app's, with its own credential")
+    const body = parsedBody(arrived)
+    if (body.kind === "unread") return refusedWith("invalid", "the body of a terminal stream is not JSON")
+    const ask = decodeWith(terminalLease, body.value)
+    if (ask.kind === "refused") return refusedWith("invalid", ask.why)
+    const follow = options.terminal(ask.value, AbortSignal.any([arrived.signal, closing]))
     if (follow.kind === "refused") return refusedWith(follow.error, follow.why)
     return { kind: "lines", status: 200, headers: NDJSON, lines: encodedLines(follow.lines) }
   }
@@ -208,6 +226,7 @@ export const serve = (options: ServeOptions): Serve => {
     if (method === "GET" && path === "/v1/data/stream") return stream(arrived)
     if (method === "POST" && path === "/v1/mcp") return mcp(arrived)
     if (method === "POST" && path === "/v1/live") return live(arrived)
+    if (method === "POST" && path === "/v1/terminals/stream") return terminal(arrived)
     return refusedWith("unknown", `nothing is served at ${method} ${path}`)
   }
 }

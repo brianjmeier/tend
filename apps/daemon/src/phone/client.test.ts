@@ -114,6 +114,7 @@ const sideOf = async (): Promise<Side> => {
         yield STAND
       })(),
     }),
+    terminal: () => ({ kind: "refused", error: "invalid", why: "no terminal" }),
     pulse: beat,
     closing: new AbortController().signal,
   })

@@ -62,6 +62,34 @@ export const scriptedPort = (answer: Answers): ScriptedPort => {
       }
       return new Promise((resolve) => readers.set(lease, resolve))
     },
+    stream: async (lease, signal, seen) => {
+      const readNext = (): Promise<Reading | null> => {
+        const [first, ...rest] = queued.get(lease) ?? []
+        if (first !== undefined) {
+          queued.set(lease, rest)
+          return Promise.resolve(first)
+        }
+        return new Promise((resolve) => {
+          const stop = (): void => {
+            if (readers.get(lease) === deliver) readers.delete(lease)
+            resolve(null)
+          }
+          const deliver = (reading: Reading): void => {
+            signal.removeEventListener("abort", stop)
+            resolve(reading)
+          }
+          signal.addEventListener("abort", stop, { once: true })
+          readers.set(lease, deliver)
+          if (signal.aborted) stop()
+        })
+      }
+      while (!signal.aborted) {
+        const next = await readNext()
+        if (next === null || signal.aborted) return
+        seen(next)
+        if (next.kind !== "output") return
+      }
+    },
     write: (lease, bytes) => {
       calls.push({ kind: "write", lease, text: new TextDecoder().decode(bytes) })
       return answer.write(lease)

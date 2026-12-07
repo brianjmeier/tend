@@ -239,7 +239,9 @@ const useHeadBesideSteps = (top: { readonly current: HTMLElement | null }, float
       marked.head = head
     }
     measure()
-    const changes = new MutationObserver(measure)
+    const changes = new MutationObserver((records) => {
+      if (records.some((record) => !(record.target instanceof Element) || record.target.closest("[data-terminal]") === null)) measure()
+    })
     changes.observe(holder, { childList: true, subtree: true })
     const unwatched = scroll.resized(holder, measure)
     const rowUnwatched = scroll.resized(row, measure)
