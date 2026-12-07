@@ -212,7 +212,7 @@ Every slice ends with `check-types`, `check-deps` and `bun run test` green, and 
 7. **Review-loop.** 144…943, `breakOnce` at about 359, compose 10572, and 10828 moved to its own listener.
 8. **Reviewers.** The 33 tests, `fixtures.ts:13`, `guarding.test.ts:13`, and the `tests/own/README.md` lines (15, 137-155, 170, 211-219, 242, 302-310, 342-343).
 9. **Delete handing, open tools, core owes and `toolkits/review`.**
-   - This covers every core inventory row and the sites completeness 13 names: `boards/index.test.ts:599-641`, `call.test.ts:372`, `push-pr.ts:118-120`, `words.test.ts:13/23`, `settings/change.ts:307/312` and `plugins.ts`.
+   - This covers every core inventory row and the sites completeness 13 names: `boards/index.test.ts:599-641`, `call.test.ts:372`, `push-pr.ts:118-120`, `words.test.ts:13/23`, `settings/change.ts` (`readPort`, `changePort` and `askPort`, each through `asItsTendy`) and `plugins.ts`.
    - `parts: {}` is removed with one `sed` pass, then the diff is reviewed.
    - `once.ts` still decodes old records, and `sameAsk` ignores stored `parts` (completeness 8).
    - Record `GONE`, set SDK 18, and add the signature tests.

@@ -81,7 +81,7 @@ Settings are not in the live `Data` stream (`packages/view/src/index.ts`), so a 
 | Question | Asks | Answered by |
 | --- | --- | --- |
 | `readSettings` | `{garden}` | `settings.list` for Home, `tendies.settings` for a garden |
-| `changeSettings` | `{garden, changes}` | `settings.change` through the app client, as the person (`byPerson`) |
+| `changeSettings` | `{garden, changes}` | `settings.change` through the app client, as the person (`change` with the `page` changer) |
 
 A Tendy's set is answered by its proposals card's one Send, Change or Drop, with the `answer` Act every ask takes. The person's row edits ride the `edited` reply, and `decided` in `apps/daemon/src/settings/change.ts` writes them. A secrets ask is answered with the same `answer` Act.
 
@@ -89,10 +89,10 @@ The section parts keep the call adapters they already have (`accountCalls` in `a
 
 ### Who writes, and when
 
-- A person's press writes at once, wherever the part is drawn: the page, a board, or a row that is not a review's own. It calls `settings.change` through the app client, which the daemon's `app` procedure hands to `byPerson` (`apps/daemon/src/compose.ts`, `apps/daemon/src/settings/change.ts`). It never goes through `boards.press`.
+- A person's press writes at once, wherever the part is drawn: the page, a board, or a row that is not a review's own. It calls `settings.change` through the app client, which the daemon's `app` procedure hands to `change` as the `page` changer (`apps/daemon/src/compose.ts`, `apps/daemon/src/settings/change.ts`). It never goes through `boards.press`.
 - One exception, ruled 6 Dec after a security review: on a board, a press on a row whose setting is marked critical first asks the person to confirm in words that name the setting, the garden and the new value. On the Settings page it writes at once. The row knows it is on a board from where it is drawn, never from anything the Tendy writes. Built in SET-05.
 - A Tendy's `settings.change` writes nothing. It always waits for the person, critical or not. Today a set with nothing critical in it is written at once (`change` in `change.ts`). That ends.
-- A Tendy's set and the `was` it read are kept in the state doc under the proposing Tendy (`settings-proposed/<tendy>`), one per Tendy, and stand as one question on its proposals ask. The card shows on that Tendy's own board (`tend.draw(..., "own")`), and its rows name the garden they change. The person may change any row first; those edits stay in the app and ride the `edited` reply of the card's one Send, never into the state doc. Change on the proposals card writes the whole set with the person's values, all or none, through `decided` and `checkedWrite`, and the `was` check still refuses a set whose values moved since it was read.
+- A Tendy's set and the `was` it read are kept in the state doc under the proposing Tendy (`settings-proposed/<tendy>`), one per Tendy, and stand as one question on its proposals ask. The card shows on that Tendy's own board (`tend.draw(..., "own")`), and its rows name the garden they change. The person may change any row first; those edits stay in the app and ride the `edited` reply of the card's one Send, never into the state doc. Change on the proposals card writes the whole set with the person's values, all or none, through `decided`, which writes it with `change` as the `proposed` changer, and the `was` check still refuses a set whose values moved since it was read.
 - After Change or Drop the daemon writes the Tendy a letter: what was picked, and for each row the person changed, what the Tendy proposed and what the person set.
 - A Tendy still reaches only its own garden and those inside it, hosted on its own machine, and still never sets a machine's own settings or a garden's repository (`reachRefusal` and `changeRefusal` in `change.ts`). Drawing a part is not changing it: a Tendy may draw any section, and the person's press on it writes as the person.
 
