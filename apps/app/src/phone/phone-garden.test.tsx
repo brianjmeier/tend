@@ -122,7 +122,7 @@ describe("the garden through the phone's door", () => {
     expect([place?.previousElementSibling?.hasAttribute("data-shell-body"), document.querySelector("[data-shell-foot]"), strip.closest("[data-app]")?.className.includes("pb-[var(--safe-bottom)]")]).toEqual([true, null, true])
   })
 
-  test("the frame on the phone offers only what the phone may do: no Start a Tendy, Open terminal, Change, a garden's settings, Split right, Open in its own window, Stop or the theme, while the talk field and Settings stay", async () => {
+  test("the frame on the phone offers only what the phone may do: no Start a Tendy, Open terminal, Change, a garden's settings, Split right, Open in its own window, Stop or the theme, while the talk field and Settings stay, and the kit is reached through Jump", async () => {
     mountedOnPhone({ ...fixture(), descriptions: [] })
     await waitFor(() => expect(document.querySelector("[data-shell]")).not.toBeNull())
     await settled()
@@ -135,6 +135,8 @@ describe("the garden through the phone's door", () => {
     })
     const palette = within(body().getByRole("dialog", { name: "Jump to a garden or a Tendy" }))
     expect(["Split right", "Open in its own window"].filter((action) => palette.queryAllByRole("option").some((option) => option.textContent?.startsWith(action)))).toEqual([])
+    await act(async () => void fireEvent.change(palette.getByRole("combobox", { name: "Jump to a garden or a Tendy" }), { target: { value: "kit" } }))
+    expect(palette.queryAllByRole("option").filter((option) => option.textContent?.startsWith("The kit")).length).toBe(1)
   })
 
   test("asks for nothing a phone may not call while the list, a Tendy's page, the composer, an ask, the palette and settings are walked, and draws no refusal", async () => {
