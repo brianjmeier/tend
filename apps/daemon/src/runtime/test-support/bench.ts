@@ -42,7 +42,7 @@ import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, shownBoard } 
 import { publishedSources, startedBoard } from "../../../../../packages/tend/src/starts"
 import { comments } from "../../comments/index"
 import { draws, drawnIn, forgotten } from "../../draws/index"
-import { eraser } from "../../boards/erase"
+import { eraser } from "../../../../../packages/tend/src/erase"
 import { placer } from "../../boards/place"
 import { listeners } from "../../listeners/index"
 import { mail } from "../../mail/index"

@@ -167,9 +167,9 @@ import { boardRefusal, componentCatalogue, ROLES_BOARD_TITLE, startedBoard, star
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { describedBy, keptText, noNoteWords, notesIn, pressFoundIn, type Describer, type TendyKept } from "../describe"
+import { describedBy, keptText, noNoteWords, notesIn, pressFoundIn, type Describer, type Describing, type TendyKept } from "../describe"
 import { pageBodyRefusal } from "../../../protocol/src/page-check"
-import { drawnStaysWords, erasedWords, nothingDrawnWords, type Erasing } from "../erase"
+import { drawnStaysWords, eraser, nothingDrawnWords } from "../erase"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, tellWaitsWords, type Drawing, type InputOf, type Sent } from "../press"
 import { basePicks, helperStartWords, holdingBase, notAHelperWords, startersOf } from "../helpers"
 import { onceOf, startedAgain, type HandedPart, type StartedOnce } from "../once"
@@ -1075,25 +1075,36 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const codeHere: { now: CodeHere } = { now: { sdk: FAKE_SDK, yours: { kind: "unnamed", from: "here" } } }
   const boardOf = (tendy: TendyId): GardenBoard => boards.get(tendy) ?? startedBoard(code, entryOf(tendy).role, startsOf(entryOf(tendy), startsOver(tendy)))
 
-  const erasedWhat = (tendy: TendyId, card: Erased): Erasing => {
-    if (card.kind === "note") {
-      const written = describedBy(describer, keptText(gardenShows(tendy)), { kind: "unnote", name: card.name }, { standingOf, kept: () => roster.roster().entries })
-      if (written.described === null) return { kind: "refused", answer: written.answer }
-      descriptions.set(tendy, written.described)
-      return { kind: "erased" }
-    }
-    const key = `${tendy}\u0000${card.region}`
-    if (card.kind === "drawn") {
-      if (!fills.has(key)) return { kind: "refused", answer: refused("invalid", nothingDrawnWords(card.region)) }
-      for (const held of [fills, tellers, pagesShown]) held.delete(key)
-      return { kind: "erased" }
-    }
-    if (fills.has(key)) return { kind: "refused", answer: refused("invalid", drawnStaysWords(card.region)) }
-    const changed = withoutRegion(boardOf(tendy), card.region, { sources: { ...toolSources(), ...CORE_SOURCES }, components: componentCatalogue(toolkits.values()) })
-    if (changed.kind === "refused") return { kind: "refused", answer: refused("invalid", changed.reasons.join(" ")) }
-    boards.set(tendy, changed.board)
-    return { kind: "erased" }
+  const describeOn = async (tendy: TendyId, describing: Describing): Promise<Answer> => {
+    const written = describedBy(describer, keptText(gardenShows(tendy)), describing, { standingOf, kept: () => roster.roster().entries })
+    if (written.described !== null) descriptions.set(tendy, written.described)
+    return written.answer
   }
+
+  const erasedBy = eraser({
+    describe: describeOn,
+    draws: {
+      erase: async (tendy, region) => {
+        const key = `${tendy}\u0000${region}`
+        if (!fills.has(key)) return { kind: "refused", answer: refused("invalid", nothingDrawnWords(region)) }
+        for (const held of [fills, tellers, pagesShown]) held.delete(key)
+        return { kind: "erased" }
+      },
+    },
+    boards: {
+      remove: async (tendy, region) => {
+        if (fills.has(`${tendy}\u0000${region}`)) return { kind: "refused", reasons: [drawnStaysWords(region)] }
+        const changed = withoutRegion(boardOf(tendy), region, { sources: { ...toolSources(), ...CORE_SOURCES }, components: componentCatalogue(toolkits.values()) })
+        if (changed.kind === "refused") return changed
+        boards.set(tendy, changed.board)
+        return { kind: "changed" }
+      },
+    },
+    roster: () => roster.roster(),
+    note: async (tendy, words) => {
+      kept.notes.push({ tendy, words })
+    },
+  })
 
   const placedOn = async (tendy: TendyId, place: CardPlace): Promise<Answer> => {
     const { card } = place
@@ -1105,12 +1116,6 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return done("placed", tendy)
   }
 
-  const erasedBy = async (tendy: TendyId, card: Erased, by: Hand): Promise<Answer> => {
-    const erasing = erasedWhat(tendy, card)
-    if (erasing.kind === "refused") return erasing.answer
-    kept.notes.push({ tendy, words: erasedWords(roster.roster(), by, card) })
-    return done("erased", tendy)
-  }
   const book: RoleBook = {
     role: (role) => roles.get(role) ?? null,
     roles: () => [...roles.keys()].sort(),
@@ -1305,11 +1310,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       pagesShown.set(`${drawer.board}\u0000${region}`, page)
       return pagedAnswer(page, region)
     },
-    describe: async (tendy, describing) => {
-      const written = describedBy(describer, keptText(gardenShows(tendy)), describing, { standingOf, kept: () => roster.roster().entries })
-      if (written.described !== null) descriptions.set(tendy, written.described)
-      return written.answer
-    },
+    describe: describeOn,
     described: (tendy) => gardenShows(tendy),
     erase: (tendy, card) => erasedBy(tendy, card, { kind: "tendy", tendy }),
     place: placedOn,
