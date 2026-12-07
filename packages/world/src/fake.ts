@@ -156,30 +156,42 @@ export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number
   }
   const wireOf = (wire: Wire): Wire => {
     const reader = wire.incoming.getReader()
+    let closed = false
+    const drop = (): void => {
+      if (closed) return
+      closed = true
+      unread = 0
+      stirred()
+    }
     const incoming = new ReadableStream<Uint8Array>(
       {
         pull: async (controller) => {
           const read = await reader.read()
           if (read.done) {
+            drop()
             controller.close()
             return
           }
-          unread -= read.value.length
+          unread = Math.max(0, unread - read.value.length)
           stirred()
           controller.enqueue(read.value)
         },
-        cancel: (reason) => reader.cancel(reason),
+        cancel: (reason) => {
+          drop()
+          return reader.cancel(reason)
+        },
       },
       { highWaterMark: 0 },
     )
     const write = async (bytes: Uint8Array): Promise<boolean> => {
+      if (closed) return wire.write(bytes)
       unread += bytes.length
       const sent = await wire.write(bytes).catch((error: unknown) => {
-        unread -= bytes.length
+        unread = Math.max(0, unread - bytes.length)
         stirred()
         throw error
       })
-      if (!sent) unread -= bytes.length
+      if (!sent || closed) unread = Math.max(0, unread - bytes.length)
       stirred()
       return sent
     }

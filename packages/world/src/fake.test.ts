@@ -143,6 +143,23 @@ describe("a world at rest", () => {
     const failed = await bench.until(MINUTE, look, (count) => count === 4).then(() => "held", (error: Error) => error.message)
     expect([seen, looks, failed]).toEqual([2, [0, 20_000, 40_000, 40_000, 60_000], `nothing more was due within 60 s of bench time while waiting for (count) => count === 4, and the last look saw 3`])
   })
+
+  test("cancelling a wire with bytes still unread lets rest settle instead of waiting forever", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const bench = resting(fake.clock, fake.clock.advance, 1)
+    const world = bench.world(fake.world)
+    const accepting = await world.sockets.accept("/wire.sock")
+    if (accepting.kind !== "accepting") throw new Error("expected accepting")
+    const dialed = await world.sockets.dial("/wire.sock")
+    if (dialed.kind !== "dialed") throw new Error("expected dialed")
+    const accepted = await accepting.wires.getReader().read()
+    await dialed.wire.write(encoded("in-flight"))
+    expect(bench.unanswered()).toEqual(["9 bytes written to a wire and not yet read"])
+    await accepted.value!.incoming.cancel()
+    await bench.rest()
+    await accepting.close()
+    expect(bench.unanswered()).toEqual([])
+  })
 })
 
 describe("a manual clock whose wall time is set back", () => {

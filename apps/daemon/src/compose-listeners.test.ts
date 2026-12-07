@@ -12,7 +12,7 @@ import type { Pipe } from "../../../packages/pipe/src/index"
 import { fakeRepo, type FakeRepo } from "../../../packages/repo/src/fake"
 import { parseRemote, type Remote } from "../../../packages/repo/src/index"
 import type { Data } from "../../../packages/view/src/index"
-import { FAKE_START, manualClock, resting, type ManualClock } from "../../../packages/world/src/fake"
+import { FAKE_START, manualClock, resting, type ManualClock, type Resting } from "../../../packages/world/src/fake"
 import { parseBranch, type Branch, type World } from "../../../packages/world/src/index"
 import { installUnder } from "../../../packages/world/src/install"
 import { realWorld } from "../../../packages/world/src/real"
@@ -29,7 +29,7 @@ import { fakeSecretStore } from "./settings/fake"
 import { fetchOver } from "./mcp-proxy/index"
 import { worktrees } from "./worktrees/index"
 import { skillDescription } from "../../../packages/tend/src/role"
-import { ACCEPTANCE, APPROVAL, BUILD, BUILT_FROM, DONE_OUTPUT, FAKE_REPO, FAR_COMMAND, GARDEN_TOOL, HELPER, HOLDER, ISOLATE, LAMP_LARGE, LAMP_PROGRAMS, LAMP_SMALL, LOOKER, LOOK_LATE_MS, MESSAGES, OWN, PR_HEAD, PR_LINK, ROOT, SDK, SHELF, STAND_IN_LADDERS, START_LINE, TENDY_TOOL, THREAD, UNTOLD, WHEN, askingOn, automationsOn, boardBeside, buildersAtHome, buildersIn, cleanupScratch, composedAs, composedBy, daemonOf, diagnosed, doneWith, ended, errorOf, firstData, githubStandIn, helperStandIn, homeOf, homeStarted, imported, keptListingOf, kindOfBody, lampCard, lampListed, lastToken, launched, linesOf, linkedAs, linkedPair, linkedPairOn, listedOn, listingNear, mailRows, nameOn, partsOf, programmed, proposalsOf, realBuild, realRolesCode, roleOf, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, send, settleFor, shownPull, socketPipe, startBuilder, startOn, startUnder, started, steppedThrough, steppedUntil, tendyToken, until, yolo, type Daemon, type GitHubStandIn, type Pair, type Peer } from "./test-support/compose-harness"
+import { ACCEPTANCE, APPROVAL, BUILD, BUILT_FROM, DONE_OUTPUT, FAKE_REPO, FAR_COMMAND, GARDEN_TOOL, HELPER, HOLDER, ISOLATE, LAMP_LARGE, LAMP_PROGRAMS, LAMP_SMALL, LOOKER, LOOK_LATE_MS, MESSAGES, OWN, PR_HEAD, PR_LINK, ROOT, SDK, SHELF, STAND_IN_LADDERS, START_LINE, TENDY_TOOL, THREAD, UNTOLD, WHEN, askingOn, automationsOn, boardBeside, buildersAtHome, buildersIn, cleanupScratch, composedAs, composedBy, daemonOf, diagnosed, doneWith, ended, errorOf, firstData, githubStandIn, helperStandIn, homeOf, homeStarted, imported, keptListingOf, kindOfBody, lampCard, lampListed, lastToken, launched, linesOf, linkedAs, linkedPair, linkedPairOn, listedOn, listingNear, mailRows, nameOn, partsOf, programmed, proposalsOf, realBuild, realRolesCode, roleOf, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, send, settleFor, shownPull, socketPipe, startBuilder, startOn, startUnder, started, tendyToken, until, yolo, type Daemon, type GitHubStandIn, type Pair, type Peer } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
@@ -44,6 +44,20 @@ const linkedData = async (): Promise<Data> => {
 }
 const LINKED_DATA = await linkedData()
 dataContract("a linked daemon, its listings settled", () => LINKED_DATA)
+
+type RestingManual = Resting & { advance(ms: number): void }
+
+const REST_STEP_MS = 15_000
+
+const restingManual = (startsAt: number): RestingManual => {
+  const clock = manualClock(startsAt)
+  return { ...resting(clock, clock.advance, REST_STEP_MS), advance: clock.advance }
+}
+
+const restingThrough = async <T>(clock: Resting, spanMs: number, look: () => Promise<T>): Promise<T> => {
+  await clock.passes(spanMs)
+  return look()
+}
 
 describe("the composed daemon runs the listeners of the roles its Tendies wear", () => {
   type Mark = { readonly who: string; readonly role: string; readonly at: number }
@@ -112,16 +126,16 @@ export default defineRole({
     return code
   }
 
-  const untouchedOn = async (code: string, under: string, clock: ManualClock): Promise<Daemon> => {
-    const world = { ...helperStandIn(realWorld()), clock }
+  const untouchedOn = async (code: string, under: string, clock: RestingManual): Promise<Daemon> => {
+    const world = clock.world(helperStandIn(realWorld()))
     const runtime = createDaemonRuntime()
     const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
-    const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: diagnosed(world).diagnostics }))
+    const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: clock.counted("build", realBuild(`${under}/builds`, SDK)), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() })
   }
 
-  const openedOn = async (code: string, under: string, clock: ManualClock): Promise<Daemon> => automationsOn(await untouchedOn(code, under, clock))
+  const openedOn = async (code: string, under: string, clock: RestingManual): Promise<Daemon> => automationsOn(await untouchedOn(code, under, clock))
 
   const marksOn = async (daemon: Daemon): Promise<readonly Mark[]> => {
     const published = await rpcAnswer(daemon, "tools.published", daemon.app, {})
@@ -129,9 +143,7 @@ export default defineRole({
     return line === undefined ? [] : decoded(marks, line.value)
   }
 
-  const STEP_MS = 5_000
-
-  const stepped = (daemon: Daemon, clock: ManualClock, holds: (marks: readonly Mark[]) => boolean, spanMs: number): Promise<readonly Mark[]> => steppedUntil(clock, STEP_MS, spanMs, () => marksOn(daemon), holds)
+  const stepped = (daemon: Daemon, clock: RestingManual, holds: (marks: readonly Mark[]) => boolean, spanMs: number): Promise<readonly Mark[]> => clock.until(spanMs, () => marksOn(daemon), holds)
 
   const onItsMinute = (at: number, first: number): boolean => at >= first + MINUTE_MS && (at - first) % MINUTE_MS < LOOK_LATE_MS
 
@@ -140,12 +152,12 @@ export default defineRole({
   test("with nothing chosen a watcher due three times never looks and the data says its garden's automations are off; turned on at Home, it looks on its next minute with no restart", async () => {
     const code = await watchCode()
     const under = await scratch()
-    const clock = manualClock(FAKE_START)
+    const clock = restingManual(FAKE_START)
     const daemon = await untouchedOn(code, under, clock)
     const home = await homeOf(daemon)
     const first = clock.now()
     const watcher = await startUnder(daemon, "watcher", home)
-    const whileOff = await steppedThrough(clock, STEP_MS, 200_000, () => marksOn(daemon))
+    const whileOff = await restingThrough(clock, 200_000, () => marksOn(daemon))
     const shown = (await firstData(daemon)).data.automations
     const turned = await automationsAt(daemon, home, "on")
     const marks = await stepped(daemon, clock, (seen) => seen.length > 0, 120_000)
@@ -157,7 +169,7 @@ export default defineRole({
   test("on in one garden and off in the garden beside it: only the watcher standing in the garden that is on looks, and not the garden's own Tendy, which stands in Home", async () => {
     const code = await watchCode()
     const under = await scratch()
-    const clock = manualClock(FAKE_START)
+    const clock = restingManual(FAKE_START)
     const daemon = await untouchedOn(code, under, clock)
     const home = await homeOf(daemon)
     const lit = await startUnder(daemon, "watcher", home)
@@ -174,7 +186,7 @@ export default defineRole({
 
   test("each Tendy's holds say whether its listeners look, by the setting of the garden it stands in: a garden off under Home on stops the Tendy inside it, not the garden's own; the reverse stops the garden's own, not the one inside", async () => {
     const lookingIn = async (homeSays: string, gardenSays: string): Promise<{ readonly home: TendyId; readonly garden: TendyId; readonly seen: readonly unknown[] }> => {
-      const daemon = await untouchedOn(await watchCode(), await scratch(), manualClock(FAKE_START))
+      const daemon = await untouchedOn(await watchCode(), await scratch(), restingManual(FAKE_START))
       const home = await homeOf(daemon)
       const garden = await startUnder(daemon, "watcher", home)
       const inside = await startUnder(daemon, "watcher", garden)
@@ -193,19 +205,19 @@ export default defineRole({
   test("a Tendy wearing a role that listens looks on its schedule as itself with no words sent to it; its timing stands across a stop and a start; after it takes another role the old listener is quiet", async () => {
     const code = await watchCode()
     const under = await scratch()
-    const clock = manualClock(FAKE_START)
+    const clock = restingManual(FAKE_START)
     const first = await openedOn(code, under, clock)
     const home = await homeOf(first)
     const watcher = await startUnder(first, "watcher", home)
     const started = clock.now()
     const one = await stepped(first, clock, (marks) => marks.length >= 1, 120_000)
-    clock.advance(started + MINUTE_MS + MINUTE_MS / 2 - clock.now())
+    await clock.passes(started + MINUTE_MS + MINUTE_MS / 2 - clock.now())
     await first.stop()
     const second = await openedOn(code, under, clock)
     const two = await stepped(second, clock, (marks) => marks.length >= 2, 120_000)
     expect(await rpc(second, "tendies.takeRole", second.app, { tendy: watcher, role: "quiet" })).toMatchObject({ status: 200, body: { kind: "done" } })
     const changedAt = clock.now()
-    const after = await steppedThrough(clock, STEP_MS, 180_000, () => marksOn(second))
+    const after = await restingThrough(clock, 180_000, () => marksOn(second))
     const rows = await rowsOf(second, watcher)
     await second.stop()
     expect(one.map((mark) => [mark.who, mark.role])).toEqual([[watcher, "watcher"]])
@@ -221,7 +233,7 @@ export default defineRole({
       '      call: async (tend) => {\n        const tries = ((await tend.store.get("tries")) ?? 0) as number\n        await tend.store.update("tries", () => tries + 1)\n        if (tries === 0) return refused("unreachable", "GitHub answered HTTP 502")\n',
     )
     await writeFile(`${code}/toolkits/seen.ts`, flaky)
-    const clock = manualClock(FAKE_START)
+    const clock = restingManual(FAKE_START)
     const daemon = await openedOn(code, await scratch(), clock)
     const first = clock.now()
     const watcher = await startUnder(daemon, "watcher", await homeOf(daemon))
@@ -237,7 +249,7 @@ export default defineRole({
     const taking = (id: string, listens: string): string => roleOf(id, listens).replace(`tools: ["seen.mark"]`, `tools: ["seen.mark", "tendy.takeRole"]`)
     await writeFile(`${code}/roles/watcher.ts`, taking("watcher", WATCH))
     await writeFile(`${code}/roles/minder.ts`, taking("minder", WATCH.replace(`id: "watch", every: 60000`, `id: "mind", every: 45000`)))
-    const clock = manualClock(FAKE_START)
+    const clock = restingManual(FAKE_START)
     const daemon = await openedOn(code, await scratch(), clock)
     const watcher = await startUnder(daemon, "watcher", await homeOf(daemon))
     const before = await stepped(daemon, clock, (marks) => marks.length >= 1, 120_000)
@@ -317,11 +329,11 @@ export default defineRole({
     return code
   }
 
-  const openedOn = async (code: string, under: string, clock: ManualClock): Promise<Daemon> => {
-    const world = { ...helperStandIn(realWorld()), clock }
+  const openedOn = async (code: string, under: string, clock: RestingManual): Promise<Daemon> => {
+    const world = clock.world(helperStandIn(realWorld()))
     const runtime = createDaemonRuntime()
     const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
-    const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: diagnosed(world).diagnostics }))
+    const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: clock.counted("build", realBuild(`${under}/builds`, SDK)), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return automationsOn(await yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() }))
   }
@@ -332,7 +344,7 @@ export default defineRole({
     return line === undefined ? [] : decoded(beats, line.value)
   }
 
-  const stepped = (daemon: Daemon, clock: ManualClock, holds: (beats: readonly Beat[]) => boolean, spanMs: number): Promise<readonly Beat[]> => steppedUntil(clock, STEP_MS, spanMs, () => beatsOn(daemon), holds)
+  const stepped = (daemon: Daemon, clock: RestingManual, holds: (beats: readonly Beat[]) => boolean, spanMs: number): Promise<readonly Beat[]> => clock.until(spanMs, () => beatsOn(daemon), holds)
 
   const onItsMinute = (at: number, first: number): boolean => at >= first + MINUTE_MS && (at - first) % MINUTE_MS < LOOK_LATE_MS
 
@@ -341,7 +353,7 @@ export default defineRole({
   test("Home's Tendy looks as itself with no Tendy started; a Drummer picking the toolkit gets its own looks on its own timing over the one store; both timings stand across a stop and a start", async () => {
     const code = await beatCode()
     const under = await scratch()
-    const clock = manualClock(FAKE_START)
+    const clock = restingManual(FAKE_START)
     const first = await openedOn(code, under, clock)
     const home = await homeOf(first)
     const opened = clock.now()
@@ -350,7 +362,7 @@ export default defineRole({
     const drummer = await startUnder(first, "drummer", home)
     const started = clock.now()
     const both = await stepped(first, clock, (beats) => atsOf(beats, drummer).length >= 1, 120_000)
-    clock.advance(started + MINUTE_MS + MINUTE_MS / 2 - clock.now())
+    await clock.passes(started + MINUTE_MS + MINUTE_MS / 2 - clock.now())
     await first.stop()
     const second = await openedOn(code, under, clock)
     const again = await stepped(second, clock, (beats) => atsOf(beats, drummer).length >= 2, 120_000)
@@ -459,25 +471,25 @@ export default defineRole({
     return code
   }
 
-  const clockedPair = async (code: string, clock: ManualClock): Promise<Pair> => {
+  const clockedPair = async (code: string, clock: RestingManual): Promise<Pair> => {
     const homeUnder = await scratch()
     const farUnder = await scratch()
     const reports: string[] = []
-    const build = (under: string): Build => realBuild(`${under}/builds`, SDK)
+    const build = (under: string): Build => clock.counted("build", realBuild(`${under}/builds`, SDK))
     const reporting = (what: string, error: unknown): void => {
       reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`)
     }
     const clocked = async (machine: ThisMachine, under: string): Promise<Daemon> => {
-      const world = { ...helperStandIn(realWorld()), clock }
+      const world = clock.world(helperStandIn(realWorld()))
       const runtime = createDaemonRuntime()
       const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
-      const composed = await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: build(under), report: reporting, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: diagnosed(world).diagnostics })
+      const composed = await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: build(under), report: reporting, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM, diagnostics: diagnosed(world).diagnostics })
       return daemonOf({ runtime, composed, program, machine }, under)
     }
     let farDaemon: Daemon | null = null
     const pipe: Pipe = {
       hand: async () => ({ kind: "unreachable" }),
-      open: (machine, lane, signal) => socketPipe(installUnder(farUnder).linkSocket, realWorld().sockets).open(machine, lane, signal),
+      open: (machine, lane, signal) => socketPipe(installUnder(farUnder).linkSocket, clock.world(realWorld()).sockets).open(machine, lane, signal),
       run: async (_machine, script) => {
         const handed = handedLinkCredential(/<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? "")
         if (handed !== null && farDaemon === null) farDaemon = await clocked(linkedAs(handed, () => {}), farUnder)
@@ -487,21 +499,9 @@ export default defineRole({
     const told: ThisMachine = { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: () => pipe } }
     const home = await automationsOn(await yolo(await clocked(told, homeUnder)))
     await rpc(home, "settings.writeHere", home.app, { id: "machines.linked", path: [], value: { devbox: "devbox-host" } })
-    await until(
-      async () => {
-        clock.advance(10)
-        return await rpcAnswer(home, "machines.links", home.app, {})
-      },
-      (seen) => seen[0]?.link.kind === "connected",
-    )
+    await clock.until(10_000, () => rpcAnswer(home, "machines.links", home.app, {}), (seen) => seen[0]?.link.kind === "connected")
     const root = await homeOf(home)
-    await until(
-      async () => {
-        clock.advance(10)
-        return linesOf(farDaemon!)
-      },
-      (lines) => lines.some((one) => one.id === root),
-    )
+    await clock.until(10_000, () => linesOf(farDaemon!), (lines) => lines.some((one) => one.id === root))
     const stopFar = async (): Promise<void> => {
       await farDaemon?.stop()
     }
@@ -539,7 +539,7 @@ export default defineRole({
     return line === undefined ? [] : decoded(marks, line.value)
   }
 
-  const stepped = (daemon: Daemon, clock: ManualClock, name: string, holds: (marks: readonly Mark[]) => boolean, spanMs: number): Promise<readonly Mark[]> => steppedUntil(clock, STEP_MS, spanMs, () => publishedAs(daemon, name), holds)
+  const stepped = (daemon: Daemon, clock: RestingManual, name: string, holds: (marks: readonly Mark[]) => boolean, spanMs: number): Promise<readonly Mark[]> => clock.until(spanMs, () => publishedAs(daemon, name), holds)
 
   const onItsMinute = (at: number, first: number): boolean => at >= first + MINUTE_MS && (at - first) % MINUTE_MS < LOOK_LATE_MS
 
@@ -548,7 +548,7 @@ export default defineRole({
   const listenerPartsOf = (parts: readonly string[], tendy: TendyId): readonly string[] => parts.filter((part) => part.startsWith("listeners/") && part.includes(tendy))
 
   test("a watcher on devbox is looked at by devbox on its minute: its call runs on devbox, its page shows in Home's data for it, and Home keeps no look of it", async () => {
-    const clock = manualClock(FAKE_START)
+    const clock = restingManual(FAKE_START)
     const pair = await clockedPair(await farCode(), clock)
     const watcher = await startFar(pair, "watcher")
     const started = clock.now()
@@ -569,20 +569,14 @@ export default defineRole({
   })
 
   test("after its first look, ten looks on devbox that find nothing move no pulse there, so Home keeps the listing it had", async () => {
-    const clock = manualClock(FAKE_START)
+    const clock = restingManual(FAKE_START)
     const pair = await clockedPair(await farCode(), clock)
     const idler = await startFar(pair, "idler")
     const lookedOn = async (daemon: Daemon): Promise<string | null> => (await firstData(daemon)).data.tendies.find((one) => one.id === idler)?.holds?.listeners[0]?.looked ?? null
-    const minutes = async (count: number): Promise<void> => {
-      for (let step = 0; step < (count * MINUTE_MS) / STEP_MS; step += 1) {
-        clock.advance(STEP_MS)
-        await settleFor(5)
-      }
-    }
-    await minutes(1)
+    await clock.passes(MINUTE_MS)
     const firstLook = await until(() => lookedOn(pair.home), (seen) => seen !== null)
     const kept = await keptListingOf(pair.home)
-    await minutes(10)
+    await clock.passes(10 * MINUTE_MS)
     const lastLook = await lookedOn(pair.far())
     const keptAfter = await keptListingOf(pair.home)
     await pair.stop()
@@ -592,7 +586,7 @@ export default defineRole({
   })
 
   test("a drummer on devbox whose role picks the mark toolkit gets the toolkit's listener on devbox, as itself, on its own minute; a drummer at Home gets it at Home, and neither daemon looks for the other's", async () => {
-    const clock = manualClock(FAKE_START)
+    const clock = restingManual(FAKE_START)
     const pair = await clockedPair(await farCode(), clock)
     const drummer = await startFar(pair, "drummer")
     const near = await startOn(pair, "drummer", "local")
@@ -605,14 +599,11 @@ export default defineRole({
   })
 
   test("a look that fails is told to the breaker on devbox once, in its conversation there", async () => {
-    const clock = manualClock(FAKE_START)
+    const clock = restingManual(FAKE_START)
     const pair = await clockedPair(await farCode(), clock)
     const breaker = await startFar(pair, "breaker")
     const name = await nameOn(pair.home, breaker)
-    for (let step = 0; step < 150_000 / STEP_MS; step += 1) {
-      clock.advance(STEP_MS)
-      await settleFor(5)
-    }
+    await clock.passes(150_000)
     const told = await until(async () => pair.far().program.deliveries().map((one) => one.text), (seen) => seen.some((text) => text.includes(BROKEN)))
     const rows = await rowsOf(pair.far(), breaker)
     await pair.stop()
@@ -622,7 +613,7 @@ export default defineRole({
   })
 
   test("a lister on devbox writes a listener through devbox's daemon; devbox keeps it and looks, and its then wakes the lister there with a letter", async () => {
-    const clock = manualClock(FAKE_START)
+    const clock = restingManual(FAKE_START)
     const pair = await clockedPair(await farCode(), clock)
     const lister = await startFar(pair, "lister")
     const token = tendyToken(pair.far(), 0)
@@ -630,11 +621,7 @@ export default defineRole({
     const listener = { id: "wake", every: 60000, when: "async () => true", then: `async (tend) => tend.mail(tend.caller.who.tendy, ${JSON.stringify(LETTER)})` }
     const added = (await rpc(pair.far(), "tools.call", token, { call: "tendy.listen", input: listener })).body
     const listed = (await rpc(pair.far(), "tools.call", token, { call: "tendy.listeners", input: {} })).body
-    for (let step = 0; step < 150_000 / STEP_MS && !pair.far().program.deliveries().some((one) => one.text.includes(LETTER)); step += 1) {
-      clock.advance(STEP_MS)
-      await settleFor(10)
-    }
-    const told = await until(async () => pair.far().program.deliveries().map((one) => one.text), (seen) => seen.some((text) => text.includes(LETTER)))
+    const told = await clock.until(150_000, async () => pair.far().program.deliveries().map((one) => one.text), (seen) => seen.some((text) => text.includes(LETTER)))
     const parts = [await partsOf(pair.home), await partsOf(pair.far())].map((held) => held.filter((part) => part.startsWith(`listeners/written/${lister}`)))
     await pair.stop()
     expect([added, listed]).toEqual([doneAll({ listening: "wake", firstLook: expect.any(String) }), done("listeners", [{ ...listener, looks: 0, last: null, next: expect.any(String) }])])
@@ -644,7 +631,7 @@ export default defineRole({
   })
 
   test("with Home's daemon gone, devbox goes on looking for its watcher, and a breaker's failure is still told to it there", async () => {
-    const clock = manualClock(FAKE_START)
+    const clock = restingManual(FAKE_START)
     const pair = await clockedPair(await farCode(), clock)
     const watcher = await startFar(pair, "watcher")
     const breaker = await startFar(pair, "breaker")
@@ -699,16 +686,16 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     return code
   }
 
-  const untouchedOn = async (code: string, under: string, clock: ManualClock): Promise<Daemon> => {
-    const world = { ...helperStandIn(realWorld()), clock }
+  const untouchedOn = async (code: string, under: string, clock: RestingManual): Promise<Daemon> => {
+    const world = clock.world(helperStandIn(realWorld()))
     const runtime = createDaemonRuntime()
     const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
-    const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: diagnosed(world).diagnostics }))
+    const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: clock.counted("build", realBuild(`${under}/builds`, SDK)), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() })
   }
 
-  const openedOn = async (code: string, under: string, clock: ManualClock): Promise<Daemon> => automationsOn(await untouchedOn(code, under, clock))
+  const openedOn = async (code: string, under: string, clock: RestingManual): Promise<Daemon> => automationsOn(await untouchedOn(code, under, clock))
 
   const tool = async (daemon: Daemon, token: string, call: string, input: Json): Promise<Answer> => await rpcAnswer(daemon, "tools.call", token, { call, input })
 
@@ -718,7 +705,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
   const lastToken = (daemon: Daemon): string => tendyToken(daemon, daemon.program.launches().length - 1)
 
   test("its when reads the Builder's store and its then mails the Builder, so a later look wakes it with a letter in its transcript; after a restart it is there and looks on; tendy.unlisten stops it", async () => {
-    const clock = manualClock(FAKE_START)
+    const clock = restingManual(FAKE_START)
     const code = await listeningCode()
     const under = await scratch()
     const first = await openedOn(code, under, clock)
@@ -726,13 +713,13 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     const token = tendyToken(first, 0)
     const added = await tool(first, token, "tendy.listen", LISTENER)
     const listed = await tool(first, token, "tendy.listeners", {})
-    const woken = await steppedUntil(clock, STEP_MS, 3 * MINUTE_MS, () => lettersTo(first, builder, "time to merge"), (seen) => seen.length >= 1)
+    const woken = await clock.until(3 * MINUTE_MS, () => lettersTo(first, builder, "time to merge"), (seen) => seen.length >= 1)
     await first.stop()
     const second = await openedOn(code, under, clock)
-    const after = await steppedUntil(clock, STEP_MS, 2 * MINUTE_MS, () => lettersTo(second, builder, "time to merge"), (seen) => seen.length >= 2)
+    const after = await clock.until(2 * MINUTE_MS, () => lettersTo(second, builder, "time to merge"), (seen) => seen.length >= 2)
     const removed = await tool(second, lastToken(second), "tendy.unlisten", { id: "ci-green" })
     const kept = (await lettersTo(second, builder, "time to merge")).length
-    const quiet = await steppedThrough(clock, STEP_MS, 3 * MINUTE_MS, () => lettersTo(second, builder, "time to merge"))
+    const quiet = await restingThrough(clock, 3 * MINUTE_MS, () => lettersTo(second, builder, "time to merge"))
     const listedAfter = await tool(second, lastToken(second), "tendy.listeners", {})
     await second.stop()
     expect([added, listed]).toEqual([doneAll({ listening: "ci-green", firstLook: expect.any(String) }), done("listeners", [{ ...LISTENER, looks: 0, last: null, next: expect.any(String) }])])
@@ -743,7 +730,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
   })
 
   test("while its garden's automations are off, tendy.listen keeps the listener and says it will not look until the person turns them on; once on it answers listening", async () => {
-    const clock = manualClock(FAKE_START)
+    const clock = restingManual(FAKE_START)
     const code = await listeningCode()
     const daemon = await untouchedOn(code, await scratch(), clock)
     const home = await homeOf(daemon)
@@ -762,11 +749,11 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
   })
 
   test("a Tendy that is ended and forgotten leaves no listener part behind", async () => {
-    const clock = manualClock(FAKE_START)
+    const clock = restingManual(FAKE_START)
     const daemon = await openedOn(await listeningCode(), await scratch(), clock)
     const builder = await startUnder(daemon, "builder", await homeOf(daemon))
     await tool(daemon, tendyToken(daemon, 0), "tendy.listen", LISTENER)
-    await steppedUntil(clock, STEP_MS, 3 * MINUTE_MS, () => lettersTo(daemon, builder, "time to merge"), (seen) => seen.length >= 1)
+    await clock.until(3 * MINUTE_MS, () => lettersTo(daemon, builder, "time to merge"), (seen) => seen.length >= 1)
     const listenerParts = async (): Promise<readonly string[]> => (await partsOf(daemon)).filter((part) => part.startsWith("listeners/") && part.includes(builder)).sort()
     const kept = [`listeners/looks/${builder}/ci-green`, `listeners/ran/${builder}/written/ci-green`, `listeners/store/${builder}/looks`, `listeners/written/${builder}/ci-green`]
     const before = await until(listenerParts, (seen) => kept.every((part) => seen.includes(part)))
@@ -779,12 +766,12 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
   })
 
   test("a call its role does not pick, made from the source, is refused as the Builder's, it is told once after three such looks in a row, and the listener goes on", async () => {
-    const clock = manualClock(FAKE_START)
+    const clock = restingManual(FAKE_START)
     const daemon = await openedOn(await listeningCode(), await scratch(), clock)
     const builder = await startUnder(daemon, "builder", await homeOf(daemon))
     const counting = { id: "counting", every: MINUTE_MS, when: "async () => true", then: `async (tend) => { const counted = await tend.call("shelf.count", {}); return tend.mail(tend.caller.who.tendy, "Counted: " + (counted.kind === "refused" ? counted.refusal.why : counted.kind)) }` }
     await tool(daemon, tendyToken(daemon, 0), "tendy.listen", counting)
-    const counted = await steppedUntil(clock, STEP_MS, 4 * MINUTE_MS, () => lettersTo(daemon, builder, "Counted: "), (seen) => seen.length >= 3)
+    const counted = await clock.until(4 * MINUTE_MS, () => lettersTo(daemon, builder, "Counted: "), (seen) => seen.length >= 3)
     const told = await until(() => lettersTo(daemon, builder, "which you wrote with tendy.listen"), (seen) => seen.length > 0)
     await daemon.stop()
     expect(counted.map((words) => words.slice(words.indexOf("Counted: ")))).toEqual(["Counted: builder does not pick shelf.count", "Counted: builder does not pick shelf.count", "Counted: builder does not pick shelf.count"])
@@ -792,14 +779,14 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
   })
 
   test("with reviewing chosen in Home's settings after the listener was written, a call from the source that Safety's rules refuse is refused, and one they allow runs", async () => {
-    const clock = manualClock(FAKE_START)
+    const clock = restingManual(FAKE_START)
     const daemon = await openedOn(await listeningCode(), await scratch(), clock)
     const home = await homeOf(daemon)
     const builder = await startUnder(daemon, "builder", home)
     const shelving = { id: "shelving", every: MINUTE_MS, when: "async () => true", then: `async (tend) => { const put = await tend.call("shelf.put", { item: "poison" }); const peeked = await tend.call("shelf.peek", {}); return tend.mail(tend.caller.who.tendy, "Shelved: " + (put.kind === "refused" ? put.refusal.why : put.kind) + " / " + peeked.kind) }` }
     await tool(daemon, tendyToken(daemon, 0), "tendy.listen", shelving)
     expect(kindOfBody((await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "gate.safety", path: [], value: "reviewing" })).body)).toBe("done")
-    const shelved = await steppedUntil(clock, STEP_MS, 3 * MINUTE_MS, () => lettersTo(daemon, builder, "Shelved: "), (seen) => seen.length >= 1)
+    const shelved = await clock.until(3 * MINUTE_MS, () => lettersTo(daemon, builder, "Shelved: "), (seen) => seen.length >= 1)
     await daemon.stop()
     expect(shelved[0]?.slice(shelved[0].indexOf("Shelved: "))).toBe("Shelved: safety-review refused shelf.put: Safety keeps poison off the shelf. / done")
   })
@@ -1104,19 +1091,24 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
   })
 
   test("the peer's turn ends with no result: the listener mails it through messages.mail, the letter wakes it, and the result it then leaves wakes the Builder", async () => {
-    const clock = manualClock(FAKE_START)
-    const daemon = await openedOn(await resultCode(), await scratch(), clock, sourcesCounted())
+    const sources = sourcesCounted()
+    const moved: number[] = []
+    const clock = movesWatched(manualClock(FAKE_START), sources, moved)
+    const daemon = await openedOn(await resultCode(), await scratch(), clock, sources)
     const builder = await startUnder(daemon, "builder", await homeOf(daemon))
     const token = tendyToken(daemon, 0)
     const peer = await peerBeside(daemon, token)
     const rested = await idleOn(daemon, peer)
     daemon.program.play([{ kind: "call", tool: "tendy_leaveResult" }, { kind: "say", text: "Left one." }])
-    await tool(daemon, token, "tendy.listen", watching(peer, MINUTE_MS))
-    const woken = await steppedUntil(clock, STEP_MS, 5 * MINUTE_MS, () => lettersTo(daemon, builder, CAME_BACK), (seen) => seen.length >= 1)
+    await tool(daemon, token, "tendy.listen", watching(peer, LOOK_EVERY_MS))
+    await lookedOnce(clock, sources, LOOK_EVERY_MS)
+    await settled(async () => ({ toPeer: await lettersTo(daemon, peer, CHASE), peer: (await linesOf(daemon)).find((one) => one.id === peer), running: sources.running() }), (seen) => seen.toPeer.length >= 1 && seen.peer?.result !== null && seen.peer?.state.kind === "idle" && seen.running === 0, "the peer did not wake, leave a result and rest")
+    await lookedOnce(clock, sources, LOOK_EVERY_MS)
+    const { woken } = await settled(async () => ({ woken: await lettersTo(daemon, builder, CAME_BACK), running: sources.running() }), (seen) => seen.woken.length >= 1 && seen.running === 0, "the Builder was not woken with no source left running")
     const chased = daemon.program.deliveries().filter((one) => one.text.includes(CHASE))
     const toPeer = await lettersTo(daemon, peer, CHASE)
     await daemon.stop()
-    expect([rested.find((one) => one.id === peer)?.result, chased.length, toPeer.length]).toEqual([null, 1, 1])
+    expect([rested.find((one) => one.id === peer)?.result, chased.length, toPeer.length, moved]).toEqual([null, 1, 1, []])
     expect(woken.map((words) => words.slice(words.indexOf(CAME_BACK)))).toEqual([`${CAME_BACK} approved: The shelf holds; the jam lid is tight.`])
   })
 
@@ -1177,7 +1169,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
   const CHANGED_ROLE = "Tend changed your role from builder to fixer. Your tools and skills are now the fixer's."
   const BRIEF = "Review the work you are handed."
 
-  type Loop = Daemon & { readonly clock: ManualClock; readonly code: string; readonly home: TendyId; readonly github: GitHubStandIn }
+  type Loop = Daemon & { readonly clock: RestingManual; readonly code: string; readonly home: TendyId; readonly github: GitHubStandIn }
 
   const servedShelf = (): FakeRepo => {
     const repo = fakeRepo()
@@ -1185,13 +1177,13 @@ describe("the review loop, kept in your folder and started by a head that carrie
     return repo
   }
 
-  const openLoop = (code: string, under: string, clock: ManualClock, github: GitHubStandIn, can: Capabilities): Promise<Daemon> => openOn(servedShelf(), code, under, clock, github, can)
+  const openLoop = (code: string, under: string, clock: RestingManual, github: GitHubStandIn, can: Capabilities): Promise<Daemon> => openOn(servedShelf(), code, under, clock, github, can)
 
-  const openOn = async (repo: FakeRepo, code: string, under: string, clock: ManualClock, github: GitHubStandIn, can: Capabilities): Promise<Daemon> => {
-    const world = githubStandIn({ ...helperStandIn(realWorld()), clock }, github)
+  const openOn = async (repo: FakeRepo, code: string, under: string, clock: RestingManual, github: GitHubStandIn, can: Capabilities): Promise<Daemon> => {
+    const world = clock.world(githubStandIn(helperStandIn(realWorld()), github))
     const runtime = createDaemonRuntime()
     const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), can, world)
-    const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo, worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: diagnosed(world).diagnostics }))
+    const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: clock.counted("build", realBuild(`${under}/builds`, SDK)), report: () => {}, repo, worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return automationsOn(await yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() }))
   }
@@ -1210,9 +1202,9 @@ describe("the review loop, kept in your folder and started by a head that carrie
 
   type Act = (daemon: Daemon, holds: Holds, call: string, input: Json) => Promise<Answer>
 
-  const stepped = <T>(clock: ManualClock, look: () => Promise<T>, holds: (seen: T) => boolean, steps: number): Promise<T> => steppedUntil(clock, STEP_MS, steps * STEP_MS, look, holds)
+  const stepped = <T>(clock: RestingManual, look: () => Promise<T>, holds: (seen: T) => boolean, steps: number): Promise<T> => clock.until(steps * STEP_MS, look, holds)
 
-  const ownFolderLoaded = async (daemon: Daemon, clock: ManualClock): Promise<void> => {
+  const ownFolderLoaded = async (daemon: Daemon, clock: RestingManual): Promise<void> => {
     const written = await rpc(daemon, "settings.writeHere", daemon.app, { id: "code.own", path: [], value: OWN })
     if (kindOfBody(written.body) !== "done") throw new Error(JSON.stringify(written.body))
     const loaded = await stepped(clock, async () => JSON.stringify((await rpc(daemon, "code.yours", daemon.app, { machine: "local" })).body), (seen) => seen.includes("\"Review loop\""), 3 * LOOK_MS / STEP_MS)
@@ -1221,7 +1213,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
 
   const looping = async (safety: "yolo" | "reviewing"): Promise<Loop & { readonly head: TendyId }> => {
     const code = await realRolesCode()
-    const clock = manualClock(FAKE_START)
+    const clock = restingManual(FAKE_START)
     const github: GitHubStandIn = { shown: shownPull("SUCCESS", [APPROVAL], []), asked: [], opened: [] }
     const daemon = await openLoop(code, await scratch(), clock, github, NONE)
     await ownFolderLoaded(daemon, clock)
@@ -1295,7 +1287,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
   test("a head that carries the loop starts a Builder through it; its hand-in starts a Reviewer beside it, briefed without its name, which reads the work with review.work; ask for changes wakes the Builder once; the same Reviewer hears the work changed; approve wakes the Builder, the head's hand changes its role, it is told so in the same conversation, and Home lists it as a Fixer; the head is woken by none of it", async () => {
     const daemon = await looping("yolo")
     const seen = await wholeLoop(daemon, act)
-    const later = await steppedThrough(daemon.clock, STEP_MS, 2 * LOOK_MS, () => lettersTo(daemon, seen.builder, "Your work was reviewed"))
+    const later = await restingThrough(daemon.clock, 2 * LOOK_MS, () => lettersTo(daemon, seen.builder, "Your work was reviewed"))
     const finalLines = await linesOf(daemon)
     const toHead = await mailRows(daemon, daemon.head)
     const plan = daemon.program.launches().at(-1)
@@ -1338,9 +1330,10 @@ describe("the review loop, kept in your folder and started by a head that carrie
         settled = true
       })
       while (!settled) {
+        await daemon.clock.rest()
         await allowChecks()
-        daemon.clock.advance(JUDGED_STEP_MS)
-        await settleFor(10)
+        await daemon.clock.rest()
+        if (!settled) await daemon.clock.passes(JUDGED_STEP_MS)
       }
       return acting
     }
@@ -1404,9 +1397,10 @@ describe("the review loop, kept in your folder and started by a head that carrie
     }
     const allowed = async (settled: { answer: Answer | null }): Promise<Answer> => {
       while (settled.answer === null) {
+        await daemon.clock.rest()
         await allowChecks()
-        daemon.clock.advance(JUDGED_STEP_MS)
-        await settleFor(10)
+        await daemon.clock.rest()
+        if (settled.answer === null) await daemon.clock.passes(JUDGED_STEP_MS)
       }
       return settled.answer
     }
@@ -1430,7 +1424,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await act(daemon, AS_REVIEWER, "review.work", {})
     await act(daemon, AS_REVIEWER, "review.post", { verdict: "ask for changes", words: findings })
     const woken = await stepped(daemon.clock, () => lettersTo(daemon, builder, CHANGES), (seen) => seen.length >= 1, 2 * LOOK_MS / STEP_MS)
-    const later = await steppedThrough(daemon.clock, STEP_MS, 3 * LOOK_MS, async () => delivered(daemon, REMINDED))
+    const later = await restingThrough(daemon.clock, 3 * LOOK_MS, async () => delivered(daemon, REMINDED))
     const toHead = await mailRows(daemon, daemon.head)
     await daemon.stop()
     expect([reminded.length, later.length, woken.map((words) => words.includes(`${CHANGES}\n\n${quoted(findings)}`)), toHead]).toEqual([1, 1, [true], []] as never)
@@ -1465,7 +1459,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
 
   const fixingWith = async (can: Capabilities): Promise<Loop & { readonly fixer: TendyId }> => {
     const code = await realRolesCode()
-    const clock = manualClock(FAKE_START)
+    const clock = restingManual(FAKE_START)
     const github: GitHubStandIn = { shown: shownPull("SUCCESS", [APPROVAL], []), asked: [], opened: [] }
     const daemon = await openLoop(code, await scratch(), clock, github, can)
     const home = await homeOf(daemon)
@@ -1493,7 +1487,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     if (advanced.kind !== "advanced") throw new Error("the stand-in remote did not take the head branch")
     const under = await scratch()
     const github: GitHubStandIn = { shown: shownPull("SUCCESS", [], []), asked: [], opened: [] }
-    const daemon = await openOn(repo, await realRolesCode(), under, manualClock(FAKE_START), github, NONE)
+    const daemon = await openOn(repo, await realRolesCode(), under, restingManual(FAKE_START), github, NONE)
     const home = await homeOf(daemon)
     for (const [id, value] of [["gate.safety", "yolo"], ["repository", ON_GITHUB]] as const) {
       const written = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id, path: [], value })
@@ -1536,7 +1530,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const daemon = await approvedFixer(shownPull("SUCCESS", [APPROVAL], []))
     daemon.github.shown = shownPull("FAILURE", [APPROVAL], [])
     const woken = await stepped(daemon.clock, async () => owedLetters(daemon), (seen) => seen.length > 0, 2 * OWED_LOOK_MS / STEP_MS)
-    const later = await steppedThrough(daemon.clock, STEP_MS, 2 * OWED_LOOK_MS, async () => owedLetters(daemon))
+    const later = await restingThrough(daemon.clock, 2 * OWED_LOOK_MS, async () => owedLetters(daemon))
     const letters = await lettersTo(daemon, daemon.builder, OWES)
     const plan = daemon.program.launches().at(-1)
     const role = (await linesOf(daemon)).find((one) => one.id === daemon.builder)?.role
@@ -1571,7 +1565,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const left = await act(daemon, AS_FIXER, "pr.take", TAKEN)
     daemon.github.shown = shownPull("SUCCESS", [], [THREAD])
     const woken = await stepped(daemon.clock, async () => owedLetters(daemon), (seen) => seen.length > 0, 2 * OWED_LOOK_MS / STEP_MS)
-    const later = await steppedThrough(daemon.clock, STEP_MS, 2 * OWED_LOOK_MS, async () => owedLetters(daemon))
+    const later = await restingThrough(daemon.clock, 2 * OWED_LOOK_MS, async () => owedLetters(daemon))
     const letters = await lettersTo(daemon, daemon.fixer, OWES)
     await daemon.stop()
     expect([left.kind, woken.length, later.length, letters.length, letters[0]?.includes(THREAD_WAITS)]).toEqual(["done", 1, 1, 1, true])
@@ -1584,7 +1578,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const told = await stepped(first.clock, async () => owedLetters(first), (seen) => seen.length > 0, 2 * OWED_LOOK_MS / STEP_MS)
     const kept = await stepped(first.clock, async () => (await partsOf(first)).some((part) => part.endsWith(`/${partKey([FIXER_TOLD])}`)), (seen) => seen, 2 * OWED_LOOK_MS / STEP_MS)
     await first.stop()
-    const second = await openLoop(await realRolesCode(), first.under, first.clock, first.github, NONE)
+    const second = await openLoop(first.code, first.under, first.clock, first.github, NONE)
     const askedBefore = first.github.asked.length
     await stepped(first.clock, async () => first.github.asked.length, (asked) => asked >= askedBefore + 2, 3 * OWED_LOOK_MS / STEP_MS)
     const looked = first.github.asked.length - askedBefore
@@ -1606,7 +1600,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const whileRunning = readiesSent(daemon.github)
     daemon.github.shown = draftPull("SUCCESS", "main")
     const once = await stepped(daemon.clock, async () => readiesSent(daemon.github), (sent) => sent > 0, 2 * OWED_LOOK_MS / STEP_MS)
-    await steppedThrough(daemon.clock, STEP_MS, 2 * OWED_LOOK_MS, async () => readiesSent(daemon.github))
+    await restingThrough(daemon.clock, 2 * OWED_LOOK_MS, async () => readiesSent(daemon.github))
     const role = (await linesOf(daemon)).find((one) => one.id === daemon.builder)?.role
     const letters = await lettersTo(daemon, daemon.builder, STAYS)
     await daemon.stop()
@@ -1616,9 +1610,9 @@ describe("the review loop, kept in your folder and started by a head that carrie
   test("an approved Fixer's stacked draft stays a draft: it is woken once with why, in the refusal's words, and a restart of the daemon tells it nothing again", async () => {
     const first = await approvedFixer(draftPull("SUCCESS", "robin/base"))
     const woken = await stepped(first.clock, async () => delivered(first, STAYS), (seen) => seen.length > 0, 2 * OWED_LOOK_MS / STEP_MS)
-    const later = await steppedThrough(first.clock, STEP_MS, 2 * OWED_LOOK_MS, async () => delivered(first, STAYS))
+    const later = await restingThrough(first.clock, 2 * OWED_LOOK_MS, async () => delivered(first, STAYS))
     await first.stop()
-    const second = await openLoop(await realRolesCode(), first.under, first.clock, first.github, NONE)
+    const second = await openLoop(first.code, first.under, first.clock, first.github, NONE)
     await until(async () => JSON.stringify((await rpc(second, "code.yours", second.app, { machine: "local" })).body), (seen) => seen.includes("\"Review loop\""))
     const askedBefore = first.github.asked.length
     await stepped(first.clock, async () => first.github.asked.length, (asked) => asked >= askedBefore + 4, 8 * OWED_LOOK_MS / STEP_MS)
@@ -1635,7 +1629,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await act(daemon, AS_FIXER, "pr.take", TAKEN)
     const askedBefore = daemon.github.asked.length
     await stepped(daemon.clock, async () => daemon.github.asked.length, (asked) => asked >= askedBefore + 3, 4 * OWED_LOOK_MS / STEP_MS)
-    await steppedThrough(daemon.clock, STEP_MS, OWED_LOOK_MS, async () => readiesSent(daemon.github))
+    await restingThrough(daemon.clock, OWED_LOOK_MS, async () => readiesSent(daemon.github))
     const letters = await lettersTo(daemon, daemon.fixer, STAYS)
     await daemon.stop()
     expect([daemon.github.asked.length - askedBefore >= 3, readiesSent(daemon.github), letters]).toEqual([true, 0, []])

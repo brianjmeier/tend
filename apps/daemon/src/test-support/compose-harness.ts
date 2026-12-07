@@ -1533,23 +1533,6 @@ export const listedAsks = async (daemon: Daemon): Promise<readonly { readonly id
 export const mailRows = async (daemon: Daemon, tendy: TendyId): Promise<readonly TranscriptRow[]> => (await rowsOf(daemon, tendy)).filter((row) => row.kind === "mail")
 export const errorOf = (body: Json): { readonly kind: string; readonly why: string } => (body as { readonly error: { readonly kind: string; readonly why: string } }).error
 export const settleFor = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-export const STEP_SETTLE_MS = 10
-export const steppedThrough = async <T>(clock: ManualClock, stepMs: number, spanMs: number, look: () => Promise<T>): Promise<T> => {
-  for (let passed = 0; passed < spanMs; passed += stepMs) {
-    clock.advance(stepMs)
-    await settleFor(STEP_SETTLE_MS)
-  }
-  return look()
-}
-export const steppedUntil = async <T>(clock: ManualClock, stepMs: number, spanMs: number, look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => {
-  let seen = await look()
-  for (let passed = 0; passed < spanMs && !holds(seen); passed += stepMs) {
-    clock.advance(stepMs)
-    await settleFor(STEP_SETTLE_MS)
-    seen = await look()
-  }
-  return holds(seen) ? seen : until(look, holds)
-}
 export const TENDY_TOOL = resolve(import.meta.dir, "../../../../toolkits/tendy/index.ts")
 export const GARDEN_TOOL = resolve(import.meta.dir, "../../../../toolkits/garden")
 export const GITHUB_GRAPHQL = "https://api.github.com/graphql"
