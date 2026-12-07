@@ -78,7 +78,7 @@ const rowsUnder = (scene: Scene, parent: TendyId): readonly TendyRowView[] =>
     machine: null,
     heard: null,
     waiting: [],
-    moves: { role: seed.role.id, roles: ROLES, parent: seed.parent, parents: PARENTS, up: null, down: null, moving: null, asked: [] },
+    moves: { role: seed.role.id, roles: ROLES, parent: seed.parent, parents: PARENTS, up: null, down: null, beside: [], moving: null, asked: [] },
     started: rowsUnder(scene, seed.id),
   }))
 

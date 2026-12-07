@@ -88,6 +88,8 @@ export type MoveOutcome =
 
 export type MovedSetting = { readonly id: string; readonly label: string; readonly critical: boolean; readonly was: string; readonly becomes: string }
 
+export const movedSettingLine = (one: MovedSetting): string => `${one.label}${one.critical ? " (critical)" : ""}: ${one.was}, then ${one.becomes}`
+
 export type HeadsAbove = { readonly from: readonly TendyId[]; readonly to: readonly TendyId[] }
 
 export type MoveWaiting = {

@@ -141,10 +141,15 @@ afterEach(() => restored())
 
 const rowAt = (view: View, name: RegExp | string): number => tree(view).getAllByRole("treeitem").indexOf(tree(view).getByRole("treeitem", { name }))
 
-const dragged = async (view: View, from: RegExp | string, onto: RegExp | string, part: number) => {
+const held = async (view: View, from: RegExp | string, onto: RegExp | string, part: number): Promise<number> => {
   const y = (rowAt(view, onto) + part) * ROW_HEIGHT
   await act(async () => void fireEvent.pointerDown(tree(view).getByRole("treeitem", { name: from }), { button: 0, pointerId: 1, pointerType: "mouse", clientX: 40, clientY: rowAt(view, from) * ROW_HEIGHT + 16 }))
   await act(async () => void fireEvent.pointerMove(window, { pointerId: 1, clientX: 40, clientY: y }))
+  return y
+}
+
+const dragged = async (view: View, from: RegExp | string, onto: RegExp | string, part: number) => {
+  const y = await held(view, from, onto, part)
   await act(async () => void fireEvent.pointerUp(window, { pointerId: 1, clientX: 40, clientY: y }))
 }
 
@@ -155,7 +160,7 @@ const MIDDLE = 0.5
 const BOTTOM = 0.9
 
 const answered = async (view: View, title: string, words: string, verb: string) => {
-  const dialog = view.getByRole("dialog", { name: title })
+  const dialog = view.getByRole("alertdialog", { name: title })
   await act(async () => {
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Why" }), { target: { value: words } })
     fireEvent.click(within(dialog).getByRole("button", { name: verb }))
@@ -168,14 +173,14 @@ test("a row dragged onto another garden asks why, and asks the move with the rea
   expect(seen.acts).toEqual([])
   await answered(view, "Move Willow into Fern?", "the billing work lives in Fern", "Ask to move")
   expect(seen.acts).toEqual([{ kind: "adopt", tendy: at("t-dusk-otter"), parent: at("t-fern"), why: "the billing work lives in Fern" }])
-  expect(view.queryByRole("dialog")).toBeNull()
+  expect(view.queryByRole("alertdialog")).toBeNull()
 })
 
 test("a row dragged onto Home or into a garden nested deeper asks to grow there, and Escape asks nothing", async () => {
   const { view, seen } = drawnLive(GARDENS, fixture())
   await dragged(view, /^Maple/, "Home", MIDDLE)
   await act(async () => void fireEvent.keyDown(view.getByRole("textbox", { name: "Why" }), { key: "Escape" }))
-  expect(view.queryByRole("dialog")).toBeNull()
+  expect(view.queryByRole("alertdialog")).toBeNull()
   await dragged(view, "Fern", /^Linden/, MIDDLE)
   await answered(view, "Move Fern into Linden?", "Linden now runs the planting", "Ask to move")
   expect(seen.acts).toEqual([{ kind: "adopt", tendy: at("t-fern"), parent: at("t-tidal-wren"), why: "Linden now runs the planting" }])
@@ -191,7 +196,7 @@ test("a row dragged to the top or bottom edge of a row beside it is placed there
     { kind: "order", tendy: at("t-dusk-otter"), after: at("t-reed") },
     { kind: "order", tendy: at("t-moss"), after: at("t-fern") },
   ])
-  expect(view.queryByRole("dialog")).toBeNull()
+  expect(view.queryByRole("alertdialog")).toBeNull()
 })
 
 test("a row dropped where it already grows, where it already stands, or inside its own garden asks and places nothing", async () => {
@@ -200,7 +205,24 @@ test("a row dropped where it already grows, where it already stands, or inside i
   await dragged(view, /^Willow/, /^Rowan/, BOTTOM)
   await dragged(view, /^Rowan/, /^Maple/, MIDDLE)
   await dragged(view, /^Rowan/, /^Rowan/, MIDDLE)
-  expect([seen.acts, view.queryByRole("dialog")]).toEqual([[], null])
+  expect([seen.acts, view.queryByRole("alertdialog")]).toEqual([[], null])
+})
+
+test("a row held below an open garden shows where it lands: after everything inside that garden, at that garden's depth", async () => {
+  const { view } = drawnLive(GARDENS, fixture())
+  await held(view, /^Thistle/, /^Rowan/, BOTTOM)
+  const line = document.querySelector<HTMLElement>("[data-drop-line]")!
+  const rowan = tree(view).getByRole("treeitem", { name: /^Rowan/ })
+  expect([line.style.top, line.style.left]).toEqual([`${(rowAt(view, /^Maple/) + 1) * ROW_HEIGHT - 1}px`, rowan.style.paddingLeft])
+})
+
+test("a reason is asked before a move is: Ask to move and Refuse stay off while Why is blank", async () => {
+  const { view, seen } = drawnLive(GARDENS, fixture())
+  await dragged(view, /^Willow/, "Fern", MIDDLE)
+  const dialog = view.getByRole("alertdialog", { name: "Move Willow into Fern?" })
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Why" }), { target: { value: "  " } })
+  fireEvent.submit(dialog)
+  expect([within(dialog).getByRole<HTMLButtonElement>("button", { name: "Ask to move" }).disabled, seen.acts, view.queryByRole("alertdialog") === null]).toEqual([true, [], false])
 })
 
 test("a drag is never a press: the row dropped is not opened", async () => {
@@ -226,6 +248,13 @@ test("Move up and Move down in a row's menu place it among the rows beside it, a
   ])
 })
 
+test("a Gardener reads what a move changes before it agrees", () => {
+  const data = waitingOnBoth()
+  const safety = { id: "gate.safety", label: "Safety", critical: true, was: "reviewing", becomes: "yolo" }
+  const { view } = drawnLive(GARDENS, { ...data, moves: data.moves.map((move) => ({ ...move, changes: [safety] })) })
+  expect(within(tree(view).getByRole("treeitem", { name: "Fern" })).getByRole("group", { name: "Move Willow from Moss into Fern?" }).textContent).toContain("Safety (critical): reviewing, then yolo")
+})
+
 const waitingOnBoth = () => {
   const data = fixture()
   const move = { id: "move-1", by: { kind: "person" as const }, asker: "the person", tendy: at("t-dusk-otter"), name: "Willow", from: at("t-moss"), to: at("t-fern"), about: "", why: "the work belongs there", at: FIXTURE_AT, changes: [], above: { from: [], to: [] }, due: FIXTURE_AT, waiting: [at("t-moss"), at("t-fern")] }
@@ -236,8 +265,9 @@ test("a move waiting on its Gardeners reads on the moved row, and each Gardener'
   const { view, seen } = drawnLive(GARDENS, waitingOnBoth())
   expect(tree(view).getByRole("treeitem", { name: /^Willow/ }).textContent).toContain("moving into Fern, waiting on Moss and Fern")
   const asked = (garden: string) => within(tree(view).getByRole("treeitem", { name: garden })).getByRole("group", { name: "Move Willow from Moss into Fern?" })
-  fireEvent.click(within(asked("Moss")).getByRole("button", { name: "Agree" }))
-  fireEvent.click(within(asked("Fern")).getByRole("button", { name: "Refuse" }))
+  expect(asked("Fern").textContent).toContain('the person wrote: "the work belongs there"')
+  fireEvent.click(within(asked("Moss")).getByRole("button", { name: "Agree to move Willow from Moss into Fern" }))
+  fireEvent.click(within(asked("Fern")).getByRole("button", { name: "Refuse moving Willow from Moss into Fern…" }))
   expect(seen.acts).toEqual([{ kind: "answerMove", tendy: at("t-dusk-otter"), head: at("t-moss"), answer: "agree", words: "" }])
   await answered(view, "Refuse moving Willow from Moss into Fern?", "Fern is full this week", "Refuse")
   expect(seen.acts).toEqual([

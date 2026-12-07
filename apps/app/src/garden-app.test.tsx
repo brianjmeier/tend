@@ -1138,7 +1138,7 @@ describe("the garden shell on the daemon's data", () => {
       fireEvent.click(body().getByRole("menuitemradio", { name: garden }))
       await frame()
     })
-    const dialog = body().getByRole("dialog", { name: `Move Moss into ${garden}?` })
+    const dialog = body().getByRole("alertdialog", { name: `Move Moss into ${garden}?` })
     await act(async () => {
       fireEvent.change(within(dialog).getByRole("textbox", { name: "Why" }), { target: { value: why } })
       fireEvent.click(within(dialog).getByRole("button", { name: "Ask to move" }))
@@ -1150,7 +1150,7 @@ describe("the garden shell on the daemon's data", () => {
     const { client } = mounted({})
     await grownIn("Fern", "the billing work lives in Fern")
     expect(callsTo(client, "tendies.move")).toEqual([{ tendy: MOSS, parent: TendyId.spelled("t-fern"), why: "the billing work lives in Fern" }])
-    expect(body().queryByRole("dialog")).toBeNull()
+    expect(body().queryByRole("alertdialog")).toBeNull()
     await waitFor(() => expect(strip()!.textContent).toContain("no procedure tendies.move"))
   })
 
@@ -1172,7 +1172,7 @@ describe("the garden shell on the daemon's data", () => {
     const { client } = mounted({ stream: [{ ...fixture(), moves: [move] }] })
     await waitFor(() => gardenLine(MOSS))
     await act(async () => {
-      fireEvent.click(within(within(gardenLine(MOSS)).getByRole("group", { name: "Move Willow from Moss into Fern?" })).getByRole("button", { name: "Agree" }))
+      fireEvent.click(within(within(gardenLine(MOSS)).getByRole("group", { name: "Move Willow from Moss into Fern?" })).getByRole("button", { name: "Agree to move Willow from Moss into Fern" }))
       await frame()
     })
     expect(callsTo(client, "tendies.answerMove")).toEqual([{ tendy: TendyId.spelled("t-dusk-otter"), head: MOSS, answer: "agree", words: "" }])

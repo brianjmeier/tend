@@ -665,6 +665,7 @@ describe("where a row may move", () => {
       ],
       up: null,
       down: FERN,
+      beside: [MOSS, FERN],
       moving: null,
       asked: [],
     })
@@ -709,8 +710,22 @@ describe("where a row may move", () => {
     const all = everyRow(viewOf(filled(asked, HOME), "gardens", "tendies").tendies)
     const moves = (id: TendyId) => all.find((one) => one.id === id)!.moves
     expect([moves(DUSK_OTTER).moving, moves(EMBER).moving, moves(QUIET_HERON).moving]).toEqual(["moving into Fern, waiting on Moss and Fern", "moving into Home, waiting on Home", null])
-    expect([moves(MOSS).asked, moves(FERN).asked, moves(DUSK_OTTER).asked]).toEqual([[{ tendy: DUSK_OTTER, name: "Willow", from: "Moss", into: "Fern" }], [{ tendy: DUSK_OTTER, name: "Willow", from: "Moss", into: "Fern" }], []])
-    expect(gardenTreeOf(asked, FIXTURE_NOW)!.home.moves.asked).toEqual([{ tendy: EMBER, name: "Poppy", from: "Fern", into: "Home" }])
+    const willow = { tendy: DUSK_OTTER, name: "Willow", from: "Moss", into: "Fern", why: 'the person wrote: "the work belongs there"', changes: [] }
+    expect([moves(MOSS).asked, moves(FERN).asked, moves(DUSK_OTTER).asked]).toEqual([[willow], [willow], []])
+    expect(gardenTreeOf(asked, FIXTURE_NOW)!.home.moves.asked).toEqual([{ tendy: EMBER, name: "Poppy", from: "Fern", into: "Home", why: 'the person wrote: "the work belongs there"', changes: [] }])
+  })
+
+  test("a Gardener asked a move that changes Safety reads that change and the asker's reason on its row, as an agent Gardener's mail does", () => {
+    const safety = { id: "gate.safety", label: "Safety", critical: true, was: "reviewing", becomes: "yolo" }
+    const asked = { ...data, moves: [{ ...waitingMove(DUSK_OTTER, "Willow", MOSS, FERN, [FERN]), changes: [safety] }] }
+    const fern = everyRow(viewOf(filled(asked, HOME), "gardens", "tendies").tendies).find((one) => one.id === FERN)!
+    expect(fern.moves.asked.map((one) => [one.why, one.changes])).toEqual([['the person wrote: "the work belongs there"', ["Safety (critical): reviewing, then yolo"]]])
+  })
+
+  test("a row is offered the Tendies beside it to be placed among, and a row on another machine or a helper none", () => {
+    const far = { ...data, tendies: data.tendies.map((tendy) => (tendy.id === DUSK_OTTER ? { ...tendy, machine: "devbox" } : tendy)) }
+    const all = everyRow(viewOf(filled(far, HOME), "gardens", "tendies").tendies)
+    expect([FERN, DUSK_OTTER].map((id) => all.find((one) => one.id === id)!.moves.beside)).toEqual([[MOSS, FERN], []])
   })
 
   test("while no role may be given, a row offers none to move to", () => {

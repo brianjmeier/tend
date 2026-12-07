@@ -48,7 +48,7 @@ const keep = (event: { readonly stopPropagation: () => void }) => event.stopProp
 
 type Band = { readonly left: number; readonly top: number; readonly width: number }
 
-type Measured = Band & { readonly id: TendyId; readonly height: number }
+type Measured = Band & { readonly id: TendyId; readonly height: number; readonly level: number; readonly indent: number }
 
 type Drop = { readonly kind: "order"; readonly after: After; readonly line: Band } | { readonly kind: "into"; readonly parent: Choice<TendyId> }
 
@@ -59,33 +59,33 @@ const sameDrop = (a: Drop | null, b: Drop | null): boolean => JSON.stringify(a) 
 const measured = (root: HTMLElement | null): readonly Measured[] =>
   [...(root?.querySelectorAll<HTMLElement>("[data-garden]") ?? [])].map((element) => {
     const box = element.getBoundingClientRect()
-    return { id: element.dataset.garden as TendyId, left: box.left, top: box.top, width: box.width, height: box.height }
+    const indent = parseFloat(element.style.paddingLeft)
+    return { id: element.dataset.garden as TendyId, left: box.left, top: box.top, width: box.width, height: box.height, level: Number(element.getAttribute("aria-level")), indent }
   })
 
-const dropAt = (at: Point, rows: readonly Measured[], row: TendyRowView, beside: readonly TendyId[]): Drop | null => {
+const lastInside = (rows: readonly Measured[], under: Measured): Measured => {
+  const at = rows.indexOf(under)
+  const end = rows.findIndex((one, index) => index > at && one.level <= under.level)
+  return rows[(end < 0 ? rows.length : end) - 1]!
+}
+
+const orderLine = (rows: readonly Measured[], under: Measured, above: boolean): Band => {
+  const edge = above ? under.top : (({ top, height }) => top + height)(lastInside(rows, under))
+  return { left: under.left + under.indent, top: edge, width: under.width - under.indent }
+}
+
+const dropAt = (at: Point, rows: readonly Measured[], row: TendyRowView): Drop | null => {
+  const beside = row.moves.beside
   const under = rows.find((one) => at.y >= one.top && at.y < one.top + one.height)
   if (under === undefined || under.id === row.id) return null
   const part = (at.y - under.top) / under.height
   if ((part < EDGE || part > 1 - EDGE) && beside.includes(under.id)) {
     const above = part < EDGE
     const after = placedBefore(beside, row.id, above ? under.id : (beside[beside.indexOf(under.id) + 1] ?? null))
-    return after === null ? null : { kind: "order", after, line: { left: under.left, top: above ? under.top : under.top + under.height, width: under.width } }
+    return after === null ? null : { kind: "order", after, line: orderLine(rows, under, above) }
   }
   const parent = row.moves.parents.find((one) => one.value === under.id && one.value !== row.moves.parent)
   return parent === undefined ? null : { kind: "into", parent }
-}
-
-const besideOf = (tree: GardenTree): ReadonlyMap<TendyId, readonly TendyId[]> => {
-  const beside = new Map<TendyId, readonly TendyId[]>()
-  const walk = (rows: readonly TendyRowView[]) => {
-    const ids = rows.map((one) => one.id)
-    for (const one of rows) {
-      beside.set(one.id, one.machine === null ? ids : [])
-      walk(one.started)
-    }
-  }
-  walk(tree.gardens)
-  return beside
 }
 
 const refusingWhy = (asked: MoveAsked): WordsAsked => ({ title: `Refuse moving ${asked.name} from ${asked.from} into ${asked.into}?`, label: "Why", verb: "Refuse", icon: "x", press: "danger" })
@@ -93,12 +93,20 @@ const refusingWhy = (asked: MoveAsked): WordsAsked => ({ title: `Refuse moving $
 type Asking = { readonly kind: "move"; readonly row: TendyRowView; readonly parent: Choice<TendyId> } | { readonly kind: "refuse"; readonly head: TendyId; readonly asked: MoveAsked }
 
 function AskedOf({ head, asked, seen, onRefuse }: { readonly head: TendyId; readonly asked: MoveAsked; readonly seen: Seen; readonly onRefuse: (asking: Asking) => void }) {
-  const words = `Move ${asked.name} from ${asked.from} into ${asked.into}?`
+  const moving = `${asked.name} from ${asked.from} into ${asked.into}`
   return (
-    <div role="group" aria-label={words} className="flex w-full min-w-0 items-center gap-1 pl-[22px] text-meta font-normal text-muted" onClick={keep} onKeyDown={keep}>
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{words}</span>
-      <IconButton name="check" label="Agree" size={13} box={20} className="" onClick={() => void seen.live.act({ kind: "answerMove", tendy: asked.tendy, head, answer: "agree", words: "" })} />
-      <IconButton name="x" label="Refuse" size={13} box={20} className="" onClick={() => onRefuse({ kind: "refuse", head, asked })} />
+    <div role="group" aria-label={`Move ${moving}?`} className="flex w-full min-w-0 items-start gap-1 pl-[22px] text-meta font-normal text-muted" onClick={keep} onKeyDown={keep}>
+      <span className="flex min-w-0 flex-1 flex-col [overflow-wrap:anywhere]">
+        <span>{`Move ${moving}?`}</span>
+        <span>{asked.why}</span>
+        {asked.changes.map((change) => (
+          <span key={change} className="text-warning-text">
+            {change}
+          </span>
+        ))}
+      </span>
+      <IconButton name="check" label={`Agree to move ${moving}`} size={13} box={20} className="" onClick={() => void seen.live.act({ kind: "answerMove", tendy: asked.tendy, head, answer: "agree", words: "" })} />
+      <IconButton name="x" label={`Refuse moving ${moving}…`} size={13} box={20} className="" onClick={() => onRefuse({ kind: "refuse", head, asked })} />
     </div>
   )
 }
@@ -200,9 +208,8 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
   const fold = (tendy: TendyId, folded: boolean) => setHeld((was) => new Map([...was, [tendy, folded]]))
   const root = useRef<HTMLDivElement | null>(null)
   const [asking, setAsking] = useState<Asking | null>(null)
-  const beside = besideOf(tree)
   const drag = usePointerDrag<TendyRowView, Drop>({
-    targetAt: (at, row) => dropAt(at, measured(root.current), row, beside.get(row.id) ?? []),
+    targetAt: (at, row) => dropAt(at, measured(root.current), row),
     same: sameDrop,
     onDrop: (row, drop) => {
       if (drop?.kind === "order") void live.act({ kind: "order", tendy: row.id, after: drop.after })

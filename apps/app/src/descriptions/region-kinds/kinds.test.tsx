@@ -528,7 +528,7 @@ describe("the region kinds a garden's regions are drawn by", () => {
     })
     await chosen(/^Role/, "Planners")
     await chosen(/^Grows in/, "Home")
-    const asked = view.getByRole("dialog", { name: "Move Rowan into Home?" })
+    const asked = view.getByRole("alertdialog", { name: "Move Rowan into Home?" })
     await act(async () => {
       fireEvent.change(within(asked).getByRole("textbox", { name: "Why" }), { target: { value: "it plans for everyone now" } })
       fireEvent.submit(asked)

@@ -255,7 +255,7 @@ export type WaitingLine = { readonly key: string; readonly what: string; readonl
 
 export type AsksView = { readonly asks: readonly AskView[]; readonly troubles: readonly Trouble[]; readonly waiting: readonly WaitingLine[] }
 
-export type MoveAsked = { readonly tendy: TendyId; readonly name: string; readonly from: string; readonly into: string }
+export type MoveAsked = { readonly tendy: TendyId; readonly name: string; readonly from: string; readonly into: string; readonly why: string; readonly changes: readonly string[] }
 
 export type Moves = {
   readonly role: RoleId
@@ -264,6 +264,7 @@ export type Moves = {
   readonly parents: readonly Choice<TendyId>[]
   readonly up: After | null
   readonly down: After | null
+  readonly beside: readonly TendyId[]
   readonly moving: string | null
   readonly asked: readonly MoveAsked[]
 }

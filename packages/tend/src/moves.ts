@@ -1,5 +1,5 @@
 import { stampOf, type Clock, type Ids } from "../../world/src/index"
-import { andJoined, letterFromWords, sameHand, type Answer, type Hand, type HeadsAbove, type MoveAnswering, type MoveBook, type MovedSetting, type MoveKept, type MoveOutcome, type MoveWaiting, type Moving, type TendyId } from "../../protocol/src/index"
+import { andJoined, letterFromWords, movedSettingLine, sameHand, type Answer, type Hand, type HeadsAbove, type MoveAnswering, type MoveBook, type MovedSetting, type MoveKept, type MoveOutcome, type MoveWaiting, type Moving, type TendyId } from "../../protocol/src/index"
 import { done, queued, refused } from "./answers"
 import { derivedToolkit } from "./derived"
 import { gardenCalled, gardensAbove, getTendy, type Roster } from "./ports"
@@ -50,10 +50,8 @@ const sameChanges = (a: readonly MovedSetting[], b: readonly MovedSetting[]): bo
 
 const sameAbove = (a: HeadsAbove, b: HeadsAbove): boolean => a.from.join() === b.from.join() && a.to.join() === b.to.join()
 
-const changeLine = (one: MovedSetting): string => `${one.label}${one.critical ? " (critical)" : ""}: ${one.was}, then ${one.becomes}`
-
 const changesWords = (name: string, changes: readonly MovedSetting[]): string =>
-  changes.length === 0 ? `What ${name} and every Tendy in its garden run under stays as it is: Safety and every setting they take.` : [`What ${name} and every Tendy in its garden run under changes:`, ...changes.map((one) => `- ${changeLine(one)}`)].join("\n")
+  changes.length === 0 ? `What ${name} and every Tendy in its garden run under stays as it is: Safety and every setting they take.` : [`What ${name} and every Tendy in its garden run under changes:`, ...changes.map((one) => `- ${movedSettingLine(one)}`)].join("\n")
 
 const outcomeWords = (move: MoveWaiting, outcome: MoveOutcome, named: (tendy: TendyId) => string): string => {
   const asked = `asked by ${move.asker} because "${move.why}"`
