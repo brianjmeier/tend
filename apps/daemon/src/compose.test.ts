@@ -11703,6 +11703,17 @@ describe("a Tendy's name, through the daemon's socket, with the real Builder rol
     expect([byTendy.status === 200, answered.status, named, left]).toEqual([false, 200, "jam shelf", null] as never)
   })
 
+  test("a Builder's proposed name leaves its proposals card when the person renames the Builder on its page instead", async () => {
+    const daemon = await buildersAtHome()
+    await launched(daemon, 1)
+    await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "tendy.proposeName", input: { name: "jam shelf" } })
+    await until(() => proposalsOf(daemon, daemon.builder), (one) => one !== null)
+    const renamed = await rpcAnswer(daemon, "tendies.rename", daemon.app, { tendy: daemon.builder, name: "pickle shelf" })
+    const left = await until(() => proposalsOf(daemon, daemon.builder), (one) => one === null)
+    await daemon.stop()
+    expect([renamed, left]).toEqual([{ kind: "done", done: { name: "pickle shelf" } }, null] as never)
+  })
+
   test("a start under a name another Tendy goes by starts nothing and says why", async () => {
     const daemon = await buildersAtHome()
     const taken = await nameOn(daemon, daemon.builder)

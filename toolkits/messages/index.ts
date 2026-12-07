@@ -59,8 +59,6 @@ const argumentOf = (argument: ArgumentInput): Ask["argument"] | null => {
   return argument.region === undefined || argument.region.trim() === "" ? null : { kind: "page", region: argument.region as RegionId }
 }
 
-const NO_OPTIONS = "every question needs at least one option, under which the person picks and writes: give each question its options and ask again"
-
 const NO_CHANGE = "change says what changed in the question and why, in a sentence the person reads on its card: give it and revise again"
 
 const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
@@ -68,7 +66,6 @@ const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
   if (input.holdsUp.trim() === "") return NO_HOLDS_UP
   if (!Number.isInteger(input.answerWithinMinutes) || input.answerWithinMinutes < FLOOR_MINUTES) return TOO_SOON
   if (input.answerWithinMinutes > CEILING_MINUTES) return TOO_LATE
-  if (input.questions.some((one) => one.options.length === 0)) return NO_OPTIONS
   const waiting = waitOf(input.wait)
   if (waiting === null) return NO_WAIT
   const argument = argumentOf(input.argument)

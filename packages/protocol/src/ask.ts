@@ -101,6 +101,10 @@ export type Raising = Pick<Ask, "context" | "holdsUp" | "wait" | "answerBy" | "a
 
 export type Revision = Omit<Raising, "field"> & { readonly change: string }
 
+export const NO_OPTIONS = "every question needs at least one option, under which the person picks and writes: give each question its options and ask again"
+
+export const lacksOptions = (questions: readonly RaisedQuestion[]): boolean => questions.some((one) => one.options.length === 0)
+
 export type AnsweredBy = "person" | "tendy"
 
 export type AskReply = { readonly kind: "picked"; readonly labels: readonly string[]; readonly words: string } | { readonly kind: "words"; readonly words: string }

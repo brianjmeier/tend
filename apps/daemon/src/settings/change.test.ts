@@ -26,7 +26,6 @@ const changeAs = async (tend: Tend): Promise<{ readonly changers: Changer[]; rea
       changers.push(changer)
       return done("changed", [])
     },
-    byPerson: async () => done("changed", []),
     choices: async () => [],
   }
   const answer = await changePort(() => changing)(tend, SET)

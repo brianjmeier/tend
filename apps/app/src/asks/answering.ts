@@ -12,7 +12,11 @@ export const glyphOf = (on: boolean, several: boolean, sends: boolean): "send" |
   return several ? "square" : "circle"
 }
 
-export const ownWordsLabel = (question: AskQuestionView): string => (question.ownWords === "masked" ? "Your answer, hidden as you type" : "Your own words")
+const carriedOver = (seen: AskView, was: readonly Chosen[], question: AskQuestionView): Chosen => {
+  const at = seen.questions.findIndex((one) => one.words === question.words && one.ownWords === question.ownWords)
+  const kept = at === -1 ? undefined : was[at]
+  return kept === undefined ? NOTHING_CHOSEN : { ...NOTHING_CHOSEN, words: kept.words, underOptions: kept.underOptions }
+}
 
 export type Answering = {
   readonly chosen: readonly Chosen[]
@@ -24,6 +28,7 @@ export type Answering = {
   readonly pick: (at: number, label: string) => void
   readonly write: (at: number, words: string) => void
   readonly writeUnder: (at: number, label: string, words: string) => void
+  readonly entered: (at: number, label: string) => void
   readonly send: () => void
   readonly clear: () => void
 }
@@ -41,7 +46,7 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
   }
   if (seen.version !== ask.version) {
     setSeen(ask)
-    setChosen((was) => ask.questions.map((question, at) => ({ ...NOTHING_CHOSEN, words: seen.questions[at]?.ownWords === question.ownWords ? (was[at]?.words ?? "") : "", underOptions: was[at]?.underOptions ?? {} })))
+    setChosen((was) => ask.questions.map((question) => carriedOver(seen, was, question)))
     free()
   }
   useWaitEnds(ask.waitsFor, free)
@@ -70,6 +75,7 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
   }
   const write = (at: number, words: string) => setChosen((was) => was.map((one, index) => (index === at ? { ...one, words } : one)))
   const writeUnder = (at: number, label: string, words: string) => setChosen((was) => was.map((one, index) => (index === at ? wroteUnder(one, label, words) : one)))
+  const entered = (at: number, label: string) => (ask.sendsOnPick ? pick(at, label) : send())
   const clear = () => acting("clear", ask.clear.act, () => {})
-  return { chosen, pressed, held, replies, sent, choose, pick, write, writeUnder, send, clear }
+  return { chosen, pressed, held, replies, sent, choose, pick, write, writeUnder, entered, send, clear }
 }

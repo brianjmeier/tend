@@ -8,6 +8,8 @@ import {
   askerOf,
   ARGUMENT_WITHOUT_PAGE,
   NO_ASK_KEYED,
+  NO_OPTIONS,
+  lacksOptions,
   REVISE_THE_ASK,
   raisedQuestion,
   revised,
@@ -1218,6 +1220,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (who.kind !== "tendy") return refused("denied", "an ask is raised by a Tendy, as its own")
       const same = openKeyed(who.tendy, raising.key)
       if (same !== undefined) return refused("invalid", REVISE_THE_ASK(raising.key, same.id))
+      if (lacksOptions(raising.questions)) return refused("invalid", NO_OPTIONS)
       const unpaged = pageless(who.tendy, raising.argument)
       if (unpaged !== null) return unpaged
       const id = `ask-${mint()}` as AskId
@@ -1231,6 +1234,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (who.kind !== "tendy") return refused("denied", "an ask is revised by the Tendy that raised it")
       const was = openKeyed(who.tendy, revision.key)
       if (was === undefined) return refused("invalid", NO_ASK_KEYED(revision.key))
+      if (lacksOptions(revision.questions)) return refused("invalid", NO_OPTIONS)
       const unpaged = pageless(who.tendy, revision.argument)
       if (unpaged !== null) return unpaged
       kept.asks[kept.asks.indexOf(was)] = revised(was, revision, at())

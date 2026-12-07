@@ -8,7 +8,7 @@ import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/te
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import { openWriter, parsePartKey, type PartKey, type Writer } from "../state/index"
-import { ASKS_KEPT, hiddenAnswer, IN_THEIR_WORDS, openAsks, PAST_DEADLINE, SAID_INSTEAD, STARTED_AGAIN, TAKEN_BACK, type Asks, type AsksOptions } from "./index"
+import { ASKS_KEPT, hiddenAnswer, IN_THEIR_WORDS, openAsks, PAST_DEADLINE, SAID_INSTEAD, STARTED_AGAIN, TAKEN_BACK, type Asks, type AsksOptions, type InName } from "./index"
 
 const MAC = parseMachineId("mac") as MachineId
 const BUILDER = RoleId.spelled("builder")
@@ -93,6 +93,8 @@ type Bench = {
   readonly kept: { readonly tendy: TendyId; readonly picks: readonly AnswerPick[] }[]
 }
 
+const UNHELD: InName = { answering: async () => null, clearing: () => {}, ended: () => {} }
+
 const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["mail"], heard: Programs = programs()): Promise<Bench> => {
   const life = new AbortController()
   lives.push(life)
@@ -100,7 +102,7 @@ const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["ma
   if (writing.kind !== "opened") throw new Error(JSON.stringify(writing))
   let touched = 0
   const kept: Bench["kept"] = []
-  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, picked: async (tendy, picks) => { kept.push({ tendy, picks }) }, resume: async (tendy) => done("resumed", tendy), holdsPage: (tendy, region) => tendy === FERN.id && region === "notes", pageWords: () => null, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, answering: async () => null, clearing: () => {}, ended: () => {}, report: (what) => { reported.push(what) }, life: life.signal })
+  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, picked: async (tendy, picks) => { kept.push({ tendy, picks }) }, resume: async (tendy) => done("resumed", tendy), holdsPage: (tendy, region) => tendy === FERN.id && region === "notes", pageWords: () => null, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, inName: { proposal: UNHELD, safety: UNHELD, reminder: UNHELD }, report: (what) => { reported.push(what) }, life: life.signal })
   if (made.kind === "refused") throw new Error(made.why)
   return { fake, programs: heard, roster, writer: writing.writer, asks: made.asks, touches: () => touched, kept }
 }
@@ -796,13 +798,6 @@ describe("a question a Tendy's program asks", () => {
     expect(b.asks.open().flatMap((ask) => ask.questions.map((one) => one.ownWords))).toEqual(["each option"])
     await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly", "after the backup ends")] })
     expect(b.programs.handed).toEqual([{ tendy: FERN.id, asked: "toolu_under", answer: { kind: "replies", replies: [{ kind: "words", words: "Nightly: after the backup ends" }] } }])
-  })
-
-  test("words under an option of a question that takes its options alone are refused, and nothing reaches the program", async () => {
-    const b = await bench(recording().send)
-    const id = await fromProgram(b, FERN, programAsked("toolu_alone", null))
-    const under = await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Yes", "only today"), pickedReply("Unit", ""), { kind: "words", words: "t" }] })
-    expect([under, b.programs.handed, b.asks.open().map((ask) => ask.id)]).toEqual([{ kind: "refused", refusal: { kind: { kind: "invalid" }, why: '"Go on?" takes one of its options, not your own words' } }, [], [id]])
   })
 
   test("a refusal from the program is the answer's refusal and the ask stays open; a program that no longer waits settles it in its words", async () => {

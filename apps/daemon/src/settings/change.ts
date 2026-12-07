@@ -32,25 +32,13 @@ export type ChangeOptions = {
   readonly named: (garden: TendyId) => string
   readonly offered: () => Offered
   readonly runs: RoleRuns
-  readonly held: HeldSets
+  readonly writer: Pick<Writer, "doc" | "commit">
   readonly proposed: (tendy: TendyId) => Promise<void>
 }
-
-export type HeldSets = { read(tendy: TendyId): SettingsChange | null; write(tendy: TendyId, set: SettingsChange | null): Promise<void> }
 
 const HELD = "settings-proposed/"
 
 const heldKey = (tendy: TendyId): PartKey => parsePartKey(`${HELD}${tendy}`) as PartKey
-
-export const heldSets = (writer: Writer): HeldSets => ({
-  read: (tendy) => {
-    const read = decodeWith(settingsChange, writer.doc().part(heldKey(tendy)))
-    return read.kind === "decoded" ? read.value : null
-  },
-  write: async (tendy, set) => {
-    await writer.commit(() => new Map<PartKey, Json | null>([[heldKey(tendy), set as unknown as Json]]))
-  },
-})
 
 export type Checked = { readonly kind: "checked"; readonly critical: boolean; readonly chosen: readonly Chosen[]; readonly runs: readonly Worded[] } | { readonly kind: "refused"; readonly answer: Answer }
 
@@ -59,7 +47,6 @@ export type Changing = {
   check(changer: Changer, input: SettingsChange): Promise<Checked>
   write(changer: Changer, input: SettingsChange, chosen: readonly Chosen[]): Promise<Answer>
   change(changer: Changer, input: SettingsChange): Promise<Answer>
-  byPerson(input: SettingsChange): Promise<Answer>
   choices(tendy: TendyId): Promise<readonly Choice[]>
 }
 
@@ -158,6 +145,13 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   const { settings } = options
   const scopeOf = (garden: TendyId): Scope => (garden === options.root() ? { kind: "home" } : { kind: "garden", garden })
   const nameOf = (garden: TendyId): string => (garden === options.root() ? "Home" : options.named(garden))
+  const heldOf = (tendy: TendyId): SettingsChange | null => {
+    const read = decodeWith(settingsChange, options.writer.doc().part(heldKey(tendy)))
+    return read.kind === "decoded" ? read.value : null
+  }
+  const hold = async (tendy: TendyId, set: SettingsChange | null): Promise<void> => {
+    await options.writer.commit(() => new Map<PartKey, Json | null>([[heldKey(tendy), set as unknown as Json]]))
+  }
 
   const movedWords = (changer: Changer, label: string): string => {
     if (changer.kind === "proposed") return `${label} changed since it was proposed, so nothing was changed: pick Drop for it`
@@ -256,8 +250,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (changer.kind !== "tendy" || !checked.critical) return write(changer, input, checked.chosen)
     const lines = linesOf(input, true, checked.runs)
     if (lines.kind === "unworded") return refused("invalid", unwordedWords(lines.label))
-    const earlier = options.held.read(changer.tendy)
-    await options.held.write(changer.tendy, input)
+    const earlier = heldOf(changer.tendy)
+    await hold(changer.tendy, input)
     await options.proposed(changer.tendy)
     return done("proposed", earlier === null ? SETTINGS_PROPOSED : `${SETTINGS_PROPOSED} ${replaced(nameOf(earlier.garden))}`)
   }
@@ -269,31 +263,24 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return lines.kind === "lines" ? lines.lines : [counted(input.changes.length)]
   }
 
-  const checkedWrite = async (changer: Changer, input: SettingsChange): Promise<Answer> => {
-    const checked = await check(changer, input)
-    return checked.kind === "refused" ? checked.answer : write(changer, input, checked.chosen)
-  }
-
   const decided = async (tendy: TendyId, input: SettingsChange, yes: boolean): Promise<Answer> => {
-    const answer = yes ? await checkedWrite({ kind: "proposed" }, input) : done("dropped", input.garden)
-    if (answer.kind !== "refused") await options.held.write(tendy, null)
+    const answer = yes ? await change({ kind: "proposed" }, input) : done("dropped", input.garden)
+    if (answer.kind !== "refused") await hold(tendy, null)
     return answer
   }
 
   const choices = async (tendy: TendyId): Promise<readonly Choice[]> => {
-    const input = options.held.read(tendy)
+    const input = heldOf(tendy)
     if (input === null) return []
     const lines = await shownLines(input)
     const many = counted(input.changes.length)
     return [{ question: [`Change ${many} in ${nameOf(input.garden)}?`, ...lines].join("\n"), yes: { label: `Change ${many}`, consequence: "Each is written as the question says." }, no: { label: "Drop", consequence: "Nothing is written." }, decide: (yes) => decided(tendy, input, yes) }]
   }
 
-  const byPerson = (input: SettingsChange): Promise<Answer> => checkedWrite({ kind: "page" }, input)
-
-  return { read, check, write, change, byPerson, choices }
+  return { read, check, write, change, choices }
 }
 
-export const NOT_BY_A_TOOLKIT = "a toolkit's own code changes no settings with settings.change: a Tendy changes its garden's settings, or the person does"
+export const NOT_BY_A_TOOLKIT = "a toolkit's own code neither reads nor changes settings: a Tendy reads and changes its garden's settings, or the person does"
 
 export const ONLY_ON_THE_PAGE = "a press reads or changes settings only as the Tendy that drew it, and no Tendy drew this one, so nothing was read or changed: the person reads and changes settings on the settings page"
 

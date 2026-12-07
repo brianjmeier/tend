@@ -84,6 +84,8 @@ import {
   type AwayTo,
   type HomeAway,
   type NewHome,
+  andJoined,
+  orJoined,
 } from "../../../../packages/protocol/src/index"
 import { CredentialName, Effort, resumeToken, type Credential, type Route } from "../../../../packages/programs/src/index"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
@@ -151,6 +153,7 @@ export type TendiesOptions = {
   readonly readings: (garden: TendyId, sources: readonly SourceBinding[]) => readonly Reading[]
   readonly keptPrograms: (garden: TendyId) => readonly KeptProgram[]
   readonly fenced: () => string | null
+  readonly proposed: (tendy: TendyId) => void
   readonly report: Report
 }
 
@@ -430,16 +433,12 @@ type Refused = Extract<Answer, { readonly kind: "refused" }>
 
 const TEND: Hand = { kind: "tend" }
 
-const oneOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`)
-
-const allOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`)
-
 const forkSteerWords = (starter: string, forks: readonly string[]): string => {
   if (forks.length === 1) return `${starter} started ${forks[0]} as a fork of its conversation, and ${forks[0]} has not begun yet: this message waits so that ${forks[0]} does not carry it, and goes to ${starter} once ${forks[0]} has begun or Tend stops waiting for ${forks[0]}.`
-  return `${starter} started ${allOf(forks)} as forks of its conversation, and they have not all begun yet: this message waits so that none of them carries it, and goes to ${starter} once they have begun or Tend stops waiting for them.`
+  return `${starter} started ${andJoined(forks)} as forks of its conversation, and they have not all begun yet: this message waits so that none of them carries it, and goes to ${starter} once they have begun or Tend stops waiting for them.`
 }
 
-const forkWaitWords = (starter: string, forks: readonly string[]): string => `${allOf(forks)} to start as ${forks.length === 1 ? "a fork" : "forks"} of ${starter}'s conversation`
+const forkWaitWords = (starter: string, forks: readonly string[]): string => `${andJoined(forks)} to start as ${forks.length === 1 ? "a fork" : "forks"} of ${starter}'s conversation`
 
 export type RoleChanger = { readonly kind: "person" } | { readonly kind: "tend" } | { readonly kind: "itself" } | { readonly kind: "listener"; readonly listener: ListenerId } | { readonly kind: "parent"; readonly name: string }
 
@@ -1650,6 +1649,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     } catch (error) {
       return refused("unreachable", `${record.name} was not forgotten: its record could not be removed (${thrownWords(error)})`)
     }
+    if (record.deletion !== null) options.proposed(record.deletion.by)
     await conversations.forget(tendy).catch((error: unknown) => report(`forgetting ${record.name}: its transcript and held words stay`, error))
     await leftBehind(record)
     return done("forgotten", tendy)
@@ -1663,6 +1663,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     } catch (error) {
       return refused("unreachable", `${entry.name} was not renamed: its record could not be kept (${thrownWords(error)})`)
     }
+    if (entry.proposedName !== null) options.proposed(entry.id)
     return done("name", name)
   }
 
@@ -1713,6 +1714,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     } catch (error) {
       return refused("unreachable", `${record.name}'s deletion was not proposed: its record could not be kept (${thrownWords(error)})`)
     }
+    options.proposed(by.tendy)
     return done("proposed", record.id)
   }
 
@@ -1726,6 +1728,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     } catch (error) {
       return refused("unreachable", `${record.name}'s proposed deletion was not dropped: its record could not be kept (${thrownWords(error)})`)
     }
+    options.proposed(record.deletion.by)
     return done("dropped", record.id)
   }
 
@@ -1742,6 +1745,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     } catch (error) {
       return refused("unreachable", `${entry.name}'s name was not proposed: its record could not be kept (${thrownWords(error)})`)
     }
+    options.proposed(entry.id)
     return done("proposed", name)
   }
 
@@ -1786,6 +1790,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     } catch (error) {
       return refused("unreachable", `${proposal.entry.name}'s proposed name was not dropped: its record could not be kept (${thrownWords(error)})`)
     }
+    options.proposed(proposal.entry.id)
     return done("dropped", proposal.name)
   }
 
@@ -1885,13 +1890,13 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const unworn = (role: Role): string => {
     const starters = startersOf(registry().supervising(), role.id)
-    return starters.length > 0 ? `is a helper ${oneOf(starters)} starts` : openPickWords(openPicksOf(registry(), role))
+    return starters.length > 0 ? `is a helper ${orJoined(starters)} starts` : openPickWords(openPicksOf(registry(), role))
   }
 
   const roleRefusal = (entry: Live, wanted: RoleId): Refused | null => {
     const can = takeable()
     if (can.includes(wanted)) return null
-    const choices = `${entry.name} can take ${oneOf(can)}`
+    const choices = `${entry.name} can take ${orJoined(can)}`
     const role = registry().role(wanted)
     if (role === null) return refusedWith({ kind: "unknown", closest: closest(wanted, can) }, `no role is called ${wanted}: ${choices}`)
     return refusedWith("denied", `${wanted} ${unworn(role)}: ${choices}`)

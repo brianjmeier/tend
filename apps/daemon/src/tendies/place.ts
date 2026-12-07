@@ -1,4 +1,4 @@
-import { REPOSITORY, type Answer, type SettingId, type TendyId } from "../../../../packages/protocol/src/index"
+import { orJoined, REPOSITORY, type Answer, type SettingId, type TendyId } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { Role } from "../../../../packages/tend/src/role"
 import { repositoryOf } from "../../../../packages/tend/src/repository"
@@ -11,15 +11,13 @@ export type Reader = { readonly kind: "person" } | { readonly kind: "tendy"; rea
 
 export type Placing = Place | Extract<Answer, { readonly kind: "refused" }>
 
-const oneOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`)
-
 const choosing = (name: string, home: boolean, chooses: string | null): string => {
   if (home) return "Home's is the person's to choose, so for work in a repository start a garden inside Home and choose its repository with garden.chooseRepository, naming that garden"
   if (chooses === null) return `it is chosen by the Tendy that heads ${name}, or by the person on ${name}'s board`
   return `choose one with garden.chooseRepository, garden ${JSON.stringify(chooses)} and a repository garden.repositories lists as held, then start it again`
 }
 
-const unplacedWords = (roles: readonly string[]): string => (roles.length === 0 ? "You can start no role that works without a worktree" : `A role that works in no worktree needs no repository: ${oneOf(roles)}`)
+const unplacedWords = (roles: readonly string[]): string => (roles.length === 0 ? "You can start no role that works without a worktree" : `A role that works in no worktree needs no repository: ${orJoined(roles)}`)
 
 const unchosenWords = (name: string, home: boolean, reader: Reader): string => {
   if (reader.kind === "person") return `choose the repository on ${name}'s board, then start it again`

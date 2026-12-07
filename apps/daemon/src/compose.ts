@@ -15,7 +15,7 @@ import { getTendy, standsIn, type Gated } from "../../../packages/tend/src/ports
 import { appCredential, installUnder } from "../../../packages/world/src/install"
 import type { Data } from "../../../packages/view/src/index"
 import { nowAt, tokenOf, type BuiltFrom, type MachineId, type World } from "../../../packages/world/src/index"
-import { HIDDEN_ANSWER, hiddenAnswer, openAsks, SAID_INSTEAD, type Asks } from "./asks/index"
+import { HIDDEN_ANSWER, hiddenAnswer, openAsks, SAID_INSTEAD, type Asks, type InName } from "./asks/index"
 import { alwaysAllowing, DECISIONS, HOME_STOPPED, HOME_UNREACHED, REFUSED, refusalAsks, toolWordsIn } from "./gate/asked"
 import { openPaletteRuns } from "./palette/index"
 import { reviveCut } from "./boot/revive"
@@ -85,7 +85,7 @@ import { linesKept, NO_FOLDER_FOR_PLUGINS, pluginsOf, PLUGINS_WHERE_YOU_SIT, typ
 import { pluginsToolkit } from "./plugins/toolkit"
 import { derivedToolkit } from "../../../packages/tend/src/derived"
 import { agreedMoves, moveToolkits } from "../../../packages/tend/src/moves"
-import { heldSets, settingsChanging, settingsToolkits, type Changing } from "./settings/change"
+import { settingsChanging, settingsToolkits, type Changing } from "./settings/change"
 import { openProposals } from "./proposals/index"
 import { regionsProposed, type Garden } from "./proposals/boards"
 import { deletionsProposed, namesProposed } from "./proposals/tendies"
@@ -501,6 +501,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       return entries.map((entry) => ({ name: entry.name, kind: entry.kind, shown: shown(entry.name) }))
     },
     fenced: () => updating.fence(),
+    proposed: (tendy) => proposals.later(tendy),
     report,
   })
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
@@ -587,10 +588,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     if (told.kind === "refused") throw new Error(told.refusal.why)
   }
   const tendyNamed = (tendy: TendyId): string => getTendy(showing.roster(), tendy)?.name ?? farListings.ended(tendy)?.name ?? roster.archived().find((one) => one.id === tendy)?.name ?? "a Tendy no longer listed"
-  const proposedBy = async (by: Hand, answer: Answer): Promise<Answer> => {
-    if (answer.kind === "done" && by.kind === "tendy") await proposals.changed(by.tendy)
-    return answer
-  }
   const gardensHere = (): readonly Garden[] =>
     heldIds().flatMap((id) => {
       const placed = placeOf(id)
@@ -605,6 +602,14 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     report,
   })
   const waits = openWaits({ writer, clock: world.clock, link: machines.link, named: tendyNamed, tell, touched: changes.touch, report })
+  const refusedHeld: InName = {
+    answering: (ask, labels) => refusals.answering(ask, labels),
+    clearing: (ask) => {
+      refusals.cleared(ask)
+      schedule?.readShown(REFUSED)
+    },
+    ended: () => {},
+  }
   const askOpening = await openAsks({
     world,
     writer,
@@ -617,15 +622,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     program: (tendy, asked, answer) => talks.answer(tendy, asked, answer),
     programAsks,
     touched: changes.touch,
-    answering: (ask, values) => (ask.askedBy === "proposal" ? proposals.answering(ask, values) : refusals.answering(ask, values)),
-    clearing: (ask) => {
-      if (ask.askedBy === "proposal") return proposals.clearing(ask)
-      refusals.cleared(ask)
-      schedule?.readShown(REFUSED)
-    },
-    ended: (ask) => {
-      if (ask.askedBy === "proposal") proposals.ended(ask)
-    },
+    inName: { proposal: proposals, safety: refusedHeld, reminder: refusedHeld },
     report,
     life: life.signal,
   })
@@ -699,13 +696,13 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     startable: () => roster.startable(),
     opensRole: (tendy) => roster.opensRole(tendy),
     leaveResult: (tendy, outcome, words) => roster.leaveResult(tendy, outcome, words),
-    proposeName: async (tendy, name) => proposedBy({ kind: "tendy", tendy }, await roster.proposeName(tendy, name)),
+    proposeName: (tendy, name) => roster.proposeName(tendy, name),
     stand: async (tendy, line) => roster.stand(tendy, line),
     compactItself: (tendy, keep) => roster.compactItself(tendy, keep),
     rename: (by, tendy, name) => roster.rename({ tendy, name }, by),
     repositories: (garden) => withHeld((held) => doneAll(repositoriesAnswer(held, worksOf(garden)))),
     chooseRepository: (garden, repository) => chooseRepositoryFor(garden, repository),
-    proposeDeletion: async (by, tendy, why) => proposedBy(by, await roster.proposeDeletion(tendy, by, why)),
+    proposeDeletion: (by, tendy, why) => roster.proposeDeletion(tendy, by, why),
     archived: () => roster.archivedEntries(),
     above: (tendy, at) => roster.above(tendy, at),
     endedBy: (tendy) => roster.endedBy(tendy),
@@ -776,7 +773,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     above: (garden) => showing.above(garden),
     named: (garden) => getTendy(showing.roster(), garden)?.name ?? garden,
     offered: () => offeredIn(registry()),
-    held: heldSets(writer),
+    writer,
     proposed: (tendy) => proposals.changed(tendy),
     runs: roleRuns({
       roles: () => offeredIn(registry()).roles,
@@ -1010,7 +1007,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       return answered(refusal === null ? await writeSetting(input.tendy, input.id, input.path, input.value) : refusal)
     }),
     procedure("settings.read", "app", async (input) => changing.read({ kind: "page" }, input.garden)),
-    procedure("settings.change", "app", (input) => changing.byPerson(input)),
+    procedure("settings.change", "app", (input) => changing.change({ kind: "page" }, input)),
     reading("settings.add", "app", async (input) => {
       if (input.id !== DECISIONS_SETTING) return answered(refused("invalid", `settings.add only adds a decision the person's Always allow made to ${DECISIONS}, so it adds nothing to ${input.id}: change that setting with settings.write`))
       const refusal = unrostered(input.tendy)

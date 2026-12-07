@@ -102,6 +102,17 @@ test("a card whose question changed starts its picks over and keeps the words be
   expect([view.getByRole("button", { name: /Per endpoint/ }).getAttribute("aria-pressed"), (view.getByRole("textbox") as HTMLInputElement).value]).toEqual(["false", "per endpoint, but only for writes"])
 })
 
+test("a card whose questions moved keeps the words under each option with its own question, and a question new at that place starts with none", () => {
+  const deleting = (name: string) => ({ key: `delete-${name}`, words: `Delete ${name} for good?`, options: [{ key: "A", label: "Delete", consequence: "", lean: false }, { key: "B", label: "Keep", consequence: "", lean: false }], several: false, ownWords: "each option" as const })
+  const card: AskView = { ...CARD, sendsOnPick: false, questions: [deleting("Clover"), deleting("Sorrel")] }
+  const view = render(<AskCard ask={card} onAct={() => {}} opens={false} />)
+  const keepField = (at: number) => within(view.container.querySelectorAll<HTMLElement>("[data-ask-question]")[at]!).getByRole("textbox", { name: "Your words on Keep" }) as HTMLTextAreaElement
+  fireEvent.change(keepField(0), { target: { value: "Clover is still read" } })
+  fireEvent.change(keepField(1), { target: { value: "Sorrel is still read" } })
+  view.rerender(<AskCard ask={{ ...card, version: 4, questions: [deleting("Yarrow"), deleting("Clover")] }} onAct={() => {}} opens={false} />)
+  expect([keepField(0).value, keepField(1).value]).toEqual(["", "Clover is still read"])
+})
+
 test("a card's field for a person's own words draws the app's one focus ring and nothing takes it off", () => {
   const view = render(<AskCard ask={{ ...CARD, questions: CARD.questions.map((one) => ({ ...one, ownWords: "shown" })) }} onAct={() => {}} opens={false} />)
   expect(ringOf(view.getByRole("textbox"))).toEqual([[], false])

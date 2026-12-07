@@ -75,9 +75,7 @@ const bench = async (names: readonly string[]): Promise<Bench> => {
     program: async () => ({ kind: "taken" }),
     programAsks: (async function* () {})(),
     touched: () => {},
-    answering: (ask, labels) => proposals.answering(ask, labels),
-    clearing: (ask) => proposals.clearing(ask),
-    ended: (ask) => proposals.ended(ask),
+    inName: { proposal: proposals, safety: proposals, reminder: proposals },
     report: (what) => {
       reported.push(what)
     },

@@ -2,7 +2,7 @@ import type { Answer, Ask, AskOption, RaisedQuestion, Refusal, TendyId } from ".
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { Trouble } from "../../../../packages/tend/src/owing"
 import { stampOf, type Clock } from "../../../../packages/world/src/index"
-import type { Asks } from "../asks/index"
+import { statedSame, type Asks } from "../asks/index"
 import type { Report } from "../scope/task"
 
 export type Offer = Omit<AskOption, "lean" | "whole">
@@ -51,11 +51,7 @@ const optionOf = (offer: Offer): AskOption => ({ ...offer, lean: false, whole: n
 
 const questionOf = (choice: Choice): RaisedQuestion => ({ question: choice.question, options: [optionOf(choice.yes), optionOf(choice.no)], several: false })
 
-const said = (question: RaisedQuestion): string => JSON.stringify([question.question, question.options.map((one) => [one.label, one.consequence])])
-
 const headOf = (choice: Choice): string => choice.question.split("\n")[0] ?? choice.question
-
-const isShown = (choices: readonly Choice[], ask: Ask): boolean => choices.map((one) => said(questionOf(one))).join("\n") === ask.questions.map(said).join("\n")
 
 export const openProposals = (options: ProposalsOptions): Proposals => {
   const { sources, report } = options
@@ -105,7 +101,7 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
 
   const answering = async (ask: Ask, labels: readonly string[]): Promise<Refusal | null> => {
     const choices = await choicesOf(ask.from)
-    if (!isShown(choices, ask)) {
+    if (!statedSame(ask, troubleOf(choices))) {
       later(ask.from)
       return refusal("invalid", SHOWN_CHANGED)
     }

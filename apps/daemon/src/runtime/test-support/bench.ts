@@ -35,7 +35,7 @@ import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/t
 import type { Acted, contract, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeMakersBench, MakeNamingBench, MakePressingBench, MakeProposingBench, MakeValuesBench, NamingBench, PressingBench, ProposingBench, Seen, ValuesBench } from "../../../../../packages/tend/src/testing/index"
 import { FAKE_START, fakeWorld, type FakeEnv } from "../../../../../packages/world/src/fake"
 import { FROM_UNKNOWN, localMachine, thrownWords } from "../../../../../packages/world/src/index"
-import { openAsks, SAID_INSTEAD, type Asks } from "../../asks/index"
+import { openAsks, SAID_INSTEAD, type Asks, type InName } from "../../asks/index"
 import { alwaysAllowing, DECISIONS, REFUSED, refusalAsks, toolWordsIn } from "../../gate/asked"
 import type { Check, KeptRefusal, Safety } from "../../gate/index"
 import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, shownBoard } from "../../boards/index"
@@ -285,6 +285,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     readings: () => [],
     keptPrograms: () => [{ name: program.name, kind: program.kind, shown: shownNamesOf(fakeAdapters(() => program), [fakeEntry(program, machine)])(program.name) }],
     fenced: () => null,
+    proposed: () => {},
     report,
   })
   if (tending.kind === "refused") throw new Error(tending.why)
@@ -323,7 +324,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   lookup.watch(() => {
     void agreed.seen().catch((error: unknown) => report("settling the moves whose Tendies ended", error))
   }, life.signal)
-  const askOpening = await openAsks({ world, writer, lookup, mail: send, picked: (tendy, picks, at) => talks.picked(tendy, picks, at), resume: (tendy) => roster.resume(tendy, PERSON), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, answering: (ask, values) => refusals.answering(ask, values), clearing: (ask) => refusals.cleared(ask), ended: () => {}, report, life: life.signal })
+  const refusedHeld: InName = { answering: (ask, values) => refusals.answering(ask, values), clearing: (ask) => refusals.cleared(ask), ended: () => {} }
+  const askOpening = await openAsks({ world, writer, lookup, mail: send, picked: (tendy, picks, at) => talks.picked(tendy, picks, at), resume: (tendy) => roster.resume(tendy, PERSON), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, inName: { proposal: refusedHeld, safety: refusedHeld, reminder: refusedHeld }, report, life: life.signal })
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
   asking = asks
