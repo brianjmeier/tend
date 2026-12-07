@@ -1,4 +1,4 @@
-import { actsFor, branchRef, decodeWith, defineTool, getTendy, nullable, parseBranch, parseCommitId, parseRefName, refused, stampOf, struct, succeeded, text, valueOf, whole, words, type Answer, type Outcome, type ReadingAt, type Tend, type TendyId, type Trouble } from "tend"
+import { actsFor, branchRef, decodeWith, defineTool, getTendy, nullable, parseBranch, parseCommitId, parseRefName, refused, struct, succeeded, text, valueOf, whole, type Answer, type ReadingAt, type Tend, type TendyId } from "tend"
 
 import { client } from "../github/client"
 import { handedToChildren } from "../github/sign-in"
@@ -21,10 +21,12 @@ export const notThisGarden = (asked: string, mine: string): string => `${asked} 
 
 export const OWN_PULL = "posted as a comment that says the verdict, because GitHub takes no verdict on one's own pull request and this one was opened by the account Tend signs in with"
 
-export type Briefed = Pick<PrFacts, "title" | "baseRef" | "baseHead" | "head">
+export const FORKED_PULL = "this pull request comes from a fork, so a Tendy does not read it in a checkout of its own: the person reviews it by hand"
+
+export type Briefed = Pick<PrFacts, "baseHead" | "head">
 
 export const reviewBrief = (ref: PrRef, facts: Briefed): string =>
-  `Review ${named(ref)}, ${facts.title}. Your checkout stands at its head, ${facts.head}, and holds its base, ${facts.baseRef} at ${facts.baseHead}. Read the change with \`git diff ${facts.baseHead}...HEAD\` and \`git log ${facts.baseHead}..HEAD\`, read the code around it, and run its tests. Read its discussion with pr.view and its checks with pr.logs. Post your review with pr.review, naming the commit ${facts.head}.`
+  `Review ${named(ref)}. Your checkout stands at its head, ${facts.head}, and holds its base at ${facts.baseHead}. Read the change with \`git diff ${facts.baseHead}...HEAD\` and \`git log ${facts.baseHead}..HEAD\`, read the code around it, and run its tests. Read its title, description and discussion with pr.view and its checks with pr.logs. Post your review with pr.review, naming the commit ${facts.head}.`
 
 export const notYoursWords = (ref: PrRef): string => `nothing was posted on ${named(ref)}: it is not yours to review, as pr.startReviewer did not start you on it`
 
@@ -40,23 +42,13 @@ const unmovedWords = (ref: PrRef, now: string, why: string): string => `nothing 
 const personMovedWords = (ref: PrRef, now: string, read: string): string =>
   `${named(ref)}'s head is ${short(now)} now, not ${short(read)} that you read, so this review is not posted: read it again with pr.view and pr.diff, then review the head you read`
 
-export const REVIEW_OWED = "Your turn ended and the review of the pull request you were started on is not posted. Post it with pr.review, naming the commit your checkout stands at."
-
-const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
-
 const NOT_A_TENDY = refused("denied", "a Reviewer is started by a Tendy's call to pr.startReviewer")
 
-type Reminded = "none" | "once" | "asked"
-
-type Job = PrRef & { readonly reminded: Reminded }
-
-const job = struct<Job>({ owner: text, repo: text, number: whole, reminded: words<Reminded>(["none", "once", "asked"]) })
+const job = struct<PrRef>({ owner: text, repo: text, number: whole })
 
 const jobKey = (tendy: TendyId): string => `review/${tendy}`
 
-const postedKey = (tendy: TendyId): string => `posted/${tendy}`
-
-const jobOf = async (tend: Tend, tendy: TendyId): Promise<Job | null> => {
+const jobOf = async (tend: Tend, tendy: TendyId): Promise<PrRef | null> => {
   const kept = decodeWith(job, await tend.store.get(jobKey(tendy)))
   return kept.kind === "decoded" ? kept.value : null
 }
@@ -104,12 +96,13 @@ export const startReviewer = defineTool({
     const found = await fresh(client(tend), ref)
     if (found.kind !== "found") return refusing(found)
     if (found.facts.state !== "open") return refused("gone", `${named(ref)} is ${found.facts.state}, so there is nothing to review`)
+    if (found.facts.fork) return refused("denied", FORKED_PULL)
     const reads = readingAtHead(ref, found.facts)
     if (typeof reads === "string") return refused("invalid", `${named(ref)} cannot be read: ${reads}`)
-    const started = await tend.start({ role: input.role, parent: lead, name: null, brief: reviewBrief(ref, found.facts), machine: null, route: null, once: null, reads })
+    const started = await tend.start({ role: input.role, parent: lead, name: null, brief: reviewBrief(ref, found.facts), machine: null, route: null, once: null, reads, tells: "starter" })
     const reviewer = valueOf(started, "started", text)
     if (reviewer.kind !== "value") return started
-    const kept = await tend.store.put(jobKey(reviewer.value as TendyId), { ...ref, reminded: "none" })
+    const kept = await tend.store.put(jobKey(reviewer.value as TendyId), ref)
     return kept.kind === "written" ? started : refused("unreachable", `the Reviewer ${reviewer.value} started, but which pull request it reviews was not kept: end it and start it again`)
   },
 })
@@ -144,7 +137,7 @@ const byItsReviewer = async (tend: Tend, me: TendyId, ref: PrRef, verdict: Verdi
     return invalid(moved.kind === "refused" ? unmovedWords(ref, found.facts.head, moved.refusal.why) : headMovedWords(ref, found.facts.head))
   }
   const posted = await posting(tend, ref, verdict, body, comments, found.facts)
-  if (posted.kind === "done") await tend.store.put(postedKey(me), commit)
+  if (posted.kind === "done") await tend.leaveResult(verdict, String(posted.done["url"]))
   return posted
 }
 
@@ -157,59 +150,6 @@ export const reviewOnGitHub = async (tend: Tend, ref: PrRef, verdict: Verdict, b
   return byItsReviewer(tend, me, ref, verdict, body, comments, commit)
 }
 
-export type OwedReview = { readonly reviewer: TendyId; readonly name: string; readonly pull: PrRef; readonly reminded: Reminded }
-
-export const owedReviews = async (tend: Tend): Promise<readonly OwedReview[]> => {
-  const lead = callerOf(tend)
-  if (lead === null) return []
-  const keys = (await tend.store.keys()).filter((key) => key.startsWith("review/"))
-  const owed = await Promise.all(
-    keys.map(async (key): Promise<readonly OwedReview[]> => {
-      const reviewer = key.slice("review/".length) as TendyId
-      const entry = getTendy(tend.roster(), reviewer)
-      if (entry === null || entry.parent !== lead || entry.turns === 0 || entry.state.kind !== "idle") return []
-      const kept = await jobOf(tend, reviewer)
-      if (kept === null || kept.reminded === "asked" || (await tend.store.get(postedKey(reviewer))) !== null) return []
-      return [{ reviewer, name: entry.name, pull: refOf(kept), reminded: kept.reminded }]
-    }),
-  )
-  return owed.flat()
-}
-
-const owedTrouble = (owed: OwedReview, now: number): Trouble => ({
-  key: `review-owed-${owed.reviewer}`,
-  holdsUp: `the review of ${named(owed.pull)} that ${owed.name} owes`,
-  context: `${owed.name} was started to review ${named(owed.pull)}, was reminded once, and its turns still end with no review posted.`,
-  questions: [
-    {
-      question: `What should ${owed.name} do?`,
-      options: [
-        { label: "Post the review", consequence: `${owed.name} finishes reading ${named(owed.pull)} and posts its review with pr.review.`, lean: true, whole: null },
-        { label: "Say what is in the way", consequence: `${owed.name} tells you what keeps it from posting its review.`, lean: false, whole: null },
-      ],
-      several: false,
-    },
-  ],
-  wait: { kind: "blocks" },
-  answerBy: stampOf(now + ANSWER_WITHIN_MS),
-  field: { kind: "choice" },
-})
-
-const SETTLED: Outcome = { kind: "settled" }
-
-const remindOne = async (tend: Tend, owed: OwedReview): Promise<Outcome> => {
-  const sent = owed.reminded === "none" ? await tend.mail(owed.reviewer, REVIEW_OWED) : await tend.trouble(owedTrouble(owed, tend.world.clock.now()))
-  if (sent.kind === "refused") return { kind: "failed", refusal: sent.refusal }
-  await tend.store.put(jobKey(owed.reviewer), { ...owed.pull, reminded: owed.reminded === "none" ? "once" : "asked" })
-  return SETTLED
-}
-
-export const remindOwed = async (tend: Tend, owed: readonly OwedReview[]): Promise<Outcome> => {
-  const outcomes: Outcome[] = []
-  for (const one of owed) outcomes.push(await remindOne(tend, one))
-  return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED
-}
-
 export const endReviewing = async (tend: Tend, tendy: TendyId): Promise<void> => {
-  await Promise.all([tend.store.remove(jobKey(tendy)), tend.store.remove(postedKey(tendy))])
+  await tend.store.remove(jobKey(tendy))
 }

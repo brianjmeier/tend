@@ -299,7 +299,7 @@ const started = async (tend: Tend, held: Held, key: string, me: TendyId, asked: 
     const adopted = await keptAt(tend, key, (now) => ({ ...now, reader: orphan, starting: null, told: [] }))
     return adopted.kind === "done" ? told(tend, key, orphan, asked.head, asked.unread, freshReading(me)) : adopted
   }
-  const start = await tend.start({ role: READER_ROLE, parent: me, name: null, brief: READER_BRIEF, machine: null, route: null, once: null, reads: { kind: "tip" } })
+  const start = await tend.start({ role: READER_ROLE, parent: me, name: null, brief: READER_BRIEF, machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
   const reader = valueOf(start, "started", text)
   if (reader.kind !== "value") return unstarted(tend, held, key, asked, start.kind === "refused" ? start.refusal.why : "the start answered no Tendy")
   const kept = await keptAt(tend, key, (now) => ({ ...now, reader: reader.value, starting: null, told: toldWith([], asked.head, asked.unread) }))

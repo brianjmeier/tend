@@ -203,7 +203,7 @@ describe("a garden that ends lets go of the pull requests opened in it", () => {
   test("its Tendy that opened one ends, then the garden's own Tendy ends: pr keeps nothing for it, and another Tendy takes it", async () => {
     const g = planted("t0ken")
     const lead = g.wear("fixer")
-    const started = await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, once: null, reads: { kind: "tip" } })
+    const started = await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const inner = g.tendOf((started.kind === "done" ? started.done.started : "") as TendyId)
     await opened(g, inner, 1)
     await g.leave(idOf(inner), { kind: "tendy", tendy: g.home })

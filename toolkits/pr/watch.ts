@@ -9,7 +9,6 @@ import { askOnClock, BOT_ASK, nudgeOnClock, settingOf } from "./nudge"
 import { fresh } from "./reads"
 import { readRecord, type PrRecord } from "./record"
 import { endStale, staleReadings, type Stale } from "./reading"
-import { owedReviews, remindOwed, type OwedReview } from "./reviewing"
 import { rulingsOf } from "./rulings"
 import { markStand, standOf } from "./stand"
 import { waitsNow } from "./waits"
@@ -45,17 +44,16 @@ const watchAll = async (tend: Tend, held: readonly Held[]): Promise<Outcome> => 
   return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED
 }
 
-type Watched = { readonly held: readonly Held[]; readonly owed: readonly OwedReview[]; readonly stale: readonly Stale[] }
+type Watched = { readonly held: readonly Held[]; readonly stale: readonly Stale[] }
 
 const watchedNow = async (tend: Tend): Promise<Watched | null> => {
   const held = await heldByCaller(tend)
-  const owed = await owedReviews(tend)
   const stale = await staleReadings(tend)
-  return held.length === 0 && owed.length === 0 && stale.length === 0 ? null : { held, owed, stale }
+  return held.length === 0 && stale.length === 0 ? null : { held, stale }
 }
 
 const watchThen = async (tend: Tend, watched: Watched): Promise<Outcome> => {
-  const outcomes = [await endStale(tend, watched.stale), await watchAll(tend, watched.held), await remindOwed(tend, watched.owed)]
+  const outcomes = [await endStale(tend, watched.stale), await watchAll(tend, watched.held)]
   return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED
 }
 

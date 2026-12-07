@@ -250,7 +250,7 @@ describe("takes one Tendy makes at once", () => {
     const g = planted(true, true)
     await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     const lead = g.wear("builder")
-    const started = await lead.start({ role: "builder", parent: actsFor(lead.caller), name: null, brief: "Take a pull request.", machine: null, route: null, once: null, reads: { kind: "tip" } })
+    const started = await lead.start({ role: "builder", parent: actsFor(lead.caller), name: null, brief: "Take a pull request.", machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const innerId = (started.kind === "done" ? started.done.started : "") as TendyId
     g.worktree(innerId, "git@github.com:o/r.git")
     g.worktreeChanged(innerId)
