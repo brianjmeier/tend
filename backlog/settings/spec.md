@@ -148,7 +148,7 @@ None of these files is edited here; the keeper closes or narrows each when the S
 | --- | --- |
 | [FRAME-07 — Settings rebuilt in the design, every setting kept](../kit-frame/issues/07-settings-rebuilt.md) | Superseded: it asks for tabs. Its rule that every setting survives, checked against [settings-inventory.md](../kit-frame/settings-inventory.md), moves to SET-01. |
 | [RENDER-05 — Health, the archive, Start a Tendy and Settings are shipped descriptions](../render-layer/issues/05-shipped-screens.md) | Its Settings half moves to SET-04 and SET-11. It closes on Health and the archive. |
-| [ASK-14 — Many choices are answered on one card](../asks-and-messages/issues/14-many-choices-are-answered-on-one-card.md) | SET-07 draws waiting settings changes in the same `Proposals` card as names and deletions, so ASK-14's one card covers them too. |
+| [ASK-14 — Many choices are answered on one card](../asks-and-messages/issues/14-many-choices-are-answered-on-one-card.md) | Done on main: a Tendy's set is one question on its proposals ask, beside its names and deletions, answered by the one Send. SET-07 draws that question with live `SettingRow` rows in held mode and adds nothing beside it. |
 | [FRAME-34 — A refused setting says why once, and keeps what was typed](../kit-frame/issues/34-a-refused-setting-says-why-once-and-keeps-what-was-typed.md) | Folded into SET-10: `SettingRow` does it once for every row. |
 | [FRAME-42 — A name in a list setting is a press of full height on a phone](../kit-frame/issues/42-a-name-in-a-list-setting-is-a-press-of-full-height-on-a-phone.md) | Folded into SET-10. |
 | [OWN-19 — Settings are picked, not typed](../own-toolkits/issues/19-settings-are-picked-not-typed.md) | Built already; its kinds become `SettingRow`'s controls. Close it. |
@@ -159,6 +159,7 @@ None of these files is edited here; the keeper closes or narrows each when the S
 | [GDN-12 — An agent sets up an MCP server, on the person's yes](../gardens/issues/12-an-agent-sets-up-an-mcp-server-on-the-persons-yes.md) and [GDN-11 — A Gardener sets up a garden with tools](../gardens/issues/11-a-gardener-sets-up-a-garden-with-tools.md) | Build on SET-07's review rather than a second way to wait for a yes. |
 | [GDN-16 — A Tendy that heads a garden reads the settings of the garden above](../gardens/issues/16-a-tendy-that-heads-a-garden-reads-the-settings-of-the-garden-above.md) | Waits on Brian. Until ruled, a garden's gear shows what the garden holds, which today governs the Tendies inside it but not its head. |
 | [CFG-05 — Provider credentials: one seam, every host](../configuration/issues/05-provider-credentials.md) | Station-era; its Settings › Credentials page is superseded by the Secrets section. |
+| [Toolkits, roles and flows, the spec for PLUG-11](../toolkit-plugins/flows-spec.md) | Its Toolkits section joins the page as one more section part beside the seven. Its "SET-07's waiting change" and "a Tendy's change reviewed before Save" are now the settings question on the proposals ask, so every enable waits there. Its "Settings › your folder › Plugins" is the Plugins list under Machines › your folder. |
 
 ## Who reviews
 
