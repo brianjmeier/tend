@@ -6,9 +6,11 @@ import type { Report } from "../scope/task"
 
 export type Offer = Omit<AskOption, "lean" | "whole">
 
-export type Held = { readonly set: ProposedSettings; readonly changed: (edits: readonly SettingEdit[]) => readonly string[] }
+export type Decided = { readonly kind: "decided"; readonly said: readonly string[] } | { readonly kind: "refused"; readonly refusal: Refusal }
 
-export type Choice = { readonly question: string; readonly yes: Offer; readonly no: Offer; readonly tells: boolean; readonly held: Held | null; readonly decide: (yes: boolean, edits: readonly SettingEdit[]) => Promise<Answer> }
+export const decidedBy = (answer: Answer): Decided => (answer.kind === "refused" ? { kind: "refused", refusal: answer.refusal } : { kind: "decided", said: [] })
+
+export type Choice = { readonly question: string; readonly yes: Offer; readonly no: Offer; readonly tells: boolean; readonly settings: ProposedSettings | null; readonly decide: (yes: boolean, edits: readonly SettingEdit[]) => Promise<Decided> }
 
 export type Source = (tendy: TendyId) => Promise<readonly Choice[]>
 
@@ -50,7 +52,7 @@ const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
 
 const optionOf = (offer: Offer): AskOption => ({ ...offer, lean: false, whole: null })
 
-const questionOf = (choice: Choice): StatedQuestion => ({ question: choice.question, options: [optionOf(choice.yes), optionOf(choice.no)], several: false, settings: choice.held === null ? null : choice.held.set })
+const questionOf = (choice: Choice): StatedQuestion => ({ question: choice.question, options: [optionOf(choice.yes), optionOf(choice.no)], several: false, settings: choice.settings })
 
 const headOf = (choice: Choice): string => choice.question.split("\n")[0] ?? choice.question
 
@@ -95,11 +97,10 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
     for (const [at, choice] of choices.entries()) {
       const label = chose[at]?.labels[0] ?? choice.no.label
       const yes = label === choice.yes.label
-      const edits = yes ? (chose[at]?.edits ?? []) : []
-      const answer = await choice.decide(yes, edits)
-      if (answer.kind === "refused") return { done, under, refusal: answer.refusal }
+      const decision = await choice.decide(yes, yes ? (chose[at]?.edits ?? []) : [])
+      if (decision.kind === "refused") return { done, under, refusal: decision.refusal }
       if (choice.tells) done.push(`${headOf(choice)} → ${label}`)
-      under.push(choice.held === null || edits.length === 0 ? [] : choice.held.changed(edits))
+      under.push(decision.said)
     }
     return { done, under, refusal: null }
   }
@@ -122,9 +123,9 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
     const dropped: string[] = []
     const kept: string[] = []
     for (const choice of await choicesOf(tendy)) {
-      const answer = await choice.decide(false, [])
+      const decision = await choice.decide(false, [])
       if (!choice.tells) continue
-      if (answer.kind === "refused") kept.push(`${headOf(choice)} (${answer.refusal.why})`)
+      if (decision.kind === "refused") kept.push(`${headOf(choice)} (${decision.refusal.why})`)
       else dropped.push(headOf(choice))
     }
     return { dropped, kept }

@@ -165,3 +165,23 @@ test("a card a toolkit drew in the region named for it stands with the asks on a
   const presses = within(asks).getAllByRole("button").map((one) => one.textContent)
   expect([within(asks).getByText("Automations").closest("[data-drawing-card]") !== null, presses.includes("Change 1 setting"), presses.includes("Drop"), presses.filter((one) => one === "Show what these run").length, asks.querySelector("[data-runs]")]).toEqual([true, true, true, 1, null])
 })
+
+test("a Tendy's ask for two secrets takes each hidden as it is typed, and the words leave the page only in the one answer", () => {
+  const secrets: Ask = {
+    ...asked("ask-secrets", "Linear API key", { options: [], ownWords: "masked" }, { kind: "secret", signIn: null }, "tendy"),
+    context: "Shed needs 2 secrets, kept for every garden once you pick Change",
+    questions: [
+      { question: "Linear API key", options: [], several: false, ownWords: "masked", settings: null },
+      { question: "GitHub token", options: [], several: false, ownWords: "masked", settings: null },
+    ],
+  }
+  const { view, seen } = drawnLiveAt(GARDEN_TEMPLATE, withAsks([secrets]), WREN)
+  const card = within(view.getByRole("region", { name: "Two questions" }))
+  const fields = card.getAllByLabelText(/hidden as you type/) as HTMLInputElement[]
+  expect(fields.map((field) => field.type)).toEqual(["password", "password"])
+  fireEvent.change(fields[0]!, { target: { value: "lin_made_up" } })
+  fireEvent.change(fields[1]!, { target: { value: "ghp_made_up" } })
+  expect(view.container.textContent?.includes("made_up")).toBe(false)
+  fireEvent.click(card.getByRole("button", { name: "Answer" }))
+  expect(seen.acts).toEqual([answering("ask-secrets", [{ kind: "words", words: "lin_made_up" }, { kind: "words", words: "ghp_made_up" }])])
+})

@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { pickedReply, RoleId, SettingId, TendyId, type Answer, type Ask, type ProposedSettings, type SettingEdit } from "../../../../packages/protocol/src/index"
-import { done, refusal, refused } from "../../../../packages/tend/src/answers"
+import { pickedReply, RoleId, SettingId, TendyId, type Ask, type ProposedSettings, type SettingEdit } from "../../../../packages/protocol/src/index"
+import { done, refusal } from "../../../../packages/tend/src/answers"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { fakeLookup, fakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import { openAsks, type Asks } from "../asks/index"
 import { openWriter } from "../state/index"
-import { CLEARED_TOLD, DONE_BEFORE_REFUSED, openProposals, PROPOSALS_KEY, SHOWN_CHANGED, type Choice, type Proposals } from "./index"
+import { CLEARED_TOLD, DONE_BEFORE_REFUSED, openProposals, PROPOSALS_KEY, SHOWN_CHANGED, type Choice, type Decided, type Proposals } from "./index"
 
 const MAC = parseMachineId("mac") as MachineId
 const reported: string[] = []
@@ -33,12 +33,12 @@ const choiceOf = (one: Held): Choice => ({
   yes: { label: one.set === null ? "Delete" : "Change", consequence: "Nothing of it stays." },
   no: { label: one.set === null ? "Keep" : "Drop", consequence: `${one.name} stays in the archive.` },
   tells: true,
-  held: one.set === null ? null : { set: one.set, changed: (edits) => edits.map((edit) => `${edit.id}: they set ${JSON.stringify(edit.value)}`) },
-  decide: async (yes, edits): Promise<Answer> => {
-    if (one.refusal !== null) return refused("invalid", one.refusal)
+  settings: one.set,
+  decide: async (yes, edits): Promise<Decided> => {
+    if (one.refusal !== null) return { kind: "refused", refusal: refusal("invalid", one.refusal) }
     one.decided = yes
     one.edits = edits
-    return done(yes ? "forgotten" : "dropped", one.name)
+    return { kind: "decided", said: edits.map((edit) => `${edit.id}: they set ${JSON.stringify(edit.value)}`) }
   },
 })
 
@@ -72,6 +72,9 @@ const bench = async (names: readonly string[]): Promise<Bench> => {
     mail: async (_from, _to, body) => {
       mailed.push(body)
       return done("mailed", body)
+    },
+    hold: () => {
+      throw new Error("no secret is asked on a proposals card")
     },
     picked: async () => {},
     resume: async (tendy) => done("resumed", tendy),

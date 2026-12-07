@@ -86,6 +86,7 @@ import { pluginsToolkit } from "./plugins/toolkit"
 import { derivedToolkit } from "../../../packages/tend/src/derived"
 import { moveToolkits } from "../../../packages/tend/src/moves"
 import { settingsChanging, settingsToolkits, type Changing } from "./settings/change"
+import { secretHandles } from "./settings/handles"
 import { openProposals } from "./proposals/index"
 import { toolkitOffers } from "./proposals/toolkits"
 import { regionsProposed, type Garden } from "./proposals/boards"
@@ -591,11 +592,13 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
     ended: () => {},
   }
+  const typedSecrets = secretHandles(world)
   const askOpening = await openAsks({
     world,
     writer,
     lookup,
     mail: (from, to, body, key, about) => letters.send(from, to, body, key, about),
+    hold: (tendy, garden, id, words) => typedSecrets.hold({ tendy, garden, id }, words),
     picked: (tendy, picks, at) => talks.picked(tendy, picks, at),
     resume: (tendy) => roster.resume(tendy, PERSON),
     holdsPage: (tendy, region) => drawing.holdsPage(tendy, region),
@@ -759,6 +762,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     offered: () => offeredIn(registry()),
     writer,
     proposed: (tendy) => proposals.changed(tendy),
+    handles: typedSecrets,
+    ask: (tendy, asking) => asks.raiseSecrets(tendy, asking),
     runs: roleRuns({
       roles: () => offeredIn(registry()).roles,
       served: (garden, role) => choices.served(garden, role),

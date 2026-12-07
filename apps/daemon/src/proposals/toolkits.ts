@@ -2,7 +2,7 @@ import type { Answer, Json, TendyId } from "../../../../packages/protocol/src/in
 import { done } from "../../../../packages/tend/src/answers"
 import type { ToolkitId } from "../../../../packages/tend/src/ids"
 import type { Offered, OfferedOption } from "../../../../packages/tend/src/offer"
-import type { Choice, Source } from "./index"
+import { decidedBy, type Choice, type Source } from "./index"
 
 export type ToolkitOffers = {
   offer(toolkit: ToolkitId, tendy: TendyId, choices: readonly Offered[]): Promise<Answer>
@@ -57,11 +57,11 @@ export const toolkitOffers = ({ pick, alive, changed }: ToolkitOffersOptions): T
     yes: { label: choice.yes.label, consequence: choice.yes.consequence },
     no: { label: choice.no.label, consequence: choice.no.consequence },
     tells: false,
-    held: null,
+    settings: null,
     decide: async (yes) => {
       const answer = await ran(tendy, toolkit, yes ? choice.yes : choice.no)
       if (answer.kind !== "refused") answered(tendy, toolkit, choice)
-      return answer
+      return decidedBy(answer)
     },
   })
 

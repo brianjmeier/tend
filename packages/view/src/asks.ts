@@ -167,10 +167,16 @@ export const NOTHING_CHOSEN: Chosen = { picked: [], words: "", underOptions: {},
 
 type SettingRow = Extract<ProposedRow, { readonly kind: "setting" }>
 
-export const heldTo = (chosen: Chosen, row: SettingRow, value: Json): Chosen => {
+export type HeldRow = Exclude<ProposedRow, { readonly kind: "worded" }>
+
+const isProposed = (row: HeldRow, value: Json): boolean => (row.kind === "secret" ? value !== null : JSON.stringify(value) === JSON.stringify(row.value))
+
+export const heldTo = (chosen: Chosen, row: HeldRow, value: Json): Chosen => {
   const rest = chosen.edits.filter((edit) => edit.id !== row.id)
-  return { ...chosen, edits: JSON.stringify(value) === JSON.stringify(row.value) ? rest : [...rest, { id: row.id, value }] }
+  return { ...chosen, edits: isProposed(row, value) ? rest : [...rest, { id: row.id, value }] }
 }
+
+export const isLeftOut = (chosen: Chosen, row: Extract<ProposedRow, { readonly kind: "secret" }>): boolean => chosen.edits.some((edit) => edit.id === row.id)
 
 export const heldWords = (question: AskQuestionView): string => (question.settings === null ? question.words : firstLine(question.words))
 
@@ -179,7 +185,9 @@ export const heldOf = (chosen: Chosen, row: SettingRow): Json => {
   return edit === undefined ? row.value : edit.value
 }
 
-const proposedIn = (settings: ProposedSettings | null, edit: SettingEdit): SettingRow | undefined => settings?.rows.find((row): row is SettingRow => row.kind === "setting" && row.id === edit.id)
+const proposedIn = (settings: ProposedSettings | null, edit: SettingEdit): HeldRow | undefined => settings?.rows.find((row): row is HeldRow => row.kind !== "worded" && row.id === edit.id)
+
+const sameProposal = (row: HeldRow, proposed: HeldRow): boolean => (row.kind === "setting" && proposed.kind === "setting" ? JSON.stringify(row.value) === JSON.stringify(proposed.value) : row.kind === proposed.kind)
 
 export const editsKept = (was: readonly Chosen[], before: readonly AskQuestionView[], now: AskQuestionView): readonly SettingEdit[] => {
   const settings = now.settings
@@ -189,7 +197,7 @@ export const editsKept = (was: readonly Chosen[], before: readonly AskQuestionVi
   return (was[at]?.edits ?? []).filter((edit) => {
     const row = proposedIn(settings, edit)
     const proposed = proposedIn(then, edit)
-    return row !== undefined && proposed !== undefined && JSON.stringify(row.value) === JSON.stringify(proposed.value)
+    return row !== undefined && proposed !== undefined && sameProposal(row, proposed)
   })
 }
 

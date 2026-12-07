@@ -36,8 +36,6 @@ export type Given<S extends z.ZodObject> = {
 
 const PRESSED = { kind: "pressed" } as const
 
-const SET_SECRET = { kind: "set secret" } as const
-
 type Each = { readonly part: Part; readonly props: Readonly<Record<string, unknown>>; readonly told: Readonly<Record<string, Told>> }
 
 type Acts = { readonly press: (each: Each, action: string) => Acting; readonly set: (each: Each, action: string) => Setting }
@@ -70,8 +68,7 @@ const useActing = (): Acts => {
     },
     set: (each, action) => {
       const { word, sentence, does } = toldBy(each, action)
-      const sets = actOf(each.part, each.props, action)
-      return { word, sentence, from, set: (value) => act(withDone(does, sets.kind === "set" && sets.sets === "secret" ? SET_SECRET : { kind: "set", value })) }
+      return { word, sentence, from, set: (value) => act(withDone(does, { kind: "set", value })) }
     },
   }
 }

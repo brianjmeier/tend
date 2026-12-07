@@ -20,7 +20,7 @@ export type DeclaredState = {
   readonly notes: ReadonlyMap<SettingId, Notice>
   readonly write: (setting: Setting, edit: Edit) => Promise<Notice | null>
   readonly save: (setting: Setting, value: Json) => Promise<Notice | null>
-  readonly giveSecret: (setting: Setting, value: string | null) => Promise<boolean>
+  readonly replaceSecret: (setting: Setting, value: string) => Promise<boolean>
   readonly refuse: (setting: Setting, why: string) => void
 }
 

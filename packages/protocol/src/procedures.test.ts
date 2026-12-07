@@ -203,6 +203,16 @@ describe("the procedures the acceptance run drives", () => {
     expect(decodes(decodeWith(secret.answer, { kind: "done", done: { kept: "hours.token" } }))).toBe(true)
   })
 
+  test("a Tendy asks for secrets by a garden and their ids, and a set names a secret by the handle the person's answer gave, never by a value beside it; neither secrets.ask nor settings.secret is ever kept to be asked again", () => {
+    const asking = PROCEDURES["secrets.ask"].input
+    const change = PROCEDURES["settings.change"].input
+    const decoded = decodeWith(change, { garden: "home", changes: [{ id: "automations", value: "on", was: null }, { id: "tickets.linear.token", secret: "secret-1" }] })
+    expect([decodes(decodeWith(asking, { garden: "home", ids: ["tickets.linear.token"] })), decodes(decodeWith(asking, { garden: "home" }))]).toEqual([true, false])
+    expect(decoded.kind === "decoded" ? decoded.value.changes : null).toEqual([{ id: "automations", value: "on", was: null }, { id: "tickets.linear.token", secret: "secret-1" }] as never)
+    expect(decodes(decodeWith(change, { garden: "home", changes: [{ id: "tickets.linear.token", secret: "secret-1", value: "lin-made-up" }] }))).toBe(false)
+    expect([KEPT_NAMES.includes("secrets.ask" as KeptName), KEPT_NAMES.includes("settings.secret" as KeptName)]).toEqual([false, false])
+  })
+
   test("a Tendy's hosting names the route it runs on, null when it never launched; a route's model is null when the program chooses its own", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
     const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, programs: [{ name: "claude-code", kind: "claude-code", shown: "Claude Code" }], facts: [], limit: null, can: { steer: false, compact: true }, commands: [], widgets: [], continues: false }
@@ -331,6 +341,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "settings.write": tendy("home"),
   "settings.read": tendy("home"),
   "settings.change": tendy("home"),
+  "secrets.ask": tendy("home"),
   "settings.add": tendy("home"),
   "settings.listHere": DAEMON,
   "settings.writeHere": DAEMON,

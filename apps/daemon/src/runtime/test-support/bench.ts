@@ -38,6 +38,7 @@ import { FROM_UNKNOWN, localMachine, thrownWords, type Branch, type RefName } fr
 import { openAsks, SAID_INSTEAD, takenOf, type Asks, type InName } from "../../asks/index"
 import { openProposals } from "../../proposals/index"
 import { toolkitOffers } from "../../proposals/toolkits"
+import { secretHandles } from "../../settings/handles"
 import { alwaysAllowing, DECISIONS, REFUSED, refusalAsks, toolWordsIn } from "../../gate/asked"
 import type { Check, KeptRefusal, Safety } from "../../gate/index"
 import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, shownBoard } from "../../boards/index"
@@ -336,7 +337,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     clock: world.clock,
     report,
   })
-  const askOpening = await openAsks({ world, writer, lookup, mail: send, picked: (tendy, picks, at) => talks.picked(tendy, picks, at), resume: (tendy) => roster.resume(tendy, PERSON), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, inName: { proposal: proposals, safety: refusedHeld, reminder: refusedHeld }, report, life: life.signal })
+  const typed = secretHandles(world)
+  const askOpening = await openAsks({ world, writer, lookup, mail: send, hold: (tendy, garden, id, words) => typed.hold({ tendy, garden, id }, words), picked: (tendy, picks, at) => talks.picked(tendy, picks, at), resume: (tendy) => roster.resume(tendy, PERSON), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, inName: { proposal: proposals, safety: refusedHeld, reminder: refusedHeld }, report, life: life.signal })
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
   asking = asks

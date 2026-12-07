@@ -108,7 +108,7 @@ export type Merged =
   | { readonly kind: "described"; readonly text: string; readonly kit: number; readonly statements: readonly string[]; readonly dropped: readonly string[] }
   | { readonly kind: "refused"; readonly reasons: readonly string[] }
 
-export type Sets = "words" | "one of" | "whole number" | "on or off" | "list" | "said" | "secret"
+export type Sets = "words" | "one of" | "whole number" | "on or off" | "list" | "said"
 
 export type Act = { readonly kind: "pressed" } | { readonly kind: "set"; readonly sets: Exclude<Sets, "one of"> } | { readonly kind: "set"; readonly sets: "one of"; readonly options: readonly string[] }
 
@@ -183,7 +183,6 @@ const setWords = (word: string, sets: Sets, value: SetValue): string => {
 const toldWords = (press: Pressable, done: PressDone): string => {
   const word = quoted(press.word)
   if (done.kind === "pressed" || press.act.kind === "pressed") return `The person pressed ${word} in your garden: ${press.what}`
-  if (done.kind === "set secret") return `The person set ${word} in your garden, and its value is kept from you: ${press.what}`
   return `The person ${setWords(word, press.act.sets, done.value)} in your garden: ${press.what}`
 }
 
@@ -193,7 +192,6 @@ const SETS_WORDS: Readonly<Record<Exclude<Sets, "one of">, string>> = {
   "on or off": "is turned on or off",
   list: "is set to a list of words",
   said: "sends the words the person wrote",
-  secret: "is a secret the person sets",
 }
 
 const charsOf = (value: SetValue): number => {
@@ -223,8 +221,6 @@ const refusedPress = (press: Pressable, done: PressDone, most: number): Answer |
   if (press.act.kind === "pressed") return done.kind === "pressed" ? null : refused("invalid", `${word} is pressed, not set, so it carries no value: ${NOTHING_TOLD}`)
   const act = press.act
   const sets = act.sets
-  if (sets === "secret" && done.kind === "set") return refused("denied", `${word} is a secret, and a secret's value never leaves the page: ${NOTHING_TOLD}`)
-  if (sets === "secret") return done.kind === "set secret" ? null : refused("invalid", `${word} ${SETS_WORDS.secret}, and this press does not say it was set: ${NOTHING_TOLD}`)
   if (done.kind !== "set") return refused("invalid", `${word} ${setsWords(act)}, and this press carries none: ${NOTHING_TOLD}`)
   const chars = charsOf(done.value)
   if (chars > most) return refused("invalid", `the value set for ${word} is ${chars} characters, and a value holds at most ${most}, so ${NOTHING_TOLD}`)

@@ -82,28 +82,23 @@ function RowNote({ setting, state }: { readonly setting: Setting; readonly state
 
 export function SecretRow({ listed, state, at }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly at: RowAt }) {
   const { setting } = listed
-  const [entering, setEntering] = useState(false)
-  const given = isHere(listed.from, at.here)
-  const give = async (value: string | null): Promise<void> => {
-    if (await state.giveSecret(setting, value)) setEntering(false)
+  const [replacing, setReplacing] = useState(false)
+  if (!isHere(listed.from, at.here)) return null
+  const replace = async (value: string): Promise<void> => {
+    if (await state.replaceSecret(setting, value)) setReplacing(false)
   }
   return (
     <div data-setting={setting.id}>
       <div className={ROW}>
         <span className={LABEL}>{setting.label}</span>
-        <SourceMark from={given ? at.facts.secrets.given : at.facts.secrets.notGiven} />
-        {given && !entering ? (
-          <Press kind="ghost" icon="undo" onClick={() => void give(null)}>
-            Clear
-          </Press>
-        ) : null}
-        {entering ? null : (
-          <Press kind="quiet" icon={given ? "retry" : "plus"} onClick={() => setEntering(true)}>
-            {given ? "Replace" : "Enter"}
+        <SourceMark from={at.facts.secrets.given} />
+        {replacing ? null : (
+          <Press kind="quiet" icon="retry" onClick={() => setReplacing(true)}>
+            Replace
           </Press>
         )}
       </div>
-      {entering ? <SecretEntry label={setting.label} onSave={(words) => give(words)} onCancel={() => setEntering(false)} /> : null}
+      {replacing ? <SecretEntry label={setting.label} onSave={replace} onCancel={() => setReplacing(false)} /> : null}
       <RowNote setting={setting} state={state} />
     </div>
   )

@@ -33,7 +33,6 @@ import { DrawnReadField } from "./parts/readfield/readfield"
 import { DrawnReading } from "./parts/reading/reading"
 import { DrawnRecord } from "./parts/record/record"
 import { DrawnSays } from "./parts/says/says"
-import { DrawnSecretField } from "./parts/secretfield/secretfield"
 import { DrawnSection } from "./parts/section/section"
 import { DrawnSheet } from "./parts/sheet/sheet"
 import { DrawnSketch } from "./parts/sketch/sketch"
@@ -136,7 +135,6 @@ const DRAWINGS = {
   Tab: DrawnTab,
   Tip: DrawnTip,
   TextField: DrawnTextField,
-  SecretField: DrawnSecretField,
   NumberField: DrawnNumberField,
   Switch: DrawnSwitch,
   Choice: DrawnChoice,

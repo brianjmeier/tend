@@ -24,7 +24,7 @@ const declared = (id: string, heading: string, label: string, control: Control, 
 
 const SAFETY = declared("gate.safety", "Tend", "Safety", { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, "reviewing")
 const DECISIONS: ListedSetting = { ...declared("safety-rules.decisions", "Safety rules", "What Safety allows or refuses", { kind: "list", titledBy: "says", shows: [], starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }] }, [{ says: "dawn" }]), chosen: true, from: { kind: "chosen", at: JUNIPER }, items: [{ value: { says: "dawn" }, from: { kind: "chosen", at: JUNIPER } }] }
-const TOKEN = declared("github.token", "GitHub", "GitHub token", { kind: "secret" }, null)
+const TOKEN: ListedSetting = { ...declared("github.token", "GitHub", "GitHub token", { kind: "secret" }, null), chosen: true, from: { kind: "chosen", at: JUNIPER } }
 
 const ACCOUNTS: readonly ProgramAccounts[] = [{ program: ProgramName.spelled("work-pi"), shown: "Pi", adapter: "pi", takes: "tag", underWay: [], signsIn: "none", accounts: [{ kind: "own", spent: null }, { kind: "tag", name: "spare", reset: null, spent: null }] }]
 
@@ -120,14 +120,14 @@ describe("Settings opened from the frame", () => {
     expect(revealedSections(scroll)).toEqual(["machines", "look"])
   })
 
-  test("a select of Home's under Gardens writes it to Home's Tendy, and a secret under Secrets goes from its field to settings.secret and is nowhere on the page after", async () => {
+  test("a select of Home's under Gardens writes it to Home's Tendy, and a kept secret replaced under Secrets goes from its field to settings.secret and is nowhere on the page after", async () => {
     const { callsTo } = pageOn(fixture(), SETTINGS)
     await settingsFromTheFoot()
     await waitFor(() => expect(section("Gardens").querySelector('[data-setting="gate.safety"]')).not.toBeNull())
     await press(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }))
     await waitFor(() => expect(callsTo("settings.change")).toEqual([{ garden: JUNIPER, changes: [{ id: "gate.safety", value: "yolo", was: null }] }]))
     const token = section("Secrets").querySelector<HTMLElement>('[data-setting="github.token"]')!
-    await press(within(token).getByRole("button", { name: "Enter" }))
+    await press(within(token).getByRole("button", { name: "Replace" }))
     const field = within(token).getByLabelText("GitHub token value") as HTMLInputElement
     expect(field.type).toBe("password")
     fireEvent.change(field, { target: { value: WORDS } })

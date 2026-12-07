@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { cp, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import { shownRegions, DRAFT_BYTES, DRAFT_TOO_LARGE, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type MoveWaiting, type PaletteHistory, type TranscriptRow, list, text, struct, whole, json, at, answer as answerCodec } from "../../../packages/protocol/src/index"
+import { type ProposedSettings, shownRegions, DRAFT_BYTES, DRAFT_TOO_LARGE, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type MoveWaiting, type PaletteHistory, type TranscriptRow, list, text, struct, whole, json, at, answer as answerCodec } from "../../../packages/protocol/src/index"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { done, pagedAnswer, refused } from "../../../packages/tend/src/answers"
@@ -21,10 +21,11 @@ import { openWriter } from "./state/index"
 import { diagnostics } from "./diagnostics/index"
 import { createDaemonRuntime } from "./scope/daemon-runtime"
 import { fakeSecretStore } from "./settings/fake"
+import type { SecretStore } from "./settings/index"
 import { fetchOver } from "./mcp-proxy/index"
 import { NO_SECRET_CARRIED } from "./mcp-proxy/fake-server"
 import { worktrees } from "./worktrees/index"
-import { answerEdited, IDLE, IDLE_LABEL, idleOf, NINETY_MINUTES, SHED_ROWS, THREE_HOURS, ACCEPTANCE, ANSWERS, BUILD, BUILT_FROM, BUILT_THREE, FAKE_REPO, FAR_COMMAND, GITHUB_SHED, GIT_REPOS, HELPER, HOLDER, ISOLATE, KEEPER, KEEP_TOOL, LAMP_LADDERS, LAMP_LARGE, LAMP_SMALL, LAMP_TINY, LANDER, LARGE_NOW, LARGE_TARGET, ONE_OFF, OWN, POST_TOOL, REACH_TOOL, ROOT, SAT_AT, SDK, SETTINGS_PROPOSED, SHED, SHED_CARD, SMALL_NOW, SMALL_SET, SMALL_TARGET, STAND_IN_LADDERS, STAND_IN_PROGRAMS, THREE_ACCOUNTS, UNTOLD, WORK, answerCard, asking, automationsOn, bareRemote, boardBeside, chosen, cleanupScratch, clonesIn, composedAs, composedWith, daemonOf, diagnosed, doneWith, ended, errorOf, farBuilder, farGardenCode, firstData, folders, framed, git, helperStandIn, holding, homeOf, homeTendyIn, homeTendyOn, imported, keeperCode, keeperDaemon, keeperDaemonOver, keeperPair, keptOn, kindOfBody, lampCard, lampShed, lampShedOn, launched, leaping, linesOf, linkedAs, linkedPair, linkedPairOn, listedAsks, listedOf, listedOn, mailRows, missing, movedAgreed, nameOn, oneOffStart, partsOf, plainRole, postCode, pressCard, proposalsOf, raiseAsk, readRoles, realBuild, realRolesCode, restatedCard, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, settingsCard, settleFor, shedChosen, shedSet, socketPipe, startBuilder, startKeeper, startOn, startUnder, started, startedOnceRead, tendyToken, threeAccounts, toldOf, until, whyOfBody, yolo, type Daemon, type Kept, type Pair, type RolesRead, type Severable } from "./test-support/compose-harness"
+import { answerEdited, IDLE, IDLE_LABEL, idleOf, NINETY_MINUTES, SHED_ROWS, THREE_HOURS, ACCEPTANCE, ANSWERS, BUILD, BUILT_FROM, BUILT_THREE, FAKE_REPO, FAR_COMMAND, GITHUB_SHED, GIT_REPOS, HELPER, HOLDER, ISOLATE, KEEPER, KEEP_TOOL, LAMP_LADDERS, LAMP_LARGE, LAMP_SMALL, LAMP_TINY, LANDER, LARGE_NOW, LARGE_TARGET, ONE_OFF, OWN, POST_TOOL, REACH_TOOL, ROOT, SAT_AT, SDK, SETTINGS_PROPOSED, SHED, SHED_CARD, SMALL_NOW, SMALL_SET, SMALL_TARGET, STAND_IN_LADDERS, STAND_IN_PROGRAMS, THREE_ACCOUNTS, UNTOLD, WORK, answerCard, asking, automationsOn, bareRemote, boardBeside, chosen, cleanupScratch, clonesIn, composedAs, composedWith, daemonOf, diagnosed, doneWith, ended, errorOf, farBuilder, farGardenCode, firstData, folders, framed, git, helperStandIn, holding, homeOf, filesUnder, homeTendyIn, homeTendyOn, homeTendyWith, imported, keeperCode, keeperDaemon, keeperDaemonOver, keeperPair, keptOn, kindOfBody, lampCard, lampShed, lampShedOn, launched, leaping, linesOf, linkedAs, linkedPair, linkedPairOn, listedAsks, listedOf, listedOn, mailRows, missing, movedAgreed, nameOn, oneOffStart, partsOf, plainRole, postCode, pressCard, proposalsOf, raiseAsk, readRoles, realBuild, realRolesCode, restatedCard, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, settingsCard, settleFor, shedChosen, shedSet, socketPipe, startBuilder, startKeeper, startOn, startUnder, started, startedOnceRead, tendyToken, threeAccounts, toldOf, until, whyOfBody, yolo, type Daemon, type Kept, type Pair, type RolesRead, type Severable, type Shed } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
@@ -291,9 +292,148 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     await daemon.stop()
     expect([fromShed, secret]).toEqual([
       refused("denied", "Home is not your garden nor one inside it: its settings are changed by the Tendy heading it or one above, so nothing was changed"),
-      refused("invalid", "Linear API key is a secret, and a secret never passes through a Tendy: leave it out of the set, since it is given on the settings page, where its field says whether one is given"),
+      refused("invalid", 'Linear API key is a secret, and a secret\'s value never passes through a Tendy: ask the person for it with secrets.ask, and pass the handle their answer gives as {"id":"<the secret\'s id>","secret":"<handle>"}'),
     ] as never)
     expect(homeAfter.find(([id]) => id === "automations")).toEqual(["automations", "off", false] as never)
+  })
+})
+
+const LINEAR = "tickets.linear.token"
+
+const TYPED_KEY = "lin_made_up_key_4417"
+
+const askedFor = (answer: Answer): string => (answer.kind === "queued" && answer.condition.on.kind === "asks" ? String(answer.condition.on.asks[0]) : JSON.stringify(answer))
+
+const handlesTold = async (daemon: Daemon, tendy: TendyId): Promise<readonly string[]> => [...new Set(JSON.stringify(await rowsOf(daemon, tendy)).match(/secret-[A-Za-z0-9_-]+/g) ?? [])]
+
+const typedFor = async (shed: Shed, asked: Answer, words: string): Promise<string> => {
+  const before = (await handlesTold(shed.daemon, shed.daemon.home)).length
+  await rpcAnswer(shed.daemon, "asks.answer", shed.daemon.app, { ask: askedFor(asked), version: 1, replies: [{ kind: "words", words }] })
+  return (await until(() => handlesTold(shed.daemon, shed.daemon.home), (seen) => seen.length > before)).at(-1)!
+}
+
+const typedOn = async (shed: Shed, garden: TendyId, words: string): Promise<string> => typedFor(shed, await shed.call("secrets.ask", { garden, ids: [LINEAR] }), words)
+
+const letterWith = async (daemon: Daemon, tendy: TendyId, words: string): Promise<string> => {
+  const rows = await until(() => rowsOf(daemon, tendy), (seen) => seen.some((row) => row.kind === "mail" && row.words.includes(words)))
+  return rows.flatMap((row) => (row.kind === "mail" && row.words.includes(words) ? [row.words] : [])).join("\n")
+}
+
+const secretSet = (garden: TendyId, handle: string): Json => ({ garden, changes: [{ id: "automations", value: "on", was: null }, { id: LINEAR, secret: handle }] })
+
+const keptLinear = async (daemon: Daemon): Promise<boolean> => (await rpcAnswer(daemon, "settings.list", daemon.app, {})).some((one) => one.setting.id === LINEAR && one.from.kind === "chosen")
+
+const heldOn = async (daemon: Daemon, tendy: TendyId): Promise<ProposedSettings | null> => (await proposalsOf(daemon, tendy))?.questions.find((one) => one.settings !== null)?.settings ?? null
+
+const heldUntil = (daemon: Daemon, tendy: TendyId, holds: (seen: ProposedSettings | null) => boolean): Promise<ProposedSettings | null> => until(() => heldOn(daemon, tendy), holds)
+
+const failingKeep = (): SecretStore => ({ ...fakeSecretStore(), keep: async () => { throw new Error("the keychain is locked") } })
+
+describe("a Tendy asks for the secrets it needs up front, the person types them on the board, and the Tendy holds only a handle", () => {
+  test("Home's Tendy asks for the Linear API key, the person types it, and the letter gives a handle; a set holding it waits on the proposals card, nothing is kept until Change, and Change keeps it beside the setting; the typed key is in no state file, stream, tool answer or letter", async () => {
+    const secrets = fakeSecretStore()
+    const shed = await homeTendyWith(secrets)
+    const { daemon, call } = shed
+    const asked = await call("secrets.ask", { garden: shed.shed, ids: [LINEAR] })
+    const handle = await typedFor(shed, asked, TYPED_KEY)
+    const proposed = await call("settings.change", secretSet(shed.shed, handle))
+    const waiting = await heldUntil(daemon, daemon.home, (seen) => seen !== null)
+    const before = [await secrets.read(LINEAR as never), await keptLinear(daemon)]
+    const saved = await answerCard(daemon, daemon.home, ["Change 2 settings"])
+    const told = await letterWith(daemon, daemon.home, "Secrets:")
+    const after = [await secrets.read(LINEAR as never), await keptLinear(daemon), (await shedChosen(daemon, shed.shed)).find(([id]) => id === "automations")]
+    const read = await call("settings.read", { garden: shed.shed })
+    const streamed = await firstData(daemon)
+    await daemon.stop()
+    const seen = JSON.stringify([asked, proposed, saved, read, told, streamed]) + (await filesUnder(daemon.under)).join("\n")
+    expect([proposed.kind, waiting?.rows]).toEqual(["done", [{ kind: "setting", id: "automations", value: "on", now: "Off" }, { kind: "secret", id: LINEAR, label: "Linear API key", why: null }]] as never)
+    expect([before, saved.kind, after]).toEqual([[null, false], "done", [TYPED_KEY, true, ["automations", "on", true]]] as never)
+    expect(told).toContain("   Linear API key: typed by you\n   Secrets:\n   - Linear API key: typed by you, kept for every garden")
+    expect(JSON.stringify(read)).toContain('{"id":"tickets.linear.token","label":"Linear API key","kept":true}')
+    expect(seen.includes(TYPED_KEY)).toBe(false)
+  })
+
+  test("a set holding only a secret's handle writes nothing until it is answered, and left out on Change keeps nothing and tells the Tendy so", async () => {
+    const shed = await homeTendyIn()
+    const handle = await typedOn(shed, shed.shed, TYPED_KEY)
+    await shed.call("settings.change", { garden: shed.shed, changes: [{ id: LINEAR, secret: handle }] })
+    await heldUntil(shed.daemon, shed.daemon.home, (seen) => seen !== null)
+    const before = await keptLinear(shed.daemon)
+    const saved = await answerEdited(shed.daemon, shed.daemon.home, ["Change 1 setting"], [{ id: LINEAR, value: null }])
+    const told = await letterWith(shed.daemon, shed.daemon.home, "Secrets:")
+    const after = [await keptLinear(shed.daemon), await heldUntil(shed.daemon, shed.daemon.home, (seen) => seen === null)]
+    const again = await shed.call("settings.change", { garden: shed.shed, changes: [{ id: LINEAR, secret: handle }] })
+    await shed.daemon.stop()
+    expect([before, saved.kind, after]).toEqual([false, "done", [false, null]] as never)
+    expect(told).toContain("Change 1 setting in Shed reviews? → Change 1 setting\n   Linear API key: typed by you\n   Secrets:\n   - Linear API key: you left it out")
+    expect(again).toEqual(refused("invalid", `${handle} was left out of the change by the person, so nothing was changed: ask the person for Linear API key again with secrets.ask`) as never)
+  })
+
+  test("an answer that gives a secret row a value is refused, since the person only leaves a typed secret out", async () => {
+    const shed = await homeTendyIn()
+    const handle = await typedOn(shed, shed.shed, TYPED_KEY)
+    await shed.call("settings.change", secretSet(shed.shed, handle))
+    await heldUntil(shed.daemon, shed.daemon.home, (seen) => seen !== null)
+    const answered = await answerEdited(shed.daemon, shed.daemon.home, ["Change 2 settings"], [{ id: LINEAR, value: "lin_other" }])
+    const kept = await keptLinear(shed.daemon)
+    await shed.daemon.stop()
+    expect([answered, kept]).toEqual([refused("invalid", `"${LINEAR}" is a secret the person typed: an answer only leaves it out, with null`), false] as never)
+  })
+
+  test("a handle named in a second change, passed by another Tendy, used for another garden, after Drop or an hour later is refused with why, and a change refused for another reason leaves it usable", async () => {
+    const shed = await homeTendyIn()
+    const { daemon, call } = shed
+    const shedToken = tendyToken(daemon, daemon.program.launches().length - 1)
+    const handle = await typedOn(shed, shed.shed, TYPED_KEY)
+    const why = (handle: string, words: string) => refused("invalid", `${handle} ${words}, so nothing was changed: ask the person for Linear API key again with secrets.ask`)
+    const wrongValue = await call("settings.change", { garden: shed.shed, changes: [{ id: "automations", value: "sideways", was: null }, { id: LINEAR, secret: handle }] })
+    const fromShed = await rpcAnswer(daemon, "tools.call", shedToken, { call: "settings.change", input: { garden: shed.shed, changes: [{ id: LINEAR, secret: handle }] } })
+    const elsewhere = await call("settings.change", { garden: daemon.home, changes: [{ id: LINEAR, secret: handle }] })
+    const first = await call("settings.change", secretSet(shed.shed, handle))
+    const second = await call("settings.change", { garden: shed.shed, changes: [{ id: LINEAR, secret: handle }] })
+    await heldUntil(daemon, daemon.home, (seen) => seen !== null)
+    await answerCard(daemon, daemon.home, ["Drop"])
+    const dropped = await call("settings.change", secretSet(shed.shed, handle))
+    const later = await typedOn(shed, shed.shed, TYPED_KEY)
+    daemon.clock.advance(61 * 60_000)
+    const expired = await call("settings.change", secretSet(shed.shed, later))
+    await daemon.stop()
+    expect([wrongValue.kind, first.kind]).toEqual(["refused", "done"])
+    expect([fromShed, elsewhere, second, dropped, expired]).toEqual([
+      why(handle, "was typed for another Tendy's ask, and only the Tendy that asked passes it"),
+      why(handle, "was typed for another garden's settings"),
+      why(handle, "is already in a change of yours that waits for the person"),
+      why(handle, "was in a change the person dropped"),
+      why(later, "was typed more than an hour ago, and is held no longer"),
+    ] as never)
+  })
+
+  test("Change with a secret store that fails writes the settings, asks again with the secret's row alone and why, and the letter says what was kept and what was not", async () => {
+    const shed = await homeTendyWith(failingKeep())
+    const handle = await typedOn(shed, shed.shed, TYPED_KEY)
+    await shed.call("settings.change", secretSet(shed.shed, handle))
+    await heldUntil(shed.daemon, shed.daemon.home, (seen) => seen !== null)
+    const saved = await answerCard(shed.daemon, shed.daemon.home, ["Change 2 settings"])
+    const told = await letterWith(shed.daemon, shed.daemon.home, "Secrets:")
+    const waiting = await heldUntil(shed.daemon, shed.daemon.home, (seen) => seen?.rows.length === 1)
+    const card = await settingsCard(shed.daemon, shed.daemon.home)
+    const automations = (await shedChosen(shed.daemon, shed.shed)).find(([id]) => id === "automations")
+    await shed.daemon.stop()
+    const why = "the secret tickets.linear.token was not kept: the keychain is locked"
+    expect([saved.kind, automations, waiting, card.presses.map((one) => one.label)]).toEqual(["done", ["automations", "on", true], { garden: shed.shed, rows: [{ kind: "secret", id: LINEAR, label: "Linear API key", why }] }, ["Change 1 setting", "Drop"]] as never)
+    expect(told).toContain(`   Secrets:\n   - Linear API key: typed by you, and not kept: ${why}`)
+  })
+
+  test("a secret is asked for only by a Tendy, only for one it is declared as a secret, and not for a garden above its own", async () => {
+    const shed = await homeTendyIn()
+    const { daemon, call } = shed
+    const shedToken = tendyToken(daemon, daemon.program.launches().length - 1)
+    const setting = await call("secrets.ask", { garden: shed.shed, ids: ["automations"] })
+    const unknown = await call("secrets.ask", { garden: shed.shed, ids: ["tickets.nothing"] })
+    const above = await rpcAnswer(daemon, "tools.call", shedToken, { call: "secrets.ask", input: { garden: daemon.home, ids: [LINEAR] } })
+    const open = (await rpcAnswer(daemon, "asks.list", daemon.app, {})).length
+    await daemon.stop()
+    expect([setting, unknown, above.kind, open]).toEqual([refused("invalid", "Automations is a setting, not a secret: change it with settings.change"), refused("invalid", "nothing declares the secret tickets.nothing: settings.read lists the secrets under secrets"), "refused", 0] as never)
   })
 })
 

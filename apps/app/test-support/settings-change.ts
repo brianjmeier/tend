@@ -3,7 +3,7 @@ import type { SettingChoice, SettingsChange } from "../../../packages/protocol/s
 
 export const choiceOf = (asked: SettingsChange): SettingChoice => {
   const [change] = asked.changes
-  if (change === undefined || asked.changes.length > 1) throw new Error(`the page changes one setting at a time, and sent ${asked.changes.length}`)
+  if (change === undefined || asked.changes.length > 1 || "secret" in change) throw new Error(`the page changes one setting at a time, by its value, and sent ${JSON.stringify(asked.changes)}`)
   return { tendy: asked.garden, id: change.id, path: [], value: change.value }
 }
 

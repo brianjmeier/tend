@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { TEND_HAND, AskId, pickedReply, RegionId, RoleId, TendyId, type Answer, type AnswerPick, type Answering, type Ask, type Hand, type Json, type KeptReply, type Revision } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, AskId, pickedReply, RegionId, RoleId, SettingId, TendyId, type Answer, type AnswerPick, type Answering, type Ask, type Hand, type Json, type KeptReply, type Revision } from "../../../../packages/protocol/src/index"
 import { answerRefusal } from "../../../../packages/programs/src/asking"
 import { askedId, type AskAnswer, type Asked, type AskTaken, type TakenBack, type TendyTurnEvent } from "../../../../packages/programs/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
@@ -88,6 +88,7 @@ const programs = (): Programs => {
 }
 
 type Bench = {
+  readonly held: { readonly tendy: TendyId; readonly garden: TendyId; readonly id: SettingId; readonly words: string }[]
   readonly fake: FakeWorld
   readonly programs: Programs
   readonly roster: FakeRoster
@@ -108,9 +109,10 @@ const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["ma
   let touched = 0
   const kept: Bench["kept"] = []
   const resumed: TendyId[] = []
-  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, picked: async (tendy, picks) => { kept.push({ tendy, picks }) }, resume: async (tendy) => { resumed.push(tendy); return done("resumed", tendy) }, holdsPage: (tendy, region) => tendy === FERN.id && region === "notes", pageWords: () => null, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, inName: { proposal: UNHELD, safety: UNHELD, reminder: UNHELD }, report: (what) => { reported.push(what) }, life: life.signal })
+  const held: Bench["held"] = []
+  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, hold: (tendy, garden, id, words) => { held.push({ tendy, garden, id, words }); return `secret-${held.length}` }, picked: async (tendy, picks) => { kept.push({ tendy, picks }) }, resume: async (tendy) => { resumed.push(tendy); return done("resumed", tendy) }, holdsPage: (tendy, region) => tendy === FERN.id && region === "notes", pageWords: () => null, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, inName: { proposal: UNHELD, safety: UNHELD, reminder: UNHELD }, report: (what) => { reported.push(what) }, life: life.signal })
   if (made.kind === "refused") throw new Error(made.why)
-  return { fake, programs: heard, roster, writer: writing.writer, asks: made.asks, touches: () => touched, kept, resumed }
+  return { fake, programs: heard, roster, writer: writing.writer, asks: made.asks, touches: () => touched, kept, resumed, held }
 }
 
 const bench = async (mail: AsksOptions["mail"]): Promise<Bench> => opened(fakeWorld(FAKE_START), fakeRoster([FERN, MOSS]), mail)
@@ -1070,5 +1072,73 @@ describe("the asks the person answered", () => {
     await first.writer.close()
     const second = await opened(fake, roster, recording().send)
     expect(second.asks.answered().map((one) => [one.ask.id, one.replies])).toEqual([[id, [{ kind: "picked", labels: ["Nightly"], words: "" }, { kind: "words", words: "a ticket for it" }, { kind: "withheld" }, { kind: "withheld" }]]])
+  })
+})
+
+const SHED = TendyId.spelled("t-shed")
+
+const LINEAR = SettingId.spelled("tickets.linear.token")
+
+const SENTRY = SettingId.spelled("errors.sentry.token")
+
+const SECRETS = { garden: SHED, context: "Shed reviews needs 2 secrets", secrets: [{ id: LINEAR, label: "Linear API key" }, { id: SENTRY, label: "Sentry token" }] }
+
+const TYPED = [{ kind: "words", words: "lin_made_up_1" }, { kind: "words", words: "sentry_made_up_2" }] as const
+
+const everyPart = (writer: Writer): string => JSON.stringify(writer.doc().keys().map((key) => writer.doc().part(key)))
+
+describe("an ask for secrets, opened by secrets.ask", () => {
+  test("it asks one hidden question per secret, titled by its label, in the Tendy's name; answered, each typed secret is held under a handle, and the ask, the answer and the letter hold the handles and never the words", async () => {
+    const mail = recording()
+    const b = await bench(mail.send)
+    const id = idOf(await b.asks.raiseSecrets(FERN.id, SECRETS))
+    const asked = b.asks.open().map((ask) => [ask.from, ask.context, ask.field, ask.questions.map((one) => [one.question, one.options, one.ownWords])])
+    const read = await b.asks.answer({ ask: id, version: 1, replies: [...TYPED] })
+    await settle()
+    const seen = JSON.stringify([read, b.asks.answered(), b.asks.open(), mail.sent, b.kept]) + everyPart(b.writer)
+    expect(asked).toEqual([[FERN.id, "Shed reviews needs 2 secrets", { kind: "secret", signIn: null }, [["Linear API key", [], "masked"], ["Sentry token", [], "masked"]]]] as never)
+    expect(b.held).toEqual([{ tendy: FERN.id, garden: SHED, id: LINEAR, words: "lin_made_up_1" }, { tendy: FERN.id, garden: SHED, id: SENTRY, words: "sentry_made_up_2" }])
+    expect(read.kind === "answered" ? read.answered.replies : null).toEqual([{ kind: "withheld" }, { kind: "withheld" }])
+    expect(mail.sent.map((one) => one.to)).toEqual([FERN.id])
+    expect(mail.sent[0]!.body).toContain('1. Linear API key was typed by the person: pass {"id":"tickets.linear.token","secret":"secret-1"} in settings.change')
+    expect(mail.sent[0]!.body).toContain('2. Sentry token was typed by the person: pass {"id":"errors.sentry.token","secret":"secret-2"} in settings.change')
+    expect([seen.includes("lin_made_up_1"), seen.includes("sentry_made_up_2")]).toEqual([false, false])
+  })
+
+  test("an empty entry, a pick or too few answers are refused without naming what was typed, nothing is held and the ask stays open", async () => {
+    const b = await bench(recording().send)
+    const id = idOf(await b.asks.raiseSecrets(FERN.id, SECRETS))
+    const blank = await b.asks.answer({ ask: id, version: 1, replies: [{ kind: "words", words: "lin_made_up_1" }, { kind: "words", words: "  " }] })
+    const short = await b.asks.answer({ ask: id, version: 1, replies: [{ kind: "words", words: "lin_made_up_1" }] })
+    const picked = await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Keep", "lin_made_up_1"), { kind: "words", words: "x" }] })
+    const whys = [blank, short, picked].map((one) => (one.kind === "refused" ? one.refusal.why : one.kind))
+    expect(whys).toEqual(["Type Sentry token to answer: it is hidden as you type", `${id} asks 2 questions, so it takes 2 answers, not 1`, "Type Linear API key to answer: it is hidden as you type"])
+    expect([JSON.stringify(whys).includes("lin_made_up_1"), b.held, b.asks.open().map((one) => one.id)]).toEqual([false, [], [id]])
+  })
+
+  test("a masked words answer to an ask the Tendy raised itself is still refused, and holds nothing", async () => {
+    const b = await bench(recording().send)
+    const id = await raised(b, FERN, BLOCKS)
+    const read = await b.asks.answer({ ask: id, version: 1, replies: [{ kind: "words", words: "lin_made_up_1" }] })
+    expect([read.kind, b.held]).toEqual(["refused", []])
+  })
+
+  test("an answer to it is a hidden answer, so one routed to a machine that is away is refused and never kept", async () => {
+    const b = await bench(recording().send)
+    const id = idOf(await b.asks.raiseSecrets(FERN.id, SECRETS))
+    expect(hiddenAnswer(b.asks.open(), { ask: id, version: 1, replies: [...TYPED] })).toBe(true)
+  })
+
+  test("after a restart on the same state an open ask for secrets stays open and is answered as before", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const roster = fakeRoster([FERN, MOSS])
+    const first = await opened(fake, roster, recording().send)
+    const id = idOf(await first.asks.raiseSecrets(FERN.id, SECRETS))
+    await first.asks.stop()
+    await first.writer.close()
+    const second = await opened(fake, roster, recording().send)
+    const open = second.asks.open().map((one) => one.id)
+    const read = await second.asks.answer({ ask: id, version: 1, replies: [...TYPED] })
+    expect([open, read.kind, second.held.map((one) => one.id)]).toEqual([[id], "answered", [LINEAR, SENTRY]])
   })
 })

@@ -61,7 +61,6 @@ test("every @Do a description carries is a press, whichever part carries it, nam
 test("a field's action is named by the field's own label and is set, with the kind of value it sets and, for a Choice or a Picker, the options its description gives; a folder chosen is pressed", () => {
   const text = inStack(
     'TextField("Name", "", @Do("Call the garden by the name typed."))',
-    'SecretField("Key for Pi", false, @Do("Keep the key typed."))',
     'NumberField("Budget", 4, 0, 10, "dollars", @Do("Stop at the budget set."))',
     'Switch("Starts by itself", true, @Do("Start by yourself as set."))',
     'Choice("Theme", "", ["Light", "Dark"], @Do("Use the theme chosen."))',
@@ -72,7 +71,6 @@ test("a field's action is named by the field's own label and is set, with the ki
   )
   expect(pressesIn(text).map((press) => [press.word, press.act.kind === "set" ? press.act.sets : press.act.kind])).toEqual([
     ["Name", "words"],
-    ["Key for Pi", "secret"],
     ["Budget", "whole number"],
     ["Starts by itself", "on or off"],
     ["Theme", "one of"],

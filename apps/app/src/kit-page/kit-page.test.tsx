@@ -132,17 +132,11 @@ describe("the kit page", () => {
     expect(pressedLine(view.container).textContent).toBe('Its Tendy is told: The person pressed "Open" in your garden: Open a new garden beside this one.')
   })
 
-  test("setting a field says what its Tendy is told, with the value set, and a secret saved says it was set and shows no value", () => {
+  test("setting a field says what its Tendy is told, with the value set", () => {
     const view = render(<KitPage />)
     const flips = within(view.getByRole("region", { name: "Switch" }))
     fireEvent.click(flips.getAllByRole("switch", { name: "Starts work by itself" })[0]!)
     expect(pressedLine(view.container).textContent).toBe('Its Tendy is told: The person turned "Starts work by itself" off in your garden: Start work by yourself, or wait to be asked, as the person set.')
-    const secret = within(view.getByRole("region", { name: "SecretField" }))
-    fireEvent.click(secret.getAllByRole("button", { name: "Replace" })[0]!)
-    fireEvent.change(secret.getByLabelText("Key for Codex value"), { target: { value: "not-a-real-key" } })
-    fireEvent.click(secret.getByRole("button", { name: "Save" }))
-    const line = pressedLine(view.container).textContent ?? ""
-    expect([line, line.includes("not-a-real-key")]).toEqual(['Its Tendy is told: The person set "Key for Codex" in your garden, and its value is kept from you: Keep the new key for Codex the person typed, in place of the old one.', false])
   })
 
   test("a part that reads live data reads the page's sample data, and its press says what it did", () => {

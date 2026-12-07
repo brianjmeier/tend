@@ -42,6 +42,10 @@
     "kind": "done",
     "done": { "changed": ["automations"] }
   },
+  "secrets.ask": {
+    "kind": "done",
+    "done": { "asked": "ask-made-up" }
+  },
   "settings.listHere": [
     {
       "setting": {

@@ -1,7 +1,7 @@
 import { regionOf, regionWords, shownRegions, type Answer, type BoardChanged, type Proposal, type Region, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { Boards } from "../boards/index"
-import type { Choice, Source } from "./index"
+import { decidedBy, type Choice, type Source } from "./index"
 
 export type Garden = { readonly id: TendyId; readonly name: string }
 
@@ -44,10 +44,10 @@ export const regionsProposed =
           return {
             ...said(proposal, garden.name, name),
             tells: true,
-            held: null,
+            settings: null,
             decide: async (yes) => {
-              if (waits(proposal.id)) return answerOf(yes ? await layouts.keep(subject, proposal.id) : await layouts.drop(subject, proposal.id), proposal.id)
-              return yes ? refused("invalid", WENT_WITH_EARLIER(name)) : done("proposal", proposal.id)
+              if (waits(proposal.id)) return decidedBy(answerOf(yes ? await layouts.keep(subject, proposal.id) : await layouts.drop(subject, proposal.id), proposal.id))
+              return decidedBy(yes ? refused("invalid", WENT_WITH_EARLIER(name)) : done("proposal", proposal.id))
             },
           }
         })

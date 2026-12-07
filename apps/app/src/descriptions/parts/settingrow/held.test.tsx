@@ -10,6 +10,7 @@ import type { Data } from "../../../../../../packages/view/src/index"
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
 import { drawnOnBoard } from "../../../../test-support/descriptions/seen-live"
 import { boardOf } from "../../../../test-support/settings-page"
+import { SECRET_LEFT_OUT, SECRET_TYPED } from "./held"
 
 afterEach(cleanup)
 
@@ -161,4 +162,36 @@ test("Safety proposed as reviewing where no reviewer is chosen offers the pick, 
   await act(async () => void fireEvent.click(within(picker).getByRole("option", { name: "Fern Large" })))
   await waitFor(() => expect(row.textContent?.includes("A reviewer is chosen on the settings page")).toBe(true))
   expect([client.calls.filter((call) => call.name === "settings.change"), view.queryByRole("alertdialog")]).toEqual([[], null])
+})
+
+const LINEAR = SettingId.spelled("tickets.linear.token")
+
+const LINEAR_TYPED: ProposedRow = { kind: "secret", id: LINEAR, label: "Linear API key", why: null }
+
+const secretRow = (view: View): Promise<HTMLElement> =>
+  waitFor(() => {
+    const found = view.container.querySelector<HTMLElement>(`[data-held-row="${LINEAR}"]`)
+    if (found === null) throw new Error("the secret's row is not drawn yet")
+    return found
+  })
+
+test("a typed secret on the card is a row of fixed words with one press: never a field to type into, Leave out takes it out of what Change keeps, and Keep it puts it back", async () => {
+  const ask = proposalsOf(MOSS, [{ kind: "setting", id: SOUND, value: true, now: "Off" }, LINEAR_TYPED])
+  const { view, seen } = onBoard(mossDaemon(), ask)
+  const secret = await secretRow(view)
+  const typed = [secret.textContent?.includes(SECRET_TYPED), secret.querySelector("input")]
+  const press = (name: string) => act(async () => void fireEvent.click(within(secret).getByRole("button", { name })))
+  await press("Leave out")
+  const left = [secret.hasAttribute("data-left-out"), secret.textContent?.includes(SECRET_LEFT_OUT)]
+  await press("Keep it")
+  const keptAgain = secret.hasAttribute("data-left-out")
+  await press("Leave out")
+  await pickChange(view)
+  expect([typed, left, keptAgain]).toEqual([[true, null], [true, true], false])
+  expect(answersOf(seen)).toEqual([{ kind: "answer", ask: ask.id, version: 1, replies: [{ kind: "edited", labels: ["Change 2 settings"], words: "", edits: [{ id: LINEAR, value: null }] }] }])
+})
+
+test("a typed secret Tend could not keep says why on its row", async () => {
+  const { view } = onBoard(mossDaemon(), proposalsOf(MOSS, [{ ...LINEAR_TYPED, why: "the keychain is locked" }]))
+  expect(within(await secretRow(view)).getByRole("alert").textContent).toBe("the keychain is locked")
 })

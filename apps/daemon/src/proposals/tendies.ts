@@ -1,7 +1,7 @@
 import { PERSON } from "../../../../packages/protocol/src/index"
 import { staysWords } from "../../../../packages/view/src/fill"
 import type { Tendies } from "../tendies/index"
-import type { Source } from "./index"
+import { decidedBy, type Source } from "./index"
 
 export const deletionsProposed =
   (roster: Pick<Tendies, "archived" | "forget" | "dropDeletion">): Source =>
@@ -15,8 +15,8 @@ export const deletionsProposed =
               yes: { label: "Delete", consequence: staysWords(line.leaves) },
               no: { label: "Keep", consequence: `${line.name} stays in the archive.` },
               tells: true,
-              held: null,
-              decide: (yes: boolean) => (yes ? roster.forget(line.id, PERSON) : roster.dropDeletion(line.id, PERSON)),
+              settings: null,
+              decide: async (yes: boolean) => decidedBy(yes ? await roster.forget(line.id, PERSON) : await roster.dropDeletion(line.id, PERSON)),
             },
           ],
     )
@@ -32,6 +32,6 @@ export const namesProposed =
         yes: { label: "Rename", consequence: `It goes by “${one.proposed}”.` },
         no: { label: "Keep the name", consequence: `It stays ${one.name}.` },
         tells: true,
-        held: null,
-        decide: (yes: boolean) => (yes ? roster.keepName(one.tendy, PERSON) : roster.dropName(one.tendy, PERSON)),
+        settings: null,
+        decide: async (yes: boolean) => decidedBy(yes ? await roster.keepName(one.tendy, PERSON) : await roster.dropName(one.tendy, PERSON)),
       }))

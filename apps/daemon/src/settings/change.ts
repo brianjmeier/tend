@@ -1,4 +1,4 @@
-import { decodeWith, plainOf, REPOSITORY, settingsChange, type Answer, type Control, type FieldControl, type Hand, type Json, type Plain, type ProposedRow, type SettingChange, type SettingEdit, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, isSecretChange, plainOf, REPOSITORY, settingsChange, type Answer, type Control, type FieldControl, type Hand, type Json, type Plain, type ProposedChange, type ProposedRow, type SecretChange, type SecretsAsked, type SettingChange, type SettingEdit, type SettingId, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { derivedToolkit } from "../../../../packages/tend/src/derived"
 import { settingsCounted, valueWords, type Names } from "../../../../packages/view/src/setting-words"
@@ -7,7 +7,9 @@ import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { thisMachineWords, type Chosen, type Scope, type SettingShown, type Settings } from "./index"
 import { runChangeOf, type RoleRuns, type RunChange, type Worded } from "./roles"
 import { MODELS_LADDERS, type GardenRefusal } from "./tend"
-import type { Choice } from "../proposals/index"
+import type { SecretsAsking } from "../asks/index"
+import { decidedBy, type Choice, type Decided } from "../proposals/index"
+import type { HandleRefusal, Handles } from "./handles"
 import { parsePartKey, type PartKey, type Writer } from "../state/index"
 
 export const SETTINGS_PROPOSED =
@@ -24,7 +26,7 @@ const namedIn = (offers: readonly Offer[]) => (id: string): string | null => off
 const namesOf = (offered: Offered): Names => ({ role: namedIn(offered.roles), toolkit: namedIn(offered.toolkits), component: namedIn(offered.boards) })
 
 export type ChangeOptions = {
-  readonly settings: Pick<Settings, "declared" | "own" | "read" | "listed" | "refusal" | "writeAll" | "written">
+  readonly settings: Pick<Settings, "declared" | "own" | "read" | "listed" | "refusal" | "writeAll" | "written" | "keepSecret">
   readonly gardenRefusal: GardenRefusal
   readonly root: () => TendyId | null
   readonly hosts: (garden: TendyId) => boolean
@@ -34,6 +36,8 @@ export type ChangeOptions = {
   readonly runs: RoleRuns
   readonly writer: Pick<Writer, "doc" | "commit">
   readonly proposed: (tendy: TendyId) => Promise<void>
+  readonly handles: Handles
+  readonly ask: (tendy: TendyId, asking: SecretsAsking) => Promise<Answer>
 }
 
 const HELD = "settings-proposed/"
@@ -45,10 +49,11 @@ type Checked = { readonly kind: "checked"; readonly chosen: readonly Chosen[]; r
 export type Changing = {
   read(changer: Changer, garden: TendyId): Promise<Answer>
   change(changer: Changer, input: SettingsChange): Promise<Answer>
+  askSecrets(changer: Changer, input: SecretsAsked): Promise<Answer>
   choices(tendy: TendyId): Promise<readonly Choice[]>
 }
 
-const twice = (changes: readonly SettingChange[]): string | null => changes.map((one) => String(one.id)).find((id, at, all) => all.indexOf(id) !== at) ?? null
+const twice = (changes: readonly { readonly id: SettingId }[]): string | null => changes.map((one) => String(one.id)).find((id, at, all) => all.indexOf(id) !== at) ?? null
 
 const fieldTakes = (control: Plain | FieldControl): string => {
   if (control.kind === "select") return `one of ${control.options.map((one) => `"${one.value}" (${one.words})`).join(", ")}`
@@ -92,6 +97,31 @@ const lineOf = (shown: SettingShown, value: Json, now: string | null, names: Nam
 
 export const CHANGED_BY_THE_PERSON = "The person changed what you proposed before it was written:"
 
+const valuesOf = (changes: readonly ProposedChange[]): readonly SettingChange[] => changes.filter((change): change is SettingChange => !isSecretChange(change))
+
+const secretsOf = (changes: readonly ProposedChange[]): readonly SecretChange[] => changes.filter(isSecretChange)
+
+const handlesOf = (changes: readonly ProposedChange[]): readonly string[] => secretsOf(changes).map((change) => change.secret)
+
+const HANDLE_WORDS: Readonly<Record<HandleRefusal, string>> = {
+  unknown: "is no secret the person typed since Tend last started",
+  tendy: "was typed for another Tendy's ask, and only the Tendy that asked passes it",
+  garden: "was typed for another garden's settings",
+  id: "was typed for another secret",
+  bound: "is already in a change of yours that waits for the person",
+  used: "was kept already, by the person's Change",
+  dropped: "was in a change the person dropped",
+  replaced: "was in a change of yours that a newer one took down",
+  "left out": "was left out of the change by the person",
+  expired: "was typed more than an hour ago, and is held no longer",
+}
+
+const handleWords = (handle: string, why: HandleRefusal, label: string): string => `${handle} ${HANDLE_WORDS[why]}, so nothing was changed: ask the person for ${label} again with secrets.ask`
+
+const SECRET_TYPED = "typed by you"
+
+const SECRET_LEFT_OUT = "you left it out"
+
 const replaced = (name: string): string => `Your earlier set for ${name} was still waiting for the person's answer: it is replaced, and nothing of it was written.`
 
 export const settingsChanging = (options: ChangeOptions): Changing => {
@@ -113,7 +143,23 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   }
 
   const secretWords = (changer: Changer, label: string): string =>
-    changer.kind === "tendy" ? `${label} is a secret, and a secret never passes through a Tendy: leave it out of the set, since it is given on the settings page, where its field says whether one is given` : `${label} is a secret: it is given on its own, never in a set of settings`
+    changer.kind === "tendy" ? `${label} is a secret, and a secret's value never passes through a Tendy: ask the person for it with secrets.ask, and pass the handle their answer gives as {"id":"<the secret's id>","secret":"<handle>"}` : `${label} is a secret: it is kept with Replace under Secrets, never in a set of settings`
+
+  const homeAway = (): Answer | null => {
+    const root = options.root()
+    return root !== null && options.hosts(root) ? null : refused("unreachable", "Home's secrets are kept on the machine Home runs on, and that is not this one, so a Tendy here asks for none for now, and nothing was changed")
+  }
+
+  const secretRefusal = (changer: Changer, garden: TendyId, change: SecretChange): Answer | null => {
+    const shown = settings.declared(change.id)
+    if (shown === null) return refused("invalid", `nothing declares the secret ${change.id}: settings.read lists the secrets under secrets`)
+    if (shown.control.kind !== "secret") return refused("invalid", `${shown.label} is a setting, not a secret: give its value and was`)
+    if (changer.kind !== "tendy") return refused("invalid", secretWords(changer, shown.label))
+    const away = homeAway()
+    if (away !== null) return away
+    const why = options.handles.refusal(change.secret, { tendy: changer.tendy, garden, id: change.id })
+    return why === null ? null : refused("invalid", handleWords(change.secret, why, shown.label))
+  }
 
   const reachRefusal = (changer: Changer, garden: TendyId): Answer | null => {
     if (changer.kind !== "tendy") return null
@@ -143,8 +189,11 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (doubled !== null) return refusing(refused("invalid", `${doubled} is named twice in the set: name each setting once, with its whole value, so nothing was changed`))
     const unreached = reachRefusal(changer, input.garden)
     if (unreached !== null) return refusing(unreached)
-    const runs = input.changes.flatMap((change) => runOf(change) ?? [])
-    const plain = input.changes.filter((change) => runOf(change) === null)
+    const secret = secretsOf(input.changes).map((change) => secretRefusal(changer, input.garden, change)).find((one) => one !== null)
+    if (secret !== undefined) return refusing(secret)
+    const values = valuesOf(input.changes)
+    const runs = values.flatMap((change) => runOf(change) ?? [])
+    const plain = values.filter((change) => runOf(change) === null)
     if (runs.length > 0 && plain.some((change) => change.id === MODELS_LADDERS)) return refusing(refused("invalid", "a set changes a role's models or accounts, or Fallbacks whole, not both, so nothing was changed"))
     const each = plain.map((change) => changeRefusal(changer, input.garden, change) ?? options.gardenRefusal(input.garden, change.id, change.value)).find((one) => one !== null)
     if (each !== undefined) return refusing(each)
@@ -154,9 +203,15 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const laddersRefused = ladders.map((one) => options.gardenRefusal(input.garden, one.id, one.value)).find((one) => one !== null)
     if (laddersRefused !== undefined) return refusing(laddersRefused)
     const chosen = [...plain.map(chosenOf), ...ladders]
-    const whole = settings.refusal(scopeOf(input.garden), chosen, (label) => movedWords(changer, label))
+    const whole = chosen.length === 0 ? null : settings.refusal(scopeOf(input.garden), chosen, (label) => movedWords(changer, label))
     if (whole !== null) return refusing(whole)
     return { kind: "checked", chosen, runs: composed === null ? [] : composed.lines }
+  }
+
+  const keptSecrets = (): readonly { readonly id: SettingId; readonly label: string; readonly kept: boolean }[] => {
+    const root = options.root()
+    if (root === null) return []
+    return settings.listed(root).flatMap((one) => (one.setting.control.kind === "secret" ? [{ id: one.setting.id, label: one.setting.label, kept: one.from.kind === "chosen" }] : []))
   }
 
   const read = async (changer: Changer, garden: TendyId): Promise<Answer> => {
@@ -169,7 +224,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       return [{ id: one.setting.id, label: declared.label, now: one.setting.value, here: settings.own(garden, one.setting.id), takes: takesOf(declared.control), critical: declared.critical === null ? null : declared.critical.why }]
     })
     const runs = await options.runs.read(garden)
-    return doneAll({ garden: nameOf(garden), settings: shown, roles: offered.roles, toolkits: offered.toolkits, boards: offered.boards, runs: runs.runs, machines: runs.machines })
+    return doneAll({ garden: nameOf(garden), settings: shown, secrets: keptSecrets(), roles: offered.roles, toolkits: offered.toolkits, boards: offered.boards, runs: runs.runs, machines: runs.machines })
   }
 
   const nowOf = (garden: TendyId, shown: SettingShown, names: Names): string => {
@@ -186,14 +241,16 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return shown.critical === null ? { kind: "line", line: `${shown.label}: ${UNSAID_NEXT}` } : { kind: "unworded", label: shown.label }
   }
 
+  const labelOf = (id: SettingId): string => settings.declared(id)?.label ?? String(id)
+
   const linesOf = (input: SettingsChange, withNow: boolean, worded: readonly Worded[]): Lines => {
     const names = namesOf(options.offered())
-    const runs = input.changes.map(runOf)
+    const runs = input.changes.map((change) => (isSecretChange(change) ? null : runOf(change)))
     const runLine = (at: number): Line | null => {
       const run = runs[at] === null ? undefined : worded[runs.slice(0, at).filter((one) => one !== null).length]
       return run === undefined ? null : { kind: "line", line: `${run.label}: ${fromTo(withNow ? run.was : null, run.now)}${run.tries === null ? "" : `; ${run.tries}`}` }
     }
-    const each = input.changes.map((change, at) => runLine(at) ?? lineFor(input, change, withNow, names))
+    const each = input.changes.map((change, at): Line => (isSecretChange(change) ? { kind: "line", line: `${labelOf(change.id)}: ${SECRET_TYPED}` } : (runLine(at) ?? lineFor(input, change, withNow, names))))
     const unworded = each.find((one) => one.kind === "unworded")
     if (unworded?.kind === "unworded") return unworded
     return { kind: "lines", lines: each.flatMap((one) => (one.kind === "line" ? [one.line] : [])) }
@@ -207,13 +264,15 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (lines.kind === "unworded") return refused("invalid", unwordedWords(lines.label))
     const earlier = heldOf(changer.tendy)
     await hold(changer.tendy, input)
+    options.handles.bind(handlesOf(input.changes))
+    if (earlier !== null) options.handles.forget(handlesOf(earlier.changes), "replaced")
     await options.proposed(changer.tendy)
     return done("proposed", earlier === null ? SETTINGS_PROPOSED : `${SETTINGS_PROPOSED} ${replaced(nameOf(earlier.garden))}`)
   }
 
   const shownLines = async (input: SettingsChange): Promise<Lines> => {
     const checked = await check({ kind: "page" }, input)
-    const worded = checked.kind === "checked" ? checked.runs : await options.runs.worded(input.garden, input.changes.flatMap((one) => runOf(one) ?? []))
+    const worded = checked.kind === "checked" ? checked.runs : await options.runs.worded(input.garden, valuesOf(input.changes).flatMap((one) => runOf(one) ?? []))
     return linesOf(input, true, worded)
   }
 
@@ -224,15 +283,18 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return shown === null ? UNSAID : nowOf(garden, shown, names)
   }
 
+  const notKept = new Map<string, string>()
+
   const rowsOf = (input: SettingsChange, lines: Lines): readonly ProposedRow[] => {
     const names = namesOf(options.offered())
     return input.changes.map((change, at): ProposedRow => {
+      if (isSecretChange(change)) return { kind: "secret", id: change.id, label: labelOf(change.id), why: notKept.get(change.secret) ?? null }
       if (runOf(change) === null) return { kind: "setting", id: change.id, value: shownValue(change), now: rowNow(input.garden, change, names) }
       return { kind: "worded", line: lines.kind === "lines" ? (lines.lines[at] ?? String(change.id)) : String(change.id) }
     })
   }
 
-  const proposedOf = (input: SettingsChange, edit: SettingEdit): Json => input.changes.find((change) => change.id === edit.id)?.value ?? null
+  const proposedOf = (input: SettingsChange, edit: SettingEdit): Json => valuesOf(input.changes).find((change) => change.id === edit.id)?.value ?? null
 
   const edited = (input: SettingsChange, edits: readonly SettingEdit[]): readonly SettingEdit[] => edits.filter((edit) => JSON.stringify(edit.value) !== JSON.stringify(proposedOf(input, edit)))
 
@@ -255,10 +317,54 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     }),
   })
 
-  const decided = async (tendy: TendyId, input: SettingsChange, yes: boolean, edits: readonly SettingEdit[]): Promise<Answer> => {
-    const answer = yes ? await change({ kind: "proposed" }, editedSet(input, edits)) : done("dropped", input.garden)
-    if (answer.kind !== "refused") await hold(tendy, null)
-    return answer
+  const forgotten = (changes: readonly SecretChange[], why: "dropped" | "left out"): void => {
+    options.handles.forget(handlesOf(changes), why)
+    changes.forEach((change) => notKept.delete(change.secret))
+  }
+
+  const keptOne = async (change: SecretChange): Promise<string | null> => {
+    const held = options.handles.words(change.secret)
+    if (held.kind === "gone") return `it ${HANDLE_WORDS[held.why]}: leave it out and pick Change, and the Tendy asks for it again`
+    const kept = await settings.keepSecret(change.id, held.words)
+    if (kept.kind !== "done") return kept.kind === "refused" ? kept.refusal.why : "it was not kept"
+    options.handles.forget([change.secret], "used")
+    notKept.delete(change.secret)
+    return null
+  }
+
+  const secretLines = (secrets: readonly SecretChange[], leftOut: readonly SecretChange[], unkept: ReadonlyMap<SettingId, string>): readonly string[] => {
+    const lineOf = (change: SecretChange): string => {
+      const why = unkept.get(change.id)
+      if (leftOut.includes(change)) return `- ${labelOf(change.id)}: ${SECRET_LEFT_OUT}`
+      return why === undefined ? `- ${labelOf(change.id)}: ${SECRET_TYPED}, kept for every garden` : `- ${labelOf(change.id)}: ${SECRET_TYPED}, and not kept: ${why}`
+    }
+    return secrets.length === 0 ? [] : ["Secrets:", ...secrets.map(lineOf)]
+  }
+
+  const decided = async (tendy: TendyId, input: SettingsChange, yes: boolean, edits: readonly SettingEdit[]): Promise<Decided> => {
+    const secrets = secretsOf(input.changes)
+    if (!yes) {
+      await hold(tendy, null)
+      forgotten(secrets, "dropped")
+      return { kind: "decided", said: [] }
+    }
+    const values = valuesOf(input.changes)
+    const valueEdits = edits.filter((edit) => values.some((change) => change.id === edit.id))
+    if (values.length > 0) {
+      const written = await change({ kind: "proposed" }, editedSet({ ...input, changes: values }, valueEdits))
+      if (written.kind === "refused") return decidedBy(written)
+    }
+    const leftOut = secrets.filter((change) => edits.some((edit) => edit.id === change.id))
+    forgotten(leftOut, "left out")
+    const unkept = new Map<SettingId, string>()
+    for (const change of secrets.filter((one) => !leftOut.includes(one))) {
+      const why = await keptOne(change)
+      if (why === null) continue
+      unkept.set(change.id, why)
+      notKept.set(change.secret, why)
+    }
+    await hold(tendy, unkept.size === 0 ? null : { garden: input.garden, changes: secrets.filter((change) => unkept.has(change.id)) })
+    return { kind: "decided", said: [...changedLines(input, valueEdits), ...secretLines(secrets, leftOut, unkept)] }
   }
 
   const choices = async (tendy: TendyId): Promise<readonly Choice[]> => {
@@ -272,13 +378,28 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         yes: { label: `Change ${many}`, consequence: "Each is written as its row stands." },
         no: { label: "Drop", consequence: "Nothing is written." },
         tells: true,
-        held: { set: { garden: input.garden, rows: rowsOf(input, lines) }, changed: (edits) => changedLines(input, edits) },
+        settings: { garden: input.garden, rows: rowsOf(input, lines) },
         decide: (yes, edits) => decided(tendy, input, yes, edits),
       },
     ]
   }
 
-  return { read, change, choices }
+  const askSecrets = async (changer: Changer, input: SecretsAsked): Promise<Answer> => {
+    if (changer.kind !== "tendy") return refused("denied", "secrets.ask is a Tendy's, to ask the person: the person keeps a secret with Replace under Secrets")
+    if (input.ids.length === 0) return refused("invalid", "name at least one secret to ask for, so nothing was asked")
+    const doubled = twice(input.ids.map((id) => ({ id })))
+    if (doubled !== null) return refused("invalid", `${doubled} is named twice: name each secret once, so nothing was asked`)
+    const unreached = reachRefusal(changer, input.garden) ?? homeAway()
+    if (unreached !== null) return unreached
+    const secrets = input.ids.map((id) => ({ id, shown: settings.declared(id) }))
+    const unknown = secrets.find((one) => one.shown === null || one.shown.control.kind !== "secret")
+    if (unknown !== undefined) return refused("invalid", unknown.shown === null ? `nothing declares the secret ${unknown.id}: settings.read lists the secrets under secrets` : `${unknown.shown.label} is a setting, not a secret: change it with settings.change`)
+    const count = secrets.length
+    const context = `${nameOf(input.garden)} needs ${count === 1 ? "a secret" : `${count} secrets`}, kept for every garden once you pick Change`
+    return options.ask(changer.tendy, { garden: input.garden, context, secrets: secrets.map((one) => ({ id: one.id, label: one.shown?.label ?? String(one.id) })) })
+  }
+
+  return { read, change, askSecrets, choices }
 }
 
 export const NOT_BY_A_TOOLKIT = "a toolkit's own code neither reads nor changes settings: a Tendy reads and changes its garden's settings, or the person does"
@@ -299,4 +420,13 @@ export const changePort =
   (tend: Tend, input: SettingsChange): Promise<Answer> =>
     asItsTendy(tend, CHANGING, null, (by) => changing().change(changerOf(by), input))
 
-export const settingsToolkits = (changing: () => Changing): readonly Toolkit[] => [derivedToolkit("settings.read", "Settings", "gardenHead", readPort(changing)), derivedToolkit("settings.change", "Settings", "gardenHead", changePort(changing))]
+export const askPort =
+  (changing: () => Changing) =>
+  (tend: Tend, input: SecretsAsked): Promise<Answer> =>
+    asItsTendy(tend, CHANGING, null, (by) => changing().askSecrets(changerOf(by), input))
+
+export const settingsToolkits = (changing: () => Changing): readonly Toolkit[] => [
+  derivedToolkit("settings.read", "Settings", "gardenHead", readPort(changing)),
+  derivedToolkit("settings.change", "Settings", "gardenHead", changePort(changing)),
+  derivedToolkit("secrets.ask", "Secrets", "gardenHead", askPort(changing)),
+]

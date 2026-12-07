@@ -1,11 +1,19 @@
-import { json, struct, type Decoder, type Json, type Schemed } from "./decode"
+import { isRecord, json, list, struct, text, type Decoder, type Json, type Schemed } from "./decode"
 import { SettingId, TendyId } from "./ids"
 
 export type SettingChange = { readonly id: SettingId; readonly value: Json; readonly was: Json }
 
-export type SettingsChange = { readonly garden: TendyId; readonly changes: readonly SettingChange[] }
+export type SecretChange = { readonly id: SettingId; readonly secret: string }
+
+export type ProposedChange = SettingChange | SecretChange
+
+export const isSecretChange = (change: ProposedChange): change is SecretChange => "secret" in change
+
+export type SettingsChange = { readonly garden: TendyId; readonly changes: readonly ProposedChange[] }
 
 export type SettingsAsked = { readonly garden: TendyId }
+
+export type SecretsAsked = { readonly garden: TendyId; readonly ids: readonly SettingId[] }
 
 const said = <T>(decoder: Decoder<T> & { readonly schema: Json }, description: string): Schemed<T> => ({ ...decoder, schema: { ...(decoder.schema as Readonly<Record<string, Json>>), description } })
 
@@ -19,17 +27,37 @@ const settingChange = struct<SettingChange>({
   was: anyValue("What settings.read gave as here for it: what this garden holds itself, null when it takes the garden above's. For a role's models or accounts, the now settings.read gave."),
 })
 
-const changesOf: Schemed<readonly SettingChange[]> = {
-  decode: (value, where, refuse) => (Array.isArray(value) ? value.map((one, at) => settingChange.decode(one, `${where}[${at}]`, refuse)) : refuse(`${where} must be a list`)),
-  schema: { type: "array", items: settingChange.schema, description: "Every change of the set, each setting named once." },
+const secretChange = struct<SecretChange>({
+  id: said(SettingId, "The secret's id, as settings.read lists it under secrets."),
+  secret: said(text, "The handle the person's answer to your secrets.ask gave for it."),
+})
+
+const proposedChange: Schemed<ProposedChange> = {
+  decode: (value, where, refuse) => (isRecord(value) && Object.hasOwn(value, "secret") ? secretChange.decode(value, where, refuse) : settingChange.decode(value, where, refuse)),
+  schema: { anyOf: [settingChange.schema, secretChange.schema] },
+}
+
+const changesOf: Schemed<readonly ProposedChange[]> = {
+  decode: (value, where, refuse) => (Array.isArray(value) ? value.map((one, at) => proposedChange.decode(one, `${where}[${at}]`, refuse)) : refuse(`${where} must be a list`)),
+  schema: { type: "array", items: proposedChange.schema, description: "Every change of the set, each setting named once." },
 }
 
 export const settingsChange = struct<SettingsChange>({ garden: said(TendyId, GARDEN), changes: changesOf })
 
 export const settingsAsked = struct<SettingsAsked>({ garden: said(TendyId, GARDEN) })
 
+const secretIds: Schemed<readonly SettingId[]> = {
+  decode: (value, where, refuse) => list(SettingId).decode(value, where, refuse),
+  schema: { type: "array", items: { type: "string" }, description: "The id of each secret to ask for, as settings.read lists it under secrets." },
+}
+
+export const secretsAsked = struct<SecretsAsked>({ garden: said(TendyId, GARDEN), ids: secretIds })
+
 export const SETTINGS_READ_SAYS =
-  `Reads a garden's settings, to set the garden up as the person asks. Each setting comes by id with its label, what it holds now, what this garden holds itself as here (null when it takes the garden above's), what it takes, and critical: why a press on it on a board asks the person first, or null. Also the roles here, the toolkits a role may be given and the boards a role may start from, each by its id and the name the person reads. Under runs, each role's models and accounts, each by an id to change it with (roles.<role>.models, roles.<role>.accounts), what it is now, its words as the settings page shows them, the garden it comes from and critical. Under machines, what each machine offers: its programs, with the models and accounts each offers, or why nothing is offered from it. To show settings to the person, draw them on your board with board.describe in the parts the Settings page draws with: SettingRow(garden, id) for one, as SettingRow("home", "pr.landNeedsApproval"), GardenSettings(garden, shows) for a garden's, shows "set here" or "all", or a section such as GardensSection(); what the person presses there is written as theirs.`
+  `Reads a garden's settings, to set the garden up as the person asks. Each setting comes by id with its label, what it holds now, what this garden holds itself as here (null when it takes the garden above's), what it takes, and critical: why a press on it on a board asks the person first, or null. Under secrets, each secret by id with its label and whether one is kept, never its value. Also the roles here, the toolkits a role may be given and the boards a role may start from, each by its id and the name the person reads. Under runs, each role's models and accounts, each by an id to change it with (roles.<role>.models, roles.<role>.accounts), what it is now, its words as the settings page shows them, the garden it comes from and critical. Under machines, what each machine offers: its programs, with the models and accounts each offers, or why nothing is offered from it. To show settings to the person, draw them on your board with board.describe in the parts the Settings page draws with: SettingRow(garden, id) for one, as SettingRow("home", "pr.landNeedsApproval"), GardenSettings(garden, shows) for a garden's, shows "set here" or "all", or a section such as GardensSection(); what the person presses there is written as theirs.`
 
 export const SETTINGS_CHANGE_SAYS =
-  'Proposes a set of changes to a garden\'s settings, written all or none. Each change names a setting by its id, its new value and was, the here settings.read gave for it. Nothing is written yet: every set waits as one question on your proposals card, drawn as the settings\' own rows, where the person may change any of them and then picks Change to write the set as they left it, or Drop. Their answer reaches you as a letter that says, for each setting they changed, what you proposed and what they set. A newer set from you replaces your waiting one. A list\'s value is the whole list this garden holds itself, as [{"role":"gardener","toolkit":"reviewers"}] for each role\'s toolkits here. A role\'s models are changed by roles.<role>.models with the list it runs down, as [{"model":"<a model id settings.read offers>","effort":null}], model null for the program\'s default; its accounts by roles.<role>.accounts, as [{"program":"<program>","account":{"kind":"own"}}]. A role\'s models and accounts are shown on the question in words the person reads, naming the accounts the role would try in order when the set changes them, and a set that would leave the role unable to start is refused; was is the now settings.read gave, and no other role\'s changes. A secret is never in a set, and a garden\'s repository is chosen with garden.chooseRepository.'
+  'Proposes a set of changes to a garden\'s settings, written all or none. Each change names a setting by its id, its new value and was, the here settings.read gave for it. Nothing is written yet: every set waits as one question on your proposals card, drawn as the settings\' own rows, where the person may change any of them and then picks Change to write the set as they left it, or Drop. Their answer reaches you as a letter that says, for each setting they changed, what you proposed and what they set. A newer set from you replaces your waiting one. A list\'s value is the whole list this garden holds itself, as [{"role":"gardener","toolkit":"reviewers"}] for each role\'s toolkits here. A role\'s models are changed by roles.<role>.models with the list it runs down, as [{"model":"<a model id settings.read offers>","effort":null}], model null for the program\'s default; its accounts by roles.<role>.accounts, as [{"program":"<program>","account":{"kind":"own"}}]. A role\'s models and accounts are shown on the question in words the person reads, naming the accounts the role would try in order when the set changes them, and a set that would leave the role unable to start is refused; was is the now settings.read gave, and no other role\'s changes. A secret is never given by its value: ask the person for it with secrets.ask, and pass the handle their answer gives as {"id":"<the secret\'s id>","secret":"<handle>"}; the question shows it as typed by them, they may leave it out, and Change keeps it for every garden. A garden\'s repository is chosen with garden.chooseRepository.'
+
+export const SECRETS_ASK_SAYS =
+  "Asks the person for secrets a garden needs, such as an API key, before you propose using them. Name each by its id, as settings.read lists it under secrets. The person types each one hidden on your board, and you never see it: the letter that answers you says each was typed and gives a handle, held for an hour and until Tend starts again. Pass it in settings.change as {\"id\":\"<the secret's id>\",\"secret\":\"<handle>\"} beside the rest of the set; nothing is kept until the person picks Change on your proposals card, and then it is kept for every garden."

@@ -75,13 +75,3 @@ test("a TextField handed on and not taken shows the description's words again, a
   ])
 })
 
-test("a SecretField saved and not taken says none is kept once the next description says so", () => {
-  const field = 'SecretField("Key for Codex", false, @Do("Use the key the person set for Codex."))'
-  const view = redrawnPressing(beside(field, "Before"), () => {})
-  fireEvent.click(view.getByRole("button", { name: "Add" }))
-  fireEvent.change(view.getByLabelText("Key for Codex value"), { target: { value: "not-a-real-key" } })
-  fireEvent.click(view.getByRole("button", { name: "Save" }))
-  expect(view.getByText("One is kept")).toBeTruthy()
-  view.redraw(beside(field, "After"))
-  expect(view.getByText("None kept")).toBeTruthy()
-})

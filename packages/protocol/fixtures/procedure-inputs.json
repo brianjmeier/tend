@@ -14,8 +14,9 @@
   "settings.read": { "garden": "home" },
   "settings.change": {
     "garden": "home",
-    "changes": [{ "id": "automations", "value": "on", "was": null }]
+    "changes": [{ "id": "automations", "value": "on", "was": null }, { "id": "tickets.linear.token", "secret": "secret-made-up" }]
   },
+  "secrets.ask": { "garden": "home", "ids": ["tickets.linear.token"] },
   "settings.listHere": {},
   "settings.writeHere": {
     "id": "machines.linked",

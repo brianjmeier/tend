@@ -1,10 +1,17 @@
 import type { Json, ProposedRow, ProposedSettings, TendyId } from "../../../../../../packages/protocol/src/index"
 import type { Hold } from "../../../asks/answering"
-import { heldOf, type Chosen } from "../../../../../../packages/view/src/asks"
+import { heldOf, isLeftOut, type Chosen } from "../../../../../../packages/view/src/asks"
+import { Press } from "../../../kit/primitives"
 import { same, type Edit } from "../../../settings/edits"
 import { FromLive, HeldSettingRow, useListed, type SettingsAt } from "./settingrow"
 
 type SettingRow = Extract<ProposedRow, { readonly kind: "setting" }>
+
+type SecretRow = Extract<ProposedRow, { readonly kind: "secret" }>
+
+export const SECRET_TYPED = "Typed by you just now, kept for every garden when you pick Change"
+
+export const SECRET_LEFT_OUT = "Left out: nothing is kept"
 
 const editOf = (value: Json): Edit => (value === null ? { kind: "default" } : { kind: "value", value })
 
@@ -27,6 +34,25 @@ function HeldRow({ at, garden, row, value, onHold }: { readonly at: SettingsAt; 
   )
 }
 
+function HeldSecret({ row, left, onHold }: { readonly row: SecretRow; readonly left: boolean; readonly onHold: Hold }) {
+  return (
+    <div data-held-row={row.id} data-left-out={left ? "" : undefined} className="flex min-w-0 flex-col gap-1 py-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="text-ui font-medium text-ink">{row.label}</span>
+        <span className="min-w-0 flex-1 text-meta text-muted">{left ? SECRET_LEFT_OUT : SECRET_TYPED}</span>
+        <Press kind="ghost" icon={left ? "undo" : "x"} onClick={() => onHold(row, left ? true : null)}>
+          {left ? "Keep it" : "Leave out"}
+        </Press>
+      </div>
+      {row.why === null ? null : (
+        <p role="alert" className="m-0 text-meta text-amber [overflow-wrap:anywhere]">
+          {row.why}
+        </p>
+      )}
+    </div>
+  )
+}
+
 export function HeldSettings({ settings, chosen, onHold }: { readonly settings: ProposedSettings; readonly chosen: Chosen; readonly onHold: Hold }) {
   return (
     <div data-held-settings={settings.garden} className="flex min-w-0 flex-col divide-y divide-line rounded-press bg-amber-wash px-2">
@@ -35,6 +61,8 @@ export function HeldSettings({ settings, chosen, onHold }: { readonly settings: 
           settings.rows.map((row) =>
             row.kind === "setting" ? (
               <HeldRow key={row.id} at={at} garden={settings.garden} row={row} value={heldOf(chosen, row)} onHold={onHold} />
+            ) : row.kind === "secret" ? (
+              <HeldSecret key={row.id} row={row} left={isLeftOut(chosen, row)} onHold={onHold} />
             ) : (
               <p key={row.line} data-held-row="" className="m-0 py-2 text-ui text-ink [overflow-wrap:anywhere]">
                 {row.line}

@@ -1,7 +1,7 @@
 import { useRef, useState, type ComponentType } from "react"
 
-import type { AskReply, Json, ProposedRow, ProposedSettings } from "../../../../packages/protocol/src/index"
-import { chose, editsKept, heldTo, NOTHING_CHOSEN, repliesOf, wroteUnder, type Chosen } from "../../../../packages/view/src/asks"
+import type { AskReply, Json, ProposedSettings } from "../../../../packages/protocol/src/index"
+import { chose, editsKept, heldTo, NOTHING_CHOSEN, repliesOf, wroteUnder, type Chosen, type HeldRow } from "../../../../packages/view/src/asks"
 import type { Act, Acts, AskQuestionView, AskView } from "../../../../packages/view/src/index"
 import { useWaitEnds } from "./wait-ends"
 
@@ -30,7 +30,7 @@ const carriedOver = (seen: AskView, ask: AskView, was: readonly Chosen[], at: nu
   return kept === undefined ? NOTHING_CHOSEN : { ...NOTHING_CHOSEN, words: kept.words, underOptions: kept.underOptions }
 }
 
-export type Hold = (row: Extract<ProposedRow, { readonly kind: "setting" }>, value: Json) => void
+export type Hold = (row: HeldRow, value: Json) => void
 
 export type HeldDrawing = ComponentType<{ readonly settings: ProposedSettings; readonly chosen: Chosen; readonly onHold: Hold }>
 
@@ -45,7 +45,7 @@ export type Answering = {
   readonly write: (at: number, words: string) => void
   readonly writeUnder: (at: number, label: string, words: string) => void
   readonly entered: (at: number, label: string) => void
-  readonly hold: (at: number, row: Extract<ProposedRow, { readonly kind: "setting" }>, value: Json) => void
+  readonly hold: (at: number, row: HeldRow, value: Json) => void
   readonly send: () => void
   readonly clear: () => void
 }
@@ -93,7 +93,7 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
   const write = (at: number, words: string) => setChosen((was) => was.map((one, index) => (index === at ? { ...one, words } : one)))
   const writeUnder = (at: number, label: string, words: string) => setChosen((was) => was.map((one, index) => (index === at ? wroteUnder(one, label, words) : one)))
   const entered = (at: number, label: string) => (ask.sendsOnPick ? pick(at, label) : send())
-  const hold = (at: number, row: Extract<ProposedRow, { readonly kind: "setting" }>, value: Json) => setChosen((was) => was.map((one, index) => (index === at ? heldTo(one, row, value) : one)))
+  const hold = (at: number, row: HeldRow, value: Json) => setChosen((was) => was.map((one, index) => (index === at ? heldTo(one, row, value) : one)))
   const clear = () => acting("clear", ask.clear.act, () => {})
   return { chosen, pressed, held, replies, sent, choose, pick, write, writeUnder, entered, hold, send, clear }
 }

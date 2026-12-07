@@ -69,7 +69,7 @@ const ABOVE: ReadonlyMap<TendyId, readonly TendyId[]> = new Map([
 
 const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) => Frame | null, refuseSecret: (giving: SecretGiving) => Frame | null, picks: (asked: unknown) => Frame, starts: (asked: { readonly machine: string }) => Frame): Daemon => {
   const chosen = new Map<TendyId, Map<string, Json>>([...ABOVE.keys()].map((at) => [at, new Map()]))
-  const given = new Set<string>()
+  const given = new Set<string>([TOKEN.id])
   const fromIn = (way: readonly TendyId[], id: string): From => {
     const at = way.find((one) => chosen.get(one)!.has(id))
     return at === undefined ? { kind: "default" } : { kind: "chosen", at }
@@ -934,74 +934,53 @@ const WORDS = "made-up-secret-words-3f9"
 
 const secretField = (): HTMLInputElement => within(row(TOKEN.id)).getByLabelText(`${TOKEN.label} value`) as HTMLInputElement
 
+const LINEAR_KEY: Declared = { id: "tickets.linear.token", heading: "Tickets", label: "Linear API key", control: { kind: "secret" }, default: null }
+
 describe("a secret", () => {
-  test("with more than one machine, its row says the machine it is given on, before and after it is given", async () => {
-    const shown = daemon([TOKEN], ALWAYS, ALWAYS, NO_PICKS, NOT_SERVED)
+  test("a kept one says where it is kept and offers Replace alone, and a missing one draws nothing: a Tendy asks for it", async () => {
+    const shown = daemon([TOKEN, LINEAR_KEY], ALWAYS, ALWAYS, NO_PICKS, NOT_SERVED)
     await pageIn(shown.client, dataOn("devbox", LOCAL))
-    await waitFor(() => expect(within(row(TOKEN.id)).getByText("not given on devbox")).toBeDefined())
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Enter" }))
-    fireEvent.change(secretField(), { target: { value: WORDS } })
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(within(row(TOKEN.id)).getByText("given on devbox")).toBeDefined())
+    expect([within(row(TOKEN.id)).getAllByRole("button").map((one) => one.textContent), document.querySelector(`[data-setting="${LINEAR_KEY.id}"]`)]).toEqual([["Replace"], null])
   })
 
-  test("not given, it says so and offers Enter, which opens a password field with Save and Cancel; Save sends it, closes the field and the row says given", async () => {
+  test("Replace opens a password field with Save and Cancel; Save sends it at once and closes the field, and the page holds it nowhere", async () => {
     const shown = daemon([TOKEN], ALWAYS, ALWAYS, NO_PICKS, NOT_SERVED)
     await openHome(shown.client)
-    expect(mark(TOKEN.id)).toBe("not given")
-    expect(within(row(TOKEN.id)).queryByRole("button", { name: "Clear" })).toBeNull()
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Enter" }))
+    expect(mark(TOKEN.id)).toBe("given")
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace" }))
     expect(secretField().type).toBe("password")
     fireEvent.change(secretField(), { target: { value: WORDS } })
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(mark(TOKEN.id)).toBe("given"))
-    expect(shown.secrets()).toEqual([{ id: SettingId.spelled(TOKEN.id), value: WORDS }])
-    expect(row(TOKEN.id).querySelector("input")).toBeNull()
-    expect(document.body.innerHTML).not.toContain(WORDS)
-    expect(within(row(TOKEN.id)).getByRole("button", { name: "Replace" })).toBeDefined()
+    await waitFor(() => expect(row(TOKEN.id).querySelector("input")).toBeNull())
+    expect([shown.secrets(), document.body.innerHTML.includes(WORDS), mark(TOKEN.id)]).toEqual([[{ id: SettingId.spelled(TOKEN.id), value: WORDS }], false, "given"])
   })
 
   test("Cancel closes the field and sends nothing; Enter in the field saves, Escape cancels", async () => {
     const shown = daemon([TOKEN], ALWAYS, ALWAYS, NO_PICKS, NOT_SERVED)
     await openHome(shown.client)
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Enter" }))
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace" }))
     fireEvent.change(secretField(), { target: { value: WORDS } })
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Cancel" }))
     expect(row(TOKEN.id).querySelector("input")).toBeNull()
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Enter" }))
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace" }))
     expect(secretField().value).toBe("")
     await act(async () => void fireEvent.keyDown(secretField(), { key: "Escape" }))
-    expect(row(TOKEN.id).querySelector("input")).toBeNull()
-    expect(shown.secrets()).toEqual([])
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Enter" }))
+    expect([row(TOKEN.id).querySelector("input"), shown.secrets()]).toEqual([null, []])
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace" }))
     fireEvent.change(secretField(), { target: { value: WORDS } })
     await act(async () => void fireEvent.keyDown(secretField(), { key: "Enter" }))
-    await waitFor(() => expect(mark(TOKEN.id)).toBe("given"))
-    expect(shown.secrets().map((giving) => giving.value)).toEqual([WORDS])
+    await waitFor(() => expect(shown.secrets().map((giving) => giving.value)).toEqual([WORDS]))
   })
 
-  test("a given secret offers Clear, which sends null and leaves it not given", async () => {
-    const shown = daemon([TOKEN], ALWAYS, ALWAYS, NO_PICKS, NOT_SERVED)
-    await openHome(shown.client)
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Enter" }))
-    fireEvent.change(secretField(), { target: { value: WORDS } })
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(mark(TOKEN.id)).toBe("given"))
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Clear" }))
-    await waitFor(() => expect(mark(TOKEN.id)).toBe("not given"))
-    expect(shown.secrets().map((giving) => giving.value)).toEqual([WORDS, null])
-  })
-
-  test("a refused secret puts the daemon's words under its row, keeps the field open and empty, and the page holds the secret nowhere", async () => {
+  test("a refused Replace puts the daemon's words under its row, keeps the field open and empty, and the page holds the secret nowhere", async () => {
     const shown = daemon([TOKEN], ALWAYS, () => refusedWrite("the secret github.token was not kept: the keychain is locked"), NO_PICKS, NOT_SERVED)
     await openHome(shown.client)
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Enter" }))
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace" }))
     fireEvent.change(secretField(), { target: { value: WORDS } })
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(within(row(TOKEN.id)).getByRole("alert").textContent).toBe("the secret github.token was not kept: the keychain is locked"))
-    expect(mark(TOKEN.id)).toBe("not given")
-    expect(secretField().value).toBe("")
-    expect(document.body.innerHTML).not.toContain(WORDS)
+    expect([mark(TOKEN.id), secretField().value, document.body.innerHTML.includes(WORDS)]).toEqual(["given", "", false])
   })
 })
 

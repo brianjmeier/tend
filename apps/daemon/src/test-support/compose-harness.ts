@@ -637,7 +637,8 @@ export const GITHUB_SHED = "https://github.com/o/shed.git"
 export type Builders = Posted & { readonly home: TendyId; readonly builder: TendyId }
 export const buildersAtHome = async (): Promise<Builders> => buildersIn(await scratch(), NONE)
 export const buildersIn = async (under: string, can: Capabilities): Promise<Builders> => buildersOn(under, can, await realRolesCode())
-export const buildersOn = async (under: string, can: Capabilities, code: string): Promise<Builders> => {
+export const buildersOn = (under: string, can: Capabilities, code: string): Promise<Builders> => buildersWith(under, can, code, fakeSecretStore())
+export const buildersWith = async (under: string, can: Capabilities, code: string, secrets: SecretStore): Promise<Builders> => {
   const reports: string[] = []
   const clock = manualClock(FAKE_START)
   const world = { ...helperStandIn(realWorld()), clock }
@@ -648,7 +649,7 @@ export const buildersOn = async (under: string, can: Capabilities, code: string)
   const shed = parseRemote(GITHUB_SHED)
   if (typeof shed !== "string") throw new Error(`${GITHUB_SHED} is not a remote`)
   repo.serve(shed)
-  const composed = await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: (what) => reports.push(what), repo, worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: diagnosed(world).diagnostics })
+  const composed = await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: (what) => reports.push(what), repo, worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets, sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: diagnosed(world).diagnostics })
   const opened = running(composed)
   const app = new TextDecoder().decode(await world.files.read(opened.credential))
   const daemon: Posted = await yolo({ under, socket: opened.socket, app, program, code: "", clock, reports, stop: () => runtime.dispose() })
@@ -1377,8 +1378,9 @@ export const IDLE = "databases.idleLimit"
 export const IDLE_LABEL = "Stop a database, keeping its data, once it and its Tendy sit unused this long"
 export const THREE_HOURS = 10_800_000
 export const NINETY_MINUTES = 5_400_000
-export const homeTendyIn = async (): Promise<Shed> => {
-  const daemon = await buildersOn(await scratch(), NONE, await shedCode())
+export const homeTendyIn = (): Promise<Shed> => homeTendyWith(fakeSecretStore())
+export const homeTendyWith = async (secrets: SecretStore): Promise<Shed> => {
+  const daemon = await buildersWith(await scratch(), NONE, await shedCode(), secrets)
   daemon.program.play([{ kind: "say", text: "hello" }])
   await rpc(daemon, "tendies.say", daemon.app, { tendy: daemon.home, words: "hello", id: sayOf("hello"), goes: "now", files: [] })
   await until(() => rowsOf(daemon, daemon.home), (rows) => rows.some((row) => row.kind === "agent"))

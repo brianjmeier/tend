@@ -66,7 +66,7 @@ const listedOf = (rows: readonly Row[], from: From, kept: ReadonlyMap<string, Js
 
 const daemon = () => {
   const kept = new Map<TendyId, Map<string, Json>>([
-    [HOME, new Map()],
+    [HOME, new Map<string, Json>([["github.token", null]])],
     [BUILDER, new Map()],
   ])
   const client = fakeClient({

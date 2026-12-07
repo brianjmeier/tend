@@ -97,7 +97,7 @@ const heldIn = (state: DeclaredState, id: string, held: Held, notes: ReadonlyMap
     held.onEdit({ kind: "value", value })
     return null
   },
-  giveSecret: async () => false,
+  replaceSecret: async () => false,
   refuse: (setting, why) => note(setting.id, { words: why, tone: "error" }),
 })
 

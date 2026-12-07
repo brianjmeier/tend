@@ -25,6 +25,7 @@ const changeAs = async (tend: Tend): Promise<{ readonly changers: Changer[]; rea
       changers.push(changer)
       return done("changed", [])
     },
+    askSecrets: async () => done("asked", "waits"),
     choices: async () => [],
   }
   const answer = await changePort(() => changing)(tend, SET)
@@ -83,6 +84,7 @@ describe("a Tendy's set with a setting the question cannot say in words", () => 
       runs: { compose: async () => null, read: async () => ({ runs: [], machines: [] }), worded: async () => [] },
       writer: { doc: () => ({ part: (key: string) => parts.get(key) ?? null }), commit: async (change: () => ReadonlyMap<string, unknown>) => change().forEach((value, key) => void parts.set(key, value)) },
       proposed: async () => {},
+      handles: { bind: () => {}, forget: () => {} },
     } as unknown as ChangeOptions
     return settingsChanging(options)
   }
@@ -93,7 +95,7 @@ describe("a Tendy's set with a setting the question cannot say in words", () => 
     const asked = await changing.change(tendy, { garden: HOME, changes: [{ id: SettingId.spelled("hours.limits"), value: { daily: 6 }, was: null }, { id: SettingId.spelled("agents.sound"), value: true, was: null }] })
     const [choice] = await changing.choices(HOME)
     expect(asked).toEqual(done("proposed", SETTINGS_PROPOSED) as never)
-    expect([choice?.question, choice?.held?.set.rows]).toEqual([
+    expect([choice?.question, choice?.settings?.rows]).toEqual([
       "Change 2 settings in Home?\nLimits: a new value only the settings page shows\nSound: Off → On",
       [
         { kind: "setting", id: SettingId.spelled("hours.limits"), value: { daily: 6 }, now: "a value only the settings page shows" },

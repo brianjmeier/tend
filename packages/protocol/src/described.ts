@@ -15,7 +15,7 @@ export const NOTE_PART_CALLS = `${calls.slice(0, -1).join(", ")} and ${calls.at(
 
 export type SetValue = string | number | boolean | readonly string[]
 
-export type PressDone = { readonly kind: "pressed" } | { readonly kind: "set"; readonly value: SetValue } | { readonly kind: "set secret" }
+export type PressDone = { readonly kind: "pressed" } | { readonly kind: "set"; readonly value: SetValue }
 
 const setValue: Decoder<SetValue> = {
   decode: (value, where, refuse) => {
@@ -26,7 +26,7 @@ const setValue: Decoder<SetValue> = {
   },
 }
 
-export const pressDone = union<PressDone>({ pressed: {}, set: { value: setValue }, "set secret": {} })
+export const pressDone = union<PressDone>({ pressed: {}, set: { value: setValue } })
 
 export type GardenPress = { readonly tendy: TendyId; readonly word: string; readonly what: string; readonly done: PressDone }
 

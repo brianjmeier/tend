@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { TendyId, type Answer, type Json } from "../../../../packages/protocol/src/index"
-import { done, refused } from "../../../../packages/tend/src/answers"
+import { done, refusal, refused } from "../../../../packages/tend/src/answers"
 import { ToolkitId } from "../../../../packages/tend/src/ids"
 import type { Offered } from "../../../../packages/tend/src/offer"
 import { toolkitOffers } from "./toolkits"
@@ -47,7 +47,7 @@ describe("choices a toolkit offers the person", () => {
     await b.offers.offer(SHED, FERN, [CLEAR])
     const [choice] = await b.offers.source(FERN)
     const answer = await choice!.decide(true, [])
-    expect([answer, b.pressed, await b.questions()]).toEqual([done("cleared", true), [{ garden: FERN, toolkit: SHED, call: "shed.clear", input: { shelf: "top" } }], []])
+    expect([answer, b.pressed, await b.questions()]).toEqual([{ kind: "decided", said: [] }, [{ garden: FERN, toolkit: SHED, call: "shed.clear", input: { shelf: "top" } }], []])
   })
 
   test("an option without a tool runs nothing and is gone", async () => {
@@ -63,7 +63,7 @@ describe("choices a toolkit offers the person", () => {
     await b.offers.offer(SHED, FERN, [CLEAR])
     const [choice] = await b.offers.source(FERN)
     const answer = await choice!.decide(true, [])
-    expect([answer, await b.questions()]).toEqual([refused("invalid", "the shelf is locked"), [CLEAR.question]])
+    expect([answer, await b.questions()]).toEqual([{ kind: "refused", refusal: refusal("invalid", "the shelf is locked") }, [CLEAR.question]])
   })
 
   test("offering none takes the toolkit's choices away", async () => {
@@ -79,7 +79,7 @@ describe("choices a toolkit offers the person", () => {
     await b.offers.offer(SHED, ENDED, [CLEAR])
     const [choice] = await b.offers.source(ENDED)
     const answer = await choice!.decide(false, [])
-    expect([answer, b.pressed, b.offers.offered(SHED, ENDED)]).toEqual([done("ended", ENDED), [], []])
+    expect([answer, b.pressed, b.offers.offered(SHED, ENDED)]).toEqual([{ kind: "decided", said: [] }, [], []])
   })
 
   test("are what the toolkit reads back as offered, and nothing tells the Tendy's agent of them", async () => {

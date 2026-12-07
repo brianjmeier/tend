@@ -18,7 +18,7 @@ export type SettingsSource = {
   readonly change: (change: SettingChange) => Promise<ChangeAnswer>
 }
 
-export type KeepSecret = (id: SettingId, value: string | null) => Promise<string | null>
+export type KeepSecret = (id: SettingId, value: string) => Promise<string | null>
 
 export type AskedChange = { readonly label: string; readonly where: string; readonly to: string | null; readonly why: string | null }
 
@@ -46,7 +46,7 @@ export type SettingsStore = {
   readonly read: (source: SettingsSource) => Promise<void>
   readonly write: (source: SettingsSource, setting: Setting, edit: Edit) => Promise<Notice | null>
   readonly save: (source: SettingsSource, setting: Setting, value: Json) => Promise<Notice | null>
-  readonly giveSecret: (source: SettingsSource, setting: Setting, value: string | null, keep: KeepSecret) => Promise<boolean>
+  readonly replaceSecret: (source: SettingsSource, setting: Setting, value: string, keep: KeepSecret) => Promise<boolean>
   readonly note: (key: string, id: SettingId, notice: Notice | null) => void
 }
 
@@ -128,7 +128,7 @@ export const settingsStore = (): SettingsStore => {
       note(source.key, setting.id, told)
       return null
     },
-    giveSecret: async (source, setting, value, keep) => {
+    replaceSecret: async (source, setting, value, keep) => {
       note(source.key, setting.id, null)
       const why = await keep(setting.id, value)
       if (why !== null) note(source.key, setting.id, { words: why, tone: "error" })
@@ -149,7 +149,7 @@ export const settingsReaders = (ask: () => Ask, asks: AsksFirst): SettingsReader
   }),
 })
 
-export const KEPT_UNDER_SECRETS: KeepSecret = async () => "A secret is entered under Secrets in Settings."
+export const KEPT_UNDER_SECRETS: KeepSecret = async () => "A secret is replaced under Secrets in Settings."
 
 export const useHeld = (store: SettingsStore, source: SettingsSource, moved: unknown, keep: KeepSecret, asks: AsksFirst): DeclaredState => {
   const subscribe = useCallback((heard: () => void) => store.subscribe(source.key, heard), [store, source.key])
@@ -160,7 +160,7 @@ export const useHeld = (store: SettingsStore, source: SettingsSource, moved: unk
     ...held,
     write: (setting, edit) => asked(setting, edit, () => store.write(source, setting, edit)),
     save: (setting, value) => asked(setting, { kind: "value", value }, () => store.save(source, setting, value)),
-    giveSecret: (setting, value) => store.giveSecret(source, setting, value, keep),
+    replaceSecret: (setting, value) => store.replaceSecret(source, setting, value, keep),
     refuse: (setting, why) => store.note(source.key, setting.id, { words: why, tone: "error" }),
   }
 }
