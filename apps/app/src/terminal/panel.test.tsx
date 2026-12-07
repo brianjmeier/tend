@@ -6,7 +6,7 @@ import { join } from "node:path"
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
-import { applyTerminalAppearance, createTendyTerminal, createTerminalInputQueue, FONT_SIZE, fontSizeAfter, handleTerminalCopyShortcut, PAPER, QUIET_TERMINAL_OUTSIDE, SCROLLBACK_LINES, sendTerminalInput, TerminalPanel, terminalSizeFor, type TerminalOutside } from "./panel"
+import { applyTerminalAppearance, attachWebglRenderer, createTendyTerminal, createTerminalInputQueue, FONT_SIZE, fontSizeAfter, handleTerminalCopyShortcut, PAPER, QUIET_TERMINAL_OUTSIDE, SCROLLBACK_LINES, sendTerminalInput, TerminalPanel, terminalSizeFor, type TerminalOutside, type WebglAddonLike } from "./panel"
 import { leases, OPENS, scriptedPort, turn, type ScriptedPort } from "./test-port"
 
 afterEach(cleanup)
@@ -149,6 +149,59 @@ describe("a Tendy's terminal (from packages/renderer/src/platform/TerminalAttach
     } finally {
       terminal.dispose()
     }
+  })
+
+  test("attaches WebGL renderer, falls back cleanly on context loss, and survives load failure", () => {
+    let onLoss: (() => void) | null = null
+    let disposed = 0
+    let lossDisposed = 0
+    const loaded: unknown[] = []
+    const addon: WebglAddonLike = {
+      activate: () => {},
+      dispose: () => {
+        disposed += 1
+      },
+      onContextLoss: (listener) => {
+        onLoss = listener
+        return {
+          dispose: () => {
+            lossDisposed += 1
+          },
+        }
+      },
+    }
+    const release = attachWebglRenderer(
+      {
+        loadAddon: (one) => {
+          loaded.push(one)
+        },
+      },
+      () => addon,
+    )
+    expect(loaded).toEqual([addon])
+    onLoss!()
+    expect([disposed, lossDisposed]).toEqual([1, 1])
+    release()
+    expect([disposed, lossDisposed]).toEqual([1, 1])
+
+    let failedDisposed = 0
+    const releaseFailed = attachWebglRenderer(
+      {
+        loadAddon: () => {
+          throw new Error("WebGL2 unsupported")
+        },
+      },
+      () => ({
+        activate: () => {},
+        dispose: () => {
+          failedDisposed += 1
+        },
+        onContextLoss: () => ({ dispose: () => {} }),
+      }),
+    )
+    expect(failedDisposed).toBe(1)
+    releaseFailed()
+    expect(failedDisposed).toBe(1)
   })
 
   test("stops the ordered queue after a rejected transport write and reports the error", async () => {

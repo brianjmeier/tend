@@ -1,5 +1,6 @@
 import { FitAddon } from "@xterm/addon-fit"
-import { Terminal, type ILinkHandler, type ITheme } from "@xterm/xterm"
+import { WebglAddon } from "@xterm/addon-webgl"
+import { Terminal, type ILinkHandler, type ITerminalAddon, type ITheme } from "@xterm/xterm"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { StandingBanner } from "../kit/banner"
@@ -147,6 +148,35 @@ export const handleTerminalCopyShortcut = (event: Pick<KeyboardEvent, "type" | "
 
 export const applyTerminalAppearance = (terminal: Terminal, face: Face): void => {
   terminal.options.theme = themeOf(face)
+  terminal.clearTextureAtlas()
+}
+
+export type WebglAddonLike = ITerminalAddon & {
+  readonly onContextLoss: (listener: () => void) => { readonly dispose: () => void }
+}
+
+export const attachWebglRenderer = (terminal: Pick<Terminal, "loadAddon">, make: () => WebglAddonLike): (() => void) => {
+  let addon: WebglAddonLike | null = null
+  let loss: { readonly dispose: () => void } | null = null
+  const release = (): void => {
+    loss?.dispose()
+    loss = null
+    const current = addon
+    addon = null
+    try {
+      current?.dispose()
+    } catch {
+      return
+    }
+  }
+  try {
+    addon = make()
+    loss = addon.onContextLoss(release)
+    terminal.loadAddon(addon)
+  } catch {
+    release()
+  }
+  return release
 }
 
 export const createTendyTerminal = (face: Face, still: boolean, linkHandler: ILinkHandler | null = null): Terminal =>
@@ -349,10 +379,12 @@ export function TerminalPanel({ port, lease, appearance, still, machine, outside
     const terminal = supportsTerminalCanvas() ? createTendyTerminal(opening.current.appearance.face(), opening.current.still) : null
     const fit = terminal === null ? null : new FitAddon()
     terminalRef.current = terminal
+    let releaseWebgl: (() => void) | null = null
     if (terminal !== null && fit !== null) {
       terminal.options.linkHandler = createOsc8LinkHandler(terminal, linkActions)
       terminal.loadAddon(fit)
       terminal.open(element)
+      releaseWebgl = attachWebglRenderer(terminal, () => new WebglAddon())
     }
     const linkProvider = terminal?.registerLinkProvider(createTerminalLinkProvider(terminal, linkActions))
     const osc52 = terminal?.parser.registerOscHandler(52, (data) => {
@@ -482,6 +514,7 @@ export function TerminalPanel({ port, lease, appearance, still, machine, outside
       linkProvider?.dispose()
       osc52?.dispose()
       data?.dispose()
+      releaseWebgl?.()
       terminal?.dispose()
       terminalRef.current = null
       void queue.drain().then(() => controller.close())
