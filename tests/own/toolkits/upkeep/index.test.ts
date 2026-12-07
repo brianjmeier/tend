@@ -43,7 +43,7 @@ const BUILDER = defineRole({ id: "builder", tools: ["lamp.light", "lamp.peek", "
 
 type Bench = { readonly g: Garden; readonly on: (machine: "fern" | "moss", name: string) => Tend }
 
-const bench = (kit: typeof upkeep): Bench => {
+const bench = (kit: Parameters<typeof garden>[0]["toolkits"][number]): Bench => {
   const g = garden({ toolkits: [kit, lamp], roles: [BUILDER] })
   g.roster.put({ ...getTendy(g.roster.roster(), g.home)!, machine: "fern" as never })
   const on = (machine: "fern" | "moss", name: string): Tend => {
@@ -119,6 +119,25 @@ describe("upkeep.report, filed by a Tendy on its own machine", () => {
     expect(answer).toEqual(reported("moss", FIRST))
     expect(rowsOf(g).map((row) => row.reference)).toEqual([null])
     expect(shown(g)).toEqual([["Reported", "The lamp will not light", "once on moss, last a minute ago", ["filed last by Bracken in Home", "running Tend garden.1", "runs lamp with wick-2", "after lamp.light was refused"]]])
+  })
+
+  test("a filing kept with the credential its reporter ran on is read: a report filed after it is reported, and both rows are listed with the program and model", async () => {
+    const seed = { says: "Keeps a fact as a test seeds it.", input: { key: "string", value: "string" } as const, onlyReads: false, call: async (tend: Tend, input: { readonly key: string; readonly value: string }) => done("seeded", (await tend.store.put(input.key, JSON.parse(input.value))).kind) }
+    const { g, on } = bench({ ...upkeep, tools: { ...upkeep.tools, seed } })
+    const moss = on("moss", "Bracken")
+    const at = "2026-01-05T08:00:00.000Z"
+    const runsOn = { program: "lamp", credential: { kind: "home", name: "seat one" }, model: "wick-2", effort: null }
+    const facts = { tendy: String(moss.caller.kind === "tendy" ? moss.caller.who.tendy : ""), name: "Bracken", role: "builder", garden: String(g.home), gardenWords: "Home", machine: "moss", build: "garden.1", builtFrom: null, runsOn, calls: [], after: null }
+    const filing = { ...filed("The wick is short", "It burned down."), at, facts }
+    const shelf = { life: "a moss life", revision: 1, kept: [{ revision: 1, key: "the wick is short", title: filing.title, count: 1, firstAt: at, lastAt: at, latest: filing, earlier: [] }] }
+    await moss.call("upkeep.seed", { key: "reports", value: JSON.stringify(shelf) })
+    const answer = await moss.call("upkeep.report", filed("The lamp will not light", "It stayed dark."))
+    await g.advance(MINUTE)
+    expect(answer).toEqual(reported("moss", FIRST))
+    expect(rowsOf(g).map((row) => [row.title, row.tags.map((tag) => tag.word).filter((word) => word.startsWith("runs "))])).toEqual([
+      ["The lamp will not light", ["runs lamp with wick-2"]],
+      ["The wick is short", ["runs lamp with wick-2"]],
+    ])
   })
 
   test("the reports region is drawn as columns, the kind that shows each row's tags under its group", () => {

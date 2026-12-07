@@ -1,4 +1,4 @@
-import { list, nullable, struct, text, whole, words } from "tend"
+import { isRecord, list, nullable, struct, text, whole, words, type Decoder } from "tend"
 
 export const OUTCOMES = ["done", "queued", "refused", "failed"] as const
 
@@ -68,7 +68,11 @@ const call = struct<Call>({ call: text, at: text, outcome: words(OUTCOMES), said
 
 const after = struct<After>({ call: text, outcome: words(TROUBLED) })
 
-const ran = struct<Ran>({ program: text, model: nullable(text), effort: nullable(text) })
+const ranOnly = struct<Ran>({ program: text, model: nullable(text), effort: nullable(text) })
+
+const ran: Decoder<Ran> = {
+  decode: (value, where, refuse) => ranOnly.decode(isRecord(value) ? Object.fromEntries(Object.entries(value).filter(([key]) => key !== "credential")) : value, where, refuse),
+}
 
 const factsBeforeFields = { tendy: text, name: text, role: text, garden: text, gardenWords: text, machine: text, build: text, runsOn: nullable(ran), calls: list(call), after: nullable(after) }
 
