@@ -150,7 +150,7 @@ Each toolkit declares its own roles in `tests/own/roles` and records its jobs in
 
 ## 4. The SDK change
 
-- **Removed value exports:** `fill`, `voiceOf`. They are recorded in a new `GONE` table with their original `since` and `goneAt: 18`.
+- **Removed value exports:** `fill`, `voiceOf`. They are recorded in a new `GONE` table with their original `since` and `goneAt: 23`.
 - **Removed types:** `Fill`, `Named`, `HandedStartAsked`, `OpenTool` and `PartName`. `Trouble` stays.
 - **`Tend`:**
   - loses `startHanded`, `hand`, `takeBack` and `holds`;
@@ -160,8 +160,8 @@ Each toolkit declares its own roles in `tests/own/roles` and records its jobs in
 - **`Toolkit` / `ToolkitDeclaration`** lose `parts`, `opens` and `Ps`.
 - **`MadeBy`** loses `handed`.
 - **`RoleDeclaration`** does not change: no `owes`.
-- **`asItsTendy`** merges with `byItsOwn` / `byItsTendy` into one rule: a Tendy caller acts as itself. `DRAWN_IN_ITS_OWN_NAME` goes, and the "…and a part's hander" wording goes from `tend.ts:382-396`, `land.ts:5`, `tend.ts:333` and `moves.ts:255`.
-- **`SDK_INTERFACE` goes from 17 to 18.**
+- **`asItsTendy`** stays the one rule, and `byItsOwn` / `byItsTendy` in `openTend` fold into it: a Tendy caller acts as itself. Main signed `asItsTendy` at SDK 22 with its `personsCard` argument, and a press still acts as whoever drew it, so only its `madeBy.kind === "handed"` path goes, with the handed case of `its-tendy.test.ts`. `DRAWN_IN_ITS_OWN_NAME` goes, and the "…and a part's hander" wording goes from `tend.ts`, `land.ts`, and `moves.ts`.
+- **`SDK_INTERFACE` goes from 22 to 23.**
 - **`Signature`** gains a required `gone`. Kit signatures pass `[]`.
   - `signatureProblems` checks order over `signed` minus `gone`, that a gone name is not exported, and that `since < goneAt ≤ version`.
   - `latest` counts `goneAt`.
@@ -212,10 +212,11 @@ Every slice ends with `check-types`, `check-deps` and `bun run test` green, and 
 7. **Review-loop.** 144…943, `breakOnce` at about 359, compose 10572, and 10828 moved to its own listener.
 8. **Reviewers.** The 33 tests, `fixtures.ts:13`, `guarding.test.ts:13`, and the `tests/own/README.md` lines (15, 137-155, 170, 211-219, 242, 302-310, 342-343).
 9. **Delete handing, open tools, core owes and `toolkits/review`.**
-   - This covers every core inventory row and the sites completeness 13 names: `boards/index.test.ts:599-641`, `call.test.ts:372`, `push-pr.ts:118-120`, `words.test.ts:13/23`, `settings/change.ts` (`readPort`, `changePort` and `askPort`, each through `asItsTendy`) and `plugins.ts`.
+   - This covers every core inventory row and the sites completeness 13 names: `boards/index.test.ts:599-641`, `call.test.ts:372`, `push-pr.ts:118-120`, `words.test.ts:13/23`, `settings/change.ts` (`readPort`, `changePort` and `askPort`, each through `asItsTendy`), `packages/tend/src/its-tendy.test.ts` (its handed case) and `plugins.ts`.
+   - Main split `compose.test.ts` (7 Dec): the handing fixtures (`parts:`, `startHanded`, `owes:`, `review.work`, a `crew` toolkit's `work` part) now sit in `compose-listeners.test.ts`, `compose-services.test.ts`, `compose-upkeep-b.test.ts`, `compose.test.ts` and `test-support/compose-harness.ts`, `compose-upkeep-harness.ts`, `compose-peer-harness.ts`; grep them there, not by the old line numbers.
    - `parts: {}` is removed with one `sed` pass, then the diff is reviewed.
    - `once.ts` still decodes old records, and `sameAsk` ignores stored `parts` (completeness 8).
-   - Record `GONE`, set SDK 18, and add the signature tests.
+   - Record `GONE`, set SDK 23, and add the signature tests.
    - Grep check scoped to `packages/tend`, `apps/daemon` and `toolkits`: `startHanded|handedBy|takeBack|\bfills?:|kind: "handed"|voiceOf|owes`. Pipe `handed`, `machines/placer`, kit `PartName`, `fixture-toolkit` `takeBack`, `YourFolderFrom` and `Holdings.fills` are out of scope.
    - Phone and Mac ship together, because the wire changed.
 10. **Words and docs.**
@@ -266,7 +267,7 @@ Every slice ends with `check-types`, `check-deps` and `bun run test` green, and 
 2. **What if the first-turn race is real?** If slice 2 shows R's first turn can start before its pin lands:
    - Recommended: `TendyStart` gains a required `reads: ReadingAt` (`{kind:"tip"}` for everyone else), so the pin is set before the first turn.
    - The alternative is to start R with no first turn and mail it the brief after the pin. That depends on how `tend.start` behaves, so it is riskier.
-3. **Your folder repository.** Its toolkits declare `parts: {}`, so SDK 18 breaks them at load. Recommended: update the folder in the same session and push it before Refresh, and rely on the type error with no loader words.
+3. **Your folder repository.** Its toolkits declare `parts: {}`, so SDK 23 breaks them at load. Recommended: update the folder in the same session and push it before Refresh, and rely on the type error with no loader words.
 4. **Reviewer and Reader on the spawn list.** With open picks gone, a person or a Gardener can start them by hand. Their tools then refuse ("no pull request is yours to review") and nothing reminds them.
    - Recommended: accept that refusal and add no new role field.
    - The alternative is a required `startedBy: {kind:"anyone"} | {kind:"toolkit"; toolkit}` on every role.
@@ -464,7 +465,7 @@ Elsewhere:
 **Slice 9:**
 - `owing` is still deleted. `finishing` is the follower that remains.
 - Also delete the `following.owes` check in the compose release callback.
-- Add `tells` to the `GONE`/SDK 18 notes as a new required `TendyStart` field. Brian's folder repository updates its `tend.start` calls in the same push.
+- Add `tells` to the `GONE`/SDK 23 notes as a new required `TendyStart` field. Brian's folder repository updates its `tend.start` calls in the same push.
 
 **Slice 10:** the glossary in `backlog/gardens/README.md` gains: "Result: what a Tendy leaves when its work is finished; it wakes the Tendy that started it once."
 
