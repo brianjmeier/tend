@@ -3132,18 +3132,21 @@ export const pressing = (make: MakePressingBench): void => {
       expect(await b.pressed(b.home)).toEqual([])
     })
 
+    const PLAN = { kind: "page", page: "plan", on: { kind: "page" } }
+    const pager = toolkit("pager", { plan: { says: "Pages the plan onto the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.page("canvas", PageId.spelled("plan"), { kind: "markdown", markdown: "# Plan\n\nShip on Friday." }) } }, [])
+    const noting = toolkit(
+      "noting",
+      {
+        leave: { says: "Leaves a comment on a plan.", input: { tendy: "string", body: "string" }, onlyReads: false, call: async (tend, input) => tend.comment(input.tendy as TendyId, PLAN, input.body) },
+        answer: { says: "Replies on a thread.", input: { thread: "string", body: "string" }, onlyReads: false, call: async (tend, input) => tend.reply(input.thread as ThreadId, input.body) },
+        list: { says: "Lists the caller's threads.", input: {}, onlyReads: true, call: async (tend) => { const read = tend.threads(); return done("threads", { reader: read.reader, threads: read.threads.map((one) => one.body) }) } },
+      },
+      [],
+    )
+    const noted = () => make([pager, noting], [plain("planner", ["pager.plan", "noting.leave"]), plain("keeper", ["noting.leave", "noting.answer", "noting.list"])])
+
     test("a press on what a Tendy drew comments and replies as that Tendy: a comment on a Tendy it can see is left in its name, one on the garden above and a reply on a thread it is not in are refused", async () => {
-      const PLAN = { kind: "page", page: "plan", on: { kind: "page" } }
-      const pager = toolkit("pager", { plan: { says: "Pages the plan onto the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.page("canvas", PageId.spelled("plan"), { kind: "markdown", markdown: "# Plan\n\nShip on Friday." }) } }, [])
-      const noting = toolkit(
-        "noting",
-        {
-          leave: { says: "Leaves a comment on a plan.", input: { tendy: "string", body: "string" }, onlyReads: false, call: async (tend, input) => tend.comment(input.tendy as TendyId, PLAN, input.body) },
-          answer: { says: "Replies on a thread.", input: { thread: "string", body: "string" }, onlyReads: false, call: async (tend, input) => tend.reply(input.thread as ThreadId, input.body) },
-        },
-        [],
-      )
-      const b = await make([pager, noting], [plain("planner", ["pager.plan", "noting.leave"]), plain("keeper", ["noting.leave", "noting.answer"])])
+      const b = await noted()
       const planner = await b.wear("planner")
       const keeper = await b.wear("keeper")
       const own = tendyOf(keeper)
@@ -3165,17 +3168,7 @@ export const pressing = (make: MakePressingBench): void => {
     })
 
     test("a press on what a Tendy drew reads that Tendy's threads, as that Tendy", async () => {
-      const PLAN = { kind: "page", page: "plan", on: { kind: "page" } }
-      const pager = toolkit("pager", { plan: { says: "Pages the plan onto the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.page("canvas", PageId.spelled("plan"), { kind: "markdown", markdown: "# Plan\n\nShip on Friday." }) } }, [])
-      const noting = toolkit(
-        "noting",
-        {
-          leave: { says: "Leaves a comment on a plan.", input: { tendy: "string", body: "string" }, onlyReads: false, call: async (tend, input) => tend.comment(input.tendy as TendyId, PLAN, input.body) },
-          list: { says: "Lists the caller's threads.", input: {}, onlyReads: true, call: async (tend) => { const read = tend.threads(); return done("threads", { reader: read.reader, threads: read.threads.map((one) => one.body) }) } },
-        },
-        [],
-      )
-      const b = await make([pager, noting], [plain("planner", ["pager.plan"]), plain("keeper", ["noting.leave", "noting.list"])])
+      const b = await noted()
       const planner = await b.wear("planner")
       const keeper = await b.wear("keeper")
       const own = tendyOf(keeper)

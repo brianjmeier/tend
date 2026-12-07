@@ -4,7 +4,7 @@ import { onWords, type Hand, type Thread, type ThreadId } from "../../../../pack
 import { isAboutKept, isWaiting, procedureWords, waitsWords } from "../../../../packages/view/src/waiting"
 import { cx, Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
-import { FIELD_LINE_FOCUS, iconButtonClass, pressClass, Press } from "../kit/primitives"
+import { COMMENT_FIELD, iconButtonClass, pressClass, Press } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 import { usePresses } from "../descriptions/presses"
 import { Markdown } from "../transcript/markdown"
@@ -161,7 +161,7 @@ function ThreadWhole({ thread, named, headed, changed }: { readonly thread: Thre
             placeholder="Reply…"
             rows={1}
             value={reply}
-            className={cx("max-h-40 w-full resize-none rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink field-sizing-content touch:min-h-11 touch:text-touch", FIELD_LINE_FOCUS)}
+            className={cx("max-h-40 resize-none field-sizing-content", COMMENT_FIELD)}
             onChange={(event) => typed(event.target.value)}
             onKeyDown={(event) => {
               if (!isCommit(event)) return

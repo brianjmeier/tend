@@ -10,6 +10,8 @@ export const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-accent 
 
 export const FIELD_LINE_FOCUS = "outline-none focus-visible:border-accent"
 
+export const COMMENT_FIELD = `w-full rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink touch:min-h-11 touch:text-touch ${FIELD_LINE_FOCUS}`
+
 export const BOX_FOCUS_RING = "has-[:is(input,textarea):focus-visible]:border-accent"
 
 export const UNDERLINE_FOCUS_RING = "has-[:is(input,textarea):focus-visible]:border-accent has-[:is(input,textarea):focus-visible]:shadow-[inset_0_-1px_0_var(--color-accent)]"

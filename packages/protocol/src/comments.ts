@@ -1,5 +1,5 @@
 import { at, isRecord, list, nullable, real, refined, struct, text, union, type At, type Decoder } from "./decode"
-import { hand, PERSON, type Hand, type Refusal } from "./answer"
+import { closest, hand, PERSON, type Hand, type Refusal } from "./answer"
 import { letterFromWords } from "./letter-from"
 import { andJoined } from "./prose"
 import type { Ask } from "./ask"
@@ -123,7 +123,7 @@ const RECALL_CHARS = 160
 
 export type HeldPage = { readonly page: PageId; readonly kind: PageBody["kind"] }
 
-export type Commentable = { readonly pages: readonly HeldPage[]; readonly regions: readonly RegionId[]; readonly asks: readonly AskId[] }
+export type Commentable = { readonly pages: readonly HeldPage[]; readonly regions: readonly RegionId[]; readonly asks: (ask: AskId) => AskKept | null }
 
 const quoted = (names: readonly string[]): string => andJoined(names.map((name) => `"${name}"`))
 
@@ -170,27 +170,27 @@ const cardNameRefusal = (card: string): string | null => {
 const regionRefusal = (region: RegionId, regions: readonly RegionId[], name: string): string | null =>
   regions.includes(region) ? null : `"${region}" is not a region of ${name}'s board now: it has ${regions.length === 0 ? "no region" : quoted(regions)}`
 
-const askRefusal = (ask: AskId, asks: readonly AskId[], name: string): string | null =>
-  asks.includes(ask) ? null : `no ask ${ask} of ${name}'s is kept here: a comment on an ask goes to the Tendy that asked it`
+const askRefusal = (ask: AskId, asks: Commentable["asks"], to: TendyId, name: string): string | null =>
+  asks(ask)?.from === to ? null : `no ask ${ask} of ${name}'s is kept here: a comment on an ask goes to the Tendy that asked it`
 
-const cardRefusal = (about: CommentAbout, shown: Commentable, name: string): string | null => {
+const cardRefusal = (about: CommentAbout, shown: Commentable, to: TendyId, name: string): string | null => {
   if (about.kind === "region") return regionRefusal(about.region, shown.regions, name)
-  if (about.kind === "ask") return askRefusal(about.ask, shown.asks, name)
+  if (about.kind === "ask") return askRefusal(about.ask, shown.asks, to, name)
   return about.kind === "part" ? cardNameRefusal(about.name) : null
 }
 
-const aboutRefusal = (about: CommentAbout, shown: Commentable, name: string): string | null => {
+const aboutRefusal = (about: CommentAbout, shown: Commentable, to: TendyId, name: string): string | null => {
   if (about.kind === "page") return pageRefusal(about.page, about.on, shown.pages, name)
-  return cardRefusal(about, shown, name) ?? cardOnRefusal(about.on)
+  return cardRefusal(about, shown, to, name) ?? cardOnRefusal(about.on)
 }
 
-const commentRefusal = (comment: NewComment, shown: Commentable, name: string): string | null => aboutRefusal(comment.about, shown, name) ?? bodyRefusal("a comment", comment.body)
+const commentRefusal = (comment: NewComment, shown: Commentable, to: TendyId, name: string): string | null => aboutRefusal(comment.about, shown, to, name) ?? bodyRefusal("a comment", comment.body)
 
 export const EMPTY_LETTER = "a letter of comments holds at least one comment"
 
 export const letterRefusal = (sent: Letter, shown: Commentable, name: string, holding: number): string | null => {
   if (sent.comments.length === 0) return EMPTY_LETTER
-  const wrong = sent.comments.map((comment) => commentRefusal(comment, shown, name)).find((why) => why !== null)
+  const wrong = sent.comments.map((comment) => commentRefusal(comment, shown, sent.to, name)).find((why) => why !== null)
   if (wrong !== undefined) return wrong
   const more = sent.comments.length
   return holding + more > THREADS_KEPT ? `${name} holds ${holding} comment threads, and a Tendy holds at most ${THREADS_KEPT}, so ${more} more do not fit` : null
@@ -301,6 +301,15 @@ export const threadActRefusal = (thread: Thread, by: Hand, name: string, ended: 
   return ended ? { kind: { kind: "gone" }, why: `${name} has ended, so its threads are closed to replies and resolves` } : null
 }
 
+export type ThreadToAct = { readonly kind: "thread"; readonly thread: Thread } | { readonly kind: "refused"; readonly refusal: Refusal }
+
+export const threadToAct = (threads: readonly Thread[], id: ThreadId, by: Hand, nameOf: (tendy: TendyId) => string, ended: (tendy: TendyId) => boolean): ThreadToAct => {
+  const thread = threads.find((one) => one.id === id)
+  if (thread === undefined) return { kind: "refused", refusal: { kind: { kind: "unknown", closest: closest(id, threads.map((one) => one.id)) }, why: `no comment thread ${id} is kept` } }
+  const refusing = threadActRefusal(thread, by, nameOf(thread.tendy), ended(thread.tendy))
+  return refusing === null ? { kind: "thread", thread } : { kind: "refused", refusal: refusing }
+}
+
 export const withReply = (thread: Thread, by: Hand, body: string, at: At): Thread | string => {
   const last = thread.replies.at(-1)
   if (by.kind === "person" && last !== undefined && last.from.kind === "person" && last.body === body) return thread
@@ -314,7 +323,8 @@ export const toldOfReply = (thread: Thread, by: Hand, body: string, naming: Card
     .filter((tendy) => by.kind !== "tendy" || by.tendy !== tendy)
     .map((to) => ({ to, words: replyWords(thread, body, naming, letterFromWords(by, { person: "The person", tendy: nameOf }), to === thread.tendy ? "your" : `${nameOf(thread.tendy)}'s`) }))
 
-export const letterWords = (threads: readonly Thread[], naming: CardNaming, by: string): string => {
+export const letterWords = (threads: readonly Thread[], naming: CardNaming, from: Hand, nameOf: (tendy: TendyId) => string): string => {
+  const by = letterFromWords(from, { person: "The person", tendy: nameOf })
   const places = [...new Set(threads.map((one) => commentAboutWords(one.about)))]
   const head =
     places.length > 1

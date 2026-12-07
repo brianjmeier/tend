@@ -510,7 +510,7 @@ describe("deleting a sent comment and clearing resolved ones", () => {
     const gone = await sentOne(b, "Who ships?")
     await b.comments.reply(asWren, gone, "Finch does.")
     const mails = b.mailed.length
-    expect(await b.comments.delete(PERSON, gone)).toEqual(done("deleted", gone))
+    expect(await b.comments.delete(gone)).toEqual(done("deleted", gone))
     expect([b.comments.threads(WREN).map((one) => one.id), b.comments.shown().map((one) => one.id), putAway(b).map((one) => [one.thread.id, one.by, one.how]), b.mailed.length - mails]).toEqual([[kept], [kept], [[gone, PERSON, "deleted"]], 0])
   })
 
@@ -518,17 +518,10 @@ describe("deleting a sent comment and clearing resolved ones", () => {
     const b = await bench()
     const id = await sentOne(b, "Which Friday?")
     await b.comments.resolve(PERSON, id, true)
-    await b.comments.delete(PERSON, id)
-    expect(await b.comments.delete(PERSON, id)).toEqual(done("deleted", id))
+    await b.comments.delete(id)
+    expect(await b.comments.delete(id)).toEqual(done("deleted", id))
     const again = await b.reopen()
     expect([again.comments.threads(WREN), putAway(again).map((one) => one.thread.id)]).toEqual([[], [id]])
-  })
-
-  test("a Tendy's delete or clear is refused in words, and nothing moves", async () => {
-    const b = await bench()
-    const id = await sentOne(b, "Which Friday?")
-    await b.comments.resolve(PERSON, id, true)
-    expect([whyOf(await b.comments.delete(asWren, id)), whyOf(await b.comments.clear(asWren, WREN)), b.comments.threads(WREN).map((one) => one.id)]).toEqual(["denied: deleting a comment is the person's own press", "denied: clearing resolved comments is the person's own press", [id]])
   })
 
   test("clearing puts away every resolved thread of the Tendy and only those, and says how many", async () => {
@@ -538,13 +531,13 @@ describe("deleting a sent comment and clearing resolved ones", () => {
     const other = await sentOne(b, "Which plan?")
     await b.comments.resolve(PERSON, one, true)
     await b.comments.resolve(asWren, other, true)
-    expect(await b.comments.clear(PERSON, WREN)).toEqual(done("cleared", 2))
-    expect([b.comments.threads(WREN).map((kept) => kept.id), putAway(b).map((kept) => [kept.thread.id, kept.how]), await b.comments.clear(PERSON, WREN)]).toEqual([[open], [[one, "cleared"], [other, "cleared"]], done("cleared", 0)])
+    expect(await b.comments.clear(WREN)).toEqual(done("cleared", 2))
+    expect([b.comments.threads(WREN).map((kept) => kept.id), putAway(b).map((kept) => [kept.thread.id, kept.how]), await b.comments.clear(WREN)]).toEqual([[open], [[one, "cleared"], [other, "cleared"]], done("cleared", 0)])
   })
 
   test("a thread nobody keeps and a Tendy nobody keeps are refused in words", async () => {
     const b = await bench()
-    expect([whyOf(await b.comments.delete(PERSON, ThreadId.spelled("th-none"))), whyOf(await b.comments.clear(PERSON, TendyId.spelled("t-none")))]).toEqual(["unknown: no comment thread th-none is kept", "unknown: no Tendy t-none is kept here, so it has no comments to clear"])
+    expect([whyOf(await b.comments.delete(ThreadId.spelled("th-none"))), whyOf(await b.comments.clear(TendyId.spelled("t-none")))]).toEqual(["unknown: no comment thread th-none is kept", "unknown: no Tendy t-none is kept here, so it has no comments to clear"])
   })
 })
 

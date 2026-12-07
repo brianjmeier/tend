@@ -3,7 +3,7 @@ import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "rea
 import { commentPlace, type CommentAbout, type TendyId } from "../../../../packages/protocol/src/index"
 import { Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
-import { FIELD_LINE_FOCUS, iconButtonClass, Press, pressClass } from "../kit/primitives"
+import { COMMENT_FIELD, iconButtonClass, Press, pressClass } from "../kit/primitives"
 import { heldIn, sendsAbout, type Draft } from "./book"
 import { BoxedContext, focusKept, useCommenting, useFramed } from "./context"
 import { BoardCommentsContext } from "./context"
@@ -73,7 +73,7 @@ export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: 
         placeholder="Leave a comment…"
         rows={2}
         value={words}
-        className={`w-full resize-y rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink touch:min-h-11 touch:text-touch ${FIELD_LINE_FOCUS}`}
+        className={`resize-y ${COMMENT_FIELD}`}
         onChange={(event) => {
           setWords(event.target.value)
           keep(event.target.value)

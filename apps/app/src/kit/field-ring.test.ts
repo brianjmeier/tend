@@ -22,11 +22,15 @@ const constsOf = (file: ts.SourceFile): ReadonlyMap<string, string> =>
       .map((one) => [(one.name as ts.Identifier).text, one.initializer!.getText(file)] as const),
   )
 
+const expanded = (text: string, consts: ReadonlyMap<string, string>, seen: ReadonlySet<string>): string => {
+  const names = [...new Set(text.match(/\b[A-Z][A-Z_]+\b/g) ?? [])].filter((name) => !seen.has(name))
+  return [text, ...names.map((name) => expanded(consts.get(name) ?? "", consts, new Set([...seen, ...names])))].join(" ")
+}
+
 const classOf = (attributes: ts.JsxAttributes, file: ts.SourceFile, consts: ReadonlyMap<string, string>): string => {
   const named = attributes.properties.find((one) => ts.isJsxAttribute(one) && one.name.getText(file) === "className")
   if (named === undefined || !ts.isJsxAttribute(named) || named.initializer === undefined) return ""
-  const text = named.initializer.getText(file)
-  return [text, ...(text.match(/\b[A-Z][A-Z_]+\b/g) ?? []).map((name) => consts.get(name) ?? "")].join(" ")
+  return expanded(named.initializer.getText(file), consts, new Set())
 }
 
 const openingOf = (node: ts.Node): ts.JsxOpeningElement | ts.JsxSelfClosingElement | null => {

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { commentPlace, onWords, quotedWords, type AskId, type CommentAbout, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { cx, Icon } from "../kit/icons"
-import { FIELD_LINE_FOCUS, FOCUS_RING, iconButtonClass, Press, pressClass } from "../kit/primitives"
+import { COMMENT_FIELD, FOCUS_RING, iconButtonClass, Press, pressClass } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 import { heldIn, standsIn, type Draft } from "./book"
 import { counted, isCommit, SendTrouble } from "./composer"
@@ -98,7 +98,7 @@ function DraftField({ number, body, onSave, onClose }: { readonly number: number
         aria-label={`Draft ${number}`}
         rows={2}
         value={words}
-        className={cx("w-full resize-y rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink touch:min-h-11 touch:text-touch", FIELD_LINE_FOCUS)}
+        className={cx("resize-y", COMMENT_FIELD)}
         onChange={(event) => {
           setWords(event.target.value)
           setEmpty(false)
