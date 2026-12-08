@@ -78,6 +78,31 @@ describe("the skills a Tendy holds", () => {
       ["planning", "speaking", "lighting"],
     ])
   })
+  test("include a toolkit skill scoped with withTools when a role picks one of those tools, and not otherwise", () => {
+    const withToolSkill = defineToolkit({
+      id: "board",
+      name: "Board",
+      settings: [],
+      secrets: [],
+      tools: {
+        note: { says: "Notes.", input: {}, onlyReads: false, call: async () => done("noted", 0) },
+        sources: { says: "Sources.", input: {}, onlyReads: true, call: async () => done("sources", 0) },
+      },
+      listens: [],
+      publishes: {},
+      base: false,
+      supervises: null,
+      skills: [{ name: "visual-kit", description: "How to draw.", body: "Draw diagrams.", withTools: ["note"] }],
+      components: {},
+      ended: async () => {},
+    })
+    const code = codeOf([withToolSkill], [wearer("noter", [], ["board.note"]), wearer("reader", [], ["board.sources"])])
+    const held = holding(() => code, () => [])
+    expect([named(held.holds(wearing("noter"))), named(held.holds(wearing("reader")))]).toEqual([
+      ["planning", "visual-kit"],
+      ["planning"],
+    ])
+  })
 })
 
 describe("the refusal of a reading Tendy's own edit names it by the name it is kept under", () => {

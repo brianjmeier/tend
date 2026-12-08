@@ -49,6 +49,9 @@ export const holdsAny = holding(z.array(z.any()), "any")
 export const holdsOnly = (one: Part, ...more: readonly Part[]) =>
   holding(z.array(more.length === 0 ? one.ref : z.union([one.ref, ...more.map((each) => each.ref)])), [one, ...more].map((each) => each.name))
 
+export const holdsNamed = (self: string, ...more: readonly Part[]) =>
+  holding(z.array(z.any()), [self, ...more.map((each) => each.name)])
+
 const isHolding = (schema: z.ZodType): schema is z.ZodType & Holding => "holds" in schema
 
 const holdsOf = (name: string, props: z.ZodObject): Holds => {

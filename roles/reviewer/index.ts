@@ -4,7 +4,7 @@ const REVIEWING = `Your checkout stands at the head of the pull request you were
 
 export default defineRole({
   id: "reviewer",
-  tools: ["pr.review", "pr.view", "pr.logs", "tendy.proposeName", "files.give", "databases.lease", "databases.held", "databases.release", "databases.using", "databases.releaseFor", "board.note", "board.erase"],
+  tools: ["pr.review", "pr.view", "pr.logs", "tendy.proposeName", "files.give", "databases.lease", "databases.held", "databases.release", "databases.using", "databases.releaseFor", "board.note", "board.erase", "board.kit"],
   listens: [],
   skills: [{ name: "role", description: "You are a Reviewer of one pull request: read the change in your own checkout, judge the change itself, not its description, and post your review with pr.review.", body: `You are a Reviewer. ${REVIEWING}\n\nWhen a test, a seed or a run needs a database, read what \`databases.lease\` says first, and do as it says.` }],
   settings: [],

@@ -3,14 +3,22 @@ import { doneAll, refused } from "./answers"
 
 export type Describing =
   | { readonly kind: "statements"; readonly statements: string }
-  | { readonly kind: "note"; readonly name: string; readonly title: string; readonly markdown: string; readonly parts: string }
+  | { readonly kind: "note"; readonly name: string; readonly title: string; readonly statements: string }
   | { readonly kind: "unnote"; readonly name: string }
+
+export type PreparedNote =
+  | { readonly kind: "prepared"; readonly card: string; readonly helpers: string }
+  | { readonly kind: "refused"; readonly reasons: readonly string[] }
 
 export type Statements = { readonly kind: "statements"; readonly statements: string } | { readonly kind: "refused"; readonly answer: Answer }
 
 const NOTE_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
 
 const statementOf = (name: string): string => name.replace(/-([a-z])/g, (_, next: string) => next.toUpperCase()).replace(/-([0-9])/g, "_$1")
+
+const HELPER_MARK = "__"
+
+const helpersOf = (statement: string): string => `${statement}${HELPER_MARK}`
 
 export const noteNameOf = (statement: string): string => statement.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`).replace(/_/g, "-")
 
@@ -73,29 +81,30 @@ const refusedWith = (why: string): Statements => ({ kind: "refused", answer: ref
 
 export const NOTE_NAMED = "name a note with small letters and digits, its words joined by - and the first begun with a letter, as plan or pr-482-reads"
 
-const cardOf = (title: string, markdown: string, parts: string): string => [`Title(${JSON.stringify(tidiedStanding(title))})`, ...(markdown === "" ? [] : [`Markdown(${JSON.stringify(markdown)})`]), ...(parts.trim() === "" ? [] : [parts.trim()])].join(", ")
-
 const noteStatements = (lines: readonly string[], describer: Describer, note: Extract<Describing, { readonly kind: "note" }>): Statements => {
-  const { name, title, markdown, parts } = note
+  const { name, title, statements } = note
   if (!NOTE_NAME.test(name)) return refusedWith(`the name ${JSON.stringify(name)} is not a note's name: ${NOTE_NAMED}`)
-  const wrongParts = describer.noteParts(parts)
-  if (wrongParts.length > 0) return refusedWith(wrongParts.join("; "))
   const statement = statementOf(name)
   const taken = headsIn(lines).find((head) => head.name === statement)
   if (taken !== undefined && taken.part !== "Card") return refusedWith(`the name ${JSON.stringify(name)} already names a part of your board that is not a note: name the note with another word`)
+  const prepared = describer.prepareNote(statement, helpersOf(statement), tidiedStanding(title), statements)
+  if (prepared.kind === "refused") return refusedWith(prepared.reasons.join("; "))
   const holder = holderWith(lines, statement)
   if (holder === null) return refusedWith("your board has no place a note can stand: write it into your garden's description with board.describe")
-  return { kind: "statements", statements: [`${statement} = Card([${cardOf(title, markdown, parts)}])`, holder].join("\n") }
+  const parts = [prepared.card, ...(prepared.helpers === "" ? [] : [prepared.helpers]), holder]
+  return { kind: "statements", statements: parts.join("\n") }
 }
 
-export const notesIn = (text: string): readonly string[] => headsIn(text.split("\n")).flatMap((head) => (head.part === "Card" ? [noteNameOf(head.name)] : []))
+export const notesIn = (text: string): readonly string[] => headsIn(text.split("\n")).flatMap((head) => (head.part === "Card" && !head.name.includes(HELPER_MARK) ? [noteNameOf(head.name)] : []))
 
 const unnoteStatements = (lines: readonly string[], name: string): Statements => {
   const notes = notesIn(lines.join("\n"))
   if (!notes.includes(name)) return refusedWith(noNoteWords(name, notes, "taken off"))
   const statement = statementOf(name)
-  const holders = lines.filter((line) => headOf(line)?.name !== statement && listedIn(line, statement))
-  return { kind: "statements", statements: [`${statement} = null`, ...holders.map((line) => withoutListed(line, statement))].join("\n") }
+  const prefix = helpersOf(statement)
+  const helpers = headsIn(lines).filter((head) => head.name.startsWith(prefix)).map((head) => `${head.name} = null`)
+  const holders = lines.filter((line) => headOf(line)?.name !== statement && !headOf(line)?.name.startsWith(prefix) && listedIn(line, statement))
+  return { kind: "statements", statements: [`${statement} = null`, ...helpers, ...holders.map((line) => withoutListed(line, statement))].join("\n") }
 }
 
 const statementsFor = (kept: string, describing: Describing, describer: Describer): Statements => {
@@ -120,7 +129,7 @@ export type Describer = {
   readonly merged: (kept: string, statements: string) => Merged
   readonly pressesIn: (text: string) => readonly Pressable[]
   readonly tendiesIn: (text: string) => readonly string[]
-  readonly noteParts: (parts: string) => readonly string[]
+  readonly prepareNote: (statement: string, helpers: string, title: string, statements: string) => PreparedNote
   readonly valueChars: number
   readonly kit: number
 }

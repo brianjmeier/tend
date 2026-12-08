@@ -1,0 +1,106 @@
+import { useState } from "react"
+
+import { Branch } from "../../../../../../packages/kit/src/parts/branch/branch"
+import { Branches } from "../../../../../../packages/kit/src/parts/branches/branches"
+import { diagramStateOf } from "../../../../../../packages/kit/src/parts/diagram/shared"
+import { cx, Icon } from "../../../kit/icons"
+import { FOCUS_RING, pressClass } from "../../../kit/primitives"
+import { Tip } from "../../../kit/tip"
+import { Card } from "../../card"
+import { useLive } from "../../live"
+import { BadgeChip } from "../badge/badge"
+import { drawn, Nothing } from "../drawing"
+
+export const DrawnBranch = drawn(Branch, ({ props, held }) => {
+  const live = useLive()
+  const parsed = diagramStateOf(props.state, `of ${props.name}`)
+  const state = parsed.kind === "read" ? parsed.value : null
+  return (
+    <Card
+      tendy={live.here}
+      about={{ kind: "part", name: props.name }}
+      name={props.name}
+      proposals={[]}
+      erases={null}
+      as="section"
+      look="flex min-w-0 flex-col gap-2.5 rounded-card border border-line bg-paper p-3"
+      marks={{ "data-branch": props.name }}
+    >
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2 border-b border-line pb-2">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h4 className="m-0 text-row-title font-semibold text-ink [overflow-wrap:anywhere]">{props.name}</h4>
+          {props.summary === "" ? null : <p className="m-0 text-meta text-muted [overflow-wrap:anywhere]">{props.summary}</p>}
+        </div>
+        {state === null ? null : <BadgeChip words={state.words} tone={state.tone} />}
+      </div>
+      <div className="flex min-w-0 flex-col gap-2.5">{held(props.children) ?? <Nothing />}</div>
+    </Card>
+  )
+})
+
+export const DrawnBranches = drawn(Branches, ({ props, kept }) => {
+  const branches = kept(props.children, Branch)
+  const [selected, setSelected] = useState(0)
+  const [comparing, setComparing] = useState(false)
+  if (branches.length === 0) return <Nothing />
+  const primary = Math.min(selected, branches.length - 1)
+  const secondary = primary > 0 ? primary - 1 : Math.min(1, branches.length - 1)
+  const compareLabel = comparing ? "Show one branch at a time" : "Compare two branches side by side"
+  return (
+    <section data-branches={props.mode} data-wide="" className="@container/branches flex w-full min-w-0 flex-col gap-2.5">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <h3 className="m-0 text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">{props.name}</h3>
+        <Tip text={compareLabel}>
+          <button
+            type="button"
+            aria-label={compareLabel}
+            aria-pressed={comparing}
+            className={cx(pressClass("quiet"), FOCUS_RING)}
+            onClick={() => setComparing((was) => !was)}
+          >
+            <Icon name={comparing ? "split_down" : "split_right"} size={14} />
+            {comparing ? "Single" : "Compare"}
+          </button>
+        </Tip>
+      </div>
+      <div role="tablist" aria-label={props.name} className="flex min-w-0 flex-wrap items-center gap-1.5">
+        {branches.map((branch, at) => {
+          const active = at === primary || (comparing && at === secondary)
+          const parsed = diagramStateOf(branch.props.state, `of ${branch.props.name}`)
+          const state = parsed.kind === "read" ? parsed.value : null
+          return (
+            <div key={at} className="flex min-w-0 items-center gap-1.5">
+              {props.mode === "versions" && at > 0 ? (
+                <span aria-hidden="true" className="text-muted">
+                  <Icon name="right" size={12} />
+                </span>
+              ) : null}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSelected(at)}
+                className={cx(
+                  "flex min-h-8 cursor-pointer items-center gap-1.5 rounded-press border px-2.5 py-1 text-left text-meta font-medium transition-colors",
+                  active ? "border-line-strong bg-card text-ink shadow-card" : "border-line bg-paper-deep/60 text-muted hover:bg-hover hover:text-ink",
+                  FOCUS_RING,
+                )}
+              >
+                <span className="[overflow-wrap:anywhere]">{branch.props.name}</span>
+                {state === null ? null : <BadgeChip words={state.words} tone={state.tone} />}
+              </button>
+            </div>
+          )
+        })}
+      </div>
+      {comparing ? (
+        <div className="grid grid-cols-1 items-start gap-3 @min-[760px]/branches:grid-cols-2 [&>*]:min-w-0">
+          <div className="min-w-0">{branches[secondary]?.drawn}</div>
+          <div className="min-w-0">{branches[primary]?.drawn}</div>
+        </div>
+      ) : (
+        <div className="min-w-0">{branches[primary]?.drawn}</div>
+      )}
+    </section>
+  )
+})

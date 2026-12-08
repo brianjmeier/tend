@@ -286,7 +286,7 @@ const carried = async (tend: Tend, me: TendyId, at: KeptAs<Considering>, why: st
   const again = againAt(tend, at.kept.rounds)
   if (typeof again !== "number") return refusedWith(again)
   const name = getTendy(tend.roster(), me)?.name ?? me
-  const noted = await tend.note(noteNameOf(at.kept.pull), `Carried on with ${at.kept.pull.link}`, noteOf(name, at.kept, why), "")
+  const noted = await tend.note(noteNameOf(at.kept.pull), `Carried on with ${at.kept.pull.link}`, `Markdown(${JSON.stringify(noteOf(name, at.kept, why))})`)
   if (noted.kind === "refused") return noted
   const failed = await answered(tend, at, { kind: "carried on", pull: at.kept.pull, rounds: at.kept.rounds, why })
   return failed ?? done("carriedOn", carriedWords(at.kept.pull.link, again, noteNameOf(at.kept.pull)))

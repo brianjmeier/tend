@@ -24,7 +24,11 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "board",
-    says: "What the person looks at instead of this chat. Every Tendy has one, and a garden's board also shows the Tendies in it with their standing and asks. A role that holds `board.page` draws pages on its own. A list, a table or a note for the work at hand is shown on the board with `board.note`, with no proposal; `board.add` and `board.show` propose regions that should last beyond the work, which the person keeps or drops. The person's comment on a page reaches you as mail from Tend: answer it with `board.reply`.",
+    says: "The primary visual surface the person looks at instead of reading chat. Every Tendy has one, and a garden's board also shows the Tendies in it with their standing and asks. Draw visual explanations, diagrams, ERDs, code walkthroughs, before/after comparisons, discussion branches, and live work status on your board with `board.note` by default — without waiting to be asked — and keep chat to 1 or 2 short pointer lines. `board.add` and `board.show` propose regions that should last beyond the work, which the person keeps or drops. The person's comment on a card, node, or page reaches you as mail from Tend: answer it with `board.reply`.",
+  },
+  {
+    word: "kit",
+    says: "Tend's composable OpenUI parts for `board.note` and `board.describe`: `Diagram` (with `Group`, `Node`, `Entity`, `TendyNode`, `Edge`, `Pin`), `Code`, `Compare`/`Side`, `Branches`/`Branch`, `Split`, `Stack`, `Tabs`, `Board`/`Column`, `Table`, `Graph`, `Explain`, `Reading`, `Meter`, `Badge`, and `Press`. Open the `visual-kit` skill or call `board.kit` for exact signatures and recipes.",
   },
   {
     word: "standing",

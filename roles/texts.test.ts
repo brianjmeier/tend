@@ -32,16 +32,29 @@ test("every tool a shipped tool's words or a shipped role's skill names in backt
   expect(unknown).toEqual([])
 })
 
-test("every role a person talks to holds board.note and board.erase, so it shows and explains on its own board; Safety's reviewer, which nobody talks to, holds neither", async () => {
+test("every role a person talks to holds board.note, board.erase and board.kit, so it composes visual notes on its own board; Safety's reviewer, which nobody talks to, holds none", async () => {
   const roles = await Promise.all(["builder", "fixer", "gardener", "reader", "reviewer", "safety-reviewer"].map(async (id) => (await import(`./${id}/index`)).default as { readonly id: string; readonly tools: readonly string[] }))
-  expect(roles.map((role) => [role.id, ["board.note", "board.erase"].filter((call) => role.tools.includes(call))])).toEqual([
-    ["builder", ["board.note", "board.erase"]],
-    ["fixer", ["board.note", "board.erase"]],
-    ["gardener", ["board.note", "board.erase"]],
-    ["reader", ["board.note", "board.erase"]],
-    ["reviewer", ["board.note", "board.erase"]],
+  expect(roles.map((role) => [role.id, ["board.note", "board.erase", "board.kit"].filter((call) => role.tools.includes(call))])).toEqual([
+    ["builder", ["board.note", "board.erase", "board.kit"]],
+    ["fixer", ["board.note", "board.erase", "board.kit"]],
+    ["gardener", ["board.note", "board.erase", "board.kit"]],
+    ["reader", ["board.note", "board.erase", "board.kit"]],
+    ["reviewer", ["board.note", "board.erase", "board.kit"]],
     ["safety-reviewer", []],
   ])
+})
+
+test("every shipped role that holds board.note receives the visual-kit skill via holding", async () => {
+  const { roleHeld } = await import("../packages/tend/src/holding")
+  const code = await registry()
+  const checked = code.roles().map((info) => {
+    const held = roleHeld(code, info.id)
+    const hasNote = held.tools.some((one) => one.call === "board.note")
+    const hasSkill = held.skills.some((one) => String(one.name) === "visual-kit")
+    return [String(info.id), hasNote, hasSkill] as const
+  })
+  expect(checked.filter(([, hasNote, hasSkill]) => hasNote && !hasSkill)).toEqual([])
+  expect(checked.some(([, hasNote, hasSkill]) => hasNote && hasSkill)).toBe(true)
 })
 
 test("every shipped role that holds files.give also holds board.note, so files.give's word to draw on the board instead is a thing that role can do", async () => {

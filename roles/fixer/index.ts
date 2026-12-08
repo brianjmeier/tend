@@ -245,6 +245,7 @@ export default defineRole({
     "files.give",
     "board.note",
     "board.erase",
+    "board.kit",
     "messages.ask",
     "messages.revise",
     "messages.withdraw",

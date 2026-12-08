@@ -1,0 +1,79 @@
+import "../../../../test-support/dom"
+
+import { cleanup, fireEvent } from "@testing-library/react"
+import { afterEach, describe, expect, test } from "bun:test"
+
+import { Branches } from "../../../../../../packages/kit/src/parts/branches/branches"
+import { Code } from "../../../../../../packages/kit/src/parts/code/code"
+import { Compare } from "../../../../../../packages/kit/src/parts/compare/compare"
+import { Diagram } from "../../../../../../packages/kit/src/parts/diagram/diagram"
+import { Split } from "../../../../../../packages/kit/src/parts/split/split"
+import { fixture } from "../../../../../../packages/view/src/fake"
+import { problemsOf } from "../../../../test-support/descriptions/seen"
+import { drawnLive } from "../../../../test-support/descriptions/seen-live"
+
+afterEach(cleanup)
+
+describe("composable visual kit parts render cleanly", () => {
+  test("Diagram renders groups, nodes, entities, edges, diff badges, and pins with zero problems", () => {
+    const seen = drawnLive(Diagram.sample.text, fixture())
+    expect(problemsOf(seen.view)).toEqual([])
+    expect(seen.view.container.querySelector('[data-diagram="flow"]')).not.toBeNull()
+    expect(seen.view.container.querySelector('[data-diagram-group="daemon"]')).not.toBeNull()
+    expect(seen.view.container.querySelector('[data-diagram-node="queue"]')).not.toBeNull()
+    expect(seen.view.container.querySelector('[data-diagram-edge="watch->queue"]')).not.toBeNull()
+    expect(seen.view.container.textContent).toContain("Sync pipeline")
+    expect(seen.view.container.textContent).toContain("Unbounded memory growth under burst today.")
+  })
+
+  test("Diagram renders ERD entities with typed fields and key badges", () => {
+    const erd = [
+      'root = Stack("stack", [schema])',
+      'schema = Diagram("Garden model", "erd", [gardens, asks, Edge("gardens", "asks", "raises", "solid", "1..*", "same")])',
+      'gardens = Entity("gardens", "gardens", [["id", "uuid", "PK"], ["parent_id", "uuid", "FK"]], "", "same")',
+      'asks = Entity("asks", "asks", [["id", "uuid", "PK"], ["tendy_id", "uuid", "FK"]], ["indexed", "good"], "changed")',
+    ].join("\n")
+    const seen = drawnLive(erd, fixture())
+    expect(problemsOf(seen.view)).toEqual([])
+    expect(seen.view.container.querySelector('[data-diagram="erd"]')).not.toBeNull()
+    expect(seen.view.container.querySelector('[data-diagram-entity="gardens"]')).not.toBeNull()
+    expect(seen.view.container.textContent).toContain("PK")
+    expect(seen.view.container.textContent).toContain("raises · 1..*")
+  })
+
+  test("Code renders line numbers, diff styling, and inline line annotations", () => {
+    const seen = drawnLive(Code.sample.text, fixture())
+    expect(problemsOf(seen.view)).toEqual([])
+    expect(seen.view.container.querySelector('[data-code="diff"]')).not.toBeNull()
+    expect(seen.view.container.querySelector('[data-code-annotation="4"]')?.textContent).toContain("Caps memory growth under burst.")
+  })
+
+  test("Compare toggles between side-by-side and flip tabs", () => {
+    const seen = drawnLive(Compare.sample.text, fixture())
+    expect(problemsOf(seen.view)).toEqual([])
+    expect(seen.view.container.querySelectorAll("[data-side]").length).toBe(2)
+    fireEvent.click(seen.view.getByRole("button", { name: "Switch to Flip view" }))
+    expect(seen.view.container.querySelectorAll('[role="tab"]').length).toBe(2)
+    expect(seen.view.container.querySelectorAll("[data-side]").length).toBe(1)
+    fireEvent.click(seen.view.getByRole("tab", { name: "After" }))
+    expect(seen.view.container.querySelector('[data-side="After"]')).not.toBeNull()
+  })
+
+  test("Branches switches options, toggles side-by-side compare, and fires @Do presses", () => {
+    const seen = drawnLive(Branches.sample.text, fixture())
+    expect(problemsOf(seen.view)).toEqual([])
+    expect(seen.view.container.querySelector('[data-branches="options"]')).not.toBeNull()
+    fireEvent.click(seen.view.getByRole("button", { name: /Use Option A/ }))
+    expect(seen.seen.said).toEqual(["Use Option A (bounded coalescing queue) for sync retries."])
+    fireEvent.click(seen.view.getByRole("button", { name: "Compare two branches side by side" }))
+    expect(seen.view.container.querySelectorAll("[data-branch]").length).toBe(2)
+  })
+
+  test("Split composes Diagram beside Code with zero problems", () => {
+    const seen = drawnLive(Split.sample.text, fixture())
+    expect(problemsOf(seen.view)).toEqual([])
+    expect(seen.view.container.querySelector('[data-split="wide-left"]')).not.toBeNull()
+    expect(seen.view.container.querySelector('[data-diagram="flow"]')).not.toBeNull()
+    expect(seen.view.container.querySelector('[data-code="pseudocode"]')).not.toBeNull()
+  })
+})

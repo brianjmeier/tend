@@ -15,7 +15,7 @@ Go on until \`pr.unread\` says nothing waits. When more comes, you are told.`
 
 export default defineRole({
   id: "reader",
-  tools: ["pr.unread", "pr.judge", "board.note", "board.erase"],
+  tools: ["pr.unread", "pr.judge", "board.note", "board.erase", "board.kit"],
   listens: [],
   skills: [{ name: "role", description: "You are a Reader: pr.read starts you to judge the findings left on one pull request, one at a time with pr.unread and pr.judge.", body: `You are a Reader. ${READING}` }],
   settings: [],

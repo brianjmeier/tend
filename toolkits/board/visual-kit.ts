@@ -1,0 +1,155 @@
+export const KIT_TOPICS = ["all", "diagram", "code", "compare", "branches", "work"] as const
+
+export type KitTopic = (typeof KIT_TOPICS)[number]
+
+export type KitRecipe = { readonly id: string; readonly title: string; readonly statements: string }
+
+export const VISUAL_KIT_RECIPES: readonly KitRecipe[] = [
+  {
+    id: "flow",
+    title: "System flow with modules, diff marks, and anchored annotations",
+    statements: [
+      'root = Diagram("Sync pipeline", "flow", [daemon, remote, e1, e2, p1, p2])',
+      'daemon = Group("daemon", "Daemon", "same", [watch, queue])',
+      'watch = Node("watch", "File watcher", ["polls worktree", "emits paths"], ["live", "good"], "same")',
+      'queue = Node("queue", "Sync queue", ["50 ms batch", "dedupes paths"], ["bottleneck", "warn"], "changed")',
+      'remote = Group("remote", "Linked machine", "added", [recv])',
+      'recv = Node("recv", "RPC receiver", ["verifies seal", "applies patch"], "", "added")',
+      'e1 = Edge("watch", "queue", "paths", "solid", "", "same")',
+      'e2 = Edge("queue", "recv", "sealed batch", "dashed", "", "added")',
+      'p1 = Pin("queue", "1", "Unbounded memory growth under burst today.", "warn")',
+      'p2 = Pin("queue->recv", "2", "New retry boundary with backoff.", "waits")',
+    ].join("\n"),
+  },
+  {
+    id: "erd",
+    title: "ERD with entities, keys, cardinalities, and annotations",
+    statements: [
+      'root = Diagram("Garden model", "erd", [gardens, asks, e1, e2, p1])',
+      'gardens = Entity("gardens", "gardens", [["id", "uuid", "PK"], ["parent_id", "uuid", "FK"], ["role", "text", ""]], "", "same")',
+      'asks = Entity("asks", "asks", [["id", "uuid", "PK"], ["tendy_id", "uuid", "FK"], ["status", "enum", ""]], ["indexed", "good"], "changed")',
+      'e1 = Edge("gardens", "gardens", "grows in", "dashed", "1..*", "same")',
+      'e2 = Edge("gardens", "asks", "raises", "solid", "1..*", "same")',
+      'p1 = Pin("asks", "1", "Composite index on (tendy_id, status) avoids full scan.", "good")',
+    ].join("\n"),
+  },
+  {
+    id: "split",
+    title: "Diagram beside annotated pseudocode or diff",
+    statements: [
+      'root = Split("wide-left", [flow, code])',
+      'flow = Diagram("Flush loop", "flow", [Node("q", "Sync queue", ["50 ms batch"], ["changed", "waits"], "changed"), Node("r", "RPC sink", ["retries 3x"], "", "same"), Edge("q", "r", "sealed batch", "dashed", "", "added")])',
+      'code = Code("Bounded flush", "diff", ["on file_events(batch):", "  deduped = unique(batch)", "- queue.push(deduped)", "+ if queue.len > LIMIT: coalesce(queue)", "+ send_sealed(deduped, retries=3)"], [[4, "Caps memory growth under burst.", "good"]])',
+    ].join("\n"),
+  },
+  {
+    id: "compare",
+    title: "Before and After side-by-side comparison",
+    statements: [
+      'root = Compare("Sync architecture", [before, after])',
+      'before = Side("Before", "plain", [Diagram("Polling", "flow", [Node("d", "Daemon", ["polls every 5 s"], ["slow", "warn"], "same"), Node("r", "Remote", [], "", "same"), Edge("d", "r", "poll", "solid", "", "same")])])',
+      'after = Side("After", "good", [Diagram("Push", "flow", [Node("d", "Daemon", ["fs watcher"], ["live", "good"], "changed"), Node("r", "Remote", ["sealed rpc"], "", "added"), Edge("d", "r", "push batch", "dashed", "", "added")])])',
+    ].join("\n"),
+  },
+  {
+    id: "branches",
+    title: "Branching options for discussion (or versions)",
+    statements: [
+      'root = Branches("Sync retry strategy", "options", [optA, optB])',
+      'optA = Branch("Option A · Bounded queue", "Coalesces bursts in memory.", ["recommended", "good"], [Text("Drops stale intermediate writes and keeps latest state."), Press("Use Option A", "check", @Do("Use Option A (bounded coalescing queue) for sync retries."))])',
+      'optB = Branch("Option B · Disk WAL", "Zero data loss across crashes.", "trade-off", [Text("Persists every event to disk before sending."), Press("Use Option B", "check", @Do("Use Option B (disk WAL) for sync retries."))])',
+    ].join("\n"),
+  },
+  {
+    id: "work",
+    title: "What is going on with the work (metrics, PR/work flow, folded tickets)",
+    statements: [
+      'root = Stack("stack", [summary, train, tickets])',
+      'summary = Stack("cards", [Reading("Open PRs", "2", "1 blocked on CI, 1 queued", []), Meter("5 of 7 tickets done", 5, 7)])',
+      'train = Diagram("Release train", "flow", [Node("pr412", "PR #412 · Auth seal", ["1 flaky test"], ["red check", "warn"], "same"), Node("pr415", "PR #415 · Phone relay", ["green, waiting"], ["queued", "plain"], "same"), Edge("pr412", "pr415", "unblocks", "dashed", "", "same"), Pin("pr412", "1", "Flaky timeout in seal-framing — rerunning now.", "warn")])',
+      'tickets = Table("Tickets", ["Ticket", "Owner", "State"], [["Blocked", [["TND-41", "Alder", ["red check", "warn"]]]], ["Queued", [["TND-44", "Birch", "Waits on #412"]]]], true)',
+    ].join("\n"),
+  },
+]
+
+const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
+  diagram: [
+    'Diagram(name, kind: "flow" | "erd" | "map", children)',
+    '  Group(id, title, change: "same" | "added" | "removed" | "changed", children)  // nests up to 3 deep',
+    '  Node(id, title, lines: string[], state: "" | "words" | ["words", tone], change)',
+    '  Entity(id, title, fields: [["name", "type", "PK" | "FK" | ""]], state, change)',
+    '  TendyNode(id, line)  // live Tendy card inside any Diagram',
+    '  Edge(from, to, label, style: "solid" | "dashed" | "thick" | "both", cardinality, change)',
+    '  Pin(target: id | "from->to", mark, note, tone: "plain" | "good" | "warn" | "waits")',
+    "",
+    "Example (flow + groups + pins):",
+    VISUAL_KIT_RECIPES[0]!.statements,
+    "",
+    "Example (erd):",
+    VISUAL_KIT_RECIPES[1]!.statements,
+  ].join("\n"),
+  code: [
+    'Code(title, kind: "code" | "pseudocode" | "diff", lines: string[], annotations: [[lineNumber, note, tone]])',
+    'Split(ratio: "equal" | "wide-left" | "wide-right", children)  // 2 or 3 panes side by side',
+    "",
+    "Example (Diagram beside diff/pseudocode):",
+    VISUAL_KIT_RECIPES[2]!.statements,
+  ].join("\n"),
+  compare: [
+    "Compare(name, [Side(label, tone, children), ...])  // 2 to 4 sides, side-by-side with Flip toggle",
+    "",
+    "Example:",
+    VISUAL_KIT_RECIPES[3]!.statements,
+  ].join("\n"),
+  branches: [
+    'Branches(name, mode: "options" | "versions", [Branch(name, summary, state, children), ...])  // 2 to 8 branches, with Compare toggle',
+    'Optional decision button inside a Branch: Press("Use Option A", "check", @Do("Full sentence to send back to you."))',
+    "",
+    "Example:",
+    VISUAL_KIT_RECIPES[4]!.statements,
+  ].join("\n"),
+  work: [
+    "Compose Reading(name, value, note, trend), Meter(words, done, of), Diagram (with TendyNode), Board(name, [Column(name, [Card(...)])]), Table(name, columns, rowsOrGroups, opensFirst), Graph(name, nodes, edges), Explain(9 fields).",
+    "",
+    "Example:",
+    VISUAL_KIT_RECIPES[5]!.statements,
+  ].join("\n"),
+}
+
+export const kitReferenceFor = (topic: KitTopic): string => {
+  if (topic === "all") return (["diagram", "code", "compare", "branches", "work"] as const).map((one) => `## ${one}\n${SECTION[one]}`).join("\n\n")
+  return SECTION[topic]
+}
+
+const SKILL_BODY = `# Composing visual boards with Tend's OpenUI Kit
+
+The board is the primary communication surface in Tend. Whenever you explain a software system, compare designs, walk through code, or summarize what is going on with work, compose it in \`board.note\` first — without waiting to be asked — then write 1 to 2 short lines in chat pointing to it.
+
+## Pick the right composition
+
+- **Software system, data flow, architecture, code modules** → \`Diagram("...", "flow" | "map", [Group(...), Node(...), Edge(...), Pin(...)])\`
+- **Database schema, data model, types** → \`Diagram("...", "erd", [Entity(...), Edge(..., "1..*"), Pin(...)])\`
+- **Pseudocode or code diff beside a map** → \`Split("wide-left", [Diagram(...), Code(..., "pseudocode" | "diff", lines, annotations)])\`
+- **Before / After** → \`Compare("...", [Side("Before", "plain", [...]), Side("After", "good", [...])])\` or \`change\` marks (\`"added"\`, \`"removed"\`, \`"changed"\`) directly on \`Diagram\` / \`Code\`
+- **Branching for discussion or design versions** → \`Branches("...", "options" | "versions", [Branch(...), Branch(...)])\`
+- **"What's going on?" with work (Tendies, PRs, tickets)** → \`Stack\` combining \`Reading\` / \`Meter\`, \`Diagram\` with \`TendyNode\`, \`Board\`/\`Column\`, folded \`Table\`, or \`Explain\` for a single decision brief
+
+## Readability rules (enforced by code)
+
+1. **Name boxes and arrows concisely:** Node title ≤ 8 words, detail line ≤ 10 words (at most 4 lines), Edge label ≤ 4 words, Pin note ≤ 24 words.
+2. **Never put 5+ unlinked nodes on a flat plane:** Join related items with \`Edge\`s and \`Group\`s, or use a \`Table\` or \`Board\` for flat lists.
+3. **Avoid hairballs:** Keep each node ≤ 10 edges; group modules into \`Group\`s or split complex views into \`Branches\` or \`Tabs\`.
+4. **Annotate on top with \`Pin\`:** Anchor remarks directly to a node/group id or \`"from->to"\` edge instead of writing paragraphs below.
+5. **Never write ASCII diagrams in chat or Markdown:** Always use \`Diagram(...)\` so Tend lays it out cleanly at every width.
+6. **Say it once:** After drawing, reply in chat with only a 1-line pointer and what you need from the person.
+
+## Recipes
+
+${kitReferenceFor("all")}`
+
+export const VISUAL_KIT_SKILL = {
+  name: "visual-kit",
+  description: "How to compose readable diagrams, ERDs, code walkthroughs, before/after comparisons, discussion branches, and live work-status boards with `board.note`. Open before your first `board.note` call.",
+  body: SKILL_BODY,
+  withTools: ["note", "describe"] as readonly string[],
+}

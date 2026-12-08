@@ -13,6 +13,7 @@ import builder from "../../roles/builder/index"
 import gardener from "../../roles/gardener/index"
 import databases from "../databases/index"
 import board, { componentText, DATA_EXAMPLES, DATABASES, DRAWN_BY_A_TENDY, SAFETY_ON, SETTINGS_EXAMPLE } from "./index"
+import { VISUAL_KIT_RECIPES } from "./visual-kit"
 
 const MINUTE = 60_000
 
@@ -88,7 +89,7 @@ describe("board.page", () => {
     const g = planted()
     const drawer = g.wear("drawer")
     expect(kindOf(await drawer.call("board.page", { region: "canvas", page: "plan", markdown: "a", shapes: [] }))).toBe("invalid")
-    expect(Object.keys(board.tools).sort()).toEqual(["add", "comment", "component", "describe", "description", "draw", "erase", "move", "note", "page", "reopen", "reply", "resolve", "scripted", "show", "sources", "threads"])
+    expect(Object.keys(board.tools).sort()).toEqual(["add", "comment", "component", "describe", "description", "draw", "erase", "kit", "move", "note", "page", "reopen", "reply", "resolve", "scripted", "show", "sources", "threads"])
   })
 })
 
@@ -782,12 +783,12 @@ describe("board.note", () => {
     }
     return { g, noter, tendy, text }
   }
-  const PLAN = { name: "plan", title: "Order of the projects", markdown: "1. Mossfield\n2. Bramblegate", parts: "" }
+  const PLAN = { name: "plan", title: "Order of the projects", statements: 'Markdown("1. Mossfield\\n2. Bramblegate")' }
 
-  test("puts a card of its title and markdown before the garden's page, and the same name again rewrites the card where it stands, with nothing for the person to keep", async () => {
+  test("puts a card of its title and OpenUI statements before the garden's page, and the same name again rewrites the card where it stands, with nothing for the person to keep", async () => {
     const { g, noter, tendy, text } = noting()
     const first = await noter.call("board.note", PLAN)
-    const again = await noter.call("board.note", { ...PLAN, markdown: "1. Bramblegate" })
+    const again = await noter.call("board.note", { ...PLAN, statements: 'Markdown("1. Bramblegate")' })
     const now = text()
     expect([first.kind, again.kind, now.includes('plan = Card([Title("Order of the projects"), Markdown("1. Bramblegate")])'), now.includes("[asks, waiting, plan, page, regions]"), now.split("plan,").length, g.board(tendy).proposals]).toEqual(["done", "done", true, true, 2, []] as never)
   })
@@ -803,7 +804,7 @@ describe("board.note", () => {
     await lead.call("board.note", PLAN)
     const one = text().includes("[asks, waiting, regions, work, plan]")
     await lead.call("board.note", { ...PLAN, name: "project-order" })
-    await lead.call("board.note", { ...PLAN, markdown: "1. Bramblegate" })
+    await lead.call("board.note", { ...PLAN, statements: 'Markdown("1. Bramblegate")' })
     expect([shown.kind, one, text().includes("[asks, waiting, regions, work, projectOrder, plan]")]).toEqual(["described", true, true] as never)
   })
 
@@ -854,30 +855,73 @@ describe("board.note", () => {
 
   const GRAPH = 'Graph("Who reads the list", [["rule", "Read rule", "Only hosts read it", "", ""], ["page", "Event page", "", "", ""]], [["rule", "page", "used by"]])'
 
-  test("draws its parts, Tables and Graphs, in the note's card after its markdown, and a note may be parts alone", async () => {
+  test("draws single-line and multi-statement composed notes, auto-namespaces helpers, and unnote cleans up every helper", async () => {
     const { noter, text } = noting()
-    const alone = await noter.call("board.note", { ...PLAN, markdown: "", parts: GRAPH })
+    const before = text()
+    const alone = await noter.call("board.note", { ...PLAN, statements: GRAPH })
     const graphOnly = text()
-    await noter.call("board.note", { ...PLAN, parts: `${GRAPH}, Table("Screens", ["Screen"], [["Event page"]], false)` })
-    expect([alone.kind, graphOnly.includes(`plan = Card([Title("Order of the projects"), ${GRAPH}])`), problemsIn(graphOnly), text().includes(`plan = Card([Title("Order of the projects"), Markdown("1. Mossfield\\n2. Bramblegate"), ${GRAPH}, Table("Screens"`), problemsIn(text())]).toEqual(["done", true, [], true, []] as never)
+    const composed = await noter.call("board.note", {
+      name: "sync-map",
+      title: "Sync pipeline",
+      statements: VISUAL_KIT_RECIPES[0]!.statements,
+    })
+    const withMap = text()
+    const offMap = await noter.call("board.erase", { kind: "note", name: "sync-map" })
+    const offPlan = await noter.call("board.erase", { kind: "note", name: "plan" })
+    expect([
+      alone.kind,
+      graphOnly.includes(`plan = Card([Title("Order of the projects"), ${GRAPH}])`),
+      problemsIn(graphOnly),
+      composed.kind,
+      withMap.includes('syncMap = Card([Title("Sync pipeline"), syncMap__root])'),
+      withMap.includes("syncMap__daemon = Group("),
+      problemsIn(withMap),
+      offMap.kind,
+      offPlan.kind,
+      text(),
+    ]).toEqual(["done", true, [], "done", true, true, [], "done", "done", before] as never)
   })
 
   test("draws a Board in the note's card, its columns of cards filled from data, with no html", async () => {
     const { noter, text } = noting()
     const standup = 'Board("Standup: cycle 33", [Column("Landed", [Card([Badge("Feature", "plain"), Title("A garden is linked anywhere"), Markdown("[#812](https://example.com/pull/812) · t-reed")])], "plain"), Column("In review", [], "plain")])'
-    const drawn = await noter.call("board.note", { ...PLAN, markdown: "", parts: standup })
+    const drawn = await noter.call("board.note", { ...PLAN, statements: standup })
     expect([drawn.kind, text().includes(`plan = Card([Title("Order of the projects"), ${standup}])`), problemsIn(text())]).toEqual(["done", true, []] as never)
   })
 
-  test("refuses parts that are not Tables and Graphs, parts on more than one line, and a Graph the kit refuses, saying why, and the board keeps what it showed", async () => {
+  test("every recipe in VISUAL_KIT_RECIPES draws cleanly through board.note with zero problems", async () => {
+    const { noter, text } = noting()
+    for (const recipe of VISUAL_KIT_RECIPES) {
+      const drawn = await noter.call("board.note", { name: `recipe-${recipe.id}`, title: recipe.title, statements: recipe.statements })
+      expect([recipe.id, drawn.kind, problemsIn(text())]).toEqual([recipe.id, "done", []] as never)
+    }
+  })
+
+  test("board.kit answers concise syntax and recipes for each topic", async () => {
+    const g = gardenDescribedBy({ toolkits: [board, databases, refusedListed], roles: [roleOn("noter", ["board.note", "board.kit"], "board.garden")] }, KIT_DESCRIBER)
+    const noter = g.wear("noter")
+    const diagram = await noter.call("board.kit", { topic: "diagram" })
+    const all = await noter.call("board.kit", { topic: "all" })
+    expect([diagram.kind, all.kind]).toEqual(["done", "done"])
+    expect(diagram.kind === "done" ? String(diagram.done.kit) : "").toContain("Diagram(name, kind:")
+    expect(all.kind === "done" ? String(all.done.kit) : "").toContain("## branches")
+  })
+
+  test("refuses non-note chrome parts, ASCII diagrams in Markdown, and invalid graphs, and the board keeps what it showed", async () => {
     const { noter, text } = noting()
     const before = text()
     const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "")
-    const press = await noter.call("board.note", { ...PLAN, parts: 'Press("Go", "play", @Do("Go now."))' })
-    const named = await noter.call("board.note", { ...PLAN, parts: "page" })
-    const lines = await noter.call("board.note", { ...PLAN, parts: `${GRAPH}\nroot = Stack("stack", [])` })
-    const twice = await noter.call("board.note", { ...PLAN, parts: 'Graph("G", [["a", "A", "", "", ""], ["b", "B", "", "", ""]], [["a", "b", ""], ["a", "b", ""]])' })
-    expect([[press, named, lines, twice].map(kindOf), [press, named, lines].map((one) => whyOf(one).startsWith("parts holds Table(...), Graph(...), Board(...) and Explain(...) calls only")), whyOf(twice).includes("the edge from a to b is given twice"), text()]).toEqual([["invalid", "invalid", "invalid", "invalid"], [true, true, true], true, before] as never)
+    const chrome = await noter.call("board.note", { ...PLAN, statements: "Head([Strips()])" })
+    const ascii = await noter.call("board.note", { ...PLAN, statements: 'Markdown("┌───┐\\n│ A │\\n└───┘")' })
+    const named = await noter.call("board.note", { ...PLAN, statements: "page" })
+    const twice = await noter.call("board.note", { ...PLAN, statements: 'Graph("G", [["a", "A", "", "", ""], ["b", "B", "", "", ""]], [["a", "b", ""], ["a", "b", ""]])' })
+    expect([
+      [chrome, ascii, named, twice].map(kindOf),
+      whyOf(chrome).includes("is not a note part"),
+      whyOf(ascii).includes("Diagram(...)"),
+      whyOf(twice).includes("the edge from a to b is given twice"),
+      text(),
+    ]).toEqual([["invalid", "invalid", "invalid", "invalid"], true, true, true, before] as never)
   })
 
   test("keeps no control or direction characters in a note's title", async () => {
@@ -908,14 +952,14 @@ describe("board.note", () => {
 
   test("draws an Explain in the note's card, beside Tables and Graphs, with no problems", async () => {
     const { noter, text } = noting()
-    const drawn = await noter.call("board.note", { ...PLAN, markdown: "", parts: `${EXPLAIN}, ${GRAPH}` })
+    const drawn = await noter.call("board.note", { ...PLAN, statements: `${EXPLAIN}, ${GRAPH}` })
     expect([drawn.kind, text().includes(`plan = Card([Title("Order of the projects"), ${EXPLAIN}, ${GRAPH}])`), problemsIn(text())]).toEqual(["done", true, []] as never)
   })
 
   test("refuses an Explain past its limits, naming every fault with its field, and the board keeps what it showed", async () => {
     const { noter, text } = noting()
     const before = text()
-    const essay = await noter.call("board.note", { ...PLAN, parts: 'Explain(["Rows hang by number. Fern sees it.", "tested"], [], [["One.", "tested"], ["Two.", "tested"], ["Three.", "tested"], ["Four.", "tested"]], [], [], [], [], [], [])' })
+    const essay = await noter.call("board.note", { ...PLAN, statements: 'Explain(["Rows hang by number. Fern sees it.", "tested"], [], [["One.", "tested"], ["Two.", "tested"], ["Three.", "tested"], ["Four.", "tested"]], [], [], [], [], [], [])' })
     const why = whyOf(essay)
     expect([kindOf(essay), why.includes('Explain "finding": the finding is one sentence'), why.includes('Explain "context": context is at most 3 sentences, and this one holds 4'), text()]).toEqual(["invalid", true, true, before] as never)
   })

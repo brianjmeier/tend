@@ -1,6 +1,6 @@
 import { ComponentId, isRecord, paramsRefusal, writtenRegionFaults, RoleId, SHAPES, type Hand, type Json, type BoundRegion, type DeclaredComponent, type DeclaredRegion, type Params, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
 import { declared, fn, listed, listensOf, often, once, oneLine, ownedBy, spelledAs, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
-import { ListenerId, PublishedName, ToolkitId } from "./ids"
+import { callName, type CallName, ListenerId, PublishedName, ToolkitId } from "./ids"
 import type { GatedCall, Ruling } from "./ports"
 import { skillsOf, type SkillDeclaration } from "./role"
 import type { Tend } from "./tend"
@@ -45,6 +45,10 @@ export type Base = true | false | "withProgramTools"
 
 export type Ending = { readonly tendy: TendyId; readonly by: Hand }
 
+export type ToolkitSkillDeclaration = SkillDeclaration | (SkillDeclaration & { readonly withTools: readonly string[] })
+
+export type ToolSkill = { readonly skill: Skill; readonly tools: readonly CallName[] }
+
 export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly id: ToolkitId
   readonly name: string
@@ -56,6 +60,7 @@ export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly base: Base
   readonly supervises: Supervising | null
   readonly skills: readonly Skill[]
+  readonly toolSkills: readonly ToolSkill[]
   readonly components: Components
   readonly templates: Templates
   ended(tend: Tend, ending: Ending): Promise<void>
@@ -85,7 +90,7 @@ export type ToolkitDeclaration<A extends ToolInputs, Ls extends readonly unknown
   readonly publishes: { readonly [name: string]: PublishDeclaration }
   readonly base: Base
   readonly supervises: SupervisingDeclaration<Ss> | null
-  readonly skills: readonly SkillDeclaration[]
+  readonly skills: readonly ToolkitSkillDeclaration[]
   readonly components: ComponentsDeclaration
   readonly ended: (tend: Tend, ending: Ending) => Promise<void>
 }
@@ -101,12 +106,19 @@ export const defineToolkit = <const A extends ToolInputs, const Ls extends reado
     const publishes = publishesOf(declaration.publishes, fault)
     const base = typeof declaration.base === "boolean" || declaration.base === "withProgramTools" ? declaration.base : fault("base", "must be true, for a toolkit every role holds; \"withProgramTools\", for one every role that holds its program's own tools holds; or false, for one a role picks")
     const supervises = supervisingOf(declaration.supervises, fault)
-    const skills = Array.isArray(declaration.skills) ? skillsOf(declaration.skills, fault) : fault("skills", SKILLS_WORDS)
+    const declaredSkills = Array.isArray(declaration.skills) ? declaration.skills : fault("skills", SKILLS_WORDS)
+    const skills = skillsOf(declaredSkills, fault)
+    const toolSkills: readonly ToolSkill[] = declaredSkills.flatMap((one, index) => {
+      if (!("withTools" in one) || !Array.isArray(one.withTools)) return []
+      const matched = one.withTools.map((tool: string) => callName(id, tool as never))
+      const skill = skills[index]
+      return skill === undefined || matched.length === 0 ? [] : [{ skill, tools: matched }]
+    })
     const components = componentsOf(declaration.components, id, fault)
     const templates = templatesOf(declaration.components, fault)
     const name = namedOf(declaration.name, fault)
     if (names.length === 0 && listens.length === 0 && publishes.length === 0 && supervises === null && skills.length === 0 && Object.keys(components).length === 0) fault("tools", HOLDS_NOTHING)
-    return { id, name, settings, secrets, tools: tools as Toolkit<A>["tools"], listens, publishes, base, supervises, skills, components, templates, ended: fn(declaration.ended, "ended", fault) }
+    return { id, name, settings, secrets, tools: tools as Toolkit<A>["tools"], listens, publishes, base, supervises, skills, toolSkills, components, templates, ended: fn(declaration.ended, "ended", fault) }
   })
 
 const NAME_WORDS = 'must be the toolkit\'s name in the words a person reads, as name: "Pull requests" for a toolkit with the id pr'

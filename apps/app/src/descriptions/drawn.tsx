@@ -80,6 +80,11 @@ import { DrawnMarkdown } from "./parts/markdown/markdown"
 import { DrawnTable } from "./parts/table/table"
 import { DrawnGraph } from "./parts/graph/graph"
 import { DrawnExplain } from "./parts/explain/explain"
+import { DrawnDiagram, DrawnEdge, DrawnEntity, DrawnGroup, DrawnNode, DrawnPin, DrawnTendyNode } from "./parts/diagram/diagram"
+import { DrawnCode } from "./parts/code/code"
+import { DrawnCompare, DrawnSide } from "./parts/compare/compare"
+import { DrawnBranch, DrawnBranches } from "./parts/branches/branches"
+import { DrawnSplit } from "./parts/split/split"
 import { DrawnItem, DrawnRecords } from "./parts/records/records"
 import { DrawnRegions } from "./parts/regions/regions"
 import { DrawnConversation } from "./parts/conversation/conversation"
@@ -183,6 +188,19 @@ const DRAWINGS = {
   Table: DrawnTable,
   Graph: DrawnGraph,
   Explain: DrawnExplain,
+  Node: DrawnNode,
+  Entity: DrawnEntity,
+  TendyNode: DrawnTendyNode,
+  Group: DrawnGroup,
+  Edge: DrawnEdge,
+  Pin: DrawnPin,
+  Diagram: DrawnDiagram,
+  Code: DrawnCode,
+  Side: DrawnSide,
+  Compare: DrawnCompare,
+  Branch: DrawnBranch,
+  Branches: DrawnBranches,
+  Split: DrawnSplit,
   Records: DrawnRecords,
   Item: DrawnItem,
   Plots: DrawnPlots,

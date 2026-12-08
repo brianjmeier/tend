@@ -4003,7 +4003,7 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       const noter = await b.wear("noter")
       const own = tendyOf(noter)
       const text = async (): Promise<string> => keptText(await b.described(own))
-      const sent = await Promise.all([noter.call("board.note", { name: "plan", title: "The plan", markdown: "1. Mossfield", parts: "" }), noter.call("board.note", { name: "project-order", title: "The order", markdown: "1. Bramblegate", parts: "" })])
+      const sent = await Promise.all([noter.call("board.note", { name: "plan", title: "The plan", statements: 'Markdown("1. Mossfield")' }), noter.call("board.note", { name: "project-order", title: "The order", statements: 'Markdown("1. Bramblegate")' })])
       const both = await text()
       const off = await noter.call("board.erase", { kind: "note", name: "plan" })
       const left = await text()
@@ -4522,7 +4522,7 @@ export const erasing = (make: MakeErasingBench, board: Toolkit): void => {
     const CANVAS = RegionId.spelled("canvas")
     const ASKS = RegionId.spelled("asks")
     const erasers = () => make([board], [plain("eraser", ["board.note", "board.erase", "board.page", "board.draw"])])
-    const PLAN = { name: "plan", title: "The plan", markdown: "1. Mossfield", parts: "" }
+    const PLAN = { name: "plan", title: "The plan", statements: 'Markdown("1. Mossfield")' }
     const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "")
     const nameOf = (tend: Tend): string => getTendy(tend.roster(), tendyOf(tend))?.name ?? ""
 
@@ -4709,7 +4709,7 @@ export const placing = (make: MakeErasingBench, board: Toolkit): void => {
   describe("a card on a board is placed by the one tool, from the Tendy's call and from the person's drag", () => {
     const CANVAS = RegionId.spelled("canvas")
     const placers = () => make([board], [plain("placer", ["board.note", "board.move", "board.erase"])])
-    const PLAN = { name: "plan", title: "The plan", markdown: "1. Mossfield", parts: "" }
+    const PLAN = { name: "plan", title: "The plan", statements: 'Markdown("1. Mossfield")' }
     const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "")
 
     test("a Tendy places its note and a region, and its board keeps where each stands; placed again, a card moves and the other stays", async () => {

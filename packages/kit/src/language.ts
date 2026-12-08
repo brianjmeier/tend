@@ -133,6 +133,21 @@ export const depthOf = (text: string): number =>
 
 export const statementsIn = (text: string): readonly Statement[] => split(tokenize(text)).map((one) => ({ name: one.id, removes: /=\s*null\s*$/.test(text.slice(one.start, one.end)) }))
 
+const NAMED: ReadonlySet<number> = new Set([16, 17])
+
+const CALLED = 1
+
+export const namespaceStatements = (text: string, prefix: string): { readonly statements: string; readonly entry: string } | null => {
+  const defined = new Set(statementsIn(text).map((one) => one.name))
+  if (!defined.has("root")) return null
+  const tokens = tokenize(text)
+  const renamed = tokens.flatMap((token, at) =>
+    NAMED.has(token.t) && typeof token.v === "string" && defined.has(token.v) && token.start !== undefined && tokens[at + 1]?.t !== CALLED ? [{ start: token.start, name: token.v }] : [],
+  )
+  const statements = renamed.reduceRight((out, one) => `${out.slice(0, one.start)}${prefix}${one.name}${out.slice(one.start + one.name.length)}`, text)
+  return { statements, entry: `${prefix}root` }
+}
+
 export const mergedText = (kept: string, sent: string): string => mergeStatements(kept, sent)
 
 const ON_CANVAS = "onCanvas"

@@ -70,7 +70,7 @@ import { asideFolderOf, type Copy } from "../tendies/home-copy"
 import { ASK_DEADLINE_MS, FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY, homeOlderWords, homeUnreadWords, MOVE_AGAIN_MS } from "../tendies/home-move"
 import { DERIVED_PROVIDED } from "../settings/test-support/provided"
 
-export const BOARD_KIT = resolve(import.meta.dir, "../../../../toolkits/board/index.ts")
+export const BOARD_KIT = resolve(import.meta.dir, "../../../../toolkits/board")
 export const DATABASES_KIT = resolve(import.meta.dir, "../../../../toolkits/databases")
 export const REFUSED_LISTED = `import { defineToolkit } from "tend"
 
@@ -90,7 +90,8 @@ export default defineToolkit({
 })
 `
 export const boardBeside = async (code: string): Promise<void> => {
-  await cp(BOARD_KIT, `${code}/toolkits/board.ts`)
+  await rm(`${code}/toolkits/board.ts`, { force: true })
+  await cp(BOARD_KIT, `${code}/toolkits/board`, { recursive: true, filter: (from) => !from.endsWith(".test.ts") })
   await cp(DATABASES_KIT, `${code}/toolkits/databases`, { recursive: true, filter: (from) => !from.endsWith(".test.ts") && !from.endsWith("/check.ts") })
   await writeFile(`${code}/toolkits/safety-rules.ts`, REFUSED_LISTED)
 }

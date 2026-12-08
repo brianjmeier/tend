@@ -77,6 +77,19 @@ import { Markdown } from "./parts/markdown/markdown"
 import { Table } from "./parts/table/table"
 import { Graph } from "./parts/graph/graph"
 import { Explain } from "./parts/explain/explain"
+import { Node } from "./parts/node/node"
+import { Entity } from "./parts/entity/entity"
+import { TendyNode } from "./parts/tendynode/tendynode"
+import { Group } from "./parts/group/group"
+import { Edge } from "./parts/edge/edge"
+import { Pin } from "./parts/pin/pin"
+import { Diagram } from "./parts/diagram/diagram"
+import { Code } from "./parts/code/code"
+import { Side } from "./parts/side/side"
+import { Compare } from "./parts/compare/compare"
+import { Branch } from "./parts/branch/branch"
+import { Branches } from "./parts/branches/branches"
+import { Split } from "./parts/split/split"
 
 import { Plots } from "./parts/plots/plots"
 import { Tendies } from "./parts/tendies/tendies"
@@ -108,7 +121,7 @@ import { PhoneSection } from "./parts/phonesection/phonesection"
 import { LookSection } from "./parts/looksection/looksection"
 import { UpdatesSection } from "./parts/updatessection/updatessection"
 
-const GARDEN_PARTS = [Stack, Section, Card, Title, Wordmark, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Garden, Piece, Hold, Shell, Sidebar, Bar, Gardens, Path, Head, Jump, Steps, Open, Outlet, Theme, SourceMark, QrCode, CodeLine, TimeField, MomentField, LongText, FolderPick, MenuNote, MenuCheck, MenuGroup, ProgramMark, RouteField, Markdown, Table, Graph, Explain, Records, Item, Plots, Tendies, Page, Listed, Columns, Region, Proposals, Strips, Asks, Answered, Out, Details, Holds, Running, Regions, Conversation, More, SettingRow, GardenSettings, SettingsPage, SignInsSection, SecretsSection, GardensSection, MachinesSection, PhoneSection, LookSection, UpdatesSection] as const
+const GARDEN_PARTS = [Stack, Section, Card, Title, Wordmark, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Garden, Piece, Hold, Shell, Sidebar, Bar, Gardens, Path, Head, Jump, Steps, Open, Outlet, Theme, SourceMark, QrCode, CodeLine, TimeField, MomentField, LongText, FolderPick, MenuNote, MenuCheck, MenuGroup, ProgramMark, RouteField, Markdown, Table, Graph, Explain, Node, Entity, TendyNode, Group, Edge, Pin, Diagram, Code, Side, Compare, Branch, Branches, Split, Records, Item, Plots, Tendies, Page, Listed, Columns, Region, Proposals, Strips, Asks, Answered, Out, Details, Holds, Running, Regions, Conversation, More, SettingRow, GardenSettings, SettingsPage, SignInsSection, SecretsSection, GardensSection, MachinesSection, PhoneSection, LookSection, UpdatesSection] as const
 
 const OWN_PARTS = [Reports, Archived] as const
 

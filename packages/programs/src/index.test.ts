@@ -83,11 +83,14 @@ describe("Tend's guidance", () => {
   })
 
   test("a role that holds a tool that draws the parts, board.note or board.describe, is told once what a board is for, after its first words and before files.give", () => {
-    const BOARD = "Your board is what the person looks at instead of reading you. Show a state, a plan or a choice there: a table for many like things, a graph of boxes and arrows when things lead to, hand to or wait on one another, or one short line for each thing; and say each thing once: on the board or in this chat, never both. When the person asks to be shown or to understand something, as \"show me\", \"explain\", \"visually\" or \"what does this do\", draw the answer on your board with these parts, one Explain when it is one thing to understand or decide, then say in chat, in one line, only what you need from the person, and nothing of what is drawn again. Hand over a file only when the person asked for the file itself. An html page, on the board or as a file, is never how you explain; it is the last resort for what no part of Tend's kit can draw. Long reference goes in a table's groups, which fold."
-    expect([tendGuidance({ ...FERN, tools: ["board.note", "files.give"] }).items, tendGuidance({ ...FERN, tools: ["board.describe"] }).items]).toEqual([
-      [SAME, BOARD, FILES_GIVE],
-      [SAME, BOARD],
-    ])
+    const items = tendGuidance({ ...FERN, tools: ["board.note", "files.give"] }).items
+    const described = tendGuidance({ ...FERN, tools: ["board.describe"] }).items
+    expect([items.length, described.length, items[0], items[2], items[1]]).toEqual([3, 2, SAME, FILES_GIVE, described[1]])
+    expect(items[1]).toContain("visual first by default, without waiting to be asked")
+    expect(items[1]).toContain("`board.note`")
+    expect(items[1]).toContain("`visual-kit`")
+    expect(items[1]).toContain("`board.kit`")
+    expect(items[1]).toContain("Never draw ASCII box-and-arrow diagrams")
   })
 
   test("a role that holds no board tool is not told what a board is for", () => {

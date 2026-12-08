@@ -58,7 +58,10 @@ const heldOf = (code: Code, worn: Role, carries: readonly HeldWhy[]): Held => {
   const toolkits = why.map((one) => one.toolkit)
   const listening = toolkits.flatMap((id) => (code.toolkit(id)?.listens ?? []).map((listener): HeldListener => ({ toolkit: id, listener })))
   const based = why.filter((one) => one.from.kind === "base").flatMap((one) => code.toolkit(one.toolkit)?.skills ?? [])
-  return { toolkits, why, tools: [...picks.map((call) => picked(code, call)), ...carried.flatMap((one) => toolsOf(one.toolkit))], listens: listening, skills: [...worn.skills, ...based, ...carried.flatMap((one) => one.toolkit.skills)] }
+  const heldCalls = new Set<CallName>([...picks, ...carried.flatMap((one) => toolsOf(one.toolkit).map((item) => item.call))])
+  const pickedSkills = why.flatMap((one) => (code.toolkit(one.toolkit)?.toolSkills ?? []).filter((ts) => ts.tools.some((call) => heldCalls.has(call))).map((ts) => ts.skill))
+  const allSkills = firstBy([...worn.skills, ...based, ...carried.flatMap((one) => one.toolkit.skills), ...pickedSkills], (skill) => skill.name)
+  return { toolkits, why, tools: [...picks.map((call) => picked(code, call)), ...carried.flatMap((one) => toolsOf(one.toolkit))], listens: listening, skills: allSkills }
 }
 
 const carriedBy = (code: Code, role: RoleId, kept: readonly KeptCarry[]): readonly HeldWhy[] =>

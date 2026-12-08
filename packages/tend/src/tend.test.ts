@@ -201,7 +201,7 @@ describe("a Tendy's own listener", () => {
   const refusedOf = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
   const listener = ListenerId.spelled("watch")
   const board = (tend: Tend): Promise<readonly string[]> =>
-    Promise.all([tend.note("plan", "Plan", "Build the shelf.", ""), tend.erase("note", "plan"), Promise.resolve(tend.description())].map(async (answer) => refusedOf(await answer)))
+    Promise.all([tend.note("plan", "Plan", 'Markdown("Build the shelf.")'), tend.erase("note", "plan"), Promise.resolve(tend.description())].map(async (answer) => refusedOf(await answer)))
   const ownOnly = (tend: Tend): Promise<readonly string[]> =>
     Promise.all([tend.startForked("fixer", "Fix the shelf.", "inside", null), tend.chooseRepository("own", "https://example.com/o/shed.git")].map(async (answer) => refusedOf(await answer)))
 

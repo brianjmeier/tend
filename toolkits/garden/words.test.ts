@@ -51,7 +51,7 @@ describe("the texts a Tendy reads about Tend", () => {
   })
 
   test("the glossary holds the words a Tendy meets, and none a tool's own description already says", () => {
-    expect(WORDS.map((one) => one.word)).toEqual(["Tend", "Tendy", "garden", "Gardener", "move", "board", "standing", "result", "memory", "ask", "mail", "role", "toolkit", "tool", "listener", "Automations", "program", "fallback", "fork", "Safety", "machine", "folder", "person's folder"])
+    expect(WORDS.map((one) => one.word)).toEqual(["Tend", "Tendy", "garden", "Gardener", "move", "board", "kit", "standing", "result", "memory", "ask", "mail", "role", "toolkit", "tool", "listener", "Automations", "program", "fallback", "fork", "Safety", "machine", "folder", "person's folder"])
   })
 
   test("garden.about says when to call it and that a tool it names may not be the caller's", () => {
@@ -93,8 +93,10 @@ describe("the texts a Tendy reads about Tend", () => {
 })
 
 describe("the board, as garden.about says it", () => {
-  test("a list, a table or a note for the work at hand is shown with board.note, and a proposal is only for a change that should last", () => {
+  test("board is the primary visual surface via board.note by default, and a proposal is only for a change that should last", () => {
     const said = WORDS.find((one) => one.word === "board")!.says
-    expect(said).toContain("A list, a table or a note for the work at hand is shown on the board with `board.note`, with no proposal; `board.add` and `board.show` propose regions that should last beyond the work, which the person keeps or drops.")
+    expect(said).toContain("`board.note`")
+    expect(said).toContain("without waiting to be asked")
+    expect(said).toContain("`board.add` and `board.show` propose regions that should last beyond the work, which the person keeps or drops.")
   })
 })

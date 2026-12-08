@@ -27,7 +27,7 @@ const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 
 describe("the Gardener, the role a Tendy at the head of a garden wears, Home's among them", () => {
   test("picks no supervisor, starts its board from a lead's (Home's own starts from Home's), and picks only calls that answer today, holding the garden toolkit as every role does", () => {
-    expect(["supervisedBy" in gardener, gardener.board, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "board.lead", ["messages.mail", "messages.fyi", "messages.unfyi", "messages.ask", "messages.revise", "messages.withdraw", "files.give", "board.page", "board.scripted", "board.threads", "board.comment", "board.reply", "board.resolve", "board.reopen", "board.add", "board.sources", "board.show", "board.note", "board.erase", "board.move", "board.view", "pr.held", "pr.leave", "pr.keepRules", "pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff", "pr.startReviewer", "tendy.standing", "settings.read", "settings.change", "secrets.ask", "databases.releaseFor", "databases.using"], false, [], []] as never)
+    expect(["supervisedBy" in gardener, gardener.board, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "board.lead", ["messages.mail", "messages.fyi", "messages.unfyi", "messages.ask", "messages.revise", "messages.withdraw", "files.give", "board.page", "board.scripted", "board.threads", "board.comment", "board.reply", "board.resolve", "board.reopen", "board.add", "board.sources", "board.show", "board.note", "board.erase", "board.kit", "board.move", "board.view", "pr.held", "pr.leave", "pr.keepRules", "pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff", "pr.startReviewer", "tendy.standing", "settings.read", "settings.change", "secrets.ask", "databases.releaseFor", "databases.using"], false, [], []] as never)
   })
 
   test("reads the code of its garden's repository and does not change it: it works in a reading checkout, which Tend tells it of where it is placed and refuses an edit in", () => {
@@ -93,7 +93,7 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
 
 describe("a Gardener's one-off, such as the order of its projects and a table of where they touch", () => {
   const planted = () => gardenDescribedBy({ toolkits: [gardenToolkit, messagesToolkit, board, databases], roles: [gardener, builder] }, KIT_DESCRIBER)
-  const ORDER = { name: "plan", title: "Order of the projects", markdown: "1. Mossfield\n2. Bramblegate\n\n| Project | Touches |\n| --- | --- |\n| Mossfield | Bramblegate |", parts: "" }
+  const ORDER = { name: "plan", title: "Order of the projects", statements: 'Markdown("1. Mossfield\\n2. Bramblegate\\n\\n| Project | Touches |\\n| --- | --- |\\n| Mossfield | Bramblegate |")' }
 
   test("is shown on a lead's board with board.note, as a card after the Tendies working there, and raises no change for the person to keep or drop", async () => {
     const g = planted()
@@ -119,7 +119,7 @@ describe("a Gardener's one-off, such as the order of its projects and a table of
 
   test("its board tools say a proposal is for a change that should last beyond this piece of work, and name board.note for a list, a table or a note", () => {
     const lasting = [board.tools.add, board.tools.show].map((tool) => tool.says.includes("A proposal is for a change that should last beyond this piece of work, such as a new way to show a review; a list, a table or a note for the work at hand is shown with board.note instead."))
-    expect([lasting, (Object.entries(board.tools).find(([name]) => name === "note")?.[1].says ?? "").startsWith("Shows a list, a table or a note for the work at hand on your own board")]).toEqual([[true, true], true])
+    expect([lasting, (Object.entries(board.tools).find(([name]) => name === "note")?.[1].says ?? "").startsWith("Draws a visual card on your own board for the work at hand")]).toEqual([[true, true], true])
   })
 })
 

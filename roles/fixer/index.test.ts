@@ -79,6 +79,7 @@ const PICKS = [
   "pr.requestReview",
   "board.note",
   "board.erase",
+  "board.kit",
   "pr.keepRules",
   "pr.train",
   "pr.trainAdd",

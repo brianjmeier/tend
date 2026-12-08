@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { Graph, graphOf, type Drawn, type Edge, type Node, type TendyNode, type WorkNode } from "../../../../../../packages/kit/src/parts/graph/graph"
 import { useScroll } from "../../../transcript/scroll"
@@ -21,7 +21,7 @@ const lanesIn = (nodes: readonly Node[]): readonly string[] => [...new Set(nodes
 
 const GONE = "A Tendy no longer here"
 
-type EndedName = (id: string) => string
+export type EndedName = (id: string) => string
 
 const titleOf = (live: Live, ended: EndedName, node: Node): string => (node.kind === "work" ? node.title : (grownOf(live, node.id)?.who.name ?? ended(node.id)))
 
@@ -54,10 +54,10 @@ function Before({ before }: { readonly before: readonly string[] }) {
 
 type Kept = { readonly id: string; readonly name: string }
 
-const useEndedNames = (live: Live, graph: Drawn): EndedName => {
+export const useEndedNames = (live: Live, nodes: readonly { readonly kind: string; readonly id: string }[]): EndedName => {
   const asking = useRef(usePresses().ask)
   const [kept, setKept] = useState<readonly Kept[]>([])
-  const asks = graph.nodes.some((node) => node.kind === "tendy" && grownOf(live, node.id) === null)
+  const asks = nodes.some((node) => node.kind === "tendy" && grownOf(live, node.id) === null)
   useEffect(() => {
     if (!asks) return
     let mounted = true
@@ -68,7 +68,7 @@ const useEndedNames = (live: Live, graph: Drawn): EndedName => {
       mounted = false
     }
   }, [asks])
-  return (id) => kept.find((line) => line.id === id)?.name ?? GONE
+  return useCallback((id) => kept.find((line) => line.id === id)?.name ?? GONE, [kept])
 }
 
 function TendyShown({ node, before, ended }: Shown<TendyNode>) {
@@ -157,7 +157,7 @@ const sameSizes = (one: readonly Size[], other: readonly Size[]): boolean => one
 const sameMeasure = (one: Measured, other: Measured): boolean => sameSizes(one.nodes, other.nodes) && sameSizes(one.words, other.words) && sameSizes(one.lanes, other.lanes)
 
 export function GraphShown({ name, head, graph }: { readonly name: string; readonly head: ReactNode; readonly graph: Drawn }) {
-  const ended = useEndedNames(useLive(), graph)
+  const ended = useEndedNames(useLive(), graph.nodes)
   const scroll = useScroll()
   const room = useRef<HTMLDivElement>(null)
   const nodes = useRef(new Map<number, HTMLDivElement | null>())

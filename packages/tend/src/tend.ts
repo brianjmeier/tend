@@ -197,7 +197,7 @@ export type Tend = {
   pageAsCaller(region: string, page: string, body: PageBody): Promise<Answer>
   propose(edit: BoardEdit): Promise<Answer>
   describe(statements: string): Promise<Answer>
-  note(name: string, title: string, markdown: string, parts: string): Promise<Answer>
+  note(name: string, title: string, statements: string): Promise<Answer>
   erase(kind: Erased["kind"], name: string): Promise<Answer>
   place(kind: PlacedCard["kind"], name: string, x: number, y: number): Promise<Answer>
   description(): Answer
@@ -563,7 +563,7 @@ export const openTend = (opening: Opening): Opened => {
       return read.kind === "decoded" ? act(() => host.propose(tend, caller.who.tendy, read.value)) : Promise.resolve(refused("invalid", `a board does not take this edit: ${read.why}`))
     },
     describe: (statements) => describing({ kind: "statements", statements }),
-    note: (name, title, markdown, parts) => describing({ kind: "note", name, title, markdown, parts }),
+    note: (name, title, statements) => describing({ kind: "note", name, title, statements }),
     erase: (kind, name) =>
       byItsOwn(ERASED_BY_ITS_TENDY, (by) => (kind === "note" ? act(() => host.erase(by, { kind, name })) : spelled(RegionId, name, (region) => host.erase(by, { kind, region })))),
     place: (kind, name, x, y) =>
