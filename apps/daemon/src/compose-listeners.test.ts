@@ -13,7 +13,7 @@ import { fakeRepo, type FakeRepo } from "../../../packages/repo/src/fake"
 import { parseRemote, type Remote } from "../../../packages/repo/src/index"
 import type { Data } from "../../../packages/view/src/index"
 import { FAKE_START, manualClock, resting, type ManualClock, type Resting } from "../../../packages/world/src/fake"
-import { parseBranch, parseRefName, type Branch, type RefName, type World } from "../../../packages/world/src/index"
+import { KILLED, mintGroupId, parseBranch, parseRefName, type Branch, type Exit, type RefName, type World } from "../../../packages/world/src/index"
 import { installUnder } from "../../../packages/world/src/install"
 import { realWorld } from "../../../packages/world/src/real"
 import { compose, NO_MODEL_SETTINGS, START_PHASES } from "./compose"
@@ -23,6 +23,8 @@ import type { ThisMachine } from "./machines/here"
 import { partKey } from "./runtime/stores"
 import { beforeSlotOf, keptWords, openBuildWriter, openWriter, parsePartKey, type PartKey } from "./state/index"
 import { diagnostics } from "./diagnostics/index"
+import { runIsolateChild } from "./isolate/child"
+import { ISOLATE_FLAG } from "./isolate/index"
 import { createDaemonRuntime } from "./scope/daemon-runtime"
 import { daemonStop, STOP_GRACE_MS } from "./scope/stop"
 import { fakeSecretStore } from "./settings/fake"
@@ -979,20 +981,58 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
 
   type Sources = { readonly processes: (real: World["processes"]) => World["processes"]; running(): number }
 
+  const isolatedHere = (real: World["processes"]): World["processes"] => ({
+    ...real,
+    pipe: async (cmd) => {
+      if (!cmd.args.includes(ISOLATE_FLAG)) return real.pipe(cmd)
+      const toChild = new TransformStream<Uint8Array, Uint8Array>()
+      const fromChild = new TransformStream<Uint8Array, Uint8Array>()
+      const sending = toChild.writable.getWriter()
+      const saying = fromChild.writable.getWriter()
+      const encoder = new TextEncoder()
+      let ended: Exit = { kind: "code", code: 0 }
+      const close = (): Promise<void> => sending.close().catch(() => undefined)
+      const exit = runIsolateChild(toChild.readable, (line) => void saying.write(encoder.encode(line)).catch(() => undefined)).then(async () => {
+        await saying.close().catch(() => undefined)
+        return ended
+      })
+      return {
+        kind: "started",
+        piped: {
+          group: {
+            id: mintGroupId(0, 0),
+            wait: () => exit,
+            kill: async () => {
+              ended = { kind: "signal", signal: KILLED }
+              await close()
+              return exit
+            },
+          },
+          input: { write: (bytes) => sending.write(bytes), close },
+          output: fromChild.readable,
+          errors: () => new Uint8Array(),
+        },
+      }
+    },
+  })
+
   const sourcesCounted = (): Sources => {
     let running = 0
     return {
       running: () => running,
-      processes: (real) => ({
-        ...real,
-        pipe: async (cmd) => {
-          running += 1
-          const started = await real.pipe(cmd)
-          if (started.kind !== "started") running -= 1
-          if (started.kind === "started") void started.piped.group.wait().finally(() => { running -= 1 })
-          return started
-        },
-      }),
+      processes: (outside) => {
+        const real = isolatedHere(outside)
+        return {
+          ...real,
+          pipe: async (cmd) => {
+            running += 1
+            const started = await real.pipe(cmd)
+            if (started.kind !== "started") running -= 1
+            if (started.kind === "started") void started.piped.group.wait().finally(() => { running -= 1 })
+            return started
+          },
+        }
+      },
     }
   }
 
