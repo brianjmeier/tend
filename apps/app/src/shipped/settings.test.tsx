@@ -103,7 +103,7 @@ describe("Settings opened from the frame", () => {
       secrets: ["github.token"],
       gardens: ["Home", "Models", "Safety rules", "Safety's reviewers"],
       machines: ["Health of every machine", "devbox", "Move Home here"],
-      phone: ["the machine you sit at", "devbox"],
+      phone: ["This machine", "devbox"],
       look: ["Light", "Dark", "System", "Shell17", "Garden13", "Composer11", "The kitK"],
       listed: 1,
       links: true,
