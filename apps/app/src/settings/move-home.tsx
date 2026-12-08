@@ -10,7 +10,7 @@ import { noticeOf, outcomeOf } from "../outcome"
 import { Note } from "./note"
 import { ROW } from "./row"
 
-export type HomeIs = { readonly kind: "unheard" } | { readonly kind: "here" } | { readonly kind: "elsewhere" | "out of reach"; readonly on: string } | { readonly kind: "moving" | "took"; readonly from: string; readonly to: string }
+export type HomeIs = { readonly kind: "unheard" } | { readonly kind: "here" } | { readonly kind: "elsewhere"; readonly on: string } | { readonly kind: "out of reach"; readonly on: string } | { readonly kind: "moving" | "took"; readonly from: string; readonly to: string }
 
 type Moving =
   | { readonly kind: "resting" }
