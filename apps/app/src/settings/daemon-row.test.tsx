@@ -9,7 +9,7 @@ import type { Call } from "../../../../packages/client/src/index"
 import { answered, fakeClient, type FakeClient } from "../../../../packages/client/src/fake"
 import { BuildId, type DaemonReport, type MachineEntry, type MachineLink, type MachineStart, type OwnHandOff, type WorkState } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
-import { fixture, fromDevboxFixture } from "../../../../packages/view/src/fake"
+import { fixture, fromDevboxFixture, linkDownFixture } from "../../../../packages/view/src/fake"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext, useEvery } from "../kit/timers"
 import { TEST_VIEWER } from "../../test-support/picker"
@@ -126,6 +126,10 @@ describe("where each machine's facts put Home", () => {
       { kind: "moving", from: "local", to: "devbox" },
       { kind: "took", from: "local", to: "devbox" },
     ])
+  })
+
+  test("a machine out of reach names where Home runs and that Home cannot move to it", () => {
+    expect([daemonFactsOf(linkDownFixture(), "devbox").home, daemonFactsOf(linkDownFixture(), "local").home]).toEqual([{ kind: "out of reach", on: "local" }, { kind: "here" }])
   })
 })
 

@@ -70,6 +70,11 @@ describe("Home's row on a machine's group", () => {
     expect([view.getByText(/^Home runs on/).textContent, pressesIn(view)]).toEqual(["Home runs on this machine, not on devbox.", ["Move Home here:glyph"]])
   })
 
+  test("in the group of a machine out of reach, the line says so and no press offers a move that cannot reach it", () => {
+    const view = render(<MoveHome moves={homeMovesOf(moving(() => MOVED).call)} machine="devbox" nameOf={machineWordsAt("local")} home={{ kind: "out of reach", on: "local" }} />)
+    expect([view.getByText(/^Home runs on/).textContent, pressesIn(view)]).toEqual(["Home runs on this machine, not on devbox, which is out of reach.", []])
+  })
+
   test("Cancel moves nothing", async () => {
     const client = moving(() => MOVED)
     const view = render(<MoveHome moves={homeMovesOf(client.call)} machine="devbox" nameOf={placeWordsOf} home={ELSEWHERE} />)

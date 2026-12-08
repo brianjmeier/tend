@@ -83,15 +83,19 @@ export const atWorkOn = (data: Data, machine: string): AtWork => {
   }
 }
 
-const homeIsOn = (data: Data, machine: string): HomeIs => {
+const homeIsOn = (data: Data, machine: string, entry: MachineEntry | null): HomeIs => {
   const home = homeOf(data)
   if (home === null) return { kind: "unheard" }
   if (home.state.kind === "moving") return { kind: "moving", from: home.machine, to: home.state.to }
   if (home.state.kind === "chooses") return { kind: "took", from: home.machine, to: home.state.to }
-  return home.machine === machine ? { kind: "here" } : { kind: "elsewhere", on: home.machine }
+  if (home.machine === machine) return { kind: "here" }
+  return { kind: entry?.kind === "notConnected" ? "out of reach" : "elsewhere", on: home.machine }
 }
 
-export const daemonFactsOf = (data: Data, machine: string): DaemonFacts => ({ entry: data.machines.find((one) => one.machine === machine) ?? null, atWork: atWorkOn(data, machine), home: homeIsOn(data, machine) })
+export const daemonFactsOf = (data: Data, machine: string): DaemonFacts => {
+  const entry = data.machines.find((one) => one.machine === machine) ?? null
+  return { entry, atWork: atWorkOn(data, machine), home: homeIsOn(data, machine, entry) }
+}
 
 const LOOK: Readonly<Record<DaemonPress, { readonly label: string; readonly icon: IconName; readonly kind: PressKind }>> = {
   stop: { label: "Stop", icon: "square", kind: "quiet" },

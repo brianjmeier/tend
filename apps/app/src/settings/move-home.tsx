@@ -10,7 +10,7 @@ import { noticeOf, outcomeOf } from "../outcome"
 import { Note } from "./note"
 import { ROW } from "./row"
 
-export type HomeIs = { readonly kind: "unheard" } | { readonly kind: "here" } | { readonly kind: "elsewhere"; readonly on: string } | { readonly kind: "moving" | "took"; readonly from: string; readonly to: string }
+export type HomeIs = { readonly kind: "unheard" } | { readonly kind: "here" } | { readonly kind: "elsewhere" | "out of reach"; readonly on: string } | { readonly kind: "moving" | "took"; readonly from: string; readonly to: string }
 
 type Moving =
   | { readonly kind: "resting" }
@@ -90,6 +90,7 @@ export const keepTakenLines = (name: string, from: string): readonly string[] =>
 const restingWords = (home: Exclude<HomeIs, { readonly kind: "unheard" }>, name: string, nameOf: (machine: string) => string): string => {
   if (home.kind === "here") return `Home runs on ${name}.`
   if (home.kind === "elsewhere") return `Home runs on ${nameOf(home.on)}, not on ${name}.`
+  if (home.kind === "out of reach") return `Home runs on ${nameOf(home.on)}, not on ${name}, which is out of reach.`
   if (home.kind === "took") return `Home runs on ${nameOf(home.from)}, and ${nameOf(home.to)} holds a copy until you choose where Home stays.`
   return `Home runs on ${nameOf(home.from)}, and is moving to ${nameOf(home.to)}.`
 }
