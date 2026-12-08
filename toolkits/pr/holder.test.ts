@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import type { Json, Tend, TendyId } from "tend"
 import type { Garden } from "tend/testing"
 
-import { kindOf, why } from "../github/fixtures"
+import { answer, detail, kindOf, why } from "../github/fixtures"
 import { call, doneOf, ONE, opening, planted, scriptOpen } from "./fixtures"
 import { keyOf } from "./record"
 
@@ -210,5 +210,19 @@ describe("a garden that ends lets go of the pull requests opened in it", () => {
     const before = await keptKeys(g)
     await g.leave(idOf(lead), { kind: "tendy", tendy: g.home })
     expect([before, await keptKeys(g), doneOf(await call(g.wear("reviewer"), "pr.take", ONE))]).toEqual([[keyOf(ONE)], [], { holds: LINK }])
+  })
+})
+
+describe("pr.view's waits written for the holder go only to the holder", () => {
+  const thens = async (g: Garden, tend: Tend): Promise<Json> => {
+    answer(g.world.http, detail(1, 2))
+    return (doneOf(await call(tend, "pr.view", ONE)).waits as readonly { readonly who: string; readonly then: string | null }[]).map((one) => [one.who, one.then])
+  }
+
+  test("the holder reads its own waits, and a Tendy that does not hold it, such as its Reviewer, reads none of them", async () => {
+    const g = planted("t0ken")
+    const holder = g.wear("fixer")
+    await call(holder, "pr.take", ONE)
+    expect([await thens(g, holder), await thens(g, g.wear("reviewer"))]).toEqual([[["you", "Merge it."]], []])
   })
 })

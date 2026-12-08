@@ -3,6 +3,7 @@ import type { Tend } from "tend"
 import type { PrFacts } from "../github/facts"
 import { among, askedFor, dueOf, requestsNow, staleOf, type Asked } from "./asking"
 import { gates, type GateName } from "./gates"
+import { callerOf, holderOf } from "./holder"
 import { short } from "./landing"
 import { afterMsOf, botLookOf, MOST_ASKS, type BotLook } from "./nudge"
 import type { PrRef } from "./reads"
@@ -108,6 +109,11 @@ export const waitsOf = (facts: PrFacts, record: PrRecord, rulings: Rulings, look
 const looksOf = async (tend: Tend, ref: PrRef, facts: PrFacts, record: PrRecord): Promise<Looks> => {
   const [bot, asked] = await Promise.all([botLookOf(tend, ref, facts, record), askedFor(tend, ref)])
   return { bot, asked }
+}
+
+export const waitsShownTo = (tend: Tend, record: PrRecord, waits: readonly Wait[]): readonly Wait[] => {
+  const holder = holderOf(tend, record.holding)
+  return holder !== null && holder === callerOf(tend) ? waits : waits.filter((one) => one.who !== "you")
 }
 
 export const waitsNow = async (tend: Tend, ref: PrRef, facts: PrFacts, record: PrRecord, rulings: Rulings): Promise<readonly Wait[]> =>

@@ -8,7 +8,7 @@ import { findings, lapsedOf } from "../owes"
 import { diff, find, fresh, logs, notOpen, type Found, type PrRef } from "../reads"
 import { readRecord, type PrRecord } from "../record"
 import { rulingsOf, type Rulings } from "../rulings"
-import { waitsNow, type Wait } from "../waits"
+import { waitsNow, waitsShownTo, type Wait } from "../waits"
 import { PR, refOf, refusing } from "./answers"
 
 const judged = async (tend: Tend, ref: PrRef, judge: (found: Extract<Found, { readonly kind: "found" }>, rulings: Rulings, record: PrRecord, waits: readonly Wait[]) => Answer): Promise<Answer> => {
@@ -39,10 +39,10 @@ export const readTools = {
     },
   }),
   view: defineTool({
-    says: "One pull request's facts, read from GitHub now: head, base, whether it is open, closed or merged, draft, mergeable, CI, reviews, dismissals, comments and threads; and what Tend holds it by: its merge rules, its gates and the person's hold, each with who set it and what releases it. facts.ci is green, red or running, or null when GitHub shows no checks; facts.state is open, closed or merged. " + WAITS_SAYS,
+    says: "One pull request's facts, read from GitHub now: head, base, whether it is open, closed or merged, draft, mergeable, CI, reviews, dismissals, comments and threads; and what Tend holds it by: its merge rules, its gates and the person's hold, each with who set it and what releases it. facts.ci is green, red or running, or null when GitHub shows no checks; facts.state is open, closed or merged. " + WAITS_SAYS + " A wait whose who is you is said to its holder, so only the Tendy that holds it is shown those.",
     input: PR,
     onlyReads: true,
-    call: (tend, input) => judged(tend, input, (found, _rulings, record, waits) => doneAll({ facts: found.facts, held: standing(tend, record, found.facts.head), waits })),
+    call: (tend, input) => judged(tend, input, (found, _rulings, record, waits) => doneAll({ facts: found.facts, held: standing(tend, record, found.facts.head), waits: waitsShownTo(tend, record, waits) })),
   }),
   diff: defineTool({
     says: "A pull request's diff, one patch per file, in pages of about 40 kB counted from 1; next is the input for the page after, and remaining names the files still to come.",
