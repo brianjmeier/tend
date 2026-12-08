@@ -16,6 +16,7 @@ import { useFrame, type FrameScreen, type Side } from "../../frame-state"
 import { drawn, Nothing } from "../drawing"
 import { PressButton } from "../press/press"
 import { useShellUnfold } from "../shell/shell"
+import { PeekingSteps } from "../steps/steps"
 
 const HIDE = "Hide"
 
@@ -206,8 +207,9 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
       >
         <div data-side-head="" data-tauri-drag-region={DRAGS} className={cx("flex min-w-0 flex-none items-center justify-between gap-2 pr-2", HEAD_DOWN[screen], ROOM_START_IN_SIDE)}>
           <div className="min-w-0">{held(props.children.filter(isMark))}</div>
-          <div data-side-hide="" className="flex flex-none">
+          <div data-side-hide="" className="flex flex-none items-center gap-3">
             {screen === "window" ? <GlyphPress glyph="tree" words={withKey(peek === "in" ? PIN : COLLAPSE, SIDEBAR_KEY)} look="title bar" disabled={false} onPress={collapse} /> : <PressButton look="ghost" glyph="tree" word={HIDE} onPress={() => turnSide("press")} />}
+            {peek === "in" && props.children.some(isSteps) ? <PeekingSteps /> : null}
           </div>
         </div>
         {props.children.some(isJump) ? <div data-side-jump="" className="flex min-w-0 flex-none flex-col pr-2">{held(props.children.filter(isJump))}</div> : null}

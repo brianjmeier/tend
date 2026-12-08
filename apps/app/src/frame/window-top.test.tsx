@@ -128,6 +128,20 @@ test("the edge is there only while collapsed", async () => {
   expect([open, edge() !== null]).toEqual([null, true])
 })
 
+test("the sidebar that comes in carries back and forward beside its glyph, live as the pane's, and they walk the focused pane", async () => {
+  const mount = await opened()
+  const steppedIn = (): readonly string[] => [...sideNav().querySelectorAll<HTMLElement>("[data-pane-steps] button")].map((one) => one.getAttribute("aria-label")!)
+  const pinned = steppedIn()
+  await act(async () => void fireEvent.click(within(sideNav()).getByRole("treeitem", { name: /^Moss/ })))
+  await act(async () => void fireEvent.click(collapsePress()))
+  await act(async () => void fireEvent.transitionEnd(sideNav()))
+  const away = steppedIn()
+  await hoveredIn(mount)
+  const peeked = steppedIn()
+  await act(async () => void fireEvent.click(sideNav().querySelector<HTMLElement>("[data-pane-steps] button")!))
+  expect([pinned, away, peeked, steppedIn()]).toEqual([[], [], ["Back to Home (⌘[)", "Nothing to go forward to (⌘])"], ["Nothing to go back to (⌘[)", "Forward to Moss (⌘])"]])
+})
+
 test("the collapse glyph inside the sidebar that came in pins it open", async () => {
   const mount = await collapsed()
   await hoveredIn(mount)
