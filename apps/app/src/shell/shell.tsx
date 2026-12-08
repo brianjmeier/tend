@@ -96,7 +96,7 @@ export const SHIPPED_FILLS = "[&_div:has([data-page-header],[data-settings])]:h-
 
 const PLACED = cx("flex min-h-0 flex-1 flex-col bg-paper has-[[data-settings]]:pt-0", PAGE_PADDING, GROUND_UNDER_HOME_BAR)
 
-const GARDEN_BODY = cx(UNDER_THE_TABS, "px-8 pb-10 @max-[560px]/shell:px-3.5 @max-[560px]/shell:pb-7 has-[[data-conversation]]:!px-0 has-[[data-conversation]]:!pb-0 has-[[data-conversation]]:[&_[data-garden-strip]]:mx-8 has-[[data-conversation]]:[&_[data-regions-part]]:mx-8 @max-[560px]/shell:has-[[data-conversation]]:[&_[data-garden-strip]]:mx-3.5 @max-[560px]/shell:has-[[data-conversation]]:[&_[data-regions-part]]:mx-3.5")
+const GARDEN_BODY = cx(UNDER_THE_TABS, "px-8 pb-10 @max-[560px]/shell:px-3.5 @max-[560px]/shell:pb-7 has-[[data-conversation]]:!px-0 has-[[data-conversation]]:!pb-0 has-[[data-conversation]]:[&_[data-garden-strip]]:mx-8 has-[[data-conversation]]:[&_[data-regions-part]:not([data-conversation]_*)]:mx-8 @max-[560px]/shell:has-[[data-conversation]]:[&_[data-garden-strip]]:mx-3.5 @max-[560px]/shell:has-[[data-conversation]]:[&_[data-regions-part]:not([data-conversation]_*)]:mx-3.5")
 
 function EmptyPanel({ children }: { readonly children: ReactNode }) {
   return (
