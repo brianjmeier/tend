@@ -488,11 +488,11 @@ export default defineRole({
     const pipe: Pipe = {
       hand: async () => ({ kind: "unreachable" }),
       open: (machine, lane, signal) => socketPipe(installUnder(farUnder).linkSocket, clock.world(realWorld()).sockets).open(machine, lane, signal),
-      run: async (_machine, script) => {
+      run: clock.counted("pipe.run", async (_machine, script) => {
         const handed = handedLinkCredential(/<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? "")
         if (handed !== null && farDaemon === null) farDaemon = await clocked(linkedAs(handed, () => {}), farUnder)
         return { kind: "ran", output: DONE_OUTPUT }
-      },
+      }),
     }
     const told: ThisMachine = { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: () => pipe } }
     const home = await automationsOn(await yolo(await clocked(told, homeUnder)))
