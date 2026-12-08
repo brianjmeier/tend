@@ -1438,6 +1438,7 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
       await until(() => archivedOn(daemon), (lines) => lines.some((one) => one.id === far))
       const answer = (await rpc(daemon, "tendies.restore", daemon.app, { tendy: far })).body as Json
       const restored = kindOfBody(answer) === "done" ? "done" : JSON.stringify(answer)
+      await until(() => archivedOn(pair.home), (lines) => !lines.some((one) => one.id === far))
       const line = (await until(() => linesOf(pair.home), (lines) => lines.some((one) => one.id === far))).find((one) => one.id === far)!
       return [ended, restored, line.parent, line.machine]
     }
