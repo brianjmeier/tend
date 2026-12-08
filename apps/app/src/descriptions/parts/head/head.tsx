@@ -127,7 +127,7 @@ const isMore = (child: unknown): boolean => placedIn(child)?.part === More.name
 
 export const DrawnHead = drawn(Head, ({ props, held, kept }) => {
   const offered = useOffered()
-  const placeOf = useMachineWords()
+  const wordsIn = useMachineWords()
   return (
     <Reading find={(live) => tendyIn(live.data, live.here)} missing={NOT_HERE}>
       {(tendy, live) => {
@@ -146,7 +146,7 @@ export const DrawnHead = drawn(Head, ({ props, held, kept }) => {
             <span className="flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted">
               {isName ? null : named(tendy.name)}
               {who === null || !isListed(tendy) ? null : <RoleChip role={who.role} palette={who.palette} />}
-              <span>{placeOf(tendy.machine)}</span>
+              <span>{wordsIn(live.data)(tendy.machine)}</span>
             </span>
           </Strip>
         )

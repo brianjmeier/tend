@@ -36,7 +36,7 @@ test("a Head is one strip: back, the gardens around it, then its name, role and 
   const { view } = drawnLiveAt('root = Stack("stack", [Head([Text("Beside")])])', fixture(), LINDEN)
   const strip = stripIn(view.container)
   const inside = within(strip)
-  const order = [inside.getByRole("button", { name: /^Out/ }), inside.getByRole("navigation", { name: "Where you are" }), inside.getByRole("heading", { level: 1 }), strip.querySelector("[data-role-chip]")!, inside.getByText("the machine you sit at"), inside.getByText("Beside")]
+  const order = [inside.getByRole("button", { name: /^Out/ }), inside.getByRole("navigation", { name: "Where you are" }), inside.getByRole("heading", { level: 1 }), strip.querySelector("[data-role-chip]")!, inside.getByText("this machine"), inside.getByText("Beside")]
   expect({
     strips: view.container.querySelectorAll("[data-garden-strip]").length,
     path: [...inside.getByRole("navigation", { name: "Where you are" }).querySelectorAll("button")].map((step) => step.textContent),

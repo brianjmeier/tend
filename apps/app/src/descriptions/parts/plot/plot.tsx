@@ -58,7 +58,7 @@ function Face({ as, children }: { readonly as: GrownAs; readonly children: React
 export type NeedsAs = "lines" | "boxes"
 
 export function Grows({ grown, live, ties, as, needs, column }: { readonly grown: Grown; readonly live: Live; readonly ties: ReactNode; readonly as: GrownAs; readonly needs: NeedsAs; readonly column: string | null }) {
-  const placeOf = useMachineWords()
+  const placeOf = useMachineWords()(live.data)
   const more = grown.needs.length - SHOWN_NEEDS
   const lower = grown.needs.length > 0 || ties !== null
   const boxed = needs === "boxes" && grown.needs.length > 0

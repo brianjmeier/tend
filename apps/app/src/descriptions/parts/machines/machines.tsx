@@ -24,7 +24,7 @@ const factsOf = (live: Live, entry: MachineEntry): string =>
   [tendiesWords(live.data.tendies.filter((tendy) => tendy.machine === entry.machine && isListed(tendy)).length), heardWords(live.data, entry.machine, live.now) ?? ""].filter((words) => words !== "").join(" · ")
 
 function Line({ live }: { readonly live: Live }) {
-  const placeOf = useMachineWords()
+  const placeOf = useMachineWords()(live.data)
   return (
     <p className="m-0 flex min-w-0 items-center gap-2 text-meta text-muted">
       <span className="flex-none text-faint">
@@ -36,7 +36,7 @@ function Line({ live }: { readonly live: Live }) {
 }
 
 function List({ live }: { readonly live: Live }) {
-  const placeOf = useMachineWords()
+  const placeOf = useMachineWords()(live.data)
   return (
     <CardFace stop={false}>
       <ul className="@container/machines m-0 flex w-full min-w-0 list-none flex-col p-0">
