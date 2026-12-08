@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react"
 
 import type { Clock } from "../../../../packages/world/src/index"
-import { StandingBanner } from "../kit/banner"
-import { Icon } from "../kit/icons"
+import { STANDING_LOOK, StandingBanner } from "../kit/banner"
+import { cx, Icon } from "../kit/icons"
 import { EmptyState, pressClass } from "../kit/primitives"
 import { buildsShown, keptLineOf, progressOf, updateLineOf, type Builds, type UpdateLine, type UpdatePress, type UpdateSnapshot, type UpdatesPort } from "./updates"
 import { useBuildStanding } from "./use-build-standing"
@@ -51,7 +51,7 @@ export function UpdateSlot({ port, daemon }: { readonly port: UpdatesPort; reado
   const shown = line !== null && line.kind === "news" ? line : null
   if (shown === null && failure === null) return null
   return (
-    <div role="status" aria-label="Update" data-update-slot="" className="flex min-h-8 flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-paper-deep px-3 py-1 text-ui text-ink">
+    <div role="status" aria-label="Update" data-update-slot="" className={cx(STANDING_LOOK, "flex min-h-8 flex-none flex-wrap items-center gap-x-3 gap-y-1 py-1")}>
       {shown === null ? null : <span className="min-w-0 break-words">{shown.words}</span>}
       {shown === null || shown.press === null ? null : <UpdatePressButton port={port} press={shown.press} accept={accept} fail={fail} />}
       {failure === null ? null : (

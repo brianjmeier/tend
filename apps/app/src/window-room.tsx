@@ -11,7 +11,7 @@ export const ROOM_START_IN_SIDE = "ps-[max(0px,calc(var(--lights-across,0px)-var
 
 const PAGE_STRIP = "min-h-[var(--lights-down,0px)] flex-none"
 
-const FRAME_STRIP = "flex min-h-[var(--lights-down,0px)] flex-none flex-col justify-center bg-chrome ps-[var(--lights-across,0px)] empty:hidden"
+const FRAME_STRIP = `flex min-h-[var(--lights-down,0px)] flex-none flex-col justify-center gap-1.5 bg-chrome py-1.5 pe-1.5 ${ROOM_START} empty:hidden`
 
 type Top = { readonly into: HTMLElement | null; readonly take: () => () => void }
 
@@ -27,7 +27,7 @@ export function WindowRoom({ children }: { readonly children: ReactNode }) {
   const top = useMemo(() => ({ into, take }), [into, take])
   return (
     <div data-window="" className="flex h-dvh flex-col bg-paper touch:h-full">
-      <div ref={setInto} data-window-strip="" data-tauri-drag-region={DRAGS} className={takers > 0 ? FRAME_STRIP : PAGE_STRIP} />
+      <div ref={setInto} data-window-strip="" data-ground="chrome" data-tauri-drag-region={DRAGS} className={takers > 0 ? FRAME_STRIP : PAGE_STRIP} />
       <div data-window-page="" className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
         <TopOfTheWindow.Provider value={top}>{children}</TopOfTheWindow.Provider>
       </div>

@@ -1,14 +1,16 @@
 import type { ReactNode } from "react"
 
-import { Icon, type IconName } from "./icons"
+import { cx, Icon, type IconName } from "./icons"
 import { Loader } from "./loader"
 import { Press } from "./primitives"
+
+export const STANDING_LOOK = "border-b border-line bg-paper-deep px-3 text-ui text-ink in-data-[window-strip]:rounded-card in-data-[window-strip]:border in-data-[window-strip]:bg-card"
 
 export type BannerPress = { readonly label: string; readonly icon: IconName; readonly onPress: () => void }
 
 export function Banner({ children, press }: { readonly children: ReactNode; readonly press: BannerPress }) {
   return (
-    <div role="alert" className="border-b border-line bg-paper-deep px-3 py-[6px] text-ui text-ink">
+    <div role="alert" className={cx(STANDING_LOOK, "py-[6px]")}>
       <div className="flex min-h-6 items-center gap-[10px]">
         <span className="inline-flex text-red">
           <Icon name="x" size={14} />
@@ -31,7 +33,7 @@ function StandingGlyph({ tone, busy }: { readonly tone: StandingTone; readonly b
 
 export function StandingBanner({ tone, busy, title, presses, children }: { readonly tone: StandingTone; readonly busy: boolean; readonly title: string | null; readonly presses: readonly BannerPress[]; readonly children: ReactNode }) {
   return (
-    <div role={tone === "lost" ? "alert" : "status"} title={title ?? undefined} aria-busy={busy} className="border-b border-line bg-paper-deep px-3 py-[6px] text-ui text-ink">
+    <div role={tone === "lost" ? "alert" : "status"} title={title ?? undefined} aria-busy={busy} className={cx(STANDING_LOOK, "py-[6px]")}>
       <div className="flex min-h-6 items-center gap-[10px]">
         <span className={tone === "lost" ? "inline-flex text-red" : "inline-flex text-amber"}>
           <StandingGlyph tone={tone} busy={busy} />

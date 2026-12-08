@@ -2,7 +2,8 @@ import type { ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import type { SignInOpen } from "../../../../packages/protocol/src/index"
-import { StandingBanner, type BannerPress, type StandingTone } from "../kit/banner"
+import { STANDING_LOOK, StandingBanner, type BannerPress, type StandingTone } from "../kit/banner"
+import { cx } from "../kit/icons"
 import { SignInPanel, useSignIn, type SignInCalls, type SignInWhere } from "../settings/sign-in"
 
 export type MachineSignInCalls = SignInCalls & { readonly underWay: () => Promise<SignInOpen | null | Refused | Waits> }
@@ -40,7 +41,7 @@ export function SignInBanner({ calls, name, tone, busy, title, redial, children 
         {said ?? children}
       </StandingBanner>
       {panel === null ? null : (
-        <div data-machine-sign-in={name} className="border-b border-line bg-paper-deep px-3 pb-[6px] text-ui">
+        <div data-machine-sign-in={name} className={cx(STANDING_LOOK, "pb-[6px]")}>
           {panel}
         </div>
       )}
