@@ -207,7 +207,7 @@ test("no read writes a kept fact on the daemon, for the hand-in and the review, 
     expect(reviewing).toEqual({ answers: ["refused", "refused", "refused", "refused", "refused", ...refusedBy(3)], same: true })
   })
 
-test("no read writes a kept fact on the daemon, for the hand-in and the review, after the verdict, before it is mailed and after: as the Builder, its Reviewer, the keeper, a Tendy of neither role and the person", async () => {
+test("no read writes a kept fact on the daemon, for the hand-in and the review, after the verdict and before it is mailed: as the Builder, its Reviewer, the keeper, a Tendy of neither role and the person", async () => {
     const b = await reviewBench("on")
     const c = await contractOf(b)
     const first = await b.commit("the lamp dims")
@@ -222,13 +222,23 @@ test("no read writes a kept fact on the daemon, for the hand-in and the review, 
       (await b.callAs(reviewer, "upkeep.review", fine(first))).kind,
       ...(await c.asOthers([["upkeep.handIn", { commit: second }], ["upkeep.land", {}], ...byOthers(first)])),
     ])
-    await b.automate("on")
+    await b.stop()
+    expect(kept).toEqual({ answers: ["refused", "refused", ...refusedBy(3)], same: true })
+  })
+
+test("no read writes a kept fact on the daemon, for the hand-in and the review, after the verdict is mailed: as the Builder, its Reviewer, the keeper, a Tendy of neither role and the person", async () => {
+    const b = await reviewBench("on")
+    const c = await contractOf(b)
+    const first = await b.commit("the lamp dims")
+    await b.handIn(first)
+    await b.reviewersUntil(1)
+    await b.post("ask for changes", "The lamp never dims below half.")
+    await b.commit("the lamp dims to a tenth")
     await b.toldUntil(1)
     await git(["revert", "--quiet", "--no-edit", "HEAD"], b.launch.cwd)
     const same = await git(["rev-parse", "HEAD"], b.launch.cwd)
     const told = await c.unchanged(async () => [(await b.handIn(same)).kind, ...(await c.asOthers([["upkeep.handIn", { commit: same }], ["upkeep.land", {}], ...byOthers(first)]))])
     await b.stop()
-    expect(kept).toEqual({ answers: ["refused", "refused", ...refusedBy(3)], same: true })
     expect(told).toEqual({ answers: ["refused", ...refusedBy(3)], same: true })
   })
 
