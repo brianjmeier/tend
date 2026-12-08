@@ -111,11 +111,9 @@ const endedWords = (ended: CodeEnded): string => {
 
 const deviceView = (device: PhoneDevice, now: number): PhoneDeviceView => ({ id: device.id, name: device.name, seen: `Last seen ${ago(device.seen, now)}`, paired: `Paired ${ago(device.paired, now)}` })
 
-const sentenceOf = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}${/[.!?]$/.test(words) ? "" : "."}`
-
 export const phoneView = (reading: PhoneReading, now: number): PhoneView => {
   if (reading.kind === "reading") return { tone: "working", words: "Asking about the phone.", setting: null, relay: null, canPair: false, pairing: null, ended: null, devices: [] }
-  if (reading.kind === "refused") return { tone: "refused", words: sentenceOf(reading.why), setting: null, relay: null, canPair: false, pairing: null, ended: null, devices: [] }
+  if (reading.kind === "refused") return { tone: "refused", words: reading.why, setting: null, relay: null, canPair: false, pairing: null, ended: null, devices: [] }
   const { shown } = reading
   const said = lineWords(shown.line, shown.devices.length)
   return {

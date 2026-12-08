@@ -3,7 +3,7 @@ import { useState } from "react"
 import type { Call, Called } from "../../../../packages/client/src/index"
 import { isRecord, type Answer, type MoveChoice } from "../../../../packages/protocol/src/index"
 import { Confirm } from "../kit/confirm"
-import { Icon } from "../kit/icons"
+import { cx, Icon } from "../kit/icons"
 import { Press } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { noticeOf, outcomeOf } from "../outcome"
@@ -21,6 +21,10 @@ type Moving =
   | { readonly kind: "keeping"; readonly after: "unanswered" | "took" }
 
 const RESTING: Moving = { kind: "resting" }
+
+const WORDS_ABOVE_PRESSES_WHEN_NARROW = "@max-[560px]/shell:basis-[calc(100%-14px-var(--spacing)*3)]"
+
+const PRESS_UNDER_WORDS_WHEN_NARROW = "@max-[560px]/shell:ms-[calc(14px+var(--spacing)*3)]"
 
 const doneOf = (answer: Answer, key: string): string | null => {
   if (answer.kind !== "done") return null
@@ -143,25 +147,29 @@ export function MoveHome({ moves, machine, nameOf, home }: { readonly moves: Hom
   const choosing = moving.kind !== "stopping" && moving.kind !== "keeping"
   return (
     <div data-move-home={machine}>
-      <div className={ROW}>
+      <div className={cx(ROW, "flex-wrap")}>
         <span className="text-muted">
           <Icon name="home" size={14} />
         </span>
-        <span className="flex min-w-0 flex-1 flex-col py-1">
+        <span className={cx("flex min-w-0 flex-1 flex-col py-1", WORDS_ABOVE_PRESSES_WHEN_NARROW)}>
           <span className="font-semibold">Home</span>
           {moving.kind === "running" ? <span role="status" className="text-meta text-muted">{`Moving Home to ${name}.`}</span> : null}
           {moving.kind !== "running" && waits ? <span role="status" className="text-meta text-amber">{waitingWords(took, name)}</span> : null}
           {moving.kind !== "running" && !waits ? <span className="text-meta text-muted">{restingWords(home, name, nameOf)}</span> : null}
         </span>
         {waits && !took && choosing ? (
-          <Press kind="quiet" icon="square" onClick={() => void stopped("ask", keptUnansweredWords(name))}>
-            Stop the move
-          </Press>
+          <span className={PRESS_UNDER_WORDS_WHEN_NARROW}>
+            <Press kind="quiet" icon="square" onClick={() => void stopped("ask", keptUnansweredWords(name))}>
+              Stop the move
+            </Press>
+          </span>
         ) : null}
         {home.kind === "elsewhere" && moving.kind !== "running" ? (
-          <Press kind="quiet" icon="home" onClick={() => setMoving({ kind: "asking" })}>
-            Move Home here
-          </Press>
+          <span className={PRESS_UNDER_WORDS_WHEN_NARROW}>
+            <Press kind="quiet" icon="home" onClick={() => setMoving({ kind: "asking" })}>
+              Move Home here
+            </Press>
+          </span>
         ) : null}
       </div>
       <Note notice={told} />
