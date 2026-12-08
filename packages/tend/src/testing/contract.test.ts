@@ -30,6 +30,7 @@ const benchOf = (g: Garden): Bench => ({
 const fake: MakeBench = (toolkits, roles): Bench => benchOf(garden({ toolkits, roles }))
 
 contract.calls(fake)
+contract.nestedCalls(fake)
 contract.stores(fake)
 contract.listeners(fake)
 contract.taughtListeners(fake)

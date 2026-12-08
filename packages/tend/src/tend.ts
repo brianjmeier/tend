@@ -237,7 +237,7 @@ export type Tend = {
 }
 
 export type Host = {
-  call(tend: Tend, call: CallName, input: Json): Promise<Answer>
+  call(tend: Tend, within: ToolkitId | null, call: CallName, input: Json): Promise<Answer>
   onMachine(tend: Tend, machine: string, call: CallName, input: Json): Promise<Answer>
   start(tend: Tend, input: TendyStart): Promise<Answer>
   fork(tend: Tend, by: TendyId, role: RoleId, brief: string, place: Place, name: string | null): Promise<Answer>
@@ -507,7 +507,7 @@ export const openTend = (opening: Opening): Opened => {
     folder: toolkit === null ? { kind: "refused", why: FOLDER_KEPT_BY_A_TOOLKIT } : { kind: "folder", path: `${opening.folders}/${toolkit}` },
     store,
     signal: ending.signal,
-    call: (call, input) => spelled(CallName, call, (name) => host.call(tend, name, input)),
+    call: (call, input) => spelled(CallName, call, (name) => host.call(tend, toolkit, name, input)),
     onMachine: (machine, call, input) =>
       spelled(CallName, call, (name) => {
         if (toolkit === null) return Promise.resolve(refused("denied", RUN_BY_A_TOOLKIT))

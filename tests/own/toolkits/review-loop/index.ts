@@ -1,10 +1,10 @@
 import { actsFor, decodeWith, defineToolkit, own, dict, done, flag, getTendy, list, nullable, outcomeOf, refused, struct, text, valueOf, whole, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId, words as oneOf, ComponentId, type Region } from "tend"
 
-import { FLOW_NAME, FLOW_PROPOSED, START_SAYS, FLOW_SAYS, NOTHING_STARTED, PLAN_TO_BUILDERS, PLAN_TO_BUILDERS_BODY, PLAN_TO_BUILDERS_WHEN, APPROVED_ALREADY, NOT_A_PULL_REQUEST, NOT_IN_A_LOOP, reviewerGoneTrouble, draftLetter, handedInWords, NO_MORE_ROUNDS, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
+import { FLOW_NAME, FLOW_PROPOSED, START_SAYS, FLOW_SAYS, NOTHING_STARTED, PLAN_TO_BUILDERS, PLAN_TO_BUILDERS_BODY, PLAN_TO_BUILDERS_WHEN, APPROVED_ALREADY, NOT_A_PULL_REQUEST, NOT_IN_A_LOOP, notHeldWords, reviewerGoneTrouble, draftLetter, handedInWords, NO_MORE_ROUNDS, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
 
 export { FLOW_NAME, NOTHING_STARTED, PLAN_TO_BUILDERS } from "./words"
 
-export { APPROVED_ALREADY, NOT_A_PULL_REQUEST, NOT_IN_A_LOOP, draftLetter, handedInWords, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
+export { APPROVED_ALREADY, NOT_A_PULL_REQUEST, NOT_IN_A_LOOP, notHeldWords, draftLetter, handedInWords, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
 
 export const READY_LOOK_MS = 120_000
 
@@ -119,6 +119,16 @@ const pullOf = (said: string): PullRequest | null => {
   return found === null ? null : { link: trimmed.replace(/\/$/, ""), owner: found[1]!, repo: found[2]!, number: Number(found[3]) }
 }
 
+const heldPull = struct<PullRequest>({ link: text, owner: text, repo: text, number: whole })
+
+const samePull = (one: PullRequest, other: PullRequest): boolean => one.owner.toLowerCase() === other.owner.toLowerCase() && one.repo.toLowerCase() === other.repo.toLowerCase() && one.number === other.number
+
+const unheld = async (tend: Tend, pull: PullRequest): Promise<Answer | null> => {
+  const held = valueOf(await tend.call("pr.held", {}), "held", list(heldPull))
+  if (held.kind !== "value") return held
+  return held.value.some((one) => samePull(one, pull)) ? null : refused("denied", notHeldWords(pull.link, held.value.map((one) => one.link)))
+}
+
 const alive = (tend: Tend, tendy: string | null): tendy is TendyId => tendy !== null && getTendy(tend.roster(), tendy as TendyId) !== null
 
 const nameOf = (tend: Tend, tendy: TendyId): string => getTendy(tend.roster(), tendy)?.name ?? tendy
@@ -152,6 +162,8 @@ const handIn = async (tend: Tend, said: string): Promise<Answer> => {
   if (read.kind === "unreadable") return refused("invalid", UNREADABLE_LOOP)
   const pull = pullOf(said)
   if (pull === null) return refused("invalid", NOT_A_PULL_REQUEST)
+  const notYours = await unheld(tend, pull)
+  if (notYours !== null) return notYours
   if (read.loop.approved !== null) return refused("invalid", APPROVED_ALREADY)
   if (read.loop.rounds >= ROUNDS_AT_MOST) return askOnce(tend, mine, read.loop)
   return reviewed(tend, mine, pull, read.loop.reviewer)

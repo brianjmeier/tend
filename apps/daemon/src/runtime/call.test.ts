@@ -613,7 +613,7 @@ describe("a toolkit's own tool run on a machine", () => {
 })
 
 describe("one admission rule, on the garden and on the runtime", () => {
-  test("a call made from a Tend opened as a Builder that has since become a Fixer is admitted as a Fixer on both", async () => {
+  test("a call made inside a tool a Builder called, which has since become a Fixer, is admitted through that tool on both, and the Fixer's own call of it is refused", async () => {
     const b = await bench(asIs)
     const gate = held()
     b.c.held = gate.promise
@@ -622,13 +622,20 @@ describe("one admission rule, on the garden and on the runtime", () => {
     await flush()
     b.roster.put(entry(BUILDER, "fixer", HOME, WORKTREE, localMachine()))
     gate.release()
-    const onRuntime = [await count, await put]
-    const g = garden(planted(control()))
+    const onRuntime = [await count, await put, await call(b, "shelf.put", { item: "jam" })]
+    const c = control()
+    const later = held()
+    c.held = later.promise
+    const g = garden(planted(c))
     const tend = g.wear("builder")
+    const gardenCount = tend.call("probe.hold", { call: "shelf.count" })
+    const gardenPut = tend.call("probe.hold", { call: "shelf.put" })
+    await flush()
     g.roster.put({ ...g.roster.roster().entries.find((one) => one.id === ofTendy(tend))!, role: RoleId.spelled("fixer") })
-    const onGarden = [await tend.call("shelf.count", {}), await tend.call("shelf.put", { item: "jam" })]
+    later.release()
+    const onGarden = [await gardenCount, await gardenPut, await tend.call("shelf.put", { item: "jam" })]
     expect(onRuntime).toEqual(onGarden)
-    expect(onRuntime).toEqual([done("count", 0), refused("denied", "fixer does not pick shelf.put")])
+    expect(onRuntime).toEqual([done("count", 0), done("items", ["jam"]), refused("denied", "fixer does not pick shelf.put")])
   })
 
   test("a caller that left the roster is refused unknown on both, whether it calls anew or from a Tend it still holds", async () => {

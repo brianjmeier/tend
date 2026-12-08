@@ -278,6 +278,69 @@ const counting = (): Toolkit =>
     [],
   )
 
+export const nestedCalls = (make: MakeBench): void => {
+  describe("a call a toolkit's code makes is admitted through the call or listener it runs in", () => {
+    const relay = (listens: readonly ListenerDeclaration<unknown>[]): Toolkit =>
+      toolkit(
+        "relay",
+        {
+          pass: { says: "Passes one on to the count.", input: {}, onlyReads: false, call: async (tend) => tend.call("count.add", {}) },
+          twice: { says: "Passes one on through pass.", input: {}, onlyReads: false, call: async (tend) => tend.call("relay.pass", {}) },
+        },
+        listens,
+      )
+
+    test("a tool the role picks calls a tool of another toolkit the role does not pick, as its Tendy, and the call is kept under that Tendy", async () => {
+      const b = await make([counting(), relay([])], [plain("builder", ["relay.pass"])])
+      const builder = await b.wear("builder")
+      const answer = await builder.call("relay.pass", {})
+      const kept = builder.calls(tendyOf(builder))
+      expect([answer, kept.kind === "calls" ? kept.calls.map((one) => one.call) : kept.why]).toEqual([done("count", 1), expect.arrayContaining(["relay.pass", "count.add"])])
+    })
+
+    test("the same Tendy calling that tool itself is still refused: its role does not pick it", async () => {
+      const b = await make([counting(), relay([])], [plain("builder", ["relay.pass"])])
+      const answer = await (await b.wear("builder")).call("count.add", {})
+      expect([kindOf(answer), ownWords(answer)]).toEqual(["denied", "builder does not pick count.add"])
+    })
+
+    test("a tool the role picks calls another tool of its own toolkit the role does not pick", async () => {
+      const b = await make([counting(), relay([])], [plain("builder", ["relay.twice"])])
+      expect(await (await b.wear("builder")).call("relay.twice", {})).toEqual(done("count", 1))
+    })
+
+    test("a listener of a toolkit the role holds calls a tool the role does not pick, as its Tendy", async () => {
+      const said: string[] = []
+      const listening: ListenerDeclaration<unknown> = {
+        id: "pass-on",
+        every: MINUTE,
+        when: async (tend: Tend) => tend.world.clock.now(),
+        then: async (tend: Tend) => {
+          said.push(kindOf(await tend.call("count.add", {})))
+          return settled
+        },
+      }
+      const b = await make([counting(), relay([listening])], [plain("builder", ["relay.pass"])])
+      await b.wear("builder")
+      await b.advance(MINUTE)
+      await b.acted()
+      expect(said).toEqual(["done"])
+    })
+
+    test("a supervisor over the Tendy still rules on the call made inside the tool it called", async () => {
+      const shut: SupervisorDeclaration<unknown> = {
+        id: "shut",
+        when: async (_tend, call) => (call.gated.kind === "tool" && call.gated.call === "count.add" ? true : null),
+        then: async () => ({ kind: "refuse", reason: "the lid is shut", stands: "while what it read is so" }),
+      }
+      const lid = defineToolkit({ id: "lid", name: "Lid", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: { covers: "owner", supervisors: [shut], helpers: [] }, skills: [], components: {}, ended: async () => {} })
+      const b = await make([counting(), relay([]), lid], [plain("builder", ["relay.pass"])])
+      const answer = await (await b.wear("builder")).call("relay.pass", {})
+      expect(ownWords(answer)).toBe("lid refused count.add: the lid is shut")
+    })
+  })
+}
+
 export const stores = (make: MakeBench): void => {
   describe("stores", () => {
     const bench = (): Bench | Promise<Bench> => make([counting()], [plain("holder", ["count.add"]), plain("visitor", ["count.add", "count.peek"])])

@@ -1563,7 +1563,7 @@ describe("a listener while automations are off", () => {
 })
 
 describe("a toolkit's listener is each picking Tendy's own, judged and told as that Tendy", () => {
-  test("a call its Tendy's role does not pick is refused, reported naming the Tendy, and told to that Tendy alone, once", async () => {
+  test("a call its Tendy's role does not pick is made through the listener, as that Tendy, and nothing is reported or told", async () => {
     const t = tallied()
     const rang: string[] = []
     t.then = async (tend) => {
@@ -1572,10 +1572,8 @@ describe("a toolkit's listener is each picking Tendy's own, judged and told as t
     }
     const d = await startOn(fakeWorld(FAKE_START), fakeRoster([entry(HOME, GARDENER, null), stocker, ringer]), twoPickers(t, []), YOLO)
     await stepped(d, 3 * MINUTE)
-    const refusal = "the listener tally.look looking as Stocker was refused bell.ring: stocker does not pick bell.ring"
-    expect([...rang].sort()).toEqual([...[1, 2, 3].map(() => `${STOCKER} refused`), ...[1, 2, 3].map(() => `${FERN} done`)].sort())
-    expect(d.reports).toEqual([refusal, refusal, refusal])
-    expect(d.told).toEqual([{ tendy: STOCKER, words: "The listener tally.look of the toolkit tally, which your role picks, was refused bell.ring: stocker does not pick bell.ring" }])
+    expect([...rang].sort()).toEqual([...[1, 2, 3].map(() => `${STOCKER} done`), ...[1, 2, 3].map(() => `${FERN} done`)].sort())
+    expect([d.reports, d.told]).toEqual([[], []])
     await d.stop()
   })
 

@@ -1,4 +1,4 @@
-const POST_HERE = "Post your review with `reviewers.post`, never with pr.review yourself: it holds back what this garden waits on, and posts the rest with pr.review for you."
+const POST_HERE = "Post your review with `reviewers.post`: it holds back what this garden waits on, and posts the rest for you."
 
 const sinceWords = (posted: string): string => `The last review of it was posted at \`${posted.slice(0, 7)}\`, so read most closely what changed since then.`
 

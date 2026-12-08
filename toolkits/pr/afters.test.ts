@@ -1,9 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { defineRole, defineToolkit, doneAll, type Answer, type GatedCall, type Json, type Tend, type TendyId, type Toolkit } from "tend"
-import { garden, type Garden } from "tend/testing"
+import { defineToolkit, doneAll, type Answer, type GatedCall, type Json, type Tend, type TendyId, type Toolkit } from "tend"
+import type { Garden } from "tend/testing"
 
-import github from "../github/index"
-import { answer, detailOf, head, ok, pull, signedIn, status, TEND, why, type Pull } from "../github/fixtures"
+import { answer, detailOf, head, ok, pull, status, TEND, why, type Pull } from "../github/fixtures"
 import { allSent, doneOf, planted, REST, supervisedBy } from "./fixtures"
 import pr from "./index"
 import { NOBODY_LOOKS } from "./landing"
@@ -121,10 +120,6 @@ const refusingKeeps: Toolkit = defineToolkit({
   components: {},
   ended: async () => {},
 })
-
-const HEAD_CALLS = ["pr.take", "pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff", "pr.held", "pr.leave", "github.pulls"]
-
-const headRole = defineRole({ id: "head", tools: HEAD_CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const CHECKED = (check: string): Pull => ({
   commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS", contexts: { pageInfo: { hasNextPage: false }, nodes: [{ __typename: "CheckRun", name: check, status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-01-04T00:00:00Z" }] } } } }] },
@@ -375,28 +370,6 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     await look(g)
     await look(g)
     expect([didFrom(g, from), lettersTo(g, idOf(holder)).filter((one) => one.includes(KEEP_REFUSED)).length]).toEqual([[], 1])
-  })
-
-  test("a looker whose role does not pick pr.keepRules, as a head that holds and drew the wait, is refused by admission, and it is told so once, not left in silence", async () => {
-    const g = garden({ toolkits: [github, pr], roles: [headRole] })
-    signedIn(g.world.processes, "t0ken")
-    const head = g.wear("head")
-    await head.call("pr.take", { owner: "o", repo: "r", number: 4 })
-    await head.call("pr.take", B)
-    answer(g.world.http, detailOf({ ...pull(4, 1), id: "PR_tray_4" }, { login: TEND }))
-    doneOf(await head.call("pr.trainAdd", { owner: "o", repo: "r", number: 4 }))
-    shows(g)
-    doneOf(await head.call("pr.trainAdd", B))
-    shows(g, AUTO)
-    stands(g, 4, "open", 1)
-    mutates(g, 2)
-    comments(g, 2)
-    doneOf(await head.call("pr.trainEdge", { from: { owner: "o", repo: "r", number: 4 }, to: B, kind: "after", steps: [] }))
-    const from = allSent(g).length
-    stands(g, 4, "merged", 1)
-    shows(g, DRAFT)
-    await look(g)
-    expect([didFrom(g, from), lettersTo(g, idOf(head)).filter((one) => one.includes("pr.keepRules")).length]).toEqual([[], 1])
   })
 
   test("A merges while B's CI still runs: nothing is readied and auto-merge stays off on the draft; once CI is green the next look readies it and turns auto-merge on", async () => {

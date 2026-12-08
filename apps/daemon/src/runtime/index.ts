@@ -278,12 +278,12 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const watched = (signal: AbortSignal): RunWatch => ({ kind: "watched", signal, stopping: life.signal, span: held, report })
 
-  const through = async (check: CheckId, claimed: Caller, name: string, input: Json, madeBy: MadeBy, signal: AbortSignal): Promise<Settled> => {
+  const through = async (check: CheckId, claimed: Caller, within: ToolkitId | null, name: string, input: Json, madeBy: MadeBy, signal: AbortSignal): Promise<Settled> => {
     if (signal.aborted) return cancelled(signal, life.signal)
     const parsed = CallName.parse(name)
     if (parsed.kind === "refused") return answered(refused("invalid", `${name} is not a call: name it toolkit.tool`))
     const call = parsed.id
-    const admission = admit.admit({ caller: claimed, call, input })
+    const admission = admit.admit({ caller: claimed, within, call, input })
     if (admission.kind === "refused") return answered({ kind: "refused", refusal: admission.refusal })
     if (signal.aborted) return cancelled(signal, life.signal)
     const caller = admission.admitted.caller
@@ -307,12 +307,12 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return settleTool(opening(caller, madeBy, toolkitStore(toolkit), toolkit), call, tool, input, watched(signal))
   }
 
-  const called = async (caller: Caller, name: string, input: Json, madeBy: MadeBy, from: AbortSignal | null): Promise<Answer> => {
+  const called = async (caller: Caller, within: ToolkitId | null, name: string, input: Json, madeBy: MadeBy, from: AbortSignal | null): Promise<Answer> => {
     const check = CheckId.spelled(`check-${world.ids.mint()}`)
     const stop = new AbortController()
     const startedAt = nowAt(world.clock)
     const signal = AbortSignal.any(from === null ? [life.signal, stop.signal] : [life.signal, stop.signal, from])
-    const settled = through(check, caller, name, input, madeBy, signal).catch((error: unknown): Settled => {
+    const settled = through(check, caller, within, name, input, madeBy, signal).catch((error: unknown): Settled => {
       report(`${name} failed in the runtime`, error)
       return unreached(`${name} failed: ${wordsOf(error)}`)
     })
@@ -459,7 +459,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   }
 
   const host: Host = {
-    call: (tend, call, input) => called(tend.caller, call, input, tend.madeBy, tend.signal),
+    call: (tend, within, call, input) => called(tend.caller, within, call, input, tend.madeBy, tend.signal),
     onMachine: (tend, machine, call, input) => onMachine(machine, call, input, tend.signal),
     start: startBy,
     fork: async (tend, by, role, brief, place, name) => {
@@ -592,7 +592,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const { label, tool } = held.press
     const input = held.input
     const pressed: Pressed = { label, tool, input, region: sent.region, drawnBy: held.drawnBy, at: nowAt(world.clock) }
-    const answer = await called(personCaller(tendy), tool, input, { kind: "pressed", pressed }, from)
+    const answer = await called(personCaller(tendy), null, tool, input, { kind: "pressed", pressed }, from)
     const ended = pressEndedOf(answer)
     await keepPressed(tendy, { pressed, ended })
     if (ended.kind === "ran") judged.pressed(tendy)
@@ -726,16 +726,16 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     call: (tendy, call, input, signal) => {
       const entry = getTendy(lookup.now(), tendy)
       const claimed: Caller = entry === null ? { kind: "tendy", who: { kind: "tendy", tendy }, role: UNWORN, garden: tendy } : tendyCaller(entry)
-      return called(claimed, call, input, { kind: "caller" }, signal)
+      return called(claimed, null, call, input, { kind: "caller" }, signal)
     },
     press: (garden, call, input, signal) => {
       const roster = lookup.now()
       if (getTendy(roster, garden) === null) return Promise.resolve(refused({ kind: "unknown", closest: closest(garden, roster.entries.map((entry) => entry.id)) }, `no garden ${garden} is on the roster`))
-      return called(personCaller(garden), call, input, { kind: "caller" }, signal)
+      return called(personCaller(garden), null, call, input, { kind: "caller" }, signal)
     },
     pickOffered: (garden, toolkit, call, input) => {
       if (getTendy(lookup.now(), garden) === null) return Promise.resolve(refused("gone", `no garden ${garden} is on the roster`))
-      return called(personCaller(garden), call, input, { kind: "offered", toolkit, by: garden }, null)
+      return called(personCaller(garden), null, call, input, { kind: "offered", toolkit, by: garden }, null)
     },
     pressOn,
     tellOn,

@@ -69,9 +69,9 @@ describe("FakeAdmit", () => {
     const admit = fakeAdmit()
     const now: Caller = { ...caller, role: RoleId.spelled("reviewer") }
     admit.wears(now)
-    expect(admit.admit({ caller, call, input: {} })).toEqual({ kind: "admitted", admitted: { caller: now } })
+    expect(admit.admit({ caller, within: null, call, input: {} })).toEqual({ kind: "admitted", admitted: { caller: now } })
     admit.refuse(call, { kind: { kind: "denied" }, why: "not today" })
-    expect(admit.admit({ caller, call, input: {} }).kind).toBe("refused")
+    expect(admit.admit({ caller, within: null, call, input: {} }).kind).toBe("refused")
     expect(admit.asked()).toHaveLength(2)
   })
 })

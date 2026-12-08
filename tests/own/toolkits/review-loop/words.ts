@@ -10,6 +10,9 @@ export const NOT_A_PULL_REQUEST = "pullRequest is the link of your work's pull r
 
 export const NOT_IN_A_LOOP = "no review loop started you, so nothing is handed in: a Builder the head of a garden starts with review-loop.start hands its work in"
 
+export const notHeldWords = (link: string, held: readonly string[]): string =>
+  `${link} is not a pull request you hold, so nothing is handed in: ${held.length === 0 ? "you hold none" : `you hold ${held.join(", ")}`}. Hand in the one pr.open opened for your work`
+
 export const draftLetter = (link: string, why: string): string => `Your pull request ${link} stays a draft: ${why}`
 
 export const APPROVED_ALREADY = "this work is approved, and an approval is of the pull request its Reviewer read: nothing more is handed in on it. New work is a new Builder, started by the head of the garden"

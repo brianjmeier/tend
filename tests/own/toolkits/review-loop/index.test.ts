@@ -15,7 +15,7 @@ import pr from "../../../../toolkits/pr/index"
 import { graphqlOk, missingPull } from "../../../../toolkits/pr/fixtures"
 import tendyToolkit from "../../../../toolkits/tendy/index"
 import loopBuilder from "../../roles/loop-builder"
-import reviewLoop, { APPROVED_ALREADY, BUILDER_ROLE, FLOW_EVERY_MS, FLOW_NAME, NOTHING_STARTED, PLAN_TO_BUILDERS, NOT_A_PULL_REQUEST, NOT_IN_A_LOOP, draftLetter, FIXER_ROLE, handedInWords, LOOK_MS, READY_LOOK_MS, reviewerGoneTrouble, REVIEWER_ROLE, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./index"
+import reviewLoop, { notHeldWords, APPROVED_ALREADY, BUILDER_ROLE, FLOW_EVERY_MS, FLOW_NAME, NOTHING_STARTED, PLAN_TO_BUILDERS, NOT_A_PULL_REQUEST, NOT_IN_A_LOOP, draftLetter, FIXER_ROLE, handedInWords, LOOK_MS, READY_LOOK_MS, reviewerGoneTrouble, REVIEWER_ROLE, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./index"
 
 const LEAD = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "review-loop.head", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
@@ -40,9 +40,13 @@ const REMOTE = "https://github.com/o/r.git"
 
 const LINK = "https://github.com/o/r/pull/1"
 
-const REVIEWS = "https://api.github.com/repos/o/r/pulls/1/reviews"
+const openAt = (commit: string, state: "OPEN" | "CLOSED" = "OPEN", number = 1): Answered => detailOf({ ...pull(number, 1), headRefOid: commit, state, author: { __typename: "User", login: "robin" } }, { login: TEND })
 
-const openAt = (commit: string, state: "OPEN" | "CLOSED" = "OPEN"): Answered => detailOf({ ...pull(1, 1), headRefOid: commit, state, author: { __typename: "User", login: "robin" } }, { login: TEND })
+const PULLS = "https://api.github.com/repos/o/r/pulls"
+
+const linkOf = (number: number): string => `https://github.com/o/r/pull/${number}`
+
+const branchesFound = (number: number): Answered => graphqlOk({ repository: { head: { name: `build/${number}` }, base: { name: "main" }, pullRequests: { nodes: [] } } })
 
 const idOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy")
@@ -69,11 +73,28 @@ const loopGarden = () => {
   const reviewers = () => g.record().starts.filter((one) => String(one.role) === REVIEWER_ROLE)
   const reviewerOf = (n: number): TendyId => reviewers()[n]!.tendy
   const asksOf = (from: TendyId) => g.record().asks.filter((one) => one.from === from)
-  const handInAs = (who: TendyId, link: string, shown: (commit: string) => Answered): Promise<Answer> => {
+  const opened = new Map<TendyId, number>()
+  const opens = async (who: TendyId): Promise<number> => {
+    const known = opened.get(who)
+    if (known !== undefined) return known
+    const number = opened.size + 1
+    answer(g.world.http, branchesFound(number))
+    g.world.http.respond("POST", PULLS, ok({ number, html_url: linkOf(number), head: { sha: "d".repeat(40) } }))
+    const answered = await g.tendOf(who).call("pr.open", { owner: "o", repo: "r", head: `build/${number}`, base: "main", title: "Build it", body: "" })
+    if (answered.kind !== "done") throw new Error(`not opened: ${kindOf(answered)}`)
+    opened.set(who, number)
+    return number
+  }
+  const handInAs = async (who: TendyId, link: string, shown: (commit: string) => Answered): Promise<Answer> => {
+    await opens(who)
     answer(g.world.http, shown(g.offer(REMOTE).commit))
     return g.tendOf(who).call("review-loop.handIn", { pullRequest: link })
   }
-  const handIn = (who: TendyId): Promise<Answer> => handInAs(who, LINK, (commit) => openAt(commit))
+  const handIn = async (who: TendyId): Promise<Answer> => {
+    const number = await opens(who)
+    return handInAs(who, linkOf(number), (commit) => openAt(commit, "OPEN", number))
+  }
+  const numberReviewed = (reviewer: TendyId): number => opened.get(entry(reviewer)?.parent ?? reviewer) ?? 1
   const look = async (): Promise<void> => {
     await g.advance(LOOK_MS)
     await g.acted()
@@ -81,9 +102,10 @@ const loopGarden = () => {
   const postNow = (who: TendyId, verdict: "approve" | "request-changes" | "comment"): Promise<Answer> => {
     const commit = g.standsAt(who)
     if (commit === null) throw new Error(`${who} stands at no commit`)
-    answer(g.world.http, openAt(commit))
-    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
-    return g.tendOf(who).call("pr.review", { owner: "o", repo: "r", number: 1, commit, verdict, body: "src/shelf.ts:4 drops the lid.", comments: [] })
+    const number = numberReviewed(who)
+    answer(g.world.http, openAt(commit, "OPEN", number))
+    g.world.http.respond("POST", `${PULLS}/${number}/reviews`, ok({ id: 40, html_url: `${linkOf(number)}#pullrequestreview-40` }))
+    return g.tendOf(who).call("pr.review", { owner: "o", repo: "r", number, commit, verdict, body: "src/shelf.ts:4 drops the lid.", comments: [] })
   }
   const post = async (who: TendyId, verdict: "approve" | "request-changes" | "comment"): Promise<Answer> => {
     const posted = await postNow(who, verdict)
@@ -97,7 +119,7 @@ const loopGarden = () => {
   }
   const stepIn = (read: Json, tendy: TendyId): Json => ((read as { readonly nodes: readonly (readonly Json[])[] }).nodes.find((node) => node[1] === tendy) ?? [])[3] ?? null
   const calls = (who: TendyId): readonly string[] => g.holds(entry(who)!).tools.map((one) => String(one.call))
-  return { g, lead, head, entry, start, reviewers, reviewerOf, asksOf, handIn, handInAs, postNow, post, look, flow, stepIn, calls }
+  return { g, lead, head, entry, start, reviewers, reviewerOf, asksOf, opens, handIn, handInAs, postNow, post, look, flow, stepIn, calls }
 }
 
 describe("review-loop.start, the one call the head of a garden makes", () => {
@@ -166,6 +188,18 @@ describe("review-loop.handIn, the Builder's pull request handed to a Reviewer", 
       true,
       false,
     ] as never)
+  })
+
+  test("a pull request the Builder does not hold is refused in words naming the ones it holds, and nothing starts; its own goes through", async () => {
+    const { g, start, reviewers, opens, handIn } = loopGarden()
+    const built = await start("Build the shelf.")
+    const other = await start("Build the lamp.")
+    await opens(built)
+    await opens(other)
+    const theirs = await g.tendOf(built).call("review-loop.handIn", { pullRequest: linkOf(2) })
+    const startedBefore = reviewers().length
+    const own = await handIn(built)
+    expect([kindOf(theirs), startedBefore, own]).toEqual([`denied: ${notHeldWords(linkOf(2), [linkOf(1)])}`, 0, done("handedIn", handedInWords)] as never)
   })
 
   test("a pullRequest that is not a pull request's link is refused in words, and nothing starts", async () => {
@@ -355,6 +389,7 @@ const decoder = new TextDecoder()
 const readyGarden = async () => {
   const loop = loopGarden()
   const { g } = loop
+  g.swap({ kind: "role", role: { ...fixer, listens: [] } })
   const built = await loop.start("Build the shelf.")
   await loop.handIn(built)
   await loop.postNow(loop.reviewerOf(0), "approve")
@@ -376,6 +411,13 @@ const readyGarden = async () => {
 describe("the loop's ready listener, run by the Builder whose pull request was approved: it leaves draft once CI is green", () => {
   test("it looks every 120 s", () => {
     expect([reviewLoop.listens.find((one) => one.id === "ready")?.every, READY_LOOK_MS]).toEqual([120_000, 120_000])
+  })
+
+  test("the listener reads the gates and readies the pull request itself: the Builder's own call of pr.gates or pr.ready is refused", async () => {
+    const { g, start } = loopGarden()
+    const built = g.tendOf(await start("Build the shelf."))
+    const ref = { owner: "o", repo: "r", number: 1 }
+    expect([kindOf(await built.call("pr.gates", ref)), kindOf(await built.call("pr.ready", ref))]).toEqual([`denied: ${BUILDER_ROLE} does not pick pr.gates`, `denied: ${BUILDER_ROLE} does not pick pr.ready`])
   })
 
   test("a Builder of the loop's role started without the loop, and one whose work is not approved, read no gate and ready nothing", async () => {

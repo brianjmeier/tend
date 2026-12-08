@@ -214,7 +214,7 @@ export type RoleBook = {
   input(call: CallName): ToolJsonSchema | null
 }
 
-export type Call = { readonly caller: Caller; readonly call: CallName; readonly input: Json }
+export type Call = { readonly caller: Caller; readonly within: ToolkitId | null; readonly call: CallName; readonly input: Json }
 
 export type Admitted = { readonly caller: Caller }
 

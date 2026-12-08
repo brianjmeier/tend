@@ -25,10 +25,12 @@ export const FORKED_PULL = "this pull request comes from a fork, so a Tendy does
 
 export type Briefed = Pick<PrFacts, "baseHead" | "head">
 
-export const reviewBrief = (ref: PrRef, facts: Briefed, more: string): string => [reviewOf(ref, facts), ...(more.trim() === "" ? [] : [more.trim()])].join("\n\n")
+export const reviewBrief = (ref: PrRef, facts: Briefed, picks: readonly CallName[], more: string): string => [reviewOf(ref, facts, picks), ...(more.trim() === "" ? [] : [more.trim()])].join("\n\n")
 
-const reviewOf = (ref: PrRef, facts: Briefed): string =>
-  `Review ${named(ref)}. Your checkout stands at its head, ${facts.head}, and holds its base at ${facts.baseHead}. Read the change with \`git diff ${facts.baseHead}...HEAD\` and \`git log ${facts.baseHead}..HEAD\`, read the code around it, and run its tests. Read its title, description and discussion with pr.view and its checks with pr.logs. Post your review with pr.review, naming the commit ${facts.head}.`
+const postsWith = (facts: Briefed, picks: readonly CallName[]): readonly string[] => (picks.includes("pr.review" as CallName) ? [` Post your review with pr.review, naming the commit ${facts.head}.`] : [])
+
+const reviewOf = (ref: PrRef, facts: Briefed, picks: readonly CallName[]): string =>
+  [`Review ${named(ref)}. Your checkout stands at its head, ${facts.head}, and holds its base at ${facts.baseHead}. Read the change with \`git diff ${facts.baseHead}...HEAD\` and \`git log ${facts.baseHead}..HEAD\`, read the code around it, and run its tests. Read its title, description and discussion with pr.view and its checks with pr.logs.`, ...postsWith(facts, picks)].join("")
 
 export const notYoursWords = (ref: PrRef): string => `nothing was posted on ${named(ref)}: it is not yours to review, as pr.startReviewer did not start you on it`
 
@@ -43,8 +45,6 @@ const unmovedWords = (ref: PrRef, now: string, why: string): string => `nothing 
 
 const personMovedWords = (ref: PrRef, now: string, read: string): string =>
   `${named(ref)}'s head is ${short(now)} now, not ${short(read)} that you read, so this review is not posted: read it again with pr.view and pr.diff, then review the head you read`
-
-export const noReviewPickWords = (role: string): string => `${role} does not pick pr.review, so a Tendy started in it could never post its review: start a role that works in a reading and picks pr.review`
 
 export const UNKEPT_REVIEWER = "the Reviewer started, but which pull request it reviews could not be kept, so it was ended and no Reviewer was left running: start it again"
 
@@ -88,7 +88,7 @@ const readingAtHead = (ref: PrRef, facts: PrFacts): ReadingAt | string => {
 }
 
 export const startReviewer = defineTool({
-  says: "Starts a Tendy in role inside your garden to review a pull request of this garden's repository: its checkout stands at the pull request's head with the base beside it, it reads the change there itself, and it posts its review on GitHub with pr.review. role must work in a reading and pick pr.review. more is said to it after its brief, \"\" for nothing more. once names this start, so a start retried with the same once starts no second Tendy; null starts a new one each time.",
+  says: "Starts a Tendy in role inside your garden to review a pull request of this garden's repository: its checkout stands at the pull request's head with the base beside it, it reads the change there itself, and it posts its review on GitHub with pr.review when role picks it. role must work in a reading. more is said to it after its brief, \"\" for nothing more. once names this start, so a start retried with the same once starts no second Tendy; null starts a new one each time.",
   input: { ...PR, role: "string", more: "string", once: { type: "schema", schema: { anyOf: [{ type: "string" }, { type: "null" }] }, description: "A key naming this start, or null." } },
   onlyReads: false,
   call: async (tend, input) => {
@@ -100,8 +100,6 @@ export const startReviewer = defineTool({
     if (!isMine(mine)) return mine
     const asked = `${input.owner}/${input.repo}`
     if (asked.toLowerCase() !== mine.name.toLowerCase()) return refused("denied", notThisGarden(asked, mine.name))
-    const picker = tend.startable().find((one) => one.role === input.role)
-    if (picker !== undefined && !picker.picks.includes("pr.review" as CallName)) return refused("invalid", noReviewPickWords(input.role))
     const ref = refOf(input)
     const found = await fresh(client(tend), ref)
     if (found.kind !== "found") return refusing(found)
@@ -109,7 +107,7 @@ export const startReviewer = defineTool({
     if (found.facts.fork) return refused("denied", FORKED_PULL)
     const reads = readingAtHead(ref, found.facts)
     if (typeof reads === "string") return refused("invalid", `${named(ref)} cannot be read: ${reads}`)
-    const started = await tend.start({ role: input.role, parent: lead, name: null, brief: reviewBrief(ref, found.facts, input.more), machine: null, route: null, once: once.value, reads, tells: "starter" })
+    const started = await tend.start({ role: input.role, parent: lead, name: null, brief: reviewBrief(ref, found.facts, tend.startable().find((one) => one.role === input.role)?.picks ?? [], input.more), machine: null, route: null, once: once.value, reads, tells: "starter" })
     const reviewer = valueOf(started, "started", text)
     if (reviewer.kind !== "value") return started
     const kept = await tend.store.put(jobKey(reviewer.value as TendyId), ref)

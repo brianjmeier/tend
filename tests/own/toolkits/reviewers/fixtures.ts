@@ -113,7 +113,7 @@ export const plantedOn = (auto: boolean, board: string) => {
   g.choose(AUTO_REVIEW, auto)
   g.choose(WATCH, true)
   const head = g.wear("lead")
-  for (const toolkit of ["reviewers", "pr", "github"]) expect(g.carry(idOf(head), "lead", toolkit).kind).toBe("done")
+  expect(g.carry(idOf(head), "lead", "reviewers").kind).toBe("done")
   return { g, head, ...lookerOn(g) }
 }
 

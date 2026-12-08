@@ -10,9 +10,6 @@ export default defineRole({
   id: "loop-builder",
   tools: [
     "review-loop.handIn",
-    "pr.startReviewer",
-    "pr.gates",
-    "pr.ready",
     "pr.open",
     "pr.view",
     "pr.logs",

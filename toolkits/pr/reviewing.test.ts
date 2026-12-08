@@ -10,11 +10,11 @@ import github from "../github/index"
 import { answer, detailOf, head, kindOf, ok, pull, signedIn, TEND, why } from "../github/fixtures"
 import { ONE, REST, reviewWords, writesSent } from "./fixtures"
 import pr from "./index"
-import { FORKED_PULL, headMovedWords, noReviewPickWords, notTheCommitWords, notThisGarden, notYoursWords, OWN_PULL, reviewBrief, unchosenWords, UNKEPT_REVIEWER } from "./reviewing"
+import { FORKED_PULL, headMovedWords, notTheCommitWords, notThisGarden, notYoursWords, OWN_PULL, reviewBrief, unchosenWords, UNKEPT_REVIEWER } from "./reviewing"
 
 const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
-const GLANCER = defineRole({ id: "glancer", tools: ["pr.view"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "reading" }, programTools: "all", palette: "role-1", offeredFirst: false })
+const GLANCER = defineRole({ id: "glancer", tools: ["pr.view", "pr.logs"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "reading" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const DESK = defineRole({ id: "desk", tools: ["pr.review"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
@@ -75,7 +75,7 @@ const reviewOf = (commit: string, verdict: string, body: string): Json => ({ ...
 describe("a Reviewer started on a pull request reads it in its own checkout and posts with pr.review", () => {
   test("pr.startReviewer starts the role it names inside the caller's garden, its checkout at the pull request's head with the base fetched beside it, briefed with the pull request, its base and its head, and no patch is read; its result wakes the caller", async () => {
     const { g, lead, entry, commit, id } = await onPull()
-    const brief = reviewBrief(ONE, { baseHead: head(0, 1), head: commit }, "")
+    const brief = reviewBrief(ONE, { baseHead: head(0, 1), head: commit }, reviewer.tools, "")
     expect([entry().role, entry().parent, g.record().starts.map((one) => [one.brief, one.tells]), g.standsAt(id), lead.readingOf(id), g.world.http.sent().filter((one) => one.url.includes("/files")).length]).toEqual([
       "reviewer",
       idOf(lead),
@@ -98,8 +98,8 @@ describe("a Reviewer started on a pull request reads it in its own checkout and 
     const again = startedOf(await lead.call("pr.startReviewer", { ...ASKED, more: "Read the kettle closely.", once: "kettle" }))
     answer(g.world.http, at(commit))
     const fresh = startedOf(await lead.call("pr.startReviewer", ASKED))
-    const brief = reviewBrief(ONE, { baseHead: head(0, 1), head: commit }, "Read the kettle closely.")
-    expect([again === first, fresh === first, g.record().starts.map((one) => [one.brief, one.once]), brief.endsWith("\n\nRead the kettle closely.")]).toEqual([true, false, [[brief, "kettle"], [reviewBrief(ONE, { baseHead: head(0, 1), head: commit }, ""), null]], true] as never)
+    const brief = reviewBrief(ONE, { baseHead: head(0, 1), head: commit }, reviewer.tools, "Read the kettle closely.")
+    expect([again === first, fresh === first, g.record().starts.map((one) => [one.brief, one.once]), brief.endsWith("\n\nRead the kettle closely.")]).toEqual([true, false, [[brief, "kettle"], [reviewBrief(ONE, { baseHead: head(0, 1), head: commit }, reviewer.tools, ""), null]], true] as never)
   })
 
   test("the brief carries nothing the pull request's author wrote: not its title, nor its branch", async () => {
@@ -173,13 +173,14 @@ describe("a Reviewer started on a pull request reads it in its own checkout and 
     expect([kindOf(closed), kindOf(merged), kindOf(folder), g.record().starts.length]).toEqual(["gone", "gone", "invalid", 0] as never)
   })
 
-  test("a role that works in a reading but does not pick pr.review is refused in words that say so, and starts nothing", async () => {
+  test("a role that works in a reading but does not pick pr.review is started all the same, and its brief does not name pr.review: more says how it posts", async () => {
     const g = planted()
     g.choose("repository", REMOTE)
     const commit = g.offer(REMOTE).commit
     answer(g.world.http, at(commit))
     const glancing = await g.wear("lead").call("pr.startReviewer", { ...ASKED, role: "glancer" })
-    expect([refusal(glancing), g.record().starts.length]).toEqual([`invalid: ${noReviewPickWords("glancer")}`, 0] as never)
+    const brief = g.record().starts.at(0)?.brief ?? ""
+    expect([glancing.kind, brief, brief.includes("pr.review")]).toEqual(["done", reviewBrief(ONE, { baseHead: head(0, 1), head: commit }, GLANCER.tools, ""), false] as never)
   })
 
   test("when which pull request a started Reviewer reviews cannot be kept, the Reviewer is ended and the refusal says none was left running", async () => {

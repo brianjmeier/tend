@@ -8,6 +8,7 @@ import { HOLDING } from "../../../../toolkits/pr/fixtures"
 import { actingDaemon, branchingDaemon, pinningDaemon, commentingDaemon, daemonBench, describingDaemon, erasingDaemon, fetchingDaemon, holdingDaemon, listingDaemon, machinesDaemon, makersDaemon, namingDaemon, owningDaemon, pressingDaemon, proposingDaemon, troublesDaemon, valuesDaemon } from "./test-support/bench"
 
 contract.calls(daemonBench)
+contract.nestedCalls(daemonBench)
 contract.stores(daemonBench)
 contract.listeners(daemonBench)
 contract.taughtListeners(daemonBench)

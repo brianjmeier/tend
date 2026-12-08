@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { defineRole, type Json, type Tend, type TendyId } from "tend"
+import { defineRole, defineToolkit, type Json, type Tend, type TendyId, type Toolkit } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { answer, detailOf, head, ok, pull, signedIn, status, TEND, type Pull } from "../github/fixtures"
@@ -7,7 +7,7 @@ import github from "../github/index"
 import { allSent, doneOf, ONE, planted } from "./fixtures"
 import pr from "./index"
 import { BOT_NUDGE_SETTING } from "./landing"
-import { NUDGE_AFTER_MINUTES, NUDGE_AFTER_SETTING } from "./nudge"
+import { NUDGE_AFTER_MINUTES, NUDGE_AFTER_SETTING, refusedLetter } from "./nudge"
 import { WATCH_LOOK_MS } from "./watch"
 
 const LINK = "https://github.com/o/r/pull/1"
@@ -40,6 +40,28 @@ const watched = async (nudge: string): Promise<Watched> => {
   const g = planted("t0ken")
   if (nudge !== "") g.choose("pr.botNudge", nudge)
   return { g, ...(await holding(g, "fixer")) }
+}
+
+const CARRIES_PR = defineRole({ id: "bystander", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["pr"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+
+const NOT_NOW: Toolkit = defineToolkit({
+  id: "not-now",
+  name: "Not now",
+  settings: [],
+  secrets: [],
+  tools: {},
+  listens: [],
+  publishes: {},
+  base: false,
+  supervises: { covers: "owner", supervisors: [{ id: "not-now", when: async (_tend, call) => (call.gated.kind === "tool" && call.gated.call === "pr.resolveBot" ? true : null), then: async () => ({ kind: "refuse", reason: "not now", stands: "until the person speaks" }) }], helpers: [] },
+  skills: [],
+  components: {},
+  ended: async () => {},
+})
+
+const idOf = (tend: Tend): TendyId => {
+  if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy")
+  return tend.caller.who.tendy
 }
 
 const READS_ONLY = defineRole({ id: "reader", tools: ["pr.view", "pr.owes", "pr.take"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
@@ -86,14 +108,26 @@ describe("the review bot is asked again on the clock", () => {
     expect(said(g)).toEqual([NUDGE, NUDGE])
   })
 
-  test("the post is the Tendy's own call of pr.resolveBot: a Tendy whose role does not pick it posts nothing and is sent no letter", async () => {
-    const g = garden({ toolkits: [github, pr], roles: [READS_ONLY] })
+  test("only the holder asks: a Tendy whose role carries pr but holds nothing never asks, and the holder asks once though its role does not pick pr.resolveBot", async () => {
+    const g = garden({ toolkits: [github, pr], roles: [READS_ONLY, CARRIES_PR] })
+    signedIn(g.world.processes, "t0ken")
+    g.choose("pr.botNudge", NUDGE)
+    const bystander = g.wear("bystander")
+    const { me } = await holding(g, "reader")
+    posting(g)
+    posting(g)
+    await look(g, ripe(), ripe(), ripe(), ripe())
+    expect([said(g), lettersTo(g, me), lettersTo(g, idOf(bystander))]).toEqual([[NUDGE], [], []])
+  })
+
+  test("a refusal by Safety of the ask is told to the holder in its words, and nothing is posted", async () => {
+    const g = garden({ toolkits: [github, pr, NOT_NOW], roles: [READS_ONLY] })
     signedIn(g.world.processes, "t0ken")
     g.choose("pr.botNudge", NUDGE)
     const { me } = await holding(g, "reader")
     posting(g)
     await look(g, ripe(), ripe())
-    expect([said(g), lettersTo(g, me)]).toEqual([[], []])
+    expect([said(g), lettersTo(g, me)]).toEqual([[], [refusedLetter({ ...ONE, link: LINK }, head(1, 1), "not-now refused pr.resolveBot: not now")]])
   })
 
   test("a Tendy from before records whose result names the pull request another holds: the two ask once between them", async () => {

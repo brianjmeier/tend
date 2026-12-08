@@ -1299,6 +1299,8 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const builder = startedBy(started)
     if (builder === null) throw new Error(JSON.stringify(started))
     await stepped(daemon.clock, async () => handsOn(daemon), (seen) => seen, LOOK_MS / STEP_MS)
+    const opened = await run(daemon, HOLDS_HANDING_IN, "pr.open", { owner: "acme", repo: "shelf", head: "robin/shelf", base: "main", title: "Teach the shelf to hold jars", body: "" })
+    if (opened.kind !== "done") throw new Error(JSON.stringify(opened))
     return builder
   }
 
@@ -1359,7 +1361,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const checked = checkedCalls(daemon)
     await daemon.stop()
     expect([seen.woken.length, seen.approvedLetters.length, seen.gone]).toEqual([1, 1, []] as never)
-    expect(checked).toEqual(["review-loop.start", "review-loop.handIn", "pr.startReviewer", "pr.review", "review-loop.handIn", "pr.startReviewer", "pr.review"])
+    expect(checked).toEqual(["review-loop.start", "pr.open", "review-loop.handIn", "pr.held", "pr.startReviewer", "pr.review", "review-loop.handIn", "pr.held", "pr.startReviewer", "pr.review"])
   })
 
   const CHECK_ID = /The check's id:\n````\n(\S+)\n/
@@ -1679,7 +1681,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const readied = await stepped(clock, async () => readiesSent(github), (sent) => sent > 0, 4 * OWED_LOOK_MS / STEP_MS)
     const role = (await linesOf(second)).find((one) => one.id === builder)?.role
     await second.stop()
-    expect([held, readied, role]).toEqual([1, 1, "fixer"] as never)
+    expect([held > 0, readied, role]).toEqual([true, 1, "fixer"] as never)
   })
 
   test("a Fixer the person started, with no review behind it, is never marked ready", async () => {

@@ -81,7 +81,7 @@ export const refusedLetter = (held: Held, head: string, why: string): string => 
 const callOnClock = async (tend: Tend, held: Held, head: string, call: string, letter: (why: string) => string): Promise<Outcome> => {
   const asked = await tend.call(call, { owner: held.owner, repo: held.repo, number: held.number })
   if (asked.kind !== "refused") return outcomeOf(asked)
-  if (asked.refusal.kind.kind === "denied" || tend.caller.who.kind !== "tendy") return SETTLED
+  if (tend.caller.who.kind !== "tendy") return SETTLED
   const told = await tend.mail(tend.caller.who.tendy, letter(asked.refusal.why))
   if (told.kind !== "done") return outcomeOf(told)
   await change(tend, held, (now) => ({ record: { ...now, nudgeRefused: head }, value: null }))

@@ -29,13 +29,13 @@ as usual.`
 
 const REVIEWING = `You review one pull request that the Lookout of your garden watches. Your checkout stands at its head, and Tend puts it back there before each of your turns; your brief names the pull request, its base and its head. Read the change itself: \`git diff <base>...HEAD\` and \`git log\`, the code around it and its tests, and run the tests and typechecks of what it touches. Read its discussion with \`pr.view\` and its checks with \`pr.logs\`. Judge the change, not its description. A finding is something you checked: it names a file and a line and says what goes wrong and when. Leave out what a formatter or a linter settles.
 
-Post your review with \`reviewers.post\` alone: it holds back what this garden waits on, checks each finding against the lines it cites, and posts the rest with pr.review for you. Never call pr.review or pr.reply yourself, never comment on GitHub otherwise, and never push to the branch you review. When \`reviewers.post\` says the head moved, your checkout already stands at the new head: read the change again there, check each of your earlier findings again, and post again.
+Post your review with \`reviewers.post\` alone: it holds back what this garden waits on, checks each finding against the lines it cites, and posts the rest with pr.review for you. Never comment on GitHub otherwise, and never push to the branch you review. When \`reviewers.post\` says the head moved, your checkout already stands at the new head: read the change again there, check each of your earlier findings again, and post again.
 
 When a test, a seed or a run needs a database, read what \`databases.lease\` says first, and do as it says.`
 
 export default defineRole({
   id: "lookout-reviewer",
-  tools: ["reviewers.post", "reviewers.hold", "pr.review", "pr.reply", "pr.view", "pr.diff", "pr.logs", "tendy.proposeName", "files.give", "databases.lease", "databases.held", "databases.release", "databases.using", "databases.releaseFor", "board.note", "board.erase"],
+  tools: ["reviewers.post", "reviewers.hold", "pr.view", "pr.diff", "pr.logs", "tendy.proposeName", "files.give", "databases.lease", "databases.held", "databases.release", "databases.using", "databases.releaseFor", "board.note", "board.erase"],
   listens: [],
   skills: [
     { name: "role", description: "You review one pull request a Lookout watches: read the change in your own checkout, judge the change itself, and post your review with reviewers.post.", body: REVIEWING },
