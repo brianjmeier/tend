@@ -7,7 +7,7 @@ import { SIGNED } from "./board.signature"
 export const Board = part({
   name: "Board",
   description:
-    "A kanban an agent fills, never HTML: Columns side by side, each named with how many it holds and scrolling its own cards. A wide board scrolls sideways inside its card; narrow, the columns stack. A Column whose cards wait on the person takes the waits tone. A card in it is a Card with a Badge for its kind in the plain tone, since its Column carries its state, a Title, and a Markdown line of its links, where a ticket or pull request is a markdown link and a Tendy's id is its garden.",
+    "A kanban an agent fills, never HTML: Columns side by side, each named with how many it holds and growing with its cards. A wide board scrolls sideways inside its card; narrow, the columns stack. A Column whose cards wait on the person takes the waits tone. A card in it is a Card with a Badge for its kind in the plain tone, since its Column carries its state, a Title, and a Markdown line of its links, where a ticket or pull request is a markdown link and a Tendy's id is its garden.",
   props: z.object({ name: words, children: holdsOnly(Column) }),
   controls: {},
   signed: SIGNED,
