@@ -13,7 +13,7 @@ import { sealedClient } from "./phone/test-support/phone"
 import { startRelay } from "../../relay/src/program"
 import { asideFolderOf, type Copy } from "./tendies/home-copy"
 import { FAR_HOME_COPY } from "./tendies/home-move"
-import { DEVBOX, FAKE_REPO, ROOT, UNTOLD, cleanupScratch, composedAs, composedWith, cutOff, daemonOf, farBuilder, firstData, homeOf, kindOfBody, launched, leapedUntil, linesOf, linkedAs, linkedPairOn, listedOf, listedOn, nameOn, partsOf, restingLeaps, rowsOf, rpc, rpcAnswer, said, sayOf, scratch, socketOf, startOn, started, tendyToken, until, whyOfBody, type Daemon } from "./test-support/compose-harness"
+import { DEVBOX, FAKE_REPO, LEAP_BUDGET, LEAP_MS, ROOT, UNTOLD, cleanupScratch, composedAs, composedWith, cutOff, daemonOf, farBuilder, firstData, homeOf, kindOfBody, launched, leapedUntil, linesOf, linkedAs, linkedPairOn, listedOf, listedOn, nameOn, partsOf, restingLeaps, rowsOf, rpc, rpcAnswer, said, sayOf, scratch, socketOf, startOn, started, tendyToken, until, whyOfBody, type Daemon } from "./test-support/compose-harness"
 import { BUILT, PAGE_READ, PLAN, atHome, boardOn, cycled, dataUntil, devboxPair, homeIdle, homePartsOf, homeSettingsOf, keptCopyOn, keptPair, movedTo, paged, parentsHeld, personWords, raised, rootCode, rootPair, rootSpoken, rootsOn, sameBoard, sentOf, textUnder, tool, treeOf } from "./test-support/compose-peer-harness"
 
 afterEach(cleanupScratch)
@@ -556,9 +556,9 @@ test("with the first machine cut off, Move Home here on devbox claims Home from 
     const claimed = kindOfBody((await rpc(pair.far(), "tendies.claimHome", pair.far().app, {})).body)
     const onDevbox = await rootsOn(pair.far())
     pair.mend()
-    const roots = await leapedUntil(pair.clock, () => rootsOn(pair.home), (seen) => seen.length === 1 && seen[0]![1] === "devbox")
+    const roots = await pair.clock.until(LEAP_BUDGET * LEAP_MS, () => rootsOn(pair.home), (seen) => seen.length === 1 && seen[0]![1] === "devbox")
     const folder = asideFolderOf({ epoch: 0, by: "", generation: 0 })
-    const aside = await until(() => textUnder(join(pair.home.under, "state", folder)), (seen) => seen.includes("said while cut off") && seen.includes("automations"))
+    const aside = await pair.clock.until(LEAP_BUDGET * LEAP_MS, () => textUnder(join(pair.home.under, "state", folder)), (seen) => seen.includes("said while cut off") && seen.includes("automations"))
     const asked = await dataUntil(pair.far(), (data) => data.asks.some((one) => one.from === root))
     await pair.stop()
     expect([byTendy.status, claimed, onDevbox, roots]).toEqual([401, "done", [[root, "devbox"]], [[root, "devbox"]]])
