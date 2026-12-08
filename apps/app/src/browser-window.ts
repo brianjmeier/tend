@@ -24,6 +24,74 @@ export const millisecondsOf = (written: string): number => {
   return said.endsWith("ms") ? parseFloat(said) : parseFloat(said) * MS_IN_A_SECOND
 }
 
+const EVEN = (done: number): number => done
+
+const bezier = (one: number, two: number, at: number): number => 3 * one * (1 - at) ** 2 * at + 3 * two * (1 - at) * at ** 2 + at ** 3
+
+const CURVE_STEPS = 30
+
+export const curveOf = (written: string): ((done: number) => number) => {
+  const found = /cubic-bezier\(([^)]+)\)/.exec(written)
+  const numbers = found?.[1]?.split(",").map(Number) ?? []
+  if (numbers.length !== 4 || numbers.some(Number.isNaN)) return EVEN
+  const [x1 = 0, y1 = 0, x2 = 1, y2 = 1] = numbers
+  return (done) => {
+    if (done <= 0) return 0
+    if (done >= 1) return 1
+    let low = 0
+    let high = 1
+    for (let step = 0; step < CURVE_STEPS; step += 1) {
+      const middle = (low + high) / 2
+      if (bezier(x1, x2, middle) < done) low = middle
+      else high = middle
+    }
+    return bezier(y1, y2, (low + high) / 2)
+  }
+}
+
+const STOPS_A_GLIDE = ["wheel", "touchstart", "pointerdown", "keydown"] as const
+
+const gliding = new WeakMap<HTMLElement, () => void>()
+
+const landingIn = (element: HTMLElement, scroller: HTMLElement): number => {
+  const margin = parseFloat(getComputedStyle(element).scrollMarginTop) || 0
+  const wanted = scroller.scrollTop + element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - margin
+  return Math.max(0, Math.min(wanted, scroller.scrollHeight - scroller.clientHeight))
+}
+
+const jump = (element: HTMLElement): void => {
+  const scroller = scrollerOf(element)
+  if (scroller !== null) gliding.get(scroller)?.()
+  element.scrollIntoView({ block: "start" })
+}
+
+const glide = (element: HTMLElement): void => {
+  const scroller = scrollerOf(element)
+  const style = getComputedStyle(element)
+  const ms = millisecondsOf(style.getPropertyValue("--duration-glide"))
+  if (scroller === null || !(ms > 0)) return jump(element)
+  gliding.get(scroller)?.()
+  const ease = curveOf(style.getPropertyValue("--ease-out"))
+  const from = scroller.scrollTop
+  let started: number | null = null
+  let frame = 0
+  const stop = (): void => {
+    cancelAnimationFrame(frame)
+    STOPS_A_GLIDE.forEach((name) => scroller.removeEventListener(name, stop))
+    if (gliding.get(scroller) === stop) gliding.delete(scroller)
+  }
+  const step = (now: number): void => {
+    started ??= now
+    const done = Math.min(1, (now - started) / ms)
+    scroller.scrollTop = from + (landingIn(element, scroller) - from) * ease(done)
+    if (done < 1) frame = requestAnimationFrame(step)
+    else stop()
+  }
+  STOPS_A_GLIDE.forEach((name) => scroller.addEventListener(name, stop, { passive: true }))
+  gliding.set(scroller, stop)
+  frame = requestAnimationFrame(step)
+}
+
 export const browserScroll: Scroll = {
   anchor: (log) => {
     const top = log.getBoundingClientRect().top
@@ -51,7 +119,7 @@ export const browserScroll: Scroll = {
   bottom: (log) => {
     log.scrollTop = log.scrollHeight
   },
-  reveal: (element) => element.scrollIntoView({ block: "start" }),
+  reveal: (element, way) => (way === "glide" ? glide(element) : jump(element)),
   resized: (log, changed) => {
     const observer = new ResizeObserver(changed)
     observer.observe(log)

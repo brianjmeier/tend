@@ -15,7 +15,7 @@ import { useReach, type ThisPhone } from "../../../kit/offered"
 import { pressClass } from "../../../kit/primitives"
 import { ThisPhoneSection } from "../../../phone/this-phone"
 import { GroupHeading, SettingsCard } from "../../../settings/group"
-import { useScroll, type Scroll } from "../../../transcript/scroll"
+import { useScroll, type RevealWay, type Scroll } from "../../../transcript/scroll"
 import { isNamed, openedFor, useSettingsPort, type FirstSection, type NamedSection } from "../../settings-port"
 import { drawn, type Given } from "../drawing"
 import { PageHead } from "../head/head"
@@ -62,7 +62,7 @@ const inView = (scroll: Scroll, page: HTMLElement): NamedSection | null => {
 export function SettingsSection({ kind, children }: { readonly kind: NamedSection; readonly children: ReactNode }) {
   const heading = useId()
   return (
-    <section aria-labelledby={heading} data-settings-section={kind} className="flex min-w-0 scroll-mt-2 flex-col gap-4">
+    <section aria-labelledby={heading} data-settings-section={kind} className="flex min-w-0 scroll-mt-6 flex-col gap-4">
       <h2 id={heading} className="m-0 text-eyebrow uppercase text-faint">
         {sectionNamed(kind).words}
       </h2>
@@ -137,19 +137,23 @@ function SectionedPage({ title, kinds, first, home, onShown, children }: {
     onShown(shown)
   }
   const held = useRef<NamedSection | null>(heldAtOpen(first))
-  const reveal = useCallback((): void => {
-    const page = pageRef.current
-    const section = page === null || held.current === null ? null : sectionAt(page, held.current)
-    if (section !== null) scroll.reveal(section)
-  }, [scroll])
+  const reveal = useCallback(
+    (way: RevealWay): void => {
+      const page = pageRef.current
+      const section = page === null || held.current === null ? null : sectionAt(page, held.current)
+      if (section !== null) scroll.reveal(section, way)
+    },
+    [scroll],
+  )
   useLayoutEffect(() => {
     const measure = pageRef.current?.querySelector<HTMLElement>("[data-settings-measure]") ?? null
-    reveal()
-    return measure === null ? undefined : scroll.resized(measure, reveal)
+    const hold = (): void => reveal("jump")
+    hold()
+    return measure === null ? undefined : scroll.resized(measure, hold)
   }, [reveal, scroll])
   const goTo = (kind: NamedSection): void => {
     held.current = kind
-    reveal()
+    reveal("glide")
     report(shownOf(kind, opened, home))
   }
   const scrolled = (): void => {

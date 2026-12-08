@@ -103,7 +103,7 @@ test("a SettingsPage on a board opens at its top and scrolls the board to no sec
   const onBoard = board.scroll.revealed.length
   cleanup()
   const page = await act(async () => drawnSettings(fixture(), { call: client.call, opensOn: MOSS, appearance: RESTING_APPEARANCE, updates: null, onShown: () => {} }))
-  expect([onBoard, page.scroll.revealed.map((one) => one.dataset["settingsSection"]).at(-1)]).toEqual([0, "gardens"])
+  expect([onBoard, page.scroll.revealed.map((one) => one.element.dataset["settingsSection"]).at(-1)]).toEqual([0, "gardens"])
 })
 
 const FERN = { id: "fern-large", name: "Fern Large", efforts: [], defaultEffort: null, preferred: false, route: null, price: null, context: null, output: null, reasoning: null, images: null }

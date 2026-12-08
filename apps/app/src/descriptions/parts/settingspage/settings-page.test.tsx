@@ -269,6 +269,14 @@ describe("the one page", () => {
     expect([opened, scrolledByHand, pressed, grown()]).toEqual([[["machines"], ["machines"], ["machines"]], [], [["phone"], ["phone"]], []])
   })
 
+  test("a press down the side glides to its section, while opening at a section and holding it there as the page fills in jump", async () => {
+    const scroll = await shownOn("machines", atHome([SOUND], ALWAYS).client, null)
+    act(() => scroll.resize())
+    await press(within(within(document.body).getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "Phone" }))
+    act(() => scroll.resize())
+    expect(scroll.revealed.map((one) => `${one.element.dataset["settingsSection"]} ${one.way}`)).toEqual(["machines jump", "machines jump", "phone glide", "phone jump"])
+  })
+
   test("scrolled by hand, it says the section whose heading has reached the top of the page, and the last section once the page is at its end", async () => {
     const said: FirstSection[] = []
     const TOPS: Readonly<Record<string, number>> = { signins: 0, secrets: 400, gardens: 800, machines: 1600, phone: 2400, look: 2800 }

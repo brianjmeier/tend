@@ -10,6 +10,8 @@ export type Anchor = { readonly row: number; readonly offset: number }
 
 export type NearView = { readonly element: Element; readonly shown: boolean }
 
+export type RevealWay = "jump" | "glide"
+
 export type Scroll = {
   readonly anchor: (log: HTMLElement) => Anchor | null
   readonly hold: (log: HTMLElement, anchor: Anchor) => boolean
@@ -18,7 +20,7 @@ export type Scroll = {
   readonly position: (log: HTMLElement) => number
   readonly end: (log: HTMLElement) => number
   readonly bottom: (log: HTMLElement) => void
-  readonly reveal: (element: HTMLElement) => void
+  readonly reveal: (element: HTMLElement, way: RevealWay) => void
   readonly resized: (log: HTMLElement, changed: () => void) => () => void
   readonly size: (element: HTMLElement) => Size
   readonly place: (element: HTMLElement) => Size

@@ -1,12 +1,12 @@
 import type { Size } from "../src/kit/measure"
-import type { Anchor, Box, NearView, Scroll, Spot } from "../src/transcript/scroll"
+import type { Anchor, Box, NearView, RevealWay, Scroll, Spot } from "../src/transcript/scroll"
 
 export type FakeScroll = Scroll & {
   near: Scroll["near"]
   readonly held: Anchor[]
   readonly bottoms: { count: number }
   readonly bottomed: HTMLElement[]
-  readonly revealed: HTMLElement[]
+  readonly revealed: { readonly element: HTMLElement; readonly way: RevealWay }[]
   readonly resize: () => void
   readonly resizeWhere: (changed: (element: HTMLElement) => boolean) => void
   readonly watched: () => number
@@ -71,7 +71,7 @@ export const fakeScroll = (): FakeScroll => {
       fake.bottoms.count += 1
       fake.bottomed.push(log)
     },
-    reveal: (element) => void fake.revealed.push(element),
+    reveal: (element, way) => void fake.revealed.push({ element, way }),
     resized: (log, changed) => {
       watchers.add(changed)
       on.set(changed, log)
