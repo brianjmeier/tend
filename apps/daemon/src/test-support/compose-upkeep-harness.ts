@@ -69,7 +69,7 @@ import { skillDescription } from "../../../../packages/tend/src/role"
 import { asideFolderOf, type Copy } from "../tendies/home-copy"
 import { ASK_DEADLINE_MS, FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY, homeOlderWords, homeUnreadWords, MOVE_AGAIN_MS } from "../tendies/home-move"
 import { DERIVED_PROVIDED } from "../settings/test-support/provided"
-import { ACCEPTANCE, GIT_ENV, GIT_REPOS, ROOT, SDK, chosen, firstData, git, homeOf, lastToken, launched, linesOf, linkedPairWith, realBuild, rpc, rpcAnswer, scratch, startOn, started, tendyToken, until, type Daemon, type RepoOf, type RestingClock } from "./compose-harness"
+import { ACCEPTANCE, GIT_ENV, GIT_REPOS, ROOT, SDK, UNTOLD, chosen, composedWith, daemonOf, restingLeaps, firstData, git, homeOf, lastToken, launched, linesOf, linkedPairWith, realBuild, rpc, rpcAnswer, scratch, startOn, started, tendyToken, until, type Daemon, type RepoOf, type RestingClock } from "./compose-harness"
 
 export const LAMP = `import { defineToolkit, refused } from "tend"
 
@@ -176,7 +176,7 @@ export const rowsOn = async (daemon: Daemon): Promise<readonly Row[]> => {
     return read?.items ?? []
   }
 
-export const upkeepPair = async (repoOf: RepoOf) => {
+const upkeepCode = async (): Promise<string> => {
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
     await writeFile(`${code}/toolkits/lamp.ts`, LAMP)
@@ -184,11 +184,19 @@ export const upkeepPair = async (repoOf: RepoOf) => {
     await writeFile(`${code}/toolkits/tendy.ts`, await readFile(resolve(ROOT, "toolkits/tendy/index.ts"), "utf8"))
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
     await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "lamp.light"]`))
+    return code
+  }
+
+const upkeepYours = async (roles: readonly string[]): Promise<string> => {
     const yours = await scratch()
     await upkeepIn(yours)
     await mkdir(`${yours}/roles`, { recursive: true })
-    await cp(resolve(ROOT, "tests/own/roles/upkeep.ts"), `${yours}/roles/upkeep.ts`)
-    const place = await scratch()
+    await Promise.all(roles.map((role) => cp(resolve(ROOT, `tests/own/roles/${role}.ts`), `${yours}/roles/${role}.ts`)))
+    return yours
+  }
+
+export const upkeepPair = async (repoOf: RepoOf) => {
+    const [code, yours, place] = await Promise.all([upkeepCode(), upkeepYours(["upkeep"]), scratch()])
     await upkeepIn(`${place}/${HANDED_AS}`)
     await writeFile(`${place}/handed`, `${HANDED_AS}\n${"a".repeat(64)}\n${yours}\n`)
     const pair = await linkedPairWith(code, (under) => realBuild(`${under}/builds`, SDK), repoOf, "yolo", "dialing", place)
@@ -198,7 +206,17 @@ export const upkeepPair = async (repoOf: RepoOf) => {
     const far = TendyId.spelled(fieldOf(Reflect.get(Object(started), "done"), "started"))
     await minutesUntil(pair.clock, async () => [...(await linesOf(pair.home)), ...(await linesOf(pair.far()))], (lines) => lines.filter((one) => one.id === far).length === 2)
     await chosen(pair.home, far, "yolo")
-    return { pair, root, farToken: tendyToken(pair.far(), 0), yours }
+    return { pair, root, farToken: tendyToken(pair.far(), 0) }
+  }
+
+const upkeepHome = async (roles: readonly string[]) => {
+    const [code, yours, under] = await Promise.all([upkeepCode(), upkeepYours(roles), scratch()])
+    const clock = restingLeaps()
+    const home = await daemonOf(await composedWith(code, (at) => realBuild(`${at}/builds`, SDK), GIT_REPOS, UNTOLD, under, [], clock), under)
+    const root = await homeOf(home)
+    await chosen(home, root, "yolo")
+    await rpc(home, "settings.writeHere", home.app, { id: "code.own", path: [], value: yours })
+    return { home, clock, root, stop: () => home.stop() }
   }
 
 export const filedThrough = async (daemon: Daemon, token: string, shelf: number, title: string): Promise<Json> => {
@@ -367,38 +385,35 @@ export const readyRemote = async (lamps: readonly Lamp[], date: string | null) =
 export type Built = { readonly id: TendyId; readonly name: string; readonly parent: TendyId | null }
 
 export const builderBench = async (automations: "on" | "off", lamps: readonly Lamp[], date: string | null, role: "with the Builder's role" | "without it") => {
-    const { pair, root, yours } = await upkeepPair(GIT_REPOS)
-    if (role === "with the Builder's role") await cp(resolve(ROOT, "tests/own/roles/upkeep-builder.ts"), `${yours}/roles/upkeep-builder.ts`)
-    if (role === "with the Builder's role") await cp(resolve(ROOT, "tests/own/roles/upkeep-reviewer.ts"), `${yours}/roles/upkeep-reviewer.ts`)
-    const remote = await readyRemote(lamps, date)
-    await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "repository", path: [], value: remote.url })
-    await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "automations", path: [], value: automations })
+    const [{ home, clock, root, stop }, remote] = await Promise.all([upkeepHome(role === "with the Builder's role" ? ["upkeep", "upkeep-builder", "upkeep-reviewer"] : ["upkeep"]), readyRemote(lamps, date)])
+    await rpc(home, "settings.write", home.app, { tendy: root, id: "repository", path: [], value: remote.url })
+    await rpc(home, "settings.write", home.app, { tendy: root, id: "automations", path: [], value: automations })
     const listed = role === "with the Builder's role" ? '"upkeep-builder"' : '"upkeep"'
-    await minutesUntil(pair.clock, async () => JSON.stringify((await rpc(pair.home, "code.yours", pair.home.app, { machine: "local" })).body), (seen) => seen.includes(listed))
+    await minutesUntil(clock, async () => JSON.stringify((await rpc(home, "code.yours", home.app, { machine: "local" })).body), (seen) => seen.includes(listed))
     const keeperOn = async () => {
-      const started = await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role: "upkeep", parent: root, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+      const started = await rpcAnswer(home, "tendies.start", home.app, { name: null, role: "upkeep", parent: root, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
       const tendy = TendyId.spelled(fieldOf(Reflect.get(Object(started), "done"), "started"))
-      const token = lastToken(pair.home)
-      return { tendy, token, call: (call: string, input: Json) => rpcAnswer(pair.home, "tools.call", token, { call: `upkeep.${call}`, input }) }
+      const token = lastToken(home)
+      return { tendy, token, call: (call: string, input: Json) => rpcAnswer(home, "tools.call", token, { call: `upkeep.${call}`, input }) }
     }
-    const builders = async (): Promise<readonly Built[]> => (await linesOf(pair.home)).filter((one) => String(one.role) === "upkeep-builder").map((one) => ({ id: one.id, name: one.name, parent: one.parent }))
-    const automate = (value: "on" | "off") => rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "automations", path: [], value })
+    const builders = async (): Promise<readonly Built[]> => (await linesOf(home)).filter((one) => String(one.role) === "upkeep-builder").map((one) => ({ id: one.id, name: one.name, parent: one.parent }))
+    const automate = (value: "on" | "off") => rpc(home, "settings.write", home.app, { tendy: root, id: "automations", path: [], value })
     const builderToken = (): string => {
-      const launch = pair.home.program.launches().filter((one) => one.skills.some((skill) => String(skill.name) === "building-a-ticket")).at(-1)
+      const launch = home.program.launches().filter((one) => one.skills.some((skill) => String(skill.name) === "building-a-ticket")).at(-1)
       if (launch === undefined) throw new Error("no Builder was launched")
       return launch.mcp.env[TOKEN_VARIABLE] ?? ""
     }
     const factsOf = async (keeper: { readonly call: (call: string, input: Json) => Promise<unknown> }): Promise<Readonly<Record<string, Json>>> => Object(Reflect.get(Object(Reflect.get(Object(await keeper.call("peek", {})), "done")), "kept"))
     const startsOf = async (keeper: { readonly call: (call: string, input: Json) => Promise<unknown> }): Promise<readonly string[]> =>
       Object.entries(await factsOf(keeper)).flatMap(([key, value]) => (key.startsWith("start:") ? [`${key.slice(key.lastIndexOf("/") + 1).replace(/@[0-9a-f]{40}/, "")} ${fieldOf(value, "kind")}`] : [])).sort()
-    const launched = (): number => pair.home.program.launches().filter((one) => one.skills.some((skill) => String(skill.name) === "building-a-ticket")).length
+    const launched = (): number => home.program.launches().filter((one) => one.skills.some((skill) => String(skill.name) === "building-a-ticket")).length
     const settled = async (keeper: { readonly call: (call: string, input: Json) => Promise<unknown> }, count: number, launches: number): Promise<readonly Built[]> => {
-      const seen = await minutesUntil(pair.clock, async () => ({ built: await builders(), starts: await startsOf(keeper), launches: launched() }), (look) => look.built.length === count && look.launches === launches && look.starts.every((line) => !line.endsWith(" claimed")))
+      const seen = await minutesUntil(clock, async () => ({ built: await builders(), starts: await startsOf(keeper), launches: launched() }), (look) => look.built.length === count && look.launches === launches && look.starts.every((line) => !line.endsWith(" claimed")))
       return seen.built
     }
     const mainRead = (keeper: { readonly call: (call: string, input: Json) => Promise<unknown> }, head: string) =>
-      pair.clock.until(MAIN_READ_WITHIN_MINUTES * MINUTE_MS, async () => fieldOf(Reflect.get(Object(await keeper.call("main", {})), "done"), "main"), (seen) => seen === head)
-    return { pair, root, remote, keeperOn, builders, automate, builderToken, factsOf, startsOf, settled, mainRead }
+      clock.until(MAIN_READ_WITHIN_MINUTES * MINUTE_MS, async () => fieldOf(Reflect.get(Object(await keeper.call("main", {})), "done"), "main"), (seen) => seen === head)
+    return { home, clock, stop, root, remote, keeperOn, builders, automate, builderToken, factsOf, startsOf, settled, mainRead }
   }
 
 export const rowOf = (rows: readonly DeskRow[], lamp: Lamp): readonly [string, string | null] => {
@@ -411,13 +426,15 @@ export const HOUR_MS = 60 * MINUTE_MS
 export const startedBy = (facts: Readonly<Record<string, Json>>, lamp: Lamp): string => fieldOf(Object.entries(facts).find(([key, value]) => key.startsWith(`start:${lamp.path}@`) && fieldOf(value, "kind") === "started")?.[1], "tendy")
 
 export const reviewBench = async (automations: "on" | "off") => {
-    const b = await builderBench(automations, [lampAt(0)], null, "with the Builder's role")
+    const b = await builderBench("off", [lampAt(0)], null, "with the Builder's role")
     const keeper = await b.keeperOn()
-    if (automations === "off") await b.automate("on")
+    const started = await rpcAnswer(b.home, "tendies.start", b.home.app, { name: null, role: "upkeep-builder", parent: keeper.tendy, brief: `Build ${lampAt(0).id}.`, machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const blob = blobOf(lampText(lampAt(0), "ready-for-agent", ""))
+    await keeper.call("seed", { key: `start:${lampAt(0).path}@${blob}#1`, value: JSON.stringify({ kind: "started", path: lampAt(0).path, blob, n: 1, at: b.clock.now(), tendy: fieldOf(Reflect.get(Object(started), "done"), "started") }) })
     const [builder] = await b.settled(keeper, 1, 1)
     if (builder === undefined) throw new Error("no Builder started")
-    if (automations === "off") await b.automate("off")
-    const launch = b.pair.home.program.launches().filter((one) => one.skills.some((skill) => String(skill.name) === "building-a-ticket")).at(-1)
+    if (automations === "on") await b.automate("on")
+    const launch = b.home.program.launches().filter((one) => one.skills.some((skill) => String(skill.name) === "building-a-ticket")).at(-1)
     if (launch === undefined) throw new Error("no Builder was launched")
     const token = launch.mcp.env[TOKEN_VARIABLE] ?? ""
     const commit = async (words: string): Promise<string> => {
@@ -428,36 +445,36 @@ export const reviewBench = async (automations: "on" | "off") => {
     }
     const handedIn = { commit: "" }
     const handIn = async (sha: string) => {
-      const answer = await rpcAnswer(b.pair.home, "tools.call", token, { call: "upkeep.handIn", input: { commit: sha } })
+      const answer = await rpcAnswer(b.home, "tools.call", token, { call: "upkeep.handIn", input: { commit: sha } })
       if (answer.kind === "done") handedIn.commit = sha
       return answer
     }
-    const callAs = (as: string, call: string, input: Json) => rpcAnswer(b.pair.home, "tools.call", as, { call, input })
-    const reviewers = async (): Promise<readonly Built[]> => (await linesOf(b.pair.home)).filter((one) => String(one.role) === "upkeep-reviewer").map((one) => ({ id: one.id, name: one.name, parent: one.parent }))
-    const reviewerLaunches = () => b.pair.home.program.launches().filter((one) => one.skills.some((skill) => String(skill.name) === "reviewing-a-hand-in"))
+    const callAs = (as: string, call: string, input: Json) => rpcAnswer(b.home, "tools.call", as, { call, input })
+    const reviewers = async (): Promise<readonly Built[]> => (await linesOf(b.home)).filter((one) => String(one.role) === "upkeep-reviewer").map((one) => ({ id: one.id, name: one.name, parent: one.parent }))
+    const reviewerLaunches = () => b.home.program.launches().filter((one) => one.skills.some((skill) => String(skill.name) === "reviewing-a-hand-in"))
     const post = (verdict: "approve" | "ask for changes", body: string) => {
       const last = reviewerLaunches().at(-1)
-      return rpcAnswer(b.pair.home, "tools.call", last?.mcp.env[TOKEN_VARIABLE] ?? "", { call: "upkeep.review", input: { commit: handedIn.commit, verdict, body } })
+      return rpcAnswer(b.home, "tools.call", last?.mcp.env[TOKEN_VARIABLE] ?? "", { call: "upkeep.review", input: { commit: handedIn.commit, verdict, body } })
     }
-    const verdictMails = (): readonly string[] => b.pair.home.program.deliveries().map((one) => one.text).filter((text) => text.includes("a Reviewer who did not build it,"))
-    const row = async () => rowOf(await deskOf(b.pair.home, keeper.tendy), lampAt(0))
+    const verdictMails = (): readonly string[] => b.home.program.deliveries().map((one) => one.text).filter((text) => text.includes("a Reviewer who did not build it,"))
+    const row = async () => rowOf(await deskOf(b.home, keeper.tendy), lampAt(0))
     const reviewersUntil = async (launched: number): Promise<readonly Built[]> => {
-      await minutesUntil(b.pair.clock, row, (seen) => seen[1]?.includes(" reviews ") === true && reviewerLaunches().length === launched)
+      await minutesUntil(b.clock, row, (seen) => seen[1]?.includes(" reviews ") === true && reviewerLaunches().length === launched)
       return reviewers()
     }
-    const rowUntil = (holds: (seen: readonly [string, string | null]) => boolean) => minutesUntil(b.pair.clock, row, holds)
+    const rowUntil = (holds: (seen: readonly [string, string | null]) => boolean) => minutesUntil(b.clock, row, holds)
     const reviewerToken = (): string => reviewerLaunches().at(-1)?.mcp.env[TOKEN_VARIABLE] ?? ""
-    const toldUntil = (count: number) => minutesUntil(b.pair.clock, async () => ({ mails: verdictMails().length, standing: (await reviewers()).length }), (seen) => seen.mails === count && seen.standing === 0)
+    const toldUntil = (count: number) => minutesUntil(b.clock, async () => ({ mails: verdictMails().length, standing: (await reviewers()).length }), (seen) => seen.mails === count && seen.standing === 0)
     const doneOf = async (call: string, input: Json): Promise<unknown> => Reflect.get(Object(Reflect.get(Object(await keeper.call(call, input)), "done")), call)
     return { ...b, keeper, builder, launch, token, commit, handIn, handedIn, callAs, reviewers, reviewerLaunches, reviewerToken, post, verdictMails, row, reviewersUntil, rowUntil, toldUntil, doneOf }
   }
 
 export const contractOf = async (b: Awaited<ReturnType<typeof reviewBench>>) => {
-    await startOn(b.pair.home, b.root, "local", "yolo")
-    const other = lastToken(b.pair.home)
+    await startOn(b.home, b.root, "local", "yolo")
+    const other = lastToken(b.home)
     const asOthers = async (calls: readonly (readonly [string, Json])[]): Promise<readonly (string | number)[]> => [
       ...(await Promise.all([b.keeper.token, other, b.token].flatMap((as) => calls.map(([call, input]) => b.callAs(as, call, input))))).map((one) => one.kind),
-      ...(await Promise.all(calls.map(([call, input]) => rpc(b.pair.home, "tools.call", b.pair.home.app, { call, input })))).map((one) => one.status),
+      ...(await Promise.all(calls.map(([call, input]) => rpc(b.home, "tools.call", b.home.app, { call, input })))).map((one) => one.status),
     ]
     const unchanged = async (calls: () => Promise<readonly (string | number)[]>) => {
       const before = JSON.stringify(await b.factsOf(b.keeper))
