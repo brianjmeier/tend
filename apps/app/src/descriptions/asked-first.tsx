@@ -19,11 +19,11 @@ function Asking({ change, why, onAnswer }: { readonly change: AskedChange; reado
       <ConfirmCover title={change.title} says={sentence(why)} onClose={() => onAnswer(false)}>
         {() => (
           <>
-            <Press kind="primary" icon="check" onClick={() => onAnswer(true)}>
-              Change
-            </Press>
             <Press kind="quiet" icon="x" onClick={() => onAnswer(false)}>
               Cancel
+            </Press>
+            <Press kind="primary" icon="check" onClick={() => onAnswer(true)}>
+              Change
             </Press>
           </>
         )}

@@ -9,15 +9,15 @@ afterEach(cleanup)
 
 const REST = 'root = Stack("stack", [Confirm("Rest this garden?", "Its Tendy stops. Everything is kept, and you can wake it.", "Rest it", "archive", @Do("rest"), @Do("keep"))])'
 
-test("a Confirm asks its question, names what will happen, and offers the press that does it beside Keep it, its question in the heading voice", () => {
+test("a Confirm asks its question, names what will happen, and offers Keep it then the press that does it, drawn like every other confirm", () => {
   const view = drawnFrom(REST)
   const asked = view.getByRole("alertdialog", { name: "Rest this garden?" })
   expect(asked.getAttribute("aria-modal")).toBe("true")
-  expect(within(asked).getByRole("heading", { name: "Rest this garden?" }).className.includes("text-page-heading")).toBe(true)
+  expect(within(asked).getByRole("heading", { name: "Rest this garden?" }).className.includes("text-pane-title")).toBe(true)
   expect(within(asked).getByText("Its Tendy stops. Everything is kept, and you can wake it.")).toBeTruthy()
   expect(within(asked).getAllByRole("button").map((press) => [press.textContent, press.querySelector("svg") !== null])).toEqual([
-    ["Rest it", true],
     ["Keep it", true],
+    ["Rest it", true],
   ])
 })
 
