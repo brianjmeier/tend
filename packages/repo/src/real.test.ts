@@ -545,6 +545,25 @@ describe.concurrent("the git repo", () => {
     expect(() => gitRepo(world, served.under, () => [["HOME", "/home/someone"]], GITHUB, "the bench machine")).toThrow("PATH")
   })
 
+  test("a worktree on a branch the clone has nowhere reads where it starts in one git call, from the remote's branch of that name or else the default branch", async () => {
+    const served = await serve()
+    const commands: Command[] = []
+    const watched: Processes = { ...world.processes, run: (cmd, signal) => { commands.push(cmd); return world.processes.run(cmd, signal) } }
+    const repo = gitRepo({ processes: watched, files: world.files }, served.under, () => REACH, GITHUB, "the bench machine")
+    const offered = await served.bench.advance(branch("offered"))
+    const dir = await ensured(repo, served.remote)
+    const ran = async (on: string): Promise<readonly string[]> => {
+      const before = commands.length
+      answered(await repo.addWorktree(dir, branch(on), join(served.bench.base, on), "kept-or-default"), "added")
+      return commands.slice(before).map((cmd) => cmd.args.filter((arg, at, all) => arg !== "--no-pager" && arg !== "-c" && all[at - 1] !== "-c")[0] ?? "")
+    }
+    const fresh = await ran("fresh")
+    const followed = await ran("offered")
+
+    expect([fresh, followed]).toEqual([["worktree", "cat-file", "worktree"], ["worktree", "cat-file", "worktree"]])
+    expect([(await served.bench.head(join(served.bench.base, "fresh"))).commit, (await served.bench.head(join(served.bench.base, "offered"))).commit]).toEqual([(await served.bench.tip(branch("main")))!, offered])
+  })
+
   test("git runs on what the daemon hands it at each command, so a PATH learned later is followed", async () => {
     const served = await serve()
     const commands: Command[] = []

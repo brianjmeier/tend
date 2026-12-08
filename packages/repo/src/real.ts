@@ -66,6 +66,7 @@ const DEFAULT = "refs/remotes/origin-head"
 const PINNED = "refs/remotes/origin-pinned/"
 
 const decoder = new TextDecoder()
+const NOTHING = new Uint8Array()
 const encoder = new TextEncoder()
 
 const quoted = (value: string): string => `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`
@@ -169,14 +170,14 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     ]
   }
 
-  const git = async (where: Where, args: readonly string[], signal: AbortSignal | null, extra: Pairs): Promise<Ran> => {
+  const git = async (where: Where, args: readonly string[], signal: AbortSignal | null, extra: Pairs, stdin: Uint8Array): Promise<Ran> => {
     const cwd = where.kind === "worktree" ? where.kept.at : under
     const cmd: Command = {
       program: "git",
       args: ["--no-pager", ...switches.flatMap((setting) => ["-c", setting]), ...args],
       cwd,
       env: envOf(where, extra),
-      stdin: new Uint8Array(),
+      stdin,
     }
     const output = await processes.run(cmd, signal)
     const code = output.exit.kind === "code" ? output.exit.code : null
@@ -185,14 +186,20 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
   }
 
   const done = async (where: Where, args: readonly string[]): Promise<string | RepoFault> => {
-    const ran = await git(where, args, null, [])
+    const ran = await git(where, args, null, [], NOTHING)
     return ran.ok ? ran.stdout : refusedBy(ran.stderr)
   }
 
-  const resolve = async (clone: string, ref: string): Promise<string | null> => {
-    const ran = await git({ kind: "clone", clone }, ["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`], null, [])
-    return ran.ok ? ran.stdout : null
+  const resolveAll = async (clone: string, refs: readonly string[]): Promise<readonly (string | null)[]> => {
+    const ran = await git({ kind: "clone", clone }, ["cat-file", "--batch-check=%(objectname)"], null, [], encoder.encode(refs.map((ref) => `${ref}^{commit}\n`).join("")))
+    const lines = ran.ok ? ran.stdout.split("\n") : []
+    return refs.map((_, at) => {
+      const line = lines[at] ?? ""
+      return /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(line) ? line : null
+    })
   }
+
+  const resolve = async (clone: string, ref: string): Promise<string | null> => (await resolveAll(clone, [ref]))[0] ?? null
 
   const readRecord = async (clone: string): Promise<Ledger | RepoFault | null> => {
     const file = recordFile(clone)
@@ -217,10 +224,10 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     if ((await files.kind(asked)).kind === "missing") return { kind: "unreachable", why: `${asked} could not be read, so Tend cannot tell which repository it is a checkout of: it is not there` }
     const folder = await files.canonicalize(asked)
     const ceiling = ceilingAbove(folder)
-    const bare = await git({ kind: "none" }, ["-C", folder, "rev-parse", "--is-bare-repository"], signal, ceiling)
+    const bare = await git({ kind: "none" }, ["-C", folder, "rev-parse", "--is-bare-repository"], signal, ceiling, NOTHING)
     if (!bare.ok) return { kind: "asked" }
     if (bare.stdout === "true") return { kind: "kept", origin: asked }
-    const url = await git({ kind: "none" }, ["-C", folder, "config", "--get", "remote.origin.url"], signal, ceiling)
+    const url = await git({ kind: "none" }, ["-C", folder, "config", "--get", "remote.origin.url"], signal, ceiling, NOTHING)
     if (!url.ok && url.code !== 1) return { kind: "asked" }
     const origin = url.ok ? parseRemote(unsigned(url.stdout)) : asked
     return typeof origin === "string" && githubRepositoryOf(origins, origin) !== null ? { kind: "kept", origin } : { kind: "kept", origin: asked }
@@ -265,7 +272,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
 
   const fetch = async (clone: string, remote: Remote, signal: AbortSignal | null): Promise<RepoFault | null> => {
     const args = ["fetch", "--quiet", "--prune", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--", remote, ...FETCHED]
-    const ran = await git({ kind: "clone", clone }, args, signal, [])
+    const ran = await git({ kind: "clone", clone }, args, signal, [], NOTHING)
     return ran.ok ? null : unreached(remote, ran.stderr, signal)
   }
 
@@ -304,9 +311,9 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
 
   const changed = async (found: Found, head: string): Promise<boolean | RepoFault> => {
     const where: Where = { kind: "worktree", clone: found.clone, kept: found.kept }
-    const edited = await git(where, ["diff", "--quiet", "--no-ext-diff", "--no-textconv", "--end-of-options", head, "--"], null, [])
+    const edited = await git(where, ["diff", "--quiet", "--no-ext-diff", "--no-textconv", "--end-of-options", head, "--"], null, [], NOTHING)
     if (!edited.ok && edited.code !== 1) return refusedBy(edited.stderr)
-    const added = await git(where, ["ls-files", "--others", "--exclude-standard", "-z"], null, [])
+    const added = await git(where, ["ls-files", "--others", "--exclude-standard", "-z"], null, [], NOTHING)
     if (!added.ok) return refusedBy(added.stderr)
     return edited.code === 1 || added.stdout !== ""
   }
@@ -340,7 +347,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       if (record !== null && "kind" in record) return record
       if ((await files.kind(`${clone}/HEAD`)).kind === "missing") {
         await files.createDirAll(under)
-        const made = await git({ kind: "none" }, ["init", "--quiet", "--bare", "--", clone], signal, [])
+        const made = await git({ kind: "none" }, ["init", "--quiet", "--bare", "--", clone], signal, [], NOTHING)
         if (!made.ok) return refusedBy(made.stderr)
       }
       const resolved: Resolved = record === null || record.origin === null ? await resolvedOf(again, signal) : { kind: "kept", origin: record.origin }
@@ -394,9 +401,9 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       const where: Where = { kind: "clone", clone }
       const pruned = await done(where, ["worktree", "prune"])
       if (typeof pruned !== "string") return pruned
-      const local = await resolve(clone, `refs/heads/${branch}`)
+      const [local = null, theirs = null, main = null] = await resolveAll(clone, [`refs/heads/${branch}`, `refs/remotes/origin/${branch}`, DEFAULT])
       if (local === null && from === "kept") return { kind: "no-branch", branch }
-      const start = local === null ? ((await resolve(clone, `refs/remotes/origin/${branch}`)) ?? (await resolve(clone, DEFAULT))) : null
+      const start = local === null ? (theirs ?? main) : null
       if (local === null && start === null) return refusedBy(`${origin} has no branch ${branch} and no default branch`)
       const args = start === null ? ["worktree", "add", "--quiet", "--", at, branch] : ["worktree", "add", "--quiet", "--no-track", "-b", branch, "--", at, start]
       const added = await done(where, args)
@@ -493,7 +500,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       if (typeof head !== "string") return head
       const lease = sent.lease === null ? [] : [`--force-with-lease=${sent.to}:${sent.lease}`]
       const where: Where = { kind: "clone", clone: found.clone }
-      const ran = await git(where, ["push", "--porcelain", "--no-verify", ...lease, "--", found.origin, `${head}:${sent.to}`], signal, [])
+      const ran = await git(where, ["push", "--porcelain", "--no-verify", ...lease, "--", found.origin, `${head}:${sent.to}`], signal, [], NOTHING)
       const refused = rejectedOf(ran, sent.to)
       if (refused !== null) return refused
       if (!ran.ok) return unreached(found.origin, ran.stderr, signal)
@@ -512,7 +519,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       const theirs = await resolve(found.clone, `refs/remotes/origin/${base}`)
       if (theirs === null) return refusedBy(`${found.origin} has no branch ${base}`)
       const where: Where = { kind: "clone", clone: found.clone }
-      const fork = await git(where, ["merge-base", "--end-of-options", head, theirs], null, [])
+      const fork = await git(where, ["merge-base", "--end-of-options", head, theirs], null, [], NOTHING)
       if (!fork.ok) return refusedBy(fork.stderr === "" ? `${found.kept.branch} shares no commit with ${base}` : fork.stderr)
       if (fork.stdout === head) return refusedBy(`${found.kept.branch} has no commits since it left ${base}`)
       const commit = await done(where, ["cat-file", "commit", head])
@@ -525,7 +532,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
         ["GIT_COMMITTER_NAME", name],
         ["GIT_COMMITTER_EMAIL", email],
       ]
-      const made = await git(where, ["commit-tree", `${head}^{tree}`, "-p", fork.stdout, "-m", message], null, identity)
+      const made = await git(where, ["commit-tree", `${head}^{tree}`, "-p", fork.stdout, "-m", message], null, identity, NOTHING)
       if (!made.ok) return refusedBy(made.stderr)
       const squashed = parseCommitId(made.stdout)
       if (typeof squashed !== "string") return refusedBy(`git made ${made.stdout}, which is not a commit id`)
@@ -576,7 +583,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     if ((await commitAt(clone, pin.commit)) === pin.commit) return pin.commit
     if (pin.from.kind === "remote") {
       const refs = pin.from.refs.map((ref) => `+${ref}:${PINNED}${ref.slice("refs/".length)}`)
-      const ran = await git({ kind: "clone", clone }, ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--", origin, ...refs], signal, [])
+      const ran = await git({ kind: "clone", clone }, ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--", origin, ...refs], signal, [], NOTHING)
       if (!ran.ok) return unreached(origin, ran.stderr, signal)
     }
     return (await commitAt(clone, pin.commit)) === pin.commit ? pin.commit : refusedBy(unheldWords(pin.commit, origin, pin.from))
@@ -637,7 +644,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     })
 
   const defaultOf = async (clone: string, remote: Remote, signal: AbortSignal | null, so: string): Promise<string | RepoFault> => {
-    const ran = await git({ kind: "clone", clone }, ["ls-remote", "--symref", "--", remote, "HEAD"], signal, [])
+    const ran = await git({ kind: "clone", clone }, ["ls-remote", "--symref", "--", remote, "HEAD"], signal, [], NOTHING)
     if (!ran.ok) return unreached(remote, ran.stderr, signal)
     const named = /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(ran.stdout)?.[1]
     return named === undefined ? refusedBy(noDefaultWords(remote, so)) : named
@@ -671,7 +678,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       const from = found.kept.branch
       const underway = await underwayIn(found.kept.gitdir)
       if (underway !== null) return refusedBy(underwayWords(underway, from))
-      const on = await git({ kind: "worktree", clone: found.clone, kept: found.kept }, ["symbolic-ref", "--quiet", "HEAD"], null, [])
+      const on = await git({ kind: "worktree", clone: found.clone, kept: found.kept }, ["symbolic-ref", "--quiet", "HEAD"], null, [], NOTHING)
       if (!on.ok) return refusedBy(detachedWords(from))
       const dirty = await changed(found, "HEAD")
       if (typeof dirty !== "boolean") return dirty
@@ -685,8 +692,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       if (main === to) return refusedBy(defaultWords(to, found.origin))
       const held = found.record.worktrees.find((each) => each.at !== at && each.branch === to)
       if (held !== undefined) return { kind: "taken", branch: to, at: held.at }
-      const mine = await resolve(found.clone, `refs/heads/${to}`)
-      const theirs = await resolve(found.clone, `refs/remotes/origin/${to}`)
+      const [mine = null, theirs = null] = await resolveAll(found.clone, [`refs/heads/${to}`, `refs/remotes/origin/${to}`])
       const nobody = mine === null && theirs === null
       const left = from === to || leaving === "landed" || (nobody && absent === "make") ? 0 : await stranded(found.clone, from)
       if (typeof left !== "number") return left
@@ -718,7 +724,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     })
 
   const holds = async (clone: string, held: string, by: string): Promise<boolean | RepoFault> => {
-    const ran = await git({ kind: "clone", clone }, ["merge-base", "--is-ancestor", "--end-of-options", held, by], null, [])
+    const ran = await git({ kind: "clone", clone }, ["merge-base", "--is-ancestor", "--end-of-options", held, by], null, [], NOTHING)
     if (ran.ok) return true
     return ran.code === 1 ? false : refusedBy(ran.stderr)
   }
@@ -735,7 +741,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     const named = folderOf(remote)
     if (named === null || (await files.kind(named)).kind === "missing") return false
     const folder = await files.canonicalize(named)
-    const bare = await git({ kind: "none" }, ["-C", folder, "rev-parse", "--is-bare-repository"], signal, ceilingAbove(folder))
+    const bare = await git({ kind: "none" }, ["-C", folder, "rev-parse", "--is-bare-repository"], signal, ceilingAbove(folder), NOTHING)
     return bare.ok && bare.stdout !== "true"
   }
 
@@ -747,7 +753,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       if (typeof head !== "string") return head
       const underway = await underwayIn(found.kept.gitdir)
       if (underway !== null) return refusedBy(unlandedWords(underwayWords(underway, found.kept.branch)))
-      const on = await git({ kind: "worktree", clone: found.clone, kept: found.kept }, ["symbolic-ref", "--quiet", "HEAD"], null, [])
+      const on = await git({ kind: "worktree", clone: found.clone, kept: found.kept }, ["symbolic-ref", "--quiet", "HEAD"], null, [], NOTHING)
       if (!on.ok) return refusedBy(unlandedWords(detachedWords(found.kept.branch)))
       if (on.stdout !== `refs/heads/${found.kept.branch}`) return refusedBy(switchedWords(found.kept.branch, on.stdout.replace(/^refs\/heads\//, "")))
       const commit = parseCommitId(head)
@@ -769,7 +775,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       if (!ahead) return { kind: "moved", branch: main }
       const to = branchRef(main)
       const where: Where = { kind: "clone", clone: found.clone }
-      const ran = await git(where, ["push", "--porcelain", "--no-verify", "--", found.origin, `${head}:${to}`], signal, [])
+      const ran = await git(where, ["push", "--porcelain", "--no-verify", "--", found.origin, `${head}:${to}`], signal, [], NOTHING)
       const refused = rejectedOf(ran, to)
       if (refused !== null) return /non-fast-forward|fetch first/.test(refused.why) ? { kind: "moved", branch: main } : refused
       if (!ran.ok) return unreached(found.origin, ran.stderr, signal)
