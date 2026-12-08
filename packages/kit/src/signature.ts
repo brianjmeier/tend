@@ -42,6 +42,9 @@ const versionsWrong = (one: Signature, version: number, numbered: Numbered): rea
 const goneWrong = (one: Signature, version: number, numbered: Numbered): readonly string[] =>
   one.gone.flatMap(([prop, since, goneAt]) => {
     const said = `${one.name}: "${prop}" is recorded as gone at ${goneAt}`
+    const signed = one.signed.find(([name]) => name === prop)
+    if (signed === undefined) return [`${said}, but it was never signed: take it out of the gone record`]
+    if (signed[1] !== since) return [`${said}, arriving at ${since}, but it was signed at ${signed[1]}: a gone ${numbered.item} keeps the version it arrived in`]
     if (one.now.includes(prop)) return [`${said}, but it is still there: take it away, or take it out of the gone record`]
     if (goneAt <= since) return [`${said}, the version it arrived in: a ${numbered.item} leaves in a later version than it arrived in`]
     return goneAt > version ? [`${said}, so raise ${numbered.number} in ${numbered.file} to ${goneAt}.`] : []
@@ -57,7 +60,7 @@ export const signatureProblems = (parts: readonly Signature[], version: number, 
     const shape = shapeWrong(kept.name, kept.signed.map(([prop]) => prop), kept.now, numbered)
     return shape.length > 0 ? shape : [...grownWrong(kept, version, numbered), ...versionsWrong(one, version, numbered)]
   })
-  const latest = Math.max(0, ...parts.flatMap((one) => [...one.signed.map(([, since]) => since), ...one.gone.map(([, , goneAt]) => goneAt)]))
+  const latest = Math.max(0, ...parts.flatMap((one) => [...one.signed.map(([, since]) => since), ...one.gone.filter(([prop]) => one.signed.some(([name]) => name === prop)).map(([, , goneAt]) => goneAt)]))
   const unused = latest < version ? [`${numbered.number} is ${version}, but no ${numbered.item} arrived in it; it rises only when a signature grows.`] : []
   return [...own, ...unused]
 }

@@ -242,12 +242,31 @@ describe("a start under a key", () => {
     await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: "Week one", brief: "Look it over.", machine: null, route: null, once: "week", reads: { kind: "tip" }, tells: "nobody" }))
     const writer = writers[0]!
     const key = writer.doc().keys().find((one) => isRecord(writer.doc().part(one)) && (writer.doc().part(one) as { readonly tendy: string }).tendy === "t-new-1")!
-    const { tendy, role, brief, parts } = writer.doc().part(key) as { readonly [field: string]: Json }
-    await writer.commit(() => new Map([[key, { tendy, role, brief, place: "inside", parts } as Json]]))
+    const { tendy, role, brief } = writer.doc().part(key) as { readonly [field: string]: Json }
+    await writer.commit(() => new Map([[key, { tendy, role, brief, place: "inside" } as Json]]))
     const again = await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: "Week one", brief: "Look it over.", machine: null, route: null, once: "week", reads: { kind: "tip" }, tells: "nobody" }))
     const renamed = await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: "Week two", brief: "Look it over.", machine: null, route: null, once: "week", reads: { kind: "tip" }, tells: "nobody" }))
     const otherBrief = await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: "Week one", brief: "Look it all over.", machine: null, route: null, once: "week", reads: { kind: "tip" }, tells: "nobody" }))
     expect([again, renamed, otherBrief.kind, starts.length]).toEqual([done("started", "t-new-1"), done("started", "t-new-1"), "refused", 1] as never)
+  })
+
+  test("a key kept while parts were handed, in either shape of record, answers the Tendy it started when the same start asks again", async () => {
+    const writers: Writer[] = []
+    const { runner, starts } = await composed("yolo", [], [], (writer) => {
+      writers.push(writer)
+      return writer
+    })
+    const asBuilder = <T>(work: (tend: Tend) => Promise<T>): Promise<T> => withTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" }), work)
+    const week = (tend: Tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: "Week one", brief: "Look it over.", machine: null, route: null, once: "week", reads: { kind: "tip" }, tells: "nobody" })
+    await asBuilder(week)
+    const writer = writers[0]!
+    const key = writer.doc().keys().find((one) => isRecord(writer.doc().part(one)) && (writer.doc().part(one) as { readonly tendy: string }).tendy === "t-new-1")!
+    const kept = writer.doc().part(key) as { readonly [field: string]: Json }
+    await writer.commit(() => new Map([[key, { ...kept, parts: ["review.work"] } as Json]]))
+    const asked = await asBuilder(week)
+    await writer.commit(() => new Map([[key, { tendy: kept.tendy!, role: kept.role!, brief: kept.brief!, place: "inside", parts: ["review.work"] } as Json]]))
+    const before = await asBuilder(week)
+    expect([asked, before, starts.length]).toEqual([done("started", "t-new-1"), done("started", "t-new-1"), 1] as never)
   })
 
   test("a key too long to keep is refused in words that say the bound, and nothing starts", async () => {
