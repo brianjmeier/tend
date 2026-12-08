@@ -16,7 +16,7 @@ import { HIDDEN_ANSWER } from "./asks/index"
 import { cutOffWords } from "./machines/applied"
 import { notWritten } from "./machines/route"
 import { PLANT_NAMES } from "./tendies/names"
-import { ACCEPTANCE, COMMAND, DEVBOX, DIED, EDGED, FAKE_REPO, FAR_COMMAND, GARDEN_TOOL, LEAVE_TOOL, MESSAGES, POST_TOOL, QUIET_MS, RULES_CHECK, SDK, STOPPED_ANSWERING, appliedUnwritten, boardBeside, briefedOn, chosen, cleanupScratch, composedAs, composedWith, cutOff, daemonOf, ended, errorOf, farBuilder, farStandIn, firstData, homeOf, imported, judgedTwice, kindOfBody, launched, leapedFor, leapedUntil, linesOf, linkKind, linkedPair, linkedPairOn, listedOf, listedOn, listingNear, mailRows, movedAgreed, nameOn, partsOf, postCode, programmedAs, reachCode, reachPair, realBuild, reviewedCode, rootOf, rowsOf, rpc, rpcAnswer, rulesCode, said, sayOf, scratch, send, shelfAsk, socketPipe, startBuilder, startOn, startedIn, startedUnder, tendyToken, unkeptOnDevbox, until, wholeRead, whyOfBody, yolo, type Daemon, type LeapingClock, type Pair, type Severable } from "./test-support/compose-harness"
+import { ACCEPTANCE, COMMAND, DEVBOX, DIED, EDGED, FAKE_REPO, FAR_COMMAND, GARDEN_TOOL, LEAVE_TOOL, MESSAGES, POST_TOOL, QUIET_MS, RULES_CHECK, SDK, STOPPED_ANSWERING, appliedUnwritten, boardBeside, briefedOn, chosen, cleanupScratch, composedAs, composedWith, cutOff, daemonOf, ended, errorOf, farBuilder, farStandIn, firstData, homeOf, imported, judgedTwice, kindOfBody, launched, leapedFor, leapedUntil, linesOf, linkKind, linkedPair, linkedPairOn, listedOf, listedOn, listingNear, mailRows, movedAgreed, nameOn, partsOf, postCode, programmedAs, reachCode, reachPair, realBuild, reviewedCode, rootOf, rowsOf, rpc, rpcAnswer, rulesCode, said, sayOf, scratch, send, shelfAsk, socketPipe, startBuilder, startOn, startedIn, startedUnder, tendyToken, unkeptOnDevbox, until, wholeRead, whyOfBody, yolo, type Daemon, type LeapingClock, type Pair, type RestingClock, type Severable, LEAP_BUDGET, LEAP_MS } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
@@ -393,7 +393,7 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     pair.home.program.play([{ kind: "say", text: "heard you at Home" }])
     const said = await rpc(pair.far(), "tendies.say", pair.far().app, { tendy: near, words: "hello from devbox", id: sayOf("hello from devbox"), goes: "now", files: [] })
     const rows = await until(() => rowsOf(pair.far(), near), (seen) => seen.some((row) => row.kind === "agent"))
-    const state = await rpc(pair.far(), "tendies.state", pair.far().app, { tendy: near })
+    const state = await pair.clock.until(LEAP_BUDGET * LEAP_MS, () => rpc(pair.far(), "tendies.state", pair.far().app, { tendy: near }), (seen) => (seen.body as { kind: string }).kind === "idle")
     const atHome = await rowsOf(pair.home, near)
     await pair.stop()
     expect([kindOfBody(said.body), rows, (state.body as { kind: string }).kind]).toEqual(["done", [{ kind: "person", words: "hello from devbox", id: sayOf("hello from devbox"), files: [], how: { kind: "typed" } }, { kind: "agent", words: "heard you at Home", ended: { kind: "whole" } }], "idle"])
@@ -1316,7 +1316,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
   const bodiesOn = (daemon: Daemon): readonly string[] =>
     daemon.program.deliveries().map((one) => one.text).filter((text) => text.startsWith("Mail from")).map((text) => text.slice(text.indexOf("\n\n") + 2))
 
-  const bodiesSeen = (clock: LeapingClock, daemon: () => Daemon, count: number): Promise<readonly string[]> => leapedUntil(clock, async () => bodiesOn(daemon()), (seen) => seen.length >= count)
+  const bodiesSeen = (clock: RestingClock, daemon: () => Daemon, count: number): Promise<readonly string[]> => clock.until(LEAP_BUDGET * LEAP_MS, async () => bodiesOn(daemon()), (seen) => seen.length >= count)
 
   const waitsFor = (answer: Answer): string => (answer.kind === "queued" ? answer.condition.waitsFor : JSON.stringify(answer))
 
