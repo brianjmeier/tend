@@ -13,5 +13,5 @@ test("a long choice wraps whole inside its pill rather than being cut at a narro
   const pill = within(container).getByText(long)
   const cuts = ["truncate", "text-ellipsis", "whitespace-nowrap", "overflow-hidden", "line-clamp"]
   const classes = pill.className.split(" ")
-  expect([cuts.filter((cut) => pill.className.includes(cut)), classes.includes("h-7"), classes.includes("min-h-7"), pill.textContent]).toEqual([[], false, true, long])
+  expect([cuts.filter((cut) => pill.className.includes(cut)), classes.includes("h-6"), classes.includes("min-h-6"), pill.textContent]).toEqual([[], false, true, long])
 })

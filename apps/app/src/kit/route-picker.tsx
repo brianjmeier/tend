@@ -5,7 +5,7 @@ import { accountNamed, OWN_SIGN_IN, PROGRAMS_OWN_CHOICE, sameCredential, standsO
 import { cx, Icon, type IconName } from "./icons"
 import { kindIn, ProgramMark, shownIn } from "./program-mark"
 import { useOpener, useOverlayFocus } from "./use-overlay-focus"
-import { pressClass, UNDERLINE_FOCUS_RING, Press, type PressKind } from "./primitives"
+import { labelledPress, UNDERLINE_FOCUS_RING, Press, type PressKind } from "./primitives"
 import { RAISED_WHEN_CHECKED } from "./track"
 import { useRecentModels } from "./use-recent-models"
 
@@ -419,7 +419,7 @@ const FOCUS_GUARD = "data-base-ui-focus-guard"
 
 export function PickerPress({ kind, icon, open, press, onPress, children }: { readonly kind: PressKind; readonly icon: IconName; readonly open: boolean; readonly press: RefObject<HTMLButtonElement | null>; readonly onPress: () => void; readonly children: ReactNode }) {
   return (
-    <button ref={press} type="button" aria-haspopup="dialog" aria-expanded={open} className={cx(pressClass(kind), open && "bg-selected")} onClick={onPress}>
+    <button ref={press} type="button" aria-haspopup="dialog" aria-expanded={open} className={cx(labelledPress(kind), "max-w-full", open && "bg-selected")} onClick={onPress}>
       <Icon name={icon} size={14} />
       {children}
     </button>

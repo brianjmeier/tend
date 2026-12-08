@@ -42,11 +42,11 @@ describe("the settings controls", () => {
   test("on a phone a Switch has a touch target at least as tall as the foot's presses while keeping its desktop size", () => {
     const view = render(<Switch label="Sound" on={false} onFlip={() => {}} />)
     const tokens = view.getByRole("switch", { name: "Sound" }).className.split(/\s+/)
-    expect([tokens.includes("h-4"), tokens.includes("touch:min-h-11"), tokens.includes("touch:min-w-11")]).toEqual([true, true, true])
+    expect([tokens.includes("h-7"), tokens.includes("touch:min-h-11"), tokens.includes("touch:min-w-11")]).toEqual([true, true, true])
   })
 
   test("on a phone a NumberField's input is at least as tall as the foot's presses", () => {
-    const view = render(<NumberField label="Hours" value={2} least={0} most={24} unit="hours" onCommit={() => {}} />)
+    const view = render(<NumberField label="Hours" value={2} least={0} most={24} digits={2} unit="hours" onCommit={() => {}} />)
     const tokens = view.getByRole("textbox", { name: "Hours" }).className.split(/\s+/)
     expect(tokens).toContain("touch:min-h-11")
   })

@@ -30,6 +30,8 @@ const CHOOSE_ONE = "Choose one"
 
 const HOURS_MOST = 9_999
 
+const HOURS_DIGITS = String(HOURS_MOST).length
+
 const optionWords = (options: readonly SelectOption[], value: string): string => (value === "" ? CHOOSE_ONE : (options.find((option) => option.value === value)?.words ?? value))
 
 export function SelectField({ label, options, value, onChoose }: { readonly label: string; readonly options: readonly SelectOption[]; readonly value: string; readonly onChoose: (value: string) => void }) {
@@ -41,8 +43,8 @@ function DurationField({ label, value, onCommit }: { readonly label: string; rea
   const parts = lengthPartsOf(value)
   return (
     <span className="inline-flex max-w-full flex-wrap items-center justify-end gap-2">
-      <NumberField label={`Hours: ${label}`} value={parts.hours} least={0} most={HOURS_MOST} unit="hours" onCommit={(hours) => onCommit(lengthOf({ ...parts, hours }))} />
-      <NumberField label={`Minutes: ${label}`} value={parts.minutes} least={0} most={59} unit="minutes" onCommit={(minutes) => onCommit(lengthOf({ ...parts, minutes }))} />
+      <NumberField label={`Hours: ${label}`} value={parts.hours} least={0} most={HOURS_MOST} digits={HOURS_DIGITS} unit="hours" onCommit={(hours) => onCommit(lengthOf({ ...parts, hours }))} />
+      <NumberField label={`Minutes: ${label}`} value={parts.minutes} least={0} most={59} digits={HOURS_DIGITS} unit="minutes" onCommit={(minutes) => onCommit(lengthOf({ ...parts, minutes }))} />
     </span>
   )
 }
@@ -87,7 +89,7 @@ export type Drawing = { readonly label: string; readonly control: FieldControl; 
 export const pickedField = ({ label, control, value, place, onChoose }: Drawing): ReactNode | null => {
   if (control.kind === "count") {
     const count = countShownOf(value, control)
-    return <NumberField label={label} value={count.value} least={count.least} most={count.most} unit={null} onCommit={onChoose} />
+    return <NumberField label={label} value={count.value} least={count.least} most={count.most} digits={String(count.most).length} unit={null} onCommit={onChoose} />
   }
   if (control.kind === "duration") return <DurationField label={label} value={value} onCommit={onChoose} />
   if (control.kind === "sshHost") return <SshHostField label={label} value={value} read={place.hosts} onChoose={onChoose} />

@@ -9,13 +9,14 @@ export type NumberFieldProps = {
   readonly value: number
   readonly least: number
   readonly most: number
+  readonly digits: number
   readonly unit: string | null
   readonly onCommit: (value: number) => void
 }
 
 const STEP = "size-6"
 
-export function NumberField({ label, value, least, most, unit, onCommit }: NumberFieldProps) {
+export function NumberField({ label, value, least, most, digits, unit, onCommit }: NumberFieldProps) {
   const [draft, setDraft] = useState<number | null>(null)
   const committed = (next: number | null): void => {
     setDraft(null)
@@ -27,7 +28,7 @@ export function NumberField({ label, value, least, most, unit, onCommit }: Numbe
         <BaseNumberField.Decrement aria-label={`Less: ${label}`} title={`Less: ${label}`} className={iconButtonClass(false, STEP)}>
           <Icon name="minus" size={13} />
         </BaseNumberField.Decrement>
-        <BaseNumberField.Input aria-label={label} size={Math.max(2, String(most).length)} className={cx("w-auto touch:min-h-11 border-0 bg-transparent px-1 text-center font-mono text-ui text-ink outline-none")} />
+        <BaseNumberField.Input aria-label={label} size={Math.max(2, digits)} className={cx("w-auto touch:min-h-11 border-0 bg-transparent px-1 text-center font-mono text-ui text-ink outline-none")} />
         <BaseNumberField.Increment aria-label={`More: ${label}`} title={`More: ${label}`} className={iconButtonClass(false, STEP)}>
           <Icon name="plus" size={13} />
         </BaseNumberField.Increment>

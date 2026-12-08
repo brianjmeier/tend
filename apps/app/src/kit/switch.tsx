@@ -6,11 +6,11 @@ export function Switch({ label, on, onFlip }: { readonly label: string; readonly
       checked={on}
       onCheckedChange={(next) => onFlip(next)}
       aria-label={label}
-      className="group relative inline-flex h-4 w-[30px] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-accent touch:min-h-11 touch:min-w-11 touch:rounded-press"
+      className="group relative inline-flex h-7 w-[30px] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 outline-none touch:min-h-11 touch:min-w-11 touch:rounded-press"
     >
       <span
         aria-hidden="true"
-        className="relative h-4 w-[30px] rounded-full bg-line transition-colors group-data-checked:bg-accent motion-reduce:transition-none"
+        className="relative h-4 w-[30px] rounded-full bg-input-line transition-colors group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-accent group-data-checked:bg-accent motion-reduce:transition-none"
       >
         <BaseSwitch.Thumb
           aria-hidden="true"
