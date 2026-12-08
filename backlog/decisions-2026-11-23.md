@@ -58,6 +58,11 @@ Two plans are being built: [your own toolkits](own-toolkits/plan.md) and
 
 ## Carrying and handing (CARRY-1 to HAND-4)
 
+> Superseded on 6 December 2026 by [`own-toolkits/remove-handing.md`](own-toolkits/remove-handing.md): H2 to H9 and H11, with
+> handing, open tools and core owes. Trouble is raised only on the Tendy the
+> code acts as, so H7 goes too. H1 still holds for a parent's role change,
+> and H10 and H12 onward are not about handing.
+
 | # | Decided | Over | Why | To change it |
 |---|---|---|---|---|
 | H1 | "One level below" means inside the garden of the Tendy the code acts as. A Tendy beside it is refused. | Also allowing a Tendy started beside. | A hand or a role change beside would reach into a garden the Tendy does not tend. | One check, in two places. |
@@ -436,6 +441,9 @@ examples under `tests/own`: no shipped role carries them.
 | O3 | `AGENTS.md` changed by one sentence. | Leaving the contract alone. | The block names it. It is your contract, so read that sentence first. | Revert the one sentence. |
 
 ## A handed start can be once (HAND-5)
+
+> Superseded on 6 December 2026 by [`own-toolkits/remove-handing.md`](own-toolkits/remove-handing.md): there is no handed start.
+> A toolkit starts once by key with `tend.start`.
 
 Built, reviewed by an agent that did not build it ("fix first"), fixed,
 read by me, and on `main`. It is the block decision E9 added.

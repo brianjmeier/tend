@@ -135,7 +135,9 @@ gave three more pieces of stock work, each mechanical: OWN-08 to OWN-11.
    refusal and can never lift Safety's, since any refusal wins.
 3. **No new name is needed for a kept flow.** It is a toolkit. On 22
    November it stopped being one a garden's root carries: it is started by
-   a call and hands each Tendy its part.
+   a call and hands each Tendy its part. Superseded on 6 December by
+   [`remove-handing.md`](remove-handing.md): it is started by a call, and its store records each
+   Tendy's job.
 4. **The package is a toolkit, and a tool is the callable** (21 November).
    Brian, of "toolkit": "love it". The rename is the first thing built.
 
@@ -349,6 +351,11 @@ How these are built, in three words the plan defines: a toolkit declares
 declared once and filled by a part. The Gardener of 19 November, worn in any
 garden, is the usual starter of a loop, which it can be because a garden's
 setting makes it carry the toolkit (OWN-02).
+
+> Superseded on 6 December 2026 by [`remove-handing.md`](remove-handing.md): parts, hands and open
+> tools are gone. A role picks a toolkit's tools directly, the toolkit's
+> store records which Tendy holds which job, and its tools check that
+> record.
 
 ## Order
 

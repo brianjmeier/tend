@@ -45,7 +45,7 @@ paths with that prefix.
 - `roles/` and `toolkits/` are the roles and toolkits that ship with Tend. A
   tool is one thing an agent calls. A toolkit holds tools and what goes
   with them: listeners, a supervisor, settings, a store, the sources it
-  publishes for boards, the parts it hands to a Tendy, and components.
+  publishes for boards, and components.
 - `tests/acceptance` is the finish line of `rebuild.md`.
 - `tooling/` holds the three checks behind `bun run check-deps`.
 - `apps/site` is the landing page. It deploys on its own from `main`.

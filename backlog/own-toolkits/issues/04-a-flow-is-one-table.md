@@ -1,5 +1,6 @@
 ID: OWN-04
-Status: needs-triage
+Status: wontfix
+Status was: needs-triage
 Type: task
 Created: 2026-11-20
 Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
@@ -19,3 +20,4 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 - 2026-11-22: rewritten. It was "a flow is one table of rows", turned into listeners a garden's root carries. Brian: "Can't is just be a toolkit? ... Trying to not add an unnecessary concept here", and then the inverted caller. His words are in the spec under "Ruled on 22 November".
 - 2026-11-23: HAND-1 to HAND-4 are built: a toolkit hands a part to a Tendy inside its garden and takes it back, a parent changes that Tendy's role, a part fills an open tool, and a part names a call its Tendy owes. A Tendy that ends two turns without the owed call is reminded once and then the question is raised as its own, by code. The Builder's own reminder to its Reviewer stays until LOOP-1. What each block left open and how it was built is in the plan under each block.
 - 2026-11-23: LOOP-1 to LOOP-3 are built, reviewed by an agent that did not build them, fixed, and on `main`: the review loop is a toolkit in `tests/own` that hands, the same Reviewer reviews a pull request, and a check keeps roles apart. It landed after Tend Gardens 0.1.2 was published without it; the next install needs the loop in Brian's folder first, by the five steps under LOOP-1 in the plan.
+- 2026-12-06: wontfix. Brian ruled that handing, parts, open tools and the hander identity are removed: a role picks a toolkit's tools directly, the toolkit's store records the job, and its tools check that record. A Tendy that goes idle without a result is reminded once and then its starter is told, by the daemon, not by a part that owes a call. [Remove handing](../remove-handing.md) built it; the rule that keeps roles apart (LOOP-3) stays.

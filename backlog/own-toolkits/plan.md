@@ -20,6 +20,12 @@ behaviour is written first and seen to fail.
 
 Paths are written as they are now: the folder is `toolkits/`.
 
+> Superseded in part on 6 December 2026 by [`remove-handing.md`](remove-handing.md): handing, parts, open tools
+> and core owes are gone. A role picks a toolkit's tools directly, the
+> toolkit's store records which Tendy holds which job, and its tools check
+> that record. HAND-1, HAND-3, HAND-4 and HAND-5, and the parts in LOOP-1,
+> PR-2 and EX-2, say what was built before then. HAND-2 still holds.
+
 Every block also runs `bun run check-types` and `bun run check-deps`. A block
 that changes what the window shows carries a demo before it leaves draft.
 
@@ -47,6 +53,9 @@ the new types are named so the two never meet: the protocol's `Hand` is who
 acts, the state document's part is a kept piece of it, and `COMPONENTS` is
 the list of what Tend draws. "Template" and "starter board" are today's
 names for what COMP-1 turns into components; they are not words after it.
+
+Part, Hand and Open tool were removed on 6 December 2026. Job and Result
+take their place in the [glossary](../gardens/README.md).
 
 "Flow" is not a word here. A way of working that is kept is a toolkit, and
 `review-loop` is one.
@@ -674,6 +683,8 @@ not a block yet: how a checkout is pointed at its database
 
 ## Handing
 
+> Superseded on 6 December 2026 by [`remove-handing.md`](remove-handing.md), except HAND-2.
+
 ### HAND-1. A toolkit hands a part to one Tendy
 
 - **Changes:** a toolkit declares `parts`: each a name with tools,
@@ -855,6 +866,10 @@ not a block yet: how a checkout is pointed at its database
 
 ## Loops
 
+> Superseded in part on 6 December 2026 by [`remove-handing.md`](remove-handing.md): the loop's Builder is a
+> `loop-builder` started from its brief, and its Reviewer is the stock one,
+> started through `pr.startReviewer`.
+
 ### LOOP-1. The review loop is a toolkit that hands
 
 The loop is three listeners in two stock roles today: the Builder's two look
@@ -1010,6 +1025,10 @@ review-loop                       started by a call; belongs to the Tendy that c
   the holder was never told. PR-2 declares it with the reader.
 
 ### PR-2. The reader
+
+> Superseded in part on 6 December 2026 by [`remove-handing.md`](remove-handing.md): the Reader is no part. Its
+> role picks `pr.unread` and `pr.judge`, which find its pull request in pr's
+> own `reading:` record.
 
 - **Changes:** a part of the `pr` toolkit, `reader`, with two tools:
   `unread` (the next finding: who wrote it, where, their words) and `judge`
@@ -2330,6 +2349,9 @@ Added on 24 November, found while VAL-1 was built.
   `tests/tracer/own-folder.test.ts` loads it in a compiled daemon.
 
 ### EX-2. Step back
+
+> Superseded in part on 6 December 2026 by [`remove-handing.md`](remove-handing.md): the advisor holds no part.
+> It leaves its proposal as its result, which wakes the Fixer that started it.
 
 - **Changes:** `tests/own/toolkits/step-back` and `tests/own/roles/advisor`.
   As the Fixer, a listener counts the commits that drew a blocking review.
