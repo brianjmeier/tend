@@ -518,14 +518,15 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const readingsOn = boardShownOn(registry, readingsFor)
   const heldIds = (): readonly TendyId[] => roster.roster().entries.map((entry) => entry.id)
   const drawing = draws({ writer, clock: world.clock, place: placeOf, live: heldIds, touched: changes.touch, report, shownOn: readingsOn })
-  const joinedData = (): Data =>
-    showing.data({
+  const joinedData = (): Data => {
+    const own = roster.roster()
+    return showing.data({
       asks: asking === null ? [] : asking.open(),
       answered: asking === null ? [] : asking.answered(),
       drawn: drawing.drawn(),
       pages: drawing.pages(),
       threads: commenting.shown(),
-      descriptions: describing.shown(heldIds()),
+      descriptions: describing.shown(own.entries.map((entry) => entry.id)),
       views: viewing.asked(),
       waiting: waits.listed(),
       machines: machines.entries(),
@@ -533,7 +534,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       moves: movesBook.read().waiting,
       automationsOf: (garden) => automationsOf(settings.read(garden, AUTOMATIONS)),
       repositoryOf: (garden) => repositoryOf(garden, settings.one(garden, REPOSITORY)),
-    })
+    }, own)
+  }
   const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => showing.above(garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS, CODE_OWN, PHONE_ON, PHONE_RELAY, OVERLAY_ON, OVERLAY_KEYS], chosenElsewhere: here.kind === "linked" ? new Map([[CODE_OWN, `your folder is named on the machine you sit at, and handed to ${here.machine}`]]) : new Map(), gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
     changes.touch()
     catalogued?.heard()
@@ -550,7 +552,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const erasing = eraser({ describe: describing.write, boards: layouts, draws: drawing, roster: roster.roster, note: talks.note })
   const placing = placer({ boards: layouts, described: describing.read })
   const commenting = comments({ world, writer, place: placeOf, pages: () => drawing.pages(), regionName: drawing.regionName, regions: drawing.regions, asked: (ask) => (asking === null ? null : asking.kept(ask)), mail: (from, to, body, key, about) => letters.send(from, to, body, key, about), touched: changes.touch, report })
-  const lookup = rosterLookup(showing.roster, (ref) => roster.ended(ref) || farListings.endedNamed(ref), changes, report)
+  const lookup = rosterLookup(showing.roster, (ref) => roster.ended(ref) || farListings.endedNamed(ref), changes, report, life.signal)
   const letters = mail({
     world,
     lookup,
@@ -984,10 +986,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return at.kind === "ended" ? endedRefusal(at.name, at.machine) : null
   }
   const unrostered = (tendy: TendyId): Answer | null => {
+    const held = showing.roster()
+    if (getTendy(held, tendy) !== null) return null
     const ended = endedAt(tendy)
     if (ended !== null) return { kind: "refused", refusal: ended }
-    const held = showing.roster()
-    return getTendy(held, tendy) === null ? refused({ kind: "unknown", closest: closest(tendy, held.entries.map((entry) => entry.id)) }, `no Tendy ${tendy} is on the roster`) : null
+    return refused({ kind: "unknown", closest: closest(tendy, held.entries.map((entry) => entry.id)) }, `no Tendy ${tendy} is on the roster`)
   }
   const gardenSettings: readonly Handler[] = [
     reading("tendies.settings", "app", async (input) => {

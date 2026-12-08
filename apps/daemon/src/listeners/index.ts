@@ -3,7 +3,7 @@ import type { Listener } from "../../../../packages/tend/src/declare"
 import type { Holding } from "../../../../packages/tend/src/holding"
 import type { Published } from "../../../../packages/tend/src/toolkit"
 import { sourceName, type ToolkitId } from "../../../../packages/tend/src/ids"
-import type { Isolate, MadeBy, RosterEntry, TendyLookup } from "../../../../packages/tend/src/ports"
+import type { Isolate, MadeBy, Roster, RosterEntry, TendyLookup } from "../../../../packages/tend/src/ports"
 import { keptWords, readSource, runThen, runWhen, TOOL_DEADLINE_MS, wordsOf, type Look, type Opening, type Tend } from "../../../../packages/tend/src/tend"
 import { heldAfter, mayReadAgain, nextReadAt, notShownWords, type HeldRead } from "../../../../packages/tend/src/source-reads"
 import type { ListenerSource } from "../../../../packages/tend/src/work"
@@ -451,12 +451,12 @@ export const listeners = (options: ListenersOptions): Listeners => {
     })
   }
 
-  const follow = (): void => {
+  const follow = (roster: Roster): void => {
     if (stopped) return
     readHeard()
     const code = registry()
-    if (toolkitsInUse(code, holding, lookup.now().entries).join(" ") !== publishedFor) rebuild()
-    const entries = lookup.now().entries.filter((entry) => hosts(entry.id))
+    if (toolkitsInUse(code, holding, roster.entries).join(" ") !== publishedFor) rebuild(roster)
+    const entries = roster.entries.filter((entry) => hosts(entry.id))
     const next = [...wearingUnits(code, holding, entries), ...writtenUnits(writer.doc(), entries, isolate)]
     const keys = new Set(next.map((unit) => unit.key))
     const gone = [...units.values()].filter((unit): unit is Listening => unit.kind === "listener" && !keys.has(unit.key))
@@ -476,12 +476,12 @@ export const listeners = (options: ListenersOptions): Listeners => {
 
   let publishedFor = ""
 
-  const rebuild = (): void => {
+  const rebuild = (roster: Roster): void => {
     if (stopped) return
     const publishing = [...units.values()].filter((unit) => unit.kind === "publish")
     publishing.forEach((unit) => drop(unit.key))
     const code = registry()
-    const inUse = toolkitsInUse(code, holding, lookup.now().entries)
+    const inUse = toolkitsInUse(code, holding, roster.entries)
     publishedFor = inUse.join(" ")
     const built = publishUnits(code, inUse)
     built.forEach((unit) => units.set(unit.key, unit))
@@ -493,16 +493,16 @@ export const listeners = (options: ListenersOptions): Listeners => {
     built.forEach((unit) => {
       void read(unit, now).catch((error: unknown) => report(`${unit.named} failed to read`, error))
     })
-    follow()
+    follow(roster)
   }
 
   const reload = (): void => {
     const readings = [...units.values()].filter((unit) => unit.kind === "reading")
     readings.forEach((unit) => drop(unit.key))
-    rebuild()
+    rebuild(lookup.now())
   }
 
-  rebuild()
+  rebuild(lookup.now())
   lookup.watch(follow, life.signal)
 
   return {
@@ -513,7 +513,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
       return [...units.values()].flatMap((unit) => (unit.kind === "listener" && unit.looker.entry.id === tendy ? [ranShown(unit, ranIn(doc.part(unit.ran)))] : []))
     },
     reload,
-    changed: follow,
+    changed: () => follow(lookup.now()),
     boardsChanged: showing,
     again,
     readShown: (source) => readEach([...units.values()].filter((unit): unit is GardenReading => unit.kind === "reading" && unit.named === source)),

@@ -292,7 +292,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const roster = tending.tendies
   const home = await rootOf(roster, machine)
   const following = roster.follow(life.signal)
-  const lookup = rosterLookup(roster.roster, roster.ended, changes, report)
+  const lookup = rosterLookup(roster.roster, roster.ended, changes, report, life.signal)
   const letters = mail({ world, lookup, roles: { roles: () => registry.roles().map((info) => info.id) }, conversations: talks, wake: roster.wake, asked: (by, letter) => letters.deliver(by, letter), under: `${UNDER}/mail`, machine, life: life.signal, report })
   const send = (from: Hand, to: TendyId, body: string, key: string | null, about: MailAbout): Promise<Answer> => {
     sent.push({ from, to, body, key })

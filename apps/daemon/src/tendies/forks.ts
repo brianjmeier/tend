@@ -9,7 +9,9 @@ const forkCodec = struct<Fork>({ of: TendyIdCodec })
 export const forkKey = (tendy: TendyId): PartKey => partKey(["forked", tendy])
 
 export const forkIn = (doc: Doc, tendy: TendyId): TendyId | null => {
-  const fork = decodedOr(forkCodec, doc.part(forkKey(tendy)), null)
+  const part = doc.part(forkKey(tendy))
+  if (part === null) return null
+  const fork = decodedOr(forkCodec, part, null)
   return fork === null ? null : fork.of
 }
 

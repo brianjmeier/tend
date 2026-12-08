@@ -11,21 +11,42 @@ export const callsPicked = (registry: Registry): readonly CallName[] =>
     return toolkit === null ? [] : callsOf(toolkit)
   })
 
-export const rosterLookup = (roster: () => Roster, ended: (ref: string) => boolean, changes: Pick<Pulse, "sequence" | "after">, report: Report): TendyLookup => ({
-  find: (ref) => findTendy(roster(), ref),
-  get: (id) => getTendy(roster(), id),
-  ended,
-  ambiguous: (ref) => ambiguousTendy(roster(), ref),
-  now: roster,
-  watch: (seen, signal) => {
-    const following = async (): Promise<void> => {
-      let at: number | null = changes.sequence()
-      seen(roster())
-      while (at !== null) {
-        at = await changes.after(at, signal)
-        if (at !== null) seen(roster())
+type Watcher = { readonly seen: (roster: Roster) => void }
+
+export const rosterLookup = (roster: () => Roster, ended: (ref: string) => boolean, changes: Pick<Pulse, "sequence" | "after">, report: Report, life: AbortSignal): TendyLookup => {
+  const watchers = new Set<Watcher>()
+  const told = (watcher: Watcher, now: () => Roster): void => {
+    if (!watchers.has(watcher)) return
+    try {
+      watcher.seen(now())
+    } catch (error) {
+      watchers.delete(watcher)
+      report("a roster watcher stopped", error)
+    }
+  }
+  const following = async (): Promise<void> => {
+    let at: number | null = changes.sequence()
+    while (at !== null) {
+      at = await changes.after(at, life)
+      if (at !== null && watchers.size > 0) {
+        const now = roster()
+        ;[...watchers].forEach((watcher) => told(watcher, () => now))
       }
     }
-    void following().catch((error: unknown) => report("a roster watcher stopped", error))
-  },
-})
+  }
+  void following().catch((error: unknown) => report("the roster watchers stopped", error))
+  return {
+    find: (ref) => findTendy(roster(), ref),
+    get: (id) => getTendy(roster(), id),
+    ended,
+    ambiguous: (ref) => ambiguousTendy(roster(), ref),
+    now: roster,
+    watch: (seen, signal) => {
+      const watcher: Watcher = { seen }
+      watchers.add(watcher)
+      told(watcher, roster)
+      if (signal.aborted) watchers.delete(watcher)
+      else signal.addEventListener("abort", () => watchers.delete(watcher), { once: true })
+    },
+  }
+}

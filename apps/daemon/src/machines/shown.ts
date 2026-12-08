@@ -33,7 +33,7 @@ export type Shown = {
   above(garden: TendyId): readonly TendyId[]
   gardenOf(tendy: TendyId): Standing
   lines(): readonly TendyLine[]
-  data(near: Near): Data
+  data(near: Near, own: Roster): Data
   host(tendy: TendyId): Host
   runsOn(tendy: TendyId): readonly MachineId[]
   followStrays(pulse: Pick<Pulse, "sequence" | "after">, signal: AbortSignal): Promise<void>
@@ -52,7 +52,8 @@ export const farEntriesOf =
 
 export const shown = ({ machine, tendies, far, elsewhere, report }: ShownOptions): Shown => {
   const joinedOf = <T extends { readonly id: TendyId; readonly parent: TendyId | null }>(own: readonly T[], others: readonly T[]): readonly T[] => joined(tendies.root(), own, others)
-  const roster = (): Roster => ({ entries: joinedOf(tendies.roster().entries, elsewhere()) })
+  const joinedRoster = (own: Roster): Roster => ({ entries: joinedOf(own.entries, elsewhere()) })
+  const roster = (): Roster => joinedRoster(tendies.roster())
   const told = new Set<TendyId>()
   const rosterWords = `${machine}'s roster`
   const tellStrays = async (): Promise<void> => {
@@ -98,9 +99,9 @@ export const shown = ({ machine, tendies, far, elsewhere, report }: ShownOptions
     above,
     gardenOf,
     lines: () => joinedOf(tendies.lines(), far.tendies().map(believedLine)),
-    data: (near) => {
+    data: (near, ownRoster) => {
       const own = tendies.data()
-      const held = roster()
+      const held = joinedRoster(ownRoster)
       const ids = new Set(held.entries.map((entry) => entry.id))
       const shownFar = <T>(kept: readonly T[], tendyOf: (one: T) => TendyId): readonly T[] => kept.filter((one) => ids.has(tendyOf(one)))
       return {

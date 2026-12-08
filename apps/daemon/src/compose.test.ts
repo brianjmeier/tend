@@ -40,9 +40,10 @@ import { ACCEPTANCE, ANSWERS, BUILD, BUILT_FROM, DEVBOX, FAR_COMMAND, HELPER, HO
 afterEach(cleanupScratch)
 
 describe("the roster in one pulse", () => {
-  test("one pulse and the window's data push build the roster as often with six Tendies as with one", async () => {
+  test("one pulse and the window's data push build the roster at most 11 times, and as often with six Tendies as with one", async () => {
     const one = await rostersInOnePulse(1)
     expect(one).toBeGreaterThan(0)
+    expect(one).toBeLessThanOrEqual(11)
     expect(await rostersInOnePulse(6)).toBe(one)
   })
 })
