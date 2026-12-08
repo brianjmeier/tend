@@ -1,4 +1,4 @@
-import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react"
 
 import { Diagram, diagramOf, type DiagramEdge, type DiagramEntityNode, type DiagramGroup, type DiagramModel, type DiagramNode, type DiagramPin, type DiagramTendyNode, type DiagramWorkNode } from "../../../../../../packages/kit/src/parts/diagram/diagram"
 import type { ChangeKind, DiagramKind, EdgeStyle } from "../../../../../../packages/kit/src/parts/diagram/shared"
@@ -16,7 +16,7 @@ import { useLive } from "../../live"
 import { BadgeChip, TONE_LOOK } from "../badge/badge"
 import { drawn } from "../drawing"
 import { useEndedNames, type EndedName } from "../graph/graph"
-import { layDiagram, shapeDiagram, type LaidDiagram, type Point, type Size } from "../graph/layout"
+import { layDiagram, shapeDiagram, type LaidDiagram, type LaidGroup, type Point, type Size } from "../graph/layout"
 import { grownOf, Grows } from "../plot/plot"
 
 const NONE: Size = { width: 0, height: 0 }
@@ -105,21 +105,19 @@ const edgeLabelText = (edge: DiagramEdge): string => {
   return `${edge.label} · ${edge.cardinality}`
 }
 
-function WorkBox({ name, node }: { readonly name: string; readonly node: DiagramWorkNode }) {
+function DiagramCard({ named, look, marks, children }: { readonly named: string; readonly look: string; readonly marks: ComponentProps<typeof Card>["marks"]; readonly children: ReactNode }) {
   const live = useLive()
-  const change = CHANGE_BADGE[node.change]
-  const named = `${node.title} (${node.id}) in ${name}`
   return (
-    <Card
-      tendy={live.here}
-      about={{ kind: "part", name: named }}
-      name={named}
-      proposals={[]}
-      erases={null}
-      as="div"
-      look={cx("flex w-max min-w-36 max-w-56 flex-col items-start gap-1 rounded-card border px-2.5 py-2", CHANGE_SURFACE[node.change])}
-      marks={{ "data-diagram-node": node.id }}
-    >
+    <Card tendy={live.here} about={{ kind: "part", name: named }} name={named} proposals={[]} erases={null} as="div" look={look} marks={marks}>
+      {children}
+    </Card>
+  )
+}
+
+function WorkBox({ name, node }: { readonly name: string; readonly node: DiagramWorkNode }) {
+  const change = CHANGE_BADGE[node.change]
+  return (
+    <DiagramCard named={`${node.title} (${node.id}) in ${name}`} look={cx("flex w-max min-w-36 max-w-56 flex-col items-start gap-1 rounded-card border px-2.5 py-2", CHANGE_SURFACE[node.change])} marks={{ "data-diagram-node": node.id }}>
       <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-1.5">
         <h4 className={cx("m-0 text-row-title font-semibold text-ink [overflow-wrap:anywhere]", node.change === "removed" && "line-through")}>{node.title}</h4>
         {change === null ? null : <BadgeChip words={change.words} tone={change.tone} />}
@@ -138,25 +136,14 @@ function WorkBox({ name, node }: { readonly name: string; readonly node: Diagram
           ))}
         </ul>
       )}
-    </Card>
+    </DiagramCard>
   )
 }
 
 function EntityBox({ name, node }: { readonly name: string; readonly node: DiagramEntityNode }) {
-  const live = useLive()
   const change = CHANGE_BADGE[node.change]
-  const named = `${node.title} (${node.id}) in ${name}`
   return (
-    <Card
-      tendy={live.here}
-      about={{ kind: "part", name: named }}
-      name={named}
-      proposals={[]}
-      erases={null}
-      as="div"
-      look={cx("flex w-max min-w-44 max-w-64 flex-col rounded-card border", CHANGE_SURFACE[node.change])}
-      marks={{ "data-diagram-entity": node.id }}
-    >
+    <DiagramCard named={`${node.title} (${node.id}) in ${name}`} look={cx("flex w-max min-w-44 max-w-64 flex-col rounded-card border", CHANGE_SURFACE[node.change])} marks={{ "data-diagram-entity": node.id }}>
       <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-1.5 border-b border-line px-2.5 py-1.5">
         <h4 className={cx("m-0 font-mono text-row-title font-semibold text-ink [overflow-wrap:anywhere]", node.change === "removed" && "line-through")}>{node.title}</h4>
         <div className="flex items-center gap-1">
@@ -175,7 +162,7 @@ function EntityBox({ name, node }: { readonly name: string; readonly node: Diagr
           </div>
         ))}
       </dl>
-    </Card>
+    </DiagramCard>
   )
 }
 
@@ -199,21 +186,19 @@ function TendyBox({ node, ended }: { readonly node: DiagramTendyNode; readonly e
   )
 }
 
-function GroupBox({ name, group, box, labelAt, measureLabel }: { readonly name: string; readonly group: DiagramGroup; readonly box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }; readonly labelAt: Point; readonly measureLabel: (el: HTMLDivElement | null) => void }) {
-  const live = useLive()
+function GroupBox({ name, group, box, measureLabel }: { readonly name: string; readonly group: DiagramGroup; readonly box: LaidGroup; readonly measureLabel: (el: HTMLDivElement | null) => void }) {
   const change = CHANGE_BADGE[group.change]
-  const named = `${group.title} (${group.id}) in ${name}`
   return (
     <div
       data-diagram-group={group.id}
       className={cx("absolute rounded-card border", GROUP_SURFACE[group.change])}
       style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
     >
-      <div ref={measureLabel} className="absolute flex w-max max-w-52 items-center gap-1.5" style={{ left: labelAt.x - box.x, top: labelAt.y - box.y }}>
-        <Card tendy={live.here} about={{ kind: "part", name: named }} name={named} proposals={[]} erases={null} as="div" look="flex items-center gap-1.5 rounded-press px-1 py-0.5" marks={{}}>
+      <div ref={measureLabel} className="absolute flex w-max max-w-52 items-center gap-1.5" style={{ left: box.label.x - box.x, top: box.label.y - box.y }}>
+        <DiagramCard named={`${group.title} (${group.id}) in ${name}`} look="flex items-center gap-1.5 rounded-press px-1 py-0.5" marks={{}}>
           <span className="text-eyebrow uppercase tracking-wide text-muted [overflow-wrap:anywhere]">{group.title}</span>
           {change === null ? null : <BadgeChip words={change.words} tone={change.tone} />}
-        </Card>
+        </DiagramCard>
       </div>
     </div>
   )
@@ -263,9 +248,7 @@ function EdgeLines({ model, laid, focused }: { readonly model: DiagramModel; rea
   )
 }
 
-function PinCallout({ name, pin, box, onHover }: { readonly name: string; readonly pin: DiagramPin; readonly box: { readonly x: number; readonly y: number }; readonly onHover: (id: string | null) => void }) {
-  const live = useLive()
-  const named = `Annotation ${pin.mark} on ${pin.target} in ${name}`
+function PinCallout({ name, pin, box, onHover }: { readonly name: string; readonly pin: DiagramPin; readonly box: Point; readonly onHover: (id: string | null) => void }) {
   return (
     <div
       data-diagram-pin={pin.mark}
@@ -274,10 +257,10 @@ function PinCallout({ name, pin, box, onHover }: { readonly name: string; readon
       className="absolute"
       style={{ left: box.x, top: box.y }}
     >
-      <Card tendy={live.here} about={{ kind: "part", name: named }} name={named} proposals={[]} erases={null} as="div" look="flex max-w-52 items-start gap-1.5 rounded-card border border-line bg-card px-2 py-1.5 shadow-card" marks={{}}>
+      <DiagramCard named={`Annotation ${pin.mark} on ${pin.target} in ${name}`} look="flex max-w-52 items-start gap-1.5 rounded-card border border-line bg-card px-2 py-1.5 shadow-card" marks={{}}>
         <span className={cx("inline-flex shrink-0 items-center justify-center rounded-chip px-1.5 py-px font-mono text-fact font-semibold", TONE_LOOK[pin.tone])}>{pin.mark}</span>
         <p className="m-0 text-meta text-ink [overflow-wrap:anywhere]">{pin.note}</p>
-      </Card>
+      </DiagramCard>
     </div>
   )
 }
@@ -379,16 +362,7 @@ function DiagramCanvas({ name, kind, model }: { readonly name: string; readonly 
             {model.groups.map((group, index) => {
               const placed = laid.groups[index]
               if (placed === undefined) return null
-              return (
-                <GroupBox
-                  key={group.id}
-                  name={name}
-                  group={group}
-                  box={placed}
-                  labelAt={placed.label}
-                  measureLabel={(el) => void groupLabelRefs.current.set(index, el)}
-                />
-              )
+              return <GroupBox key={group.id} name={name} group={group} box={placed} measureLabel={(el) => void groupLabelRefs.current.set(index, el)} />
             })}
             <EdgeLines model={model} laid={laid} focused={focused} />
             {model.edges.map((edge, index) => {

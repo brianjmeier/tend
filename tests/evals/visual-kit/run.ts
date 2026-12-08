@@ -81,9 +81,7 @@ const runScenario = async (scenario: EvalScenario): Promise<TrialGrade> => {
       ],
       { cwd: ROOT, stdout: "pipe", stderr: "pipe" },
     )
-    const stdout = await new Response(proc.stdout).text()
-    const stderr = await new Response(proc.stderr).text()
-    await proc.exited
+    const [stdout, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
     let chatReply = stdout.trim()
     try {
       const parsed = JSON.parse(stdout) as { readonly result?: string }

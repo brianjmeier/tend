@@ -1,4 +1,4 @@
-import { optimizeDiagramLayout, type DiagramLayoutInput } from "../../../apps/app/src/descriptions/parts/graph/layout"
+import { layDiagram, shapeDiagram, type DiagramShapeInput } from "../../../apps/app/src/descriptions/parts/graph/layout"
 import { hasAsciiDiagram } from "../../../packages/kit/src/describer"
 import { diagramOf, KIT_DESCRIBER } from "../../../packages/kit/src/index"
 import { KIT_LANGUAGE } from "../../../packages/kit/src/kit"
@@ -53,9 +53,6 @@ export const nonEmptyLinesOf = (text: string): number =>
     .filter((line) => line.length > 0).length
 
 const measureBoardGeometry = (boardText: string): GeometricSummary => {
-  if (boardText.trim() === "") {
-    return { diagramsChecked: 0, edgeNodeIntersections: 0, labelOverlaps: 0, pinOverlaps: 0, edgeEdgeCrossings: 0 }
-  }
   const diagrams = partsIn(boardText).filter((one) => one.part === "Diagram")
   let edgeNodeIntersections = 0
   let labelOverlaps = 0
@@ -70,9 +67,8 @@ const measureBoardGeometry = (boardText: string): GeometricSummary => {
     if (parsed.kind !== "read") return
     checked += 1
     const model = parsed.value
-    const input: DiagramLayoutInput = {
+    const input: DiagramShapeInput = {
       kind,
-      room: 980,
       nodes: model.nodes.map((node) => ({
         id: node.id,
         group: node.group,
@@ -93,7 +89,7 @@ const measureBoardGeometry = (boardText: string): GeometricSummary => {
       })),
       pins: model.pins.map((pin) => ({ target: pin.target, note: { width: 196, height: 48 } })),
     }
-    const laid = optimizeDiagramLayout(input)
+    const laid = layDiagram(shapeDiagram(input), 980)
     edgeNodeIntersections += laid.metrics.edgeNodeIntersections
     labelOverlaps += laid.metrics.labelOverlaps
     pinOverlaps += laid.metrics.pinOverlaps

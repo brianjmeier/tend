@@ -121,8 +121,8 @@ type End = { readonly leg: Leg; readonly id: string; readonly side: number; read
 
 const spread = (from: number, to: number, count: number, at: number): number => from + ((to - from) * (at + 1)) / (count + 1)
 
-const ranked = <T,>(items: readonly T[], keyOf: (item: T) => number): ReadonlyMap<T, readonly [number, number]> => {
-  const groups = new Map<number, readonly T[]>()
+const ranked = <T,>(items: readonly T[], keyOf: (item: T) => number | string): ReadonlyMap<T, readonly [number, number]> => {
+  const groups = new Map<number | string, readonly T[]>()
   items.forEach((item) => groups.set(keyOf(item), [...(groups.get(keyOf(item)) ?? []), item]))
   return new Map([...groups.values()].flatMap((group) => group.map((item, at) => [item, [at, group.length] as const] as const)))
 }
@@ -270,13 +270,13 @@ const RANKERS = ["network-simplex", "tight-tree"] as const
 
 type Ranker = (typeof RANKERS)[number]
 
-export type DiagramNodeInput = Size & { readonly id: string; readonly group: string | null }
+type DiagramNodeInput = Size & { readonly id: string; readonly group: string | null }
 
-export type DiagramGroupInput = { readonly id: string; readonly title: string; readonly parent: string | null; readonly depth: number; readonly label: Size }
+type DiagramGroupInput = { readonly id: string; readonly title: string; readonly parent: string | null; readonly depth: number; readonly label: Size }
 
-export type DiagramEdgeInput = { readonly from: string; readonly to: string; readonly label: Size }
+type DiagramEdgeInput = { readonly from: string; readonly to: string; readonly label: Size }
 
-export type DiagramPinInput = { readonly target: string; readonly note: Size }
+type DiagramPinInput = { readonly target: string; readonly note: Size }
 
 export type DiagramShapeInput = {
   readonly kind: DiagramKind
@@ -286,24 +286,22 @@ export type DiagramShapeInput = {
   readonly pins: readonly DiagramPinInput[]
 }
 
-export type DiagramLayoutInput = DiagramShapeInput & { readonly room: number }
-
 export type LaidGroup = Box & { readonly id: string; readonly title: string; readonly depth: number; readonly label: Point }
 
-export type LaidEdge = {
+type LaidEdge = {
   readonly from: string
   readonly to: string
   readonly points: readonly Point[]
   readonly label: Box | null
 }
 
-export type LaidPin = {
+type LaidPin = {
   readonly target: string
   readonly anchor: Point
   readonly callout: { readonly box: Box; readonly leader: readonly [Point, Point] } | null
 }
 
-export type ReadabilityMetrics = {
+type ReadabilityMetrics = {
   readonly edgeNodeIntersections: number
   readonly edgeEdgeCrossings: number
   readonly labelOverlaps: number
@@ -337,6 +335,15 @@ export const boxesOverlap = (a: Box, b: Box, pad = 0): boolean =>
 const samePoint = (a: Point, b: Point): boolean => Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5
 
 const cleanPolyline = distinctWithin(0.5)
+
+const moved = <B extends Box>(box: B, dx: number, dy: number): B => ({ ...box, x: box.x + dx, y: box.y + dy })
+
+const movedGroup = (group: LaidGroup, dx: number, dy: number): LaidGroup => ({ ...moved(group, dx, dy), label: { x: group.label.x + dx, y: group.label.y + dy } })
+
+const movedAll = (boxes: ReadonlyMap<string, Box>, groups: ReadonlyMap<string, LaidGroup>, dx: number, dy: number): { readonly nodes: ReadonlyMap<string, Box>; readonly groups: ReadonlyMap<string, LaidGroup> } => ({
+  nodes: new Map([...boxes].map(([id, box]) => [id, moved(box, dx, dy)])),
+  groups: new Map([...groups].map(([id, group]) => [id, movedGroup(group, dx, dy)])),
+})
 
 const headerOf = (group: LaidGroup): Box => ({
   x: group.label.x - 2,
@@ -379,6 +386,16 @@ const segmentHitsBox = (a: Point, b: Point, box: Box, inset: number): boolean =>
     if (x > minX && x < maxX && y > minY && y < maxY) return true
   }
   return false
+}
+
+const hitsOf = (points: readonly Point[], boxes: readonly Box[]): number => {
+  let hits = 0
+  for (let i = 1; i < points.length; i += 1) {
+    for (const box of boxes) {
+      if (segmentHitsBox(points[i - 1]!, points[i]!, box, 1)) hits += 1
+    }
+  }
+  return hits
 }
 
 const topAncestorOf = (id: string, nodeGroups: ReadonlyMap<string, string | null>, groupParents: ReadonlyMap<string, string | null>): string => {
@@ -468,18 +485,7 @@ const layoutComponent = (
   const groupIds = new Set(groups.map((g) => g.id))
   const key = (id: string): string => `k:${id}`
 
-  groups.forEach((group) => {
-    graph.setNode(key(group.id), {
-      label: group.title,
-      width: 0,
-      height: 0,
-      clusterLabelPos: "top",
-      paddingTop: group.label.height + GAP.groupHeadGap + 8,
-      paddingBottom: GAP.groupPadBottom,
-      paddingLeft: GAP.groupPadX,
-      paddingRight: GAP.groupPadX,
-    } as unknown as NodeLabel)
-  })
+  groups.forEach((group) => graph.setNode(key(group.id), { width: 0, height: 0 }))
   nodes.forEach((node) => {
     graph.setNode(key(node.id), { width: Math.max(80, node.width), height: Math.max(36, node.height) })
   })
@@ -490,7 +496,7 @@ const layoutComponent = (
     if (node.group !== null && groupIds.has(node.group)) graph.setParent(key(node.id), key(node.group))
   })
   edges.forEach((edge, index) => {
-    if (edge.from === edge.to || !nodeIds.has(edge.from) || !nodeIds.has(edge.to) || groupIds.has(edge.from) || groupIds.has(edge.to)) return
+    if (edge.from === edge.to || !nodeIds.has(edge.from) || !nodeIds.has(edge.to)) return
     graph.setEdge(key(edge.from), key(edge.to), { width: edge.label.width, height: edge.label.height, labelpos: "c" }, `e:${index}`)
   })
 
@@ -538,14 +544,11 @@ const layoutComponent = (
   const minY = Math.min(...allBoxes.map((b) => b.y))
   const dx = GAP.margin - minX
   const dy = GAP.margin - minY
-  const shiftedNodes = new Map<string, Box>([...nodeBoxes.entries()].map(([id, b]) => [id, { ...b, x: b.x + dx, y: b.y + dy }]))
-  const shiftedGroups = new Map<string, LaidGroup>(
-    [...groupBoxes.entries()].map(([id, g]) => [id, { ...g, x: g.x + dx, y: g.y + dy, label: { x: g.label.x + dx, y: g.label.y + dy } }]),
-  )
-  const shiftedAll: Box[] = [...shiftedNodes.values(), ...shiftedGroups.values()]
+  const shifted = movedAll(nodeBoxes, groupBoxes, dx, dy)
+  const shiftedAll: Box[] = [...shifted.nodes.values(), ...shifted.groups.values()]
   const width = Math.max(...shiftedAll.map((b) => b.x + b.width)) + GAP.margin
   const height = Math.max(...shiftedAll.map((b) => b.y + b.height)) + GAP.margin
-  return { width, height, nodes: shiftedNodes, groups: shiftedGroups }
+  return { width, height, ...shifted }
 }
 
 const packComponents = (components: readonly ComponentBoxes[], targetWidth: number): ComponentBoxes => {
@@ -564,10 +567,8 @@ const packComponents = (components: readonly ComponentBoxes[], targetWidth: numb
       cursorY += rowHeight + GAP.component
       rowHeight = 0
     }
-    comp.nodes.forEach((box, id) => nodes.set(id, { ...box, x: box.x + cursorX, y: box.y + cursorY }))
-    comp.groups.forEach((group, id) =>
-      groups.set(id, { ...group, x: group.x + cursorX, y: group.y + cursorY, label: { x: group.label.x + cursorX, y: group.label.y + cursorY } }),
-    )
+    comp.nodes.forEach((box, id) => nodes.set(id, moved(box, cursorX, cursorY)))
+    comp.groups.forEach((group, id) => groups.set(id, movedGroup(group, cursorX, cursorY)))
     maxRight = Math.max(maxRight, cursorX + comp.width)
     rowHeight = Math.max(rowHeight, comp.height)
     cursorX += comp.width + GAP.component
@@ -636,16 +637,6 @@ const routeClearOrthogonal = (
       ]
   const candidates: readonly (readonly Point[])[] = mixed.length > 0 ? mixed : sameAxis
 
-  const hitsOf = (pts: readonly Point[]): number => {
-    let hits = 0
-    for (let i = 1; i < pts.length; i += 1) {
-      for (const box of obstacles) {
-        if (segmentHitsBox(pts[i - 1]!, pts[i]!, box, 1)) hits += 1
-      }
-    }
-    return hits
-  }
-
   const pad = 26 + (trackOffset % 5) * 10
   const minY = Math.min(...obstacles.map((b) => b.y)) - pad
   const maxY = Math.max(...obstacles.map((b) => b.y + b.height)) + pad
@@ -659,10 +650,10 @@ const routeClearOrthogonal = (
   ]
 
   let best = candidates[0]!
-  let bestHits = hitsOf(best)
+  let bestHits = hitsOf(best, obstacles)
   for (const candidate of [...candidates.slice(1), ...perimeter]) {
     if (bestHits === 0) break
-    const hits = hitsOf(candidate)
+    const hits = hitsOf(candidate, obstacles)
     if (hits < bestHits) {
       best = candidate
       bestHits = hits
@@ -707,7 +698,7 @@ const pointAlongPolyline = (points: readonly Point[], fraction: number): { reado
   return { point: points[0]!, horizontal: true }
 }
 
-export const placeLabelClear = (
+const placeLabelClear = (
   points: readonly Point[],
   size: Size,
   obstacles: readonly Box[],
@@ -715,8 +706,8 @@ export const placeLabelClear = (
 ): Box => {
   const fractions = [0.5, 0.36, 0.64, 0.25, 0.75]
   const offsets = [0, -16, 16, -30, 30]
-  let fallback: Box | null = null
-  let bestOverlap = Number.POSITIVE_INFINITY
+  let fallback: Box | undefined
+  let leastPenalty = Number.POSITIVE_INFINITY
 
   for (const frac of fractions) {
     const { point, horizontal } = pointAlongPolyline(points, frac)
@@ -726,15 +717,15 @@ export const placeLabelClear = (
       const box: Box = { x: cx - size.width / 2, y: cy - size.height / 2, width: size.width, height: size.height }
       const nodeHits = obstacles.filter((obs) => boxesOverlap(box, obs, GAP.labelPad)).length
       const labelHits = placedLabels.filter((obs) => boxesOverlap(box, obs, GAP.labelPad)).length
-      const penalty = nodeHits * 10 + labelHits * 10 + (shift === 0 ? 0 : 1)
       if (nodeHits === 0 && labelHits === 0) return box
-      if (penalty < bestOverlap) {
-        bestOverlap = penalty
+      const penalty = (nodeHits + labelHits) * 10 + (shift === 0 ? 0 : 1)
+      if (penalty < leastPenalty) {
+        leastPenalty = penalty
         fallback = box
       }
     }
   }
-  return fallback ?? { x: (points[0]?.x ?? 0) - size.width / 2, y: (points[0]?.y ?? 0) - size.height / 2, width: size.width, height: size.height }
+  return fallback!
 }
 
 const routeAllEdges = (
@@ -757,22 +748,23 @@ const routeAllEdges = (
     const topStubHitsHeader =
       rawTo === "top" &&
       groupHeaderBoxes.some((header) => segmentHitsBox({ x: to.x + to.width / 2, y: to.y - 28 }, { x: to.x + to.width / 2, y: to.y }, header, 1))
-    const fromFace = rawFrom
     const toFace: Face = topStubHitsHeader ? "right" : rawTo
-    facesByEdge.set(index, [fromFace, toFace])
+    facesByEdge.set(index, [rawFrom, toFace])
     const fc = centreOf(from)
     const tc = centreOf(to)
-    slots.push({ edgeIndex: index, isSource: true, id: edge.from, face: fromFace, toward: fromFace === "left" || fromFace === "right" ? tc.y : tc.x })
+    slots.push({ edgeIndex: index, isSource: true, id: edge.from, face: rawFrom, toward: rawFrom === "left" || rawFrom === "right" ? tc.y : tc.x })
     slots.push({ edgeIndex: index, isSource: false, id: edge.to, face: toFace, toward: toFace === "left" || toFace === "right" ? fc.y : fc.x })
   })
 
+  const slotPlace = ranked(
+    [...slots].sort((a, b) => a.toward - b.toward || a.edgeIndex - b.edgeIndex),
+    (slot) => `${slot.id} ${slot.face}`,
+  )
+  const slotOf = new Map(slots.map((slot) => [`${slot.edgeIndex} ${slot.isSource}`, slot]))
   const portOf = (edgeIndex: number, isSource: boolean): Point => {
-    const slot = slots.find((one) => one.edgeIndex === edgeIndex && one.isSource === isSource)!
-    const sharing = slots
-      .filter((one) => one.id === slot.id && one.face === slot.face)
-      .sort((a, b) => a.toward - b.toward || a.edgeIndex - b.edgeIndex)
-    const at = sharing.indexOf(slot)
-    return portOnFace(boxOf(slot.id)!, slot.face, at, sharing.length)
+    const slot = slotOf.get(`${edgeIndex} ${isSource}`)!
+    const [at, count] = slotPlace.get(slot)!
+    return portOnFace(boxOf(slot.id)!, slot.face, at, count)
   }
 
   const placedLabels: Box[] = []
@@ -902,18 +894,7 @@ const scoreDiagram = (
   direction: Direction,
 ): ReadabilityMetrics => {
   const groupHeaders: Box[] = groups.map(headerOf)
-  let edgeNodeIntersections = 0
-  edges.forEach((edge) => {
-    const others = nodes.filter((n) => n.id !== edge.from && n.id !== edge.to)
-    for (let i = 1; i < edge.points.length; i += 1) {
-      for (const node of others) {
-        if (segmentHitsBox(edge.points[i - 1]!, edge.points[i]!, node, 1)) edgeNodeIntersections += 1
-      }
-      for (const header of groupHeaders) {
-        if (segmentHitsBox(edge.points[i - 1]!, edge.points[i]!, header, 1)) edgeNodeIntersections += 1
-      }
-    }
-  })
+  const edgeNodeIntersections = sum(edges.map((edge) => hitsOf(edge.points, [...nodes.filter((n) => n.id !== edge.from && n.id !== edge.to), ...groupHeaders])))
 
   let edgeEdgeCrossings = 0
   for (let i = 0; i < edges.length; i += 1) {
@@ -990,7 +971,7 @@ const scoreDiagram = (
 
 type Shaped = { readonly direction: Direction; readonly components: readonly ComponentBoxes[] }
 
-export type ShapedDiagram = { readonly input: DiagramShapeInput; readonly shapes: readonly Shaped[] }
+type ShapedDiagram = { readonly input: DiagramShapeInput; readonly shapes: readonly Shaped[] }
 
 const DIRECTIONS: readonly Direction[] = ["across", "down"]
 
@@ -1010,23 +991,18 @@ const finished = (input: DiagramShapeInput, room: number, { direction, component
   const packed = packComponents(components, room > 0 ? room : DEFAULT_ROOM)
   const edges = routeAllEdges(input, packed.nodes, packed.groups, direction)
   const edgeBounds = edges.flatMap((edge) => [...edge.points, ...(edge.label === null ? [] : [{ x: edge.label.x + edge.label.width, y: edge.label.y + edge.label.height }])])
-  const minX = Math.min(0, ...edgeBounds.map((p) => p.x - GAP.margin))
-  const minY = Math.min(0, ...edgeBounds.map((p) => p.y - GAP.margin))
-  const shiftX = minX < 0 ? -minX : 0
-  const shiftY = minY < 0 ? -minY : 0
+  const shiftX = -Math.min(0, ...edgeBounds.map((p) => p.x - GAP.margin))
+  const shiftY = -Math.min(0, ...edgeBounds.map((p) => p.y - GAP.margin))
 
-  const shiftedNodes = new Map<string, Box>([...packed.nodes.entries()].map(([id, b]) => [id, { ...b, x: b.x + shiftX, y: b.y + shiftY }]))
-  const shiftedGroups = new Map<string, LaidGroup>(
-    [...packed.groups.entries()].map(([id, g]) => [id, { ...g, x: g.x + shiftX, y: g.y + shiftY, label: { x: g.label.x + shiftX, y: g.label.y + shiftY } }]),
-  )
+  const { nodes: shiftedNodes, groups: shiftedGroups } = movedAll(packed.nodes, packed.groups, shiftX, shiftY)
   const shiftedEdges: readonly LaidEdge[] = edges.map((edge) => ({
     ...edge,
     points: edge.points.map((p) => ({ x: p.x + shiftX, y: p.y + shiftY })),
-    label: edge.label === null ? null : { ...edge.label, x: edge.label.x + shiftX, y: edge.label.y + shiftY },
+    label: edge.label === null ? null : moved(edge.label, shiftX, shiftY),
   }))
 
-  const baseWidth = Math.max(packed.width + shiftX, ...shiftedEdges.flatMap((e) => e.points.map((p) => p.x + GAP.margin)), ...shiftedEdges.flatMap((e) => (e.label === null ? [] : [e.label.x + e.label.width + GAP.margin])))
-  const baseHeight = Math.max(packed.height + shiftY, ...shiftedEdges.flatMap((e) => e.points.map((p) => p.y + GAP.margin)), ...shiftedEdges.flatMap((e) => (e.label === null ? [] : [e.label.y + e.label.height + GAP.margin])))
+  const baseWidth = Math.max(packed.width + shiftX, ...edgeBounds.map((p) => p.x + shiftX + GAP.margin))
+  const baseHeight = Math.max(packed.height + shiftY, ...edgeBounds.map((p) => p.y + shiftY + GAP.margin))
 
   const withPins = placePins(input, room, shiftedNodes, shiftedGroups, shiftedEdges, baseWidth, baseHeight)
   const nodes = input.nodes.map((node) => ({ id: node.id, ...(shiftedNodes.get(node.id) ?? { x: 0, y: 0, width: node.width, height: node.height }) }))
@@ -1064,5 +1040,3 @@ export const layDiagram = ({ input, shapes }: ShapedDiagram, room: number): Laid
   const candidates = shapes.filter((shape) => !narrow || shape.direction === "down").map((shape) => finished(input, room, shape))
   return candidates.reduce((best, one) => (one.metrics.score < best.metrics.score ? one : best))
 }
-
-export const optimizeDiagramLayout = (input: DiagramLayoutInput): LaidDiagram => layDiagram(shapeDiagram(input), input.room)

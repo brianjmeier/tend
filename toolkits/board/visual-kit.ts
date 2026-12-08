@@ -2,11 +2,10 @@ export const KIT_TOPICS = ["all", "diagram", "code", "compare", "branches", "wor
 
 export type KitTopic = (typeof KIT_TOPICS)[number]
 
-export type KitRecipe = { readonly id: string; readonly title: string; readonly statements: string }
+export type KitRecipe = { readonly title: string; readonly statements: string }
 
-export const VISUAL_KIT_RECIPES: readonly KitRecipe[] = [
-  {
-    id: "flow",
+export const VISUAL_KIT_RECIPES = {
+  flow: {
     title: "System flow with modules, diff marks, and anchored annotations",
     statements: [
       'root = Diagram("Sync pipeline", "flow", [daemon, remote, e1, e2, p1, p2])',
@@ -21,8 +20,7 @@ export const VISUAL_KIT_RECIPES: readonly KitRecipe[] = [
       'p2 = Pin("queue->recv", "2", "New retry boundary with backoff.", "waits")',
     ].join("\n"),
   },
-  {
-    id: "erd",
+  erd: {
     title: "ERD with entities, keys, cardinalities, and annotations",
     statements: [
       'root = Diagram("Garden model", "erd", [gardens, asks, e1, e2, p1])',
@@ -33,8 +31,7 @@ export const VISUAL_KIT_RECIPES: readonly KitRecipe[] = [
       'p1 = Pin("asks", "1", "Composite index on (tendy_id, status) avoids full scan.", "good")',
     ].join("\n"),
   },
-  {
-    id: "split",
+  split: {
     title: "Diagram beside annotated pseudocode or diff",
     statements: [
       'root = Split("wide-left", [flow, code])',
@@ -42,8 +39,7 @@ export const VISUAL_KIT_RECIPES: readonly KitRecipe[] = [
       'code = Code("Bounded flush", "diff", ["on file_events(batch):", "  deduped = unique(batch)", "- queue.push(deduped)", "+ if queue.len > LIMIT: coalesce(queue)", "+ send_sealed(deduped, retries=3)"], [[4, "Caps memory growth under burst.", "good"]])',
     ].join("\n"),
   },
-  {
-    id: "compare",
+  compare: {
     title: "Before and After side-by-side comparison",
     statements: [
       'root = Compare("Sync architecture", [before, after])',
@@ -51,8 +47,7 @@ export const VISUAL_KIT_RECIPES: readonly KitRecipe[] = [
       'after = Side("After", "good", [Diagram("Push", "flow", [Node("d", "Daemon", ["fs watcher"], ["live", "good"], "changed"), Node("r", "Remote", ["sealed rpc"], "", "added"), Edge("d", "r", "push batch", "dashed", "", "added")])])',
     ].join("\n"),
   },
-  {
-    id: "branches",
+  branches: {
     title: "Branching options for discussion (or versions)",
     statements: [
       'root = Branches("Sync retry strategy", "options", [optA, optB])',
@@ -60,8 +55,7 @@ export const VISUAL_KIT_RECIPES: readonly KitRecipe[] = [
       'optB = Branch("Option B · Disk WAL", "Zero data loss across crashes.", "trade-off", [Text("Persists every event to disk before sending."), Press("Use Option B", "check", @Do("Use Option B (disk WAL) for sync retries."))])',
     ].join("\n"),
   },
-  {
-    id: "work",
+  work: {
     title: "What is going on with the work (metrics, PR/work flow, folded tickets)",
     statements: [
       'root = Stack("stack", [summary, train, tickets])',
@@ -70,7 +64,7 @@ export const VISUAL_KIT_RECIPES: readonly KitRecipe[] = [
       'tickets = Table("Tickets", ["Ticket", "Owner", "State"], [["Blocked", [["TND-41", "Alder", ["red check", "warn"]]]], ["Queued", [["TND-44", "Birch", "Waits on #412"]]]], true)',
     ].join("\n"),
   },
-]
+} as const satisfies Readonly<Record<string, KitRecipe>>
 
 const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
   diagram: [
@@ -83,41 +77,41 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
     '  Pin(target: id | "from->to", mark, note, tone: "plain" | "good" | "warn" | "waits")',
     "",
     "Example (flow + groups + pins):",
-    VISUAL_KIT_RECIPES[0]!.statements,
+    VISUAL_KIT_RECIPES.flow.statements,
     "",
     "Example (erd):",
-    VISUAL_KIT_RECIPES[1]!.statements,
+    VISUAL_KIT_RECIPES.erd.statements,
   ].join("\n"),
   code: [
     'Code(title, kind: "code" | "pseudocode" | "diff", lines: string[], annotations: [[lineNumber, note, tone]])',
     'Split(ratio: "equal" | "wide-left" | "wide-right", children)  // 2 or 3 panes side by side',
     "",
     "Example (Diagram beside diff/pseudocode):",
-    VISUAL_KIT_RECIPES[2]!.statements,
+    VISUAL_KIT_RECIPES.split.statements,
   ].join("\n"),
   compare: [
     "Compare(name, [Side(label, tone, children), ...])  // 2 to 4 sides, side-by-side with Flip toggle",
     "",
     "Example:",
-    VISUAL_KIT_RECIPES[3]!.statements,
+    VISUAL_KIT_RECIPES.compare.statements,
   ].join("\n"),
   branches: [
     'Branches(name, mode: "options" | "versions", [Branch(name, summary, state, children), ...])  // 2 to 8 branches, with Compare toggle',
     'Optional decision button inside a Branch: Press("Use Option A", "check", @Do("Full sentence to send back to you."))',
     "",
     "Example:",
-    VISUAL_KIT_RECIPES[4]!.statements,
+    VISUAL_KIT_RECIPES.branches.statements,
   ].join("\n"),
   work: [
     "Compose Reading(name, value, note, trend), Meter(words, done, of), Diagram (with TendyNode), Board(name, [Column(name, [Card(...)])]), Table(name, columns, rowsOrGroups, opensFirst), Graph(name, nodes, edges), Explain(9 fields).",
     "",
     "Example:",
-    VISUAL_KIT_RECIPES[5]!.statements,
+    VISUAL_KIT_RECIPES.work.statements,
   ].join("\n"),
 }
 
 export const kitReferenceFor = (topic: KitTopic): string => {
-  if (topic === "all") return (["diagram", "code", "compare", "branches", "work"] as const).map((one) => `## ${one}\n${SECTION[one]}`).join("\n\n")
+  if (topic === "all") return Object.entries(SECTION).map(([one, section]) => `## ${one}\n${section}`).join("\n\n")
   return SECTION[topic]
 }
 

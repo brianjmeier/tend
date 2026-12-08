@@ -11,10 +11,14 @@ import { useLive } from "../../live"
 import { BadgeChip } from "../badge/badge"
 import { drawn, Nothing } from "../drawing"
 
+const stateOf = (branch: { readonly name: string; readonly state: unknown }) => {
+  const parsed = diagramStateOf(branch.state, `of ${branch.name}`)
+  return parsed.kind === "read" ? parsed.value : null
+}
+
 export const DrawnBranch = drawn(Branch, ({ props, held }) => {
   const live = useLive()
-  const parsed = diagramStateOf(props.state, `of ${props.name}`)
-  const state = parsed.kind === "read" ? parsed.value : null
+  const state = stateOf(props)
   return (
     <Card
       tendy={live.here}
@@ -55,7 +59,7 @@ export const DrawnBranches = drawn(Branches, ({ props, kept }) => {
             type="button"
             aria-label={compareLabel}
             aria-pressed={comparing}
-            className={cx(pressClass("quiet"), FOCUS_RING)}
+            className={pressClass("quiet")}
             onClick={() => setComparing((was) => !was)}
           >
             <Icon name={comparing ? "split_down" : "split_right"} size={14} />
@@ -66,8 +70,7 @@ export const DrawnBranches = drawn(Branches, ({ props, kept }) => {
       <div role="tablist" aria-label={props.name} className="flex min-w-0 flex-wrap items-center gap-1.5">
         {branches.map((branch, at) => {
           const active = at === primary || (comparing && at === secondary)
-          const parsed = diagramStateOf(branch.props.state, `of ${branch.props.name}`)
-          const state = parsed.kind === "read" ? parsed.value : null
+          const state = stateOf(branch.props)
           return (
             <div key={at} className="flex min-w-0 items-center gap-1.5">
               {props.mode === "versions" && at > 0 ? (
@@ -94,7 +97,7 @@ export const DrawnBranches = drawn(Branches, ({ props, kept }) => {
         })}
       </div>
       {comparing ? (
-        <div className="grid grid-cols-1 items-start gap-3 @min-[760px]/branches:grid-cols-2 [&>*]:min-w-0">
+        <div className="grid grid-cols-1 items-start gap-3 @min-[760px]/branches:grid-cols-2">
           <div className="min-w-0">{branches[secondary]?.drawn}</div>
           <div className="min-w-0">{branches[primary]?.drawn}</div>
         </div>

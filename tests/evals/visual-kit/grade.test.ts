@@ -9,7 +9,7 @@ import { EVAL_SCENARIOS } from "./scenarios"
 describe("visual-kit eval grader", () => {
   test("passes a clean visual-first system trial with Diagram, Groups, Pins, zero geometry defects, and a 1-line chat pointer", () => {
     const scenario = EVAL_SCENARIOS.find((s) => s.id === "system-sync-flow")!
-    const statements = VISUAL_KIT_RECIPES[0]!.statements
+    const statements = VISUAL_KIT_RECIPES.flow.statements
     const prepared = KIT_DESCRIBER.prepareNote("syncFlow", "syncFlow__", "Sync pipeline", statements)
     expect(prepared.kind).toBe("prepared")
     const full = prepared.kind === "prepared" ? ['root = Stack("stack", [syncFlow])', prepared.card, prepared.helpers].join("\n") : ""

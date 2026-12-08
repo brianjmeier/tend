@@ -2,7 +2,7 @@ import { useMemo } from "react"
 
 import { Code, codeAnnotationsOf, codeLinesOf, type CodeKind } from "../../../../../../packages/kit/src/parts/code/code"
 import { cx, Icon } from "../../../kit/icons"
-import { FOCUS_RING, pressClass } from "../../../kit/primitives"
+import { pressClass } from "../../../kit/primitives"
 import { Tip } from "../../../kit/tip"
 import { useWords } from "../../../transcript/markdown"
 import { Card } from "../../card"
@@ -62,7 +62,7 @@ export const DrawnCode = drawn(Code, ({ props }) => {
           <span className="font-mono text-fact uppercase text-muted">{props.kind}</span>
         </div>
         <Tip text={`Copy ${props.title}`}>
-          <button type="button" aria-label={`Copy ${props.title}`} className={cx(pressClass("quiet"), FOCUS_RING)} onClick={copied}>
+          <button type="button" aria-label={`Copy ${props.title}`} className={pressClass("quiet")} onClick={copied}>
             <Icon name="copy" size={14} />
             Copy
           </button>

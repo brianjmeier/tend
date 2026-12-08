@@ -79,6 +79,12 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(() => defineToolkit(silent)).toThrow(`toolkit "hours": base must be true, for a toolkit every role holds; "withProgramTools", for one every role that holds its program's own tools holds; or false, for one a role picks`)
   })
 
+  test("a skill given with tools names only this toolkit's own tools", () => {
+    const skilled = (withTools: readonly string[]) => () => defineToolkit(toolkit({ skills: [{ name: "clock", description: "How to read the clock.", body: "Read it.", withTools }] }))
+    expect(defineToolkit(toolkit({ skills: [{ name: "clock", description: "How to read the clock.", body: "Read it.", withTools: ["now"] }] })).toolSkills.map((one) => one.tools)).toEqual([["hours.now"]] as never)
+    expect(skilled(["nwo"])).toThrow("toolkit \"hours\": skills[0].withTools names nwo, which is not one of this toolkit's tools")
+  })
+
   test("a tool that does not say what it supervises does not load, and does not compile", () => {
     const { supervises: _supervises, ...silent } = toolkit({})
     // @ts-expect-error

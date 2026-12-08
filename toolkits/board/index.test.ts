@@ -863,11 +863,12 @@ describe("board.note", () => {
     const composed = await noter.call("board.note", {
       name: "sync-map",
       title: "Sync pipeline",
-      statements: VISUAL_KIT_RECIPES[0]!.statements,
+      statements: VISUAL_KIT_RECIPES.flow.statements,
     })
     const withMap = text()
     const offMap = await noter.call("board.erase", { kind: "note", name: "sync-map" })
     const offPlan = await noter.call("board.erase", { kind: "note", name: "plan" })
+    expect(alone.kind === "done" ? String(alone.done.shown) : "").toContain("Reply in chat in 1-2 short lines")
     expect([
       alone.kind,
       graphOnly.includes(`plan = Card([Title("Order of the projects"), ${GRAPH}])`),
@@ -891,9 +892,9 @@ describe("board.note", () => {
 
   test("every recipe in VISUAL_KIT_RECIPES draws cleanly through board.note with zero problems", async () => {
     const { noter, text } = noting()
-    for (const recipe of VISUAL_KIT_RECIPES) {
-      const drawn = await noter.call("board.note", { name: `recipe-${recipe.id}`, title: recipe.title, statements: recipe.statements })
-      expect([recipe.id, drawn.kind, problemsIn(text())]).toEqual([recipe.id, "done", []] as never)
+    for (const [id, recipe] of Object.entries(VISUAL_KIT_RECIPES)) {
+      const drawn = await noter.call("board.note", { name: `recipe-${id}`, title: recipe.title, statements: recipe.statements })
+      expect([id, drawn.kind, problemsIn(text())]).toEqual([id, "done", []] as never)
     }
   })
 

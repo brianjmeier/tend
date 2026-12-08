@@ -1,6 +1,6 @@
 import { ComponentId, isRecord, paramsRefusal, writtenRegionFaults, RoleId, SHAPES, type Hand, type Json, type BoundRegion, type DeclaredComponent, type DeclaredRegion, type Params, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
 import { declared, fn, listed, listensOf, often, once, oneLine, ownedBy, spelledAs, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
-import { callName, type CallName, ListenerId, PublishedName, ToolkitId } from "./ids"
+import { callName, type CallName, ListenerId, PublishedName, ToolkitId, ToolName } from "./ids"
 import type { GatedCall, Ruling } from "./ports"
 import { skillsOf, type SkillDeclaration } from "./role"
 import type { Tend } from "./tend"
@@ -109,10 +109,10 @@ export const defineToolkit = <const A extends ToolInputs, const Ls extends reado
     const declaredSkills = Array.isArray(declaration.skills) ? declaration.skills : fault("skills", SKILLS_WORDS)
     const skills = skillsOf(declaredSkills, fault)
     const toolSkills: readonly ToolSkill[] = declaredSkills.flatMap((one, index) => {
-      if (!("withTools" in one) || !Array.isArray(one.withTools)) return []
-      const matched = one.withTools.map((tool: string) => callName(id, tool as never))
-      const skill = skills[index]
-      return skill === undefined || matched.length === 0 ? [] : [{ skill, tools: matched }]
+      if (!("withTools" in one)) return []
+      const field = `skills[${index}].withTools`
+      const tools = listed<string>(one.withTools, field, fault).map((tool) => (names.includes(tool) ? callName(id, spelledAs(ToolName, tool, field, fault)) : fault(field, `names ${tool}, which is not one of this toolkit's tools`)))
+      return [{ skill: skills[index]!, tools }]
     })
     const components = componentsOf(declaration.components, id, fault)
     const templates = templatesOf(declaration.components, fault)

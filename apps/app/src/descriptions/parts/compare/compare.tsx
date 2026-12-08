@@ -34,7 +34,7 @@ export const DrawnCompare = drawn(Compare, ({ props, kept }) => {
           <button
             type="button"
             aria-label={toggleLabel}
-            className={cx(pressClass("quiet"), FOCUS_RING)}
+            className={pressClass("quiet")}
             onClick={() => setMode((was) => (was === "beside" ? "flip" : "beside"))}
           >
             <Icon name={mode === "beside" ? "split_down" : "split_right"} size={14} />
@@ -62,7 +62,7 @@ export const DrawnCompare = drawn(Compare, ({ props, kept }) => {
           <div className="min-w-0">{sides[shownIndex]?.drawn}</div>
         </div>
       ) : (
-        <div className={cx("grid grid-cols-1 items-start gap-3 [&>*]:min-w-0", columns)}>
+        <div className={cx("grid grid-cols-1 items-start gap-3", columns)}>
           {sides.map((side, at) => (
             <div key={at} className="min-w-0">
               {side.drawn}

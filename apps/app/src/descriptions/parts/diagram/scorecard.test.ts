@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
-import { boxesOverlap, optimizeDiagramLayout, type DiagramLayoutInput } from "../graph/layout"
+import { boxesOverlap, layDiagram, shapeDiagram, type DiagramShapeInput, type LaidDiagram } from "../graph/layout"
+
+type Fixture = DiagramShapeInput & { readonly room: number }
+
+const lay = (fixture: Fixture): LaidDiagram => layDiagram(shapeDiagram(fixture), fixture.room)
 
 const NODE = { width: 168, height: 64 }
 const ENTITY = { width: 204, height: 120 }
@@ -8,7 +12,7 @@ const LABEL = { width: 72, height: 18 }
 const NO_LABEL = { width: 0, height: 0 }
 const PIN_NOTE = { width: 180, height: 48 }
 
-const SYNC_FLOW: DiagramLayoutInput = {
+const SYNC_FLOW: Fixture = {
   kind: "flow",
   room: 980,
   nodes: [
@@ -34,7 +38,7 @@ const SYNC_FLOW: DiagramLayoutInput = {
   ],
 }
 
-const ERD_SCHEMA: DiagramLayoutInput = {
+const ERD_SCHEMA: Fixture = {
   kind: "erd",
   room: 960,
   nodes: [
@@ -53,7 +57,7 @@ const ERD_SCHEMA: DiagramLayoutInput = {
   pins: [{ target: "asks", note: PIN_NOTE }],
 }
 
-const NESTED_MODULES: DiagramLayoutInput = {
+const NESTED_MODULES: Fixture = {
   kind: "map",
   room: 1020,
   nodes: [
@@ -77,7 +81,7 @@ const NESTED_MODULES: DiagramLayoutInput = {
   pins: [{ target: "app-render", note: PIN_NOTE }],
 }
 
-const DISCONNECTED_CLUSTERS: DiagramLayoutInput = {
+const DISCONNECTED_CLUSTERS: Fixture = {
   kind: "map",
   room: 720,
   nodes: [
@@ -102,7 +106,7 @@ const DISCONNECTED_CLUSTERS: DiagramLayoutInput = {
 }
 
 describe("Diagram geometric readability scorecard", () => {
-  const CORPUS: readonly (readonly [string, DiagramLayoutInput])[] = [
+  const CORPUS: readonly (readonly [string, Fixture])[] = [
     ["sync flow with groups and pins", SYNC_FLOW],
     ["ERD schema with self-loop and pin", ERD_SCHEMA],
     ["nested code modules", NESTED_MODULES],
@@ -111,7 +115,7 @@ describe("Diagram geometric readability scorecard", () => {
 
   test("every fixture meets hard readability invariants: zero node-edge hits, zero node overlaps, zero label overlaps, zero pin overlaps", () => {
     for (const [name, fixture] of CORPUS) {
-      const laid = optimizeDiagramLayout(fixture)
+      const laid = lay(fixture)
       const nodeOverlaps = laid.nodes.flatMap((a, i) => laid.nodes.slice(i + 1).filter((b) => boxesOverlap(a, b, 1)).map((b) => `${a.id} over ${b.id}`))
       expect({
         name,
@@ -130,7 +134,7 @@ describe("Diagram geometric readability scorecard", () => {
   })
 
   test("nested groups fully enclose their child groups and nodes with clear header room", () => {
-    const laid = optimizeDiagramLayout(NESTED_MODULES)
+    const laid = lay(NESTED_MODULES)
     const apps = laid.groups.find((g) => g.id === "apps")!
     const inner = laid.groups.find((g) => g.id === "app-render")!
     const surface = laid.nodes.find((n) => n.id === "surface")!
@@ -141,7 +145,7 @@ describe("Diagram geometric readability scorecard", () => {
   })
 
   test("disconnected clusters wrap into 2D rows instead of stretching into one skinny flat strip", () => {
-    const laid = optimizeDiagramLayout(DISCONNECTED_CLUSTERS)
+    const laid = lay(DISCONNECTED_CLUSTERS)
     const g1 = laid.groups.find((g) => g.id === "g1")!
     const g3 = laid.groups.find((g) => g.id === "g3")!
     expect(g3.y).toBeGreaterThan(g1.y + g1.height)
@@ -149,7 +153,7 @@ describe("Diagram geometric readability scorecard", () => {
   })
 
   test("narrow containers (phone 360px) switch to vertical layout and badge-mode pins clear of edge labels and group headers", () => {
-    const laid = optimizeDiagramLayout({ ...SYNC_FLOW, room: 340 })
+    const laid = lay({ ...SYNC_FLOW, room: 340 })
     expect(laid.direction).toBe("down")
     expect(laid.pins.every((pin) => pin.callout === null)).toBe(true)
     expect(laid.metrics.edgeNodeIntersections).toBe(0)

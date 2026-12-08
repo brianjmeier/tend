@@ -125,6 +125,8 @@ const GARDEN_PARTS = [Stack, Section, Card, Title, Wordmark, Label, Text, Press,
 
 const OWN_PARTS = [Reports, Archived] as const
 
+export const NOTE_PARTS: readonly Part[] = [Stack, Section, Split, Card, Compare, Side, Branches, Branch, Tabs, Tab, Board, Column, Diagram, Group, Node, Entity, TendyNode, Edge, Pin, Code, Graph, Table, Explain, Reading, Meter, Badge, Banner, Title, Label, Text, Markdown, CodeLine, Decision, Press]
+
 const PARTS = [...GARDEN_PARTS, ...OWN_PARTS] as const
 
 export type PartName = (typeof PARTS)[number]["name"]

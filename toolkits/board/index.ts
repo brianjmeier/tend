@@ -1,4 +1,4 @@
-import { statements, ambiguousTendy, own, BOARD_COMPONENTS, CANVAS_REGION, ComponentId, COMPONENTS, CORE_SOURCES, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, aboutOnWords, commentAboutWords, markSelector, othersAboutWords, refused, unreadIn, type Answer, type Tend, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type PublishedSource, type Shape, type ThreadId, type View } from "tend"
+import { statements, ambiguousTendy, own, BOARD_COMPONENTS, CANVAS_REGION, ComponentId, COMPONENTS, CORE_SOURCES, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, doneAll, getTendy, aboutOnWords, commentAboutWords, markSelector, othersAboutWords, refused, unreadIn, type Answer, type Tend, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type PublishedSource, type Shape, type ThreadId, type View } from "tend"
 import { KIT_TOPICS, kitReferenceFor, VISUAL_KIT_SKILL, type KitTopic } from "./visual-kit"
 
 const CARD_KINDS = ["page", "region", "part", "ask"] as const
@@ -126,6 +126,8 @@ const NOTE_NAME_WORDS = "The name is only a handle and never shown: small letter
 
 export const DRAWN_BY_A_TENDY = "board.draw draws on the board of the Tendy that calls it, so only a Tendy calls it; a toolkit's own code draws with tend.draw: nothing was drawn"
 
+const NOTE_SHOWN = "Drawn on your board. Reply in chat in 1-2 short lines pointing to it; do not repeat the diagram, list its nodes, or write arrows in chat."
+
 const LASTING = "A proposal is for a change that should last beyond this piece of work, such as a new way to show a review; a list, a table or a note for the work at hand is shown with board.note instead."
 const RULE = "What you draw is this garden's. Before making a new one, look for a kept component or a tool that draws it; keeping one is the person's to ask for."
 
@@ -230,7 +232,10 @@ export default defineToolkit({
       says: `Draws a visual card on your own board for the work at hand (architecture, ERDs, data flows, code walkthroughs, before/after diffs, discussion branches, or live work status), composed in OpenUI Lang statements (multi-line starting with root = ..., or a single part call). Composable parts include Diagram(name, "flow"|"erd"|"map", [Group, Node, Entity, TendyNode, Edge, Pin]), Code(title, "code"|"pseudocode"|"diff", lines, annotations), Compare(name, [Side, ...]), Branches(name, "options"|"versions", [Branch, ...]), Split(ratio, [...]), Stack, Section, Tabs/Tab, Board/Column, Table, Graph, Explain, Reading, Meter, Badge, Banner, Markdown, Text, and Press(..., @Do("...")). Call board.kit or open your visual-kit skill for exact signatures and recipes. Never write ASCII box/arrow diagrams in Markdown or chat: draw a Diagram instead. ${dataSentences(calledIn)} ${NOTE_NAME_WORDS} A change that should last beyond this piece of work, such as a new way to show every review from now on, is a proposal, made with board.add or board.show. Take a note off with board.erase when the work it was for is done.`,
       input: { name: "string", title: "string", statements: "string" },
       onlyReads: false,
-      call: async (tend, input) => tend.note(input.name, input.title, input.statements),
+      call: async (tend, input) => {
+        const answer = await tend.note(input.name, input.title, input.statements)
+        return answer.kind === "done" ? doneAll({ ...answer.done, shown: NOTE_SHOWN }) : answer
+      },
     },
     kit: {
       says: `Answers concise OpenUI Lang signatures and copy-pasteable recipes for composing visual notes with board.note, by topic (${KIT_TOPICS.join(", ")}). Call it whenever you need exact argument order for Diagram, Code, Compare, Branches, Split, or live work-status parts.`,

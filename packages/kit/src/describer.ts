@@ -1,6 +1,6 @@
 import type { Describer, PreparedNote } from "../../tend/src/describe"
 import { problemsIn, refusedAtWrite } from "./check"
-import { KIT_LANGUAGE } from "./kit"
+import { KIT_LANGUAGE, NOTE_PARTS } from "./kit"
 import { namespaceStatements, placedDeepIn, placedIn, statementsIn } from "./language"
 import { DESCRIPTION_CHARS, merged } from "./merge"
 import { tendiesOf } from "./parts/graph/graph"
@@ -8,42 +8,7 @@ import { partsIn, pressesIn } from "./presses"
 import { problemWords } from "./said"
 import { KIT_VERSION } from "./version"
 
-export const NOTE_KIT: readonly string[] = [
-  "Stack",
-  "Section",
-  "Split",
-  "Card",
-  "Compare",
-  "Side",
-  "Branches",
-  "Branch",
-  "Tabs",
-  "Tab",
-  "Board",
-  "Column",
-  "Diagram",
-  "Group",
-  "Node",
-  "Entity",
-  "TendyNode",
-  "Edge",
-  "Pin",
-  "Code",
-  "Graph",
-  "Table",
-  "Explain",
-  "Reading",
-  "Meter",
-  "Badge",
-  "Banner",
-  "Title",
-  "Label",
-  "Text",
-  "Markdown",
-  "CodeLine",
-  "Decision",
-  "Press",
-]
+export const NOTE_KIT: readonly string[] = NOTE_PARTS.map((part) => part.name)
 
 const NOTE_KIT_SET = new Set<string>(NOTE_KIT)
 
