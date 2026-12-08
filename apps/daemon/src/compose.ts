@@ -1188,7 +1188,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("downloads.again", "app", async (input) => (shelf === null ? noShelf() : changedRead(await shelf.again(input.id)))),
   ]
   const neverWritten = (name: KeptName, input: unknown): string | null => (name === "asks.answer" && hiddenAnswer(farListings.asks(), input as Answering) ? HIDDEN_ANSWER : null)
-  const tableRoute: RouteOptions = { machine, host: showing.host, keeps, root: roster.root, link: machines.link, linked: machines.reaches, clock: world.clock, ids: world.ids, waits, neverWritten, readAfter: farListings.readAfter, keptFor: keptHere, moving: (tendy) => roster.homeStill(tendy) }
+  const tableRoute: RouteOptions = { machine, host: showing.host, keeps, root: roster.root, link: machines.link, linked: machines.reaches, clock: world.clock, ids: world.ids, waits, neverWritten, readAfter: farListings.readAfter, keptFor: keptHere, moving: (tendy) => roster.homeStill(tendy), life: unrouting.signal }
   const homeKnownFirst = (handler: Handler): Handler => {
     if (handler.name !== "tendies.startHome") return handler
     return {

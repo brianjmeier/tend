@@ -142,7 +142,7 @@ const bench = async (start: Start): Promise<Bench> => {
     ids,
     waits: b.waits,
     neverWritten: (_name, input) => (JSON.stringify(input).includes(HIDDEN) ? "a hidden answer" : null),
-    readAfter: async () => true, keptFor: () => null, moving: () => null,
+    readAfter: async () => true, keptFor: () => null, moving: () => null, life: life.signal,
   })
   let following: AbortController | null = null
   const b: Bench = {

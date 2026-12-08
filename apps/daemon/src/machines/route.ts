@@ -26,6 +26,7 @@ export type RouteOptions = {
   readonly readAfter: (machine: MachineId, signal: AbortSignal) => Promise<boolean>
   readonly keptFor: (what: KeptByTendy, id: string) => TendyId | null
   readonly moving: (tendy: TendyId) => string | null
+  readonly life: AbortSignal
 }
 
 type Resolved = { readonly kind: "address"; readonly address: Address } | { readonly kind: "unheard"; readonly why: string }
@@ -153,7 +154,7 @@ const routed = (handler: Handler, options: RouteOptions): Handler => ({
   run: async (input, as, signal) => {
     const moving = movingWhy(handler.name, input, options)
     if (moving !== null) return refusedAs(handler.name, refusal("invalid", moving))
-    if (PROCEDURES[handler.name].silent === "kept") return keptOrTried(handler, input, as, signal, options)
+    if (PROCEDURES[handler.name].silent === "kept") return keptOrTried(handler, input, as, options.life, options)
     const answer = await tried(handler, targetOf(handler.name, input, options), options.ids.mint(), input, as, signal, options)
     return answer.kind === "answered" ? answer.read : refusedAs(handler.name, answer.refusal)
   },
