@@ -29,7 +29,7 @@ export type PlaceCalls = {
   readonly folders: (garden: TendyId, machine: string) => FolderPlace
 }
 
-const NOT_HERE: Picks = { kind: "refused", why: "Whether a reviewer can start is read on the machine you sit at, and this window is not on one." }
+const NOT_HERE: Picks = { kind: "refused", why: "This window is not on a machine, so whether a reviewer can start cannot be read here." }
 
 export const placeCallsOn = (call: Call, here: string | null): PlaceCalls => {
   const picks = new Map<TendyId, ReadMachinePicks>()
