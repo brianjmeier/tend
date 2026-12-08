@@ -1,10 +1,8 @@
 import { dlopen, FFIType } from "bun:ffi"
-import { spawn, type ChildProcess } from "node:child_process"
 import { accessSync, constants as fileConstants, statSync } from "node:fs"
 import { chmod, link, lstat, mkdir, open, readdir, readFile, readlink, realpath, rename, rm, stat, statfs, symlink, unlink, type FileHandle } from "node:fs/promises"
 import { constants as systemConstants, uptime } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
-import type { Readable } from "node:stream"
 
 import {
   endMarkerOf,
@@ -164,58 +162,30 @@ const exitOf = (code: number | null, signal: NodeJS.Signals | null): Exit => {
   return { kind: "not-started", why: "ended with no code or signal" }
 }
 
-const spawned = (child: ChildProcess): Promise<unknown | null> =>
-  new Promise((resolve) => {
-    child.once("spawn", () => resolve(null))
-    child.once("error", (error) => resolve(error))
-  })
+const endOf = (child: Bun.Subprocess): Promise<Exit> => child.exited.then(() => exitOf(child.exitCode, child.signalCode))
 
-const exited = (child: ChildProcess): Promise<Exit> =>
-  new Promise((resolve) => {
-    child.once("exit", (code, signal) => resolve(exitOf(code, signal)))
-  })
-
-const streamOf = (readable: Readable): ReadableStream<Uint8Array> =>
-  new ReadableStream<Uint8Array>({
-    start: (controller) => {
-      readable.on("data", (chunk: Buffer) => {
-        controller.enqueue(new Uint8Array(chunk))
-        if ((controller.desiredSize ?? 0) <= 0) readable.pause()
-      })
-      readable.on("end", () => controller.close())
-      readable.on("error", (error) => controller.error(error))
-    },
-    pull: () => { readable.resume() },
-    cancel: () => { readable.destroy() },
-  })
-
-const errorsOf = (readable: Readable | null): (() => Uint8Array) => {
+const errorsOf = (stream: ReadableStream<Uint8Array>): (() => Uint8Array) => {
   let said: Uint8Array = new Uint8Array()
-  readable?.on("data", (chunk: Buffer) => { said = keptErrors(said, chunk) })
+  void (async () => {
+    for await (const chunk of stream) said = keptErrors(said, chunk)
+  })().catch(() => null)
   return () => said.slice()
 }
 
-const inputOf = (child: ChildProcess): Input => {
-  const stdin = child.stdin
+const inputOf = (sink: Bun.FileSink): Input => {
+  let closing: Promise<void> | null = null
   return {
-    write: (bytes) =>
-      new Promise((resolve, reject) => {
-        if (stdin === null) {
-          reject(new Error("the program has no input"))
-          return
-        }
-        stdin.write(bytes, (error) => (error ? reject(error) : resolve()))
-      }),
-    close: () =>
-      new Promise((resolve) => {
-        if (stdin === null || stdin.writableEnded || stdin.destroyed) {
-          resolve()
-          return
-        }
-        stdin.once("close", () => resolve())
-        stdin.once("error", () => resolve())
-        stdin.end(() => resolve())
-      }),
+    write: async (bytes) => {
+      if (closing !== null) throw new Error("the program's input is closed")
+      sink.write(bytes)
+      await sink.flush()
+    },
+    close: () => {
+      closing ??= Promise.resolve()
+        .then(() => sink.end())
+        .then(() => undefined, () => undefined)
+      return closing
+    },
   }
 }
 
@@ -233,7 +203,7 @@ export const realRun = (timers: Timers): Processes["run"] => (cmd, signal) => {
   } catch (failed) {
     return Promise.resolve(notStarted(`${cmd.program}: ${String(failed)}`))
   }
-  const exit = child.exited.then(() => exitOf(child.exitCode, child.signalCode))
+  const exit = endOf(child)
   const finished = Promise.all([exit, new Response(child.stdout).bytes(), new Response(child.stderr).bytes()]).then(([ended, out, err]): Output => ({ exit: ended, stdout: out, stderr: err }))
   if (signal === null) return finished
   return new Promise<Output>((resolve, reject) => {
@@ -362,41 +332,38 @@ export const realTerminal =
   }
 
 const realProcesses = (boot: number): Processes => {
-  const start = async (cmd: Command, piped: boolean): Promise<{ readonly kind: "started"; readonly child: ChildProcess; readonly group: Group } | SpawnFault> => {
-    const fault = preflightSpawn(cmd)
-    if (fault !== null) return fault
-    const stdio = piped ? (["pipe", "pipe", "pipe"] as const) : (["ignore", "ignore", "ignore"] as const)
-    const child = spawn(cmd.program, [...cmd.args], { cwd: cmd.cwd, env: childEnv(cmd), stdio: [...stdio], detached: true })
-    const exit = exited(child)
-    const failed = await spawned(child)
-    if (failed !== null) return faultOf(cmd, failed)
-    const pid = child.pid
-    if (pid === undefined) return { kind: "other", why: `${cmd.program} ended before it had a pid` }
-    const group: Group = {
-      id: mintGroupId(pid, boot),
+  const groupOf = (child: Bun.Subprocess): Group => {
+    const exit = endOf(child)
+    return {
+      id: mintGroupId(child.pid, boot),
       wait: () => exit,
       kill: () => {
-        signalGroup(pid)
+        signalGroup(child.pid)
         return exit
       },
     }
-    return { kind: "started", child, group }
+  }
+  const started = async <T>(cmd: Command, spawned: (at: string[]) => T): Promise<T | SpawnFault> => {
+    const fault = preflightSpawn(cmd)
+    if (fault !== null) return fault
+    try {
+      return spawned([cmd.program, ...cmd.args])
+    } catch (failed) {
+      return faultOf(cmd, failed)
+    }
   }
   return {
     run: realRun(realClock),
-    group: async (cmd) => {
-      const started = await start(cmd, false)
-      if (started.kind !== "started") return started
-      return { kind: "started", group: started.group }
-    },
-    pipe: async (cmd) => {
-      const started = await start(cmd, true)
-      if (started.kind !== "started") return started
-      const { child, group } = started
-      if (child.stdout === null) return { kind: "other", why: `${cmd.program} started without its pipes` }
-      child.stdin?.on("error", () => {})
-      return { kind: "started", piped: { group, input: inputOf(child), output: streamOf(child.stdout), errors: errorsOf(child.stderr) } }
-    },
+    group: (cmd) =>
+      started(cmd, (at) => {
+        const child = Bun.spawn(at, { cwd: cmd.cwd, env: childEnv(cmd), stdio: ["ignore", "ignore", "ignore"], detached: true })
+        return { kind: "started", group: groupOf(child) }
+      }),
+    pipe: (cmd) =>
+      started(cmd, (at) => {
+        const child = Bun.spawn(at, { cwd: cmd.cwd, env: childEnv(cmd), stdin: "pipe", stdout: "pipe", stderr: "pipe", detached: true })
+        return { kind: "started", piped: { group: groupOf(child), input: inputOf(child.stdin), output: child.stdout, errors: errorsOf(child.stderr) } }
+      }),
     terminal: realTerminal(realClock, () => crypto.randomUUID()),
     kill: (id: GroupId) => Math.abs(id.boot - boot) <= BOOT_JITTER_S && signalGroup(id.pgid),
   }
