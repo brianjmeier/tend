@@ -627,15 +627,7 @@
   html,
   body,
   #root {
-    @apply m-0 min-h-full min-w-[720px];
-  }
-  :root[data-phone],
-  :root[data-phone] body,
-  :root[data-phone] #root,
-  :root[data-tablet],
-  :root[data-tablet] body,
-  :root[data-tablet] #root {
-    @apply min-w-0;
+    @apply m-0 min-h-full;
   }
   :root[data-phone] {
     --text-garden-title: 26px;
