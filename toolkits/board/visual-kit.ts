@@ -119,14 +119,14 @@ const SKILL_BODY = `# Composing visual boards with Tend's OpenUI Kit
 
 The board is the primary communication surface in Tend. Whenever you explain a software system, compare designs, walk through code, or summarize what is going on with work, compose it in \`board.note\` first — without waiting to be asked — then write 1 to 2 short lines in chat pointing to it.
 
-## Pick the right composition
+## Pick the right composition (by what the person asks)
 
-- **Software system, data flow, architecture, code modules** → \`Diagram("...", "flow" | "map", [Group(...), Node(...), Edge(...), Pin(...)])\`
-- **Database schema, data model, types** → \`Diagram("...", "erd", [Entity(...), Edge(..., "1..*"), Pin(...)])\`
-- **Pseudocode or code diff beside a map** → \`Split("wide-left", [Diagram(...), Code(..., "pseudocode" | "diff", lines, annotations)])\`
-- **Before / After** → \`Compare("...", [Side("Before", "plain", [...]), Side("After", "good", [...])])\` or \`change\` marks (\`"added"\`, \`"removed"\`, \`"changed"\`) directly on \`Diagram\` / \`Code\`
-- **Branching for discussion or design versions** → \`Branches("...", "options" | "versions", [Branch(...), Branch(...)])\`
-- **"What's going on?" with work (Tendies, PRs, tickets)** → \`Stack\` combining \`Reading\` / \`Meter\`, \`Diagram\` with \`TendyNode\`, \`Board\`/\`Column\`, folded \`Table\`, or \`Explain\` for a single decision brief
+- **"How does X work?" / "walk me through…" / "what talks to what?"** → \`Diagram("...", "flow" | "map", [Group(...), Node(...), Edge(...), Pin(...)])\`
+- **"What's the schema / data model / tables?"** → \`Diagram("...", "erd", [Entity(...), Edge(..., "1..*"), Pin(...)])\`
+- **"Walk me through the code / diff" / pseudocode beside a map** → \`Split("wide-left", [Diagram(...), Code(..., "pseudocode" | "diff", lines, annotations)])\`
+- **"Before and after" / comparing two concrete states of one system** → \`Compare("...", [Side("Before", "plain", [...]), Side("After", "good", [...])])\` or \`change\` marks (\`"added"\`, \`"removed"\`, \`"changed"\`) directly on \`Diagram\` / \`Code\`
+- **"Should we do X or Y?" / "help me think through the trade-offs" / "compare approaches" / iterating design versions (v1 → v2)** → \`Branches("...", "options" | "versions", [Branch(...), Branch(...)])\`, **not \`Explain\` or a plain \`Table\`**. Put each option's trade-off, state chip (e.g. \`["recommended", "good"]\` / \`"trade-off"\`), and optional \`Press(..., @Do("..."))\` inside its own \`Branch\`.
+- **"What's going on?" / "where is the release train stuck?" / live work status** → \`Stack\` combining \`Reading\` / \`Meter\`, \`Diagram\` with \`TendyNode\` or \`Graph\`, \`Board\`/\`Column\`, or folded \`Table\`. Use \`Explain\` only for a single change/finding brief, never for comparing competing options.
 
 ## Readability rules (enforced by code)
 
@@ -143,7 +143,7 @@ ${kitReferenceFor("all")}`
 
 export const VISUAL_KIT_SKILL = {
   name: "visual-kit",
-  description: "How to compose readable diagrams, ERDs, code walkthroughs, before/after comparisons, discussion branches, and live work-status boards with `board.note`. Open before your first `board.note` call.",
+  description: 'How to compose visual boards with `board.note`: `Diagram` for flows/ERDs/modules, `Code`+`Split` for diffs/pseudocode, `Compare` for before/after, `Branches` for weighing options/trade-offs ("X or Y?") or versions (not `Explain`), and live work status. Open before your first `board.note` call.',
   body: SKILL_BODY,
   withTools: ["note", "describe"] as readonly string[],
 }
