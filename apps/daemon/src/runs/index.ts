@@ -53,6 +53,7 @@ export type Runs = {
   replace(tendy: TendyId, to: Route, handover: Handover): Promise<Launched>
   live(tendy: TendyId): RunRecord | null
   launching(tendy: TendyId): Promise<void> | null
+  over(run: RunId): Promise<void>
   end(tendy: TendyId, by: Hand): Promise<void>
   holder(credential: string): TendyId | null
   all(): readonly RunRecord[]
@@ -331,6 +332,7 @@ export const runs = (options: RunsOptions): Runs => {
     replace,
     live,
     launching: (tendy) => starting.get(tendy) ?? null,
+    over: (run) => over.get(run) ?? Promise.resolve(),
     end: async (tendy, by) => {
       const run = live(tendy)
       if (run === null) return

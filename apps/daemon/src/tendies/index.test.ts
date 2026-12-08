@@ -6,7 +6,7 @@ import { resolve } from "node:path"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { TEND_HAND, AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, ProgramName, RegionId, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Above, type AboveAt, type Answer, type At, type PressKept, type Hand, type Json, type LiveLine, type Picked, type QueuedSay, type Region, type SayWaits, type Until, SayId } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
-import { CredentialName, FILES_GIVE, NONE, programToolsRefusal, STOP_GRACE_MS, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
+import { CredentialName, FILES_GIVE, NONE, programToolsRefusal, STOP_GRACE_MS, type Capabilities, type Delivered, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
 import { fakeRepo, foldered, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -146,7 +146,7 @@ type Setup = {
   readonly dismissing: () => Promise<void>
 }
 
-type Reopens = { readonly exits: Promise<void>; readonly closes: Promise<void> }
+type Reopens = { readonly exits: Promise<void>; readonly closes: Promise<void>; delivered(): Promise<Delivered> }
 
 const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }
 
@@ -197,7 +197,7 @@ const failsToReopen = (program: FakeProgram, reopens: Reopens | null): FakeProgr
       return {
         kind: "running",
         running: {
-          deliver: async () => ({ kind: "taken" }),
+          deliver: () => reopens.delivered(),
           stop: async () => ({ kind: "nothing-running" }),
           answer: async () => ({ kind: "not-waiting", why: "it never started" }),
           compact: async () => ({ kind: "gone" }),
@@ -1332,7 +1332,7 @@ describe("words relaunch a Tendy with no live run", () => {
       exits.resolve()
       for (let turn = 0; turn < 50 && ran.current?.launching(tendy) === null; turn += 1) await settle()
     }
-    const again = await bench(fake, { ...OPEN, reopens: { exits: exits.promise, closes: closes.promise }, dismissing })
+    const again = await bench(fake, { ...OPEN, reopens: { exits: exits.promise, closes: closes.promise, delivered: async () => ({ kind: "taken" }) }, dismissing })
     ran.current = again.ran
     again.program.play([{ kind: "say", text: "on it" }])
     const saying = again.roster.say({ tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [] }, [])
@@ -1340,6 +1340,26 @@ describe("words relaunch a Tendy with no live run", () => {
     await settle()
     closes.resolve()
     const said = await saying
+    const answered = { kind: "agent", words: "on it", ended: { kind: "whole" } }
+    for (let turn = 0; turn < 50 && !Bun.deepEquals((await again.rows(tendy)).at(-1), answered); turn += 1) await settle()
+    expect([said.kind, again.program.launches().map((plan) => plan.resume), again.program.deliveries().at(-1)?.text.endsWith("go on"), (await again.rows(tendy)).at(-1)]).toEqual(["done", [null], true, answered])
+    await again.stop()
+  })
+
+  test("words the reopened conversation's program answers gone before Tend has seen it end go to the new conversation Tend starts, and are answered there", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const tendy = await builderUnder(first, first.roster.root()!)
+    await named(first, tendy)
+    await first.stop()
+    const exits = Promise.withResolvers<void>()
+    const delivered = async (): Promise<Delivered> => {
+      void settle().then(() => exits.resolve())
+      return { kind: "gone" }
+    }
+    const again = await bench(fake, { ...OPEN, reopens: { exits: exits.promise, closes: exits.promise, delivered } })
+    again.program.play([{ kind: "say", text: "on it" }])
+    const said = await again.roster.say({ tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [] }, [])
     const answered = { kind: "agent", words: "on it", ended: { kind: "whole" } }
     for (let turn = 0; turn < 50 && !Bun.deepEquals((await again.rows(tendy)).at(-1), answered); turn += 1) await settle()
     expect([said.kind, again.program.launches().map((plan) => plan.resume), again.program.deliveries().at(-1)?.text.endsWith("go on"), (await again.rows(tendy)).at(-1)]).toEqual(["done", [null], true, answered])

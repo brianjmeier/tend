@@ -133,7 +133,7 @@ export type TendiesOptions = {
   readonly registry: () => Registry
   readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal" | "limit" | "startedAnew" | "signedOut">
   readonly repinned: (tendy: TendyId) => void
-  readonly runs: Pick<Runs, "launch" | "end" | "live" | "launching" | "all" | "forks" | "accepting">
+  readonly runs: Pick<Runs, "launch" | "end" | "live" | "launching" | "over" | "all" | "forks" | "accepting">
   readonly conversations: Pick<Conversations, "of" | "resume" | "said" | "events" | "pages" | "edge" | "readEdges" | "marked" | "wordsWaiting" | "note" | "startedOver" | "goBack" | "broughtBack" | "notify" | "forget" | "facts" | "widgets" | "warning">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
@@ -1447,8 +1447,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const conversation = conversations.of(entry.id)
     if (conversation === null) return said(refused("gone", `${entry.name}'s run ended before it heard you`))
     if (saying.goes === "now") await dismissAsks(entry.id)
+    const run = runs.live(entry.id)
     const delivered = await conversation.deliver({ by: { kind: "person" }, words: saying.words, kind: "words", id: saying.id, goes: saying.goes, files, letter: null, pressed })
-    const replaced = delivered.kind === "refused" && (conversations.of(entry.id) !== conversation || (delivered.refusal.kind.kind === "gone" && runs.launching(entry.id) !== null))
+    const gone = delivered.kind === "refused" && delivered.refusal.kind.kind === "gone"
+    if (gone && run !== null) await runs.over(run.id)
+    const replaced = delivered.kind === "refused" && (conversations.of(entry.id) !== conversation || (gone && runs.launching(entry.id) !== null))
     return { kind: replaced ? "replaced" : "said", answer: answered(entry, delivered) }
   }
 
