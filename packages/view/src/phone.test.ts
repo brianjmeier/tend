@@ -66,10 +66,10 @@ describe("the phone, as a machine's settings say it", () => {
     ])
   })
 
-  test("before the machine answers it says it is asking, a refusal is said in the machine's words, and neither offers the switch", () => {
+  test("before the machine answers it says it is asking, a refusal is said as a sentence in the machine's words, and neither offers the switch", () => {
     expect([phoneView({ kind: "reading" }, NOW), phoneView({ kind: "refused", why: "this read waits for the link to devbox" }, NOW)]).toEqual([
       { tone: "working", words: "Asking about the phone.", setting: null, relay: null, canPair: false, pairing: null, ended: null, devices: [] },
-      { tone: "refused", words: "this read waits for the link to devbox", setting: null, relay: null, canPair: false, pairing: null, ended: null, devices: [] },
+      { tone: "refused", words: "This read waits for the link to devbox.", setting: null, relay: null, canPair: false, pairing: null, ended: null, devices: [] },
     ])
   })
 

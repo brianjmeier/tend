@@ -284,10 +284,10 @@ describe("the phone under a machine in settings", () => {
     expect([asked, sent]).toEqual([["A new key forgets every paired phone: each pairs again.", []], ["rekey"]])
   })
 
-  test("a refused reading is said in the machine's words, with no switch", async () => {
-    const calls: PhoneCalls = { ...keptPhone({ kind: "off" }, [], CLIPBOARD).calls, state: async () => refusal("unreachable", "the link to devbox is down, so phone.state got no answer") }
+  test("a refused reading is said as a sentence in the machine's words, with no switch", async () => {
+    const calls: PhoneCalls = { ...keptPhone({ kind: "off" }, [], CLIPBOARD).calls, state: async () => refusal("machine", "the link to devbox is down, so it got no answer") }
     const view = await shownWith(calls)
-    expect([view.getByRole("alert").textContent, view.queryByRole("switch", { name: "A phone reaches this machine" })]).toEqual(["the link to devbox is down, so phone.state got no answer", null])
+    expect([view.getByRole("alert").textContent, view.queryByRole("switch", { name: "A phone reaches this machine" })]).toEqual(["The link to devbox is down, so it got no answer.", null])
   })
 
   test("the relay address field is drawn like every settings text field: as tall as the others, the row's whole width under its label, and as tall as the foot's presses on a phone", async () => {
