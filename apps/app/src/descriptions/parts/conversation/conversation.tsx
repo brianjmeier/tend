@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
-import { CARDS, heldOn, HoldsContext, type Holds } from "../../canvas-holds"
+import { CARDS, HeardHolds, heldOn, HoldsContext, type Holds } from "../../canvas-holds"
 import { cardsOn, OutlinedContext } from "../../outlined"
 
 import { Conversation } from "../../../../../../packages/kit/src/parts/conversation/conversation"
@@ -291,6 +291,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   useKeeping(place, kept)
   const [room, setRoom] = useState<number | null>(null)
   const [holds, setHolds] = useState<Holds>("no card")
+  const heard = useContext(HeardHolds)
   const camera = shownBy(viewed, talk)
   const now = useRef({ camera, extent, pane, open: NO_BOX, held: [] as readonly Box[], talk })
   const moving = useRef<Moving>(STILL)
@@ -323,12 +324,16 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   useLayoutEffect(() => {
     const content = world.current
     if (content === null) return
-    const read = (): void => setHolds(content.querySelector(CARDS) === null ? "no card" : "a card")
+    const read = (): void => {
+      const now = content.querySelector(CARDS) === null ? "no card" : "a card"
+      setHolds(now)
+      heard(now)
+    }
     read()
     const watching = new MutationObserver(read)
     watching.observe(content, { childList: true, subtree: true })
     return () => watching.disconnect()
-  }, [])
+  }, [heard])
   useLayoutEffect(() => {
     const element = ground.current
     if (element === null) return

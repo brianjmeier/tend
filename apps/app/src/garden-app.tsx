@@ -22,6 +22,7 @@ import { KitPage } from "./kit-page/kit-page"
 import { footOf, GARDEN_IN_VIEW, inViewOf, type InView, type Moment } from "./descriptions/live"
 import { NOTHING_BESIDE, type Beside, type Seats, type Shown, type Talking } from "./descriptions/seats"
 import { NO_SETTINGS, openedFor, sectionCallsOf, Surface, type FirstSection, type FrameHeld, type SettingsPort, type Offers, type Ports, type Pressed, type Writer } from "./descriptions/description"
+import { BoardHolds } from "./descriptions/canvas-holds"
 import { coveredBy, namesHead, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
 import { IN_THE_GARDEN, IN_THE_WINDOW, type Place } from "./descriptions/place"
 import { frameFor } from "./shipped/frame"
@@ -435,11 +436,11 @@ function Shell(props: ShellProps) {
     const talking: Seats = { ...INERT_SEATS, beside }
     const settings = boardSettings(tendy)
     return (
-      <>
+      <BoardHolds>
         {namesHead(text) ? null : <Surface text={HEAD_ALONE} ports={drawnOf("tend", live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing, settings)} />}
         <Surface text={canvasOf(tendy, text)} ports={drawnOf("garden", live, (pressed) => press(tendy, pressed), talking, IN_THE_GARDEN, covered, inside, listing, settings)} />
         {after === null ? null : <Surface text={after} ports={drawnOf("tend", live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing, settings)} />}
-      </>
+      </BoardHolds>
     )
   }
 

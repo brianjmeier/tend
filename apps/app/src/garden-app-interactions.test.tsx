@@ -1757,6 +1757,15 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     await waitFor(() => expect(within(boardColumn()!).getAllByText(BARE).length).toBe(1))
   })
 
+  test("a board whose own description puts a card on the canvas never says it is empty under that canvas, though its Tendy drew nothing", async () => {
+    const base = fixture()
+    const carded = described({ ...base, drawn: base.drawn.filter((one) => one.by !== REED) }, [[REED, 'root = Stack("stack", [notes])\nnotes = Card([Title("Notes on the frost")])']])
+    const { scroll } = mountedIn(REED, { stream: [carded], script: NO_TRANSCRIPT })
+    await wide(scroll)
+    await waitFor(() => expect(within(boardColumn()!).getByText("Notes on the frost")).toBeDefined())
+    expect(within(main()).queryAllByText(BARE).length).toBe(0)
+  })
+
   test("a lead's garden draws its canvas in the board column, wide and narrow: with nothing drawn it says so once, and with a page it shows the page", async () => {
     const empty = (): Data => {
       const base = fixture()
