@@ -1,4 +1,6 @@
-export type TrayShown = { readonly kind: "away" } | { readonly kind: "open"; readonly left: boolean; readonly up: boolean }
+export type TrayShown = { readonly kind: "away" | "open"; readonly left: boolean; readonly up: boolean }
+
+export const AT_REST = { width: 112, height: 120 } as const
 
 export type TrayPort = {
   readonly watch: (shown: (now: TrayShown) => void) => () => void

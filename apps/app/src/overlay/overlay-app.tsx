@@ -19,7 +19,6 @@ import { usePageBook } from "../pages/context"
 import type { Notice } from "../kit/refusal"
 import { everyOf } from "../kit/timers"
 import { cx } from "../kit/icons"
-import { FOCUS_RING } from "../kit/primitives"
 import { outcomeOf } from "../outcome"
 import { draftsKey, sendsKey, stashKey, type Stashes } from "../composer/stash"
 import type { Outside } from "../transcript/markdown"
@@ -29,7 +28,7 @@ import type { ViewerClock } from "../transcript/turn-time"
 import type { Visibility } from "../transcript/visibility"
 import { dataOf, useDaemon } from "../use-daemon"
 import { useNow } from "../use-now"
-import type { TrayPort, TrayShown } from "./tray"
+import { AT_REST, type TrayPort, type TrayShown } from "./tray"
 import type { Platform } from "../shell/keys"
 import { stopsOf } from "../conversation/stop"
 import { showsOf } from "../descriptions/shows"
@@ -70,7 +69,7 @@ export type OverlayProps = {
 }
 
 const useTray = (tray: TrayPort): TrayShown => {
-  const [shown, setShown] = useState<TrayShown>({ kind: "away" })
+  const [shown, setShown] = useState<TrayShown>({ kind: "away", left: false, up: false })
   useEffect(() => tray.watch(setShown), [tray])
   return shown
 }
@@ -179,16 +178,15 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
     tray.putAway()
   }
 
-  const toward = shown.kind === "open" ? shown : { left: false, up: false }
-
   return (
     <WindowGiven window={windowPorts}>
-              <div data-overlay={shown.kind} className={cx("flex h-dvh w-dvw gap-2 bg-transparent", toward.up ? "flex-col-reverse" : "flex-col", toward.left ? "items-end" : "items-start")} onKeyDown={putAway}>
+              <div data-overlay={shown.kind} className={cx("flex h-dvh w-dvw gap-2 bg-transparent", shown.up ? "flex-col-reverse" : "flex-col", shown.left ? "items-end" : "items-start")} onKeyDown={putAway}>
                 <button
                   ref={sprite}
                   type="button"
                   aria-label="Talk to Home"
-                  className={cx("flex-none cursor-pointer touch-none rounded-card border-0 bg-transparent p-2", FOCUS_RING)}
+                  style={{ width: AT_REST.width, height: AT_REST.height }}
+                  className="flex flex-none cursor-pointer touch-none items-center justify-center rounded-card border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
                   onPointerDown={carry.down}
                   onPointerMove={carry.move}
                   onClick={carry.pressed}

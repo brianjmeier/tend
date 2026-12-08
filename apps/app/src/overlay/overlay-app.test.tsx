@@ -14,7 +14,7 @@ import { pickingNothing } from "../../test-support/files"
 import { fakeScroll } from "../../test-support/scroll"
 import { fakeVisibility } from "../../test-support/visibility"
 import { OverlayApp } from "./overlay-app"
-import type { TrayPort, TrayShown } from "./tray"
+import { AT_REST, type TrayPort, type TrayShown } from "./tray"
 import { memoryNotes } from "../../test-support/starts"
 import { fakeStored } from "../stored/fake"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
@@ -128,7 +128,7 @@ describe("Home's Tendy over your other windows", () => {
     const field = await body().findByRole("textbox", { name: "Message" })
     fireEvent.keyDown(field, { key: "Escape", code: "Escape" })
     expect(asked.filter((one) => one === "put away")).toEqual(["put away"])
-    told({ kind: "away" })
+    told({ kind: "away", left: false, up: false })
     expect(body().queryByRole("textbox", { name: "Message" })).toBeNull()
   })
 
@@ -161,6 +161,36 @@ describe("Home's Tendy over your other windows", () => {
     fireEvent.click(within(line).getByRole("button", { name: "Delete" }))
     await waitFor(() => expect(body().queryByText("Not delivered")).toBeNull())
     expect([kept.get(sendsKey(JUNIPER, "overlay")), kept.get(sendsKey(JUNIPER, "window"))]).toEqual(["[]", lineOf("id-window", "sweep the porch")])
+  })
+
+  test("the sprite fills the window it rests in whether the tray is away or open", async () => {
+    const { told } = mounted(fixture())
+    await sprite()
+    const press = body().getByRole("button", { name: "Talk to Home" })
+    const sized = (): readonly string[] => [press.style.width, press.style.height]
+    const resting = [`${AT_REST.width}px`, `${AT_REST.height}px`]
+    expect(sized()).toEqual(resting)
+    told({ kind: "open", left: true, up: true })
+    await body().findByRole("textbox", { name: "Message" })
+    expect(sized()).toEqual(resting)
+  })
+
+  test("it is laid out toward where the tray will open before it opens, and stays that way when the tray is put away", async () => {
+    const { told } = mounted(fixture())
+    await sprite()
+    const laid = (): readonly boolean[] => {
+      const classes = document.querySelector("[data-overlay]")?.classList
+      return [classes?.contains("flex-col-reverse") ?? false, classes?.contains("items-end") ?? false]
+    }
+    told({ kind: "away", left: true, up: true })
+    expect(laid()).toEqual([true, true])
+    told({ kind: "open", left: true, up: true })
+    await body().findByRole("textbox", { name: "Message" })
+    expect(laid()).toEqual([true, true])
+    told({ kind: "away", left: true, up: true })
+    expect([laid(), body().queryByRole("textbox", { name: "Message" })]).toEqual([[true, true], null])
+    told({ kind: "away", left: false, up: false })
+    expect(laid()).toEqual([false, false])
   })
 
   test("carried past a few points it asks the shell to drag the window and is not pressed", async () => {

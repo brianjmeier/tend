@@ -7,8 +7,12 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, State, WebviewWindow, WebviewWindowBuilder, Window, Wry, ipc::Channel};
-use tauri_nspanel::{CollectionBehavior, ManagerExt, PanelLevel, StyleMask, WebviewWindowExt, objc2_app_kit::NSWindowCollectionBehavior, tauri_panel};
+use tauri::{AppHandle, Manager, Monitor, State, WebviewWindow, WebviewWindowBuilder, Window, Wry, ipc::Channel};
+use tauri_nspanel::{
+    CollectionBehavior, ManagerExt, PanelLevel, StyleMask, WebviewWindowExt,
+    objc2_app_kit::{NSApplication, NSScreen, NSWindowCollectionBehavior},
+    tauri_panel,
+};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
 
 use crate::window::{self, Shell};
@@ -32,6 +36,7 @@ pub const LINE: Size = Size { width: 360.0, height: 184.0 };
 
 const TITLE: &str = "Home's Tendy";
 const MARGIN: f64 = 24.0;
+const AT_FIRST: Shown = Shown { kind: Tray::Away, toward: Toward { left: false, up: false } };
 const STILL_IN_MISSION_CONTROL: NSWindowCollectionBehavior = NSWindowCollectionBehavior(1 << 4);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -54,17 +59,31 @@ pub struct Area {
     pub height: f64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Tray {
     Away,
     Open,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "kebab-case")]
-pub enum Shown {
-    Away,
-    Open { left: bool, up: bool },
+pub struct Toward {
+    pub left: bool,
+    pub up: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Shown {
+    pub kind: Tray,
+    #[serde(flatten)]
+    pub toward: Toward,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Keyboard {
+    Stays,
+    To(String),
+    ToTheAppBeneath,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -84,7 +103,7 @@ pub fn size_of(holds: Holds) -> Size {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Opened {
     pub frame: Area,
-    pub toward: Shown,
+    pub toward: Toward,
 }
 
 impl Area {
@@ -105,36 +124,53 @@ pub fn seat_of(saved: Option<Point>, primary: Area, screens: &[Area]) -> Point {
     saved.filter(|seat| screens.iter().any(|screen| screen.holds(middle_of(*seat)))).unwrap_or_else(|| corner_of(primary))
 }
 
-fn within(at: f64, low: f64, high: f64) -> f64 {
-    at.min(high).max(low)
+fn screen_of(seat: Point, screens: &[Area]) -> Option<&Area> {
+    let middle = middle_of(seat);
+    screens.iter().find(|screen| screen.holds(middle)).or(screens.first())
+}
+
+pub fn toward_of(seat: Point, screens: &[Area]) -> Toward {
+    let middle = middle_of(seat);
+    screen_of(seat, screens).map_or(Toward { left: false, up: false }, |screen| Toward { left: middle.x > screen.x + screen.width / 2.0, up: middle.y > screen.y + screen.height / 2.0 })
+}
+
+pub fn rest_of(seat: Point) -> Area {
+    Area { x: seat.x, y: seat.y, width: AT_REST.width, height: AT_REST.height }
 }
 
 pub fn shown_of(seat: Point, screens: &[Area], size: Size) -> Opened {
-    let middle = middle_of(seat);
-    let Some(screen) = screens.iter().find(|screen| screen.holds(middle)).or(screens.first()) else {
-        return Opened { frame: Area { x: seat.x, y: seat.y, width: size.width, height: size.height }, toward: Shown::Open { left: false, up: false } };
+    let toward = toward_of(seat, screens);
+    let Some(screen) = screen_of(seat, screens) else {
+        return Opened { frame: Area { x: seat.x, y: seat.y, width: size.width, height: size.height }, toward };
     };
-    let left = middle.x > screen.x + screen.width / 2.0;
-    let up = middle.y > screen.y + screen.height / 2.0;
-    let width = size.width.min(screen.width);
-    let height = size.height.min(screen.height);
-    let x = if left { seat.x + AT_REST.width - width } else { seat.x };
-    let y = if up { seat.y + AT_REST.height - height } else { seat.y };
-    let frame = Area { x: within(x, screen.x, screen.x + screen.width - width), y: within(y, screen.y, screen.y + screen.height - height), width, height };
-    Opened { frame, toward: Shown::Open { left, up } }
+    let width = size.width.min(if toward.left { seat.x + AT_REST.width - screen.x } else { screen.x + screen.width - seat.x });
+    let height = size.height.min(if toward.up { seat.y + AT_REST.height - screen.y } else { screen.y + screen.height - seat.y });
+    let x = if toward.left { seat.x + AT_REST.width - width } else { seat.x };
+    let y = if toward.up { seat.y + AT_REST.height - height } else { seat.y };
+    Opened { frame: Area { x, y, width, height }, toward }
+}
+
+pub fn bottom_up(frame: Area, tall: f64) -> Area {
+    Area { y: tall - (frame.y + frame.height), ..frame }
+}
+
+pub fn retold(shown: Shown, seat: Point, screens: &[Area]) -> Option<Shown> {
+    let toward = toward_of(seat, screens);
+    (shown.kind == Tray::Away && toward != shown.toward).then_some(Shown { kind: Tray::Away, toward })
+}
+
+pub fn keyboard_back(tray_has_it: bool, before: Option<String>) -> Keyboard {
+    match (tray_has_it, before) {
+        (false, _) => Keyboard::Stays,
+        (true, Some(label)) => Keyboard::To(label),
+        (true, None) => Keyboard::ToTheAppBeneath,
+    }
 }
 
 pub fn pressed(tray: Tray) -> Tray {
     match tray {
         Tray::Away => Tray::Open,
         Tray::Open => Tray::Away,
-    }
-}
-
-fn tray_of(shown: Shown) -> Tray {
-    match shown {
-        Shown::Away => Tray::Away,
-        Shown::Open { .. } => Tray::Open,
     }
 }
 
@@ -166,6 +202,7 @@ struct Held {
     shown: Shown,
     seat: Point,
     carried: bool,
+    before: Option<String>,
     holds: Holds,
     watchers: Vec<Channel<Shown>>,
 }
@@ -177,7 +214,7 @@ pub struct Overlay {
 
 impl Overlay {
     pub fn kept_in(data: &Path) -> Overlay {
-        Overlay { seat_file: data.join(SEAT_FILE), held: Mutex::new(Held { keys: None, shown: Shown::Away, seat: Point { x: 0.0, y: 0.0 }, carried: false, holds: Holds::Line, watchers: Vec::new() }) }
+        Overlay { seat_file: data.join(SEAT_FILE), held: Mutex::new(Held { keys: None, shown: AT_FIRST, seat: Point { x: 0.0, y: 0.0 }, carried: false, before: None, holds: Holds::Line, watchers: Vec::new() }) }
     }
 
     fn with<T>(&self, change: impl FnOnce(&mut Held) -> T) -> Result<T, String> {
@@ -197,11 +234,33 @@ fn screens_of(app: &AppHandle) -> Result<(Area, Vec<Area>), String> {
     Ok((area_of(&primary), monitors.iter().map(area_of).collect()))
 }
 
-fn placed(window: &WebviewWindow, frame: Area) -> Result<(), String> {
-    window
-        .set_size(LogicalSize::new(frame.width, frame.height))
-        .and_then(|()| window.set_position(LogicalPosition::new(frame.x, frame.y)))
-        .map_err(|error| format!("the overlay could not be moved: {error}"))
+fn main_thread() -> Result<MainThreadMarker, String> {
+    MainThreadMarker::new().ok_or_else(|| "Home's Tendy can only be moved from the window's own thread".to_owned())
+}
+
+fn placed(panel: &NSPanel, frame: Area) -> Result<(), String> {
+    let tall = NSScreen::screens(main_thread()?).firstObject().map(|primary| primary.frame().size.height).ok_or_else(|| "there is no screen to stand Home's Tendy on".to_owned())?;
+    let drawn = bottom_up(frame, tall);
+    panel.setFrame_display(NSRect::new(NSPoint::new(drawn.x, drawn.y), NSSize::new(drawn.width, drawn.height)), true);
+    Ok(())
+}
+
+fn focused_beside(app: &AppHandle) -> Option<String> {
+    app.webview_windows().into_iter().find(|(label, window)| label != OVERLAY && window.is_focused().unwrap_or(false)).map(|(label, _)| label)
+}
+
+fn given_back(app: &AppHandle, keyboard: Keyboard) -> Result<(), String> {
+    match keyboard {
+        Keyboard::Stays => Ok(()),
+        Keyboard::To(label) => match app.get_webview_window(&label) {
+            Some(window) => window.set_focus().map_err(|error| format!("the keyboard could not be handed back to Tend's window: {error}")),
+            None => given_back(app, Keyboard::ToTheAppBeneath),
+        },
+        Keyboard::ToTheAppBeneath => {
+            NSApplication::sharedApplication(main_thread()?).deactivate();
+            Ok(())
+        }
+    }
 }
 
 fn told(overlay: &Overlay, shown: Shown) -> Result<(), String> {
@@ -214,7 +273,8 @@ pub fn window_for<'app>(app: &'app AppHandle, shell: &Shell, overlay: &Overlay, 
     overlay.with(|held| {
         held.seat = seat;
         held.carried = false;
-        held.shown = Shown::Away;
+        held.before = None;
+        held.shown = Shown { kind: Tray::Away, toward: toward_of(seat, &screens) };
     })?;
     Ok(window::window_of(app, shell, OVERLAY, page)
         .title(TITLE)
@@ -263,7 +323,8 @@ fn keep_seat(overlay: &Overlay) -> Result<(), String> {
 pub fn gone(app: &AppHandle) -> Result<(), String> {
     let overlay = app.state::<Overlay>();
     let keys = overlay.with(|held| {
-        held.shown = Shown::Away;
+        held.shown.kind = Tray::Away;
+        held.before = None;
         held.watchers.clear();
         held.keys
     })?;
@@ -302,37 +363,44 @@ fn on(app: &AppHandle, shell: &Shell, overlay: &Overlay, keys: &str) -> Result<(
 
 fn turned(app: &AppHandle, tray: Tray) -> Result<(), String> {
     let overlay = app.state::<Overlay>();
-    let (Some(window), Ok(panel)) = (app.get_webview_window(OVERLAY), app.get_webview_panel(OVERLAY)) else {
+    let Ok(panel) = app.get_webview_panel(OVERLAY) else {
         return Ok(());
     };
-    let (seat, holds) = overlay.with(|held| (held.seat, held.holds))?;
+    let (seat, holds, shown) = overlay.with(|held| (held.seat, held.holds, held.shown))?;
     match tray {
         Tray::Open => {
             let (_, screens) = screens_of(app)?;
             keep_seat(&overlay)?;
             let opened = shown_of(seat, &screens, size_of(holds));
-            overlay.with(|held| held.shown = opened.toward)?;
-            placed(&window, opened.frame)?;
+            let now = Shown { kind: Tray::Open, toward: opened.toward };
+            let before = if shown.kind == Tray::Away { focused_beside(app) } else { None };
+            overlay.with(|held| {
+                if shown.kind == Tray::Away {
+                    held.before = before;
+                }
+                held.shown = now;
+            })?;
+            placed(panel.as_panel(), opened.frame)?;
             panel.make_key_window();
             if !panel.as_panel().isKeyWindow() {
                 panel.make_key_and_order_front();
             }
-            told(&overlay, opened.toward)
+            told(&overlay, now)
         }
         Tray::Away => {
-            overlay.with(|held| held.shown = Shown::Away)?;
-            told(&overlay, Shown::Away)?;
-            placed(&window, Area { x: seat.x, y: seat.y, width: AT_REST.width, height: AT_REST.height })?;
-            panel.hide();
-            panel.show();
-            Ok(())
+            placed(panel.as_panel(), rest_of(seat))?;
+            let before = overlay.with(|held| held.before.take())?;
+            let handed = given_back(app, keyboard_back(panel.as_panel().isKeyWindow(), before));
+            let now = Shown { kind: Tray::Away, toward: shown.toward };
+            overlay.with(|held| held.shown = now)?;
+            told(&overlay, now).and(handed)
         }
     }
 }
 
 fn press(app: &AppHandle) -> Result<(), String> {
     let shown = app.state::<Overlay>().with(|held| held.shown)?;
-    turned(app, pressed(tray_of(shown)))
+    turned(app, pressed(shown.kind))
 }
 
 pub fn heard_keys(app: &AppHandle, shortcut: &Shortcut, event: &ShortcutEvent) {
@@ -354,17 +422,27 @@ pub fn closed(app: &AppHandle, label: &str) {
 
 pub fn moved(window: &Window) {
     let overlay = window.state::<Overlay>();
-    let Ok(Shown::Away) = overlay.with(|held| held.shown) else {
+    let Ok(shown) = overlay.with(|held| held.shown) else {
         return;
     };
+    if shown.kind != Tray::Away {
+        return;
+    }
     let (Ok(at), Ok(scale)) = (window.outer_position(), window.scale_factor()) else {
         return;
     };
     let seat = Point { x: f64::from(at.x) / scale, y: f64::from(at.y) / scale };
+    let crossed = screens_of(window.app_handle()).ok().and_then(|(_, screens)| retold(shown, seat, &screens));
     drop(overlay.with(|held| {
         held.seat = seat;
         held.carried = true;
+        if let Some(now) = crossed {
+            held.shown = now;
+        }
     }));
+    if let Some(now) = crossed {
+        drop(told(&overlay, now));
+    }
 }
 
 #[tauri::command]
@@ -388,9 +466,9 @@ pub fn overlay_holds(app: AppHandle, overlay: State<'_, Overlay>, holds: Holds) 
         held.holds = holds;
         held.shown
     })?;
-    match shown {
-        Shown::Open { .. } => turned(&app, Tray::Open),
-        Shown::Away => Ok(()),
+    match shown.kind {
+        Tray::Open => turned(&app, Tray::Open),
+        Tray::Away => Ok(()),
     }
 }
 
