@@ -19,6 +19,8 @@ export function Note({ notice }: { readonly notice: Notice | null }) {
   )
 }
 
+const sentenceOf = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}${/[.!?]$/.test(words) ? "" : "."}`
+
 const LEAD = "m-0 flex min-h-[44px] items-center break-words py-2 text-meta"
 
 export type LeadTone = "error" | "info" | "quiet"
@@ -27,7 +29,7 @@ export function LeadLine({ words, tone }: { readonly words: string; readonly ton
   if (tone === "error")
     return (
       <p role="alert" className={cx(LEAD, "whitespace-pre-wrap text-red")}>
-        {words}
+        {sentenceOf(words)}
       </p>
     )
   return (

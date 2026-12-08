@@ -265,10 +265,10 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
     expect(fake.sent).toEqual(["schedule work-pi spare 06:30 Asia/Tokyo", "schedule work-pi team none"])
   })
 
-  test("a list the machine does not answer says why", async () => {
-    const calls: AccountCalls = { ...kept(STARTING, NO_SIGN_IN).calls, list: async () => refusal("machine", "the link to devbox is down, so accounts.list got no answer") }
+  test("a list the machine does not answer says why, as a sentence", async () => {
+    const calls: AccountCalls = { ...kept(STARTING, NO_SIGN_IN).calls, list: async () => refusal("machine", "the link to devbox is down, so it got no answer") }
     const view = await act(async () => render(<AccountsSection calls={calls} machine="devbox" where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />))
-    await waitFor(() => expect(view.getByRole("alert").textContent).toBe("the link to devbox is down, so accounts.list got no answer"))
+    await waitFor(() => expect(view.getByRole("alert").textContent).toBe("The link to devbox is down, so it got no answer."))
   })
 })
 
