@@ -58,9 +58,9 @@ Two plans are being built: [your own toolkits](own-toolkits/plan.md) and
 
 ## Carrying and handing (CARRY-1 to HAND-4)
 
-> Superseded on 6 December 2026 by [`own-toolkits/remove-handing.md`](own-toolkits/remove-handing.md): H2 to H9 and H11, with
-> handing, open tools and core owes. Trouble is raised only on the Tendy the
-> code acts as, so H7 goes too. H1 still holds for a parent's role change,
+> Superseded on 6 December 2026 by [`own-toolkits/remove-handing.md`](own-toolkits/remove-handing.md): H2 to H9 and H11 go
+> with handing, open tools and core owes (H7 because trouble is raised only on
+> the Tendy the code acts as). H1 still holds for a parent's role change,
 > and H10 and H12 onward are not about handing.
 
 | # | Decided | Over | Why | To change it |
