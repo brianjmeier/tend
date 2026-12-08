@@ -36,6 +36,11 @@ On 7 Dec, during the landings that removed handing (`backlog/own-toolkits/remove
 - For `real-run.test.ts`, find how much of the 5 s goes to the shell starting under load, and whether the trap test can wait on its "ready" file instead of a fixed budget.
 - For the hostile and ours-merge Upkeep tests, find the heavy part (input size, git calls) and cut it.
 
+## Found
+
+- The devbox listener tests (all six in that describe share one pair): the fake pipe's `run` composes the devbox daemon, and the resting bench did not count it. Between that start's counted IO the bench saw nothing open, stepped through Home's due timers and gave up with the link still down. Under load the start spans more loop turns. Reproduced in 4 of 16 concurrent runs of the describe (12 failures, link `down`, `start: starting`). The pipe's `run` is now counted on the bench (`clock.counted("pipe.run", ...)`): 32 concurrent runs of the describe and 24 whole-file runs, 8 at a time, pass; the slowest test took 1.4 s at 16 at a time. Landed: d472a51a6c
+- "the peer's turn ends with no result": not reproduced. It took 0.5 to 0.65 s with the file run 6 to 12 at a time, with 16 to 24 busy loops beside it, beside the other compose files, and in the full daemon suite at `--parallel=8 --no-isolate`; 0.2 s in a full `bun run test`. Its only real resources are the code build in `compose` (0.03 to 0.35 s) and the real isolate process each look spawns (40 to 60 ms each, four per test). Open: catch a slow run with the step timings to name what took 4.4 s.
+
 ## Ref
 
 - `backlog/core-stability/issues/22-tests-race-short-real-sleeps.md`
