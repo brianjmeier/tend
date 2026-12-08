@@ -6,7 +6,7 @@ import { HOME_NAME } from "../../../../../../packages/view/src/index"
 import { EmptyState, Press } from "../../../kit/primitives"
 import { asWords, tendFirst, TENDS_OWN } from "../../../settings/declared"
 import { groupsOf, isHere } from "../../../settings/edits"
-import { Group, SettingsCard } from "../../../settings/group"
+import { Group, GROUP, SettingsCard } from "../../../settings/group"
 import { KEPT_UNDER_SECRETS, useGardenSettings } from "../../../settings/readers"
 import type { GardenRowAt, RowAt } from "../../../settings/row-at"
 import { only, type DeclaredState } from "../../../settings/use-declared"
@@ -27,7 +27,7 @@ export function SettingGroups({ settings, name, tendIs, row }: { readonly settin
     <>
       {tendFirst(groupsOf(listing.listed)).map((group) => (
         <Fragment key={group.name}>
-          <section aria-label={group.name} data-setting-group={group.name} className="flex min-w-0 flex-col gap-2">
+          <section aria-label={group.name} data-setting-group={group.name} className={GROUP}>
             <h3 className="m-0 text-row-title font-semibold text-ink">{group.name === TENDS_OWN ? tendIs : group.name}</h3>
             <SettingsCard>
               {group.listed.filter((listed) => !standsApart(listed)).map((listed) => (

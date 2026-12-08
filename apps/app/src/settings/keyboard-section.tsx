@@ -2,7 +2,7 @@ import { Kbd } from "../kit/primitives"
 import { OverlaySettings } from "../overlay/overlay-settings"
 import type { OverlaySwitch } from "../overlay/switch"
 import { KEY_GROUPS, KEY_ROWS } from "../shell/keys"
-import { SettingsCard } from "./group"
+import { GROUP, SettingsCard } from "./group"
 import { LABEL, ROW } from "./row"
 
 export function KeyboardSection({ overlay }: { readonly overlay: OverlaySwitch | null }) {
@@ -12,7 +12,7 @@ export function KeyboardSection({ overlay }: { readonly overlay: OverlaySwitch |
       {KEY_GROUPS.map((group) => {
         const rows = KEY_ROWS.filter((shortcut) => shortcut.group === group)
         return (
-          <section key={group} aria-label={group} data-key-group={group} className="flex min-w-0 flex-col gap-2">
+          <section key={group} aria-label={group} data-key-group={group} className={GROUP}>
             <h3 className="m-0 flex items-baseline gap-2 text-row-title font-semibold text-ink">
               {group}
               <span className="tabular-nums text-meta font-normal text-muted">{rows.length}</span>

@@ -14,7 +14,7 @@ import { cx, Icon, type IconName } from "../../../kit/icons"
 import { useReach, type ThisPhone } from "../../../kit/offered"
 import { NAV_GLYPH, navGround, navRowClass } from "../../../kit/primitives"
 import { ThisPhoneSection } from "../../../phone/this-phone"
-import { GroupHeading, SettingsCard } from "../../../settings/group"
+import { GROUP, GroupHeading, SettingsCard } from "../../../settings/group"
 import { useScroll, type RevealWay, type Scroll } from "../../../transcript/scroll"
 import { isNamed, openedFor, useSettingsPort, type FirstSection, type NamedSection } from "../../settings-port"
 import { drawn, type Given } from "../drawing"
@@ -109,7 +109,7 @@ function OwnSettings({ title, phone }: { readonly title: string; readonly phone:
   const heading = useId()
   return (
     <SettingsFrame title={title} rail={null} watch={null}>
-      <div data-settings-section="phone" className="flex min-w-0 flex-col gap-2">
+      <div data-settings-section="phone" className={GROUP}>
         <GroupHeading id={heading}>{phone.words.title}</GroupHeading>
         <SettingsCard>
           <ThisPhoneSection phone={phone} />
