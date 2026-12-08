@@ -1,7 +1,9 @@
 # Remove handing and open tools; the Reviewer reads the pull request itself
 
-Status: ready-for-agent
+Status: done
+Status was: ready-for-agent
 Project: own-toolkits
+Landed: 05a2d2df53
 
 Rulings, 6 Dec 2026 (Brian): handing, parts, open tools and the hander identity are removed. A role picks a toolkit's tools directly, the toolkit's store records the job, and its tools check that record. Tools run as whoever called them. The reviewer is never handed the diff: it reads files and the diff itself. Answered questions: live Reviewers and Readers are ended by hand before Refresh (no migration); Brian's folder is updated and pushed in the SDK slice; a hand-started Reviewer is simply refused (no new role field). Leans taken: if the first turn can start before the pin, TendyStart takes a required reads pin; the lead ends a Reviewer after it posts; pr.startReviewer takes the role.
 
@@ -225,6 +227,16 @@ Every slice ends with `check-types`, `check-deps` and `bun run test` green, and 
     - Superseded notes dated 6 Dec in `own-toolkits/spec.md`, `plan.md` and `decisions-2026-11-23.md` (H2…H11).
     - Tickets: own-toolkits/04 (wontfix), 12, pull-requests/15, toolkit-plugins/21, garden-memory/08, gardens/07.
     - Check `check-tree`.
+
+### Landed
+
+| Slice | Landed |
+|---|---|
+| 1. Trouble raises on the caller | 7091c7ffd4 |
+| 2. Pinned reading | 4c3b8f6cc6 |
+| 3 to 8 and R, as one group | c11bf19df2 |
+| 9. Delete handing, open tools, core owes and `toolkits/review` | 9084e408a0 |
+| 10. Words and docs | 05a2d2df53 |
 
 ## 6. Risks, and what I did with each critique
 

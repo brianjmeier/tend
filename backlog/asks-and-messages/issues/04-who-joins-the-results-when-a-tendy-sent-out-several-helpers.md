@@ -4,6 +4,7 @@ Status was: needs-triage
 Type: feature
 Created: 2026-11-30
 Project: asks-and-messages
+Landed: c11bf19df2
 Spec: [Asks and messages](../spec.md)
 
 # Who joins the results when a Tendy sent out several helpers
