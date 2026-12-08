@@ -14,7 +14,9 @@ export type PhoneSwitch = { readonly on: boolean; readonly relay: string }
 
 export type RelayAdvice = { readonly kind: "unset"; readonly runs: string } | { readonly kind: "refused"; readonly why: string }
 
-export const RELAY_RUN = "Tend runs no relay for you. This line runs one on this machine:"
+export const phoneReachesOf = (machine: string): string => `A phone reaches ${machine}`
+
+export const relayRunOf = (machine: string): string => `Tend runs no relay for you. This line runs one on ${machine}:`
 
 export const RELAY_HTTPS = "A phone reaches a relay only over https, so put Tailscale or Caddy in front of it."
 
@@ -76,7 +78,7 @@ const lineWords = (line: PhoneLine, paired: number): { readonly tone: PhoneTone;
   if (line.kind === "unusable-relay") return { tone: "refused", words: `The relay's address is kept but not dialled: ${line.why}` }
   if (line.kind === "refused") return { tone: "refused", words: `The relay refused this daemon: ${line.why}` }
   if (line.kind === "taken") return { tone: "refused", words: "Another daemon took this daemon's place at the relay, so this one stopped. Turn the phone off and on again to take it back." }
-  if (line.kind === "failed") return { tone: "refused", words: `The phone could not start on this machine: ${line.why}. Fix that, then turn the phone off and on again.` }
+  if (line.kind === "failed") return { tone: "refused", words: `The phone could not start: ${line.why}. Fix that, then turn the phone off and on again.` }
   if (line.kind === "dialling" && line.why !== null) return { tone: "working", words: `Dialling the relay again, try ${line.attempt}: ${line.why}` }
   if (line.kind === "dialling") return { tone: "working", words: "Dialling the relay." }
   if (paired === 0) return { tone: "quiet", words: "Waiting for a phone." }

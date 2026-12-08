@@ -14,7 +14,7 @@ import { SettingsSection } from "../settingspage/settingspage"
 function Phone({ sections, machine, now }: { readonly sections: SectionCalls; readonly machine: Choice<string>; readonly now: number }) {
   const { copy } = useWords()
   const calls = useMemo(() => sections.phone(machine.value, copy), [sections, machine.value, copy])
-  return <PhoneSettings calls={calls} machine={machine.value} now={now} />
+  return <PhoneSettings calls={calls} machine={machine.value} name={machine.label} now={now} />
 }
 
 export const DrawnPhoneSection = drawn(PhoneSection, () => (

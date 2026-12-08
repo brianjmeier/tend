@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { CodeEnded, PhoneDevice, PhoneLine, PhoneShown } from "../../protocol/src/phone"
-import { phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, RELAY_RUN, RELAY_SHOWN, relayInstructions } from "./phone"
+import { phoneReachesOf, phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, relayRunOf, RELAY_SHOWN, relayInstructions } from "./phone"
 
 const NOW = Date.parse("2026-11-23T10:00:00.000Z")
 const RELAY = "http://127.0.0.1:8787"
@@ -40,7 +40,7 @@ describe("the phone, as a machine's settings say it", () => {
       ["working", "Dialling the relay again, try 3: the relay did not answer"],
       ["refused", "The relay refused this daemon: this route is not this key's"],
       ["refused", "Another daemon took this daemon's place at the relay, so this one stopped. Turn the phone off and on again to take it back."],
-      ["refused", "The phone could not start on this machine: /state/phone/keys.json: the disk is full. Fix that, then turn the phone off and on again."],
+      ["refused", "The phone could not start: /state/phone/keys.json: the disk is full. Fix that, then turn the phone off and on again."],
       ["quiet", "Waiting for a phone."],
       ["quiet", "Paired with 1 phone."],
       ["quiet", "Paired with 2 phones."],
@@ -49,10 +49,10 @@ describe("the phone, as a machine's settings say it", () => {
 
   test("with no relay written, on or off, it says how a phone reaches the machine, that Tend runs no relay, the line the machine answers that runs one there, and https only", () => {
     const unset = (on: boolean) => phoneView({ kind: "read", shown: { ...shown(on ? { kind: "no-relay" } : { kind: "off" }, [], on), relay: "" } }, NOW).relay
-    expect([unset(true), unset(false), RELAY_RUN, RELAY_HTTPS]).toEqual([
+    expect([unset(true), unset(false), relayRunOf("devbox"), RELAY_HTTPS]).toEqual([
       { kind: "unset", runs: RUNS },
       { kind: "unset", runs: RUNS },
-      "Tend runs no relay for you. This line runs one on this machine:",
+      "Tend runs no relay for you. This line runs one on devbox:",
       "A phone reaches a relay only over https, so put Tailscale or Caddy in front of it.",
     ])
   })
@@ -164,5 +164,11 @@ describe("the instructions for running a relay, as the app shows them", () => {
 
   test("the routes that need the repository are named in one line, with no address of a relay", () => {
     expect([RELAY_ELSEWHERE.split("\n").length, /https?:\/\//.test(RELAY_ELSEWHERE), RELAY_ELSEWHERE.includes('"Any container host"') && RELAY_ELSEWHERE.includes('"Cloudflare"')]).toEqual([1, false, true])
+  })
+})
+
+describe("the phone's words under a machine's group", () => {
+  test("name that group's machine, so under devbox they never read as the machine the window runs on", () => {
+    expect([phoneReachesOf("devbox"), phoneReachesOf("this machine"), relayRunOf("devbox")]).toEqual(["A phone reaches devbox", "A phone reaches this machine", "Tend runs no relay for you. This line runs one on devbox:"])
   })
 })

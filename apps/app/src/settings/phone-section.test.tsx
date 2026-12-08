@@ -11,7 +11,7 @@ import { TimersContext } from "../kit/timers"
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
 import { PhoneSection, phoneCalls, type Copy, type PhoneCalls } from "./phone-section"
 import { RELAY_IN_THE_CLEAR } from "../../../../packages/protocol/src/phone"
-import { RELAY_ELSEWHERE, RELAY_HTTPS, RELAY_RUN, RELAY_SHOWN } from "../../../../packages/view/src/phone"
+import { RELAY_ELSEWHERE, RELAY_HTTPS, relayRunOf, RELAY_SHOWN } from "../../../../packages/view/src/phone"
 import { WordsContext, type Words } from "../transcript/markdown"
 import { NO_TENDY_REFS } from "../transcript/tendy-refs"
 import { VisibilityContext } from "../transcript/visibility"
@@ -66,18 +66,20 @@ const opened: string[] = []
 
 const WORDS: Words = { open: (url) => void opened.push(url), copy: async (text) => void copied.push(text), file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }
 
-const shownWith = async (calls: PhoneCalls, machine = "local") =>
+const shownWith = async (calls: PhoneCalls, machine = "local", name = "this machine") =>
   act(async () =>
     render(
       <WordsContext.Provider value={WORDS}>
         <TimersContext.Provider value={manualClock(NOW)}>
           <VisibilityContext.Provider value={fakeVisibility()}>
-            <PhoneSection calls={calls} machine={machine} now={NOW} />
+            <PhoneSection calls={calls} machine={machine} name={name} now={NOW} />
           </VisibilityContext.Provider>
         </TimersContext.Provider>
       </WordsContext.Provider>,
     ),
   )
+
+const RELAY_RUN_HERE = relayRunOf("this machine")
 
 const press = (element: HTMLElement): Promise<void> => act(async () => void fireEvent.click(element))
 
@@ -85,7 +87,7 @@ describe("the phone under a machine in settings", () => {
   test("a line that says more than the switch is shown while the switch reads off", async () => {
     const { calls } = keptPhone({ kind: "failed", why: "the disk is full" }, [], CLIPBOARD)
     const view = await shownWith({ ...calls, state: async () => ({ ...((await calls.state()) as PhoneShown), on: false }) })
-    expect([view.getByRole("switch", { name: "A phone reaches this machine" }).getAttribute("aria-checked"), view.getByText(/could not start on this machine: the disk is full/).textContent?.startsWith("The phone could not start")]).toEqual(["false", true])
+    expect([view.getByRole("switch", { name: "A phone reaches this machine" }).getAttribute("aria-checked"), view.getByText(/could not start: the disk is full/).textContent?.startsWith("The phone could not start")]).toEqual(["false", true])
   })
 
   test("off, its switch alone says so, offers no code to scan, and its switch turned on writes the machine's setting", async () => {
@@ -96,6 +98,12 @@ describe("the phone under a machine in settings", () => {
     const was = flip.getAttribute("aria-checked")
     await press(flip)
     expect([was, sent, view.getByText("Waiting for a phone.").textContent]).toEqual(["false", ['write phone.on "on"'], "Waiting for a phone."])
+  })
+
+  test("under devbox's group, the switch and the line that runs a relay name devbox, never this machine", async () => {
+    const { calls } = keptPhone({ kind: "no-relay" }, [], CLIPBOARD, "")
+    const view = await shownWith(calls, "devbox", "devbox")
+    expect([view.getByRole("switch", { name: "A phone reaches devbox" }).getAttribute("aria-checked"), view.getByText(relayRunOf("devbox")).textContent, view.container.textContent?.includes("this machine")]).toEqual(["true", "Tend runs no relay for you. This line runs one on devbox:", false])
   })
 
   test("the relay's address field draws the app's one focus ring and nothing takes it off", async () => {
@@ -117,11 +125,11 @@ describe("the phone under a machine in settings", () => {
     const { calls } = keptPhone({ kind: "no-relay" }, [], CLIPBOARD, "")
     const view = await shownWith(calls)
     const relay = within(view.container.querySelector("[data-phone-relay]") as HTMLElement)
-    const said = [RELAY_RUN, RELAY_HTTPS].map((words) => relay.getByText(words).textContent)
+    const said = [RELAY_RUN_HERE, RELAY_HTTPS].map((words) => relay.getByText(words).textContent)
     const line = view.container.querySelector("[data-phone-runs] [data-code-line] code")
     await press(relay.getByRole("button", { name: "Copy the line" }))
     expect([said, line?.textContent, line?.className.includes("select-all"), copied.at(-1), relay.getByText("Copied.").textContent, view.getAllByText("No relay is set.").length, view.container.textContent?.includes("repository")]).toEqual([
-      [RELAY_RUN, RELAY_HTTPS],
+      [RELAY_RUN_HERE, RELAY_HTTPS],
       HERE,
       true,
       HERE,
@@ -179,14 +187,14 @@ describe("the phone under a machine in settings", () => {
   test("with a relay written and dialled, nothing about running one is shown: no line, no press", async () => {
     const { calls } = keptPhone({ kind: "up" }, [], CLIPBOARD, "https://relay.example")
     const view = await shownWith(calls)
-    expect([view.container.querySelector("[data-phone-runs] [data-code-line] code"), view.queryByText(RELAY_RUN), view.queryByRole("button", { name: "How to run a relay" }), view.getByText("Waiting for a phone.").textContent]).toEqual([null, null, null, "Waiting for a phone."])
+    expect([view.container.querySelector("[data-phone-runs] [data-code-line] code"), view.queryByText(RELAY_RUN_HERE), view.queryByRole("button", { name: "How to run a relay" }), view.getByText("Waiting for a phone.").textContent]).toEqual([null, null, null, "Waiting for a phone."])
   })
 
   test("off with no relay written, only its switch says it is off, and the relay's advice is still there to follow", async () => {
     const { calls } = keptPhone({ kind: "off" }, [], CLIPBOARD, "")
     const view = await shownWith(calls)
     const relay = within(view.container.querySelector("[data-phone-relay]") as HTMLElement)
-    expect([view.queryByText("The phone is off."), relay.getByText(RELAY_RUN).textContent, relay.getByRole("button", { name: "How to run a relay" }).textContent]).toEqual([null, RELAY_RUN, "How to run a relay"])
+    expect([view.queryByText("The phone is off."), relay.getByText(RELAY_RUN_HERE).textContent, relay.getByRole("button", { name: "How to run a relay" }).textContent]).toEqual([null, RELAY_RUN_HERE, "How to run a relay"])
   })
 
   test("an address the machine refuses as it is saved is said beside it, with the two ways to give a relay https and the press to the instructions", async () => {

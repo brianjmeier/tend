@@ -5,7 +5,7 @@ import README from "../../../relay/README.md?raw"
 import type { Call, Refused, Waits } from "../../../../packages/client/src/index"
 import { SettingId, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { PHONE_ON_SETTING, PHONE_RELAY_SETTING, type Pairing, type PhoneShown } from "../../../../packages/protocol/src/phone"
-import { phoneView, RELAY_HTTPS, RELAY_RUN, relayInstructions, type PhoneDeviceView, type PhonePairingView, type PhoneReading, type PhoneView, type RelayAdvice } from "../../../../packages/view/src/phone"
+import { phoneReachesOf, phoneView, RELAY_HTTPS, relayInstructions, relayRunOf, type PhoneDeviceView, type PhonePairingView, type PhoneReading, type PhoneView, type RelayAdvice } from "../../../../packages/view/src/phone"
 import { QrCode } from "../kit/qr-code"
 import { CodeLine } from "../kit/code-line"
 import { cx, Icon } from "../kit/icons"
@@ -19,8 +19,6 @@ import { PairingCode } from "./pairing-code"
 import { LABEL, MARK, ROW, WIDE_FIELD, WRAPPED_LABEL } from "./row"
 import { RecordLine, Records } from "../kit/records"
 import { Switch } from "../kit/switch"
-
-export const PHONE_REACHES = "A phone reaches this machine"
 
 export const PHONE_SETTINGS = new Set<string>([PHONE_ON_SETTING, PHONE_RELAY_SETTING])
 
@@ -206,14 +204,14 @@ function RunsRelay({ runs, copy }: { readonly runs: string; readonly copy: Copy 
   )
 }
 
-function Advice({ advice, refused, copy }: { readonly advice: RelayAdvice | null; readonly refused: string | null; readonly copy: Copy }) {
+function Advice({ advice, refused, name, copy }: { readonly advice: RelayAdvice | null; readonly refused: string | null; readonly name: string; readonly copy: Copy }) {
   const why = refused ?? (advice?.kind === "refused" ? advice.why : null)
   if (why === null && advice === null) return null
   return (
     <div className="flex flex-col items-start gap-2 py-2">
       {why === null && advice?.kind === "unset" ? (
         <>
-          <p className={ADVICE}>{RELAY_RUN}</p>
+          <p className={ADVICE}>{relayRunOf(name)}</p>
           <RunsRelay runs={advice.runs} copy={copy} />
         </>
       ) : null}
@@ -224,7 +222,7 @@ function Advice({ advice, refused, copy }: { readonly advice: RelayAdvice | null
   )
 }
 
-function Relay({ written, advice, copy, onSave }: { readonly written: string; readonly advice: RelayAdvice | null; readonly copy: Copy; readonly onSave: (relay: string) => Promise<string | null> }) {
+function Relay({ written, advice, name, copy, onSave }: { readonly written: string; readonly advice: RelayAdvice | null; readonly name: string; readonly copy: Copy; readonly onSave: (relay: string) => Promise<string | null> }) {
   const [draft, setDraft] = useState(written)
   const [refused, setRefused] = useState<string | null>(null)
   useEffect(() => setDraft(written), [written])
@@ -255,7 +253,7 @@ function Relay({ written, advice, copy, onSave }: { readonly written: string; re
           </span>
         )}
       </div>
-      <Advice advice={advice} refused={refused} copy={copy} />
+      <Advice advice={advice} refused={refused} name={name} copy={copy} />
     </div>
   )
 }
@@ -281,7 +279,7 @@ function PairPresses({ view, onPair, rekey }: { readonly view: PhoneView; readon
   )
 }
 
-export function PhoneSection({ calls, machine, now }: { readonly calls: PhoneCalls; readonly machine: string; readonly now: number }) {
+export function PhoneSection({ calls, machine, name, now }: { readonly calls: PhoneCalls; readonly machine: string; readonly name: string; readonly now: number }) {
   const [box, setBox] = useState<HTMLElement | null>(null)
   const { reading, reread } = usePhone(calls.state, box)
   const [why, setWhy] = useState<string | null>(null)
@@ -311,10 +309,10 @@ export function PhoneSection({ calls, machine, now }: { readonly calls: PhoneCal
       {view.setting === null ? null : (
         <>
           <div className={cx(ROW, "flex-wrap")}>
-            <span className={LABEL}>{PHONE_REACHES}</span>
-            <Switch label={PHONE_REACHES} on={view.setting.on} onFlip={(on) => void flip(on)} />
+            <span className={LABEL}>{phoneReachesOf(name)}</span>
+            <Switch label={phoneReachesOf(name)} on={view.setting.on} onFlip={(on) => void flip(on)} />
           </div>
-          <Relay written={view.setting.relay} advice={view.relay} copy={calls.copy} onSave={saveRelay} />
+          <Relay written={view.setting.relay} advice={view.relay} name={name} copy={calls.copy} onSave={saveRelay} />
         </>
       )}
       {view.canPair || devices.length > 0 ? (

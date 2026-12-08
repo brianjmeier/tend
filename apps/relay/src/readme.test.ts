@@ -5,7 +5,7 @@ import { resolve } from "node:path"
 import { ROUTE_FRAME_BOUND, ROUTE_PIPES_PER_ROUTE, ROUTE_UNADMITTED_PIPES, type RouteControl } from "../../../packages/protocol/src/relay"
 import { SEAL_STEP_ABOVE, SEAL_STEPS, SEAL_TAG_BYTES } from "../../../packages/protocol/src/seal"
 import { realWorld } from "../../../packages/world/src/real"
-import { phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, RELAY_RUN, RELAY_SHOWN, relayInstructions } from "../../../packages/view/src/phone"
+import { phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, relayRunOf, RELAY_SHOWN, relayInstructions } from "../../../packages/view/src/phone"
 import { installForHome } from "../../../packages/world/src/install"
 import { daemonArguments } from "../../install/src/index"
 import { RELAY_MAIN } from "../../pack/src/relay"
@@ -113,7 +113,8 @@ test("each host answers its health as the README says", async () => {
 test("what the phone's settings say is here: no relay run for you, https only, and the two ways to put it in front", async () => {
   const own = sectionOf(await readme(), "Run your own")
   const https = own.slice(own.indexOf("### Put https in front"))
-  const quoted = [RELAY_RUN.slice(0, RELAY_RUN.indexOf(".") + 1), RELAY_HTTPS.slice(0, RELAY_HTTPS.indexOf(","))]
+  const run = relayRunOf("devbox")
+  const quoted = [run.slice(0, run.indexOf(".") + 1), RELAY_HTTPS.slice(0, RELAY_HTTPS.indexOf(","))]
   expect([quoted.filter((said) => !own.includes(said)), ["Tailscale", "Caddy"].filter((way) => !RELAY_HTTPS.includes(way) || !https.includes(way))]).toEqual([[], []])
 })
 
