@@ -4,6 +4,7 @@ import { isRecord, type ItemField, type Json, type ListControl, type ListedSetti
 import { ageOf } from "../../../../packages/view/src/age"
 import { kindCalledOf } from "../../../../packages/view/src/item-fields"
 import { programOffersOf, type ProgramOffer, type ProgramsRead } from "../../../../packages/view/src/set-up"
+import { machineHeadingOf } from "../../../../packages/view/src/machines"
 import { cx, Icon } from "../kit/icons"
 import { listedShown, ProgramMark, READING_NAME } from "../kit/program-mark"
 import { Press, pressClass } from "../kit/primitives"
@@ -163,7 +164,7 @@ export function ProgramRows({ listed, list, state, rowAt, picks, words }: { read
       at={rowAt}
       addLabel="Add a program"
       emptyWords="No program is added yet."
-      groupOf={(item) => machineName(rowAt, textOf(item.value, "machine"))}
+      groupOf={(item) => machineHeadingOf(machineName(rowAt, textOf(item.value, "machine")))}
       row={({ item, at, own, save }) => <ProgramRow item={item} at={at} own={own} picks={picks} found={found} now={rowAt.facts.now} words={words(item)} save={save} />}
       adding={(adding) => <ProgramOffers rowAt={rowAt} kept={kept} fields={list.fields} adding={adding} />}
     />

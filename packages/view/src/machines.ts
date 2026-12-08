@@ -1,10 +1,25 @@
-import { placeWordsOf, versionOfBuild, type At, type BuildId, type MachineEntry } from "../../protocol/src/index"
+import { placeWordsOf, SAT_AT_WORDS, versionOfBuild, type At, type BuildId, type MachineEntry } from "../../protocol/src/index"
 import { homeOf, type Choice, type Data } from "./index"
 import { ageOf } from "./age"
 
 const rootMachine = (data: Data): string | null => homeOf(data)?.machine ?? null
 
 export const machineWords = (machine: string): string => placeWordsOf(machine)
+
+export const THIS_MACHINE_WORDS = "this machine"
+
+export const hereMachineOf = (data: Pick<Data, "machines">): string | null => data.machines.find((one) => one.kind === "here")?.machine ?? null
+
+export const machineWordsAt = (here: string | null) => (machine: string): string => (machine === here ? THIS_MACHINE_WORDS : machineWords(machine))
+
+const TEND_WORDS: ReadonlyMap<string, string> = new Map([THIS_MACHINE_WORDS, SAT_AT_WORDS].map((words) => [words, `${words.charAt(0).toUpperCase()}${words.slice(1)}`]))
+
+export const machineHeadingOf = (words: string): string => TEND_WORDS.get(words) ?? words
+
+export const namedMachinesOf = (data: Pick<Data, "machines">): readonly Choice<string>[] => {
+  const named = machineWordsAt(hereMachineOf(data))
+  return data.machines.map((one) => ({ value: one.machine, label: named(one.machine) }))
+}
 
 export const buildWords = (runs: BuildId, here: BuildId | null): string => {
   const version = versionOfBuild(runs)
@@ -28,10 +43,7 @@ export const heardWords = (data: Data, machine: string, now: number): string | n
 export const machineChoices = (data: Data, now: number): readonly Choice<string>[] =>
   data.machines.map((one) => ({ value: one.machine, label: [machineWords(one.machine), one.kind === "here" ? "this machine" : "", heardWords(data, one.machine, now) ?? ""].filter((said) => said !== "").join(" · ") }))
 
-export const secretWords = (data: Data): string => {
-  const here = data.machines.find((one) => one.kind === "here") ?? null
-  return here === null || data.machines.length < 2 ? "kept" : `kept on ${machineWords(here.machine)}`
-}
+export const secretWords = (data: Data): string => (hereMachineOf(data) === null || data.machines.length < 2 ? "kept" : `kept on ${THIS_MACHINE_WORDS}`)
 
 export const homeSettingsWords = (data: Data, now: number): string | null => {
   const machine = rootMachine(data)

@@ -1,7 +1,7 @@
 import { useState } from "react"
 
 import type { Call, Called } from "../../../../packages/client/src/index"
-import { isRecord, placeWordsOf, type Answer, type MoveChoice } from "../../../../packages/protocol/src/index"
+import { isRecord, type Answer, type MoveChoice } from "../../../../packages/protocol/src/index"
 import { Confirm } from "../kit/confirm"
 import { Icon } from "../kit/icons"
 import { Press } from "../kit/primitives"
@@ -87,11 +87,11 @@ export const keepTakenLines = (name: string, from: string): readonly string[] =>
   `Home takes turns again on ${from}, as it was when the move began.`,
 ]
 
-const restingWords = (home: Exclude<HomeIs, { readonly kind: "unheard" }>, name: string): string => {
+const restingWords = (home: Exclude<HomeIs, { readonly kind: "unheard" }>, name: string, nameOf: (machine: string) => string): string => {
   if (home.kind === "here") return `Home runs on ${name}.`
-  if (home.kind === "elsewhere") return `Home runs on ${placeWordsOf(home.on)}.`
-  if (home.kind === "took") return `Home runs on ${placeWordsOf(home.from)}, and ${placeWordsOf(home.to)} holds a copy until you choose where Home stays.`
-  return `Home runs on ${placeWordsOf(home.from)}, and is moving to ${placeWordsOf(home.to)}.`
+  if (home.kind === "elsewhere") return `Home runs on ${nameOf(home.on)}.`
+  if (home.kind === "took") return `Home runs on ${nameOf(home.from)}, and ${nameOf(home.to)} holds a copy until you choose where Home stays.`
+  return `Home runs on ${nameOf(home.from)}, and is moving to ${nameOf(home.to)}.`
 }
 
 const waitingWords = (took: boolean, name: string): string => (took ? `${name} took Home before the stop reached it. Home takes no turn on either machine until you choose where it stays.` : `Home is moving to ${name} and waits for it to answer.`)
@@ -114,7 +114,8 @@ export const homeMovesOf = (call: Call): HomeMoves => ({
   stop: (choice) => call("tendies.stopMove", { choice }),
 })
 
-export function MoveHome({ moves, machine, name, home }: { readonly moves: HomeMoves; readonly machine: string; readonly name: string; readonly home: HomeIs }) {
+export function MoveHome({ moves, machine, nameOf, home }: { readonly moves: HomeMoves; readonly machine: string; readonly nameOf: (machine: string) => string; readonly home: HomeIs }) {
+  const name = nameOf(machine)
   const [moving, setMoving] = useState<Moving>(RESTING)
   const [told, setTold] = useState<Notice | null>(null)
 
@@ -137,7 +138,7 @@ export function MoveHome({ moves, machine, name, home }: { readonly moves: HomeM
   if (home.kind === "unheard") return null
   const took = home.kind === "took" && home.to === machine
   const waits = took || (home.kind === "moving" && home.to === machine)
-  const from = home.kind === "took" ? placeWordsOf(home.from) : ""
+  const from = home.kind === "took" ? nameOf(home.from) : ""
   const choosing = moving.kind !== "stopping" && moving.kind !== "keeping"
   return (
     <div data-move-home={machine}>
@@ -149,7 +150,7 @@ export function MoveHome({ moves, machine, name, home }: { readonly moves: HomeM
           <span className="font-semibold">Home</span>
           {moving.kind === "running" ? <span role="status" className="text-meta text-muted">{`Moving Home to ${name}.`}</span> : null}
           {moving.kind !== "running" && waits ? <span role="status" className="text-meta text-amber">{waitingWords(took, name)}</span> : null}
-          {moving.kind !== "running" && !waits ? <span className="text-meta text-muted">{restingWords(home, name)}</span> : null}
+          {moving.kind !== "running" && !waits ? <span className="text-meta text-muted">{restingWords(home, name, nameOf)}</span> : null}
         </span>
         {waits && !took && choosing ? (
           <Press kind="quiet" icon="square" onClick={() => void stopped("ask", keptUnansweredWords(name))}>

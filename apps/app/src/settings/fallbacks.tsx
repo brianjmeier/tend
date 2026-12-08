@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 
 import { accountCardWords, appliesClash, CONDITION_WORDS, credentialWords, duplicateMap, duplicateWords, LadderName, LIMIT_KINDS, MAP_KIND_WORDS, modelOfTarget, modelRunBy, sameTarget, SettingId, sameCredential, securityMoveOf, targetOf, type CardId, type Effort, type Json, type MapApplies, type ModelTarget, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type RoleInfo, type TendyId, roleNameOf, type AppliesNamer } from "../../../../packages/protocol/src/index"
+import { machineHeadingOf } from "../../../../packages/view/src/machines"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
 import type { Measure } from "../kit/measure"
@@ -817,7 +818,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
         const acts: DrawActs = editable ? { place: (id, place) => void written(placeCard(map, id, { x: place.x, y: place.y + lift })), connect: (from, to) => connect(from, to) } : null
         return (
           <section key={chain.key} data-chain={chain.key} aria-label={chain.label ?? map.name} className="pt-1">
-            {chain.label === null ? null : <p className="m-0 pt-2 text-ui font-medium text-ink">{chain.label}</p>}
+            {chain.label === null ? null : <p className="m-0 pt-2 text-ui font-medium text-ink">{machineHeadingOf(chain.label)}</p>}
             {sub.cards.length === 0 ? null : <MapDrawing drawing={drawingOf(sub, lift)} acts={acts} measure={measure} onGutters={gutters.on(chain.key)} />}
             {panelIn(chain)}
             {addPress(chain)}

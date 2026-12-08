@@ -457,7 +457,7 @@ describe("Safety, said for each machine in reach", () => {
   const shown = () => daemon([SAFETY], ALWAYS, ALWAYS, (asked) => answered({ entries: [], ladders: (asked as { readonly kind: string }).kind === "start" ? ["everyday"] : [] }), (asked) => STARTS[asked.machine]!)
   const lines = (): readonly string[] => [...row("gate.safety").querySelectorAll("[data-reviewer-on]")].map((one) => one.textContent ?? "")
   const SAID = [
-    "On the machine you sit at the reviewer runs on pi.",
+    "On this machine the reviewer runs on pi.",
     "Safety is off on devbox because no account of everyday runs there, so every call there runs unchecked. Add an account that runs on devbox to everyday under Fallbacks.",
     "What the reviewer runs on oakbank is not known: oakbank cannot be heard.",
     `The reviewer cannot start on birchwood. ${UNFIT}`,
@@ -694,7 +694,7 @@ describe("Home's row for this machine", () => {
     const { view } = await drawnIn(homeOn("devbox", dataOn("local", [{ value: "devbox", label: "devbox" }])), client, "signins", null, () => {})
     const row = document.querySelector('[data-move-home="local"]') as HTMLElement
     await press(within(row).getByRole("button", { name: "Move Home here" }))
-    const titled = view.queryByRole("alertdialog", { name: "Move Home to the machine you sit at?" }) !== null
+    const titled = view.queryByRole("alertdialog", { name: "Move Home to this machine?" }) !== null
     await press(view.getByRole("button", { name: "Move Home" }))
     expect([titled, within(row).getByText("Home runs on devbox.").textContent, client.calls.filter((one) => one.name === "tendies.moveHome").map((one) => one.input)]).toEqual([true, "Home runs on devbox.", [{ machine: "local" }]])
   })
@@ -939,7 +939,7 @@ describe("a secret", () => {
   test("a kept one says where it is kept and offers Replace alone, and a missing one draws nothing: a Tendy asks for it", async () => {
     const shown = daemon([TOKEN, LINEAR_KEY], ALWAYS, ALWAYS, NO_PICKS, NOT_SERVED)
     await pageIn(shown.client, dataOn("devbox", LOCAL))
-    await waitFor(() => expect(within(row(TOKEN.id)).getByText("kept on devbox")).toBeDefined())
+    await waitFor(() => expect(within(row(TOKEN.id)).getByText("kept on this machine")).toBeDefined())
     expect([within(row(TOKEN.id)).getAllByRole("button").map((one) => one.textContent), document.querySelector(`[data-setting="${LINEAR_KEY.id}"]`)]).toEqual([["Replace"], null])
   })
 

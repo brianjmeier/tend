@@ -4,7 +4,7 @@ import type { Call, Called } from "../../../../packages/client/src/index"
 import type { TendyHosting, TendyId } from "../../../../packages/protocol/src/index"
 import { whenWords } from "../../../../packages/view/src/age"
 import { faceOf, HOME_NAME, isListed, type Data, type Tendy } from "../../../../packages/view/src/index"
-import { machineWords } from "../../../../packages/view/src/machines"
+import { hereMachineOf, machineWordsAt } from "../../../../packages/view/src/machines"
 import { cx } from "../kit/icons"
 import { Press } from "../kit/primitives"
 import { outcomeOf } from "../outcome"
@@ -58,7 +58,7 @@ const judgedWords = (reviewer: Tendy, now: number): string => (reviewer.activeAt
 
 function Reviewer({ data, now, hosting, reviewer, onOpen }: { readonly data: Data; readonly now: number; readonly hosting: ReadHosting; readonly reviewer: Tendy; readonly onOpen: (tendy: TendyId) => void }) {
   const program = useProgram(hosting, reviewer.id, `${reviewer.state.kind} ${reviewer.activeAt}`)
-  const facts = [...stateFacts(reviewer), `On ${machineWords(reviewer.machine)}`, ...(program.kind === "read" ? program.words : []), judgedWords(reviewer, now)]
+  const facts = [...stateFacts(reviewer), `On ${machineWordsAt(hereMachineOf(data))(reviewer.machine)}`, ...(program.kind === "read" ? program.words : []), judgedWords(reviewer, now)]
   return (
     <li data-reviewer={reviewer.id} className={cx(ROW, "flex-wrap")}>
       <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-0.5">

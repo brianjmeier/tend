@@ -99,7 +99,7 @@ describe("Settings opened from the frame", () => {
       press: glyphed(kitPress()),
       kit: kitPress().parentElement!.textContent,
     }).toEqual({
-      signins: ["Accounts on the machine you sit at", "Accounts on devbox"],
+      signins: ["Accounts on this machine", "Accounts on devbox"],
       secrets: ["github.token"],
       gardens: ["Home", "Models", "Safety rules", "Safety's reviewers"],
       machines: ["Health of every machine", "devbox", "Move Home here"],

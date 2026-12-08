@@ -1,8 +1,9 @@
 import { useCallback, useMemo } from "react"
 
-import { placeWordsOf, type BuildId, type ListedSetting } from "../../../../../../packages/protocol/src/index"
+import type { BuildId, ListedSetting } from "../../../../../../packages/protocol/src/index"
 import { OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING } from "../../../../../../packages/protocol/src/overlay"
 import { HOME_NAME, type Choice } from "../../../../../../packages/view/src/index"
+import { machineHeadingOf, machineWordsAt } from "../../../../../../packages/view/src/machines"
 import { FOLDERS_NOWHERE, type FolderPlace } from "../../../kit/folder-picker"
 import { Icon } from "../../../kit/icons"
 import { useReach } from "../../../kit/offered"
@@ -76,16 +77,16 @@ function MachineSettings({ sections, owned }: { readonly sections: SectionCalls;
   )
 }
 
-function LinkedMachine({ sections, links, ours, machine, owned, facts }: { readonly sections: SectionCalls; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: Choice<string>; readonly owned: Owned; readonly facts: DaemonFacts }) {
+function LinkedMachine({ sections, links, ours, machine, nameOf, owned, facts }: { readonly sections: SectionCalls; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: Choice<string>; readonly nameOf: (machine: string) => string; readonly owned: Owned; readonly facts: DaemonFacts }) {
   const on = useMemo(() => sections.settingsOn(machine.value), [sections, machine.value])
   const read = useCallback(async () => withoutShownApart(await on.read()), [on])
   const settings = useDeclared(sections.keepSecret, on.write, machine.label, read, useEveryGardenOn(machine.label))
   const signsIn = useReach().offered.signInMachines
   return (
     <div data-machine-group={machine.value} className="flex min-w-0 flex-col gap-4">
-      <Group name={machine.label}>
+      <Group name={machineHeadingOf(machine.label)}>
         <DaemonRow daemon={sections.daemon} links={links} ours={ours} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={owned.at.facts.now} viewer={owned.at.facts.viewer} signIn={signsIn ? sections.machineSignIn(machine.value) : null} />
-        <MoveHome moves={sections.homeMoves} machine={machine.value} name={placeWordsOf(machine.value)} home={facts.home} />
+        <MoveHome moves={sections.homeMoves} machine={machine.value} nameOf={nameOf} home={facts.home} />
         {settings.listing.kind === "refused" ? (
           <div aria-label={machine.label} data-machine-waiting={machine.value}>
             <div className={ROW}>
@@ -147,6 +148,7 @@ export function MachinesSection({ sections, here, machines, daemons, secrets, no
     away,
   })
   const linkedOwned = (machine: Choice<string>): Owned => ownedOf(machine.label, askedOn(machine.value), `kept on ${machine.label}`, { kind: "away", machine: machine.label }, machine.label)
+  const nameOf = machineWordsAt(here)
   const homeHere = (here === null ? UNHEARD : (daemons.get(here) ?? UNHEARD)).home
   return (
     <>
@@ -159,12 +161,12 @@ export function MachinesSection({ sections, here, machines, daemons, secrets, no
       )}
       {here === null || !movesHere(homeHere, here) ? null : (
         <Group name={HOME_NAME}>
-          <MoveHome moves={sections.homeMoves} machine={here} name={placeWordsOf(here)} home={homeHere} />
+          <MoveHome moves={sections.homeMoves} machine={here} nameOf={nameOf} home={homeHere} />
         </Group>
       )}
       <MachineSettings sections={sections} owned={ownedOf(THIS_MACHINE, askedOn(here), secrets, { kind: "here", links: links.links, entries }, null)} />
       {machines.filter((machine) => machine.value !== here).map((machine) => (
-        <LinkedMachine key={machine.value} sections={sections} links={links} ours={ours} machine={machine} owned={linkedOwned(machine)} facts={daemons.get(machine.value) ?? UNHEARD} />
+        <LinkedMachine key={machine.value} sections={sections} links={links} ours={ours} machine={machine} nameOf={nameOf} owned={linkedOwned(machine)} facts={daemons.get(machine.value) ?? UNHEARD} />
       ))}
     </>
   )

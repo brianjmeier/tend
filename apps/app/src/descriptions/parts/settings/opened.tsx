@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 
 import type { Choice } from "../../../../../../packages/view/src/index"
+import { machineHeadingOf, THIS_MACHINE_WORDS } from "../../../../../../packages/view/src/machines"
 import { useLive } from "../../live"
 import { useSettingsPort, type SettingsPort } from "../../settings-port"
 import { FromLive, type SettingsAt } from "../settingrow/settingrow"
@@ -11,7 +12,7 @@ export type OpenPort = Extract<SettingsPort, { readonly kind: "open" }>
 
 export type Opened = { readonly port: OpenPort; readonly at: SettingsAt; readonly here: string | null }
 
-export const THIS_MACHINE = "This machine"
+export const THIS_MACHINE = machineHeadingOf(THIS_MACHINE_WORDS)
 
 export const everyMachineOf = (machines: readonly Choice<string>[], here: string | null): readonly Choice<string>[] => {
   const thisMachine = machines.find((machine) => machine.value === here) ?? null

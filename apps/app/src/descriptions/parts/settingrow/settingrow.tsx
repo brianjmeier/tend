@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from "react"
 import { SettingRow } from "../../../../../../packages/kit/src/parts/settingrow/settingrow"
 import { idRefusalWords, TendyId, type ListedSetting, type RoleId, type SettingId } from "../../../../../../packages/protocol/src/index"
 import { homeOf, type Choice, type Data, type Tendy } from "../../../../../../packages/view/src/index"
-import { machineWords, secretWords } from "../../../../../../packages/view/src/machines"
+import { machineWords, namedMachinesOf, secretWords } from "../../../../../../packages/view/src/machines"
 import { programItems } from "../../../settings/declared"
 import { mapRolesOf } from "../../../settings/fallbacks"
 import { gardensOf } from "../../../settings/gardens"
@@ -34,7 +34,7 @@ const factsOf = (data: Data, home: Tendy, now: number, viewer: ViewerClock): Pla
     homeOn: machineWords(home.machine),
     gardens: gardensOf(data),
     secrets: secretWords(data),
-    machines: data.machines.map((one) => ({ value: one.machine, label: machineWords(one.machine) })),
+    machines: namedMachinesOf(data),
     roles,
     mapRoles: mapRolesOf(data.roles),
     now,

@@ -1,6 +1,6 @@
 import { MachinesSection } from "../../../../../../packages/kit/src/parts/machinessection/machinessection"
 import { homeOf } from "../../../../../../packages/view/src/index"
-import { machineWords, secretWords } from "../../../../../../packages/view/src/machines"
+import { hereMachineOf, namedMachinesOf, secretWords } from "../../../../../../packages/view/src/machines"
 import { daemonFactsOf } from "../../../settings/daemon-row"
 import { useLive } from "../../live"
 import { usePresses } from "../../presses"
@@ -17,13 +17,13 @@ function MachinesOpened({ port }: { readonly port: OpenPort }) {
   const { data, now } = useLive()
   const presses = usePresses()
   const { viewer } = useWindowPorts()
-  const here = data.machines.find((one) => one.kind === "here")?.machine ?? null
+  const here = hereMachineOf(data)
   return (
     <SettingsSection kind="machines">
       <Machines
         sections={port.sections}
         here={here}
-        machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(one.machine) }))}
+        machines={namedMachinesOf(data)}
         daemons={new Map(data.machines.map((one) => [one.machine, daemonFactsOf(data, one.machine)]))}
         secrets={secretWords(data)}
         now={now}
