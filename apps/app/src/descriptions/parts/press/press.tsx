@@ -1,4 +1,4 @@
-import { useId, type ButtonHTMLAttributes, type ClassAttributes, type ReactElement } from "react"
+import { createContext, useContext, useId, type ButtonHTMLAttributes, type ClassAttributes, type ReactElement } from "react"
 
 import { Press } from "../../../../../../packages/kit/src/parts/press/press"
 import { cx, Icon, type IconName } from "../../../kit/icons"
@@ -8,6 +8,12 @@ import { FOCUS_RING, STANDING_OFF_RING } from "../../../kit/primitives"
 import { drawn, type Acting, type Told } from "../drawing"
 
 const PRESS_SHAPE = "press-feedback inline-flex min-h-7.5 min-w-0 max-w-full cursor-pointer items-center gap-[7px] rounded-press border px-2.5 py-1 text-left text-ui font-semibold touch:min-h-11 touch:px-3 disabled:cursor-default"
+
+export type PressShape = "words" | "glyph"
+
+export const PressShapeContext = createContext<PressShape>("words")
+
+export const usePressShape = (): PressShape => useContext(PressShapeContext)
 
 export type PressLook = "plain" | "row" | "primary" | "ghost" | "toast" | "toast-quiet"
 

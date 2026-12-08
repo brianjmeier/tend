@@ -917,8 +917,8 @@ describe("Tend goes to the next thing that needs you", () => {
   test("the gardens' foot holds the machines, Settings, the Archive and a press for the other theme, and not the kit", async () => {
     mounted({ script: NO_TRANSCRIPT })
     const foot = await waitFor(() => frameOf().querySelector<HTMLElement>("[data-side-foot]")!)
-    const words = within(foot).getAllByRole("button").map((button) => button.textContent?.trim())
-    expect([words, words.filter((one) => one?.startsWith("The kit"))]).toEqual([expect.arrayContaining(["Settings⌘,", "Archive", "Dark"]), []])
+    const names = within(foot).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent?.trim())
+    expect([names, names.filter((one) => one?.startsWith("The kit"))]).toEqual([expect.arrayContaining(["Settings", "Archive", "Dark"]), []])
   })
 
   test("T in a garden whose own question has no options goes to that question", async () => {

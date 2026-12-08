@@ -1661,11 +1661,11 @@ describe("the garden shell on the daemon's data", () => {
       const before = footSays()
       shown.client.reaches(false)
       await act(async () => shown.client.breaks("the daemon ended the data stream"))
-      const lost = [lostLine() !== null, footSays()]
+      const lost = [lostLine() !== null, footSays(), within(document.querySelector<HTMLElement>("[data-side-foot]")!).queryByRole("button", { name: "Settings" }) !== null]
       shown.client.reaches(true)
       for (let second = 0; second < 3; second += 1) await waited(shown.clock, 1_000)
       await waitFor(() => expect(lostLine()).toBeNull())
-      expect([before.includes("in reach"), lost[0], String(lost[1]).includes("in reach"), String(lost[1]).includes("Settings"), footSays().includes("in reach")]).toEqual([true, true, false, true, true])
+      expect([before.includes("in reach"), lost[0], String(lost[1]).includes("in reach"), lost[2], footSays().includes("in reach")]).toEqual([true, true, false, true, true])
     })
 
     test("a stream the daemon ends cleanly is lost the same way", async () => {

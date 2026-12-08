@@ -45,7 +45,7 @@ describe("what is drawn on the chrome ground", () => {
   test("in the light appearance every keyboard chip on the chrome reads at 4.5:1 on what it draws", async () => {
     const bed = groundBedOf(await drawnFrame(), "light")
     const chips = [...bed.root.querySelectorAll("[data-ground=chrome] kbd")]
-    expect([chips.length > 2, chips.filter((chip) => bed.contrast(chip) < 4.5).map((chip) => chip.textContent)]).toEqual([true, []])
+    expect([chips.length > 1, chips.filter((chip) => bed.contrast(chip) < 4.5).map((chip) => chip.textContent)]).toEqual([true, []])
   })
 
   test("a row's words, on its own, hovered and selected, read at 4.5:1 in both appearances", async () => {
@@ -57,12 +57,12 @@ describe("what is drawn on the chrome ground", () => {
     expect(short).toEqual([])
   })
 
-  test("quiet words on the chrome, a row's waiting count, the machines line and the foot's presses, read at 4.5:1 in both appearances", async () => {
+  test("quiet words on the chrome, a row's waiting count, the machines line and the foot's glyph presses, read at 4.5:1 in both appearances", async () => {
     const html = await drawnFrame()
     const short = APPEARANCES.flatMap((appearance) => {
       const bed = groundBedOf(html, appearance)
-      const quiet = [...bed.root.querySelectorAll("[role=treeitem] .text-muted, [data-side-foot] p span, [data-side-foot] button span.min-w-0, [data-side-head] button span.min-w-0")].filter((one) => (one.textContent ?? "") !== "")
-      return quiet.length < 5 ? [`${appearance}: only ${quiet.length} quiet words drawn`] : quiet.filter((one) => bed.contrast(one) < 4.5).map((one) => `${appearance} "${one.textContent}" ${bed.contrast(one)}`)
+      const quiet = [...bed.root.querySelectorAll("[role=treeitem] .text-muted, [data-side-foot] p span, [data-side-foot] button, [data-side-head] button span.min-w-0")].filter((one) => (one.getAttribute("aria-label") ?? one.textContent ?? "") !== "")
+      return quiet.length < 5 ? [`${appearance}: only ${quiet.length} quiet words drawn`] : quiet.filter((one) => bed.contrast(one) < 4.5).map((one) => `${appearance} "${one.getAttribute("aria-label") ?? one.textContent}" ${bed.contrast(one)}`)
     })
     expect(short).toEqual([])
   })

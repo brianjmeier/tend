@@ -1,7 +1,7 @@
 import "../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { fixture } from "../../../../packages/view/src/fake"
 import { TendyId } from "../../../../packages/protocol/src/index"
@@ -18,14 +18,12 @@ afterEach(cleanup)
 
 const hintOf = (press: HTMLElement): string | null => press.querySelector("kbd")?.textContent ?? null
 
-test("each of the frame's presses shows its key as the keys' one table prints it, and Out in a garden's strip says it in its title: Settings, Jump and Out", () => {
+test("each of the frame's presses shows its key as the keys' one table prints it, and Out in a garden's strip says it in its title: Jump and Out", () => {
   const { view } = drawnLiveAt(FRAME, fixture(), TendyId.spelled("t-moss"))
-  const press = (name: RegExp) => within(view.container).getByRole("button", { name })
-  const frameHints = [hintOf(press(/^Settings/)), hintOf(within(view.getByRole("navigation", { name: "Gardens" })).getByRole("button", { name: /^Jump/ }))]
+  const frameHints = [hintOf(within(view.getByRole("navigation", { name: "Gardens" })).getByRole("button", { name: /^Jump/ }))]
   cleanup()
   const line = drawnLiveAt(GARDEN_STRIP, fixture(), TendyId.spelled("t-moss")).view
   expect([...frameHints, within(line.container).getByRole("button", { name: "Out" }).getAttribute("title")]).toEqual([
-    printedFor("settings", "⌘"),
     printedFor("palette", "⌘"),
     `Out (${printedFor("out", "none")})`,
   ])
@@ -37,4 +35,18 @@ test("on a touch screen the frame's presses show no keys, since nothing there ha
   const hints = [...view.container.querySelectorAll("kbd")].map((kbd) => kbd.parentElement!.className)
   expect(hints.length).toBeGreaterThan(0)
   expect(hints.every((held) => held.includes("touch:hidden"))).toBe(true)
+})
+
+test("the sidebar's foot draws Settings and Archive as glyphs alone, each named for a reader, and Settings says its name and key in its tip", async () => {
+  const { view } = drawnLiveAt(FRAME, fixture(), TendyId.spelled("t-moss"))
+  const foot = view.container.querySelector<HTMLElement>("[data-side-foot]")!
+  const presses = within(foot).getAllByRole("button").map((one) => [one.getAttribute("aria-label"), one.textContent, one.querySelector("svg") !== null])
+  await act(async () => void fireEvent.focus(within(foot).getByRole("button", { name: "Settings" })))
+  expect([presses, (await view.findByRole("tooltip")).textContent]).toEqual([
+    [
+      ["Settings", "", true],
+      ["Archive", "", true],
+    ],
+    `Settings (${printedFor("settings", "⌘")})`,
+  ])
 })

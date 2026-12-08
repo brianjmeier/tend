@@ -167,7 +167,7 @@ export function PaneSteps({ stepTo, labelOf, onStep, printed }: StepsProps) {
       {STEPS.map((words) => {
         const step = stepTo(words.delta)
         const said = step === null ? words.none : `${words.toward} ${labelOf(step)}`
-        return <GlyphPress key={words.delta} glyph={words.icon} words={withKey(said, printed(words.delta))} look="title bar" disabled={step === null} onPress={() => onStep(words.delta)} />
+        return <GlyphPress key={words.delta} glyph={words.icon} words={withKey(said, printed(words.delta))} hint={null} look="square" current={false} disabled={step === null} onPress={() => onStep(words.delta)} />
       })}
     </span>
   )

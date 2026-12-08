@@ -197,8 +197,8 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
                 </span>
               ) : null}
               <Standing tendy={tendy} />
-              <GlyphPress glyph={step.grows ? "grow" : "shrink"} words={step.words} look="quiet" disabled={false} onPress={() => keep(step.to)} />
-              <GlyphPress glyph="fold" words={foldWords} look="quiet" disabled={false} onPress={fold} />
+              <GlyphPress glyph={step.grows ? "grow" : "shrink"} words={step.words} hint={null} look="quiet" current={false} disabled={false} onPress={() => keep(step.to)} />
+              <GlyphPress glyph="fold" words={foldWords} hint={null} look="quiet" current={false} disabled={false} onPress={fold} />
             </div>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{talk(tendy, shownIn(kept, pane))}</div>
             {grips.map((grip) => (
