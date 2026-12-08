@@ -84,7 +84,7 @@ import { besideFocused, closedIn, focusedAt, focusedLeaf, HOME, leaves as panesO
 import { FocusedSteps, GardenShell, KEYED_STEPS, UNKEYED_STEPS, NARROW_WORDS, roomOf, SAFE_EDGES, type StepsPlace } from "./shell/shell"
 import { useLeaving, type Archiving } from "./shell/leaving"
 import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
-import { SpawnTendyDialog, type ReadPicks, type Spawned } from "./spawn/spawn"
+import { SpawnTendyDialog, type Draft, type ReadPicks, type Unstarted } from "./spawn/spawn"
 import { TerminalKeep, TerminalSeat, useTerminalHosts } from "./terminal/keep"
 import { TerminalPanel, type TerminalOutside } from "./terminal/panel"
 import { couldNotOpen, fileMachineOf, noHostFor, opensFromTheDesktop, type FileOpened, type Outside } from "./transcript/markdown"
@@ -301,7 +301,7 @@ function Shell(props: ShellProps) {
   const offer = (notice: Notice, undo: Undo): void => setToast({ notice, undo })
   const downloads = useDownloadsFeed({ call: client.call, timers: clock, changed: data, reveal, told: setNotice, reads: offered.readDownloads })
   const setRefusal = (words: string | null): void => setNotice(words === null ? null : { words, tone: "error" })
-  const [starting, setStarting] = useState<TendyId | null>(null)
+  const [starting, setStarting] = useState<{ readonly parent: TendyId; readonly unstarted: Unstarted | null } | null>(null)
   const [renaming, setRenaming] = useState<Renaming | null>(null)
   const sendingName = useRef(false)
   const [jumping, setJumping] = useState<{ readonly query: string } | null>(null)
@@ -368,7 +368,7 @@ function Shell(props: ShellProps) {
     setTalkWanted(null)
     wantedTalk.open()
   }, [wantedTalk])
-  const startingIn = starting === null ? null : (data.tendies.find((each) => each.id === starting) ?? null)
+  const startingIn = starting === null ? null : (data.tendies.find((each) => each.id === starting.parent) ?? null)
 
   const said = (called: Answer | Refused | Waits): void => setRefusal(noticeOf(called))
 
@@ -463,7 +463,7 @@ function Shell(props: ShellProps) {
     if (act.kind === "close") return tabs.close(act.subject)
     if (act.kind === "readEnded") return tabs.openNamed(act.tendy, act.name)
     setRefusal(null)
-    if (act.kind === "spawn") return setStarting(act.parent)
+    if (act.kind === "spawn") return setStarting({ parent: act.parent, unstarted: null })
     if (act.kind === "jump") {
       if (starting === null) toggle.current()
       return
@@ -697,29 +697,40 @@ function Shell(props: ShellProps) {
   const startingId = startingIn?.id ?? null
   const readPicks = useCallback<ReadPicks>(async (role, machine) => (startingId === null ? { kind: "reading" } : picksOf(await client.call("tendies.picks", { kind: "start", parent: startingId, role, machine }))), [client, startingId])
 
-  const start = async (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null): Promise<Spawned> => {
+  const started = async (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null): Promise<Notice | null> => {
     const kept = repository === null ? null : await client.call("settings.write", { tendy: parent.id, id: REPOSITORY, path: [], value: repository })
-    if (kept !== null && isWaits(kept)) return { kind: "unstarted", notice: { words: `${waitsWords("The repository", kept.machine)}, so nothing was started: start it again once ${kept.machine} is linked.`, tone: "info" } }
+    if (kept !== null && isWaits(kept)) return { words: `${waitsWords("The repository", kept.machine)}, so nothing was started: start it again once ${kept.machine} is linked.`, tone: "info" }
     const unkept = kept === null ? null : noticeOf(kept)
-    if (unkept !== null) return { kind: "unstarted", notice: { words: unkept, tone: "error" } }
+    if (unkept !== null) return { words: unkept, tone: "error" }
     const outcome = outcomeOf(await client.call("tendies.start", { role, parent: parent.id, name, brief, machine, route, once: null, reads: { kind: "tip" }, tells: "nobody" }))
-    if (outcome.kind === "refused") return { kind: "unstarted", notice: { words: outcome.why, tone: "error" } }
-    if (outcome.kind === "answer" && outcome.answer.kind === "refused") return { kind: "unstarted", notice: { words: outcome.answer.refusal.why, tone: "error" } }
-    setStarting(null)
+    if (outcome.kind === "refused") return { words: outcome.why, tone: "error" }
+    if (outcome.kind === "answer" && outcome.answer.kind === "refused") return { words: outcome.answer.refusal.why, tone: "error" }
     const waitsFor = waitsForOf(outcome)
     if (waitsFor !== null) {
       setRefusal(`The new Tendy waits for ${waitsFor}.`)
-      return { kind: "started" }
+      return null
     }
-    const started = outcome.kind === "answer" ? startedBy(outcome.answer) : null
-    if (started === null) {
+    const tendy = outcome.kind === "answer" ? startedBy(outcome.answer) : null
+    if (tendy === null) {
       setRefusal("The daemon did not name the Tendy it started.")
-      return { kind: "started" }
+      return null
     }
-    tabs.openStarted(started, name ?? NEW_TENDY)
+    tabs.openStarted(tendy, name ?? NEW_TENDY)
     const where = nameIn(data, parent.id)
-    offer({ words: name === null ? `Started a Tendy in ${where}.` : `Started ${name} in ${where}.`, tone: "info" }, { kind: "callBack", tendy: started })
-    return { kind: "started" }
+    offer({ words: name === null ? `Started a Tendy in ${where}.` : `Started ${name} in ${where}.`, tone: "info" }, { kind: "callBack", tendy })
+    return null
+  }
+
+  const start = (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null, draft: Draft): void => {
+    setStarting(null)
+    const reopen = (notice: Notice): void => setStarting((now) => (now === null ? { parent: parent.id, unstarted: { draft, notice } } : now))
+    void asked(
+      () => started(parent, role, name, brief, machine, route, repository),
+      (notice) => notice,
+      (why): Notice => ({ words: `Nothing was started: ${FAILED}: ${why}`, tone: "error" }),
+    ).then((notice) => {
+      if (notice !== null) reopen(notice)
+    })
   }
 
   const refusalOf = (called: Answer | Refused | Waits): string | null => {
@@ -865,6 +876,7 @@ function Shell(props: ShellProps) {
           rolesOf={(machine) => offeredOn(data, machine)}
           machines={machineChoices(data, now)}
           machine={startingIn.machine}
+          unstarted={starting?.unstarted ?? null}
           readPicks={readPicks}
           host={{ recents: recentsOf(client.call) }}
           repositoryOf={(on) => spawnRepositoryOf(data, startingIn.id, on)}
@@ -873,7 +885,7 @@ function Shell(props: ShellProps) {
             setStarting(null)
             programsOf(startingIn.id)
           }}
-          onStart={(role, name, brief, machine, route, repository) => start(startingIn, role, name, brief, machine, route, repository)}
+          onStart={(role, name, brief, machine, route, repository, draft) => start(startingIn, role, name, brief, machine, route, repository, draft)}
           onCancel={() => setStarting(null)}
         />
       )}

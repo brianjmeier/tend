@@ -15,7 +15,6 @@ export function Intake({
   submitIcon,
   hint,
   submits,
-  busy,
   notice,
   onSubmit,
   foot,
@@ -26,7 +25,6 @@ export function Intake({
   readonly submitIcon: IconName
   readonly hint: string
   readonly submits: Submits
-  readonly busy: boolean
   readonly notice: Notice | null
   readonly onSubmit: () => void
   readonly foot: ReactNode
@@ -34,10 +32,9 @@ export function Intake({
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return
     event.preventDefault()
-    if (submits.kind === "ready" && !busy) onSubmit()
+    if (submits.kind === "ready") onSubmit()
   }
   const waitsId = useId()
-  const verb = busy ? `${submitLabel}…` : submitLabel
   return (
     <div role="dialog" aria-modal="true" aria-label={title} className="w-[420px] max-w-[calc(100vw-32px)] rounded-palette bg-surface p-[14px] shadow-pop" onKeyDown={onKeyDown}>
       <div className="text-[14px] font-semibold text-ink">{title}</div>
@@ -63,17 +60,15 @@ export function Intake({
           {foot}
           <button
             type="button"
-            aria-busy={busy || undefined}
             aria-disabled={submits.kind === "waits" || undefined}
             aria-describedby={submits.kind === "waits" ? waitsId : undefined}
-            disabled={busy}
             className={cx(pressClass("primary"), "aria-disabled:cursor-default aria-disabled:opacity-40")}
             onClick={() => {
               if (submits.kind === "ready") onSubmit()
             }}
           >
             <Icon name={submitIcon} size={14} />
-            {verb}
+            {submitLabel}
           </button>
         </div>
       </div>

@@ -13,7 +13,9 @@ import { kindIn } from "../kit/program-mark"
 import { FolderPicker, type FoldersOn } from "../kit/folder-picker"
 import { useRoutePicks, type ReadPicks } from "./use-route-picks"
 
-export type Spawned = { readonly kind: "started" } | { readonly kind: "unstarted"; readonly notice: Notice }
+export type Draft = { readonly role: RoleId | null; readonly machine: string; readonly name: string; readonly brief: string; readonly given: string; readonly choice: RouteChoice | null }
+
+export type Unstarted = { readonly draft: Draft; readonly notice: Notice }
 
 export type { ReadPicks } from "./use-route-picks"
 
@@ -72,6 +74,7 @@ export function SpawnTendyDialog({
   rolesOf,
   machines,
   machine,
+  unstarted,
   readPicks,
   host,
   repositoryOf,
@@ -84,16 +87,18 @@ export function SpawnTendyDialog({
   readonly rolesOf: (machine: string) => Offered
   readonly machines: readonly Choice<string>[]
   readonly machine: string
+  readonly unstarted: Unstarted | null
   readonly readPicks: ReadPicks
   readonly host: PickerHost
   readonly repositoryOf: (on: RoleOn) => SpawnRepository
   readonly foldersOn: (machine: string) => FoldersOn
   readonly onSettings: () => void
-  readonly onStart: (role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null) => Promise<Spawned>
+  readonly onStart: (role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null, draft: Draft) => void
   readonly onCancel: () => void
 }) {
-  const [chosen, setChosen] = useState<RoleId | null>(rolesOf(machine).first)
-  const [on, setOn] = useState(machine)
+  const kept = unstarted?.draft ?? null
+  const [chosen, setChosen] = useState<RoleId | null>(kept === null ? rolesOf(machine).first : kept.role)
+  const [on, setOn] = useState(kept?.machine ?? machine)
   const roles = rolesOf(on).roles
   const role = roles.find((each) => each.value === chosen) ?? null
   const roleWords = role === null ? "Choose a role" : role.label
@@ -104,19 +109,17 @@ export function SpawnTendyDialog({
     if (!offered.roles.some((each) => each.value === chosen)) setChosen(offered.first)
   }
   const place = machines.find((each) => each.value === on) ?? null
-  const [name, setName] = useState("")
-  const [brief, setBrief] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [notice, setNotice] = useState<Notice | null>(null)
+  const [name, setName] = useState(kept?.name ?? "")
+  const [brief, setBrief] = useState(kept?.brief ?? "")
   const [picking, setPicking] = useState(false)
   const runsOnPress = useRef<HTMLButtonElement | null>(null)
-  const [given, setGiven] = useState("")
+  const [given, setGiven] = useState(kept?.given ?? "")
   const [choosing, setChoosing] = useState(false)
   const root = useRef<HTMLDivElement | null>(null)
   const trap = useOverlayFocus(root, "textarea", ALWAYS_RETURNS_FOCUS)
   const purpose = brief.trim()
   const asking = role?.value ?? null
-  const { picks, choice, choose: setChoice } = useRoutePicks(readPicks, asking, on)
+  const { picks, choice, choose: setChoice } = useRoutePicks(readPicks, asking, on, kept?.choice ?? null)
   const repository: SpawnRepository = role === null ? { kind: "folder" } : repositoryOf({ machine: on, role: role.value })
   const submits = startWaits(role === null ? null : programsWait(picks), [
     { words: "a role", is: role === null },
@@ -124,18 +127,11 @@ export function SpawnTendyDialog({
     { words: "a repository", is: repositoryNeeded(repository, given) },
     { words: "what it is for", is: purpose === "" },
   ])
-  const start = async () => {
-    if (busy || role === null || submits.kind === "waits") return
-    setBusy(true)
-    setNotice(null)
-    const spawned = await onStart(role.value, name.trim() === "" ? null : name, purpose, on, routeOf(choice), repository.kind === "asks" ? given.trim() : null)
-    if (spawned.kind === "started") return
-    setNotice(spawned.notice)
-    setBusy(false)
+  const start = () => {
+    if (role === null || submits.kind === "waits") return
+    onStart(role.value, name.trim() === "" ? null : name, purpose, on, routeOf(choice), repository.kind === "asks" ? given.trim() : null, { role: role.value, machine: on, name, brief, given, choice })
   }
-  const cancel = () => {
-    if (!busy) onCancel()
-  }
+  const cancel = onCancel
   const words = choiceWords(choice, picks)
   return (
     <div
@@ -159,9 +155,8 @@ export function SpawnTendyDialog({
           submitIcon="plus"
           hint="start"
           submits={submits}
-          busy={busy}
-          notice={notice}
-          onSubmit={() => void start()}
+          notice={unstarted?.notice ?? null}
+          onSubmit={start}
           foot={
             <Press kind="ghost" icon="x" onClick={cancel}>
               Cancel

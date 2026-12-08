@@ -16,9 +16,9 @@ const kept = (was: RouteChoice | null, picks: Picks): RouteChoice | null => {
 
 export type RoutePicks = { readonly picks: Picks; readonly choice: RouteChoice | null; readonly choose: (choice: RouteChoice | null) => void }
 
-export const useRoutePicks = (readPicks: ReadPicks, asking: RoleId | null, on: string): RoutePicks => {
+export const useRoutePicks = (readPicks: ReadPicks, asking: RoleId | null, on: string, first: RouteChoice | null): RoutePicks => {
   const [picks, setPicks] = useState<Picks>(READING)
-  const [choice, setChoice] = useState<RouteChoice | null>(null)
+  const [choice, setChoice] = useState<RouteChoice | null>(first)
   useEffect(() => {
     if (asking === null) return
     let current = true
