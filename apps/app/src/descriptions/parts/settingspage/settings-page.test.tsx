@@ -277,6 +277,25 @@ describe("the one page", () => {
     expect(scroll.revealed.map((one) => `${one.element.dataset["settingsSection"]} ${one.way}`)).toEqual(["machines jump", "machines jump", "phone glide", "phone jump"])
   })
 
+  test("the press down the side for the section in view reads as where you are: the one opened at, the one pressed, then the one scrolled to by hand", async () => {
+    const TOPS: Readonly<Record<string, number>> = { signins: 0, secrets: 400, gardens: 800, machines: 1600, phone: 2400, look: 2800 }
+    const { scroll } = await drawnIn(dataOn("local", LOCAL), atHome([SOUND], ALWAYS).client, "secrets", null, () => {})
+    scroll.boxOf = (element) => ({ x: 0, y: TOPS[element.getAttribute("data-settings-section") ?? ""] ?? 0, width: 0, height: 0 })
+    scroll.foot = 2600
+    const rail = within(within(document.body).getByRole("navigation", { name: "Settings sections" }))
+    const current = (): readonly (string | null)[] => rail.getAllByRole("button").filter((one) => one.hasAttribute("aria-current")).map((one) => `${one.textContent} ${one.getAttribute("aria-current")}`)
+    const opened = current()
+    await press(rail.getByRole("button", { name: "Machines" }))
+    const pressed = current()
+    const page = document.querySelector<HTMLElement>("[data-settings]")!
+    fireEvent.wheel(page)
+    await act(async () => {
+      scroll.top = 820
+      fireEvent.scroll(page)
+    })
+    expect([opened, pressed, current()]).toEqual([["Secrets location"], ["Machines location"], ["Gardens location"]])
+  })
+
   test("scrolled by hand, it says the section whose heading has reached the top of the page, and the last section once the page is at its end", async () => {
     const said: FirstSection[] = []
     const TOPS: Readonly<Record<string, number>> = { signins: 0, secrets: 400, gardens: 800, machines: 1600, phone: 2400, look: 2800 }

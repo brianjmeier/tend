@@ -12,7 +12,7 @@ import { UpdatesSection } from "../../../../../../packages/kit/src/parts/updates
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import { cx, Icon, type IconName } from "../../../kit/icons"
 import { useReach, type ThisPhone } from "../../../kit/offered"
-import { pressClass } from "../../../kit/primitives"
+import { NAV_GLYPH, navGround, navRowClass } from "../../../kit/primitives"
 import { ThisPhoneSection } from "../../../phone/this-phone"
 import { GroupHeading, SettingsCard } from "../../../settings/group"
 import { useScroll, type RevealWay, type Scroll } from "../../../transcript/scroll"
@@ -71,14 +71,14 @@ export function SettingsSection({ kind, children }: { readonly kind: NamedSectio
   )
 }
 
-function Rail({ sections, onGo }: { readonly sections: readonly NamedSection[]; readonly onGo: (kind: NamedSection) => void }) {
+function Rail({ sections, current, onGo }: { readonly sections: readonly NamedSection[]; readonly current: NamedSection; readonly onGo: (kind: NamedSection) => void }) {
   return (
     <nav aria-label="Settings sections" className="min-w-0 @min-[720px]/settings:sticky @min-[720px]/settings:top-0 @min-[720px]/settings:w-44 @min-[720px]/settings:flex-none">
-      <ul className="m-0 -ml-[9px] touch:-ml-[13px] grid list-none grid-cols-2 gap-1 p-0 @min-[720px]/settings:ml-0 @min-[720px]/settings:flex @min-[720px]/settings:flex-col">
+      <ul className="m-0 -ml-2 touch:-ml-3 grid list-none grid-cols-2 gap-px p-0 @min-[720px]/settings:ml-0 @min-[720px]/settings:flex @min-[720px]/settings:flex-col">
         {sections.map((kind) => (
           <li key={kind} className="min-w-0">
-            <button type="button" className={cx(pressClass("ghost"), "@min-[720px]/settings:w-full")} onClick={() => onGo(kind)}>
-              <Icon name={sectionNamed(kind).icon} size={14} />
+            <button type="button" aria-current={kind === current ? "location" : undefined} className={cx(navRowClass("page"), navGround(kind === current))} onClick={() => onGo(kind)}>
+              <Icon name={sectionNamed(kind).icon} size={NAV_GLYPH} />
               {sectionNamed(kind).words}
             </button>
           </li>
@@ -137,6 +137,7 @@ function SectionedPage({ title, kinds, first, home, onShown, children }: {
     onShown(shown)
   }
   const held = useRef<NamedSection | null>(heldAtOpen(first))
+  const [current, setCurrent] = useState<NamedSection>(() => sectionOf(first))
   const reveal = useCallback(
     (way: RevealWay): void => {
       const page = pageRef.current
@@ -153,17 +154,20 @@ function SectionedPage({ title, kinds, first, home, onShown, children }: {
   }, [reveal, scroll])
   const goTo = (kind: NamedSection): void => {
     held.current = kind
+    setCurrent(kind)
     reveal("glide")
     report(shownOf(kind, opened, home))
   }
   const scrolled = (): void => {
     const page = pageRef.current
     const kind = page === null ? null : inView(scroll, page)
-    if (kind !== null) report(shownOf(kind, opened, home))
+    if (kind === null) return
+    if (held.current === null) setCurrent(kind)
+    report(shownOf(kind, opened, home))
   }
   const watch: Watch = { page: pageRef, onScroll: scrolled, onTouched: () => void (held.current = null) }
   return (
-    <SettingsFrame title={title} rail={<Rail sections={kinds} onGo={goTo} />} watch={watch}>
+    <SettingsFrame title={title} rail={<Rail sections={kinds} current={current} onGo={goTo} />} watch={watch}>
       <div className="flex min-w-0 flex-col gap-8">{children}</div>
     </SettingsFrame>
   )

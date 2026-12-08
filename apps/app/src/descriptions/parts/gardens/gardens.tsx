@@ -5,7 +5,7 @@ import { Gardens } from "../../../../../../packages/kit/src/parts/gardens/garden
 import { gardenTreeOf, placedBefore, type GardenTree } from "../../../../../../packages/view/src/fill"
 import { listedAt, type Choice, type MoveAsked, type Palette, type TendyRowView } from "../../../../../../packages/view/src/index"
 import { cx, Icon } from "../../../kit/icons"
-import { IconButton } from "../../../kit/primitives"
+import { IconButton, NAV_GLYPH, navGround, navRowClass } from "../../../kit/primitives"
 import { usePointerDrag, type Point, type PointerDrag } from "../../../kit/pointer-drag"
 import { WordsDialog, type WordsAsked } from "../../../kit/words-dialog"
 import { stepOf, treeLines, type ListedLine } from "../../region-kinds/lines"
@@ -135,7 +135,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
   const moving = row.moves.moving
   const held = drag.held?.dragged.id === row.id
   const into = drag.target?.kind === "into" && drag.target.parent.value === row.id
-  const ground = into ? "bg-accent-wash ring-1 ring-inset ring-accent" : here ? "bg-selected" : held ? "" : "hover:bg-hover"
+  const ground = into ? "bg-accent-wash ring-1 ring-inset ring-accent" : held ? "" : navGround(here)
   return (
     <>
     <div
@@ -149,7 +149,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
       data-name-spot={sideSpot(row.id)}
       data-group={depth === 1 ? "" : undefined}
       style={{ paddingLeft: `${indentOf(depth)}px` }}
-      className={cx("group/line flex min-h-8 w-full min-w-0 cursor-pointer select-none items-center gap-x-2 rounded-row py-1 pr-1 text-left text-ui text-ink touch:min-h-11", (depth === 1 || here) && "font-semibold", ground, held ? "opacity-50" : "focus-visible:outline-2 focus-visible:outline-focus")}
+      className={cx(navRowClass("window"), "group/line pr-1", depth === 1 && "font-semibold", ground, held && "opacity-50")}
       onClick={() => {
         if (!drag.swallowsClick()) opened(seen, row)
       }}
@@ -160,7 +160,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
     >
       {fold === "leaf" ? (
         <span className={cx("flex flex-none", MARK[row.palette])}>
-          <Icon name={said.glyph} size={14} />
+          <Icon name={said.glyph} size={NAV_GLYPH} />
         </span>
       ) : (
         <button
@@ -173,7 +173,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
             onFold(row.id, fold === "open")
           }}
         >
-          <Icon name={fold === "folded" ? "chevron_r" : "chevron_d"} size={14} />
+          <Icon name={fold === "folded" ? "chevron_r" : "chevron_d"} size={NAV_GLYPH} />
         </button>
       )}
       <span className="flex min-w-0 flex-1 flex-col [overflow-wrap:anywhere]">
