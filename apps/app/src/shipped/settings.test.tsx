@@ -141,7 +141,8 @@ describe("Settings opened from the frame", () => {
   })
 
   test("Health of every machine opens Health, and The kit under Look and keys opens the kit", async () => {
-    pageOn(fixture(), SETTINGS)
+    const { scroll } = pageOn(fixture(), SETTINGS)
+    scroll.isNearView = () => false
     await settingsFromTheFoot()
     await press(kitPress())
     await waitFor(() => expect(page().queryByRole("tabpanel", { name: "The kit" })).not.toBeNull())
