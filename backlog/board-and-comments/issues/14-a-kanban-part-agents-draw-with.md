@@ -60,3 +60,8 @@ Spec: [Board and comments](../spec.md)
 - Subtracted: the toolkit's `Columns` and the agent's `Board` no longer draw columns two ways; both draw from one lane and one row of lanes (`apps/app/src/descriptions/parts/column/lane.tsx`). Board's own 720 px stacking threshold is gone.
 - Added: a Column's count, its required tone (`"plain"`/`"waits"`, kit 6), its own scroll and the fade on the side that has more; a Board that scrolls sideways when wide and fills a note's card; `Board(...)` in `board.note`'s parts; a standup as the Board's kit sample.
 - Proved: the kit's Board, Column and toolkit tests, a kit-5 Board refused naming the tone, and the whole suite green on the rebased head (check-types, check-deps, `bun run test`: 13742 pass, 0 fail). The rebase met `board.note`'s new placement words on main; both were kept. Home's own standup is redrawn by Home's Tendy once this is installed.
+
+2026-12-07, after install:
+
+- Brian, on a Fixer's pull-request board: "scrolling inside the canvas is not a thing". The canvas takes every up-and-down wheel to move itself, so a column's own scroll could never be reached and its cards past 70dvh were cut off.
+- Subtracted: a column no longer scrolls up and down, on the page, in a note or opened. It grows with its cards, and the fold at 12 (5 stacked) keeps it short until pressed. The 70dvh cap, `shows-more-y` and the lane's vertical `useShowsMore` are gone. The row of lanes still scrolls sideways, which the canvas passes through.

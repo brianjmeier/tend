@@ -30,11 +30,10 @@ test("a Board's columns sit in the one row of lanes a toolkit's columns use, whi
   expect([[...row.querySelectorAll("[data-group]")].map((one) => one.getAttribute("data-group")), row.className.includes("/lanes:overflow-x-auto")]).toEqual([["Look", "Build"], true])
 })
 
-test("a Board's column scrolls its cards on its own while the columns stand side by side, and not once they stack on a phone", () => {
+test("a Board's column grows with its cards and never scrolls them up and down, since on the canvas the wheel moves the canvas", () => {
   const view = drawnFrom('root = Stack("stack", [Board("Work", [Column("Doing", [Card([Text("One")])], "plain")])])')
-  const cards = within(view.getByRole("region", { name: "Doing 1" })).getByText("One").closest<HTMLElement>('[class*="overflow-y-auto"]')!
-  const look = cards.className.split(" ")
-  expect([look.includes("@min-[420px]/lanes:overflow-y-auto"), look.includes("phone:overflow-y-visible")]).toEqual([true, true])
+  const column = view.getByRole("region", { name: "Doing 1" })
+  expect([...column.querySelectorAll<HTMLElement>("*")].filter((one) => /overflow-y-|max-h-/.test(one.className)).map((one) => one.className)).toEqual([])
 })
 
 const measured = (scroller: HTMLElement, sizes: Record<string, number>): void => {
@@ -57,17 +56,6 @@ test("a Board wider than its room fades the side that has more columns, and only
   fireEvent.scroll(row)
   seen.push(moreOf(row))
   expect([row.className.split(" ").includes("shows-more-x"), seen]).toEqual([true, [[false, false], [false, true], [true, true], [true, false]]])
-})
-
-test("a Board's column taller than its room fades its bottom edge while more cards wait below, and its top once scrolled past", () => {
-  const view = drawnFrom('root = Stack("stack", [Board("Work", [Column("Doing", [Card([Text("One")])], "plain")])])')
-  const cards = within(view.getByRole("region", { name: "Doing 1" })).getByText("One").closest<HTMLElement>('[class*="overflow-y-auto"]')!
-  measured(cards, { clientHeight: 630, scrollHeight: 1835, scrollTop: 0 })
-  fireEvent.scroll(cards)
-  const top = moreOf(cards)
-  cards.scrollTop = 1205
-  fireEvent.scroll(cards)
-  expect([cards.className.split(" ").includes("shows-more-y"), top, moreOf(cards)]).toEqual([true, [false, true], [true, false]])
 })
 
 test("headings step down from a Board to its Column to a Card's Title, and a Title in a Column speaks no louder than the Column's name", () => {

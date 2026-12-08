@@ -113,20 +113,6 @@
   }
 }
 
-@utility shows-more-y {
-  --more-before: 0rem;
-  --more-after: 0rem;
-  &[data-more-before] {
-    --more-before: 2rem;
-  }
-  &[data-more-after] {
-    --more-after: 2rem;
-  }
-  &:is([data-more-before], [data-more-after]) {
-    mask-image: linear-gradient(to bottom, transparent, black var(--more-before), black calc(100% - var(--more-after)), transparent);
-  }
-}
-
 @utility slides-in {
   transition-property: translate;
   transition-duration: var(--duration-sheet);
