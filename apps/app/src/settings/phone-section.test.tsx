@@ -253,10 +253,10 @@ describe("the phone under a machine in settings", () => {
     const view = await shownWith(calls)
     const row = view.container.querySelector(`[data-phone-device="${PHONE.id}"]`) as HTMLElement
     const before = [view.getByText("Paired with 1 phone.").textContent, within(row).getByText("Brian's phone").textContent, within(row).getByText("Last seen 3m ago").textContent, within(row).getByText("Paired 2d ago").textContent]
-    await press(within(row).getByRole("button", { name: "Revoke" }))
+    await press(within(row).getByRole("button", { name: "Revoke Brian's phone" }))
     await press(within(row).getByRole("button", { name: "Keep it" }))
     const kept = [...sent]
-    await press(within(row).getByRole("button", { name: "Revoke" }))
+    await press(within(row).getByRole("button", { name: "Revoke Brian's phone" }))
     await press(within(row).getByRole("button", { name: "Revoke Brian's phone" }))
     expect([before, kept, sent, view.container.querySelector("[data-phone-device]"), view.getByText("Waiting for a phone.").textContent]).toEqual([
       ["Paired with 1 phone.", "Brian's phone", "Last seen 3m ago", "Paired 2d ago"],

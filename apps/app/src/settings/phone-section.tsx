@@ -9,7 +9,7 @@ import { phoneView, RELAY_HTTPS, RELAY_RUN, relayInstructions, type PhoneDeviceV
 import { QrCode } from "../kit/qr-code"
 import { CodeLine } from "../kit/code-line"
 import { cx, Icon } from "../kit/icons"
-import { Press, TYPED } from "../kit/primitives"
+import { IconButton, Press, TYPED } from "../kit/primitives"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
 import { useAskedWhileSeen } from "../kit/asked-while-seen"
 import { noticeOf, outcomeOf } from "../outcome"
@@ -91,7 +91,7 @@ function Device({ device, act }: { readonly device: Shown; readonly act: (call: 
       title={
         <>
           <span className="text-faint">
-            <Icon name="machine" size={13} />
+            <Icon name="phone" size={13} />
           </span>
           <span className="font-medium">{device.name}</span>
         </>
@@ -101,11 +101,7 @@ function Device({ device, act }: { readonly device: Shown; readonly act: (call: 
         <>
           <span className={MARK}>{device.seen}</span>
           <span className={MARK}>{device.paired}</span>
-          {asking ? null : (
-            <Press kind="ghost" icon="trash" onClick={() => setAsking(true)}>
-              Revoke
-            </Press>
-          )}
+          {asking ? null : <IconButton name="trash" label={`Revoke ${device.name}`} size={14} box={24} className="" onClick={() => setAsking(true)} />}
         </>
       }
       under={
