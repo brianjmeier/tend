@@ -679,8 +679,8 @@ describe("Home's row on each linked machine", () => {
     const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "machines.links": () => answered([]) } })
     await drawnIn(homeOn("studio", dataOn("local", [{ value: "devbox", label: "devbox" }, { value: "studio", label: "studio" }])), client, "signins", null, () => {})
     const group = (machine: string): HTMLElement => document.querySelector(`[data-machine-group="${machine}"]`) as HTMLElement
-    expect([within(group("devbox")).getByText("Home runs on studio.").textContent, within(group("devbox")).getByRole("button", { name: "Move Home here" }).textContent, within(group("studio")).getByText("Home runs on studio.").textContent, within(group("studio")).queryByRole("button", { name: "Move Home here" })]).toEqual([
-      "Home runs on studio.",
+    expect([within(group("devbox")).getByText("Home runs on studio, not on devbox.").textContent, within(group("devbox")).getByRole("button", { name: "Move Home here" }).textContent, within(group("studio")).getByText("Home runs on studio.").textContent, within(group("studio")).queryByRole("button", { name: "Move Home here" })]).toEqual([
+      "Home runs on studio, not on devbox.",
       "Move Home here",
       "Home runs on studio.",
       null,
@@ -696,7 +696,7 @@ describe("Home's row for this machine", () => {
     await press(within(row).getByRole("button", { name: "Move Home here" }))
     const titled = view.queryByRole("alertdialog", { name: "Move Home to this machine?" }) !== null
     await press(view.getByRole("button", { name: "Move Home" }))
-    expect([titled, within(row).getByText("Home runs on devbox.").textContent, client.calls.filter((one) => one.name === "tendies.moveHome").map((one) => one.input)]).toEqual([true, "Home runs on devbox.", [{ machine: "local" }]])
+    expect([titled, within(row).getByText("Home runs on devbox, not on this machine.").textContent, client.calls.filter((one) => one.name === "tendies.moveHome").map((one) => one.input)]).toEqual([true, "Home runs on devbox, not on this machine.", [{ machine: "local" }]])
   })
 })
 

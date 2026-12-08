@@ -89,7 +89,7 @@ export const keepTakenLines = (name: string, from: string): readonly string[] =>
 
 const restingWords = (home: Exclude<HomeIs, { readonly kind: "unheard" }>, name: string, nameOf: (machine: string) => string): string => {
   if (home.kind === "here") return `Home runs on ${name}.`
-  if (home.kind === "elsewhere") return `Home runs on ${nameOf(home.on)}.`
+  if (home.kind === "elsewhere") return `Home runs on ${nameOf(home.on)}, not on ${name}.`
   if (home.kind === "took") return `Home runs on ${nameOf(home.from)}, and ${nameOf(home.to)} holds a copy until you choose where Home stays.`
   return `Home runs on ${nameOf(home.from)}, and is moving to ${nameOf(home.to)}.`
 }

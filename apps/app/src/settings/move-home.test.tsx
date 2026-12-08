@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 
 import { answered, fakeClient, type FakeClient } from "../../../../packages/client/src/fake"
 import { placeWordsOf } from "../../../../packages/protocol/src/index"
+import { machineWordsAt } from "../../../../packages/view/src/machines"
 import { homeMovesOf, MoveHome, type HomeIs } from "./move-home"
 
 afterEach(cleanup)
@@ -48,7 +49,7 @@ describe("Home's row on a machine's group", () => {
   test("on another machine it offers Move Home here with a glyph, asks once more saying what moves, what stays behind and what Stop does, with the verb not in the danger colour, and moves only once confirmed", async () => {
     const client = moving(() => MOVED)
     const view = render(<MoveHome moves={homeMovesOf(client.call)} machine="devbox" nameOf={placeWordsOf} home={ELSEWHERE} />)
-    expect([view.getByText("Home runs on the machine you sit at.").textContent, pressesIn(view)]).toEqual(["Home runs on the machine you sit at.", ["Move Home here:glyph"]])
+    expect([view.getByText("Home runs on the machine you sit at, not on devbox.").textContent, pressesIn(view)]).toEqual(["Home runs on the machine you sit at, not on devbox.", ["Move Home here:glyph"]])
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Move Home here" })))
     const dialog = view.getByRole("alertdialog", { name: "Move Home to devbox?" })
     expect([...dialog.querySelectorAll("p")].map((line) => line.textContent)).toEqual([
@@ -62,6 +63,11 @@ describe("Home's row on a machine's group", () => {
     expect(moves(client)).toEqual([])
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Move Home" })))
     expect([moves(client), view.queryByRole("alertdialog")]).toEqual([[{ machine: "devbox" }], null])
+  })
+
+  test("in another machine's group beside Move Home here, the line names where Home runs and says it is not that group's machine", () => {
+    const view = render(<MoveHome moves={homeMovesOf(moving(() => MOVED).call)} machine="devbox" nameOf={machineWordsAt("local")} home={ELSEWHERE} />)
+    expect([view.getByText(/^Home runs on/).textContent, pressesIn(view)]).toEqual(["Home runs on this machine, not on devbox.", ["Move Home here:glyph"]])
   })
 
   test("Cancel moves nothing", async () => {
@@ -144,7 +150,7 @@ describe("Home's row on a machine's group", () => {
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Keep Home" })))
     await waitFor(() => expect(stops(client)).toEqual([{ choice: "ask" }, { choice: "keep" }]))
     view.rerender(<MoveHome moves={homeMovesOf(client.call)} machine="devbox" nameOf={placeWordsOf} home={ELSEWHERE} />)
-    expect(view.container.textContent).toBe("HomeHome runs on the machine you sit at.Move Home hereIf devbox took Home, its copy there is dropped when devbox is heard again.")
+    expect(view.container.textContent).toBe("HomeHome runs on the machine you sit at, not on devbox.Move Home hereIf devbox took Home, its copy there is dropped when devbox is heard again.")
   })
 
   test("under the machine Home moves from, the row names that machine, never here, says Home is moving, and offers no press", () => {
@@ -189,7 +195,7 @@ describe("Home's row on a machine's group", () => {
     await waitFor(() => expect(view.getByText(news)).toBeTruthy())
     const role = view.getByText(news).closest("[role]")?.getAttribute("role")
     view.rerender(<MoveHome moves={homeMovesOf(client.call)} machine="devbox" nameOf={placeWordsOf} home={ELSEWHERE} />)
-    expect([role, view.queryByRole("alert"), view.container.textContent, pressesIn(view)]).toEqual(["status", null, `HomeHome runs on the machine you sit at.Move Home here${news}`, ["Move Home here:glyph"]])
+    expect([role, view.queryByRole("alert"), view.container.textContent, pressesIn(view)]).toEqual(["status", null, `HomeHome runs on the machine you sit at, not on devbox.Move Home here${news}`, ["Move Home here:glyph"]])
   })
 
   test("the choice stands only while the data shows it: once devbox holds Home alone, or Home is kept, the row offers neither press", () => {
@@ -213,7 +219,7 @@ describe("Home's row on a machine's group", () => {
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Keep Home" })))
     await waitFor(() => expect(stops(client)).toEqual([{ choice: "keep" }]))
     view.rerender(<MoveHome moves={homeMovesOf(client.call)} machine="devbox" nameOf={placeWordsOf} home={ELSEWHERE} />)
-    expect(view.container.textContent).toBe("HomeHome runs on the machine you sit at.Move Home heredevbox drops its copy of Home as soon as it is heard.")
+    expect(view.container.textContent).toBe("HomeHome runs on the machine you sit at, not on devbox.Move Home heredevbox drops its copy of Home as soon as it is heard.")
   })
 
   test("under the machine Home moves from, a choice that stands says devbox holds a copy until you choose, and offers no press there", () => {
@@ -224,6 +230,6 @@ describe("Home's row on a machine's group", () => {
   test("moving to the machine you sit at, the confirm names it in lower case words", async () => {
     const view = render(<MoveHome moves={homeMovesOf(moving(() => MOVED).call)} machine="local" nameOf={placeWordsOf} home={{ kind: "elsewhere", on: "devbox" }} />)
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Move Home here" })))
-    expect([view.getByText("Home runs on devbox.").textContent, view.getByRole("alertdialog", { name: "Move Home to the machine you sit at?" }) !== null]).toEqual(["Home runs on devbox.", true])
+    expect([view.getByText("Home runs on devbox, not on the machine you sit at.").textContent, view.getByRole("alertdialog", { name: "Move Home to the machine you sit at?" }) !== null]).toEqual(["Home runs on devbox, not on the machine you sit at.", true])
   })
 })
