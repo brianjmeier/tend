@@ -35,7 +35,7 @@ import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inVie
 import type { BoardView } from "../../../../../../packages/protocol/src/index"
 import { usePresses } from "../../presses"
 import { askView } from "../../shows"
-import { bounded, reachOf, zoomed, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, columnOf, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Point, type ZoomStep, type ZoomWay } from "./camera"
+import { bounded, CANVAS_IN_PX, reachOf, zoomed, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, columnOf, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Point, type ZoomStep, type ZoomWay } from "./camera"
 
 const scrollsAside = (target: EventTarget | null, toward: number, until: Element): boolean => {
   if (!(target instanceof HTMLElement) || target === until) return false
@@ -252,7 +252,7 @@ function CommentMode({ on, onTurn }: { readonly on: boolean; readonly onTurn: (o
 function Zoom({ camera, onView, pane, mode }: { readonly camera: Camera; readonly onView: (view: BoardView) => void; readonly pane: Size; readonly mode: ReactNode }) {
   const showSteps = pane.width === 0 || pane.width >= ZOOM_STEP_MIN_PX
   return (
-    <div data-zoom="" className="absolute bottom-3 left-3 z-[1] flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
+    <div data-zoom="" className="absolute bottom-3 left-canvas-in z-[1] flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
       {showSteps ? <ZoomPress way="out" camera={camera} onView={onView} /> : null}
       <Tip text="Back to 100 %">
         <button type="button" aria-label="Back to 100 %" className={cx(pressClass("ghost"), "tabular-nums")} onClick={() => onView({ kind: "zoom", percent: 100 })}>
@@ -708,7 +708,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
       </div>
       <div ref={setLayer} data-canvas-layer="" className="pointer-events-none absolute inset-0 z-[1]" />
       {covering || (!barred && !phone) ? null : (
-        <div ref={setStrip} data-canvas-send="" className="absolute z-[1] flex flex-col gap-1" style={{ left: free.x + EDGE_PX, ...(phone ? { top: free.y + EDGE_PX } : { bottom: pane.height - free.y - free.height + EDGE_PX }), width: Math.max(0, free.width - 2 * EDGE_PX) }}>
+        <div ref={setStrip} data-canvas-send="" className="absolute z-[1] flex max-w-reading flex-col gap-1" style={{ left: free.x + CANVAS_IN_PX, ...(phone ? { top: free.y + EDGE_PX } : { bottom: pane.height - free.y - free.height + EDGE_PX }), width: Math.max(0, free.width - 2 * CANVAS_IN_PX) }}>
           {barred ? <CommentBar tendy={tendy} drafts={boardDrafts} held={heldBack} fresh={fresh} onList={() => setListed(!listed)} /> : null}
         </div>
       )}

@@ -130,6 +130,24 @@ test("on a desktop board the bar of comments to send stands at the board's foot,
   expect([bar.style.top, bar.style.bottom]).toEqual(["", "58px"])
 })
 
+test("the bar of comments to send and the zoom bar start at the board's inset, where its cards start, and the bar ends where the cards end", async () => {
+  const placed = async (width: number) => {
+    const board = await boardWith(fixture(), WILLOW, {}, width)
+    fireEvent.keyDown(document.body, { key: "n" })
+    fireEvent.click(blocks(board)[1]!)
+    add(board, "Say which review.")
+    const bar = board.view.container.querySelector<HTMLElement>("[data-canvas-send]")!
+    const zoom = board.view.container.querySelector<HTMLElement>("[data-zoom]")!.className.split(" ")
+    const seen = [bar.style.left, bar.style.width, bar.className.split(" ").includes("max-w-reading"), zoom.includes("left-canvas-in"), zoom.includes("left-3")]
+    board.view.unmount()
+    return seen
+  }
+  expect([await placed(700), await placed(1440)]).toEqual([
+    ["24px", "652px", true, true, false],
+    ["24px", "1392px", true, true, false],
+  ])
+})
+
 test("in the mode, words typed into a comment on a page stay in its box: the board never takes the focus back while they are typed", async () => {
   const board = await boardWith(fixture(), TendyId.spelled("t-reed"), {}, 1440)
   fireEvent.keyDown(document.body, { key: "n" })
