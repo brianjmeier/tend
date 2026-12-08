@@ -236,9 +236,9 @@ describe("the frame's top strip in the desktop window", () => {
   const COLLAPSE = "Collapse the sidebar (⌘B)"
   const PIN = "Keep the sidebar open (⌘B)"
   const press = (name: string) => act(async () => void fireEvent.click(within(sideNav()).getByRole("button", { name })))
-  const folding = async () => {
+  const folding = async (wide: number) => {
     const scroll = fakeScroll()
-    scroll.wide = MAC.width
+    scroll.wide = wide
     scroll.sizeOf = stripsUnlaid
     columnBox(scroll, { x: 248, y: 6 }, { x: 6, y: 6 })
     const { clock } = pageAt("panes", openingOf([MOSS_TAB], MOSS_TAB), fixture(), scroll, {})
@@ -256,13 +256,19 @@ describe("the frame's top strip in the desktop window", () => {
   const floatsWhole = (): readonly boolean[] => ["absolute", "z-[6]", "w-[248px]", "peeks"].map((name) => sideNav().classList.contains(name))
 
   test("a press on the collapse glyph folds the frame in one step: the board takes its folded room at once and does not move, while the sidebar floats above it at its whole width and slides out as one piece", async () => {
-    await folding()
+    await folding(MAC.width)
     pressedNow(COLLAPSE)
     expect([sideOf(), ...floatsWhole(), sideNav().dataset.peek, column().style.transform, band().classList.contains("hidden")]).toEqual(["turned", true, true, true, true, "out", "", true])
   })
 
+  test("a window exactly 720 px wide is wide, as the layout reads it: the collapse glyph floats the sidebar with its edge to bring it back, and no dim covers the board", async () => {
+    await folding(720)
+    pressedNow(COLLAPSE)
+    expect([sideOf(), ...floatsWhole(), document.querySelector("[data-side-edge]") !== null, document.querySelector("[data-side-dim]") !== null]).toEqual(["turned", true, true, true, true, true, false])
+  })
+
   test("pinning the sidebar that came in keeps it where it stands and gives the board its open room in one step, with nothing gliding under it, and a key turns the sidebar without moving anything", async () => {
-    const { peeked } = await folding()
+    const { peeked } = await folding(MAC.width)
     await press(COLLAPSE)
     await peeked()
     pressedNow(PIN)

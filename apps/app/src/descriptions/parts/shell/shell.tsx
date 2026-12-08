@@ -19,7 +19,7 @@ const PLACED: ReadonlySet<string> = new Set([Sidebar.name, Bar.name])
 
 const partOf = (child: unknown): string => placedIn(child)?.part ?? ""
 
-const NARROW_AT_MOST = 720
+const WIDE_FROM = 720
 
 const BAND_BESIDE_SIDE: Readonly<Record<FrameScreen, Readonly<Record<Side, string>>>> = {
   window: { "by width": "hidden @max-[720px]/shell:flex", turned: "hidden @max-[720px]/shell:flex" },
@@ -53,7 +53,7 @@ function Framed({ side, top, crumbs, body, foot, over, toast }: { readonly side:
   useLayoutEffect(() => {
     const element = room.current
     if (element === null || shown !== "turned") return
-    const wideNow = (): boolean => scroll.size(element).width > NARROW_AT_MOST
+    const wideNow = (): boolean => scroll.size(element).width >= WIDE_FROM
     const wide = wideNow()
     setNarrow(!wide)
     return scroll.resized(element, () => {
