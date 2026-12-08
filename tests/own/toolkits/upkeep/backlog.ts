@@ -384,11 +384,21 @@ const namedIn = (now: Kept, ticket: Ticket): number | null => {
   return at === undefined ? null : at
 }
 
+const asking = new Map<string, Promise<Output>>()
+
+const headOf = (tend: Tend, checkout: string): Promise<Output> => {
+  const asked = asking.get(checkout)
+  if (asked !== undefined) return asked
+  const ask = git(tend, checkout, ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"], new Uint8Array()).finally(() => asking.delete(checkout))
+  asking.set(checkout, ask)
+  return ask
+}
+
 export type MainRead = { readonly head: string; readonly seen: readonly Seen[] }
 
 export const mainRead = async (tend: Tend): Promise<MainRead> => {
   const checkout = checkoutOf(tend)
-  const resolved = await git(tend, checkout, ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"], new Uint8Array())
+  const resolved = await headOf(tend, checkout)
   if (!succeeded(resolved)) throw new Error(mainUnreadWords(said(resolved) || "git found no such branch"))
   const head = new TextDecoder().decode(resolved.stdout).trim()
   const from = fromOf(tend.builtFrom)

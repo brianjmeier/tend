@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, parseCommitId, type CommitId } from "tend"
 import { garden } from "tend/testing"
 
-import { gitFailedWords, NO_CHECKOUT, mainUnreadWords } from "./backlog"
+import { backlogOf, gitFailedWords, NO_CHECKOUT, mainUnreadWords } from "./backlog"
 import { boardOf, type Fetch } from "./shown"
 import { NO_BUILDS } from "./builds"
 import { NO_WORK } from "./work"
@@ -118,6 +118,23 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     const before = ran().length
     const second = await board()
     expect([ran().slice(before), asked().length, second.items]).toEqual([[["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]], 1, first.items])
+  })
+
+  test("reads of main at once, from the keeper and a Builder it started, ask git for main's head once and read the same board", async () => {
+    const { g, keeper, checkout, board, ran } = served()
+    const first = await board()
+    const started = await g.tendOf(keeper).call("upkeep.builder", { name: "Fennel" })
+    const entry = g.roster.roster().entries.find((one) => started.kind === "done" && String(one.id) === started.done["builder"])
+    if (entry === undefined) throw new Error(`no Builder was started: ${JSON.stringify(started)}`)
+    const builder = g.tendOf(entry.id)
+    const before = ran().length
+    g.world.processes.scriptArgs("git", ["-C", checkout, "rev-parse"], { kind: "runs" })
+    const reads = Promise.all([backlogOf(g.tendOf(keeper)), backlogOf(builder), backlogOf(g.tendOf(keeper))])
+    for (let turn = 0; turn < 1_000; turn += 1) await Promise.resolve()
+    const asked = ran().slice(before)
+    g.world.processes.scriptArgs("git", ["-C", checkout, "rev-parse"], { kind: "ends", output: said(`${HEAD}\n`) })
+    const read = await reads
+    expect([asked, read.map((one) => JSON.stringify(Reflect.get(Object(one), "items")))]).toEqual([[["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]], Array.from({ length: 3 }, () => JSON.stringify(first.items))])
   })
 
   test("the parsed headers survive a restart: after it, main moving with one ticket changed reads that ticket alone", async () => {
