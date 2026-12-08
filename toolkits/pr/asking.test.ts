@@ -4,7 +4,7 @@ import { garden, type Garden } from "tend/testing"
 
 import github from "../github/index"
 import { answer, detailOf, head, ok, pull, signedIn, status, TEND, type Pull } from "../github/fixtures"
-import { allSent, ONE } from "./fixtures"
+import { allSent, doneOf, ONE } from "./fixtures"
 import pr from "./index"
 import { WATCH_LOOK_MS } from "./watch"
 
@@ -215,5 +215,21 @@ describe("Tend asks again, from GitHub's facts alone, whoever reviewed an older 
     const failed = (await g.acted()).filter((one) => String(one.listener) === "watch").map((one) => one.outcome.kind)
     await look(g, shown, 2)
     expect([failed, requests(g).length]).toEqual([["failed"], 2])
+  })
+
+  test("a reviewer GitHub refused is the holder's to ask: the holder reads that wait with the rest in pr.view and pr.owes, and another Tendy reads only the rest", async () => {
+    const { g, me } = await held("fixer")
+    const shown: Shown = { ...READY, reviews: [["nettle-dev", 1]] }
+    g.world.http.respond("POST", REQUESTED, status(422, [], ""))
+    await look(g, shown, 2)
+    const builder = g.wear("builder")
+    const holder = g.tendOf(me)
+    const whos = async (tend: typeof builder, read: string): Promise<readonly string[]> => {
+      answer(g.world.http, detailOf(shownOf({ ...shown, ci: "FAILURE", requested: ["fern-dev"] }, 1, TEND), { login: TEND }))
+      return (doneOf(await tend.call(read, ONE)).waits as readonly { readonly who: string; readonly short: string }[]).map((one) => `${one.who}: ${one.short}`)
+    }
+    const all = ["ci: CI red", "you: nettle-dev: ask yourself", "reviewer: fern-dev requested"]
+    const rest = ["ci: CI red", "reviewer: fern-dev requested"]
+    expect([await whos(holder, "pr.view"), await whos(holder, "pr.owes"), await whos(builder, "pr.view"), await whos(builder, "pr.owes")]).toEqual([all, all, rest, rest])
   })
 })

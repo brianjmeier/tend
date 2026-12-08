@@ -56,7 +56,7 @@ describe("what a pull request waits on, at its head", () => {
     const before = handFacts({ reviews: [reviewed("R1", person("ana"), "CHANGES_REQUESTED", OLD_HEAD), reviewed("R2", bot(RABBIT), "APPROVED", HEAD)] })
     expect(waitsOf(before, EMPTY, DEFAULT_RULINGS, looking(before, null), NOW, AFTER)[0]).toMatchObject({ who: "tend", short: "Tend re-requests ana" })
     const after = handFacts({ requestedReviewers: ["ana"], reviews: before.reviews })
-    expect(waitsOf(after, EMPTY, DEFAULT_RULINGS, looking(after, null), NOW, AFTER)[0]).toMatchObject({ who: "person", short: "ana re-requested" })
+    expect(waitsOf(after, EMPTY, DEFAULT_RULINGS, looking(after, null), NOW, AFTER)[0]).toMatchObject({ who: "reviewer", short: "ana re-requested" })
   })
 
   test("a person asked for a review who has not given one is awaited", () => {
@@ -80,7 +80,7 @@ describe("what a pull request waits on, at its head", () => {
 
   test("the person's hold comes before everything", () => {
     const facts = handFacts({ ci: "red" })
-    expect(waitsOf(facts, { ...EMPTY, held: NOW }, DEFAULT_RULINGS, looking(facts, null), NOW, AFTER)[0]).toMatchObject({ who: "you", short: "held by you" })
+    expect(waitsOf(facts, { ...EMPTY, held: NOW }, DEFAULT_RULINGS, looking(facts, null), NOW, AFTER)[0]).toMatchObject({ who: "person", short: "the person's hold", line: "The person holds it.", then: "It does not merge until the person releases it." })
   })
 
   test("with no bot ask set, no bot wait is invented", () => {

@@ -81,7 +81,7 @@ describe("the train is drawn (PULL-10)", () => {
       (drawTrain({ members: [member(1)], edges: [] }, [unread]) as { readonly nodes: readonly (readonly Json[])[] }).nodes[0],
     ]).toEqual([
       ["closed unmerged", "warn"],
-      ["held by you", "waits"],
+      ["the person's hold", "waits"],
       ["gated", "plain"],
       ["CI red", "warn"],
       ["CI running", "plain"],

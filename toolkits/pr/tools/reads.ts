@@ -17,10 +17,10 @@ const judged = async (tend: Tend, ref: PrRef, judge: (found: Extract<Found, { re
   const [kept, found] = await Promise.all([readRecord(tend, ref), fresh(client(tend), ref)])
   if (kept.kind === "refused") return refusing(kept)
   if (found.kind !== "found") return refusing(found)
-  return judge(found, read.rulings, kept.record, await waitsNow(tend, ref, found.facts, kept.record, read.rulings))
+  return judge(found, read.rulings, kept.record, waitsShownTo(tend, kept.record, await waitsNow(tend, ref, found.facts, kept.record, read.rulings)))
 }
 
-const WAITS_SAYS = "waits is what it waits on at its head, in order, each with who (you, person, bot, ci, tend, queue or draft), a short state, a line, and then: what Tend does about it by itself; when then says Tend asks, do not ask yourself."
+const WAITS_SAYS = "waits is what it waits on at its head, in order, each with who (you, person, reviewer, bot, ci, tend, queue or draft), a short state, a line, and then: what Tend does about it by itself; when then says Tend asks, do not ask yourself. A wait whose who is you is the holder's, so only the Tendy that holds it is shown those."
 
 const endedOf = (facts: PrFacts, record: PrRecord): Json => {
   if (facts.state === "merged") return { kind: "merged", at: facts.endedAt, by: facts.mergedBy }
@@ -39,10 +39,10 @@ export const readTools = {
     },
   }),
   view: defineTool({
-    says: "One pull request's facts, read from GitHub now: head, base, whether it is open, closed or merged, draft, mergeable, CI, reviews, dismissals, comments and threads; and what Tend holds it by: its merge rules, its gates and the person's hold, each with who set it and what releases it. facts.ci is green, red or running, or null when GitHub shows no checks; facts.state is open, closed or merged. " + WAITS_SAYS + " A wait whose who is you is said to its holder, so only the Tendy that holds it is shown those.",
+    says: "One pull request's facts, read from GitHub now: head, base, whether it is open, closed or merged, draft, mergeable, CI, reviews, dismissals, comments and threads; and what Tend holds it by: its merge rules, its gates and the person's hold, each with who set it and what releases it. facts.ci is green, red or running, or null when GitHub shows no checks; facts.state is open, closed or merged. " + WAITS_SAYS,
     input: PR,
     onlyReads: true,
-    call: (tend, input) => judged(tend, input, (found, _rulings, record, waits) => doneAll({ facts: found.facts, held: standing(tend, record, found.facts.head), waits: waitsShownTo(tend, record, waits) })),
+    call: (tend, input) => judged(tend, input, (found, _rulings, record, waits) => doneAll({ facts: found.facts, held: standing(tend, record, found.facts.head), waits })),
   }),
   diff: defineTool({
     says: "A pull request's diff, one patch per file, in pages of about 40 kB counted from 1; next is the input for the page after, and remaining names the files still to come.",

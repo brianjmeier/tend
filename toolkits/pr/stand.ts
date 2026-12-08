@@ -36,5 +36,5 @@ const stageOf = (facts: PrFacts, rulings: Rulings, waits: readonly Wait[]): Stag
 export const standOf = (by: string, facts: PrFacts, rulings: Rulings, waits: readonly Wait[]): Stand | null => {
   const first = waits[0]
   if (facts.state !== "open" || first === undefined) return null
-  return { by, head: facts.head, title: facts.title, stage: stageOf(facts, rulings, waits), short: first.short, tone: first.tone, yours: waits.some((one) => one.who === "you") }
+  return { by, head: facts.head, title: facts.title, stage: stageOf(facts, rulings, waits), short: first.short, tone: first.tone, yours: waits.some((one) => one.who === "you" || one.who === "person") }
 }

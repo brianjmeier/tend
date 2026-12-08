@@ -213,16 +213,17 @@ describe("a garden that ends lets go of the pull requests opened in it", () => {
   })
 })
 
-describe("pr.view's waits written for the holder go only to the holder", () => {
-  const thens = async (g: Garden, tend: Tend): Promise<Json> => {
+describe("waits written for the holder go only to the holder, in pr.view and pr.owes alike", () => {
+  const thens = async (g: Garden, tend: Tend, read: string): Promise<Json> => {
     answer(g.world.http, detail(1, 2))
-    return (doneOf(await call(tend, "pr.view", ONE)).waits as readonly { readonly who: string; readonly then: string | null }[]).map((one) => [one.who, one.then])
+    return (doneOf(await call(tend, read, ONE)).waits as readonly { readonly who: string; readonly then: string | null }[]).map((one) => [one.who, one.then])
   }
 
   test("the holder reads its own waits, and a Tendy that does not hold it, such as its Reviewer, reads none of them", async () => {
     const g = planted("t0ken")
     const holder = g.wear("fixer")
     await call(holder, "pr.take", ONE)
-    expect([await thens(g, holder), await thens(g, g.wear("reviewer"))]).toEqual([[["you", "Merge it."]], []])
+    const reviewer = g.wear("reviewer")
+    expect([await thens(g, holder, "pr.view"), await thens(g, reviewer, "pr.view"), await thens(g, holder, "pr.owes"), await thens(g, reviewer, "pr.owes")]).toEqual([[["you", "Merge it."]], [], [["you", "Merge it."]], []])
   })
 })

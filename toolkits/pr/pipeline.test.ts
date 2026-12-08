@@ -101,7 +101,7 @@ describe("what the bar is", () => {
   })
 
   test("an ADR waits on nothing but the person, who approves and merges it", () => {
-    expect(waitsOf(handFacts({ labels: ["adr"] }), EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null).map((one) => [one.who, one.short])).toEqual([["you", "ADR: yours"]])
+    expect(waitsOf(handFacts({ labels: ["adr"] }), EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null).map((one) => [one.who, one.short])).toEqual([["person", "ADR: the person's"]])
   })
 
   test("each alone keeps it below: CI not green, no approval at the head, a named gate, an unmet merge rule, the person's hold, and not being open", () => {
@@ -149,8 +149,8 @@ describe("where a pull request stands", () => {
 
   test("its words are the first thing it waits on, and it is the person's when that wait is", () => {
     const facts = handFacts({ ci: "red" })
-    const stand = standOf("t-fern", facts, DEFAULT_RULINGS, [{ who: "you", tone: "waits", short: "held by you", line: "You hold it.", then: null }])
-    expect([stand?.stage, stand?.short, stand?.tone, stand?.yours]).toEqual(["checks", "held by you", "waits", true])
+    const stand = standOf("t-fern", facts, DEFAULT_RULINGS, [{ who: "person", tone: "waits", short: "the person's hold", line: "The person holds it.", then: null }])
+    expect([stand?.stage, stand?.short, stand?.tone, stand?.yours]).toEqual(["checks", "the person's hold", "waits", true])
   })
 
   test("an ADR waits on the person even when a reviewer or the bot comes first in what it waits on", () => {

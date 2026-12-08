@@ -16,7 +16,7 @@ export type WaitTone = "plain" | "ok" | "warn" | "waits"
 
 export const WAIT_TONES: readonly WaitTone[] = ["plain", "ok", "warn", "waits"]
 
-export type Who = "you" | "person" | "bot" | "ci" | "tend" | "queue" | "draft"
+export type Who = "you" | "person" | "reviewer" | "bot" | "ci" | "tend" | "queue" | "draft"
 
 export type Wait = { readonly who: Who; readonly tone: WaitTone; readonly short: string; readonly line: string; readonly then: string | null }
 
@@ -53,22 +53,22 @@ const personWaits = (facts: PrFacts, asked: Asked, now: number, afterMs: number 
   const older = stale.flatMap((login): readonly Wait[] => {
     if (among(due, login)) return [wait("tend", "plain", `Tend re-requests ${login}`, `${login} reviewed an older head, not ${at}.`, canAsk ? "Tend asks again on its next look." : "Tend asks again once the checks allow it.")]
     if (among(asked.refused, login) && !among(facts.requestedReviewers, login)) return [wait("you", "waits", `${login}: ask yourself`, `${login} reviewed an older head, not ${at}, and GitHub refused Tend's request.`, `Ask ${login} for a review yourself.`)]
-    return [wait("person", "plain", `${login} re-requested`, `${login} reviewed an older head and is asked again to review ${at}.`, null)]
+    return [wait("reviewer", "plain", `${login} re-requested`, `${login} reviewed an older head and is asked again to review ${at}.`, null)]
   })
   const requested = facts.requestedReviewers
     .filter((login) => !among(stale, login) && !facts.reviews.some((review) => review.head === facts.head && sameReviewer(review.by.login, login)))
-    .map((login) => wait("person", "plain", `${login} requested`, `${login} is asked to review ${at} and has not yet.`, null))
+    .map((login) => wait("reviewer", "plain", `${login} requested`, `${login} is asked to review ${at} and has not yet.`, null))
   return [...older, ...requested]
 }
 
 const GATE_WAIT: { readonly [G in Exclude<GateName, "ready">]: (facts: PrFacts, why: string) => Wait } = {
   readWhole: (_facts, why) => wait("tend", "plain", "reviews partly read", why, null),
-  approved: (_facts, why) => wait("person", "plain", "needs approval", why, null),
-  changesAnswered: (_facts, why) => wait("person", "warn", "changes asked", why, null),
+  approved: (_facts, why) => wait("reviewer", "plain", "needs approval", why, null),
+  changesAnswered: (_facts, why) => wait("reviewer", "warn", "changes asked", why, null),
   ciGreen: (facts, why) => (facts.ci === "red" ? wait("ci", "warn", "CI red", why, "Its holder is told what failed.") : wait("ci", "plain", facts.ci === "running" ? "CI running" : "no CI yet", why, null)),
   noConflict: (facts, why) => (facts.mergeable === "CONFLICTING" ? wait("tend", "warn", `conflicts with ${facts.baseRef}`, why, "Its holder owes a rebase.") : wait("tend", "plain", "checking conflicts", why, null)),
   unstacked: (_facts, why) => wait("tend", "plain", "stacked", why, null),
-  notAdr: (_facts, why) => wait("you", "waits", "ADR: yours", why, "You approve and merge it yourself."),
+  notAdr: (_facts, why) => wait("person", "waits", "ADR: the person's", why, "The person approves and merges it."),
 }
 
 const gateWaits = (facts: PrFacts, rulings: Rulings, people: boolean): readonly Wait[] =>
@@ -89,7 +89,7 @@ const lastWaits = (facts: PrFacts, record: PrRecord): readonly Wait[] => {
 }
 
 const recordWaits = (record: PrRecord): readonly Wait[] => [
-  ...(record.held === null ? [] : [wait("you", "waits", "held by you", "You hold it.", "It does not merge until you release it.")]),
+  ...(record.held === null ? [] : [wait("person", "waits", "the person's hold", "The person holds it.", "It does not merge until the person releases it.")]),
   ...(record.gates.length === 0 ? [] : [wait("tend", "plain", "gated", `Its own gates wait: ${record.gates.map((one) => one.name).join(", ")}.`, null)]),
 ]
 
@@ -101,7 +101,7 @@ export const waitsOf = (facts: PrFacts, record: PrRecord, rulings: Rulings, look
   const bot = looks.bot === null ? [] : botWait(facts, looks.bot, record.nudged)
   const people = personWaits(facts, looks.asked, now, afterMs)
   const gated = gateWaits(facts, rulings, people.length > 0)
-  const broken = (one: Wait): boolean => one.tone === "warn" && one.who !== "person"
+  const broken = (one: Wait): boolean => one.tone === "warn" && one.who !== "reviewer"
   const waits = [...held, ...gated.filter(broken), ...bot, ...people, ...gated.filter((one) => !broken(one))]
   return waits.length === 0 ? lastWaits(facts, record) : waits
 }
