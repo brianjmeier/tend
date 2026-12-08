@@ -393,11 +393,11 @@ export const TROUBLES_BY_A_TOOLKIT = "only a toolkit's own code reads Health's t
 
 const notItsOwnWords = (toolkit: ToolkitId, call: CallName): string => `${toolkit} runs only its own tools on a machine, and ${call} is ${toolkitOf(call)}'s`
 
-export const GIVEN_BY_A_TENDY = "a file is given to the person by a Tendy, in its own call or its own listener: the person, a supervisor and a toolkit's own hand give none"
+export const GIVEN_BY_A_TENDY = "a file is given to the person by a Tendy, in its own call, its own listener, or the person's press of a card it drew: the person's own call, a press of a card no Tendy drew, a supervisor and a toolkit's own hand give none"
 
-export const RUN_BY_ITS_TENDY = "a command is run by a Tendy, in its own folder, in its own call or its own listener: the person, a supervisor and a toolkit's own hand run none"
+export const RUN_BY_ITS_TENDY = "a command is run by a Tendy in its own folder, in its own call, its own listener, or the person's press of a card it drew: the person's own call, a press of a card no Tendy drew, a supervisor and a toolkit's own hand run none"
 
-export const FETCHED_BY_ITS_TENDY = "a web address is fetched by a Tendy, in its own call or its own listener: the person, a supervisor and a toolkit's own hand fetch none"
+export const FETCHED_BY_ITS_TENDY = "a web address is fetched by a Tendy, in its own call, its own listener, or the person's press of a card it drew: the person's own call, a press of a card no Tendy drew, a supervisor and a toolkit's own hand fetch none"
 
 export const BLANK_COMMAND = "a command is one line of shell to run, so it cannot be blank"
 
@@ -405,11 +405,11 @@ export const fetchAddressWords = (url: string): string => `a fetch takes a web a
 
 const isWebAddress = (url: string): boolean => URL.canParse(url) && ["http:", "https:"].includes(new URL(url).protocol)
 
-export const ERASED_BY_ITS_TENDY = "a Tendy erases a card of its own board, in its own call or its own listener; the person erases with Delete on the card's bar"
+export const ERASED_BY_ITS_TENDY = "a Tendy erases a card of its own board, in its own call, its own listener, or the person's press of a card it drew; otherwise the person erases with Delete on the card's bar"
 
-export const PLACED_BY_ITS_TENDY = "a Tendy places a card of its own board, in its own call or its own listener; the person drags the card by its bar"
+export const PLACED_BY_ITS_TENDY = "a Tendy places a card of its own board, in its own call, its own listener, or the person's press of a card it drew; otherwise the person drags the card by its bar"
 
-export const DESCRIBED_BY_ITS_TENDY = "a garden's description is written and read by its own Tendy, in its own call or its own listener: the person, a supervisor and a toolkit's own hand neither write nor read it"
+export const DESCRIBED_BY_ITS_TENDY = "a garden's description is written and read by its own Tendy, in its own call, its own listener, or the person's press of a card it drew: the person's own call, a press of a card no Tendy drew, a supervisor and a toolkit's own hand neither write nor read it"
 
 export const NO_DESCRIPTION = "your garden has no description yet: write one with board.describe"
 

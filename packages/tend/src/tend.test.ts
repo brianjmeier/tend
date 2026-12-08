@@ -250,6 +250,11 @@ describe("a press acts as whoever drew its card", () => {
     const answers = await Promise.all([pressedBy({ kind: "toolkit", toolkit: ToolkitId.spelled("shelf") }), pressedBy({ kind: "toolkit", toolkit: ToolkitId.spelled("ledger") }), pressedBy({ kind: "unknown" }), { kind: "caller" } as const].map((madeBy) => verbs(opened(madeBy))))
     expect([answers, asked]).toEqual([[words, words, words, words], []])
   })
+
+  test("each verb's refusal states the whole rule: a Tendy's own call, its own listener, or the person's press of a card it drew", () => {
+    const rules = [GIVEN_BY_A_TENDY, RUN_BY_ITS_TENDY, FETCHED_BY_ITS_TENDY, DESCRIBED_BY_ITS_TENDY, ERASED_BY_ITS_TENDY, PLACED_BY_ITS_TENDY]
+    expect(rules.filter((words) => !words.includes("in its own call, its own listener, or the person's press of a card it drew"))).toEqual([])
+  })
 })
 
 describe("troubles", () => {
