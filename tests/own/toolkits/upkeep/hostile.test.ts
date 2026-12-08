@@ -32,6 +32,8 @@ const each = (openings: readonly string[], read: (text: string) => unknown): num
 
 const ASKED = 2_000
 
+const UNMARKED_LINE = /(?:^|[\r\n\u2028\u2029\u0085])(?!\| )/
+
 const NOW = Date.parse("2026-01-10T09:00:00Z")
 
 const LANDED_HERE: Landing = { kind: "not in your build", commit: "aaaa1111", at: NOW / 1000 }
@@ -47,8 +49,8 @@ describe("every parser and pattern in Upkeep reads 200,000 characters of every h
   }, ASKED)
 
   test("a verdict's words and a spec shown to a Reviewer: every line stands marked, whatever ends it", () => {
-    const read = ["", "| \r\n"].flatMap((opening) => shapes(LONG).map((shape) => marked(`${opening}${shape}`).split("\n").every((line) => line.startsWith("| "))))
-    expect(read.every(Boolean)).toBe(true)
+    const unmarked = ["", "| \r\n"].flatMap((opening) => shapes(LONG).map((shape) => UNMARKED_LINE.test(marked(`${opening}${shape}`))))
+    expect(unmarked.some(Boolean)).toBe(false)
   }, ASKED)
 
   test("a ticket's header, after each field's name and the title's mark", () => {

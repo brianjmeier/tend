@@ -5,11 +5,7 @@ export type Briefed = { readonly kind: "brief"; readonly brief: string } | { rea
 
 export const MARK = "| "
 
-export const marked = (text: string): string =>
-  text
-    .split(/\r\n|\r|\n|\u2028|\u2029|\u0085/)
-    .map((line) => `${MARK}${line}`)
-    .join("\n")
+export const marked = (text: string): string => `${MARK}${text.replace(/\r\n|\r|\n|\u2028|\u2029|\u0085/g, `\n${MARK}`)}`
 
 export const specTooLongWords = (chars: number): string => `the ticket's file is ${chars} characters, over the ${SPEC_CHARS} a Builder's brief carries: shorten it`
 
