@@ -137,6 +137,21 @@ describe("upkeep.backlog reads every ticket on origin/main and groups them by wh
     expect([asked, read.map((one) => JSON.stringify(Reflect.get(Object(one), "items")))]).toEqual([[["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]], Array.from({ length: 3 }, () => JSON.stringify(first.items))])
   })
 
+  test("a read waiting on another call's ask for main's head still reads main when that call is cancelled", async () => {
+    const { g, keeper, checkout, board } = served()
+    const first = await board()
+    const cancelling = new AbortController()
+    g.world.processes.scriptArgs("git", ["-C", checkout, "rev-parse"], { kind: "runs" })
+    const cancelled = backlogOf({ ...g.tendOf(keeper), signal: cancelling.signal }).then(() => "read", () => "cancelled")
+    for (let turn = 0; turn < 1_000; turn += 1) await Promise.resolve()
+    const waiting = backlogOf(g.tendOf(keeper)).then((one) => JSON.stringify(Reflect.get(Object(one), "items")), (error: unknown) => String(error))
+    for (let turn = 0; turn < 1_000; turn += 1) await Promise.resolve()
+    cancelling.abort(new Error("the call was cancelled"))
+    for (let turn = 0; turn < 1_000; turn += 1) await Promise.resolve()
+    g.world.processes.scriptArgs("git", ["-C", checkout, "rev-parse"], { kind: "ends", output: said(`${HEAD}\n`) })
+    expect([await cancelled, await waiting]).toEqual(["cancelled", JSON.stringify(first.items)])
+  })
+
   test("the parsed headers survive a restart: after it, main moving with one ticket changed reads that ticket alone", async () => {
     const { g, board, serve, asked } = served()
     await board()

@@ -384,14 +384,25 @@ const namedIn = (now: Kept, ticket: Ticket): number | null => {
   return at === undefined ? null : at
 }
 
-const asking = new Map<string, Promise<Output>>()
+type Asking = { readonly by: AbortSignal; readonly ask: Promise<Output> }
+
+const asking = new Map<string, Asking>()
+
+const askHead = (tend: Tend, checkout: string): Promise<Output> => {
+  const ask = git(tend, checkout, ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"], new Uint8Array()).finally(() => {
+    if (asking.get(checkout)?.ask === ask) asking.delete(checkout)
+  })
+  asking.set(checkout, { by: tend.signal, ask })
+  return ask
+}
 
 const headOf = (tend: Tend, checkout: string): Promise<Output> => {
-  const asked = asking.get(checkout)
-  if (asked !== undefined) return asked
-  const ask = git(tend, checkout, ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"], new Uint8Array()).finally(() => asking.delete(checkout))
-  asking.set(checkout, ask)
-  return ask
+  const shared = asking.get(checkout)
+  if (shared === undefined) return askHead(tend, checkout)
+  return shared.ask.then(
+    (output) => (shared.by.aborted && !succeeded(output) ? headOf(tend, checkout) : output),
+    (error: unknown) => (shared.by.aborted ? headOf(tend, checkout) : Promise.reject(error)),
+  )
 }
 
 export type MainRead = { readonly head: string; readonly seen: readonly Seen[] }
