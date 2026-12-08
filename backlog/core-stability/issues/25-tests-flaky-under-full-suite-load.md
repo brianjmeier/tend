@@ -1,0 +1,42 @@
+# CS-25 — Tests that fail only under the full suite's load are made deterministic and fast
+
+ID: CS-25
+Status: ready-for-agent
+Type: bug
+Created: 2026-12-07
+Project: core-stability
+Spec: [Core stability](../spec.md)
+
+## Why
+
+On 7 Dec, during the landings that removed handing (`backlog/own-toolkits/remove-handing.md`, through release 0.1.60), each of the tests below failed in a full `bun run test` run and passed when its file was run alone. A landing then reruns the whole suite (~80 s) to tell load flake from a real failure, and a real failure in one of these tests reads as flake. Each one waits on real time, a real process or a bench-time budget that full-suite load stretches.
+
+| Test | Symptom under the full suite |
+|---|---|
+| `apps/daemon/src/compose-listeners.test.ts`, "devbox runs the listeners of the Tendies it hosts, and the machine you sit at runs Home's" (two tests) | Setup waits for the fake devbox link to become connected and gives up after 10 s of bench time: "nothing more was due within 10 s of bench time while waiting for (seen) => seen[0]?.link.kind === \"connected\"" |
+| `apps/daemon/src/compose-listeners.test.ts`, "the peer's turn ends with no result: the listener mails it through messages.mail…" | Took 4.4 s |
+| `apps/daemon/src/compose-far.test.ts`, "a letter kept across a restart of the daemon that keeps it still arrives once the link is back" | The Tendy read "working" instead of "idle" right as its turn ended |
+| `apps/daemon/src/compose-far.test.ts`, "words said on devbox to a Tendy at Home reach it in the person's hand…" | The Tendy read "working" instead of "idle" right as its turn ended |
+| "Move Home here on devbox" (reported in `apps/daemon/src/compose-peer-b.test.ts`; the tests with that name are in `apps/daemon/src/compose-peer-a.test.ts`) | Failed under load, passed alone |
+| `packages/world/src/real-run.test.ts`, "an abort sends TERM first, which a program can trap and act on" | Timed out at 5 s |
+| `tests/tracer/saving.test.ts` and the tracer run of `tests/own`: `tests/own/toolkits/upkeep/hostile.test.ts` (Upkeep's hostile-input and hostile-parser test) | 2.3 to 2.6 s against its 2 s limit; 0.5 s alone |
+| `apps/daemon/src/compose-upkeep-b.test.ts` (also run from `compose.test.ts`), "a closing commit made as an ours merge with a main that moved…" | Hit its 5 s timeout under load; 1.35 s alone |
+
+## What
+
+- Each test above passes ten full-suite runs in a row with no rerun, and none takes over 2 s.
+- A wait on a state the code reaches (link connected, turn ended, Tendy idle) waits on that state through the interface, not on bench time or a real sleep; a check made right as a turn ends reads the state after the turn's end is published.
+- A test that spawns a real process or real git keeps its work small enough to stay under 2 s with the suite running beside it, or moves to the controlled processes in `packages/world`.
+- No timeout is raised to make a test pass.
+
+## How
+
+- Run each file alone and under `bun run test` with timings, and find what each waits on.
+- For the compose tests, find the step that settles late under load (the fake link's connect, the turn-end state write) and wait on its outcome.
+- For `real-run.test.ts`, find how much of the 5 s goes to the shell starting under load, and whether the trap test can wait on its "ready" file instead of a fixed budget.
+- For the hostile and ours-merge Upkeep tests, find the heavy part (input size, git calls) and cut it.
+
+## Ref
+
+- `backlog/core-stability/issues/22-tests-race-short-real-sleeps.md`
+- `docs/agents/landing.md` (the load-flake rerun rule)
