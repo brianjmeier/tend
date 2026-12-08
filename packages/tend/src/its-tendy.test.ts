@@ -19,11 +19,10 @@ describe("a call the person did not make by hand acts as the person only from th
     expect([await asked({ kind: "caller" }), await asked({ kind: "offered", toolkit: OWN, by: MOSS }), await asked({ kind: "offered", toolkit: OTHER, by: MOSS })]).toEqual([done("by", "person"), done("by", "person"), refused("denied", "undrawn")] as never)
   })
 
-  test("a listener's call, a written trigger and a hand-off never act as the person", async () => {
+  test("a listener's call and a written trigger never act as the person", async () => {
     const listened = await asked({ kind: "listener", listener: "l-1" })
     const written = await asked({ kind: "written", listener: "l-1" })
-    const handed = await asked({ kind: "handed", toolkit: OWN, on: MOSS })
-    expect([listened, written, handed]).toEqual([refused("denied", "by a toolkit"), refused("denied", "by a toolkit"), refused("denied", "by a toolkit")] as never)
+    expect([listened, written]).toEqual([refused("denied", "by a toolkit"), refused("denied", "by a toolkit")] as never)
   })
 
   test("a press acts as the Tendy that drew it, or as the person on the toolkit's own card", async () => {

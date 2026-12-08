@@ -41,7 +41,6 @@ export default defineToolkit({
   publishes: { [PIPELINE]: { shape: "list", every: PIPELINE_EVERY_MS, read: pipeline }, [TRAIN]: { shape: "graph", every: TRAIN_EVERY_MS, params: [], read: trainGraph } },
   base: false,
   supervises: null,
-  parts: {},
   skills: [],
   components: {
     "pull-request": {

@@ -1,6 +1,6 @@
 import { isRecord, type Answer, type Ask, type AskId, type CheckId, PERSON, type Hand, type Json, type Refusal, type TendyId } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
-import type { Trouble } from "../../../../packages/tend/src/owing"
+import type { Trouble } from "../../../../packages/tend/src/trouble"
 import { toolkitOf, toolOf, type CallName } from "../../../../packages/tend/src/ids"
 import { type Gated, type GatedCall, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { stampOf, type World } from "../../../../packages/world/src/index"

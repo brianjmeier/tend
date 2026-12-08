@@ -15,7 +15,6 @@ import messagesToolkit from "../../toolkits/messages/index"
 import pr from "../../toolkits/pr/index"
 import { opening, scriptOpen } from "../../toolkits/pr/fixtures"
 import { ORPHAN_LOOK_MS } from "../../toolkits/pr/orphans"
-import review from "../../toolkits/review/index"
 import fixer from "../fixer/index"
 import reader from "../reader/index"
 import reviewer from "../reviewer/index"
@@ -73,7 +72,7 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
 
   test("garden.about you tells Home's Gardener each shipped role it can start, one a line, with what that role's skill role says it is for", async () => {
     const shipped = [shippedBuilder, fixer, gardener, reader, reviewer]
-    const g = garden({ toolkits: [gardenToolkit, messagesToolkit, github, pr, review], roles: shipped })
+    const g = garden({ toolkits: [gardenToolkit, messagesToolkit, github, pr], roles: shipped })
     const about = await g.tendOf(g.home).call("garden.about", { word: "you" })
     const lines = (about.kind === "done" ? String(about.done.about) : "").split("\n")
     const from = lines.indexOf("You can start these roles:")

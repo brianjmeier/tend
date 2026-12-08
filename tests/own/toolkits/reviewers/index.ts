@@ -1320,7 +1320,6 @@ export default defineToolkit({
   publishes: { pulls: { shape: "list", every: BOARD_MS, params: [], read: async (tend) => pullsOf(tend) }, authors: { shape: "list", every: BOARD_MS, params: [], read: authorsRead }, held: { shape: "list", every: BOARD_MS, params: [], read: heldRead } },
   base: false,
   supervises: null,
-  parts: {},
   skills: [],
   components: {
     desk: {

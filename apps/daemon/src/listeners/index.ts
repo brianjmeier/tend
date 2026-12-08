@@ -1,6 +1,6 @@
 import { sourceKey, type AgainAnswer, type Answer, type Automations, type Json, type ListenerFailed, type ListenerOf, type ListenerRan, type Published as PublishedLine, type Reading, type SourceBinding, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Listener } from "../../../../packages/tend/src/declare"
-import { listenerOfHeld, type Handed, type Holding } from "../../../../packages/tend/src/holding"
+import type { Holding } from "../../../../packages/tend/src/holding"
 import type { Published } from "../../../../packages/tend/src/toolkit"
 import { sourceName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import type { Isolate, MadeBy, RosterEntry, TendyLookup } from "../../../../packages/tend/src/ports"
@@ -20,7 +20,6 @@ import type { Doc, PartKey, Writer } from "../state/index"
 export type Hands = {
   readonly toolkit: (garden: TendyId, toolkit: ToolkitId, madeBy: MadeBy) => Opening
   readonly tendy: (entry: RosterEntry, from: From, madeBy: MadeBy) => Opening
-  readonly handed: (handed: Handed, holder: TendyId) => Opening
 }
 
 export type ListenersOptions = {
@@ -146,10 +145,10 @@ const publishUnits = (code: Registry, inUse: readonly ToolkitId[]): readonly Pub
     (code.toolkit(id)?.publishes ?? []).filter((published) => published.readsFor.kind === "everyone").map((published): Publishing => ({ kind: "publish", key: `publish:${id}:${published.name}`, toolkit: id, named: sourceName(id, published.name), every: published.every, published })),
   )
 
-const wearingUnits = (code: Registry, holding: Holding, handedHand: Hands["handed"], entries: readonly RosterEntry[]): readonly Listening[] =>
+const wearingUnits = (code: Registry, holding: Holding, entries: readonly RosterEntry[]): readonly Listening[] =>
   entries.flatMap((entry) => {
     const own = (code.role(entry.role)?.listens ?? []).map((listener) => listening(entry, { kind: "role", role: entry.role }, listener))
-    const held = holding.holds(entry).listens.map((one) => listening(entry, { kind: "toolkit", toolkit: one.toolkit }, listenerOfHeld(one, (handed) => handedHand(handed, entry.id))))
+    const held = holding.holds(entry).listens.map((one) => listening(entry, { kind: "toolkit", toolkit: one.toolkit }, one.listener))
     return [...own, ...held]
   })
 
@@ -458,7 +457,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     const code = registry()
     if (toolkitsInUse(code, holding, lookup.now().entries).join(" ") !== publishedFor) rebuild()
     const entries = lookup.now().entries.filter((entry) => hosts(entry.id))
-    const next = [...wearingUnits(code, holding, hands.handed, entries), ...writtenUnits(writer.doc(), entries, isolate)]
+    const next = [...wearingUnits(code, holding, entries), ...writtenUnits(writer.doc(), entries, isolate)]
     const keys = new Set(next.map((unit) => unit.key))
     const gone = [...units.values()].filter((unit): unit is Listening => unit.kind === "listener" && !keys.has(unit.key))
     const fresh = next.filter((unit) => !units.has(unit.key))

@@ -86,7 +86,6 @@ describe("pulls, one list of pull requests that two roles show", () => {
       publishes: {},
       base: false,
       supervises: null,
-      parts: {},
       skills: [],
       components: { merged: [{ id: "merged", title: null, component: "pulls.list", params: { which: "merged" } }] },
       ended: async () => {},

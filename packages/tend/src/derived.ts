@@ -37,7 +37,6 @@ export const derivedAsking = <N extends ToolProcedureName, A>(name: N, toolkitNa
     publishes: {},
     base: false,
     supervises: null,
-    parts: {},
     skills: [],
     components: {},
     ended: async () => {},

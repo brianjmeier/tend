@@ -83,7 +83,6 @@ const hours = defineToolkit({
   publishes: {},
   base: false,
   supervises: null,
-  parts: {},
   skills: [],
   components: {},
   ended: async (tend, { tendy }) => {
@@ -107,7 +106,6 @@ const reads = defineToolkit({
   publishes: {},
   base: false,
   supervises: { covers: "owner", supervisors: [{ id: "reads-pass", when: readsAllowed, then: allowReads }], helpers: [] },
-  parts: {},
   skills: [],
   components: {},
   ended: async () => {},
@@ -212,7 +210,6 @@ describe("a toolkit's own tool on a machine it names", () => {
     publishes: {},
     base: false,
     supervises: null,
-    parts: {},
     skills: [],
     components: {},
     ended: async () => {},
@@ -285,7 +282,6 @@ describe("a toolkit's tool that calls tend.land() on the fake repository", () =>
     publishes: {},
     base: false,
     supervises: null,
-    parts: {},
     skills: [],
     components: {},
     ended: async () => {},
@@ -329,7 +325,7 @@ describe("a toolkit's tool that calls tend.land() on the fake repository", () =>
         seen.push(await tend.land())
         return { kind: "settled" } as const
       } }
-      const listening = defineToolkit({ id: "listening", name: "Listening", settings: [], secrets: [], publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {}, parts: {}, tools: { land: { says: "Lands your head.", input: {}, onlyReads: false, call: async (tend) => tend.land() } }, listens: [lander].filter(() => listenerOf === "toolkit") })
+      const listening = defineToolkit({ id: "listening", name: "Listening", settings: [], secrets: [], publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {}, tools: { land: { says: "Lands your head.", input: {}, onlyReads: false, call: async (tend) => tend.land() } }, listens: [lander].filter(() => listenerOf === "toolkit") })
       const watcher = defineRole({ id: "watcher", tools: ["listening.land"], listens: [lander].filter(() => listenerOf === "role"), skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
       const g = garden({ toolkits: [listening], roles: [watcher, role("bystander", [])] })
       const fern = g.wear("watcher")
@@ -342,41 +338,6 @@ describe("a toolkit's tool that calls tend.land() on the fake repository", () =>
       return [seen.map(kindOf), g.mainOf(SHED) === ferns]
     }
     expect([await landedBy("toolkit"), await landedBy("role")]).toEqual([[["done"], true], [["done"], true]])
-  })
-
-  test("in a handed part, the hander's Tend is refused and the holder's own lands the holder's worktree", async () => {
-    const handing = defineToolkit({
-      id: "handing",
-      name: "Handing",
-      settings: [], secrets: [], publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {},
-      listens: [],
-      tools: { start: { says: "Starts a worker holding the lander.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Land it.", machine: null, route: null, once: null, from: "brief", reads: { kind: "tip" } }, ["lander"]) } },
-      parts: {
-        lander: {
-          tools: {
-            mine: { says: "Lands your own head.", input: {}, onlyReads: false, call: async (tend) => tend.land() },
-            hers: { says: "Lands as the hander.", input: {}, onlyReads: false, call: async (_tend, _input, hander) => hander.land() },
-          },
-          fills: {},
-          listens: [],
-          skills: [],
-          owes: null,
-        },
-      },
-    })
-    const g = garden({ toolkits: [handing], roles: [role("lead", ["handing.start"]), role("worker", [])] })
-    const lead = g.wear("lead")
-    await lead.call("handing.start", {})
-    const worker = g.roster.roster().entries.find((one) => one.parent === idOf(lead))?.id
-    if (worker === undefined) throw new Error("the lead started no worker")
-    g.worktree(idOf(lead), SHED)
-    g.worktree(worker, SHED)
-    g.commitIn(idOf(lead))
-    const workers = g.commitIn(worker)
-    const hers = await g.tendOf(worker).call("handing.hers", {})
-    const held = g.mainOf(SHED)
-    const mine = await g.tendOf(worker).call("handing.mine", {})
-    expect([[kindOf(hers), why(hers)], held, mine, g.mainOf(SHED)]).toEqual([["invalid", LANDED_BY_ITS_TENDY], held, doneAll({ landed: "main", commit: workers }), workers])
   })
 
   test("a toolkit's own code with no Tendy behind the call, the person, and a Tendy with no worktree are refused in words, and nothing lands", async () => {
@@ -466,7 +427,6 @@ describe("settings", () => {
       publishes: {},
       base: false,
       supervises: null,
-      parts: {},
       skills: [],
       components: {},
       ended: async () => {},
@@ -491,7 +451,6 @@ describe("settings", () => {
       publishes: {},
       base: false,
       supervises: null,
-      parts: {},
       skills: [],
       components: {},
       ended: async () => {},
@@ -515,7 +474,6 @@ describe("settings", () => {
       publishes: {},
       base: false,
       supervises: null,
-      parts: {},
       skills: [],
       components: {},
       ended: async () => {},
@@ -535,7 +493,6 @@ describe("settings", () => {
       publishes: {},
       base: false,
       supervises: null,
-      parts: {},
       skills: [],
       components: {},
       ended: async () => {},
@@ -687,7 +644,6 @@ describe("listeners, draws and the repository", () => {
       publishes: {},
       base: false,
       supervises: null,
-      parts: {},
       skills: [],
       components: {},
       ended: async () => {},
@@ -750,7 +706,7 @@ describe("the role book", () => {
   })
 
   test("every role of the garden holds a base toolkit's tools without picking them, the Gardener too, and a role that picks one is refused", async () => {
-    const lamp = defineToolkit({ id: "lamp", name: "Lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: true, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })
+    const lamp = defineToolkit({ id: "lamp", name: "Lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: true, supervises: null, skills: [], components: {}, ended: async () => {} })
     const g = garden({ toolkits: [lamp], roles: [role("builder", [])] })
     expect([g.role("builder" as never)?.tools, g.role("gardener" as never)?.tools]).toEqual([["lamp.light"], ["lamp.light"]] as never)
     expect(await g.wear("builder").call("lamp.light", {})).toEqual(done("lit", true))
@@ -787,7 +743,6 @@ describe("the person's press", () => {
     publishes: {},
     base: false,
     supervises: null,
-    parts: {},
     skills: [],
     components: {},
     ended: async () => {},
@@ -802,7 +757,6 @@ describe("the person's press", () => {
     publishes: {},
     base: false,
     supervises: { covers: "owner", supervisors: [{ id: "no", when: async () => true, then: async () => ({ kind: "refuse", reason: "not now", stands: "until the person speaks" }) }], helpers: [] },
-    parts: {},
     skills: [],
     components: {},
     ended: async () => {},
@@ -923,7 +877,6 @@ describe("a supervisor's helpers", () => {
       ],
       helpers: ["aide"],
     },
-    parts: {},
     skills: [],
     components: {},
     ended: async () => {},
@@ -938,7 +891,6 @@ describe("a supervisor's helpers", () => {
     publishes: {},
     base: false,
     supervises: null,
-    parts: {},
     skills: [],
     components: {},
     ended: async (tend, { tendy }) => {
@@ -1045,7 +997,6 @@ describe("a break of a store", () => {
       publishes: {},
       base: false,
       supervises: null,
-      parts: {},
       skills: [],
       components: {},
       ended: async () => {},
@@ -1066,36 +1017,8 @@ describe("a break of a store", () => {
   })
 })
 
-describe("a handed start once by key, in the daemon's order", () => {
-  const shelf = (parts: readonly string[]): Toolkit =>
-    defineToolkit({
-      id: "shelf",
-      name: "Shelf",
-      settings: [],
-      secrets: [],
-      tools: { start: { says: "Starts a worker once by the key, holding the pen.", input: { key: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: input.key, from: "brief", reads: { kind: "tip" } }, ["pen"]) } },
-      listens: [],
-      publishes: {},
-      base: false,
-      supervises: null,
-      parts: Object.fromEntries(parts.map((part) => [part, { tools: { use: { says: "Uses the part.", input: {}, onlyReads: true, call: async () => done("used", part) } }, fills: {}, listens: [], skills: [], owes: null }])),
-      skills: [],
-      components: {},
-      ended: async () => {},
-    })
-
-  test("a part declared no more is refused before the key is read, as the daemon refuses it, though the key started a Tendy holding it", async () => {
-    const g = garden({ toolkits: [shelf(["pen"])], roles: [role("lead", ["shelf.start"]), role("worker", [])] })
-    const lead = g.wear("lead")
-    const first = await lead.call("shelf.start", { key: "desk-1" })
-    g.swap({ kind: "toolkit", toolkit: shelf([]) })
-    const again = await lead.call("shelf.start", { key: "desk-1" })
-    expect([first.kind, kindOf(again), why(again).startsWith("shelf has no part called pen")]).toEqual(["done", "unknown", true])
-  })
-})
-
 describe("a fake garden made with no kit, as a toolkit in a person's folder makes one", () => {
-  const writing = defineToolkit({ id: "writing", name: "Writing", settings: [], secrets: [], tools: { describe: { says: "Describes the garden.", input: { statements: "string" }, onlyReads: false, call: async (tend, input) => tend.describe(input.statements) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })
+  const writing = defineToolkit({ id: "writing", name: "Writing", settings: [], secrets: [], tools: { describe: { says: "Describes the garden.", input: { statements: "string" }, onlyReads: false, call: async (tend, input) => tend.describe(input.statements) } }, listens: [], publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
   const writer = defineRole({ id: "writer", tools: ["writing.describe"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
   test("refuses every description, in words that say it has no kit to check one with, keeps none and holds no press", async () => {
@@ -1104,37 +1027,6 @@ describe("a fake garden made with no kit, as a toolkit in a person's folder make
     const answer = await tend.call("writing.describe", { statements: 'root = Stack("stack", [Press("Ship it", "play", @Do("Ship the kitchen now."))])' })
     const own = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home
     expect([answer.kind === "refused" && answer.refusal.why.includes(KEEPS_NO_DESCRIPTION), g.described(own), (await g.pressDescribed({ tendy: own, word: "Ship it", what: "Ship the kitchen now.", done: { kind: "pressed" } })).kind]).toEqual([true, { kind: "none" }, "refused"])
-  })
-})
-
-describe("a start from the conversation, on the fake alone: on the daemon a Tendy that waits for its starter's turn has no run, so it calls nothing and no case is needed there", () => {
-  const relay = defineToolkit({
-    id: "relay",
-    name: "Relay",
-    settings: [],
-    secrets: [],
-    listens: [],
-    publishes: {},
-    base: false,
-    supervises: null,
-    skills: [],
-    components: {},
-    ended: async () => {},
-    tools: {
-      fork: { says: "Starts a worker from this conversation.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Carry on the work.", machine: null, route: null, once: null, from: "conversation", reads: { kind: "tip" } }, ["baton"]) },
-    },
-    parts: { baton: { tools: { pass: { says: "Passes the baton.", input: {}, onlyReads: false, call: async () => done("passed", true) } }, fills: {}, listens: [], skills: [], owes: null } },
-  })
-
-  test("the Tendy's own call is refused until its starter's turn ends, in words that say it has not begun, and runs after", async () => {
-    const g = garden({ toolkits: [relay], roles: [role("lead", ["relay.fork"]), role("worker", [])] })
-    const lead = g.wear("lead")
-    const worker = field(await lead.call("relay.fork", {}), "started") as TendyId
-    const named = (tendy: TendyId): string => getTendy(g.roster.roster(), tendy)!.name
-    const waiting = await g.tendOf(worker).call("relay.pass", {})
-    g.endTurn(tendyOf(lead))
-    const begun = await g.tendOf(worker).call("relay.pass", {})
-    expect([why(waiting), begun]).toEqual([`${named(worker)} starts as a fork of ${named(tendyOf(lead))} once ${named(tendyOf(lead))}'s turn ends: speak to it then`, done("passed", true)])
   })
 })
 

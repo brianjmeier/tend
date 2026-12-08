@@ -417,7 +417,6 @@ export default defineToolkit({
   publishes: { near: { shape: "list", every: SHOWN_EVERY_MS, params: [], read: near } },
   base: true,
   supervises: null,
-  parts: {},
   skills: [],
   components: {
     near: [{ id: "memory", title: "Memory, nearest first", component: "bound-list", source: { name: "memory.near", params: {} } }],

@@ -19,7 +19,7 @@ import { loadRegistry } from "../registry/index"
 import { openWriter, PART_KEY_LONGEST, type Writer } from "../state/index"
 import { CALLS_WRITTEN_EVERY_MS, RECENT_CALLS } from "./calls"
 import { runtime, START_KEY_TOO_LONG } from "./index"
-import { codeHolding } from "./ports"
+import { holding } from "../../../../packages/tend/src/holding"
 import type { Safety } from "../gate/index"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
@@ -67,7 +67,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     builtFrom: FROM_UNKNOWN,
     registry: () => registry,
     lookup: fakeLookup(roster),
-    admit: admission(roster.roster, () => codeHolding(() => registry, () => [], () => [])),
+    admit: admission(roster.roster, () => holding(() => registry, () => [])),
     turns: fakeTurnEvents(),
     safety: () => safety,
     refusing: () => "unasked",
@@ -77,14 +77,11 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     fetched: async () => ({ kind: "refused", why: "no repository is fetched here" }),
     folderOf: async (entry) => entry.worktree ?? `/under/work/${entry.id}`,
     report: () => {},
-    holding: codeHolding(() => registry, () => [], () => []),
-    hand: async () => refused("unreachable", "no part is handed in this test"),
-    takeBack: async () => refused("unreachable", "no part is taken back in this test"),
-    handedTo: () => [],
+    holding: holding(() => registry, () => []),
     fork: async () => refused("unreachable", "no Tendy forks in this test"),
     homeUnheard: (garden) => (unheard.has(garden) ? refused("unreachable", HOME_UNHEARD_WORDS) : null),
     startIn: async (by, made, input) => runner.startKeyed(by, made, input, (bare, claim) => runner.start(by, made, claim, bare)),
-    start: async (by, { parent, role, brief }, _helping, _handed, _pressed, claim) => {
+    start: async (by, { parent, role, brief }, _helping, _pressed, claim) => {
       starts.push(`${by.kind === "tendy" ? by.tendy : by.kind} started ${role} under ${parent}: ${brief}`)
       const started = TendyId.spelled(`t-new-${starts.length}`)
       await opened.writer.commit(() => new Map(claim === null ? [] : [claim(started)]))
@@ -143,7 +140,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     root: () => HOME,
     onMachine: async () => refused("unreachable", "no tool runs on another machine in this test"),
     give: async () => refused("unreachable", "no file is given in this test"),
-    owing: { made: () => {}, trouble: async () => refused("unreachable", "no trouble is shown in this test") },
+    raiseOn: async () => refused("unreachable", "no trouble is shown in this test"),
     offer: async () => refused("unreachable", "no choice is offered in this test"),
     offered: () => [],
     troubles: () => troubles,

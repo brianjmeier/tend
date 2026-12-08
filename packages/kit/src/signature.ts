@@ -1,6 +1,8 @@
 export type Signed = readonly (readonly [prop: string, since: number])[]
 
-export type Signature = { readonly name: string; readonly folder: string; readonly signed: Signed; readonly now: readonly string[] }
+export type Gone = readonly (readonly [prop: string, since: number, goneAt: number])[]
+
+export type Signature = { readonly name: string; readonly folder: string; readonly signed: Signed; readonly gone: Gone; readonly now: readonly string[] }
 
 export type Numbered = { readonly number: string; readonly file: string; readonly item: string; readonly grow: string; readonly record: (folder: string) => string }
 
@@ -37,12 +39,25 @@ const versionsWrong = (one: Signature, version: number, numbered: Numbered): rea
     return [...ahead, ...behind]
   })
 
+const goneWrong = (one: Signature, version: number, numbered: Numbered): readonly string[] =>
+  one.gone.flatMap(([prop, since, goneAt]) => {
+    const said = `${one.name}: "${prop}" is recorded as gone at ${goneAt}`
+    if (one.now.includes(prop)) return [`${said}, but it is still there: take it away, or take it out of the gone record`]
+    if (goneAt <= since) return [`${said}, the version it arrived in: a ${numbered.item} leaves in a later version than it arrived in`]
+    return goneAt > version ? [`${said}, so raise ${numbered.number} in ${numbered.file} to ${goneAt}.`] : []
+  })
+
+const staying = (one: Signature): Signature => ({ ...one, signed: one.signed.filter(([prop]) => !one.gone.some(([gone]) => gone === prop)) })
+
 export const signatureProblems = (parts: readonly Signature[], version: number, numbered: Numbered): readonly string[] => {
   const own = parts.flatMap((one) => {
-    const shape = shapeWrong(one.name, one.signed.map(([prop]) => prop), one.now, numbered)
-    return shape.length > 0 ? shape : [...grownWrong(one, version, numbered), ...versionsWrong(one, version, numbered)]
+    const gone = goneWrong(one, version, numbered)
+    if (gone.length > 0) return gone
+    const kept = staying(one)
+    const shape = shapeWrong(kept.name, kept.signed.map(([prop]) => prop), kept.now, numbered)
+    return shape.length > 0 ? shape : [...grownWrong(kept, version, numbered), ...versionsWrong(one, version, numbered)]
   })
-  const latest = Math.max(0, ...parts.flatMap((one) => one.signed.map(([, since]) => since)))
+  const latest = Math.max(0, ...parts.flatMap((one) => [...one.signed.map(([, since]) => since), ...one.gone.map(([, , goneAt]) => goneAt)]))
   const unused = latest < version ? [`${numbered.number} is ${version}, but no ${numbered.item} arrived in it; it rises only when a signature grows.`] : []
   return [...own, ...unused]
 }

@@ -6,11 +6,9 @@ export type ToolName = Id<"ToolName">
 export type CallName = Id<"CallName">
 export type ListenerId = Id<"ListenerId">
 export type PublishedName = Id<"PublishedName">
-export type PartName = Id<"PartName">
 
 export const ToolName = idKind<ToolName>("ToolName", ONE_WORD, isOneWord)
 export const PublishedName = idKind<PublishedName>("PublishedName", ONE_WORD, isOneWord)
-export const PartName = idKind<PartName>("PartName", ONE_WORD, isOneWord)
 export const CallName = idKind<CallName>("CallName", "a toolkit's id, a dot and one of its tools: hours.now", (text) => {
   const dot = text.indexOf(".")
   return dot > 0 && isOneWord(text.slice(0, dot)) && isOneWord(text.slice(dot + 1))

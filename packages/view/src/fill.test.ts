@@ -1055,7 +1055,7 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
   const minutesBefore = (minutes: number): string => new Date(FIXTURE_NOW - minutes * 60_000).toISOString()
   const kit = (toolkit: string, name: string, from: TendyHolds["toolkits"][number]["from"]): TendyHolds["toolkits"][number] => ({ toolkit: ToolkitId.spelled(toolkit), name, from })
   const ember: TendyHolds = {
-    toolkits: [kit("garden", "Garden", [{ kind: "base" }]), kit("pr", "Pull requests", [{ kind: "role" }]), kit("follow-ups", "Follow-ups", [{ kind: "garden", at: FERN }]), kit("review", "Review", [{ kind: "role" }, { kind: "handed", part: "author", by: FERN }]), kit("lamp", "Lamp", [{ kind: "handed", part: "keeper", by: TendyId.spelled("t-gone") }])],
+    toolkits: [kit("garden", "Garden", [{ kind: "base" }]), kit("pr", "Pull requests", [{ kind: "role" }]), kit("follow-ups", "Follow-ups", [{ kind: "garden", at: FERN }]), kit("review", "Review", [{ kind: "role" }, { kind: "garden", at: FERN }])],
     listeners: [
       { of: { kind: "toolkit", toolkit: ToolkitId.spelled("pr"), id: "watch" }, every: 5_000, looked: minutesBefore(2), acted: minutesBefore(60), failed: null },
       { of: { kind: "toolkit", toolkit: ToolkitId.spelled("follow-ups"), id: "due" }, every: 15 * 60_000, looked: minutesBefore(5), acted: null, failed: { at: minutesBefore(5), what: "crashed", why: "no pull request is held" } },
@@ -1082,8 +1082,7 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
           { key: "garden", name: "Garden", why: "every role holds it" },
           { key: "pr", name: "Pull requests", why: "every Fixer holds it" },
           { key: "follow-ups", name: "Follow-ups", why: "the setting of Fern adds it to the Fixers inside it" },
-          { key: "review", name: "Review", why: "every Fixer holds it, and Fern handed it the author part" },
-          { key: "lamp", name: "Lamp", why: "a Tendy not listed here handed it the keeper part" },
+          { key: "review", name: "Review", why: "every Fixer holds it, and the setting of Fern adds it to the Fixers inside it" },
         ],
       },
     ])

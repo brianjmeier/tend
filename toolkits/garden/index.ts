@@ -181,7 +181,6 @@ export default defineToolkit({
   publishes: {},
   base: true,
   supervises: null,
-  parts: {},
   skills: [SPEAKING],
   components: {},
   ended: async () => {},

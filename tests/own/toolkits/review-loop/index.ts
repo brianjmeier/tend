@@ -309,7 +309,6 @@ export default defineToolkit({
   base: false,
   supervises: null,
   skills: [{ name: PLAN_TO_BUILDERS, description: PLAN_TO_BUILDERS_WHEN, body: PLAN_TO_BUILDERS_BODY }],
-  parts: {},
   components: {
     flow: [{ id: "flow", title: null, component: "bound-graph", source: own(FLOW) }],
     head: {

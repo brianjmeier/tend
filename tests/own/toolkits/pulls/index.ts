@@ -57,7 +57,6 @@ export default defineToolkit({
   },
   base: false,
   supervises: null,
-  parts: {},
   skills: [],
   components: {
     list: { params: ["which"], regions: [{ id: "list", title: null, component: "bound-list", source: { name: "pulls.waiting", params: { which: "{which}" } } }] },

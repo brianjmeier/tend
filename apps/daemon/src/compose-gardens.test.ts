@@ -47,7 +47,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     expect(pressed.kind).toEqual("done")
     expect(after).toEqual([
       ["automations", "on", true],
-      ["roles.carry", [{ role: "gardener", toolkit: "reviewers" }, { role: "gardener", toolkit: "github" }, { role: "gardener", toolkit: "review" }], true],
+      ["roles.carry", [{ role: "gardener", toolkit: "reviewers" }, { role: "gardener", toolkit: "github" }], true],
       ["roles.board", [{ role: "gardener", component: "reviewers.desk" }], true],
       ["reviewers.autoReview", true, true],
     ] as never)

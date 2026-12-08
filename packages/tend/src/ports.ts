@@ -235,7 +235,6 @@ export type MadeBy =
   | { readonly kind: "caller" }
   | { readonly kind: "listener"; readonly listener: ListenerId }
   | { readonly kind: "written"; readonly listener: ListenerId }
-  | { readonly kind: "handed"; readonly toolkit: ToolkitId; readonly on: TendyId }
   | { readonly kind: "pressed"; readonly pressed: Pressed }
   | { readonly kind: "offered"; readonly toolkit: ToolkitId; readonly by: TendyId }
 
@@ -243,8 +242,6 @@ export const judgedAs = (caller: Caller, madeBy: MadeBy): TendyId | null => {
   if (caller.kind === "tendy") return caller.who.tendy
   return caller.kind === "person" && madeBy.kind === "pressed" ? caller.garden : null
 }
-
-export const voiceOf = (who: Hand, madeBy: MadeBy): Hand => (madeBy.kind === "handed" ? { kind: "tend" } : who)
 
 export type GatedCall = { readonly check: CheckId; readonly caller: Caller; readonly gated: Gated; readonly at: At; readonly madeBy: MadeBy }
 

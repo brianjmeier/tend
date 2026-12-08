@@ -138,7 +138,6 @@ export default defineToolkit({
   },
   base: true,
   supervises: null,
-  parts: {},
   skills: [],
   components: {
     reports: [{ id: "reports", title: REPORTS_FROM, component: "bound-columns", source: { name: "upkeep.reports", params: {} } }],

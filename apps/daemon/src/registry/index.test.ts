@@ -3,7 +3,7 @@ import { resolve } from "node:path"
 
 import { ComponentId, GARDENER, own, RoleId, type Region, type RolePalette } from "../../../../packages/protocol/src/index"
 import { CallName, ToolkitId } from "../../../../packages/tend/src/ids"
-import { defineRole, defineToolkit, done, fill, SDK_INTERFACE } from "../../../../packages/tend/src/index"
+import { defineRole, defineToolkit, done, SDK_INTERFACE } from "../../../../packages/tend/src/index"
 import { boardOfRole, componentOf } from "../../../../packages/tend/src/starts"
 import { memFiles } from "../../../../packages/world/src/fake"
 import { realWorld } from "../../../../packages/world/src/real"
@@ -11,7 +11,6 @@ import { MAIN_REGIONS } from "../../../../packages/protocol/test-support/garden-
 import { entries, foldersOf, loadRegistry, toolkitsPicked, type Folder, type Loaded, type Registry } from "./index"
 import { DERIVED_PROVIDED } from "../settings/test-support/provided"
 
-const REVIEW = { says: "Reviews the change.", input: { change: "string" }, onlyReads: true, call: null } as const
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
 
@@ -38,7 +37,6 @@ const shelf = defineToolkit({
   publishes: {},
   base: false,
   supervises: null,
-  parts: {},
   skills: [],
   components: {},
   ended: async () => {},
@@ -57,7 +55,6 @@ const lamp = defineToolkit({
   publishes: {},
   base: true,
   supervises: null,
-  parts: {},
   skills: [],
   components: {},
   ended: async () => {},
@@ -74,14 +71,13 @@ const supervisingToolkit = (id: string, helpers: readonly string[]) =>
     publishes: {},
     base: false,
     supervises: { covers: "owner", supervisors: [{ id: "all", when: async () => true, then: async () => ({ kind: "allow", reason: "watched", words: null }) }], helpers },
-    parts: {},
     skills: [],
     components: {},
     ended: async () => {},
   })
 
 const boardKit = (components: Readonly<Record<string, readonly Region[]>>) =>
-  defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components, ended: async () => {} })
+  defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, skills: [], components, ended: async () => {} })
 
 const BOARD = boardKit({ garden: [{ id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") }] })
 
@@ -134,45 +130,6 @@ describe("the registry", () => {
     expect(registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.pickable])).toEqual([["aide", false], ["gardener", true], ["lead", true]])
   })
 
-  test("a role may pick an open tool a part fills: it loads, it is not listed the open tool, and it is not pickable in the Spawn list", async () => {
-    const crew = defineToolkit({
-      id: "crew",
-      name: "Crew",
-      settings: [],
-      secrets: [],
-      tools: { review: REVIEW },
-      listens: [],
-      publishes: {},
-      base: false,
-      supervises: null,
-      parts: { work: { tools: {}, fills: { "crew.review": fill(REVIEW, async () => done("reviewed", true)) }, listens: [], skills: [], owes: null } },
-      skills: [],
-      components: {},
-      ended: async () => {},
-    })
-    const { files, load } = await planted({ "/code/toolkits/crew.ts": { default: crew }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/reviewer.ts": { default: bare("reviewer", ["crew.review"]) } })
-    const registry = registryOf(await loadRegistry(files, load, ["/code"], []))
-    expect([registry.listing(RoleId.spelled("reviewer")).map((one) => one.call), registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.pickable])]).toEqual([[], [["gardener", true], ["reviewer", false]]])
-  })
-
-  test("a part may fill an open tool of another toolkit; a fill naming an open tool no toolkit declares, or taking another input than it, does not load", async () => {
-    const crew = defineToolkit({ id: "crew", name: "Crew", settings: [], secrets: [], tools: { review: REVIEW }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })
-    const deskFilling = (call: string, open: Parameters<typeof fill>[0]) =>
-      defineToolkit({ id: "desk", name: "Desk", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: { stamp: { tools: {}, fills: { [call]: fill(open, async () => done("stamped", true)) }, listens: [], skills: [], owes: null } }, skills: [], components: {}, ended: async () => {} })
-    const loading = async (desk: ReturnType<typeof deskFilling>): Promise<Loaded> => {
-      const { files, load } = await planted({ "/code/toolkits/crew.ts": { default: crew }, "/code/toolkits/desk.ts": { default: desk }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
-      return loadRegistry(files, load, ["/code"], [])
-    }
-    const loaded = await loading(deskFilling("crew.review", REVIEW))
-    const missing = await loading(deskFilling("crew.reveiw", REVIEW))
-    const other = await loading(deskFilling("crew.review", { says: "Reviews the change.", input: { other: "string" }, onlyReads: true, call: null }))
-    expect([loaded.kind, missing, other]).toEqual([
-      "loaded",
-      { kind: "refused", why: "/code/toolkits/desk.ts: desk's part stamp fills crew.reveiw, which is no open tool: the closest is crew.review" },
-      { kind: "refused", why: "/code/toolkits/desk.ts: desk's part stamp fills crew.review taking another input than crew.review, which crew declares" },
-    ])
-  })
-
   test("a role is named by its id's words, the first one capitalized", async () => {
     const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/shelf-keeper.ts": { default: bare("shelf-keeper", []) } })
     const registry = registryOf(await loadRegistry(files, load, ["/code"], []))
@@ -222,17 +179,14 @@ describe("the registry", () => {
     ])
   })
 
-  test("a name a file or a caller wrote reads only what its toolkit declares: constructor, toString and hasOwnProperty are no tool, no open tool and nothing a part fills", async () => {
-    const crew = defineToolkit({ id: "crew", name: "Crew", settings: [], secrets: [], tools: { review: REVIEW }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })
-    const desk = defineToolkit({ id: "desk", name: "Desk", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: { stamp: { tools: {}, fills: { "crew.constructor": fill(REVIEW, async () => done("stamped", true)) }, listens: [], skills: [], owes: null } }, skills: [], components: {}, ended: async () => {} })
+  test("a name a file or a caller wrote reads only what its toolkit declares: constructor, toString and hasOwnProperty are no tool", async () => {
+    const crew = defineToolkit({ id: "crew", name: "Crew", settings: [], secrets: [], tools: { review: { says: "Reviews the change.", input: { change: "string" }, onlyReads: true, call: async () => done("reviewed", true) } }, listens: [], publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
     const plain = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/toolkits/crew.ts": { default: crew }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
     const picking = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/toolkits/crew.ts": { default: crew }, "/code/roles/gardener.ts": { default: bare(GARDENER, ["shelf.toString", "crew.hasOwnProperty"]) } })
-    const filling = await planted({ "/code/toolkits/crew.ts": { default: crew }, "/code/toolkits/desk.ts": { default: desk }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
     const registry = registryOf(await loadRegistry(plain.files, plain.load, ["/code"], []))
-    expect([["shelf.constructor", "shelf.toString", "crew.hasOwnProperty", "crew.constructor"].map((call) => registry.tool(CallName.spelled(call))), await loadRegistry(picking.files, picking.load, ["/code"], []), await loadRegistry(filling.files, filling.load, ["/code"], [])]).toEqual([
+    expect([["shelf.constructor", "shelf.toString", "crew.hasOwnProperty", "crew.constructor"].map((call) => registry.tool(CallName.spelled(call))), await loadRegistry(picking.files, picking.load, ["/code"], [])]).toEqual([
       [null, null, null, null],
       { kind: "refused", why: "/code/roles/gardener.ts: gardener picks shelf.toString, which no toolkit has; /code/roles/gardener.ts: gardener picks crew.hasOwnProperty, which no toolkit has" },
-      { kind: "refused", why: "/code/toolkits/desk.ts: desk's part stamp fills crew.constructor, which is no open tool: the closest is crew.review" },
     ])
   })
 
@@ -344,7 +298,7 @@ describe("the registry", () => {
   })
 
   test("a role whose board names a component without its toolkit, or that still says template, is told to write the loaded ids whose name it wrote, or that none is loaded, naming the file", async () => {
-    const desk = (id: string) => defineToolkit({ id, name: `Toolkit ${id}`, settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: { desk: [], "pull-request": [] }, ended: async () => {} })
+    const desk = (id: string) => defineToolkit({ id, name: `Toolkit ${id}`, settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, skills: [], components: { desk: [], "pull-request": [] }, ended: async () => {} })
     const { board: _board, ...before } = bare("keeper", [])
     const keeper = (written: { readonly board: string } | { readonly template: string }) => ({ ...before, ...written }) as never
     const answer = async (written: { readonly board: string } | { readonly template: string }): Promise<string> => {
@@ -440,7 +394,7 @@ describe("the registry", () => {
       return params === null ? placed : { ...placed, params }
     }
     const notes = (components: object) =>
-      defineToolkit({ id: "notes", name: "Notes", settings: [], secrets: [], tools: {}, listens: [], publishes: { kept: { shape: "list", every: 60_000, params: ["kind"], read: async () => [] } }, base: false, supervises: null, parts: {}, skills: [], components: components as never, ended: async () => {} })
+      defineToolkit({ id: "notes", name: "Notes", settings: [], secrets: [], tools: {}, listens: [], publishes: { kept: { shape: "list", every: 60_000, params: ["kind"], read: async () => [] } }, base: false, supervises: null, skills: [], components: components as never, ended: async () => {} })
     const kind = { params: ["kind"], regions: [listed("{kind}")] }
     const loading = async (components: object, keeper: string): Promise<string> => {
       const { files, load } = await planted({ "/code/toolkits/notes.ts": { default: notes(components) }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: keeper, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }) } })
@@ -463,7 +417,7 @@ describe("the registry", () => {
   })
 
   test("holds the toolkits the daemon provides to the same components rules as the ones in a folder", async () => {
-    const given = defineToolkit({ id: "given", name: "Given", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: { loop: [{ id: "inner", title: null, component: "given.loop" }] }, ended: async () => {} })
+    const given = defineToolkit({ id: "given", name: "Given", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, skills: [], components: { loop: [{ id: "inner", title: null, component: "given.loop" }] }, ended: async () => {} })
     const { files, load } = await planted({ "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
     expect(await loadRegistry(files, load, ["/code"], [given])).toEqual({ kind: "refused", why: "the toolkit given the daemon provides: the component given.loop shows itself: given.loop shows given.loop" })
   })

@@ -161,7 +161,6 @@ export default defineToolkit({
   publishes: { open: { shape: "list", every: SHOWN_EVERY_MS, params: [], read: openList } },
   base: false,
   supervises: null,
-  parts: {},
   skills: [],
   components: {
     queue: [{ id: "open", title: "Follow-ups waiting for a Builder", component: "bound-list", source: own("follow-ups.open") }],

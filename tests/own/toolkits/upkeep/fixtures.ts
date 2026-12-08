@@ -154,7 +154,6 @@ export const shed = defineToolkit({
   publishes: { calls: { shape: "list", every: 60_000, read: async (tend) => ({ items: await Promise.all(CALLED.map(async ([call, input]) => (await tend.call(call, input)).kind)) }) } },
   base: true,
   supervises: null,
-  parts: {},
   skills: [],
   components: {},
   ended: async () => {},

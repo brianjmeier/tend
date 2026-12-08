@@ -10,7 +10,7 @@ import { LANDED_BY_ITS_TENDY, landedAnswer, PERSON_LANDS_NOTHING } from "../../.
 import { defineRole, shownWorksIn, type Role } from "../../../../packages/tend/src/role"
 import { defineToolkit, type Supervisor, type Toolkit } from "../../../../packages/tend/src/toolkit"
 import { CallName, ListenerId, toolkitOf, ToolkitId } from "../../../../packages/tend/src/ids"
-import { toolOfCall } from "../../../../packages/tend/src/holding"
+import { holding, toolOfCall } from "../../../../packages/tend/src/holding"
 import { startersOf } from "../../../../packages/tend/src/helpers"
 import type { Admit, ArchivedEntry, Gated, GatedCall, Ruling, RosterEntry } from "../../../../packages/tend/src/ports"
 import { COMMENTS_BY_A_TENDY, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, withTend, type Tend } from "../../../../packages/tend/src/tend"
@@ -24,7 +24,6 @@ import type { Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
 import { ASK_AGAIN_MS } from "../machines/waiting"
 import { runtime, UNFINISHED, UNFINISHED_AT_MOST, type Runtime } from "./index"
-import { codeHolding } from "./ports"
 import safetyRulesToolkit from "../../../../toolkits/safety-rules/index"
 import { POLL_MS, reviewCall, reviewedFrom, STANDING_BRIEF, WAIT_MS } from "../../../../toolkits/safety-rules/review"
 
@@ -112,7 +111,6 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     publishes: {},
     base: false,
     supervises: null,
-    parts: {},
     skills: [],
     components: {},
     ended: async (tend, ending) => c.byTool(tend, ending),
@@ -186,7 +184,6 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     publishes: {},
     base: false,
     supervises: null,
-    parts: {},
     skills: [],
     components: {},
     ended: async () => {},
@@ -210,7 +207,6 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     publishes: {},
     base: false,
     supervises: null,
-    parts: {},
     skills: [],
     components: {},
     ended: async () => {},
@@ -242,7 +238,6 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     publishes: {},
     base: false,
     supervises: { covers: "owner", supervisors: [look], helpers: ["fixer"] },
-    parts: {},
     skills: [],
     components: {},
     ended: async () => {},
@@ -281,7 +276,7 @@ const entry = (id: TendyId, role: string, parent: TendyId | null, worktree: stri
   result: null, runsOn: null,
 })
 
-type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: FakeRoster; readonly acted: string[]; readonly starts: string[]; readonly ends: string[]; readonly mailed: string[]; readonly asked: string[]; readonly made: string[] }
+type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: FakeRoster; readonly acted: string[]; readonly starts: string[]; readonly ends: string[]; readonly mailed: string[]; readonly asked: string[] }
 
 const askBy = (tend: Tend): Ask & Raising => ({
   id: AskId.spelled("ask-named"),
@@ -333,7 +328,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     builtFrom: FROM_UNKNOWN,
     registry,
     lookup: fakeLookup(roster),
-    admit: wrap(admission(roster.roster, () => codeHolding(registry, () => [], () => [])), c),
+    admit: wrap(admission(roster.roster, () => holding(registry, () => [])), c),
     turns: fakeTurnEvents(),
     safety: () => c.safety,
     refusing: () => "unasked",
@@ -367,14 +362,11 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       reports.push(what)
       lines.push(`${what}: ${error instanceof Error ? error.message : String(error)}`)
     },
-    holding: codeHolding(registry, () => [], () => []),
-    hand: async () => refused("unreachable", "no part is handed in this test"),
-    takeBack: async () => refused("unreachable", "no part is taken back in this test"),
-    handedTo: () => [],
+    holding: holding(registry, () => []),
     fork: async () => refused("unreachable", "no Tendy forks in this test"),
     homeUnheard: () => null,
     startIn: async (by, made, input) => calls.startKeyed(by, made, input, (bare, claim) => calls.start(by, made, claim, bare)),
-    start: async (by, { parent, role, brief }, helping, _handed, _pressed, claim) => {
+    start: async (by, { parent, role, brief }, helping, _pressed, claim) => {
       starts.push(`${handWords(by)} started ${role} under ${parent}${helping === null ? "" : `, helping ${helping}`}: ${brief}`)
       const id = TendyId.spelled(`t-started-${starts.length}`)
       roster.put({ ...entry(id, role, parent, null, localMachine()), helping })
@@ -477,12 +469,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       c.events.push(`give ${tendy} ${path} ${String(label)}`)
       return done("given", path)
     },
-    owing: {
-      made: (tendy, call) => {
-        shared.made.push(`${tendy} ${call}`)
-      },
-      trouble: async () => refused("unreachable", "no trouble is shown in this test"),
-    },
+    raiseOn: async () => refused("unreachable", "no trouble is shown in this test"),
     offer: async () => refused("unreachable", "no choice is offered in this test"),
     offered: () => [],
     troubles: () => [],
@@ -509,7 +496,7 @@ const asIs = (real: Admit): Admit => real
 
 const bench = (wrap: (real: Admit, c: Control) => Admit): Promise<Bench> => {
   const roster = fakeRoster([entry(HOME, GARDENER, null, null, localMachine()), entry(BUILDER, "builder", HOME, WORKTREE, localMachine())])
-  return benchOn({ c: control(), fake: fakeWorld(FAKE_START), roster, acted: [], starts: [], ends: [], mailed: [], asked: [], made: [] }, (toolkits) => toolkits, wrap)
+  return benchOn({ c: control(), fake: fakeWorld(FAKE_START), roster, acted: [], starts: [], ends: [], mailed: [], asked: [] }, (toolkits) => toolkits, wrap)
 }
 
 const flush = async (): Promise<void> => {
@@ -809,24 +796,6 @@ describe("the gate in the call path", () => {
   })
 })
 
-describe("a call a Tendy's work owes", () => {
-  test("pays only once admitted and allowed by the gate: a call still undecided at the gate and one Safety refuses do not pay, and an allowed one does", async () => {
-    const b = await bench(asIs)
-    b.watch()
-    b.c.ruling = () => new Promise(() => {})
-    const undecided = call(b, "shelf.put", { item: "jam" })
-    await flush()
-    b.fake.clock.advance(CHECK_WAIT_MS)
-    const pending = kindOf(await undecided)
-    const pendingMade = [...b.made]
-    b.c.ruling = async () => ({ kind: "refuse", reason: "not today", stands: "until the person speaks" })
-    const refusedPut = kindOf(await call(b, "shelf.put", { item: "fig" }))
-    const refusedMade = [...b.made]
-    b.c.ruling = async () => ({ kind: "allow", reason: "seen", words: null })
-    const allowed = kindOf(await call(b, "shelf.put", { item: "tea" }))
-    expect([pending, pendingMade, refusedPut, refusedMade, allowed, b.made]).toEqual(["queued", [], "denied", [], "done", [`${BUILDER} shelf.put`]])
-  })
-})
 
 describe("a program's own call, judged for its Tendy", () => {
   const command: Gated = { kind: "command", line: "touch kept-out", cwd: WORKTREE }

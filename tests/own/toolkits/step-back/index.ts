@@ -341,7 +341,6 @@ export default defineToolkit({
     supervisors: [{ id: "pushes", when: waiting, then: async (_tend, _call, reason) => ({ kind: "refuse", reason, stands: "while what it read is so" }) }],
     helpers: [],
   },
-  parts: {},
   skills: [],
   components: {},
   ended,

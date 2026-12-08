@@ -12,13 +12,10 @@ export type HoldsWords = {
 
 const UNLISTED_GARDEN = "a garden not listed here"
 
-const UNLISTED_TENDY = "a Tendy not listed here"
-
 const whyWords = (words: HoldsWords, role: string, from: HeldFrom): string => {
   if (from.kind === "role") return `every ${role} holds it`
   if (from.kind === "base") return "every role holds it"
-  if (from.kind === "garden") return `the setting of ${words.nameOf(from.at) ?? UNLISTED_GARDEN} adds it to the ${role}s inside it`
-  return `${words.nameOf(from.by) ?? UNLISTED_TENDY} handed it the ${from.part} part`
+  return `the setting of ${words.nameOf(from.at) ?? UNLISTED_GARDEN} adds it to the ${role}s inside it`
 }
 
 const isOwn = (from: HeldFrom): boolean => from.kind === "role" || from.kind === "base"

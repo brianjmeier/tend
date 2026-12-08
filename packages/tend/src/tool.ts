@@ -11,13 +11,6 @@ export type Tool<Schema extends ToolInputSchema = ToolInputSchema> = {
   call(tend: Tend, input: InferToolInput<Schema>): Promise<Answer>
 }
 
-export type OpenTool<Schema extends ToolInputSchema = ToolInputSchema> = {
-  readonly says: string
-  readonly input: Schema
-  readonly onlyReads: boolean
-  readonly call: null
-}
-
 export type ToolInputs = { readonly [name: string]: ToolInputSchema }
 
 export type ToolDeclaration<Schema extends ToolInputSchema> = {
@@ -27,7 +20,7 @@ export type ToolDeclaration<Schema extends ToolInputSchema> = {
   readonly call: (tend: Tend, input: InferToolInput<Schema>) => Promise<Answer>
 }
 
-const described = <Schema extends ToolInputSchema>(tool: Omit<OpenTool<Schema>, "call">, at: (field: string) => string, fault: Fault): Omit<OpenTool<Schema>, "call"> => {
+const described = <Schema extends ToolInputSchema>(tool: Omit<Tool<Schema>, "call">, at: (field: string) => string, fault: Fault): Omit<Tool<Schema>, "call"> => {
   try {
     validateInputSchema(tool.input)
   } catch (error) {
@@ -47,7 +40,3 @@ export const declaredTool = <Schema extends ToolInputSchema>(name: string, tool:
 
 export const defineTool = <const Schema extends ToolInputSchema>(declaration: ToolDeclaration<Schema>): Tool<Schema> => declaredAs("a tool", (fault) => checked(declaration, (field) => field, fault))
 
-export const declaredOpen = <Schema extends ToolInputSchema>(name: string, tool: OpenTool<Schema>, fault: Fault): OpenTool<Schema> => {
-  spelledAs(ToolName, name, `tools.${name}`, fault)
-  return { ...described(tool, (field) => `tools.${name}.${field}`, fault), call: null }
-}

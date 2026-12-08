@@ -63,8 +63,8 @@ import { listedOf, loadedCatalogue, mcpName, toolkitsInUse, type Listed, type Re
 import { runs, workFolder, type Helper } from "./runs/index"
 import { runtime as callRuntime, type Runtime } from "./runtime/index"
 import { outageGroups } from "./gate/outage"
-import { codeHolding, rosterLookup } from "./runtime/ports"
-import { callsOf, programToolsFor, programToolsOf, roleHeld } from "../../../packages/tend/src/holding"
+import { rosterLookup } from "./runtime/ports"
+import { callsOf, holding, programToolsFor, programToolsOf, roleHeld } from "../../../packages/tend/src/holding"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
 import { finishing } from "./finishing/index"
@@ -102,7 +102,6 @@ import { movesKept, movesOn } from "./tendies/moves"
 import { homeCopy } from "./tendies/home-copy"
 import { FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY, homeGated, homeMoves, homeWritesGate, unlinkMovingWords } from "./tendies/home-move"
 import { releaseMinutes, RELEASE_OPTIONS, releasing, NEVER_RELEASED } from "./tendies/release"
-import { owing } from "./owing/index"
 import { routing, type Routing } from "./tendies/routing"
 import { conversations, routeNamesOf, type RouteNames } from "./turns/index"
 import { fenced, holdDoor, updates } from "./update/index"
@@ -332,7 +331,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return handedYours(handed, code, loaded.code.state(), await pluginsIn(handedFolders(handed)))
   }
   const registry = (): Registry => loaded.code.now()
-  const held = codeHolding(registry, (entry) => keptIn(settings.items(entry.id, ROLES_CARRY)), (entry) => roster.handedTo(entry.id))
+  const held = holding(registry, (entry) => keptIn(settings.items(entry.id, ROLES_CARRY)))
   const declared = declarationsOf(registry(), TEND_SETTINGS)
   if (declared.kind === "refused") return { kind: "refused", why: declared.why }
   let declarations: Declarations = declared.declarations
@@ -495,7 +494,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     dismissAsks: async (tendy) => {
       await asking?.dismissAll(tendy, SAID_INSTEAD)
     },
-    skills: { starting: (role, under, handed) => held.starting(role, under, handed).skills, held: (entry) => held.holds(entry).skills },
+    skills: { starting: (role, under) => held.starting(role, under).skills, held: (entry) => held.holds(entry).skills },
     holds: (entry) => heldShown(registry(), held.holds(entry), schedule === null ? [] : schedule.ran(entry.id), lookingFor(entry.id)),
     readings: readingsFor,
     keptPrograms: (garden) => {
@@ -633,7 +632,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     names: routeNames,
   })
   routed = following
-  const owed = owing({ world, turns: talks.events, roster: roster.roster, holding: held, missed: (tendy) => roster.missed(tendy), keepMissed: (tendy, missed) => roster.keepMissed(tendy, missed), remind: toldByTend, raise: (tendy, trouble, by) => asks.raiseAs(tendy, trouble, by), report })
   const finished = finishing({
     turns: talks.events,
     roster: () => ({ entries: [...roster.roster().entries, ...farEntries()] }),
@@ -648,15 +646,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     world,
     turns: talks.events,
     minutesOf: (tendy) => releaseMinutes(valueOf(settings.read(standing(tendy), MODELS_RELEASE))),
-    release: async (tendy) => {
-      if (!following.owes(tendy)) await roster.release(tendy)
-    },
+    release: (tendy) => roster.release(tendy),
     report,
   })
   followed = Promise.all([
     following.follow(unrouting.signal).catch((error: unknown) => report("routing Tendies", error)),
     releaser.follow(unrouting.signal).catch((error: unknown) => report("releasing idle Tendies", error)),
-    owed.follow(unrouting.signal).catch((error: unknown) => report("telling Tendies of calls their work owes", error)),
     finished.follow(unrouting.signal).catch((error: unknown) => report("telling starters how the Tendies they started finished", error)),
     roster.follow(unrouting.signal).catch((error: unknown) => report("keeping Tendies' records", error)),
   ]).then(() => undefined)
@@ -682,13 +677,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     folderOf: (entry) => workIn(entry.id, entry.worktree),
     report,
     holding: held,
-    start: (by, begun, helping, handed, pressed, claim, fork) => roster.startWith(begun, by, helping, handed, pressed, claim, fork),
+    start: (by, begun, helping, pressed, claim, fork) => roster.startWith(begun, by, helping, pressed, claim, fork),
     homeUnheard: (garden) => gating.started(garden),
     startIn: async (by, made, input, signal) => linkWaited(outcomeIn(await askedAs("tendies.start", input, callerOf(by, made, null), signal))),
     fork: async (starter, parent, role, name, brief) => gating.started(parent) ?? roster.startForked({ name, role, parent, brief, machine, route: null, once: null, reads: { kind: "tip" }, tells: "starter" }, starter),
-    hand: (tendy, handed) => roster.hand(tendy, handed),
-    takeBack: (tendy, toolkit, part) => roster.takeBack(tendy, toolkit, part),
-    handedTo: (tendy) => roster.handedTo(tendy),
     end: async (by, tendy, why) => linkWaited(outcomeIn(await asked("tendies.end", { tendy, why }, by))),
     moveReading: (tendy, at, signal) => roster.moveReading(tendy, at, signal),
     readingOf: (tendy) => roster.readingOf(tendy),
@@ -752,7 +744,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       const entry = getTendy(roster.roster(), tendy)
       return entry === null ? refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept on ${machine}, so it gives nothing from here`) : given.give(tendy, entry.name, path, label)
     },
-    owing: owed,
+    raiseOn: (owner, trouble) => asks.raiseAs(owner, trouble, "tendy"),
     offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
     offered: (toolkit, by) => offers.offered(toolkit, by),
     troubles: () => troubleGroups(),
@@ -761,7 +753,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const healthGroups = (): readonly LogGroup[] => [...outageGroups(running.outages(), { garden: (garden) => getTendy(roster.roster(), garden)?.name ?? "a garden no longer listed", program: reviewerProgram, machine: machineWords(machine) }), ...diagnostics.groups()]
   const troubleGroups = () => [...reportedGroupsOf(healthGroups()), ...strayGroups(unowned.shown())]
   calls = running
-  const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => roster.placedOf(tendy).kind === "live", moving: (tendy) => roster.homeStill(tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand, handed: running.handedHand }, writer, report, tell: toldByTend, touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor, shows: () => boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry().toolkits())) })
+  const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => roster.placedOf(tendy).kind === "live", moving: (tendy) => roster.homeStill(tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand }, writer, report, tell: toldByTend, touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor, shows: () => boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry().toolkits())) })
   schedule = looking
   ownTask(runtime.scope("runs"), "reading the sources the boards show", report, (signal) => eachChange(changes, async () => looking.boardsChanged(), signal))
   loaded.code.watch(() => looking.reload(), loading.signal)

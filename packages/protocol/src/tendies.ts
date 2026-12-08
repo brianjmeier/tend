@@ -159,7 +159,7 @@ export const archivedLine = struct<ArchivedLine>({
   leaves,
 })
 
-export type HeldFrom = { readonly kind: "role" } | { readonly kind: "base" } | { readonly kind: "garden"; readonly at: TendyId } | { readonly kind: "handed"; readonly part: string; readonly by: TendyId }
+export type HeldFrom = { readonly kind: "role" } | { readonly kind: "base" } | { readonly kind: "garden"; readonly at: TendyId }
 
 export type HeldToolkit = { readonly toolkit: ToolkitId; readonly name: string; readonly from: readonly HeldFrom[] }
 
@@ -175,7 +175,7 @@ export type TendyHolds = { readonly toolkits: readonly HeldToolkit[]; readonly l
 
 export const HOLDS_NOTHING: TendyHolds = { toolkits: [], listeners: [], looking: { kind: "looks" } }
 
-const heldFrom = union<HeldFrom>({ role: {}, base: {}, garden: { at: TendyId }, handed: { part: text, by: TendyId } })
+const heldFrom = union<HeldFrom>({ role: {}, base: {}, garden: { at: TendyId } })
 
 const heldToolkit = struct<HeldToolkit>({ toolkit: ToolkitId, name: text, from: list(heldFrom) })
 

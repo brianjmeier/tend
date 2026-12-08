@@ -26,21 +26,10 @@ export const tendyStartRefusal = (roster: Roster, code: Pick<Code, "role">, by: 
 
 export const onceRefusal = (input: TendyStart): Answer | null => (input.once !== null && input.once.trim() === "" ? refused("invalid", "a start made once needs a key: a word of your own that names this one start") : null)
 
-export const handedParentRefusal = (by: TendyId, input: TendyStart): Answer | null => (input.parent === by ? null : refused("invalid", `a start that hands parts starts inside your own garden, under your own id ${by}; ${input.parent} is not it`))
-
 export const HELPER_TELLS_NOBODY = "a helper tells nobody when it finishes: start it with tells nobody, and read what it leaves in your own code"
 
 export const helperTellsRefusal = (input: TendyStart): Answer | null => (input.tells === "nobody" ? null : refused("invalid", HELPER_TELLS_NOBODY))
 
 export const helperParentRefusal = (toolkit: ToolkitId, owner: TendyId, input: TendyStart): Answer | null => (input.parent === owner ? null : refused("invalid", `a helper of ${toolkit} starts inside the garden ${toolkit} keeps, under ${owner}; ${input.parent} is not it`))
-
-export const forkedElsewhereWords = (machine: string): string => `a start that carries your conversation over runs on this machine, ${machine}, where that conversation is kept: name ${machine} or no machine`
-
-export const FORKED_ROUTE_WORDS = "a start that carries your conversation over runs where that conversation runs: name no route, or start from the brief"
-
-export const forkedRefusal = (input: TendyStart, here: string): Answer | null => {
-  if (input.machine !== null && input.machine !== here) return refused("invalid", forkedElsewhereWords(here))
-  return input.route === null ? null : refused("invalid", FORKED_ROUTE_WORDS)
-}
 
 export const forkWaitingWords = (name: string, starter: string): string => `${name} starts as a fork of ${starter} once ${starter}'s turn ends: speak to it then`

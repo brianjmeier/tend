@@ -52,7 +52,6 @@ const hours = (settings: readonly SettingDeclaration[]): Toolkit =>
     publishes: {},
     base: false,
     supervises: null,
-    parts: {},
     skills: [],
     components: {},
     ended: async () => {},
@@ -151,7 +150,7 @@ const docText = (writer: Writer): string => JSON.stringify(writer.doc().keys().m
 
 describe("declarations", () => {
   test("two owners declaring one id are refused, naming both", () => {
-    const pr = defineToolkit({ ...hours([]), id: "pr", settings: [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing }], secrets: [], publishes: {}, parts: {}, skills: [], components: {} })
+    const pr = defineToolkit({ ...hours([]), id: "pr", settings: [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing }], secrets: [], publishes: {}, skills: [], components: {} })
     const prRole = role("pr", ["pr.now"], [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing }])
     const found = declarationsOf(registryOf([pr], [role(GARDENER, [], []), prRole]), [])
     expect(found).toEqual({ kind: "refused", why: "the toolkit pr and the role pr both declare pr.base: one id has one declaration" })
@@ -169,7 +168,7 @@ describe("declarations", () => {
     expect(taken.kind).toBe("declared")
     const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => (taken as { readonly declarations: Declarations }).declarations, above: () => [], root: () => HOME, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], ...ALL_HERE })
     expect(settings.listed(HOME).map((one): string => one.setting.id).sort()).toEqual(["gate.safety", "hours.limits", "hours.token", "hours.zone"])
-    const gate = defineToolkit({ ...hours([]), id: "gate", settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing }], secrets: [], publishes: {}, parts: {}, skills: [], components: {} })
+    const gate = defineToolkit({ ...hours([]), id: "gate", settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing }], secrets: [], publishes: {}, skills: [], components: {} })
     const clash = declarationsOf(registryOf([gate], [role(GARDENER, ["gate.now"], [])]), [own])
     expect(clash).toEqual({ kind: "refused", why: "Tend and the toolkit gate both declare gate.safety: one id has one declaration" })
   })
@@ -966,7 +965,7 @@ describe("what a garden's roles carry", () => {
 
 describe("which component a garden's boards start from", () => {
   const boardKit = (names: readonly string[]): Toolkit =>
-    defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: Object.fromEntries(names.map((name) => [name, []])), ended: async () => {} })
+    defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, skills: [], components: Object.fromEntries(names.map((name) => [name, []])), ended: async () => {} })
   const then = registryOf([boardKit(["blank", "garden", "home", "desk"])], [role(GARDENER, [], []), builder()])
   const now = registryOf([boardKit(["blank", "garden", "home"])], [role(GARDENER, [], []), builder()])
   const opening = async (loaded: () => Registry) => {
@@ -1115,7 +1114,7 @@ describe("the board each role starts from, as the page picks it", () => {
 
 describe("what each role carries in a garden, and where each comes from", () => {
   const kit = (id: string, name: string, base: boolean): Toolkit =>
-    defineToolkit({ id, name, settings: [], secrets: [], tools: { look: { says: "Looks", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], publishes: {}, base, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })
+    defineToolkit({ id, name, settings: [], secrets: [], tools: { look: { says: "Looks", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], publishes: {}, base, supervises: null, skills: [], components: {}, ended: async () => {} })
   const keeper = (carries: readonly string[]): Role => defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries, worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
   const then = registryOf([hours([]), kit("tally", "Tally", false), kit("dusk", "Dusk", false)], [role(GARDENER, [], []), builder(), keeper([]), role("night-owl", [], [])])
   const now = registryOf([hours([]), kit("tally", "Tally", true), kit("clock", "Clock", true)], [role(GARDENER, [], []), builder(), keeper(["hours"])])

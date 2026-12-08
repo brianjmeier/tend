@@ -19,7 +19,7 @@ import { defineToolkit } from "../../../../../packages/tend/src/toolkit"
 import { type Toolkit } from "../../../../../packages/tend/src/toolkit"
 import { holdingBase, startersOf } from "../../../../../packages/tend/src/helpers"
 import { ListenerId } from "../../../../../packages/tend/src/ids"
-import { openPicksOf, programToolsFor, programToolsOf, toolOfCall, type Holding } from "../../../../../packages/tend/src/holding"
+import { holding, programToolsFor, programToolsOf, toolOfCall, type Holding } from "../../../../../packages/tend/src/holding"
 import { gardensAbove, getTendy, standsIn, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
 import { heldAnswer, linkedEntries, linkedHeld, type Linked } from "../../../../../packages/tend/src/testing/machines"
@@ -61,8 +61,7 @@ import { attached } from "../../attached/index"
 import { worktrees } from "../../worktrees/index"
 import { REFUSED as KEPT_REFUSALS, runtime } from "../index"
 import { partKey, storeOver } from "../stores"
-import { owing } from "../../owing/index"
-import { codeHolding, rosterLookup } from "../ports"
+import { rosterLookup } from "../ports"
 import { installUnder } from "../../../../../packages/world/src/install"
 import { fakeSecretStore } from "../../settings/fake"
 import { declarationsOf, settingsOn } from "../../settings/index"
@@ -82,7 +81,7 @@ const registryOf = (given: readonly Toolkit[], roles: readonly Role[], unloaded:
   const byRole = new Map(roles.map((role) => [role.id, holdingBase(role, toolkits)]))
   return {
     role: (id) => (unloaded.has(id) ? null : (byRole.get(id) ?? null)),
-    roles: () => roles.filter((role) => !unloaded.has(role.id)).map((role): RoleInfo => ({ id: role.id, name: role.id, palette: role.palette, offeredFirst: role.offeredFirst, pickable: startersOf(toolkits, role.id).length === 0 && openPicksOf({ role: (id) => byRole.get(id) ?? null, toolkit: (id) => byToolkit.get(id) ?? null }, role).length === 0, worksIn: shownWorksIn(role.worksIn) })),
+    roles: () => roles.filter((role) => !unloaded.has(role.id)).map((role): RoleInfo => ({ id: role.id, name: role.id, palette: role.palette, offeredFirst: role.offeredFirst, pickable: startersOf(toolkits, role.id).length === 0, worksIn: shownWorksIn(role.worksIn) })),
     toolkit: (id) => byToolkit.get(id) ?? null,
     toolkits: () => toolkits,
     tool: (call) => toolOfCall({ toolkit: (id) => byToolkit.get(id) ?? null }, call),
@@ -239,7 +238,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   }
   const troubles: ReportedGroup[] = []
   const boot = async () => {
-  const held = codeHolding(() => registry, (entry) => keptIn(settings.items(entry.id, ROLES_CARRY)), (entry) => roster.handedTo(entry.id))
+  const held = holding(() => registry, (entry) => keptIn(settings.items(entry.id, ROLES_CARRY)))
   const opened = await openWriter(world, `${UNDER}/state`, "the daemon's bench")
   if (opened.kind !== "opened") throw new Error(`the bench state did not open: ${opened.kind}`)
   const writer = opened.writer
@@ -282,7 +281,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
       await asking?.dismissAll(tendy, SAID_INSTEAD)
     },
     holds: () => HOLDS_NOTHING,
-    skills: { starting: (role, under, handed) => held.starting(role, under, handed).skills, held: (entry) => held.holds(entry).skills },
+    skills: { starting: (role, under) => held.starting(role, under).skills, held: (entry) => held.holds(entry).skills },
     readings: () => [],
     keptPrograms: () => [{ name: program.name, kind: program.kind, shown: shownNamesOf(fakeAdapters(() => program), [fakeEntry(program, machine)])(program.name) }],
     fenced: () => null,
@@ -358,18 +357,6 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     if (entry === null || unlit.has(standsIn(entry))) return "off"
     return "on"
   }
-  const owed = owing({
-    world,
-    turns: talks.events,
-    roster: roster.roster,
-    holding: held,
-    missed: (tendy) => roster.missed(tendy),
-    keepMissed: (tendy, missed) => roster.keepMissed(tendy, missed),
-    remind: (tendy, words) => send({ kind: "tend" }, tendy, words, null, ABOUT_NOTHING),
-    raise: (tendy, trouble, by) => asks.raiseAs(tendy, trouble, by),
-    report,
-  })
-  const owedFollowing = owed.follow(life.signal)
   const writeSetting = gardenWrite({ settings, registry: () => registry, programsIn: () => [], shown: () => String, root: roster.root })
   const calls = runtime({
     world,
@@ -393,13 +380,10 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     folderOf: async (entry) => entry.worktree ?? `${UNDER}/work/${entry.id}`,
     report,
     holding: held,
-    start: (by, begun, helping, handed, pressed, claim, fork) => roster.startWith(begun, by, helping, handed, pressed, claim, fork),
+    start: (by, begun, helping, pressed, claim, fork) => roster.startWith(begun, by, helping, pressed, claim, fork),
     homeUnheard: () => null,
     startIn: async (by, made, input) => calls.startKeyed(by, made, input, (bare, claim) => calls.start(by, made, claim, bare)),
     fork: (starter, parent, role, name, brief) => roster.startForked({ name, role, parent, brief, machine, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, starter),
-    hand: (tendy, handed) => roster.hand(tendy, handed),
-    takeBack: (tendy, toolkit, part) => roster.takeBack(tendy, toolkit, part),
-    handedTo: (tendy) => roster.handedTo(tendy),
     end: (by, tendy, why) => roster.end(tendy, by, why),
     moveReading: (tendy, at, signal) => roster.moveReading(tendy, at, signal),
     readingOf: (tendy) => roster.readingOf(tendy),
@@ -465,7 +449,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     root: roster.root,
     onMachine: async () => refused("unreachable", "no tool runs on another machine on the daemon's bench"),
     give: async () => refused("unreachable", "no file is given in this test"),
-    owing: owed,
+    raiseOn: (owner, trouble) => asks.raiseAs(owner, trouble, "tendy"),
     offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
     offered: (toolkit, by) => offers.offered(toolkit, by),
     troubles: () => [...troubles],
@@ -480,7 +464,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     lookup,
     hosts: () => true,
     moving: () => false,
-    hands: { toolkit: calls.toolkitHand, tendy: calls.tendyHand, handed: calls.handedHand },
+    hands: { toolkit: calls.toolkitHand, tendy: calls.tendyHand },
     writer,
     report,
     tell: (tendy, words) => send({ kind: "tend" }, tendy, words, null, ABOUT_NOTHING),
@@ -505,7 +489,6 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     looking.stop()
     life.abort()
     await following
-    await owedFollowing
     await calls.stop()
     await asks.stop()
     typed.stop()
@@ -573,7 +556,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     return looksIn(from, target)
   }
   const wear = async (role: string): Promise<Tend> => {
-    const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent: up.home, brief: "", machine, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null, []), `a Tendy wearing ${role}`)
+    const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent: up.home, brief: "", machine, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null), `a Tendy wearing ${role}`)
     await seated()
     return tendOf(tendy)
   }
@@ -624,7 +607,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
       if (made.kind !== "committed") throw new Error(`the fake repository did not commit: ${made.kind}`)
     },
     wearUnder: async (parent, role) => {
-      const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent, brief: "", machine, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null, []), `a Tendy wearing ${role}`)
+      const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent, brief: "", machine, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null), `a Tendy wearing ${role}`)
       await seated()
       return tendOf(tendy)
     },

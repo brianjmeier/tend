@@ -1,7 +1,7 @@
 import { closest, decodeWith, placeWordsOf, isRecord, list, struct, TendyId, text, union, whole, words, type Answer, type Json, type MoveChoice } from "../../../../packages/protocol/src/index"
 import { doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { sleep, stampOf, type Clock, type Files, type Ids, type MachineId } from "../../../../packages/world/src/index"
-import type { Trouble } from "../../../../packages/tend/src/owing"
+import type { Trouble } from "../../../../packages/tend/src/trouble"
 import type { Asks } from "../asks/index"
 import type { Link } from "../link/index"
 import { startingWords, unservedWords } from "../machines/far"

@@ -3,7 +3,7 @@ import { cancelled, settleTool, type RunWatch } from "../../../../packages/tend/
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Fetched } from "../../../../packages/tend/src/fetched"
 import { notAHelperWords } from "../../../../packages/tend/src/helpers"
-import { CallName, toolkitOf, type ListenerId, type PartName, type ToolkitId } from "../../../../packages/tend/src/ids"
+import { CallName, toolkitOf, type ListenerId, type ToolkitId } from "../../../../packages/tend/src/ids"
 import {
   coveredFor,
   getTendy,
@@ -32,7 +32,6 @@ import {
   type ArchivedEntry,
   type TendyLookup,
   type Telling,
-  voiceOf,
   actsFor,
 } from "../../../../packages/tend/src/ports"
 import { AUTOMATIONS_OFF, awayCallsWords, hear, nobodyRuled, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, notPinnedWords, notReadWords, pinnedByWords, type ReadingHere, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
@@ -48,18 +47,18 @@ import { PART_KEY_LONGEST, type Claim, type PartKey, type Writer } from "../stat
 import type { WorktreeActs } from "../worktrees/acts"
 import { ASK_AGAIN_MS } from "../machines/waiting"
 import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src/work"
-import { belowRefusal, handedBy, handerCaller, handRefusal, givenRoleRefusal, isOpen, notOnRoster, partRefusal, programToolRefusal, stillHeld, heldToolFor, unfilledWords, type ToolFound, type Forking, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
+import { givenRoleRefusal, notOnRoster, programToolRefusal, stillHeld, type Forking, type Holding } from "../../../../packages/tend/src/holding"
 import { chooserRefusal, repositoryOf } from "../../../../packages/tend/src/repository"
 import type { Describing } from "../../../../packages/tend/src/describe"
 import type { Startable } from "../../../../packages/tend/src/role"
-import type { Owing } from "../owing/index"
 import type { Offered } from "../../../../packages/tend/src/offer"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, fieldsTaken, pageRefusal, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import { callsPicked } from "./ports"
 import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../../../../packages/tend/src/own-acts"
-import { forkedRefusal, handedParentRefusal, helperParentRefusal, helperTellsRefusal, onceRefusal, tendyStartRefusal } from "../../../../packages/tend/src/starting"
+import type { Trouble } from "../../../../packages/tend/src/trouble"
+import { helperParentRefusal, helperTellsRefusal, onceRefusal, tendyStartRefusal } from "../../../../packages/tend/src/starting"
 import { ASKED, type Made } from "../serve/index"
-import { onceOf, startedAgain, type HandedPart, type Once, type StartedOnce } from "../../../../packages/tend/src/once"
+import { onceOf, startedAgain, type Once, type StartedOnce } from "../../../../packages/tend/src/once"
 import { partKey, partKeyIn, storeOver } from "./stores"
 import { openRecentCalls } from "./calls"
 import { heldBy, LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
@@ -83,13 +82,10 @@ export type RuntimeOptions = {
   readonly folderOf: (entry: RosterEntry) => Promise<string>
   readonly report: Report
   readonly holding: Holding
-  readonly start: (by: Hand, start: TendyStart, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null, fork: Forking) => Promise<Answer>
+  readonly start: (by: Hand, start: TendyStart, helping: ToolkitId | null, pressed: Pressed | null, claim: Claim | null, fork: Forking) => Promise<Answer>
   readonly homeUnheard: (garden: TendyId) => Answer | null
   readonly startIn: (by: Hand, made: Made, input: TendyStart, signal: AbortSignal) => Promise<Answer>
   readonly fork: (starter: TendyId, parent: TendyId, role: RoleId, name: string | null, brief: string) => Promise<Answer>
-  readonly hand: (tendy: TendyId, handed: Handed) => Promise<Answer>
-  readonly takeBack: (tendy: TendyId, toolkit: ToolkitId, part: PartName) => Promise<Answer>
-  readonly handedTo: (tendy: TendyId) => readonly Handed[]
   readonly end: (by: Hand, tendy: TendyId, why: string) => Promise<Answer>
   readonly moveReading: (tendy: TendyId, at: ReadingAt, signal: AbortSignal) => Promise<Answer>
   readonly readingOf: (tendy: TendyId) => ReadingAt
@@ -140,7 +136,7 @@ export type RuntimeOptions = {
   readonly opensRole: (tendy: TendyId) => boolean
   readonly onMachine: (machine: string, call: CallName, input: Json, signal: AbortSignal) => Promise<Answer>
   readonly give: (tendy: TendyId, path: string, label: string | null) => Promise<Answer>
-  readonly owing: Pick<Owing, "made" | "trouble">
+  readonly raiseOn: (owner: TendyId, trouble: Trouble) => Promise<Answer>
   readonly offer: (toolkit: ToolkitId, by: TendyId, choices: readonly Offered[]) => Promise<Answer>
   readonly offered: (toolkit: ToolkitId, by: TendyId) => readonly Offered[]
   readonly troubles: () => readonly ReportedGroup[]
@@ -171,7 +167,6 @@ export type Runtime = {
   toolkitHand(garden: TendyId, toolkit: ToolkitId, madeBy: MadeBy): Opening
   tendyHand(entry: RosterEntry, from: From, madeBy: MadeBy): Opening
   supervisorHand(over: Over, madeBy: MadeBy): Opening
-  handedHand(handed: Handed, holder: TendyId): Opening
   endAgain(connected: (heard: () => void, signal: AbortSignal) => void, signal: AbortSignal): Promise<void>
   stop(): Promise<void>
 }
@@ -210,11 +205,6 @@ const ONLY_A_TENDY_LISTENS = "only a Tendy adds a listener, for itself: a toolki
 const asTendy = <A>(caller: Caller, otherwise: NoInfer<Awaited<A>>, work: (tendy: TendyId) => A): A | Awaited<A> => (caller.kind === "tendy" ? work(caller.who.tendy) : otherwise)
 
 
-const partsKept = (parts: Json | undefined): readonly string[] | null => {
-  if (parts === undefined) return []
-  return Array.isArray(parts) && parts.every((one) => typeof one === "string") ? (parts as string[]) : null
-}
-
 const readsKept = (reads: Json | undefined): ReadingAt | null => {
   if (reads === undefined) return TIP
   const read = decodeWith(readingAt, reads)
@@ -223,17 +213,15 @@ const readsKept = (reads: Json | undefined): ReadingAt | null => {
 
 const keptOf = (part: Json | null): StartedOnce | null => {
   if (!isRecord(part) || typeof part.tendy !== "string" || typeof part.role !== "string" || typeof part.brief !== "string") return null
-  const parts = partsKept(part.parts)
-  if (parts === null) return null
   const tendy = part.tendy as TendyId
-  if (typeof part.parent !== "string" || typeof part.machine !== "string") return { kind: "before", tendy, before: { role: part.role, name: typeof part.name === "string" ? part.name : null, brief: part.brief, parts } }
+  if (typeof part.parent !== "string" || typeof part.machine !== "string") return { kind: "before", tendy, before: { role: part.role, name: typeof part.name === "string" ? part.name : null, brief: part.brief } }
   const reads = readsKept(part.reads)
   if (reads === null) return null
-  return { kind: "asked", tendy, asked: { role: part.role, parent: part.parent, name: typeof part.name === "string" ? part.name : null, brief: part.brief, machine: part.machine, route: part.route ?? null, reads, parts } }
+  return { kind: "asked", tendy, asked: { role: part.role, parent: part.parent, name: typeof part.name === "string" ? part.name : null, brief: part.brief, machine: part.machine, route: part.route ?? null, reads } }
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, moveReading, readingOf, rename, proposeDeletion, archived, above, endedBy, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, automations, root, onMachine, give, owing, offer, offered, troubles, openAsks } = options
+  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, end, moveReading, readingOf, rename, proposeDeletion, archived, above, endedBy, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, automations, root, onMachine, give, raiseOn, offer, offered, troubles, openAsks } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -244,9 +232,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const opening = (caller: Caller, madeBy: MadeBy, store: Store, toolkit: ToolkitId | null): Opening => ({ host, caller, madeBy, machine, build, builtFrom, world, folders, store, toolkit })
   const toolkitHand = (garden: TendyId, toolkit: ToolkitId, madeBy: MadeBy): Opening => opening(toolkitCaller(garden), madeBy, toolkitStore(toolkit), toolkit)
   const supervisorHand = (over: Over, madeBy: MadeBy): Opening => opening(supervisorCaller(lookup.now(), over), madeBy, toolkitStore(over.toolkit), over.toolkit)
-  const handedHand = (handed: Handed, holder: TendyId): Opening => opening(handerCaller(lookup.now(), handed), handedBy(handed, holder), toolkitStore(handed.toolkit), handed.toolkit)
-
-  const toolFor = (caller: Caller, call: CallName): ToolFound | null => heldToolFor(holding, lookup.now(), caller, call, (one) => registry().tool(one), handedHand)
 
   const reviews = outages(world.clock, {
     gardenOf: (subject) => {
@@ -303,10 +288,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (signal.aborted) return cancelled(signal, life.signal)
     const caller = admission.admitted.caller
     const code = registry()
-    const found = toolFor(caller, call)
-    if (found === null && isOpen(code, call)) return answered(refused("denied", unfilledWords(call)))
-    if (found === null) return answered(refused({ kind: "unknown", closest: closest(call, caller.role === null ? [] : (code.role(caller.role)?.tools ?? [])) }, `no tool is called ${call}`))
-    const { tool, toolkit } = found
+    const tool = code.tool(call)
+    if (tool === null) return answered(refused({ kind: "unknown", closest: closest(call, caller.role === null ? [] : (code.role(caller.role)?.tools ?? [])) }, `no tool is called ${call}`))
+    const toolkit = toolkitOf(call)
     const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: tool.onlyReads }, at: nowAt(world.clock), madeBy }
     if (caller.kind === "person") {
       const heard = await checker.check(gated)
@@ -320,9 +304,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (judgment === null || signal.aborted) return cancelled(signal, life.signal)
     if (judgment.kind === "pending") return answered(queued(`the gate to decide ${check}`, "gate"))
     if (judgment.kind === "refused") return answered(judgment.by === null ? refused("denied", `${call} was refused: ${judgment.reason}`) : refusedBy(judgment.by, call, judgment.reason))
-    const result = await settleTool(opening(caller, madeBy, toolkitStore(toolkit), toolkit), call, tool, input, watched(signal))
-    if (caller.kind === "tendy" && caller.who.kind === "tendy" && result.kind === "answered" && result.answer.kind !== "refused") owing.made(caller.who.tendy, call)
-    return result
+    return settleTool(opening(caller, madeBy, toolkitStore(toolkit), toolkit), call, tool, input, watched(signal))
   }
 
   const called = async (caller: Caller, name: string, input: Json, madeBy: MadeBy, from: AbortSignal | null): Promise<Answer> => {
@@ -366,21 +348,19 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return next
   }
 
-  const gatedStart = async (by: Hand, begun: TendyStart, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null, fork: Forking): Promise<Answer> => (begun.route === null ? homeUnheard(begun.parent) : null) ?? start(by, begun, helping, handed, pressed, claim, fork)
+  const gatedStart = async (by: Hand, begun: TendyStart, helping: ToolkitId | null, pressed: Pressed | null, claim: Claim | null, fork: Forking): Promise<Answer> => (begun.route === null ? homeUnheard(begun.parent) : null) ?? start(by, begun, helping, pressed, claim, fork)
 
   const scopeOf = (by: Hand, made: Made): readonly string[] => {
     if (made.kind === "helping") return ["supervisor", made.owner, made.toolkit]
     return by.kind === "tendy" ? [by.tendy] : [by.kind]
   }
 
-  const partsOf = (made: Made): readonly HandedPart[] => (made.kind === "handing" ? made.parts.map((part) => ({ toolkit: made.toolkit, part })) : [])
-
   const startKeyed = (by: Hand, made: Made, input: TendyStart, run: (bare: TendyStart, claim: Claim | null) => Promise<Answer>): Promise<Answer> => {
     const unkeyed = onceRefusal(input)
     if (unkeyed !== null) return Promise.resolve(unkeyed)
     if (input.once === null) return run(input, null)
     const bare: TendyStart = { ...input, once: null }
-    return startOnce(scopeOf(by, made), onceOf(input, machine, partsOf(made)), input.once, async (claim) => {
+    return startOnce(scopeOf(by, made), onceOf(input, machine), input.once, async (claim) => {
       const answer = await run(bare, claim)
       const tendy = startedBy(answer)
       if (tendy === null || claim === null) return answer
@@ -394,13 +374,13 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const own = registry().toolkit(made.toolkit)
     if (own === null) return refused({ kind: "unknown", closest: [] }, `no toolkit is called ${made.toolkit}`)
     if (own.supervises?.helpers.includes(input.role) !== true) return refused("denied", notAHelperWords(own, input.role))
-    return helperTellsRefusal(input) ?? helperParentRefusal(made.toolkit, made.owner, input) ?? briefed(input.role, input.brief, made.owner, []) ?? gatedStart(TEND_HAND, input, made.toolkit, [], null, claim, null)
+    return helperTellsRefusal(input) ?? helperParentRefusal(made.toolkit, made.owner, input) ?? briefed(input.role, input.brief, made.owner) ?? gatedStart(TEND_HAND, input, made.toolkit, null, claim, null)
   }
 
-  const briefed = (role: RoleId, brief: string, under: TendyId, handed: readonly Handed[]): Answer | null => {
+  const briefed = (role: RoleId, brief: string, under: TendyId): Answer | null => {
     const code = registry()
     if (code.role(role) === null) return null
-    return briefRefusal(callsPicked(code), holding.starting(role, getTendy(lookup.now(), under), handed).tools.map((one) => one.call), role, brief)
+    return briefRefusal(callsPicked(code), holding.starting(role, getTendy(lookup.now(), under)).tools.map((one) => one.call), role, brief)
   }
 
   const unheard = (caller: Caller, to: TendyId): Answer | null => {
@@ -451,59 +431,29 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const roleNow = (tendy: TendyId): RoleId => getTendy(lookup.now(), tendy)?.role ?? UNWORN
 
-  const pairOf = (by: TendyId, tendy: TendyId): { readonly kind: "pair"; readonly from: RosterEntry; readonly to: RosterEntry } | { readonly kind: "refused"; readonly answer: Answer } => {
-    const roster = lookup.now()
-    const from = getTendy(roster, by)
-    const to = getTendy(roster, tendy)
-    if (from === null || to === null) return { kind: "refused", answer: refused({ kind: "unknown", closest: closest(tendy, roster.entries.map((one) => one.id)) }, `no Tendy ${from === null ? by : tendy} is alive`) }
-    return { kind: "pair", from, to }
-  }
-
-  const handTo = async (by: TendyId, toolkit: ToolkitId, tendy: TendyId, part: PartName): Promise<Answer> => {
-    const pair = pairOf(by, tendy)
-    if (pair.kind === "refused") return pair.answer
-    return handRefusal(registry(), toolkit, part, pair.from, pair.to, handedTo(tendy)) ?? hand(tendy, { toolkit, part, by })
-  }
-
-  const takeBackFrom = async (by: TendyId, toolkit: ToolkitId, tendy: TendyId, part: PartName): Promise<Answer> => {
-    const pair = pairOf(by, tendy)
-    if (pair.kind === "refused") return pair.answer
-    return belowRefusal(pair.from, pair.to) ?? takeBack(tendy, toolkit, part)
-  }
-
   const ownStart = (by: TendyId, garden: TendyId, role: RoleId, place: Place): TendyId | Answer => givenRoleRefusal(registry(), roleNow(by), role) ?? (place === "beside" ? garden : by)
 
-  const startAs = async (by: Hand, made: Made, claim: Claim | null, input: TendyStart, fork: Forking): Promise<Answer> => {
-    const drawn = made.kind === "pressed" ? briefed(input.role, input.brief, input.parent, []) : null
+  const startAs = async (by: Hand, made: Made, claim: Claim | null, input: TendyStart): Promise<Answer> => {
+    const drawn = made.kind === "pressed" ? briefed(input.role, input.brief, input.parent) : null
     if (drawn !== null) return drawn
     if (made.kind === "helping") return helperStart(made, input, claim)
-    if (by.kind === "person") return gatedStart(by, { ...input, tells: "nobody" }, null, [], made.kind === "pressed" ? made.pressed : null, claim, null)
+    if (by.kind === "person") return gatedStart(by, { ...input, tells: "nobody" }, null, made.kind === "pressed" ? made.pressed : null, claim, null)
     if (by.kind !== "tendy") return notWired("a start through tendies.start made by anyone but the person, a Tendy or a supervisor")
-    const handed = partsOf(made).map((one): Handed => ({ ...one, by: by.tendy }))
-    const wrong = handed.flatMap((one) => partRefusal(registry(), one.toolkit, one.part) ?? [])[0] ?? (made.kind === "handing" ? handedParentRefusal(by.tendy, input) : null)
-    if (wrong !== null) return wrong
-    const place = tendyStartRefusal(lookup.now(), registry(), by.tendy, input, (role, brief, parent) => briefed(role, brief, parent, handed))
+    const place = tendyStartRefusal(lookup.now(), registry(), by.tendy, input, briefed)
     if (typeof place !== "string") return place
-    return gatedStart(by, made.kind === "pressed" ? { ...input, tells: "nobody" } : input, null, handed, null, claim, fork)
+    return gatedStart(by, made.kind === "pressed" ? { ...input, tells: "nobody" } : input, null, null, claim, null)
   }
 
-  const forkedStart = (by: Hand, made: Made, input: TendyStart): Promise<Answer> => {
-    if (by.kind !== "tendy") return Promise.resolve(notWired("a start from the conversation of anyone but a Tendy"))
-    return startKeyed(by, made, input, (bare, claim) => startAs(by, made, claim, bare, { starter: by.tendy, unforkable: "fresh" }))
-  }
-
-  const madeOf = (tend: Tend, handing: Handing): Made => {
+  const madeOf = (tend: Tend): Made => {
     const caller = tend.caller
     if (caller.kind === "supervisor") return { kind: "helping", toolkit: caller.toolkit, owner: caller.owner }
-    if (handing !== null) return { kind: "handing", toolkit: handing.toolkit, parts: handing.parts }
     return tend.madeBy.kind === "pressed" ? { kind: "pressed", pressed: tend.madeBy.pressed } : ASKED
   }
 
-  const startBy = async (tend: Tend, input: TendyStart, handing: Handing): Promise<Answer> => {
-    const made = madeOf(tend, handing)
+  const startBy = async (tend: Tend, input: TendyStart): Promise<Answer> => {
+    const made = madeOf(tend)
     const elsewhere = input.machine !== null && input.machine !== machine
-    if (handing !== null && handing.from === "conversation") return forkedRefusal(input, machine) ?? forkedStart(tend.caller.who, made, input)
-    if (elsewhere && (made.kind === "helping" || made.kind === "handing")) return refused("invalid", `a helper and a start that hands parts run on this machine, ${machine}, beside the toolkit that starts them: name ${machine} or no machine`)
+    if (elsewhere && made.kind === "helping") return refused("invalid", `a helper runs on this machine, ${machine}, beside the toolkit that starts it: name ${machine} or no machine`)
     if (elsewhere && made.kind === "pressed") return refused("invalid", `a press starts its Tendy on the machine its board is on, ${machine}: draw it naming ${machine} or no machine, or on the board of a Tendy on ${input.machine} to start it there`)
     return options.startIn(tend.caller.who, made, input, tend.signal)
   }
@@ -513,14 +463,11 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     onMachine: (tend, machine, call, input) => onMachine(machine, call, input, tend.signal),
     start: startBy,
     fork: async (tend, by, role, brief, place, name) => {
-      const refusing = briefed(role, brief, place === "beside" ? tend.caller.garden : by, [])
+      const refusing = briefed(role, brief, place === "beside" ? tend.caller.garden : by)
       if (refusing !== null) return refusing
       const parent = ownStart(by, tend.caller.garden, role, place)
       return typeof parent === "string" ? options.fork(by, parent, role, name, brief) : parent
     },
-    hand: async (_tend, by, toolkit, tendy, part) => handTo(by, toolkit, tendy, part),
-    takeBack: async (_tend, by, toolkit, tendy, part) => takeBackFrom(by, toolkit, tendy, part),
-    holds: (_tend, toolkit, tendy) => handedTo(tendy).filter((one) => one.toolkit === toolkit).map((one) => one.part),
     end: (tend, tendy, why) => end(tend.caller.who, tendy, tend.caller.kind === "supervisor" ? `${tend.caller.toolkit} ended it: ${why}` : why),
     rename: (tend, tendy, name) => rename(tend.caller.who, tendy, name),
     repositories: async (_tend, by) => options.repositories(by),
@@ -543,16 +490,16 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     compact: async (_tend, by, keep) => compactItself(by, keep),
     ask: (tend, raised) => ask(tend.caller.who, raised),
     revise: (tend, revision) => revise(tend.caller.who, revision),
-    trouble: (_tend, by, trouble) => owing.trouble(by, trouble),
+    trouble: (_tend, by, trouble) => raiseOn(by, trouble),
     offer: (_tend, toolkit, by, choices) => offer(toolkit, by, choices),
     offered: (_tend, toolkit, by) => offered(toolkit, by),
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
     close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),
-    mail: async (tend, to, body) => (tend.caller.kind === "person" && tend.madeBy.kind === "pressed" ? say(to, body, tend.madeBy.pressed) : (unheard(tend.caller, to) ?? mail(voiceOf(tend.caller.who, tend.madeBy), to, body))),
-    fyi: async (tend, to, body) => unheard(tend.caller, to) ?? fyi(voiceOf(tend.caller.who, tend.madeBy), to, body),
+    mail: async (tend, to, body) => (tend.caller.kind === "person" && tend.madeBy.kind === "pressed" ? say(to, body, tend.madeBy.pressed) : (unheard(tend.caller, to) ?? mail(tend.caller.who, to, body))),
+    fyi: async (tend, to, body) => unheard(tend.caller, to) ?? fyi(tend.caller.who, to, body),
     unfyi: async (tend, to, id) => {
       const parsed = SayId.parse(id)
-      return parsed.kind === "id" ? unfyi(voiceOf(tend.caller.who, tend.madeBy), to, parsed.id) : refused("invalid", `${id} is not the id of an fyi: give the id messages.fyi answered`)
+      return parsed.kind === "id" ? unfyi(tend.caller.who, to, parsed.id) : refused("invalid", `${id} is not the id of an fyi: give the id messages.fyi answered`)
     },
     draw: async (tend, toolkit, region, view) => {
       const wrong = drawnRefusal(view, inputOf)
@@ -773,9 +720,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   }, life.signal)
 
   return {
-    start: (by, made, claim, input) => startAs(by, made, claim, input, null),
+    start: (by, made, claim, input) => startAs(by, made, claim, input),
     startKeyed,
-    startBy: (tend, input) => startBy(tend, input, null),
+    startBy,
     call: (tendy, call, input, signal) => {
       const entry = getTendy(lookup.now(), tendy)
       const claimed: Caller = entry === null ? { kind: "tendy", who: { kind: "tendy", tendy }, role: UNWORN, garden: tendy } : tendyCaller(entry)
@@ -811,7 +758,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     dismiss: (check, by) => judged.dismiss(check, by),
     toolkitHand: toolkitHand,
     supervisorHand,
-    handedHand,
     tendyHand: (entry, from, madeBy) => (from.kind === "toolkit" ? opening(tendyCaller(entry), madeBy, toolkitStore(from.toolkit), from.toolkit) : opening(tendyCaller(entry), madeBy, tendyStore(entry.id), null)),
     endAgain: async (connected, signal) => {
       connected(endAllAgain, signal)

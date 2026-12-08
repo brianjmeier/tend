@@ -10,7 +10,6 @@ import memory from "../memory/index"
 import messages from "../messages/index"
 import pr from "../pr/index"
 import push from "../push/index"
-import review from "../review/index"
 import safetyRules from "../safety-rules/index"
 import saving from "../saving/index"
 import tendy from "../tendy/index"
@@ -20,7 +19,7 @@ import values from "../values/index"
 import garden from "./index"
 import { WORDS } from "./words"
 
-const SHIPPED = [board, databases, files, garden, github, memory, messages, pr, push, review, safetyRules, saving, tendy, tickets, tunnels, values]
+const SHIPPED = [board, databases, files, garden, github, memory, messages, pr, push, safetyRules, saving, tendy, tickets, tunnels, values]
 
 const TOOLS = new Set([...SHIPPED.flatMap((toolkit) => Object.keys(toolkit.tools).map((tool) => `${toolkit.id}.${tool}`)), ...PROCEDURES["tendies.start"].tool.calls, ...PROCEDURES["machines.held"].tool.calls, ...PROCEDURES["tendies.move"].tool.calls, ...PROCEDURES["tendies.answerMove"].tool.calls, ...PROCEDURES["tendies.order"].tool.calls])
 

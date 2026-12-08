@@ -5,7 +5,6 @@ import { join, resolve } from "node:path"
 import { ProgramName, startedBy, TendyId, type Answer, type Json, text, at } from "../../../packages/protocol/src/index"
 import { fakeAdapters, fakeProgram } from "../../../packages/programs/src/fake"
 import { done, refused } from "../../../packages/tend/src/answers"
-import { defineToolkit } from "../../../packages/tend/src/toolkit"
 import { elsewhereWords, NO_REPOSITORY_TO_FETCH } from "../../../packages/tend/src/fetched"
 import { checkWords } from "../../../toolkits/safety-rules/review"
 import { NONE } from "../../../packages/programs/src/index"
@@ -333,12 +332,6 @@ describe("the call a program's tool spelling names", () => {
     if (loaded.kind === "refused") throw new Error(loaded.why)
     const named = callOf(() => loaded.registry)
     expect(["messages_mail", "mcp__tend_0123456789abcdef__messages_mail", "github/create_issue"].map(named)).toEqual(["messages.mail", "messages.mail", "github/create_issue"])
-  })
-
-  test("a tool a Tendy holds only by a hand reads as its call too, as a tool its role picks does", () => {
-    const crew = defineToolkit({ id: "crew", name: "Crew", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: { work: { tools: { finish: { says: "Finishes the work.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: {}, listens: [], skills: [], owes: null } }, skills: [], components: {}, ended: async () => {} })
-    const named = callOf(() => ({ toolkits: () => [crew] }))
-    expect(["crew_finish", "mcp__tend_0123456789abcdef__crew_finish"].map(named)).toEqual(["crew.finish", "crew.finish"])
   })
 })
 
@@ -1798,7 +1791,6 @@ export default defineToolkit({
   publishes: {},
   base: false,
   supervises: null,
-  parts: {},
   skills: [],
   components: {},
   ended: async () => {},
@@ -1889,7 +1881,6 @@ export default defineToolkit({
   publishes: {},
   base: false,
   supervises: null,
-  parts: {},
   skills: [],
   components: {},
   ended: async () => {},

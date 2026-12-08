@@ -10,7 +10,7 @@ import { type ListenerDeclaration } from "../../../../packages/tend/src/declare"
 import { defineRole, shownWorksIn, type Role } from "../../../../packages/tend/src/role"
 import { defineToolkit, type Supervisor, type Toolkit } from "../../../../packages/tend/src/toolkit"
 import { toolOf, ListenerId, toolkitOf } from "../../../../packages/tend/src/ids"
-import type { KeptCarry } from "../../../../packages/tend/src/holding"
+import { holding, type KeptCarry } from "../../../../packages/tend/src/holding"
 import { tendyCaller, type Caller, type GatedCall, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { openTend, TOOL_DEADLINE_MS, type Tend } from "../../../../packages/tend/src/tend"
 import { fakeIsolate, fakeLookup, fakeRoster, type FakeIsolate, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
@@ -23,7 +23,6 @@ import type { Safety } from "../gate/index"
 import { runtime, type Runtime } from "../runtime/index"
 import { partKey } from "../runtime/stores"
 import { lookPart, writtenPart } from "../runtime/written"
-import { codeHolding } from "../runtime/ports"
 import { openWriter, type Writer } from "../state/index"
 import type { Shown } from "../boards/index"
 import { listenerParts, listeners, type Listeners } from "./index"
@@ -69,7 +68,6 @@ const guarding = (supervisors: readonly Supervisor[]): Toolkit =>
     publishes: {},
     base: false,
     supervises: { covers: "owner", supervisors, helpers: [] },
-    parts: {},
     skills: [],
     components: {},
     ended: async () => {},
@@ -117,7 +115,6 @@ const tally = (version: string, t: Tally, listener: string): Toolkit =>
     publishes: { count: { shape: "list", every: MINUTE, read: (tend) => t.read(tend) } },
     base: false,
     supervises: null,
-    parts: {},
     skills: [],
     components: {},
     ended: async () => {},
@@ -191,7 +188,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     builtFrom: FROM_UNKNOWN,
     registry: () => code,
     lookup: fakeLookup(roster),
-    admit: admission(roster.roster, () => codeHolding(() => code, () => setup.carried, () => [])),
+    admit: admission(roster.roster, () => holding(() => code, () => setup.carried)),
     turns: fakeTurnEvents(),
     safety: setup.safety,
     refusing: () => "unasked",
@@ -201,10 +198,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     fetched: async () => ({ kind: "refused", why: "no repository is fetched here" }),
     folderOf: async (entry) => entry.worktree ?? `/under/work/${entry.id}`,
     report,
-    holding: codeHolding(() => code, () => setup.carried, () => []),
-    hand: async () => refused("unreachable", "no part is handed in this test"),
-    takeBack: async () => refused("unreachable", "no part is taken back in this test"),
-    handedTo: () => [],
+    holding: holding(() => code, () => setup.carried),
     start: async () => done("started", "t-none"),
     homeUnheard: () => null,
     startIn: async () => done("started", "t-none"),
@@ -258,7 +252,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     root: setup.root,
     onMachine: async () => refused("unreachable", "no tool runs on another machine in this test"),
     give: async () => refused("unreachable", "no file is given in this test"),
-    owing: { made: () => {}, trouble: async () => refused("unreachable", "no trouble is shown in this test") },
+    raiseOn: async () => refused("unreachable", "no trouble is shown in this test"),
     offer: async () => refused("unreachable", "no choice is offered in this test"),
     offered: () => [],
     troubles: () => [],
@@ -268,11 +262,11 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     world: fake.world,
     root: setup.root,
     registry: () => code,
-    holding: codeHolding(() => code, () => setup.carried, () => []),
+    holding: holding(() => code, () => setup.carried),
     lookup: fakeLookup(roster),
     hosts: (tendy) => roster.roster().entries.some((entry) => entry.id === tendy && entry.machine !== DEVBOX),
     moving: setup.moving,
-    hands: { toolkit: calls.toolkitHand, tendy: calls.tendyHand, handed: calls.handedHand },
+    hands: { toolkit: calls.toolkitHand, tendy: calls.tendyHand },
     writer,
     report,
     tell: async (tendy, words) => {
@@ -815,7 +809,6 @@ const notes = (shelf: Shelf): Toolkit =>
     publishes: { kept: { shape: "list", every: MINUTE, params: ["kind"], read: (tend, params) => shelf.read(tend, params) }, count: { shape: "list", every: MINUTE, read: async () => ({ from: "everyone", items: [] }) } },
     base: false,
     supervises: null,
-    parts: {},
     skills: [],
     components: {},
     ended: async () => {},
@@ -827,9 +820,9 @@ const stockedWith = (toolkit: Toolkit): Registry => registryOf([toolkit], [picki
 
 const notesCode = (shelf: Shelf): Registry => stockedWith(notes(shelf))
 
-const countOnly = defineToolkit({ id: "notes", name: "Notes", settings: [], secrets: [], tools: {}, listens: [], publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "everyone", items: [] }) } }, base: false, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })
+const countOnly = defineToolkit({ id: "notes", name: "Notes", settings: [], secrets: [], tools: {}, listens: [], publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "everyone", items: [] }) } }, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
 
-const jars = defineToolkit({ id: "jars", name: "Jars", settings: [], secrets: [], tools: {}, listens: [], publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "jars", items: [] }) } }, base: false, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })
+const jars = defineToolkit({ id: "jars", name: "Jars", settings: [], secrets: [], tools: {}, listens: [], publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "jars", items: [] }) } }, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
 
 const kept = (kind: string): SourceBinding => ({ name: "notes.kept", params: { kind } })
 
@@ -1482,7 +1475,7 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
   })
 
   test("a call queued on anything but Safety, as a delivery, is an ordinary answer and the listener's run has worked", async () => {
-    const post = defineToolkit({ id: "post", name: "Post", settings: [], secrets: [], tools: { send: { says: "Send a note.", input: {}, onlyReads: true, call: async () => queued("Moss to wake", "delivery") } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })
+    const post = defineToolkit({ id: "post", name: "Post", settings: [], secrets: [], tools: { send: { says: "Send a note.", input: {}, onlyReads: true, call: async () => queued("Moss to wake", "delivery") } }, listens: [], publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
     const w = watched()
     const outcomes: string[] = []
     w.then = async (tend) => {
@@ -1505,7 +1498,6 @@ const bell = defineToolkit({
   publishes: {},
   base: false,
   supervises: null,
-  parts: {},
   skills: [],
   components: {},
   ended: async () => {},

@@ -32,7 +32,6 @@ const SHELF = defineToolkit({
   publishes: {},
   base: false,
   supervises: null,
-  parts: {},
   skills: [],
   components: {},
   ended: async () => {},

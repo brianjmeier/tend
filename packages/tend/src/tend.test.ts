@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { BuildId, RoleId, TendyId, type Answer, type Json, type ReportedGroup } from "../../protocol/src/index"
+import { BuildId, RoleId, TendyId, type Answer, type ReportedGroup } from "../../protocol/src/index"
 import { fakeWorld } from "../../world/src/fake"
 import { FROM_UNKNOWN, localMachine } from "../../world/src/index"
 import { doneAll } from "./answers"
@@ -8,9 +8,9 @@ import { LANDED_BY_ITS_TENDY, PERSON_LANDS_NOTHING } from "./land"
 import { ListenerId, ToolkitId } from "./ids"
 import { personCaller, toolkitCaller, type Caller, type MadeBy } from "./ports"
 import { REPOSITORY_BY_A_TENDY } from "./repository"
-import { COMPACTED_BY_ITS_TENDY, FORKED_BY_ITS_TENDY, HANDED_BY_ITS_TOOLKIT, NAME_PROPOSED_BY_ITS_TENDY, noWorktreeWords, PERSON_HOLDS_NO_WORKTREE, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, TROUBLE_SHOWN_BY_ITS_TOOLKIT, ERASED_BY_ITS_TENDY, DESCRIBED_BY_ITS_TENDY } from "./tend"
+import { COMPACTED_BY_ITS_TENDY, FORKED_BY_ITS_TENDY, NAME_PROPOSED_BY_ITS_TENDY, noWorktreeWords, PERSON_HOLDS_NO_WORKTREE, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "./tend"
 import { BLANK_COMMAND, fetchAddressWords, FETCHED_BY_ITS_TENDY, RUN_BY_ITS_TENDY } from "./tend"
-import { fromMissingWords, GIVEN_BY_A_TENDY, openTend, STARTED_FROM_ITS_TENDY, START_FROM_WORDS, parsePlace, PLACES, placeWords, TROUBLES_BY_A_TOOLKIT, type Host, type Store, type Tend } from "./tend"
+import { GIVEN_BY_A_TENDY, openTend, parsePlace, PLACES, placeWords, TROUBLES_BY_A_TOOLKIT, type Host, type Store, type Tend } from "./tend"
 
 describe("a start's place", () => {
   test("reads inside and beside, and nothing else", () => {
@@ -27,10 +27,6 @@ describe("a start's place", () => {
       tend.start({ role: "planner", name: null, brief: "Plan the week.", machine: null, route: null, once: null }),
       // @ts-expect-error
       tend.start("planner", "Plan the week.", "inside"),
-      // @ts-expect-error
-      tend.startHanded("planner", "Plan the week.", ["pen"]),
-      // @ts-expect-error
-      tend.startHanded({ role: "planner", parent: TendyId.spelled("t-oak"), name: null, brief: "Plan the week.", machine: null, route: null, once: null }, ["pen"]),
     ]
     expect(typeof unplaced).toBe("function")
   })
@@ -86,8 +82,6 @@ describe("a verb only a Tendy may ask", () => {
     ["chooseRepository own", (tend) => tend.chooseRepository("own", "https://example.com/o/shed.git"), denied(REPOSITORY_BY_A_TENDY)],
     ["chooseRepository", (tend) => tend.chooseRepository(TENDY, "https://example.com/o/shed.git"), denied(REPOSITORY_BY_A_TENDY)],
     ["startForked", (tend) => tend.startForked("fixer", "Fix the shelf.", "inside", null), denied(FORKED_BY_ITS_TENDY)],
-    ["hand", (tend) => tend.hand(TENDY, "pen"), denied(HANDED_BY_ITS_TOOLKIT)],
-    ["takeBack", (tend) => tend.takeBack(TENDY, "pen"), denied(HANDED_BY_ITS_TOOLKIT)],
     ["trouble", (tend) => tend.trouble({ key: "shelf" } as never), denied(TROUBLE_SHOWN_BY_ITS_TOOLKIT)],
     ["propose", (tend) => tend.propose({ kind: "add" } as never), denied(PROPOSED_BY_ITS_TENDY)],
     ["give", (tend) => tend.give("/work/sheet.csv", null), denied(GIVEN_BY_A_TENDY)],
@@ -118,10 +112,9 @@ describe("a give", () => {
   const tendy: Caller = { kind: "tendy", who: { kind: "tendy", tendy: TENDY }, role: ROLE, garden: TENDY }
   const opened = (caller: Caller, madeBy: MadeBy): Tend => openTend({ host, caller, madeBy, machine: localMachine(), build: BuildId.spelled("test.1"), builtFrom: FROM_UNKNOWN, world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit: null }).tend
 
-  test("is a Tendy's, in its own call or its own listener: a part's hander, the person and a toolkit's own hand are refused in words, and never reach the daemon", async () => {
+  test("is a Tendy's, in its own call or its own listener: the person and a toolkit's own hand are refused in words, and never reach the daemon", async () => {
     const refusedOf = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
     const listener = ListenerId.spelled("watch")
-    expect(refusedOf(await opened(tendy, { kind: "handed", toolkit: ToolkitId.spelled("shelf"), on: TendyId.spelled("t-moss") }).give("/work/sheet.csv", null))).toBe(`denied: ${GIVEN_BY_A_TENDY}`)
     expect(refusedOf(await opened(personCaller(TENDY), { kind: "caller" }).give("/work/sheet.csv", null))).toBe(`denied: ${GIVEN_BY_A_TENDY}`)
     expect(refusedOf(await opened(toolkitCaller(TENDY), { kind: "caller" }).give("/work/sheet.csv", null))).toBe(`denied: ${GIVEN_BY_A_TENDY}`)
     expect(asked).toEqual([])
@@ -147,11 +140,8 @@ describe("a command and a fetch", () => {
   const refusedOf = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
   const listener = ListenerId.spelled("watch")
 
-  test("are a Tendy's, in its own call or its own listener: a part's hander is refused in words and never reaches the daemon", async () => {
+  test("are a Tendy's, in its own call or its own listener", async () => {
     asked.length = 0
-    const handed = opened(tendy, { kind: "handed", toolkit: ToolkitId.spelled("shelf"), on: TendyId.spelled("t-moss") })
-    const refusals = await Promise.all([handed.run("git log").then(refusedOf), handed.fetch("https://example.com/x").then(refusedOf)])
-    expect([refusals, asked]).toEqual([[`denied: ${RUN_BY_ITS_TENDY}`, `denied: ${FETCHED_BY_ITS_TENDY}`], []])
     const its: readonly MadeBy[] = [{ kind: "caller" }, { kind: "listener", listener }, { kind: "written", listener }]
     const answers = await Promise.all(its.flatMap((madeBy) => [opened(tendy, madeBy).run("git log"), opened(tendy, madeBy).fetch("https://example.com/x")]))
     expect([answers.map((answer) => answer.kind), asked]).toEqual([
@@ -185,10 +175,8 @@ describe("a landing", () => {
   const tendy: Caller = { kind: "tendy", who: { kind: "tendy", tendy: TENDY }, role: RoleId.spelled("builder"), garden: TENDY }
   const opened = (madeBy: MadeBy): Tend => openTend({ host, caller: tendy, madeBy, machine: localMachine(), build: BuildId.spelled("test.1"), builtFrom: FROM_UNKNOWN, world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit: ToolkitId.spelled("shelf") }).tend
 
-  test("is a Tendy's, in its own call or its own listener: a part hander's is refused in words and never reaches the daemon", async () => {
-    const refusedOf = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
+  test("is a Tendy's, in its own call or its own listener", async () => {
     const listener = ListenerId.spelled("watch")
-    expect([refusedOf(await opened({ kind: "handed", toolkit: ToolkitId.spelled("shelf"), on: TendyId.spelled("t-moss") }).land()), asked]).toEqual([`invalid: ${LANDED_BY_ITS_TENDY}`, []])
     const its: readonly MadeBy[] = [{ kind: "caller" }, { kind: "listener", listener }, { kind: "written", listener }]
     const answers = await Promise.all(its.map((madeBy) => opened(madeBy).land()))
     expect([answers.map((answer) => answer.kind), asked]).toEqual([["done", "done", "done"], ["land", "land", "land"]])
@@ -214,11 +202,10 @@ describe("a Tendy's own listener", () => {
   const ownOnly = (tend: Tend): Promise<readonly string[]> =>
     Promise.all([tend.startForked("fixer", "Fix the shelf.", "inside", null), tend.chooseRepository("own", "https://example.com/o/shed.git")].map(async (answer) => refusedOf(await answer)))
 
-  test("writes, erases and reads its own board as its Tendy, and a part's hander does none of it", async () => {
+  test("writes, erases and reads its own board as its Tendy", async () => {
     expect(await board(opened({ kind: "listener", listener }))).toEqual(["done", "done", "done"])
     expect(await board(opened({ kind: "written", listener }))).toEqual(["done", "done", "done"])
     expect(asked).toEqual(["describe", "erase", "described", "describe", "erase", "described"])
-    expect(await board(opened({ kind: "handed", toolkit: ToolkitId.spelled("shelf"), on: TendyId.spelled("t-moss") }))).toEqual([`denied: ${DESCRIBED_BY_ITS_TENDY}`, `denied: ${ERASED_BY_ITS_TENDY}`, `denied: ${DESCRIBED_BY_ITS_TENDY}`])
   })
 
   test("never forks its Tendy or chooses its Tendy's repository: those copy or change the Tendy itself, so stay its own call", async () => {
@@ -226,41 +213,6 @@ describe("a Tendy's own listener", () => {
     expect(await ownOnly(opened({ kind: "listener", listener }))).toEqual([`denied: ${FORKED_BY_ITS_TENDY}`, `denied: ${REPOSITORY_BY_A_TENDY}`])
     expect(await ownOnly(opened({ kind: "written", listener }))).toEqual([`denied: ${FORKED_BY_ITS_TENDY}`, `denied: ${REPOSITORY_BY_A_TENDY}`])
     expect(asked).toEqual([])
-  })
-})
-
-describe("a handed start from the conversation", () => {
-  const TENDY = TendyId.spelled("t-quiet-heron")
-  const ROLE = RoleId.spelled("planner")
-  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }) }
-  const asked: Json[] = []
-  const host = new Proxy({} as Host, {
-    get: () => (_tend: Tend, input: Json, handing: Json) => {
-      asked.push({ input, handing })
-      return Promise.resolve(doneAll({ started: "t-new" }))
-    },
-  })
-  const tendy: Caller = { kind: "tendy", who: { kind: "tendy", tendy: TENDY }, role: ROLE, garden: TENDY }
-  const opened = (madeBy: MadeBy): Tend => openTend({ host, caller: tendy, madeBy, machine: localMachine(), build: BuildId.spelled("test.1"), builtFrom: FROM_UNKNOWN, world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit: ToolkitId.spelled("desk") }).tend
-  const start = { role: "builder", parent: TENDY, name: null, brief: "Build the shelf.", machine: null, route: null, once: "shelf" } as const
-  const refusedOf = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
-
-  test("is a Tendy's own call: a listener's hand is refused in words and never reaches the daemon, a start from the brief from it does, and the Tendy's own reaches it saying conversation", async () => {
-    const listener = ListenerId.spelled("watch")
-    expect(refusedOf(await opened({ kind: "listener", listener }).startHanded({ ...start, from: "conversation", reads: { kind: "tip" } }, ["pen"]))).toBe(`denied: ${STARTED_FROM_ITS_TENDY}`)
-    expect(asked).toEqual([])
-    expect(refusedOf(await opened({ kind: "listener", listener }).startHanded({ ...start, from: "brief", reads: { kind: "tip" } }, ["pen"]))).toBe("done")
-    expect(refusedOf(await opened({ kind: "caller" }).startHanded({ ...start, from: "conversation", reads: { kind: "tip" } }, ["pen"]))).toBe("done")
-    expect(asked.map((one) => (one as { handing: { from: string } }).handing.from)).toEqual(["brief", "conversation"])
-  })
-
-  test("from is brief or conversation, and any other word is refused in words", async () => {
-    expect(refusedOf(await opened({ kind: "caller" }).startHanded({ ...start, from: "chat" as never, reads: { kind: "tip" } }, ["pen"]))).toBe(`invalid: ${START_FROM_WORDS}`)
-  })
-
-  test("a start with no from names its toolkit, written before from was required, for the person to update", async () => {
-    const { from: _from, ...unsaid } = { ...start, from: "brief" }
-    expect(refusedOf(await opened({ kind: "caller" }).startHanded(unsaid as never, ["pen"]))).toBe(`invalid: ${fromMissingWords("desk")}`)
   })
 })
 

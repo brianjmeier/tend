@@ -44,7 +44,6 @@ export default defineToolkit({
     ],
     helpers: [],
   },
-  parts: {},
   skills: [],
   components: {},
   ended: async () => {},

@@ -27,7 +27,6 @@ const allowing = (id: string, on: string, rule: (call: GatedCall) => Ruling): To
     publishes: {},
     base: false,
     supervises: { covers: "owner", supervisors: [{ id: "reviewer-requests", when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" && call.gated.call === on ? call : null), then: async (_tend: Tend, call: GatedCall) => rule(call) }], helpers: [] },
-    parts: {},
     skills: [],
     components: {},
     ended: async () => {},

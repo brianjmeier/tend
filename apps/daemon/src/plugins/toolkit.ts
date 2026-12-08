@@ -86,7 +86,6 @@ export const pluginsToolkit = (plugins: Plugins): Toolkit =>
     publishes: {},
     base: false,
     supervises: null,
-    parts: {},
     skills: [],
     components: {},
     ended: async () => {},

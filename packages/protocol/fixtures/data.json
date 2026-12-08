@@ -646,9 +646,8 @@
                   "kind": "role"
                 },
                 {
-                  "kind": "handed",
-                  "part": "author",
-                  "by": "t-fern"
+                  "kind": "garden",
+                  "at": "t-fern"
                 }
               ]
             }

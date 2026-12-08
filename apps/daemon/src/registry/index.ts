@@ -1,13 +1,13 @@
 import { closest, componentId, CORE_SOURCES, GARDENER, isRecord, componentRefusal, offeredFirstIn, parseTemplate, roleNameOf, pluginsLockOf, PLUGINS_LOCK, writtenForWords, type Catalogue, type FolderNames, type Region, type RoleId, type RoleInfo, type SourceCatalogue } from "../../../../packages/protocol/src/index"
-import { expandToJsonSchema, sameSchema, type ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
+import { expandToJsonSchema, type ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
 import { shownWorksIn, type Role } from "../../../../packages/tend/src/role"
 import type { Tool } from "../../../../packages/tend/src/tool"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { derivedClash, isDerived, withDerived } from "../../../../packages/tend/src/derived"
 import { baseCarryWords, basePicks, holdingBase, startersOf } from "../../../../packages/tend/src/helpers"
-import { openOfCall, openPicksOf, roleHeld, toolOfCall, toolsHeld, type Held as Holds, type Holding } from "../../../../packages/tend/src/holding"
+import { roleHeld, toolOfCall, toolsHeld, type Held as Holds, type Holding } from "../../../../packages/tend/src/holding"
 import { boardRefusal, componentCatalogue, toolkitSources } from "../../../../packages/tend/src/starts"
-import { callName, sourceName, toolkitOf, type CallName, type ToolkitId, type ToolName } from "../../../../packages/tend/src/ids"
+import { sourceName, toolkitOf, type CallName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { FileError, thrownWords, type Files } from "../../../../packages/world/src/index"
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version"
@@ -228,8 +228,7 @@ const byId = (a: Role, b: Role): number => a.id.localeCompare(b.id)
 const roleInfos = (roles: ReadonlyMap<string, Role>, toolkits: ReadonlyMap<string, Toolkit>, yours: ReadonlySet<string>): readonly RoleInfo[] => {
   const all = [...roles.values()]
   const ordered = [...all.filter((role) => !yours.has(role.id)).sort(byId), ...all.filter((role) => yours.has(role.id)).sort(byId)]
-  const code = { role: (id: RoleId) => roles.get(id) ?? null, toolkit: (id: ToolkitId) => toolkits.get(id) ?? null }
-  const wearable = (role: RoleId): boolean => startersOf(toolkits.values(), role).length === 0 && openPicksOf(code, roles.get(role)!).length === 0
+  const wearable = (role: RoleId): boolean => startersOf(toolkits.values(), role).length === 0
   return ordered.map((role): RoleInfo => ({ id: role.id, name: roleNameOf(role.id), palette: role.palette, offeredFirst: role.offeredFirst, pickable: wearable(role.id), worksIn: shownWorksIn(role.worksIn) }))
 }
 
@@ -275,19 +274,6 @@ const carryRefusal = (toolkits: ReadonlyMap<string, Toolkit>, missing: Missing, 
 
 const toolkitsIn = (toolkits: ReadonlyMap<string, Toolkit>) => ({ toolkit: (id: ToolkitId): Toolkit | null => toolkits.get(id) ?? null })
 
-const fillRefusals = (toolkits: ReadonlyMap<string, Toolkit>, missing: Missing, filler: Toolkit): readonly Said[] => {
-  const opens = [...toolkits.values()].flatMap((toolkit) => Object.keys(toolkit.opens).map((name) => callName(toolkit.id, name as ToolName)))
-  return Object.values(filler.parts).flatMap((part) =>
-    Object.keys(part.fills).flatMap((key) => {
-      const call = key as CallName
-      const open = openOfCall(toolkitsIn(toolkits), call)
-      const says = `${filler.id}'s part ${part.name} fills ${call}`
-      if (open === null) return [saidOf(missing, toolkitOf(call), says, `, which is no open tool: the closest is ${closest(call, opens).join(", ")}`)]
-      return sameSchema(open.input, part.fills[key]!.input) ? [] : [own(`${says} taking another input than ${call}, which ${toolkitOf(call)} declares`)]
-    }),
-  )
-}
-
 export const loadedCatalogue = (toolkits: Iterable<Toolkit>): Catalogue => {
   const all = [...toolkits]
   return { sources: loadedSources(all), components: componentCatalogue(all) }
@@ -323,7 +309,6 @@ type Checked = { readonly toolkits: ReadonlyMap<string, Found<Toolkit>>; readonl
 const problemsOf = (checked: Checked, provided: readonly Toolkit[], refused: Missing): readonly Problem[] => {
   const toolkits = withProvided(checked.toolkits, provided)
   const missing: Missing = (id) => (toolkits.has(id) ? null : refused(id))
-  const found = [...checked.toolkits.values()]
   const roles = [...checked.roles.values()]
   const at = (entry: Entry, said: readonly Said[]): readonly Problem[] => said.map((one) => ({ entry, ...one }))
   const catalogue = loadedCatalogue(toolkits.values())
@@ -332,9 +317,8 @@ const problemsOf = (checked: Checked, provided: readonly Toolkit[], refused: Mis
   const unknownWords = (role: Role, call: CallName): Said => saidOf(missing, toolkitOf(call), `${role.id} picks ${call}`, ", which no toolkit has")
   const declared = componentCatalogue(toolkits.values())
   const stages: readonly (() => readonly Problem[])[] = [
-    () => found.flatMap((one) => at(one, fillRefusals(toolkits, missing, one.value))),
     () => [...toolkits.values()].flatMap((toolkit) => at(provider(toolkit.id), componentRefusals(toolkit, catalogue).map(own))),
-    () => roles.flatMap((one) => at(one, one.value.tools.filter((call) => tool(call) === null && openOfCall(toolkitsIn(toolkits), call) === null).map((call) => unknownWords(one.value, call)))),
+    () => roles.flatMap((one) => at(one, one.value.tools.filter((call) => tool(call) === null).map((call) => unknownWords(one.value, call)))),
     () => roles.flatMap((one) => at(one, basePicks(one.value, toolkits.values()).map(own))),
     () => roles.flatMap((one) => at(one, one.value.carries.flatMap((id) => carryRefusal(toolkits, missing, one.value.id, id)))),
     () => roles.flatMap((one) => at(one, [boardRefusal(one.value, declared)].filter((why) => why !== null).map(own))),

@@ -449,54 +449,6 @@ describe("roles.words", () => {
     await daemon.stop()
     expect(builder).toEqual({ status: 200, body: { tools: ["crew.start", "crew.mail", "crew.takeRole", "files.give", "shelf.peek", "shelf.put", "mcp_proxy.search", "mcp_proxy.describe", "mcp_proxy.call", "pantry.take"], listens: ["restock"] } })
   })
-  test("a Tendy handed a part is listed that part's tool by the daemon's own door, and once it is taken back it is not", async () => {
-    const code = await scratch()
-    await cp(ACCEPTANCE, code, { recursive: true })
-    const role = `${code}/roles/builder.ts`
-    await writeFile(role, (await readFile(role, "utf8")).replace('"shelf.put"]', '"shelf.put", "chore.hand", "chore.back"]'))
-    await writeFile(
-      `${code}/toolkits/chore.ts`,
-      `import { defineToolkit, done } from "tend"
-
-export default defineToolkit({
-  id: "chore",
-  name: "Chore",
-  settings: [],
-  secrets: [],
-  tools: {
-    hand: { says: "Hands the job to the Tendy named.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.hand(input.tendy, "job") },
-    back: { says: "Takes the job back from the Tendy named.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.takeBack(input.tendy, "job") },
-  },
-  listens: [],
-  publishes: {},
-  base: false,
-  supervises: null,
-  parts: { job: { tools: { finish: { says: "Says the job is finished.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: {}, listens: [], skills: [], owes: null } },
-  skills: [],
-  components: {},
-  ended: async () => {},
-})
-`,
-    )
-    const daemon = await startedOn(helperStandIn(realWorld()), code, (under) => realBuild(`${under}/builds`, SDK), NONE, "yolo")
-    const lead = await startUnder(daemon, "builder", await homeOf(daemon))
-    const leadToken = tendyToken(daemon, 0)
-    const worker = await startUnder(daemon, "builder", lead)
-    const relaunched = async (words: string): Promise<readonly string[]> => {
-      const launched = daemon.program.launches().length
-      daemon.program.play([{ kind: "say", text: "listed" }])
-      await rpc(daemon, "tendies.say", daemon.app, { tendy: worker, words, id: sayOf(words), goes: "now", files: [] })
-      await until(async () => daemon.program.launches().length, (count) => count > launched)
-      return mcpTools(daemon, tendyToken(daemon, launched))
-    }
-    const before = await mcpTools(daemon, tendyToken(daemon, 1))
-    const handed = await rpcAnswer(daemon, "tools.call", leadToken, { call: "chore.hand", input: { tendy: worker } })
-    const holding = await relaunched("finish the job")
-    const takenBack = await rpcAnswer(daemon, "tools.call", leadToken, { call: "chore.back", input: { tendy: worker } })
-    const after = await relaunched("look again")
-    await daemon.stop()
-    expect([before.includes("chore_finish"), handed.kind, holding.includes("chore_finish"), takenBack.kind, after.includes("chore_finish")]).toEqual([false, "done", true, "done", false])
-  })
 })
 
 describe("a press the window sends over the socket", () => {
@@ -607,7 +559,7 @@ describe("the composed daemon, while its code changes", () => {
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
     const kit = (id: string, tool: string): string =>
-      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { ${tool}: { says: "Does it.", input: {}, onlyReads: true, call: async () => done("${tool}", true) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })\n`
+      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { ${tool}: { says: "Does it.", input: {}, onlyReads: true, call: async () => done("${tool}", true) } }, listens: [], publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })\n`
     await writeFile(`${code}/toolkits/lamp.ts`, kit("lamp", "light"))
     await writeFile(`${code}/toolkits/dusk.ts`, kit("dusk", "fall"))
     const role = `${code}/roles/fixer.ts`
@@ -646,7 +598,7 @@ describe("the composed daemon, while its code changes", () => {
     const own = await scratch()
     const source = await scratch()
     const kit = (id: string): string =>
-      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { shine: { says: "Shines.", input: {}, onlyReads: true, call: async () => done("shine", true) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })\n`
+      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { shine: { says: "Shines.", input: {}, onlyReads: true, call: async () => done("shine", true) } }, listens: [], publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })\n`
     await mkdir(`${own}/toolkits`, { recursive: true })
     await writeFile(`${own}/toolkits/lamp.ts`, kit("lamp"))
     await mkdir(`${source}/toolkits`, { recursive: true })
@@ -681,7 +633,7 @@ describe("the composed daemon, while its code changes", () => {
     const own = await scratch()
     const source = await scratch()
     const kit = (id: string): string =>
-      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { shine: { says: "Shines.", input: {}, onlyReads: true, call: async () => done("shine", true) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })\n`
+      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { shine: { says: "Shines.", input: {}, onlyReads: true, call: async () => done("shine", true) } }, listens: [], publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })\n`
     await mkdir(`${own}/toolkits`, { recursive: true })
     await writeFile(`${own}/toolkits/lamp.ts`, kit("lamp"))
     await mkdir(`${source}/toolkits`, { recursive: true })

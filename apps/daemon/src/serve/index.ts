@@ -3,7 +3,7 @@ import { WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Arrived, MachineId, Serve, Served } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
-import type { PartName, ToolkitId } from "../../../../packages/tend/src/ids"
+import type { ToolkitId } from "../../../../packages/tend/src/ids"
 import type { Claim } from "../state/index"
 import { isHoldPath } from "../update/index"
 import { dataLines } from "./data-lines"
@@ -12,7 +12,7 @@ import type { Pulse } from "./pulse"
 
 export type RuntimeHand = Extract<Hand, { readonly kind: "tendy" | "tend" }>
 
-export type Made = { readonly kind: "asked" } | { readonly kind: "pressed"; readonly pressed: Pressed } | { readonly kind: "helping"; readonly toolkit: ToolkitId; readonly owner: TendyId } | { readonly kind: "handing"; readonly toolkit: ToolkitId; readonly parts: readonly PartName[] }
+export type Made = { readonly kind: "asked" } | { readonly kind: "pressed"; readonly pressed: Pressed } | { readonly kind: "helping"; readonly toolkit: ToolkitId; readonly owner: TendyId }
 
 export type Caller = { readonly kind: "app"; readonly made: Made; readonly claim: Claim | null } | { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "runtime"; readonly hand: RuntimeHand; readonly made: Made; readonly claim: Claim | null }
 
