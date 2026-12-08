@@ -175,17 +175,6 @@ const exited = (child: ChildProcess): Promise<Exit> =>
     child.once("exit", (code, signal) => resolve(exitOf(code, signal)))
   })
 
-const collected = (readable: Readable | null): Promise<Uint8Array> =>
-  new Promise((resolve) => {
-    const chunks: Buffer[] = []
-    if (readable === null) {
-      resolve(new Uint8Array())
-      return
-    }
-    readable.on("data", (chunk: Buffer) => chunks.push(chunk))
-    readable.on("close", () => resolve(new Uint8Array(Buffer.concat(chunks))))
-  })
-
 const streamOf = (readable: Readable): ReadableStream<Uint8Array> =>
   new ReadableStream<Uint8Array>({
     start: (controller) => {
@@ -238,25 +227,18 @@ export const realRun = (timers: Timers): Processes["run"] => (cmd, signal) => {
   if (signal !== null && signal.aborted) return Promise.reject(signal.reason)
   const fault = preflightSpawn(cmd)
   if (fault !== null) return Promise.resolve(notStarted(faultWords(fault)))
-  const child = spawn(cmd.program, [...cmd.args], { cwd: cmd.cwd, env: childEnv(cmd), stdio: ["pipe", "pipe", "pipe"], detached: true })
-  const exit = exited(child)
-  const stdout = collected(child.stdout)
-  const stderr = collected(child.stderr)
-  const finished = spawned(child).then(async (failed): Promise<Output> => {
-    if (failed !== null) return notStarted(`${cmd.program}: ${String(failed)}`)
-    child.stdin?.on("error", () => {})
-    child.stdin?.end(cmd.stdin)
-    const [ended, out, err] = await Promise.all([exit, stdout, stderr])
-    return { exit: ended, stdout: out, stderr: err }
-  })
+  let child: Bun.Subprocess<Uint8Array, "pipe", "pipe">
+  try {
+    child = Bun.spawn([cmd.program, ...cmd.args], { cwd: cmd.cwd, env: childEnv(cmd), stdin: cmd.stdin, stdout: "pipe", stderr: "pipe", detached: true })
+  } catch (failed) {
+    return Promise.resolve(notStarted(`${cmd.program}: ${String(failed)}`))
+  }
+  const exit = child.exited.then(() => exitOf(child.exitCode, child.signalCode))
+  const finished = Promise.all([exit, new Response(child.stdout).bytes(), new Response(child.stderr).bytes()]).then(([ended, out, err]): Output => ({ exit: ended, stdout: out, stderr: err }))
   if (signal === null) return finished
   return new Promise<Output>((resolve, reject) => {
     const aborted = (): void => {
       const pid = child.pid
-      if (pid === undefined) {
-        reject(signal.reason)
-        return
-      }
       signalled(pid, "SIGTERM")
       void goneWithin(pid, exit, timers, RUN_STOP_GRACE_MS).then((gone) => {
         if (!gone) signalled(pid, "SIGKILL")

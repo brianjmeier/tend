@@ -26,7 +26,7 @@ const fifo = async (): Promise<string> => {
 }
 
 const shell = (script: string, told: string, signal: AbortSignal): Promise<unknown> =>
-  world.processes.run({ program: "/bin/sh", args: ["-c", script, "sh", told], cwd: ROOT, env: [["PATH", PATH]], stdin: new Uint8Array() }, signal).catch((error: unknown) => error)
+  realRun(manualClock(FAKE_START))({ program: "/bin/sh", args: ["-c", script, "sh", told], cwd: ROOT, env: [["PATH", PATH]], stdin: new Uint8Array() }, signal).catch((error: unknown) => error)
 
 describe("a process run is stopped by a signal it can clean up after", () => {
   test("an abort sends TERM first, which a program can trap and act on", async () => {
