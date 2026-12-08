@@ -8,7 +8,7 @@ export const ZOOM_MIN = ZOOM_PERCENT.least / 100
 export const ZOOM_MAX = ZOOM_PERCENT.most / 100
 export const ZOOM_PER_100PX = 1.2
 export const WHEEL_LINE_PX = 16
-const MARGIN_PX = 24
+export const CANVAS_IN_PX = 24
 export const KEPT_IN_VIEW_PX = 48
 const FIT_ZOOM_MAX = 1
 
@@ -72,25 +72,25 @@ export const pinchCamera = (from: { readonly camera: Camera; readonly a: Point; 
 
 export const centreOf = (pane: Size): Point => ({ x: pane.width / 2, y: pane.height / 2 })
 
-const fitAcross = (extent: Size, pane: Size): number => (extent.width > 0 ? (pane.width - MARGIN_PX * 2) / extent.width : FIT_ZOOM_MAX)
+const fitAcross = (extent: Size, pane: Size): number => (extent.width > 0 ? (pane.width - CANVAS_IN_PX * 2) / extent.width : FIT_ZOOM_MAX)
 
 export const reachOf = (world: Size, cards: readonly Box[]): Size => ({ width: Math.max(world.width, ...cards.map((card) => card.x + card.width)), height: Math.max(world.height, ...cards.map((card) => card.y + card.height)) })
 
-export const firstCamera = (extent: Size, pane: Size): Camera => ({ scale: clamp(fitAcross(extent, pane), LADDER[0]! / 100, FIT_ZOOM_MAX), x: MARGIN_PX, y: MARGIN_PX })
+export const firstCamera = (extent: Size, pane: Size): Camera => ({ scale: clamp(fitAcross(extent, pane), LADDER[0]! / 100, FIT_ZOOM_MAX), x: CANVAS_IN_PX, y: CANVAS_IN_PX })
 
 export const COLUMN_PX = 720
 
-export const columnOf = (pane: Size, beside: number): number => Math.max(0, pane.width - beside - 2 * MARGIN_PX)
+export const columnOf = (pane: Size, beside: number): number => Math.max(0, pane.width - beside - 2 * CANVAS_IN_PX)
 
 const whole = (length: number): number => Math.max(1, length)
 
 const fitsColumn = (width: number): number => Math.min(1, whole(width) / COLUMN_PX)
 
-export const keptOf = (camera: Camera, pane: Size): Kept => ({ across: (MARGIN_PX - camera.x) / camera.scale / COLUMN_PX, down: (MARGIN_PX - camera.y) / camera.scale / COLUMN_PX, zoom: camera.scale, width: pane.width })
+export const keptOf = (camera: Camera, pane: Size): Kept => ({ across: (CANVAS_IN_PX - camera.x) / camera.scale / COLUMN_PX, down: (CANVAS_IN_PX - camera.y) / camera.scale / COLUMN_PX, zoom: camera.scale, width: pane.width })
 
 export const cameraOf = (kept: Kept, pane: Size): Camera => {
   const scale = zoomed(kept.zoom * Math.min(1, fitsColumn(pane.width) / fitsColumn(kept.width)))
-  return { scale, x: MARGIN_PX - kept.across * COLUMN_PX * scale, y: MARGIN_PX - kept.down * COLUMN_PX * scale }
+  return { scale, x: CANVAS_IN_PX - kept.across * COLUMN_PX * scale, y: CANVAS_IN_PX - kept.down * COLUMN_PX * scale }
 }
 
 const overlaps = (from: number, length: number, start: number, span: number): boolean => from < start + span && from + length > start

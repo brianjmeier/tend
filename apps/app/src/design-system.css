@@ -127,6 +127,7 @@
   --spacing-head: 46px;
   --spacing-window-head: 62px;
   --spacing-side-in: calc(var(--spacing) * 2.5);
+  --spacing-canvas-in: 24px;
 
   --text-pane-title: 14.5px;
   --text-prose: 14.5px;

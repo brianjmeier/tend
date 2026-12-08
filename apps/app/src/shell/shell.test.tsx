@@ -11,6 +11,7 @@ import { frame } from "../../test-support/dom"
 import { shellDragsFrom } from "../../test-support/drag-region"
 import { pageAt } from "../../test-support/page"
 import { fakeScroll, stripsUnlaid } from "../../test-support/scroll"
+import { CANVAS_IN_PX, firstCamera } from "../descriptions/parts/conversation/camera"
 import { openingOf, type OpenTab } from "./tabs"
 
 afterEach(cleanup)
@@ -290,3 +291,13 @@ describe("the frame's top strip in the desktop window", () => {
   })
 })
 
+
+describe("regions drawn below the canvas", () => {
+  test("start at the canvas's own inset, one token across widths, so they line up with the cards drawn inside it", async () => {
+    await shell([MOSS_TAB], MOSS_TAB, describedAs(fixture(), MOSS, lines('root = Stack("stack", [notes])', 'notes = Card([Title("Notes")])')))
+    const body = document.querySelector("[data-conversation]")!.closest<HTMLElement>("[class*='has-[[data-conversation]]']")!
+    const regionInsets = body.className.split(" ").filter((one) => one.includes("[data-regions-part]"))
+    const stylesheet = await Bun.file(new URL("../design-system.css", import.meta.url)).text()
+    expect([regionInsets, stylesheet.match(/--spacing-canvas-in: (\d+)px;/)?.[1], firstCamera({ width: 0, height: 0 }, { width: 800, height: 600 }).x]).toEqual([["has-[[data-conversation]]:[&_[data-regions-part]:not([data-conversation]_*)]:mx-canvas-in"], `${CANVAS_IN_PX}`, CANVAS_IN_PX])
+  })
+})
