@@ -4,7 +4,7 @@ import { type ListedSetting, type RoleId, type RolesStarted } from "../../../../
 import { startPicked, startRemoved, startsOf, type OwnPair, type StartLine, type StartNote, type StartRow, type StartsReading, type StartsView } from "../../../../packages/view/src/starting"
 import { cx, Icon } from "../kit/icons"
 import { menuGroups, PressMenu, type MenuItem } from "../kit/menu"
-import { pressClass } from "../kit/primitives"
+import { IconButton } from "../kit/primitives"
 import type { GardenRowAt } from "./row-at"
 import { isHere, shownItems } from "./edits"
 import { readingKey, useGardenReading, usePendingFocus, type GardenReading, type ReadGarden } from "./garden-reading"
@@ -44,10 +44,7 @@ function RemovePress({ line, role, onRemove }: { readonly line: StartLine; reado
   const removes = line.removes
   if (removes === null) return null
   return (
-    <button type="button" aria-label={`Remove ${line.label} from ${role}`} className={pressClass("ghost")} onClick={() => onRemove(removes)}>
-      <Icon name="x" size={14} />
-      Remove
-    </button>
+    <IconButton name="trash" label={`Remove ${line.label} from ${role}`} size={14} box={24} className="" onClick={() => onRemove(removes)} />
   )
 }
 

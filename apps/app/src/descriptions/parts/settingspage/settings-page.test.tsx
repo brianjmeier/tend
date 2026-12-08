@@ -1042,7 +1042,7 @@ describe("a list", () => {
   const items = (id: string): readonly HTMLElement[] => within(row(id)).queryAllByRole("listitem")
 
   const seen = (id: string): readonly (readonly [string, string, boolean])[] =>
-    items(id).map((item) => [item.querySelector("[data-record-title]")?.textContent ?? "", item.querySelector("[data-source-mark] > span")?.textContent ?? "", within(item).queryByRole("button", { name: "Remove" }) !== null])
+    items(id).map((item) => [item.querySelector("[data-record-title]")?.textContent ?? "", item.querySelector("[data-source-mark] > span")?.textContent ?? "", within(item).queryByRole("button", { name: /^Remove / }) !== null])
 
   const sent = (shown: Daemon, before: number): readonly Json[] => shown.writes().slice(before).map((write) => write.value)
 
@@ -1364,9 +1364,9 @@ describe("a list", () => {
     await chosenFirst(shown, BUILDER, DECISIONS.id, [RUN, READ])
     await openGarden(shown.client, "builder 1")
     const before = shown.writes().length
-    await press(within(items(DECISIONS.id)[0]!).getByRole("button", { name: "Remove" }))
+    await press(within(items(DECISIONS.id)[0]!).getByRole("button", { name: /^Remove / }))
     await waitFor(() => expect(seen(DECISIONS.id)).toEqual([["Read the docs.", "set here", true], ["Never deploy.", "as Home", false]]))
-    await press(within(items(DECISIONS.id)[0]!).getByRole("button", { name: "Remove" }))
+    await press(within(items(DECISIONS.id)[0]!).getByRole("button", { name: /^Remove / }))
     await waitFor(() => expect(seen(DECISIONS.id)).toEqual([["Never deploy.", "as Home", false]]))
     expect([shown.writes().slice(before), mark(DECISIONS.id)]).toEqual([
       [

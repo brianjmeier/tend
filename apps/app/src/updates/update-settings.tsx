@@ -69,18 +69,17 @@ export function UpdateSettings({ port }: { readonly port: UpdatesPort }) {
   const kept = snapshot === null ? null : keptLineOf(snapshot)
   const progress = snapshot === null ? null : progressOf(snapshot)
   return (
-    <section aria-label="Updates" className="px-[10px] text-ui text-ink">
-      <div data-update-row="" className="flex min-h-[34px] flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-1">
-        <span className="font-mono text-fact text-muted">{snapshot === null ? "…" : (snapshot.staged?.buildId ?? snapshot.currentVersion)}</span>
+    <section aria-label="Updates" className="text-ui text-ink">
+      <div data-update-row="" className="flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2">
+        {line === null || line.kind === "running" ? null : <span className="font-mono text-fact text-muted">{snapshot?.staged?.buildId ?? snapshot?.currentVersion}</span>}
         <span className="min-w-0 flex-1 break-words">
-          {line === null ? "" : line.words}
+          {line === null ? "…" : line.words}
           {progress === null ? null : <span className="block text-muted">{progress}</span>}
         </span>
         {line === null || line.kind !== "news" || line.press === null ? null : <UpdatePressButton port={port} press={line.press} accept={accept} fail={fail} />}
       </div>
       {kept === null || snapshot === null || snapshot.kept === null ? null : (
-        <div data-update-kept="" className="flex min-h-[34px] flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-1">
-          <span className="font-mono text-fact text-muted">{snapshot.kept}</span>
+        <div data-update-kept="" className="flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2">
           <span className="min-w-0 flex-1 break-words">{kept.words}</span>
         </div>
       )}

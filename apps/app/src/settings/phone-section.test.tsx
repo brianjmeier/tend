@@ -282,11 +282,11 @@ describe("the phone under a machine in settings", () => {
     expect([view.getByRole("alert").textContent, view.queryByRole("switch", { name: "A phone reaches this machine" })]).toEqual(["the link to devbox is down, so phone.state got no answer", null])
   })
 
-  test("on a phone the relay address field is as tall as the foot's presses and wraps wide enough for its placeholder, while on a desktop it keeps its height and shrinks as before", async () => {
+  test("the relay address field is drawn like every settings text field: as tall as the others, the row's whole width under its label, and as tall as the foot's presses on a phone", async () => {
     const { calls } = keptPhone({ kind: "no-relay" }, [], CLIPBOARD)
     const view = await shownWith(calls)
     const tokens = view.getByLabelText("The relay's address").className.split(/\s+/)
     const untouched = tokens.filter((token) => !token.startsWith("touch:"))
-    expect([untouched.includes("h-6"), untouched.includes("min-w-0"), untouched.some((token) => token.startsWith("min-w-[")), tokens.includes("touch:min-h-11"), tokens.includes("touch:min-w-[min(220px,100%)]")]).toEqual([true, true, false, true, true])
+    expect([untouched.includes("h-7"), untouched.includes("w-full"), untouched.includes("basis-full"), tokens.includes("touch:min-h-11")]).toEqual([true, true, true, true])
   })
 })

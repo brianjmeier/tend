@@ -146,7 +146,7 @@ export function MoveHome({ moves, machine, name, home }: { readonly moves: HomeM
           <Icon name="home" size={14} />
         </span>
         <span className="flex min-w-0 flex-1 flex-col py-1">
-          <span className="font-medium">Home</span>
+          <span className="font-semibold">Home</span>
           {moving.kind === "running" ? <span role="status" className="text-meta text-muted">{`Moving Home to ${name}.`}</span> : null}
           {moving.kind !== "running" && waits ? <span role="status" className="text-meta text-amber">{waitingWords(took, name)}</span> : null}
           {moving.kind !== "running" && !waits ? <span className="text-meta text-muted">{restingWords(home, name)}</span> : null}

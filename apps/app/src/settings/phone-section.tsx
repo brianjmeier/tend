@@ -9,14 +9,14 @@ import { phoneView, RELAY_HTTPS, RELAY_RUN, relayInstructions, type PhoneDeviceV
 import { QrCode } from "../kit/qr-code"
 import { CodeLine } from "../kit/code-line"
 import { cx, Icon } from "../kit/icons"
-import { FOCUS_RING, Press, TYPED } from "../kit/primitives"
+import { Press, TYPED } from "../kit/primitives"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
 import { useAskedWhileSeen } from "../kit/asked-while-seen"
 import { noticeOf, outcomeOf } from "../outcome"
 import { Markdown } from "../transcript/markdown"
-import { Note } from "./note"
+import { LeadLine, Note } from "./note"
 import { PairingCode } from "./pairing-code"
-import { LABEL, MARK, ROW } from "./row"
+import { LABEL, MARK, ROW, WIDE_FIELD, WRAPPED_LABEL } from "./row"
 import { RecordLine, Records } from "../kit/records"
 import { Switch } from "../kit/switch"
 
@@ -66,7 +66,7 @@ const usePhone = (read: () => Promise<PhoneShown | Refused | Waits>, box: HTMLEl
   return { reading, reread }
 }
 
-const INPUT = cx("h-6 touch:min-h-11 min-w-0 touch:min-w-[min(220px,100%)] flex-1 rounded-press border border-line-strong bg-card px-2 font-mono text-ui text-ink placeholder:text-faint", FOCUS_RING)
+const INPUT = cx(WIDE_FIELD, "font-mono placeholder:text-faint")
 
 function PairingShown({ pairing, copy }: { readonly pairing: PhonePairingView; readonly copy: Copy }) {
   return (
@@ -236,7 +236,7 @@ function Relay({ written, advice, copy, onSave }: { readonly written: string; re
   return (
     <div data-phone-relay="">
       <div className={cx(ROW, "flex-wrap")}>
-        <label htmlFor="phone-relay" className="w-[150px] flex-none break-words font-semibold text-ink">
+        <label htmlFor="phone-relay" className={WRAPPED_LABEL}>
           The relay's address
         </label>
         <input
@@ -252,9 +252,11 @@ function Relay({ written, advice, copy, onSave }: { readonly written: string; re
           }}
         />
         {draft.trim() === written ? null : (
-          <Press kind="quiet" icon="check" onClick={() => void save()}>
-            Save
-          </Press>
+          <span className="ml-auto">
+            <Press kind="quiet" icon="check" onClick={() => void save()}>
+              Save
+            </Press>
+          </span>
         )}
       </div>
       <Advice advice={advice} refused={refused} copy={copy} />
@@ -267,13 +269,7 @@ const NOTE_TONE: Readonly<Record<PhoneView["tone"], "error" | "info" | "quiet" |
 function Said({ view }: { readonly view: PhoneView }) {
   const tone = NOTE_TONE[view.tone]
   if (tone === null) return null
-  if (tone === "quiet")
-    return (
-      <p role="status" data-phone-said="" className="m-0 break-words py-1 text-meta text-muted">
-        {view.words}
-      </p>
-    )
-  return <Note notice={{ words: view.words, tone }} />
+  return <LeadLine words={view.words} tone={tone} />
 }
 
 function PairPresses({ view, onPair, rekey }: { readonly view: PhoneView; readonly onPair: () => void; readonly rekey: ReactNode }) {
@@ -314,7 +310,7 @@ export function PhoneSection({ calls, machine, now }: { readonly calls: PhoneCal
   }
   const devices: readonly Shown[] = view.devices.map((device) => ({ ...device, revoke: () => calls.revoke(device.id) }))
   return (
-    <section ref={setBox} aria-label="The phone" data-phone={machine} className="pb-2">
+    <section ref={setBox} aria-label="The phone" data-phone={machine}>
       {view.relay?.kind === "refused" ? null : <Said view={view} />}
       {view.setting === null ? null : (
         <>

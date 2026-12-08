@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react"
 import { replacedWords, sameJson, type DrawnControl, type From, type Json, type ListControl, type ListedSetting, type ListItem, type Setting } from "../../../../packages/protocol/src/index"
 import { typedOf } from "../../../../packages/view/src/item-fields"
 import { HOME_NAME } from "../../../../packages/view/src/index"
-import { FOCUS_RING, Press, TYPED } from "../kit/primitives"
+import { Press, TYPED } from "../kit/primitives"
 import { cx } from "../kit/icons"
 import type { Notice } from "../kit/refusal"
 import { useScroll } from "../transcript/scroll"
@@ -17,12 +17,10 @@ import { SourceMark, SourceMarkOrNone } from "../kit/source-mark"
 import { JsonCode } from "./json-code"
 import { pickedField } from "./kind-fields"
 import type { DeclaredState, Listing } from "./use-declared"
-import { LABEL, ROW } from "./row"
+import { ROW_LINE, SETTING, WIDE_FIELD, WRAPPED_LABEL } from "./row"
 import { addsToWords, SAFETY_RULES } from "./safety-row"
 import { ImportRules } from "./import-rules"
 import { fieldPlaceOf, offersOf, type GardenRowAt, type RowAt } from "./row-at"
-
-const FIELD = cx("h-7 touch:min-h-11 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink", FOCUS_RING)
 
 function TextField({ setting, control, value, onCommit }: { readonly setting: Setting; readonly control: DrawnControl; readonly value: string; readonly onCommit: (value: string) => Promise<Notice | null> }) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -44,8 +42,7 @@ function TextField({ setting, control, value, onCommit }: { readonly setting: Se
       type="text"
       {...TYPED}
       aria-label={setting.label}
-      size={shown.length + 2}
-      className={cx(FIELD, "min-w-[220px] max-w-full")}
+      className={WIDE_FIELD}
       value={shown}
       onChange={(event) => setDraft(event.currentTarget.value)}
       onBlur={left}
@@ -60,7 +57,15 @@ function Field({ listed, control, now, state, at }: { readonly listed: ListedSet
   const { setting } = listed
   const choose = (value: Json): Promise<Notice | null> => state.write(setting, editOf(listed, value, at.here))
   if (control.kind === "json") return <JsonCode value={now.value} />
-  return pickedField({ label: setting.label, control, value: now.value, place: fieldPlaceOf(at), onChoose: (value) => void choose(value) }) ?? <TextField setting={setting} control={control} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />
+  const picked = pickedField({ label: setting.label, control, value: now.value, place: fieldPlaceOf(at), onChoose: (value) => void choose(value) })
+  if (picked === null) return <TextField setting={setting} control={control} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />
+  return <End>{picked}</End>
+}
+
+const HEAD = cx(ROW_LINE, "flex-wrap")
+
+function End({ children }: { readonly children: ReactNode }) {
+  return <span className="ml-auto flex min-w-0 max-w-full justify-end">{children}</span>
 }
 
 export const SET_HERE = "set here"
@@ -88,14 +93,16 @@ export function SecretRow({ listed, state, at }: { readonly listed: ListedSettin
     if (await state.replaceSecret(setting, value)) setReplacing(false)
   }
   return (
-    <div data-setting={setting.id}>
-      <div className={ROW}>
-        <span className={LABEL}>{setting.label}</span>
+    <div data-setting={setting.id} className={SETTING}>
+      <div className={HEAD}>
+        <span className={WRAPPED_LABEL}>{setting.label}</span>
         <SourceMark from={at.facts.secrets} />
         {replacing ? null : (
-          <Press kind="quiet" icon="retry" onClick={() => setReplacing(true)}>
-            Replace
-          </Press>
+          <End>
+            <Press kind="quiet" icon="retry" onClick={() => setReplacing(true)}>
+              Replace
+            </Press>
+          </End>
         )}
       </div>
       {replacing ? <SecretEntry label={setting.label} onSave={replace} onCancel={() => setReplacing(false)} /> : null}
@@ -108,9 +115,9 @@ export function SecretAway({ listed, at, machine }: { readonly listed: ListedSet
   const { setting } = listed
   if (!isHere(listed.from, at.here)) return null
   return (
-    <div data-setting={setting.id}>
-      <div className={ROW}>
-        <span className={LABEL}>{setting.label}</span>
+    <div data-setting={setting.id} className={SETTING}>
+      <div className={HEAD}>
+        <span className={WRAPPED_LABEL}>{setting.label}</span>
         <SourceMark from={at.facts.secrets} />
       </div>
       <p className="m-0 pb-1 text-meta text-muted">{`Replaced on ${machine} itself.`}</p>
@@ -122,9 +129,9 @@ export function ValueRow({ listed, control, state, at, below }: { readonly liste
   const { setting } = listed
   const now = shown(listed, state.edits.get(setting.id), at.here)
   return (
-    <div data-setting={setting.id}>
-      <div className={cx(ROW, "flex-wrap [&>:last-child]:ml-auto")}>
-        <span className={cx(LABEL, "min-w-[180px]")}>{setting.label}</span>
+    <div data-setting={setting.id} className={SETTING}>
+      <div className={HEAD}>
+        <span className={WRAPPED_LABEL}>{setting.label}</span>
         <SourceMarkOrNone from={markOf(now.from, at)} />
         <Field listed={listed} control={control} now={now} state={state} at={at} />
       </div>
@@ -156,14 +163,16 @@ export function ListRow({ listed, control, state, at }: { readonly listed: Liste
   const own = isHere(listed.from, at.here)
   if (unreadable(listed))
     return (
-      <div data-setting={setting.id}>
-        <div className={cx(ROW, "flex-wrap [&>:last-child]:ml-auto")}>
-          <span className={cx(LABEL, "min-w-[180px]")}>{setting.label}</span>
+      <div data-setting={setting.id} className={SETTING}>
+        <div className={HEAD}>
+          <span className={WRAPPED_LABEL}>{setting.label}</span>
           <SourceMarkOrNone from={markOf(listed.from, at)} />
           {own ? (
-            <Press kind="ghost" icon="trash" onClick={() => void state.write(setting, { kind: "default" })}>
-              Remove these rules
-            </Press>
+            <End>
+              <Press kind="ghost" icon="trash" onClick={() => void state.write(setting, { kind: "default" })}>
+                Remove these rules
+              </Press>
+            </End>
           ) : null}
         </div>
         <p className="m-0 pb-1 text-meta text-muted">{UNREADABLE}</p>

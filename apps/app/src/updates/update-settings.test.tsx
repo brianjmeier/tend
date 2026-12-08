@@ -81,7 +81,7 @@ test("each state reads as its words beside one press that carries a glyph", asyn
   pressOf(view, "Retry")
   world.emit({ ...idle, revision: 10 })
   await view.findByText("alpha.85 is running")
-  expect(view.getByText("0.0.1-alpha.85")).toBeTruthy()
+  expect(view.queryByText("0.0.1-alpha.85")).toBeNull()
   expect(view.queryByRole("button")).toBeNull()
 })
 

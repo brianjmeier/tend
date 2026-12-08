@@ -74,7 +74,7 @@ export function SettingsSection({ kind, children }: { readonly kind: NamedSectio
 function Rail({ sections, onGo }: { readonly sections: readonly NamedSection[]; readonly onGo: (kind: NamedSection) => void }) {
   return (
     <nav aria-label="Settings sections" className="min-w-0 @min-[720px]/settings:sticky @min-[720px]/settings:top-0 @min-[720px]/settings:w-44 @min-[720px]/settings:flex-none">
-      <ul className="m-0 flex list-none flex-wrap gap-1 p-0 @min-[720px]/settings:flex-col">
+      <ul className="m-0 -ml-[9px] touch:-ml-[13px] grid list-none grid-cols-2 gap-1 p-0 @min-[720px]/settings:ml-0 @min-[720px]/settings:flex @min-[720px]/settings:flex-col">
         {sections.map((kind) => (
           <li key={kind} className="min-w-0">
             <button type="button" className={cx(pressClass("ghost"), "@min-[720px]/settings:w-full")} onClick={() => onGo(kind)}>

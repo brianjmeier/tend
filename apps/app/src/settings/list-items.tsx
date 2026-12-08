@@ -2,7 +2,7 @@ import { Fragment, useState, type ReactNode } from "react"
 
 import { isRecord, valueAt, type From, type ItemField, type Json, type ListControl, type ListedSetting, type ListItem } from "../../../../packages/protocol/src/index"
 import { cx } from "../kit/icons"
-import { FOCUS_RING, Press } from "../kit/primitives"
+import { FOCUS_RING, IconButton, Press } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import type { RowAt } from "./row-at"
 import type { DeclaredState } from "./use-declared"
@@ -115,9 +115,7 @@ export function ListRows({ label, titledBy, shows, starts, fields, offers, items
               from={words(item.from)}
               ends={
                 isOwn(item.from) ? (
-                  <Press kind="ghost" icon="trash" onClick={() => removed(own.filter((_, index) => index !== at))}>
-                    Remove
-                  </Press>
+                  <IconButton name="trash" label={`Remove ${titleOf(item.value, titledBy)}`} size={14} box={24} className="" onClick={() => removed(own.filter((_, index) => index !== at))} />
                 ) : null
               }
               under={<Shown words={shownWords(item.value, shows, fields, offers.timeZone)} />}

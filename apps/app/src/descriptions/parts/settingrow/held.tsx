@@ -26,7 +26,7 @@ function HeldRow({ at, garden, row, value, onHold }: { readonly at: SettingsAt; 
   const listed = useListed(at, garden, row.id)
   const changed = !sameJson(value, row.value)
   return (
-    <div data-held-row={row.id} data-changed-by-you={changed ? "" : undefined} className="flex min-w-0 flex-col pb-2 [&_[data-setting]>div]:border-b-0">
+    <div data-held-row={row.id} data-changed-by-you={changed ? "" : undefined} className="flex min-w-0 flex-col pb-2 [&_[data-setting]]:border-b-0">
       <HeldSettingRow at={at} garden={garden} id={row.id} held={{ edit: editOf(value), onEdit: (edit) => onHold(row, valueOf(edit, row, listed === null ? null : listed.aboveValue)) }} />
       {listed !== null && standsApart(listed) ? (
         changed ? <p className="m-0 pt-1 text-meta font-medium text-accent-text">Changed by you</p> : null
@@ -49,12 +49,12 @@ function HeldSecret({ row, left, onHold }: { readonly row: SecretRow; readonly l
   return (
     <div data-held-row={row.id} data-left-out={left ? "" : undefined} className="flex min-w-0 flex-col gap-1 py-2">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="text-ui font-medium text-ink">{row.label}</span>
-        <span className="min-w-0 flex-1 text-meta text-muted">{left ? SECRET_LEFT_OUT : SECRET_TYPED}</span>
+        <span className="min-w-0 flex-1 break-words text-ui font-semibold text-ink">{row.label}</span>
         <Press kind="ghost" icon={left ? "undo" : "x"} onClick={() => onHold(row, left ? true : null)}>
           {left ? "Keep it" : "Leave out"}
         </Press>
       </div>
+      <p className="m-0 -mt-1 text-meta text-muted">{left ? SECRET_LEFT_OUT : SECRET_TYPED}</p>
       {row.why === null ? null : (
         <p role="alert" className="m-0 text-meta text-amber [overflow-wrap:anywhere]">
           {row.why}

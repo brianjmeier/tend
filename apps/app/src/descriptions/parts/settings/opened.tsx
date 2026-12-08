@@ -11,6 +11,8 @@ export type OpenPort = Extract<SettingsPort, { readonly kind: "open" }>
 
 export type Opened = { readonly port: OpenPort; readonly at: SettingsAt; readonly here: string | null }
 
+export const THIS_MACHINE = "This machine"
+
 export const everyMachineOf = (machines: readonly Choice<string>[], here: string | null): readonly Choice<string>[] => {
   const thisMachine = machines.find((machine) => machine.value === here) ?? null
   const linked = machines.filter((machine) => machine.value !== here)

@@ -172,7 +172,7 @@ function Row({ daemon, links, ours, machine, name, entry, atWork, now, viewer, o
           <Icon name="machine" size={14} />
         </span>
         <span className="flex min-w-0 flex-1 flex-col py-1">
-          <span className="font-medium">Daemon</span>
+          <span className="font-semibold">Daemon</span>
           <span className="text-meta text-muted">{offering.said ?? view.words}</span>
         </span>
         {offering.press === null ? null : (

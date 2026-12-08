@@ -121,12 +121,12 @@ describe("your folder in this machine's settings", () => {
     expect([asked, shown.called("mac"), clock.pending()]).toEqual([4, 4, []])
   })
 
-  test("the field is as wide as the path it holds, so the folder reads whole", async () => {
+  test("the field takes the row's whole width under its label, so the folder reads whole", async () => {
     const long = "/Users/you/work/projects/tend-code-for-the-kettle-team"
     const shown = daemon(long, { mac: [{ kind: "current", plugins: [], from: "here", notes: [], refused: [], folder: long, roles: [], toolkits: [] }] })
     await opened(shown.client)
     const field = within(await said("mac", "Loaded")).getByRole("textbox", { name: LABEL }) as HTMLInputElement
-    expect([field.value, field.size > long.length]).toEqual([long, true])
+    expect([field.value, field.classList.contains("w-full"), field.classList.contains("basis-full")]).toEqual([long, true, true])
   })
 
   test("a folder loaded with nothing in it says so", async () => {

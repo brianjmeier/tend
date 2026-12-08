@@ -70,13 +70,13 @@ function ProgramRow({ item, at, own, picks, found, now, words, save }: { readonl
         )
       }
       under={
-        <>
+        <div className="flex min-w-0 flex-col gap-1 pl-[22px]">
           <span className="break-words text-meta text-muted">{[...(shown === called ? [] : [called]), textOf(item.value, "executable")].join(" · ")}</span>
           <p role="status" className={cx("m-0 text-meta", state.failed ? "text-red" : "text-faint")}>
             {state.words}
           </p>
           <Note notice={notice} />
-        </>
+        </div>
       }
     />
   )

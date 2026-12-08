@@ -128,7 +128,7 @@ function RowIn({ at, garden, id, held }: { readonly at: SettingsAt; readonly gar
     )
   }
   return (
-    <div data-setting-row={id} data-setting-garden={garden} className="flex w-full min-w-0 flex-col">
+    <div data-setting-row={id} data-setting-garden={garden} className="flex w-full min-w-0 flex-col [&:last-child_[data-setting]]:border-b-0">
       {held !== null || at.here === null || at.here === garden ? null : <p className="m-0 pt-1 break-words text-meta text-muted">{named.name}</p>}
       {body()}
     </div>

@@ -502,8 +502,9 @@ const appliedWords = (applies: MapApplies, offers: MapOffers): string => {
 
 function AppliesPicker({ label, applies, offers, onChange }: { readonly label: string; readonly applies: MapApplies; readonly offers: MapOffers; readonly onChange: (applies: MapApplies) => void }) {
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap items-center gap-1 pt-1">
-      <span className="w-28 flex-none text-meta text-muted">Applies to</span>
+    <div role="group" aria-label={label} className="flex items-start gap-1 pt-1">
+      <span className="flex min-h-7 w-28 flex-none items-center text-meta text-muted">Applies to</span>
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
       <Segmented label={`What ${label.toLowerCase()}`} value={applies.kind} options={APPLIES_KINDS} onChange={(kind) => onChange(appliesOfKind(kind))} />
       {applies.kind === "roles"
         ? offers.roles.map((role) => <Toggle key={role.value} label={role.label} tag={null} on={applies.roles.includes(role.value)} disabled={false} onPress={() => onChange({ kind: "roles", roles: toggledIn(applies.roles, role.value) })} />)
@@ -511,6 +512,7 @@ function AppliesPicker({ label, applies, offers, onChange }: { readonly label: s
       {applies.kind === "gardens"
         ? offers.gardens.map((garden) => <Toggle key={garden.value} label={garden.label} tag={null} on={applies.gardens.includes(garden.value)} disabled={false} onPress={() => onChange({ kind: "gardens", gardens: toggledIn(applies.gardens, garden.value) })} />)
         : null}
+      </span>
     </div>
   )
 }

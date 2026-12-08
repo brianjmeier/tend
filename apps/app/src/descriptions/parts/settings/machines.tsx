@@ -25,10 +25,9 @@ import type { ViewerClock } from "../../../transcript/turn-time"
 import { useMachineLinks, type MachineLinks } from "../../../use-machine-links"
 import { useSettingsReaders, type SectionCalls } from "../../settings-port"
 import { plainIn, SettingGroups, type RowOf } from "../gardensettings/gardensettings"
+import { THIS_MACHINE } from "./opened"
 
 const ALWAYS = (): boolean => true
-
-const THIS_MACHINE = "This machine"
 
 const movesHere = (home: HomeIs, here: string): boolean => home.kind === "elsewhere" || ((home.kind === "moving" || home.kind === "took") && home.to === here)
 
@@ -90,7 +89,7 @@ function LinkedMachine({ sections, links, ours, machine, owned, facts }: { reado
         {settings.listing.kind === "refused" ? (
           <div aria-label={machine.label} data-machine-waiting={machine.value}>
             <div className={ROW}>
-              <span className="text-faint">
+              <span className="flex w-3.5 flex-none justify-center text-faint">
                 <Icon name="circle" size={8} />
               </span>
               <span className="min-w-0 flex-1 break-words font-semibold">Its settings appear when it answers.</span>

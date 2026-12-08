@@ -3,16 +3,16 @@ import { Fragment, useState, type ReactNode } from "react"
 import type { Call, Refused, Waits } from "../../../../../../packages/client/src/index"
 import { CREDENTIAL_WORDS, limitKindWords, OWN_SIGN_IN_WORDS, type AccountRow, type AccountSpent, type Answer, type DailyReset, type ProgramAccounts, type ProgramName, type SignInAccount, type SignInStanding, type SignInStarted, type SignInUnderWay, type SignsIn } from "../../../../../../packages/protocol/src/index"
 import { TimeOfDay } from "../../../kit/time-field"
-import { cx } from "../../../kit/icons"
-import { FOCUS_RING, IconButton, Press, TYPED } from "../../../kit/primitives"
+import { cx, Icon } from "../../../kit/icons"
+import { FOCUS_RING, IconButton, labelledPress, Press, TYPED } from "../../../kit/primitives"
 import { ComboboxFace, type HeldPress } from "../combobox/combobox"
 import { IN_THE_WINDOW, OverlaysIn } from "../../place"
 import { noticeOf } from "../../../outcome"
 import { instantWords, type ViewerClock } from "../../../transcript/turn-time"
-import { Note } from "../../../settings/note"
+import { LeadLine, Note } from "../../../settings/note"
 import { MARK, ROW } from "../../../settings/row"
 import { ProgramMark } from "../../../kit/program-mark"
-import { RecordLine, Records, RemovePress } from "../../../kit/records"
+import { RecordLine, Records, RemovePress, UNDER_MARK } from "../../../kit/records"
 import { useAccounts } from "./use-accounts"
 import { SignInPanel, SignInPress, useSignIn, type SignInWhere } from "../../../settings/sign-in"
 
@@ -135,7 +135,7 @@ function AddForm({ program, kind, onAdd, onClose }: { readonly program: string; 
     setWhy(refused)
   }
   return (
-    <div className="pl-[22px]">
+    <div className={UNDER_MARK}>
       <div className={cx(ROW, "border-b-0")}>
         <input
           type="text"
@@ -244,9 +244,10 @@ function TagAccount({ row, program, spent, calls, act }: { readonly row: Extract
       ends={
         <>
           <Said words={CREDENTIAL_WORDS.tag} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} />
-          <Press kind="ghost" icon="clock" onClick={() => setScheduling(!scheduling)}>
+          <button type="button" className={cx(labelledPress("ghost"), "max-w-full")} onClick={() => setScheduling(!scheduling)}>
+            <Icon name="clock" size={14} />
             <Said words={resetWords(row.reset)} className="" />
-          </Press>
+          </button>
           <RemovePress name={row.name} onRemove={() => void act(() => calls.remove(program, row.name))} />
         </>
       }
@@ -291,7 +292,7 @@ function Program({ accounts, where, clock, calls, reread }: { readonly accounts:
         ))}
         empty="No account is added yet."
       />
-      {takes === "none" ? <p className="m-0 py-1 pl-3 text-meta text-muted">{`${shown} takes no accounts: it runs on the machine's own sign-in.`}</p> : null}
+      {takes === "none" ? <p className={cx("m-0 py-1 text-meta text-muted", UNDER_MARK)}>{`${shown} takes no accounts: it runs on the machine's own sign-in.`}</p> : null}
       {takes !== "none" && adding ? (
         <AddForm
           program={shown}
@@ -304,7 +305,7 @@ function Program({ accounts, where, clock, calls, reread }: { readonly accounts:
           onClose={() => setAdding(false)}
         />
       ) : null}
-      <div className="pl-3">
+      <div className={UNDER_MARK}>
         <Note notice={why === null ? null : { words: why, tone: "error" }} />
       </div>
     </section>
@@ -315,12 +316,8 @@ export function AccountsSection({ calls, machine, where, now, viewer }: { readon
   const { listing, read } = useAccounts(calls)
   return (
     <section aria-label="Accounts" data-accounts={machine}>
-      {listing.kind === "reading" ? <p className="m-0 py-1 text-meta text-muted">Reading the accounts.</p> : null}
-      {listing.kind === "refused" ? (
-        <p role="alert" className="m-0 py-1 text-meta text-red">
-          {listing.why}
-        </p>
-      ) : null}
+      {listing.kind === "reading" ? <LeadLine words="Reading the accounts." tone="quiet" /> : null}
+      {listing.kind === "refused" ? <LeadLine words={listing.why} tone="error" /> : null}
       {listing.kind === "read" && listing.programs.length === 0 ? <p className="m-0 py-3 text-meta text-muted">No program here takes an account yet. Add one that does, such as Claude Code, under Programs, and its accounts show here.</p> : null}
       {listing.kind === "read" ? listing.programs.map((accounts) => <Program key={accounts.program} accounts={accounts} where={where} clock={{ now, viewer }} calls={calls} reread={read} />) : null}
     </section>

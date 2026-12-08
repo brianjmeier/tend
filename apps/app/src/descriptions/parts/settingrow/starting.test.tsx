@@ -122,7 +122,9 @@ const section = async (): Promise<HTMLElement> => {
   return document.querySelector(`[data-setting="${BOARD}"]`) as HTMLElement
 }
 
-const partsOf = (box: Element, parts: string): string => [...box.querySelectorAll(parts)].map((part) => part.textContent).join(" | ")
+const verbOf = (part: Element): string => part.textContent || (part.getAttribute("aria-label") ?? "").split(" ")[0]!
+
+const partsOf = (box: Element, parts: string): string => [...box.querySelectorAll(parts)].map(verbOf).join(" | ")
 
 const linesOf = (role: string): readonly string[] => [...document.querySelectorAll(`[data-starts="${role}"] [data-kept]`)].map((line) => partsOf(line, "span, button, p"))
 

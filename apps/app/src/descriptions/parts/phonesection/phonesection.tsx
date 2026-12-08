@@ -7,7 +7,7 @@ import { PhoneSection as PhoneSettings } from "../../../settings/phone-section"
 import { useWords } from "../../../transcript/markdown"
 import type { SectionCalls } from "../../settings-port"
 import { drawn } from "../drawing"
-import { everyMachineOf, InSettings } from "../settings/opened"
+import { everyMachineOf, InSettings, THIS_MACHINE } from "../settings/opened"
 import { SettingsSection } from "../settingspage/settingspage"
 
 function Phone({ sections, machine, now }: { readonly sections: SectionCalls; readonly machine: Choice<string>; readonly now: number }) {
@@ -28,7 +28,7 @@ export const DrawnPhoneSection = drawn(PhoneSection, () => (
             </p>
           ) : (
             every.map((machine) => (
-              <Group key={machine.value} name={machine.label}>
+              <Group key={machine.value} name={machine.value === here ? THIS_MACHINE : machine.label}>
                 <Phone sections={port.sections} machine={machine} now={at.facts.now} />
               </Group>
             ))
