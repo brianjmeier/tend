@@ -1,7 +1,8 @@
 ID: PLUG-27
-Status: in-review
+Status: done
 Type: feature
 Created: 2026-12-08
+Landed: dce6ca4d40
 Project: toolkit-plugins
 Spec: [Toolkits, roles and flows](../flows-spec.md), "Foundation first"
 
@@ -28,3 +29,4 @@ The widening this accepts: picking any one tool of a toolkit T puts T in the Ten
 ## Comments
 
 - 2026-12-08: filed from the final design for nested-call admission.
+- 2026-12-08: landed. A tool body's or a held toolkit listener's call is admitted as the Tendy through `Call.within`; a Tendy's own, a role listener's and a written listener's calls are still checked against the picks, and Safety judges all of them. lookout-reviewer, loop-builder and the reviewers lead lost the picks held only for nested calls; `pr.startReviewer` leaves the pick check to `briefRefusal`; pr's nudge tells the holder a refusal instead of settling; `review-loop.handIn` takes only a pull request the Builder holds. Tests that asserted the old refusal (a toolkit listener refused an unpicked call; pr's asking and afters "role does not pick" cases; the Builder-become-Fixer case) now assert the new rule or were removed. The review-loop tests open each Builder's pull request with `pr.open`, as the real flow does; the ready-listener tests quiet the Fixer's own `owed` listener, whose reads the held pull request now draws.

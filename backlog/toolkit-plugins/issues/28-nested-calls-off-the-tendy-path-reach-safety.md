@@ -1,5 +1,6 @@
 ID: PLUG-28
-Status: in-review
+Status: needs-info
+Status was: in-review
 Type: feature
 Created: 2026-12-08
 Project: toolkit-plugins
@@ -24,3 +25,6 @@ Blocked by: PLUG-27
 ## Comments
 
 - 2026-12-08: filed from the final design for nested-call admission.
+- 2026-12-08: held for the owner's ruling before building; PLUG-27 landed without it. Two points the design does not settle:
+  1. A nested call by a `toolkit` caller (other than a published read) "goes through `judged.judge` with a toolkit `madeBy`": `MadeBy` has no toolkit kind, and `judgedAs` (`packages/tend/src/ports.ts`) gives no subject for a `toolkit` caller, so the checker allows it with no supervisor asked. Whose supervisors judge it (the garden's Tendy, the root, none but the journal), and is a new `MadeBy` kind wanted?
+  2. Judging a remote `tools.run` "as the outer Tendy's act" on the receiver: a Tendy's own-call judgement queues behind its turn (`queued` in `apps/daemon/src/gate/index.ts`), and the Tendy's turns run on its own machine, not the receiver's. Should the receiver judge it directly (as a listener's call is), or should the sending daemon judge it before it asks, and only `within` be checked on the receiver?
