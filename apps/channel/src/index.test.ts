@@ -171,7 +171,7 @@ describe("bun run install:local (from tooling/release/local-channel.ts)", () => 
     const manifest = manifestOf(await held.bench.files.read(`${UPDATES}/latest.json`))!
     expect([manifest.version, manifest.notes, manifest.commit, manifest.platforms["darwin-aarch64"].url]).toEqual(["0.1.1", `0.1.1+${FIXED_DIGEST}`, HEAD, `http://127.0.0.1:5197/${updaterAsset("0.1.1")}`])
     expect(text(await held.bench.files.read(`${UPDATES}/${updaterAsset("0.1.1")}`))).toBe(`a tar of ${REPO}/.cache/tend/build/0.1.1+${FIXED_DIGEST}/Tend.app`)
-    expect(JSON.parse(text(await held.bench.files.read(receiptPath(REPO, FIXED_DIGEST))))).toMatchObject({ digest: FIXED_DIGEST, untested: false, groups: ["types", "checks", "app", "daemon"] })
+    expect(JSON.parse(text(await held.bench.files.read(receiptPath(REPO, FIXED_DIGEST))))).toMatchObject({ digest: FIXED_DIGEST, untested: false, groups: ["types", "checks", "app", "daemon", "lane"] })
     expect(text(await held.bench.files.read(`${DEST}/Contents/MacOS/tend-daemon`))).toBe("the daemon")
     expect(commands(held.ran).filter((one) => one.startsWith("launchctl"))).toEqual([
       `launchctl print gui/${UID}/${LOCAL_UPDATES_LABEL}`,
