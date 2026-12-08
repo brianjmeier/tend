@@ -5,7 +5,7 @@ const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disa
 export const focusablesIn = (container: HTMLElement): readonly HTMLElement[] =>
   [...container.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((item) => item.closest("[hidden]") === null && item.closest('[aria-hidden="true"]') === null)
 
-const trapTabKey = (event: KeyboardEvent<HTMLElement>, container: HTMLElement): void => {
+export const trapTabKey = (event: Pick<globalThis.KeyboardEvent, "key" | "shiftKey" | "preventDefault">, container: HTMLElement): void => {
   if (event.key !== "Tab") return
   const items = focusablesIn(container)
   const first = items[0]

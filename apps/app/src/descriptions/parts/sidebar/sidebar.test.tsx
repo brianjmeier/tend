@@ -80,3 +80,39 @@ test("inside a Shell a Sidebar's one Jump sits under its head and, for where it 
   expect(jumps.map((jump) => jump.classList.contains("w-full"))).toEqual([true, true])
   expect([...view.container.querySelectorAll("[data-side] *")].filter((one) => (one.getAttribute("class") ?? "").includes("[&_")).length).toBe(0)
 })
+
+test("a sheet opened from the keyboard takes the focus into itself, and Tab walks only what is in it", () => {
+  const { view } = drawnLive(SHELL_WITH_SIDE, fixture())
+  const gardens = view.getByRole("button", { name: "Gardens" })
+  gardens.focus()
+  fireEvent.click(gardens)
+  const sheet = view.getByRole("navigation", { name: "Gardens" })
+  const inside = [...sheet.querySelectorAll<HTMLElement>("button")]
+  const first = inside[0]!
+  const last = inside.at(-1)!
+  const seen = [document.activeElement === first]
+  last.focus()
+  fireEvent.keyDown(last, { key: "Tab" })
+  seen.push(document.activeElement === first)
+  fireEvent.keyDown(first, { key: "Tab", shiftKey: true })
+  seen.push(document.activeElement === last)
+  first.blur()
+  fireEvent.keyDown(document.body, { key: "Tab" })
+  seen.push(sheet.contains(document.activeElement))
+  expect(seen).toEqual([true, true, true, true])
+})
+
+test("Escape puts an opened sheet away wherever the focus is, and gives the focus back to Gardens", () => {
+  const { view } = drawnLive(SHELL_WITH_SIDE, fixture())
+  fireEvent.click(view.getByRole("button", { name: "Gardens" }))
+  ;(document.activeElement as HTMLElement).blur()
+  fireEvent.keyDown(document.body, { key: "Escape" })
+  expect([sideIs(view.container), document.activeElement === view.getByRole("button", { name: "Gardens" })]).toEqual(["by width", true])
+})
+
+test("a sheet put away by its dim gives the focus back to Gardens", () => {
+  const { view } = drawnLive(SHELL_WITH_SIDE, fixture())
+  fireEvent.click(view.getByRole("button", { name: "Gardens" }))
+  fireEvent.click(view.container.querySelector<HTMLElement>("[data-side-dim]")!)
+  expect(document.activeElement === view.getByRole("button", { name: "Gardens" })).toBe(true)
+})

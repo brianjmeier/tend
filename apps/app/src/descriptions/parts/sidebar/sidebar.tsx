@@ -9,6 +9,7 @@ import { Sidebar } from "../../../../../../packages/kit/src/parts/sidebar/sideba
 import { Wordmark } from "../../../../../../packages/kit/src/parts/wordmark/wordmark"
 import { GlyphPress, withKey } from "../../../composer/glyph-press"
 import { cx } from "../../../kit/icons"
+import { focusablesIn, trapTabKey } from "../../../kit/use-overlay-focus"
 import { useTimers } from "../../../kit/timers"
 import { printedFor } from "../../../shell/keys"
 import { DRAGS, ROOM_DOWN, ROOM_START_IN_SIDE } from "../../../window-room"
@@ -154,8 +155,29 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
     view.addEventListener("pointermove", moved, true)
     return () => view.removeEventListener("pointermove", moved, true)
   }, [floating])
+  const sheet = laid === "sheet" && narrow
+  useEffect(() => {
+    const element = nav.current
+    if (!sheet || element === null) return
+    const view = element.ownerDocument
+    ;(focusablesIn(element)[0] ?? element).focus()
+    const keys = (event: globalThis.KeyboardEvent): void => {
+      if (event.defaultPrevented) return
+      if (event.key === "Escape") {
+        event.preventDefault()
+        return restSide("keys")
+      }
+      if (event.target instanceof Element && !element.contains(event.target) && event.target.closest('[aria-modal="true"]') !== null) return
+      trapTabKey(event, element)
+    }
+    view.addEventListener("keydown", keys)
+    return () => {
+      view.removeEventListener("keydown", keys)
+      folded.current?.querySelector("button")?.focus()
+    }
+  }, [sheet])
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (shown !== "turned" || event.key !== "Escape") return
+    if (sheet || shown !== "turned" || event.key !== "Escape") return
     event.preventDefault()
     if (floating) return peeking.drop()
     restSide("keys")
