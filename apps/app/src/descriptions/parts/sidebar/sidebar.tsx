@@ -15,7 +15,7 @@ import { DRAGS, ROOM_DOWN, ROOM_START_IN_SIDE } from "../../../window-room"
 import { useFrame, type FrameScreen, type Side } from "../../frame-state"
 import { drawn, Nothing } from "../drawing"
 import { PressButton } from "../press/press"
-import { useShellUnfold } from "../shell/shell"
+import { useShellRoom } from "../shell/shell"
 import { PeekingSteps } from "../steps/steps"
 
 const HIDE = "Hide"
@@ -26,14 +26,19 @@ const FLOATS = "peeks absolute inset-y-0 left-0 z-[6] rounded-r-pane bg-chrome s
 
 const HEAD_DOWN: Readonly<Record<FrameScreen, string>> = { window: "min-h-window-head", touch: ROOM_DOWN }
 
-const NAV_AT: Readonly<Record<FrameScreen, Readonly<Record<Side, string>>>> = {
-  window: { "by width": "@max-[720px]/shell:hidden", turned: FLOATS },
-  touch: { "by width": "@max-[720px]/shell:hidden", turned: cx("hidden @max-[720px]/shell:flex", SHEET) },
+type Laid = "by width" | "floating" | "sheet"
+
+const NAV_AT: Readonly<Record<Laid, string>> = {
+  "by width": "@max-[720px]/shell:hidden",
+  floating: FLOATS,
+  sheet: cx("hidden @max-[720px]/shell:flex", SHEET),
 }
 
-const ROOT_AT: Readonly<Record<FrameScreen, Readonly<Record<Side, string>>>> = {
-  window: { "by width": "", turned: "w-1.5" },
-  touch: { "by width": "", turned: "" },
+const ROOT_AT: Readonly<Record<Laid, string>> = { "by width": "", floating: "w-1.5", sheet: "" }
+
+const laidOut = (shown: Side, screen: FrameScreen, narrow: boolean): Laid => {
+  if (shown === "by width") return "by width"
+  return screen === "window" && !narrow ? "floating" : "sheet"
 }
 
 const COLLAPSE = "Collapse the sidebar"
@@ -133,11 +138,12 @@ const goes = (event: MouseEvent<HTMLElement>): boolean => {
 
 export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
   const { side: shown, screen, turnSide, restSide } = useFrame()
-  const unfold = useShellUnfold()
+  const { unfold, narrow } = useShellRoom()
+  const laid = laidOut(shown, screen, narrow)
   const folded = useRef<HTMLDivElement | null>(null)
   const peeking = usePeek()
   const nav = useRef<HTMLElement | null>(null)
-  const floating = screen === "window" && shown === "turned"
+  const floating = laid === "floating"
   const peek: Peek = floating ? peeking.peek : "out"
   const movedOn = useRef(peeking.movedOn)
   movedOn.current = peeking.movedOn
@@ -156,6 +162,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
     folded.current?.querySelector("button")?.focus()
   }
   const collapse = (): void => {
+    if (laid === "sheet") return restSide("press")
     if (peek === "out") {
       peeking.fold()
       return turnSide("press")
@@ -170,11 +177,10 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
       {unfold === null ? null : <span className="flex">{held(props.children.filter(isJump))}</span>}
     </div>
   )
-  const folding = screen === "window" ? null : press
   return (
-    <div data-side={shown} className={cx("flex min-h-0 min-w-0 max-w-full flex-none", ROOT_AT[screen][shown])}>
-      {unfold === null || folding === null ? folding : createPortal(folding, unfold)}
-      {shown === "turned" && screen === "touch" ? <div data-side-dim="" aria-hidden="true" className="dims-in fixed inset-0 z-[5] hidden bg-scrim @max-[720px]/shell:block" onClick={() => restSide("press")} /> : null}
+    <div data-side={shown} className={cx("flex min-h-0 min-w-0 max-w-full flex-none", ROOT_AT[laid])}>
+      {unfold === null ? (screen === "window" ? null : press) : createPortal(press, unfold)}
+      {laid === "sheet" ? <div data-side-dim="" aria-hidden="true" className="dims-in fixed inset-0 z-[5] hidden bg-scrim @max-[720px]/shell:block" onClick={() => restSide("press")} /> : null}
       {floating ? (
         <div
           data-side-edge=""
@@ -191,7 +197,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
         ref={nav}
         aria-label={props.name}
         data-peek={peek}
-        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in", "text-ink", NAV_AT[screen][shown])}
+        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in", "text-ink", NAV_AT[laid])}
         onKeyDown={onKeyDown}
         onPointerEnter={peeking.stay}
         onPointerLeave={peeking.leave}

@@ -336,8 +336,12 @@ describe("the design's keys", () => {
   })
 
   test("[ turns the gardens at the side away from what the width gives and back, as the collapse glyph and the pin in the sidebar that comes in do", async () => {
-    const { clock } = mounted({ script: NO_TRANSCRIPT })
+    const { clock, scroll } = mounted({ script: NO_TRANSCRIPT })
     await waitFor(frameOf)
+    await act(async () => {
+      scroll.wide = MAC.width
+      scroll.resize()
+    })
     const side = () => frameOf().querySelector("[data-side]")!.getAttribute("data-side")
     const seen: (string | null)[] = []
     await pressed("[", gardenOf())
@@ -1487,17 +1491,20 @@ describe("each pane says where it is, under its tabs", () => {
   const sideOf = () => within(frameOf()).getByRole("navigation", { name: "Gardens" })
   const before = (first: Node, second: Node): boolean => (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
 
-  test("with the sidebar open there is no top band and Jump sits in the sidebar under its one-row head; with it collapsed on the desktop window there is no band either", async () => {
-    mountedIn(LINDEN, described)
+  test("with the sidebar open there is no top band and Jump sits in the sidebar under its one-row head; with it collapsed on a wide desktop window there is no band either", async () => {
+    const { scroll } = mountedIn(LINDEN, described)
     await waitFor(() => expect(selected()).toBe("Linden"))
-    await act(async () => {})
+    await act(async () => {
+      scroll.wide = MAC.width
+      scroll.resize()
+    })
     const head = sideOf().querySelector<HTMLElement>("[data-side-head]")
     expect(head === null ? "no head row" : [head.querySelector("[data-wordmark]") !== null, within(head).getAllByRole("button").map((press) => press.getAttribute("aria-label"))]).toEqual([true, ["Collapse the sidebar (⌘B)"]])
     const jump = within(sideOf()).getByRole("button", { name: /^Jump/ })
     expect([before(head!, jump), before(jump, within(sideOf()).getByRole("tree", { name: "Gardens" }))]).toEqual([true, true])
     expect(topOf().className.split(" ")).toEqual(expect.arrayContaining(["hidden", "@max-[720px]/shell:flex"]))
     fireEvent.click(within(head!).getByRole("button", { name: "Collapse the sidebar (⌘B)" }))
-    expect([topOf().className.split(" ").includes("hidden"), within(topOf()).queryAllByRole("button")]).toEqual([true, []])
+    expect([topOf().className.split(" ").includes("hidden"), topOf().querySelector<HTMLElement>("[data-side-folded]")!.className.split(" ").includes("@max-[720px]/shell:hidden")]).toEqual([true, true])
   })
 
   test("⌘B on a wide window hides the sidebar and shows it again, the garden and its tabs staying, and Jump and the tab keys still work with it hidden", async () => {
@@ -1549,6 +1556,31 @@ describe("each pane says where it is, under its tabs", () => {
     await sized(MAC.width)
     seen.push(side())
     expect(seen).toEqual(["turned", "by width", "by width", "turned", "by width"])
+  })
+
+  test("on a narrow desktop window the top band holds Gardens and Jump, Gardens opens the sidebar as a sheet over the frame with a dim behind it, and the dim, Esc or a press inside it puts it away", async () => {
+    const mount = mountedOn(described, openingOf([FERN_TAB], FERN_TAB), { runs: [] })
+    await waitFor(() => expect(selected()).toBe("Fern"))
+    await act(async () => {
+      mount.scroll.wide = 700
+      mount.scroll.resize()
+    })
+    const side = () => frameOf().querySelector("[data-side]")!.getAttribute("data-side")
+    const open = () => act(async () => void fireEvent.click(within(topOf()).getByRole("button", { name: "Gardens" })))
+    expect([topOf().className.split(" ").includes("@max-[720px]/shell:flex"), within(topOf()).getAllByRole("button").map((press) => press.textContent)]).toEqual([true, ["Gardens", "Jump⌘K"]])
+    await open()
+    const sheet = sideOf().className.split(" ")
+    expect([side(), sheet.includes("@max-[720px]/shell:absolute"), sheet.includes("peeks"), frameOf().querySelector("[data-side-dim]") !== null, frameOf().querySelector("[data-side-edge]") !== null]).toEqual(["turned", true, false, true, false])
+    const seen = [side()]
+    await act(async () => void fireEvent.click(frameOf().querySelector<HTMLElement>("[data-side-dim]")!))
+    seen.push(side())
+    await open()
+    await act(async () => void fireEvent.keyDown(within(sideOf()).getByRole("tree", { name: "Gardens" }), { key: "Escape" }))
+    seen.push(side())
+    await open()
+    await act(async () => void fireEvent.click(within(within(sideOf()).getByRole("tree", { name: "Gardens" })).getAllByRole("treeitem")[0]!))
+    seen.push(side())
+    expect(seen).toEqual(["turned", "by width", "by width", "by width"])
   })
 
   test("a garden's bubble holds Tend with the garden's Tendy, and Tend there does what T does", async () => {

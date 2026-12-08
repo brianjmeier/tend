@@ -16,7 +16,7 @@ import { RESTING_APPEARANCE } from "./appearance"
 import { pickingNothing } from "./files"
 import { HOME_RUNS } from "./home-runs"
 import { answersBodies } from "./pages"
-import { DESK_SCREENS, heldScreens } from "./screens"
+import { DESK_SCREENS, heldScreens, MAC } from "./screens"
 import { fakeScroll, type FakeScroll } from "./scroll"
 import { memoryNotes } from "./starts"
 import { fakeVisibility, type FakeVisibility } from "./visibility"
@@ -86,8 +86,14 @@ const mounted = ({ data, script, reach, updates, opening, screens, scroll, seen 
 
 export const pageOn = (data: Data, script: Script) => pageAs(data, script, WINDOW_REACH, null)
 
+const deskScroll = (): FakeScroll => {
+  const scroll = fakeScroll()
+  scroll.wide = MAC.width
+  return scroll
+}
+
 export const pageAs = (data: Data, script: Script, reach: GardenReach, updates: UpdatesPort | null) =>
-  mounted({ data, script, reach, updates, opening: HOME_OPENING, screens: DESK_SCREENS, scroll: fakeScroll(), seen: fakeVisibility() })
+  mounted({ data, script, reach, updates, opening: HOME_OPENING, screens: DESK_SCREENS, scroll: deskScroll(), seen: fakeVisibility() })
 
 const SCREEN_OF: Readonly<Record<Layout, ScreenKind>> = { panes: "desktop", one: "phone", beside: "tablet" }
 

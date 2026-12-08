@@ -10,6 +10,7 @@ import { fixture } from "../../../../packages/view/src/fake"
 import { frame } from "../../test-support/dom"
 import { shellDragsFrom } from "../../test-support/drag-region"
 import { pageAt } from "../../test-support/page"
+import { MAC } from "../../test-support/screens"
 import { fakeScroll, stripsUnlaid } from "../../test-support/scroll"
 import { CANVAS_IN_PX, firstCamera } from "../descriptions/parts/conversation/camera"
 import { openingOf, type OpenTab } from "./tabs"
@@ -237,6 +238,7 @@ describe("the frame's top strip in the desktop window", () => {
   const press = (name: string) => act(async () => void fireEvent.click(within(sideNav()).getByRole("button", { name })))
   const folding = async () => {
     const scroll = fakeScroll()
+    scroll.wide = MAC.width
     scroll.sizeOf = stripsUnlaid
     columnBox(scroll, { x: 248, y: 6 }, { x: 6, y: 6 })
     const { clock } = pageAt("panes", openingOf([MOSS_TAB], MOSS_TAB), fixture(), scroll, {})

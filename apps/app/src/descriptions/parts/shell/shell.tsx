@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { placedIn } from "../../../../../../packages/kit/src/index"
 import { Bar } from "../../../../../../packages/kit/src/parts/bar/bar"
@@ -22,12 +22,12 @@ const partOf = (child: unknown): string => placedIn(child)?.part ?? ""
 const NARROW_AT_MOST = 720
 
 const BAND_BESIDE_SIDE: Readonly<Record<FrameScreen, Readonly<Record<Side, string>>>> = {
-  window: { "by width": "hidden @max-[720px]/shell:flex", turned: "hidden" },
+  window: { "by width": "hidden @max-[720px]/shell:flex", turned: "hidden @max-[720px]/shell:flex" },
   touch: { "by width": "hidden @max-[720px]/shell:flex", turned: "flex" },
 }
 
 const CRUMBS_AT: Readonly<Record<FrameScreen, Readonly<Record<Side, string>>>> = {
-  window: { "by width": "", turned: "[&_[data-pane-top]]:ps-[max(14px,calc(var(--lights-across,0px)-(--spacing(1.5))))]" },
+  window: { "by width": "", turned: "@min-[720px]/shell:[&_[data-pane-top]]:ps-[max(14px,calc(var(--lights-across,0px)-(--spacing(1.5))))]" },
   touch: { "by width": "", turned: "" },
 }
 
@@ -35,12 +35,18 @@ type Band = { readonly at: string; readonly bars: ReactNode }
 
 type Body = { readonly flush: boolean; readonly drawn: ReactNode }
 
-const ShellUnfold = createContext<HTMLElement | null>(null)
+type ShellRoom = { readonly unfold: HTMLElement | null; readonly narrow: boolean }
 
-export const useShellUnfold = (): HTMLElement | null => useContext(ShellUnfold)
+const OUTSIDE_A_SHELL: ShellRoom = { unfold: null, narrow: false }
+
+const ShellRoomHeld = createContext<ShellRoom>(OUTSIDE_A_SHELL)
+
+export const useShellRoom = (): ShellRoom => useContext(ShellRoomHeld)
 
 function Framed({ side, top, crumbs, body, foot, over, toast }: { readonly side: ReactNode; readonly top: Band; readonly crumbs: string; readonly body: Body; readonly foot: ReactNode | null; readonly over: ReactNode; readonly toast: ReactNode }) {
   const [unfold, setUnfold] = useState<HTMLElement | null>(null)
+  const [narrow, setNarrow] = useState(false)
+  const shellRoom = useMemo(() => ({ unfold, narrow }), [unfold, narrow])
   const { side: shown, restSide } = useFrame()
   const scroll = useScroll()
   const room = useRef<HTMLDivElement | null>(null)
@@ -49,6 +55,7 @@ function Framed({ side, top, crumbs, body, foot, over, toast }: { readonly side:
     if (element === null || shown !== "turned") return
     const wideNow = (): boolean => scroll.size(element).width > NARROW_AT_MOST
     const wide = wideNow()
+    setNarrow(!wide)
     return scroll.resized(element, () => {
       if (wideNow() !== wide) restSide("width")
     })
@@ -56,11 +63,11 @@ function Framed({ side, top, crumbs, body, foot, over, toast }: { readonly side:
   return (
     <div ref={room} className="@container/shell h-full min-w-0">
       <div data-shell="" className={cx("relative flex h-full min-w-0 bg-chrome text-chrome-ink", crumbs)}>
-          <ShellUnfold.Provider value={unfold}>
+          <ShellRoomHeld.Provider value={shellRoom}>
             <div data-shell-side="" data-ground="chrome" className="flex min-h-0 min-w-0 flex-none">
               {side}
             </div>
-          </ShellUnfold.Provider>
+          </ShellRoomHeld.Provider>
         <div data-shell-column="" data-tauri-drag-region="" className="relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col bg-chrome">
               <div data-shell-top="" data-ground="chrome" data-tauri-drag-region={DRAGS} className={cx("min-w-0 items-center gap-2 pr-1.5 @max-[720px]/shell:flex-wrap @max-[720px]/shell:gap-1.5", ROOM_DOWN, ROOM_START, top.at)}>
               <div ref={setUnfold} data-shell-unfold="" className="flex min-w-0 empty:hidden" />

@@ -57,18 +57,22 @@ const hoveredIn = async (mount: Awaited<ReturnType<typeof collapsed>>) => {
   await act(async () => mount.clock.advance(120))
 }
 
-test("collapsed, nothing stands above the canvas: the band is gone at desktop width, with no Gardens press and no Jump field, and the canvas keeps its top", async () => {
+const classesOf = (element: Element | null): readonly string[] => element?.className.split(" ") ?? []
+
+test("collapsed, nothing stands above the canvas: the band is gone at desktop width, its Gardens press and Jump field shown nowhere while collapsed, and the canvas keeps its top", async () => {
   await opened()
   const paneOpen = pane().className
   await act(async () => void fireEvent.click(collapsePress()))
   const top = band()
-  expect([shell().querySelector("[data-side]")!.getAttribute("data-side"), top.className.split(" ").includes("hidden"), within(top).queryByRole("button", { name: /^Gardens/ }), within(top).queryByRole("button", { name: /^Jump/ }), pane().className === paneOpen]).toEqual(["turned", true, null, null, true])
+  const folded = within(top).getByRole("button", { name: /^Gardens/ }).closest("[data-side-folded]")
+  expect([shell().querySelector("[data-side]")!.getAttribute("data-side"), classesOf(top).includes("hidden"), classesOf(folded).includes("@max-[720px]/shell:hidden"), folded?.contains(within(top).getByRole("button", { name: /^Jump/ })), pane().className === paneOpen]).toEqual(["turned", true, true, true, true])
 })
 
-test("no press reads Gardens or Hide, and the collapse press is the sidebar glyph alone with its name and keybind", async () => {
+test("at desktop width no press reads Gardens or Hide: Gardens stands only in the band that shows below 720px, and the collapse press is the sidebar glyph alone with its name and keybind", async () => {
   await opened()
   const press = collapsePress()
-  expect([pressed(/^Hide/), pressed(/^Gardens$/), press.textContent!.trim(), press.querySelector("[data-glyph]")!.getAttribute("data-glyph")]).toEqual([null, null, "", "tree"])
+  const gardens = pressed(/^Gardens$/)
+  expect([pressed(/^Hide/), gardens?.closest("[data-shell-top]") === band(), classesOf(gardens?.closest("[data-side-folded]") ?? null).includes("hidden"), press.textContent!.trim(), press.querySelector("[data-glyph]")!.getAttribute("data-glyph")]).toEqual([null, true, true, "", "tree"])
 })
 
 test("back and forward are a matched pair: inert at the ends, live between, each the same box", async () => {
