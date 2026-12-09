@@ -27,7 +27,7 @@ Spec: [Slack](../spec.md)
 - A send with `needs_reply` false leaves an earlier wait in that thread standing.
 - When a wait ends is one function, `endsWait` in `toolkits/slack/waits.ts`.
 - The send offers Slack's `channel_id`, `message`, `thread_ts` and `reply_broadcast`. `draft_id` and `unfurl_app_links` are not offered.
-- `MCP_PROXY_RESULT`, the field a real tool's answer comes back in, is exported from the SDK, so the interface is 29.
+- `MCP_PROXY_RESULT`, the field a real tool's answer comes back in, is exported from the SDK, so the interface is 33.
 
 **Not covered**:
 
