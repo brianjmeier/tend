@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Monitor, State, WebviewWindow, WebviewWindowBuilder, Window, Wry, ipc::Channel};
 use tauri_nspanel::{
     CollectionBehavior, ManagerExt, PanelLevel, StyleMask, WebviewWindowExt,
-    objc2_app_kit::{NSApplication, NSRunningApplication, NSScreen, NSWindowCollectionBehavior},
+    objc2_app_kit::{NSApplication, NSApplicationActivationOptions, NSRunningApplication, NSScreen, NSWindowCollectionBehavior, NSWorkspace},
     tauri_panel,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
@@ -84,6 +84,7 @@ pub enum Keyboard {
     Stays,
     To(String),
     ToTheAppBeneath,
+    ToTheAppInFront(i32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -172,11 +173,12 @@ pub fn retold(shown: Shown, seat: Point, screens: &[Area]) -> Option<Shown> {
     (shown.kind == Tray::Away && toward != shown.toward).then_some(Shown { kind: Tray::Away, toward })
 }
 
-pub fn keyboard_back(tray_has_it: bool, tend_in_front: bool, before: Option<String>) -> Keyboard {
-    match (tray_has_it, tend_in_front, before) {
-        (false, _, _) => Keyboard::Stays,
-        (true, true, Some(label)) => Keyboard::To(label),
-        (true, _, _) => Keyboard::ToTheAppBeneath,
+pub fn keyboard_back(tray_has_it: bool, tend_in_front: bool, before: Option<String>, in_front: Option<i32>) -> Keyboard {
+    match (tray_has_it, tend_in_front, before, in_front) {
+        (false, _, _, _) => Keyboard::Stays,
+        (true, true, Some(label), _) => Keyboard::To(label),
+        (true, false, _, Some(app)) => Keyboard::ToTheAppInFront(app),
+        (true, _, _, _) => Keyboard::ToTheAppBeneath,
     }
 }
 
@@ -273,7 +275,17 @@ fn given_back(app: &AppHandle, keyboard: Keyboard) -> Result<(), String> {
             NSApplication::sharedApplication(main_thread()?).deactivate();
             Ok(())
         }
+        Keyboard::ToTheAppInFront(pid) => match NSRunningApplication::runningApplicationWithProcessIdentifier(pid) {
+            Some(beneath) if beneath.activateWithOptions(NSApplicationActivationOptions::empty()) => Ok(()),
+            Some(_) => Err("the keyboard could not be handed back to the app in front".to_owned()),
+            None => given_back(app, Keyboard::ToTheAppBeneath),
+        },
     }
+}
+
+fn app_in_front() -> Option<i32> {
+    let ours = NSRunningApplication::currentApplication().processIdentifier();
+    NSWorkspace::sharedWorkspace().frontmostApplication().map(|front| front.processIdentifier()).filter(|front| *front != ours)
 }
 
 fn told(overlay: &Overlay, shown: Shown) -> Result<(), String> {
@@ -403,7 +415,7 @@ fn turned(app: &AppHandle, tray: Tray) -> Result<(), String> {
         Tray::Away => {
             placed(panel.as_panel(), rest_of(seat))?;
             let before = overlay.with(|held| held.before.take())?;
-            let handed = given_back(app, keyboard_back(panel.as_panel().isKeyWindow(), NSRunningApplication::currentApplication().isActive(), before));
+            let handed = given_back(app, keyboard_back(panel.as_panel().isKeyWindow(), NSRunningApplication::currentApplication().isActive(), before, app_in_front()));
             let now = screens_of(app).map_or(Shown { kind: Tray::Away, toward: shown.toward }, |(_, screens)| away_on(seat, &screens));
             overlay.with(|held| held.shown = now)?;
             told(&overlay, now).and(handed)

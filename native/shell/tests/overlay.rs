@@ -116,16 +116,25 @@ fn carried_while_away_the_page_is_told_again_only_when_tendy_crosses_the_middle_
 
 #[test]
 fn put_away_the_keyboard_goes_back_to_the_tend_window_that_had_it_or_else_to_the_app_beneath() {
-    assert_eq!(keyboard_back(true, true, Some("main".to_owned())), Keyboard::To("main".to_owned()));
-    assert_eq!(keyboard_back(true, true, None), Keyboard::ToTheAppBeneath);
-    assert_eq!(keyboard_back(false, true, Some("main".to_owned())), Keyboard::Stays);
-    assert_eq!(keyboard_back(false, false, None), Keyboard::Stays);
+    assert_eq!(keyboard_back(true, true, Some("main".to_owned()), Some(4242)), Keyboard::To("main".to_owned()));
+    assert_eq!(keyboard_back(true, true, None, Some(4242)), Keyboard::ToTheAppBeneath);
+    assert_eq!(keyboard_back(false, true, Some("main".to_owned()), Some(4242)), Keyboard::Stays);
+    assert_eq!(keyboard_back(false, false, None, Some(4242)), Keyboard::Stays);
 }
 
 #[test]
-fn after_going_to_another_app_and_clicking_back_into_the_tray_putting_it_away_leaves_that_app_in_front() {
-    assert_eq!(keyboard_back(true, false, Some("main".to_owned())), Keyboard::ToTheAppBeneath);
-    assert_eq!(keyboard_back(true, false, None), Keyboard::ToTheAppBeneath);
+fn opened_over_another_app_putting_it_away_hands_the_keyboard_back_to_that_app() {
+    assert_eq!(keyboard_back(true, false, None, Some(4242)), Keyboard::ToTheAppInFront(4242));
+}
+
+#[test]
+fn after_going_to_another_app_and_clicking_back_into_the_tray_putting_it_away_hands_the_keyboard_to_that_app() {
+    assert_eq!(keyboard_back(true, false, Some("main".to_owned()), Some(4242)), Keyboard::ToTheAppInFront(4242));
+}
+
+#[test]
+fn with_no_app_in_front_to_hand_it_to_tend_lets_the_keyboard_go() {
+    assert_eq!(keyboard_back(true, false, None, None), Keyboard::ToTheAppBeneath);
 }
 
 #[test]
