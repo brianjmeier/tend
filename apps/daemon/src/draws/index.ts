@@ -35,6 +35,7 @@ export type Draws = {
   told(tendy: TendyId, region: RegionId): PageTold
   holdsPage(tendy: TendyId, region: RegionId): boolean
   pageWords(tendy: TendyId, region: RegionId): PageWords | null
+  pageIn(tendy: TendyId, region: RegionId): PageBody | null
   regionName(tendy: TendyId, page: PageId): string
   regions(tendy: TendyId): readonly Titled[]
 }
@@ -193,6 +194,11 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
     })
   }
 
+  const keptIn = (tendy: TendyId, region: RegionId): Kept | undefined =>
+    sent()
+      .filter((one) => one.tendy === tendy)
+      .flatMap(({ part }) => part.draws.filter((one) => one.region === region).flatMap((one) => part.pages.filter((kept) => pointsAt(one.view, tendy, kept.page))))[0]
+
   const fillPresses = (tendy: TendyId, view: View): readonly Press[] => {
     if (view.kind !== "page") return pressesOf(view)
     const kept = sent()
@@ -281,12 +287,10 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
         .filter((one) => one.tendy === tendy)
         .some(({ part }) => part.draws.some((one) => one.region === region && part.pages.some((kept) => pointsAt(one.view, tendy, kept.page)))),
     pageWords: (tendy, region) => {
-      const shown = sent()
-        .filter((one) => one.tendy === tendy)
-        .flatMap(({ part }) => part.draws.filter((one) => one.region === region).flatMap((one) => part.pages.filter((kept) => pointsAt(one.view, tendy, kept.page))))
-      const kept = shown[0]
+      const kept = keptIn(tendy, region)
       return kept === undefined || kept.body.kind !== "markdown" ? null : { words: kept.body.markdown, revision: kept.revision }
     },
+    pageIn: (tendy, region) => keptIn(tendy, region)?.body ?? null,
     regionName: (tendy, page) => {
       const doc = writer.doc()
       const shown = boardOf(doc, tendy)

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { RegionId, TendyId, type Answer, type BoardViewing, type Hand, type Region } from "../../../../packages/protocol/src/index"
+import { RegionId, TendyId, type Answer, type BoardViewing, type Hand, type PageBody, type Region } from "../../../../packages/protocol/src/index"
 import type { Roster } from "../../../../packages/tend/src/ports"
 import type { BoardRead, Tend } from "../../../../packages/tend/src/tend"
 import { seqIds } from "../../../../packages/world/src/fake"
@@ -21,6 +21,15 @@ const REGIONS = [{ id: PLAN }, { id: RegionId.spelled("canvas") }] as unknown as
 
 const board = (): BoardRead => ({ kind: "board", kept: REGIONS, shown: REGIONS })
 
+const CANVAS = RegionId.spelled("canvas")
+
+const PAGES: ReadonlyMap<RegionId, PageBody> = new Map<RegionId, PageBody>([
+  [PLAN, { kind: "html", html: '<h1>Plan</h1><section id="risks"><p>Seed may be late</p></section><p data-id="later">Later</p>' }],
+  [CANVAS, { kind: "markdown", markdown: "# Canvas" }],
+])
+
+const ON = { board, notes: (garden: TendyId) => (garden === fern ? ["sowing"] : []), page: (_garden: TendyId, region: RegionId) => PAGES.get(region) ?? null, roster: () => ROSTER }
+
 const by = (tendy: TendyId): Tend => ({ caller: { kind: "tendy", who: { kind: "tendy", tendy }, role: "gardener", garden: tendy }, madeBy: { kind: "asked" }, roster: () => ROSTER }) as never
 
 const pressDrawnBy = (drawnBy: { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "unknown" }): Tend =>
@@ -28,7 +37,7 @@ const pressDrawnBy = (drawnBy: { readonly kind: "tendy"; readonly tendy: TendyId
 
 const held = (): { readonly shown: Views; readonly touches: number[]; readonly call: (tend: Tend, input: BoardViewing) => Promise<Answer> } => {
   const touches: number[] = []
-  const shown = views(seqIds(), () => touches.push(touches.length), board, () => ROSTER)
+  const shown = views(seqIds(), () => touches.push(touches.length), ON)
   const tool = viewsToolkit(() => shown).tools["view"]
   if (tool === undefined) throw new Error("no view tool")
   return { shown, touches, call: (tend, input) => tool.call(tend, input as never) }
@@ -38,7 +47,7 @@ const PERSON: Hand = { kind: "person" }
 
 describe("board.view, the one tool for what the person sees of a board", () => {
   test("is the board toolkit's view tool, derived from the boards.view procedure", () => {
-    const toolkit = viewsToolkit(() => views(seqIds(), () => {}, board, () => ROSTER))
+    const toolkit = viewsToolkit(() => views(seqIds(), () => {}, ON))
     expect([String(toolkit.id), Object.keys(toolkit.tools)]).toEqual(["board", ["view"]])
   })
 
@@ -90,6 +99,40 @@ describe("board.view, the one tool for what the person sees of a board", () => {
       [{ kind: "tendy", tendy: fern }],
       ["denied", "denied"],
       1,
+    ])
+  })
+  test("note brings a note of the garden's board, and a note it lacks is refused with its notes, keeping nothing", async () => {
+    const { shown, call } = held()
+    const missing = await call(by(fern), { garden: fern, view: { kind: "note", note: "harvest" } })
+    const none = await call(by(moss), { garden: sorrel, view: { kind: "note", note: "harvest" } })
+    const kept = shown.asked()
+    const asked = await call(by(fern), { garden: fern, view: { kind: "note", note: "sowing" } })
+    expect([[missing, none].map((one) => (one.kind === "refused" ? one.refusal.why : one.kind)), kept, asked.kind, shown.asked().map((one) => one.view)]).toEqual([
+      ["harvest is not a note of your board: its notes are sowing", "t-sorrel's board holds no note, so there is no note harvest to bring"],
+      [],
+      "done",
+      [{ kind: "note", note: "sowing" }],
+    ])
+  })
+
+  test("element brings an element of a region's html page by its id, and one the page cannot show is refused in words saying what to bring instead", async () => {
+    const { shown, call } = held()
+    const why = async (region: RegionId, element: string): Promise<string> => {
+      const answer = await call(by(fern), { garden: fern, view: { kind: "element", region, element } })
+      return answer.kind === "refused" ? answer.refusal.why : answer.kind
+    }
+    const refusals = [await why(PLAN, "later"), await why(PLAN, "#risks"), await why(CANVAS, "risks"), await why(RegionId.spelled("attic"), "risks")]
+    const kept = shown.asked()
+    expect([refusals, kept, await why(PLAN, "risks"), shown.asked().map((one) => one.view)]).toEqual([
+      [
+        'the page in plan has no element with id "later"',
+        'element "#risks" is not an id: name one element by its id, without # and without spaces or quotes',
+        "the page in canvas is markdown, whose elements have no ids: bring the region itself, or write the page as html with an id on the element",
+        "attic is not a region of your board: its regions are plan, canvas",
+      ],
+      [],
+      "done",
+      [{ kind: "element", region: PLAN, element: "risks" }],
     ])
   })
 })

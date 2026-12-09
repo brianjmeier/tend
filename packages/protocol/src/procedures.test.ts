@@ -461,7 +461,6 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tendies.picks": machine("mac"),
   "models.startsOn": machine("mac"),
   "models.askAgain": machine("mac"),
-  "tendies.revealed": tendy("t-quiet-heron"),
   "tendies.holdings": tendy("t-quiet-heron"),
   "tendies.settings": tendy("t-quiet-heron"),
   "tendies.carried": tendy("t-quiet-heron"),

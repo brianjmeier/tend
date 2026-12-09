@@ -1,4 +1,4 @@
-import { notARegionWords, type Answer, type BoardView, type Hand, type TendyId, type ViewAsked } from "../../../../packages/protocol/src/index"
+import { notARegionWords, type Answer, type BoardView, type Hand, type PageBody, type RegionId, type TendyId, type ViewAsked } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { derivedToolkit } from "../../../../packages/tend/src/derived"
 import { getTendy, reaches, type Roster } from "../../../../packages/tend/src/ports"
@@ -11,20 +11,49 @@ export type Views = {
   readonly asked: () => readonly ViewAsked[]
 }
 
-const whoseBoard = (roster: Roster, garden: TendyId, by: Hand): string => (by.kind === "tendy" && by.tendy === garden ? "your" : `${getTendy(roster, garden)?.name ?? garden}'s`)
-
-const unseenRegion = (read: BoardRead, roster: Roster, garden: TendyId, view: BoardView, by: Hand): Answer | null => {
-  if (view.kind !== "bring") return null
-  if (read.kind === "refused") return refused("invalid", read.why)
-  return read.shown.some((one) => one.id === view.region) ? null : refused("invalid", notARegionWords(read.shown, view.region, whoseBoard(roster, garden, by)))
+export type ViewsOn = {
+  readonly board: (garden: TendyId) => BoardRead
+  readonly notes: (garden: TendyId) => readonly string[]
+  readonly page: (garden: TendyId, region: RegionId) => PageBody | null
+  readonly roster: () => Roster
 }
 
-export const views = (ids: Ids, touched: () => void, board: (garden: TendyId) => BoardRead, roster: () => Roster): Views => {
+const whoseBoard = (roster: Roster, garden: TendyId, by: Hand): string => (by.kind === "tendy" && by.tendy === garden ? "your" : `${getTendy(roster, garden)?.name ?? garden}'s`)
+
+const UNNAMEABLE = /[\s#"'\\]/
+
+const idIn = (html: string, element: string): boolean => new RegExp(`\\sid\\s*=\\s*(["']?)${element.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\1(?=[\\s/>])`).test(html)
+
+const unseenElement = (body: PageBody | null, region: RegionId, element: string): string | null => {
+  if (UNNAMEABLE.test(element) || element === "") return `element ${JSON.stringify(element)} is not an id: name one element by its id, without # and without spaces or quotes`
+  if (body === null) return `${region} holds no page, so it has no element ${element}: bring the region itself`
+  if (body.kind === "scripted") return `the page in ${region} runs its own scripts, so Tend cannot find an element inside it: bring the region itself`
+  if (body.kind === "markdown") return `the page in ${region} is markdown, whose elements have no ids: bring the region itself, or write the page as html with an id on the element`
+  return idIn(body.html, element) ? null : `the page in ${region} has no element with id ${JSON.stringify(element)}`
+}
+
+const unseen = (on: ViewsOn, garden: TendyId, view: BoardView, by: Hand): Answer | null => {
+  if (view.kind === "zoom" || view.kind === "fit") return null
+  const whose = whoseBoard(on.roster(), garden, by)
+  if (view.kind === "note") {
+    const notes = on.notes(garden)
+    if (notes.includes(view.note)) return null
+    return refused("invalid", notes.length === 0 ? `${whose} board holds no note, so there is no note ${view.note} to bring` : `${view.note} is not a note of ${whose} board: its notes are ${notes.join(", ")}`)
+  }
+  const read = on.board(garden)
+  if (read.kind === "refused") return refused("invalid", read.why)
+  if (!read.shown.some((one) => one.id === view.region)) return refused("invalid", notARegionWords(read.shown, view.region, whose))
+  if (view.kind === "bring") return null
+  const missing = unseenElement(on.page(garden, view.region), view.region, view.element)
+  return missing === null ? null : refused("invalid", missing)
+}
+
+export const views = (ids: Ids, touched: () => void, on: ViewsOn): Views => {
   const held = new Map<TendyId, ViewAsked>()
   return {
     ask: (garden, view, by) => {
-      const unseen = unseenRegion(board(garden), roster(), garden, view, by)
-      if (unseen !== null) return unseen
+      const refusal = unseen(on, garden, view, by)
+      if (refusal !== null) return refusal
       held.set(garden, { garden, view, id: ids.mint(), by })
       touched()
       return done("view", view.kind)

@@ -484,7 +484,6 @@ export const PROCEDURES = {
   "models.askAgain": withTool(modelsAskedAgain, answer, (input: ModelsAskedAgain): Address => picksAddress(input.of), unkept, { calls: ["models.askAgain"], says: ASK_MODELS_AGAIN_SAYS, onlyReads: false }),
   "models.recents": procedure(noInput, list(recentModel), daemon, unkept),
   "models.recent": procedure(recentModel, doneCodec, daemon, unkept),
-  "tendies.revealed": procedure(tendyOf, nullable(text), itsTendy, unkept),
   "tendies.holdings": procedure(tendyOf, holdings, itsTendy, unkept),
   "tendies.settings": procedure(tendyOf, list(listedSetting), itsTendy, unkept),
   "tendies.carried": procedure(tendyOf, rolesCarried, itsTendy, unkept),

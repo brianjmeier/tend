@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent } from "@testing-library/react"
 
-import { PageId, RegionId } from "../../../../../../packages/protocol/src/index"
+import { PageId, RegionId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../../../packages/world/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { fixture, FIXTURE_NOW } from "../../../../../../packages/view/src/fake"
@@ -54,7 +54,9 @@ const WIDE_DESK: Sized = { ...DESK, extent: { width: 1500, height: 900 } }
 
 const PHONE: Sized = { wide: 380, tall: 820, extent: { width: 693, height: 900 }, boxes: { plan: { x: 0, y: 0, width: 693, height: 200 }, canvas: { x: 0, y: 700, width: 693, height: 200 } } }
 
-const drawnSized = async (shows: Shows, sized: Sized, seen: Json) => {
+const drawnSized = async (shows: Shows, sized: Sized, seen: Json) => drawnOn(BOARD, shows, sized, seen)
+
+const drawnOn = async (board: string, shows: Shows, sized: Sized, seen: Json) => {
   const stored = fakeStored()
   await stored.write(KEY, seen)
   const scroll = fakeScroll()
@@ -69,7 +71,7 @@ const drawnSized = async (shows: Shows, sized: Sized, seen: Json) => {
     window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll, timers: clock, visibility: fakeVisibility(), stored, shows }),
     seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, drawn: () => () => {} } },
   }
-  const view = drawnWith(BOARD, ports)
+  const view = drawnWith(board, ports)
   await act(async () => {})
   return { view, clock, stored, scroll, seen: recorded.seen }
 }
@@ -129,7 +131,7 @@ test("on a phone whose garden opens under half size, a wish from further out bri
   expect([zoomed, scale, await keptIn(stored)]).toEqual([0.33, 0.479, SEEN])
 })
 
-test("with the bubble at its largest step over the whole canvas, a wish folds the bubble to its smallest step and then brings the card in and marks it", async () => {
+test("with the bubble at its largest step over the whole canvas, a wish steps the bubble down off the canvas, not to its smallest, and then brings the card into view and marks it", async () => {
   const shows = showsOf()
   const view = await drawnShowing(shows)
   fireEvent.click(view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
@@ -139,10 +141,13 @@ test("with the bubble at its largest step over the whole canvas, a wish folds th
   })
   const largest = view.queryByRole("button", { name: "Make it smaller" }) !== null
   act(() => shows.want({ tendy: MOSS_GARDEN, view: BRING_CANVAS }))
-  expect([largest, view.queryByRole("button", { name: "Make it bigger" }) !== null, cameraOf(view), outlinedIn(view)]).toEqual([true, true, { x: 44, y: -344, scale: 1 }, ["canvas"]])
+  const camera = cameraOf(view)
+  const card = { top: camera.y + 700 * camera.scale, bottom: camera.y + 900 * camera.scale }
+  const bubble = view.container.querySelector<HTMLElement>("[data-bubble]")!
+  expect([largest, view.queryByRole("button", { name: "Make it bigger" }) !== null, bubble.style.height !== "", card.top >= 0 && card.bottom <= DESK.tall, outlinedIn(view)]).toEqual([true, true, true, true, ["canvas"]])
 })
 
-test("at 1440 by 900 with the bubble at its largest step, a wish lands the card wholly inside the open part as it is after the bubble has stepped down", async () => {
+test("at 1440 by 900 with the bubble at its largest step, a wish steps the bubble down only as far as the card needs and lands the card wholly clear of it", async () => {
   const shows = showsOf()
   const pane = { width: 1186, height: 848 }
   const counter = { x: 0, y: 2100, width: 693, height: 214 }
@@ -160,12 +165,15 @@ test("at 1440 by 900 with the bubble at its largest step, a wish lands the card 
     const bigger = view.queryByRole("button", { name: "Make it bigger" })
     if (bigger !== null) fireEvent.click(bigger)
   })
+  const before = scroll.boxOf(view.container.querySelector<HTMLElement>("[data-bubble]")!)
   act(() => shows.want({ tendy: MOSS_GARDEN, view: BRING_CANVAS }))
   await act(async () => {})
   const bubble = scroll.boxOf(view.container.querySelector<HTMLElement>("[data-bubble]")!)
   const camera = cameraOf(view)
-  const top = camera.y + counter.y * camera.scale
-  expect([bubble.y, top >= 0, top + counter.height * camera.scale <= bubble.y, outlinedIn(view)]).toEqual([617, true, true, ["canvas"]])
+  const card = { x: camera.x + counter.x * camera.scale, y: camera.y + counter.y * camera.scale, width: counter.width * camera.scale, height: counter.height * camera.scale }
+  const clear = card.x + card.width <= bubble.x || card.y + card.height <= bubble.y
+  const inPane = card.x >= 0 && card.y >= 0 && card.x + card.width <= pane.width && card.y + card.height <= pane.height
+  expect([bubble.width < before.width, bubble.height, clear, inPane, outlinedIn(view)]).toEqual([true, before.height, true, true, ["canvas"]])
 })
 
 test("at 1440 by 900 with one card held at its ceiling of 40,000 px among three others, Fit goes to the zoom the garden opens at, from the top, with the first card in view", async () => {
@@ -231,4 +239,51 @@ test("the bar's presses call board.view for the board they stand on, and the boa
       { kind: "viewBoard", garden: MOSS_GARDEN, view: { kind: "zoom", percent: 100 } },
     ],
   ])
+})
+
+const WITH_A_NOTE = 'root = Stack("stack", [Conversation("Talk", [Regions(), beds])])\nbeds = Card([Title("Seed beds"), Markdown("North bed: peas")])'
+
+test("a wish for a note brings that note wholly into the open part and focuses it, and the wish is taken", async () => {
+  const shows = showsOf()
+  const sized: Sized = { ...DESK, extent: { width: 536, height: 1200 }, boxes: { ...DESK.boxes, "Seed beds": { x: 0, y: 1000, width: 600, height: 120 } } }
+  const { view } = await drawnOn(WITH_A_NOTE, shows, sized, SEEN)
+  const before = cameraOf(view)
+  act(() => shows.want({ tendy: MOSS_GARDEN, view: { kind: "note", note: "beds" } }))
+  const camera = cameraOf(view)
+  const top = camera.y + 1000 * camera.scale
+  const focused = document.activeElement instanceof HTMLElement ? document.activeElement.getAttribute("data-note") : null
+  expect([camera.y < before.y, top >= 0 && top + 120 * camera.scale <= DESK.tall, focused, shows.wanted(MOSS_GARDEN)]).toEqual([true, true, "beds", null])
+})
+
+test("a Tendy's wish for a garden out of view waits until that garden is shown, and one for the garden in view is wanted at once", () => {
+  const shows = showsOf()
+  const fern = TendyId.spelled("t-fern")
+  shows.keepOnly([MOSS_GARDEN])
+  shows.later({ tendy: fern, view: BRING_CANVAS })
+  shows.later({ tendy: MOSS_GARDEN, view: { kind: "fit" } })
+  const waiting = [shows.wanted(fern), shows.wanted(MOSS_GARDEN)]
+  shows.keepOnly([fern])
+  expect([waiting, shows.wanted(fern), shows.wanted(MOSS_GARDEN)]).toEqual([[null, { kind: "fit" }], BRING_CANVAS, null])
+})
+
+test("a wish for an element of a region's page brings that element, not the whole card, into the open part and focuses its card", async () => {
+  const shows = showsOf()
+  const tall = { x: 0, y: 700, width: 600, height: 1200 }
+  const { view, scroll } = await drawnSized(shows, { ...DESK, extent: { width: 536, height: 1900 }, boxes: { ...DESK.boxes, canvas: tall } }, SEEN)
+  const card = view.container.querySelector<HTMLElement>('[data-card="canvas"]')!
+  const frame = document.createElement("iframe")
+  frame.setAttribute("srcdoc", "<p>Rounding</p>")
+  card.append(frame)
+  await act(async () => {})
+  frame.contentDocument!.body.innerHTML = '<p>Rounding</p><section id="risks">Seed may be late</section>'
+  const drawnBox = scroll.boxOf
+  scroll.boxOf = (element) => {
+    if (element === frame) return tall
+    if (element.id === "risks") return { x: 0, y: 900, width: 300, height: 40 }
+    return drawnBox(element)
+  }
+  act(() => shows.want({ tendy: MOSS_GARDEN, view: { kind: "element", region: CANVAS, element: "risks" } }))
+  const camera = cameraOf(view)
+  const top = camera.y + 1600 * camera.scale
+  expect([top >= 0 && top + 40 * camera.scale <= DESK.tall, camera.y + 700 * camera.scale < 0, focusedCard(), shows.wanted(MOSS_GARDEN)]).toEqual([true, true, "canvas", null])
 })

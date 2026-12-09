@@ -13,12 +13,12 @@ import { useOffered } from "../../../kit/offered"
 import { CARRY_SLOP, FOCUS_RING, pressClass } from "../../../kit/primitives"
 import { Tip } from "../../../kit/tip"
 import { CardsContext, type CardsBeside } from "../../../transcript/cards"
-import { useScroll, useSizeOf, type Box } from "../../../transcript/scroll"
+import { useScroll, useSizeOf, type Box, type Scroll } from "../../../transcript/scroll"
 import { isEditable, ownerOf } from "../../../shell/keys"
 import { useWindowPorts } from "../../window"
 import { askIn, boardIn, helpersOf, tendyIn, useLive } from "../../live"
-import { Corner, useBubble } from "../tendy/tendy"
-import { aboveSmallest, besideOf, coversPane, onPhone, smallestOf } from "../tendy/sizes"
+import { Corner, useBubble, type Bubble } from "../tendy/tendy"
+import { aboveSmallest, besideOf, coversPane, onPhone, smallerOf, smallestOf } from "../tendy/sizes"
 import { NOTHING_DRAWN } from "../../region-kinds/regions"
 import { useDrawingNamer, type DrawingNamer } from "../../drawing-name"
 import { drawn, Nothing } from "../drawing"
@@ -31,7 +31,7 @@ import { useCommenting } from "../../../comments/context"
 import { BoardCommentsContext } from "../../../comments/context"
 import { COMMENTS_SEEN_KEY, Dimmed, useBoardComments } from "../../../comments/dots"
 import { freeBeside, MARGIN_PX, placeBeside, placeClear } from "../../../comments/pins"
-import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, ringAround, slidClear, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer, liftForBar } from "./seen"
+import { askWords, barBeside, broughtIn, clearOf, crowdedBy, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, ringAround, slidClear, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer, liftForBar } from "./seen"
 import type { BoardView } from "../../../../../../packages/protocol/src/index"
 import { usePresses } from "../../presses"
 import { askView } from "../../shows"
@@ -149,6 +149,38 @@ const nameOn = (board: Board | null, region: string, nameOf: DrawingNamer): stri
 }
 
 const cardIn = (world: HTMLElement, region: string): HTMLElement | null => cardsOn(world).find((card) => card.region === region)?.element ?? null
+
+type Target = { readonly region: string; readonly element: HTMLElement; readonly box: Box }
+
+type Brought = Extract<BoardView, { readonly kind: "bring" | "note" | "element" }>
+
+const elementIn = (card: HTMLElement, element: string, world: HTMLElement, scroll: Scroll): Box | null => {
+  const frame = card.querySelector("iframe")
+  const page = frame?.contentDocument ?? null
+  const inner = page?.getElementById(element) ?? null
+  if (frame === null || page === null || page.body === null || inner === null) return null
+  const placed = scroll.box(frame, world)
+  const within = scroll.box(inner, page.body)
+  return { x: placed.x + within.x, y: placed.y + within.y, width: within.width, height: within.height }
+}
+
+const cardTarget = (world: HTMLElement, region: string, measured: Measured): Target | null => {
+  const card = measured.cards.find((one) => one.region === region)
+  const element = cardIn(world, region)
+  return card === undefined || element === null ? null : { region, element, box: card.box }
+}
+
+const targetIn = (world: HTMLElement, view: Brought, measured: Measured, scroll: Scroll): Target | null => {
+  if (view.kind === "note") {
+    const element = world.querySelector<HTMLElement>(`[data-note="${CSS.escape(view.note)}"]`)
+    const region = element?.dataset.card
+    return element === null || region === undefined ? null : { region, element, box: scroll.box(element, world) }
+  }
+  const card = cardTarget(world, view.region, measured)
+  if (card === null || view.kind === "bring") return card
+  const box = elementIn(card.element, view.element, world, scroll)
+  return box === null ? null : { ...card, box }
+}
 
 type Aimed = { readonly pointer: Pointer; readonly words: string; readonly look: string; readonly beside: boolean }
 
@@ -278,7 +310,7 @@ function Zoom({ camera, onView, pane, mode }: { readonly camera: Camera; readonl
   )
 }
 
-function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly tendy: TendyId; readonly held: ReactNode; readonly covers: (pane: Size) => boolean; readonly talk: (pane: Size) => number; readonly crowds: (pane: Size) => boolean; readonly uncover: (pane: Size) => void; readonly over: (pane: Size) => ReactNode }) {
+function Canvas({ tendy, held, covers, talk, crowds, uncover, shrink, over }: { readonly tendy: TendyId; readonly held: ReactNode; readonly covers: (pane: Size) => boolean; readonly talk: (pane: Size) => number; readonly crowds: (pane: Size) => boolean; readonly uncover: (pane: Size) => void; readonly shrink: (pane: Size) => boolean; readonly over: (pane: Size) => ReactNode }) {
   const scroll = useScroll()
   const live = useLive()
   const offered = useOffered()
@@ -470,19 +502,24 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   const opening = fitOf(extent, pane, talk).scale
   const looked = shown === "shown" && !covering ? changed.filter((card) => inView(onScreen(card.box, camera), pane, measured.covered, camera.scale, opening)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
   useSeenAfter(looked, see)
+  const openBeside = (covered: Box): Box => {
+    const free = clearOf(openPartOf(pane, covered), measured.foot, [])
+    return onPhone(pane) ? clearOf(free, [], measured.head) : clearOf(free, measured.head, [])
+  }
   const seen = openPartOf(pane, measured.covered)
   const free = clearOf(seen, measured.foot, [])
-  const open = onPhone(pane) ? clearOf(free, [], measured.head) : clearOf(free, measured.head, [])
+  const open = openBeside(measured.covered)
   now.current = { camera, extent, pane, open: covering ? { x: 0, y: 0, ...pane } : open, held: measured.held, talk }
-  const goTo = (region: string, from: Camera): void => {
-    const card = measured.cards.find((one) => one.region === region)
-    const element = world.current === null ? null : cardIn(world.current, region)
-    if (card === undefined || element === null) return
+  const goToTarget = ({ region, element, box }: Target, from: Camera): void => {
     element.tabIndex = -1
     element.focus({ preventScroll: true })
-    moveTo(broughtIn(card.box, from, open))
+    moveTo(broughtIn(box, from, open))
     setFocused(region)
     element.addEventListener("blur", () => setFocused((was) => (was === region ? null : was)), { once: true })
+  }
+  const goTo = (region: string, from: Camera): void => {
+    const target = world.current === null ? null : cardTarget(world.current, region, measured)
+    if (target !== null) goToTarget(target, from)
   }
   const goToAsk = (ask: AskId, from: Camera): void => {
     const found = measured.asks.find((one) => one.region === ask)
@@ -507,14 +544,16 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   const wished = useSyncExternalStore(shows.watch, () => shows.wanted(tendy))
   useLayoutEffect(() => {
     if (wished === null || pane.width === 0 || !sameMeasured(measured, latest.current)) return
-    if (wished.kind !== "bring") {
+    if (wished.kind === "zoom" || wished.kind === "fit") {
       shows.drop(tendy)
       return moveTo(wished.kind === "fit" ? fitOf(extent, pane, talk) : scaledAbout(camera, zoomed(wished.percent / 100), { x: open.x, y: open.y }))
     }
-    if (!measured.cards.some((card) => card.region === wished.region)) return
-    if (covering) return uncover(pane)
+    const target = world.current === null ? null : targetIn(world.current, wished, measured, scroll)
+    if (target === null) return
+    const from = camera.scale < readableFloor(opening) ? scaledAbout(camera, opening, centreOf(pane)) : camera
+    if ((covering || crowdedBy(target.box, from.scale, open, openBeside(NO_BOX))) && shrink(pane)) return
     shows.drop(tendy)
-    goTo(wished.region, camera.scale < readableFloor(opening) ? scaledAbout(camera, opening, centreOf(pane)) : camera)
+    goToTarget(target, from)
   }, [wished, measured, covering, pane.width])
   const { ask } = usePresses()
   const view = (asked: BoardView): void => askView(shows, ask, { tendy, view: asked })
@@ -737,9 +776,16 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   )
 }
 
+const shrunk = (bubble: Bubble, pane: Size): boolean => {
+  const next = smallerOf(bubble.keptIn(pane), pane)
+  if (next === null) return false
+  bubble.keep(next)
+  return true
+}
+
 function Laid({ tendy, held }: { readonly tendy: TendyId; readonly held: ReactNode }) {
   const bubble = useBubble(tendy)
-  return <Canvas tendy={tendy} held={held} covers={(pane) => coversPane(bubble.keptIn(pane), pane)} talk={(pane) => besideOf(bubble.keptIn(pane), pane)} crowds={(pane) => aboveSmallest(bubble.keptIn(pane))} uncover={(pane) => bubble.keep(smallestOf(bubble.keptIn(pane), pane))} over={(pane) => <Corner tendy={tendy} pane={pane} bubble={bubble} />} />
+  return <Canvas tendy={tendy} held={held} covers={(pane) => coversPane(bubble.keptIn(pane), pane)} talk={(pane) => besideOf(bubble.keptIn(pane), pane)} crowds={(pane) => aboveSmallest(bubble.keptIn(pane))} uncover={(pane) => bubble.keep(smallestOf(bubble.keptIn(pane), pane))} shrink={(pane) => shrunk(bubble, pane)} over={(pane) => <Corner tendy={tendy} pane={pane} bubble={bubble} />} />
 }
 
 export const DrawnConversation = drawn(Conversation, ({ props, held }) => {

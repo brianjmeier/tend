@@ -336,7 +336,7 @@ function Shell(props: ShellProps) {
     const machineOf = new Map(data.tendies.map((one) => [one.id, one.machine]))
     data.views.filter((one) => !toldViews.has(one.id)).forEach((one) => {
       toldViews.add(one.id)
-      if (one.by.kind !== "person" && heardMachines.current.has(machineOf.get(one.garden) ?? "")) shows.want({ tendy: one.garden, view: one.view })
+      if (one.by.kind !== "person" && heardMachines.current.has(machineOf.get(one.garden) ?? "")) shows.later({ tendy: one.garden, view: one.view })
     })
     heardMachines.current = new Set([...heardMachines.current, ...machineOf.values()])
   }, [data])

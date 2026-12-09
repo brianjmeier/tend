@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import { TendyId } from "../../../../../../packages/protocol/src/index"
-import { bubbleKey, CLOSED, coversPane, draggedTo, firstBubbleIn, keptBubbleOf, modeOf, pixelsOf, roomOf, stepOf, type Kept } from "./sizes"
+import { bubbleKey, CLOSED, coversPane, draggedTo, firstBubbleIn, keptBubbleOf, modeOf, pixelsOf, roomOf, smallerOf, stepOf, type Kept } from "./sizes"
 
 const WIDE = { width: 1180, height: 760 }
 
@@ -119,4 +119,17 @@ test("on a moderately wide pane the step press skips a step that would change th
 test("coversPane stays true on fractional-DPR Android phone panes where rounded width is slightly below room width", () => {
   const pixel7 = { width: 388.38, height: 740.19 }
   expect(coversPane({ ...CLOSED, open: true }, pixel7)).toBe(true)
+})
+
+test("one step smaller goes down the steps the press goes up, one at a time, to the composer alone and no further, and a folded bubble has no smaller step", () => {
+  const whole: Kept = { open: true, width: 1, height: 1 }
+  const down = (from: Kept): readonly (Kept | null)[] => {
+    const next = smallerOf(from, WIDE)
+    return next === null ? [null] : [rounded(next), ...down(next)]
+  }
+  expect([down(whole), smallerOf({ ...whole, open: false }, WIDE), smallerOf({ open: true, width: 1, height: 0 }, PHONE)]).toEqual([
+    [rounded({ open: true, width: 2 / 3, height: 1 }), rounded({ open: true, width: 400 / 1148, height: 1 }), rounded({ open: true, width: 400 / 1148, height: 0.4 }), rounded({ open: true, width: 400 / 1148, height: 0 }), null],
+    null,
+    null,
+  ])
 })

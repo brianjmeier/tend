@@ -210,6 +210,14 @@ const shortestShift = (start: number, length: number, from: number, room: number
 
 const wholly = (shown: Box, open: Box): boolean => shown.x >= open.x && shown.y >= open.y && shown.x + shown.width <= open.x + open.width && shown.y + shown.height <= open.y + open.height
 
+const fitsAlong = (length: number, room: number): boolean => length <= room - 2 * OUTLINE_PX
+
+export const crowdedBy = (box: Box, scale: number, open: Box, bare: Box): boolean => {
+  const width = box.width * scale
+  const height = box.height * scale
+  return (!fitsAlong(width, open.width) && fitsAlong(width, bare.width)) || (!fitsAlong(height, open.height) && fitsAlong(height, bare.height))
+}
+
 export const broughtIn = (box: Box, camera: Camera, open: Box): Camera => {
   const shown = onScreen(box, camera)
   if (wholly(shown, { x: open.x + OUTLINE_PX, y: open.y + OUTLINE_PX, width: open.width - 2 * OUTLINE_PX, height: open.height - 2 * OUTLINE_PX })) return camera

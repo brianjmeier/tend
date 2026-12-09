@@ -10,6 +10,7 @@ import { done, doneAll, refusal as refusalWith, refused } from "../../../package
 import { choiceRefusal, HERE, heldRefusal, repositoriesAnswer, type Works } from "../../../packages/tend/src/repository"
 import { pressElsewhereWords } from "../../../packages/tend/src/press"
 import { fetchedIn } from "../../../packages/tend/src/fetched"
+import { keptText, notesIn } from "../../../packages/tend/src/describe"
 import { cannotTake, refusesNothing, type SettingDecl } from "../../../packages/tend/src/declare"
 import { getTendy, standsIn, type Gated } from "../../../packages/tend/src/ports"
 import { appCredential, installUnder } from "../../../packages/world/src/install"
@@ -354,7 +355,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const app = tokenOf(world.random, CREDENTIAL_BYTES)
 
   const changes = pulse()
-  const viewing = views(world.ids, changes.touch, (garden) => layouts.read(garden), () => roster.roster())
+  const viewing = views(world.ids, changes.touch, { board: (garden) => layouts.read(garden), notes: (garden) => notesIn(keptText(describing.read(garden))), page: (garden, region) => drawing.pageIn(garden, region), roster: () => roster.roster() })
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
   const farListings = listings({ writer, clock: world.clock, ids: world.ids, report, touched: () => {

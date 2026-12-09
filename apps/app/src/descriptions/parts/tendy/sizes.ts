@@ -92,7 +92,16 @@ export const stepOf = (kept: Kept, pane: Size): Step => {
   return { to: { ...kept, ...next }, words: BIGGER, grows: true }
 }
 
-export const besideOf = (kept: Kept, pane: Size): number => (kept.open && !onPhone(pane) && !coversPane(kept, pane) ? pixelsOf(kept, pane).width + INSET_PX : 0)
+export const smallerOf = (kept: Kept, pane: Size): Kept | null => {
+  if (!kept.open) return null
+  const at = shownOf(kept, pane)
+  const room = roomOf(pane)
+  const below = stepsIn(pane).filter((step) => holds(at, step) && apart(step, at, room))
+  const next = below.at(-1)
+  return next === undefined ? null : { ...kept, ...next }
+}
+
+export const besideOf =(kept: Kept, pane: Size): number => (kept.open && !onPhone(pane) && !coversPane(kept, pane) ? pixelsOf(kept, pane).width + INSET_PX : 0)
 
 export const bubbleStyleOf = (kept: Kept, pane: Size): { readonly width: number; readonly height: number | undefined; readonly maxHeight: number } => {
   const size = pixelsOf(kept, pane)

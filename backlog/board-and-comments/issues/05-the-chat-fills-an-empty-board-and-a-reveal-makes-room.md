@@ -17,3 +17,5 @@ Spec: [Board and comments](../spec.md)
 **Ref**: FD-R253. Old code on `backup/main-before-gardens`: `packages/protocol/src/session-reveal.ts`, `apps/daemon/src/sessions/session-host.ts` (`revealSession`).
 
 ## Comments
+
+9 Dec: the reveal half is built on `claude/dreamy-antonelli-7df28f`, as Brian chose, by growing `board.view` rather than porting `sessions.reveal`. `bring` takes a region as before; `note` takes a note; `element` takes a region and the id of one element of its html page (a markdown or scripted page is refused, naming the region to bring instead). On the page the chat steps down one size at a time, and only while it crowds what is shown. A Tendy's view of a garden out of view waits until that garden is shown. The unserved `tendies.revealed` is gone. Still open: the empty board filling with chat; the answer says `view`, not "revealed" or "kept", because the daemon does not know which garden the person has in view; and a view asked while the window was closed is not replayed when it next connects.
