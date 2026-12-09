@@ -46,7 +46,9 @@ const WAIT_MS = 4_000
 
 const QUIET_MS = 120
 
-const RENDERED_MS = 1_000
+const RESIZED_MS = 1_000
+
+const UPDATES_STILL = 2
 
 const STEPS = 6
 
@@ -239,7 +241,40 @@ const task = (): Promise<void> =>
     channel.port2.postMessage(null)
   })
 
-const rendered = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, RENDERED_MS))
+const PLACED = "[data-bubble], [data-tendy-press], [data-compass], [data-card], [data-ask], [data-board-column], [data-conversation], [data-garden-strip], [role=tabpanel], iframe"
+
+const placedOn = (holder: HTMLElement): string => [...holder.querySelectorAll<HTMLElement>(PLACED)].map((one) => JSON.stringify(boxOf(one))).join()
+
+const loaded = new WeakSet<EventTarget>()
+
+const frameLoaded = (event: Event): void => {
+  if (event.target !== null) loaded.add(event.target)
+}
+
+const updated = (holder: HTMLElement, ends: number): Promise<void> =>
+  new Promise((resolve) => {
+    const told = (): void => {
+      observer.disconnect()
+      clearTimeout(late)
+      resolve()
+    }
+    const observer = new ResizeObserver(told)
+    const late = setTimeout(told, Math.max(0, ends - performance.now()))
+    observer.observe(holder)
+  })
+
+const still = async (holder: HTMLElement, last: string, updates: number, ends: number): Promise<void> => {
+  if (updates === UPDATES_STILL || performance.now() > ends) return
+  await updated(holder, ends)
+  await task()
+  const next = placedOn(holder)
+  const framed = [...holder.querySelectorAll("iframe")].every((frame) => loaded.has(frame))
+  return still(holder, next, framed && next === last ? updates + 1 : 0, ends)
+}
+
+const rendered = (holder: HTMLElement): Promise<void> => still(holder, placedOn(holder), 0, performance.now() + WAIT_MS)
+
+const windowResized = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, RESIZED_MS))
 
 const until = async (done: () => boolean, ends: number): Promise<boolean> => {
   if (done()) return true
@@ -598,7 +633,7 @@ const fixerOn = async (named: Named): Promise<{ readonly fixers: number; readonl
   const drawn = drawnOn(FIXERS, named, "light", new Map())
   const holder = drawn.holder
   await until(() => holder.querySelector("[data-tendy-press]") !== null && holder.querySelector("[data-garden-strip], [data-conversation]") !== null, performance.now() + WAIT_MS)
-  await rendered()
+  await rendered(holder)
   await settledOn(holder)
   const pane = paneOf(holder)
   const words = pane?.textContent ?? ""
@@ -833,7 +868,7 @@ const openedOn = async (scene: Scene, named: Named, face: Face, stashed: Map<str
   const home = await until(() => holder.querySelector("[data-tendy-press]") !== null && (line === null || holder.querySelector(line) !== null), performance.now() + WAIT_MS)
   if (line !== null) holder.querySelector<HTMLElement>(line)?.click()
   const ready = home && (await until(() => holder.querySelector("[data-tendy-press]") !== null && (!garden || holder.querySelector("[data-board-column] [data-ask]") !== null), performance.now() + WAIT_MS))
-  await rendered()
+  await rendered(holder)
   await settledOn(holder)
   return { drawn, panel: paneOf(holder), ready }
 }
@@ -869,7 +904,7 @@ const seenAtOpeningOn = async (scene: Scene, named: Named, face: Face, where: st
   const open = openOn(holder)
   const changed = open === null ? [] : [...holder.querySelectorAll<HTMLElement>("[data-board-column] [data-card].outline-accent")].filter((card) => halfIn(boxOf(card), open))
   drawn.clock.advance(SEEN_AFTER_MS)
-  await rendered()
+  await rendered(holder)
   const zoom = zoomOn(holder)
   const kept = changed.filter((card) => card.classList.contains("outline-accent")).map((card) => ({ rule: "seen" as const, said: `${where}: at ${zoom} the changed card ${card.dataset.card} shows at least half of what the open part can show at ${said(boxOf(card))} and keeps its outline a second after the garden opened` }))
   drawn.remove()
@@ -1021,7 +1056,7 @@ const clearOn = async (named: Named, face: Face): Promise<{ readonly clears: num
   alone.drawn.remove()
   const settings = drawnOn(SETTINGS_ALONE, named, face, new Map())
   const shown = await until(() => settings.holder.querySelector('[role="tabpanel"] h1') !== null, performance.now() + WAIT_MS)
-  await rendered()
+  await rendered(settings.holder)
   await settledOn(settings.holder)
   const set = shown ? stepsPlaced(settings.holder, `${SETTINGS_ALONE.name}, ${named.name}, ${face}`, false) : { found: [{ rule: "clear" as const, said: `${SETTINGS_ALONE.name}, ${named.name}, ${face}: Settings was not drawn` }], at: null }
   settings.remove()
@@ -1269,7 +1304,7 @@ const handledOn = async (scene: Scene, named: Named, face: Face, where: string):
 
 const sizedTo = async (sized: Sized, named: Named): Promise<boolean> => {
   await sized(named.width, named.height)
-  await rendered()
+  await windowResized()
   await sized(named.width * 2 - innerWidth, named.height * 2 - innerHeight)
   return until(() => innerWidth === named.width && innerHeight === named.height, performance.now() + WAIT_MS)
 }
@@ -1282,6 +1317,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
   const cleared: { readonly clears: number; readonly found: readonly Finding[] }[] = []
   const draggedWords: { readonly dragged: number; readonly found: readonly Finding[] }[] = []
   const unsized: string[] = []
+  document.addEventListener("load", frameLoaded, true)
   for (const named of SIZES) {
     const fits = await sizedTo(sized, named)
     if (!fits) unsized.push(`asked for ${named.name}, the window stayed ${innerWidth} by ${innerHeight}`)
@@ -1298,6 +1334,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
       draggedWords.push(named.touch ? { dragged: 0, found: [] } : await wordsOn(named, face))
     }
   }
+  document.removeEventListener("load", frameLoaded, true)
   const found = [...seen.flatMap((one) => one.found), ...ringed.flatMap((one) => one.found), ...showed.flatMap((one) => one.found), ...showedWhole.flatMap((one) => one.found), ...cleared.flatMap((one) => one.found), ...draggedWords.flatMap((one) => one.found)]
   const shown = showed.reduce((count, one) => count + one.shown, 0)
   const shownWhole = showedWhole.reduce((count, one) => count + one.shown, 0)
