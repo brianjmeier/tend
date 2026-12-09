@@ -64,6 +64,16 @@ const machineTarget = (name: ProcedureName, address: MachineAddress, options: Ro
 const unlinkedAbout = (name: ProcedureName, tendy: TendyId, runsOn: MachineId, here: MachineId): string =>
   `${name} is about ${tendy}, which runs on ${runsOn}, and ${here} has no link to ${runsOn}: only the machine you sit at links every machine, so ask it there`
 
+export type Hosting = { readonly kind: "here" } | { readonly kind: "away"; readonly machine: MachineId } | { readonly kind: "unreached"; readonly refusal: Refusal }
+
+export const hostingOf = (name: ProcedureName, tendy: TendyId, options: Pick<RouteOptions, "machine" | "host" | "link">): Hosting => {
+  const at = options.host(tendy)
+  if (at.kind === "here") return { kind: "here" }
+  if (at.kind === "ended" && !TO_THE_ARCHIVE.includes(name)) return { kind: "unreached", refusal: endedRefusal(at.name, at.machine) }
+  if (options.link(at.machine) === null) return { kind: "unreached", refusal: refusal("unreachable", unlinkedAbout(name, tendy, at.machine, options.machine)) }
+  return { kind: "away", machine: at.machine }
+}
+
 const targetOf = (name: ProcedureName, input: unknown, options: RouteOptions): Target => {
   const resolved = addressOf(name, input, options.root)
   if (resolved.kind === "unheard") return { kind: "refused", refusal: refusal({ kind: "unknown", closest: [] }, resolved.why) }
@@ -74,11 +84,9 @@ const targetOf = (name: ProcedureName, input: unknown, options: RouteOptions): T
   }
   if (address.kind === "machine") return machineTarget(name, address, options)
   if (address.kind !== "tendy") return HERE
-  const at = options.host(address.tendy)
-  if (at.kind === "here") return HERE
-  if (at.kind === "ended" && !TO_THE_ARCHIVE.includes(name)) return { kind: "refused", refusal: endedRefusal(at.name, at.machine) }
-  if (options.link(at.machine) === null) return { kind: "refused", refusal: refusal("unreachable", unlinkedAbout(name, address.tendy, at.machine, options.machine)) }
-  return { kind: "away", machine: at.machine, about: address }
+  const hosting = hostingOf(name, address.tendy, options)
+  if (hosting.kind === "here") return HERE
+  return hosting.kind === "unreached" ? { kind: "refused", refusal: hosting.refusal } : { kind: "away", machine: hosting.machine, about: address }
 }
 
 const UNANSWERED: readonly MachineReason["kind"][] = ["unreachable", "signedOut", "deadline"]

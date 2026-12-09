@@ -43,7 +43,7 @@ import { endedRefusal } from "./machines/forwarded"
 import { FAR_LISTED, farLine, listingOf, listings, type KeptByTendy, type Relayed } from "./machines/listings"
 import { knownByIn, type KnownByOf } from "./tendies/known-by"
 import { farEntriesOf, shown } from "./machines/shown"
-import { askedAgain, forPeers, route, type RouteOptions } from "./machines/route"
+import { askedAgain, forPeers, hostingOf, route, type RouteOptions } from "./machines/route"
 import { heardKept } from "./machines/heard"
 import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
 import { chooseThere, machinesHeld } from "../../../packages/tend/src/machines"
@@ -794,13 +794,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     gardenRefusal: gardenRefusal(gardenChecks),
     banned: bannedFor,
     root: roster.root,
-    hosts: (garden) => roster.known(garden),
-    hosting: (garden) => {
-      const at = showing.host(garden)
-      if (at.kind === "here") return { kind: "here" }
-      if (at.kind === "ended") return { kind: "unreached", why: `${at.name} has ended on ${at.machine}` }
-      return machines.link(at.machine) === null ? { kind: "unreached", why: `${getTendy(showing.roster(), garden)?.name ?? garden} is hosted on ${at.machine}, and ${machine} has no link to it` } : { kind: "away", machine: String(at.machine) }
-    },
+    hosting: (garden, about) => hostingOf(about, garden, { machine, host: showing.host, link: machines.link }),
     changeThere: async (input) => linkWaited(outcomeIn(await asked("settings.change", input, PERSON))),
     above: (garden) => showing.above(garden),
     named: (garden) => getTendy(showing.roster(), garden)?.name ?? garden,

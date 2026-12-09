@@ -1,4 +1,4 @@
-import { appliesTo, closest, decodeWith, isRecord, type ListedSetting, isSecretChange, plainOf, modelOfTarget, REPOSITORY, sameJson, valueAt, settingsChange, type Answer, type ModelId, type Control, type FieldControl, type Hand, type Json, type Plain, type ProposedChange, type ProposedRow, type SecretChange, type SecretsAsked, type SettingChange, type SettingEdit, type SettingId, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
+import { appliesTo, closest, type ProcedureName, decodeWith, isRecord, type ListedSetting, isSecretChange, plainOf, modelOfTarget, REPOSITORY, sameJson, valueAt, settingsChange, type Answer, type ModelId, type Control, type FieldControl, type Hand, type Json, type Plain, type ProposedChange, type ProposedRow, type SecretChange, type SecretsAsked, type SettingChange, type SettingEdit, type SettingId, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { derivedToolkit } from "../../../../packages/tend/src/derived"
 import { settingsCounted, valueWords, type Names } from "../../../../packages/view/src/setting-words"
@@ -8,6 +8,7 @@ import { asItsTendy, type ItsTendyWords, type Tend } from "../../../../packages/
 import { tendiesNamed } from "../../../../packages/tend/src/ports"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { thisMachineWords, type Chosen, type Scope, type SettingShown, type Settings } from "./index"
+import type { Hosting } from "../machines/route"
 import { runChangeOf, type RoleRuns, type RunChange, type Worded } from "./roles"
 import { MODELS_BANNED_SETTING, MODELS_LADDERS, MODELS_LADDERS_SETTING, valueOf, type GardenRefusal } from "./tend"
 import { laddersIn } from "../models/ladders"
@@ -24,7 +25,6 @@ export type Changer = { readonly kind: "page" } | { readonly kind: "proposed" } 
 
 export type Offer = { readonly id: string; readonly name: string }
 
-export type Hosting = { readonly kind: "here" } | { readonly kind: "away"; readonly machine: string } | { readonly kind: "unreached"; readonly why: string }
 
 export type Offered = { readonly roles: readonly Offer[]; readonly toolkits: readonly (Offer & { readonly needs: string })[]; readonly boards: readonly Offer[] }
 
@@ -55,8 +55,7 @@ export type ChangeOptions = {
   readonly gardenRefusal: GardenRefusal
   readonly banned: (garden: TendyId) => readonly ModelId[]
   readonly root: () => TendyId | null
-  readonly hosts: (garden: TendyId) => boolean
-  readonly hosting: (garden: TendyId) => Hosting
+  readonly hosting: (garden: TendyId, about: ProcedureName) => Hosting
   readonly changeThere: (input: SettingsChange) => Promise<Answer>
   readonly above: (garden: TendyId) => readonly TendyId[]
   readonly named: (garden: TendyId) => string
@@ -78,6 +77,8 @@ const HELD = "settings-proposed/"
 const heldKey = (tendy: TendyId): PartKey => parsePartKey(`${HELD}${tendy}`) as PartKey
 
 type Nothing = "read" | "changed" | "asked"
+
+const ABOUT: Readonly<Record<Nothing, ProcedureName>> = { read: "settings.read", changed: "settings.change", asked: "secrets.ask" }
 
 const REACHED_BY: Readonly<Record<Nothing, string>> = { read: "its settings are read", changed: "its settings are changed", asked: "its secrets are asked for" }
 
@@ -221,7 +222,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
 
   const homeAway = (): Answer | null => {
     const root = options.root()
-    return root !== null && options.hosts(root) ? null : refused("unreachable", "Home's secrets are kept on the machine Home runs on, and that is not this one, so a Tendy here asks for none for now, and nothing was changed")
+    return root !== null && options.hosting(root, "secrets.ask").kind === "here" ? null : refused("unreachable", "Home's secrets are kept on the machine Home runs on, and that is not this one, so a Tendy here asks for none for now, and nothing was changed")
   }
 
   const secretRefusal = (changer: Changer, garden: TendyId, change: SecretChange): Answer | null => {
@@ -238,13 +239,13 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   const reachRefusal = (changer: Changer, garden: TendyId, nothing: Nothing): Answer | null => {
     if (changer.kind !== "tendy") return null
     if (changer.tendy !== garden && !options.above(garden).includes(changer.tendy)) return refused("denied", `${nameOf(garden)} is not your garden nor one inside it: ${REACHED_BY[nothing]} by the Tendy heading it or one above, so nothing was ${nothing}`)
-    const hosting = options.hosting(garden)
-    return hosting.kind === "unreached" ? refused("unreachable", `${hosting.why}, so nothing was ${nothing}`) : null
+    const hosting = options.hosting(garden, ABOUT[nothing])
+    return hosting.kind === "unreached" ? { kind: "refused", refusal: hosting.refusal } : null
   }
 
   const awayOn = (garden: TendyId): string | null => {
-    const hosting = options.hosting(garden)
-    return hosting.kind === "away" ? hosting.machine : null
+    const hosting = options.hosting(garden, "settings.read")
+    return hosting.kind === "away" ? String(hosting.machine) : null
   }
 
   const ownOf = (garden: TendyId, id: SettingId): Json | null => {
@@ -254,7 +255,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return one.items === null ? one.setting.value : one.items.flatMap((item) => (item.from.kind === "chosen" && item.from.at === garden ? [item.value] : []))
   }
 
-  const headsHere = (changer: Changer, garden: TendyId): boolean => changer.kind === "proposed" || (changer.kind === "tendy" && changer.tendy === garden && options.hosts(garden))
+  const headsHere = (changer: Changer, garden: TendyId): boolean => changer.kind === "proposed" || (changer.kind === "tendy" && changer.tendy === garden && options.hosting(garden, "settings.read").kind === "here")
 
   const hereWords = (changer: Changer, id: SettingId): string => (changer.kind === "tendy" ? `${id} is this machine's own: the Tendy heading a garden hosted on this machine proposes it, given its own garden, so nothing was changed` : thisMachineWords(id))
 

@@ -4,8 +4,10 @@ import { SettingId, TendyId, type Answer, type Control, type Json, type Settings
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import type { Tend } from "../../../../packages/tend/src/tend"
 import { bannedIn } from "./tend"
-import { type Hosting, changePort, ONLY_ON_THE_PAGE, readPort, settingsChanging, SETTINGS_PROPOSED, settingsToolkits, type ChangeOptions, type Changer, type Changing } from "./change"
+import { changePort, ONLY_ON_THE_PAGE, readPort, settingsChanging, SETTINGS_PROPOSED, settingsToolkits, type ChangeOptions, type Changer, type Changing } from "./change"
 import { LADDERS_LIST } from "../models/ladders"
+import type { Hosting } from "../machines/route"
+import type { MachineId } from "../../../../packages/world/src/index"
 import type { SettingShown } from "./index"
 
 const HOME = TendyId.spelled("t-juniper")
@@ -68,7 +70,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
   const writtenHere: (readonly [string, Json])[] = []
   const sentThere: SettingsChange[] = []
   const FERN = TendyId.spelled("t-fern")
-  const hostings = new Map<string, Hosting>([[String(FERN), { kind: "away", machine: "devbox" }]])
+  const hostings = new Map<string, Hosting>([[String(FERN), { kind: "away", machine: "devbox" as MachineId }]])
   let farHeard = true
   const SPENT_ERRORS = Array.from({ length: 30 }, (_, at) => ({ status: 400 + at, words: `budget ${at} exceeded` }))
   const SPENT = { setting: { id: SettingId.spelled("models.spent"), path: [], label: "Errors that mean a key is spent", control: { kind: "list", titledBy: "status", shows: [], starts: { status: 0, words: "" }, fields: [{ path: ["status"], label: "Status", control: { kind: "count", least: 100, most: 599 }, when: null }] }, value: SPENT_ERRORS }, heading: "Models", chosen: true, from: { kind: "chosen", at: HOME }, items: null }
@@ -91,7 +93,6 @@ describe("a Tendy's set with a setting the question says as code or not in words
       gardenRefusal: () => null,
       banned: () => bannedIn(kept.get("models.banned") ?? []),
       root: () => HOME,
-      hosts: (garden: TendyId) => garden !== FERN,
       hosting: (garden: TendyId) => hostings.get(String(garden)) ?? { kind: "here" },
       changeThere: async (input: SettingsChange) => {
         sentThere.push(input)
@@ -202,12 +203,12 @@ describe("a Tendy's set with a setting the question says as code or not in words
     farHeard = false
     const unheard = await changing.read(tendy, { garden: FERN, find: null })
     farHeard = true
-    hostings.set(String(MOSS), { kind: "unreached", why: "Moss is hosted on box2, and local has no link to it" })
+    hostings.set(String(MOSS), { kind: "unreached", refusal: { kind: { kind: "unreachable" }, why: "settings.read is about t-moss, which runs on box2, and local has no link to box2" } })
     const unlinked = await changing.read(tendy, { garden: MOSS, find: null })
     hostings.delete(String(MOSS))
     expect([unheard, unlinked]).toEqual([
       refused("unreachable", "unheard: Moss's settings have not come from devbox yet, so nothing was read: read them again in a moment"),
-      refused("unreachable", "Moss is hosted on box2, and local has no link to it, so nothing was read"),
+      refused("unreachable", "settings.read is about t-moss, which runs on box2, and local has no link to box2"),
     ] as never)
   })
 
