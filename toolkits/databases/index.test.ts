@@ -28,6 +28,8 @@ const ends = (code: number, stdout: string, stderr: string) => ({ kind: "ends", 
 
 const RUNS = { kind: "runs" } as const
 
+const MINUTE = 60_000
+
 const CONFIG = `project_id = "shop"
 
 [api]
@@ -651,18 +653,74 @@ describe("release and ended", () => {
     expect(await read(g, `${workdirOf(next)}/supabase/config.toml`)).toContain("port = 55022")
   })
 
-  test("a removal that does not finish within its limit is stopped, and the next look removes it", async () => {
+  test("a removal that does not finish within its limit is stopped and tried again a minute later, and a release while it runs starts no second one", async () => {
     const { g, tend, tendy } = await readyOne("db")
     g.world.processes.scriptOnce("docker", ["ps"], RUNS)
     await tend.call("databases.release", {})
     const before = ranCount(g)
     await g.advance(BUILD_LOOK_MS)
     expect([argsSince(g, before), stateOf(await tend.call("databases.held", {}))]).toEqual([[takenDown(tendy)[0]!], "leaving"])
+    await tend.call("databases.release", {})
     await look(g, ANSWER_LIMIT_MS)
     await look(g, BUILD_LOOK_MS)
-    expect(await outcomes(g)).toContain("your database could not be removed, and it is tried again on the next look: docker ps did not finish within 1 min, so it was stopped")
+    expect(await outcomes(g)).toContain("your database could not be removed, and it is tried again in 1 min: docker ps did not finish within 1 min, so it was stopped")
+    expect(argsSince(g, before)).toEqual([takenDown(tendy)[0]!])
+    await look(g, ANSWER_LIMIT_MS)
     expect(argsSince(g, before)).toEqual([takenDown(tendy)[0]!, ...takenDown(tendy)])
     expect(stateOf(await tend.call("databases.held", {}))).toBe("none")
+  })
+
+  test("a database that cannot be removed is tried again 1, 2, 4, 8 and 16 min after each failure and then no more: held and its row say why, and releasing it again removes it", async () => {
+    const { g, tend, tendy } = await readyOne("db")
+    g.world.processes.scriptArgs("docker", ["ps"], ends(1, "", "Cannot connect to the Docker daemon.\n"))
+    await tend.call("databases.release", {})
+    const before = ranCount(g)
+    const triesAfter = async (ms: number): Promise<number> => {
+      await look(g, ms)
+      return argsSince(g, before).length
+    }
+    const tries = [await triesAfter(BUILD_LOOK_MS)]
+    for (const minutes of [1, 2, 4, 8, 16]) tries.push(await triesAfter(minutes * MINUTE - BUILD_LOOK_MS * 3), await triesAfter(BUILD_LOOK_MS * 3))
+    tries.push(await triesAfter(60 * MINUTE))
+    const gaveUp = `it could not be removed after 6 tries, so Tend stopped trying until it is released again: ${takenDown(tendy)[0]!.join(" ")} failed: Cannot connect to the Docker daemon.`
+    const row = rowsOn(g, g.home)!.find((one) => rowId(one) === tendy) as { readonly word: string; readonly tone: string }
+    expect([tries, leaseOf(await tend.call("databases.held", {})), row.word, row.tone]).toEqual([[1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6], { kind: "failed", needs: "db", why: gaveUp }, gaveUp, "warn"])
+    g.world.processes.scriptArgs("docker", ["ps"], ends(0, "c1\nc2\n", ""))
+    expect(stateOf(await tend.call("databases.release", {}))).toBe("leaving")
+    await look(g, BUILD_LOOK_MS)
+    expect([argsSince(g, before).slice(6), stateOf(await tend.call("databases.held", {}))]).toEqual([takenDown(tendy), "none"])
+  })
+
+  test("releasing it again while Tend waits to try again tries at once", async () => {
+    const { g, tend, tendy } = await readyOne("db")
+    g.world.processes.scriptOnce("docker", ["ps"], ends(1, "", "Cannot connect to the Docker daemon.\n"))
+    await tend.call("databases.release", {})
+    await look(g, BUILD_LOOK_MS)
+    const before = ranCount(g)
+    await look(g, BUILD_LOOK_MS * 3)
+    const waited = argsSince(g, before)
+    await tend.call("databases.release", {})
+    await look(g, BUILD_LOOK_MS)
+    expect([waited, argsSince(g, before), stateOf(await tend.call("databases.held", {}))]).toEqual([[], takenDown(tendy), "none"])
+  })
+
+  test("a database its ended Tendy could not take with it is tried on that one count however many Tendies look, and the person's Release on its row tries again once Tend has stopped", async () => {
+    const { g, tendy } = await readyOne("db")
+    g.wear("builder")
+    const other = g.wear("builder")
+    g.world.processes.scriptArgs("docker", ["ps"], ends(1, "", "Cannot connect to the Docker daemon.\n"))
+    const before = ranCount(g)
+    await g.leave(tendy, { kind: "person" })
+    await look(g, 32 * MINUTE)
+    const tried = argsSince(g, before).length
+    await look(g, 60 * MINUTE)
+    const row = rowsOn(g, g.home)!.find((one) => rowId(one) === tendy) as { readonly word: string }
+    expect([tried, argsSince(g, before).length, row.word]).toEqual([6, 6, `it could not be removed after 6 tries, so Tend stopped trying until it is released again: ${takenDown(tendy)[0]!.join(" ")} failed: Cannot connect to the Docker daemon.`])
+    g.world.processes.scriptArgs("docker", ["ps"], ends(0, "c1\nc2\n", ""))
+    const byATendy = kindOf(await other.call("databases.releaseFor", { tendy }))
+    const released = await g.pressOn(g.home, { region: "databases" as never, at: 0, label: "Release", tool: "databases.releaseFor", input: { tendy } })
+    await look(g, IDLE_LOOK_MS)
+    expect([byATendy, stateOf(released), argsSince(g, before).slice(6), rowsOn(g, g.home)]).toEqual(["denied", "leaving", takenDown(tendy), []])
   })
 
   test("a Tendy that ends takes its database with it, and leaves nothing behind", async () => {
@@ -1592,20 +1650,19 @@ describe("what a Tendy that is gone still holds", () => {
 
   const itemsOf = (g: Planted): readonly Row[] => rowsOn(g, g.home) ?? []
 
-  test("a lease left leaving by a removal that failed when its Tendy ended is removed by the other Tendies' listeners, at once, with no crash", async () => {
+  test("a removal that fails when its Tendy ends does not fail the ending: the lease stays leaving, and the other Tendies' listeners remove it a minute later and no sooner, with no crash", async () => {
     const { g, tendy } = await twoWith()
     g.world.processes.scriptOnce("docker", ["rm"], ends(1, "", "Error: the docker daemon is not answering\n"))
-    const left = await g.leave(tendy, { kind: "person" }).then(
-      () => "removed",
-      (error: unknown) => (error instanceof Error ? error.message : String(error)),
-    )
-    expect(left).toContain("docker rm -f c1 c2 failed")
+    await g.leave(tendy, { kind: "person" })
     expect(await read(g, envPathOf(tendy))).toBe(`${ENV_BEFORE}${blockFor(DB_LINES)}\n`)
     const before = ranCount(g)
     const acts = (await g.acted()).length
-    await look(g, BUILD_LOOK_MS)
+    await look(g, MINUTE - BUILD_LOOK_MS * 3)
+    const sooner = argsSince(g, before)
+    await look(g, BUILD_LOOK_MS * 4)
     const after = await g.acted()
     expect(after.slice(acts).filter((one) => one.outcome.kind === "crashed")).toEqual([])
+    expect(sooner).toEqual([])
     expect(argsSince(g, before)).toContainEqual(takenDown(tendy)[1]!)
     await look(g, IDLE_LOOK_MS)
     expect(itemsOf(g)).toEqual([])
@@ -1615,8 +1672,8 @@ describe("what a Tendy that is gone still holds", () => {
   test("its port block is free again for the next one", async () => {
     const { g, tendy, others } = await twoWith()
     g.world.processes.scriptOnce("docker", ["rm"], ends(1, "", "Error: no answer\n"))
-    await g.leave(tendy, { kind: "person" }).catch(() => undefined)
-    await look(g, BUILD_LOOK_MS)
+    await g.leave(tendy, { kind: "person" })
+    await look(g, MINUTE)
     const next = await placed(g, others[0]!, PROJECT)
     notUpOnce(g, next)
     await others[0]!.call("databases.lease", { needs: "db" })

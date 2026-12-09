@@ -1,7 +1,7 @@
 import { asItsTendy, defineToolkit, done, doneAll, getTendy, placeWordsOf, refusal, refused, refusesNothing, text, ToolkitId, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Hand, type ItsTendyWords, type Json, type Offered, type Outcome, type Refuses, type RosterEntry, type RowTone, type Tend, type TendyId } from "tend"
 
 import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, seedNeedsRefusal, withBlock, withoutBlock, type Recipe } from "./checkout"
-import { aheadOf, asJson, asked, failedLetter, freeBlock, hasRoom, heldOf, heldWords, isWaiting, leasesOf, MINUTE, missingWords, needsWords, readyLetter, sameBuild, withLease, type Built, type EnvWrite, type Held, type Lease, type Leases, type Mend } from "./lease"
+import { aheadOf, asJson, asked, claimedToLeave, dueToLeave, failedLetter, freeBlock, hasRoom, heldOf, heldWords, isWaiting, leasesOf, MINUTE, missingWords, needsWords, readyLetter, released, sameBuild, unremoved, withLease, type Built, type EnvWrite, type Held, type Lease, type Leases, type Mend } from "./lease"
 import { ASK_AFTER_MS, askedOfThePerson, decided, gardenerLetter, holderLetter, keptWords, personQuestion, releasedWords, sparedFor } from "./room"
 import { activity, BLOCKS, bringUp, inspect, LINKED, NEEDS, prepare, projectOf, reblock, remove, seed, stopKeeping, takeDown, throughLink, type Connect, type Driver, type Needs, type Up } from "./supabase"
 
@@ -143,8 +143,8 @@ const releaseFor = (tend: Tend, tendy: string): Promise<Answer> =>
   asItsTendy(tend, RELEASING, DATABASES_TOOLKIT, async (by) => {
     const entry = entryOf(tend, tendy)
     if (by.kind === "tendy" && entry?.parent !== by.tendy) return refused("denied", RELEASED_FOR_THE_PERSON)
-    if (entry === null) return refused("invalid", `${tendy} is no Tendy on the roster, so no database was released`)
-    return leaving(tend, entry.id)
+    if (entry === null && (await leasesIn(tend))[tendy] === undefined) return refused("invalid", `${tendy} is no Tendy on the roster, so no database was released`)
+    return leaving(tend, tendy)
   })
 
 const USING_BY_ITSELF = "databases.using is said by the Tendy that holds the database, by the Gardener of the garden it grows in, or by the person's Keep"
@@ -174,13 +174,13 @@ const release = async (tend: Tend): Promise<Answer> => {
   return tendy === null ? heldAnswer(tend, null) : leaving(tend, tendy)
 }
 
-const leaving = async (tend: Tend, tendy: TendyId): Promise<Answer> => {
-  const changed = await change(tend, (leases) => {
+const markedLeaving = (tend: Tend, tendy: string): Promise<Changed<null>> =>
+  change(tend, (leases) => {
     const own = leases[tendy] ?? null
-    return [own === null ? leases : withLease(leases, tendy, { ...own, state: { kind: "leaving" } }), null]
+    return [own === null ? leases : withLease(leases, tendy, released(own)), null]
   })
-  return changed.kind === "written" ? heldAnswer(tend, tendy) : refused("gone", CLOSED)
-}
+
+const leaving = async (tend: Tend, tendy: string): Promise<Answer> => ((await markedLeaving(tend, tendy)).kind === "written" ? heldAnswer(tend, tendy) : refused("gone", CLOSED))
 
 const ownIn = (tend: Tend, leases: Leases): Lease | null => {
   const tendy = callerTendy(tend)
@@ -190,9 +190,10 @@ const ownIn = (tend: Tend, leases: Leases): Lease | null => {
 const toBuild = async (tend: Tend): Promise<Lease | null> => {
   const leases = await leasesIn(tend)
   const own = ownIn(tend, leases)
-  if (own !== null && (own.state.kind === "asked" || own.state.kind === "leaving")) return own
+  const now = tend.world.clock.now()
+  if (own !== null && (own.state.kind === "asked" || dueToLeave(own, now))) return own
   const living = new Set<string>(tend.roster().entries.map((entry) => entry.id))
-  return Object.values(leases).find((one) => one.state.kind === "leaving" && !living.has(one.tendy)) ?? null
+  return Object.values(leases).find((one) => dueToLeave(one, now) && !living.has(one.tendy)) ?? null
 }
 
 const toWatch = async (tend: Tend): Promise<Lease | null> => {
@@ -202,20 +203,41 @@ const toWatch = async (tend: Tend): Promise<Lease | null> => {
 
 const failedOutcome = (why: string): Outcome => ({ kind: "failed", refusal: refusal("unreachable", why) })
 
-const removed = async (tend: Tend, own: Lease): Promise<Outcome> => {
-  const whose = own.tendy === callerTendy(tend) ? "your database" : `the database ${own.tendy} left behind`
+type Left = { readonly kind: "left alone" } | { readonly kind: "unremoved"; readonly words: string } | { readonly kind: "removed"; readonly cleared: string | null }
+
+const left = async (tend: Tend, tendy: string): Promise<Left> => {
+  const at = tend.world.clock.now()
+  const claimed = await change(tend, (leases) => {
+    const now = leases[tendy] ?? null
+    const trying = now === null ? null : claimedToLeave(now, at)
+    return [trying === null ? leases : withLease(leases, tendy, trying), trying]
+  })
+  if (claimed.kind !== "written" || claimed.value === null) return { kind: "left alone" }
+  const own = claimed.value
   try {
-    await remove(driverOf(tend), own.workdir, projectOf(own.tendy))
+    await remove(driverOf(tend), own.workdir, projectOf(tendy))
   } catch (error) {
-    return failedOutcome(`${whose} could not be removed, and it is tried again on the next look: ${wordsOf(error)}`)
+    const why = wordsOf(error)
+    const failedAt = tend.world.clock.now()
+    const failed = await change(tend, (leases) => {
+      const now = leases[tendy] ?? null
+      const next = now === null ? null : unremoved(now, failedAt, why)
+      return [next === null ? leases : withLease(leases, tendy, next.lease), next]
+    })
+    return { kind: "unremoved", words: failed.kind === "written" && failed.value !== null ? failed.value.words : `could not be removed: ${why}` }
   }
   const dropped = await change(tend, (leases) => {
-    const now = leases[own.tendy] ?? null
-    if (now === null || now.state.kind === "leaving") return [withLease(leases, own.tendy, null), true]
-    return [withLease(leases, own.tendy, { ...now, built: null, block: null }), false]
+    const now = leases[tendy] ?? null
+    if (now === null || now.state.kind === "leaving") return [withLease(leases, tendy, null), true]
+    return [withLease(leases, tendy, { ...now, built: null, block: null }), false]
   })
-  const cleared = dropped.kind === "written" && dropped.value ? await blockCleared(tend, own.envFile) : null
-  return cleared === null ? SETTLED : failedOutcome(cleared)
+  return { kind: "removed", cleared: dropped.kind === "written" && dropped.value ? await blockCleared(tend, own.envFile) : null }
+}
+
+const removed = async (tend: Tend, seen: Lease): Promise<Outcome> => {
+  const gone = await left(tend, seen.tendy)
+  if (gone.kind === "unremoved") return failedOutcome(`${seen.tendy === callerTendy(tend) ? "your database" : `the database ${seen.tendy} left behind`} ${gone.words}`)
+  return gone.kind === "removed" && gone.cleared !== null ? failedOutcome(gone.cleared) : SETTLED
 }
 
 type Claimed = { readonly lease: Lease; readonly block: number; readonly built: Built }
@@ -474,13 +496,9 @@ const offerRoom = async (tend: Tend, choices: readonly Offered[]): Promise<Outco
 }
 
 const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
-  const own = (await leasesIn(tend))[tendy] ?? null
-  if (own === null) return
-  await change(tend, (leases) => [withLease(leases, tendy, { ...own, state: { kind: "leaving" } }), null])
-  await remove(driverOf(tend), own.workdir, projectOf(tendy))
-  await change(tend, (leases) => [withLease(leases, tendy, null), null])
-  const cleared = await blockCleared(tend, own.envFile)
-  if (cleared !== null) throw new Error(cleared)
+  await markedLeaving(tend, tendy)
+  const gone = await left(tend, tendy)
+  if (gone.kind === "removed" && gone.cleared !== null) throw new Error(gone.cleared)
 }
 
 const toneOf = (held: Held): RowTone => {

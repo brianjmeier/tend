@@ -11,7 +11,9 @@ export type State =
   | { readonly kind: "ready"; readonly connect: Connect; readonly counted: number | null }
   | { readonly kind: "stopped"; readonly unusedFor: number }
   | { readonly kind: "failed"; readonly why: string }
-  | { readonly kind: "leaving" }
+  | { readonly kind: "leaving"; readonly tried: number; readonly nextAt: number; readonly why: string | null }
+
+type Leaving = Extract<State, { readonly kind: "leaving" }>
 
 export type Asking = { readonly who: "holder" | "gardener" | "person"; readonly for: string; readonly at: number }
 
@@ -70,7 +72,7 @@ const state = kinded<State>({
   ready: struct({ kind: words(["ready"]), connect: connectCodec, counted: nullable(whole) }),
   stopped: struct({ kind: words(["stopped"]), unusedFor: whole }),
   failed: struct({ kind: words(["failed"]), why: text }),
-  leaving: struct({ kind: words(["leaving"]) }),
+  leaving: filledSince({ tried: 0, nextAt: 0, why: null }, struct({ kind: words(["leaving"]), tried: whole, nextAt: whole, why: nullable(text) })),
 })
 
 const leaseStruct = struct<Lease>({
@@ -144,7 +146,7 @@ export const heldOf = (held: Lease | null, leases: Leases, most: number, now: nu
   if (state.kind === "ready") return { kind: "ready", needs: held.needs, connect: state.connect, checkout: { envFile: held.envFile, seeded: held.built?.seeded ?? null } }
   if (state.kind === "stopped") return { kind: "stopped", needs: held.needs, unusedFor: state.unusedFor }
   if (state.kind === "failed") return { kind: "failed", needs: held.needs, why: state.why }
-  if (state.kind === "leaving") return { kind: "leaving", needs: held.needs }
+  if (state.kind === "leaving") return gaveUp(state) ? { kind: "failed", needs: held.needs, why: `it ${unremovedWords(state)}` } : { kind: "leaving", needs: held.needs }
   const running = runningBesides(leases, held.tendy)
   const kept = Object.values(leases).filter((one) => one.tendy !== held.tendy && isRunning(one) && one.kept).length
   const ahead = aheadOf(leases, held, now)
@@ -157,6 +159,36 @@ const HOUR = 3_600_000
 
 
 export const durationWords = (ms: number): string => (ms >= HOUR ? `${Math.round(ms / HOUR)} h` : `${Math.max(1, Math.round(ms / MINUTE))} min`)
+
+const LEAVING: Leaving = { kind: "leaving", tried: 0, nextAt: 0, why: null }
+
+const REMOVE_TRIES = 6
+
+const TRY_LIMIT_MS = 10 * MINUTE
+
+const waitAfter = (tried: number): number => MINUTE * 2 ** (tried - 1)
+
+const gaveUp = (state: Leaving): boolean => state.tried >= REMOVE_TRIES && state.why !== null
+
+const unremovedWords = (state: Leaving): string =>
+  gaveUp(state)
+    ? `could not be removed after ${state.tried} tries, so Tend stopped trying until it is released again: ${state.why}`
+    : `could not be removed, and it is tried again in ${durationWords(waitAfter(state.tried))}: ${state.why}`
+
+export const dueToLeave = (held: Lease, now: number): boolean => held.state.kind === "leaving" && !gaveUp(held.state) && held.state.nextAt <= now
+
+export const released = (held: Lease): Lease => (held.state.kind === "leaving" && held.state.why === null ? held : { ...held, state: LEAVING })
+
+export const claimedToLeave = (held: Lease, now: number): Lease | null =>
+  held.state.kind === "leaving" && dueToLeave(held, now) ? { ...held, state: { kind: "leaving", tried: held.state.tried + 1, nextAt: now + TRY_LIMIT_MS, why: null } } : null
+
+export type Unremoved = { readonly lease: Lease; readonly words: string }
+
+export const unremoved = (held: Lease, now: number, why: string): Unremoved | null => {
+  if (held.state.kind !== "leaving") return null
+  const state: Leaving = { ...held.state, nextAt: now + waitAfter(held.state.tried), why }
+  return { lease: { ...held, state }, words: unremovedWords(state) }
+}
 
 const waitsWords = (waits: Waits): string => {
   const running = `waiting for room: ${waits.running} of ${waits.most} are running`
