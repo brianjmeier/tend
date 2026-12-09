@@ -1,3 +1,4 @@
+import type { Mark } from "./marks"
 import { COMPOSER_KEYS, modsOf, type Platform, type Shortcut } from "../shell/keys"
 
 export type ComposerKeyFacts = {
@@ -17,6 +18,7 @@ export type ComposerCommand =
   | { readonly kind: "abort" }
   | { readonly kind: "effort"; readonly delta: 1 | -1 }
   | { readonly kind: "history"; readonly delta: 1 | -1 }
+  | { readonly kind: "mark"; readonly mark: Mark }
 
 export type ComposerFacts = {
   readonly running: boolean

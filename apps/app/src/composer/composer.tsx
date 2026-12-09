@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent, type ReactElement, type ReactNode } from "react"
+import { useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type RefObject, type KeyboardEvent, type ReactElement, type ReactNode } from "react"
 
 import { accountNamed, isLongMessage, PROGRAMS_OWN_CHOICE, SENT_AS_FILE, shortModel, standsOnWords, type Goes, type PickedCredential } from "../../../../packages/protocol/src/index"
 import { FileChip } from "../kit/file-chip"
@@ -12,6 +12,7 @@ import { UsageLimitMark } from "../kit/usage-limit"
 import { attachmentLabel, pastedFiles, type Slot } from "./attachments"
 import { commandRowsOf, completeCommand, slashQueryOf, type CommandRow } from "./commands"
 import { composerCommandOf, type ComposerCommand } from "./keys"
+import { applied, markdownSpans, markEdit, pastedLink, type Edit, type Look, type Range } from "./marks"
 import { completeMention, mentionQueryOf, mentionRowsOf, type Mentionable } from "./mentions"
 import type { PrintLine } from "./print-line"
 import { GlyphPress } from "../kit/glyph-press"
@@ -84,16 +85,42 @@ export type ComposerProps = {
 
 const STASH_SHOWN = 60
 
-type Caret = "start" | "end" | number
+type Caret = "start" | "end" | number | Range
 
 type MenuRow = { readonly key: string; readonly label: string; readonly sub: string; readonly choose: () => void }
 
 type Menu = { readonly name: "Commands" | "Tendies" | typeof FORK_LIST; readonly icon: "program" | "users" | "pencil"; readonly key: string; readonly rows: readonly MenuRow[]; readonly foot: string | null; readonly dismiss: () => void }
 
-const caretOf = (at: Caret, length: number): number => {
-  if (at === "start") return 0
-  return at === "end" ? length : at
+const caretOf = (at: Caret, length: number): Range => {
+  if (at === "start") return { from: 0, to: 0 }
+  if (at === "end") return { from: length, to: length }
+  return typeof at === "number" ? { from: at, to: at } : at
 }
+
+const LOOKS: Readonly<Record<Look, string>> = {
+  plain: "",
+  marker: "text-faint",
+  bold: "[-webkit-text-stroke:0.4px_currentColor]",
+  italic: "italic",
+  code: "rounded-chip bg-paper-deep text-accent-text",
+  link: "text-accent-text",
+}
+
+const HEADING = "[-webkit-text-stroke:0.5px_currentColor]"
+
+const BOX_TEXT = "px-3 pb-[2px] pt-[10px] font-sans text-prose leading-[1.4] whitespace-pre-wrap [overflow-wrap:break-word] [scrollbar-gutter:stable]"
+
+const Highlight = ({ draft, layer }: { readonly draft: string; readonly layer: RefObject<HTMLDivElement | null> }) => (
+  <div ref={layer} aria-hidden="true" data-highlight="" className={cx("pointer-events-none absolute inset-0 overflow-hidden text-ink", BOX_TEXT)}>
+    {markdownSpans(draft).map((span, at) => (
+      <span key={at} data-look={span.look} className={cx(LOOKS[span.look], span.heading && span.look !== "marker" ? HEADING : "")}>
+        {span.text}
+      </span>
+    ))}{" "}
+  </div>
+)
+
+const rangeOf = (box: HTMLTextAreaElement): Range => ({ from: box.selectionStart, to: box.selectionEnd })
 
 const MENU_KEYS = new Set(["ArrowDown", "ArrowUp", "Tab", "Enter", "Escape"])
 
@@ -300,6 +327,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, routing,
   const continues = continueShows(carryOn, draft, files)
   const field = useRef<HTMLTextAreaElement>(null)
   const caret = useRef<Caret | null>(null)
+  const layer = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState(draft.length)
   const [selected, setSelected] = useState(0)
   const [dismissed, setDismissed] = useState<string | null>(() => {
@@ -313,12 +341,18 @@ export function Composer({ placeholder, draft, onDraft, working, route, routing,
     caret.current = null
     if (wanted === null || box === null) return
     const to = caretOf(wanted, box.value.length)
-    box.setSelectionRange(to, to)
-    setAt(to)
+    box.setSelectionRange(to.from, to.to)
+    setAt(to.to)
   }, [draft])
   const completeTo = (next: string, to: Caret): void => {
     caret.current = to
     onDraft(next)
+  }
+  const edited = (box: HTMLTextAreaElement, edit: Edit): void => {
+    caret.current = edit.select
+    box.setSelectionRange(edit.range.from, edit.range.to)
+    const page = box.ownerDocument
+    if (typeof page.execCommand !== "function" || !page.execCommand("insertText", false, edit.text)) onDraft(applied(draft, edit))
   }
   const menuOf = (): Menu | null => {
     if (forks.kind === "open") return { name: FORK_LIST, icon: "pencil", key: "fork", rows: forks.rows.map((row) => ({ key: row.key, label: row.label, sub: "", choose: row.choose })), foot: null, dismiss: forks.onClose }
@@ -367,6 +401,11 @@ export function Composer({ placeholder, draft, onDraft, working, route, routing,
       { running: working, draft, caretAtStart: collapsed && box.selectionStart === 0, caretAtEnd: collapsed && box.selectionEnd === draft.length, menuOpen: routing?.open === true || menu !== null },
     )
     if (command === null || command.kind === "abort") return
+    if (command.kind === "mark") {
+      event.preventDefault()
+      edited(box, markEdit(draft, rangeOf(box), command.mark))
+      return
+    }
     const goes = goesOf(command)
     if (goes !== null) {
       event.preventDefault()
@@ -383,26 +422,40 @@ export function Composer({ placeholder, draft, onDraft, working, route, routing,
       <div className={cx("rounded-press border border-line-strong", BOX_FOCUS_RING)}>
         {stash.length === 0 ? null : <StashChips stash={stash} onRestore={onRestore} onDiscard={onDiscard} />}
         {files.length === 0 && cards.length === 0 ? null : <BoxFiles files={files} onRemove={onRemove} cards={cards} onPutBack={onPutBack} />}
-        <textarea
-          ref={field}
-          aria-label="Message"
-          rows={1}
-          placeholder={placeholder}
-          value={draft}
-          onChange={(event) => {
-            setAt(event.target.selectionStart)
-            onDraft(event.target.value)
-          }}
-          onSelect={(event) => setAt(event.currentTarget.selectionStart)}
-          onKeyDown={keyed}
-          onPaste={(event) => {
-            const pasted = pastedFiles(event.clipboardData)
-            if (pasted.length === 0 || onFiles === null) return
-            event.preventDefault()
-            onFiles(pasted)
-          }}
-          className="block max-h-[40vh] w-full resize-none border-0 bg-transparent px-3 pb-[2px] pt-[10px] font-sans text-prose leading-[1.4] text-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11"
-        />
+        <div className="relative">
+          <Highlight draft={draft} layer={layer} />
+          <textarea
+            ref={field}
+            aria-label="Message"
+            rows={1}
+            placeholder={placeholder}
+            value={draft}
+            onChange={(event) => {
+              setAt(event.target.selectionStart)
+              onDraft(event.target.value)
+            }}
+            onSelect={(event) => setAt(event.currentTarget.selectionStart)}
+            onKeyDown={keyed}
+            onPaste={(event) => {
+              const pasted = pastedFiles(event.clipboardData)
+              if (pasted.length > 0 && onFiles !== null) {
+                event.preventDefault()
+                onFiles(pasted)
+                return
+              }
+              const box = event.currentTarget
+              const range = rangeOf(box)
+              const link = range.from === range.to ? null : pastedLink(draft, range, event.clipboardData.getData("text/plain"))
+              if (link === null) return
+              event.preventDefault()
+              edited(box, link)
+            }}
+            onScroll={(event) => {
+              if (layer.current !== null) layer.current.scrollTop = event.currentTarget.scrollTop
+            }}
+            className={cx("relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11", BOX_TEXT)}
+          />
+        </div>
         <div className="@container/presses flex items-center gap-[2px] px-[6px] pb-[6px] pt-1">
           {onAttach === null ? null : <GlyphPress glyph="paperclip" words={ATTACH} keys={null} look="quiet" current={false} disabled={false} onPress={onAttach} />}
           {routing === null ? null : routing.drops(<RoutePress route={route} />)}

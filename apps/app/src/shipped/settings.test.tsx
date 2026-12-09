@@ -104,7 +104,7 @@ describe("Settings opened from the frame", () => {
       gardens: ["Home", "Models", "Safety rules", "Safety's reviewers"],
       machines: ["Health of every machine", "devbox", "Move Home here"],
       phone: ["This machine", "devbox"],
-      look: ["Light", "Dark", "System", "Shell17", "Garden15", "Composer11", "The kitK"],
+      look: ["Light", "Dark", "System", "Shell17", "Garden15", "Composer15", "The kitK"],
       listed: 1,
       links: true,
       accounts: [{ machine: "local" }, { machine: "devbox" }],

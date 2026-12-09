@@ -759,10 +759,11 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     if (command.kind === "send") return send("now")
     if (command.kind === "follow-up" || command.kind === "queue") return send(working ? "after" : "now")
     if (command.kind === "abort") return stopper.press()
+    if (command.kind === "mark") return
     onBox(command)
   }
   useBoxCommands(boxes, tendy.id, (command) => {
-    if (command.kind === "abort" && !escapeStops) return false
+    if (command.kind === "mark" || (command.kind === "abort" && !escapeStops)) return false
     boxed(command)
     return true
   })

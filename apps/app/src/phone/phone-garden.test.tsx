@@ -404,7 +404,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await opened(MOSS, "Moss")
     await settled()
-    const presses = [...document.querySelectorAll<HTMLElement>("[data-bubble] [data-composer] textarea + div button")].map((one) => `${one.querySelector("svg")?.dataset.glyph} ${one.getAttribute("aria-label")}`)
+    const presses = [...document.querySelectorAll<HTMLElement>("[data-bubble] [data-composer] div:has(> textarea) + div button")].map((one) => `${one.querySelector("svg")?.dataset.glyph} ${one.getAttribute("aria-label")}`)
     expect(presses).toEqual(["inbox Tend: go to what waits on you", "send Send"])
   })
 

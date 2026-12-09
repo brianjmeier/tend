@@ -78,6 +78,56 @@ const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = 
   return { view, sent, attaches, given, removed, stops, gardened, field: view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement }
 }
 
+describe("markdown in the box", () => {
+  const looks = (view: ReturnType<typeof composing>["view"]): readonly (readonly [string, string])[] =>
+    [...view.container.querySelectorAll("[data-highlight] [data-look]")].map((span) => [span.getAttribute("data-look") ?? "", span.textContent ?? ""] as const)
+
+  test("the layer behind the words draws the same text styled: bold, code and a link, with the marks left faint", () => {
+    const { view, field } = composing(false)
+    const text = "put **jam** on `shelf` see [list](https://tend.dev)"
+    fireEvent.change(field, { target: { value: text } })
+    expect([view.container.querySelector("[data-highlight]")?.textContent, looks(view)]).toEqual([
+      `${text} `,
+      [
+        ["plain", "put "],
+        ["marker", "**"],
+        ["bold", "jam"],
+        ["marker", "**"],
+        ["plain", " on "],
+        ["marker", "`"],
+        ["code", "shelf"],
+        ["marker", "`"],
+        ["plain", " see "],
+        ["marker", "["],
+        ["link", "list"],
+        ["marker", "](https://tend.dev)"],
+      ],
+    ])
+  })
+
+  test("⌘B wraps the selection in bold and keeps the words selected; ⌘K with nothing selected leaves the caret inside empty brackets", () => {
+    const { field } = composing(false)
+    fireEvent.change(field, { target: { value: "put jam on" } })
+    field.setSelectionRange(4, 7)
+    fireEvent.keyDown(field, { key: "b", ctrlKey: true })
+    expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["put **jam** on", 6, 9])
+    field.setSelectionRange(14, 14)
+    fireEvent.keyDown(field, { key: "k", ctrlKey: true })
+    expect([field.value, field.selectionStart]).toEqual(["put **jam** on[]()", 15])
+  })
+
+  test("a web address pasted over a selection makes the selection a link; pasted over nothing it is left to the box", () => {
+    const { field } = composing(false)
+    fireEvent.change(field, { target: { value: "see the list" } })
+    field.setSelectionRange(4, 12)
+    const clipboard = (text: string) => ({ items: [], getData: () => text })
+    const made = fireEvent.paste(field, { clipboardData: clipboard("https://tend.dev/list") })
+    expect([made, field.value, field.selectionStart]).toEqual([false, "see [the list](https://tend.dev/list)", 37])
+    field.setSelectionRange(0, 0)
+    expect(fireEvent.paste(field, { clipboardData: clipboard("https://tend.dev") })).toBe(true)
+  })
+})
+
 describe("the composer box", () => {
   test("⏎ sends, ⇧⏎ is a newline, the round press sends", () => {
     const { view, sent, field } = composing(false)
@@ -99,7 +149,7 @@ describe("the composer box", () => {
 
   test("the box around the field is a rounded field with a line all round, the same radius and line as the kit's fields", () => {
     const { view } = composing(false)
-    const box = view.container.querySelector("[data-composer] textarea")!.parentElement!
+    const box = view.container.querySelector("[data-composer] textarea")!.parentElement!.parentElement!
     expect(["rounded-press", "border", "border-line-strong", "border-t"].map((name) => box.classList.contains(name))).toEqual([true, true, true, false])
   })
 
@@ -112,7 +162,7 @@ describe("the composer box", () => {
 
   test("one row of glyphs under the field: attach, what it runs on, then Tend, Start a Tendy and Send, the one filled press, each named by its plain action", () => {
     const { view } = composing(false)
-    const row = view.container.querySelector("[data-composer] textarea + div")!
+    const row = view.container.querySelector("[data-composer] textarea")!.parentElement!.nextElementSibling!
     const presses = [...row.querySelectorAll("button")]
     expect(presses.map((button) => button.getAttribute("aria-label"))).toEqual(["Attach a file", "Choose the program and model.", "Tend: go to what waits on you", "Start a Tendy", "Send"])
     expect(presses.every((button) => button.querySelector("svg") !== null)).toBe(true)
@@ -237,7 +287,7 @@ describe("the composer box", () => {
 
   test("while the Tendy works a Stop press stands before Send, named with the Tendy and Esc, and Send still sends words into the run", () => {
     const { view, sent, stops, field } = composing(true)
-    const row = view.container.querySelector("[data-composer] textarea + div")!
+    const row = view.container.querySelector("[data-composer] textarea")!.parentElement!.nextElementSibling!
     expect([...row.querySelectorAll("button")].slice(-2).map((button) => button.getAttribute("aria-label"))).toEqual(["Stop Moss", "Send"])
     fireEvent.click(view.getByRole("button", { name: "Stop Moss" }))
     expect(stops).toEqual(["stop"])

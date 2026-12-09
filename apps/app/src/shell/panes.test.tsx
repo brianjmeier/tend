@@ -290,7 +290,7 @@ describe("one table, read three times", () => {
   test("each of the composer's keys is listed on the Keyboard page and offered in the palette, and runs as a composer command", () => {
     render(<KeyboardSection overlay={null} />)
     const composerRows = [...document.querySelectorAll('[data-key-group="Composer"] [data-key-row]')].map((row) => row.getAttribute("data-key-row"))
-    expect(composerRows).toEqual(["↵", "⌘↵", "Tab", "⌘S", "↑", "↓", "⌥↑", "⌥↓", "Esc", "⇧↵", "/"])
+    expect(composerRows).toEqual(["↵", "⌘↵", "Tab", "⌘S", "↑", "↓", "⌥↑", "⌥↓", "⌘B", "⌘I", "⌘E", "⌘K", "Esc", "⇧↵", "/"])
     cleanup()
     const data = fixture()
     const home = homeOf(data)!

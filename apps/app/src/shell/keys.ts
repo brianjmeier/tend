@@ -82,6 +82,10 @@ export const COMPOSER_KEYS: readonly Shortcut[] = [
   { keys: chord("none", "↓", ["arrowdown"]), group: "Composer", words: "Later message, then your draft", reach: "box", command: composer({ kind: "history", delta: 1 }) },
   { keys: chord("⌥", "⌥↑", ["arrowup"]), group: "Composer", words: "Raise the effort", reach: "box", command: composer({ kind: "effort", delta: 1 }) },
   { keys: chord("⌥", "⌥↓", ["arrowdown"]), group: "Composer", words: "Lower the effort", reach: "box", command: composer({ kind: "effort", delta: -1 }) },
+  { keys: chord("⌘", "⌘B", ["b"]), group: "Composer", words: "Bold the selection", reach: "box", command: composer({ kind: "mark", mark: "bold" }) },
+  { keys: chord("⌘", "⌘I", ["i"]), group: "Composer", words: "Italicise the selection", reach: "box", command: composer({ kind: "mark", mark: "italic" }) },
+  { keys: chord("⌘", "⌘E", ["e"]), group: "Composer", words: "Mark the selection as code", reach: "box", command: composer({ kind: "mark", mark: "code" }) },
+  { keys: chord("⌘", "⌘K", ["k"]), group: "Composer", words: "Link the selection", reach: "box", command: composer({ kind: "mark", mark: "link" }) },
   { keys: chord("none", "Esc", ["escape"]), group: "Composer", words: "Stop the run", reach: "conversation", command: composer({ kind: "abort" }) },
 ]
 

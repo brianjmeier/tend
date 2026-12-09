@@ -108,11 +108,7 @@ export function PersonWords({ words, caption, carried, pointed, edit }: { readon
   const kept = long === null ? carried : withoutFile(carried, long.file)
   return (
     <UserTurn caption={caption} edit={edit}>
-      {said === "" ? null : (
-        <span className="whitespace-pre-wrap">
-          <ProseLinks text={said} />
-        </span>
-      )}
+      {said === "" ? null : <Markdown text={said} drawnIn="said" />}
       {kept.kind === "sent" ? <SentFiles files={kept.files} /> : <Slots slots={kept.slots} />}
       <PointedCards pointed={pointed} />
     </UserTurn>

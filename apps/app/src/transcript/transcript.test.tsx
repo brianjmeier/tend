@@ -84,13 +84,12 @@ describe("a system note", () => {
 })
 
 describe("the person's own words", () => {
-  test("link a pasted address without turning the turn into Markdown", () => {
+  test("link a pasted address and draw the rest as Markdown, as the agent's words are", () => {
     opened.length = 0
-    const view = wrapped(<Entry above={null} n={0} row={{ kind: "person", words: "look at https://linear.app/example-org/issue/EX-5077 — **not bold**", id: null, files: [], pointed: [], how: { kind: "typed" } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    const view = wrapped(<Entry above={null} n={0} row={{ kind: "person", words: "look at https://linear.app/example-org/issue/EX-5077 — **bold**", id: null, files: [], pointed: [], how: { kind: "typed" } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
     expect(fireEvent.click(view.getByRole("link", { name: "https://linear.app/example-org/issue/EX-5077" }))).toBe(false)
     expect(opened).toEqual(["https://linear.app/example-org/issue/EX-5077"])
-    expect(view.container.querySelector("strong")).toBeNull()
-    expect(view.container.textContent).toContain("**not bold**")
+    expect([view.container.querySelector("strong")?.textContent, view.container.textContent?.includes("**")]).toEqual(["bold", false])
   })
 
   test("sit in a right-aligned turn-coloured bubble that cannot grow its column", () => {

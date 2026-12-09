@@ -119,6 +119,7 @@ export type TableCell = { readonly shown: ReactNode; readonly look: string | nul
 
 const TABLE_ROOM: Readonly<Record<DrawnIn, string>> = {
   row: "[contain:inline-size]",
+  said: "[contain:inline-size]",
   page: "",
   card: "[contain:inline-size]",
 }
@@ -152,7 +153,7 @@ export function TableFace({ head, rows, drawnIn }: { readonly head: readonly Tab
   )
 }
 
-export type DrawnIn = "row" | "page" | "card"
+export type DrawnIn = "row" | "said" | "page" | "card"
 
 const PAGE_HEADING: readonly string[] = ["mb-2 mt-5 text-wordmark leading-[1.25]", "mb-1.5 mt-5 text-page-heading leading-[1.3]", "mb-1 mt-4 text-touch leading-[1.4]"]
 
@@ -160,6 +161,8 @@ const headingLook = (level: number, drawnIn: DrawnIn): string => {
   if (drawnIn === "page") return PAGE_HEADING[Math.min(level, PAGE_HEADING.length) - 1]!
   return "mb-1 mt-3 text-row-title leading-[1.4]"
 }
+
+const LINE_JOIN: Readonly<Record<DrawnIn, string>> = { row: " ", said: "\n", page: " ", card: " " }
 
 const blockOf = (block: MarkdownBlock, key: string, links: Links, drawnIn: DrawnIn): ReactNode => {
   switch (block.kind) {
@@ -201,7 +204,7 @@ const blockOf = (block: MarkdownBlock, key: string, links: Links, drawnIn: Drawn
     case "paragraph":
       return (
         <p key={key} className="my-2">
-          {renderMarkdownInline(block.lines.join(" "), key, links)}
+          {renderMarkdownInline(block.lines.join(LINE_JOIN[drawnIn]), key, links)}
         </p>
       )
     case "fold":
@@ -225,6 +228,7 @@ const TRIMMED = "[&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
 
 const LOOK: Readonly<Record<DrawnIn, string>> = {
   row: MARKDOWN_LOOK,
+  said: cx("min-w-0 max-w-full [overflow-wrap:anywhere] [&_p]:whitespace-pre-wrap", TRIMMED),
   page: cx(MARKDOWN_LOOK, "self-stretch", TRIMMED),
   card: cx("min-w-0 self-stretch max-w-full text-ui leading-[1.5] text-muted [overflow-wrap:anywhere] [&_a]:font-normal", TRIMMED),
 }

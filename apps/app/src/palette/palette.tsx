@@ -26,6 +26,7 @@ export type ShellRowScope = { readonly layout?: Layout; readonly offered?: Offer
 
 const allowedCommand = (command: ShellCommand, scope: ShellRowScope): boolean => {
   if (!OFFERED.has(command.kind)) return false
+  if (command.kind === "composer" && command.command.kind === "mark") return false
   if (scope.layout !== undefined && scope.layout !== "panes" && PANE_ONLY.has(command.kind)) return false
   if (scope.offered !== undefined) {
     if (command.kind === "start" && !scope.offered.startTendies) return false
