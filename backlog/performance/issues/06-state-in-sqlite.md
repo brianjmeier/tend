@@ -1,10 +1,11 @@
 # PERF-06 — Keep the daemon's state in SQLite
 
 ID: PERF-06
-Status: in-review
+Status: done
 Type: task
 Created: 2026-12-09
 Project: performance
+Landed: eea94bf5e5
 Spec: [Performance direction and stack evaluation](../spec.md)
 Related: [PERF-02](02-persistence-growth.md)
 
