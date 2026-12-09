@@ -111,9 +111,13 @@ type RunPartRead = { readonly id: string; readonly label: string; readonly words
 
 type RunRead = { readonly role: string; readonly name: string; readonly models: RunPartRead; readonly accounts: RunPartRead }
 
-type MachineRead = { readonly machine: string; readonly programs?: readonly (Readonly<Record<string, Json>> & { readonly models: Json })[] }
+type ProgramRead = Readonly<Record<string, Json>> & { readonly program: string; readonly name: string; readonly models: readonly { readonly id: string; readonly name: string }[]; readonly accounts: readonly { readonly name?: string }[] }
 
-const machineShown = (one: MachineRead, whole: boolean): Json => (whole || one.programs === undefined ? (one as unknown as Json) : ({ ...one, programs: one.programs.map((program) => ({ ...program, models: summed(one.machine, program.models) })) } as unknown as Json))
+type MachineRead = { readonly machine: string; readonly programs?: readonly ProgramRead[] }
+
+const machineWords = (one: MachineRead): readonly string[] => (one.programs ?? []).flatMap((program) => [program.program, program.name, ...program.models.flatMap((model) => [model.id, model.name]), ...program.accounts.flatMap((account) => account.name ?? [])])
+
+const machineShown = (one: MachineRead, whole: boolean): Json => (whole || one.programs === undefined ? (one as unknown as Json) : ({ ...one, programs: one.programs.map((program) => ({ ...program, models: summed(one.machine, program.models as unknown as Json) })) } as unknown as Json))
 
 const offerFound = (section: string, place: Place) => (one: Offer & { readonly needs?: string }): Found => ({ findable: { id: one.id, label: one.name, section, words: one.needs === undefined ? [] : [one.needs] }, place, shown: () => one as unknown as Json, role: null })
 
@@ -356,7 +360,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const runs = away === null ? await options.runs.read(garden) : { runs: [], machines: [] }
     const here = headsHere(changer, garden) && changer.kind === "tendy" ? settings.listedHere().filter(unsecret) : []
     const runParts = (runs.runs as unknown as readonly RunRead[]).flatMap((run) => [run.models, run.accounts].map((part): Found => ({ findable: { id: part.id, label: part.label, section: RUNS, words: [part.words, part.from ?? ""] }, place: "runs", shown: () => run as unknown as Json, role: run.role })))
-    const machines = (runs.machines as unknown as readonly MachineRead[]).map((one): Found => ({ findable: { id: one.machine, label: `${one.machine}: its programs, models and accounts`, section: MACHINES, words: [JSON.stringify(one)] }, place: "machines", shown: (whole) => machineShown(one, whole), role: null }))
+    const machines = (runs.machines as unknown as readonly MachineRead[]).map((one): Found => ({ findable: { id: one.machine, label: `${one.machine}: its programs, models and accounts`, section: MACHINES, words: machineWords(one) }, place: "machines", shown: (whole) => machineShown(one, whole), role: null }))
     return [
       ...listed.filter(unsecret).map(settingFound(garden, "settings", [])),
       ...keptSecrets().map((one): Found => ({ findable: { id: one.id, label: one.label, section: SECRETS, words: [] }, place: "secrets", shown: () => one as unknown as Json, role: null })),

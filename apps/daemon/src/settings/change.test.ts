@@ -76,6 +76,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
   const hostings = new Map<string, Hosting>([[String(FERN), { kind: "away", machine: "devbox" as MachineId }]])
   let farHeard = true
   let farLate = false
+  let machinesRead: Json = []
   const SPENT_ERRORS = Array.from({ length: 30 }, (_, at) => ({ status: 400 + at, words: `budget ${at} exceeded` }))
   const listedOf = (id: string, label: string, control: Control, value: Json, heading: string, chosen: boolean, from: From): ListedSetting => ({ setting: { id: SettingId.spelled(id), path: [], label, control, value }, heading, chosen, from, above: { kind: "default" }, aboveValue: null, default: null, items: null, critical: null })
   const SPENT = listedOf("models.spent", "Errors that mean a key is spent", { kind: "list", titledBy: "status", shows: [], starts: { status: 0, words: "" }, fields: [{ path: ["status"], label: "Status", control: { kind: "count", least: 100, most: 599 }, when: null }] }, SPENT_ERRORS, "Models", true, { kind: "chosen", at: HOME })
@@ -116,7 +117,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
       },
       hereRefusal: async (_id: SettingId, value: Json) => (value === "/own/notes.md" ? "/own/notes.md is not a folder on local" : null),
       offered: (garden: TendyId) => ({ roles: [], toolkits: garden === FERN ? [{ id: "fern-kit", name: "Fern kit", needs: "Needs nothing beside it." }] : [{ id: "lamp", name: "Lamp", needs: "Needs nothing beside it." }], boards: [] }),
-      runs: { compose: async () => ({ kind: "composed", own: null, lines: [] }), read: async () => ({ runs: [], machines: [] }), worded: async () => [], under: async () => [] },
+      runs: { compose: async () => ({ kind: "composed", own: null, lines: [] }), read: async () => ({ runs: [], machines: machinesRead }), worded: async () => [], under: async () => [] },
       writer: { doc, commit: async (change) => { change(doc()).forEach((value, key) => (value === null ? parts.delete(key) : parts.set(key, value))); return doc() } },
       proposed: async () => {},
       handles: secretHandles(fakeWorld(0).world),
@@ -140,6 +141,15 @@ describe("a Tendy's set with a setting the question says as code or not in words
   test("a read with no search lists each setting by section, by id and label, and never a value", async () => {
     const read = await changingOf(new Map()).read(tendy, { garden: HOME, find: null })
     expect(read).toEqual(doneAll({ garden: "Home", sections: [{ section: "Models", items: [{ id: "models.spent", label: "Errors that mean a key is spent" }] }, { section: "Toolkits", items: [{ id: "lamp", label: "Lamp" }] }, { section: "Tend", items: [{ id: "code.own", label: "Your folder of toolkits/ and roles/" }] }] }) as never)
+  })
+
+  test("a machine is found by its name and what its programs, models and accounts are called, never by the words its answer is written in", async () => {
+    const changing = changingOf(new Map())
+    machinesRead = [{ machine: "devbox", programs: [{ program: "claude", name: "Claude Code", on: true, models: [{ id: "opus", name: "Opus", efforts: ["high"] }], accounts: [{ kind: "own" }, { kind: "seat", name: "Work seat" }] }] }]
+    const [byModel, bySeat, byKey] = await Promise.all([changing.read(tendy, { garden: HOME, find: "Opus" }), changing.read(tendy, { garden: HOME, find: "Work seat" }), changing.read(tendy, { garden: HOME, find: "efforts" })])
+    machinesRead = []
+    const machinesOf = (answer: Answer): Json => (answer as unknown as { readonly done: { readonly machines?: readonly { readonly machine: string }[] } }).done.machines?.map((one) => one.machine) ?? null
+    expect([machinesOf(byModel), machinesOf(bySeat), machinesOf(byKey)]).toEqual([["devbox"], ["devbox"], null] as never)
   })
 
   test("a search answers only what matches, a long value summed up, and the whole id answers the whole value", async () => {
