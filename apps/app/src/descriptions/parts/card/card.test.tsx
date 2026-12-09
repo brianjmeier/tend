@@ -57,3 +57,9 @@ test("a card written inside another part, with no name of its own, is no note an
   fireEvent.click(view.getByRole("article"))
   expect(view.queryByRole("button", { name: /^Delete/ })).toBeNull()
 })
+
+test("a Title that opens a Card is the card's title bar, while a Title further down stays a heading inside it, and a card in a Column keeps its title as it was", () => {
+  const view = drawnFrom('root = Stack("stack", [Card([Title("Merging"), Text("Below"), Title("Later")]), Column("Doing", [Card([Title("Kit page")])], "plain")])')
+  const [card] = view.getAllByRole("article")
+  expect([[...view.container.querySelectorAll("[data-card-title]")].map((one) => one.textContent), card!.firstElementChild?.textContent, ["Merging", "Later", "Kit page"].map((name) => view.getByRole("heading", { name }).tagName)]).toEqual([["Merging"], "Merging", ["H2", "H2", "H5"]])
+})

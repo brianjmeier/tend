@@ -5,7 +5,7 @@ import { FOCUS_RING } from "../../../kit/primitives"
 
 import { Card } from "../../../../../../packages/kit/src/parts/card/card"
 import { Title } from "../../../../../../packages/kit/src/parts/title/title"
-import { drawn, Framed, useSizedBy, type SizedBy } from "../drawing"
+import { drawn, Framed, useInColumn, useSizedBy, type Given, type SizedBy } from "../drawing"
 import { Card as Selectable } from "../../card"
 import { PLACED_READING } from "../../region-kinds/frames"
 import { useLive } from "../../live"
@@ -26,7 +26,27 @@ export function CardFace({ stop, children }: { readonly stop: boolean; readonly 
   )
 }
 
-export const DrawnCard = drawn(Card, ({ props, held }) => <CardFace stop={false}>{held(props.children)}</CardFace>)
+function Titled({ children, held, kept }: { readonly children: readonly unknown[]; readonly held: Given<typeof Card.props>["held"]; readonly kept: Given<typeof Card.props>["kept"] }) {
+  const [first, ...rest] = children
+  const title = useInColumn() || first === undefined ? undefined : kept([first], Title)[0]
+  if (title === undefined) return held(children)
+  return (
+    <>
+      <h2 data-card-title="" className="m-0 -mx-3.5 -mt-3.5 min-w-0 self-stretch break-words border-b border-line px-3.5 py-2 text-ui font-semibold text-ink">
+        {title.props.words}
+      </h2>
+      {held(rest)}
+    </>
+  )
+}
+
+export const DrawnCard = drawn(Card, ({ props, held, kept }) => (
+  <CardFace stop={false}>
+    <Titled held={held} kept={kept}>
+      {props.children}
+    </Titled>
+  </CardFace>
+))
 
 function Note({ name, title, children }: { readonly name: string; readonly title: string; readonly children: ReactNode }) {
   const live = useLive()
@@ -38,11 +58,20 @@ function Note({ name, title, children }: { readonly name: string; readonly title
 }
 
 export const DrawnNote = drawn(Card, ({ props, held, kept, statement }) => {
-  if (statement === null) return <CardFace stop={false}>{held(props.children)}</CardFace>
+  if (statement === null)
+    return (
+      <CardFace stop={false}>
+        <Titled held={held} kept={kept}>
+          {props.children}
+        </Titled>
+      </CardFace>
+    )
   const name = noteNameOf(statement)
   return (
     <Note name={name} title={kept(props.children, Title)[0]?.props.words ?? name}>
-      {held(props.children)}
+      <Titled held={held} kept={kept}>
+        {props.children}
+      </Titled>
     </Note>
   )
 })
