@@ -398,6 +398,7 @@ Brian asked for model and program fallbacks (today's ladders) set up as a map he
 | [FG-23 — A card says where a security block moves it, by the rule routing follows](fallback-graph/issues/23-a-card-says-where-a-security-block-moves-it-by-the-rule-routing-follows.md) | feature | needs-triage |
 | [FG-24 — The delete press on a fallbacks map says what it deletes on a phone](fallback-graph/issues/24-the-delete-press-on-a-fallbacks-map-says-what-it-deletes-on-a-phone.md) | bug | needs-triage |
 | [FG-25 — Small faults seen while setting up fallbacks on 0.1.22](fallback-graph/issues/25-small-faults-seen-while-setting-up-fallbacks.md) | bug | needs-triage |
+| [FG-26 — A provider error the person names as a spent key moves a Tendy to its next fallback](fallback-graph/issues/26-errors-that-mean-a-key-is-spent-are-a-setting.md) | bug | done |
 
 ### Safety
 
