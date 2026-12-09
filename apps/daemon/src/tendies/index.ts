@@ -105,7 +105,7 @@ import { boardKey, shownBoardOr, type Place as BoardPlace } from "../boards/inde
 import { commentsKey } from "../comments/index"
 import { drawsKey } from "../draws/index"
 import { listenerParts } from "../listeners/index"
-import { FileError, nowAt, parseBranch, parseRefName, sleep, thrownWords, TIP, type Branch, type MachineId, type ReadingAt, type RefName, type World } from "../../../../packages/world/src/index"
+import { FileError, nowAt, parseBranch, parseRefName, sleep, thrownWords, TIP, type Branch, type CommitId, type MachineId, type ReadingAt, type RefName, type World } from "../../../../packages/world/src/index"
 import { accountOf, type Models, type Spawn } from "../models/index"
 import { loadedCatalogue, type Registry } from "../registry/index"
 import { opensRole, type History, type Launched, type Launching, type RunRecord, type Runs } from "../runs/index"
@@ -798,9 +798,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const reads = (role: RoleId): boolean => registry().role(role)?.worksIn.kind === "reading"
 
+  const freshlyPinned = new Map<TendyId, { readonly remote: Remote; readonly commit: CommitId }>()
+
   const pinnedOut = async (entry: Kept, remote: Remote | null, reads: ReadingAt): Promise<CheckedOut> => {
     if (reads.kind === "commit" && remote === null) return refusedWith("invalid", `${entry.name} was not started at ${reads.commit}, as its garden has no repository`)
     const read = await worktrees.read(entry.id, remote, reads, null)
+    if (reads.kind === "commit" && remote !== null && (read.kind === "placed" || read.kind === "refreshed")) freshlyPinned.set(entry.id, { remote, commit: reads.commit })
     if (reads.kind === "tip" || read.kind === "placed" || read.kind === "refreshed") return { kind: "checked-out", at: read.at }
     await unreading(entry)
     return refusedWith("unreachable", `${entry.name} was not started, as its checkout of ${remote} could not be put at ${reads.commit}: ${read.kind === "folder" ? "its folder was left empty" : read.why}`)
@@ -823,6 +826,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const heldAt = (at: string, tendy: TendyId): Worktree => ({ at, branch: parseBranch(tendy) as Branch })
 
   const unreading = async (entry: Kept): Promise<GaveUp> => {
+    freshlyPinned.delete(entry.id)
     const gave = await worktrees.unread(entry.id)
     if (gave.kind === "failed") report(`giving back the checkout ${gave.at} of ${entry.name}`, new Error(gave.why))
     return gave
@@ -2379,6 +2383,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const place = placeIn(registry().role(entry.role)!, entry.id, PERSON_READS)
     const remote = place.kind === "reading" ? place.remote : null
     const pin = readsIn(writer.doc(), entry.id)
+    const fresh = freshlyPinned.get(entry.id)
+    freshlyPinned.delete(entry.id)
+    if (fresh !== undefined && fresh.remote === remote && pin.kind === "commit" && fresh.commit === pin.commit) return null
     const read: FolderRead = place.kind === "refused" ? { kind: "kept", at, why: place.refusal.why } : await worktrees.read(entry.id, remote, pin, signal)
     return saidOnce(entry.id, read, readWords(read, remote, pin))
   }
@@ -2391,6 +2398,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const remote = place.kind === "reading" ? place.remote : null
     if (remote === null) return refused("invalid", `${entry.name}'s garden has no repository, so there is no checkout to put at a commit`)
     const was = readsIn(writer.doc(), tendy)
+    freshlyPinned.delete(tendy)
     await writer.commit(() => new Map([readsPart(tendy, at)]))
     const read = await worktrees.read(tendy, remote, at, signal)
     if (read.kind === "placed" || read.kind === "refreshed") return done("at", read.commit)

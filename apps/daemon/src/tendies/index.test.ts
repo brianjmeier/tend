@@ -2322,6 +2322,24 @@ describe("a role whose Tendies read the code", () => {
     await b.stop()
   })
 
+  test("a start pinned at a commit reads its checkout once for the start and its first turn, and once more before each turn after", async () => {
+    const setup = { ...readerSetup(), chosen: new InheritedRepository() }
+    const reads: string[] = []
+    const counted: Setup = { ...setup, repo: { ...setup.repo, read: (dir, at, pin, signal) => { reads.push(at); return setup.repo.read(dir, at, pin, signal) } } }
+    const b = await bench(fakeWorld(FAKE_START), counted)
+    const head = offered(setup)
+    b.program.play([{ kind: "say", text: "read" }])
+    const tendy = startedTendy(await pinnedUnder(b, b.roster.root()!, "review the pull request", pinnedAt(head)))
+    await settle()
+    await rested(b, tendy)
+    const at = `${TREES}/${tendy}`
+    const first = reads.filter((one) => one === at).length
+    await turn(b, tendy, "and again?")
+
+    expect([first, reads.filter((one) => one === at).length, setup.repo.reading(at)]).toEqual([1, 2, { commit: head, changed: false }])
+    await b.stop()
+  })
+
   test("its pin is moved to another commit and back to the tip, each move answering the commit it stands at, and the next turn starts where the last move put it", async () => {
     const setup = readerSetup()
     const b = await bench(fakeWorld(FAKE_START), setup)
