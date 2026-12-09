@@ -17,7 +17,7 @@ const FRAME_STRIP = `flex min-h-[var(--lights-down,0px)] flex-none flex-col just
 
 const UNDER_A_NOTICE = "[[data-window-strip]:not(:empty)+&]:[--lights-across:0px] [[data-window-strip]:not(:empty)+&]:[--lights-down:0px]"
 
-const IN_THE_PAGE = "flex flex-col gap-1.5 p-3 empty:hidden"
+const IN_THE_PAGE = "flex flex-col gap-1.5 px-1.5 py-3 empty:hidden"
 
 type Top = { readonly into: HTMLElement | null; readonly take: () => () => void }
 
