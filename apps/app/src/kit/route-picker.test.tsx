@@ -7,6 +7,7 @@ import { useRef, useState } from "react"
 import { PROGRAMS_OWN_CHOICE, Effort, LadderName, ModelId, ProgramName, TendyId, type ModelOffer, type Pickable, OWN_SIGN_IN, type PickAccount, type PickedCredential, type PickEntry, type RecentModel } from "../../../../packages/protocol/src/index"
 import { heldRecents, NEVER_ASKED, pickerHost, UNSAID } from "../../test-support/picker"
 import { markBeside, markOf, PLAIN, THREE_KINDS } from "../../test-support/program-marks"
+import { Timed } from "../../test-support/descriptions/seen"
 import { FROM_OPENER, fromPress, modelMatches, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type AskAgain, type LaddersOffered, type PickerOpens, type Picks, type RouteChoice, type RunsNow } from "./route-picker"
 
 afterEach(cleanup)
@@ -59,6 +60,7 @@ const shownOn = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffer
       onSettings={() => settings.push("settings")}
       onClose={() => closed.push("close")}
     />,
+    { wrapper: Timed },
   )
   const dialog = view.getByRole("dialog", { name: "Runs on" })
   const named = (one: Element): string => one.getAttribute("aria-label") ?? one.textContent ?? ""
@@ -230,7 +232,7 @@ describe("a dropdown from the press that opened it", () => {
   }
 
   test("it is no modal: the page behind keeps its presses, and a press outside closes it", async () => {
-    const view = render(<Opened />)
+    const view = render(<Opened />, { wrapper: Timed })
     await act(async () => {})
     expect(view.getByRole("dialog", { name: "Runs on" }).getAttribute("aria-modal")).not.toBe("true")
     const elsewhere = view.getByRole("button", { name: /^Elsewhere/ })
@@ -239,7 +241,7 @@ describe("a dropdown from the press that opened it", () => {
   })
 
   test("its own press closes it once, and Escape closes it with the focus back on that press", () => {
-    const view = render(<Opened />)
+    const view = render(<Opened />, { wrapper: Timed })
     const press = view.getByRole("button", { name: "Runs on" })
     pressWithMouse(press)
     expect([view.queryByRole("dialog"), press.getAttribute("aria-expanded")]).toEqual([null, "false"])
@@ -249,7 +251,7 @@ describe("a dropdown from the press that opened it", () => {
   })
 
   test("a Tab past its last press, onto the focus guard after it, closes it and gives the focus back to its press", async () => {
-    const view = render(<Opened />)
+    const view = render(<Opened />, { wrapper: Timed })
     await act(async () => {})
     const press = view.getByRole("button", { name: "Runs on" })
     within(view.getByRole("dialog", { name: "Runs on" })).getByRole("button", { name: "Open the garden's settings" }).focus()
@@ -259,7 +261,7 @@ describe("a dropdown from the press that opened it", () => {
   })
 
   test("Escape closes it wherever the focus sits while it is open, and gives the focus back to its press", async () => {
-    const view = render(<Opened />)
+    const view = render(<Opened />, { wrapper: Timed })
     await act(async () => {})
     const press = view.getByRole("button", { name: "Runs on" })
     const elsewhere = view.getByRole("button", { name: /^Elsewhere/ })
@@ -280,7 +282,7 @@ describe("a dropdown from the press that opened it", () => {
         </>
       )
     }
-    const menu = render(<FromMenu />)
+    const menu = render(<FromMenu />, { wrapper: Timed })
     const card = menu.getByRole("button", { name: "Card menu" })
     card.focus()
     fireEvent.click(card)

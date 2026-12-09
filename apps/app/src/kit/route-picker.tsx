@@ -5,7 +5,9 @@ import { accountNamed, bannedPick, OWN_SIGN_IN, PROGRAMS_OWN_CHOICE, sameCredent
 import { cx, Icon, type IconName } from "./icons"
 import { kindIn, ProgramMark, shownIn } from "./program-mark"
 import { useOpener, useOverlayFocus } from "./use-overlay-focus"
-import { labelledPress, UNDERLINE_FOCUS_RING, Press, type PressKind } from "./primitives"
+import { labelledPress, NAV_GLYPH, UNDERLINE_FOCUS_RING, Press, type PressKind } from "./primitives"
+import { GlyphPress, glyphPressClass } from "./glyph-press"
+import { Tip } from "./tip"
 import { RAISED_WHEN_CHECKED } from "./track"
 import { useRecentModels } from "./use-recent-models"
 
@@ -377,19 +379,17 @@ const described = (row: ListRow): Readonly<Record<string, string>> => {
 const heldOf = (now: RunsNow): string | null => (now.kind === "runs" ? now.held : null)
 
 function SettingsPress({ onSettings }: { readonly onSettings: () => void }) {
-  return (
-    <button type="button" aria-label={SETTINGS} title={SETTINGS} className="inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-press border-0 bg-transparent text-muted hover:bg-hover phone:size-10" onClick={onSettings}>
-      <Icon name="settings" size={14} />
-    </button>
-  )
+  return <GlyphPress glyph="settings" words={SETTINGS} keys={null} look="square" current={false} disabled={false} onPress={onSettings} />
 }
 
 function AskAgainPress({ shown, asking, onAsk }: { readonly shown: string; readonly asking: boolean; readonly onAsk: () => void }) {
   const words = `Ask ${shown} for its models again`
   return (
-    <button type="button" aria-label={words} title={words} aria-busy={asking || undefined} disabled={asking} className="inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-press border-0 bg-transparent text-muted hover:bg-hover disabled:cursor-default disabled:opacity-50 phone:size-10" onClick={onAsk}>
-      <Icon name="retry" size={14} />
-    </button>
+    <Tip text={words} keys={null}>
+      <button type="button" aria-label={words} aria-busy={asking || undefined} disabled={asking} className={glyphPressClass("square")} onClick={onAsk}>
+        <Icon name="retry" size={NAV_GLYPH} />
+      </button>
+    </Tip>
   )
 }
 
