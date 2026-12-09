@@ -122,11 +122,12 @@ function WordChip({ found, draw }: { readonly found: FoundWord; readonly draw: (
     <Popover.Root>
       <Popover.Trigger
         data-live-word={found.said}
-        className={cx("inline-block max-w-full cursor-pointer rounded-chip border-0 bg-hover py-px pl-[6px] pr-[7px] align-baseline text-[0.9em] leading-[1.4] text-ink text-left [overflow-wrap:anywhere] hover:underline", FOCUS_RING)}
+        className={cx("relative inline-block max-w-full cursor-pointer rounded-chip border-0 bg-hover py-px pl-[6px] pr-[7px] align-baseline text-[0.9em] leading-[1.4] text-ink text-left [overflow-wrap:anywhere] hover:underline", FOCUS_RING)}
       >
         <span aria-hidden="true" className={cx("mr-[5px] inline-block size-[7px] rounded-full align-[1px]", DOT[found.chip.tone])} />
         <span className="font-mono">{found.said}</span>
         <span className="ml-[5px] text-muted">{found.chip.words}</span>
+        <span data-hit="" aria-hidden="true" className="absolute inset-x-0 top-1/2 hidden h-11 -translate-y-1/2 touch:block" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={4} collisionPadding={8} className="z-[var(--z-menu)]">

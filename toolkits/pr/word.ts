@@ -3,8 +3,8 @@ import { gardenHolds, type LiveWord, type Tend } from "tend"
 import { allHeld, sameRef } from "./holder"
 import { short } from "./landing"
 import type { PrRef } from "./reads"
-import { readStand, STAGES, type Stand } from "./stand"
-import { BADGE_TONES, type BadgeTone } from "./waits"
+import { readStand, STAGES, type Stage, type Stand } from "./stand"
+import { BADGE_TONES } from "./waits"
 
 export const PULL_WORD = String.raw`(?<![\w/#])#\d+\b|https://github\.com/[\w.-]+/[\w.-]+/pull/\d+`
 
@@ -18,18 +18,21 @@ const readAgo = (at: number, now: number): string => {
   return minutes === 1 ? "read 1 minute ago" : `read ${minutes} minutes ago`
 }
 
-const stageTone = (stand: Stand, at: number): BadgeTone => {
+const PASSED: Readonly<Record<Stage, string>> = { draft: "out of draft", checks: "checks pass", reviews: "reviewed", queue: "queued" }
+
+const stageBadge = (stand: Stand, stage: Stage, at: number): string => {
   const here = STAGES.indexOf(stand.stage)
-  if (at < here) return "good"
-  return at === here ? BADGE_TONES[stand.tone] : "plain"
+  if (at < here) return `Badge(${quoted(PASSED[stage])}, "good")`
+  if (at === here) return `Badge(${quoted(`${stage}: ${stand.short}`)}, ${quoted(BADGE_TONES[stand.tone])})`
+  return `Badge(${quoted(`${stage} next`)}, "plain")`
 }
 
 export const cardOf = (ref: PrRef, stand: Stand, now: number): string =>
   [
     'root = Stack("stack", [head, title, stages, waits])',
-    `head = Label(${quoted(`${ref.owner}/${ref.repo}#${ref.number} · ${stand.branch} at ${short(stand.head)} · ${readAgo(stand.at, now)}`)})`,
+    `head = Text(${quoted(`${ref.owner}/${ref.repo}#${ref.number} · ${stand.branch} at ${short(stand.head)} · ${readAgo(stand.at, now)}`)})`,
     `title = Title(${quoted(stand.title)})`,
-    `stages = Stack("row", [${STAGES.map((stage, at) => `Badge(${quoted(stage)}, ${quoted(stageTone(stand, at))})`).join(", ")}])`,
+    `stages = Stack("row", [${STAGES.map((stage, at) => stageBadge(stand, stage, at)).join(", ")}])`,
     `waits = Records("What it waits on", [${stand.waits.map((one) => `Item(${quoted(one.short)}, ${quoted(one.then === null ? one.line : `${one.line} ${one.then}`)}, [])`).join(", ")}])`,
   ].join("\n")
 

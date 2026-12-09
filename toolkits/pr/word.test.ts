@@ -26,6 +26,7 @@ describe("a pull request's number says where it stands, wherever it is written",
     expect(found.map((one) => [one.said, one.chip])).toEqual([["#1", { words: "ready to merge", tone: "waits" }]])
     expect(found[0]?.card).toContain(`o/r#1 · ${pull(1, 1).headRefName} at ${head(1, 1).slice(0, 7)} · read just now`)
     expect(problemsIn(found[0]?.card ?? "")).toEqual([])
+    expect(found[0]?.card).toContain('stages = Stack("row", [Badge("out of draft", "good"), Badge("checks pass", "good"), Badge("reviewed", "good"), Badge("queue: ready to merge", "waits")])')
   })
 
   test("the pull request's GitHub link is the same chip as its number", async () => {

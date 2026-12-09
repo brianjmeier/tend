@@ -19,7 +19,7 @@ import { useWindowPorts, type WindowPorts } from "../descriptions/window"
 import { GARDEN_IN_VIEW } from "../descriptions/live"
 import { NOTHING_BESIDE, type Seat, type Seats } from "../descriptions/seats"
 import { PressButton } from "../descriptions/parts/press/press"
-import { AskId, BuildId, LadderName, type Ask, type Json, PageId, ProgramName, SettingId, TendyId, ToolkitId, type DaemonReport, type WordsFound, type MoveWaiting, type Subject } from "../../../../packages/protocol/src/index"
+import { AskId, BuildId, LadderName, type Ask, type Json, PageId, ProgramName, SettingId, TendyId, ToolkitId, type Chip, type DaemonReport, type WordsFound, type MoveWaiting, type Subject } from "../../../../packages/protocol/src/index"
 import type { PageBook, PageShown } from "../pages/book"
 import { PaneSteps, UNKEYED_STEPS } from "../shell/shell"
 import { fakeStored } from "../stored/fake"
@@ -227,7 +227,7 @@ const KIT_LANDS: Ask = {
 
 const withReference = (value: Json): Json => {
   const listed = value as { readonly items: readonly Record<string, Json>[] }
-  return { ...listed, items: listed.items.map((item, at) => (at === 0 ? { ...item, reference: "#482" } : item)) } as Json
+  return { ...listed, items: listed.items.map((item, at) => (at === 0 ? { ...item, reference: "#482", opens: null } : item)) } as Json
 }
 
 const holdingMore = (data: Data): Data => ({
@@ -257,11 +257,16 @@ const KIT_REPORT: DaemonReport = {
 
 const KIT_PULL = /(?<![\w/#])#\d+\b/g
 
-const kitCard = (said: string): string =>
-  `root = Stack("stack", [Label(${JSON.stringify(`o/r${said} · fern/rounding at 4e1c2a9 · read just now`)}), Title("Currency rounding audit"), Stack("row", [Badge("draft", "good"), Badge("checks", "warn"), Badge("reviews", "plain"), Badge("queue", "plain")]), Records("What it waits on", [Item("CI red", "typecheck failed at 4e1c2a9; Tend reads it again on the next push", [])])])`
+const kitCard = (said: string, chip: Chip): string =>
+  `root = Stack("stack", [Text(${JSON.stringify(`o/r${said} · fern/rounding at 4e1c2a9 · read just now`)}), Title("Currency rounding audit"), Stack("row", [Badge("out of draft", "good"), Badge(${JSON.stringify(`checks: ${chip.words}`)}, ${JSON.stringify(chip.tone === "ok" ? "good" : chip.tone)}), Badge("reviews next", "plain"), Badge("queue next", "plain")]), Records("What it waits on", [Item(${JSON.stringify(chip.words)}, "Read at 4e1c2a9; Tend reads it again on the next push", [])])])`
+
+const KIT_CHIPS: Readonly<Record<string, Chip>> = { "#482": { words: "ready to merge", tone: "waits" } }
 
 const kitWords = (texts: readonly string[]): WordsFound => ({
-  found: [...new Set(texts.flatMap((text) => [...text.matchAll(KIT_PULL)].map((match) => match[0])))].map((said) => ({ said, chip: { words: "CI red", tone: "warn" }, card: kitCard(said) })),
+  found: [...new Set(texts.flatMap((text) => [...text.matchAll(KIT_PULL)].map((match) => match[0])))].map((said) => {
+    const chip = KIT_CHIPS[said] ?? { words: "CI red", tone: "warn" }
+    return { said, chip, card: kitCard(said, chip) }
+  }),
   plain: [],
 })
 
