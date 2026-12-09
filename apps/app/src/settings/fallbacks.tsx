@@ -90,6 +90,10 @@ const machineIn =
   (card) =>
     [...held.entries()].find(([, picks]) => picks.kind === "read" && picks.pickable.entries.some((one) => one.name === card.program))?.[0] ?? null
 
+type Served = { readonly kind: string | null; readonly name: string }
+
+type Reason = { readonly words: string; readonly proposed: boolean }
+
 type Seen = {
   readonly entries: readonly PickEntry[]
   readonly named: (program: string) => string
@@ -97,7 +101,7 @@ type Seen = {
   readonly held: MachinePicks
   readonly machines: Machines
   readonly machineOf: MachineOf
-  readonly servedBy: (target: ModelTarget) => readonly string[]
+  readonly servedBy: (target: ModelTarget) => readonly Served[]
   readonly modelsFor: (applies: MapApplies) => ShownModels | null
 }
 
@@ -115,22 +119,27 @@ const modelName = (target: ModelTarget, entries: readonly PickEntry[]): string =
 
 const modelCardWords = (card: Pick<ShownModel, "target" | "effort">, entries: readonly PickEntry[]): string => `${modelName(card.target, entries)} · ${card.effort ?? "default effort"}`
 
-type Runs = { readonly kind: "runs"; readonly runs: string; readonly blocked: string | null } | { readonly kind: "unserved"; readonly words: string }
+type Runs = { readonly kind: "runs"; readonly runs: string | null; readonly blocked: string | null } | { readonly kind: "unserved"; readonly words: string }
 
 const runWords = (card: Pick<ShownModel, "target" | "effort">, entries: readonly PickEntry[]): string => {
   const model = card.target.kind === "default" ? "its default model" : modelName(card.target, entries)
   return card.effort === null ? model : `${model} · ${card.effort}`
 }
 
+const runsWords = (card: Pick<ShownModel, "target" | "effort">, entries: readonly PickEntry[]): string | null => {
+  if (card.target.kind !== "default") return `runs ${runWords(card, entries)}`
+  return card.effort === null ? null : `runs at ${card.effort} effort`
+}
+
 const runsOf = (card: ShownAccount, models: ShownModels | null, entries: readonly PickEntry[]): Runs => {
   if (models === null || models.cards.length === 0) {
     const first = card.serves[0]
-    return first === undefined ? { kind: "unserved", words: "Serves no model: tick one under Models served" } : { kind: "runs", runs: `runs ${runWords({ target: first, effort: null }, entries)}`, blocked: null }
+    return first === undefined ? { kind: "unserved", words: "Serves no model: tick one under Models served" } : { kind: "runs", runs: runsWords({ target: first, effort: null }, entries), blocked: null }
   }
   const run = modelRunBy(models, card.serves, null, () => true)
   if (run === null) return { kind: "unserved", words: `Serves no model on the Models map ${models.name}: tick one under Models served` }
   const moved = securityMoveOf(models, card.serves, run.id, () => true)
-  return { kind: "runs", runs: `runs ${runWords(run, entries)}`, blocked: moved === null ? null : `on a security block, runs ${runWords(moved, entries)}` }
+  return { kind: "runs", runs: runsWords(run, entries), blocked: moved === null ? null : `on a security block, runs ${runWords(moved, entries)}` }
 }
 
 const everyModel = (program: ProgramName, entries: readonly PickEntry[]): readonly ModelTarget[] => [{ kind: "default" }, ...listedOf(entries.find((one) => one.name === program)).map((one) => one.id)]
@@ -139,8 +148,28 @@ const TITLE = "flex w-full min-w-0 items-center gap-1 text-meta font-semibold te
 
 const FACT = "text-fact text-muted [overflow-wrap:anywhere]"
 
-function Proposed({ proposed }: { readonly proposed: boolean }) {
-  return proposed ? <span className="font-medium text-board-accent">{" · proposed"}</span> : null
+function Meta({ said, reasons, proposed }: { readonly said: readonly string[]; readonly reasons: readonly Reason[]; readonly proposed: boolean }) {
+  const marked = proposed ? <span className="font-medium text-board-accent">{reasons.length === 0 && said.length === 0 ? "proposed" : " · proposed"}</span> : null
+  return (
+    <>
+      {said.length === 0 ? null : (
+        <span data-card-meta="" className={FACT}>
+          {said.join(" · ")}
+          {reasons.length === 0 ? marked : null}
+        </span>
+      )}
+      {reasons.length === 0 && (said.length > 0 || !proposed) ? null : (
+        <span data-card-reasons="" className={FACT}>
+          {reasons.map((one, at) => (
+            <span key={one.words} data-card-reason="" className={one.proposed ? "text-board-accent" : undefined}>
+              {`${at === 0 ? "" : " · "}${one.words}`}
+            </span>
+          ))}
+          {marked}
+        </span>
+      )}
+    </>
+  )
 }
 
 const accountTitle = (card: ShownAccount, seen: Seen): string => {
@@ -148,7 +177,7 @@ const accountTitle = (card: ShownAccount, seen: Seen): string => {
   return named === null ? seen.named(card.program) : `${seen.named(card.program)} · ${named}`
 }
 
-function AccountFace({ card, seen, models, proposed }: { readonly card: ShownAccount; readonly seen: Seen; readonly models: ShownModels | null; readonly proposed: boolean }) {
+function AccountFace({ card, seen, models, reasons, proposed }: { readonly card: ShownAccount; readonly seen: Seen; readonly models: ShownModels | null; readonly reasons: readonly Reason[]; readonly proposed: boolean }) {
   const unlisted = seen.picks.kind === "read" && !seen.entries.some((one) => one.name === card.program) ? [`${seen.named(card.program)} is not listed under Programs for this garden`] : []
   const missing = missingAccounts(card.program, card.credential, seen.held, seen.machines)
   const runs = runsOf(card, models, seen.entries)
@@ -159,10 +188,7 @@ function AccountFace({ card, seen, models, proposed }: { readonly card: ShownAcc
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{accountTitle(card, seen)}</span>
       </span>
       {runs.kind === "runs" ? (
-        <span data-card-runs="" className={FACT}>
-          {runs.runs}
-          <Proposed proposed={proposed} />
-        </span>
+        <Meta said={runs.runs === null ? [] : [runs.runs]} reasons={reasons} proposed={proposed} />
       ) : (
         <span data-card-refused="" className="text-fact text-red [overflow-wrap:anywhere]">
           {runs.words}
@@ -187,27 +213,24 @@ function AccountFace({ card, seen, models, proposed }: { readonly card: ShownAcc
   )
 }
 
-function ModelFace({ card, seen, proposed }: { readonly card: ShownModel; readonly seen: Seen; readonly proposed: boolean }) {
+function ModelFace({ card, seen, reasons, proposed }: { readonly card: ShownModel; readonly seen: Seen; readonly reasons: readonly Reason[]; readonly proposed: boolean }) {
   const servedBy = seen.servedBy(card.target)
+  const marks = servedBy.flatMap((one) => (one.kind === null ? [] : [one.kind])).filter((kind, at, all) => all.indexOf(kind) === at)
   const banned = bannedOn(card.target, seen.picks)
+  const said = [...(servedBy.length === 0 ? [] : [servedBy.map((one) => one.name).join(", ")]), ...(card.effort === null ? [] : [card.effort])]
   return (
     <span className="flex min-w-0 flex-col items-start text-left">
       <span data-card-title="" className={TITLE}>
-        <span className="min-w-0 [overflow-wrap:anywhere]">{modelName(card.target, seen.entries)}</span>
-        {servedBy.length === 0 ? null : (
-          <span data-card-marks="" className="flex flex-wrap items-center gap-0.5">
-            {servedBy.map((kind) => (
+        {marks.length === 0 ? null : (
+          <span data-card-marks="" className="flex flex-none items-center gap-0.5">
+            {marks.map((kind) => (
               <ProgramMark key={kind} kind={kind} size={12} />
             ))}
           </span>
         )}
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{modelName(card.target, seen.entries)}</span>
       </span>
-      {card.effort === null && !proposed ? null : (
-        <span className={FACT}>
-          {card.effort}
-          {card.effort === null ? <span className="font-medium text-board-accent">proposed</span> : <Proposed proposed={proposed} />}
-        </span>
-      )}
+      <Meta said={said} reasons={reasons} proposed={proposed} />
       {banned ? (
         <span data-card-banned="" className="text-fact text-amber [overflow-wrap:anywhere]">
           {BANNED_FOR_TENDIES}
@@ -580,12 +603,13 @@ export type Before = { readonly kind: "live" } | { readonly kind: "held"; readon
 
 type MapRowData = { readonly map: ShownItem; readonly at: number | null; readonly keptAbove: Mark | null; readonly inexact: string | null; readonly apart: number; readonly clash: string | null; readonly before: Before }
 
-type RowProps = { readonly row: MapRowData; readonly offers: MapOffers; readonly picker: PickerHost; readonly measure: Measure; readonly seen: Seen; readonly save: (at: number, next: ShownItem | null) => Promise<Notice | null> }
+type RowProps = { readonly row: MapRowData; readonly shared: boolean; readonly offers: MapOffers; readonly picker: PickerHost; readonly measure: Measure; readonly seen: Seen; readonly save: (at: number, next: ShownItem | null) => Promise<Notice | null> }
 
 const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
 
-const cardMenu = (move: (() => void) | null, own: readonly MenuEntry[], connect: () => void, start: (() => void) | null, remove: () => void): readonly MenuEntry[] => [
+const cardMenu = (move: (() => void) | null, own: readonly MenuEntry[], lines: readonly MenuEntry[], connect: () => void, start: (() => void) | null, remove: () => void): readonly MenuEntry[] => [
   ...own,
+  ...lines,
   { kind: "glyph", label: "Connect…", icon: "right", onSelect: connect },
   ...(move === null ? [] : [{ kind: "glyph", label: "Move…", icon: "grip", onSelect: move } as const]),
   ...(start === null ? [] : [{ kind: "glyph", label: "Start here", icon: "play", onSelect: start } as const]),
@@ -679,7 +703,9 @@ function RemoveAsked({ name, onRemove, onKeep, onEscape }: { readonly name: Ladd
   )
 }
 
-function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
+const lowered = (words: string): string => `${words.charAt(0).toLowerCase()}${words.slice(1)}`
+
+function MapRow({ row, shared, offers, picker, measure, seen, save }: RowProps) {
   const { map, at, before } = row
   const [notice, setNotice] = useState<Notice | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
@@ -750,6 +776,14 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
     if (chain === null || chainOf(map, chain).start === id) return null
     return () => void written(map.kind === "accounts" ? startHere(map, id, chain.there) : { ...map, start: id })
   }
+  const lineWords = (one: ShownItem, from: CardId, to: CardId): string => pairWords(one, from, to, offered(from))
+  const reasonsOf = (chain: ShownItem, id: CardId): readonly Reason[] => {
+    const said = pairsOf(chain)
+      .filter((pair) => pair.to === id)
+      .map((pair) => ({ words: lowered(lineWords(map, pair.from, id)), proposed: proposedLine(before, map, pair.from, id, lineWords) }))
+    return said.flatMap((one, at) => (said.findIndex((other) => other.words === one.words) === at ? [{ words: one.words, proposed: said.every((other) => other.words !== one.words || other.proposed) }] : []))
+  }
+  const linesFrom = (chain: ShownItem, id: CardId): readonly MenuEntry[] => targetsOf(chain, id).map((to) => ({ kind: "glyph", label: `Line to ${words(to)}…`, icon: "pencil", onSelect: () => setPanel({ kind: "pair", from: id, to }) }))
   const accountCards = (accounts: ShownAccounts, chain: ShownAccounts, lift: number): readonly CanvasCard[] =>
     idsInOrder(chain).flatMap((id) => {
       const card = chain.cards.find((one) => one.id === id)
@@ -762,26 +796,26 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
             { kind: "glyph", label: "Models served…", icon: "check", onSelect: () => setPanel({ kind: "served", card: id }) },
             { kind: "marked", label: "Restore here", mark: <Icon name="up" size={13} />, chosen: card.restore, onSelect: () => void written(changeAccount(accounts, id, (one) => ({ ...one, restore: !one.restore }))) },
           ],
+          linesFrom(chain, id),
           () => connect(id, null),
           starting(id),
           removing(id),
         )
       const proposed = proposedCard(before, map, id)
-      return [{ id, at: { x: card.at.x, y: card.at.y - lift }, words: words(id), face: <AccountFace card={card} seen={seen} models={models} proposed={proposed} />, menu: editable ? menu : null, restore: restoreOf(chain, id), proposed }]
+      return [{ id, at: { x: card.at.x, y: card.at.y - lift }, words: words(id), face: <AccountFace card={card} seen={seen} models={models} reasons={reasonsOf(chain, id)} proposed={proposed} />, menu: editable ? menu : null, restore: restoreOf(chain, id), proposed }]
     })
   const modelCards = (chain: ShownModels): readonly CanvasCard[] =>
     idsInOrder(chain).flatMap((id) => {
       const card = chain.cards.find((one) => one.id === id)
       if (card === undefined) return []
-      const menu = (move: (() => void) | null): readonly MenuEntry[] => cardMenu(move, [{ kind: "glyph", label: "Change…", icon: "pencil", onSelect: () => setPanel({ kind: "model", card: id }) }], () => connect(id, null), starting(id), removing(id))
+      const menu = (move: (() => void) | null): readonly MenuEntry[] => cardMenu(move, [{ kind: "glyph", label: "Change…", icon: "pencil", onSelect: () => setPanel({ kind: "model", card: id }) }], linesFrom(chain, id), () => connect(id, null), starting(id), removing(id))
       const proposed = proposedCard(before, map, id)
-      return [{ id, at: card.at, words: words(id), face: <ModelFace card={card} seen={seen} proposed={proposed} />, menu: editable ? menu : null, restore: [], proposed }]
+      return [{ id, at: card.at, words: words(id), face: <ModelFace card={card} seen={seen} reasons={reasonsOf(chain, id)} proposed={proposed} />, menu: editable ? menu : null, restore: [], proposed }]
     })
-  const lineWords = (one: ShownItem, from: CardId, to: CardId): string => pairWords(one, from, to, offered(from))
   const linesOf = (chain: ShownItem): readonly CanvasLine[] =>
     pairsOf(chain).map(({ from, to }) => {
       const said = lineWords(map, from, to)
-      return { from, to, words: said, press: `${said}, from ${words(from)} to ${words(to)}`, sentence: `${said} goes to ${words(to)}`, open: editable ? () => setPanel({ kind: "pair", from, to }) : null, proposed: proposedLine(before, map, from, to, lineWords) }
+      return { from, to, press: `${said}, from ${words(from)} to ${words(to)}`, sentence: `${said} goes to ${words(to)}`, open: editable ? () => setPanel({ kind: "pair", from, to }) : null, proposed: proposedLine(before, map, from, to, lineWords) }
     })
   const liftOf = (chain: ShownItem): number => (map.kind === "accounts" && chain.cards.length > 0 ? Math.min(...chain.cards.map((one) => one.at.y)) : 0)
   const drawingOf = (chain: ShownItem, lift: number): Drawing => ({ name: map.name, start: chain.start, cards: map.kind === "accounts" && chain.kind === "accounts" ? accountCards(map, chain, lift) : modelCards(chain as ShownModels), lines: linesOf(chain) })
@@ -814,6 +848,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
     changing === null ? null : (
       <ModelPicker title={modelAsked(changing)} from={fromOpener} open onOpenChange={(open) => (open ? undefined : setPanel(null))} seen={seen} picker={picker} onModel={(picked) => modelAlone(changing, picked)} onPicked={(picked) => modelPicked(changing, targetOf(picked.model), () => picked.effort, written)} />
     )
+  const adder = !adding ? null : <ModelPicker title={modelAsked(null)} from={fromOpener} open onOpenChange={(open) => (open ? undefined : setPanel(null))} seen={seen} picker={picker} onModel={null} onPicked={(picked) => modelPicked(null, targetOf(picked.model), () => picked.effort, written)} />
   const panelIn = (chain: Chain): ReactNode => {
     if (panel === null || atMap(panel) || panelOn(panel) !== chain.key) return null
     const sub = chainOf(map, chain)
@@ -870,33 +905,11 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
   }
   const addPress = (): ReactNode => {
     if (!editable) return null
-    if (map.kind === "models")
-      return (
-        <div data-map-add="" className="relative">
-          <ModelPicker
-            title={modelAsked(null)}
-            from={fromPress(
-              <PickerPress kind="ghost" icon="plus">
-                {ADD_CARD_WORDS[map.kind]}
-              </PickerPress>,
-            )}
-            open={adding}
-            onOpenChange={(open) => setPanel(open ? { kind: "model", card: null } : null)}
-            seen={seen}
-            picker={picker}
-            onModel={null}
-            onPicked={(picked) => modelPicked(null, targetOf(picked.model), () => picked.effort, written)}
-          />
-          {changer}
-        </div>
-      )
-    if (!chains.some((chain) => chain.label !== null && chain.entries.some((entry) => entry.on))) return null
+    if (map.kind === "accounts" && !chains.some((chain) => chain.label !== null && chain.entries.some((entry) => entry.on))) return null
     return (
-      <div data-map-add="">
-        <Press kind="ghost" icon="plus" onClick={() => setPanel({ kind: "account", card: null, chain: "" })}>
-          {ADD_CARD_WORDS[map.kind]}
-        </Press>
-      </div>
+      <span data-map-add="" className="flex">
+        <GlyphPress glyph="plus" words={ADD_CARD_WORDS[map.kind]} keys={null} look="row" current={false} disabled={false} onPress={() => setPanel(map.kind === "models" ? { kind: "model", card: null } : { kind: "account", card: null, chain: "" })} />
+      </span>
     )
   }
   const mapMenu: readonly MenuEntry[] = [
@@ -914,15 +927,18 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
     <li ref={root} data-fallback-map={map.name} data-kind={map.kind} aria-labelledby={heading} className="flex min-w-0 flex-col gap-1.5 row-inset">
       <div className="flex min-h-7 min-w-0 items-center gap-2">
         <div className="min-w-0 flex-1">
-          <Eyebrow level="h4" id={heading} name={headingOf(map, offers)} note={map.name} />
+          <Eyebrow level="h4" id={heading} name={shared ? `${headingOf(map, offers)} · ${map.name}` : headingOf(map, offers)} note={null} />
         </div>
         {row.keptAbove === null ? null : <Marked mark={row.keptAbove}>{null}</Marked>}
+        {addPress()}
         {editable ? (
           <span data-map-menu="" className="flex">
             <MenuButton items={mapMenu} label={`Change ${map.name}`} width={220} disabled={false} />
           </span>
         ) : null}
       </div>
+      {changer}
+      {adder}
       {mapPanel()}
       {map.start === null && map.cards.length > 0 ? <p className="m-0 text-meta text-red">No card starts this map</p> : null}
       {row.clash === null ? null : <Note notice={{ tone: "error", words: row.clash }} />}
@@ -946,7 +962,6 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
           {free}
         </p>
       )}
-      {addPress()}
       <Note notice={notice} />
     </li>
   )
@@ -1107,45 +1122,58 @@ const placeOf = (row: MapRowData): string => (row.at === null ? `above ${sourceO
 
 const rowKey = (row: MapRowData): string => `${row.map.kind} ${placeOf(row)} ${row.map.name}`
 
-function Group({ kind, rows, offers, picker, measure, seen, everythingTaken, save, add }: { readonly kind: Kind; readonly rows: readonly MapRowData[]; readonly offers: MapOffers; readonly picker: PickerHost; readonly measure: Measure; readonly seen: Seen; readonly everythingTaken: boolean; readonly save: RowProps["save"]; readonly add: (map: ShownItem) => Promise<Notice | null> }) {
-  const [adding, setAdding] = useState(false)
+function Group({ kind, rows, offers, picker, measure, seen, save }: { readonly kind: Kind; readonly rows: readonly MapRowData[]; readonly offers: MapOffers; readonly picker: PickerHost; readonly measure: Measure; readonly seen: Seen; readonly save: RowProps["save"] }) {
+  const headings = rows.map((row) => headingOf(row.map, offers))
+  return (
+    <ul aria-label={MAP_KIND_WORDS[kind]} className="m-0 flex list-none flex-col gap-4 p-0 py-3">
+      {rows.map((row, at) => (
+        <MapRow key={rowKey(row)} row={row} shared={headings.filter((one) => one === headings[at]).length > 1} offers={offers} picker={picker} measure={measure} seen={seen} save={save} />
+      ))}
+    </ul>
+  )
+}
+
+function AddMaps({ offers, picker, seen, everythingTaken, add }: { readonly offers: MapOffers; readonly picker: PickerHost; readonly seen: Seen; readonly everythingTaken: (kind: Kind) => boolean; readonly add: (map: ShownItem) => Promise<Notice | null> }) {
+  const [adding, setAdding] = useState<Kind | null>(null)
   const { root, backTo } = useFocusBack()
-  const close = (): void => {
-    backTo("add")
-    setAdding(false)
+  const close = (kind: Kind): void => {
+    backTo(kind)
+    setAdding(null)
   }
   return (
-    <div ref={root} role="group" aria-label={MAP_KIND_WORDS[kind]} className="flex flex-col gap-4 py-3">
-      <ul className="m-0 flex list-none flex-col gap-4 p-0">
-        {rows.map((row) => (
-          <MapRow key={rowKey(row)} row={row} offers={offers} picker={picker} measure={measure} seen={seen} save={save} />
-        ))}
-      </ul>
-      {adding ? (
+    <div ref={root} data-map-adds="">
+      {adding === null ? (
+        <div className="flex flex-wrap items-center gap-1 pb-2 row-inset">
+          {(["accounts", "models"] as const).map((kind) => (
+            <Opener key={kind} name={kind}>
+              <Press kind="quiet" icon="plus" onClick={() => setAdding(kind)}>
+                {ADD_WORDS[kind]}
+              </Press>
+            </Opener>
+          ))}
+        </div>
+      ) : (
         <NewMap
-          kind={kind}
+          kind={adding}
           offers={offers}
           picker={picker}
           seen={seen}
-          everythingTaken={everythingTaken}
-          onCancel={close}
+          everythingTaken={everythingTaken(adding)}
+          onCancel={() => close(adding)}
           onSave={async (map) => {
             const told = await add(map)
-            if (told === null) close()
+            if (told === null) close(adding)
             return told
           }}
         />
-      ) : (
-        <Opener name="add">
-          <div className="row-inset">
-            <Press kind="quiet" icon="plus" onClick={() => setAdding(true)}>
-              {ADD_WORDS[kind]}
-            </Press>
-          </div>
-        </Opener>
       )}
     </div>
   )
+}
+
+const changedRows = (rows: readonly MapRowData[]): readonly MapRowData[] => {
+  const changed = rows.filter((row) => row.before.kind === "held" && (row.before.map === null || !sameJson(row.before.map, row.map)))
+  return changed.length === 0 ? rows : changed
 }
 
 const withItem = (own: readonly Json[], at: number, next: ShownItem | null): readonly Json[] => {
@@ -1172,9 +1200,9 @@ export function FallbackMaps({ maps, was, offers, picker, measure, write }: Fall
   const { read, own } = readRows(maps, machineOf, readKept, appliesNamer, before)
   const rows = mapsOf(read)
   const accountMaps = rows.flatMap((row) => (row.map.kind === "accounts" ? [row.map] : []))
-  const servedBy = (target: ModelTarget): readonly string[] => {
-    const kinds = accountMaps.flatMap((map) => map.cards.filter((card) => card.serves.some((one) => sameTarget(one, target))).map((card) => kindIn(entries, card.program) ?? ""))
-    return kinds.filter((kind, at) => kind !== "" && kinds.indexOf(kind) === at)
+  const servedBy = (target: ModelTarget): readonly Served[] => {
+    const programs = accountMaps.flatMap((map) => map.cards.filter((card) => card.serves.some((one) => sameTarget(one, target))).map((card) => card.program))
+    return programs.filter((program, at) => programs.indexOf(program) === at).map((program) => ({ kind: kindIn(entries, program), name: named(program) }))
   }
   const modelMaps = rows.flatMap((row) => (row.map.kind === "models" ? [row.map] : []))
   const modelsFor = (applies: MapApplies): ShownModels | null => modelMaps.find((one) => overlaps(one.applies, applies)) ?? modelMaps.find((one) => one.applies.kind === "everything") ?? null
@@ -1188,14 +1216,17 @@ export function FallbackMaps({ maps, was, offers, picker, measure, write }: Fall
   const removing = (at: number | null): (() => void) | null => (at === null ? null : () => void written(withItem(own, at, null)))
   const add = (map: ShownItem): Promise<Notice | null> => written([...own, map])
   const everything = (kind: Kind): boolean => rows.some((row) => row.map.kind === kind && row.map.applies.kind === "everything")
+  const shown = was === null ? rows : changedRows(rows)
   return (
     <div className="contents">
       <ul aria-label="Fallback maps that do not read" className="m-0 list-none p-0">
         {read.map((one, index) => (one.kind === "unread" ? <Unread key={index} why={one.why} onRemove={removing(one.at)} /> : null))}
       </ul>
-      {(["accounts", "models"] as const).map((kind) => (
-        <Group key={kind} kind={kind} rows={rows.filter((row) => row.map.kind === kind)} offers={offers} picker={picker} measure={measure} seen={seen} everythingTaken={everything(kind)} save={save} add={add} />
-      ))}
+      {(["accounts", "models"] as const).map((kind) => {
+        const ofKind = shown.filter((row) => row.map.kind === kind)
+        return ofKind.length === 0 ? null : <Group key={kind} kind={kind} rows={ofKind} offers={offers} picker={picker} measure={measure} seen={seen} save={save} />
+      })}
+      {was === null ? <AddMaps offers={offers} picker={picker} seen={seen} everythingTaken={everything} add={add} /> : null}
     </div>
   )
 }
