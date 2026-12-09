@@ -32,5 +32,6 @@ export default defineToolkit({
       { id: "note", title: "Asked of you", component: "greeting.note" },
     ],
   },
+  results: [],
   ended: async () => {},
 })

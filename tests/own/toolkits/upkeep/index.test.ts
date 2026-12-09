@@ -36,6 +36,7 @@ const lamp = defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 

@@ -1,5 +1,6 @@
 import { defineTool } from "tend"
 
+import { handedIn } from "../handed-in"
 import { open } from "../open"
 import { progress } from "../progress"
 import { VERDICTS } from "../review"
@@ -14,6 +15,12 @@ export const writeTools = {
     input: { owner: "string", repo: "string", head: "string", base: "string", title: "string", body: "string" },
     onlyReads: false,
     call: async (tend, input) => answered(await open(tend, { owner: input.owner, repo: input.repo, head: input.head, base: input.base, title: input.title, body: input.body })),
+  }),
+  handedIn: defineTool({
+    says: "Receives a Builder's hand-in, inside its call to build.handIn: checks head is the branch's tip on GitHub, and answers the open pull request from the branch, or opens a draft into the default branch, titled by the summary's first line, which the Builder holds. A worktree whose remote is not on GitHub opens none, and its number and url are null.",
+    input: { branch: "string", head: "string", summary: "string" },
+    onlyReads: false,
+    call: async (tend, input) => answered(await handedIn(tend, { branch: input.branch, head: input.head, summary: input.summary })),
   }),
   edit: defineTool({
     says: "Replace a pull request's title, its whole description, or both; the description is written whole, so pass all of it: pr.view answers the one it replaces as facts.body.",

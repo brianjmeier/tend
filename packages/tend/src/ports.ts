@@ -25,11 +25,14 @@ export type RosterEntry = {
   readonly result: TendyResult | null
   readonly runsOn: RunsOn | null
   readonly snooze: Snooze
+  readonly owing: Owing
 }
 
 export type Snooze = { readonly kind: "awake" } | { readonly kind: "snoozed"; readonly until: At; readonly with: TendyId; readonly grewIn: TendyId }
 
 export const AWAKE: Snooze = { kind: "awake" }
+
+export type Owing = "nothing" | "open" | "reminded" | "missed"
 
 export type Roster = { readonly entries: readonly RosterEntry[] }
 

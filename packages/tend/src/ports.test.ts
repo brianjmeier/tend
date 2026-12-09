@@ -18,7 +18,7 @@ const entry = (id: string, name: string, parent: string | null, role: string, he
   state: { kind: "idle" },
   helping: helping === null ? null : ToolkitId.spelled(helping),
   turns: 0,
-  result: null, runsOn: null, snooze: { kind: "awake" },
+  result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing",
 })
 
 const roster: Roster = {
@@ -75,6 +75,7 @@ const supervising = (id: string, covers: Covers | null): Toolkit =>
     supervises: covers === null ? null : { covers, supervisors: [{ id: "all", when: async () => true, then: async () => ({ kind: "allow", reason: "seen", words: null }) }], helpers: [] },
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
 

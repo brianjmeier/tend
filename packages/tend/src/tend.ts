@@ -198,6 +198,7 @@ export type Tend = {
   withdraw(ask: AskId, why: string): Promise<Answer>
   close(ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   mail(to: TendyId, body: string): Promise<Answer>
+  assign(to: TendyId, words: string): Promise<Answer>
   draw(region: string, view: View, words: DrawnWords): Promise<Answer>
   fyi(to: TendyId, body: string): Promise<Answer>
   unfyi(to: TendyId, fyi: string): Promise<Answer>
@@ -259,7 +260,7 @@ export type Host = {
   above(tend: Tend, at: AboveAt | null): Promise<Above>
   takeRole(tend: Tend, by: TendyId, role: RoleId): Promise<Answer>
   changeRole(tend: Tend, by: TendyId, tendy: TendyId, role: RoleId): Promise<Answer>
-  leaveResult(tend: Tend, by: TendyId, outcome: string, words: string): Promise<Answer>
+  leaveResult(tend: Tend, within: ToolkitId | null, by: TendyId, outcome: string, words: string): Promise<Answer>
   resultOf(tend: Tend, tendy: TendyId): Promise<Answer>
   proposeName(tend: Tend, by: TendyId, name: string): Promise<Answer>
   stand(tend: Tend, by: TendyId, line: string): Promise<Answer>
@@ -272,6 +273,7 @@ export type Host = {
   withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
   close(tend: Tend, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   mail(tend: Tend, to: TendyId, body: string): Promise<Answer>
+  assign(tend: Tend, to: TendyId, words: string): Promise<Answer>
   fyi(tend: Tend, to: TendyId, body: string): Promise<Answer>
   unfyi(tend: Tend, to: TendyId, fyi: string): Promise<Answer>
   draw(tend: Tend, toolkit: ToolkitId | null, region: RegionId, view: View): Promise<Answer>
@@ -364,6 +366,8 @@ export const NAMED_AFTER_THE_PLACE = "a start takes, after its place, the name t
 
 export const TROUBLE_SHOWN_BY_ITS_TOOLKIT = "trouble is shown by a toolkit's code, as the Tendy that code acts as: a Tendy's agent asks the person itself, and the person and a supervisor show none"
 
+export const ASSIGNED_BY_A_TOOLKIT = "work is assigned by a toolkit's own code, which reopens the round its Tendy owes a result for: a Tendy mails, and the person says it"
+
 export const RESULT_LEFT_BY_ITS_TENDY = "a result is left by a Tendy, as its own and nobody else's: the person, a supervisor and a toolkit's own hand leave none"
 
 const KEEP_SAYS_SOMETHING = "keep says what you need after the compaction: what is done, where it is and what comes next, so it cannot be blank"
@@ -380,7 +384,7 @@ export const RESULT_WORDS_AT_MOST = 4000
 
 const OUTCOME_WORDS = `an outcome is 1 to ${OUTCOME_AT_MOST} characters on one line, a label such as approved or changes wanted; say the rest in words`
 
-const resultRefusal = (outcome: string, words: string): string | null => {
+export const resultRefusal = (outcome: string, words: string): string | null => {
   const length = [...outcome].length
   if (outcome.trim() === "") return `${OUTCOME_WORDS}: this one is empty`
   if (/[\r\n]/.test(outcome)) return `${OUTCOME_WORDS}: this one runs over more than one line`
@@ -395,6 +399,8 @@ const unseenWords = (ref: TendyRef): string => `you see no Tendy called ${ref}: 
 const FOLDER_KEPT_BY_A_TOOLKIT = "only a toolkit's own code keeps a folder on a machine: a Tendy, a role and the person keep none of their own"
 
 export const PROXIED_BY_A_TOOLKIT = "only the code of a toolkit that redefines an MCP server calls that server's real tools: a Tendy, a role and the person call the tools they are shown"
+
+export const noToolWords = (call: string): string => `no tool is called ${call}`
 
 export const RUN_BY_A_TOOLKIT = "only a toolkit's own code runs one of its tools on a machine: a Tendy, a role and the person call a tool instead"
 
@@ -493,7 +499,7 @@ export const openTend = (opening: Opening): Opened => {
     })
   const leaving = (outcome: string, words: string): Promise<Answer> => {
     const why = resultRefusal(outcome, words)
-    return why === null ? byATendy(refused("denied", RESULT_LEFT_BY_ITS_TENDY), (by) => host.leaveResult(tend, by, outcome, words)) : Promise.resolve(refused("invalid", why))
+    return why === null ? byATendy(refused("denied", RESULT_LEFT_BY_ITS_TENDY), (by) => host.leaveResult(tend, toolkit, by, outcome, words)) : Promise.resolve(refused("invalid", why))
   }
   const reading = (ref: TendyRef): Promise<Answer> => {
     const seen = inReach(host.roster(tend), caller.who)
@@ -559,6 +565,7 @@ export const openTend = (opening: Opening): Opened => {
     withdraw: (ask, why) => act(() => host.withdraw(tend, ask, why)),
     close: (ask, why, answeredElsewhere) => act(() => host.close(tend, ask, why, answeredElsewhere)),
     mail: (to, body) => act(() => host.mail(tend, to, body)),
+    assign: (to, words) => (toolkit === null ? Promise.resolve(refused("denied", ASSIGNED_BY_A_TOOLKIT)) : act(() => host.assign(tend, to, words))),
     draw: (region, view, words) => {
       if (words === "own") return spelled(RegionId, region, (id) => host.draw(tend, toolkit, id, view))
       if (words === "caller") return inItsOwnName(() => spelled(RegionId, region, (id) => host.draw(tend, null, id, view)))

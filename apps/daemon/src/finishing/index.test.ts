@@ -3,9 +3,10 @@ import { GARDENER, ProgramName, ResultId, RoleId, TendyId, type Answer, type Ten
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import type { After, Begun, Route, TurnEvent } from "../../../../packages/programs/src/index"
 import { done, queued } from "../../../../packages/tend/src/answers"
+import { callName, ToolkitId, ToolName, type CallName } from "../../../../packages/tend/src/ids"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { firstRound, type Finishing } from "../tendies/finishing"
-import { finishedWords, finishing, idleReminder, idleTwiceWords } from "./index"
+import { finishedWords, finishing, idleReminder, idleTwiceWords, missedTrouble } from "./index"
 
 const TOP = TendyId.spelled("t-top")
 const LEAD = TendyId.spelled("t-lead")
@@ -23,7 +24,7 @@ const ended = (begun: Begun, after: After, how: "itself" | "stopped" = "itself")
 
 const IDLE = ended({ kind: "tend" }, "nothing")
 
-const entry = (id: Tendy, parent: Tendy | null, result: TendyResult | null, state: RosterEntry["state"]): RosterEntry => ({ id, name: NAMES[id]!, role: parent === null ? GARDENER : RoleId.spelled("builder"), parent, machine: "local" as RosterEntry["machine"], worktree: null, state, helping: null, turns: 1, result, runsOn: null, snooze: { kind: "awake" } })
+const entry = (id: Tendy, parent: Tendy | null, result: TendyResult | null, state: RosterEntry["state"]): RosterEntry => ({ id, name: NAMES[id]!, role: parent === null ? GARDENER : RoleId.spelled("builder"), parent, machine: "local" as RosterEntry["machine"], worktree: null, state, helping: null, turns: 1, result, runsOn: null, snooze: { kind: "awake" }, owing: "nothing" })
 
 const resultOf = (id: string, outcome: string, words: string): TendyResult => ({ id: ResultId.spelled(id), outcome, words, at: "2026-12-07T12:00:00.000Z" })
 
@@ -46,6 +47,8 @@ const bench = (shape: Shape) => {
   const answers = new Map<Tendy, () => Promise<Answer>>()
   const failing = { keep: false }
   const reported: string[] = []
+  const owed = new Map<Tendy, readonly CallName[]>()
+  const raised: { readonly tendy: Tendy; readonly key: string }[] = []
   const open = () =>
     finishing({
       turns,
@@ -65,6 +68,12 @@ const bench = (shape: Shape) => {
         sent.push({ to, words, key })
         return done("mailed", to)
       },
+      owes: (one) => owed.get(one.id) ?? [],
+      raise: async (tendy, trouble) => {
+        raised.push({ tendy, key: trouble.key })
+        return done("raised", tendy)
+      },
+      clock: { now: () => 0 },
       own: (_what, work) => {
         void work(new AbortController().signal).catch((error: unknown) => reported.push(String(error)))
       },
@@ -87,6 +96,12 @@ const bench = (shape: Shape) => {
     answers,
     failing,
     reported,
+    owed,
+    raised,
+    assigned: async (tendy: Tendy): Promise<void> => {
+      owned.assigned(tendy)
+      await settle()
+    },
     turn: async (tendy: Tendy, ...events: readonly TurnEvent[]): Promise<void> => {
       for (const event of events) turns.send(tendy, event)
       await settle()
@@ -147,7 +162,7 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     await b.turn(CHILD, IDLE)
     await b.stop()
     expect(b.sent).toEqual([
-      { to: CHILD, words: idleReminder("fern"), key: `finishing/${CHILD}/1/reminder` },
+      { to: CHILD, words: idleReminder([], "fern"), key: `finishing/${CHILD}/1/reminder` },
       { to: LEAD, words: idleTwiceWords("moss"), key: `finishing/${CHILD}/1/idle` },
     ])
   })
@@ -332,5 +347,59 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     await b.turn(CHILD, { kind: "ended", of: "compaction", how: "itself", on: ON, begun: { kind: "program" }, after: "nothing" })
     await b.stop()
     expect(b.sent).toEqual([])
+  })
+})
+
+const HAND_IN = callName(ToolkitId.spelled("build"), ToolName.spelled("handIn"))
+const STOP = callName(ToolkitId.spelled("build"), ToolName.spelled("stop"))
+
+const owing = () => {
+  const b = bench({ parts: new Map([[LONE, firstRound(null)]]), entries: [entry(LEAD, null, null, { kind: "idle" }), entry(LONE, LEAD, null, { kind: "idle" })] })
+  b.owed.set(LONE, [HAND_IN, STOP])
+  return b
+}
+
+describe("a Tendy whose work owes a result left with its toolkit's calls", () => {
+  test("with nobody to tell, the first idle reminds it of the calls, the second asks the person and the round is missed, and the third does nothing", async () => {
+    const b = owing()
+    await b.turn(LONE, IDLE, IDLE, IDLE)
+    await b.stop()
+    expect([b.sent, b.raised, b.parts.get(LONE)?.round]).toEqual([
+      [{ to: LONE, words: idleReminder([HAND_IN, STOP], null), key: `finishing/${LONE}/1/reminder` }],
+      [{ tendy: LONE, key: missedTrouble("thistle", [HAND_IN, STOP], 0).key }],
+      { n: 1, state: "missed" },
+    ])
+  })
+
+  test("the reminder names the calls that leave the result", () => {
+    expect(idleReminder([HAND_IN, STOP], null)).toContain("build.handIn or build.stop")
+  })
+
+  test("work assigned after a missed round opens the next round, which is reminded again", async () => {
+    const b = owing()
+    await b.turn(LONE, IDLE, IDLE)
+    await b.assigned(LONE)
+    const reopened = b.parts.get(LONE)?.round
+    await b.turn(LONE, IDLE)
+    await b.stop()
+    expect([reopened, b.sent.map((one) => one.key)]).toEqual([{ n: 2, state: "open" }, [`finishing/${LONE}/1/reminder`, `finishing/${LONE}/2/reminder`]])
+  })
+
+  test("work assigned while the round was reminded opens the next round, whose idle is reminded again under its own key", async () => {
+    const b = owing()
+    await b.turn(LONE, IDLE)
+    await b.assigned(LONE)
+    const reopened = b.parts.get(LONE)?.round
+    await b.turn(LONE, IDLE)
+    await b.stop()
+    expect([reopened, b.sent.map((one) => one.key), b.raised]).toEqual([{ n: 2, state: "open" }, [`finishing/${LONE}/1/reminder`, `finishing/${LONE}/2/reminder`], []])
+  })
+
+  test("work assigned after a result opens the next round", async () => {
+    const b = owing()
+    await b.leave(LONE, DONE)
+    await b.assigned(LONE)
+    await b.stop()
+    expect(b.parts.get(LONE)?.round).toEqual({ n: 2, state: "open" })
   })
 })

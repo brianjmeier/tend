@@ -1818,6 +1818,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -1909,6 +1910,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `

@@ -422,5 +422,6 @@ export default defineToolkit({
   components: {
     near: [{ id: "memory", title: "Memory, nearest first", component: "bound-list", source: { name: "memory.near", params: {} } }],
   },
+  results: [],
   ended: async (tend, { tendy }) => rise(tend, tendy),
 })

@@ -1,8 +1,12 @@
 import type { Answer, TendyId } from "../../../../packages/protocol/src/index"
 import type { TurnEvent, TurnEvents } from "../../../../packages/programs/src/index"
+import { resultCallsWords } from "../../../../packages/tend/src/holding"
+import type { CallName } from "../../../../packages/tend/src/ids"
 import { getTendy, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
+import type { Trouble } from "../../../../packages/tend/src/trouble"
+import { stampOf, type Clock } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
-import type { Finishing } from "../tendies/finishing"
+import { isOver, type Finishing } from "../tendies/finishing"
 
 export type FinishingOptions = {
   readonly turns: Pick<TurnEvents, "subscribe">
@@ -11,12 +15,16 @@ export type FinishingOptions = {
   readonly kept: (tendy: TendyId) => Finishing | "none"
   readonly keep: (tendy: TendyId, finishing: Finishing) => Promise<void>
   readonly send: (to: TendyId, words: string, key: string) => Promise<Answer>
+  readonly owes: (entry: RosterEntry) => readonly CallName[]
+  readonly raise: (tendy: TendyId, trouble: Trouble) => Promise<Answer>
+  readonly clock: Pick<Clock, "now">
   readonly own: (what: string, work: (signal: AbortSignal) => Promise<void>) => void
   readonly report: Report
 }
 
 export type Finished = {
   resulted(tendy: TendyId): void
+  assigned(tendy: TendyId): void
   follow(signal: AbortSignal): Promise<void>
 }
 
@@ -24,22 +32,49 @@ export const finishedWords = (name: string, outcome: string, words: string): str
 
 export const idleTwiceWords = (name: string): string => `${name} went idle twice without a result`
 
-export const idleReminder = (starter: string): string =>
-  `Your turn ended with no result, and nothing you started is still running. When your work is finished, leave your result with garden.leaveResult: ${starter}, who started you, is woken by it.`
+const LEAVE_RESULT = "garden.leaveResult"
+
+export const idleReminder = (calls: readonly CallName[], starter: string | null): string =>
+  `Your turn ended with no result, and nothing you started is still running. When your work is finished, leave your result with ${calls.length === 0 ? LEAVE_RESULT : resultCallsWords(calls)}${starter === null ? "." : `: ${starter}, who started you, is woken by it.`}`
+
+const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
+
+export const missedTrouble = (name: string, calls: readonly CallName[], now: number): Trouble => ({
+  key: `owes-result-${calls.join("-")}`,
+  holdsUp: `the work ${name} was given, whose result is left with ${resultCallsWords(calls)}`,
+  context: `${name}'s turns end without a result, and a reminder did not change that. Nobody who started it is waiting to hear.`,
+  questions: [
+    {
+      question: `What should ${name} do?`,
+      options: [
+        { label: "Finish the work", consequence: `${name} finishes the work and leaves its result with ${resultCallsWords(calls)}.`, lean: true, whole: null },
+        { label: "Say what is in the way", consequence: `${name} tells you what keeps it from leaving a result.`, lean: false, whole: null },
+      ],
+      several: false,
+    },
+  ],
+  wait: { kind: "blocks" },
+  answerBy: stampOf(now + ANSWER_WITHIN_MS),
+  field: { kind: "choice" },
+})
 
 type Ended = Extract<TurnEvent, { readonly kind: "ended" }>
 
 type Occasion = { readonly kind: "ended"; readonly ended: Ended } | { readonly kind: "settled" } | { readonly kind: "result" }
 
-type Mail = { readonly to: TendyId; readonly words: string; readonly key: string }
+type Mail = { readonly kind: "mail"; readonly to: TendyId; readonly words: string; readonly key: string } | { readonly kind: "raise"; readonly tendy: TendyId; readonly trouble: Trouble }
 
 type Judged = { readonly next: Finishing; readonly mail: Mail | null }
 
 const closed = (finishing: Finishing): Finishing => ({ ...finishing, round: { ...finishing.round, state: "closed" } })
 
+const missed = (finishing: Finishing): Finishing => ({ ...finishing, round: { ...finishing.round, state: "missed" } })
+
+const nextRound = (finishing: Finishing): Finishing => ({ ...finishing, round: { n: finishing.round.n + 1, state: "open" } })
+
 const keyOf = (tendy: TendyId, finishing: Finishing, what: "reminder" | "idle"): string => `finishing/${tendy}/${finishing.round.n}/${what}`
 
-export const finishing = ({ turns, roster, busy, kept, keep, send, own, report }: FinishingOptions): Finished => {
+export const finishing = ({ turns, roster, busy, kept, keep, send, owes, raise, clock, own, report }: FinishingOptions): Finished => {
   const latest = new Map<TendyId, Finishing>()
   const open = new Set<TendyId>()
   const closedWhenBegun = new Set<TendyId>()
@@ -49,21 +84,23 @@ export const finishing = ({ turns, roster, busy, kept, keep, send, own, report }
   const waitsOnChildren = (tendy: TendyId, entries: readonly RosterEntry[]): boolean =>
     entries.some((child) => {
       const part = partOf(child.id)
-      return part !== "none" && part.starter === tendy && (part.round.state !== "closed" || child.state.kind !== "idle")
+      return part !== "none" && part.starter === tendy && (!isOver(part.round) || child.state.kind !== "idle")
     })
 
-  const resultPath = (entry: RosterEntry, part: Finishing, live: boolean): Judged | null => {
+  const resultPath = (entry: RosterEntry, part: Finishing, starter: RosterEntry | null): Judged | null => {
     const result = entry.result
     if (result === null || (part.told.kind === "result" && part.told.id === result.id)) return null
     const next: Finishing = { ...closed(part), told: { kind: "result", id: result.id } }
-    return { next, mail: live ? { to: part.starter, words: finishedWords(entry.name, result.outcome, result.words), key: `finishing/${entry.id}/result/${result.id}` } : null }
+    return { next, mail: starter === null ? null : { kind: "mail", to: starter.id, words: finishedWords(entry.name, result.outcome, result.words), key: `finishing/${entry.id}/result/${result.id}` } }
   }
 
   const idlePath = (entry: RosterEntry, part: Finishing, starter: RosterEntry | null): Judged | null => {
-    if (part.round.state === "closed") return null
-    if (starter === null) return { next: closed(part), mail: null }
-    if (part.round.state === "open") return { next: { ...part, round: { ...part.round, state: "reminded" } }, mail: { to: entry.id, words: idleReminder(starter.name), key: keyOf(entry.id, part, "reminder") } }
-    return { next: closed(part), mail: { to: part.starter, words: idleTwiceWords(entry.name), key: keyOf(entry.id, part, "idle") } }
+    if (isOver(part.round)) return null
+    const calls = owes(entry)
+    if (starter === null && calls.length === 0) return { next: closed(part), mail: null }
+    if (part.round.state === "open") return { next: { ...part, round: { ...part.round, state: "reminded" } }, mail: { kind: "mail", to: entry.id, words: idleReminder(calls, starter?.name ?? null), key: keyOf(entry.id, part, "reminder") } }
+    if (starter !== null) return { next: missed(part), mail: { kind: "mail", to: starter.id, words: idleTwiceWords(entry.name), key: keyOf(entry.id, part, "idle") } }
+    return { next: missed(part), mail: { kind: "raise", tendy: entry.id, trouble: missedTrouble(entry.name, calls, clock.now()) } }
   }
 
   const waiting = (tendy: TendyId, occasion: Occasion, entries: readonly RosterEntry[]): boolean => {
@@ -72,9 +109,9 @@ export const finishing = ({ turns, roster, busy, kept, keep, send, own, report }
   }
 
   const reopened = (tendy: TendyId, part: Finishing, occasion: Occasion): Finishing => {
-    if (occasion.kind !== "ended" || part.round.state !== "closed" || !closedWhenBegun.has(tendy)) return part
+    if (occasion.kind !== "ended" || !isOver(part.round) || !closedWhenBegun.has(tendy)) return part
     const begun = occasion.ended.begun
-    return begun.kind === "tendy" && begun.tendy === part.starter ? { ...part, round: { n: part.round.n + 1, state: "open" } } : part
+    return begun.kind === "tendy" && begun.tendy === part.starter ? nextRound(part) : part
   }
 
   const settle = (tendy: TendyId, was: Finishing, next: Finishing, mails: readonly Mail[]): void => {
@@ -82,10 +119,10 @@ export const finishing = ({ turns, roster, busy, kept, keep, send, own, report }
     latest.set(tendy, next)
     own(`telling how ${tendy} finished`, async () => {
       for (const mail of mails) {
-        const answer = await send(mail.to, mail.words, mail.key)
+        const answer = mail.kind === "mail" ? await send(mail.to, mail.words, mail.key) : await raise(mail.tendy, mail.trouble)
         if (answer.kind !== "refused") continue
         if (latest.get(tendy) === next) latest.delete(tendy)
-        return report(`telling ${mail.to} how ${tendy} finished`, new Error(answer.refusal.why))
+        return report(mail.kind === "mail" ? `telling ${mail.to} how ${tendy} finished` : `asking the person about ${tendy}'s result`, new Error(answer.refusal.why))
       }
       await keep(tendy, next)
     })
@@ -103,10 +140,10 @@ export const finishing = ({ turns, roster, busy, kept, keep, send, own, report }
     const entries = roster().entries
     const entry = getTendy({ entries }, tendy)
     if (entry === null) return
-    const starter = getTendy({ entries }, was.starter)
+    const starter = was.starter === null ? null : getTendy({ entries }, was.starter)
     if (occasion.kind === "ended" && occasion.ended.how === "stopped") return settle(tendy, was, closed(was), [])
     const part = reopened(tendy, was, occasion)
-    const result = resultPath(entry, part, starter !== null)
+    const result = resultPath(entry, part, starter)
     if (result !== null) closedWhenBegun.delete(tendy)
     const told = result?.next ?? part
     const idle = idleJudged(occasion, entry, told, starter, entries)
@@ -116,7 +153,7 @@ export const finishing = ({ turns, roster, busy, kept, keep, send, own, report }
   const begun = (tendy: TendyId): void => {
     open.add(tendy)
     const part = partOf(tendy)
-    if (part !== "none" && part.round.state === "closed") closedWhenBegun.add(tendy)
+    if (part !== "none" && isOver(part.round)) closedWhenBegun.add(tendy)
     else closedWhenBegun.delete(tendy)
   }
 
@@ -130,6 +167,11 @@ export const finishing = ({ turns, roster, busy, kept, keep, send, own, report }
 
   return {
     resulted: (tendy) => judge(tendy, { kind: "result" }),
+    assigned: (tendy) => {
+      const was = partOf(tendy)
+      if (was === "none") return
+      settle(tendy, was, nextRound(was), [])
+    },
     follow: async (signal) => {
       for (const entry of roster().entries) judge(entry.id, { kind: "result" })
       for await (const { tendy, event } of turns.subscribe(signal)) {

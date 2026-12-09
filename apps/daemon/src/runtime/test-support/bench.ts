@@ -19,7 +19,7 @@ import { defineToolkit } from "../../../../../packages/tend/src/toolkit"
 import { type Toolkit } from "../../../../../packages/tend/src/toolkit"
 import { holdingBase, startersOf } from "../../../../../packages/tend/src/helpers"
 import { ListenerId } from "../../../../../packages/tend/src/ids"
-import { holding, programToolsFor, programToolsOf, toolOfCall, type Holding } from "../../../../../packages/tend/src/holding"
+import { holding, programToolsFor, programToolsOf, resultsHeld, toolOfCall, type Holding } from "../../../../../packages/tend/src/holding"
 import { gardensAbove, getTendy, standsIn, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
 import { heldAnswer, linkedEntries, linkedHeld, type Linked } from "../../../../../packages/tend/src/testing/machines"
@@ -283,6 +283,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     },
     holds: () => HOLDS_NOTHING,
     holding: held,
+    owes: (role, under) => resultsHeld(registry, held.starting(role, under)).length > 0,
     readings: () => [],
     knownBy: () => () => [],
     repositoriesHeld: async () => ({ kind: "held", held: [] }),
@@ -420,6 +421,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
       return [...kept.items.map((value) => ({ value, from: { kind: "chosen", at: garden } as const })), ...fallen]
     },
     mail: (from, to, body) => send(from, to, body, null, ABOUT_NOTHING),
+    assign: (from, to, body) => send(from, to, body, null, ABOUT_NOTHING),
     fyi: (from, to, body) => letters.fyi(from, to, body),
     unfyi: (by, to, id) => letters.unfyi(by, to, id),
     told: (tendy) => roster.told(tendy),

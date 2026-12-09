@@ -125,7 +125,7 @@ import { BACKYARD, BACKYARD_NAME, backyardIn, earlierOf, placeBack, snoozesIn, s
 import { givenPlace, placeOf, type HeldRepositories, type Place, type Placing, type Reader } from "./place"
 import { gardenPart } from "../settings/index"
 import { readsIn, readsKey, readsPart } from "./reads"
-import { finishingIn, finishingKey, finishingPart, firstRound, type Finishing } from "./finishing"
+import { finishingIn, finishingKey, finishingPart, firstRound, owingOf, type Finishing } from "./finishing"
 
 import { highest, RESTING, stepHome, type About, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Homes, type Mark, type Said as HomeSaid, type Stamp, type Stepped } from "./home-rule"
 
@@ -160,6 +160,7 @@ export type TendiesOptions = {
   readonly holds: (entry: RosterEntry) => TendyHolds
   readonly knownBy: () => KnownByOf
   readonly holding: Pick<Holding, "starting" | "holds">
+  readonly owes: (role: RoleId, under: RosterEntry | null) => boolean
   readonly readings: (garden: TendyId, sources: readonly SourceBinding[]) => readonly Reading[]
   readonly keptPrograms: (garden: TendyId) => readonly KeptProgram[]
   readonly fenced: () => string | null
@@ -745,6 +746,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const isLive = (read: Live | Refused): read is Live => read.kind === "live"
 
+  const partAtStart = (placed: Live, start: TendyStart, by: Hand): readonly (readonly [PartKey, Json])[] => {
+    if (start.tells === "starter" && by.kind === "tendy") return [finishingPart(placed.id, firstRound(by.tendy))]
+    const parent = placed.parent === null ? null : live(placed.parent)
+    return options.owes(placed.role, parent !== null && isLive(parent) ? rosterEntry(parent) : null) ? [finishingPart(placed.id, firstRound(null))] : []
+  }
+
   const startingHeld = (entry: Live): Worn => {
     const above = aboveLive(entry)
     const parent = above === null ? null : live(above)
@@ -1058,7 +1065,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     const listed = await inTurn(async () => {
       const written = launching.get(entry.id)!
-      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...order, entry.id] }], [keyOf(entry.id), written], readsPart(entry.id, start.reads), ...(start.repository === null ? [] : [[gardenPart(entry.id), { [REPOSITORY]: start.repository }] as const]), ...(start.tells === "starter" && by.kind === "tendy" ? [finishingPart(entry.id, firstRound(by.tendy))] : []), ...(asked.claim === null ? [] : [asked.claim(entry.id)]), ...(asked.fork === null ? [] : [[forkKey(entry.id), { of: asked.fork.starter }] as const])]))
+      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...order, entry.id] }], [keyOf(entry.id), written], readsPart(entry.id, start.reads), ...(start.repository === null ? [] : [[gardenPart(entry.id), { [REPOSITORY]: start.repository }] as const]), ...partAtStart(written, start, by), ...(asked.claim === null ? [] : [asked.claim(entry.id)]), ...(asked.fork === null ? [] : [[forkKey(entry.id), { of: asked.fork.starter }] as const])]))
       const latest = launching.get(entry.id)!
       records.set(entry.id, latest)
       order.push(entry.id)
@@ -2599,7 +2606,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
   }
 
-  const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: state(entry.id), helping: entry.helping, turns: entry.turns, result: entry.result, runsOn: runsOnOf(entry.routes?.on ?? null), snooze: snoozeOf(entry) })
+  const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: state(entry.id), helping: entry.helping, turns: entry.turns, result: entry.result, runsOn: runsOnOf(entry.routes?.on ?? null), snooze: snoozeOf(entry), owing: owingOf(finishingIn(writer.doc(), entry.id)) })
 
   const told = async (tendy: TendyId): Promise<Telling> => {
     const entry = live(tendy)

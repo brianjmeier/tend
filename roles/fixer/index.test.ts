@@ -2,7 +2,8 @@ import { actsFor } from "../../packages/tend/src/ports"
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { garden } from "tend/testing"
+import type { Tend } from "tend"
+import { garden, type Garden } from "tend/testing"
 
 import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
 import { DERIVED_PROVIDED } from "../../apps/daemon/src/settings/test-support/provided"
@@ -13,7 +14,7 @@ import { defineToolkit, done } from "../../packages/tend/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import github from "../../toolkits/github/index"
 import { answer, type Answered, compared, compareUrl, detailOf, flush, GRAPHQL, head, ok, pull, signedIn, startOf, status, TEND } from "../../toolkits/github/fixtures"
-import { missingPull, opening, scriptOpen } from "../../toolkits/pr/fixtures"
+import { missingPull, scriptOpen } from "../../toolkits/pr/fixtures"
 import { pipelineOf } from "../../toolkits/pr/pipeline"
 import { WATCH_LOOK_MS } from "../../toolkits/pr/watch"
 import pr from "../../toolkits/pr/index"
@@ -26,6 +27,7 @@ import tendyToolkit from "../../toolkits/tendy/index"
 import boardToolkit from "../../toolkits/board/index"
 import databasesToolkit from "../../toolkits/databases/index"
 import pushToolkit from "../../toolkits/push/index"
+import buildToolkit from "../../toolkits/build/index"
 import builder from "../builder/index"
 import gardener from "../gardener/index"
 import reader from "../reader/index"
@@ -177,9 +179,10 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     expect(unpicked).toEqual([["role", []]])
   })
 
-  test("its fixing skill ends with the Builder's own words about findings, after its lead for the round it is handed", () => {
+  test("its fixing skill ends with the Builder's own words about findings, save how each leaves its result, after its lead for the round it is handed", () => {
     const builderFixing = builder.skills.find((skill) => skill.name === "fixing")?.body ?? ""
-    expect([fixing().startsWith("---"), fixing().includes("You are handed one fix round on a pull request."), fixing().endsWith(builderFixing.slice(builderFixing.indexOf("---\n\n") + 5))]).toEqual([true, true, true])
+    const shared = builderFixing.slice(builderFixing.indexOf("---\n\n") + 5, builderFixing.indexOf(" When every finding is answered"))
+    expect([fixing().startsWith("---"), fixing().includes("You are handed one fix round on a pull request."), fixing().includes(shared), fixing().endsWith(builderFixing.slice(builderFixing.lastIndexOf("\n\n")))]).toEqual([true, true, true, true])
   })
 
   test("garden.start, which it holds from the garden toolkit, writes no flow into a start", () => {
@@ -324,6 +327,7 @@ const WARDEN = defineToolkit({
   supervises: { covers: "owner", supervisors: [{ id: "not-today", when: async (_tend, call) => (call.gated.kind === "tool" && refusing.calls.includes(call.gated.call) ? true : null), then: async () => ({ kind: "refuse", reason: "Not today.", stands: "until the person speaks" }) }], helpers: [] },
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 
@@ -335,7 +339,7 @@ const owedGarden = (wearing: "fixer" | "builder") => owedGardenOf(wearing, EVERY
 
 const owedGardenOf = (wearing: "fixer" | "builder", roles: typeof EVERY_ROLE) => {
   refusing.calls = []
-  const g = garden({ toolkits: [github, pr, tendyToolkit, messagesToolkit, WARDEN], roles })
+  const g = garden({ toolkits: [github, pr, tendyToolkit, messagesToolkit, WARDEN, buildToolkit], roles })
   signedIn(g.world.processes, "t0ken")
   const tend = g.wear(wearing)
   const me = (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home) as TendyId
@@ -351,6 +355,14 @@ const owedGardenOf = (wearing: "fixer" | "builder", roles: typeof EVERY_ROLE) =>
   const letters = (): readonly string[] => g.record().mails.filter((mail) => mail.to === me).map((mail) => mail.body)
   const asked = (): readonly Json[] => g.world.http.sent().filter((request) => request.url === GRAPHQL).map((request) => (JSON.parse(decoder.decode(request.body)) as { readonly variables: Json }).variables)
   return { g, tend, me, look, letters, asked }
+}
+
+const handsIn = async (g: Garden, tend: Tend, me: TendyId): Promise<void> => {
+  g.worktree(me, "https://github.com/o/r.git")
+  const at = g.commitIn(me)
+  answer(g.world.http, ok({ data: { repository: { defaultBranchRef: { name: "main" }, branch: { target: { oid: at } }, pullRequests: { nodes: [] } } } }))
+  scriptOpen(g, 1)
+  expect((await tend.call("build.handIn", { branch: me, head: at, summary: "PR 1" })).kind).toBe("done")
 }
 
 describe("which pull requests are a Fixer's own: those pr keeps it as holding, never the words of its result", () => {
@@ -376,28 +388,25 @@ describe("which pull requests are a Fixer's own: those pr keeps it as holding, n
     expect([asked(), g.record().mails]).toEqual([[], []])
   })
 
-  test("a Fixer alive when pr first kept a tender tends what its result names, until it tends one by record", async () => {
+  test("a Fixer whose result names pull requests tends none of them: it tends only the one it takes by record", async () => {
     const { tend, look, letters, asked } = owedGarden("fixer")
     await tend.leaveResult("fixed", `Pushed abc1234 to ${LINK}, stacked on https://github.com/o/r/pull/2; tests ran.`)
-    await look([failing()])
     await tend.call("pr.take", { owner: "o", repo: "r", number: 2 })
     await look([detailOf({ ...pull(2, 1), commits: RED }, { login: TEND })])
-    expect([asked().map((sent) => (sent as { readonly number: number }).number), letters()]).toEqual([[1, 1, 2, 2], [CI_LETTER, `Your pull request https://github.com/o/r/pull/2 at ${head(2, 1).slice(0, 7)} owes:\n- fix, owed to CI: CI fails at the head\n${UNREAD_LOGS}`]])
+    expect([asked().map((sent) => (sent as { readonly number: number }).number), letters()]).toEqual([[2, 2], [`Your pull request https://github.com/o/r/pull/2 at ${head(2, 1).slice(0, 7)} owes:\n- fix, owed to CI: CI fails at the head\n${UNREAD_LOGS}`]])
   })
 
-  test("a pull request it opened as a Builder is its own: a Builder that opens one and becomes a Fixer hears what it owes", async () => {
-    const { g, tend, look, letters } = owedGarden("builder")
-    scriptOpen(g, 1)
-    await tend.call("pr.open", opening(1))
+  test("a pull request its hand-in opened as a Builder is its own: a Builder that hands in and becomes a Fixer hears what it owes", async () => {
+    const { g, tend, me, look, letters } = owedGarden("builder")
+    await handsIn(g, tend, me)
     await tend.takeRole("fixer")
     await look([failing()])
     expect(letters()).toEqual([CI_LETTER])
   })
 
-  test("a Builder that opened the same pull request hears nothing: the listener is the Fixer's", async () => {
-    const { g, tend, look, letters } = owedGarden("builder")
-    scriptOpen(g, 1)
-    await tend.call("pr.open", opening(1))
+  test("a Builder whose hand-in opened the same pull request hears nothing: the listener is the Fixer's", async () => {
+    const { g, tend, me, look, letters } = owedGarden("builder")
+    await handsIn(g, tend, me)
     await look([failing(), failing()])
     expect(letters()).toEqual([])
   })
@@ -925,11 +934,10 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     ] as never)
   })
 
-  test("a Builder that opened the same pull request starts no reader: only the Fixer's look hands findings to be read", async () => {
+  test("a Builder whose hand-in opened the same pull request starts no reader: only the Fixer's look hands findings to be read", async () => {
     const owed = owedGarden("builder")
     owed.g.choose("pr.readFirst", true)
-    scriptOpen(owed.g, 1)
-    await owed.tend.call("pr.open", opening(1))
+    await handsIn(owed.g, owed.tend, owed.me)
     for (let at = 0; at < 3; at += 1) answer(owed.g.world.http, ASKED(1, NO_COMMENT))
     await owed.g.advance(3 * OWED_LOOK_MS)
     await owed.g.acted()
@@ -969,6 +977,7 @@ const CRASH = defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 

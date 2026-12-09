@@ -26,6 +26,7 @@ const SHELF = defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 
@@ -120,6 +121,7 @@ describe("a call a toolkit's own code makes is judged by Safety's rules as that 
     supervises: null,
     skills: [],
     components: { desk: [{ id: "stock", title: null, component: "bound-list", source: { name: "stocker.stock", params: { kind: "all" } } }] },
+    results: [],
     ended: async () => {},
   })
   const STOCKIST = defineRole({ id: "stockist", tools: ["stocker.look"], listens: [], skills: [], settings: [], secrets: [], board: "stocker.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
@@ -153,6 +155,7 @@ describe("a call a pressed tool makes is judged as the person's", () => {
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
   const KNOCKING = defineRole({ id: "knocking", tools: ["knocker.knock"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })

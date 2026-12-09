@@ -113,7 +113,7 @@ import { admit } from "../admission"
 import { helperParentRefusal, helperTellsRefusal, onceRefusal, startsByTheTool, tendyStartRefusal } from "../starting"
 import { derivedIn, derivedToolkit } from "../derived"
 import { chooseThere, machinesHeld } from "../machines"
-import { callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, givenRoleRefusal, type Holding, holding, type KeptCarry, notOnRoster, programToolRefusal, stillHeld } from "../holding"
+import { callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, givenRoleRefusal, type Holding, holding, type KeptCarry, notOnRoster, programToolRefusal, resultOwedRefusal, resultsHeld, stillHeld } from "../holding"
 import { done, doneAll, drawnAnswer, pagedAnswer, queued, refused, type Outcome } from "../answers"
 import { agreedMoves, moveToolkits } from "../moves"
 import { FYI_NOT_WAITING, FYI_SAYS_SOMETHING, gardenCalled, tendyAbove } from "../ports"
@@ -162,7 +162,7 @@ import {
   type Ruled,
 } from "../ports"
 import { findWords } from "../live-words"
-import { AUTOMATIONS_OFF, awayCallsWords, hear, notHeldWords, reservedBranchWords, nobodyRuled, notItsOwnWords, notPinnedWords, notReadWords, openTend, pinnedByWords, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
+import { AUTOMATIONS_OFF, awayCallsWords, hear, notHeldWords, reservedBranchWords, nobodyRuled, noToolWords, notItsOwnWords, notPinnedWords, notReadWords, openTend, pinnedByWords, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { runTool, settleTool, UNWATCHED } from "../run"
 import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../own-acts"
 import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } from "../work"
@@ -312,7 +312,7 @@ const ENDED_BY_TEND: Hand = { kind: "tend" }
 
 export const FAKE_SDK = "/opt/tend/code"
 
-const BOARD_TOOLKIT = defineToolkit({ id: "board", name: "Board", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: BOARD_COMPONENTS, ended: async () => {} })
+const BOARD_TOOLKIT = defineToolkit({ id: "board", name: "Board", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: BOARD_COMPONENTS, results: [], ended: async () => {} })
 
 export const withBoards = (toolkits: readonly Toolkit[]): readonly Toolkit[] => (toolkits.some((toolkit) => toolkit.id === BOARD_TOOLKIT.id) ? toolkits : [...toolkits, BOARD_TOOLKIT])
 
@@ -436,7 +436,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       ]),
     ])
   let settings = declaredSettings()
-  const roster = fakeRoster([{ id: HOME, name: "Yarrow", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" } }])
+  const roster = fakeRoster([{ id: HOME, name: "Yarrow", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing" }])
   const words = fakeWords(roster)
   const isolate = fakeIsolate()
   const stores = new Map<string, Store>()
@@ -632,10 +632,12 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const toolkitOpening = (garden: TendyId, toolkit: ToolkitId, machine: MachineId): Opening => opening(toolkitCaller(garden), { kind: "toolkit", toolkit }, toolkitStore(toolkit, machine), toolkit, machine)
   const startable = (): readonly Startable[] => [...roles.values()].filter((one) => startersOf(toolkits.values(), one.id).length === 0).sort((a, b) => (a.id < b.id ? -1 : 1)).map(startableOf)
 
+  const owesAt = (role: RoleId, under: RosterEntry | null): RosterEntry["owing"] => (resultsHeld(code, held.starting(role, under)).length > 0 ? "open" : "nothing")
+
   const plant = (role: RoleId, parent: TendyId, helping: ToolkitId | null, name: string | null, machine: string | null): TendyId => {
     const n = mint()
     const tendy = TendyId.spelled(`t-${n}`)
-    roster.put({ id: tendy, name: name ?? `sprout ${n}`, role, parent, machine: (machine ?? HOST) as MachineId, worktree: code.role(role)?.worksIn.kind === "reading" ? `/worktrees/${tendy}` : null, state: { kind: "idle" }, helping, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" } })
+    roster.put({ id: tendy, name: name ?? `sprout ${n}`, role, parent, machine: (machine ?? HOST) as MachineId, worktree: code.role(role)?.worksIn.kind === "reading" ? `/worktrees/${tendy}` : null, state: { kind: "idle" }, helping, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: owesAt(role, getTendy(roster.roster(), parent)) })
     since.set(`tendy:${tendy}`, ticks())
     return tendy
   }
@@ -877,7 +879,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const leaveNow = (by: TendyId, outcome: string, words: string): Answer => {
     const result: TendyResult = { id: ResultId.spelled(`r-${fake.world.ids.mint()}`), outcome, words, at: at() }
-    roster.put({ ...entryOf(by), result })
+    roster.put({ ...entryOf(by), result, owing: "nothing" })
     return done("left", { id: result.id, outcome, at: result.at })
   }
 
@@ -1145,7 +1147,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const admission = admit({ caller: tend.caller, within, call, input }, roster.roster(), held)
       if (admission.kind === "refused") return recordedCall(tend.caller, call, { kind: "answered", answer: { kind: "refused", refusal: admission.refusal } })
       const found = toolAt(call)
-      if (found === null) return recordedCall(admission.admitted.caller, call, { kind: "answered", answer: refused({ kind: "unknown", closest: closest(call, calls()) }, `no tool is called ${call}`) })
+      if (found === null) return recordedCall(admission.admitted.caller, call, { kind: "answered", answer: refused({ kind: "unknown", closest: closest(call, calls()) }, noToolWords(call)) })
       const outcome = await supervised(admission.admitted.caller, tend.madeBy, call, found, input, tend.machine)
       return recordedCall(admission.admitted.caller, call, outcome)
     },
@@ -1153,7 +1155,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     onMachine: async (tend, within, machine, call, input) => {
       if (brokeOnce("onMachine")) return BROKE
       const tool = toolAt(call)
-      if (tool === null) return refused({ kind: "unknown", closest: closest(call, calls()) }, `no tool is called ${call}`)
+      if (tool === null) return refused({ kind: "unknown", closest: closest(call, calls()) }, noToolWords(call))
       const over = overOf(tend.caller, tend.madeBy)
       const refusal = over.length === 0 ? null : await refusedOver(over, tend.caller, tend.madeBy, call, tool, input, tend.machine)
       if (refusal !== null) return refusal
@@ -1197,7 +1199,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     above: async () => ({ kind: "none" }),
     takeRole: async (tend, by, role) => takeRoleNow(tend, by, null, role),
     changeRole: async (tend, by, tendy, role) => (brokeOnce("changeRole") ? BROKE : takeRoleNow(tend, by, tendy, role)),
-    leaveResult: async (_tend, by, outcome, words) => leaveNow(by, outcome, words),
+    leaveResult: async (_tend, within, by, outcome, words) => {
+      const owed = resultOwedRefusal(resultsHeld(code, held.holds(entryOf(by))), within)
+      return owed === null ? leaveNow(by, outcome, words) : refused("denied", owed)
+    },
     resultOf: async (_tend, tendy) => resultNow(tendy),
     proposeName: async (_tend, by, name) => proposeNow(by, name),
     stand: async (_tend, by, line) => standNow(by, line),
@@ -1253,6 +1258,11 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (supervisor !== null && !ownHelper) return refused("denied", unheardWords(roster.roster(), supervisor, to))
       kept.mails.push({ by: tend.caller.who, to, body })
       return done("mailed", to)
+    },
+    assign: async (tend, to, words) => {
+      const mailed = await host.mail(tend, to, words)
+      if (mailed.kind === "done") roster.put({ ...entryOf(to), owing: "open" })
+      return mailed
     },
     fyi: async (tend, to, body) => {
       if (body.trim() === "") return refused("invalid", FYI_SAYS_SOMETHING)

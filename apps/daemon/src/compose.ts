@@ -69,7 +69,7 @@ import { runs, workFolder, type Helper } from "./runs/index"
 import { runtime as callRuntime, type Runtime } from "./runtime/index"
 import { outageGroups } from "./gate/outage"
 import { rosterLookup } from "./runtime/ports"
-import { callsOf, holding, programToolsFor, programToolsOf, roleHeld } from "../../../packages/tend/src/holding"
+import { callsOf, holding, programToolsFor, programToolsOf, resultsHeld, roleHeld } from "../../../packages/tend/src/holding"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
 import { finishing } from "./finishing/index"
@@ -518,6 +518,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       await asking?.dismissAll(tendy, SAID_INSTEAD)
     },
     holding: held,
+    owes: (role, under) => resultsHeld(registry(), held.starting(role, under)).length > 0,
     holds: (entry) => heldShown(registry(), held.holds(entry), schedule === null ? [] : schedule.ran(entry.id), lookingFor(entry.id)),
     readings: readingsFor,
     knownBy: knownByNow,
@@ -676,6 +677,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     kept: (tendy) => roster.finishing(tendy),
     keep: (tendy, kept) => roster.keepFinishing(tendy, kept),
     send: (to, words, key) => letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),
+    owes: (entry) => resultsHeld(registry(), held.holds(entry)),
+    raise: (tendy, trouble) => asks.raiseAs(tendy, trouble, "reminder"),
+    clock: world.clock,
     own: (what, work) => ownTask(runtime.scope("runs"), what, report, work),
     report,
   })
@@ -748,6 +752,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
     items: (garden, id) => settings.items(garden, id),
     mail: (from, to, body) => letters.send(from, to, body, null, ABOUT_NOTHING),
+    assign: async (from, to, words) => {
+      const sent = await letters.send(from, to, words, null, ABOUT_NOTHING)
+      if (sent.kind !== "refused") finished.assigned(to)
+      return sent
+    },
     fyi: (from, to, body) => letters.fyi(from, to, body),
     unfyi: (by, to, id) => letters.unfyi(by, to, id),
     told: async (tendy) => toldIn(outcomeIn(await asked("tendies.told", { tendy }, TEND_HAND))),

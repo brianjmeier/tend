@@ -116,21 +116,12 @@ describe("who tends a pull request: a record pr keeps, never words a Tendy wrote
   })
 })
 
-describe("a Tendy from before records tends by the words of its result, until it has one", () => {
-  test("a Tendy alive when pr first kept who tends what still tends the pull request its result names", async () => {
+describe("a pull request is tended only through pr's records, never by the words of a result", () => {
+  test("a Tendy whose result's words hold a link tends nothing, and another Tendy takes that pull request", async () => {
     const g = planted(null)
     const old = g.wear("fixer")
     await old.leaveResult("fixed", `${LINK} at abc1234.`)
-    expect(await held(old)).toEqual([one(1)])
-  })
-
-  test("a Tendy with a record is never read by words", async () => {
-    const g = planted(null)
-    const old = g.wear("fixer")
-    await old.leaveResult("fixed", "https://github.com/o/r/pull/2 at abc1234.")
-    const before = await held(old)
-    await call(old, "pr.take", ONE)
-    expect([before, await held(old)]).toEqual([[one(2)], [one(1)]])
+    expect([await held(old), doneOf(await call(g.wear("reviewer"), "pr.take", ONE))]).toEqual([[], { tends: LINK }])
   })
 })
 
@@ -188,14 +179,6 @@ describe("a Tendy takes any number of pull requests, each with one tender", () =
     const first = await call(builder, "pr.take", { owner: "o", repo: "r", number: 3 })
     const second = await call(builder, "pr.take", { owner: "o", repo: "r", number: 4 })
     expect([kindOf(first), kindOf(second), await held(builder)]).toEqual(["done", "done", [one(1), one(2), one(3), one(4)]])
-  })
-
-  test("a pull request a Tendy from before records tends by its words is refused to another's take, naming that Tendy", async () => {
-    const g = planted(null)
-    const old = g.wear("fixer")
-    await old.leaveResult("fixed", `${LINK} at abc1234.`)
-    const refused = await call(g.wear("reviewer"), "pr.take", ONE)
-    expect([kindOf(refused), why(refused), await held(old)]).toEqual(["denied", `${nameOf(old)} tends o/r#1: a pull request has one tender while it lives`, [one(1)]])
   })
 })
 

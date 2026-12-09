@@ -22,5 +22,6 @@ export default defineToolkit({
   supervises: { covers: "owner", supervisors: [{ id: "refuses-writes-allows-reads", when: toolCall, then: judge }], helpers: [] },
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })

@@ -154,5 +154,6 @@ export default defineToolkit({
       template: DESK,
     },
   },
+  results: [],
   ended: async () => {},
 })

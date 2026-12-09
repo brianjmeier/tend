@@ -349,6 +349,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async (tend, { tendy }) => {
     await tend.store.remove(tendy)
   },

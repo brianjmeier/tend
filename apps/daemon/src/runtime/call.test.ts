@@ -118,6 +118,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async (tend, ending) => c.byTool(tend, ending),
   })
   const probe = defineToolkit({
@@ -192,6 +193,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
   const git = defineToolkit({
@@ -216,6 +218,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
   const look: Supervisor = {
@@ -248,6 +251,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     supervises: { covers: "owner", supervisors: [look], helpers: ["fixer"] },
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
   const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.stall", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.reply", "probe.resolve", "probe.threads", "probe.far", "probe.real", "git.push", "git.squash", "git.land", "git.move", "git.where"]
@@ -281,7 +285,7 @@ const entry = (id: TendyId, role: string, parent: TendyId | null, worktree: stri
   state: { kind: "idle" },
   helping: null,
   turns: 0,
-  result: null, runsOn: null, snooze: { kind: "awake" },
+  result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing",
 })
 
 type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: FakeRoster; readonly acted: string[]; readonly starts: string[]; readonly ends: string[]; readonly mailed: string[]; readonly asked: string[] }
@@ -407,6 +411,10 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     items: () => [],
     mail: async (from, to, body) => {
       mailed.push(`${handWords(from)} mailed ${to}: ${body}`)
+      return done("mailed", to)
+    },
+    assign: async (from, to, body) => {
+      mailed.push(`${handWords(from)} assigned ${to}: ${body}`)
       return done("mailed", to)
     },
     fyi: async (_from, to) => done("fyi", to),

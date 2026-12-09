@@ -344,5 +344,6 @@ export default defineToolkit({
   },
   skills: [],
   components: {},
+  results: [],
   ended,
 })

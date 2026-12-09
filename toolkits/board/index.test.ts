@@ -33,6 +33,7 @@ const refusedListed = defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 
@@ -206,6 +207,7 @@ describe("board.draw", () => {
       supervises: null,
       skills: [],
       components: {},
+      results: [],
       ended: async () => {},
     })
     const g = garden({ toolkits: [board, lamp], roles: [role("blind", [])] })
@@ -327,6 +329,7 @@ describe("board.add and board.show", () => {
       supervises: null,
       skills: [],
       components: { kind: { params: ["kind"], regions: [{ id: "list", title: null, component: "bound-list", source: { name: "shelf.kept", params: { kind: "{kind}" } } }] } },
+      results: [],
       ended: async () => {},
     })
     const g = garden({ toolkits: [board, shelf], roles: [role("drawer", ["board.show"])] })
@@ -343,7 +346,7 @@ describe("board.add and board.show", () => {
   })
 
   test("show refuses a name nothing declares by listing the declared ones, at most twelve with a count of the rest, and tells a name with no toolkit the <toolkit>.<name> form", async () => {
-    const many = defineToolkit({ id: "many", name: "Many", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: Object.fromEntries(Array.from({ length: 14 }, (_, index) => [`c${String(index).padStart(2, "0")}`, []])), ended: async () => {} })
+    const many = defineToolkit({ id: "many", name: "Many", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: Object.fromEntries(Array.from({ length: 14 }, (_, index) => [`c${String(index).padStart(2, "0")}`, []])), results: [], ended: async () => {} })
     const g = garden({ toolkits: [board, many], roles: [role("drawer", ["board.show"])] })
     const drawer = g.wear("drawer")
     const unknown = await drawer.call("board.show", { region: "elsewhere", title: "Elsewhere", component: "board.hom" })

@@ -48,7 +48,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "result",
-    says: "What a Tendy leaves with `garden.leaveResult` when its work is finished: an outcome and a few words. The Tendy that started it is woken by it once; anyone reads it in `garden.peers` and `garden.result`.",
+    says: "What a Tendy leaves when its work is finished: an outcome and a few words. It leaves it with `garden.leaveResult`, or, when its role holds a unit that owes one, with that unit's own call, such as `build.handIn`. The Tendy that started it is woken by it once; anyone reads it in `garden.peers` and `garden.result`.",
   },
   {
     word: "memory",

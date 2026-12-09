@@ -53,5 +53,6 @@ export const mcpProxyToolkit = (proxying: McpProxy, route: (target: string) => R
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })

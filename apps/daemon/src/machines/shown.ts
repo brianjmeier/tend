@@ -41,7 +41,7 @@ export type Shown = {
   followStrays(pulse: Pick<Pulse, "sequence" | "after">, signal: AbortSignal): Promise<void>
 }
 
-const believedEntry = (one: FarTendy): RosterEntry => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine as MachineId, worktree: null, state: one.state, helping: one.helping, turns: one.turns, result: one.result, runsOn: null, snooze: { kind: "awake" } })
+const believedEntry = (one: FarTendy): RosterEntry => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine as MachineId, worktree: null, state: one.state, helping: one.helping, turns: one.turns, result: one.result, runsOn: null, snooze: { kind: "awake" }, owing: "nothing" })
 
 const believedLine = (one: FarTendy): TendyLine => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine, helping: one.helping, state: one.state, turns: one.turns, result: markOf(one.result) })
 

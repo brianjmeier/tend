@@ -34,7 +34,7 @@ const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const STEP = 100
 
-const named = (id: TendyId, name: string, role: string, parent: TendyId | null, machine: MachineId): RosterEntry => ({ id, name, role: RoleId.spelled(role), parent, machine, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }})
+const named = (id: TendyId, name: string, role: string, parent: TendyId | null, machine: MachineId): RosterEntry => ({ id, name, role: RoleId.spelled(role), parent, machine, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing"})
 
 const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => named(id, id, role, parent, localMachine())
 
@@ -71,6 +71,7 @@ const guarding = (supervisors: readonly Supervisor[]): Toolkit =>
     supervises: { covers: "owner", supervisors, helpers: [] },
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
 
@@ -119,6 +120,7 @@ const tally = (version: string, t: Tally, listener: string): Toolkit =>
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
 
@@ -227,6 +229,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     setting: () => null,
     items: () => [],
     mail: async (_from, to) => done("mailed", to),
+    assign: async (_from, to) => done("mailed", to),
     fyi: async (_from, to) => done("fyi", to),
     unfyi: async (_by, _to, id) => done("unfyied", id),
     told: async () => ({ kind: "told", told: { brief: null, said: [], pressed: [] } }),
@@ -817,6 +820,7 @@ const notes = (shelf: Shelf): Toolkit =>
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
 
@@ -826,9 +830,9 @@ const stockedWith = (toolkit: Toolkit): Registry => registryOf([toolkit], [picki
 
 const notesCode = (shelf: Shelf): Registry => stockedWith(notes(shelf))
 
-const countOnly = defineToolkit({ id: "notes", name: "Notes", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "everyone", items: [] }) } }, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
+const countOnly = defineToolkit({ id: "notes", name: "Notes", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "everyone", items: [] }) } }, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {} })
 
-const jars = defineToolkit({ id: "jars", name: "Jars", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "jars", items: [] }) } }, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
+const jars = defineToolkit({ id: "jars", name: "Jars", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "jars", items: [] }) } }, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {} })
 
 const kept = (kind: string): SourceBinding => ({ name: "notes.kept", params: { kind } })
 
@@ -1563,7 +1567,7 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
   })
 
   test("a call queued on anything but Safety, as a delivery, is an ordinary answer and the listener's run has worked", async () => {
-    const post = defineToolkit({ id: "post", name: "Post", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { send: { says: "Send a note.", input: {}, onlyReads: true, call: async () => queued("Moss to wake", "delivery") } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
+    const post = defineToolkit({ id: "post", name: "Post", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { send: { says: "Send a note.", input: {}, onlyReads: true, call: async () => queued("Moss to wake", "delivery") } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {} })
     const w = watched()
     const outcomes: string[] = []
     w.then = async (tend) => {
@@ -1589,6 +1593,7 @@ const bell = defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 

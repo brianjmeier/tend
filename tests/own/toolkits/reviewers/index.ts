@@ -1368,5 +1368,6 @@ export default defineToolkit({
       template: REVIEW,
     },
   },
+  results: [],
   ended,
 })

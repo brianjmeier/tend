@@ -140,6 +140,7 @@ describe("the window's credential is never a Tendy's to read", () => {
       supervises: null,
       skills: [],
       components: {},
+      results: [],
       ended: async () => {},
     })
     const g = garden({ toolkits: [safetyRulesToolkit, reader], roles: [defineRole({ id: "builder", tools: ["reader.read"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })] })
@@ -165,6 +166,7 @@ describe("the window's credential is never a Tendy's to read", () => {
       supervises: null,
       skills: [],
       components: {},
+      results: [],
       ended: async () => {},
     })
     const g = garden({ toolkits: [safetyRulesToolkit, asking], roles: [defineRole({ id: "builder", tools: ["asking.write"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })] })
@@ -190,6 +192,7 @@ describe("the window's credential is never a Tendy's to read", () => {
       supervises: null,
       skills: [],
       components: {},
+      results: [],
       ended: async () => {},
     })
     const g = garden({ toolkits: [safetyRulesToolkit, reader], roles: [defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })] })

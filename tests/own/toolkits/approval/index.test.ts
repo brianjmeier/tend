@@ -48,6 +48,7 @@ const holding = defineToolkit({
   },
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 
@@ -74,6 +75,7 @@ const lookalike = defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 

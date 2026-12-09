@@ -44,7 +44,7 @@ const tendy = (id: string, name: string, machine: MachineId): RosterEntry => ({
   state: { kind: "idle" },
   helping: null,
   turns: 0,
-  result: null, runsOn: null, snooze: { kind: "awake" },
+  result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing",
 })
 
 const by = (entry: RosterEntry): Hand => ({ kind: "tendy", tendy: entry.id })

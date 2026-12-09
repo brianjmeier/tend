@@ -348,5 +348,6 @@ export default defineToolkit({
       template: HEAD,
     },
   },
+  results: [],
   ended,
 })

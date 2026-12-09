@@ -27,7 +27,7 @@ const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
 const HOME = TendyId.spelled("t-home")
 const BUILDER = TendyId.spelled("t-builder")
 
-const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled(role), parent, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }})
+const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled(role), parent, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing"})
 
 
 const asOpened = (writer: Writer): Writer => writer
@@ -111,6 +111,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     setting: () => null,
     items: () => [],
     mail: async (from, to) => done("mailed", { from: from.kind, to }),
+    assign: async (from, to) => done("mailed", { from: from.kind, to }),
     fyi: async (from, to) => done("fyi", { from: from.kind, to }),
     unfyi: async (_by, _to, id) => done("unfyied", id),
     told: async () => ({ kind: "told", told: { brief: null, said: [], pressed: [] } }),

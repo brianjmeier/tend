@@ -34,6 +34,7 @@ const WARDEN = defineToolkit({
   supervises: { covers: "owner", supervisors: [{ id: "not-today", when: async (_tend, call) => (call.gated.kind === "tool" && refusing.calls.includes(call.gated.call) ? true : null), then: async () => ({ kind: "refuse", reason: "Not today.", stands: "until the person speaks" }) }], helpers: [] },
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 

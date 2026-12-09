@@ -86,6 +86,7 @@ const hours = defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async (tend, { tendy }) => {
     await tend.store.put("ended", { tendy, who: tend.caller.who.kind, garden: tend.caller.garden, role: tend.caller.role })
   },
@@ -110,6 +111,7 @@ const reads = defineToolkit({
   supervises: { covers: "owner", supervisors: [{ id: "reads-pass", when: readsAllowed, then: allowReads }], helpers: [] },
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 
@@ -215,6 +217,7 @@ describe("a toolkit's own tool on a machine it names", () => {
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
   const RELAY = ["relay.send", "relay.stray", "relay.kept", "relay.folder"]
@@ -288,6 +291,7 @@ describe("a toolkit's tool that calls tend.land() on the fake repository", () =>
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
   const builders = () => garden({ toolkits: [shelf], roles: [role("builder", ["shelf.land", "shelf.send"])] })
@@ -329,7 +333,7 @@ describe("a toolkit's tool that calls tend.land() on the fake repository", () =>
         seen.push(await tend.land())
         return { kind: "settled" } as const
       } }
-      const listening = defineToolkit({ id: "listening", name: "Listening", needs: "Needs nothing beside it.", settings: [], secrets: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {}, tools: { land: { says: "Lands your head.", input: {}, onlyReads: false, call: async (tend) => tend.land() } }, listens: [lander].filter(() => listenerOf === "toolkit") })
+      const listening = defineToolkit({ id: "listening", name: "Listening", needs: "Needs nothing beside it.", settings: [], secrets: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {}, tools: { land: { says: "Lands your head.", input: {}, onlyReads: false, call: async (tend) => tend.land() } }, listens: [lander].filter(() => listenerOf === "toolkit") })
       const watcher = defineRole({ id: "watcher", tools: ["listening.land"], listens: [lander].filter(() => listenerOf === "role"), skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
       const g = garden({ toolkits: [listening], roles: [watcher, role("bystander", [])] })
       const fern = g.wear("watcher")
@@ -434,6 +438,7 @@ describe("settings", () => {
       supervises: null,
       skills: [],
       components: {},
+      results: [],
       ended: async () => {},
     })
     const g = garden({ toolkits: [late], roles: [role("reader", ["late.week"])] })
@@ -459,6 +464,7 @@ describe("settings", () => {
       supervises: null,
       skills: [],
       components: {},
+      results: [],
       ended: async () => {},
     })
     const g = garden({ toolkits: [notes], roles: [role("reader", ["notes.read"])] })
@@ -483,6 +489,7 @@ describe("settings", () => {
       supervises: null,
       skills: [],
       components: {},
+      results: [],
       ended: async () => {},
     })
     const g = garden({ toolkits: [stray], roles: [role("reader", ["stray.read"])] })
@@ -503,6 +510,7 @@ describe("settings", () => {
       supervises: null,
       skills: [],
       components: {},
+      results: [],
       ended: async () => {},
     })
     const g = garden({ toolkits: [stray], roles: [role("reader", ["stray.read"])] })
@@ -655,6 +663,7 @@ describe("listeners, draws and the repository", () => {
       supervises: null,
       skills: [],
       components: {},
+      results: [],
       ended: async () => {},
     })
     const g = garden({ toolkits: [stuck], roles: [role("waiter", ["stuck.kept"])] })
@@ -715,7 +724,7 @@ describe("the role book", () => {
   })
 
   test("every role of the garden holds a base toolkit's tools without picking them, the Gardener too, and a role that picks one is refused", async () => {
-    const lamp = defineToolkit({ id: "lamp", name: "Lamp", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], words: {}, publishes: {}, base: true, supervises: null, skills: [], components: {}, ended: async () => {} })
+    const lamp = defineToolkit({ id: "lamp", name: "Lamp", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], words: {}, publishes: {}, base: true, supervises: null, skills: [], components: {}, results: [], ended: async () => {} })
     const g = garden({ toolkits: [lamp], roles: [role("builder", [])] })
     expect([g.role("builder" as never)?.tools, g.role("gardener" as never)?.tools]).toEqual([["lamp.light"], ["lamp.light"]] as never)
     expect(await g.wear("builder").call("lamp.light", {})).toEqual(done("lit", true))
@@ -755,6 +764,7 @@ describe("the person's press", () => {
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
   const refuses = defineToolkit({
@@ -770,6 +780,7 @@ describe("the person's press", () => {
     supervises: { covers: "owner", supervisors: [{ id: "no", when: async () => true, then: async () => ({ kind: "refuse", reason: "not now", stands: "until the person speaks" }) }], helpers: [] },
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
   const pressing = () => garden({ toolkits: [hours, relay, fixtureToolkit], roles: [fixtureRole, role("planner", [...HOURS, "relay.who", "relay.checked"]), role("counter", ["databases.lease"])] })
@@ -891,6 +902,7 @@ describe("a supervisor's helpers", () => {
     },
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
   const keeper = defineToolkit({
@@ -906,6 +918,7 @@ describe("a supervisor's helpers", () => {
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async (tend, { tendy }) => {
       const entries = tend.roster().entries
       const helpers = entries.filter((one) => one.helping !== null)
@@ -1013,6 +1026,7 @@ describe("a break of a store", () => {
       supervises: null,
       skills: [],
       components: {},
+      results: [],
       ended: async () => {},
     })
 
@@ -1032,7 +1046,7 @@ describe("a break of a store", () => {
 })
 
 describe("a fake garden made with no kit, as a toolkit in a person's folder makes one", () => {
-  const writing = defineToolkit({ id: "writing", name: "Writing", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { describe: { says: "Describes the garden.", input: { statements: "string" }, onlyReads: false, call: async (tend, input) => tend.describe(input.statements) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
+  const writing = defineToolkit({ id: "writing", name: "Writing", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { describe: { says: "Describes the garden.", input: { statements: "string" }, onlyReads: false, call: async (tend, input) => tend.describe(input.statements) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {} })
   const writer = defineRole({ id: "writer", tools: ["writing.describe"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
   test("refuses every description, in words that say it has no kit to check one with, keeps none and holds no press", async () => {

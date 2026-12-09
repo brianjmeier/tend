@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
+import { CallName } from "../../../../packages/tend/src/ids"
 import type { TendyId } from "../../../../packages/tend/src/index"
 import builder from "../../../../roles/builder/index"
 import fixer from "../../../../roles/fixer/index"
@@ -14,9 +15,11 @@ import { holdingDaemon } from "./test-support/bench"
 
 const inAFolder = { kind: "folder" } as const
 
+const opening = { ...builder, worksIn: inAFolder, tools: [...builder.tools, CallName.spelled("pr.open")] }
+
 describe("on the daemon, the real Gardener at Home looks for a pull request nobody holds", () => {
   test("a Builder in Home opens one, the Gardener ends the finished Builder, GitHub says it owes something: one look starts one Fixer under Home that holds it, the next look sees nothing, and Home's conversation gets nothing", async () => {
-    const b = await holdingDaemon([github, pr], [gardener, { ...builder, worksIn: inAFolder }, { ...fixer, worksIn: inAFolder }])
+    const b = await holdingDaemon([github, pr], [gardener, opening, { ...fixer, worksIn: inAFolder }])
     HOLDING.signIn(b.processes)
     const opener = await b.wear("builder")
     HOLDING.open.script(b.http)
@@ -44,7 +47,7 @@ describe("on the daemon, the real Gardener at Home looks for a pull request nobo
   })
 
   test("a Builder in Home opens one, the person ends the Builder, GitHub says it owes something: no look starts a Fixer, and the pull request is listed as left alone with what it owes", async () => {
-    const b = await holdingDaemon([github, pr], [gardener, { ...builder, worksIn: inAFolder }, { ...fixer, worksIn: inAFolder }])
+    const b = await holdingDaemon([github, pr], [gardener, opening, { ...fixer, worksIn: inAFolder }])
     HOLDING.signIn(b.processes)
     const opener = await b.wear("builder")
     HOLDING.open.script(b.http)

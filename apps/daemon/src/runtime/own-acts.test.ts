@@ -20,6 +20,7 @@ const allowing = defineToolkit({
   supervises: { covers: "owner", supervisors: [{ id: "all", when: async () => true, then: async () => ({ kind: "allow", reason: "fine", words: null }) }], helpers: [] },
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 

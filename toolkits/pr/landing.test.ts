@@ -44,6 +44,7 @@ const onWords = defineToolkit({
   },
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 
@@ -72,6 +73,7 @@ const lander = (heard: Heard) =>
     },
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
 
@@ -96,6 +98,7 @@ const tickets = (linear: Linear) =>
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
 

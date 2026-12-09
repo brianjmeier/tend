@@ -1,0 +1,318 @@
+import { actsFor, decodeWith, defineToolkit, done, getTendy, json, list, nullable, parseCommitId, refused, resultRefusal, struct, text, TOOL_DEADLINE_MS, union, valueOf, whole, type Answer, type Json, type RosterEntry, type Tend, type TendyId } from "tend"
+
+type Finding = { readonly path: string; readonly line: number; readonly body: string }
+
+type Work = { readonly kind: "brief"; readonly brief: string } | { readonly kind: "findings"; readonly findings: readonly Finding[] }
+
+export type Result = { readonly kind: "handedIn"; readonly round: number; readonly branch: string; readonly head: string; readonly summary: string } | { readonly kind: "stopped"; readonly round: number; readonly why: string }
+
+type Claim = { readonly result: Result; readonly at: number }
+
+type Kept = {
+  readonly key: string
+  readonly role: string
+  readonly brief: string
+  readonly builder: string | null
+  readonly starts: number
+  readonly round: number
+  readonly then: string | null
+  readonly result: Result | null
+  readonly answered: Json
+  readonly claim: Claim | null
+}
+
+const finding = struct<Finding>({ path: text, line: whole, body: text })
+
+const workCodec = union<Work>({ brief: { brief: text }, findings: { findings: list(finding) } })
+
+const resultCodec = union<Result>({ handedIn: { round: whole, branch: text, head: text, summary: text }, stopped: { round: whole, why: text } })
+
+const claimCodec = struct<Claim>({ result: resultCodec, at: whole })
+
+type Builder = { readonly key: string; readonly result: Result | null }
+
+const builderCodec = struct<Builder>({ key: text, result: nullable(resultCodec) })
+
+const keptCodec = struct<Kept>({ key: text, role: text, brief: text, builder: nullable(text), starts: whole, round: whole, then: nullable(text), result: nullable(resultCodec), answered: json, claim: nullable(claimCodec) })
+
+const WORK = "work/"
+
+const BUILDER = "builder/"
+
+const workKey = (key: string): string => `${WORK}${key}`
+
+const builderKey = (tendy: TendyId): string => `${BUILDER}${tendy}`
+
+const keptIn = (raw: Json | null): Kept | null => {
+  const read = decodeWith(keptCodec, raw)
+  return read.kind === "decoded" ? read.value : null
+}
+
+const keptAt = async (tend: Tend, key: string): Promise<Kept | null> => keptIn(await tend.store.get(workKey(key)))
+
+const builderAt = async (tend: Tend, tendy: TendyId): Promise<Builder | null> => {
+  const read = decodeWith(builderCodec, await tend.store.get(builderKey(tendy)))
+  return read.kind === "decoded" ? read.value : null
+}
+
+const builderIs = (key: string, result: Result | null): Json => ({ key, result }) as unknown as Json
+
+const sameResult = (one: Result, other: Result): boolean => JSON.stringify(one) === JSON.stringify(other)
+
+export const RESULT_CALLS = "build.handIn or build.stop"
+
+export const HANDED_IN = "handed in"
+
+export const STOPPED = "stopped"
+
+export const DEFAULT_RECEIVER = "pr.handedIn"
+
+export const BUILT_BY_A_TENDY = `only a Builder hands in or stops, in its own call: ${RESULT_CALLS}`
+
+export const KEPT_NOTHING = "build could not keep the result, so nothing changed: hand it in again"
+
+export const notYourBranchWords = (branch: string, held: string): string => `your worktree holds ${held}, not ${branch}: hand in the branch your worktree holds`
+
+export const NO_WORKTREE = "you have no worktree, so there is no branch to hand in: stop with build.stop and say why"
+
+export const notACommitWords = (head: string): string => `${head} is not a commit: hand in the full commit id of the branch's head`
+
+export const EMPTY_SUMMARY = "the summary cannot be empty: say what the change does"
+
+export const EMPTY_WHY = "the why cannot be empty: say what keeps the work from going on"
+
+export const receivingWords = (round: number): string => `round ${round}'s result is being received in a call still running: ask again once it answers`
+
+export const roleWords = (role: string): string => `${role} is no role that hands in with build.handIn and stops with build.stop: name a role that picks both`
+
+export const endedWords = (key: string): string => `the Builder of ${key} has ended, so its findings have no one to fix them: assign the work again as a brief`
+
+export const noBuilderWords = (key: string): string => `no Builder holds ${key}: assign it as a brief first`
+
+export const otherBriefWords = (key: string): string => `${key} is already built from another brief: findings go to its Builder, and new work takes a key of its own`
+
+const findingsWords = (round: number, findings: readonly Finding[]): string =>
+  [`Round ${round}: findings on your change. Check each against the code, fix what holds, then hand in again with build.handIn, or stop with build.stop.`, ...findings.map((one) => `- ${one.path}:${one.line}: ${one.body}`)].join("\n")
+
+const nameOf = (key: string, n: number): string => (n === 1 ? key : `${key} ${n}`).slice(0, 64)
+
+const alive = (tend: Tend, tendy: string | null): tendy is TendyId => tendy !== null && getTendy(tend.roster(), tendy as TendyId) !== null
+
+const picksBoth = (tend: Tend, role: string): boolean => {
+  const picks = (tend.startable().find((one) => one.role === role)?.picks ?? []).map(String)
+  return picks.includes("build.handIn") && picks.includes("build.stop")
+}
+
+const fresh = (key: string, role: string, brief: string, then: string | null): Kept => ({ key, role, brief, builder: null, starts: 0, round: 1, then, result: null, answered: null, claim: null })
+
+type Claimed = { readonly kind: "claimed"; readonly kept: Kept } | { readonly kind: "refused"; readonly answer: Answer }
+
+const claimStart = async (tend: Tend, key: string, role: string, brief: string, then: string | null): Promise<Claimed> => {
+  const claimed: { kept: Kept | null; refusal: Answer | null } = { kept: null, refusal: null }
+  const written = await tend.store.update(workKey(key), (raw) => {
+    const now = keptIn(raw) ?? fresh(key, role, brief, then)
+    if (alive(tend, now.builder) && now.brief !== brief) {
+      claimed.refusal = refused("invalid", otherBriefWords(key))
+      return raw
+    }
+    if (alive(tend, now.builder)) {
+      claimed.kept = now
+      return raw
+    }
+    const starting = now.builder === null && now.starts > 0
+    const next: Kept = starting ? now : { ...now, role, brief, then, builder: null, starts: now.starts + 1, round: now.starts === 0 ? now.round : now.round + 1, result: null, answered: null, claim: null }
+    claimed.kept = next
+    return next as unknown as Json
+  })
+  if (claimed.refusal !== null) return { kind: "refused", answer: claimed.refusal }
+  return written.kind === "written" && claimed.kept !== null ? { kind: "claimed", kept: claimed.kept } : { kind: "refused", answer: refused("unreachable", "build could not keep the work's key, so nothing started: assign it again") }
+}
+
+const startBuilder = async (tend: Tend, key: string, role: string, brief: string, then: string | null): Promise<Answer> => {
+  if (!picksBoth(tend, role)) return refused("invalid", roleWords(role))
+  const claimed = await claimStart(tend, key, role, brief, then)
+  if (claimed.kind === "refused") return claimed.answer
+  const kept = claimed.kept
+  if (alive(tend, kept.builder)) return done("started", kept.builder)
+  const started = valueOf(await tend.start({ role, parent: actsFor(tend.caller), name: nameOf(key, kept.starts), brief, machine: null, route: null, once: `${key}#${kept.starts}`, reads: { kind: "tip" }, tells: "nobody" }), "started", text)
+  if (started.kind !== "value") return started
+  const builder = started.value as TendyId
+  await tend.store.put(builderKey(builder), builderIs(key, null))
+  await tend.store.update(workKey(key), (raw) => {
+    const now = keptIn(raw)
+    return now === null ? raw : ({ ...now, builder } as unknown as Json)
+  })
+  return done("started", builder)
+}
+
+const assignFindings = async (tend: Tend, key: string, findings: readonly Finding[], then: string | null): Promise<Answer> => {
+  const kept = await keptAt(tend, key)
+  if (kept === null || kept.builder === null) return refused("invalid", noBuilderWords(key))
+  if (!alive(tend, kept.builder)) return refused("gone", endedWords(key))
+  const round = kept.round + 1
+  const mailed = await tend.assign(kept.builder, findingsWords(round, findings))
+  if (mailed.kind === "refused") return mailed
+  const written = await tend.store.update(workKey(key), (raw) => {
+    const now = keptIn(raw)
+    return now === null ? raw : ({ ...now, round, then } as unknown as Json)
+  })
+  return written.kind === "written" ? done("assigned", { builder: kept.builder, round }) : refused("unreachable", KEPT_NOTHING)
+}
+
+const assign = async (tend: Tend, input: { readonly key: string; readonly role: string; readonly work: Json; readonly then: Json }): Promise<Answer> => {
+  const work = decodeWith(workCodec, input.work)
+  if (work.kind === "refused") return refused("invalid", `work is { kind: "brief", brief } or { kind: "findings", findings: [{ path, line, body }] }: ${work.why}`)
+  const then = decodeWith(nullable(text), input.then)
+  if (then.kind === "refused") return refused("invalid", `then names the tool that receives the result, or is null: ${then.why}`)
+  if (input.key.trim() === "") return refused("invalid", "the key cannot be empty: it names the work")
+  return work.value.kind === "brief" ? startBuilder(tend, input.key, input.role, work.value.brief, then.value) : assignFindings(tend, input.key, work.value.findings, then.value)
+}
+
+const builderOf = (tend: Tend): TendyId | null => (tend.caller.kind === "tendy" ? tend.caller.who.tendy : null)
+
+const ownWork = async (tend: Tend, builder: TendyId): Promise<Kept> => {
+  const key = (await builderAt(tend, builder))?.key ?? null
+  const kept = key === null ? null : await keptAt(tend, key)
+  return kept ?? { ...fresh(builder, tend.caller.role ?? "", getTendy(tend.roster(), builder)?.name ?? builder, null), builder, starts: 1 }
+}
+
+const received = async (tend: Tend, kept: Kept, result: Result): Promise<Answer> => {
+  if (kept.then !== null) return tend.call(kept.then, { key: kept.key, round: kept.round, result: result as unknown as Json })
+  if (result.kind === "stopped") return done(STOPPED, result.why)
+  const handed = await tend.call(DEFAULT_RECEIVER, { branch: result.branch, head: result.head, summary: result.summary })
+  return handed.kind === "refused" && handed.refusal.kind.kind === "unknown" ? done(HANDED_IN, result.summary) : handed
+}
+
+const CLAIM_LOST_MS = 5 * TOOL_DEADLINE_MS
+
+type Owing = RosterEntry["owing"]
+
+const newWork = (kept: Result, asked: Result, owing: Owing): boolean => owing !== "nothing" || !sameResult(kept, asked)
+
+type Judged = { readonly kind: "claim"; readonly kept: Kept; readonly result: Result } | { readonly kind: "answer"; readonly answer: Answer }
+
+const judged = (kept: Kept, made: (round: number) => Result, owing: Owing, now: number): Judged => {
+  const last = kept.result !== null && kept.result.round === kept.round ? kept.result : null
+  const opens = last !== null && newWork(last, made(kept.round), owing)
+  if (last !== null && !opens) return { kind: "answer", answer: { kind: "done", done: kept.answered as Extract<Answer, { readonly kind: "done" }>["done"] } }
+  const round = opens ? kept.round + 1 : kept.round
+  const result = made(round)
+  const held = kept.claim !== null && kept.claim.result.round === round && now - kept.claim.at < CLAIM_LOST_MS ? kept.claim : null
+  if (held !== null) return { kind: "answer", answer: refused("invalid", receivingWords(round)) }
+  return { kind: "claim", kept: { ...kept, round, claim: { result, at: now } }, result }
+}
+
+const claimRound = async (tend: Tend, builder: TendyId, made: (round: number) => Result): Promise<Judged> => {
+  const base = await ownWork(tend, builder)
+  const owing = getTendy(tend.roster(), builder)?.owing ?? "nothing"
+  const now = tend.world.clock.now()
+  const seen: { judged: Judged } = { judged: { kind: "answer", answer: refused("unreachable", KEPT_NOTHING) } }
+  const written = await tend.store.update(workKey(base.key), (raw) => {
+    seen.judged = judged(keptIn(raw) ?? base, made, owing, now)
+    return seen.judged.kind === "claim" ? (seen.judged.kept as unknown as Json) : raw
+  })
+  return written.kind === "written" ? seen.judged : { kind: "answer", answer: refused("unreachable", KEPT_NOTHING) }
+}
+
+const release = async (tend: Tend, kept: Kept): Promise<void> => {
+  await tend.store.update(workKey(kept.key), (raw) => {
+    const now = keptIn(raw)
+    return now === null || now.claim === null || now.claim.at !== kept.claim?.at ? raw : ({ ...now, claim: null } as unknown as Json)
+  })
+}
+
+const keep = async (tend: Tend, builder: TendyId, kept: Kept, result: Result, answered: Json): Promise<boolean> => {
+  const indexed = await tend.store.put(builderKey(builder), builderIs(kept.key, result))
+  const written = await tend.store.update(workKey(kept.key), (raw) => {
+    const now = keptIn(raw) ?? kept
+    return { ...now, round: Math.max(now.round, kept.round), result, answered, claim: null } as unknown as Json
+  })
+  return indexed.kind === "written" && written.kind === "written"
+}
+
+const leave = async (tend: Tend, made: (round: number) => Result): Promise<Answer> => {
+  const builder = builderOf(tend)
+  if (builder === null) return refused("denied", BUILT_BY_A_TENDY)
+  const claimed = await claimRound(tend, builder, made)
+  if (claimed.kind === "answer") return claimed.answer
+  const { kept, result } = claimed
+  const answer = await received(tend, kept, result)
+  if (answer.kind !== "done") {
+    await release(tend, kept)
+    return answer
+  }
+  const left = await tend.leaveResult(result.kind === "handedIn" ? HANDED_IN : STOPPED, result.kind === "handedIn" ? result.summary : result.why)
+  if (left.kind === "refused") {
+    await release(tend, kept)
+    return left
+  }
+  return (await keep(tend, builder, kept, result, answer.done as unknown as Json)) ? answer : refused("unreachable", KEPT_NOTHING)
+}
+
+const handIn = async (tend: Tend, input: { readonly branch: string; readonly head: string; readonly summary: string }): Promise<Answer> => {
+  if (builderOf(tend) === null) return refused("denied", BUILT_BY_A_TENDY)
+  const here = await tend.worktree()
+  if (here.kind === "none") return refused("invalid", NO_WORKTREE)
+  if (here.branch !== input.branch) return refused("invalid", notYourBranchWords(input.branch, here.branch))
+  if (typeof parseCommitId(input.head) !== "string") return refused("invalid", notACommitWords(input.head))
+  if (input.summary.trim() === "") return refused("invalid", EMPTY_SUMMARY)
+  const long = resultRefusal(HANDED_IN, input.summary)
+  if (long !== null) return refused("invalid", long)
+  return leave(tend, (round) => ({ kind: "handedIn", round, branch: input.branch, head: input.head, summary: input.summary }))
+}
+
+const stop = async (tend: Tend, input: { readonly why: string }): Promise<Answer> => {
+  if (input.why.trim() === "") return refused("invalid", EMPTY_WHY)
+  const long = resultRefusal(STOPPED, input.why)
+  if (long !== null) return refused("invalid", long)
+  return leave(tend, (round) => ({ kind: "stopped", round, why: input.why }))
+}
+
+const handedIn = async (tend: Tend, input: { readonly of: string }): Promise<Answer> => done("result", ((await builderAt(tend, input.of as TendyId))?.result ?? null) as unknown as Json)
+
+export default defineToolkit({
+  id: "build",
+  name: "Build",
+  settings: [],
+  secrets: [],
+  tools: {
+    assign: {
+      says: "Gives a Builder its work under a key. A brief starts one Builder in the role named, under you, telling nobody; the same key and brief again answer the same Builder. Findings wake the key's live Builder with them and open its next round. then names the tool that receives each result as { key, round, result }, or null for the default, which opens a draft pull request from the Builder's branch.",
+      input: {
+        key: "string",
+        role: "string",
+        work: { type: "schema", schema: { type: "object" }, description: '{ kind: "brief", brief } or { kind: "findings", findings: [{ path, line, body }] }' },
+        then: { type: "schema", schema: { type: ["string", "null"] }, description: "the tool that receives the result, or null" },
+      },
+      onlyReads: false,
+      call: assign,
+    },
+    handIn: {
+      says: "Hands in your work once its change is committed and pushed: branch is the branch your worktree holds, head its full commit id, summary what the change does, its first line a title. This is your result: nothing else leaves it. Its answer says what received it, such as the pull request opened from your branch.",
+      input: { branch: "string", head: "string", summary: "string" },
+      onlyReads: false,
+      call: handIn,
+    },
+    stop: {
+      says: "Ends your work without a change to hand in, saying why. This is your result: nothing else leaves it.",
+      input: { why: "string" },
+      onlyReads: false,
+      call: stop,
+    },
+    handedIn: {
+      says: "A Builder's last result, by its id: { kind: handedIn, round, branch, head, summary }, { kind: stopped, round, why }, or null before its first. It is kept after the Builder ends.",
+      input: { of: "string" },
+      onlyReads: true,
+      call: handedIn,
+    },
+  },
+  listens: [],
+  base: false,
+  supervises: null,
+  words: {},
+  publishes: {},
+  skills: [],
+  components: {},
+  results: ["handIn", "stop"],
+  ended: async () => {},
+})

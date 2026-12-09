@@ -33,6 +33,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 ${owner}`
@@ -69,6 +70,7 @@ export default defineToolkit({
   components: {
     desk: ${desk.replaceAll("\n", "\n    ")},
   },
+  results: [],
   ended: async () => {},
 })
 `

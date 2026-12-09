@@ -369,5 +369,6 @@ export default defineToolkit({
     lead: { params: [], regions: [...HOME_WITH_SETUP, CANVAS_REGION], template: LEAD_TEMPLATE },
     snoozed: { params: [], regions: BOARD_COMPONENTS.snoozed, template: SNOOZED_TEMPLATE },
   },
+  results: [],
   ended: async () => {},
 })

@@ -227,5 +227,6 @@ export default defineToolkit({
   supervises: null,
   skills: [SPEAKING],
   components: {},
+  results: [],
   ended: async () => {},
 })

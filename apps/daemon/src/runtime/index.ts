@@ -35,7 +35,7 @@ import {
   tendyAbove,
   actsFor,
 } from "../../../../packages/tend/src/ports"
-import { AUTOMATIONS_OFF, awayCallsWords, hear, nobodyRuled, notItsOwnWords, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, notPinnedWords, notReadWords, pinnedByWords, type ReadingHere, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
+import { AUTOMATIONS_OFF, awayCallsWords, hear, nobodyRuled, noToolWords, notItsOwnWords, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, notPinnedWords, notReadWords, pinnedByWords, type ReadingHere, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { nowAt, sleep, stampOf, TIP, type BuiltFrom, type MachineId, type ReadingAt, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -48,7 +48,7 @@ import { PART_KEY_LONGEST, type Claim, type PartKey, type Writer } from "../stat
 import type { WorktreeActs } from "../worktrees/acts"
 import { ASK_AGAIN_MS } from "../machines/waiting"
 import { briefRefusal, type ListenerHeld, type ListenerSource } from "../../../../packages/tend/src/work"
-import { givenRoleRefusal, notOnRoster, programToolRefusal, stillHeld, type Forking, type Holding } from "../../../../packages/tend/src/holding"
+import { givenRoleRefusal, notOnRoster, programToolRefusal, resultOwedRefusal, resultsHeld, stillHeld, type Forking, type Holding } from "../../../../packages/tend/src/holding"
 import { chooserRefusal, repositoryOf } from "../../../../packages/tend/src/repository"
 import type { Describing } from "../../../../packages/tend/src/describe"
 import type { Startable } from "../../../../packages/tend/src/role"
@@ -108,6 +108,7 @@ export type RuntimeOptions = {
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
   readonly items: (garden: TendyId, id: SettingId) => readonly ListItem[]
   readonly mail: (from: Hand, to: TendyId, body: string) => Promise<Answer>
+  readonly assign: (from: Hand, to: TendyId, words: string) => Promise<Answer>
   readonly fyi: (from: Hand, to: TendyId, body: string) => Promise<Answer>
   readonly unfyi: (by: Hand, to: TendyId, fyi: SayId) => Promise<Answer>
   readonly told: (tendy: TendyId) => Promise<Telling>
@@ -226,7 +227,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, end, moveReading, readingOf, rename, proposeDeletion, archived, above, endedBy, fate, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, listening, automations, root, onMachine, give, raiseOn, offer, offered, troubles, openAsks } = options
+  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, end, moveReading, readingOf, rename, proposeDeletion, archived, above, endedBy, fate, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, assign, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, listening, automations, root, onMachine, give, raiseOn, offer, offered, troubles, openAsks } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -299,7 +300,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const caller = admission.admitted.caller
     const code = registry()
     const tool = code.tool(call)
-    if (tool === null) return answered(refused({ kind: "unknown", closest: closest(call, caller.role === null ? [] : (code.role(caller.role)?.tools ?? [])) }, `no tool is called ${call}`))
+    if (tool === null) return answered(refused({ kind: "unknown", closest: closest(call, caller.role === null ? [] : (code.role(caller.role)?.tools ?? [])) }, noToolWords(call)))
     const toolkit = toolkitOf(call)
     const ruled = await judging({ check, caller, gated: { kind: "tool", call, input, onlyReads: tool.onlyReads }, at: nowAt(world.clock), madeBy }, call, signal)
     if (ruled !== null) return ruled
@@ -319,7 +320,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const ruledOnMachine = async (tend: Tend, within: ToolkitId, machine: string, call: CallName, input: Json): Promise<Answer> => {
     const tool = registry().tool(call)
-    if (tool === null) return refused({ kind: "unknown", closest: [] }, `no tool is called ${call}`)
+    if (tool === null) return refused({ kind: "unknown", closest: [] }, noToolWords(call))
     const check = CheckId.spelled(`check-${world.ids.mint()}`)
     const ruled = await judging({ check, caller: tend.caller, gated: { kind: "tool", call, input, onlyReads: tool.onlyReads }, at: nowAt(world.clock), madeBy: tend.madeBy }, call, tend.signal)
     return ruled === null ? onMachine(machine, within, call, input, tend.signal) : settledAnswer(ruled)
@@ -448,7 +449,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const over = root()
     if (over === null) return refused({ kind: "unknown", closest: [] }, `${call} is run over the root's garden, and no Home is known to this daemon yet: start Home, or ask again once the machine it runs on has listed it`)
     const tool = registry().tool(call)
-    if (tool === null) return refused({ kind: "unknown", closest: closest(call, Object.keys(registry().toolkit(toolkitOf(call))?.tools ?? {}).map((one) => `${toolkitOf(call)}.${one}`)) }, `no tool is called ${call}`)
+    if (tool === null) return refused({ kind: "unknown", closest: closest(call, Object.keys(registry().toolkit(toolkitOf(call))?.tools ?? {}).map((one) => `${toolkitOf(call)}.${one}`)) }, noToolWords(call))
     const signal = AbortSignal.any(from === null ? [life.signal] : [life.signal, from])
     return settledAnswer(await settleTool(toolkitHand(over, within), call, tool, input, watched(signal)))
   }
@@ -508,7 +509,11 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     above: (tend, at) => above(actsFor(tend.caller), at),
     takeRole: async (tend, by, role) => givenRoleRefusal(registry(), roleNow(by), role) ?? takeRole(by, role, tend.caller.who, tend.madeBy),
     changeRole: async (tend, by, tendy, role) => givenRoleRefusal(registry(), roleNow(by), role) ?? takeRole(tendy, role, tend.caller.who, tend.madeBy),
-    leaveResult: async (_tend, by, outcome, words) => leaveResult(by, outcome, words),
+    leaveResult: async (_tend, within, by, outcome, words) => {
+      const entry = getTendy(lookup.now(), by)
+      const owed = entry === null ? null : resultOwedRefusal(resultsHeld(registry(), holding.holds(entry)), within)
+      return owed === null ? leaveResult(by, outcome, words) : refused("denied", owed)
+    },
     resultOf: (_tend, tendy) => resultOf(tendy),
     proposeName: async (_tend, by, name) => proposeName(by, name),
     stand: async (_tend, by, line) => stand(by, line),
@@ -521,6 +526,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
     close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),
     mail: async (tend, to, body) => (tend.caller.kind === "person" && tend.madeBy.kind === "pressed" ? say(to, body, tend.madeBy.pressed) : (unheard(tend.caller, to) ?? mail(tend.caller.who, to, body))),
+    assign: async (tend, to, words) => unheard(tend.caller, to) ?? assign(tend.caller.who, to, words),
     fyi: async (tend, to, body) => unheard(tend.caller, to) ?? fyi(tend.caller.who, to, body),
     unfyi: async (tend, to, id) => {
       const parsed = SayId.parse(id)

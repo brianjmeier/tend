@@ -125,7 +125,10 @@ const fileThen = async (tend: Tend, pulls: readonly Pull[]): Promise<Outcome> =>
   return outcomeOf(fault.answer)
 }
 
-const fixedBy = (tend: Tend, builder: TendyId): boolean => tend.archived().find((one) => one.id === builder)?.result?.outcome === "done"
+const fixedBy = async (tend: Tend, builder: TendyId): Promise<boolean> => {
+  const read = valueOf(await tend.call("build.handedIn", { of: builder }), "result", json)
+  return read.kind === "value" && isRecord(read.value) && read.value["kind"] === "handedIn"
+}
 
 const endedIn = (was: Queue, tendy: TendyId, fixed: boolean): Queue => {
   const given = was.starting?.by === tendy ? was.starting.tickets : []
@@ -135,7 +138,7 @@ const endedIn = (was: Queue, tendy: TendyId, fixed: boolean): Queue => {
 }
 
 const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
-  const fixed = fixedBy(tend, tendy)
+  const fixed = await fixedBy(tend, tendy)
   const keys = (await tend.store.keys()).filter((key) => key.startsWith(QUEUE))
   await Promise.all(
     keys.map((key) =>
@@ -166,5 +169,6 @@ export default defineToolkit({
   components: {
     queue: [{ id: "open", title: "Follow-ups waiting for a Builder", component: "bound-list", source: own("follow-ups.open") }],
   },
+  results: [],
   ended,
 })

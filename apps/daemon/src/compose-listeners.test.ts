@@ -95,6 +95,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -299,6 +300,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -430,6 +432,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -1152,9 +1155,9 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const parent = await startUnder(daemon, "builder", await homeOf(daemon))
     const parentName = (await linesOf(daemon)).find((one) => one.id === parent)!.name
     const child = await startChild(daemon, tendyToken(daemon, 0), parent, "Advisor B")
-    const reminded = await deliveredWith(daemon, idleReminder(parentName))
+    const reminded = await deliveredWith(daemon, idleReminder([], parentName))
     const told = await deliveredWith(daemon, idleTwiceWords("Advisor B"))
-    const toChild = await lettersTo(daemon, child, idleReminder(parentName))
+    const toChild = await lettersTo(daemon, child, idleReminder([], parentName))
     await daemon.stop()
     expect([reminded.length, told.length, toChild.length]).toEqual([1, 1, 1])
   })
@@ -1332,11 +1335,16 @@ describe("the review loop, kept in your folder and started by a head that carrie
 
   const handsOn = (daemon: Daemon): boolean => daemon.program.launches().some((plan) => plan.skills.some((one) => String(one.name) === "handing-in"))
 
-  const startLoop = async (daemon: Looping, run: Act): Promise<TendyId> => {
+  const loopStarted = async (daemon: Looping, run: Act): Promise<TendyId> => {
     const started = await run(daemon, HOLDS_PULL_REQUESTS, "review-loop.start", { brief: "Build the shelf.", key: "shelf" })
     const builder = startedBy(started)
     if (builder === null) throw new Error(JSON.stringify(started))
     await stepped(daemon.clock, async () => handsOn(daemon), (seen) => seen, LOOK_MS / STEP_MS)
+    return builder
+  }
+
+  const startLoop = async (daemon: Looping, run: Act): Promise<TendyId> => {
+    const builder = await loopStarted(daemon, run)
     const opened = await run(daemon, HOLDS_HANDING_IN, "pr.open", { owner: "acme", repo: "shelf", head: "robin/shelf", base: "main", title: "Teach the shelf to hold jars", body: "" })
     if (opened.kind !== "done") throw new Error(JSON.stringify(opened))
     return builder
@@ -1468,25 +1476,30 @@ describe("the review loop, kept in your folder and started by a head that carrie
 
   const OPENING = { owner: "acme", repo: "shelf", head: "robin/shelf", base: "main", title: "Teach the shelf to hold jars", body: "The shelf holds jars." }
 
-  const openAs = async (daemon: Daemon): Promise<Answer> => await act(daemon, HOLDS_PULL_REQUESTS, "pr.open", OPENING)
+  const openAs = async (daemon: Daemon): Promise<Answer> => await act(daemon, HOLDS_HANDING_IN, "pr.open", OPENING)
 
-  test("a Builder opens a draft pull request with pr.open and its own token, then leaves its result naming the link it answered; asked again for the same branch, it opens none and names that one", async () => {
+  test("the shipped Builder picks no pr.open; the loop's Builder opens a draft pull request with pr.open and its own token, then leaves its result naming the link it answered; asked again for the same branch, it opens none and names that one", async () => {
     const daemon = await looping("yolo")
+    const shipped = await act(daemon, HOLDS_PULL_REQUESTS, "pr.open", OPENING)
+    const builder = await loopStarted(daemon, act)
     const opened = await openAs(daemon)
     const link = opened.kind === "done" ? String(opened.done.url) : ""
-    const left = await act(daemon, HOLDS_PULL_REQUESTS, "garden.leaveResult", { outcome: "done", words: `${link} at ${PR_HEAD.slice(0, 7)}: the shelf holds jars.` })
+    const left = await act(daemon, HOLDS_HANDING_IN, "garden.leaveResult", { outcome: "done", words: `${link} at ${PR_HEAD.slice(0, 7)}: the shelf holds jars.` })
     const again = await openAs(daemon)
-    const line = (await linesOf(daemon)).find((one) => one.id === daemon.head)
+    const line = (await linesOf(daemon)).find((one) => one.id === builder)
     await daemon.stop()
+    expect(shipped).toEqual(refused("denied", "builder does not pick pr.open") as never)
     expect(opened).toEqual({ kind: "done", done: { number: 7, url: PR_LINK, head: PR_HEAD } } as never)
     expect(daemon.github.opened).toEqual([{ authorization: "bearer made-up-github-token", sent: { title: OPENING.title, head: "robin/shelf", base: "main", body: OPENING.body, draft: true } }])
     expect([left.kind, line?.result?.outcome]).toEqual(["done", "done"])
     expect(again).toEqual(refused("invalid", `robin/shelf already has an open pull request, #7 ${PR_LINK}: nothing was sent`) as never)
   })
 
-  test("with reviewing chosen in Home's settings, a Builder's pr.open waits for its reviewer, sends nothing while it waits, and runs once allowed; asked again, it is judged again and opens none", async () => {
+  test("with reviewing chosen in Home's settings, a loop Builder's pr.open waits for its reviewer, sends nothing while it waits, and runs once allowed; asked again, it is judged again and opens none", async () => {
     const daemon = await looping("reviewing")
     expect(kindOfBody((await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "gate.safety", path: [], value: "reviewing" })).body)).toBe("done")
+    await loopStarted(daemon, judging(daemon))
+    const before = checkedCalls(daemon).length
     const allowChecks = checkAllower(daemon)
     const begun = (): { answer: Answer | null } => {
       const settled: { answer: Answer | null } = { answer: null }
@@ -1505,11 +1518,11 @@ describe("the review loop, kept in your folder and started by a head that carrie
       return settled.answer
     }
     const waiting = begun()
-    await stepped(daemon.clock, async () => checkedCalls(daemon), (seen) => seen.length > 0, LOOK_MS / STEP_MS)
+    await stepped(daemon.clock, async () => checkedCalls(daemon), (seen) => seen.length > before, LOOK_MS / STEP_MS)
     const whileWaiting = [waiting.answer, daemon.github.opened.length]
     const first = await allowed(waiting)
     const again = await allowed(begun())
-    const checked = checkedCalls(daemon)
+    const checked = checkedCalls(daemon).slice(before)
     await daemon.stop()
     expect(whileWaiting).toEqual([null, 0])
     expect([first.kind, kindOfBody(again), daemon.github.opened.length, checked]).toEqual(["done", "refused invalid", 1, ["pr.open", "pr.open"]] as never)
@@ -1769,6 +1782,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `

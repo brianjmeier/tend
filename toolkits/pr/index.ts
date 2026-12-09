@@ -58,6 +58,7 @@ export default defineToolkit({
     },
     [TRAIN]: { params: [], regions: [{ id: TRAIN, title: null, component: "bound-graph", source: own(TRAIN_SOURCE) }] },
   },
+  results: [],
   ended: async (tend, ending) => {
     const tendy = ending.tendy
     await endClaims(tend, tendy)
