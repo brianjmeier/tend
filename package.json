@@ -19,6 +19,7 @@
     "relay": "bun apps/relay/src/main.ts",
     "test": "bun test --parallel=8 --no-isolate --timings=.cache/tend/test-timings.json --update-timings --path-ignore-patterns='**/*.lane.test.ts' ./apps ./packages ./roles ./toolkits ./tests ./tooling && bun run test:lane",
     "test:lane": "bun test --parallel=2 --no-isolate .lane.test.ts",
+    "test:landed": "bun run apps/channel/src/main.ts landed",
     "build:seal": "bun run native/shell/tests/seal/build.ts && bun build native/shell/tests/kept/starts.ts --format=iife --target=browser --outfile=.cache/seal/kept.js",
     "test:shell": "bun run build:page && cargo test --manifest-path native/shell/Cargo.toml",
     "test:seal": "bun run build:page && bun run build:seal && bun run tooling/check-built.ts .cache/seal/framing.js && cargo test --manifest-path native/shell/Cargo.toml --test seal --test kept",

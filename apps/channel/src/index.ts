@@ -6,7 +6,7 @@ import { daemonPlace } from "../../../packages/world/src/install"
 import { place, type Machine, type Say } from "../../install/src/index"
 import { minisignPublicKey, verifyMinisign } from "./minisign"
 import { PINS, pinnedIn, releaseSubject, releaseTag, releaseVersion, repinned } from "./pins"
-import { receiptOf, receiptPath, selectedGroups, type Receipt, type TestMode } from "./tests"
+import { landedFor, landedPath, receiptOf, receiptPath, selectedGroups, TEST_GROUPS, type Receipt, type TestMode } from "./tests"
 
 export type Pairs = readonly (readonly [string, string])[]
 
@@ -266,16 +266,50 @@ export const uninstallServer = async (place: ServerPlace): Promise<string> => {
   return `Stopped serving local updates; removed ${serverAgent(place)}`
 }
 
-const testsRan = async (context: Context, digest: string, mode: TestMode, say: Say): Promise<void> => {
+const testsRan = async (context: Context, digest: string, mode: TestMode, main: string, say: Say): Promise<void> => {
   const { world, channel } = context
-  const groups = mode === "untested" ? [] : await selectedGroups(world.files, (args) => gitText(context, args), channel.repo, mode)
+  const git = (args: readonly string[]): Promise<string> => gitText(context, args)
+  const landed = mode === "changed" ? await landedFor(world.files, git, channel.repo, main) : null
+  if (landed !== null) say(`Tests: ${landed.commit.slice(0, 12)} passed the whole suite at ${landed.at}, so no group runs again`)
+  const groups = mode === "untested" || landed !== null ? [] : await selectedGroups(world.files, git, channel.repo, mode)
   for (const group of groups) {
     say(`Testing ${group.name}: bun ${group.args.join(" ")}`)
     const output = await ran(context, channel.bun, group.args, channel.env)
     if (!succeeded(output)) throw new Refusal(`the tests of ${group.name} failed: ${outputWords(output).split("\n").slice(-12).join("\n")}; nothing was published`)
   }
-  const receipt: Receipt = { digest, commit: await gitText(context, ["rev-parse", "HEAD"]), at: nowAt(world.clock), untested: mode === "untested", groups: groups.map((group) => group.name) }
+  const receipt: Receipt = { digest, commit: await gitText(context, ["rev-parse", "HEAD"]), at: nowAt(world.clock), untested: mode === "untested", groups: landed?.groups ?? groups.map((group) => group.name) }
   await world.files.writeAtomic(receiptPath(channel.repo, digest), encoded(`${JSON.stringify(receipt, null, 2)}\n`))
+}
+
+export const LANDED_SUITE: readonly (readonly string[])[] = [["run", "check-types"], ["run", "check-deps"], ["run", "test"]]
+
+export const recordLanded = async (world: ChannelWorld, channel: Channel, say: Say): Promise<boolean> => {
+  const context: Context = { world, channel }
+  const digestNow = async (): Promise<string> => {
+    const digested = await sourceDigest({ files: world.files, processes: world.processes }, channel.env, channel.repo, channel.bun, `${channel.repo}/${STAGE}/.landed-index`)
+    if (digested.kind === "refused") throw new Refusal(digested.why)
+    return digested.digest
+  }
+  try {
+    if ((await gitText(context, ["status", "--porcelain"])) !== "") throw new Refusal(`${channel.repo} has changes or untracked files, and a receipt names a commit; commit them or move them out first`)
+    const commit = await gitText(context, ["rev-parse", "HEAD"])
+    const digest = await digestNow()
+    for (const args of LANDED_SUITE) {
+      say(`Running bun ${args.join(" ")}`)
+      const output = await ran(context, channel.bun, args, channel.env)
+      if (!succeeded(output)) throw new Refusal(`bun ${args.join(" ")} failed: ${outputWords(output).split("\n").slice(-60).join("\n")}`)
+    }
+    if ((await gitText(context, ["rev-parse", "HEAD"])) !== commit || (await digestNow()) !== digest) throw new Refusal(`${channel.repo} changed while the suite ran`)
+    const receipt: Receipt = { digest, commit, at: nowAt(world.clock), untested: false, groups: TEST_GROUPS.map((group) => group.name) }
+    const path = landedPath(await mainCheckout(context), commit)
+    await world.files.writeAtomic(path, encoded(`${JSON.stringify(receipt, null, 2)}\n`))
+    say(`${commit.slice(0, 12)} passed ${LANDED_SUITE.map((args) => `bun ${args.join(" ")}`).join(", ")}; a build of it runs no tests again: ${path}`)
+    return true
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error
+    say(`No receipt was written: ${error.message}`)
+    return false
+  }
 }
 
 const receiptFor = (files: Files, repo: string, digest: string): Promise<Receipt | null> => files.read(receiptPath(repo, digest)).then(receiptOf, () => null)
@@ -374,7 +408,7 @@ const finish = async (world: ChannelWorld, channel: Channel, version: string, mo
     const signing = await signingOf(world.files, channel.machine.home, channel.env)
     const before = await sourceDigest({ files: world.files, processes: world.processes }, channel.env, channel.repo, channel.bun, `${channel.repo}/${STAGE}/.source-index`)
     if (before.kind === "refused") throw new Refusal(before.why)
-    await testsRan(context, before.digest, mode, say)
+    await testsRan(context, before.digest, mode, main, say)
     const built = await build()
     if (built.kind === "refused") throw new Refusal(`${built.why}; nothing was published`)
     if (built.build.endsWith("-dirty")) throw new Refusal(`${built.build} was built from a tree with changes, and a dirty build is never published`)

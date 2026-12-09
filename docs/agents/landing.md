@@ -24,9 +24,9 @@ Builders".
    (`rules.md`, Code).
 3. Rebase on `origin/main`. Never merge main into the branch.
 4. Run the whole suite on the rebased head, all green:
-   - `bun run check-types`
-   - `bun run check-deps`
-   - `bun run test`
+   - `bun run test:landed`, which runs `bun run check-types`,
+     `bun run check-deps` and `bun run test` on a clean tree and, when all
+     three pass, leaves a receipt for the head (below, After a landing)
    - `bun run test:shell` when the change touches `native/shell`
    - `bun run test:seal` when the change touches the window's policy, its
      navigation rule or `native/shell/src/frames.js`
@@ -125,6 +125,15 @@ to save storage, only keep the previous one in case we need to rollback".
 
 - Build from main only: "Make sure that we always build from main, not from
   unmerged branches" (15 Oct).
+- The build runs no tests for a head that `bun run test:landed` passed.
+  The receipt is `.cache/tend/landed/<commit>.json` in the main checkout,
+  which every worktree shares, so the install checkout finds the one the
+  lane left. It is taken when the build's head is that commit, or its
+  release commit, which moves only the version pins; the build's notes
+  then say tested. Any other change on top, a commit after the run
+  included, and the build runs its changed groups as before. So run
+  `test:landed` on the very head you push to main. `--full` still runs
+  every group.
 - One build at a time, never beside a landing suite.
 - Keep the installed build and the newest. Remove the rest.
 - Never install. "Refresh to install" is his press.

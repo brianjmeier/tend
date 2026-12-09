@@ -6,8 +6,8 @@ import { installForHome, launchAgentOf } from "../../../packages/world/src/insta
 import type { Command, Files, Output, Processes } from "../../../packages/world/src/index"
 import { infoPlist } from "../../pack/src/app"
 import { FIXED_DIGEST, scriptedDigest } from "../../pack/src/digest-fixture"
-import { CHANNEL_MAIN, LOCAL_UPDATES_LABEL, publish, serverDocument, startInstall, testMode, updaterAsset, uninstallServer, type Built, type Channel, type ChannelWorld } from "./index"
-import { receiptPath } from "./tests"
+import { CHANNEL_MAIN, LOCAL_UPDATES_LABEL, publish, recordLanded, serverDocument, startInstall, testMode, updaterAsset, uninstallServer, type Built, type Channel, type ChannelWorld } from "./index"
+import { landedPath, receiptPath, TEST_GROUPS } from "./tests"
 import { testSigner, type Signer } from "./test-signer"
 
 const HOME = "/Users/someone"
@@ -211,6 +211,20 @@ describe("bun run install:local (from tooling/release/local-channel.ts)", () => 
     expect(held.said.at(-1)).toBe(`Published 0.1.1+${FIXED_DIGEST} and pushed chore(release): tend 0.1.1 to origin/t3/gardens. Tend is checking for it now.`)
   })
 
+  test("a commit the landing lane passed runs no test group again, and its notes say tested", async () => {
+    const held = await benched()
+    await held.bench.files.writeAtomic(`${REPO}/packages/world/src/install.ts`, encoded('export const VERSION_PIN = "0.1.1"\n'))
+    held.bench.processes.scriptArgs("git", ["diff", "--name-only"], { kind: "ends", output: ended(0, "", "") })
+    held.bench.processes.scriptArgs("git", ["ls-files", "--others"], { kind: "ends", output: ended(0, "", "") })
+    const groups = TEST_GROUPS.map((group) => group.name)
+    await held.bench.files.writeAtomic(landedPath(REPO, HEAD), encoded(JSON.stringify({ digest: "0123456789ab", commit: HEAD, at: "2026-12-09T12:00:00.000Z", untested: false, groups })))
+    expect(await driven(held.bench.clock, publish(held.world, CHANNEL, "0.1.1", "changed", built(held.bench, "0.1.1"), (line) => held.said.push(line)))).toBe(true)
+    expect(commands(held.ran).filter((one) => one.startsWith("bun test") || one.startsWith("bun run"))).toEqual([])
+    expect(held.said).toContain(`Tests: ${HEAD.slice(0, 12)} passed the whole suite at 2026-12-09T12:00:00.000Z, so no group runs again`)
+    expect(manifestOf(await held.bench.files.read(`${UPDATES}/latest.json`))!.notes).toBe(`0.1.1+${FIXED_DIGEST}`)
+    expect(JSON.parse(text(await held.bench.files.read(receiptPath(REPO, FIXED_DIGEST))))).toMatchObject({ digest: FIXED_DIGEST, commit: HEAD, untested: false, groups })
+  })
+
   test("a build whose digest is not the one the tests ran on is never published", async () => {
     const held = await benched()
     const other = async (): Promise<Built> => ({ kind: "built", build: BuildId.spelled("0.1.1+ffffffffffff"), app: `${REPO}/x/Tend.app` })
@@ -277,5 +291,35 @@ describe("the guards before anything changes (from tooling/release/local-channel
     expect((await startInstall(held.world, bare, "changed")).kind).toBe("started")
     const detached = held.bench.processes.ran().find((cmd) => cmd.program === "/bin/sh")!
     expect(detached.env.filter(([name]) => name.startsWith("TAURI_"))).toEqual([["TAURI_SIGNING_PRIVATE_KEY", "the scratch key"], ["TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "the scratch password"]])
+  })
+})
+
+describe("bun run test:landed: the landing lane's receipt for its commit", () => {
+  const MAIN = "/main"
+  const landedWith = async (change: (held: Bench) => void): Promise<{ readonly held: Bench; readonly ok: boolean }> => {
+    const held = await benched()
+    held.bench.processes.scriptArgs("git", ["status", "--porcelain"], { kind: "ends", output: ended(0, "", "") })
+    held.bench.processes.scriptArgs("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { kind: "ends", output: ended(0, `${MAIN}/.git\n`, "") })
+    change(held)
+    return { held, ok: await recordLanded(held.world, CHANNEL, (line) => held.said.push(line)) }
+  }
+
+  test("a green check-types, check-deps and whole suite on a clean commit leaves a receipt in the main checkout", async () => {
+    const { held, ok } = await landedWith(() => {})
+    expect(ok).toBe(true)
+    expect(commands(held.ran).filter((one) => one.startsWith("bun run"))).toEqual(["bun run check-types", "bun run check-deps", "bun run test"])
+    expect(JSON.parse(text(await held.bench.files.read(landedPath(MAIN, HEAD))))).toEqual({ digest: FIXED_DIGEST, commit: HEAD, at: new Date(FAKE_START).toISOString(), untested: false, groups: TEST_GROUPS.map((group) => group.name) })
+  })
+
+  test("a tree with changes, or a suite that fails, leaves no receipt", async () => {
+    const dirty = await landedWith((held) => held.bench.processes.scriptArgs("git", ["status", "--porcelain"], { kind: "ends", output: ended(0, "?? scratch.md\n", "") }))
+    expect([dirty.ok, dirty.held.said.at(-1)]).toEqual([false, `No receipt was written: ${REPO} has changes or untracked files, and a receipt names a commit; commit them or move them out first`])
+    expect(commands(dirty.held.ran).filter((one) => one.startsWith("bun run"))).toEqual([])
+    const red = await landedWith((held) => {
+      const run = held.world.processes.run
+      held.world.processes.run = async (cmd, signal) => (cmd.program === BUN && cmd.args.join(" ") === "run test" ? ended(1, "", "1 fail") : run(cmd, signal))
+    })
+    expect([red.ok, red.held.said.at(-1)]).toEqual([false, "No receipt was written: bun run test failed: 1 fail"])
+    for (const one of [dirty, red]) expect(await one.held.bench.files.kind(landedPath(MAIN, HEAD))).toEqual({ kind: "missing" })
   })
 })

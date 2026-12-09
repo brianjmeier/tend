@@ -5,10 +5,10 @@ import { realWorld } from "../../../packages/world/src/real"
 import { packApp } from "../../pack/src/app"
 import { hostTarget, pack } from "../../pack/src/index"
 import { channelOf, type ChannelAsked } from "./run"
-import { LOCAL_UPDATES_HOSTNAME, LOCAL_UPDATES_PORT, publish, testMode, uninstallServer, type Built } from "./index"
+import { LOCAL_UPDATES_HOSTNAME, LOCAL_UPDATES_PORT, publish, recordLanded, testMode, uninstallServer, type Built } from "./index"
 import { listenLoopback, updatesServed } from "./server"
 
-const USAGE = "usage: bun run apps/channel/src/main.ts publish <version> [--full | --untested] | serve --directory <folder> | serve --uninstall"
+const USAGE = "usage: bun run apps/channel/src/main.ts publish <version> [--full | --untested] | landed | serve --directory <folder> | serve --uninstall"
 
 const world = realWorld()
 const repo = resolve(import.meta.dir, "../../..")
@@ -43,6 +43,8 @@ if (verb === "publish" && args[0] !== undefined) {
     process.exit(2)
   }
   process.exit((await publish(world, channel, args[0], mode, build, say)) ? 0 : 1)
+} else if (verb === "landed" && args.length === 0) {
+  process.exit((await recordLanded(world, channel, say)) ? 0 : 1)
 } else if (verb === "serve" && args.length === 1 && args[0] === "--uninstall") {
   say(await uninstallServer({ world, launchctl: channel.tools.launchctl, uid: channel.machine.uid, home: channel.machine.home, env: channel.env }))
 } else if (verb === "serve" && args.length === 2 && args[0] === "--directory") {
