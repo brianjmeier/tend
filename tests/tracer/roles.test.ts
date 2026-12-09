@@ -229,7 +229,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
   test("roles.words answers the Builder's tools, listeners and supervision from the real code folder, and refuses a role it does not hold", () => {
     expect(seen.words.status).toBe(200)
     expect((seen.words.body as { readonly tools: readonly string[] }).tools).toEqual(expect.arrayContaining(["push.push", "pr.view", "pr.requestReview", "garden.start", "pr.keepBlocks", "pr.trainEdge"]))
-    expect(seen.words.body).toMatchObject({ listens: ["watch", "orphans", "afters", "place-train", "build", "take-back", "ask-for-room", "offer-room", "replies"] })
+    expect(seen.words.body).toMatchObject({ listens: ["watch", "orphans", "afters", "place-train", "build", "take-back", "ask-for-room", "offer-room", "sweep", "replies"] })
     expect(seen.unknownWords).toMatchObject({ status: 404, body: { error: { kind: "unknown" } } })
   })
 
