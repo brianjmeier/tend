@@ -1,6 +1,6 @@
 ID: MACH-04
-Status: in-review
-Status was: doing
+Status: done
+Landed: 81caac593b, 9a55a6fccc
 Type: bug
 Created: 2026-12-02
 Project: machines
@@ -18,6 +18,7 @@ Spec: [Machines](../spec.md)
 
 - 2 Dec, 21:00 (FD-R487): a builder started; an independent read before it lands.
 - 2 Dec, 21:30 (FD-R495): paused on his word at a clean point; its state is in the report beside the worktrees.
+- 9 Dec: main fixed it. A cut is derived from the turn edges the conversation keeps, and a turn whose program is gone with no stop asked stays cut. The guard is "a Tendy cut off mid-turn by a restart carries on" in `apps/daemon/src/compose-listeners.test.ts`: the daemon's stop and a program that ended first are each revived once, a person's Stop is not, automations off reads stoppedByDaemon, and a start stopped mid-revive tells nothing.
 
 ## Joined from AFTER-286: A turn's start and end are kept with the conversation
 

@@ -320,7 +320,7 @@ Home and the machines it links: a daemon that stays up, survives a power cut and
 | [MACH-01 — A repository clone survives a power cut](machines/issues/01-a-repository-clone-survives-a-power-cut.md) | bug | ready-for-agent |
 | [MACH-02 — Folders nobody owns are listed with a way to remove them](machines/issues/02-folders-nobody-owns-are-listed-with-a-way-to-remove-them.md) | feature | ready-for-agent |
 | [MACH-03 — A cut ends everything the process started](machines/issues/03-a-cut-ends-everything-the-process-started.md) | bug | ready-for-agent |
-| [MACH-04 — A Tendy working when Tend restarts is working again after](machines/issues/04-a-tendy-working-when-tend-restarts-is-working-again-after.md) | bug | in-review |
+| [MACH-04 — A Tendy working when Tend restarts is working again after](machines/issues/04-a-tendy-working-when-tend-restarts-is-working-again-after.md) | bug | done |
 | [MACH-05 — A start of a far daemon that never returns ends](machines/issues/05-a-start-of-a-far-daemon-that-never-returns-ends.md) | bug | needs-triage |
 | [MACH-06 — After a night the daemon accepts calls and never answers](machines/issues/06-after-a-night-the-daemon-accepts-calls-and-never-answers.md) | bug | needs-triage |
 
