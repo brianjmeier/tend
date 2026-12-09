@@ -5,7 +5,7 @@ import { join } from "node:path"
 
 import { FAKE_START, manualClock } from "./fake"
 import { RUN_STOP_GRACE_MS } from "./index"
-import { realRun, realWorld } from "./real"
+import { bunWhich, programsOnPath, realRun, realWorld } from "./real"
 
 const world = realWorld()
 const ROOT = await realpath(await mkdtemp(join(tmpdir(), "tend-run-")))
@@ -26,7 +26,7 @@ const fifo = async (): Promise<string> => {
 }
 
 const shell = (script: string, told: string, signal: AbortSignal): Promise<unknown> =>
-  realRun(manualClock(FAKE_START))({ program: "/bin/sh", args: ["-c", script, "sh", told], cwd: ROOT, env: [["PATH", PATH]], stdin: new Uint8Array() }, signal).catch((error: unknown) => error)
+  realRun(manualClock(FAKE_START), programsOnPath(bunWhich))({ program: "/bin/sh", args: ["-c", script, "sh", told], cwd: ROOT, env: [["PATH", PATH]], stdin: new Uint8Array() }, signal).catch((error: unknown) => error)
 
 describe("a process run is stopped by a signal it can clean up after", () => {
   test("an abort sends TERM first, which a program can trap and act on", async () => {
@@ -65,7 +65,7 @@ describe("a process run that ignores TERM", () => {
     const stop = new AbortController()
     const ended = { yet: false }
     const closed = readFile(held, "utf8").then(() => { ended.yet = true })
-    const running = realRun(clock)({ program: "/bin/sh", args: ["-c", `trap '' TERM; exec 3>"$2"; echo ready > "$1"; while :; do sleep 0.02 3>&-; done`, "sh", told, held], cwd: ROOT, env: [["PATH", PATH]], stdin: new Uint8Array() }, stop.signal).catch((error: unknown) => error)
+    const running = realRun(clock, programsOnPath(bunWhich))({ program: "/bin/sh", args: ["-c", `trap '' TERM; exec 3>"$2"; echo ready > "$1"; while :; do sleep 0.02 3>&-; done`, "sh", told, held], cwd: ROOT, env: [["PATH", PATH]], stdin: new Uint8Array() }, stop.signal).catch((error: unknown) => error)
     expect(await readFile(told, "utf8")).toBe("ready\n")
     stop.abort(new Error("cut"))
     await running

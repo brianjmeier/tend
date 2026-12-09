@@ -123,7 +123,37 @@ const pathVarOf = (cmd: Command): string | undefined => {
   return found
 }
 
-const preflightSpawn = (cmd: Command): SpawnFault | null => {
+export type Which = (program: string, cwd: string, path: string | null) => string | null
+
+export const bunWhich: Which = (program, cwd, path) => (path === null ? Bun.which(program, { cwd }) : Bun.which(program, { cwd, PATH: path }))
+
+type OnPath = (program: string, cwd: string, path: string | null) => boolean
+
+const runnable = (at: string): boolean => {
+  try {
+    accessSync(at, fileConstants.X_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export const programsOnPath = (which: Which): OnPath => {
+  const found = new Map<string, string>()
+  return (program, cwd, path) => {
+    const searched = path ?? process.env.PATH ?? ""
+    const relative = searched.split(":").some((entry) => !entry.startsWith("/"))
+    const key = [program, searched, relative ? cwd : ""].join("\0")
+    const known = found.get(key)
+    if (known !== undefined && runnable(known)) return true
+    const located = which(program, cwd, path)
+    if (located === null) found.delete(key)
+    else found.set(key, located)
+    return located !== null
+  }
+}
+
+const preflightSpawn = (cmd: Command, onPath: OnPath): SpawnFault | null => {
   try {
     if (!statSync(cmd.cwd).isDirectory()) return { kind: "other", why: `the folder ${cmd.cwd} it was to start in does not exist` }
   } catch (error) {
@@ -144,10 +174,7 @@ const preflightSpawn = (cmd: Command): SpawnFault | null => {
       return { kind: "other", why: `${program}: ${String(error)}` }
     }
   }
-  const pathVar = pathVarOf(cmd)
-  const found = pathVar === undefined ? Bun.which(program, { cwd: cmd.cwd }) : Bun.which(program, { cwd: cmd.cwd, PATH: pathVar })
-  if (found === null) return { kind: "not-found", program }
-  return null
+  return onPath(program, cmd.cwd, pathVarOf(cmd) ?? null) ? null : { kind: "not-found", program }
 }
 
 const faultWords = (fault: SpawnFault): string => {
@@ -193,9 +220,9 @@ const childEnv = (cmd: Command): Record<string, string> => Object.fromEntries(cm
 
 const notStarted = (why: string): Output => ({ exit: { kind: "not-started", why }, stdout: new Uint8Array(), stderr: new Uint8Array() })
 
-export const realRun = (timers: Timers): Processes["run"] => (cmd, signal) => {
+export const realRun = (timers: Timers, onPath: OnPath): Processes["run"] => (cmd, signal) => {
   if (signal !== null && signal.aborted) return Promise.reject(signal.reason)
-  const fault = preflightSpawn(cmd)
+  const fault = preflightSpawn(cmd, onPath)
   if (fault !== null) return Promise.resolve(notStarted(faultWords(fault)))
   let child: Bun.Subprocess<Uint8Array, "pipe", "pipe">
   try {
@@ -331,7 +358,8 @@ export const realTerminal =
     }
   }
 
-const realProcesses = (boot: number): Processes => {
+export const realProcesses = (boot: number, which: Which): Processes => {
+  const onPath = programsOnPath(which)
   const groupOf = (child: Bun.Subprocess): Group => {
     const exit = endOf(child)
     return {
@@ -344,7 +372,7 @@ const realProcesses = (boot: number): Processes => {
     }
   }
   const started = async <T>(cmd: Command, spawned: (at: string[]) => T): Promise<T | SpawnFault> => {
-    const fault = preflightSpawn(cmd)
+    const fault = preflightSpawn(cmd, onPath)
     if (fault !== null) return fault
     try {
       return spawned([cmd.program, ...cmd.args])
@@ -353,7 +381,7 @@ const realProcesses = (boot: number): Processes => {
     }
   }
   return {
-    run: realRun(realClock),
+    run: realRun(realClock, onPath),
     group: (cmd) =>
       started(cmd, (at) => {
         const child = Bun.spawn(at, { cwd: cmd.cwd, env: childEnv(cmd), stdio: ["ignore", "ignore", "ignore"], detached: true })
@@ -653,7 +681,7 @@ export const realWorld = (): World => ({
   random: systemRandom,
   crypto: systemCryptography,
   env: realEnv,
-  processes: realProcesses(bootOf()),
+  processes: realProcesses(bootOf(), bunWhich),
   files: realFiles(),
   http: realHttp,
   sockets: realSockets(),
