@@ -124,10 +124,14 @@ export const SHORTCUTS: readonly Shortcut[] = [...SHELL_KEYS, ...COMPOSER_KEYS]
 
 export type KeyRow = Pick<Shortcut, "keys" | "group" | "words">
 
+export const COMMENT_KEY = "M"
+
+export const COMMENT_WORDS = "Comment on what is selected"
+
 const LISTED_ONLY: readonly KeyRow[] = [
   { keys: chord("none", "⇧↵", []), group: "Composer", words: "New line" },
   { keys: chord("none", "/", []), group: "Composer", words: "Commands" },
-  { keys: chord("none", "M", []), group: "Garden", words: "Comment on what is selected" },
+  { keys: chord("none", COMMENT_KEY, []), group: "Garden", words: COMMENT_WORDS },
   { keys: chord("none", "N", []), group: "Garden", words: "Comment mode on or off" },
   { keys: chord("⌘", "⌘-click", []), group: "Garden", words: "Pick a card to send with your next message, or put it back" },
   { keys: chord("⌘", "⌘-drag", []), group: "Garden", words: "Pick every card in the box you draw" },

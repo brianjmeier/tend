@@ -12,7 +12,7 @@ import { capture } from "../kit/pointer"
 import { Loader } from "../kit/loader"
 import { ARROW_WAYS, arrowStep, CARRY_SLOP, FOCUS_RING } from "../kit/primitives"
 import { Tip } from "../kit/tip"
-import { KEY_ROWS, ownsLetters } from "../shell/keys"
+import { COMMENT_KEY, ownsLetters } from "../shell/keys"
 import type { Size } from "../kit/measure"
 import { useScroll, useSizeOf } from "../transcript/scroll"
 import { useWords } from "../transcript/markdown"
@@ -55,16 +55,6 @@ export const useCommentClaim = (seat: CardSeat, commenter: Commenter): void => {
     return () => seat.claim(null)
   }, [seat.claim])
 }
-
-export const COMMENT_WORDS = "Comment on what is selected"
-
-const commentKey = (): string => {
-  const row = KEY_ROWS.find((one) => one.words === COMMENT_WORDS)
-  if (row === undefined) throw new Error("The keys table names the key that comments on the selection.")
-  return row.keys.printed
-}
-
-export const COMMENT_KEY = commentKey()
 
 const PRESSES = "button, a, input, textarea, select, label, summary, iframe, [contenteditable], [role=button]"
 
@@ -432,7 +422,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     selecting(event.currentTarget)
   }
   const keyed = (event: KeyboardEvent<HTMLElement>): void => {
-    if (!mine || !commentable || event.key.toLowerCase() !== "m" || event.metaKey || event.ctrlKey || event.altKey || ownsLetters(event.target)) return
+    if (!mine || !commentable || event.key.toLowerCase() !== COMMENT_KEY.toLowerCase() || event.metaKey || event.ctrlKey || event.altKey || ownsLetters(event.target)) return
     event.preventDefault()
     comment("keyboard")
   }

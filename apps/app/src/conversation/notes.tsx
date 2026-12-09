@@ -21,7 +21,7 @@ export const notesIntoDraft = (draft: string, notes: readonly Note[]): IntoDraft
   return isLongMessage(next) ? { kind: "refused", why: NOTES_OVER_BOUND } : { kind: "drafted", draft: next }
 }
 
-const counted = (count: number): string => `${count} ${count === 1 ? "note" : "notes"} to review · not sent`
+const counted = (count: number): string => `${count} ${count === 1 ? "note" : "notes"} · not sent`
 
 function NotesPress({ kind, icon, disabled, onPress, children }: { readonly kind: PressKind; readonly icon: IconName; readonly disabled: boolean; readonly onPress: () => void; readonly children: string }) {
   return (
@@ -32,10 +32,10 @@ function NotesPress({ kind, icon, disabled, onPress, children }: { readonly kind
   )
 }
 
-export function ReviewNotes({ notes, waits, onRemove, onDiscard, onDraft }: { readonly notes: readonly Note[]; readonly waits: string | null; readonly onRemove: (at: number) => void; readonly onDiscard: () => void; readonly onDraft: () => void }) {
+export function HeldNotes({ notes, waits, onRemove, onDiscard, onDraft }: { readonly notes: readonly Note[]; readonly waits: string | null; readonly onRemove: (at: number) => void; readonly onDiscard: () => void; readonly onDraft: () => void }) {
   if (notes.length === 0) return null
   return (
-    <section aria-label="Review notes" className="mt-2 grid gap-2 rounded-tab border border-line bg-surface p-3" data-review-notes="">
+    <section aria-label="Notes" className="mt-2 grid gap-2 rounded-tab border border-line bg-surface p-3" data-notes="">
       <div className="text-meta text-muted">{counted(notes.length)}</div>
       <ol className="m-0 grid max-h-64 list-none gap-2 overflow-y-auto p-0">
         {notes.map((note, index) => (

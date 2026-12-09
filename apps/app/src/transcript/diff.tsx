@@ -1,4 +1,4 @@
-import { createContext, useContext, useRef, useState, type KeyboardEvent } from "react"
+import { createContext, useContext, useId, useRef, useState, type KeyboardEvent } from "react"
 
 import type { FileEdit } from "../../../../packages/protocol/src/index"
 import { cx, Icon, type IconName } from "../kit/icons"
@@ -65,7 +65,7 @@ export const linesOf = (edit: FileEdit): readonly DiffLine[] => (edit.kind === "
 
 const headOf = (on: NoteOn): readonly string[] => (on.kind === "chat" ? [] : [on.anchor === null ? on.file : `${on.file}:${on.anchor}`, ""])
 
-const quoted = (quote: string): string => quote.split("\n").map((line) => `> ${line}`).join("\n")
+export const quoted = (quote: string): string => quote.split("\n").map((line) => `> ${line}`).join("\n")
 
 export const noteText = (note: Note): string => {
   const words = note.note.trim()
@@ -113,6 +113,7 @@ export function Diff({ file, lines }: { readonly file: string; readonly lines: r
             {open === index && notes !== null ? (
               <NoteForm
                 empty="refused"
+                quote={null}
                 onCancel={() => setOpen(null)}
                 onCollect={(note) => {
                   const taken = notes.collect({ on: { kind: "line", file, anchor: line.anchor }, quote: line.text, note })
@@ -141,7 +142,8 @@ type Collecting = "idle" | "collecting" | "failed"
 
 export type EmptyNote = "refused" | "quotes"
 
-export function NoteForm({ empty, onCollect, onCancel }: { readonly empty: EmptyNote; readonly onCollect: (note: string) => boolean; readonly onCancel: () => void }) {
+export function NoteForm({ empty, quote, onCollect, onCancel }: { readonly empty: EmptyNote; readonly quote: string | null; readonly onCollect: (note: string) => boolean; readonly onCancel: () => void }) {
+  const about = useId()
   const field = useRef<HTMLTextAreaElement | null>(null)
   const [words, setWords] = useState("")
   const [state, setState] = useState<Collecting>("idle")
@@ -160,10 +162,16 @@ export function NoteForm({ empty, onCollect, onCancel }: { readonly empty: Empty
         collect()
       }}
     >
+      {quote === null ? null : (
+        <pre id={about} className="m-0 max-h-32 overflow-y-auto whitespace-pre-wrap font-mono text-fact text-muted [overflow-wrap:anywhere]">
+          {quoted(quote)}
+        </pre>
+      )}
       <textarea
         ref={field}
         className="w-full resize-y border-0 bg-transparent p-0 font-sans text-fact text-ink outline-none placeholder:text-faint"
         aria-label="Annotation"
+        aria-describedby={quote === null ? undefined : about}
         autoFocus
         rows={2}
         value={words}

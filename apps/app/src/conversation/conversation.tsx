@@ -62,7 +62,7 @@ import { NotesContext, type Note, type Notes } from "../transcript/diff"
 import { PlacesContext } from "../transcript/places"
 import { usePlaces } from "../comments/aim"
 import { useCardsBeside } from "../transcript/cards"
-import { ANSWER_FIRST, noted, notesIntoDraft, ReviewNotes, withoutNote } from "./notes"
+import { ANSWER_FIRST, noted, notesIntoDraft, HeldNotes, withoutNote } from "./notes"
 import { FYI_WAITS_FOR, type Caption } from "../transcript/turns"
 import type { ViewerClock } from "../transcript/turn-time"
 import { lastRead, useHosting, type Hosting } from "./hosting"
@@ -866,7 +866,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
                 {backRefusal}
               </p>
             )}
-            <ReviewNotes
+            <HeldNotes
               notes={held.notes}
               waits={boxAnswer === null ? null : ANSWER_FIRST}
               onRemove={(at) => onHeld((was) => ({ ...was, notes: withoutNote(was.notes, at) }))}

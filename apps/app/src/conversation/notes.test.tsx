@@ -44,7 +44,11 @@ const EDITED: TranscriptRow = {
 
 const SAID: TranscriptRow = { kind: "agent", words: "Shelf plan:\n\n```\njars go left\nbread goes right\n```", ended: { kind: "whole" } }
 
-const stand: LiveLine = { kind: "stand", epoch: "e-1", n: 1, page: { rows: [{ n: 0, at: "2026-11-11T11:30:00.000Z", row: EDITED }, { n: 1, at: "2026-11-11T11:31:00.000Z", row: SAID }], older: null, newer: null }, open: [], queued: [] }
+const ASKED: TranscriptRow = { kind: "person", words: "put the jars away", id: null, files: [], pointed: [], how: { kind: "typed" } }
+
+const THOUGHT: TranscriptRow = { kind: "thinking", words: "The shelf is full.", cut: { kind: "whole" } }
+
+const stand: LiveLine = { kind: "stand", epoch: "e-1", n: 3, page: { rows: [{ n: 0, at: "2026-11-11T11:30:00.000Z", row: EDITED }, { n: 1, at: "2026-11-11T11:31:00.000Z", row: SAID }, { n: 2, at: "2026-11-11T11:32:00.000Z", row: ASKED }, { n: 3, at: "2026-11-11T11:33:00.000Z", row: THOUGHT }], older: null, newer: null }, open: [], queued: [] }
 
 const FILE = { id: FileId.spelled("f-1"), name: "plan.txt", mimeType: "text/plain", sizeBytes: 4 }
 
@@ -125,21 +129,21 @@ const note = async (line: string, words: string): Promise<void> => {
   fireEvent.click(body().getByRole("button", { name: "Add note" }))
 }
 
-const listed = (): HTMLElement => body().getByRole("region", { name: "Review notes" })
+const listed = (): HTMLElement => body().getByRole("region", { name: "Notes" })
 
 const draftOf = (): string => (body().getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value
 
 const sends = (client: ReturnType<typeof fakeClient>): number => client.calls.filter((call) => call.name === "tendies.say").length
 
 describe("diff notes in ordinary chat", () => {
-  test("a file edit's row draws its diff, and its notes gather in Review notes, the same note once", async () => {
+  test("a file edit's row draws its diff, and its notes gather in Notes, the same note once", async () => {
     noting(fixture(), NOTHING_HELD)
     await opened()
     expect(document.querySelector('[data-diff="src/a.ts"]')).not.toBeNull()
     await note("-10", "why?")
     await note("10", "and this")
     await note("10", "and this")
-    expect(within(listed()).getByText("2 notes to review · not sent")).toBeTruthy()
+    expect(within(listed()).getByText("2 notes · not sent")).toBeTruthy()
     expect([...listed().querySelectorAll("pre")].map((one) => one.textContent)).toEqual(["src/a.ts:-10\n\n> -old line\n\nwhy?", "src/a.ts:10\n\n> +new line\n\nand this"])
   })
 
@@ -149,7 +153,7 @@ describe("diff notes in ordinary chat", () => {
     await note("10", "looks right")
     fireEvent.click(within(listed()).getByRole("button", { name: "Add notes to draft" }))
     await waitFor(() => expect(draftOf()).toBe("my draft\n\nsrc/a.ts:10\n\n> +new line\n\nlooks right"))
-    expect(body().queryByRole("region", { name: "Review notes" })).toBeNull()
+    expect(body().queryByRole("region", { name: "Notes" })).toBeNull()
     expect(document.activeElement).toBe(body().getByRole("textbox", { name: "Message" }))
     expect(sends(client)).toBe(0)
   })
@@ -162,7 +166,7 @@ describe("diff notes in ordinary chat", () => {
     fireEvent.click(within(listed()).getByRole("button", { name: "Remove note 1" }))
     expect([...listed().querySelectorAll("pre")].map((one) => one.textContent)).toEqual(["src/a.ts:-10\n\n> -old line\n\ntwo"])
     fireEvent.click(within(listed()).getByRole("button", { name: "Discard notes" }))
-    expect([body().queryByRole("region", { name: "Review notes" }), draftOf()]).toEqual([null, "my draft"])
+    expect([body().queryByRole("region", { name: "Notes" }), draftOf()]).toEqual([null, "my draft"])
   })
 
   test("over the draft's bound keeps both the notes and the draft, and says so", async () => {
@@ -172,7 +176,7 @@ describe("diff notes in ordinary chat", () => {
     await note("10", "this tips it over")
     fireEvent.click(within(listed()).getByRole("button", { name: "Add notes to draft" }))
     expect(notices).toEqual([{ words: NOTES_OVER_BOUND, tone: "error" }])
-    expect([draftOf(), within(listed()).getByText("1 note to review · not sent") !== null]).toEqual([long, true])
+    expect([draftOf(), within(listed()).getByText("1 note · not sent") !== null]).toEqual([long, true])
   })
 
   test("notes wait while an ask owns the box", async () => {
@@ -190,9 +194,9 @@ describe("diff notes in ordinary chat", () => {
     await opened()
     await note("10", "Thistle's note")
     switchTo(MOSS)
-    expect(body().queryByRole("region", { name: "Review notes" })).toBeNull()
+    expect(body().queryByRole("region", { name: "Notes" })).toBeNull()
     switchTo(REED)
-    expect(within(listed()).getByText("1 note to review · not sent")).toBeTruthy()
+    expect(within(listed()).getByText("1 note · not sent")).toBeTruthy()
     expect(holds.current.get(MOSS)?.notes ?? []).toEqual([])
   })
 
@@ -262,6 +266,28 @@ describe("quoting the chat", () => {
     expect(document.activeElement).toBe(field)
     fireEvent.keyDown(field, { key: "Enter", metaKey: true })
     expect([...listed().querySelectorAll("pre")].map((one) => one.textContent)).toEqual(["> Shelf plan:"])
+  })
+
+  test("the person's own words quote too, and the note box shows what it quotes beside its field", async () => {
+    noting(fixture(), NOTHING_HELD)
+    await said()
+    selectIn(log(), "put the jars away")
+    fireEvent.click(commentPress()!)
+    const field = body().getByRole("textbox", { name: "Annotation" })
+    expect(document.getElementById(field.getAttribute("aria-describedby")!)?.textContent).toBe("> put the jars away")
+    fireEvent.keyDown(field, { key: "Enter", metaKey: true })
+    expect([...listed().querySelectorAll("pre")].map((one) => one.textContent)).toEqual(["> put the jars away"])
+  })
+
+  test("words in an opened thinking body quote like the rest", async () => {
+    noting(fixture(), NOTHING_HELD)
+    await said()
+    fireEvent.click(body().getByRole("button", { name: /Thinking/ }))
+    selectIn(log(), "The shelf is full.")
+    fireEvent.keyDown(log(), { key: "m" })
+    fireEvent.change(body().getByRole("textbox", { name: "Annotation" }), { target: { value: "make room" } })
+    fireEvent.click(body().getByRole("button", { name: "Add note" }))
+    expect([...listed().querySelectorAll("pre")].map((one) => one.textContent)).toEqual(["> The shelf is full.\n\nmake room"])
   })
 
   test("Esc puts the note away and keeps nothing", async () => {
