@@ -1,16 +1,17 @@
-import { done, getTendy, parseCommitId, refused, valueOf, text, type Answer, type Json, type Outcome, type Tend, type TendyId } from "tend"
+import { done, getTendy, nullable, refused, valueOf, text, type Answer, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
 import { asksOf } from "./asked"
 import { blobText, mainRead } from "./backlog"
 import { BUILD_HOURS_AT_MOST, BUILDERS_AT_MOST, REASON_CHARS, REVIEWERS_PER_HAND_IN } from "./bounds"
 import { briefOf, marked } from "./brief"
-import { buildsKept, holdKey, reviewKey, startKey, toldKey, type Builds, type HandIn, type RefusedBy, type Start, type Verdict } from "./builds"
+import { buildsKept, holdKey, reviewKey, startKey, toldKey, type Builds, type HandIn, type RefusedBy, type Review, type Start, type Verdict } from "./builds"
 import { deskRead, type Desk } from "./desk"
 import { heard } from "./heard"
 import { heldByUpkeep } from "./review"
 import { beingBuilt, boardReads, readyInOrder, tendWaits, workedOf, type BeingBuilt, type Seen } from "./shown"
 import { BUILDER_ROLE, KEEPER_ROLE, newestHandIn, REVIEWER_ROLE, standingOf, verdictOn, type BuilderOf } from "./work"
 import {
+  againstOf,
   approvedMail,
   blankWords,
   changesMail,
@@ -25,9 +26,7 @@ import {
   NOT_A_BUILDER,
   NOTHING_KEPT,
   overWords,
-  REVIEWED_ENDS,
-  reviewBriefOf,
-  noCommitWords,
+  REVIEWED_TOOL,
   TEND_GAVE_NOTHING,
   TOO_LONG_ENDS,
 } from "./words"
@@ -150,13 +149,11 @@ const started = async (tend: Tend, desk: Desk, keeper: TendyId): Promise<void> =
 }
 
 const reviewerEndings = (tend: Tend, desk: Desk, keeper: TendyId): readonly Ending[] => {
-  const named = new Set(desk.building.flatMap((one) => (one.stage.kind === "reviewing" ? [String(one.stage.reviewer)] : [])))
-  return desk.builds.reviews.flatMap((one): readonly Ending[] => {
-    if (one.kind !== "started" || named.has(one.tendy)) return []
-    const standing = desk.standing.reviewer(one.tendy)
-    if (standing === null || !childOf(tend, standing.id, keeper)) return []
-    const posted = desk.builds.verdicts.some((verdict) => verdict.builder === one.builder && verdict.round === one.round)
-    return [{ tendy: standing.id, why: posted ? REVIEWED_ENDS : NO_LONGER_REVIEWS }]
+  const building = new Set(desk.building.map((one) => String(one.tendy)))
+  const reviewers = new Set(desk.builds.reviews.flatMap((one) => (one.kind === "started" && !building.has(one.builder) ? [one.tendy] : [])))
+  return [...reviewers].flatMap((tendy): readonly Ending[] => {
+    const standing = desk.standing.reviewer(tendy)
+    return standing === null || !childOf(tend, standing.id, keeper) ? [] : [{ tendy: standing.id, why: NO_LONGER_REVIEWS }]
   })
 }
 
@@ -177,60 +174,45 @@ const told = async (tend: Tend, desk: Desk, one: BeingBuilt): Promise<void> => {
   if (last) await heldByUpkeep(tend.store, desk, one, "changes asked")
 }
 
-const reviewOnce = (builder: string, round: number, n: number): string => `upkeep-review:${new Bun.CryptoHasher("sha256").update(`${builder}#${round}#${n}`).digest("hex")}`
+export const ASSIGN = "review.assign"
 
-export const reviewBriefFor = (tend: Tend, handIn: HandIn): Promise<string | null> =>
+export const againstFor = (tend: Tend, handIn: HandIn): Promise<string | null> =>
   blobText(tend, handIn.briefed).then(
-    (said) => reviewBriefOf(handIn, marked(said)),
+    (said) => againstOf(handIn, marked(said)),
     () => null,
   )
 
-export const askReviewer = (tend: Tend, handIn: HandIn, brief: string, n: number, keeper: TendyId): Promise<Answer> => {
-  const commit = parseCommitId(handIn.commit)
-  if (typeof commit !== "string") return Promise.resolve(refused("invalid", noCommitWords(commit.text)))
-  return tend.start({ role: REVIEWER_ROLE, parent: keeper, name: null, brief, machine: null, route: null, repository: null, once: reviewOnce(handIn.builder, handIn.round, n), reads: { kind: "commit", commit, from: { kind: "clone" } }, tells: "nobody" })
+export const askReviewer = async (tend: Tend, handIn: HandIn, against: string): Promise<Answer> => {
+  const works = valueOf(await tend.repositories(), "works", nullable(text))
+  if (works.kind !== "value") return works
+  const change = { repository: works.value ?? "", base: handIn.base, head: handIn.commit, from: { kind: "clone" } }
+  return tend.call(ASSIGN, { key: handIn.builder, role: REVIEWER_ROLE, change, round: handIn.round, against, then: REVIEWED_TOOL })
 }
 
-const reviewerStarted = async (tend: Tend, handIn: HandIn, n: number, keeper: TendyId, at: number): Promise<Step> => {
-  const brief = await reviewBriefFor(tend, handIn)
-  if (brief === null) return "skipped"
-  const { builder, round } = handIn
-  const answer = await askReviewer(tend, handIn, brief, n, keeper)
-  const started = valueOf(answer, "started", text)
-  const kept: Json =
-    started.kind === "value"
-      ? { kind: "started", builder, round, n, at, tendy: started.value }
-      : { kind: "refused", builder, round, n, at, why: answer.kind === "refused" ? answer.refusal.why : TEND_GAVE_NOTHING }
-  await tend.store.update(reviewKey(builder, round, n), () => kept)
-  return started.kind === "value" ? "started" : "Tend refused"
+const keptReview = (handIn: HandIn, n: number, at: number, answer: Answer): Review => {
+  const reviewer = valueOf(answer, "reviewer", text)
+  if (reviewer.kind === "value") return { kind: "started", builder: handIn.builder, round: handIn.round, n, at, tendy: reviewer.value }
+  return { kind: "refused", builder: handIn.builder, round: handIn.round, n, at, why: answer.kind === "refused" ? answer.refusal.why : TEND_GAVE_NOTHING }
 }
 
-export const reviewClaimed = async (tend: Tend, builder: string, round: number, n: number, keeper: TendyId, at: number): Promise<boolean> => {
-  const won = { now: false }
-  await tend.store.update(reviewKey(builder, round, n), (stored) => {
-    if (stored !== null) return stored
-    won.now = true
-    return { kind: "claimed", builder, round, n, at, keeper: String(keeper) }
-  })
-  return won.now
+const reviewerAssigned = async (tend: Tend, handIn: HandIn, n: number, at: number): Promise<Step> => {
+  const against = await againstFor(tend, handIn)
+  if (against === null) return "skipped"
+  const kept = keptReview(handIn, n, at, await askReviewer(tend, handIn, against))
+  await tend.store.update(reviewKey(handIn.builder, handIn.round, n), (stored) => (kept.kind === "started" || stored === null ? (kept as unknown as Json) : stored))
+  return kept.kind === "started" ? "started" : "Tend refused"
 }
 
-const reviewerFor = async (tend: Tend, desk: Desk, one: BeingBuilt, keeper: TendyId): Promise<Step> => {
-  const builder = String(one.tendy)
-  const handIn = newestHandIn(desk.builds, builder)
+const reviewerFor = async (tend: Tend, desk: Desk, one: BeingBuilt): Promise<Step> => {
+  const handIn = newestHandIn(desk.builds, String(one.tendy))
   if (one.stage.kind !== "handed" || handIn === null) return "skipped"
-  const reviews = desk.builds.reviews.filter((review) => review.builder === builder && review.round === handIn.round)
-  const pending = reviews.filter((review) => review.kind === "claimed" && isKeeper(tend, review.keeper))
-  const mine = pending.find((review) => review.kind === "claimed" && review.keeper === String(keeper))
-  if (mine !== undefined) return reviewerStarted(tend, handIn, mine.n, keeper, desk.now)
-  if (pending.length > 0) return "skipped"
+  const reviews = desk.builds.reviews.filter((review) => review.builder === handIn.builder && review.round === handIn.round)
   if (reviews.filter((review) => review.kind === "started").length >= REVIEWERS_PER_HAND_IN) {
     await heldByUpkeep(tend.store, desk, one, "reviewers")
     return "skipped"
   }
   const n = reviews.reduce((most, review) => Math.max(most, review.n), 0) + 1
-  if (!(await reviewClaimed(tend, builder, handIn.round, n, keeper, desk.now))) return "skipped"
-  return reviewerStarted(tend, handIn, n, keeper, desk.now)
+  return reviewerAssigned(tend, handIn, n, desk.now)
 }
 
 const reviewed = async (tend: Tend, desk: Desk, keeper: TendyId): Promise<void> => {
@@ -240,7 +222,7 @@ const reviewed = async (tend: Tend, desk: Desk, keeper: TendyId): Promise<void> 
   const left = { stopped: false }
   for (const one of desk.building) {
     if (left.stopped) return
-    left.stopped = (await reviewerFor(tend, desk, one, keeper)) === "Tend refused"
+    left.stopped = (await reviewerFor(tend, desk, one)) === "Tend refused"
   }
 }
 

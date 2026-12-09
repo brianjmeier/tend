@@ -9,8 +9,8 @@ import { ask, dropTrouble, first, join, next, ticket, waitingFor } from "./keepe
 import { file, since } from "./shelf"
 import { fillThen, fillWhen, FILL_EVERY_MS, hold } from "./fill"
 import { land } from "./landing"
-import { handIn, review } from "./review"
-import { HAND_IN_SAYS, LAND_SAYS, ASK_SAYS, HOLD_SAYS, REVIEW_SAYS, DROP_SAYS, FIRST_SAYS, JOIN_SAYS, NEXT_SAYS, TICKET_SAYS, WAITING_SAYS, blankEvidenceWords, EMPTY_ASKS, emptyWords, evidenceLongWords, evidenceManyWords, gardenUnnamedWords, HERE_ONLY_BY_UPKEEP, HERE_SAYS, joinedWords, NOT_A_TENDY, notKeptWords, notOnRosterWords, REPORT_SAYS, REPORTS_FROM, tooLongWords } from "./words"
+import { handIn, reviewed } from "./review"
+import { HAND_IN_SAYS, LAND_SAYS, ASK_SAYS, HOLD_SAYS, REVIEWED_SAYS, DROP_SAYS, FIRST_SAYS, JOIN_SAYS, NEXT_SAYS, TICKET_SAYS, WAITING_SAYS, blankEvidenceWords, EMPTY_ASKS, emptyWords, evidenceLongWords, evidenceManyWords, gardenUnnamedWords, HERE_ONLY_BY_UPKEEP, HERE_SAYS, joinedWords, NOT_A_TENDY, notKeptWords, notOnRosterWords, REPORT_SAYS, REPORTS_FROM, tooLongWords } from "./words"
 
 const MINUTE = 60_000
 
@@ -125,11 +125,11 @@ export default defineToolkit({
     hold: { says: HOLD_SAYS, input: { reason: "string" }, onlyReads: false, call: (tend, input) => hold(tend, input) },
     handIn: { says: HAND_IN_SAYS, input: { commit: "string" }, onlyReads: false, call: (tend, input) => handIn(tend, input) },
     land: { says: LAND_SAYS, input: {}, onlyReads: false, call: (tend) => land(tend) },
-    review: {
-      says: REVIEW_SAYS,
-      input: { commit: "string", verdict: { type: "string", enum: ["approve", "ask for changes"] }, body: "string" },
+    reviewed: {
+      says: REVIEWED_SAYS,
+      input: { key: "string", change: { type: "schema", schema: { type: "object" } }, round: "number", review: { type: "schema", schema: { type: "object" } } },
       onlyReads: false,
-      call: (tend, input) => review(tend, input),
+      call: (tend, input) => reviewed(tend, input),
     },
   },
   listens: [{ id: "fill", every: FILL_EVERY_MS, when: fillWhen, then: fillThen }],

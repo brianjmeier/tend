@@ -9,30 +9,30 @@ import { approvedAs, byOthers, closedOn, contractOf, fine, kept, lampAt, lampTex
 afterEach(cleanupScratch)
 
 describe("Upkeep from your folder on one daemon with real git: a Builder's hand-in is reviewed and its approved fix lands", () => {
-test("a hand-in gets a Reviewer under the keeper at the next look and the card says so; its verdict reaches the Builder as mail and the Reviewer is ended", async () => {
+test("a hand-in gets a Reviewer under the keeper at the next look by review.assign and the card says so; its verdict reaches the Builder as mail and the Reviewer stays", async () => {
     const b = await reviewBench("on")
     const handed = await b.handIn(await b.commit("the lamp dims"))
     const [reviewer] = await b.reviewersUntil(1)
     const reviewing = await b.row()
-    const posted = await b.post("ask for changes", "The lamp never dims below half.")
-    const mails = await minutesUntil(b.clock, async () => ({ mails: b.verdictMails(), standing: await b.reviewers() }), (seen) => seen.mails.length === 1 && seen.standing.length === 0)
+    const posted = await b.post("changes", "The lamp never dims below half.")
+    const mails = await minutesUntil(b.clock, async () => ({ mails: b.verdictMails(), standing: await b.reviewers() }), (seen) => seen.mails.length === 1)
     const fixing = await b.rowUntil((seen) => seen[1]?.includes(" fixes ") === true)
     await b.stop()
     expect([handed.kind, reviewer?.parent, reviewing[1]]).toEqual(["done", b.keeper.tendy, `${reviewer?.name} reviews ${b.builder.name}'s work · round 1`])
-    expect([posted.kind, mails.mails[0]?.includes("asks for changes to your work of round 1"), fixing[1]]).toEqual(["done", true, `${b.builder.name} fixes what ${reviewer?.name} asked · round 2`])
+    expect([posted.kind, mails.mails[0]?.includes("asks for changes to your work of round 1"), mails.standing.map((one) => one.id), fixing[1]]).toEqual(["done", true, [reviewer?.id], `${b.builder.name} fixes what ${reviewer?.name} asked · round 2`])
   })
 
-test("changes asked, a second hand-in starts a second Reviewer for round 2", async () => {
+test("changes asked, a second hand-in goes by review.assign to round 1's Reviewer for round 2, and no second Reviewer starts", async () => {
     const b = await reviewBench("on")
     await b.handIn(await b.commit("the lamp dims"))
-    await b.reviewersUntil(1)
-    await b.post("ask for changes", "The lamp never dims below half.")
-    await minutesUntil(b.clock, b.reviewers, (seen) => seen.length === 0)
+    const [first] = await b.reviewersUntil(1)
+    await b.post("changes", "The lamp never dims below half.")
+    await b.toldUntil(1)
     const second = await b.handIn(await b.commit("the lamp dims to a tenth"))
-    await b.reviewersUntil(2)
-    const shown = await b.rowUntil((seen) => seen[1]?.endsWith("round 2") === true)
+    const shown = await b.rowUntil((seen) => seen[1]?.endsWith("round 2") === true && seen[1]?.includes(" reviews ") === true)
+    const standing = await b.reviewers()
     await b.stop()
-    expect([second.kind, b.reviewerLaunches().length, shown[1]?.includes(" reviews ")]).toEqual(["done", 2, true])
+    expect([second.kind, b.reviewerLaunches().length, standing.map((one) => one.id), shown[1]]).toEqual(["done", 1, [first?.id], `${first?.name} reviews ${b.builder.name}'s work · round 2`])
   })
 
 test("a Reviewer removed before its verdict is replaced once, by a second Reviewer", async () => {
@@ -68,7 +68,7 @@ test("Reviewers asking for changes three times hold the ticket: after two verdic
     await Promise.all(facts.map(([key, value]) => b.keeper.call("seed", { key, value: JSON.stringify(value) })))
     const third = await b.handIn(await b.commit("the lamp dims to a tenth"))
     await b.reviewersUntil(1)
-    await b.post("ask for changes", "The lamp still never dims below half.")
+    await b.post("changes", "The lamp still never dims below half.")
     const held = await minutesUntil(b.clock, async () => ({ row: await b.row(), builders: await b.builders(), standing: await b.reviewers() }), (seen) => seen.row[0] === "Filed" && seen.builders.length === 0 && seen.standing.length === 0)
     await minutesPass(b.clock, 1)
     await b.stop()
@@ -88,7 +88,7 @@ test("the third verdict asking for changes holds the ticket though the program r
     await Promise.all(facts.map(([key, value]) => b.keeper.call("seed", { key, value: JSON.stringify(value) })))
     await b.handIn(await b.commit("the lamp dims to a tenth"))
     await b.reviewersUntil(1)
-    await b.post("ask for changes", "The lamp still never dims below half.")
+    await b.post("changes", "The lamp still never dims below half.")
     for (let refusals = 0; refusals < 40; refusals += 1) b.home.program.refuseDelivery("the program takes no mail now")
     const held = await minutesUntil(b.clock, async () => ({ row: await b.row(), builders: await b.builders() }), (seen) => seen.row[0] === "Filed" && seen.builders.length === 0)
     await minutesPass(b.clock, 2)
@@ -104,8 +104,8 @@ test("an approval followed by a changed hand-in is a new round: it gets a Review
     await b.post("approve", "Checked the lamp and its tests.")
     await b.toldUntil(1)
     const second = await b.handIn(await b.commit("the lamp dims, rebased"))
-    const [reviewer] = await b.reviewersUntil(2)
-    const shown = await b.rowUntil((seen) => seen[1]?.endsWith("round 2") === true)
+    const [reviewer] = await b.reviewers()
+    const shown = await b.rowUntil((seen) => seen[1]?.endsWith("round 2") === true && seen[1]?.includes(" reviews ") === true)
     const holds = Object.keys(await b.factsOf(b.keeper)).filter((key) => key.startsWith("hold:"))
     await b.stop()
     expect([second.kind, shown, holds]).toEqual(["done", ["Being built", `${reviewer?.name} reviews ${b.builder.name}'s work · round 2`], []])
@@ -116,7 +116,7 @@ test("a verdict kept and not yet mailed refuses a hand-in and keeps nothing; the
     await b.handIn(await b.commit("the lamp dims"))
     await b.reviewersUntil(1)
     await b.automate("off")
-    await b.post("ask for changes", "The lamp never dims below half.")
+    await b.post("changes", "The lamp never dims below half.")
     const kept = JSON.stringify(await b.factsOf(b.keeper))
     const next = await b.commit("the lamp dims to a tenth")
     const early = await b.handIn(next)
@@ -179,7 +179,7 @@ test("a rebase onto a main that changed lines inside the change's context gives 
     expect(ofRebased).toEqual({ kind: "not approved", why: "this change is not the one Sorrel approved in round 1: take the closing commit off, hand in the fix with upkeep.handIn, and close the ticket again once it is approved" })
   })
 
-test("no read writes a kept fact on the daemon, for the hand-in and the review, before and under review: a refused upkeep.review and every refused upkeep.handIn, as the Builder, its Reviewer, the keeper, a Tendy of neither role and the person", async () => {
+test("no read writes a kept fact on the daemon, for the hand-in and the review, before and under review: a refused upkeep.reviewed, a refused review.post by the Reviewer and every refused upkeep.handIn, as the Builder, its Reviewer, the keeper, a Tendy of neither role and the person", async () => {
     const b = await reviewBench("on")
     const c = await contractOf(b)
     const main = await git(["rev-parse", "HEAD"], b.launch.cwd)
@@ -196,8 +196,8 @@ test("no read writes a kept fact on the daemon, for the hand-in and the review, 
     const reviewer = b.reviewerToken()
     const reviewing = await c.unchanged(async () => [
       (await b.handIn(main)).kind,
-      (await b.callAs(reviewer, "upkeep.review", fine(main))).kind,
-      (await b.callAs(reviewer, "upkeep.review", { ...fine(head), body: " " })).kind,
+      (await b.callAs(reviewer, "review.post", fine(main))).kind,
+      (await b.callAs(reviewer, "review.post", { ...fine(head), summary: " " })).kind,
       (await b.callAs(reviewer, "upkeep.handIn", { commit: main })).kind,
       (await b.callAs(reviewer, "upkeep.land", {})).kind,
       ...(await c.asOthers([["upkeep.handIn", { commit: main }], ["upkeep.land", {}], ...byOthers(head)])),
@@ -215,11 +215,11 @@ test("no read writes a kept fact on the daemon, for the hand-in and the review, 
     await b.reviewersUntil(1)
     const reviewer = b.reviewerToken()
     await b.automate("off")
-    await b.post("ask for changes", "The lamp never dims below half.")
+    await b.post("changes", "The lamp never dims below half.")
     const second = await b.commit("the lamp dims to a tenth")
     const kept = await c.unchanged(async () => [
       (await b.handIn(second)).kind,
-      (await b.callAs(reviewer, "upkeep.review", fine(first))).kind,
+      (await b.callAs(reviewer, "review.post", fine(first))).kind,
       ...(await c.asOthers([["upkeep.handIn", { commit: second }], ["upkeep.land", {}], ...byOthers(first)])),
     ])
     await b.stop()
@@ -232,7 +232,7 @@ test("no read writes a kept fact on the daemon, for the hand-in and the review, 
     const first = await b.commit("the lamp dims")
     await b.handIn(first)
     await b.reviewersUntil(1)
-    await b.post("ask for changes", "The lamp never dims below half.")
+    await b.post("changes", "The lamp never dims below half.")
     await b.commit("the lamp dims to a tenth")
     await b.toldUntil(1)
     await git(["revert", "--quiet", "--no-edit", "HEAD"], b.launch.cwd)
@@ -266,7 +266,7 @@ test("a daemon stopped after a Reviewer's start was claimed and asked, before it
     expect([asked.kind, standing.length, b.reviewerLaunches().length, facts]).toEqual(["done", 1, 1, [`review:${b.builder.id}#1#1`]])
   })
 
-test("with Automations off a verdict is kept and nothing is mailed or ended; turned on, the Builder is mailed once and the Reviewer is ended", async () => {
+test("with Automations off a verdict is kept and nothing is mailed; turned on, the Builder is mailed once and the Reviewer stays", async () => {
     const b = await reviewBench("on")
     await b.handIn(await b.commit("the lamp dims"))
     const [reviewer] = await b.reviewersUntil(1)
@@ -275,12 +275,12 @@ test("with Automations off a verdict is kept and nothing is mailed or ended; tur
     await minutesPass(b.clock, 3)
     const off = { mails: b.verdictMails().length, standing: (await b.reviewers()).length }
     await b.automate("on")
-    const on = await minutesUntil(b.clock, async () => ({ mails: b.verdictMails().length, standing: (await b.reviewers()).length }), (seen) => seen.mails === 1 && seen.standing === 0)
+    const on = await minutesUntil(b.clock, async () => ({ mails: b.verdictMails().length, standing: (await b.reviewers()).length }), (seen) => seen.mails === 1)
     await minutesPass(b.clock, 2)
     const later = b.verdictMails()
     const row = await b.rowUntil((seen) => seen[1]?.startsWith("Approved") === true)
     await b.stop()
-    expect([posted.kind, off, on]).toEqual(["done", { mails: 0, standing: 1 }, { mails: 1, standing: 0 }])
+    expect([posted.kind, off, on]).toEqual(["done", { mails: 0, standing: 1 }, { mails: 1, standing: 1 }])
     expect([later.length, later[0]?.includes("land with upkeep.land"), row[1]]).toEqual([1, true, `Approved by ${reviewer?.name} · round 1`])
   })
 

@@ -1,5 +1,5 @@
 ID: PLUG-39
-Status: ready-for-agent
+Status: in-review
 Type: feature
 Created: 2026-12-09
 Project: toolkit-plugins
@@ -31,3 +31,5 @@ The Reviewer stays across the Builder's rounds. The look no longer ends it when 
 ## Comments
 
 - 2026-12-09: split from PLUG-31 so each slice lands on its own.
+- 2026-12-09: built; the look assigns each hand-in with `review.assign` and `then: "upkeep.reviewed"`, `upkeep.review` and Upkeep's own Reviewer start and claim are gone, and the Reviewer stays until its Builder no longer builds. What differs: `round` is the hand-in's round, not 1, so `upkeep.reviewed` finds the hand-in by it and a later hand-in of an earlier round's commit is never answered as already reviewed; the round still goes to the same Reviewer, as a new head or round does. The bound of two Reviewers counts the `review:` records of the hand-in, each keeping the Reviewer `review.assign` answered, as `review.reviewed` does not say how many it started. Brian's copy of the toolkit and role is outside this worktree and was not changed. The daemon lane tests in `apps/daemon/src/compose-upkeep-b.lane.test.ts` were updated to match but not run, as the landing lane runs them.
+- 2026-12-09: left before it is done, and it blocks the landing lane: Brian's copy of the Upkeep toolkit and the `upkeep-reviewer` role, outside this tree, change the same way, landed together with this commit (the role picks `review.post`, its words say to post with it, and the toolkit has `upkeep.reviewed` in place of `upkeep.review`). Until then `review.assign` refuses his role, Upkeep keeps that as Tend's refusal and pauses starts for the hour, and his hand-ins go unreviewed. Do not land this commit or write this ticket done while his copy is unchanged. Review fixes: the daemon lane's code folder carries the review toolkit; a review refused while another keeper is starting it never replaces the start it raced. `upkeep.reviewed` takes only the review of the Reviewer assigned that round, of the commit handed in, as `pr.reviewed` does; it does not tell a call through `review.post` from a direct one, as `review.reviewed` stays the read of kept reviews and no then tool learns how it was called.
