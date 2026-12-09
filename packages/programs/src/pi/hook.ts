@@ -1,17 +1,7 @@
 import { isRecord, type GateAnswer, type Json } from "../../../protocol/src/index"
 import { parsed } from "../fields"
-import { callFor, readOwnCall, type CallTable, type HookCall, type HookSaid, type OwnCall } from "../index"
-import { GATE_SAYS } from "./translate"
-
-export const CALLS: CallTable = [
-  ["bash", { kind: "shell", field: "command" }],
-  ["edit", { kind: "call", call: "edit", field: "path", absent: null }],
-  ["write", { kind: "call", call: "edit", field: "path", absent: null }],
-  ["read", { kind: "call", call: "read", field: "path", absent: null }],
-  ["grep", { kind: "call", call: "read", field: "path", absent: "." }],
-  ["find", { kind: "call", call: "read", field: "path", absent: "." }],
-  ["ls", { kind: "call", call: "read", field: "path", absent: "." }],
-]
+import { callFor, readOwnCall, type HookCall, type HookSaid, type OwnCall } from "../index"
+import { CALLS, GATE_SAYS } from "./translate"
 
 export const ownCall = (tool: string, input: Json): OwnCall => readOwnCall(CALLS, tool, input)
 

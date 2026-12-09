@@ -177,7 +177,7 @@ for (const version of ["1", "2"] as const) {
       const steps = stepsOf(seen!.growing)
       expect(lifeOf(steps, "thinking")).toEqual(["opened thinking", "grew words", "closed as thinking"])
       expect(lifeOf(steps, "message")).toEqual(["opened message", "grew words", "closed as agent"])
-      expect(lifeOf(steps, "tool")).toEqual(["opened tool", "grew input", "grew replaced", "closed as tool"])
+      expect(lifeOf(steps, "tool")).toEqual(["opened tool", "grew input", "grew called", "grew input", "grew replaced", "closed as tool"])
       expect(outputsOf(seen!.growing)).toEqual(["replaced one", "replaced onetwo", "replaced onetwo"])
     })
 
@@ -186,7 +186,7 @@ for (const version of ["1", "2"] as const) {
       const refused = seen!.rows.findIndex((row) => row.kind === "person" && row.words === "run `touch kept-out`")
       const [thought, tool, said] = seen!.rows.slice(refused + 1, refused + 4)
       expect(thought?.kind).toBe("thinking")
-      expect(tool?.kind === "tool" ? [tool.tool, tool.outcome] : tool).toEqual(["command", { kind: "blocked", why: "Tend's gate declined OpenCode's ask for it" }])
+      expect(tool?.kind === "tool" ? [tool.called, tool.outcome] : tool).toEqual([{ kind: "program", does: "shell", gist: "touch kept-out" }, { kind: "blocked", why: "Tend's gate declined OpenCode's ask for it" }])
       expect(said).toEqual({ kind: "agent", words: "I could not run `touch kept-out`: Tend's gate declined it.", ended: { kind: "whole" } })
     })
 

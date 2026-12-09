@@ -191,12 +191,12 @@ describe("the tracer: a role that holds none of its program's own tools", () => 
   })
 
   test("a command its program runs anyway is refused at the gate, in words that say its role holds none, though the supervisor lets everything in, and nothing runs", () => {
-    const refused = seen.reader.find((row) => row.kind === "tool" && row.tool === "command")
+    const refused = seen.reader.find((row) => row.kind === "tool" && row.tool === "Bash")
     expect([seen.made.walled, refused?.kind === "tool" ? refused.outcome : null]).toEqual([false, { kind: "blocked", why: expect.stringContaining(WALLED) as never }])
   })
 
   test("its Tend tools still run", () => {
-    expect([tools(seen.reader), said(seen.reader)[2]]).toEqual([[["command", "blocked"], ["shelf.put", "done"]], "I put jam on the shelf."])
+    expect([tools(seen.reader), said(seen.reader)[2]]).toEqual([[["Bash", "blocked"], ["shelf.put", "done"]], "I put jam on the shelf."])
   })
 
   test("it has its skill's words without any tool of its program's: they come in its guidance, and no skill folder is handed to open", () => {
@@ -219,6 +219,6 @@ describe("the tracer: a role that holds none of its program's own tools", () => 
   })
 
   test("the same command by a Builder, whose role holds all, is judged by the supervisor as before and runs", () => {
-    expect([seen.made.byBuilder, tools(seen.builder)]).toEqual([true, [["command", "done"]]])
+    expect([seen.made.byBuilder, tools(seen.builder)]).toEqual([true, [["Bash", "done"]]])
   })
 })

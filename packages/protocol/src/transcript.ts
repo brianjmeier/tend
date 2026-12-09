@@ -28,6 +28,16 @@ export type ToolInput = { readonly kind: "unsaid" } | { readonly kind: "said"; r
 
 export const toolInput = union<ToolInput>({ unsaid: {}, said: { input: json } })
 
+export type ToolKind = "shell" | "read" | "write" | "edit" | "search" | "web" | "skill" | "mcp" | "codemode" | "other"
+
+export const TOOL_KINDS: readonly ToolKind[] = ["shell", "read", "write", "edit", "search", "web", "skill", "mcp", "codemode", "other"]
+
+export type Called = { readonly kind: "tend" } | { readonly kind: "agent" } | { readonly kind: "asked" } | { readonly kind: "program"; readonly does: ToolKind; readonly gist: string }
+
+export const called = union<Called>({ tend: {}, agent: {}, asked: {}, program: { does: words(TOOL_KINDS), gist: text } })
+
+export const UNNAMED_CALLED: Called = { kind: "program", does: "other", gist: "" }
+
 export type ToolOutcome =
   | { readonly kind: "done" }
   | { readonly kind: "failed"; readonly why: string }
@@ -88,7 +98,7 @@ export type TranscriptRow =
   | { readonly kind: "answer"; readonly picks: readonly AnswerPick[] }
   | { readonly kind: "agent"; readonly words: string; readonly ended: Ended }
   | { readonly kind: "thinking"; readonly words: string; readonly cut: Cut }
-  | { readonly kind: "tool"; readonly tool: string; readonly input: ToolInput; readonly output: string; readonly outcome: ToolOutcome; readonly cut: Cut; readonly edits: Edits }
+  | { readonly kind: "tool"; readonly tool: string; readonly called: Called; readonly input: ToolInput; readonly output: string; readonly outcome: ToolOutcome; readonly cut: Cut; readonly edits: Edits }
   | { readonly kind: "mail"; readonly from: Hand; readonly words: string; readonly about: MailAbout }
   | { readonly kind: "note"; readonly words: string; readonly detail: Json }
   | { readonly kind: "startedOver" }
@@ -102,7 +112,7 @@ const rowKinds = union<TranscriptRow>({
   answer: { picks: list(answerPick) },
   agent: { words: text, ended },
   thinking: { words: text, cut },
-  tool: { tool: text, input: toolInput, output: text, outcome: toolOutcome, cut, edits },
+  tool: { tool: text, called, input: toolInput, output: text, outcome: toolOutcome, cut, edits },
   mail: { from: hand, words: text, about: mailAbout },
   note: { words: text, detail: json },
   startedOver: {},
@@ -111,7 +121,7 @@ const rowKinds = union<TranscriptRow>({
   compacted: { summary },
 })
 
-export const transcriptRow: Decoder<TranscriptRow> = kindFilledSince("person", { pointed: [] }, typedWhenUnsaid(rowKinds, (value) => value.kind === "person"))
+export const transcriptRow: Decoder<TranscriptRow> = kindFilledSince("person", { pointed: [] }, kindFilledSince("tool", { called: UNNAMED_CALLED }, typedWhenUnsaid(rowKinds, (value) => value.kind === "person")))
 
 export type Cursor = { readonly kind: "before"; readonly row: number } | { readonly kind: "after"; readonly row: number }
 

@@ -140,10 +140,10 @@ describe("a Claude Code line becomes the program's events", () => {
     ])
   })
 
-  test("Claude Code's own tool opens a command item with its arguments, and a refused one closes blocked with why", () => {
+  test("Claude Code's own tool opens a call item under its name, showing it runs a shell command and its line, with its arguments, and a refused one closes blocked with why", () => {
     const bash = itemRef("toolu_01Hi8BoyLfkBA2XWAsdXQU9y")
     expect(translate(BASH)).toEqual([
-      { kind: "item-opened", item: bash, what: { kind: "command", line: "true" } },
+      { kind: "item-opened", item: bash, what: { kind: "call", does: "shell", name: "Bash", gist: "true" } },
       { kind: "tool-input", item: bash, input: { command: "true", description: "Run true" } },
     ])
     const refused = itemRef("toolu_01YFLt2qm4ruxXr76mapgMWt")
@@ -265,7 +265,7 @@ describe("Claude Code's stream, read along one run", () => {
       whole({ ...block, input: { command: "ls" } }),
     ].flatMap(follow)
     expect(heard).toEqual([
-      { kind: "item-opened", item, what: { kind: "command", line: "ls" } },
+      { kind: "item-opened", item, what: { kind: "call", does: "shell", name: "Bash", gist: "ls" } },
       { kind: "tool-input", item, input: { command: "ls" } },
     ])
   })

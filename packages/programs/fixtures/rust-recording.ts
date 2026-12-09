@@ -25,6 +25,13 @@ const tagged = (value: unknown): unknown => {
   return isFields(inner) ? { kind, ...inner } : { kind }
 }
 
+const RUST_SHELL = "bash"
+
+const whatOf = (value: unknown): unknown => {
+  const what = tagged(value)
+  return isFields(what) && what.kind === "command" ? { kind: "call", does: "shell", name: RUST_SHELL, gist: what.line } : what
+}
+
 const refusal = (value: unknown): unknown => {
   const read = tagged(value)
   return isFields(read) && read.kind === "spent" && !Object.hasOwn(read, "reason") ? { ...read, reason: null } : read
@@ -37,7 +44,7 @@ const event = (value: unknown): ProgramEvent | null => {
   const fields = isFields(inner) ? inner : {}
   const named = RENAMED[kind] ?? kind
   if (named === "resumable") return decodeProgramEvent({ kind: named, token: inner })
-  if (named === "item-opened") return decodeProgramEvent({ kind: named, item: fields.item, what: tagged(fields.kind) })
+  if (named === "item-opened") return decodeProgramEvent({ kind: named, item: fields.item, what: whatOf(fields.kind) })
   if (named === "item-closed") return decodeProgramEvent({ kind: named, item: fields.item, outcome: tagged(fields.outcome) })
   if (named === "model-refused") return decodeProgramEvent({ kind: named, refusal: refusal(inner) })
   if (named === "context-reset") return decodeProgramEvent({ kind: named, summary: null })

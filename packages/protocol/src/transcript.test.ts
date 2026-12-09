@@ -6,7 +6,7 @@ import { personLine, transcriptRow, wholeAt, wholeSegment, type TranscriptRow } 
 
 const decoded = (row: unknown) => decodeWith(transcriptRow, row)
 
-const tool = (outcome: unknown): unknown => ({ kind: "tool", tool: "command", input: { kind: "said", input: { command: "ls" } }, output: "a.ts", outcome, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } })
+const tool = (outcome: unknown): unknown => ({ kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", gist: "ls" }, input: { kind: "said", input: { command: "ls" } }, output: "a.ts", outcome, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } })
 
 describe("how the person said a line", () => {
   const pressed = { label: "Approve", tool: "messages.mail", input: { to: "t-moss", body: "ship it" }, region: "canvas", drawnBy: { kind: "tendy", tendy: "t-moss" }, at: "2026-01-05T09:00:00.000Z" }
@@ -52,8 +52,14 @@ describe("a tool row", () => {
   })
 
   test("says when its program never gave its arguments, and how much of it was left out when it was cut", () => {
-    const unsaid: TranscriptRow = { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "cut", bytes: 9_000, lines: 120, rest: { kind: "kept", bytes: 13_096 } }, edits: { files: [], cut: { kind: "whole" } } }
+    const unsaid: TranscriptRow = { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "cut", bytes: 9_000, lines: 120, rest: { kind: "kept", bytes: 13_096 } }, edits: { files: [], cut: { kind: "whole" } } }
     expect(decoded(unsaid)).toEqual({ kind: "decoded", value: unsaid })
+  })
+
+  test("names what kind of call it was, one of a known few, and one kept before rows named it reads as some other call with no gist", () => {
+    const { called: _, ...before } = tool({ kind: "done" }) as { readonly called: unknown }
+    expect(decoded(before)).toMatchObject({ kind: "decoded", value: { tool: "Bash", called: { kind: "program", does: "other", gist: "" } } })
+    expect(decoded({ ...(tool({ kind: "done" }) as object), called: { kind: "program", does: "teleport", gist: "" } }).kind).toBe("refused")
   })
 
   test("of the old shape, with a word for its outcome and nothing it was asked, is not read", () => {

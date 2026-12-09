@@ -3,17 +3,19 @@ import { parsed } from "../fields"
 import { callFor, readOwnCall, type CallTable, type HookCall, type HookSaid, type OwnCall } from "../index"
 
 export const CALLS: CallTable = [
-  ["Bash", { kind: "shell", field: "command" }],
-  ["Edit", { kind: "call", call: "edit", field: "file_path", absent: null }],
-  ["Write", { kind: "call", call: "edit", field: "file_path", absent: null }],
-  ["MultiEdit", { kind: "call", call: "edit", field: "file_path", absent: null }],
-  ["NotebookEdit", { kind: "call", call: "edit", field: "notebook_path", absent: null }],
-  ["Read", { kind: "call", call: "read", field: "file_path", absent: null }],
-  ["Grep", { kind: "call", call: "read", field: "path", absent: "." }],
-  ["Glob", { kind: "call", call: "read", field: "path", absent: "." }],
-  ["LS", { kind: "call", call: "read", field: "path", absent: "." }],
-  ["WebFetch", { kind: "call", call: "web", field: "url", absent: null }],
-  ["WebSearch", { kind: "call", call: "web", field: "query", absent: null }],
+  ["Bash", { does: "shell", gist: "command", gated: "command", absent: null }],
+  ["Edit", { does: "edit", gist: "file_path", gated: "file_path", absent: null }],
+  ["Write", { does: "write", gist: "file_path", gated: "file_path", absent: null }],
+  ["MultiEdit", { does: "edit", gist: "file_path", gated: "file_path", absent: null }],
+  ["NotebookEdit", { does: "edit", gist: "notebook_path", gated: "notebook_path", absent: null }],
+  ["Read", { does: "read", gist: "file_path", gated: "file_path", absent: null }],
+  ["Grep", { does: "search", gist: "pattern", gated: "path", absent: "." }],
+  ["Glob", { does: "search", gist: "pattern", gated: "path", absent: "." }],
+  ["LS", { does: "read", gist: "path", gated: "path", absent: "." }],
+  ["WebFetch", { does: "web", gist: "url", gated: "url", absent: null }],
+  ["WebSearch", { does: "web", gist: "query", gated: "query", absent: null }],
+  ["Skill", { does: "skill", gist: "skill", gated: "skill", absent: null }],
+  ["mcp__codemode__run", { does: "codemode", gist: "code", gated: "code", absent: null }],
 ]
 
 export const ownCall = (tool: string, input: Json): OwnCall => readOwnCall(CALLS, tool, input)

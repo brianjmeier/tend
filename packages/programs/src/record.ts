@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 
-import { ProgramName, type At, type CommandKind, type Fact, type FileEdit, type Json, type WidgetPlacement } from "../../protocol/src/index"
+import { ProgramName, TOOL_KINDS, type At, type CommandKind, type Fact, type FileEdit, type Json, type WidgetPlacement } from "../../protocol/src/index"
 import type { Files } from "../../world/src/index"
 import { isFields, type Fields } from "./fields"
 import {
@@ -91,8 +91,9 @@ const decodeItemKind = (value: unknown): ItemKind | null => {
   if (exactly(value, ["kind"]) !== null && value.kind === "thinking") return { kind: "thinking" }
   const tool = exactly(value, ["kind", "tool"])
   if (tool !== null && tool.kind === "tool" && isText(tool.tool)) return { kind: "tool", tool: tool.tool }
-  const command = exactly(value, ["kind", "line"])
-  if (command !== null && command.kind === "command" && isText(command.line)) return { kind: "command", line: command.line }
+  const call = exactly(value, ["kind", "does", "name", "gist"])
+  const does = call === null ? undefined : TOOL_KINDS.find((kind) => kind === call.does)
+  if (call !== null && call.kind === "call" && does !== undefined && isText(call.name) && isText(call.gist)) return { kind: "call", does, name: call.name, gist: call.gist }
   const agent = exactly(value, ["kind", "name"])
   if (agent !== null && agent.kind === "agent" && isText(agent.name)) return { kind: "agent", name: agent.name }
   return null

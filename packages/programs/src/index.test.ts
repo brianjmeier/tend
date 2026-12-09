@@ -9,6 +9,7 @@ import {
   gated,
   providerReason,
   readOwnCall,
+  shownCall,
   renderGuidance,
   sameRoute,
   sharedTakes,
@@ -129,9 +130,10 @@ describe("a delivery's files", () => {
 
 describe("a program's own calls", () => {
   const TABLE: CallTable = [
-    ["Bash", { kind: "shell", field: "command" }],
-    ["Write", { kind: "call", call: "edit", field: "file_path", absent: null }],
-    ["Grep", { kind: "call", call: "read", field: "path", absent: "." }],
+    ["Bash", { does: "shell", gist: "command", gated: "command", absent: null }],
+    ["Write", { does: "write", gist: "file_path", gated: "file_path", absent: null }],
+    ["Grep", { does: "search", gist: "pattern", gated: "path", absent: "." }],
+    ["Skill", { does: "skill", gist: "skill", gated: "skill", absent: null }],
   ]
 
   test("a call reads by its tool, and one naming its subject unreadably is unread", () => {
@@ -144,6 +146,15 @@ describe("a program's own calls", () => {
     expect(readOwnCall(TABLE, "Bash", { cmd: "ls" })).toEqual({ kind: "tool", call: "other", subject: null })
     expect(readOwnCall(TABLE, "mcp__slack__send", {})).toEqual({ kind: "tool", call: "mcp", subject: "mcp__slack__send {}" })
     expect(readOwnCall(TABLE, "Task", {})).toEqual({ kind: "tool", call: "other", subject: "Task {}" })
+    expect(readOwnCall(TABLE, "Skill", { skill: "tdd" })).toEqual({ kind: "tool", call: "other", subject: 'Skill {"skill":"tdd"}' })
+  })
+
+  test("a call is shown by what it does and its gist: the field its table names, and a tool the table does not know by the first words it was given", () => {
+    expect(shownCall(TABLE, "Bash", { command: "ls -la", description: "list" })).toEqual({ kind: "call", does: "shell", name: "Bash", gist: "ls -la" })
+    expect(shownCall(TABLE, "Grep", { pattern: "TODO", path: "src" })).toEqual({ kind: "call", does: "search", name: "Grep", gist: "TODO" })
+    expect(shownCall(TABLE, "Bash", { cwd: "/w" })).toEqual({ kind: "call", does: "shell", name: "Bash", gist: "" })
+    expect(shownCall(TABLE, "mcp__linear__get_issue", { id: "ABC-1", team: "core", limit: 3 })).toEqual({ kind: "call", does: "mcp", name: "mcp__linear__get_issue", gist: "ABC-1 · core" })
+    expect(shownCall(TABLE, "Teapot", null)).toEqual({ kind: "call", does: "other", name: "Teapot", gist: "" })
   })
 })
 

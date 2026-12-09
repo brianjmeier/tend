@@ -2,7 +2,7 @@ import type { Fact, Json } from "../../../protocol/src/index"
 import { costFact, tokensOf, wholePercent } from "../facts"
 import { countOf, fieldsOf, isFields, listOf, numberOf, parsed, textOf, type Fields } from "../fields"
 import { LAST_REPLY_KEY, pacedBy } from "./pace"
-import { itemOf, itemRef, usageIn, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
+import { itemOf, itemRef, shownCall, usageIn, type CallTable, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
 import { tendTool } from "../server"
 import { spentBy, type SpentSign, type SpentSigns } from "../spent"
 import { pairOf, pairsIn, unnumbered } from "../edits"
@@ -56,10 +56,20 @@ const message = (signs: readonly SpentSign[], said: Fields): readonly ProgramEve
   return [...spoken, ...counted, ...(refusal === null ? [] : [{ kind: "model-refused", refusal } as const])]
 }
 
+export const CALLS: CallTable = [
+  ["bash", { does: "shell", gist: "command", gated: "command", absent: null }],
+  ["edit", { does: "edit", gist: "path", gated: "path", absent: null }],
+  ["write", { does: "write", gist: "path", gated: "path", absent: null }],
+  ["read", { does: "read", gist: "path", gated: "path", absent: null }],
+  ["grep", { does: "search", gist: "pattern", gated: "path", absent: "." }],
+  ["find", { does: "search", gist: "pattern", gated: "path", absent: "." }],
+  ["ls", { does: "read", gist: "path", gated: "path", absent: "." }],
+]
+
 const called = (name: string, args: unknown): ItemKind => {
   const tool = tendTool(name)
   if (tool !== null) return { kind: "tool", tool }
-  return { kind: "command", line: textOf(fieldsOf(args).command) ?? `${name} ${JSON.stringify(args ?? null)}` }
+  return shownCall(CALLS, name, (args ?? null) as Json)
 }
 
 const EDIT = "edit"

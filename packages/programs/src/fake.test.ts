@@ -22,6 +22,7 @@ import {
   type Route,
   type Running,
   type TendyTurnEvent,
+  shellLine,
 } from "./index"
 
 const HELPER = "/opt/tend/helper"
@@ -90,7 +91,7 @@ const named = async ({ events }: Opened): Promise<ResumeToken> => {
 }
 
 const ran = (events: readonly ProgramEvent[], line: string): ItemOutcome | null => {
-  const opened = events.find((event) => event.kind === "item-opened" && event.what.kind === "command" && event.what.line === line)
+  const opened = events.find((event) => event.kind === "item-opened" && shellLine(event.what) === line)
   const closed = events.find((event) => event.kind === "item-closed" && opened?.kind === "item-opened" && event.item === opened.item)
   return closed?.kind === "item-closed" ? closed.outcome : null
 }

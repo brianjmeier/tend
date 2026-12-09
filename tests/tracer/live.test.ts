@@ -150,6 +150,6 @@ describe("the tracer: a Tendy's line of changes, followed by the page's client f
     expect(lifeOf(steps, "thinking")).toEqual(["opened thinking", "grew words", "closed as thinking"])
     expect(lifeOf(steps, "message")).toEqual(["opened message", "grew words", "closed as agent"])
     expect(lifeOf(steps, "tool")).toEqual(["opened tool", "grew input", "grew replaced", "closed as tool"])
-    expect(toolOf(seen!.reviewer)).toEqual({ tool: "command", input: { command: "printf 'one\\ntwo\\n'" }, output: "one" })
+    expect(toolOf(seen!.reviewer)).toEqual({ tool: "bash", input: { command: "printf 'one\\ntwo\\n'" }, output: "one" })
   })
 })

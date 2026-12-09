@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react"
 
-import { ABOUT_NOTHING, aboutKept, decodeWith, fileEdits, GIVE_CALL, isImage, isRecord, letterFrom, letterFromWords, longMessageOf, NO_EDITS, onWords, receiptIn, roleNameOf, TendyId, type CardNaming, type KeptProgram, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type MailAbout, type CommentAbout, type On, type OpenItem, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, aboutKept, decodeWith, fileEdits, GIVE_CALL, isImage, isRecord, letterFrom, letterFromWords, longMessageOf, NO_EDITS, onWords, receiptIn, roleNameOf, TendyId, type Called, type CardNaming, type KeptProgram, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type MailAbout, type CommentAbout, type On, type OpenItem, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
 import { routeWords } from "../composer/composer"
 import { ProgramMark } from "../kit/program-mark"
 import { cx, Icon, type IconName } from "../kit/icons"
@@ -402,7 +402,7 @@ function Label({ children }: { readonly children: string }) {
 
 const editsKept = (kept: Kept): Kept => (kept.kind === "row" ? { ...kept, part: "edits" } : kept)
 
-export function ToolTrace({ tool, input, output, state, cut, edits, kept }: { readonly tool: string; readonly input: ToolInput; readonly output: string; readonly state: ToolState; readonly cut: Cut; readonly edits: Edits; readonly kept: Kept }) {
+export function ToolTrace({ tool, called, input, output, state, cut, edits, kept }: { readonly tool: string; readonly called: Called; readonly input: ToolInput; readonly output: string; readonly state: ToolState; readonly cut: Cut; readonly edits: Edits; readonly kept: Kept }) {
   const why = whyOf(state)
   const [choice, setChoice] = useState<boolean | null>(null)
   const rest = useRest(output, cut, kept, asText)
@@ -436,7 +436,7 @@ export function ToolTrace({ tool, input, output, state, cut, edits, kept }: { re
     </div>
   )
   const folds = edited || input.kind === "said" || said || owned || cut.kind === "cut"
-  return <Trace kind="tool" heading={<ToolHeading name={tool} />} word={wordOf(state)} fold={folds ? { open, onToggle: () => setChoice(!open), body } : null} />
+  return <Trace kind="tool" heading={<ToolHeading tool={tool} called={called} />} word={wordOf(state)} fold={folds ? { open, onToggle: () => setChoice(!open), body } : null} />
 }
 
 function EndedLine({ ended }: { readonly ended: Ended }) {
@@ -460,7 +460,7 @@ export function Writing({ open }: { readonly open: OpenItem }) {
   if (open.kind === "thinking") return <Thinking words={open.words} cut={{ kind: "whole" }} kept={OPEN} />
   const asked = askedOf(open.tool, open.input)
   if (asked !== null) return <Asked question={asked} />
-  return <ToolTrace tool={open.tool} input={open.input} output={open.output} state={{ kind: "running" }} cut={{ kind: "whole" }} edits={NO_EDITS} kept={OPEN} />
+  return <ToolTrace tool={open.tool} called={open.called} input={open.input} output={open.output} state={{ kind: "running" }} cut={{ kind: "whole" }} edits={NO_EDITS} kept={OPEN} />
 }
 
 const DIVIDER = "my-1 flex h-6 w-full items-center gap-2 font-mono text-fact text-faint before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line"
@@ -672,7 +672,7 @@ export function Entry({ n, row, above, nameOf, programOf, edit }: { readonly n: 
       if (drew !== null) return <Drew region={drew} />
       const asked = row.outcome.kind === "done" ? askedOf(row.tool, row.input) : null
       if (asked !== null) return <Asked question={asked} />
-      return <ToolTrace tool={row.tool} input={row.input} output={row.output} state={{ kind: "ended", outcome: row.outcome }} cut={row.cut} edits={row.edits} kept={{ kind: "row", n, part: "output" }} />
+      return <ToolTrace tool={row.tool} called={row.called} input={row.input} output={row.output} state={{ kind: "ended", outcome: row.outcome }} cut={row.cut} edits={row.edits} kept={{ kind: "row", n, part: "output" }} />
     }
     case "mail":
       return row.from.kind === "person" ? <PersonWords words={row.words} caption={NO_CAPTION} carried={NOTHING_CARRIED} pointed={[]} edit={null} /> : <Letter from={row.from} words={row.words} about={row.about} waits={HEARD} nameOf={nameOf} />

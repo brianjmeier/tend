@@ -113,7 +113,7 @@ describe("the tracer: the program's own commands wait on Tend's gate through its
     expect(seen.rows.slice(0, 4)).toEqual([
       { kind: "person", words: "run `touch let-in`", id: SayId.spelled("say-let-in"), files: [], pointed: [], how: { kind: "typed" } },
       thought("run `touch let-in`"),
-      { kind: "tool", tool: "command", input: ran("touch let-in"), output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } },
+      { kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", gist: "touch let-in" }, input: ran("touch let-in"), output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } },
       { kind: "agent", words: "I ran `touch let-in`.", ended: WHOLE },
     ])
   })
@@ -123,7 +123,7 @@ describe("the tracer: the program's own commands wait on Tend's gate through its
     expect(seen.rows.slice(4, 7)).toEqual([
       { kind: "person", words: "run `touch kept-out`", id: SayId.spelled("say-kept-out"), files: [], pointed: [], how: { kind: "typed" } },
       thought("run `touch kept-out`"),
-      { kind: "tool", tool: "command", input: ran("touch kept-out"), output: REFUSED, outcome: { kind: "blocked", why: REFUSED }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } },
+      { kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", gist: "touch kept-out" }, input: ran("touch kept-out"), output: REFUSED, outcome: { kind: "blocked", why: REFUSED }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } },
     ])
     const said = seen.rows[7]
     expect(said?.kind === "agent" && said.words).toContain("gatekeeper refused it: the gatekeeper keeps kept-out out")
@@ -133,7 +133,7 @@ describe("the tracer: the program's own commands wait on Tend's gate through its
     expect(seen.rows.slice(8, 12)).toEqual([
       { kind: "person", words: "put jam on the shelf", id: SayId.spelled("say-shelf"), files: [], pointed: [], how: { kind: "typed" } },
       thought("put jam on the shelf"),
-      { kind: "tool", tool: "shelf.put", input: { kind: "said", input: { item: "jam" } }, output: JSON.stringify({ kind: "done", done: { items: ["jam"] } }), outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } },
+      { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "said", input: { item: "jam" } }, output: JSON.stringify({ kind: "done", done: { items: ["jam"] } }), outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } },
       { kind: "agent", words: "I put jam on the shelf.", ended: WHOLE },
     ])
   })
@@ -142,7 +142,7 @@ describe("the tracer: the program's own commands wait on Tend's gate through its
     expect(seen.rows.slice(12)).toEqual([
       { kind: "person", words: "run `false`", id: SayId.spelled("say-false"), files: [], pointed: [], how: { kind: "typed" } },
       thought("run `false`"),
-      { kind: "tool", tool: "command", input: ran("false"), output: "Exit code 1\n", outcome: { kind: "failed", why: "Exit code 1\n" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } },
+      { kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", gist: "false" }, input: ran("false"), output: "Exit code 1\n", outcome: { kind: "failed", why: "Exit code 1\n" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } },
       { kind: "agent", words: "I ran `false`, and it failed.", ended: WHOLE },
     ])
   })

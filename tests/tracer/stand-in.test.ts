@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
 import { ADAPTERS } from "../../packages/programs/src/adapters"
-import { prompt, tendGuidance, type LaunchPlan, type Program, type ProgramEvent, type Running } from "../../packages/programs/src/index"
+import { prompt, shellLine, tendGuidance, type LaunchPlan, type Program, type ProgramEvent, type Running } from "../../packages/programs/src/index"
 import { ProgramName } from "../../packages/protocol/src/index"
 import { localMachine } from "../../packages/world/src/index"
 import { realWorld } from "../../packages/world/src/real"
@@ -69,9 +69,9 @@ describe("Claude Code's adapter, the stand-in and the helper together", () => {
       const launch = await standIn(folder).launch(plan, end.signal)
       if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
       const seen = await turnThrough(launch.running, "run `touch made`")
-      const opened = seen.find((event) => event.kind === "item-opened" && event.what.kind === "command")
+      const opened = seen.find((event) => event.kind === "item-opened" && shellLine(event.what) !== null)
       if (opened?.kind !== "item-opened") throw new Error(`no command item in ${JSON.stringify(seen)}`)
-      expect(opened.what).toEqual({ kind: "command", line: "touch made" })
+      expect(shellLine(opened.what)).toBe("touch made")
       const closed = seen.find((event) => event.kind === "item-closed" && event.item === opened.item)
       expect(closed?.kind === "item-closed" && closed.outcome.kind).toBe("blocked")
       expect(JSON.stringify(seen)).toContain("could not be reached")

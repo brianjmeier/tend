@@ -29,21 +29,24 @@ describe("each line OpenCode writes, read alone", () => {
     expect(translate(TAPE.replayed)).toEqual([])
   })
 
-  test("a command opens under the tool's name, takes its line once OpenCode says it, gives its arguments and its output as it grows, and closes done with its output whole", () => {
-    expect(translate(TAPE.bashOpened)).toEqual([{ kind: "item-opened", item: BASH, what: { kind: "command", line: "bash" } }, { kind: "tool-input", item: BASH, input: { cwd: "." } }])
+  test("a command opens as a shell call under the tool's name, takes its line as its gist once OpenCode says it, gives its arguments and its output as it grows, and closes done with its output whole", () => {
+    expect(translate(TAPE.bashOpened)).toEqual([{ kind: "item-opened", item: BASH, what: { kind: "call", does: "shell", name: "bash", gist: "" } }, { kind: "tool-input", item: BASH, input: { cwd: "." } }])
     const input = { command: "printf hi", description: "Print hi", cwd: "." }
-    expect(translate(TAPE.bashCommand)).toEqual([{ kind: "item-opened", item: BASH, what: { kind: "command", line: "printf hi" } }, { kind: "tool-input", item: BASH, input }])
+    expect(translate(TAPE.bashCommand)).toEqual([{ kind: "item-opened", item: BASH, what: { kind: "call", does: "shell", name: "printf hi", gist: "printf hi" } }, { kind: "tool-input", item: BASH, input }])
     expect(translate(TAPE.bashGrew)).toEqual([
-      { kind: "item-opened", item: BASH, what: { kind: "command", line: "printf hi" } },
+      { kind: "item-opened", item: BASH, what: { kind: "call", does: "shell", name: "printf hi", gist: "printf hi" } },
       { kind: "tool-input", item: BASH, input },
       { kind: "tool-output", item: BASH, output: { kind: "whole", text: "hi" } },
     ])
     expect(translate(TAPE.bashDone)).toEqual([{ kind: "tool-output", item: BASH, output: { kind: "whole", text: "hi" } }, { kind: "item-closed", item: BASH, outcome: { kind: "done" } }])
   })
 
-  test("a file write opens under its tool, its arguments come when OpenCode says them, and its output closes it done", () => {
-    expect(translate(TAPE.writeOpened)).toEqual([{ kind: "item-opened", item: WRITE, what: { kind: "command", line: "write" } }])
-    expect(translate(TAPE.writeInput)).toEqual([{ kind: "tool-input", item: WRITE, input: { filePath: "/work/app/note.txt", content: "a note\n" } }])
+  test("a file write opens as an edit under its tool, its path becomes its gist and its arguments come when OpenCode says them, and its output closes it done", () => {
+    expect(translate(TAPE.writeOpened)).toEqual([{ kind: "item-opened", item: WRITE, what: { kind: "call", does: "edit", name: "write", gist: "" } }])
+    expect(translate(TAPE.writeInput)).toEqual([
+      { kind: "item-opened", item: WRITE, what: { kind: "call", does: "edit", name: "write", gist: "/work/app/note.txt" } },
+      { kind: "tool-input", item: WRITE, input: { filePath: "/work/app/note.txt", content: "a note\n" } },
+    ])
     expect(translate(TAPE.writeDone)).toEqual([{ kind: "tool-output", item: WRITE, output: { kind: "whole", text: "Wrote file successfully." } }, { kind: "item-closed", item: WRITE, outcome: { kind: "done" } }])
   })
 
@@ -126,7 +129,7 @@ describe("the lines followed in the order a Running hears them", () => {
       { kind: "item-opened", item: MESSAGE, what: { kind: "message" } },
       { kind: "item-opened", item: MESSAGE, what: { kind: "message" } },
       { kind: "item-closed", item: MESSAGE, outcome: { kind: "done" } },
-      { kind: "item-opened", item: BASH, what: { kind: "command", line: "bash" } },
+      { kind: "item-opened", item: BASH, what: { kind: "call", does: "shell", name: "bash", gist: "" } },
     ])
   })
 
@@ -205,7 +208,7 @@ describe("the lines followed in the order a Running hears them", () => {
     const pending = update({ sessionUpdate: "tool_call", toolCallId: "call_cm_2", title: "execute", kind: "other", status: "pending", rawInput: {} })
     const running = update({ sessionUpdate: "tool_call_update", toolCallId: "call_cm_2", status: "in_progress", kind: "other", title: "execute", rawInput: { code: "await tools.tend_0123456789abcdef.a(); await tools.tend_0123456789abcdef.b();" } })
     const events = heard([pending, running])
-    expect(events[0]).toEqual({ kind: "item-opened", item: ref, what: { kind: "command", line: "execute" } })
+    expect(events[0]).toEqual({ kind: "item-opened", item: ref, what: { kind: "call", does: "codemode", name: "execute", gist: "await tools.tend_0123456789abcdef.a(); await tools.tend_0123456789abcdef.b();" } })
   })
 
   test("2.x completed shell update without title keeps the opened command line when reporting non-zero exit", () => {

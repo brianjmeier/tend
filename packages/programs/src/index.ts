@@ -1,4 +1,4 @@
-import { GRAMMAR, idKind, passes, type At, type Fact, type FileEdit, type GateAnswer, type Hand, type Id, type Json, type ModelId, type ProgramCall, type ProgramCommand, type ProgramName, type ProgramTools, type Refusal, type TendyId, type Skill, type WidgetPlacement } from "../../protocol/src/index"
+import { GRAMMAR, idKind, passes, type At, type Fact, type FileEdit, type GateAnswer, type Hand, type Id, type Json, type ModelId, type ProgramCall, type ProgramCommand, type ProgramName, type ProgramTools, type Refusal, type TendyId, type Skill, type ToolKind, type WidgetPlacement } from "../../protocol/src/index"
 import type { KINDS } from "./entries"
 import { countOf, type Fields } from "./fields"
 
@@ -197,9 +197,11 @@ export type ItemKind =
   | { readonly kind: "message" }
   | { readonly kind: "thinking" }
   | { readonly kind: "tool"; readonly tool: string }
-  | { readonly kind: "command"; readonly line: string }
+  | { readonly kind: "call"; readonly does: ToolKind; readonly name: string; readonly gist: string }
   | { readonly kind: "agent"; readonly name: string }
   | { readonly kind: "asked" }
+
+export const shellLine = (what: ItemKind): string | null => (what.kind === "call" && what.does === "shell" ? what.gist : null)
 
 export type ItemOutcome =
   | { readonly kind: "done" }
@@ -321,27 +323,43 @@ export type OwnCall =
   | { readonly kind: "command"; readonly line: string }
   | { readonly kind: "tool"; readonly call: CallKind; readonly subject: string | null }
 
-export type Reading =
-  | { readonly kind: "shell"; readonly field: string }
-  | { readonly kind: "call"; readonly call: CallKind; readonly field: string; readonly absent: string | null }
+export type Reading = { readonly does: ToolKind; readonly gist: string; readonly gated: string; readonly absent: string | null }
 
 export type CallTable = readonly (readonly [string, Reading])[]
+
+export const GATED_AS: Readonly<Record<ToolKind, CallKind | "command">> = { shell: "command", read: "read", search: "read", write: "edit", edit: "edit", web: "web", mcp: "mcp", codemode: "mcp", skill: "other", other: "other" }
 
 const fieldOf = (input: Json, field: string): Json | undefined =>
   typeof input === "object" && input !== null && !Array.isArray(input) && Object.hasOwn(input, field) ? (input as { readonly [key: string]: Json })[field] : undefined
 
+const readingOf = (table: CallTable, tool: string): Reading | null => table.find(([name]) => name === tool)?.[1] ?? null
+
+const GIST_WORDS = 2
+
+export const givenWords = (input: Json): string =>
+  typeof input === "object" && input !== null && !Array.isArray(input)
+    ? Object.values(input).filter((value): value is string => typeof value === "string" && value !== "").slice(0, GIST_WORDS).join(" · ")
+    : ""
+
+export const shownCall = (table: CallTable, tool: string, input: Json): ItemKind => {
+  const reading = readingOf(table, tool)
+  if (reading !== null) {
+    const named = fieldOf(input, reading.gist)
+    return { kind: "call", does: reading.does, name: tool, gist: typeof named === "string" ? named : "" }
+  }
+  return { kind: "call", does: tool.startsWith("mcp__") ? "mcp" : "other", name: tool, gist: givenWords(input) }
+}
+
 export const readOwnCall = (table: CallTable, tool: string, input: Json): OwnCall => {
   const whole = `${tool} ${JSON.stringify(input)}`
   if (tool.startsWith("mcp__")) return { kind: "tool", call: "mcp", subject: whole }
-  const reading = table.find(([name]) => name === tool)?.[1] ?? null
-  if (reading === null) return { kind: "tool", call: "other", subject: whole }
-  const named = fieldOf(input, reading.field)
-  if (reading.kind === "shell") {
-    if (typeof named === "string") return { kind: "command", line: named }
-    return { kind: "tool", call: "other", subject: null }
-  }
-  if (named === undefined) return { kind: "tool", call: reading.call, subject: reading.absent }
-  return { kind: "tool", call: reading.call, subject: typeof named === "string" ? named : null }
+  const reading = readingOf(table, tool)
+  const gated = reading === null ? "other" : GATED_AS[reading.does]
+  if (reading === null || gated === "other") return { kind: "tool", call: "other", subject: whole }
+  const named = fieldOf(input, reading.gated)
+  if (gated === "command") return typeof named === "string" ? { kind: "command", line: named } : { kind: "tool", call: "other", subject: null }
+  if (named === undefined) return { kind: "tool", call: gated, subject: reading.absent }
+  return { kind: "tool", call: gated, subject: typeof named === "string" ? named : null }
 }
 
 export const callFor = (own: OwnCall, tool: string, input: Json, cwd: string): ProgramCall =>

@@ -1,4 +1,4 @@
-import { NO_EDITS, type Ended, type FileEdit, type Grown, type OpenItem, type ToolInput, type ToolOutcome, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { NO_EDITS, type Ended, type FileEdit, type Grown, type OpenItem, type Called, type ToolInput, type ToolOutcome, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import type { ItemKind, ItemOutcome, ItemRef, ProgramEvent } from "../../../../packages/programs/src/index"
 import { kept, keptEdits, trimmed } from "./caps"
 import type { Kept, Whole } from "./transcript"
@@ -6,7 +6,7 @@ import type { Kept, Whole } from "./transcript"
 type Slot =
   | { readonly kind: "agent"; words: string }
   | { readonly kind: "thinking"; words: string }
-  | { readonly kind: "tool"; readonly tool: string; readonly background: boolean; input: ToolInput; output: string; edits: readonly FileEdit[] }
+  | { readonly kind: "tool"; readonly tool: string; called: Called; readonly background: boolean; input: ToolInput; output: string; edits: readonly FileEdit[] }
 
 export type Moved =
   | { readonly kind: "row"; readonly item: string; readonly row: TranscriptRow; readonly wholes: readonly Whole[] }
@@ -25,23 +25,31 @@ export type Assembler = {
 const EXITED: Ended = { kind: "failed", why: "its program ended" }
 const UNFINISHED: ToolOutcome = { kind: "blocked", why: "the turn ended before it finished" }
 
-const toolNamed = (what: ItemKind, callOf: (programTool: string) => string): string => {
-  if (what.kind === "tool") return callOf(what.tool)
-  if (what.kind === "command") return "command"
-  if (what.kind === "agent") return what.name
-  return what.kind
+type Naming = { readonly tool: string; readonly called: Called }
+
+const calledBy = (what: Exclude<ItemKind, { readonly kind: "message" | "thinking" }>, callOf: (programTool: string) => string): Naming => {
+  if (what.kind === "tool") return { tool: callOf(what.tool), called: { kind: "tend" } }
+  if (what.kind === "call") return { tool: what.name, called: { kind: "program", does: what.does, gist: what.gist } }
+  if (what.kind === "agent") return { tool: what.name, called: { kind: "agent" } }
+  return { tool: what.kind, called: { kind: "asked" } }
 }
 
 const opened = (what: ItemKind, callOf: (programTool: string) => string): Slot => {
   if (what.kind === "message") return { kind: "agent", words: "" }
   if (what.kind === "thinking") return { kind: "thinking", words: "" }
-  return { kind: "tool", tool: toolNamed(what, callOf), background: what.kind === "agent", input: { kind: "unsaid" }, output: "", edits: [] }
+  return { kind: "tool", ...calledBy(what, callOf), background: what.kind === "agent", input: { kind: "unsaid" }, output: "", edits: [] }
+}
+
+const recalled = (slot: Slot | null, what: ItemKind): Grown | null => {
+  if (slot === null || slot.kind !== "tool" || what.kind !== "call") return null
+  slot.called = { kind: "program", does: what.does, gist: what.gist }
+  return { kind: "called", called: slot.called }
 }
 
 const openOf = (item: string, slot: Slot): OpenItem => {
   if (slot.kind === "agent") return { kind: "message", item, words: slot.words }
   if (slot.kind === "thinking") return { kind: "thinking", item, words: slot.words }
-  return { kind: "tool", item, tool: slot.tool, input: slot.input, output: slot.output }
+  return { kind: "tool", item, tool: slot.tool, called: slot.called, input: slot.input, output: slot.output }
 }
 
 const endedBy = (outcome: ItemOutcome): Ended => {
@@ -66,7 +74,7 @@ const shown = (slot: Slot, agentEnded: Ended, toolEnded: ToolOutcome): Kept => {
   const made = kept(slot.output)
   const edited = toolEnded.kind === "done" ? keptEdits(slot.edits) : { edits: NO_EDITS, whole: null }
   return {
-    row: { kind: "tool", tool: slot.tool, input: slot.input, output: made.text, outcome: toolEnded, cut: made.cut, edits: edited.edits },
+    row: { kind: "tool", tool: slot.tool, called: slot.called, input: slot.input, output: made.text, outcome: toolEnded, cut: made.cut, edits: edited.edits },
     wholes: [...wholesOf("output", made.whole), ...wholesOf("edits", edited.whole)],
   }
 }
@@ -119,6 +127,10 @@ export const assembler = (callOf: (programTool: string) => string): Assembler =>
       const slot = opened(event.what, callOf)
       open.set(event.item, slot)
       return [{ kind: "opened", open: openOf(event.item, slot) }]
+    }
+    if (event.kind === "item-opened") {
+      const grown = recalled(open.get(event.item) ?? null, event.what)
+      return grown === null ? [] : [{ kind: "grew", item: event.item, grown }]
     }
     if (event.kind !== "text-delta" && event.kind !== "tool-input" && event.kind !== "tool-output" && event.kind !== "tool-edits" && event.kind !== "item-closed") return []
     const slot = open.get(event.item) ?? null

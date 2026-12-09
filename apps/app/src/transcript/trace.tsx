@@ -1,5 +1,6 @@
 import type { ReactNode, SyntheticEvent } from "react"
 
+import type { Called, ToolKind } from "../../../../packages/protocol/src/index"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
 
@@ -36,13 +37,44 @@ export function Trace({ kind, heading, word, fold }: { readonly kind: "tool" | "
   )
 }
 
-export function ToolHeading({ name }: { readonly name: string }) {
+type Heading = { readonly icon: IconName; readonly verb: (tool: string) => string }
+
+const named = (tool: string): string => tool
+
+const HEADINGS: Readonly<Record<ToolKind, Heading>> = {
+  shell: { icon: "terminal", verb: () => "Run" },
+  read: { icon: "file", verb: () => "Read" },
+  write: { icon: "pencil", verb: () => "Write" },
+  edit: { icon: "pencil", verb: () => "Edit" },
+  search: { icon: "search", verb: () => "Search" },
+  web: { icon: "external", verb: () => "Fetch" },
+  skill: { icon: "read", verb: () => "Use skill" },
+  mcp: { icon: "wrench", verb: named },
+  codemode: { icon: "program", verb: () => "Run code" },
+  other: { icon: "wrench", verb: named },
+}
+
+export type ToolHead = { readonly icon: IconName; readonly verb: string; readonly gist: string }
+
+export const toolHead = (tool: string, called: Called): ToolHead => {
+  if (called.kind !== "program") return { icon: "wrench", verb: tool, gist: "" }
+  const heading = HEADINGS[called.does]
+  return { icon: heading.icon, verb: heading.verb(tool), gist: called.gist }
+}
+
+export function ToolHeading({ tool, called }: { readonly tool: string; readonly called: Called }) {
+  const head = toolHead(tool, called)
   return (
     <>
       <span className="shrink-0">
-        <Icon name="wrench" size={12} />
+        <Icon name={head.icon} size={12} />
       </span>
-      <span className="shrink-0 whitespace-nowrap font-medium">{name}</span>
+      <span className="shrink-0 whitespace-nowrap font-medium">{head.verb}</span>
+      {head.gist === "" ? null : (
+        <span className="min-w-0 flex-1 basis-0 truncate font-mono text-fact text-faint" title={head.gist} data-tool-gist="">
+          {head.gist}
+        </span>
+      )}
     </>
   )
 }

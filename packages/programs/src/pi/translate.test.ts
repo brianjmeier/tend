@@ -119,15 +119,15 @@ describe("a Pi rpc line becomes the program's events", () => {
     expect(translate(ended({ role: "user", content: [{ type: "text", text: "go" }], timestamp: 1 }))).toEqual([])
   })
 
-  test("Pi's own tool opens a command item and Tend's tool a tool item under the tool's own name; a call another tool made says nothing", () => {
+  test("Pi's own tool opens a call item named by the tool, showing what it does and its gist, and Tend's tool a tool item under the tool's own name; a call another tool made says nothing", () => {
     const start = (toolName: string, args: object, nested: boolean): string =>
       line({ type: "tool_execution_start", toolCallId: "call_1", toolName, args, ...(nested ? { parentToolCallId: "call_0" } : {}) })
     const call = itemRef("call_1")
     expect(translate(start("bash", { command: "true" }, false))).toEqual([
-      { kind: "item-opened", item: call, what: { kind: "command", line: "true" } },
+      { kind: "item-opened", item: call, what: { kind: "call", does: "shell", name: "bash", gist: "true" } },
       { kind: "tool-input", item: call, input: { command: "true" } },
     ])
-    expect(translate(start("read", { path: "a.ts" }, false))[0]).toEqual({ kind: "item-opened", item: call, what: { kind: "command", line: "read {\"path\":\"a.ts\"}" } })
+    expect(translate(start("read", { path: "a.ts" }, false))[0]).toEqual({ kind: "item-opened", item: call, what: { kind: "call", does: "read", name: "read", gist: "a.ts" } })
     expect(translate(start("mcp__tend_00112233445566ff__shelf_put", { item: "jam" }, false))[0]).toEqual({ kind: "item-opened", item: call, what: { kind: "tool", tool: "shelf_put" } })
     expect(translate(start("bash", { command: "true" }, true))).toEqual([])
   })

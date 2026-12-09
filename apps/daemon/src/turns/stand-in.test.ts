@@ -74,7 +74,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
       { kind: "turn", edge: "opened" },
       { kind: "person", words: "put jam on the shelf", id: null, files: [], pointed: [], how: { kind: "typed" } },
       { kind: "thinking", words: "Reading what was asked: put jam on the shelf", cut: { kind: "whole" } },
-      { kind: "tool", tool: "shelf_put", input: { kind: "said", input: { item: "jam" } }, output: "shelved", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
+      { kind: "tool", tool: "shelf_put", called: { kind: "tend" }, input: { kind: "said", input: { item: "jam" } }, output: "shelved", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
       { kind: "agent", words: "I put jam on the shelf.", ended: { kind: "whole" } },
       { kind: "turn", edge: "ended" },
     ]

@@ -7,7 +7,8 @@ import { pairOf, pairsIn, unnumbered, type Pair } from "../edits"
 import { contextFact, costFact } from "../facts"
 import { countOf, fieldsOf, isFields, listOf, numberOf, parsed, textOf, type Fields } from "../fields"
 import { ASK_USER_QUESTION } from "./asks"
-import { WindowName, itemOf, itemRef, providerReason, resumeToken, usageIn, type Interrupt, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
+import { CALLS } from "./hook"
+import { WindowName, itemOf, itemRef, shownCall, providerReason, resumeToken, usageIn, type Interrupt, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
 
 const AGENTS: readonly string[] = ["Task", "Agent"]
 
@@ -99,7 +100,7 @@ const what = (name: string, input: Fields, given: unknown): ItemKind => {
   if (tool !== null) return { kind: "tool", tool }
   if (name === ASK_USER_QUESTION) return { kind: "asked" }
   if (AGENTS.includes(name)) return { kind: "agent", name: textOf(input.description) ?? textOf(input.subagent_type) ?? name }
-  return { kind: "command", line: textOf(input.command) ?? `${name} ${JSON.stringify(given ?? null)}` }
+  return shownCall(CALLS, name, (given ?? null) as Json)
 }
 
 const EDITS: Readonly<Record<string, (input: Fields) => readonly Pair[] | null>> = {

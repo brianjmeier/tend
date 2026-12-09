@@ -1,18 +1,18 @@
-import { isRecord, type GateAnswer, type Json, type ProgramCall } from "../../../protocol/src/index"
+import { isRecord, type GateAnswer, type Json, type ProgramCall, type ToolKind } from "../../../protocol/src/index"
 import type { Output } from "../../../world/src/index"
 import { parsed } from "../fields"
 import type { CallKind, HookCall, HookSaid, OwnCall } from "../index"
 
 export const GATE_SAYS = "Tend's gate"
 
-type Reading = { readonly call: CallKind | "command"; readonly fields: readonly string[] }
+export type Reading = { readonly call: CallKind | "command"; readonly fields: readonly string[]; readonly does: ToolKind; readonly shows: readonly string[] }
 
 export const CALLS: Readonly<Record<string, Reading>> = {
-  execute: { call: "command", fields: ["command", "cmd"] },
-  edit: { call: "edit", fields: ["filePath", "filepath", "path"] },
-  read: { call: "read", fields: ["filePath", "filepath", "path"] },
-  search: { call: "read", fields: ["path"] },
-  fetch: { call: "web", fields: ["url"] },
+  execute: { call: "command", fields: ["command", "cmd"], does: "shell", shows: ["command", "cmd"] },
+  edit: { call: "edit", fields: ["filePath", "filepath", "path"], does: "edit", shows: ["filePath", "filepath", "path"] },
+  read: { call: "read", fields: ["filePath", "filepath", "path"], does: "read", shows: ["filePath", "filepath", "path"] },
+  search: { call: "read", fields: ["path"], does: "search", shows: ["pattern", "query", "path"] },
+  fetch: { call: "web", fields: ["url"], does: "web", shows: ["url", "query"] },
 }
 
 const fieldOf = (input: Json, field: string): string | null => {

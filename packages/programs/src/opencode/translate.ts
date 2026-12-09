@@ -2,7 +2,8 @@ import type { Json } from "../../../protocol/src/index"
 import { listedCommands } from "../commands"
 import { fieldsOf, isFields, numberOf, parsed, textOf, type Fields } from "../fields"
 import { amountOf, contextFact } from "../facts"
-import { itemRef, usageIn, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
+import { givenWords, itemRef, usageIn, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
+import { CALLS, type Reading } from "./hook"
 
 export const DECLINED = "Tend's gate declined OpenCode's ask for it"
 
@@ -42,6 +43,24 @@ const commandOf = (update: Fields): string | null => {
   return textOf(input.command) ?? textOf(input.cmd)
 }
 
+const readingOf = (update: Fields): Reading | null => {
+  const kind = textOf(update.kind) ?? ""
+  return Object.hasOwn(CALLS, kind) ? CALLS[kind]! : null
+}
+
+const gistOf = (reading: Reading, update: Fields): string | null => reading.shows.map((field) => textOf(fieldsOf(update.rawInput)[field])).find((value) => value !== null) ?? null
+
+const shownBy = (update: Fields, name: string): ItemKind => {
+  const reading = readingOf(update)
+  if (reading === null) return { kind: "call", does: "other", name, gist: givenWords(fieldsOf(update.rawInput) as Json) }
+  return { kind: "call", does: reading.does, name, gist: gistOf(reading, update) ?? "" }
+}
+
+const isShown = (update: Fields): boolean => {
+  const reading = readingOf(update)
+  return reading !== null && gistOf(reading, update) !== null
+}
+
 const singleCodeCall = (update: Fields): { readonly tool: string; readonly input: Json | null } | null => {
   const calls = fieldsOf(fieldsOf(update.rawOutput).metadata).toolCalls
   if (Array.isArray(calls) && calls.length === 1) {
@@ -66,12 +85,11 @@ const whatOf = (update: Fields): ItemKind => {
   const title = textOf(update.title)
   const tends = title === null ? null : tendTool(title)
   if (tends !== null) return { kind: "tool", tool: tends }
-  if (update.kind === "execute") return { kind: "command", line: commandOf(update) ?? title ?? "bash" }
-  return { kind: "command", line: title ?? textOf(update.kind) ?? "tool" }
+  return shownBy(update, title ?? textOf(update.kind) ?? "tool")
 }
 
 const lineOf = (what: ItemKind): string => {
-  if (what.kind === "command") return what.line
+  if (what.kind === "call") return what.gist === "" ? what.name : what.gist
   if (what.kind === "tool") return what.tool
   return what.kind
 }
@@ -119,7 +137,7 @@ const toolCall = (update: Fields): readonly ProgramEvent[] => {
 const toolCallUpdate = (update: Fields, knownLine: string | null): readonly ProgramEvent[] => {
   if (typeof update.toolCallId !== "string" || update.toolCallId === "") return []
   const command = update.kind === "execute" ? commandOf(update) : null
-  const reopened: readonly ProgramEvent[] = command === null ? [] : [{ kind: "item-opened", item: itemRef(update.toolCallId), what: { kind: "command", line: command } }]
+  const reopened: readonly ProgramEvent[] = isShown(update) ? [{ kind: "item-opened", item: itemRef(update.toolCallId), what: shownBy(update, textOf(update.title) ?? textOf(update.kind) ?? "tool") }] : []
   return [...reopened, ...inputOf(update), ...outputOf(update), ...closed(update, command ?? textOf(update.title) ?? knownLine ?? "tool")]
 }
 
@@ -238,7 +256,7 @@ export const following = (): Follow => {
   const resolveDeferred = (item: ItemRef, update: Fields): readonly ProgramEvent[] => {
     deferred.delete(item)
     const code = singleCodeCall(update)
-    const what: ItemKind = code === null ? { kind: "command", line: "execute" } : { kind: "tool", tool: code.tool }
+    const what: ItemKind = code === null ? { kind: "call", does: "codemode", name: "execute", gist: textOf(fieldsOf(update.rawInput).code) ?? "" } : { kind: "tool", tool: code.tool }
     const input: readonly ProgramEvent[] = code !== null && code.input !== null ? [{ kind: "tool-input", item, input: code.input }] : inputOf(update)
     return [{ kind: "item-opened", item, what }, ...input, ...outputOf(update), ...closed(update, lineOf(what))]
   }

@@ -36,6 +36,9 @@
           "row": {
             "kind": "tool",
             "tool": "crew.mail",
+            "called": {
+              "kind": "tend"
+            },
             "input": {
               "kind": "said",
               "input": {

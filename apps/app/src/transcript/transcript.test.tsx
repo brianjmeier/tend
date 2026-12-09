@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render } from "@testing-library/react"
 import type { ReactNode } from "react"
 
-import { TendyId, type Row, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { TendyId, type Called, type Json, type Row, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { WordsContext, type Words } from "./markdown"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
@@ -127,7 +127,7 @@ describe("the person's own words", () => {
     const question = "Start these five project gardens, with these words?"
     const how = { kind: "answered" as const, ask: "ask-five" as never, context: "starting the project gardens", question, options: [{ label: "Yes, start all five", consequence: "the five gardens start" }], picked: ["Yes, start all five"], words: "", page: { kind: "none" as const } }
     const pick: TranscriptRow = { kind: "person", words: "Yes, start all five", id: null, files: [], pointed: [], how }
-    const asked: TranscriptRow = { kind: "tool", tool: "messages.ask", input: { kind: "said", input: { questions: [{ question }] } }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }
+    const asked: TranscriptRow = { kind: "tool", tool: "messages.ask", called: { kind: "tend" }, input: { kind: "said", input: { questions: [{ question }] } }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }
     const times = (text: string): number => text.split(question).length - 1
     const under = drawn(page([asked, pick]), [])
     expect(times(under.container.textContent ?? "")).toBe(1)
@@ -168,7 +168,7 @@ describe("the transcript's page", () => {
     const view = drawn(
       page([
         { kind: "person", words: "put jam on the shelf", id: null, files: [], pointed: [], how: { kind: "typed" } },
-        { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
+        { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
         { kind: "agent", words: "Jam is on the shelf.", ended: { kind: "whole" } },
         { kind: "mail", from: { kind: "tendy", tendy: FERN }, words: "the shelf is full", about: { kind: "nothing" } },
         { kind: "agent", words: "Noted.", ended: { kind: "whole" } },
@@ -438,7 +438,7 @@ const WHOLE = { kind: "whole" } as const
 
 describe("a tool row", () => {
   test("is the tool's name and done, closed, with nothing to open when it kept nothing", () => {
-    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
     const row = view.container.querySelector("[data-trace='tool'] > div")!
     expect(row.textContent).toBe("shelf.putdone")
     expect(row.getAttribute("role")).toBeNull()
@@ -449,7 +449,7 @@ describe("a tool row", () => {
 
   test("a closed call opens to its arguments and its result, the result read into a JSON block", () => {
     const view = wrapped(
-      <Entry above={null} n={0} row={{ kind: "tool", tool: "shelf.put", input: { kind: "said", input: { item: "jam" } }, output: '{"kind":"done","done":{"items":["jam"]}}', outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />,
+      <Entry above={null} n={0} row={{ kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "said", input: { item: "jam" } }, output: '{"kind":"done","done":{"items":["jam"]}}', outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />,
     )
     const heading = view.container.querySelector("[data-trace='tool'] [aria-expanded]")!
     expect([heading.textContent, heading.getAttribute("aria-expanded"), view.container.querySelector("[data-tool-body]")]).toEqual(["shelf.putdone", "false", null])
@@ -460,14 +460,14 @@ describe("a tool row", () => {
   })
 
   test("a blocked call says so in red and is open on why, once", () => {
-    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "shelf.drop", input: { kind: "unsaid" }, output: "", outcome: { kind: "blocked", why: "the gate refused it" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "shelf.drop", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "blocked", why: "the gate refused it" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
     const word = view.getByText("blocked")
     expect([word.className.includes("text-red"), word.className.includes("font-mono")]).toEqual([true, true])
     expect(view.container.querySelector("[data-why]")!.textContent).toBe("the gate refused it")
   })
 
   test("a call that ran and failed says failed in red and is open on its output in red, which already says why", () => {
-    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "command", input: { kind: "said", input: { command: "false" } }, output: "Exit code 1\n", outcome: { kind: "failed", why: "Exit code 1\n" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", gist: "false" }, input: { kind: "said", input: { command: "false" } }, output: "Exit code 1\n", outcome: { kind: "failed", why: "Exit code 1\n" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
     expect(view.getByText("failed").className).toContain("text-red")
     expect(view.container.querySelector("[data-trace='tool'] [aria-expanded]")!.getAttribute("aria-expanded")).toBe("true")
     expect(view.getByText("Exit code 1").className).toContain("text-red")
@@ -476,12 +476,70 @@ describe("a tool row", () => {
 
   test("a capped row says how much was left out, and long output shows twelve rows until asked for all", () => {
     const output = Array.from({ length: 30 }, (_, n) => `line ${n}`).join("\n")
-    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "read", input: { kind: "unsaid" }, output, outcome: { kind: "done" }, cut: { kind: "cut", bytes: 9000, lines: 412, rest: { kind: "lost", why: "it was not kept" } }, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "read", called: { kind: "program", does: "read", gist: "" }, input: { kind: "unsaid" }, output, outcome: { kind: "done" }, cut: { kind: "cut", bytes: 9000, lines: 412, rest: { kind: "lost", why: "it was not kept" } }, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
     fireEvent.click(view.container.querySelector("[data-trace='tool'] [aria-expanded]")!)
     expect(view.container.querySelector("[data-cut]")!.textContent).toBe("+412 lines not shown: it was not kept")
     expect(view.container.querySelector("[data-tool-output] p")!.textContent!.split("\n")).toHaveLength(12)
     fireEvent.click(view.getByRole("button", { name: "Show all 30 lines" }))
     expect(view.container.querySelector("[data-tool-output] p")!.textContent!.split("\n")).toHaveLength(30)
+  })
+})
+
+describe("a program's own call", () => {
+  const ran = (tool: string, called: Called, input: Json): TranscriptRow => ({ kind: "tool", tool, called, input: { kind: "said", input }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } })
+
+  const headingOf = (row: TranscriptRow) => {
+    const view = wrapped(<Entry above={null} n={0} row={row} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    const heading = view.container.querySelector("[data-trace='tool'] [aria-expanded]")!
+    const seen = { glyph: heading.querySelector("[data-glyph]:not([data-glyph^='chevron'])")!.getAttribute("data-glyph"), words: heading.textContent, gist: heading.querySelector("[data-tool-gist]")?.textContent ?? null }
+    cleanup()
+    return seen
+  }
+
+  test("a shell command from Claude Code, pi or OpenCode heads with a terminal, Run, and its command line", () => {
+    expect([
+      headingOf(ran("Bash", { kind: "program", does: "shell", gist: "bun test apps" }, { command: "bun test apps", description: "Run the tests" })),
+      headingOf(ran("bash", { kind: "program", does: "shell", gist: "ls -la" }, { command: "ls -la" })),
+      headingOf(ran("bash", { kind: "program", does: "shell", gist: "printf hi" }, { command: "printf hi", cwd: "." })),
+    ]).toEqual([
+      { glyph: "terminal", words: "Runbun test appsdone", gist: "bun test apps" },
+      { glyph: "terminal", words: "Runls -ladone", gist: "ls -la" },
+      { glyph: "terminal", words: "Runprintf hidone", gist: "printf hi" },
+    ])
+  })
+
+  test("each kind of call has its own icon and verb, and one the table does not know goes by its own name", () => {
+    const kinds = [
+      ["Read", { kind: "program", does: "read", gist: "src/a.ts" }],
+      ["Write", { kind: "program", does: "write", gist: "src/b.ts" }],
+      ["Edit", { kind: "program", does: "edit", gist: "src/c.ts" }],
+      ["Grep", { kind: "program", does: "search", gist: "TODO" }],
+      ["WebFetch", { kind: "program", does: "web", gist: "https://example.com" }],
+      ["Skill", { kind: "program", does: "skill", gist: "tdd" }],
+      ["mcp__linear__get_issue", { kind: "program", does: "mcp", gist: "ABC-1" }],
+      ["mcp__codemode__run", { kind: "program", does: "codemode", gist: "return 1" }],
+      ["Teapot", { kind: "program", does: "other", gist: "" }],
+    ] as const
+    expect(kinds.map(([tool, called]) => headingOf(ran(tool, called, { any: "thing" })))).toEqual([
+      { glyph: "file", words: "Readsrc/a.tsdone", gist: "src/a.ts" },
+      { glyph: "pencil", words: "Writesrc/b.tsdone", gist: "src/b.ts" },
+      { glyph: "pencil", words: "Editsrc/c.tsdone", gist: "src/c.ts" },
+      { glyph: "search", words: "SearchTODOdone", gist: "TODO" },
+      { glyph: "external", words: "Fetchhttps://example.comdone", gist: "https://example.com" },
+      { glyph: "read", words: "Use skilltdddone", gist: "tdd" },
+      { glyph: "wrench", words: "mcp__linear__get_issueABC-1done", gist: "ABC-1" },
+      { glyph: "program", words: "Run codereturn 1done", gist: "return 1" },
+      { glyph: "wrench", words: "Teapotdone", gist: null },
+    ])
+  })
+
+  test("a long gist stays on one line, cut short, and the whole of it is in the arguments the row opens to", () => {
+    const line = `bun test ${"apps/app/src/transcript ".repeat(12)}`.trim()
+    const view = wrapped(<Entry above={null} n={0} row={ran("Bash", { kind: "program", does: "shell", gist: line }, { command: line })} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    const gist = view.container.querySelector("[data-tool-gist]")!
+    expect([gist.className.split(" ").includes("truncate"), gist.getAttribute("title")]).toEqual([true, line])
+    fireEvent.click(view.container.querySelector("[data-trace='tool'] [aria-expanded]")!)
+    expect(view.container.querySelector("[data-tool-body]")!.textContent).toContain(line)
   })
 })
 
@@ -519,7 +577,7 @@ describe("what is still being written", () => {
         transcript={page([{ kind: "person", words: "go", id: null, files: [], pointed: [], how: { kind: "typed" } }])}
         open={[
           { kind: "thinking", item: "t", words: "Reading" },
-          { kind: "tool", item: "c", tool: "command", input: { kind: "said", input: { command: "ls" } }, output: "a\nb" },
+          { kind: "tool", item: "c", tool: "Bash", called: { kind: "program", does: "shell", gist: "ls" }, input: { kind: "said", input: { command: "ls" } }, output: "a\nb" },
           { kind: "message", item: "m", words: "Jam is" },
         ]}
         interrupted={false}
@@ -534,7 +592,7 @@ describe("what is still being written", () => {
     )
     expect([...view.container.querySelectorAll("[data-open-item]")].map((item) => item.getAttribute("data-open-item"))).toEqual(["thinking", "tool", "message"])
     const tool = view.container.querySelector("[data-open-item='tool']")!
-    expect([tool.querySelector("[aria-expanded]")!.textContent, [...tool.querySelectorAll("p.text-faint")].map((label) => label.textContent)]).toEqual(["commandrunning", ["Arguments", "Progress · preview"]])
+    expect([tool.querySelector("[aria-expanded]")!.textContent, [...tool.querySelectorAll("p.text-faint")].map((label) => label.textContent)]).toEqual(["Runlsrunning", ["Arguments", "Progress · preview"]])
     expect(view.container.querySelector("[data-open-item='message']")!.textContent).toBe("Jam is")
   })
 

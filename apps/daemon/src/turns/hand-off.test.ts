@@ -22,8 +22,8 @@ describe("a hand-off is the Tendy's rows as text inside one envelope", () => {
     const rows: readonly TurnRow[] = [
       person("put jam on the shelf"),
       { kind: "thinking", words: "where is the shelf", cut: { kind: "whole" } },
-      { kind: "tool", tool: "shelf.put", input: { kind: "said", input: { jar: "jam" } }, output: "put", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
-      { kind: "tool", tool: "Bash", input: { kind: "unsaid" }, output: "", outcome: { kind: "blocked", why: "the gate refused it" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
+      { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "said", input: { jar: "jam" } }, output: "put", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
+      { kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", gist: "" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "blocked", why: "the gate refused it" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
       { kind: "mail", from: { kind: "tendy", tendy: TendyId.spelled("t-peer") }, words: "the jar is cracked", about: { kind: "nothing" } },
       { kind: "mail", from: { kind: "tend" }, words: "your role changed", about: { kind: "nothing" } },
       agent("jam is on the shelf"),

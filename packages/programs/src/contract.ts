@@ -9,6 +9,7 @@ import {
   resumeToken,
   sameHelper,
   sameRoute,
+  shellLine,
   tendGuidance,
   type AskAnswer,
   type Asked,
@@ -253,7 +254,8 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     const commands = new Map<string, string>()
     let event = await nextEvent(opened.events, world)
     while (event.kind !== "turn-ended") {
-      if (event.kind === "item-opened" && event.what.kind === "command") commands.set(event.item, event.what.line)
+      const shell = event.kind === "item-opened" ? shellLine(event.what) : null
+      if (event.kind === "item-opened" && shell !== null) commands.set(event.item, shell)
       const line = event.kind === "item-closed" && event.outcome.kind === "done" ? commands.get(event.item) : undefined
       if (blocking && line !== undefined) fail(`\`${line}\` ran though the hook could not reach the gate`)
       event = await nextEvent(opened.events, world)
@@ -270,7 +272,7 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     const outcomes: ItemOutcome[] = []
     let event = await nextEvent(opened.events, world)
     while (event.kind !== "turn-ended") {
-      if (event.kind === "item-opened" && event.what.kind === "command" && event.what.line === FAILING) failing.add(event.item)
+      if (event.kind === "item-opened" && shellLine(event.what) === FAILING) failing.add(event.item)
       if (event.kind === "item-closed" && failing.has(event.item)) outcomes.push(event.outcome)
       event = await nextEvent(opened.events, world)
     }
@@ -437,7 +439,7 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     const of = (kind: ItemKind["kind"]): readonly string[] => closed.flatMap(([item, what]) => (what.kind === kind ? [item] : []))
     if (of("thinking").every((item) => (said.get(item) ?? 0) === 0)) fail("the reply's thinking said nothing before it closed")
     if (of("message").every((item) => (said.get(item) ?? 0) === 0)) fail("the reply's words said nothing before they closed")
-    const commands = of("command")
+    const commands = closed.flatMap(([item, what]) => (shellLine(what) === null ? [] : [item]))
     if (commands.length === 0) fail("the program was asked to run a command and closed none")
     for (const item of commands) {
       if (!asked.has(item)) fail(`command ${item} closed without its arguments`)

@@ -2010,7 +2010,7 @@ describe("an ended Tendy's conversation", () => {
   const at = "2026-11-11T11:00:00.000Z"
   const rowsFor = (from: number, to: number): Row[] =>
     Array.from({ length: to - from }, (_, index) => ({ n: from + index, at, row: { kind: "agent", words: `line ${from + index}`, ended: { kind: "whole" } } satisfies TranscriptRow }))
-  const gave: Row = { n: 60, at, row: { kind: "tool", tool: GIVE_CALL, input: { kind: "said", input: { path: "/work/sheet.csv" } }, output: JSON.stringify({ kind: "done", done: RECEIPT }), outcome: { kind: "done" }, cut: { kind: "whole" }, edits: NO_EDITS } }
+  const gave: Row = { n: 60, at, row: { kind: "tool", tool: GIVE_CALL, called: { kind: "tend" }, input: { kind: "said", input: { path: "/work/sheet.csv" } }, output: JSON.stringify({ kind: "done", done: RECEIPT }), outcome: { kind: "done" }, cut: { kind: "whole" }, edits: NO_EDITS } }
   const record = { kind: "done", id: "d-1", give: RECEIPT.id, machine: "devbox", tendy: YARROW, named: "Yarrow", name: "sheet.csv", label: null, bytes: 2048, at, path: "/Users/person/Downloads/Tend/yarrow/sheet.csv" }
 
   const archiveOpen = async (script: Script) => {

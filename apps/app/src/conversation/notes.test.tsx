@@ -33,7 +33,8 @@ const DIFF = "@@ -10,2 +10,2 @@\n-old line\n+new line"
 
 const EDITED: TranscriptRow = {
   kind: "tool",
-  tool: "command",
+  tool: "Edit",
+  called: { kind: "program", does: "edit", gist: "src/a.ts" },
   input: { kind: "said", input: { path: "src/a.ts" } },
   output: "Edited src/a.ts",
   outcome: { kind: "done" },
@@ -112,7 +113,7 @@ const noting = (first: Data, seeded: Held) => {
 const body = () => within(document.body)
 
 const opened = async (): Promise<void> => {
-  const trace = await waitFor(() => body().getByRole("button", { name: /command/ }))
+  const trace = await waitFor(() => body().getByRole("button", { name: /Edit src\/a\.ts/ }))
   fireEvent.click(trace)
 }
 
