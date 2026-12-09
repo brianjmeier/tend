@@ -7,7 +7,7 @@ import { realWorld } from "../../packages/world/src/real"
 import type { Output, Processes } from "../../packages/world/src/index"
 import { installForHome } from "../../packages/world/src/install"
 import { infoPlist } from "../../apps/pack/src/app"
-import { beforeSlotOf, keptWords, openBuildWriter, openWriter, parsePartKey, type PartKey } from "../../apps/daemon/src/state/index"
+import { beforeSlotOf, keptWords, openBuildWriter, openWriter, parsePartKey, readState, type PartKey } from "../../apps/daemon/src/state/index"
 import { rollback, type RollbackAsked } from "../../apps/install/src/rollback"
 import { CODE, DAEMON_ENV, homeStarted, MAIN, sender } from "./daemon"
 
@@ -48,7 +48,7 @@ const partsIn = async (state: string): Promise<{ readonly build: unknown; readon
   const doc = opened.writer.doc()
   const parts = Object.fromEntries(doc.keys().map((at) => [at, doc.part(at)]))
   await opened.writer.close()
-  return { build: JSON.parse(await readFile(`${state}/state.json`, "utf8")).build, parts }
+  return { build: (await readState(realWorld(), state))?.build ?? null, parts }
 }
 
 const ended = (code: number): Output => ({ exit: { kind: "code", code }, stdout: new Uint8Array(), stderr: new Uint8Array() })
@@ -97,7 +97,7 @@ describe("going back a build, end to end with two daemons from source (no launch
       env: [],
     }
     const out: string[] = []
-    const code = await rollback({ files: world.files, processes, http: world.http, clock: world.clock }, asked, ["--yes"], (to, line) => {
+    const code = await rollback({ files: world.files, processes, http: world.http, clock: world.clock, databases: world.databases }, asked, ["--yes"], (to, line) => {
       out.push(`${to}: ${line}`)
     })
     expect({ code, errors: out.filter((line) => line.startsWith("err: ")) }).toEqual({ code: 0, errors: [] })

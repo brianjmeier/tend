@@ -4,7 +4,6 @@ import type { ModelsAnswer } from "../../../../packages/programs/src/index"
 import { nowAt, type Clock, type MachineId } from "../../../../packages/world/src/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
-import { hashOf } from "../state/disk"
 import type { PartKey, Writer } from "../state/index"
 
 export const ANSWERED_AGAIN_MS = 60 * 60_000
@@ -38,8 +37,7 @@ export type Catalogs = {
 
 const SCOPE = "catalogs"
 
-const keyOf = (entry: ProgramEntry): string =>
-  hashOf(new TextEncoder().encode(JSON.stringify([entry.kind, entry.machine, entry.executable])))
+const keyOf = (entry: ProgramEntry): string => new Bun.CryptoHasher("sha256").update(JSON.stringify([entry.kind, entry.machine, entry.executable])).digest("hex")
 
 const partOf = (key: string): PartKey => partKey([SCOPE, key])
 

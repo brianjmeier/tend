@@ -3,7 +3,7 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
-import { readIndex, readParts } from "../../apps/daemon/src/state/disk"
+import { readState } from "../../apps/daemon/src/state/index"
 import { lines } from "../../packages/programs/src/lines"
 import type { Json } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
@@ -21,11 +21,8 @@ let root = ""
 let kept: readonly Json[] = []
 
 const catalogsIn = async (state: string): Promise<readonly Json[]> => {
-  const files = realWorld().files
-  const read = await readIndex(files, state, 0)
-  if (read.kind !== "index") return []
-  const parts = await readParts(files, state, read.index)
-  return parts === null ? [] : [...parts].filter(([key]) => key.startsWith("catalogs/")).map(([, value]) => value)
+  const read = await readState(realWorld(), state)
+  return read === null ? [] : [...read.values].filter(([key]) => key.startsWith("catalogs/")).map(([, value]) => value)
 }
 
 const ran = async (): Promise<readonly Json[]> => {

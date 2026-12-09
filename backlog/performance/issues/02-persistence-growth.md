@@ -84,3 +84,5 @@ Needs Brian:
 Still waits on: PERF-01, PERF-03.
 
 Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+2026-12-09 — The state document moved to SQLite on a branch, with the owner's go-ahead on the installed Mac's numbers rather than a PERF-01 baseline: [PERF-06](06-state-in-sqlite.md) holds the decisions, the before and after numbers and the two choices left to the owner.

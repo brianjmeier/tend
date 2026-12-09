@@ -40,6 +40,7 @@ import {
 import { systemRandom } from "./crypto"
 import { systemCryptography } from "./post-quantum"
 import { realClock } from "./real-clock"
+import { realDatabases } from "./real-database"
 import { realLines } from "./real-line"
 import { realSockets } from "./real-socket"
 
@@ -666,6 +667,7 @@ export const realWorld = (): World => ({
   env: realEnv,
   processes: realProcesses(bootOf(), bunWhich),
   files: realFiles(),
+  databases: realDatabases,
   http: realHttp,
   sockets: realSockets(),
   lines: realLines,

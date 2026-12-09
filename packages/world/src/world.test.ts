@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { LINE_ECHO_CLOSE, LINE_ECHO_CODE, LINE_ECHO_REASON, NOISY, cryptographyContract, envContract, filesContract, gaugesContract, httpContract, idsContract, linesContract, processesContract, randomContract, socketsContract, timeContract, type Programs } from "./contract"
+import { LINE_ECHO_CLOSE, LINE_ECHO_CODE, LINE_ECHO_REASON, NOISY, cryptographyContract, databasesContract, envContract, filesContract, gaugesContract, httpContract, idsContract, linesContract, processesContract, randomContract, socketsContract, timeContract, type Programs } from "./contract"
 import { fakeEnv, fakeGauges, fakeHttp, fakeLines, fakeProcesses, fakeWorld, FAKE_START, manualClock, memFiles, seededRandom, seqIds, type FarEnd } from "./fake"
 import { command, sleep, type Command } from "./index"
 import { installUnder } from "./install"
@@ -57,6 +57,11 @@ filesContract("fake", async () => {
   const files = memFiles()
   await files.createDirAll("/fake/root")
   return { files, root: "/fake/root" }
+})
+databasesContract("fake", async () => {
+  const fake = fakeWorld(FAKE_START)
+  await fake.files.createDirAll("/fake/root")
+  return { databases: fake.databases, files: fake.files, root: "/fake/root" }
 })
 httpContract("fake", () => {
   const http = fakeHttp()
@@ -140,6 +145,7 @@ processesContract("real", async () => {
   return { processes: real.processes, cwd, programs: { ...REAL_PROGRAMS, missing: join(cwd, "no-such-program") } }
 })
 filesContract("real", async () => ({ files: real.files, root: await scratch() }))
+databasesContract("real", async () => ({ databases: real.databases, files: real.files, root: await scratch() }))
 httpContract("real", () => ({ http: real.http, base: `http://127.0.0.1:${server.port}`, unreachable: "http://127.0.0.1:1" }))
 
 socketsContract("real", async () => ({ sockets: real.sockets, http: real.http, folder: await scratch() }))

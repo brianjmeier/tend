@@ -101,7 +101,7 @@ import { deletionsProposed, namesProposed } from "./proposals/tendies"
 import { picksRead, roleRuns } from "./settings/roles"
 import { startsByTheTool } from "../../../packages/tend/src/starting"
 import { holderLine, holderWords, type Holder } from "./state/holder"
-import { fellBackWords, keptWords, openBuildWriter, type PartKey } from "./state/index"
+import { fellBackWords, importedWords, keptWords, openBuildWriter, type PartKey } from "./state/index"
 import { openTendies, type Tendies } from "./tendies/index"
 import { movesKept, movesOn } from "./tendies/moves"
 import { homeCopy } from "./tendies/home-copy"
@@ -276,6 +276,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   await forgetSavedTemplates(writer, report)
   if (opened.kept !== null) diagnostics.log({ kind: "start", reason: "kept the state document", subject: state, words: keptWords(opened.kept) })
   if (opened.fellBack !== null) diagnostics.log({ kind: "start", reason: "fell back on older state", subject: state, words: fellBackWords(opened.fellBack) })
+  if (opened.imported !== null) diagnostics.log({ kind: "start", reason: "brought the old state document in", subject: state, words: importedWords(opened.imported, state) })
   let calls: Runtime | null = null
   let schedule: Listeners | null = null
   let changing: Changing

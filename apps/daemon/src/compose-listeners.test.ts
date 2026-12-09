@@ -21,7 +21,7 @@ import { type Build } from "./loader/index"
 import { handedLinkCredential, link, mintLinkCredential } from "./link/index"
 import type { ThisMachine } from "./machines/here"
 import { partKey } from "./runtime/stores"
-import { beforeSlotOf, keptWords, openBuildWriter, openWriter, parsePartKey, type PartKey } from "./state/index"
+import { beforeSlotOf, keptWords, openBuildWriter, openWriter, parsePartKey, readState, type PartKey } from "./state/index"
 import { diagnostics } from "./diagnostics/index"
 import { runIsolateChild } from "./isolate/child"
 import { ISOLATE_FLAG } from "./isolate/index"
@@ -2094,7 +2094,7 @@ describe("the daemon's start, measured, through its socket", () => {
     const said = keptWords({ build: older, slot: beforeSlotOf(`${under}/state`, older) })
     expect((await startOnce(newer)).filter((line) => line === said)).toEqual([said])
     expect((await startOnce(newer)).filter((line) => line.startsWith("Kept the state document"))).toEqual([])
-    expect(JSON.parse(await readFile(`${beforeSlotOf(`${under}/state`, older)}/state.json`, "utf8")).build).toBe(older)
+    expect((await readState(world, beforeSlotOf(`${under}/state`, older)))?.build).toBe(older)
   })
 
   test("a start that set the state aside says so, and neither it nor the next start gives up the worktree of a Tendy the roster does not know: each keeps it and lists it to be given up", async () => {
@@ -2130,7 +2130,7 @@ describe("the daemon's start, measured, through its socket", () => {
       return held.held.map((one) => one.owner)
     }
     await startOnce(false)
-    for (const name of ["state.json", "state.json.1", "state.json.2", "state.json.3"]) await writeFile(`${under}/state/${name}`, "")
+    await writeFile(`${under}/state/state.db`, "these bytes were never a database, and no page of them reads")
     const fern = TendyId.spelled("t-fern")
     const trees = worktrees(repo, world.files, root)
     if ("kind" in trees) throw new Error(trees.why)
@@ -2152,9 +2152,10 @@ describe("the daemon's start, measured, through its socket", () => {
     const opened = running(await composedBy(world, first, under, ACCEPTANCE, imported, diagnosed(world).diagnostics))
     await homeStarted({ socket: opened.socket, app: new TextDecoder().decode(await world.files.read(opened.credential)) }, "local")
     await first.dispose()
-    const kept = JSON.parse(await readFile(`${under}/state/state.json`, "utf8")) as { readonly parts: Readonly<Record<string, string>> }
-    const { "roster/index": _index, ...parts } = kept.parts
-    await writeFile(`${under}/state/state.json`, JSON.stringify({ ...kept, parts }))
+    const cutting = await openWriter(world, `${under}/state`, "the test that cuts the roster's index")
+    if (cutting.kind !== "opened") throw new Error("the state did not open")
+    await cutting.writer.commit(() => new Map([[parsePartKey("roster/index") as PartKey, null]]))
+    await cutting.writer.close()
     const again = diagnosed(world)
     const runtime = createDaemonRuntime()
     const refusing = await composedBy(world, runtime, under, ACCEPTANCE, imported, again.diagnostics)

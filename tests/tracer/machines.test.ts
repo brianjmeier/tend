@@ -7,6 +7,7 @@ import { lines } from "../../packages/programs/src/lines"
 import { RUNS_HERE, standInSsh } from "../../packages/pipe/src/stand-in-ssh"
 import { startedBy, TendyId, type Answer, type DaemonReport, type MachineLink, type TendyLine, type TranscriptPage, type TranscriptRow, type WorkState, SayId } from "../../packages/protocol/src/index"
 import { realWorld } from "../../packages/world/src/real"
+import { readState } from "../../apps/daemon/src/state/index"
 import { done } from "../../packages/tend/src/answers"
 import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, waiting, type Waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
@@ -196,7 +197,7 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
     const nearToken = await tokenOf(homeUnder(), near)
     const peek = (await sender(installUnder(homeUnder()).socket)("POST", "/v1/rpc/tools.call", nearToken, { call: "shelf.peek", input: {} })).body
     const ended = (await running().send("tendies.end", { tendy: near, why: "done" })) as Answer
-    const keptOn = async (under: string): Promise<boolean> => Object.keys((JSON.parse(await readFile(`${under}/state/state.json`, "utf8")) as { readonly parts: Readonly<Record<string, string>> }).parts).some((key) => key.includes("shelf"))
+    const keptOn = async (under: string): Promise<boolean> => [...((await readState(realWorld(), `${under}/state`))?.values.keys() ?? [])].some((key) => key.includes("shelf"))
     expect([there.at(-1), peek, ended.kind]).toEqual([{ kind: "agent", words: "I put jam on the shelf.", ended: { kind: "whole" } }, { kind: "done", done: { items: [] } }, "done"])
     expect([await keptOn(homeUnder()), await keptOn(farUnder())]).toEqual([false, true])
   }, 60_000)

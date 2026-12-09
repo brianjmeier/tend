@@ -1,5 +1,5 @@
 import type { World } from "../../../packages/world/src/index"
-import { lockPath } from "../../daemon/src/state/disk"
+import { lockPath } from "../../daemon/src/state/paths"
 import { holderOf, holderWords } from "../../daemon/src/state/holder"
 import { takeOver, type Held } from "../../daemon/src/machines/take-over"
 import type { Said } from "./start"

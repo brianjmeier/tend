@@ -8,6 +8,7 @@ import {
   type Clock,
   type Command,
   type Cryptography,
+  type Databases,
   type Env,
   type Exit,
   type FileKind,
@@ -41,7 +42,11 @@ import {
   keptErrors,
   nameOf,
 } from "./index"
+import { memDatabases } from "./fake-database"
 import { cryptographyOf } from "./post-quantum"
+import { seqIds } from "./seq-ids"
+
+export { seqIds }
 
 export const FAKE_START = 1_767_603_600_000
 
@@ -379,15 +384,6 @@ export const fakeGauges = (): FakeGauges => {
   }
 }
 
-export const seqIds = (): Ids => {
-  let next = 0
-  return {
-    mint: () => {
-      next += 1
-      return `id-${next}`
-    },
-  }
-}
 
 const WORD = (1n << 64n) - 1n
 const GAMMA = 0x9e3779b97f4a7c15n
@@ -703,6 +699,8 @@ export type MemFiles = Files & {
   link(original: string, link: string): void
   spare(bytes: number): void
   cut(): void
+  peek(path: string): Uint8Array | null
+  place(path: string, bytes: Uint8Array): void
 }
 
 export const MEM_FREE_BYTES = 64 * 1024 * 1024 * 1024
@@ -779,6 +777,11 @@ export const memFiles = (): MemFiles => {
   const files: MemFiles = {
     link: (original, link) => { put(link, { kind: "link", to: original }) },
     spare: (bytes) => { spared = bytes },
+    peek: (path) => {
+      const entry = entries.get(reach(path, true))
+      return hasBytes(entry) ? entry.bytes : null
+    },
+    place: (path, bytes) => { written(path, { kind: "file", bytes }, true) },
     cut: () => {
       for (const at of unflushed) {
         const entry = entries.get(at)
@@ -1192,6 +1195,7 @@ export const fakeLines = (): FakeLines => {
 
 export type FakeWorld = {
   readonly world: World
+  readonly databases: Databases
   readonly clock: ManualClock
   readonly gauges: FakeGauges
   readonly env: FakeEnv
@@ -1210,12 +1214,14 @@ export const fakeWorld = (startsAt: number): FakeWorld => {
   const env = fakeEnv()
   const processes = fakeProcesses()
   const files = memFiles()
+  const databases = memDatabases(files)
   const scripted = fakeHttp()
   const sockets = fakeSockets()
   const lines = fakeLines()
   const http: FakeHttp = { ...scripted, send: (request, signal) => (request.socket === null ? scripted.send(request, signal) : sockets.send(request, signal)) }
   return {
-    world: { program: FAKE_PROGRAM, clock, gauges, ids: seqIds(), random: seededRandom(0n), crypto: cryptographyOf(seededRandom(1n)), env, processes, files, http, sockets, lines },
+    world: { program: FAKE_PROGRAM, clock, gauges, ids: seqIds(), random: seededRandom(0n), crypto: cryptographyOf(seededRandom(1n)), env, processes, files, databases, http, sockets, lines },
+    databases,
     clock,
     gauges,
     env,

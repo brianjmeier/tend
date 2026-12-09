@@ -16,7 +16,7 @@ import { HIDDEN_ANSWER } from "./asks/index"
 import { cutOffWords } from "./machines/applied"
 import { notWritten } from "./machines/route"
 import { PLANT_NAMES } from "./tendies/names"
-import { ACCEPTANCE, COMMAND, DEVBOX, DIED, EDGED, FAKE_REPO, FAR_COMMAND, GARDEN_TOOL, LEAVE_TOOL, MESSAGES, POST_TOOL, QUIET_MS, RULES_CHECK, SDK, STOPPED_ANSWERING, appliedUnwritten, boardBeside, briefedOn, chosen, cleanupScratch, composedAs, composedWith, cutOff, daemonOf, ended, errorOf, farBuilder, farStandIn, firstData, homeOf, imported, judgedTwice, kindOfBody, launched, leapedFor, leapedUntil, linesOf, linkKind, linkedPair, linkedPairOn, listedOf, listedOn, listingNear, mailRows, movedAgreed, nameOn, partsOf, postCode, programmedAs, reachCode, reachPair, realBuild, reviewedCode, rootOf, rowsOf, rpc, rpcAnswer, rulesCode, said, sayOf, scratch, send, shelfAsk, socketPipe, startBuilder, startOn, startedIn, startedUnder, tendyToken, unkeptOnDevbox, until, wholeRead, whyOfBody, yolo, type Daemon, type LeapingClock, type Pair, type RestingClock, type Severable, LEAP_BUDGET, LEAP_MS } from "./test-support/compose-harness"
+import { ACCEPTANCE, COMMAND, DEVBOX, DIED, EDGED, FAKE_REPO, FAR_COMMAND, GARDEN_TOOL, LEAVE_TOOL, MESSAGES, POST_TOOL, QUIET_MS, RULES_CHECK, SDK, STOPPED_ANSWERING, appliedUnwritten, boardBeside, briefedOn, chosen, cleanupScratch, composedAs, composedWith, cutOff, daemonOf, ended, errorOf, farBuilder, farStandIn, firstData, homeOf, imported, judgedTwice, kindOfBody, launched, leapedFor, leapedUntil, linesOf, linkKind, linkedPair, linkedPairOn, listedOf, listedOn, listingNear, mailRows, movedAgreed, nameOn, partsOf, postCode, programmedAs, reachCode, reachPair, realBuild, reviewedCode, rootOf, rowsOf, rpc, rpcAnswer, rulesCode, said, sayOf, scratch, stateValuesOf, send, shelfAsk, socketPipe, startBuilder, startOn, startedIn, startedUnder, tendyToken, unkeptOnDevbox, until, wholeRead, whyOfBody, yolo, type Daemon, type LeapingClock, type Pair, type RestingClock, type Severable, LEAP_BUDGET, LEAP_MS } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
@@ -772,9 +772,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
   const blue = (seen: unknown): boolean => JSON.stringify(seen).includes("blue")
 
   const keptListing = async (daemon: Daemon, of: string): Promise<Json> => {
-    const index = JSON.parse(await readFile(join(daemon.under, "state/state.json"), "utf8")) as { readonly parts: Readonly<Record<string, string>> }
-    const file = index.parts[partKey(["machines", "listed", of])]
-    return file === undefined ? null : (JSON.parse(await readFile(join(daemon.under, `state/parts/${file}.json`), "utf8")) as Json)
+    return (await stateValuesOf(daemon)).get(partKey(["machines", "listed", of])) ?? null
   }
 
   const valuesIn = (listing: Json, garden: TendyId): Json => ((listing as unknown as { readonly settings: readonly { readonly garden: string; readonly values: Json }[] } | null)?.settings.find((one) => one.garden === garden)?.values ?? null)
@@ -1620,8 +1618,7 @@ describe("with the link down, a change waits in the router's list, which the app
     await cutOff(pair)
     const answer = await rpc(pair.home, "asks.answer", pair.home.app, { ask, version: 1, replies: [{ kind: "words", words: "npm_4471_hidden" }] })
     const waiting = await waitingOn(pair.home)
-    const parts = join(pair.home.under, "state/parts")
-    const kept = await Promise.all((await readdir(parts)).filter((file) => !file.startsWith(".")).map((file) => readFile(join(parts, file), "utf8")))
+    const kept = [...(await stateValuesOf(pair.home)).values()].map((value) => JSON.stringify(value))
     await pair.stop()
     expect([answer.status === 202, errorOf(answer.body).why, waiting]).toEqual([false, notWritten(DEVBOX, HIDDEN_ANSWER), []])
     expect(kept.some((text) => text.includes("npm_4471_hidden"))).toBe(false)

@@ -445,6 +445,35 @@ export const gauge = (read: () => number): (() => number | null) => () => {
   }
 }
 
+export type SqlValue = string | number | bigint | null
+
+export type SqlRow = Readonly<Record<string, SqlValue>>
+
+export type SqlStatement = { readonly sql: string; readonly parameters: readonly unknown[] }
+
+export type Database = {
+  rows(statement: SqlStatement): readonly SqlRow[]
+  run(statement: SqlStatement): void
+  atomically(work: () => void): void
+  copyTo(path: string): void
+  close(): void
+}
+
+export type Databases = {
+  open(path: string): Database
+}
+
+export class DatabaseError extends Error {
+  readonly kind: "unreadable" | "other"
+  readonly path: string
+
+  constructor(kind: "unreadable" | "other", path: string, why: string) {
+    super(`${path}: ${why}`)
+    this.kind = kind
+    this.path = path
+  }
+}
+
 export type World = {
   readonly program: string
   readonly clock: Clock
@@ -455,6 +484,7 @@ export type World = {
   readonly env: Env
   readonly processes: Processes
   readonly files: Files
+  readonly databases: Databases
   readonly http: Http
   readonly sockets: Sockets
   readonly lines: Lines

@@ -5,7 +5,7 @@ import { join } from "node:path"
 
 import { realWorld } from "../../../../packages/world/src/real"
 import { BuildId } from "../../../../packages/protocol/src/index"
-import { beforeSlotOf, generations, openBuildWriter, openWriter, parsePartKey, restore, type PartKey } from "./index"
+import { beforeSlotOf, openBuildWriter, openWriter, parsePartKey, readState, type PartKey } from "./index"
 
 const folders: string[] = []
 
@@ -21,16 +21,33 @@ const temporary = async (): Promise<string> => {
 
 const key = (text: string): PartKey => parsePartKey(text) as PartKey
 
+const INDEX = JSON.stringify(join(import.meta.dir, "index.ts"))
+const REAL = JSON.stringify(join(import.meta.dir, "../../../../packages/world/src/real.ts"))
+
 const HOLDS = `
-import { openWriter } from ${JSON.stringify(join(import.meta.dir, "index.ts"))}
-import { realWorld } from ${JSON.stringify(join(import.meta.dir, "../../../../packages/world/src/real.ts"))}
+import { openWriter } from ${INDEX}
+import { realWorld } from ${REAL}
 const answer = await openWriter(realWorld(), process.argv[1], "process " + process.pid)
 console.log(answer.kind === "opened" ? "opened" : answer.kind + " " + JSON.stringify(answer))
 if (answer.kind === "opened") setInterval(() => answer.writer.doc(), 60_000)
 `
 
+const DIES_BETWEEN = `
+import { openWriter, parsePartKey } from ${INDEX}
+import { realWorld } from ${REAL}
+const answer = await openWriter(realWorld(), process.argv[1], "process " + process.pid)
+if (answer.kind !== "opened") throw new Error(answer.kind)
+const at = parsePartKey("notes/a")
+for (const value of [1, 2, 3, 4, 5]) await answer.writer.commit(() => new Map([[at, value]]))
+void answer.writer.commit(() => new Map([[at, 6]]))
+process.kill(process.pid, "SIGKILL")
+`
+
+const run = (script: string, dir: string): Bun.Subprocess<"ignore", "pipe", "inherit"> =>
+  Bun.spawn([process.execPath, "-e", script, dir], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+
 const holder = async (dir: string): Promise<{ readonly pid: number; readonly said: string; readonly child: Bun.Subprocess<"ignore", "pipe", "inherit"> }> => {
-  const child = Bun.spawn([process.execPath, "-e", HOLDS, dir], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+  const child = run(HOLDS, dir)
   const reader = child.stdout.getReader()
   const { value } = await reader.read()
   reader.releaseLock()
@@ -43,6 +60,14 @@ const modes = async (path: string): Promise<Record<string, number>> => {
   if (!found.isDirectory()) return own
   const nested = await Promise.all((await readdir(path)).map((name) => modes(join(path, name))))
   return Object.assign(own, ...nested)
+}
+
+const expectPrivate = async (path: string): Promise<readonly string[]> => {
+  const found = await modes(path)
+  for (const [at, mode] of Object.entries(found)) {
+    expect({ at, mode }).toEqual({ at, mode: (await stat(at)).isDirectory() ? 0o700 : 0o600 })
+  }
+  return Object.keys(found).map((at) => at.slice(path.length + 1))
 }
 
 describe("the state writer on real files", () => {
@@ -64,28 +89,30 @@ describe("the state writer on real files", () => {
     if (after.kind === "opened") await after.writer.close()
   })
 
-  test("the folder and everything the writer wrote are private to the owner", async () => {
+  test("a process killed between commits leaves the last landed revision whole, and the commit it had only asked for is not there", async () => {
+    const dir = await temporary()
+    const child = run(DIES_BETWEEN, dir)
+    expect(await child.exited).not.toBe(0)
+
+    const state = await readState(realWorld(), dir)
+    expect([state?.revision, state?.values.get(key("notes/a"))]).toEqual([5, 5])
+  })
+
+  test("the folder, the database and its journal files, and any state set aside are private to the owner", async () => {
     const dir = await temporary()
     const world = realWorld()
-    await world.files.writePrivate(join(dir, "state.json"), new TextEncoder().encode("broken"))
+    await world.files.writePrivate(join(dir, "state.db"), new TextEncoder().encode("these bytes were never a database, and no page of them reads"))
     const answer = await openWriter(world, dir, "the test")
     if (answer.kind !== "opened") throw new Error("the state folder did not open")
     for (const value of [1, 2, 3, 4, 5]) await answer.writer.commit(() => new Map([[key("notes/a"), value]]))
-    await answer.writer.close()
-    const [first] = await generations(world.files, dir)
-    if (first === undefined) throw new Error("nothing is kept")
-    expect(await restore(world, dir, "the helper", first)).toEqual({ kind: "restored" })
 
-    const found = await modes(dir)
-    const written = Object.entries(found)
-    expect(written.length).toBeGreaterThan(8)
-    for (const [path, mode] of written) {
-      const folder = (await stat(path)).isDirectory()
-      expect({ path, mode }).toEqual({ path, mode: folder ? 0o700 : 0o600 })
-    }
+    const written = await expectPrivate(dir)
+    expect(written.filter((name) => name.startsWith("state.db")).sort()).toEqual(["state.db", "state.db-shm", "state.db-wal"])
+    expect(written.some((name) => name.startsWith("aside-") && name.endsWith("/state.db"))).toBe(true)
+    await answer.writer.close()
   })
 
-  test("a newer build keeps an older build's document once as a private before-slot that opens on its own; an older build keeps nothing", async () => {
+  test("a newer build keeps an older build's database once as a private before-slot that opens on its own; an older build keeps nothing", async () => {
     const dir = await temporary()
     const world = realWorld()
     const older = BuildId.spelled("0.1.0+aaaaaaa")
@@ -102,9 +129,7 @@ describe("the state writer on real files", () => {
     expect(await asBuild(newer, [])).toBeNull()
     expect(await asBuild(older, [])).toBeNull()
     expect((await readdir(dir)).filter((name) => name.startsWith("before-"))).toEqual([`before-${older}`])
-    for (const [path, mode] of Object.entries(await modes(beforeSlotOf(dir, older)))) {
-      expect({ path, mode }).toEqual({ path, mode: (await stat(path)).isDirectory() ? 0o700 : 0o600 })
-    }
+    await expectPrivate(beforeSlotOf(dir, older))
     const slot = await openWriter(world, beforeSlotOf(dir, older), "the reader")
     if (slot.kind !== "opened") throw new Error("the slot did not open")
     expect(slot.writer.doc().part(key("notes/a"))).toBe(1)

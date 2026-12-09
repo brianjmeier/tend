@@ -11,7 +11,7 @@ import { storedOn } from "./index"
 
 const opened = async () => {
   const fake = fakeWorld(FAKE_START)
-  const writing = await openWriter({ files: fake.files, clock: fake.clock }, "/bench/state", "the stored bench")
+  const writing = await openWriter(fake, "/bench/state", "the stored bench")
   if (writing.kind !== "opened") throw new Error(JSON.stringify(writing))
   return { clock: fake.clock, stored: storedOn(writing.writer, fake.clock) }
 }

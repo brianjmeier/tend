@@ -20,6 +20,7 @@ import { PROGRAM } from "./harness"
 import type { Code, Daemon, Fakes, Harness } from "./harness"
 import { DRIVEN_MS, driven, PERSON } from "./steps"
 import { installUnder } from "../../packages/world/src/install"
+import { readState } from "../../apps/daemon/src/state/index"
 
 const HELPER = { command: "/acceptance/helper", args: [] }
 const ISOLATE = { program: "/acceptance/bun", args: ["/acceptance/daemon/main.ts", "--tend-isolate"] }
@@ -145,8 +146,8 @@ const composedOn = async (world: World, install: Install, fakes: Fakes, code: Co
       return (JSON.parse(new TextDecoder().decode(first.value)) as { readonly data: Data }).data
     },
     parts: async () => {
-      const index = JSON.parse(new TextDecoder().decode(await world.files.read(`${under}/state/state.json`))) as { readonly parts: Readonly<Record<string, string>> }
-      return Object.keys(index.parts).sort()
+      const state = await readState(world, `${under}/state`)
+      return state === null ? [] : [...state.values.keys()].sort()
     },
     stop: () => runtime.dispose(),
   }

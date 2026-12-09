@@ -70,7 +70,7 @@ import { skillDescription } from "../../../../packages/tend/src/role"
 import { asideFolderOf, type Copy } from "../tendies/home-copy"
 import { ASK_DEADLINE_MS, FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY, homeOlderWords, homeUnreadWords, MOVE_AGAIN_MS } from "../tendies/home-move"
 import { DERIVED_PROVIDED } from "../settings/test-support/provided"
-import { BOX2, DIALING_HOME, FAKE_REPO, LEAP_MS, MESSAGES, SDK, WORDS, boardBeside, chosen, firstData, homeOf, homePlacedOn, kindOfBody, leapedFor, leapedUntil, linesOf, linkKind, linkedPairOn, linkedThree, listedOn, partsOf, reachCode, realBuild, rpc, rpcAnswer, said, sayOf, shaping, shelfAsk, startOn, started, stateIndexOf, tendyToken, until, type Daemon, type Pair, type Severable, type Three } from "./compose-harness"
+import { BOX2, DIALING_HOME, FAKE_REPO, LEAP_MS, MESSAGES, SDK, WORDS, boardBeside, chosen, firstData, homeOf, homePlacedOn, kindOfBody, leapedFor, leapedUntil, linesOf, linkKind, linkedPairOn, linkedThree, listedOn, partsOf, reachCode, realBuild, rpc, rpcAnswer, said, sayOf, shaping, shelfAsk, startOn, started, stateValuesOf, tendyToken, until, type Daemon, type Pair, type Severable, type Three } from "./compose-harness"
 
 export const PLAN = PageId.spelled("plan")
 
@@ -207,8 +207,7 @@ export const refusalOfBody = (body: Json): readonly [string, string] => {
   }
 
 export const partValue = async (daemon: Daemon, key: string): Promise<Json> => {
-    const parts = await stateIndexOf(daemon)
-    return JSON.parse(await readFile(join(daemon.under, `state/parts/${parts[key]}.json`), "utf8")) as Json
+    return (await stateValuesOf(daemon)).get(key) ?? null
   }
 
 export const holdsHome = async (daemon: Daemon, root: TendyId): Promise<readonly boolean[]> => {

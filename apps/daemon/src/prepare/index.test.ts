@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test"
 
 import { BuildId } from "../../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
-import { encodeIndex } from "../state/disk"
 import { beforeSlotOf, openBuildWriter, openWriter, parsePartKey, type PartKey } from "../state/index"
 import { prepare, prepareArgs, runPrepare } from "./index"
 
@@ -35,6 +34,20 @@ const bytesUnder = async (fake: FakeWorld, dir: string): Promise<ReadonlyMap<str
   return found
 }
 
+const versioned = (fake: FakeWorld, version: number): void => {
+  const database = fake.databases.open(`${STATE}/state.db`)
+  database.run({ sql: `pragma user_version = ${version}`, parameters: [] })
+  database.close()
+}
+
+const hashOf = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
+
+const oldDocument = async (fake: FakeWorld, parts: string): Promise<void> => {
+  const bytes = new TextEncoder().encode(JSON.stringify({ said: 0 }))
+  await fake.files.writePrivate(`${STATE}/parts/${hashOf(bytes)}.json`, bytes)
+  await fake.files.writePrivate(`${STATE}/state.json`, new TextEncoder().encode(JSON.stringify({ version: 1, revision: 4, build: null, parts: { [parts]: hashOf(bytes) } })))
+}
+
 const prepared = (fake: FakeWorld) => prepare(fake.world, { state: STATE, scratch: SCRATCH, build: BUILD })
 
 describe("the dry run of a start (from apps/daemon/src/bootstrap/daemon-prepare.ts)", () => {
@@ -61,7 +74,8 @@ describe("the dry run of a start (from apps/daemon/src/bootstrap/daemon-prepare.
 
   test("state a newer build wrote is refused: exit 1 with the refusal's sentence", async () => {
     const fake = fakeWorld(FAKE_START)
-    await fake.files.writePrivate(`${STATE}/state.json`, encodeIndex({ version: 2, revision: 1, build: null, parts: new Map() }))
+    await written(fake, 1)
+    versioned(fake, 2)
     const before = await bytesUnder(fake, UNDER)
     expect(await prepared(fake)).toEqual({ kind: "refused", why: `${STATE} was written by a newer daemon (state version 2)` })
     expect(await bytesUnder(fake, UNDER)).toEqual(before)
@@ -70,7 +84,7 @@ describe("the dry run of a start (from apps/daemon/src/bootstrap/daemon-prepare.
   test("state that does not read is refused, and nothing is set aside in the real folder", async () => {
     const fake = fakeWorld(FAKE_START)
     await written(fake, 2)
-    await fake.files.writePrivate(`${STATE}/state.json`, new TextEncoder().encode("{\"version\":"))
+    await fake.files.writePrivate(`${STATE}/state.db`, new TextEncoder().encode("these bytes were never a database, and no page of them reads"))
     const before = await bytesUnder(fake, UNDER)
     expect((await prepared(fake)).kind).toBe("refused")
     expect(await bytesUnder(fake, UNDER)).toEqual(before)
@@ -79,7 +93,7 @@ describe("the dry run of a start (from apps/daemon/src/bootstrap/daemon-prepare.
   test("a lost document and an unreadable one are refused for different causes", async () => {
     const unreadable = fakeWorld(FAKE_START)
     await written(unreadable, 2)
-    await unreadable.files.writePrivate(`${STATE}/state.json`, new TextEncoder().encode("{\"version\":"))
+    await unreadable.files.writePrivate(`${STATE}/state.db`, new TextEncoder().encode("these bytes were never a database, and no page of them reads"))
     const lost = fakeWorld(FAKE_START)
     const kept = await openBuildWriter(lost.world, beforeSlotOf(STATE, BUILD), "the keeper", BUILD)
     if (kept.kind !== "opened") throw new Error(JSON.stringify(kept))
@@ -96,13 +110,18 @@ describe("the dry run of a start (from apps/daemon/src/bootstrap/daemon-prepare.
     expect((await fake.files.kind(STATE)).kind).toBe("missing")
   })
 
-  test("with the document gone, prepare dry-runs the kept generation the daemon would boot from", async () => {
+  test("a folder still on the document from before SQLite opens on the copy through an import, and the real folder is untouched", async () => {
     const fake = fakeWorld(FAKE_START)
-    await written(fake, 3)
-    await fake.files.remove(`${STATE}/state.json`)
+    await oldDocument(fake, "tendies/t0")
     const before = await bytesUnder(fake, UNDER)
     expect(await prepared(fake)).toEqual({ kind: "opens", said: `${STATE} opens under build ${BUILD} as it is.` })
     expect(await bytesUnder(fake, UNDER)).toEqual(before)
+  })
+
+  test("a document from before SQLite that does not read is refused, as a start would begin empty", async () => {
+    const fake = fakeWorld(FAKE_START)
+    await fake.files.writePrivate(`${STATE}/state.json`, new TextEncoder().encode("{ not json"))
+    expect(await prepared(fake)).toEqual({ kind: "refused", why: `${STATE} holds a state document from before SQLite that does not read: a start would begin empty` })
   })
 
   test("a dry run beside a running daemon reads past its lock and leaves it held", async () => {
@@ -128,7 +147,7 @@ describe("the dry run of a start (from apps/daemon/src/bootstrap/daemon-prepare.
     }
     await written(fake, 1)
     const opens = await runPrepare(fake.world, ["--under", UNDER], BUILD, SCRATCH, say)
-    await fake.files.writePrivate(`${STATE}/state.json`, encodeIndex({ version: 3, revision: 9, build: null, parts: new Map() }))
+    versioned(fake, 3)
     const refused = await runPrepare(fake.world, ["--under", UNDER], BUILD, SCRATCH, say)
     const asked = await runPrepare(fake.world, ["--under"], BUILD, SCRATCH, say)
     expect([opens, refused, asked]).toEqual([0, 1, 2])

@@ -1,9 +1,9 @@
 import { appName, appPlistValue, BUILD_KEY, type Conf } from "../../pack/src/app"
 import { BuildId, newerBuild } from "../../../packages/protocol/src/index"
-import { folderOf, nameOf, outputWords, succeeded, thrownWords, type Files } from "../../../packages/world/src/index"
+import { folderOf, nameOf, outputWords, succeeded, thrownWords, type Files, type World } from "../../../packages/world/src/index"
 import { stateDir } from "../../../packages/world/src/install"
-import { copyDocument, documentPath, KEPT, partPath, readIndex, type Index } from "../../daemon/src/state/disk"
-import { BEFORE_SLOT } from "../../daemon/src/state/index"
+import { BEFORE_SLOT, databasePath, readState } from "../../daemon/src/state/index"
+import { DATABASE_FILES } from "../../daemon/src/state/paths"
 import { launchctl, ran, ready, stopped, type Asked, type Context, type InstallWorld, type Tools } from "./index"
 
 export type RollbackTools = Tools & { readonly osascript: string; readonly open: string }
@@ -20,7 +20,11 @@ const USAGE = 2
 
 class Refusal extends Error {}
 
-type Facts = { readonly build: BuildId; readonly revision: number; readonly bytes: Uint8Array; readonly index: Index }
+export type RollbackWorld = InstallWorld & Pick<World, "databases">
+
+type Reads = Pick<World, "files" | "databases">
+
+type Facts = { readonly build: BuildId; readonly revision: number }
 
 type Plan = {
   readonly conf: Conf
@@ -36,13 +40,18 @@ type Plan = {
   readonly rolledBackApplication: string
 }
 
-const factsOf = async (files: Files, dir: string): Promise<Facts> => {
-  const path = documentPath(dir, 0)
-  const read = await readIndex(files, dir, 0)
-  if (read.kind === "absent") throw new Refusal(`There is no state document at ${path}.`)
-  if (read.kind === "broken") throw new Refusal(`The state document at ${path} does not read as a state document.`)
-  if (read.index.build === null) throw new Refusal(`The state document at ${path} names no build that wrote it.`)
-  return { build: read.index.build, revision: read.index.revision, bytes: read.bytes, index: read.index }
+const OLD_DOCUMENT = "state.json"
+
+const byHand = (state: string, slot: string): string =>
+  `${slot} holds a state document from before SQLite, which ${ROLLBACK} does not return to. By hand: quit Tend, move ${databasePath(state)} and its -wal and -shm files out of ${state}, and put the previous app back; it reads ${state}/${OLD_DOCUMENT} as it was when the database was made, and everything done since is not in it.`
+
+const factsOf = async (world: Reads, dir: string): Promise<Facts> => {
+  const path = databasePath(dir)
+  if ((await world.files.kind(path)).kind === "missing") throw new Refusal(`There is no state database at ${path}.`)
+  const read = await readState(world, dir)
+  if (read === null) throw new Refusal(`The state database at ${path} does not read as a state database.`)
+  if (read.build === null) throw new Refusal(`The state database at ${path} names no build that wrote it.`)
+  return { build: read.build, revision: read.revision }
 }
 
 const cycleSuffix = (cycle: number): string => (cycle === 1 ? "" : `.~${cycle}~`)
@@ -58,7 +67,8 @@ const slotsIn = async (files: Files, state: string): Promise<readonly string[]> 
   return (await files.list(state)).filter((path) => nameOf(path).startsWith(BEFORE_SLOT))
 }
 
-const planned = async (files: Files, conf: Conf, data: string, state: string, app: string): Promise<Plan> => {
+const planned = async (world: Reads, conf: Conf, data: string, state: string, app: string): Promise<Plan> => {
+  const { files } = world
   const slots = await slotsIn(files, state)
   if (slots.length > 1) throw new Refusal(`${state} keeps more than one earlier state document (${slots.map(nameOf).join(", ")}); keep the one to return to.`)
   const [slot] = slots
@@ -66,10 +76,11 @@ const planned = async (files: Files, conf: Conf, data: string, state: string, ap
   const named = BuildId.parse(nameOf(slot).slice(BEFORE_SLOT.length))
   if (named.kind !== "id") throw new Refusal(`${slot} does not name the build that kept it.`)
   const target = named.id
-  const current = await factsOf(files, state)
-  if (!newerBuild(current.build, target)) throw new Refusal(`The state document was written by ${conf.name} ${current.build}, which is not newer than ${target}; there is nothing to roll back.`)
-  const kept = await factsOf(files, slot)
-  if (kept.build !== target) throw new Refusal(`${documentPath(slot, 0)} was written by ${conf.name} ${kept.build}, not ${target}.`)
+  const current = await factsOf(world, state)
+  if (!newerBuild(current.build, target)) throw new Refusal(`The state database was written by ${conf.name} ${current.build}, which is not newer than ${target}; there is nothing to roll back.`)
+  if ((await files.kind(databasePath(slot))).kind === "missing" && (await files.kind(`${slot}/${OLD_DOCUMENT}`)).kind !== "missing") throw new Refusal(byHand(state, slot))
+  const kept = await factsOf(world, slot)
+  if (kept.build !== target) throw new Refusal(`${databasePath(slot)} was written by ${conf.name} ${kept.build}, not ${target}.`)
   const previousApplication = `${data}/installs/previous/${appName(conf)}`
   if ((await files.kind(previousApplication)).kind === "missing") throw new Refusal(`There is no previous ${conf.name} at ${previousApplication}.`)
   const previousBuild = await appPlistValue(files, previousApplication, BUILD_KEY)
@@ -92,7 +103,7 @@ const planned = async (files: Files, conf: Conf, data: string, state: string, ap
 
 const described = (plan: Plan): readonly string[] => [
   `${ROLLBACK} returns this Mac to ${plan.conf.name} ${plan.target} from ${plan.from}.`,
-  `  The state document goes back from revision ${plan.current.revision} to revision ${plan.kept.revision}, written by ${plan.conf.name} ${plan.target}.`,
+  `  The state database goes back from revision ${plan.current.revision} to revision ${plan.kept.revision}, written by ${plan.conf.name} ${plan.target}.`,
   `  Conversations and changes made under ${plan.conf.name} ${plan.from} will be lost from the app; they stay on disk in ${plan.aside}.`,
 ]
 
@@ -114,37 +125,43 @@ const putNewerApplicationBack = async (files: Files, plan: Plan, say: Said): Pro
   say("out", `Put ${plan.conf.name} ${plan.from} back at ${plan.app}.`)
 }
 
-const restoreKeptDocument = async (files: Files, plan: Plan, say: Said): Promise<void> => {
+type Move = { readonly from: string; readonly to: string }
+
+const movedBack = async (files: Files, done: readonly Move[]): Promise<void> => {
+  for (const move of [...done].reverse()) await files.rename(move.to, move.from)
+}
+
+const restoreKeptDatabase = async (files: Files, plan: Plan, say: Said): Promise<void> => {
   const { state, slot, aside } = plan
-  const kept: number[] = []
-  for (let generation = 0; generation <= KEPT; generation += 1) {
-    const read = await readIndex(files, state, generation)
-    if (read.kind !== "absent") {
-      await copyDocument(files, state, aside, generation, read.bytes, read.kind === "index" ? read.index : null)
-      kept.push(generation)
+  const moves: Move[] = []
+  for (const name of DATABASE_FILES) {
+    if ((await files.kind(`${state}/${name}`)).kind !== "missing") moves.push({ from: `${state}/${name}`, to: `${aside}/${name}` })
+  }
+  for (const name of DATABASE_FILES) {
+    if ((await files.kind(`${slot}/${name}`)).kind !== "missing") moves.push({ from: `${slot}/${name}`, to: `${state}/${name}` })
+  }
+  await files.writePrivate(`${aside}/${DATABASE_FILES[0]}`, new Uint8Array())
+  const done: Move[] = []
+  try {
+    for (const move of moves) {
+      await files.rename(move.from, move.to)
+      done.push(move)
     }
+  } catch (error) {
+    await movedBack(files, done)
+    await files.remove(aside)
+    throw error
   }
-  const named = new Set(plan.kept.index.parts.values())
-  for (const hash of named) {
-    if ((await files.kind(partPath(state, hash))).kind === "missing") await files.writePrivate(partPath(state, hash), await files.read(partPath(slot, hash)))
-  }
-  for (const generation of kept.filter((one) => one > 0)) {
-    await files.remove(documentPath(state, generation))
-    say("out", `Moved ${nameOf(documentPath(state, generation))} aside as ${documentPath(aside, generation)}.`)
-  }
-  await files.rename(documentPath(slot, 0), documentPath(state, 0))
-  for (const part of await files.list(`${state}/parts`)) {
-    if (!named.has(nameOf(part).replace(/\.json$/, ""))) await files.remove(part)
-  }
+  await files.flushFolder(state)
   await files.remove(slot)
-  say("out", `Restored the state document ${plan.conf.name} ${plan.target} kept; the one ${plan.conf.name} ${plan.from} wrote is beside it in ${aside}.`)
+  say("out", `Restored the state database ${plan.conf.name} ${plan.target} kept; the one ${plan.conf.name} ${plan.from} wrote is beside it in ${aside}.`)
 }
 
 const rolledBack = async (files: Files, plan: Plan, say: Said): Promise<number> => {
   try {
     await returnPreviousApplication(files, plan, say)
     try {
-      await restoreKeptDocument(files, plan, say)
+      await restoreKeptDatabase(files, plan, say)
     } catch (error) {
       await putNewerApplicationBack(files, plan, say)
       throw error
@@ -159,7 +176,7 @@ const rolledBack = async (files: Files, plan: Plan, say: Said): Promise<number> 
 const onTheMac = (asked: RollbackAsked): string | null =>
   asked.machine.platform === "darwin" ? null : `${ROLLBACK} runs on the Mac where Tend is installed, and this machine is ${asked.machine.platform} on ${asked.machine.arch}.`
 
-export const rollback = async (world: InstallWorld, asked: RollbackAsked, args: readonly string[], say: Said): Promise<number> => {
+export const rollback = async (world: RollbackWorld, asked: RollbackAsked, args: readonly string[], say: Said): Promise<number> => {
   const unknown = args.find((arg) => arg !== "--yes")
   if (unknown !== undefined) {
     say("err", `${ROLLBACK} takes only --yes, not ${unknown}.`)
@@ -178,7 +195,7 @@ export const rollback = async (world: InstallWorld, asked: RollbackAsked, args: 
   const { context, conf, install, dest } = got
   let plan: Plan
   try {
-    plan = await planned(world.files, conf, install.dataDir, stateDir(install), dest)
+    plan = await planned(world, conf, install.dataDir, stateDir(install), dest)
   } catch (error) {
     if (!(error instanceof Refusal)) throw error
     say("err", error.message)

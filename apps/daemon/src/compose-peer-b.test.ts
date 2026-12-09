@@ -87,7 +87,7 @@ test("a Home sent over the link that names a file outside its conversation, or a
       { kind: "answered", value: { kind: "refused", about: { home: root, said: { kind: "none", seen: { epoch: 0, by: "", generation: 0 } } }, why: "unread" } },
       { kind: "answered", value: { kind: "refused", about: { home: root, said: { kind: "none", seen: { epoch: 0, by: "", generation: 0 } } }, why: "unread" } },
     ])
-    expect([roots, existsSync(join(daemon.under, "climbed.txt")), existsSync(join(daemon.under, "conversations", root))]).toEqual([[[root, "local"]], false, false])
+    expect([roots.filter(([, machine]) => machine !== "local"), existsSync(join(daemon.under, "climbed.txt")), existsSync(join(daemon.under, "conversations", root))]).toEqual([[], false, false])
   })
 
 test("a call-back about Home that names a machine other than the one the link is with is refused, and one that names it is answered", async () => {

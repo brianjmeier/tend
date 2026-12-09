@@ -4,7 +4,7 @@ import { KIT, KIT_DESCRIBER, KIT_VERSION, type Part } from "../../../../packages
 import { pressFoundIn } from "../../../../packages/tend/src/describe"
 import { replyWords } from "../../../../packages/view/src/asks"
 import { archivedFixture, fallbacksFixture, FIXTURE_NOW, fixtureBodies, linkDownFixture, settingsFixture, standInName } from "../../../../packages/view/src/fake"
-import { seqIds } from "../../../../packages/world/src/fake"
+import { seqIds } from "../../../../packages/world/src/seq-ids"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Act } from "../../../../packages/view/src/index"
 import type { Drafting } from "../comments/book"

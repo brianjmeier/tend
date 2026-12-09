@@ -6,6 +6,7 @@ import { basename, resolve } from "node:path"
 import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type TendyId, type TendyLine, SayId } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
+import { realWorld } from "../../packages/world/src/real"
 import { CODE, DAEMON_ENV, MAIN, ORIGIN, programmed, sender, STAND_IN, standingIn } from "./daemon"
 
 const TENDIES = Number(process.env.BENCH_TENDIES ?? 50)
@@ -81,17 +82,13 @@ const scene = async (daemon: Bun.Subprocess<"ignore", "pipe", "pipe">, root: str
   const cpuBefore = cpuSeconds(daemon.pid)
   const loggedBefore = logged.length
   const streamBefore = { ...stream }
-  const index = { seen: 0, commits: 0, bytes: 0 }
-  const measuring = Date.now() + MEASURE_MS
-  while (Date.now() < measuring) {
-    const now = await stat(`${under}/state/state.json`).catch(() => null)
-    if (now !== null && now.ino !== index.seen) {
-      index.commits += index.seen === 0 ? 0 : 1
-      index.seen = now.ino
-      index.bytes = now.size
-    }
-    await Bun.sleep(20)
-  }
+  const database = realWorld().databases.open(`${under}/state/state.db`)
+  const revisionNow = (): number => Number(database.rows({ sql: "select revision from document", parameters: [] })[0]?.revision ?? 0)
+  const revisionBefore = revisionNow()
+  await Bun.sleep(MEASURE_MS)
+  const landings = revisionNow() - revisionBefore
+  database.close()
+  const databaseBytes = (await stat(`${under}/state/state.db`)).size + ((await stat(`${under}/state/state.db-wal`).catch(() => null))?.size ?? 0)
   const cpuAfter = cpuSeconds(daemon.pid)
   const shelved = (await rpc("tendies.list", {})) as readonly TendyLine[]
   process.stdout.write(
@@ -102,8 +99,8 @@ const scene = async (daemon: Bun.Subprocess<"ignore", "pipe", "pipe">, root: str
         gapMs: GAP_MS,
         measuredMs: MEASURE_MS,
         processCpuShare: Number(((cpuAfter - cpuBefore) / (MEASURE_MS / 1_000)).toFixed(3)),
-        indexCommitsSeen: index.commits,
-        indexBytes: index.bytes,
+        stateLandings: landings,
+        databaseBytes,
         streamLines: stream.lines - streamBefore.lines,
         streamBytes: stream.bytes - streamBefore.bytes,
         followedLines: followed.lines,

@@ -140,6 +140,7 @@ type Setup = {
   readonly compactsInATurn: boolean
   readonly forksRead: "at-launch" | "when-released"
   readonly gated: boolean
+  readonly state: (writer: Writer) => Writer
   readonly carried: readonly KeptCarry[]
   readonly folders: "made" | "refused"
   readonly asides: "kept" | "cut"
@@ -151,7 +152,7 @@ type Reopens = { readonly exits: Promise<void>; readonly closes: Promise<void>; 
 
 const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }
 
-const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: "every", registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), unanswered: () => [], repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), banned: [], credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch", gated: false, carried: [], folders: "made", asides: "kept", reopens: null, dismissing: async () => {} }
+const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: "every", registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), unanswered: () => [], repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), banned: [], credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch", gated: false, state: (writer) => writer, carried: [], folders: "made", asides: "kept", reopens: null, dismissing: async () => {} }
 
 const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
 const TREES = "/under/worktrees"
@@ -308,7 +309,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   if ("kind" in trees) throw new Error(trees.why)
   const program: Program = failsToReopen(launchesOf(setup.launches, reads, fake.world.files), setup.reopens)
   const runtime = createDaemonRuntime()
-  const own = await stateWriter(fake.world)
+  const own = setup.state(await stateWriter(fake.world))
   let gate: (key: PartKey, value: Json | null, was: Json | null) => string | null = () => null
   const writer = setup.gated ? homeGated(own, (key, value, was) => gate(key, value, was)) : own
   let touches = 0
@@ -410,20 +411,13 @@ const bench = async (fake: FakeWorld, setup: Setup = OPEN): Promise<Bench> => {
 
 const settle = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 1) })
 
-type HeldState = { readonly fake: FakeWorld; hold(): void; release(): void }
+type HeldState = { readonly setup: Setup; hold(): void; release(): void }
 
-const heldState = (fake: FakeWorld): HeldState => {
+const heldState = (): HeldState => {
   let gate: Promise<void> = Promise.resolve()
   let open = (): void => {}
-  const files: Files = {
-    ...fake.files,
-    writeDurable: async (path, bytes) => {
-      if (path.startsWith("/under/state/")) await gate
-      return fake.files.writeDurable(path, bytes)
-    },
-  }
   return {
-    fake: { ...fake, world: { ...fake.world, files } },
+    setup: { ...OPEN, state: (writer) => ({ ...writer, commit: async (change) => { await gate; return writer.commit(change) } }) },
     hold: () => { gate = new Promise((resolve) => { open = resolve }) },
     release: () => open(),
   }
@@ -2868,8 +2862,8 @@ describe("the person starts a Tendy over", () => {
   })
 
   test("words that arrive while the state document is still writing the conversation its program named wait for it, then continue that conversation", async () => {
-    const state = heldState(fakeWorld(FAKE_START))
-    const b = await bench(state.fake)
+    const state = heldState()
+    const b = await bench(fakeWorld(FAKE_START), state.setup)
     const tendy = await builderUnder(b, b.roster.root()!)
     await named(b, tendy)
     await rested(b, tendy)
@@ -3640,8 +3634,9 @@ describe("any Tendy places a Tendy among those beside it", () => {
   })
 
   test("a Tendy placed while another starts beside it keeps its place, and both are listed after a restart", async () => {
-    const state = heldState(fakeWorld(FAKE_START))
-    const first = await bench(state.fake)
+    const state = heldState()
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake, state.setup)
     const home = first.roster.root()!
     const [fern, moss] = [await builderUnder(first, home), await builderUnder(first, home)]
     state.hold()
@@ -3653,7 +3648,7 @@ describe("any Tendy places a Tendy among those beside it", () => {
     state.release()
     const answers = [await placing, startedBy(await starting)]
     await first.stop()
-    const again = await bench(state.fake)
+    const again = await bench(fake, state.setup)
     expect([answers, again.roster.lines().filter((one) => one.parent === home).map((one) => one.id)]).toEqual([[done("after", "first"), fresh], [moss, fern, fresh]])
     await again.stop()
   })
@@ -4033,7 +4028,7 @@ describe("the person restores an ended Tendy", () => {
 
   test("two restores asked at once restore it once: the second finds it has not ended", async () => {
     const b = await bench(fakeWorld(FAKE_START))
-    const tendy = await builderUnder(b, b.roster.root()!)
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
     await endedNow(b, tendy)
     const before = b.writer.doc().revision
     const answers = await Promise.all([b.roster.restore(tendy, PERSON), b.roster.restore(tendy, PERSON)])
@@ -5706,6 +5701,8 @@ describe("a Tendy says where it stands in one line that replaces the last", () =
     const tendy = await builderUnder(b, b.roster.root()!)
     const gone = await builderUnder(b, b.roster.root()!)
     await b.roster.stand(tendy, "Slice 2 is in review.")
+    await rested(b, tendy)
+    await rested(b, gone)
     const kept = standingOf(b, tendy)
     const revision = b.writer.doc().revision
     const answers = [await b.roster.stand(tendy, " \n "), await b.roster.stand(tendy, "x".repeat(81))]
@@ -5842,6 +5839,8 @@ describe("a Tendy proposes a name for its own garden, and the person keeps or dr
     const tendy = await builderUnder(b, b.roster.root()!)
     const other = await builderUnder(b, b.roster.root()!)
     const [own, others] = [nameIn(b, tendy), nameIn(b, other)]
+    await rested(b, tendy)
+    await rested(b, other)
     const revision = b.writer.doc().revision
     expect(await b.roster.proposeName(tendy, ` ${own} `)).toEqual(done("name", own))
     expect([b.writer.doc().revision, proposalOf(b, tendy)]).toEqual([revision, null])

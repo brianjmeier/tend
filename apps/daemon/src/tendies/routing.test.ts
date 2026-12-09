@@ -10,7 +10,7 @@ import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/worl
 import { accountOf, ANYTHING, LadderName, itemsOf, models, RETRIES_PER_TURN, stampOf, type CredentialSetup, type FallbackItem, type Ladder, type Models } from "../models/index"
 import { runs, type RunRecord, type Runs } from "../runs/index"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
-import { openWriter } from "../state/index"
+import { openWriter, type Writer } from "../state/index"
 import { CLOSES, HANDOFF_ASKED, NO_HANDOFF_WRITTEN, OPENS } from "../turns/hand-off"
 import { conversations, routeNamesOf, type Conversations, type TurnRow } from "../turns/index"
 import { routing } from "./routing"
@@ -44,6 +44,7 @@ type Bench = {
   readonly talks: Conversations
   readonly reported: string[]
   held(): Until | null
+  holdStore(): () => void
   repinned(): Promise<void>
   signedIn(route: Route): Promise<void>
   say(words: string): Promise<void>
@@ -65,7 +66,9 @@ const listing = async (items: readonly FallbackItem[], credentials: readonly Cre
   runtime.scope("runs").own(() => life.abort())
   const opened = await openWriter(fake.world, "/under/state", "the routing test")
   if (opened.kind !== "opened") throw new Error(opened.kind)
-  const choices = models({ world: fake.world, writer: opened.writer, ladders: () => items, gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: () => null, fenceOf: () => ANYTHING, banned: () => [], credentials: () => credentials, listings: () => [], offered: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
+  const store = { gate: Promise.resolve() }
+  const writer: Writer = { ...opened.writer, commit: async (change) => { await store.gate; return opened.writer.commit(change) } }
+  const choices = models({ world: fake.world, writer, ladders: () => items, gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: () => null, fenceOf: () => ANYTHING, banned: () => [], credentials: () => credentials, listings: () => [], offered: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
   const talks = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, async () => null, { forking: () => false, signedOut: (on) => choices.signedOut(accountOf(on)), waitsFor:(tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async (tendy, to, handover) => {
     const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why
@@ -87,6 +90,14 @@ const listing = async (items: readonly FallbackItem[], credentials: readonly Cre
     talks,
     reported,
     held: () => routed.held(TENDY),
+    holdStore: () => {
+      const released = Promise.withResolvers<void>()
+      store.gate = released.promise
+      return () => {
+        store.gate = Promise.resolve()
+        released.resolve()
+      }
+    },
     repinned: async () => {
       routed.repinned(TENDY)
       await settle()
@@ -769,8 +780,11 @@ describe("a refusal is charged to the account that gave it", () => {
     b.program.play([{ kind: "say", text: "carried on" }])
     b.program.play([{ kind: "say", text: "and on" }])
     const conversation = b.talks.of(TENDY)!
+    const release = b.holdStore()
     void conversation.deliver({ by: PERSON, words: "build it", kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
     void conversation.deliver({ by: PERSON, words: "continue", kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
+    await settle()
+    release()
     await settle()
     await b.say("continue")
     const moves = (await b.rows()).filter((row) => row.kind === "switched").map(said)

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import {
   AGREE_CIPHER_BYTES,
   AGREE_PUBLIC_BYTES,
+  DatabaseError,
   ERRORS_KEPT,
   FileError,
   KEY_SECRET_BYTES,
@@ -17,6 +18,7 @@ import {
   succeeded,
   type Clock,
   type Cryptography,
+  type Databases,
   type Env,
   type FileErrorKind,
   type Files,
@@ -931,6 +933,86 @@ export const gaugesContract = (adapter: string, make: () => Gauges): void => {
       const second = gauges.cpuMs()
       expect([isReading(first), isReading(second)]).toEqual([true, true])
       if (first !== null && second !== null) expect(second).toBeGreaterThanOrEqual(first)
+    })
+  })
+}
+
+export type DatabasesSubject = {
+  readonly databases: Databases
+  readonly files: Files
+  readonly root: string
+}
+
+const NOTE = { sql: "create table if not exists note (word text not null)", parameters: [] }
+const NOTED = (word: string) => ({ sql: "insert into note (word) values (?)", parameters: [word] })
+const NOTES = { sql: "select word from note order by word", parameters: [] }
+
+const unreadableAs = (work: () => unknown): string => {
+  try {
+    work()
+    return "answered"
+  } catch (error) {
+    return error instanceof DatabaseError ? error.kind : "thrown"
+  }
+}
+
+export const databasesContract = (adapter: string, make: () => Promise<DatabasesSubject>): void => {
+  describe(`${adapter} databases`, () => {
+    test("what one opening writes, the next opening of the same path reads", async () => {
+      const { databases, root } = await make()
+      const first = databases.open(`${root}/notes.db`)
+      first.run(NOTE)
+      first.run(NOTED("kept"))
+      first.close()
+      const again = databases.open(`${root}/notes.db`)
+      expect(again.rows(NOTES)).toEqual([{ word: "kept" }])
+      again.close()
+    })
+
+    test("work that throws inside atomically leaves none of its writes, and the throw reaches the caller", async () => {
+      const { databases, root } = await make()
+      const database = databases.open(`${root}/notes.db`)
+      database.run(NOTE)
+      database.atomically(() => database.run(NOTED("before")))
+      expect(() => database.atomically(() => {
+        database.run(NOTED("half"))
+        throw new Error("the work stopped")
+      })).toThrow("the work stopped")
+      database.close()
+      const again = databases.open(`${root}/notes.db`)
+      expect(again.rows(NOTES)).toEqual([{ word: "before" }])
+      again.close()
+    })
+
+    test("a copy made over an empty private file holds what was there when it was made, and later writes stay out of it", async () => {
+      const { databases, files, root } = await make()
+      const database = databases.open(`${root}/notes.db`)
+      database.run(NOTE)
+      database.run(NOTED("a"))
+      await files.writePrivate(`${root}/kept/notes.db`, new Uint8Array())
+      database.copyTo(`${root}/kept/notes.db`)
+      database.run(NOTED("b"))
+      database.close()
+      const copy = databases.open(`${root}/kept/notes.db`)
+      expect(copy.rows(NOTES)).toEqual([{ word: "a" }])
+      copy.close()
+    })
+
+    test("bytes that are not a database read as unreadable, not as an empty one", async () => {
+      const { databases, files, root } = await make()
+      await files.writePrivate(`${root}/notes.db`, bytes("these bytes were never a database, and no page of them reads"))
+      const database = databases.open(`${root}/notes.db`)
+      expect(unreadableAs(() => database.rows(NOTES))).toBe("unreadable")
+      database.close()
+    })
+
+    test("an empty file opens as an empty database", async () => {
+      const { databases, files, root } = await make()
+      await files.writePrivate(`${root}/notes.db`, new Uint8Array())
+      const database = databases.open(`${root}/notes.db`)
+      database.run(NOTE)
+      expect(database.rows(NOTES)).toEqual([])
+      database.close()
     })
   })
 }

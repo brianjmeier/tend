@@ -98,7 +98,7 @@ type Bench = {
 }
 
 const writerOn = async (fake: FakeWorld): Promise<Writer> => {
-  const opened = await openWriter({ files: fake.files, clock: fake.clock }, DIR, "the settings bench")
+  const opened = await openWriter(fake, DIR, "the settings bench")
   if (opened.kind !== "opened") throw new Error(`the state folder did not open: ${JSON.stringify(opened)}`)
   return opened.writer
 }

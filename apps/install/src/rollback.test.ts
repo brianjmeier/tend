@@ -5,9 +5,8 @@ import { BuildId, type Json } from "../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type ManualClock } from "../../../packages/world/src/fake"
 import { FileError, type Command, type Files, type Output, type Processes } from "../../../packages/world/src/index"
 import { installForHome, launchAgentOf } from "../../../packages/world/src/install"
-import { beforeSlotOf, openBuildWriter, parsePartKey, type PartKey } from "../../daemon/src/state/index"
-import type { InstallWorld } from "./index"
-import { rollback, type RollbackAsked, type Said } from "./rollback"
+import { beforeSlotOf, openBuildWriter, parsePartKey, readState, type PartKey } from "../../daemon/src/state/index"
+import { rollback, type RollbackAsked, type RollbackWorld, type Said } from "./rollback"
 
 const HOME = "/Users/someone"
 const REPO = "/checkout"
@@ -45,7 +44,7 @@ type Launchd = { loaded: boolean; holdsAfterBootout: boolean; booted: number; re
 
 type Bench = {
   readonly bench: FakeWorld
-  readonly world: InstallWorld
+  readonly world: RollbackWorld
   readonly ran: Command[]
   readonly out: string[]
   readonly err: string[]
@@ -120,7 +119,7 @@ const benched = async (launchd: Partial<Launchd> = {}): Promise<Bench> => {
   }
   return {
     bench,
-    world: { files, processes, http: bench.http, clock: bench.clock },
+    world: { files, processes, http: bench.http, clock: bench.clock, databases: bench.databases },
     ran,
     out: [],
     err: [],
@@ -155,15 +154,20 @@ const steps = (held: Bench): readonly string[] =>
 
 const PLAN = [
   `bun run rollback:local returns this Mac to Tend ${A} from ${B}.`,
-  `  The state document goes back from revision 6 to revision 1, written by Tend ${A}.`,
+  `  The state database goes back from revision 6 to revision 1, written by Tend ${A}.`,
   `  Conversations and changes made under Tend ${B} will be lost from the app; they stay on disk in ${ASIDE}.`,
 ]
 
-const docOf = async (files: Files, dir: string): Promise<Record<string, Json>> => {
-  const index = JSON.parse(text(await files.read(`${dir}/state.json`))) as { readonly parts: Record<string, string> }
-  const values: Record<string, Json> = {}
-  for (const [name, hash] of Object.entries(index.parts)) values[name] = JSON.parse(text(await files.read(`${dir}/parts/${hash}.json`))) as Json
-  return values
+const docOf = async (fake: FakeWorld, dir: string): Promise<Record<string, Json>> => {
+  const state = await readState(fake, dir)
+  if (state === null) throw new Error(`${dir} holds no state database`)
+  return Object.fromEntries(state.values)
+}
+
+const ran = (fake: FakeWorld, path: string, sql: string, parameters: readonly unknown[]): void => {
+  const database = fake.databases.open(path)
+  database.run({ sql, parameters })
+  database.close()
 }
 
 describe("bun run rollback:local (from apps/cli/src/rollback.ts)", () => {
@@ -179,7 +183,7 @@ describe("bun run rollback:local (from apps/cli/src/rollback.ts)", () => {
 
   test("with --yes: the window quits, the agent is booted out and waited for, the apps trade places, the kept document is back with the newer one beside it, the agent is booted in and the app opened, in that order", async () => {
     const held = await benched()
-    const newer = await tree(held.bench.files, `${STATE}/state.json`)
+    const newer = await held.bench.files.read(`${STATE}/state.db`)
     expect(await rolled(held, ["--yes"])).toBe(0)
     expect(held.err).toEqual([])
     expect(steps(held)).toEqual([
@@ -189,7 +193,8 @@ describe("bun run rollback:local (from apps/cli/src/rollback.ts)", () => {
       `launchctl print ${SERVICE}`,
       `move ${APP} -> ${ROLLED_BACK}`,
       `move ${PREVIOUS} -> ${APP}`,
-      `move ${SLOT}/state.json -> ${STATE}/state.json`,
+      `move ${STATE}/state.db -> ${ASIDE}/state.db`,
+      `move ${SLOT}/state.db -> ${STATE}/state.db`,
       `launchctl bootstrap gui/${UID} ${AGENT.plist}`,
       `open ${APP}`,
     ])
@@ -197,20 +202,16 @@ describe("bun run rollback:local (from apps/cli/src/rollback.ts)", () => {
       ...PLAN,
       "Stopping the daemon's launch agent dev.tend.daemon.",
       `Returned Tend ${A} to ${APP}; Tend ${B} is at ${ROLLED_BACK}.`,
-      `Moved state.json.1 aside as ${ASIDE}/state.json.1.`,
-      `Moved state.json.2 aside as ${ASIDE}/state.json.2.`,
-      `Moved state.json.3 aside as ${ASIDE}/state.json.3.`,
-      `Restored the state document Tend ${A} kept; the one Tend ${B} wrote is beside it in ${ASIDE}.`,
+      `Restored the state database Tend ${A} kept; the one Tend ${B} wrote is beside it in ${ASIDE}.`,
     ])
     const files = held.bench.files
     expect(text(await files.read(`${APP}/Contents/Info.plist`))).toContain(`<key>${BUILD_KEY}</key>\n  <string>${A}</string>`)
     expect(text(await files.read(`${ROLLED_BACK}/Contents/Info.plist`))).toContain(`<string>${B}</string>`)
-    expect(await docOf(files, STATE)).toEqual({ "notes/a": "by A" })
-    expect(JSON.parse(text(await files.read(`${STATE}/state.json`))).build).toBe(A)
-    expect((await tree(files, `${ASIDE}/state.json`))[`${ASIDE}/state.json`]).toBe(newer[`${STATE}/state.json`]!)
-    expect(await docOf(files, ASIDE)).toEqual({ "notes/a": "by B", "notes/b": "by B", "notes/c": "by B", "notes/d": "by B", "notes/e": "by B" })
-    expect((await files.list(STATE)).map((path) => path.slice(STATE.length + 1))).toEqual(["parts", `rolled-back-${B}`, "state.json", "writer.lock"])
-    expect((await files.list(`${STATE}/parts`)).length).toBe(1)
+    expect(await docOf(held.bench, STATE)).toEqual({ "notes/a": "by A" })
+    expect((await readState(held.bench, STATE))?.build).toBe(A)
+    expect(await files.read(`${ASIDE}/state.db`)).toEqual(newer)
+    expect(await docOf(held.bench, ASIDE)).toEqual({ "notes/a": "by B", "notes/b": "by B", "notes/c": "by B", "notes/d": "by B", "notes/e": "by B" })
+    expect((await files.list(STATE)).map((path) => path.slice(STATE.length + 1))).toEqual([`rolled-back-${B}`, "state.db", "writer.lock"])
     expect(held.launchd.booted).toBe(1)
   })
 
@@ -225,25 +226,23 @@ describe("bun run rollback:local (from apps/cli/src/rollback.ts)", () => {
 
   test("a failed step after the apps traded places puts the newer app back, and the words say only what was done", async () => {
     const held = await benched()
-    held.failRename(`${STATE}/state.json`)
-    const before = await docOf(held.bench.files, STATE)
+    held.failRename(`${STATE}/state.db`)
+    const before = await docOf(held.bench, STATE)
     expect(await rolled(held, ["--yes"])).toBe(1)
     expect(held.out.slice(PLAN.length)).toEqual([
       "Stopping the daemon's launch agent dev.tend.daemon.",
       `Returned Tend ${A} to ${APP}; Tend ${B} is at ${ROLLED_BACK}.`,
-      `Moved state.json.1 aside as ${ASIDE}/state.json.1.`,
-      `Moved state.json.2 aside as ${ASIDE}/state.json.2.`,
-      `Moved state.json.3 aside as ${ASIDE}/state.json.3.`,
       `Put Tend ${B} back at ${APP}.`,
     ])
     expect(held.err).toEqual([
-      `bun run rollback:local stopped part way: ${STATE}/state.json: the disk refused this move. Only the steps printed above were done; Tend starts again as it stands.`,
+      `bun run rollback:local stopped part way: ${STATE}/state.db: the disk refused this move. Only the steps printed above were done; Tend starts again as it stands.`,
     ])
     const files = held.bench.files
     expect(text(await files.read(`${APP}/Contents/Info.plist`))).toContain(`<string>${B}</string>`)
     expect(text(await files.read(`${PREVIOUS}/Contents/Info.plist`))).toContain(`<string>${A}</string>`)
-    expect(await docOf(files, STATE)).toEqual(before)
-    expect(await docOf(files, SLOT)).toEqual({ "notes/a": "by A" })
+    expect(await docOf(held.bench, STATE)).toEqual(before)
+    expect(await docOf(held.bench, SLOT)).toEqual({ "notes/a": "by A" })
+    expect((await files.kind(ASIDE)).kind).toBe("missing")
     expect(steps(held).slice(-2)).toEqual([`launchctl bootstrap gui/${UID} ${AGENT.plist}`, `open ${APP}`])
   })
 
@@ -256,12 +255,12 @@ describe("bun run rollback:local (from apps/cli/src/rollback.ts)", () => {
 
   test("a second rollback finds a kept app or document taken and picks the next free names", async () => {
     const held = await benched()
-    await held.bench.files.writePrivate(`${ASIDE}/state.json`, encoded("an earlier rollback's"))
+    await held.bench.files.writePrivate(`${ASIDE}/state.db`, encoded("an earlier rollback's"))
     await appAt(held.bench, ROLLED_BACK, B)
     expect(await rolled(held, ["--yes"])).toBe(0)
-    expect(held.out.at(-1)).toBe(`Restored the state document Tend ${A} kept; the one Tend ${B} wrote is beside it in ${ASIDE}.~2~.`)
+    expect(held.out.at(-1)).toBe(`Restored the state database Tend ${A} kept; the one Tend ${B} wrote is beside it in ${ASIDE}.~2~.`)
     expect(held.out).toContain(`Returned Tend ${A} to ${APP}; Tend ${B} is at ${DATA}/installs/rolled-back/Tend-${B}.app.~2~.`)
-    expect(text(await held.bench.files.read(`${ASIDE}/state.json`))).toBe("an earlier rollback's")
+    expect(text(await held.bench.files.read(`${ASIDE}/state.db`))).toBe("an earlier rollback's")
   })
 })
 
@@ -294,41 +293,48 @@ describe("what bun run rollback:local refuses, each in its words", () => {
   test("more than one kept", async () => {
     const held = await benched()
     const other = beforeSlotOf(STATE, BuildId.spelled("0.1.3+0000000"))
-    await held.bench.files.writePrivate(`${other}/state.json`, encoded("{}"))
+    await held.bench.files.writePrivate(`${other}/state.db`, encoded("{}"))
     expect(await refused(held)).toEqual(["1", `${STATE} keeps more than one earlier state document (before-0.1.3+0000000, before-${A}); keep the one to return to.`])
   })
 
-  test("a current document that names no build", async () => {
+  test("a current database that names no build", async () => {
     const held = await benched()
-    const index = JSON.parse(text(await held.bench.files.read(`${STATE}/state.json`))) as Record<string, unknown>
-    await held.bench.files.writePrivate(`${STATE}/state.json`, encoded(JSON.stringify({ ...index, build: null })))
-    expect(await refused(held)).toEqual(["1", `The state document at ${STATE}/state.json names no build that wrote it.`])
+    ran(held.bench, `${STATE}/state.db`, "update document set build = null", [])
+    expect(await refused(held)).toEqual(["1", `The state database at ${STATE}/state.db names no build that wrote it.`])
   })
 
-  test("no current document", async () => {
+  test("no current database", async () => {
     const held = await benched()
-    await held.bench.files.remove(`${STATE}/state.json`)
-    expect(await refused(held)).toEqual(["1", `There is no state document at ${STATE}/state.json.`])
+    await held.bench.files.remove(`${STATE}/state.db`)
+    expect(await refused(held)).toEqual(["1", `There is no state database at ${STATE}/state.db.`])
   })
 
-  test("a current document that does not read", async () => {
+  test("a current database that does not read", async () => {
     const held = await benched()
-    await held.bench.files.writePrivate(`${STATE}/state.json`, encoded("not json"))
-    expect(await refused(held)).toEqual(["1", `The state document at ${STATE}/state.json does not read as a state document.`])
+    await held.bench.files.writePrivate(`${STATE}/state.db`, encoded("these bytes were never a database, and no page of them reads"))
+    expect(await refused(held)).toEqual(["1", `The state database at ${STATE}/state.db does not read as a state database.`])
   })
 
-  test("a current document not newer than the kept one", async () => {
+  test("a current database not newer than the kept one", async () => {
     const held = await benched()
-    const index = JSON.parse(text(await held.bench.files.read(`${STATE}/state.json`))) as Record<string, unknown>
-    await held.bench.files.writePrivate(`${STATE}/state.json`, encoded(JSON.stringify({ ...index, build: A })))
-    expect(await refused(held)).toEqual(["1", `The state document was written by Tend ${A}, which is not newer than ${A}; there is nothing to roll back.`])
+    ran(held.bench, `${STATE}/state.db`, "update document set build = ?", [A])
+    expect(await refused(held)).toEqual(["1", `The state database was written by Tend ${A}, which is not newer than ${A}; there is nothing to roll back.`])
   })
 
-  test("a kept document of another build than its slot names", async () => {
+  test("a kept database of another build than its slot names", async () => {
     const held = await benched()
-    const index = JSON.parse(text(await held.bench.files.read(`${SLOT}/state.json`))) as Record<string, unknown>
-    await held.bench.files.writePrivate(`${SLOT}/state.json`, encoded(JSON.stringify({ ...index, build: "0.1.3+0000000" })))
-    expect(await refused(held)).toEqual(["1", `${SLOT}/state.json was written by Tend 0.1.3+0000000, not ${A}.`])
+    ran(held.bench, `${SLOT}/state.db`, "update document set build = ?", ["0.1.3+0000000"])
+    expect(await refused(held)).toEqual(["1", `${SLOT}/state.db was written by Tend 0.1.3+0000000, not ${A}.`])
+  })
+
+  test("a kept slot from before SQLite, with the way back by hand", async () => {
+    const held = await benched()
+    await held.bench.files.remove(SLOT)
+    await held.bench.files.writePrivate(`${SLOT}/state.json`, encoded("{}"))
+    expect(await refused(held)).toEqual([
+      "1",
+      `${SLOT} holds a state document from before SQLite, which bun run rollback:local does not return to. By hand: quit Tend, move ${STATE}/state.db and its -wal and -shm files out of ${STATE}, and put the previous app back; it reads ${STATE}/state.json as it was when the database was made, and everything done since is not in it.`,
+    ])
   })
 
   test("no kept app", async () => {

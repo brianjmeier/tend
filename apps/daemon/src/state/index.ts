@@ -1,28 +1,12 @@
 import { BuildId, newerBuild, type Json, type TendyId } from "../../../../packages/protocol/src/index"
-import type { Files, Lock, World } from "../../../../packages/world/src/index"
-import {
-  KEPT,
-  asideFolder,
-  copyDocument,
-  documentName,
-  encodeJson,
-  hashOf,
-  land,
-  lockPath,
-  partsOnDisk,
-  readIndex,
-  readParts,
-  readSlots,
-  setAside,
-  sweepParts,
-  type Index,
-  type Read,
-  type Slots,
-  type Unreadable,
-} from "./disk"
-import type { PartKey } from "./key"
+import { DatabaseError, type Database, type Databases, type Files, type Lock, type World } from "../../../../packages/world/src/index"
+import { isPartKey, parsePartKey, type PartKey } from "./key"
+import { readOld } from "./old"
+import { BEFORE_SLOT, DATABASE, DATABASE_FILES, asideFolder, beforeSlotOf, databasePath, lockPath } from "./paths"
+import { inspected, land, readied, replaced, type Readied, type Stored } from "./sql"
 
 export { PART_KEY_LONGEST, parsePartKey, type PartKey } from "./key"
+export { BEFORE_SLOT, beforeSlotOf, databasePath, lockPath } from "./paths"
 
 export type Doc = {
   readonly revision: number
@@ -43,51 +27,53 @@ export type Writer = {
 
 export type Kept = { readonly build: BuildId; readonly slot: string }
 
-export type Started =
-  | { readonly kind: "generation"; readonly document: string }
-  | { readonly kind: "before"; readonly build: BuildId; readonly slot: string }
-  | { readonly kind: "empty" }
+export type Started = { readonly kind: "before"; readonly build: BuildId; readonly slot: string } | { readonly kind: "empty" }
 
 export type Lost = { readonly kind: "unreadable"; readonly folder: string; readonly documents: readonly string[] } | { readonly kind: "missing"; readonly folder: string }
 
 export type FellBack = { readonly lost: Lost; readonly started: Started }
 
+export type Imported =
+  | { readonly kind: "imported"; readonly document: string; readonly revision: number; readonly parts: number }
+  | { readonly kind: "unreadable"; readonly documents: readonly string[] }
+
 export type Opened =
-  | { readonly kind: "opened"; readonly writer: Writer; readonly fellBack: FellBack | null; readonly kept: Kept | null }
+  | { readonly kind: "opened"; readonly writer: Writer; readonly fellBack: FellBack | null; readonly kept: Kept | null; readonly imported: Imported | null }
   | { readonly kind: "held"; readonly holder: string }
   | { readonly kind: "newer"; readonly version: number }
 
-export type Generation = {
-  readonly number: number
-  readonly revision: number
-  readonly version: number
-}
+export type State = { readonly revision: number; readonly build: BuildId | null; readonly values: ReadonlyMap<PartKey, Json> }
 
-export type Restored = { readonly kind: "restored" } | { readonly kind: "held"; readonly holder: string } | { readonly kind: "missing" }
+type Place = Pick<World, "files" | "clock" | "databases">
 
-type Place = Pick<World, "files" | "clock">
+type Held = { readonly doc: Doc; readonly values: ReadonlyMap<PartKey, Json> }
 
-type Held = {
-  readonly doc: Doc
-  readonly values: ReadonlyMap<PartKey, Json>
-  readonly hashes: ReadonlyMap<PartKey, string>
-}
+type Live = { readonly database: Database; readonly state: State }
 
-const UNNAMED = "a writer that has not named itself yet"
+type Load = { readonly kind: "loaded"; readonly live: Live } | { readonly kind: "newer"; readonly version: number } | { readonly kind: "unreadable" }
+
+type Pending = { readonly change: (doc: Doc) => Change; readonly resolve: (doc: Doc) => void; readonly reject: (error: unknown) => void }
 
 type Writing = { readonly kind: "unnamed" } | { readonly kind: "build"; readonly build: BuildId }
 
-export const BEFORE_SLOT = "before-"
+const UNNAMED = "a writer that has not named itself yet"
 
-export const beforeSlotOf = (dir: string, build: BuildId): string => `${dir}/${BEFORE_SLOT}${build}`
+const IMPORTING = ".importing"
 
 const writtenAs = (writing: Writing): BuildId | null => (writing.kind === "build" ? writing.build : null)
 
-const VERSION = 1
+const viewOf = (revision: number, values: ReadonlyMap<PartKey, Json>): Doc => ({ revision, part: (key) => values.get(key) ?? null, keys: () => [...values.keys()].sort() })
 
 const docOf = (revision: number, values: ReadonlyMap<PartKey, Json>): Doc => {
-  const keys = [...values.keys()].sort()
-  return { revision, part: (key) => values.get(key) ?? null, keys: () => keys }
+  let keys: readonly PartKey[] | null = null
+  return {
+    revision,
+    part: (key) => values.get(key) ?? null,
+    keys: () => {
+      keys ??= [...values.keys()].sort()
+      return keys
+    },
+  }
 }
 
 const take = async (files: Files, dir: string, holder: string): Promise<{ readonly kind: "locked"; readonly lock: Lock } | { readonly kind: "held"; readonly holder: string }> => {
@@ -96,112 +82,139 @@ const take = async (files: Files, dir: string, holder: string): Promise<{ readon
   return { kind: "held", holder: locking.by === "" ? UNNAMED : locking.by }
 }
 
-const settled = (): void => undefined
+type Staged = readonly (readonly [PartKey, Json, string] | readonly [PartKey, null, null])[]
 
-const writerOn = (files: Files, dir: string, lock: Lock, slots: Slots, first: Held, build: BuildId | null): Writer => {
-  let held = first
-  let tail: Promise<void> = Promise.resolve()
-  let letGo = false
+const staged = (change: Change): Staged => [...change].map(([key, value]) => (value === null ? ([key, null, null] as const) : ([key, value, JSON.stringify(value)] as const)))
+
+const writerOn = (database: Database, dir: string, lock: Lock, first: State, build: BuildId | null): Writer => {
+  let held: Held = { doc: docOf(first.revision, first.values), values: first.values }
+  let working: Doc | null = null
+  let pending: Pending[] = []
+  let flushing: Promise<void> | null = null
+  let closing: Promise<void> | null = null
   const watchers = new Set<(doc: Doc) => void>()
 
-  const write = async (values: ReadonlyMap<PartKey, Json>, hashes: ReadonlyMap<PartKey, string>, fresh: ReadonlyMap<string, Uint8Array>): Promise<Doc> => {
-    const revision = held.doc.revision + 1
-    await land(files, dir, slots, { version: VERSION, revision, build, parts: hashes }, fresh)
-    held = { doc: docOf(revision, values), values, hashes }
-    for (const heard of [...watchers]) heard(held.doc)
-    return held.doc
-  }
-
-  const apply = async (change: (doc: Doc) => Change): Promise<Doc> => {
+  const flush = (): void => {
+    flushing = null
+    const batch = pending
+    pending = []
     const values = new Map(held.values)
-    const hashes = new Map(held.hashes)
-    const fresh = new Map<string, Uint8Array>()
-    for (const [key, value] of change(held.doc)) {
-      if (value === null) {
-        values.delete(key)
-        hashes.delete(key)
-      } else {
-        const bytes = encodeJson(value)
-        const hash = hashOf(bytes)
-        if (hashes.get(key) !== hash) fresh.set(hash, bytes)
-        values.set(key, value)
-        hashes.set(key, hash)
+    const upserts = new Map<PartKey, string>()
+    const deletes = new Set<PartKey>()
+    const answered: Pending[] = []
+    working = viewOf(held.doc.revision, values)
+    for (const one of batch) {
+      try {
+        for (const [key, value, text] of staged(one.change(working))) {
+          if (value === null) {
+            values.delete(key)
+            upserts.delete(key)
+            if (held.values.has(key)) deletes.add(key)
+          } else {
+            const was = values.get(key)
+            if (was === undefined || JSON.stringify(was) !== text) {
+              values.set(key, value)
+              upserts.set(key, text)
+              deletes.delete(key)
+            }
+          }
+        }
+        answered.push(one)
+      } catch (error) {
+        one.reject(error)
       }
     }
-    const same = hashes.size === held.hashes.size && [...hashes].every(([key, hash]) => held.hashes.get(key) === hash)
-    if (same) return held.doc
-    return write(values, hashes, fresh)
+    working = null
+    if (upserts.size === 0 && deletes.size === 0) {
+      for (const one of answered) one.resolve(held.doc)
+      return
+    }
+    const revision = held.doc.revision + 1
+    try {
+      land(database, { revision, build, upserts, deletes })
+    } catch (error) {
+      for (const one of answered) one.reject(error)
+      return
+    }
+    held = { doc: docOf(revision, values), values }
+    for (const heard of [...watchers]) heard(held.doc)
+    for (const one of answered) one.resolve(held.doc)
   }
 
-  const queued = <T>(work: () => Promise<T>): Promise<T> => {
-    const done = tail.then(work)
-    tail = done.then(settled, settled)
-    return done
+  const letGo = async (): Promise<void> => {
+    while (flushing !== null) await flushing
+    database.close()
+    await lock.release()
   }
 
   return {
-    doc: () => held.doc,
-    commit: (change) => (letGo ? Promise.reject(new Error(`the writer of ${dir} let go of it`)) : queued(() => apply(change))),
+    doc: () => working ?? held.doc,
+    commit: (change) => {
+      if (closing !== null) return Promise.reject(new Error(`the writer of ${dir} let go of it`))
+      return new Promise<Doc>((resolve, reject) => {
+        pending.push({ change, resolve, reject })
+        flushing ??= Promise.resolve().then(flush)
+      })
+    },
     watch: (heard, signal) => {
       if (signal.aborted) return
       watchers.add(heard)
       signal.addEventListener("abort", () => { watchers.delete(heard) }, { once: true })
     },
-    close: async () => {
-      const last = tail
-      letGo = true
-      await last
-      await lock.release()
+    close: () => {
+      closing ??= letGo()
+      return closing
     },
   }
 }
 
-type Booted = { readonly generation: number; readonly bytes: Uint8Array; readonly index: Index; readonly values: ReadonlyMap<PartKey, Json> }
+const unreadable = (path: string, why: string): DatabaseError => new DatabaseError("unreadable", path, why)
 
-type Found =
-  | { readonly kind: "found"; readonly booted: Booted | null; readonly unreadable: readonly Unreadable[]; readonly slots: Slots }
-  | { readonly kind: "newer"; readonly version: number }
-
-const find = async (files: Files, dir: string): Promise<Found> => {
-  const reads: Read[] = []
-  for (let generation = 0; generation <= KEPT; generation += 1) reads.push(await readIndex(files, dir, generation))
-  const unreadable: Unreadable[] = []
-  const slots: Slots = reads.map((read) => (read.kind === "index" ? read.index : null))
-  let booted: Booted | null = null
-  for (const [generation, read] of reads.entries()) {
-    if (read.kind === "broken") unreadable.push({ generation, bytes: read.bytes, index: null })
-    if (read.kind === "index" && booted === null) {
-      if (read.index.version > VERSION) return { kind: "newer", version: read.index.version }
-      const values = await readParts(files, dir, read.index)
-      if (values === null) {
-        unreadable.push({ generation, bytes: read.bytes, index: read.index })
-        slots[generation] = null
-      } else {
-        booted = { generation, bytes: read.bytes, index: read.index, values }
-      }
+const decoded = (path: string, stored: Stored): State => {
+  const values = new Map<PartKey, Json>()
+  for (const part of stored.parts) {
+    const key = parsePartKey(part.key)
+    if (!isPartKey(key)) throw unreadable(path, `it holds a part named ${JSON.stringify(part.key)}, which is no part key`)
+    try {
+      values.set(key, JSON.parse(part.value) as Json)
+    } catch {
+      throw unreadable(path, `its part ${key} is not JSON`)
     }
   }
-  return { kind: "found", booted, unreadable, slots }
+  if (stored.build === null) return { revision: stored.revision, build: null, values }
+  const build = BuildId.parse(stored.build)
+  if (build.kind !== "id") throw unreadable(path, `it names ${JSON.stringify(stored.build)} as the build that wrote it`)
+  return { revision: stored.revision, build: build.id, values }
 }
 
-const keptBefore = async (files: Files, dir: string, writing: Writing, booted: Booted | null): Promise<Kept | null> => {
-  const before = booted?.index.build ?? null
-  if (writing.kind !== "build" || booted === null || before === null || !newerBuild(writing.build, before)) return null
-  const slot = beforeSlotOf(dir, before)
-  const isKeptAlready = (await files.kind(slot)).kind !== "missing"
-  if (!isKeptAlready) {
-    const landing = `${dir}/keeping-${BEFORE_SLOT}${before}`
-    await files.remove(landing)
-    await copyDocument(files, dir, landing, 0, booted.bytes, booted.index)
-    await files.rename(landing, slot)
-    await files.flushFolder(dir)
+const isUnreadable = (error: unknown): boolean => error instanceof DatabaseError && error.kind === "unreadable"
+
+const loaded = (databases: Databases, path: string, read: (database: Database) => Readied): Load => {
+  const database = databases.open(path)
+  try {
+    const found = read(database)
+    if (found.kind === "newer") {
+      database.close()
+      return found
+    }
+    return { kind: "loaded", live: { database, state: decoded(path, found.stored) } }
+  } catch (error) {
+    database.close()
+    if (isUnreadable(error)) return { kind: "unreadable" }
+    throw error
   }
-  // Placing the slot and removing the older ones are two steps; a cut between them is finished here.
-  for (const other of await files.list(dir)) {
-    if (other !== slot && other.slice(dir.length + 1).startsWith(BEFORE_SLOT)) await files.remove(other)
-  }
-  return isKeptAlready ? null : { build: before, slot }
 }
+
+const freshAt = async (files: Files, path: string): Promise<void> => {
+  await files.writePrivate(path, new Uint8Array())
+}
+
+const opened = async (place: Place, path: string): Promise<Load> => {
+  if ((await place.files.kind(path)).kind === "missing") await freshAt(place.files, path)
+  return loaded(place.databases, path, readied)
+}
+
+const isFile = async (files: Files, path: string): Promise<boolean> => (await files.kind(path)).kind === "file"
 
 type KeptCopy = { readonly slot: string; readonly build: BuildId }
 
@@ -210,97 +223,146 @@ const newestFirst = (one: KeptCopy, other: KeptCopy): number => {
   return newerBuild(other.build, one.build) ? 1 : 0
 }
 
-const keptCopies = async (files: Files, dir: string): Promise<readonly KeptCopy[]> =>
-  (await files.list(dir))
-    .flatMap((slot) => {
-      const name = slot.slice(dir.length + 1)
-      const parsed = BuildId.parse(name.slice(BEFORE_SLOT.length))
-      return name.startsWith(BEFORE_SLOT) && parsed.kind === "id" ? [{ slot, build: parsed.id }] : []
-    })
-    .sort(newestFirst)
+const keptCopies = async (files: Files, dir: string): Promise<readonly KeptCopy[]> => {
+  const found: KeptCopy[] = []
+  for (const slot of await files.list(dir)) {
+    const name = slot.slice(dir.length + 1)
+    const parsed = BuildId.parse(name.slice(BEFORE_SLOT.length))
+    if (name.startsWith(BEFORE_SLOT) && parsed.kind === "id" && (await isFile(files, databasePath(slot)))) found.push({ slot, build: parsed.id })
+  }
+  return found.sort(newestFirst)
+}
 
-type Fallen = { readonly kind: "fallen"; readonly started: Started; readonly booted: Booted | null } | { readonly kind: "newer"; readonly version: number }
+type Fallen = { readonly kind: "fallen"; readonly started: Started; readonly live: Live | null } | { readonly kind: "newer"; readonly version: number }
 
-const fallenBack = async (files: Files, dir: string, slots: Slots, booted: Booted | null): Promise<Fallen> => {
-  if (booted !== null) return { kind: "fallen", started: { kind: "generation", document: documentName(booted.generation) }, booted }
-  for (const { slot, build } of await keptCopies(files, dir)) {
-    const read = await readIndex(files, slot, 0)
-    if (read.kind === "index" && read.index.version > VERSION) return { kind: "newer", version: read.index.version }
-    const values = read.kind === "index" ? await readParts(files, slot, read.index) : null
-    if (read.kind === "index" && values !== null) {
-      await copyDocument(files, slot, dir, 0, read.bytes, read.index)
-      slots[0] = read.index
-      return { kind: "fallen", started: { kind: "before", build, slot }, booted: { generation: 0, bytes: read.bytes, index: read.index, values } }
+const fallenBack = async (place: Place, dir: string): Promise<Fallen> => {
+  for (const { slot, build } of await keptCopies(place.files, dir)) {
+    const found = loaded(place.databases, databasePath(slot), inspected)
+    if (found.kind === "newer") return found
+    if (found.kind === "loaded") {
+      await freshAt(place.files, databasePath(dir))
+      found.live.database.copyTo(databasePath(dir))
+      found.live.database.close()
+      const copied = await opened(place, databasePath(dir))
+      if (copied.kind === "loaded") return { kind: "fallen", started: { kind: "before", build, slot }, live: copied.live }
     }
   }
-  return { kind: "fallen", started: { kind: "empty" }, booted: null }
+  return { kind: "fallen", started: { kind: "empty" }, live: null }
 }
 
-const holdsKeptCopy = async (files: Files, dir: string): Promise<boolean> => (await files.list(dir)).some((path) => path.slice(dir.length + 1).startsWith(BEFORE_SLOT))
-
-const holdsParts = async (files: Files, dir: string): Promise<boolean> => (await files.kind(`${dir}/parts`)).kind === "folder" && (await files.list(`${dir}/parts`)).length > 0
-
-const heldStateBefore = async (files: Files, dir: string): Promise<boolean> => (await holdsKeptCopy(files, dir)) || (await holdsParts(files, dir))
-
-const lostOf = async (world: Place, dir: string, found: Extract<Found, { readonly kind: "found" }>): Promise<Lost | null> => {
-  if (found.unreadable.length > 0) {
-    const folder = await asideFolder(world.files, dir, world.clock.now())
-    for (const unreadable of found.unreadable) await setAside(world.files, dir, folder, unreadable)
-    return { kind: "unreadable", folder, documents: found.unreadable.map((unreadable) => documentName(unreadable.generation)) }
+const setAside = async (place: Place, dir: string): Promise<{ readonly folder: string; readonly documents: readonly string[] }> => {
+  const folder = await asideFolder(place.files, dir, place.clock.now())
+  const documents: string[] = []
+  for (const name of DATABASE_FILES) {
+    if ((await place.files.kind(`${dir}/${name}`)).kind !== "missing") {
+      await freshAt(place.files, `${folder}/${name}`)
+      await place.files.rename(`${dir}/${name}`, `${folder}/${name}`)
+      documents.push(name)
+    }
   }
-  if (found.booted === null && (await heldStateBefore(world.files, dir))) return { kind: "missing", folder: dir }
-  return null
+  await place.files.flushFolder(dir)
+  return { folder, documents }
 }
 
-const isUnderstood = (slots: Slots): boolean => slots.every((slot) => slot === null || slot.version <= VERSION)
+const keptBefore = async (files: Files, dir: string, writing: Writing, live: Live): Promise<Kept | null> => {
+  const before = live.state.build
+  if (writing.kind !== "build" || before === null || !newerBuild(writing.build, before)) return null
+  const slot = beforeSlotOf(dir, before)
+  const isKeptAlready = await isFile(files, databasePath(slot))
+  if (!isKeptAlready) {
+    const landing = `${dir}/keeping-${BEFORE_SLOT}${before}`
+    await files.remove(landing)
+    await files.remove(slot)
+    await freshAt(files, databasePath(landing))
+    live.database.copyTo(databasePath(landing))
+    await files.rename(landing, slot)
+    await files.flushFolder(dir)
+  }
+  for (const other of await files.list(dir)) {
+    if (other !== slot && other.slice(dir.length + 1).startsWith(BEFORE_SLOT)) await files.remove(other)
+  }
+  return isKeptAlready ? null : { build: before, slot }
+}
 
-const opening = async (world: Place, dir: string, lock: Lock, writing: Writing): Promise<Opened> => {
-  const found = await find(world.files, dir)
+type Begun = { readonly kind: "begun"; readonly live: Live | null; readonly fellBack: FellBack | null; readonly imported: Imported | null } | { readonly kind: "newer"; readonly version: number }
+
+const fromOld = async (place: Place, dir: string, writing: Writing): Promise<Begun> => {
+  const old = await readOld(place.files, dir)
+  if (old.kind === "unreadable") return { kind: "begun", live: null, fellBack: null, imported: { kind: "unreadable", documents: old.documents } }
+  if (old.kind === "read") {
+    const importing = `${databasePath(dir)}${IMPORTING}`
+    for (const name of DATABASE_FILES) await place.files.remove(`${dir}/${name.replace(DATABASE, `${DATABASE}${IMPORTING}`)}`)
+    const made = await opened(place, importing)
+    if (made.kind !== "loaded") throw new Error(`${importing} was made new and does not read`)
+    replaced(made.live.database, { revision: old.old.revision, build: writtenAs(writing), parts: [...old.old.values].map(([key, value]) => ({ key, value: JSON.stringify(value) })) })
+    made.live.database.close()
+    await place.files.rename(importing, databasePath(dir))
+    await place.files.flushFolder(dir)
+    const found = await opened(place, databasePath(dir))
+    if (found.kind !== "loaded") throw new Error(`${databasePath(dir)} does not read after the import`)
+    return { kind: "begun", live: found.live, fellBack: null, imported: { kind: "imported", document: old.old.document, revision: found.live.state.revision, parts: found.live.state.values.size } }
+  }
+  if ((await keptCopies(place.files, dir)).length === 0) return { kind: "begun", live: null, fellBack: null, imported: null }
+  const fallen = await fallenBack(place, dir)
+  if (fallen.kind === "newer") return fallen
+  return { kind: "begun", live: fallen.live, fellBack: { lost: { kind: "missing", folder: dir }, started: fallen.started }, imported: null }
+}
+
+const begun = async (place: Place, dir: string, writing: Writing): Promise<Begun> => {
+  const path = databasePath(dir)
+  if (!(await isFile(place.files, path))) return fromOld(place, dir, writing)
+  const found = loaded(place.databases, path, readied)
   if (found.kind === "newer") return found
-  let fell: FellBack | null = null
-  let booted = found.booted
-  const lost = await lostOf(world, dir, found)
-  if (lost !== null) {
-    const fallen = await fallenBack(world.files, dir, found.slots, booted)
-    if (fallen.kind === "newer") return fallen
-    booted = fallen.booted
-    fell = { lost, started: fallen.started }
-  } else if (booted !== null && isUnderstood(found.slots)) {
-    await sweepParts(world.files, dir, found.slots)
+  if (found.kind === "loaded") return { kind: "begun", live: found.live, fellBack: null, imported: null }
+  const aside = await setAside(place, dir)
+  const fallen = await fallenBack(place, dir)
+  if (fallen.kind === "newer") return fallen
+  return { kind: "begun", live: fallen.live, fellBack: { lost: { kind: "unreadable", ...aside }, started: fallen.started }, imported: null }
+}
+
+const opening = async (place: Place, dir: string, lock: Lock, writing: Writing): Promise<Opened> => {
+  const start = await begun(place, dir, writing)
+  if (start.kind === "newer") return start
+  let live = start.live
+  if (live === null) {
+    const found = await opened(place, databasePath(dir))
+    if (found.kind !== "loaded") throw new Error(`${databasePath(dir)} was made new and still does not read`)
+    live = found.live
   }
-  const kept = await keptBefore(world.files, dir, writing, booted)
-  const values = booted?.values ?? new Map<PartKey, Json>()
-  const writer = writerOn(world.files, dir, lock, found.slots, {
-    doc: docOf(booted?.index.revision ?? 0, values),
-    values,
-    hashes: booted?.index.parts ?? new Map(),
-  }, writtenAs(writing))
-  return { kind: "opened", writer, fellBack: fell, kept }
+  const kept = await keptBefore(place.files, dir, writing, live)
+  return { kind: "opened", writer: writerOn(live.database, dir, lock, live.state, writtenAs(writing)), fellBack: start.fellBack, kept, imported: start.imported }
 }
 
 export const writtenByNewer = (state: string, version: number): string => `${state} was written by a newer daemon (state version ${version})`
 
-const openAs = async (world: Place, dir: string, holder: string, writing: Writing): Promise<Opened> => {
-  const taken = await take(world.files, dir, holder)
+const openAs = async (place: Place, dir: string, holder: string, writing: Writing): Promise<Opened> => {
+  const taken = await take(place.files, dir, holder)
   if (taken.kind === "held") return taken
   try {
-    const opened = await opening(world, dir, taken.lock, writing)
-    if (opened.kind !== "opened") await taken.lock.release()
-    return opened
+    const answer = await opening(place, dir, taken.lock, writing)
+    if (answer.kind !== "opened") await taken.lock.release()
+    return answer
   } catch (error) {
     await taken.lock.release()
     throw error
   }
 }
 
-export const openWriter = (world: Place, dir: string, holder: string): Promise<Opened> => openAs(world, dir, holder, { kind: "unnamed" })
+export const openWriter = (place: Place, dir: string, holder: string): Promise<Opened> => openAs(place, dir, holder, { kind: "unnamed" })
 
-export const openBuildWriter = (world: Place, dir: string, holder: string, build: BuildId): Promise<Opened> => openAs(world, dir, holder, { kind: "build", build })
+export const openBuildWriter = (place: Place, dir: string, holder: string, build: BuildId): Promise<Opened> => openAs(place, dir, holder, { kind: "build", build })
+
+export const readState = async (place: Pick<World, "files" | "databases">, dir: string): Promise<State | null> => {
+  if (!(await isFile(place.files, databasePath(dir)))) return null
+  const found = loaded(place.databases, databasePath(dir), inspected)
+  if (found.kind !== "loaded") return null
+  found.live.database.close()
+  return found.live.state
+}
 
 export const keptWords = (kept: Kept): string => `Kept the state document written by build ${kept.build} as ${kept.slot}; bun run rollback:local returns to it.`
 
 const startedWords = (started: Started): string => {
-  if (started.kind === "generation") return `started on the older document ${started.document} instead`
   if (started.kind === "before") return `started on the copy written by build ${started.build}, kept in ${started.slot}, instead; everything done after that copy was made is gone`
   return "started on an empty document instead, as no older copy could be read"
 }
@@ -312,30 +374,7 @@ const lostWords = (lost: Lost): string => {
 
 export const fellBackWords = (fell: FellBack): string => `${lostWords(fell.lost)}, and ${startedWords(fell.started)}.`
 
-export const generations = async (files: Files, dir: string): Promise<readonly Generation[]> => {
-  const found: Generation[] = []
-  for (let number = 1; number <= KEPT; number += 1) {
-    const read = await readIndex(files, dir, number)
-    if (read.kind === "index") found.push({ number, revision: read.index.revision, version: read.index.version })
-  }
-  return found
-}
-
-const restoring = async (files: Files, dir: string, generation: Generation): Promise<Restored> => {
-  const slots = await readSlots(files, dir)
-  const kept = slots[generation.number] ?? null
-  if (generation.number < 1 || kept === null || kept.revision !== generation.revision || !(await partsOnDisk(files, dir, kept))) return { kind: "missing" }
-  const revision = Math.max(...slots.map((slot) => slot?.revision ?? 0)) + 1
-  await land(files, dir, slots, { version: kept.version, revision, build: kept.build, parts: kept.parts }, new Map())
-  return { kind: "restored" }
-}
-
-export const restore = async (world: Place, dir: string, holder: string, generation: Generation): Promise<Restored> => {
-  const taken = await take(world.files, dir, holder)
-  if (taken.kind === "held") return taken
-  try {
-    return await restoring(world.files, dir, generation)
-  } finally {
-    await taken.lock.release()
-  }
+export const importedWords = (imported: Imported, dir: string): string => {
+  if (imported.kind === "imported") return `Brought ${imported.document} (revision ${imported.revision}, ${imported.parts} parts) into ${databasePath(dir)}; the old files stay beside it, untouched, as the backup.`
+  return `Found ${imported.documents.join(", ")} in ${dir} but could not read any of them, so nothing was brought into ${DATABASE}; they stay where they are, and the state starts empty.`
 }

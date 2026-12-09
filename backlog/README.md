@@ -1980,6 +1980,7 @@ consistency decision, with performance evidence required at its first gate.
 | [PERF-03 — Build configurable load and stress scenarios](performance/issues/03-load-and-stress.md) | task | ready-for-agent |
 | [PERF-04 — Add soak and recovery testing](performance/issues/04-soak-and-recovery.md) | task | ready-for-agent |
 | [PERF-05 — Report regressions and turn findings into backlog tickets](performance/issues/05-reports-and-findings.md) | task | ready-for-agent |
+| [PERF-06 — Keep the daemon's state in SQLite](performance/issues/06-state-in-sqlite.md) | task | in-review |
 
 ## Rust rewrite
 

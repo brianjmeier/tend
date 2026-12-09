@@ -48,7 +48,7 @@ import { cachedRealBuild } from "../test-support/cached-build"
 import { pointsAt } from "../loader/sdk"
 import { TOKEN_VARIABLE } from "../runs/index"
 import { partKey } from "../runtime/stores"
-import { beforeSlotOf, keptWords, openBuildWriter, openWriter, parsePartKey, type PartKey } from "../state/index"
+import { beforeSlotOf, keptWords, openBuildWriter, openWriter, parsePartKey, readState, type PartKey } from "../state/index"
 import { diagnostics, type Diagnostics } from "../diagnostics/index"
 import { createDaemonRuntime, type DaemonRuntime } from "../scope/daemon-runtime"
 import { daemonStop, STOP_GRACE_MS } from "../scope/stop"
@@ -1112,15 +1112,15 @@ export default defineToolkit({
   ended: async () => {},
 })
 `
+export const stateValuesOf = async (daemon: Daemon): Promise<ReadonlyMap<string, Json>> => {
+  const state = await until(() => readState(realWorld(), join(daemon.under, "state")), (read) => read !== null)
+  return state?.values ?? new Map()
+}
 export const keptListingOf = async (daemon: Daemon): Promise<string | null> => {
-  const document = await until(() => readFile(join(daemon.under, "state/state.json"), "utf8").catch(() => null), (read) => read !== null)
-  return (JSON.parse(document ?? "{\"parts\":{}}") as { readonly parts: Readonly<Record<string, string>> }).parts["machines/listed/devbox"] ?? null
+  const listed = (await stateValuesOf(daemon)).get("machines/listed/devbox")
+  return listed === undefined ? null : JSON.stringify(listed)
 }
-export const stateIndexOf = async (daemon: Daemon): Promise<Readonly<Record<string, string>>> => {
-  const document = await until(() => readFile(join(daemon.under, "state/state.json"), "utf8").catch(() => null), (read) => read !== null)
-  return (JSON.parse(document ?? "{}") as { readonly parts: Readonly<Record<string, string>> }).parts
-}
-export const partsOf = async (daemon: Daemon): Promise<readonly string[]> => Object.keys(await stateIndexOf(daemon))
+export const partsOf = async (daemon: Daemon): Promise<readonly string[]> => [...(await stateValuesOf(daemon)).keys()]
 export const farBuilder = async (pair: Pair, safety: Safety): Promise<{ readonly home: TendyId; readonly far: TendyId; readonly token: string }> => {
   const home = await homeOf(pair.home)
   const far = await startOn(pair.home, home, "devbox", safety)

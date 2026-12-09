@@ -3,7 +3,6 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
-import { encodeIndex } from "../../apps/daemon/src/state/disk"
 import { openWriter, parsePartKey, type PartKey } from "../../apps/daemon/src/state/index"
 import { hostTarget, pack, PROGRAM, type Packed } from "../../apps/pack/src/index"
 import { realWorld } from "../../packages/world/src/real"
@@ -21,7 +20,7 @@ const key = (text: string): PartKey => {
 const bytesUnder = async (dir: string): Promise<ReadonlyMap<string, string>> => {
   const found = new Map<string, string>()
   for (const one of await readdir(dir, { recursive: true, withFileTypes: true })) {
-    if (one.isFile()) found.set(`${one.parentPath}/${one.name}`, (await readFile(`${one.parentPath}/${one.name}`)).toString("base64"))
+    if (one.isFile() && !one.name.endsWith("-shm")) found.set(`${one.parentPath}/${one.name}`, (await readFile(`${one.parentPath}/${one.name}`)).toString("base64"))
   }
   return found
 }
@@ -47,15 +46,20 @@ describe("the compiled tend-daemon --prepare (from apps/daemon/src/bootstrap/dae
     await rm(root, { recursive: true, force: true })
   })
 
-  test("against kept state a newer daemon wrote, it exits 1 with the sentence, and the folder is unchanged", async () => {
+  test("against kept state a newer daemon wrote, it exits 1 with the sentence, and the folder is unchanged but for the -shm index any SQLite reader rewrites", async () => {
     const under = `${root}/newer`
-    await Bun.write(`${under}/state/state.json`, encodeIndex({ version: 2, revision: 4, build: null, parts: new Map() }))
+    const written = await openWriter(realWorld(), `${under}/state`, "a newer daemon")
+    if (written.kind !== "opened") throw new Error(written.kind)
+    await written.writer.close()
+    const newer = realWorld().databases.open(`${under}/state/state.db`)
+    newer.run({ sql: "pragma user_version = 2", parameters: [] })
+    newer.close()
     const before = await bytesUnder(under)
     expect(prepared(under)).toEqual({ code: 1, out: "", err: `${under}/state was written by a newer daemon (state version 2)` })
     expect(await bytesUnder(under)).toEqual(before)
   })
 
-  test("against good kept state it exits 0, says it opens under this build, and leaves every byte as it was", async () => {
+  test("against good kept state it exits 0, says it opens under this build, and leaves every byte as it was but the -shm index any SQLite reader rewrites", async () => {
     const under = `${root}/good`
     const opened = await openWriter(realWorld(), `${under}/state`, "the daemon before")
     if (opened.kind !== "opened") throw new Error(JSON.stringify(opened))

@@ -1,5 +1,5 @@
 import { within, type Exit, type SpawnFault, type World } from "../../../packages/world/src/index"
-import { lockPath } from "../../daemon/src/state/disk"
+import { lockPath } from "../../daemon/src/state/paths"
 
 export const LISTENING = "tend-listening"
 

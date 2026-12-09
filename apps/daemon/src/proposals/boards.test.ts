@@ -20,7 +20,7 @@ const notes: Region = { id: "notes", title: "Notes", component: "tendies", sourc
 
 const opened = async (): Promise<{ readonly layouts: Boards; readonly writer: Writer }> => {
   const fake = fakeWorld(FAKE_START)
-  const answer = await openWriter({ files: fake.files, clock: fake.clock }, "/tend/state", "the region proposals test")
+  const answer = await openWriter(fake, "/tend/state", "the region proposals test")
   if (answer.kind !== "opened") throw new Error(JSON.stringify(answer))
   const layouts = boards({
     writer: answer.writer,
