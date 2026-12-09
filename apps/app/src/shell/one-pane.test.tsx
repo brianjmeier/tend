@@ -294,15 +294,15 @@ describe("the back and forward arrows when one pane shows at a time", () => {
 
   test("on a tablet beside its list, both arrows stand above what is shown and walk the trail as the keys do", async () => {
     await shell("beside", [], { kind: "home" }, fixture())
-    expect(arrowsIn()).toEqual(["Nothing to go back to (⌘[) · unable", "Nothing to go forward to (⌘]) · unable"])
+    expect(arrowsIn()).toEqual(["Nothing to go back to · unable", "Nothing to go forward to · unable"])
 
     fireEvent.click(growingLine("Moss")!)
     await act(async () => frame())
-    expect(arrowsIn()).toEqual(["Back to Home (⌘[)", "Nothing to go forward to (⌘]) · unable"])
+    expect(arrowsIn()).toEqual(["Back to Home", "Nothing to go forward to · unable"])
 
-    fireEvent.click(within(shellIn()).getByRole("button", { name: "Back to Home (⌘[)" }))
+    fireEvent.click(within(shellIn()).getByRole("button", { name: "Back to Home" }))
     await act(async () => frame())
-    expect(arrowsIn()).toEqual(["Nothing to go back to (⌘[) · unable", "Forward to Moss (⌘])"])
+    expect(arrowsIn()).toEqual(["Nothing to go back to · unable", "Forward to Moss"])
     expect(growingLine("Moss")).not.toBeNull()
   })
 
@@ -354,9 +354,9 @@ describe("the back and forward arrows when one pane shows at a time", () => {
     await act(async () => frame())
     await act(async () => void fireEvent.keyDown(document.body, { key: "[", metaKey: true }))
     await act(async () => frame())
-    expect(arrowsIn()).toEqual(["Nothing to go back to (⌘[) · unable", "Forward to Moss (⌘])"])
+    expect(arrowsIn()).toEqual(["Nothing to go back to · unable", "Forward to Moss"])
     await act(async () => void fireEvent.keyDown(document.body, { key: "]", metaKey: true }))
     await act(async () => frame())
-    expect(arrowsIn()).toEqual(["Back to Home (⌘[)", "Nothing to go forward to (⌘]) · unable"])
+    expect(arrowsIn()).toEqual(["Back to Home", "Nothing to go forward to · unable"])
   })
 })

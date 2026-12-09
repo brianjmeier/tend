@@ -10,7 +10,7 @@ import { bubbleOpened, glyphed, pageOn } from "../../test-support/page"
 afterEach(cleanup)
 
 const page = () => within(document.body)
-const startPress = async (): Promise<HTMLElement> => within(await bubbleOpened()).getByRole("button", { name: "Start a Tendy (⌘N)" })
+const startPress = async (): Promise<HTMLElement> => within(await bubbleOpened()).getByRole("button", { name: "Start a Tendy" })
 const dialog = (): HTMLElement => page().getByRole("dialog", { name: "Start a Tendy in Home" })
 
 test("Start a Tendy opened from the bubble's row reads what the role may run on, says what each line holds, and Start sends one tendies.start with every field, while Cancel sends nothing", async () => {

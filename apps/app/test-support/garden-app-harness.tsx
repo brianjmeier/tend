@@ -161,9 +161,9 @@ export const talk = (): HTMLElement => {
   if (folded !== null) fireEvent.click(folded)
   return document.querySelector<HTMLElement>("[data-bubble]")!
 }
-export const startPress = (): HTMLElement => within(talk()).getByRole("button", { name: "Start a Tendy (⌘N)" })
+export const startPress = (): HTMLElement => within(talk()).getByRole("button", { name: "Start a Tendy" })
 export const clicked = async (press: HTMLElement) => act(async () => void fireEvent.click(press))
-export const tendPress = (): HTMLElement => within(talk()).getByRole("button", { name: "Tend: go to what waits on you (T)" })
+export const tendPress = (): HTMLElement => within(talk()).getByRole("button", { name: "Tend: go to what waits on you" })
 export const nameOf = (id: TendyId): string => fixture().tendies.find((one) => one.id === id)!.name
 export const gardenLine = (id: TendyId): HTMLElement =>
   (body().getAllByRole("tree", { name: "Gardens" }).reverse().map((tree) => within(tree).queryByRole("treeitem", { name: new RegExp(`^${nameOf(id)}`) })).find((line) => line !== null) ?? null) as HTMLElement

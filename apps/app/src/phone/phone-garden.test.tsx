@@ -155,7 +155,7 @@ describe("the garden through the phone's door", () => {
     })
 
     const talk = await opened(MOSS, "Moss")
-    expect([within(talk).queryByRole("button", { name: "Attach a file" }), talk.querySelector("[data-route-press]"), within(talk).queryByRole("button", { name: /^Stop/ }), within(talk).getByRole("button", { name: "Send (↵)" }).tagName]).toEqual([null, null, null, "BUTTON"])
+    expect([within(talk).queryByRole("button", { name: "Attach a file" }), talk.querySelector("[data-route-press]"), within(talk).queryByRole("button", { name: /^Stop/ }), within(talk).getByRole("button", { name: "Send" }).tagName]).toEqual([null, null, null, "BUTTON"])
     const box = within(talk).getByRole("textbox", { name: "Message" })
     fireEvent.change(box, { target: { value: "carry on with the limits" } })
     await act(async () => {
@@ -405,7 +405,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     await opened(MOSS, "Moss")
     await settled()
     const presses = [...document.querySelectorAll<HTMLElement>("[data-bubble] [data-composer] textarea + div button")].map((one) => `${one.querySelector("svg")?.dataset.glyph} ${one.getAttribute("aria-label")}`)
-    expect(presses).toEqual(["inbox Tend: go to what waits on you (T)", "send Send (↵)"])
+    expect(presses).toEqual(["inbox Tend: go to what waits on you", "send Send"])
   })
 
   test("a Tendy archived while its tab is open says it has ended, and asks for no archive and offers no Restore", async () => {

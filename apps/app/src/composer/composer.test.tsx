@@ -86,7 +86,7 @@ describe("the composer box", () => {
     fireEvent.keyDown(field, { key: "Enter", shiftKey: true })
     expect(sent).toEqual([])
     fireEvent.keyDown(field, { key: "Enter" })
-    fireEvent.click(view.getByRole("button", { name: "Send (↵)" }))
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
     expect(sent).toEqual(["put jam on the shelf", "put jam on the shelf"])
   })
 
@@ -110,27 +110,27 @@ describe("the composer box", () => {
     expect(sent).toEqual([])
   })
 
-  test("one row of glyphs under the field: attach, what it runs on, then Tend, Start a Tendy and Send, the one filled press, each named by its whole action and its key", () => {
+  test("one row of glyphs under the field: attach, what it runs on, then Tend, Start a Tendy and Send, the one filled press, each named by its plain action", () => {
     const { view } = composing(false)
     const row = view.container.querySelector("[data-composer] textarea + div")!
     const presses = [...row.querySelectorAll("button")]
-    expect(presses.map((button) => button.getAttribute("aria-label"))).toEqual(["Attach a file", "Choose the program and model.", "Tend: go to what waits on you (T)", "Start a Tendy (⌘N)", "Send (↵)"])
+    expect(presses.map((button) => button.getAttribute("aria-label"))).toEqual(["Attach a file", "Choose the program and model.", "Tend: go to what waits on you", "Start a Tendy", "Send"])
     expect(presses.every((button) => button.querySelector("svg") !== null)).toBe(true)
     expect(presses.map((button) => button.textContent)).toEqual(["", "No model to run on", "", "", ""])
-    expect(presses.filter((button) => button.className.includes("bg-ink")).map((button) => button.getAttribute("aria-label"))).toEqual(["Send (↵)"])
+    expect(presses.filter((button) => button.className.includes("bg-ink")).map((button) => button.getAttribute("aria-label"))).toEqual(["Send"])
     expect(presses.some((button) => button.hasAttribute("title") && button.getAttribute("data-route-press") === null)).toBe(false)
   })
 
-  test("a glyph press says its whole action and key in a tooltip on keyboard focus, the same words as its name", async () => {
+  test("a glyph press is named by its plain action, and its tooltip on keyboard focus adds the key", async () => {
     const { view } = composing(false)
-    fireEvent.focus(view.getByRole("button", { name: "Start a Tendy (⌘N)" }))
+    fireEvent.focus(view.getByRole("button", { name: "Start a Tendy" }))
     expect((await view.findByRole("tooltip")).textContent).toBe("Start a Tendy (⌘N)")
   })
 
   test("Tend goes to what waits on you and Start a Tendy starts one, from the row", () => {
     const { view, gardened } = composing(false)
-    fireEvent.click(view.getByRole("button", { name: "Tend: go to what waits on you (T)" }))
-    fireEvent.click(view.getByRole("button", { name: "Start a Tendy (⌘N)" }))
+    fireEvent.click(view.getByRole("button", { name: "Tend: go to what waits on you" }))
+    fireEvent.click(view.getByRole("button", { name: "Start a Tendy" }))
     expect(gardened).toEqual(["tend", "start"])
   })
 
@@ -197,7 +197,7 @@ describe("the composer box", () => {
     const model = press.querySelector("[data-route-model]")!
     const row = [...press.parentElement!.querySelectorAll("button")]
     const quiet = row.filter((one) => one !== press && !one.className.includes("bg-ink"))
-    const send = view.getByRole("button", { name: "Send (↵)" })
+    const send = view.getByRole("button", { name: "Send" })
     expect([press.classList.contains("flex-none"), press.classList.contains("min-w-0"), model.classList.contains("truncate"), [...model.classList].some((one) => one.startsWith("max-w-")), model.textContent]).toEqual([false, true, false, false, "A Very Long Model Name That Goes On And On"])
     expect(quiet.map((one) => [one.classList.contains("flex-none"), one.classList.contains("shrink-[10000]"), one.classList.contains("min-w-6")])).toEqual(quiet.map(() => [false, true, true]))
     expect(send.classList.contains("flex-none")).toBe(true)
@@ -238,22 +238,22 @@ describe("the composer box", () => {
   test("while the Tendy works a Stop press stands before Send, named with the Tendy and Esc, and Send still sends words into the run", () => {
     const { view, sent, stops, field } = composing(true)
     const row = view.container.querySelector("[data-composer] textarea + div")!
-    expect([...row.querySelectorAll("button")].slice(-2).map((button) => button.getAttribute("aria-label"))).toEqual(["Stop Moss (Esc)", "Send (↵)"])
-    fireEvent.click(view.getByRole("button", { name: "Stop Moss (Esc)" }))
+    expect([...row.querySelectorAll("button")].slice(-2).map((button) => button.getAttribute("aria-label"))).toEqual(["Stop Moss", "Send"])
+    fireEvent.click(view.getByRole("button", { name: "Stop Moss" }))
     expect(stops).toEqual(["stop"])
     fireEvent.change(field, { target: { value: "and also this" } })
-    fireEvent.click(view.getByRole("button", { name: "Send (↵)" }))
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
     expect(sent).toEqual(["and also this"])
   })
 
   test("with no live run there is no stop to hand in, and so no Stop press", () => {
     const { view } = composing(false)
-    expect(view.queryByRole("button", { name: "Stop Moss (Esc)" })).toBeNull()
+    expect(view.queryByRole("button", { name: "Stop Moss" })).toBeNull()
   })
 
   test("while a Stop is on its way the Stop press stays in the row under its own name, says no stopping step, and cannot be pressed again", () => {
     const { view, stops } = composing(true, NO_ROUTE, { kind: "asked" })
-    const press = view.getByRole("button", { name: "Stop Moss (Esc)" }) as HTMLButtonElement
+    const press = view.getByRole("button", { name: "Stop Moss" }) as HTMLButtonElement
     fireEvent.click(press)
     expect([press.getAttribute("aria-disabled"), stops, view.queryByRole("status"), view.queryByText(/stopping/i)]).toEqual(["true", [], null, null])
   })
@@ -293,7 +293,7 @@ describe("files in the box", () => {
 
   test("with files in the box and no words the filled press sends", () => {
     const { view } = composing(true, NO_ROUTE, NOT_STOPPING, [kept("f-1.md", "plan.md", 2048)])
-    expect(view.getByRole("button", { name: "Send (↵)" })).toBeTruthy()
+    expect(view.getByRole("button", { name: "Send" })).toBeTruthy()
   })
 
   test("a draft too long to send as words says it will be sent as an attachment while it is typed, and stops saying so once short again", () => {

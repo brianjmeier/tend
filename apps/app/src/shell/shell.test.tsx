@@ -233,8 +233,8 @@ describe("the frame's top strip in the desktop window", () => {
 
   const sideOf = (): string => document.querySelector<HTMLElement>("[data-side]")!.dataset.side!
   const band = (): HTMLElement => document.querySelector<HTMLElement>("[data-shell-top]")!
-  const COLLAPSE = "Collapse the sidebar (⌘B)"
-  const PIN = "Keep the sidebar open (⌘B)"
+  const COLLAPSE = "Collapse the sidebar"
+  const PIN = "Keep the sidebar open"
   const press = (name: string) => act(async () => void fireEvent.click(within(sideNav()).getByRole("button", { name })))
   const folding = async (wide: number) => {
     const scroll = fakeScroll()

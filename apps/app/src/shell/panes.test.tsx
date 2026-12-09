@@ -1073,8 +1073,8 @@ describe("the back and forward arrows", () => {
 
     expect(document.querySelector("[data-pane-strip]")).toBeNull()
     expect(saidBy(panes()[0]!)).toEqual([
-      ["Nothing to go back to (⌘[)", true, true],
-      ["Nothing to go forward to (⌘])", true, true],
+      ["Nothing to go back to", true, true],
+      ["Nothing to go forward to", true, true],
     ])
     await pressArrow(panes()[0]!, 0)
     expect(shownIn(panes()[0]!)).toBe("Home")
@@ -1087,22 +1087,22 @@ describe("the back and forward arrows", () => {
     fireEvent.click(gardenLine(FERN))
     expect(shownIn(panes()[0]!)).toBe("Fern")
     expect(saidBy(panes()[0]!).map(([label, unable]) => [label, unable])).toEqual([
-      ["Back to Moss (⌘[)", false],
-      ["Nothing to go forward to (⌘])", true],
+      ["Back to Moss", false],
+      ["Nothing to go forward to", true],
     ])
 
     await pressArrow(panes()[0]!, 0)
     expect(shownIn(panes()[0]!)).toBe("Moss")
     expect(saidBy(panes()[0]!).map(([label, unable]) => [label, unable])).toEqual([
-      ["Back to Home (⌘[)", false],
-      ["Forward to Fern (⌘])", false],
+      ["Back to Home", false],
+      ["Forward to Fern", false],
     ])
 
     await pressArrow(panes()[0]!, 0)
     expect(shownIn(panes()[0]!)).toBe("Home")
     expect(saidBy(panes()[0]!).map(([label, unable]) => [label, unable])).toEqual([
-      ["Nothing to go back to (⌘[)", true],
-      ["Forward to Moss (⌘])", false],
+      ["Nothing to go back to", true],
+      ["Forward to Moss", false],
     ])
 
     await pressArrow(panes()[0]!, 1)
@@ -1136,8 +1136,8 @@ describe("the back and forward arrows", () => {
     fireEvent.click(gardenLine(FERN))
     expect(panes().map(shownIn)).toEqual(["Moss", "Fern"])
 
-    expect(saidBy(panes()[0]!).map(([label]) => label)).toEqual(["Back to Home (⌘[)", "Nothing to go forward to (⌘])"])
-    expect(saidBy(panes()[1]!).map(([label]) => label)).toEqual(["Back to Moss (⌘[)", "Nothing to go forward to (⌘])"])
+    expect(saidBy(panes()[0]!).map(([label]) => label)).toEqual(["Back to Home", "Nothing to go forward to"])
+    expect(saidBy(panes()[1]!).map(([label]) => label)).toEqual(["Back to Moss", "Nothing to go forward to"])
 
     await pressArrow(panes()[0]!, 0)
     expect(panes().map(shownIn)).toEqual(["Home", "Fern"])
@@ -1155,14 +1155,14 @@ describe("the back and forward arrows", () => {
     })
 
     expect(saidBy(panes()[0]!).map(([label, unable]) => [label, unable])).toEqual([
-      ["Back to Home (⌘[)", false],
-      ["Nothing to go forward to (⌘])", true],
+      ["Back to Home", false],
+      ["Nothing to go forward to", true],
     ])
     await pressArrow(panes()[0]!, 0)
     expect(shownIn(panes()[0]!)).toBe("Home")
     expect(saidBy(panes()[0]!).map(([label, unable]) => [label, unable])).toEqual([
-      ["Nothing to go back to (⌘[)", true],
-      ["Forward to Fern (⌘])", false],
+      ["Nothing to go back to", true],
+      ["Forward to Fern", false],
     ])
   })
 
@@ -1174,8 +1174,8 @@ describe("the back and forward arrows", () => {
     fireEvent.click(body().getByRole("button", { name: "Close Fern" }))
     expect(tabsIn(panes()[0]!)).toEqual(["Home", "Moss"])
     expect(saidBy(panes()[0]!).map(([label, unable]) => [label, unable])).toEqual([
-      ["Back to Fern (⌘[)", false],
-      ["Nothing to go forward to (⌘])", true],
+      ["Back to Fern", false],
+      ["Nothing to go forward to", true],
     ])
     await pressArrow(panes()[0]!, 0)
     expect([shownIn(panes()[0]!), tabsIn(panes()[0]!)]).toEqual(["Fern", ["Fern", "Moss"]])
@@ -1189,12 +1189,12 @@ describe("the back and forward arrows", () => {
     await press(document.body, cmd("e"))
     await waitFor(() => expect(document.querySelector("[data-board-refusal]")?.textContent).toContain("Fern is archived."))
     expect(saidBy(panes()[0]!).map(([label, unable]) => [label, unable])).toEqual([
-      ["Back to Moss (⌘[)", false],
-      ["Nothing to go forward to (⌘])", true],
+      ["Back to Moss", false],
+      ["Nothing to go forward to", true],
     ])
     await pressArrow(panes()[0]!, 0)
     expect(shownIn(panes()[0]!)).toBe("Moss")
-    expect(saidBy(panes()[0]!).map(([label]) => label)).toEqual(["Back to Home (⌘[)", "Forward to Home (⌘])"])
+    expect(saidBy(panes()[0]!).map(([label]) => label)).toEqual(["Back to Home", "Forward to Home"])
   })
 
   test("after a restart the trail is where it was left: the arrows name the same tabs, and a press lands there", async () => {
@@ -1210,8 +1210,8 @@ describe("the back and forward arrows", () => {
     await ready()
     expect(shownIn(panes()[0]!)).toBe("Moss")
     expect(saidBy(panes()[0]!).map(([label, unable]) => [label, unable])).toEqual([
-      ["Back to Home (⌘[)", false],
-      ["Forward to Fern (⌘])", false],
+      ["Back to Home", false],
+      ["Forward to Fern", false],
     ])
     await pressArrow(panes()[0]!, 1)
     expect(shownIn(panes()[0]!)).toBe("Fern")

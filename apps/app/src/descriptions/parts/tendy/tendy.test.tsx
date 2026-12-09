@@ -473,7 +473,7 @@ test("at 380 by 820, with a conversation far taller than the screen, every step 
   ])
 })
 
-test("the bubble's head holds two glyph presses, the step and a fold, each named by its whole action and Esc's key where Esc folds; the fold folds and gives the keyboard to the Tendy", async () => {
+test("the bubble's head holds two glyph presses, the step and a fold, each named by its plain action, with Esc's key in the fold's tip where Esc folds; the fold folds and gives the keyboard to the Tendy", async () => {
   const presses = (data: Data) => {
     const { view } = drawnAt(1000, 600, data)
     fireEvent.click(tendyOf(view))
@@ -484,13 +484,13 @@ test("the bubble's head holds two glyph presses, the step and a fold, each named
   const working = presses(NOTHING_WAITS()).seen
   cleanup()
   const { view, head, seen } = presses(RESTING())
-  const fold = within(head).getByRole("button", { name: "Fold Moss's bubble (Esc)" })
+  const fold = within(head).getByRole("button", { name: "Fold Moss's bubble" })
   fireEvent.focus(fold)
   const tip = (await view.findByRole("tooltip")).textContent
   fireEvent.click(fold)
   expect([working, seen, tip, bubbleOf(view) === null, document.activeElement === tendyOf(view)]).toEqual([
     [["Make it bigger", "grow", ""], ["Fold Moss's bubble", "fold", ""]],
-    [["Make it bigger", "grow", ""], ["Fold Moss's bubble (Esc)", "fold", ""]],
+    [["Make it bigger", "grow", ""], ["Fold Moss's bubble", "fold", ""]],
     "Fold Moss's bubble (Esc)",
     true,
     true,

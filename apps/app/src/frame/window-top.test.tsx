@@ -31,7 +31,7 @@ const edge = (): HTMLElement | null => document.querySelector<HTMLElement>("[dat
 
 const dim = (): HTMLElement | null => document.querySelector<HTMLElement>("[data-side-dim]")
 
-const collapsePress = (): HTMLElement => within(sideNav()).getByRole("button", { name: "Collapse the sidebar (⌘B)" })
+const collapsePress = (): HTMLElement => within(sideNav()).getByRole("button", { name: "Collapse the sidebar" })
 
 const opened = async () => {
   const mount = pageOn(fixture(), {})
@@ -143,14 +143,14 @@ test("the sidebar that comes in carries back and forward beside its glyph, live 
   await hoveredIn(mount)
   const peeked = steppedIn()
   await act(async () => void fireEvent.click(sideNav().querySelector<HTMLElement>("[data-pane-steps] button")!))
-  expect([pinned, away, peeked, steppedIn()]).toEqual([[], [], ["Back to Home (⌘[)", "Nothing to go forward to (⌘])"], ["Nothing to go back to (⌘[)", "Forward to Moss (⌘])"]])
+  expect([pinned, away, peeked, steppedIn()]).toEqual([[], [], ["Back to Home", "Nothing to go forward to"], ["Nothing to go back to", "Forward to Moss"]])
 })
 
 test("the collapse glyph inside the sidebar that came in pins it open", async () => {
   const mount = await collapsed()
   await hoveredIn(mount)
-  await act(async () => void fireEvent.click(within(sideNav()).getByRole("button", { name: "Keep the sidebar open (⌘B)" })))
-  expect([shell().querySelector("[data-side]")!.getAttribute("data-side"), sideNav().dataset.peek, edge(), dim(), within(sideNav()).getByRole("button", { name: "Collapse the sidebar (⌘B)" }) !== null]).toEqual(["by width", "out", null, null, true])
+  await act(async () => void fireEvent.click(within(sideNav()).getByRole("button", { name: "Keep the sidebar open" })))
+  expect([shell().querySelector("[data-side]")!.getAttribute("data-side"), sideNav().dataset.peek, edge(), dim(), within(sideNav()).getByRole("button", { name: "Collapse the sidebar" }) !== null]).toEqual(["by width", "out", null, null, true])
 })
 
 test("the crumb row is the title bar: its empty part drags and zooms through the shell's drag region, and its presses press", async () => {

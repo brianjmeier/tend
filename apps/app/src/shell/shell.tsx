@@ -11,7 +11,7 @@ import { PaneTab } from "../kit/tab"
 import { ListingKept, useListing, type Listing } from "../descriptions/listing"
 import { dropWords, washRectOf, type Washed } from "./drag-target"
 import { printedFor, type ShellCommand } from "./keys"
-import { GlyphPress, withKey } from "../composer/glyph-press"
+import { GlyphPress } from "../composer/glyph-press"
 import { PaneMoreContext, type PaneMore } from "./pane-more"
 import {
   activated,
@@ -167,7 +167,7 @@ export function PaneSteps({ stepTo, labelOf, onStep, printed }: StepsProps) {
       {STEPS.map((words) => {
         const step = stepTo(words.delta)
         const said = step === null ? words.none : `${words.toward} ${labelOf(step)}`
-        return <GlyphPress key={words.delta} glyph={words.icon} words={withKey(said, printed(words.delta))} hint={null} look="square" current={false} disabled={step === null} onPress={() => onStep(words.delta)} />
+        return <GlyphPress key={words.delta} glyph={words.icon} words={said} hint={printed(words.delta)} look="square" current={false} disabled={step === null} onPress={() => onStep(words.delta)} />
       })}
     </span>
   )
