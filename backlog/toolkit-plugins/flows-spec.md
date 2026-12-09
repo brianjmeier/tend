@@ -657,8 +657,8 @@ adopts later. What follows is for those.
 
 ### What is added, in v1
 
-Ruled 9 Dec: behind shows, quietly (3); updating is code (4); an agent who
-knows the changes sits beside it (5). The rest is lean and waits for his
+Ruled 9 Dec: behind shows, quietly (3); updating is code (4); Home is the
+agent beside it (5). The rest is lean and waits for his
 word.
 
 1. **Every copy from an address has a lock line** (lean). Adopting a copy
@@ -685,7 +685,8 @@ word.
 5. **Ask Home beside every row.** Ruled 9 Dec: Brian wants "an agent
    that's aware of the changes … a new button there on the board component
    so you can ask an agent to explain more and guide you through decisions",
-   and asked whether that is Home or a Builder. Lean: Home. Ask Home is on
+   and asked whether that is Home or a Builder. Ruled the same day: "Yes,
+   Home". Ask Home is on
    every row, refused or behind. Home is told the toolkit, what changed and
    any refusal, explains, and decides with him. A copy edited by hand is
    never offered Update, behind or refused, since PLUG-07 will not replace
