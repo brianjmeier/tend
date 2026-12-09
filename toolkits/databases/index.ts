@@ -423,7 +423,13 @@ const toFree = async (tend: Tend): Promise<Lease | null> => {
   return aheadOf(leases, own, now) === 0 && !hasRoom(leases, own, settingOf(tend, MOST, whole), now) ? own : null
 }
 
-const gardenerIn = (tend: Tend, tendy: string): string | null => entryOf(tend, tendy)?.parent ?? null
+const releasesFor = (tend: Tend, entry: RosterEntry): boolean => tend.startable().some((one) => one.role === entry.role && one.picks.some((pick) => pick === "databases.releaseFor"))
+
+const gardenerIn = (tend: Tend, tendy: string): string | null => {
+  const parent = entryOf(tend, tendy)?.parent ?? null
+  const gardener = parent === null ? null : entryOf(tend, parent)
+  return gardener !== null && releasesFor(tend, gardener) ? gardener.id : null
+}
 
 const mailed = async (tend: Tend, to: string, letter: string): Promise<Outcome> => {
   const told = await tend.mail(to as TendyId, letter)

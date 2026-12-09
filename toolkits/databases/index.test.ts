@@ -1038,7 +1038,7 @@ describe("making room", () => {
   const nameOf = (g: Planted, tendy: TendyId): string => g.roster.roster().entries.find((one) => one.id === tendy)!.name
 
   const full = async () => {
-    const g = planted([role("builder"), gardener])
+    const g = planted([role("builder"), defineRole({ ...role("lead"), tools: CALLS.filter((call) => call !== "databases.releaseFor") }), gardener])
     const holder = g.wear("builder")
     const holderId = await placed(g, holder, PROJECT)
     notUpOnce(g, holderId)
@@ -1190,6 +1190,15 @@ describe("making room", () => {
     await waiting.call("databases.lease", { needs: "db" })
     await look(g, IDLE_LOOK_MS * 2)
     expect([served, withdrawn, askedOfThePerson(g, waiterId).length - asks]).toEqual(["ready", "unknown", 0])
+  })
+
+  test("a holder whose parent cannot give a database back is spared at its silence, and that parent is never asked", async () => {
+    const { g, holder, holderId, waiterId } = await full()
+    g.roster.put({ ...g.roster.roster().entries.find((one) => one.id === holderId)!, parent: idOf(g.wear("lead")) })
+    const parentId = g.roster.roster().entries.find((one) => one.id === holderId)!.parent!
+    await asked(g)
+    await look(g, ANSWER_WITHIN_MS + IDLE_LOOK_MS)
+    expect([mailsTo(g, parentId).length, stateOf(await holder.call("databases.held", {})), askedOfThePerson(g, waiterId).length]).toEqual([0, "ready", 1])
   })
 
   test("silence from the holder and its Gardener keeps the database, and the person is asked", async () => {

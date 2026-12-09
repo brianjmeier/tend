@@ -48,3 +48,7 @@ Spec: [Safety and Databases: what the old app had and the new lacks](../gaps.md)
   - Offers live in the daemon's memory. After a restart the card is shown again within one look (1 min), under a new ask.
   - Answering the card mails the waiting Tendy's agent, as every proposal answer does.
   - The fake garden raises one ask per choice, where the daemon shows one card.
+
+---
+
+2026-12-09, ruled by the person: a holder's parent is asked only when its role holds `databases.releaseFor`. A parent that cannot give the database back (a helper Builder's parent Builder) is skipped, and the holder is spared at its silence as if it had no Gardener.
