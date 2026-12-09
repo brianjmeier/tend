@@ -658,15 +658,15 @@ adopts later. What follows is for those.
 ### What is added, in v1
 
 Ruled 9 Dec: behind shows, quietly (3); updating is code (4); Home is the
-agent beside it (5). The rest is lean and waits for his
-word.
+agent beside it (5). The rest was leaned and he took the leans: "take the
+leans".
 
-1. **Every copy from an address has a lock line** (lean). Adopting a copy
+1. **Every copy from an address has a lock line** Adopting a copy
    writes one with the revision it was last brought up to and the hash of
    the copy as it stands, so a copy fixed by hand before adoption is not
    called changed. A toolkit with no line is his own: it is never called
    behind, and a refusal of it offers only Ask Home.
-2. **Refused at load is Needs you** (lean). A toolkit the SDK refuses
+2. **Refused at load is Needs you** A toolkit the SDK refuses
    becomes one item on Home's Needs you: its name and the SDK's words
    (PLUG-21's refusal), with Update when its source has a newer revision
    and the copy is unchanged, and Ask Home (5) always.
@@ -674,7 +674,7 @@ word.
    smaller msg, dont oversell it". When a lock line's source has a newer
    revision of the toolkit, its row in Settings › Toolkits says so in one
    short line, with Update or Ask Home beside it. It does not appear on
-   Needs you. Lean, how it is known: for a copy from Tend's own repository
+   Needs you. How it is known: for a copy from Tend's own repository
    (a lock source naming it, with the toolkit's path inside it), the build
    packs each of its toolkits' last-changed commits, so no network is
    needed; a build that does not know its commit says nothing. Any other
@@ -693,7 +693,7 @@ word.
    it: Ask Home is its only press, and Home brings the edit across with him
    (answer 1), starting a Builder in his folder when that is real work. He
    talks only to Home.
-6. **What's new names them** (lean). After an update, OWN-22's page lists
+6. **What's new names them** After an update, OWN-22's page lists
    the toolkits this build refuses, and those known to be behind without a
    fetch, in the same words.
 
