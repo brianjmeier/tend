@@ -919,6 +919,28 @@ describe("narrow pane presses in More", () => {
   })
 })
 
+describe("a pane's tab row and the tab it shows", () => {
+  test("the row brings the selected tab wholly into view when it is drawn, when another tab is selected and when the row's width changes", async () => {
+    const scroll = sizedBy(stripsUnlaid)
+    mountedOn(fixture(), withTabs(MOSS_TAB, FERN_TAB), null, NO_TRANSCRIPT, scroll)
+    await ready()
+    const row = within(focusedPane()).getByRole("tablist")
+    const broughtIn = (): readonly string[] => {
+      const tabs = scroll.revealedAcross.filter((one) => one.row === row).map((one) => one.element.textContent!.trim())
+      scroll.revealedAcross.length = 0
+      return [...new Set(tabs)]
+    }
+    expect(broughtIn()).toEqual(["Home"])
+    await act(async () => {
+      fireEvent.click(within(row).getByRole("tab", { name: /Moss/ }))
+      await frame()
+    })
+    expect(broughtIn()).toEqual(["Moss"])
+    act(() => scroll.resize())
+    expect(broughtIn()).toEqual(["Moss"])
+  })
+})
+
 describe("dragging a tab to reorder, split, or open outside", () => {
   test("dragging a tab over the tab row marks the insertion spot with a solid line, carries its tab glyph, and drops into the new order", async () => {
     const restore = laidOut(onePaneGeometry)

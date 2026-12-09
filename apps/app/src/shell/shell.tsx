@@ -324,6 +324,18 @@ function Pane(props: PaneProps) {
     measure()
     return scroll.resized(strip, measure)
   }, [hasStrip, narrow, key, tabLabelsKey, scroll])
+  const tabsRef = useRef<HTMLDivElement | null>(null)
+  const shownKey = tabKey(leaf.active)
+  useLayoutEffect(() => {
+    const row = tabsRef.current
+    if (row === null) return
+    const reveal = (): void => {
+      const tab = row.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+      if (tab !== null) scroll.revealAcross(tab, row)
+    }
+    reveal()
+    return scroll.resized(row, reveal)
+  }, [hasStrip, narrow, shownKey, tabLabelsKey, scroll])
   const paneItems = useMemo((): readonly PanePress[] => (many ? [{ kind: "verb", label: "Close pane", icon: "x", keys: null, enabled: true, onSelect: () => change((held) => paneClosed(held, leaf.id)) }] : []), [many, leaf.id, change])
   const claim = useCallback(() => {
     setClaimed((count) => count + 1)
@@ -374,7 +386,7 @@ function Pane(props: PaneProps) {
             className={cx("flex min-h-10 min-w-0 flex-1 items-end justify-between gap-x-2 pr-[14px]", narrow ? "flex-nowrap" : "flex-wrap")}
             onPointerDown={begin}
           >
-            <div role="tablist" aria-label="Gardens and Tendies" className="flex min-w-24 flex-auto items-end gap-[2px] overflow-x-auto [scrollbar-width:none]">
+            <div ref={tabsRef} role="tablist" aria-label="Gardens and Tendies" className="flex min-w-24 flex-auto items-end gap-[2px] overflow-x-auto [scrollbar-width:none]">
               {leaf.tabs.map((tab) => (
                 <PaneTab
                   key={tabKey(tab)}

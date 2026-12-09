@@ -126,10 +126,12 @@ export const browserScroll: Scroll = {
     const padding = getComputedStyle(row)
     const before = parseFloat(padding.scrollPaddingInlineStart) || 0
     const after = parseFloat(padding.scrollPaddingInlineEnd) || 0
-    const left = element.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft
-    const right = left + element.offsetWidth
-    if (left - before < row.scrollLeft) row.scrollLeft = left - before
-    else if (right + after > row.scrollLeft + row.clientWidth) row.scrollLeft = right + after - row.clientWidth
+    const box = element.getBoundingClientRect()
+    const start = row.getBoundingClientRect().left - row.scrollLeft
+    const left = box.left - start
+    const right = box.right - start
+    if (left - before < row.scrollLeft) row.scrollLeft = Math.floor(left - before)
+    else if (right + after > row.scrollLeft + row.clientWidth) row.scrollLeft = Math.ceil(right + after - row.clientWidth)
   },
   resized: (log, changed) => {
     const observer = new ResizeObserver(changed)
