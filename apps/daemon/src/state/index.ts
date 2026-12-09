@@ -3,10 +3,11 @@ import { DatabaseError, type Database, type Databases, type Files, type Lock, ty
 import { isPartKey, parsePartKey, type PartKey } from "./key"
 import { readOld } from "./old"
 import { BEFORE_SLOT, DATABASE, DATABASE_FILES, asideFolder, beforeSlotOf, databasePath, lockPath } from "./paths"
-import { inspected, land, readied, replaced, type Readied, type Stored } from "./sql"
+import { inspected, land, readied, type Readied, type Stored } from "./store"
 
 export { PART_KEY_LONGEST, parsePartKey, type PartKey } from "./key"
-export { BEFORE_SLOT, beforeSlotOf, databasePath, lockPath } from "./paths"
+export { OLD_DOCUMENT } from "./old"
+export { BEFORE_SLOT, beforeSlotOf, databasePath } from "./paths"
 
 export type Doc = {
   readonly revision: number
@@ -82,10 +83,6 @@ const take = async (files: Files, dir: string, holder: string): Promise<{ readon
   return { kind: "held", holder: locking.by === "" ? UNNAMED : locking.by }
 }
 
-type Staged = readonly (readonly [PartKey, Json, string] | readonly [PartKey, null, null])[]
-
-const staged = (change: Change): Staged => [...change].map(([key, value]) => (value === null ? ([key, null, null] as const) : ([key, value, JSON.stringify(value)] as const)))
-
 const writerOn = (database: Database, dir: string, lock: Lock, first: State, build: BuildId | null): Writer => {
   let held: Held = { doc: docOf(first.revision, first.values), values: first.values }
   let working: Doc | null = null
@@ -105,13 +102,14 @@ const writerOn = (database: Database, dir: string, lock: Lock, first: State, bui
     working = viewOf(held.doc.revision, values)
     for (const one of batch) {
       try {
-        for (const [key, value, text] of staged(one.change(working))) {
+        for (const [key, value] of one.change(working)) {
           if (value === null) {
             values.delete(key)
             upserts.delete(key)
             if (held.values.has(key)) deletes.add(key)
           } else {
             const was = values.get(key)
+            const text = JSON.stringify(value)
             if (was === undefined || JSON.stringify(was) !== text) {
               values.set(key, value)
               upserts.set(key, text)
@@ -205,15 +203,6 @@ const loaded = (databases: Databases, path: string, read: (database: Database) =
   }
 }
 
-const freshAt = async (files: Files, path: string): Promise<void> => {
-  await files.writePrivate(path, new Uint8Array())
-}
-
-const opened = async (place: Place, path: string): Promise<Load> => {
-  if ((await place.files.kind(path)).kind === "missing") await freshAt(place.files, path)
-  return loaded(place.databases, path, readied)
-}
-
 const isFile = async (files: Files, path: string): Promise<boolean> => (await files.kind(path)).kind === "file"
 
 type KeptCopy = { readonly slot: string; readonly build: BuildId }
@@ -235,31 +224,40 @@ const keptCopies = async (files: Files, dir: string): Promise<readonly KeptCopy[
 
 type Fallen = { readonly kind: "fallen"; readonly started: Started; readonly live: Live | null } | { readonly kind: "newer"; readonly version: number }
 
-const fallenBack = async (place: Place, dir: string): Promise<Fallen> => {
-  for (const { slot, build } of await keptCopies(place.files, dir)) {
+const fallenBack = (place: Place, dir: string, kept: readonly KeptCopy[]): Fallen => {
+  for (const { slot, build } of kept) {
     const found = loaded(place.databases, databasePath(slot), inspected)
     if (found.kind === "newer") return found
     if (found.kind === "loaded") {
-      await freshAt(place.files, databasePath(dir))
       found.live.database.copyTo(databasePath(dir))
       found.live.database.close()
-      const copied = await opened(place, databasePath(dir))
+      const copied = loaded(place.databases, databasePath(dir), readied)
       if (copied.kind === "loaded") return { kind: "fallen", started: { kind: "before", build, slot }, live: copied.live }
     }
   }
   return { kind: "fallen", started: { kind: "empty" }, live: null }
 }
 
+export const moveDatabase = async (files: Files, from: string, to: string): Promise<readonly string[]> => {
+  const names: string[] = []
+  for (const name of DATABASE_FILES) if ((await files.kind(`${from}/${name}`)).kind !== "missing") names.push(name)
+  await files.writePrivate(databasePath(to), new Uint8Array())
+  const moved: string[] = []
+  try {
+    for (const name of names) {
+      await files.rename(`${from}/${name}`, `${to}/${name}`)
+      moved.push(name)
+    }
+  } catch (error) {
+    for (const name of moved.reverse()) await files.rename(`${to}/${name}`, `${from}/${name}`)
+    throw error
+  }
+  return names
+}
+
 const setAside = async (place: Place, dir: string): Promise<{ readonly folder: string; readonly documents: readonly string[] }> => {
   const folder = await asideFolder(place.files, dir, place.clock.now())
-  const documents: string[] = []
-  for (const name of DATABASE_FILES) {
-    if ((await place.files.kind(`${dir}/${name}`)).kind !== "missing") {
-      await freshAt(place.files, `${folder}/${name}`)
-      await place.files.rename(`${dir}/${name}`, `${folder}/${name}`)
-      documents.push(name)
-    }
-  }
+  const documents = await moveDatabase(place.files, dir, folder)
   await place.files.flushFolder(dir)
   return { folder, documents }
 }
@@ -273,7 +271,6 @@ const keptBefore = async (files: Files, dir: string, writing: Writing, live: Liv
     const landing = `${dir}/keeping-${BEFORE_SLOT}${before}`
     await files.remove(landing)
     await files.remove(slot)
-    await freshAt(files, databasePath(landing))
     live.database.copyTo(databasePath(landing))
     await files.rename(landing, slot)
     await files.flushFolder(dir)
@@ -292,18 +289,19 @@ const fromOld = async (place: Place, dir: string, writing: Writing): Promise<Beg
   if (old.kind === "read") {
     const importing = `${databasePath(dir)}${IMPORTING}`
     for (const name of DATABASE_FILES) await place.files.remove(`${dir}/${name.replace(DATABASE, `${DATABASE}${IMPORTING}`)}`)
-    const made = await opened(place, importing)
+    const made = loaded(place.databases, importing, readied)
     if (made.kind !== "loaded") throw new Error(`${importing} was made new and does not read`)
-    replaced(made.live.database, { revision: old.old.revision, build: writtenAs(writing), parts: [...old.old.values].map(([key, value]) => ({ key, value: JSON.stringify(value) })) })
+    land(made.live.database, { revision: old.old.revision, build: writtenAs(writing), upserts: new Map([...old.old.values].map(([key, value]) => [key, JSON.stringify(value)])), deletes: new Set() })
     made.live.database.close()
     await place.files.rename(importing, databasePath(dir))
     await place.files.flushFolder(dir)
-    const found = await opened(place, databasePath(dir))
+    const found = loaded(place.databases, databasePath(dir), readied)
     if (found.kind !== "loaded") throw new Error(`${databasePath(dir)} does not read after the import`)
     return { kind: "begun", live: found.live, fellBack: null, imported: { kind: "imported", document: old.old.document, revision: found.live.state.revision, parts: found.live.state.values.size } }
   }
-  if ((await keptCopies(place.files, dir)).length === 0) return { kind: "begun", live: null, fellBack: null, imported: null }
-  const fallen = await fallenBack(place, dir)
+  const kept = await keptCopies(place.files, dir)
+  if (kept.length === 0) return { kind: "begun", live: null, fellBack: null, imported: null }
+  const fallen = fallenBack(place, dir, kept)
   if (fallen.kind === "newer") return fallen
   return { kind: "begun", live: fallen.live, fellBack: { lost: { kind: "missing", folder: dir }, started: fallen.started }, imported: null }
 }
@@ -315,7 +313,7 @@ const begun = async (place: Place, dir: string, writing: Writing): Promise<Begun
   if (found.kind === "newer") return found
   if (found.kind === "loaded") return { kind: "begun", live: found.live, fellBack: null, imported: null }
   const aside = await setAside(place, dir)
-  const fallen = await fallenBack(place, dir)
+  const fallen = fallenBack(place, dir, await keptCopies(place.files, dir))
   if (fallen.kind === "newer") return fallen
   return { kind: "begun", live: fallen.live, fellBack: { lost: { kind: "unreadable", ...aside }, started: fallen.started }, imported: null }
 }
@@ -325,7 +323,7 @@ const opening = async (place: Place, dir: string, lock: Lock, writing: Writing):
   if (start.kind === "newer") return start
   let live = start.live
   if (live === null) {
-    const found = await opened(place, databasePath(dir))
+    const found = loaded(place.databases, databasePath(dir), readied)
     if (found.kind !== "loaded") throw new Error(`${databasePath(dir)} was made new and still does not read`)
     live = found.live
   }
@@ -358,6 +356,39 @@ export const readState = async (place: Pick<World, "files" | "databases">, dir: 
   if (found.kind !== "loaded") return null
   found.live.database.close()
   return found.live.state
+}
+
+export type Copied = { readonly kind: "copied"; readonly files: number } | { readonly kind: "unreadable" }
+
+const MOST_BYTES = 1 << 30
+
+const copiedFiles = async (files: Files, from: string, to: string, skipped: ReadonlySet<string>): Promise<number> => {
+  const kind = await files.kind(from)
+  if (kind.kind === "folder") {
+    let copied = 0
+    for (const one of await files.list(from)) copied += await copiedFiles(files, one, `${to}/${one.slice(from.length + 1)}`, skipped)
+    return copied
+  }
+  if (kind.kind !== "file" || skipped.has(from)) return 0
+  const copied = await files.copyPrivate(from, to, MOST_BYTES)
+  if (copied.kind === "over") throw new Error(`${from} is over ${copied.most} bytes`)
+  return 1
+}
+
+export const copiedState = async (place: Pick<World, "files" | "databases">, from: string, to: string): Promise<Copied> => {
+  const skipped = new Set([lockPath(from), ...DATABASE_FILES.map((name) => `${from}/${name}`)])
+  const copied = await copiedFiles(place.files, from, to, skipped)
+  if (!(await isFile(place.files, databasePath(from)))) return { kind: "copied", files: copied }
+  const live = place.databases.open(databasePath(from))
+  try {
+    live.copyTo(databasePath(to))
+  } catch (error) {
+    if (isUnreadable(error)) return { kind: "unreadable" }
+    throw error
+  } finally {
+    live.close()
+  }
+  return { kind: "copied", files: copied + 1 }
 }
 
 export const keptWords = (kept: Kept): string => `Kept the state document written by build ${kept.build} as ${kept.slot}; bun run rollback:local returns to it.`

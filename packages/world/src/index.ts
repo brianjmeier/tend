@@ -445,9 +445,7 @@ export const gauge = (read: () => number): (() => number | null) => () => {
   }
 }
 
-export type SqlValue = string | number | bigint | null
-
-export type SqlRow = Readonly<Record<string, SqlValue>>
+export type SqlRow = Readonly<Record<string, string | number | bigint | null>>
 
 export type SqlStatement = { readonly sql: string; readonly parameters: readonly unknown[] }
 

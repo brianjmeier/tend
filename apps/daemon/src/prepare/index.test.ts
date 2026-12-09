@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { BuildId } from "../../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { beforeSlotOf, openBuildWriter, openWriter, parsePartKey, type PartKey } from "../state/index"
+import { oldDocument } from "../test-support/old-state"
 import { prepare, prepareArgs, runPrepare } from "./index"
 
 const UNDER = "/home/someone/tend"
@@ -35,18 +36,11 @@ const bytesUnder = async (fake: FakeWorld, dir: string): Promise<ReadonlyMap<str
 }
 
 const versioned = (fake: FakeWorld, version: number): void => {
-  const database = fake.databases.open(`${STATE}/state.db`)
+  const database = fake.world.databases.open(`${STATE}/state.db`)
   database.run({ sql: `pragma user_version = ${version}`, parameters: [] })
   database.close()
 }
 
-const hashOf = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
-
-const oldDocument = async (fake: FakeWorld, parts: string): Promise<void> => {
-  const bytes = new TextEncoder().encode(JSON.stringify({ said: 0 }))
-  await fake.files.writePrivate(`${STATE}/parts/${hashOf(bytes)}.json`, bytes)
-  await fake.files.writePrivate(`${STATE}/state.json`, new TextEncoder().encode(JSON.stringify({ version: 1, revision: 4, build: null, parts: { [parts]: hashOf(bytes) } })))
-}
 
 const prepared = (fake: FakeWorld) => prepare(fake.world, { state: STATE, scratch: SCRATCH, build: BUILD })
 
@@ -112,7 +106,7 @@ describe("the dry run of a start (from apps/daemon/src/bootstrap/daemon-prepare.
 
   test("a folder still on the document from before SQLite opens on the copy through an import, and the real folder is untouched", async () => {
     const fake = fakeWorld(FAKE_START)
-    await oldDocument(fake, "tendies/t0")
+    await oldDocument(fake.world.files, STATE, "state.json", 4, null, [["tendies/t0", { said: 0 }]])
     const before = await bytesUnder(fake, UNDER)
     expect(await prepared(fake)).toEqual({ kind: "opens", said: `${STATE} opens under build ${BUILD} as it is.` })
     expect(await bytesUnder(fake, UNDER)).toEqual(before)

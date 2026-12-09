@@ -56,7 +56,7 @@ const PLACES = (): Map<TendyId, Place> =>
   ])
 
 const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, root: { readonly heard: TendyId | null } = { heard: HOME }): Promise<Bench> => {
-  const answer = await openWriter(fake, DIR, "boards test")
+  const answer = await openWriter(fake.world, DIR, "boards test")
   if (answer.kind !== "opened") throw new Error(`the state folder did not open: ${JSON.stringify(answer)}`)
   let touched = 0
   const proposers: TendyId[][] = []

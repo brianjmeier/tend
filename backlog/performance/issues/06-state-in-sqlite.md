@@ -23,7 +23,7 @@ Branch `claude/daemon-state-sqlite-927547`.
 - `packages/world` has a new seam, `Databases.open(path) => Database`, with a
   real adapter on `bun:sqlite` files and a fake on in-memory SQLite whose bytes
   live in the fake's files. One contract suite runs on both.
-- `apps/daemon/src/state/sql.ts` owns the schema and every query, typed with
+- `apps/daemon/src/state/store.ts` owns the schema and every query, typed with
   Kysely used only as a compiler: `part(key, value)` and a one-row
   `document(revision, build)`. The schema version is `PRAGMA user_version`.
 - The writer keeps the whole document in memory as the read model, so
@@ -42,9 +42,13 @@ Branch `claude/daemon-state-sqlite-927547`.
 | A part is written only when its JSON text differs from what is held. | Hashing parts, as before. | The text comparison needs no second copy of each part, and SQLite makes an unchanged write cheap anyway; the hash only served file names. |
 | A change that throws refuses its own commit; a transaction that fails refuses every commit in its landing and leaves the last revision, in memory and on disk. | Refusing the whole batch for one bad change. | Matches what each caller could see before: its commit alone was refused. |
 | Kysely, as a compile-only builder with its own small dialect. | `bun:sqlite` generics; Kysely's `SqliteDialect`. | `bun:sqlite`'s row type is an unchecked generic. Kysely's dialect expects the better-sqlite3 driver shape; compiling to `{ sql, parameters }` and running it through the seam needs no driver. |
-| `journal_mode = wal`, `synchronous = full` as shipped. | `normal`. | Full keeps today's promise (see the owner's choice below). |
-| The database files are made by a private write first, so `-wal` and `-shm` take its 0600, and every folder Tend makes is 0700. | Leaving modes to the umask. | The old store was private; the new one stays private. |
-| `prepare` snapshots a live database with `VACUUM INTO`, never a file copy. | Copying `state.db`, `-wal` and `-shm`. | Copying a live WAL database file by file can capture a torn pair. |
+| `journal_mode = wal`, `synchronous = full`, `fullfsync = 1`. | `normal`; `full` alone. | The owner chose it on 2026-12-09: a commit resolved is on the drive itself, which the old store never promised on the Mac (see below). |
+| The `Databases` adapter makes every database file it opens or copies 0600 in a 0700 folder, so `-wal` and `-shm` take the same mode; a copy goes only where nothing is. | Callers writing an empty private file before each open or copy. | The old store was private; the new one stays private, and the rule has one owner instead of five call sites. |
+| `prepare` snapshots a live database with `VACUUM INTO`, never a file copy, through the state module's `copiedState`. | Copying `state.db`, `-wal` and `-shm`; prepare knowing the lock and the database's files itself. | Copying a live WAL database file by file can capture a torn pair; the state module owns which files are the database. |
+| Moving the database's files (set-aside, rollback) is one state step, `moveDatabase`, that undoes its own moves if one fails. | Rollback listing and renaming the files itself. | One owner for the file set; rollback no longer names a file. |
+| `state/store.ts` is named for what it holds, the stored form of the document. | `sql.ts`. | A module is named for its role, not for how it does it today. |
+| The state tests assert what a caller sees (revisions, watchers, what reopens), not which SQL ran; a failing landing is injected at the database edge. | Counting statements and landings. | Write volume is the benchmark's claim, below; a test that counts statements breaks for no change a caller could see. |
+| `document` is a one-row table with no key, made once with the schema; a database without its row is unreadable. The import is one ordinary landing into a new file. | A checked `only = 1` key; reading a missing row as revision 0; a separate replace-all for the import. | Only `made` inserts the row, so the key guarded nothing, and a default turned a damaged file into a fresh one. The import's file is new, so a replace-all had nothing to replace. |
 | The start-up read is ordered by key, as the old index listed its parts. | The table's own order. | Whatever lists parts keeps the order it had; the key is the primary key, so the order costs nothing. |
 | Tests that named a window the old store's slow write opened ("words that arrive while the state document is still writing", "words sent while the move is decided", "placed while another starts") now hold commits at the `Writer` seam for that window. Tests that read the revision while a Tendy's own turn was still landing wait for it to rest, or start it with no brief. | Slowing every commit in those benches. | A landing now ends in the turn it was asked in, so those windows no longer open at the store in a running daemon; a hold at the seam keeps what each test checks without making every other test in the file slower. A uniform delay broke tests that leaned on the old timing the other way. |
 | A peer test that asserted the far machine still showed Home on the near one now asserts only that the far machine took no Home. | Keeping the old assertion. | The far machine forgets Home once the near daemon stops; on the old code too that view is gone within 100 ms, and the test passed only because its request came first. |
@@ -63,8 +67,8 @@ Branch `claude/daemon-state-sqlite-927547`.
 | Content-addressed part files and the rewritten index | Replaced | By transactions. The orphan sweep goes with them. |
 | Three kept generations (`state.json.1`–`.3`) | Dropped | SQLite's commit is atomic; see the owner's choice on a second copy. |
 | `generations()` and `restore()` | Dropped | Neither had a production caller. |
-| `bun run rollback:local` | Replaced | Moves `state.db*` aside as `rolled-back-<build>/` and the slot's database into place, undoing its own moves if one fails. A slot from before SQLite is refused with the way back by hand. |
-| `--prepare` | Replaced | Copies the folder past the lock and the database files, then snapshots the database. |
+| `bun run rollback:local` | Replaced | Moves `state.db*` aside as `rolled-back-<build>/` and the slot's database into place with the state module's `moveDatabase`, moving the first set back if the second fails. A slot from before SQLite is refused with the way back by hand. |
+| `--prepare` | Replaced | The state module's `copiedState` copies the folder past the lock and the database files, then snapshots the database. |
 | `apps/helper` start/stop | Kept | Read only the lock path. |
 | `apps/pack`, `apps/channel` | Untouched | Neither reads the state folder. |
 
@@ -95,7 +99,7 @@ it import that same old `state.json`, and its log line says so.
 
 ### `synchronous` under WAL: FULL or NORMAL
 
-- **FULL (shipped).** Each landing waits for the WAL to reach the disk. A power
+- **FULL.** Each landing waits for the WAL to reach the disk. A power
   cut or kernel panic loses nothing that resolved; a commit resolved means it
   is on disk, as with the old store's `fsync` per commit.
 - **NORMAL.** The WAL is synced only at checkpoints (about every 1,000 pages).
@@ -108,16 +112,19 @@ On macOS neither store asks the drive to empty its own cache: the old store's
 carry past the drive's write cache (that takes `F_FULLFSYNC`). FULL therefore
 keeps exactly the old promise, no more. A third choice closes that gap:
 
-- **FULL with `fullfsync = 1`.** Each landing waits for the drive itself. A
-  power cut loses nothing that resolved, on the Mac too.
+- **FULL with `fullfsync = 1` (chosen by the owner on 2026-12-09, shipped).**
+  Each landing waits for the drive itself. A power cut loses nothing that
+  resolved, on the Mac too.
 
-| On the scratch state | NORMAL | FULL (shipped) | FULL + `fullfsync` |
+| On the scratch state | NORMAL | FULL | FULL + `fullfsync` (shipped) |
 | --- | --- | --- | --- |
 | Small commit, median / p95 | 0.07 / 0.15 ms | 0.14 / 0.27 ms | 0.78 / 1.75 ms |
 | 145 KB commit, median / p95 | 0.43 / 2.29 ms | 0.56 / 2.37 ms | 1.50 / 4.31 ms |
 
 At about 4.8 commits a second, even the slowest column spends under 1% of a
-second waiting on the disk.
+second waiting on the disk. That wait is now on the main thread: `bun:sqlite`
+is synchronous, where the old store's `datasync` ran on the thread pool. With
+`fullfsync` it is about 4 ms of main thread a second at today's rate.
 
 ### A second copy of the database
 
@@ -137,7 +144,9 @@ tear, but a damaged file (disk fault, a bug, a hand edit) still can be lost.
 Scratch state of 2,945 parts, about 15 MB, the installed Mac's shape:
 2,875 parts of 1.6 KB and 70 of 145 KB. One Mac, warm file cache, each store
 in a fresh temporary folder (`.cache/state-bench.ts` on the branch, not
-committed). Old is the store at `23a82cfa2f`; new is FULL as shipped.
+committed). Old is the store at `23a82cfa2f`; new is FULL without
+`fullfsync`, the old store's own promise; the table above gives the cost of
+`fullfsync` (a small commit 0.78 ms median, start-up 12 ms).
 
 | | Old | SQLite | |
 | --- | --- | --- | --- |
@@ -161,7 +170,7 @@ that number.
 What it does not claim: a CPU win. The write path was about 2% of the main
 thread, and the gain is less disk traffic, shorter write latency and a
 faster start. Code: the store itself is a little smaller (378 lines added in
-`index.ts`, `sql.ts` and `paths.ts` against 402 removed with `disk.ts`; the
+`index.ts`, `store.ts` and `paths.ts` against 402 removed with `disk.ts`; the
 generations, the orphan sweep and the hashed file names are gone), and the
 tests are 283 lines shorter. The change as a whole adds about 330 lines of
 production code: the database seam in `packages/world` with its contract
@@ -171,3 +180,8 @@ removable once no install still holds a `state.json` from before SQLite.
 ## Comments
 
 2026-12-09 — Built on the branch above; not landed, no install built.
+
+2026-12-09 — The owner chose FULL with `fullfsync` and will run the build for
+a while; once it holds, the old reader (`old.ts`), the import and rollback's
+refusal of a slot from before SQLite go. The owner is the only user, so no install
+needs bringing across.

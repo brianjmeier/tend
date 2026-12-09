@@ -1,8 +1,7 @@
 import type { BuildId } from "../../../../packages/protocol/src/index"
-import { DatabaseError, thrownWords, type World } from "../../../../packages/world/src/index"
-import { DATABASE_FILES, databasePath, lockPath } from "../state/paths"
+import { thrownWords, type World } from "../../../../packages/world/src/index"
 import { stateDir, installUnder } from "../../../../packages/world/src/install"
-import { openWriter, writtenByNewer } from "../state/index"
+import { copiedState, openWriter, writtenByNewer } from "../state/index"
 
 export const PREPARE_FLAG = "--prepare"
 
@@ -11,33 +10,6 @@ export type Prepared = { readonly kind: "opens"; readonly said: string } | { rea
 export type Preparing = { readonly state: string; readonly scratch: string; readonly build: BuildId }
 
 type Place = Pick<World, "files" | "clock" | "ids" | "databases">
-
-const MOST_BYTES = 1 << 30
-
-const copiedInto = async (world: Place, from: string, to: string, skipped: ReadonlySet<string>): Promise<number> => {
-  const kind = await world.files.kind(from)
-  if (kind.kind === "folder") {
-    let copied = 0
-    for (const one of await world.files.list(from)) copied += await copiedInto(world, one, `${to}/${one.slice(from.length + 1)}`, skipped)
-    return copied
-  }
-  if (kind.kind !== "file" || skipped.has(from)) return 0
-  const copied = await world.files.copyPrivate(from, to, MOST_BYTES)
-  if (copied.kind === "over") throw new Error(`${from} is over ${copied.most} bytes`)
-  return 1
-}
-
-const snapshotInto = async (world: Place, from: string, to: string): Promise<number> => {
-  if ((await world.files.kind(databasePath(from))).kind !== "file") return 0
-  await world.files.writePrivate(databasePath(to), new Uint8Array())
-  const live = world.databases.open(databasePath(from))
-  try {
-    live.copyTo(databasePath(to))
-  } finally {
-    live.close()
-  }
-  return 1
-}
 
 const unreadable = (preparing: Preparing): Prepared => ({ kind: "refused", why: `${preparing.state} does not read: a start would set its unreadable writes aside` })
 
@@ -55,14 +27,11 @@ const openedCopy = async (world: Place, preparing: Preparing, copy: string): Pro
 export const prepare = async (world: Place, preparing: Preparing): Promise<Prepared> => {
   if ((await world.files.kind(preparing.state)).kind !== "folder") return { kind: "opens", said: `No kept state in ${preparing.state}; nothing to open.` }
   const copy = `${preparing.scratch}/tend-prepare-${world.ids.mint()}`
-  const skipped = new Set([lockPath(preparing.state), ...DATABASE_FILES.map((name) => `${preparing.state}/${name}`)])
   try {
-    const copied = (await copiedInto(world, preparing.state, copy, skipped)) + (await snapshotInto(world, preparing.state, copy))
-    if (copied === 0) return { kind: "opens", said: `No kept state in ${preparing.state}; nothing to open.` }
+    const copied = await copiedState(world, preparing.state, copy)
+    if (copied.kind === "unreadable") return unreadable(preparing)
+    if (copied.files === 0) return { kind: "opens", said: `No kept state in ${preparing.state}; nothing to open.` }
     return await openedCopy(world, preparing, copy)
-  } catch (error) {
-    if (error instanceof DatabaseError && error.kind === "unreadable") return unreadable(preparing)
-    throw error
   } finally {
     await world.files.remove(copy)
   }

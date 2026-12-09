@@ -1,26 +1,31 @@
 import { Database as Sqlite } from "bun:sqlite"
-import { chmodSync, rmSync, statSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { dirname } from "node:path"
 
 import { DatabaseError, type Databases } from "./index"
 import { sqliteDatabase } from "./sqlite"
 
 const OWNER_ONLY = 0o600
 
-const clearedFor = (to: string): void => {
-  const found = statSync(to, { throwIfNoEntry: false })
-  if (found === undefined) return
-  if (found.size > 0) throw new DatabaseError("other", to, "a copy goes over an empty file or none, and this one holds bytes")
-  rmSync(to)
+const privateFolderFor = (path: string): void => {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+  chmodSync(dirname(path), 0o700)
 }
 
 export const realDatabases: Databases = {
-  open: (path) =>
-    sqliteDatabase(path, new Sqlite(path, { create: true, strict: true }), {
+  open: (path) => {
+    if (!existsSync(path)) {
+      privateFolderFor(path)
+      writeFileSync(path, new Uint8Array(), { mode: OWNER_ONLY, flag: "wx" })
+    }
+    return sqliteDatabase(path, new Sqlite(path, { strict: true }), {
       landed: () => undefined,
       copy: (sqlite, to) => {
-        clearedFor(to)
+        if (existsSync(to)) throw new DatabaseError("other", to, "a copy goes where nothing is, and something is there")
+        privateFolderFor(to)
         sqlite.query("vacuum into ?").run(to)
         chmodSync(to, OWNER_ONLY)
       },
-    }),
+    })
+  },
 }

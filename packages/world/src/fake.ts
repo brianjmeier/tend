@@ -8,7 +8,6 @@ import {
   type Clock,
   type Command,
   type Cryptography,
-  type Databases,
   type Env,
   type Exit,
   type FileKind,
@@ -1195,7 +1194,6 @@ export const fakeLines = (): FakeLines => {
 
 export type FakeWorld = {
   readonly world: World
-  readonly databases: Databases
   readonly clock: ManualClock
   readonly gauges: FakeGauges
   readonly env: FakeEnv
@@ -1221,7 +1219,6 @@ export const fakeWorld = (startsAt: number): FakeWorld => {
   const http: FakeHttp = { ...scripted, send: (request, signal) => (request.socket === null ? scripted.send(request, signal) : sockets.send(request, signal)) }
   return {
     world: { program: FAKE_PROGRAM, clock, gauges, ids: seqIds(), random: seededRandom(0n), crypto: cryptographyOf(seededRandom(1n)), env, processes, files, databases, http, sockets, lines },
-    databases,
     clock,
     gauges,
     env,

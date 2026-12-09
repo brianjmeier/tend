@@ -16,7 +16,7 @@ const NOTHING: Registry = { role: () => null, roles: () => [], toolkit: () => nu
 describe("Safety where Home's value cannot be heard", () => {
   test("a garden whose way up reaches a Home this daemon does not host, with nothing listed for it yet, is judged as reviewing each call", async () => {
     const fake = fakeWorld(FAKE_START)
-    const writing = await openWriter(fake, "/bench/state", "the safety bench")
+    const writing = await openWriter(fake.world, "/bench/state", "the safety bench")
     if (writing.kind !== "opened") throw new Error(JSON.stringify(writing))
     const found = declarationsOf(NOTHING, [GATE_SAFETY_SETTING])
     if (found.kind !== "declared") throw new Error(found.why)

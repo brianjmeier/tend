@@ -984,18 +984,26 @@ export const databasesContract = (adapter: string, make: () => Promise<Databases
       again.close()
     })
 
-    test("a copy made over an empty private file holds what was there when it was made, and later writes stay out of it", async () => {
-      const { databases, files, root } = await make()
+    test("a copy made into a folder not there yet holds what was there when it was made, and later writes stay out of it", async () => {
+      const { databases, root } = await make()
       const database = databases.open(`${root}/notes.db`)
       database.run(NOTE)
       database.run(NOTED("a"))
-      await files.writePrivate(`${root}/kept/notes.db`, new Uint8Array())
       database.copyTo(`${root}/kept/notes.db`)
       database.run(NOTED("b"))
       database.close()
       const copy = databases.open(`${root}/kept/notes.db`)
       expect(copy.rows(NOTES)).toEqual([{ word: "a" }])
       copy.close()
+    })
+
+    test("a copy over a file already there is refused, and the file keeps its bytes", async () => {
+      const { databases, files, root } = await make()
+      await files.writePrivate(`${root}/kept.db`, bytes("kept"))
+      const database = databases.open(`${root}/notes.db`)
+      const answer = unreadableAs(() => database.copyTo(`${root}/kept.db`))
+      database.close()
+      expect([answer, new TextDecoder().decode(await files.read(`${root}/kept.db`))]).toEqual(["other", "kept"])
     })
 
     test("bytes that are not a database read as unreadable, not as an empty one", async () => {

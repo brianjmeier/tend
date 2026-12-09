@@ -61,7 +61,7 @@ filesContract("fake", async () => {
 databasesContract("fake", async () => {
   const fake = fakeWorld(FAKE_START)
   await fake.files.createDirAll("/fake/root")
-  return { databases: fake.databases, files: fake.files, root: "/fake/root" }
+  return { databases: fake.world.databases, files: fake.files, root: "/fake/root" }
 })
 httpContract("fake", () => {
   const http = fakeHttp()

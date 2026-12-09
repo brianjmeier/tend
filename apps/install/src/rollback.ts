@@ -2,8 +2,7 @@ import { appName, appPlistValue, BUILD_KEY, type Conf } from "../../pack/src/app
 import { BuildId, newerBuild } from "../../../packages/protocol/src/index"
 import { folderOf, nameOf, outputWords, succeeded, thrownWords, type Files, type World } from "../../../packages/world/src/index"
 import { stateDir } from "../../../packages/world/src/install"
-import { BEFORE_SLOT, databasePath, readState } from "../../daemon/src/state/index"
-import { DATABASE_FILES } from "../../daemon/src/state/paths"
+import { BEFORE_SLOT, OLD_DOCUMENT, databasePath, moveDatabase, readState } from "../../daemon/src/state/index"
 import { launchctl, ran, ready, stopped, type Asked, type Context, type InstallWorld, type Tools } from "./index"
 
 export type RollbackTools = Tools & { readonly osascript: string; readonly open: string }
@@ -39,8 +38,6 @@ type Plan = {
   readonly previousApplication: string
   readonly rolledBackApplication: string
 }
-
-const OLD_DOCUMENT = "state.json"
 
 const byHand = (state: string, slot: string): string =>
   `${slot} holds a state document from before SQLite, which ${ROLLBACK} does not return to. By hand: quit Tend, move ${databasePath(state)} and its -wal and -shm files out of ${state}, and put the previous app back; it reads ${state}/${OLD_DOCUMENT} as it was when the database was made, and everything done since is not in it.`
@@ -125,30 +122,13 @@ const putNewerApplicationBack = async (files: Files, plan: Plan, say: Said): Pro
   say("out", `Put ${plan.conf.name} ${plan.from} back at ${plan.app}.`)
 }
 
-type Move = { readonly from: string; readonly to: string }
-
-const movedBack = async (files: Files, done: readonly Move[]): Promise<void> => {
-  for (const move of [...done].reverse()) await files.rename(move.to, move.from)
-}
-
 const restoreKeptDatabase = async (files: Files, plan: Plan, say: Said): Promise<void> => {
   const { state, slot, aside } = plan
-  const moves: Move[] = []
-  for (const name of DATABASE_FILES) {
-    if ((await files.kind(`${state}/${name}`)).kind !== "missing") moves.push({ from: `${state}/${name}`, to: `${aside}/${name}` })
-  }
-  for (const name of DATABASE_FILES) {
-    if ((await files.kind(`${slot}/${name}`)).kind !== "missing") moves.push({ from: `${slot}/${name}`, to: `${state}/${name}` })
-  }
-  await files.writePrivate(`${aside}/${DATABASE_FILES[0]}`, new Uint8Array())
-  const done: Move[] = []
+  await moveDatabase(files, state, aside)
   try {
-    for (const move of moves) {
-      await files.rename(move.from, move.to)
-      done.push(move)
-    }
+    await moveDatabase(files, slot, state)
   } catch (error) {
-    await movedBack(files, done)
+    await moveDatabase(files, aside, state)
     await files.remove(aside)
     throw error
   }

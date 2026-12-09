@@ -18,6 +18,7 @@ import { runs, type Runs } from "../runs/index"
 import { partKey } from "../runtime/stores"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter, type PartKey, type Writer } from "../state/index"
+import { heldWriter, type HeldWriter } from "../test-support/held-writer"
 import { crossesHome } from "./home-copy"
 import { homeGated, homeWritesGate } from "./home-move"
 import { CLOSES, OPENS } from "../turns/hand-off"
@@ -411,15 +412,19 @@ const bench = async (fake: FakeWorld, setup: Setup = OPEN): Promise<Bench> => {
 
 const settle = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 1) })
 
-type HeldState = { readonly setup: Setup; hold(): void; release(): void }
+type HeldState = { readonly setup: Setup; hold(): () => void }
 
 const heldState = (): HeldState => {
-  let gate: Promise<void> = Promise.resolve()
-  let open = (): void => {}
+  let held: HeldWriter | null = null
   return {
-    setup: { ...OPEN, state: (writer) => ({ ...writer, commit: async (change) => { await gate; return writer.commit(change) } }) },
-    hold: () => { gate = new Promise((resolve) => { open = resolve }) },
-    release: () => open(),
+    setup: {
+      ...OPEN,
+      state: (writer) => {
+        held = heldWriter(writer)
+        return held.writer
+      },
+    },
+    hold: () => held!.hold(),
   }
 }
 
@@ -2868,7 +2873,7 @@ describe("the person starts a Tendy over", () => {
     await named(b, tendy)
     await rested(b, tendy)
     await b.roster.startOver(tendy, PERSON)
-    state.hold()
+    const release = state.hold()
     b.program.play([{ kind: "say", text: "fresh" }])
     await b.roster.say({ tendy, words: "hello again", id: sayOf("hello again"), goes: "now", files: [] }, [])
     const fresh = await named(b, tendy)
@@ -2878,7 +2883,7 @@ describe("the person starts a Tendy over", () => {
     const back = b.roster.say({ tendy, words: "back", id: sayOf("back"), goes: "now", files: [] }, [])
     for (let waits = 0; waits < 20; waits += 1) await settle()
     const held = [recordOf(b, tendy).conversation, b.program.launches().length]
-    state.release()
+    release()
     await back
     expect([held, b.program.launches().map((plan) => plan.resume)]).toEqual([[null, 2], [null, null, { kind: "continue", token: fresh }]])
     await b.stop()
@@ -3639,13 +3644,13 @@ describe("any Tendy places a Tendy among those beside it", () => {
     const first = await bench(fake, state.setup)
     const home = first.roster.root()!
     const [fern, moss] = [await builderUnder(first, home), await builderUnder(first, home)]
-    state.hold()
+    const release = state.hold()
     const starting = first.roster.start({ name: null, role: BUILDER, parent: home, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null)
     const fresh = first.roster.lines().at(-1)!.id
     while (first.ran.live(fresh) === null) await settle()
     for (let waits = 0; waits < 5; waits += 1) await settle()
     const placing = first.roster.order({ tendy: moss, after: "first" })
-    state.release()
+    release()
     const answers = [await placing, startedBy(await starting)]
     await first.stop()
     const again = await bench(fake, state.setup)

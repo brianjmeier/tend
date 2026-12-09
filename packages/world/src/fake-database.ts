@@ -1,6 +1,6 @@
 import { Database as Sqlite } from "bun:sqlite"
 
-import type { Databases } from "./index"
+import { DatabaseError, type Databases } from "./index"
 import { sqliteDatabase } from "./sqlite"
 
 export type HeldBytes = {
@@ -12,11 +12,15 @@ const opened = (bytes: Uint8Array | null): Sqlite => (bytes === null || bytes.le
 
 export const memDatabases = (held: HeldBytes): Databases => ({
   open: (path) => {
-    const sqlite = opened(held.peek(path))
-    if (held.peek(path) === null) held.place(path, sqlite.serialize())
+    const bytes = held.peek(path)
+    const sqlite = opened(bytes)
+    if (bytes === null) held.place(path, sqlite.serialize())
     return sqliteDatabase(path, sqlite, {
       landed: (landed) => held.place(path, landed.serialize()),
-      copy: (copied, to) => held.place(to, copied.serialize()),
+      copy: (copied, to) => {
+        if (held.peek(to) !== null) throw new DatabaseError("other", to, "a copy goes where nothing is, and something is there")
+        held.place(to, copied.serialize())
+      },
     })
   },
 })

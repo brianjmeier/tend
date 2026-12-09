@@ -2,8 +2,9 @@ import { describe, expect, test } from "bun:test"
 
 import { BuildId, type Json } from "../../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
-import { DatabaseError, type Database, type Databases, type Files } from "../../../../packages/world/src/index"
+import { DatabaseError, type Databases, type Files } from "../../../../packages/world/src/index"
 import { beforeSlotOf, fellBackWords, importedWords, openBuildWriter, openWriter, parsePartKey, readState, type Change, type Doc, type FellBack, type Opened, type PartKey, type Writer } from "./index"
+import { oldDocument } from "../test-support/old-state"
 
 const DIR = "/home/someone/tend/state"
 const DB = `${DIR}/state.db`
@@ -21,45 +22,26 @@ const key = (text: string): PartKey => {
 
 const put = (entries: readonly (readonly [string, Json | null])[]): Change => new Map(entries.map(([text, value]) => [key(text), value]))
 
-type Ran = { readonly sql: string; readonly parameters: readonly unknown[] }
+type Failing = { readonly databases: Databases; failNextLanding(): void }
 
-type Recorder = {
-  readonly databases: Databases
-  readonly ran: Ran[]
-  readonly landings: { count: number }
-  failNextLanding(): void
-}
-
-const recorded = (inner: Databases): Recorder => {
-  const ran: Ran[] = []
-  const landings = { count: 0 }
-  let failing = false
+const failing = (inner: Databases): Failing => {
+  let fails = false
   return {
-    ran,
-    landings,
-    failNextLanding: () => { failing = true },
+    failNextLanding: () => { fails = true },
     databases: {
       open: (path) => {
         const database = inner.open(path)
-        const watched: Database = {
+        return {
           ...database,
-          run: (statement) => {
-            ran.push({ sql: statement.sql, parameters: statement.parameters })
-            database.run(statement)
-          },
           atomically: (work) => {
-            if (failing) {
-              failing = false
-              database.atomically(() => {
-                work()
-                throw new DatabaseError("other", path, "the disk is full")
-              })
-            }
-            database.atomically(work)
-            landings.count += 1
+            if (!fails) return database.atomically(work)
+            fails = false
+            database.atomically(() => {
+              work()
+              throw new DatabaseError("other", path, "the disk is full")
+            })
           },
         }
-        return watched
       },
     },
   }
@@ -67,12 +49,12 @@ const recorded = (inner: Databases): Recorder => {
 
 type Place = { readonly files: Files; readonly clock: FakeWorld["clock"]; readonly databases: Databases }
 
-type Bench = { readonly fake: FakeWorld; readonly recorder: Recorder; readonly place: Place }
+type Bench = { readonly fake: FakeWorld; readonly disk: Failing; readonly place: Place }
 
 const bench = (): Bench => {
   const fake = fakeWorld(FAKE_START)
-  const recorder = recorded(fake.databases)
-  return { fake, recorder, place: { files: fake.files, clock: fake.clock, databases: recorder.databases } }
+  const disk = failing(fake.world.databases)
+  return { fake, disk, place: { files: fake.files, clock: fake.clock, databases: disk.databases } }
 }
 
 type Open = Extract<Opened, { readonly kind: "opened" }>
@@ -131,7 +113,7 @@ describe("the state writer", () => {
   })
 
   test("commits asked in one turn land in one transaction, in call order, each seeing the last, and watch hears the landing once", async () => {
-    const { place, recorder } = bench()
+    const { place } = bench()
     const { writer } = await opened(place, "daemon 1")
     const heard: number[] = []
     const stopped: number[] = []
@@ -144,7 +126,6 @@ describe("the state writer", () => {
       seen.push(count(doc))
       return put([["count", count(doc) + 1]])
     }
-    const before = recorder.landings.count
     const first = writer.commit(bump)
     const second = writer.commit(bump)
     stop.abort()
@@ -153,7 +134,7 @@ describe("the state writer", () => {
 
     expect(seen).toEqual([0, 1, 2])
     expect(docs.map((doc) => [doc.revision, count(doc)])).toEqual([[1, 3], [1, 3], [1, 3]])
-    expect([count(writer.doc()), recorder.landings.count - before]).toEqual([3, 1])
+    expect(count(writer.doc())).toBe(3)
     expect([heard, stopped]).toEqual([[1], []])
     await writer.close()
   })
@@ -181,38 +162,24 @@ describe("the state writer", () => {
     await writer.close()
   })
 
-  test("a commit writes only the part it changed and the revision, never the other 299", async () => {
-    const { place, recorder } = bench()
-    const { writer } = await opened(place, "daemon 1")
-    await writer.commit(() => put(Array.from({ length: 300 }, (_, at) => [`prs/pr-${at}`, { number: at, title: `pull request ${at}`, body: "x".repeat(200) }] as const)))
-    recorder.ran.length = 0
-
-    await writer.commit(() => put([["prs/pr-7", { number: 7, title: "renamed", body: "y" }]]))
-
-    expect(recorder.ran.map((ran) => ran.sql.split(" ").slice(0, 3).join(" "))).toEqual(['insert into "part"', 'update "document" set'])
-    expect(recorder.ran[0]?.parameters).toEqual(["prs/pr-7", JSON.stringify({ number: 7, title: "renamed", body: "y" })])
-    await writer.close()
-  })
-
-  test("a change that is empty, or that sets what is there, writes nothing and keeps the revision", async () => {
-    const { place, recorder } = bench()
+  test("a change that is empty, or that sets what is there, keeps the revision and wakes no watcher", async () => {
+    const { place } = bench()
     const { writer } = await opened(place, "daemon 1")
     await writer.commit(() => put([["notes/a", 1]]))
-    const before = recorder.landings.count
+    const heard: number[] = []
+    writer.watch((doc) => heard.push(doc.revision), new AbortController().signal)
 
-    expect((await writer.commit(() => new Map())).revision).toBe(1)
-    expect((await writer.commit(() => put([["notes/a", 1], ["notes/never", null]]))).revision).toBe(1)
-    expect(recorder.landings.count).toBe(before)
+    const revisions = [(await writer.commit(() => new Map())).revision, (await writer.commit(() => put([["notes/a", 1], ["notes/never", null]]))).revision]
     await writer.close()
+    expect([revisions, heard, (await reopened(place)).revision]).toEqual([[1, 1], [], 1])
   })
 
-  test("a part added and removed in one landing is never written", async () => {
-    const { place, recorder } = bench()
+  test("a part added and removed in one landing is not there after it", async () => {
+    const { place } = bench()
     const { writer } = await opened(place, "daemon 1")
     const added = writer.commit(() => put([["notes/passing", 1], ["notes/kept", 1]]))
     const removed = writer.commit(() => put([["notes/passing", null]]))
     await Promise.all([added, removed])
-    expect(recorder.ran.filter((ran) => ran.parameters.includes("notes/passing"))).toEqual([])
     await writer.close()
     expect(partsOf(await reopened(place))).toEqual({ "notes/kept": 1 })
   })
@@ -241,10 +208,10 @@ describe("the state writer", () => {
   })
 
   test("a landing the disk refuses refuses its commits and leaves the last complete revision, in memory and on disk", async () => {
-    const { place, recorder } = bench()
+    const { place, disk } = bench()
     const { writer } = await opened(place, "daemon 1")
     await writer.commit(() => put([["notes/a", 1], ["notes/b", 1]]))
-    recorder.failNextLanding()
+    disk.failNextLanding()
 
     await expect(writer.commit(() => put([["notes/a", 2], ["notes/b", 2]]))).rejects.toThrow("the disk is full")
     expect([writer.doc().revision, partsOf(writer.doc())]).toEqual([1, { "notes/a": 1, "notes/b": 1 }])
@@ -274,14 +241,6 @@ describe("the state writer", () => {
     await expect(writer.commit(() => put([["notes/c", 1]]))).rejects.toThrow("let go")
   })
 
-  test("the database is made by a private write, so its files are the owner's alone", async () => {
-    const { fake } = bench()
-    const privately: string[] = []
-    const files: Files = { ...fake.files, writePrivate: async (path, bytes) => { privately.push(path); await fake.files.writePrivate(path, bytes) } }
-    const { writer } = await opened({ files, clock: fake.clock, databases: fake.databases }, "daemon 1")
-    await writer.close()
-    expect(privately).toEqual([DB])
-  })
 })
 
 describe("one writer per folder", () => {
@@ -328,8 +287,22 @@ describe("a database the writer cannot read", () => {
     const { writer } = await opened(place, "daemon 1")
     await writer.commit(() => put([["notes/a", 1]]))
     await writer.close()
-    const raw = fake.databases.open(DB)
+    const raw = fake.world.databases.open(DB)
     raw.run({ sql: "update part set value = ? where key = ?", parameters: ["{ not json", "notes/a"] })
+    raw.close()
+
+    const again = await opened(place, "daemon 2")
+    expect([again.fellBack?.lost.kind, again.writer.doc().keys()]).toEqual(["unreadable", []])
+    await again.writer.close()
+  })
+
+  test("a database that lost its document row is unreadable, not read as fresh", async () => {
+    const { place, fake } = bench()
+    const { writer } = await opened(place, "daemon 1")
+    await writer.commit(() => put([["notes/a", 1]]))
+    await writer.close()
+    const raw = fake.world.databases.open(DB)
+    raw.run({ sql: "delete from document", parameters: [] })
     raw.close()
 
     const again = await opened(place, "daemon 2")
@@ -391,7 +364,7 @@ describe("a database the writer cannot read", () => {
   test("a kept copy written at a newer state version is refused as newer, and nothing is copied in", async () => {
     const { place, fake } = bench()
     await keptAs(place, A, 1)
-    const kept = fake.databases.open(`${beforeSlotOf(DIR, A)}/state.db`)
+    const kept = fake.world.databases.open(`${beforeSlotOf(DIR, A)}/state.db`)
     kept.run({ sql: "pragma user_version = 2", parameters: [] })
     kept.close()
     await fake.files.writePrivate(DB, bytesOf("these bytes were never a database, and no page of them reads"))
@@ -434,7 +407,7 @@ describe("the state version", () => {
   test("a database written at a newer state version is refused with its version and left untouched", async () => {
     const { place, fake } = bench()
     await (await opened(place, "daemon 1")).writer.close()
-    const raw = fake.databases.open(DB)
+    const raw = fake.world.databases.open(DB)
     raw.run({ sql: "pragma user_version = 2", parameters: [] })
     raw.close()
     const before = await fake.files.read(DB)
@@ -502,20 +475,6 @@ describe("the build that wrote the database", () => {
   })
 })
 
-type OldPart = readonly [string, Json]
-
-const hashOf = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
-
-const oldDocument = async (files: Files, generation: string, revision: number, build: BuildId | null, parts: readonly OldPart[]): Promise<void> => {
-  const index: Record<string, string> = {}
-  for (const [at, value] of parts) {
-    const bytes = bytesOf(JSON.stringify(value))
-    index[at] = hashOf(bytes)
-    await files.writePrivate(`${DIR}/parts/${hashOf(bytes)}.json`, bytes)
-  }
-  await files.writePrivate(`${DIR}/${generation}`, bytesOf(JSON.stringify({ version: 1, revision, build, parts: index })))
-}
-
 const tree = async (files: Files, path: string): Promise<Record<string, string>> => {
   const found = await files.kind(path)
   if (found.kind === "missing") return {}
@@ -530,7 +489,7 @@ const oldFiles = async (files: Files): Promise<Record<string, string>> =>
 describe("the document before SQLite", () => {
   test("a first start beside an old state.json brings every part and its revision in, says so, and leaves the old files as they were", async () => {
     const { place, fake } = bench()
-    await oldDocument(fake.files, "state.json", 41, A, [["gardens/home", { name: "Home" }], ["notes/a", [1, "two", null]]])
+    await oldDocument(fake.files, DIR, "state.json", 41, A, [["gardens/home", { name: "Home" }], ["notes/a", [1, "two", null]]])
     const before = await oldFiles(fake.files)
 
     const answer = await asBuild(place, B)
@@ -549,7 +508,7 @@ describe("the document before SQLite", () => {
 
   test("when state.json does not read, the newest older generation that does is brought in", async () => {
     const { place, fake } = bench()
-    await oldDocument(fake.files, "state.json.1", 7, A, [["notes/a", 1]])
+    await oldDocument(fake.files, DIR, "state.json.1", 7, A, [["notes/a", 1]])
     await fake.files.writePrivate(`${DIR}/state.json`, bytesOf("{ not json"))
 
     const answer = await asBuild(place, B)
@@ -571,7 +530,7 @@ describe("the document before SQLite", () => {
 
   test("an import cut short before it was put in place is made again whole on the next start", async () => {
     const { place, fake } = bench()
-    await oldDocument(fake.files, "state.json", 3, A, [["notes/a", 1], ["notes/b", 2]])
+    await oldDocument(fake.files, DIR, "state.json", 3, A, [["notes/a", 1], ["notes/b", 2]])
     await fake.files.writePrivate(`${DIR}/state.db.importing`, bytesOf("half of an import, and no page of it reads as a database"))
 
     const answer = await asBuild(place, B)

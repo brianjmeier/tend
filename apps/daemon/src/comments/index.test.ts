@@ -39,7 +39,7 @@ type Bench = {
 const here = (name: string): Place => ({ kind: "here", name, starter: startingBoard("garden") })
 
 const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, regions: Map<TendyId, readonly Titled[]>, asks: Map<AskId, AskKept>, pages: DrawnPage[], mailed: Mailed[]): Promise<Bench> => {
-  const answer = await openWriter(fake, DIR, "comments test")
+  const answer = await openWriter(fake.world, DIR, "comments test")
   if (answer.kind !== "opened") throw new Error(`the state folder did not open: ${JSON.stringify(answer)}`)
   const reports: string[] = []
   let touched = 0

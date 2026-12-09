@@ -7,7 +7,7 @@ import { realWorld } from "../../packages/world/src/real"
 import type { Output, Processes } from "../../packages/world/src/index"
 import { installForHome } from "../../packages/world/src/install"
 import { infoPlist } from "../../apps/pack/src/app"
-import { beforeSlotOf, keptWords, openBuildWriter, openWriter, parsePartKey, readState, type PartKey } from "../../apps/daemon/src/state/index"
+import { beforeSlotOf, keptWords, openBuildWriter, parsePartKey, readState, type PartKey } from "../../apps/daemon/src/state/index"
 import { rollback, type RollbackAsked } from "../../apps/install/src/rollback"
 import { CODE, DAEMON_ENV, homeStarted, MAIN, sender } from "./daemon"
 
@@ -42,13 +42,10 @@ const ranAs = async (under: string, build: BuildId, work: (socket: string, app: 
   return { said: [...said, ...(await new Response(daemon.stderr).text()).split("\n")], roster }
 }
 
-const partsIn = async (state: string): Promise<{ readonly build: unknown; readonly parts: Record<string, Json | null> }> => {
-  const opened = await openWriter(realWorld(), state, "the tracer, reading")
-  if (opened.kind !== "opened") throw new Error(JSON.stringify(opened))
-  const doc = opened.writer.doc()
-  const parts = Object.fromEntries(doc.keys().map((at) => [at, doc.part(at)]))
-  await opened.writer.close()
-  return { build: (await readState(realWorld(), state))?.build ?? null, parts }
+const partsIn = async (state: string): Promise<{ readonly build: unknown; readonly parts: Record<string, Json> }> => {
+  const read = await readState(realWorld(), state)
+  if (read === null) throw new Error(`${state} does not read`)
+  return { build: read.build, parts: Object.fromEntries(read.values) }
 }
 
 const ended = (code: number): Output => ({ exit: { kind: "code", code }, stdout: new Uint8Array(), stderr: new Uint8Array() })

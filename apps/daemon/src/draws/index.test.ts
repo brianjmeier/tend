@@ -54,7 +54,7 @@ const PLACES = (): Map<TendyId, Place> =>
   ])
 
 const openedOn = async (fake: FakeWorld, places: Map<TendyId, Place>, live: TendyId[]): Promise<Bench> => {
-  const answer = await openWriter(fake, DIR, "draws test")
+  const answer = await openWriter(fake.world, DIR, "draws test")
   if (answer.kind !== "opened") throw new Error(`the state folder did not open: ${JSON.stringify(answer)}`)
   let touched = 0
   const reports: string[] = []

@@ -119,7 +119,7 @@ const benched = async (launchd: Partial<Launchd> = {}): Promise<Bench> => {
   }
   return {
     bench,
-    world: { files, processes, http: bench.http, clock: bench.clock, databases: bench.databases },
+    world: { files, processes, http: bench.http, clock: bench.clock, databases: bench.world.databases },
     ran,
     out: [],
     err: [],
@@ -159,13 +159,13 @@ const PLAN = [
 ]
 
 const docOf = async (fake: FakeWorld, dir: string): Promise<Record<string, Json>> => {
-  const state = await readState(fake, dir)
+  const state = await readState(fake.world, dir)
   if (state === null) throw new Error(`${dir} holds no state database`)
   return Object.fromEntries(state.values)
 }
 
 const ran = (fake: FakeWorld, path: string, sql: string, parameters: readonly unknown[]): void => {
-  const database = fake.databases.open(path)
+  const database = fake.world.databases.open(path)
   database.run({ sql, parameters })
   database.close()
 }
@@ -208,7 +208,7 @@ describe("bun run rollback:local (from apps/cli/src/rollback.ts)", () => {
     expect(text(await files.read(`${APP}/Contents/Info.plist`))).toContain(`<key>${BUILD_KEY}</key>\n  <string>${A}</string>`)
     expect(text(await files.read(`${ROLLED_BACK}/Contents/Info.plist`))).toContain(`<string>${B}</string>`)
     expect(await docOf(held.bench, STATE)).toEqual({ "notes/a": "by A" })
-    expect((await readState(held.bench, STATE))?.build).toBe(A)
+    expect((await readState(held.bench.world, STATE))?.build).toBe(A)
     expect(await files.read(`${ASIDE}/state.db`)).toEqual(newer)
     expect(await docOf(held.bench, ASIDE)).toEqual({ "notes/a": "by B", "notes/b": "by B", "notes/c": "by B", "notes/d": "by B", "notes/e": "by B" })
     expect((await files.list(STATE)).map((path) => path.slice(STATE.length + 1))).toEqual([`rolled-back-${B}`, "state.db", "writer.lock"])
