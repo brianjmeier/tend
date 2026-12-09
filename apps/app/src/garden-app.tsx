@@ -83,6 +83,7 @@ import { useArchivedWhileOpen } from "./archive/use-archived-while-open"
 import { besideFocused, closedIn, focusedAt, focusedLeaf, HOME, leaves as panesOf, sameTab, split, tabKey, tabsOf, steppedFrom, tabStepped, walked, type BehindTheStart, type Leaf, type PaneId } from "./shell/layout"
 import { FocusedSteps, GardenShell, KEYED_STEPS, UNKEYED_STEPS, NARROW_WORDS, roomOf, SAFE_EDGES, type StepsPlace } from "./shell/shell"
 import { useLeaving, type Archiving } from "./shell/leaving"
+import { useOrdering, type Ordering } from "./shell/ordering"
 import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { SpawnTendyDialog, type Draft, type ReadPicks, type Unstarted } from "./spawn/spawn"
 import { TerminalKeep, TerminalSeat, useTerminalHosts } from "./terminal/keep"
@@ -236,6 +237,7 @@ type ShellProps = GardenAppProps & {
   readonly holding: Holding
   readonly lost: Lost | null
   readonly archiving: Archiving
+  readonly ordering: Ordering
   readonly layout: Layout
   readonly steps: StepsPlace
   readonly behind: BehindTheStart
@@ -287,7 +289,7 @@ const WALKING_ON: Readonly<Record<ScreenKind, Walking>> = {
 
 
 function Shell(props: ShellProps) {
-  const { client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, layout, steps, behind, platform } = props
+  const { client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, ordering, layout, steps, behind, platform } = props
   const reach = useReach()
   const { offered, tellsTheLine } = reach
   const reached = lost === null
@@ -474,7 +476,11 @@ function Shell(props: ShellProps) {
     if (act.kind === "name") return nameTendy(act.tendy, act.name)
     if (act.kind === "takeRole") return client.call("tendies.takeRole", { tendy: act.tendy, role: act.role }).then(told("tendies.takeRole", act.tendy))
     if (act.kind === "move") return client.call("tendies.move", { tendy: act.tendy, parent: act.parent, why: act.why }).then(told("tendies.move", act.tendy))
-    if (act.kind === "order") return client.call("tendies.order", { tendy: act.tendy, after: act.after }).then(told("tendies.order", act.tendy))
+    if (act.kind === "order") {
+      const answer = client.call("tendies.order", { tendy: act.tendy, after: act.after })
+      ordering(act.tendy, act.after, answer.then((called) => toldOf(called, wordsOf("tendies.order", act.tendy)) === null))
+      return answer.then(told("tendies.order", act.tendy))
+    }
     if (act.kind === "answerMove") return client.call("tendies.answerMove", { tendy: act.tendy, head: act.head, answer: act.answer, words: act.words }).then(told("tendies.answerMove", act.tendy))
     if (act.kind === "restart") return startOver(act.tendy)
     if (act.kind === "archive") return archive(act.tendy, "Archived from its row's menu.")
@@ -1019,7 +1025,8 @@ export function GardenApp(props: GardenAppProps) {
   const screen = useSyncExternalStore(props.screens.watch, props.screens.now)
   const now = useNow(props.clock, props.every)
   const listed = dataOf(daemon)
-  const { shown: data, archiving } = useLeaving(listed)
+  const { shown: ordered, ordering } = useOrdering(listed)
+  const { shown: data, archiving } = useLeaving(ordered)
   const tendies = listed === null ? NO_TENDIES : listed.tendies
   const nameOf = useCallback(
     (tendy: TendyId): string | null => {
@@ -1106,7 +1113,7 @@ export function GardenApp(props: GardenAppProps) {
       )
     if ((setUp === "shown" || setUp === "again") && !returned) return first
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
-    return <Shell {...props} pages={pages} drafting={drafting} data={data} home={shown.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} layout={screen.layout} {...WALKING_ON[screen.kind]} />
+    return <Shell {...props} pages={pages} drafting={drafting} data={data} home={shown.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} ordering={ordering} layout={screen.layout} {...WALKING_ON[screen.kind]} />
   }
   return (
     <ReachContext.Provider value={props.reach}>

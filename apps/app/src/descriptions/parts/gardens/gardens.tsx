@@ -49,7 +49,7 @@ const toldOf = ({ look, own, inside }: LeafLook): string | null => {
   return null
 }
 
-const CARET_ROOM = 9
+const CARET_ROOM = 14
 
 const CARET = 8
 
@@ -105,7 +105,7 @@ const refusingWhy = (asked: MoveAsked): WordsAsked => ({ title: `Refuse moving $
 
 type Asking = { readonly kind: "move"; readonly row: TendyRowView; readonly parent: Choice<TendyId> } | { readonly kind: "refuse"; readonly head: TendyId; readonly asked: MoveAsked }
 
-const indentOf = (depth: number): number => 8 + Math.max(0, depth - 1) * STEP
+const indentOf = (depth: number): number => 20 + Math.max(0, depth - 1) * STEP
 
 const BESIDE_MARK = 22
 
