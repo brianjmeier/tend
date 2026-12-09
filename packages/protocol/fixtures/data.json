@@ -566,7 +566,10 @@
         "role": "fixer",
         "parent": "t-fern",
         "state": {
-          "kind": "stoppedByDaemon"
+          "kind": "stoppedByDaemon",
+          "revival": {
+            "kind": "untried"
+          }
         },
         "machine": "devbox",
         "line": "",

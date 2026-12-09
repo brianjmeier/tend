@@ -4714,7 +4714,7 @@ describe("a turn cut off by a restart", () => {
     const again = await bench(fake)
     const seen = [edgeOf(again, tendy), again.roster.state(tendy), again.roster.lines().find((one) => one.id === tendy)!.state, again.roster.state(resting), again.roster.cut().map((one) => [one.tendy, one.name])]
     await again.stop()
-    expect(seen).toEqual(["opened", { kind: "stoppedByDaemon" }, { kind: "stoppedByDaemon" }, { kind: "idle" }, [[tendy, name]]])
+    expect(seen).toEqual(["opened", { kind: "stoppedByDaemon", revival: { kind: "untried" } }, { kind: "stoppedByDaemon", revival: { kind: "untried" } }, { kind: "idle" }, [[tendy, name]]])
   })
 
   test("a record an older build left mid-turn, over a conversation with no edges, is cut once and its conversation then reads opened", async () => {
@@ -4814,7 +4814,7 @@ describe("a turn cut off by a restart", () => {
     const told = texts(again)
     await again.stop()
     expect(revived).toEqual({ kind: "refused", why: `${name} wears the role builder, which is no longer in the code folder` })
-    expect([meanwhile, woken, told]).toEqual([[{ kind: "stoppedByDaemon" }, "opened", 0], { kind: "awake" }, [CONTINUED]])
+    expect([meanwhile, woken, told]).toEqual([[{ kind: "stoppedByDaemon", revival: { kind: "refused", why: `${name} wears the role builder, which is no longer in the code folder` } }, "opened", 0], { kind: "awake" }, [CONTINUED]])
   })
 
   test("a Tendy whose launch is refused is not revived, says why by name, and stays cut", async () => {
@@ -4826,7 +4826,8 @@ describe("a turn cut off by a restart", () => {
     const revived = await other.roster.revive(tendy)
     const seen = [revived, other.roster.state(tendy), other.roster.cut().length]
     await other.stop()
-    expect(seen).toEqual([{ kind: "refused", why: `${name} could not be launched again: the program stand-in is not listed: list it under Programs in the garden's settings` }, { kind: "stoppedByDaemon" }, 1])
+    const why = `${name} could not be launched again: the program stand-in is not listed: list it under Programs in the garden's settings`
+    expect(seen).toEqual([{ kind: "refused", why }, { kind: "stoppedByDaemon", revival: { kind: "refused", why } }, 1])
   })
 
   test("an ended Tendy and a forgotten one are never revived", async () => {

@@ -222,7 +222,7 @@ const tendies = (): readonly Tendy[] =>
     plant(CALM_MOTH, PLAN, QUIET_HERON, { kind: "waitingOnYou", ask: ASK_GATE, since: "2026-11-11T10:00:00Z" }),
     plant(DUSK_OTTER, FIXER, MOSS, { kind: "idle" }),
     { ...plant(FERN, BUILDER, JUNIPER, { kind: "stalled", silentFor: 18 * 60_000 }), board: withRemoval() },
-    { ...plant(EMBER, FIXER, FERN, { kind: "stoppedByDaemon" }), machine: "devbox" },
+    { ...plant(EMBER, FIXER, FERN, { kind: "stoppedByDaemon", revival: { kind: "untried" } }), machine: "devbox" },
     plant(REED, BUILDER, MOSS, { kind: "idle" }),
     { ...plant(STILL_SEDGE, SAFETY_REVIEWER, FERN, { kind: "working", verb: "judging a check" }), helping: SAFETY_RULES },
     { ...plant(PALE_RUSH, SAFETY_REVIEWER, REED, { kind: "idle" }), helping: SAFETY_RULES },

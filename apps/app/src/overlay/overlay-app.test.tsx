@@ -41,7 +41,7 @@ const fakeTray = () => {
   return { tray, asked, told: (shown: TrayShown) => act(() => heard.forEach((each) => each(shown))) }
 }
 
-const calm = (data: Data): Data => ({ ...data, tendies: data.tendies.map((tendy) => (tendy.state.kind === "waitingOnYou" ? { ...tendy, state: { kind: "idle" } } : tendy)) })
+const calm = (data: Data): Data => ({ ...data, asks: [], waiting: [], tendies: data.tendies.map((tendy) => (tendy.state.kind === "waitingOnYou" ? { ...tendy, state: { kind: "idle" } } : tendy)) })
 
 const mounted = (data: Data | null) => mountedWith(data, () => NOWHERE)
 

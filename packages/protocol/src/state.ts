@@ -4,6 +4,10 @@ import { until, type Until } from "./landing"
 
 export const COMPACTING = "compacting"
 
+export type Revival = { readonly kind: "untried" } | { readonly kind: "refused"; readonly why: string }
+
+export const revival = union<Revival>({ untried: {}, refused: { why: text } })
+
 export type WorkState =
   | { readonly kind: "working"; readonly verb: string }
   | { readonly kind: "stalled"; readonly silentFor: number }
@@ -11,7 +15,7 @@ export type WorkState =
   | { readonly kind: "waits"; readonly forStep: string }
   | { readonly kind: "idle" }
   | { readonly kind: "held"; readonly until: Until }
-  | { readonly kind: "stoppedByDaemon" }
+  | { readonly kind: "stoppedByDaemon"; readonly revival: Revival }
   | { readonly kind: "moving"; readonly to: string }
   | { readonly kind: "chooses"; readonly to: string }
 
@@ -22,7 +26,7 @@ export const workState = union<WorkState>({
   waits: { forStep: text },
   idle: {},
   held: { until },
-  stoppedByDaemon: {},
+  stoppedByDaemon: { revival },
   moving: { to: text },
   chooses: { to: text },
 })

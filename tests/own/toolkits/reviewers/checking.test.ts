@@ -22,7 +22,7 @@ describe("what is due on a review's draft once its reader has judged, failed, or
     ["a reader still at work waits", drafted("ask for changes", [finding("a", "needs-change"), finding("b", null)], reading), WORKING, CHECKED_WITHIN_MS, { kind: "wait" }],
     ["a reader that ended first holds the draft", drafted("ask for changes", [finding("a", null)], reading), { kind: "gone" }, 0, { kind: "hold", why: READER_ENDED }],
     ["a reader its model refused holds the draft", drafted("approve", [finding("a", null)], reading), { kind: "living", state: { kind: "held", until: { kind: "checking" } }, turns: 1 } as Reader, 0, { kind: "hold", why: READER_REFUSED }],
-    ["a reader the daemon stopped holds the draft", drafted("approve", [finding("a", null)], reading), { kind: "living", state: { kind: "stoppedByDaemon" }, turns: 1 }, 0, { kind: "hold", why: READER_STOPPED }],
+    ["a reader the daemon stopped holds the draft", drafted("approve", [finding("a", null)], reading), { kind: "living", state: { kind: "stoppedByDaemon", revival: { kind: "untried" } }, turns: 1 }, 0, { kind: "hold", why: READER_STOPPED }],
     ["a reader that ended its turn unjudged holds the draft", drafted("approve", [finding("a", null)], reading), { kind: "living", state: { kind: "idle" }, turns: 1 }, 0, { kind: "hold", why: READER_IDLE }],
     ["a reader silent past its time holds the draft", drafted("approve", [finding("a", null)], reading), WORKING, CHECKED_WITHIN_MS + 1, { kind: "hold", why: notJudgedWithin(15) }],
     ["a reader not yet on the draft past its time holds it", drafted("approve", [finding("a", null)], { kind: "starting", since: 0 }), { kind: "gone" }, CHECKED_WITHIN_MS + 1, { kind: "hold", why: notJudgedWithin(15) }],

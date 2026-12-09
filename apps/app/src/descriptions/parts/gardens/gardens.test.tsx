@@ -211,9 +211,9 @@ test("Grows in opens a picker of the gardens in the tree's order and depth, the 
   expect(seen.acts).toEqual([{ kind: "move", tendy: at("t-tidal-wren"), parent: at("t-reed"), why: "the review work sits there" }])
 })
 
-test("a garden with calls waiting for a link says how many", () => {
+test("a garden with calls held for a link says how many, and never says waiting", () => {
   const { view } = drawnLive(GARDENS, fixture())
-  expect(tree(view).getByRole("treeitem", { name: /^Thistle/ }).querySelector("[data-row-waiting]")?.textContent).toBe("1 waiting")
+  expect(tree(view).getByRole("treeitem", { name: /^Thistle/ }).querySelector("[data-row-held]")?.textContent).toBe("1 call held")
 })
 
 test("no row of the tree keeps space of its own above it, so Home and each garden under it sit as evenly apart as every other row", () => {

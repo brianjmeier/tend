@@ -10,7 +10,7 @@ import { usePointerDrag, type Point, type PointerDrag } from "../../../kit/point
 import { WordsDialog, type WordsAsked } from "../../../kit/words-dialog"
 import { lookOf, stepOf, treeLines, type LeafLook, type ListedLine } from "../../region-kinds/lines"
 import { Leaf } from "../../../kit/leaf"
-import { WaitingCount } from "../../region-kinds/regions"
+import { HeldCalls } from "../../region-kinds/regions"
 import { movingWhy, RowMenu } from "../../region-kinds/tendy-menu"
 import { callingRows, gardenInView, pathTo, Reading, type Live } from "../../live"
 import { drawn } from "../drawing"
@@ -205,8 +205,9 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
           </NameInPlace>
         )}
         {moving === null ? null : <span className="text-meta font-normal text-muted">{moving}</span>}
+        {row.unrevived === null ? null : <span data-row-unrevived="" className="text-meta font-normal text-waits-text">{row.unrevived}</span>}
       </span>
-      <WaitingCount row={row} />
+      <HeldCalls row={row} />
       {said.subject.kind === "home" ? null : (
         <span className={cx("flex flex-none", REACHED)} onClick={keep} onKeyDown={keep}>
           <RowMenu row={row} spot={sideSpot(row.id)} />

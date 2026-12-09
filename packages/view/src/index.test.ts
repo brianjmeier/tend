@@ -14,7 +14,8 @@ describe("a face", () => {
     ["stalled for hours", { kind: "stalled", silentFor: 150 * 60_000 }, { state: "idle", dot: "stall", pose: "quiet", word: "silent 2 h" }],
     ["waiting for a step", { kind: "waits", forStep: "spec" }, { state: "idle", dot: "none", pose: "quiet", word: "waits for spec" }],
     ["idle", { kind: "idle" }, { state: "idle", dot: "none", pose: "quiet", word: "idle" }],
-    ["stopped by the daemon", { kind: "stoppedByDaemon" }, { state: "idle", dot: "none", pose: "quiet", word: "interrupted by a restart" }],
+    ["stopped by the daemon", { kind: "stoppedByDaemon", revival: { kind: "untried" } }, { state: "idle", dot: "none", pose: "quiet", word: "interrupted by a restart" }],
+    ["stopped by the daemon, its revival refused", { kind: "stoppedByDaemon", revival: { kind: "refused", why: "its role is gone" } }, { state: "idle", dot: "none", pose: "quiet", word: "not revived after a restart" }],
     ["held for an agent", { kind: "held", until: { kind: "checking" } }, { state: "idle", dot: "none", pose: "quiet", word: "waiting for an agent" }],
   ]
 
@@ -35,7 +36,7 @@ describe("what a Tendy is doing", () => {
       const otter = TendyId.spelled("t-dusk-otter")
       return activityOf({ tendies: data.tendies.map((tendy) => (tendy.id === otter ? { ...tendy, state } : tendy)) }, otter)
     }
-    expect([turned({ kind: "stalled", silentFor: 18 * 60_000 }), turned({ kind: "held", until: { kind: "checking" } }), turned({ kind: "stoppedByDaemon" })]).toEqual(["stuck", "stuck", "stuck"])
+    expect([turned({ kind: "stalled", silentFor: 18 * 60_000 }), turned({ kind: "held", until: { kind: "checking" } }), turned({ kind: "stoppedByDaemon", revival: { kind: "untried" } })]).toEqual(["stuck", "stuck", "stuck"])
   })
 
   test("a Tendy whose helper is at work is working, whatever it is itself", () => {

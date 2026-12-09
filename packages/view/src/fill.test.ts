@@ -143,7 +143,7 @@ describe("the board filled for Home", () => {
   })
 
   test("Home's resting pose presents while anything waits on you and is quiet otherwise", () => {
-    const calm: Data = { ...data, tendies: data.tendies.map((tendy) => (tendy.state.kind === "waitingOnYou" ? { ...tendy, state: { kind: "idle" } } : tendy)) }
+    const calm: Data = { ...data, asks: [], waiting: [], tendies: data.tendies.map((tendy) => (tendy.state.kind === "waitingOnYou" ? { ...tendy, state: { kind: "idle" } } : tendy)) }
     expect([homePoseOf(data), homePoseOf(calm)]).toEqual(["presenting", "quiet"])
   })
 
@@ -246,7 +246,7 @@ describe("the board filled for a Tendy", () => {
   })
 
   test("a fork that waits for its starter's turn to end says so in its own view's state and on its row in the sidebar, while the starter's turn runs", () => {
-    const waiting: Data = { ...fixture(), tendies: fixture().tendies.map((each) => (each.id === REED ? { ...each, line: "", state: { kind: "waits", forStep: "Moss's turn to end" } } : each)) }
+    const waiting: Data = { ...fixture(), waiting: [], tendies: fixture().tendies.map((each) => (each.id === REED ? { ...each, line: "", state: { kind: "waits", forStep: "Moss's turn to end" } } : each)) }
     const rows = (all: readonly TendyRowView[]): readonly TendyRowView[] => all.flatMap((row) => [row, ...rows(row.started)])
     const row = rows(gardenTreeOf(waiting, FIXTURE_NOW)!.gardens).find((each) => each.id === REED)!
     const facts = gardenFactsOf(opened(REED), waiting, FIXTURE_NOW)
@@ -832,9 +832,9 @@ describe("calls that wait for a link", () => {
   })
 
   test("a Tendy's row carries the words of each change that waits for it, and none for one refused", () => {
-    expect(rowIn(data, REED).waiting).toEqual(["Words to Thistle waits for the link to devbox"])
-    expect(rowIn({ ...data, waiting: [RENAME] }, REED).waiting).toEqual([])
-    expect(rowIn(data, MOSS).waiting).toEqual([])
+    expect(rowIn(data, REED).callsHeld).toEqual(["Words to Thistle waits for the link to devbox"])
+    expect(rowIn({ ...data, waiting: [RENAME] }, REED).callsHeld).toEqual([])
+    expect(rowIn(data, MOSS).callsHeld).toEqual([])
   })
 
   test("a Tendy whose own ask waits only as an assumption, as a Safety refusal does, still needs you, and its row says the ask", () => {
@@ -852,7 +852,7 @@ describe("calls that wait for a link", () => {
   test("an ask whose answer waits is marked with the machine it waits for, and not once the answer is refused", () => {
     const askIn = (shown: Data) => viewOf(filled(shown, HOME), "asks", "asks").asks.find((ask) => ask.key === "ask-cap")!.waitsFor
     expect([askIn({ ...data, waiting: [answering(null)] }), askIn({ ...data, waiting: [answering({ kind: { kind: "gone" }, why: "the ask was withdrawn" })] }), askIn(data)]).toEqual(["devbox", null, null])
-    expect(rowIn({ ...data, waiting: [answering(null)] }, TIDAL_WREN).waiting).toEqual(["An answer to Linden's ask waits for the link to devbox"])
+    expect(rowIn({ ...data, waiting: [answering(null)] }, TIDAL_WREN).callsHeld).toEqual(["An answer to Linden's ask waits for the link to devbox"])
   })
 })
 

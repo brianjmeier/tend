@@ -159,7 +159,7 @@ export const faceOf = (state: WorkState): Face => {
     case "held":
       return quiet(WAITING_FOR_AN_AGENT)
     case "stoppedByDaemon":
-      return quiet("interrupted by a restart")
+      return quiet(state.revival.kind === "refused" ? "not revived after a restart" : "interrupted by a restart")
     case "moving":
       return quiet(`moving to ${placeWordsOf(state.to)}`)
     case "chooses":
@@ -266,7 +266,7 @@ export type ClearAll = { readonly press: string; readonly named: string; readonl
 
 export type BoxAnswer = { readonly ask: AskId; readonly version: number; readonly placeholder: string }
 
-export type Trouble = { readonly role: string; readonly words: string }
+export type Trouble = { readonly who: string; readonly words: string }
 
 export type WaitingLine = { readonly key: string; readonly what: string; readonly machine: string; readonly since: string; readonly refused: string | null; readonly drop: Act }
 
@@ -297,7 +297,8 @@ export type TendyRowHead = {
   readonly state: FaceState
   readonly machine: string | null
   readonly heard: string | null
-  readonly waiting: readonly string[]
+  readonly callsHeld: readonly string[]
+  readonly unrevived: string | null
   readonly moves: Moves
 }
 

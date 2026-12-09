@@ -337,7 +337,7 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["WordRead", 27, "3198b6b6699984e6"],
   ["Words", 23, "36217a1822c6850c"],
   ["WordsDeclaration", 27, "25c1cefbd5a6ef83"],
-  ["WorkState", 23, "be3f59002e29b4ce"],
+  ["WorkState", 34, "e1cae1e423e87922"],
   ["WorksIn", 23, "32b8ab3b84955a4b"],
   ["WorksInDeclaration", 23, "32b8ab3b84955a4b"],
   ["WorktreeHere", 23, "9d6743838dca4b0c"],

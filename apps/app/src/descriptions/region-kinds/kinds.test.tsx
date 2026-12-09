@@ -189,9 +189,9 @@ describe("the region kinds a garden's regions are drawn by", () => {
 
   test("a line whose Tendy has changes waiting for a link counts them beside its machine, with what waits in its tip; one with none shows no count", () => {
     const waits = ["Rename Linden waits for the link to devbox", "Words to Linden waits for the link to devbox"]
-    drawn(listing(homeOn(STARTER_HOME), (rows) => rows.map((row) => ({ ...row, machine: "devbox", waiting: waits, started: row.started.map((kid) => (kid.id === TIDAL_WREN ? { ...kid, machine: "devbox", waiting: waits } : kid)) }))))
-    const count = (id: string) => gardenLine(id).querySelector("[data-row-waiting]")
-    expect([count("billing")!.textContent, count("tidal-wren")!.textContent, count("dusk-otter")]).toEqual(["2 waiting", "2 waiting", null])
+    drawn(listing(homeOn(STARTER_HOME), (rows) => rows.map((row) => ({ ...row, machine: "devbox", callsHeld: waits, started: row.started.map((kid) => (kid.id === TIDAL_WREN ? { ...kid, machine: "devbox", callsHeld: waits } : kid)) }))))
+    const count = (id: string) => gardenLine(id).querySelector("[data-row-held]")
+    expect([count("billing")!.textContent, count("tidal-wren")!.textContent, count("dusk-otter")]).toEqual(["2 calls held", "2 calls held", null])
     expect(gardenLine("billing").getAttribute("title")).toBe("Leads · 2 of 6 shipped · started 4 · on devbox · Rename Linden waits for the link to devbox · Words to Linden waits for the link to devbox")
     expect(gardenLine("tidal-wren").getAttribute("title")).toContain("Words to Linden waits for the link to devbox")
   })

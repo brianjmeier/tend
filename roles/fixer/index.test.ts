@@ -788,7 +788,7 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     const owedFor = (why: string): readonly string[] => [`Your pull request ${LINK} at ${AT} owes:\n- answer, owed to @ana: @ana's thread is unresolved; could not be read: ${why}`]
     expect([
       await failing(stateOf({ kind: "held", until: { kind: "checking" } })),
-      await failing(stateOf({ kind: "stoppedByDaemon" })),
+      await failing(stateOf({ kind: "stoppedByDaemon", revival: { kind: "untried" } })),
       await failing((g, reader) => g.endTurn(reader)),
       await failing(stateOf({ kind: "working", verb: "reading" })),
     ]).toEqual([owedFor("its reader's model refused it or reached a limit"), owedFor("its reader was stopped"), owedFor("its reader ended its turn without judging it"), []] as never)

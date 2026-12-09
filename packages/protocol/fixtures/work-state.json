@@ -27,6 +27,16 @@
     }
   },
   {
-    "kind": "stoppedByDaemon"
+    "kind": "stoppedByDaemon",
+    "revival": {
+      "kind": "untried"
+    }
+  },
+  {
+    "kind": "stoppedByDaemon",
+    "revival": {
+      "kind": "refused",
+      "why": "Ember wears the role fixer, which is no longer in the code folder"
+    }
   }
 ]

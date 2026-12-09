@@ -80,6 +80,7 @@ import {
   type TendyLine,
   type TendyResult,
   type TendyStart,
+  type Revival,
   type WorkState,
   type LimitShown,
   type Skill,
@@ -657,6 +658,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (starter !== null) keepCalled(starter, (one) => one !== fork)
   }
   const ending = new Set<TendyId>()
+  const unrevived = new Map<TendyId, string>()
   const startingOver = new Map<TendyId, Promise<Answer>>()
   const goingBack = new Map<TendyId, Promise<Answer>>()
   const setAside = new Map<TendyId, Held>()
@@ -739,6 +741,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const cutHere = (record: Kept | null): record is Live =>
     record !== null && record.kind === "live" && record.machine === machine && conversations.edge(record.id)?.edge === "opened" && conversations.of(record.id) === null && runs.live(record.id) === null
 
+  const revivalOf = (tendy: TendyId): Revival => {
+    const why = unrevived.get(tendy)
+    return why === undefined ? { kind: "untried" } : { kind: "refused", why }
+  }
+
   const state = (tendy: TendyId): WorkState => {
     const mark = tendy === hostedRoot ? heldMark() : RESTING
     if (mark.kind === "moving") return { kind: "moving", to: mark.to }
@@ -747,7 +754,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const of = forkIn(writer.doc(), tendy)
     if (of !== null) return { kind: "waits", forStep: turnToEnd(starterName(of)) }
     const open = conversations.of(tendy)
-    if (open === null && cutHere(find(tendy))) return { kind: "stoppedByDaemon" }
+    if (open === null && cutHere(find(tendy))) return { kind: "stoppedByDaemon", revival: revivalOf(tendy) }
     const now = open?.state() ?? { kind: "idle" }
     const asked = waiting(tendy)
     if (asked !== null && (now.kind === "idle" || asked.program)) return { kind: "waitingOnYou", ask: asked.ask, since: asked.since }
@@ -2269,7 +2276,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (!cutHere(entry) || ending.has(tendy) || runs.live(tendy) !== null || relaunching.has(tendy)) return { kind: "untouched" }
     owed.add(tendy)
     const woken = await relaunch(entry, "kept")
-    return woken.kind === "asleep" ? { kind: "refused", why: woken.why } : { kind: "revived" }
+    if (woken.kind === "awake") return { kind: "revived" }
+    unrevived.set(tendy, woken.why)
+    touched()
+    return { kind: "refused", why: woken.why }
   }
 
   const wakeHeldForSignIn = async (): Promise<void> => {

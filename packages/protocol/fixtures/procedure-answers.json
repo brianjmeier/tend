@@ -734,7 +734,10 @@
     }
   },
   "tendies.state": {
-    "kind": "stoppedByDaemon"
+    "kind": "stoppedByDaemon",
+    "revival": {
+      "kind": "untried"
+    }
   },
   "tendies.told": {
     "kind": "told",

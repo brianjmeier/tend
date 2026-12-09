@@ -5,7 +5,8 @@ import { askerWords, askViewOf, askWhoOf } from "../../../../packages/view/src/a
 import { fillBoard, gardenFactsOf, gardenLineOf, holdsWaits, listWaits, type GardenLine } from "../../../../packages/view/src/fill"
 import { homeOf, isListed, listedAt, type Act, type AskView, type AskWho, type Board, type BoardRegion, type Data, type DetailsView, type HoldsView, type Tendy } from "../../../../packages/view/src/index"
 import { boardOffered, type Offered } from "../../../../packages/view/src/offered"
-import { nameIn, tendyOfCall, waitingWords, waitsWords } from "../../../../packages/view/src/waiting"
+import { isWaiting, nameIn, tendyOfCall, waitingWords, waitsWords } from "../../../../packages/view/src/waiting"
+import { callsOf, stateCallWords } from "../../../../packages/view/src/calls"
 import type { Send } from "./acts"
 import { useWords, WordsContext } from "../transcript/markdown"
 import { useTendyRefs } from "../transcript/tendy-refs"
@@ -94,22 +95,32 @@ export type Needed = { readonly key: string; readonly asker: string; readonly li
 
 export const neededOfAsk = (ask: AskView): Needed => ({ key: ask.key, asker: ask.who.id, line: `${askerWords(ask.who.name)}: ${ask.line}`, alone: ask.line, on: "you", open: ask.open })
 
+const stepIn = (tendy: TendyId): Act => ({ kind: "open", subject: { kind: "tendy", tendy } })
+
 export const needsUnder = (live: Live, id: TendyId): readonly Needed[] => {
   const { data } = live
-  const inside = under(data, id)
-  const held = new Set<string>(inside)
-  const stepIn = (tendy: TendyId): Act => ({ kind: "open", subject: { kind: "tendy", tendy } })
-  const calls = data.waiting.flatMap((call): readonly Needed[] => {
-    const tendy = tendyOfCall(data, call)
-    if (tendy === null || !held.has(tendy)) return []
-    const what = waitingWords(data, call)
-    const words = call.refused === null ? waitsWords(what, call.machine) : `${what} was refused on ${call.machine}: ${call.refused.why}`
-    return [{ key: call.id, asker: tendy, line: words, alone: words, on: call.refused === null ? "link" : "you", open: stepIn(tendy) }]
-  })
-  const waits = calls.filter((need) => need.on === "you")
-  const asks = asksUnder(live, id)
+  const inside = under(data, id).flatMap((one) => tendyIn(data, one) ?? [])
+  const called = inside.flatMap((tendy) => callsOf(data, tendy).map((call) => ({ tendy, call })))
+  const asked = new Set(called.flatMap(({ call }) => (call.kind === "ask" ? [call.ask.id] : [])))
+  const asks = data.asks.filter((ask) => asked.has(ask.id)).flatMap((ask) => askIn(live, ask.id) ?? [])
   const ownFirst = [...asks.filter((ask) => ask.raisedBy === "itself"), ...asks.filter((ask) => ask.raisedBy === "tend")]
-  return [...ownFirst.map(neededOfAsk), ...waits, ...calls.filter((need) => need.on === "link")]
+  const waits = called.flatMap(({ tendy, call }): readonly Needed[] => {
+    if (call.kind === "refused") {
+      const words = `${waitingWords(data, call.call)} was refused on ${call.call.machine}: ${call.why}`
+      return [{ key: call.call.id, asker: tendy.id, line: words, alone: words, on: "you", open: stepIn(tendy.id) }]
+    }
+    if (call.kind === "ask") return []
+    const words = stateCallWords(tendy, call)
+    return [{ key: `${call.kind}-${tendy.id}`, asker: tendy.id, line: `${nameIn(data, tendy.id)}: ${words}`, alone: words, on: "you", open: stepIn(tendy.id) }]
+  })
+  const held = new Set<string>(inside.map((tendy) => tendy.id))
+  const links = data.waiting.flatMap((call): readonly Needed[] => {
+    const tendy = isWaiting(call) ? tendyOfCall(data, call) : null
+    if (tendy === null || !held.has(tendy)) return []
+    const words = waitsWords(waitingWords(data, call), call.machine)
+    return [{ key: call.id, asker: tendy, line: words, alone: words, on: "link", open: stepIn(tendy) }]
+  })
+  return [...ownFirst.map(neededOfAsk), ...waits, ...links]
 }
 
 export const waitsOnYou = (live: Live, id: TendyId): boolean => needsUnder(live, id).some((need) => need.on === "you")

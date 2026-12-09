@@ -6,6 +6,7 @@ import { isWaits, type Client, type Refused, type Waits } from "../../../package
 import { REPOSITORY, SayId, startedBy, type Answer, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, TendyId } from "../../../packages/protocol/src/index"
 import { onCanvas } from "../../../packages/kit/src/presses"
 import { fillBoard } from "../../../packages/view/src/fill"
+import { asksCalling } from "../../../packages/view/src/calls"
 import { machineChoices, machineWords } from "../../../packages/view/src/machines"
 import { HomeOutScreen } from "./home-out"
 import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords, type HomeKnown, type HomeOut } from "../../../packages/view/src/set-up"
@@ -294,6 +295,7 @@ function Shell(props: ShellProps) {
   const { offered, tellsTheLine } = reach
   const reached = lost === null
   const frame = useMemo(() => frameFor(offered, reached), [offered, reached])
+  const calling = useMemo(() => asksCalling(data), [data])
   const frameState = useFrameState(layout === "panes" ? "window" : "touch")
   const frameActs = useFrameActs()
   const { boxes, run: runInBox } = useBoxes()
@@ -404,7 +406,7 @@ function Shell(props: ShellProps) {
         <RefusalStrip notice={toast === null ? null : toast.notice} press={toast === null || toast.undo === null ? null : pressOf(toast.undo)} onGone={() => setNotice(null)} />
         {alerts.kind === "none" ? null : (
           <AskNotices
-            asks={data.asks}
+            asks={calling}
             connected={lost === null}
             nameOf={(tendy) => nameIn(data, tendy)}
             inView={new Set(panesOf(tabs.tabs.workspace.panes).flatMap((leaf) => shownTendy(leaf.active, home.id)))}

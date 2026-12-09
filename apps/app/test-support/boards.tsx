@@ -77,7 +77,8 @@ const rowsUnder = (scene: Scene, parent: TendyId): readonly TendyRowView[] =>
     state: seed.state,
     machine: null,
     heard: null,
-    waiting: [],
+    callsHeld: [],
+    unrevived: null,
     moves: { role: seed.role.id, roles: ROLES, parent: seed.parent, parents: PARENTS, up: null, down: null, beside: [], moving: null, asked: [] },
     started: rowsUnder(scene, seed.id),
   }))
@@ -104,7 +105,7 @@ export const SAMPLE_GARDEN: Template = {
   ],
 }
 
-const TROUBLES = [{ role: "Pantry", words: "disk 94%" }]
+const TROUBLES = [{ who: "Pantry", words: "disk 94%" }]
 
 const viewOf = (scene: Scene, of: TendyId, region: Region, header: SourceView): SourceView | null => {
   const rows = rowsOf(scene, of)

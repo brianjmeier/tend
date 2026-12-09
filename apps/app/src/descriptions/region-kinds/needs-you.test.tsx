@@ -104,7 +104,7 @@ const card = (key: string): HTMLElement => region().querySelector(`[data-ask="${
 
 describe("Needs you", () => {
   test("draws a card for each open ask with who asks, how long ago, the question and its lettered options, under a heading that counts asks and troubles together", () => {
-    drawn({ asks: [CAP_ASK, SPLIT_ASK], troubles: [{ role: "Pantry", words: "disk 94%" }], waiting: [] })
+    drawn({ asks: [CAP_ASK, SPLIT_ASK], troubles: [{ who: "Pantry", words: "disk 94%" }], waiting: [] })
     expect(region().querySelector("header")!.textContent).toBe("Needs you3")
     expect([region().querySelector("header span")!.className.includes("text-waits-text"), region().querySelector("header span")!.className.includes("amber")]).toEqual([true, false])
     expect(region().textContent).not.toContain("Nothing waits on you.")

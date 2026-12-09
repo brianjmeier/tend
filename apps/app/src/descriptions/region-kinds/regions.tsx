@@ -116,11 +116,11 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
 
 function TroubleLine({ trouble }: { readonly trouble: Trouble }) {
   return (
-    <div data-trouble={trouble.role} className="flex h-8 min-w-0 items-center gap-2 text-ui">
+    <div data-trouble={trouble.who} className="flex h-8 min-w-0 items-center gap-2 text-ui">
       <span className="flex w-[30px] flex-none justify-center text-amber">
         <Icon name="wrench" size={14} />
       </span>
-      <b className="ml-1 flex-none font-medium text-ink">{trouble.role}</b>
+      <b className="ml-1 flex-none font-medium text-ink">{trouble.who}</b>
       <span className="min-w-0 [overflow-wrap:anywhere] text-amber">{trouble.words}</span>
     </div>
   )
@@ -222,7 +222,7 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
       />
       {shown === 0 ? <Quiet words="Nothing waits on you." /> : null}
       {view.troubles.map((trouble) => (
-        <TroubleLine key={trouble.role} trouble={trouble} />
+        <TroubleLine key={trouble.who} trouble={trouble} />
       ))}
       <ClearTogether alls={clearAllsOf(blocking)} said="named" onAct={act} />
       <div className="divide-y divide-line">
@@ -250,20 +250,22 @@ const LINE_STEP = 18
 
 type Placed = { readonly row: TendyRowView; readonly depth: number }
 
-export function WaitingCount({ row }: { readonly row: TendyRowView }) {
-  const count = row.waiting.length
+const heldWords = (count: number): string => (count === 1 ? "1 call held" : `${count} calls held`)
+
+export function HeldCalls({ row }: { readonly row: TendyRowView }) {
+  const count = row.callsHeld.length
   if (count === 0) return null
   return (
-    <span data-row-waiting="" className="ml-[6px] hidden flex-none items-center gap-[3px] whitespace-nowrap text-fact text-muted @[168px]:flex">
+    <span data-row-held="" className="ml-[6px] hidden flex-none items-center gap-[3px] whitespace-nowrap text-fact text-muted @[168px]:flex">
       <span aria-hidden="true" className="flex text-faint">
         <Icon name="clock" size={12} />
       </span>
-      {count} waiting
+      {heldWords(count)}
     </span>
   )
 }
 
-const tipWords = (row: TendyRowView, words: readonly string[]): string => [...words, row.heard ?? "", ...row.waiting].filter((part) => part !== "").join(" · ")
+const tipWords = (row: TendyRowView, words: readonly string[]): string => [...words, row.heard ?? "", ...row.callsHeld].filter((part) => part !== "").join(" · ")
 
 type Stop = { readonly stop: boolean; readonly onStop: (tendy: TendyId) => void }
 
@@ -343,7 +345,7 @@ function TendyLine({ line, placed, stop, onStop }: { readonly line: ListedLine; 
         </span>
       )}
       <LastHeard words={row.heard} className="hidden @[560px]:inline-flex" />
-      <WaitingCount row={row} />
+      <HeldCalls row={row} />
       <NeedsCount count={shown.waiting} />
       <span className={cx(FACT, "flex-none")}>{row.age}</span>
       <span className="flex flex-none" onClick={keep} onKeyDown={keep}>
@@ -537,7 +539,7 @@ function GardenLine(props: LineProps) {
             {row.name}
           </NameInPlace>
         </span>
-        <WaitingCount row={row} />
+        <HeldCalls row={row} />
         <NeedsCount count={waiting} />
         <LineEnd row={row} waits={state === "needs"} />
       </div>
@@ -570,7 +572,7 @@ function InsideLine(props: LineProps) {
         </NameInPlace>
       </span>
       <span className="sr-only">{stateWords}</span>
-      <WaitingCount row={row} />
+      <HeldCalls row={row} />
       <NeedsCount count={waiting} />
       <LineEnd row={row} waits={state === "needs"} />
     </div>

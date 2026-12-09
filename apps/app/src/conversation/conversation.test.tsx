@@ -1855,7 +1855,7 @@ describe("carrying an interrupted turn on (from SessionSurface.tsx continueRun a
   })
 
   test("a Tendy whose turn the restart cut off is offered Continue, though no stop of a hand interrupted it", async () => {
-    talking(hostingScript(STOPPED), REED, resting(quiet(), REED, { kind: "stoppedByDaemon" }), [])
+    talking(hostingScript(STOPPED), REED, resting(quiet(), REED, { kind: "stoppedByDaemon", revival: { kind: "untried" } }), [])
     await waitFor(() => expect(press().getAttribute("aria-label")).toBe("Continue interrupted turn"))
   })
 
@@ -1912,7 +1912,7 @@ describe("a Tendy Tend stopped mid-turn (from SessionSurface.tsx's interrupted t
   const line = (): string | null => document.querySelector("[data-stopped-by-daemon]")?.textContent ?? null
 
   test("says the same line whether Continue is there or words are in the box, and says nothing of it otherwise", async () => {
-    talking(hostingScript({ ...HOSTING, continues: true }), REED, resting({ ...fixture(), waiting: [] }, REED, { kind: "stoppedByDaemon" }), [])
+    talking(hostingScript({ ...HOSTING, continues: true }), REED, resting({ ...fixture(), waiting: [] }, REED, { kind: "stoppedByDaemon", revival: { kind: "untried" } }), [])
     await waitFor(() => body().getByRole("button", { name: "Continue interrupted turn" }))
     const offered = line()
     await typed("the honey first")
