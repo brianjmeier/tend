@@ -1,6 +1,6 @@
 ID: PLUG-28
-Status: in-review
-Status was: needs-info
+Status: done
+Landed: f906b9b778
 Type: feature
 Created: 2026-12-08
 Project: toolkit-plugins
@@ -38,3 +38,4 @@ Owner, 8 Dec:
   1. A nested call by a `toolkit` caller (other than a published read) "goes through `judged.judge` with a toolkit `madeBy`": `MadeBy` has no toolkit kind, and `judgedAs` (`packages/tend/src/ports.ts`) gives no subject for a `toolkit` caller, so the checker allows it with no supervisor asked. Whose supervisors judge it (the garden's Tendy, the root, none but the journal), and is a new `MadeBy` kind wanted?
   2. Judging a remote `tools.run` "as the outer Tendy's act" on the receiver: a Tendy's own-call judgement queues behind its turn (`queued` in `apps/daemon/src/gate/index.ts`), and the Tendy's turns run on its own machine, not the receiver's. Should the receiver judge it directly (as a listener's call is), or should the sending daemon judge it before it asks, and only `within` be checked on the receiver?
 - 2026-12-09: ruled (above) and built. The supervisors that judge a toolkit's call are those over the garden its hand acts for. The published-read "hand marked as a read" of the first design is not built: ruling 1 judges a read's calls like every toolkit call. A train edge's steps, once something runs them, are admitted against the drawer's picks: PLUG-29.
+- 2026-12-09: landed. Tests that asserted the old paths now assert the new: a published read's call in a toolkit hand is judged (listeners), the person's own call is in the journal as allowed (runtime), the sending side no longer refuses another toolkit's tool before asking (the receiver does), and a toolkit's ended hook's calls are heard by the supervisors over its garden.
