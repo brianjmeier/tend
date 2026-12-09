@@ -506,12 +506,15 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
   const QUEUED: Pull = { isMergeQueueEnabled: true }
 
   test("where the base takes a merge queue, the press joins the queue at that head and never tries the direct merge; what blocked it stays until it lands", async () => {
-    const { g, fixer } = await tendedAndMet()
+    const { g } = planted()
+    const person = g.press(g.home)
+    await metAtFirstHead(g, person)
     shows(g, QUEUED)
     answer(g.world.http, graphqlOk({ enqueuePullRequest: { mergeQueueEntry: { position: 3 } } }))
-    expect(doneOf(await call(fixer, "pr.merge", { ...ONE, how: "squash" }))).toEqual({ queued: 1, head: head(1, 1), position: 3 })
+    expect(doneOf(await call(person, "pr.merge", { ...ONE, how: "squash" }))).toEqual({ queued: 1, head: head(1, 1), position: 3 })
     expect(allSent(g).at(-1)?.body).toMatchObject({ query: expect.stringContaining("enqueuePullRequest"), variables: { id: NODE, head: head(1, 1) } })
     expect(did(g)).not.toContain("merge")
+    expect(await g.keys("pr")).toContain("pr:o/r#1")
   })
 
   test("a pull request already in the merge queue is not sent again: the press answers its place", async () => {

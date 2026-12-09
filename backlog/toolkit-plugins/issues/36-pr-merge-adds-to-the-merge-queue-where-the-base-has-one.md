@@ -39,3 +39,4 @@ Devbox, 6 filings. Last revision and report key prefix for each group
 repeat does not enqueue twice, and a base without a queue keeps the direct path.
 The tests in `toolkits/pr/landing.test.ts` exercise all three with controlled
 GitHub replies. No live pull request was changed.
+- 2026-12-09: built; main already had it (d57e657dcf, 6559d81491: DETAIL_QUERY reads isMergeQueueEnabled, pr.merge sends enqueuePullRequest at the checked head, answers queued, and a refusal in GitHub's words; a pull request already queued answers its place). The only gap was proof 1's "keeps the record": its test now asserts the record is still there after queueing. No product code changed.
