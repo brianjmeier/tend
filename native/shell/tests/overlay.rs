@@ -115,11 +115,16 @@ fn carried_while_away_the_page_is_told_again_only_when_tendy_crosses_the_middle_
 }
 
 #[test]
-fn put_away_the_keyboard_goes_back_to_the_tend_window_that_had_it_or_else_to_the_app_beneath() {
+fn put_away_the_keyboard_goes_back_to_the_tend_window_that_had_it() {
     assert_eq!(keyboard_back(true, true, Some("main".to_owned()), Some(4242)), Keyboard::To("main".to_owned()));
-    assert_eq!(keyboard_back(true, true, None, Some(4242)), Keyboard::ToTheAppBeneath);
     assert_eq!(keyboard_back(false, true, Some("main".to_owned()), Some(4242)), Keyboard::Stays);
     assert_eq!(keyboard_back(false, false, None, Some(4242)), Keyboard::Stays);
+}
+
+#[test]
+fn opened_over_another_app_then_moving_into_tend_putting_it_away_leaves_the_keyboard_in_tends_own_window() {
+    assert_eq!(keyboard_back(true, true, None, Some(4242)), Keyboard::ToTendsMainWindow);
+    assert_eq!(keyboard_back(true, true, None, None), Keyboard::ToTendsMainWindow);
 }
 
 #[test]

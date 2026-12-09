@@ -83,6 +83,7 @@ pub struct Shown {
 pub enum Keyboard {
     Stays,
     To(String),
+    ToTendsMainWindow,
     ToTheAppBeneath,
     ToTheAppInFront(i32),
 }
@@ -177,6 +178,7 @@ pub fn keyboard_back(tray_has_it: bool, tend_in_front: bool, before: Option<Stri
     match (tray_has_it, tend_in_front, before, in_front) {
         (false, _, _, _) => Keyboard::Stays,
         (true, true, Some(label), _) => Keyboard::To(label),
+        (true, true, None, _) => Keyboard::ToTendsMainWindow,
         (true, false, _, Some(app)) => Keyboard::ToTheAppInFront(app),
         (true, _, _, _) => Keyboard::ToTheAppBeneath,
     }
@@ -269,6 +271,13 @@ fn given_back(app: &AppHandle, keyboard: Keyboard) -> Result<(), String> {
         Keyboard::Stays => Ok(()),
         Keyboard::To(label) => match app.get_webview_window(&label) {
             Some(window) => window.set_focus().map_err(|error| format!("the keyboard could not be handed back to Tend's window: {error}")),
+            None => given_back(app, Keyboard::ToTendsMainWindow),
+        },
+        Keyboard::ToTendsMainWindow => match NSApplication::sharedApplication(main_thread()?).mainWindow().filter(|window| window.isVisible()) {
+            Some(window) => {
+                window.makeKeyWindow();
+                Ok(())
+            }
             None => given_back(app, Keyboard::ToTheAppBeneath),
         },
         Keyboard::ToTheAppBeneath => {
