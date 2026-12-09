@@ -11,7 +11,7 @@ import { decideOnLadder, ladderWalkOf } from "./test-support/ladder-oracle"
 const NOW_MS = Date.parse("2026-01-05T09:00:00.000Z")
 const CASES = 5_000
 const SEED = 20261127n
-const SEEDS = [SEED, SEED + 2n, SEED + 3n, SEED + 4n] as const
+const SEEDS: bigint[] = [SEED, SEED + 2n, SEED + 3n, SEED + 4n]
 
 const CLAUDE = ProgramName.spelled("claude-code")
 const PI = ProgramName.spelled("pi")
@@ -172,7 +172,7 @@ const stillWarnedOff = (off: Account | null, to: Route): Account | null => (off 
 
 const STEPS = 12
 const WALKS = 750
-const WALK_SEEDS = [SEED + 1n, SEED + 5n, SEED + 6n, SEED + 7n] as const
+const WALK_SEEDS: bigint[] = [SEED + 1n, SEED + 5n, SEED + 6n, SEED + 7n]
 
 describe("a ladder walked step by step as a fallback map, every standing held, as 0.1.7 read every wake", () => {
   test.each(WALK_SEEDS)(`seeded with %p, decides as 0.1.7's walk did with the reset-wake fix, on each of ${STEPS} events, over ${WALKS} walks from the first rung`, (seed) => {
