@@ -87,7 +87,7 @@ const unanswered = (refusing: Refusal): boolean => refusing.kind.kind === "machi
 
 const answeredAs = (name: ProcedureName, refusing: Refusal): Tried => ({ kind: "answered", read: refusedAs(name, refusing) })
 
-const SETTINGS_WRITES: readonly ProcedureName[] = ["settings.write", "settings.add"]
+const SETTINGS_WRITES: readonly ProcedureName[] = ["settings.write", "settings.add", "settings.change"]
 
 const writtenThere = (carried: Read<unknown>): boolean => carried.kind === "read" && isRecord(carried.answer) && carried.answer.kind === "done"
 

@@ -793,6 +793,13 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     banned: bannedFor,
     root: roster.root,
     hosts: (garden) => roster.known(garden),
+    hosting: (garden) => {
+      const at = showing.host(garden)
+      if (at.kind === "here") return { kind: "here" }
+      if (at.kind === "ended") return { kind: "unreached", why: `${at.name} has ended on ${at.machine}` }
+      return machines.link(at.machine) === null ? { kind: "unreached", why: `${getTendy(showing.roster(), garden)?.name ?? garden} is hosted on ${at.machine}, and ${machine} has no link to it` } : { kind: "away", machine: String(at.machine) }
+    },
+    changeThere: async (input) => linkWaited(outcomeIn(await asked("settings.change", input, PERSON))),
     above: (garden) => showing.above(garden),
     named: (garden) => getTendy(showing.roster(), garden)?.name ?? garden,
     offered: () => offeredIn(registry()),

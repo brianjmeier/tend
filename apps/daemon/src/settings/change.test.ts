@@ -4,7 +4,7 @@ import { SettingId, TendyId, type Control, type Json, type SettingsChange } from
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { Tend } from "../../../../packages/tend/src/tend"
 import { bannedIn } from "./tend"
-import { changePort, ONLY_ON_THE_PAGE, readPort, settingsChanging, SETTINGS_PROPOSED, settingsToolkits, type ChangeOptions, type Changer, type Changing } from "./change"
+import { type Hosting, changePort, ONLY_ON_THE_PAGE, readPort, settingsChanging, SETTINGS_PROPOSED, settingsToolkits, type ChangeOptions, type Changer, type Changing } from "./change"
 import { LADDERS_LIST } from "../models/ladders"
 import type { SettingShown } from "./index"
 
@@ -66,15 +66,21 @@ describe("a Tendy's set with a setting the question says as code or not in words
   const shownOf = (id: string, label: string, control: Control, critical: string | null, here = false): SettingShown => ({ id: SettingId.spelled(id), label, heading: "Tend", control, critical: critical === null ? null : { why: critical }, here })
   const DECLARED = [shownOf("code.own", "Your folder of toolkits/ and roles/", { kind: "folder" }, "it decides what code Tend loads and runs", true), shownOf("models.ladders", "Fallbacks", { kind: "fallbacks", list: LADDERS_LIST }, "it spends your seats and names your accounts"), shownOf("hours.limits", "Limits", { kind: "duration", least: 0 }, null), shownOf("databases.checkout", "How a checkout is seeded", { kind: "json" }, "it names the command run to seed each database"), shownOf("agents.sound", "Sound", { kind: "toggle" }, null)]
   const writtenHere: (readonly [string, Json])[] = []
+  const sentThere: SettingsChange[] = []
+  const FERN = TendyId.spelled("t-fern")
+  const hostings = new Map<string, Hosting>([[String(FERN), { kind: "away", machine: "devbox" }]])
+  let farHeard = true
   const changingOf = (kept: ReadonlyMap<string, Json>): Changing => {
     const parts = new Map<string, unknown>()
     writtenHere.length = 0
+    sentThere.length = 0
     const options = {
       settings: {
         declared: (id: SettingId) => DECLARED.find((one) => one.id === id) ?? null,
         own: (_garden: TendyId, id: SettingId) => kept.get(id) ?? null,
         read: (_garden: TendyId, id: SettingId) => (kept.has(id) ? { chosen: kept.get(id), default: [] } : null),
-        listed: () => [],
+        listed: (garden: TendyId) => (garden === FERN ? [{ setting: { id: SettingId.spelled("agents.sound"), path: [], label: "Sound", control: { kind: "toggle" }, value: false }, chosen: false, from: farHeard ? { kind: "default" } : { kind: "unheard", at: FERN }, items: null }] : []),
+        one: () => null,
         listedHere: () => [{ setting: { id: SettingId.spelled("code.own"), path: [], label: "Your folder of toolkits/ and roles/", control: { kind: "folder" }, value: kept.get("code.own") ?? "" } }],
         refusal: () => null,
         writeAll: async () => done("changed", []),
@@ -83,8 +89,13 @@ describe("a Tendy's set with a setting the question says as code or not in words
       gardenRefusal: () => null,
       banned: () => bannedIn(kept.get("models.banned") ?? []),
       root: () => HOME,
-      hosts: () => true,
-      above: (garden: TendyId) => (garden === MOSS ? [HOME] : []),
+      hosts: (garden: TendyId) => garden !== FERN,
+      hosting: (garden: TendyId) => hostings.get(String(garden)) ?? { kind: "here" },
+      changeThere: async (input: SettingsChange) => {
+        sentThere.push(input)
+        return done("changed", input.changes.map((one) => String(one.id)))
+      },
+      above: (garden: TendyId) => (garden === MOSS || garden === FERN ? [HOME] : []),
       named: () => "Moss",
       machine: "local",
       writeHere: async (id: SettingId, value: Json) => {
@@ -142,6 +153,30 @@ describe("a Tendy's set with a setting the question says as code or not in words
       refused("invalid", "a set changes this machine's settings or a garden's, not both, so nothing was changed"),
       refused("invalid", "/own/notes.md is not a folder on local, so nothing was changed"),
       0,
+    ] as never)
+  })
+
+  test("a set for a garden hosted on another machine waits on the proposer's own card, and Change sends the whole set there as one call", async () => {
+    const changing = changingOf(new Map())
+    const sound = { id: SettingId.spelled("agents.sound"), value: true, was: null }
+    const asked = await changing.change(tendy, { garden: FERN, changes: [sound] })
+    const [choice] = await changing.choices(HOME)
+    const before = [...sentThere]
+    const decided = await choice?.decide(true, [])
+    expect([asked, before, decided?.kind, sentThere]).toEqual([done("proposed", SETTINGS_PROPOSED), [], "decided", [{ garden: FERN, changes: [sound] }]] as never)
+  })
+
+  test("a garden on another machine whose settings have not come from there is refused unheard, and one on a machine with no link is refused unreachable", async () => {
+    const changing = changingOf(new Map())
+    farHeard = false
+    const unheard = await changing.read(tendy, FERN)
+    farHeard = true
+    hostings.set(String(MOSS), { kind: "unreached", why: "Moss is hosted on box2, and local has no link to it" })
+    const unlinked = await changing.read(tendy, MOSS)
+    hostings.delete(String(MOSS))
+    expect([unheard, unlinked]).toEqual([
+      refused("unreachable", "unheard: Moss's settings have not come from devbox yet, so nothing was read: read them again in a moment"),
+      refused("unreachable", "Moss is hosted on box2, and local has no link to it, so nothing was read"),
     ] as never)
   })
 

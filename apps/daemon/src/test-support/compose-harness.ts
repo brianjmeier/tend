@@ -1491,8 +1491,15 @@ export const farGardenCode = async (): Promise<string> => {
   return code
 }
 export type HomeTendy = { readonly pair: Severable; readonly home: TendyId; readonly call: (name: string, input: Json) => Promise<Answer> }
-export const homeTendyOn = async (repos: RepoOf): Promise<HomeTendy> => {
-  const pair = await linkedPairOn(await farGardenCode(), (under) => realBuild(`${under}/builds`, SDK), repos, "yolo", "dialing")
+export const farSettingsCode = async (): Promise<string> => {
+  const code = await farGardenCode()
+  const gardener = await readFile(`${code}/roles/gardener.ts`, "utf8")
+  await writeFile(`${code}/roles/gardener.ts`, gardener.replace('tools: ["crew.start",', 'tools: ["settings.read", "settings.change", "crew.start",'))
+  return code
+}
+export const homeTendyOn = async (repos: RepoOf): Promise<HomeTendy> => homeTendyOver(await farGardenCode(), repos)
+export const homeTendyOver = async (code: string, repos: RepoOf): Promise<HomeTendy> => {
+  const pair = await linkedPairOn(code, (under) => realBuild(`${under}/builds`, SDK), repos, "yolo", "dialing")
   const home = await homeOf(pair.home)
   pair.home.program.play([{ kind: "say", text: "hello" }])
   await rpc(pair.home, "tendies.say", pair.home.app, { tendy: home, words: "hello", id: sayOf("hello"), goes: "now", files: [], pointed: [] })
