@@ -8,7 +8,7 @@ import fixer from "../../roles/fixer/index"
 import gardener from "../../roles/gardener/index"
 import board from "../board/index"
 import pr from "../pr/index"
-import databases, { BUILD_LOOK_MS, IDLE_LOOK_MS } from "./index"
+import databases, { BUILD_LOOK_MS, IDLE_LOOK_MS, SWEEP_GRACE_MS } from "./index"
 import { BLOCK_BEGIN, BLOCK_END } from "./checkout"
 import { LIVE_WAIT_MS } from "./lease"
 import { ANSWER_WITHIN_MS, ASK_AFTER_MS, SPARED_MS } from "./room"
@@ -135,11 +135,14 @@ const look = async (g: Planted, ms: number): Promise<void> => {
   await g.acted()
 }
 
+const SWEEP_LISTING = "docker ps -a --filter label=com.supabase.cli.project --format"
+
 const argsSince = (g: Planted, from: number): (readonly string[])[] =>
   g.world.processes
     .ran()
     .slice(from)
     .map((one) => [one.program, ...one.args])
+    .filter((args) => !args.join(" ").startsWith(SWEEP_LISTING))
 
 const ranCount = (g: Planted): number => g.world.processes.ran().length
 
@@ -1696,63 +1699,63 @@ describe("what a Tendy that is gone still holds", () => {
   })
 })
 
-describe("a lease another Tend wrote", () => {
-  const SEVENTH_DEC = (tendy: string): Json => ({
-    tendy,
-    needs: "db",
-    wanted: "older",
-    built: { digest: "older", needs: "db", seeded: null },
-    block: 0,
-    workdir: workdirOf(tendy),
-    envFile: null,
-    usedAt: 0,
-    touchedAt: 0,
-    kept: false,
-    asking: { who: "holder", at: 0 },
-    askedTimes: 1,
-    sparedUntil: 0,
-    state: { kind: "ready", connect: { needs: "db", dbUrl: DB_URL }, counted: null },
-  })
+const SEVENTH_DEC = (tendy: string): Json => ({
+  tendy,
+  needs: "db",
+  wanted: "older",
+  built: { digest: "older", needs: "db", seeded: null },
+  block: 0,
+  workdir: workdirOf(tendy),
+  envFile: null,
+  usedAt: 0,
+  touchedAt: 0,
+  kept: false,
+  asking: { who: "holder", at: 0 },
+  askedTimes: 1,
+  sparedUntil: 0,
+  state: { kind: "ready", connect: { needs: "db", dbUrl: DB_URL }, counted: null },
+})
 
-  const olderWrote = async (shape: (tendy: string) => Json) => {
-    const writer = defineToolkit({
-      id: "databases",
-      name: "Databases",
-      needs: "Needs nothing beside it.",
-      settings: [],
-      secrets: [],
-      tools: {
-        lease: {
-          says: "Keeps a lease as another Tend kept it.",
-          input: { needs: "string" },
-          onlyReads: false,
-          call: async (tend) => {
-            const tendy = idOf(tend)
-            await tend.store.update("leases", () => ({ [tendy]: shape(tendy) }))
-            return done("kept", true)
-          },
+const olderWrote = async (shape: (tendy: string) => Json) => {
+  const writer = defineToolkit({
+    id: "databases",
+    name: "Databases",
+    needs: "Needs nothing beside it.",
+    settings: [],
+    secrets: [],
+    tools: {
+      lease: {
+        says: "Keeps a lease as another Tend kept it.",
+        input: { needs: "string" },
+        onlyReads: false,
+        call: async (tend) => {
+          const tendy = idOf(tend)
+          await tend.store.update("leases", () => ({ [tendy]: shape(tendy) }))
+          return done("kept", true)
         },
       },
-      listens: [],
-      words: {},
-      publishes: {},
-      base: false,
-      supervises: null,
-      skills: [],
-      components: {},
-      ended: async () => {},
-    })
-    const g = garden({ toolkits: [writer, board, PR_BOARD], roles: [roleWith("builder", ["databases.lease"])] })
-    scriptUp(g)
-    const older = g.wear("builder")
-    const other = g.wear("builder")
-    const tendy = await placed(g, older, PROJECT)
-    await older.call("databases.lease", { needs: "db" })
-    g.swap({ kind: "toolkit", toolkit: databases })
-    g.swap({ kind: "role", role: role("builder") })
-    return { g, tendy, other }
-  }
+    },
+    listens: [],
+    words: {},
+    publishes: {},
+    base: false,
+    supervises: null,
+    skills: [],
+    components: {},
+    ended: async () => {},
+  })
+  const g = garden({ toolkits: [writer, board, PR_BOARD], roles: [roleWith("builder", ["databases.lease"])] })
+  scriptUp(g)
+  const older = g.wear("builder")
+  const other = g.wear("builder")
+  const tendy = await placed(g, older, PROJECT)
+  await older.call("databases.lease", { needs: "db" })
+  g.swap({ kind: "toolkit", toolkit: databases })
+  g.swap({ kind: "role", role: role("builder") })
+  return { g, tendy, other }
+}
 
+describe("a lease another Tend wrote", () => {
   test("a lease the 7 Dec Tend wrote is kept when another Tendy leases, and its block stays its own", async () => {
     const { g, tendy, other } = await olderWrote(SEVENTH_DEC)
     const next = await placed(g, other, PROJECT)
@@ -1789,5 +1792,40 @@ describe("a stack no lease names", () => {
     await look(g, BUILD_LOOK_MS)
     expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
     expect(await read(g, `${workdirOf(tendy)}/supabase/config.toml`)).toContain("port = 55322")
+  })
+})
+
+describe("stacks no lease names", () => {
+  const LISTED = SWEEP_LISTING.split(" ").slice(1)
+
+  const listing = (g: Planted, projects: readonly string[]): void => g.world.processes.scriptArgs("docker", LISTED, ends(0, projects.map((one) => `${one}\n`).join(""), ""))
+
+  const sweptOf = (g: Planted, project: string): boolean => g.world.processes.ran().some((one) => one.program === "docker" && one.args.join(" ") === `volume ls -q --filter label=com.supabase.cli.project=${project}`)
+
+  test("an orphan is taken down once no lease has named it for the grace window, while leased, unreadable and other projects' stacks are left alone, and Home's list says what was swept", async () => {
+    const { g, tendy: unread, other } = await olderWrote(SEVENTH_DEC)
+    const leased = await placed(g, other, PROJECT)
+    notUpOnce(g, leased)
+    await g.tendOf(leased).call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    const orphan = projectOf("t-gone")
+    const kept = [projectOf(unread), projectOf(leased), "monorepo", "databases"]
+    listing(g, [...kept, orphan, orphan])
+    await look(g, SWEEP_GRACE_MS - 1_000)
+    expect(sweptOf(g, orphan)).toBe(false)
+    await look(g, 2 * 5 * MINUTE)
+    expect([sweptOf(g, orphan), ...kept.map((project) => sweptOf(g, project))]).toEqual([true, false, false, false, false])
+    const swept = ((rowsOn(g, g.home) ?? []) as readonly { readonly group: string; readonly title: string; readonly word: string; readonly press: Json }[]).filter((row) => row.group === "Swept")
+    expect(swept.map((row) => [row.title, row.word.startsWith("taken down: no lease named it for"), row.press])).toEqual([[orphan, true, null]])
+  })
+
+  test("a stack its Tendy leases again inside the grace window is never taken down", async () => {
+    const { g, tend, tendy } = await withBuilder(PROJECT)
+    listing(g, [projectOf(tendy)])
+    await look(g, 10 * MINUTE)
+    notUpOnce(g, tendy)
+    await tend.call("databases.lease", { needs: "db" })
+    await look(g, SWEEP_GRACE_MS + 10 * MINUTE)
+    expect([sweptOf(g, projectOf(tendy)), stateOf(await tend.call("databases.held", {}))]).toEqual([false, "ready"])
   })
 })

@@ -84,7 +84,9 @@ const encoder = new TextEncoder()
 
 export const excludedFor = (needs: Needs): readonly string[] => SERVICES.filter((service) => !KEPT[needs].includes(service))
 
-export const projectOf = (tendy: string): string => `databases-${tendy}`
+const OURS = "databases-"
+
+export const projectOf = (tendy: string): string => `${OURS}${tendy}`
 
 export const portBase = (block: number): number => 55_000 + 100 * block
 
@@ -449,6 +451,11 @@ export const blocksHeldIn = (ports: string): readonly number[] => {
 }
 
 export const heldBlocks = async (driver: Driver): Promise<readonly number[]> => blocksHeldIn(await docker(driver, ["ps", "--format", "{{.Ports}}"]))
+
+export const ourStacks = async (driver: Driver): Promise<readonly string[]> => {
+  const projects = linesOf(await docker(driver, ["ps", "-a", "--filter", `label=${PROJECT_LABEL}`, "--format", `{{.Label "${PROJECT_LABEL}"}}`]))
+  return [...new Set(projects.filter((project) => project.startsWith(OURS) && project.length > OURS.length))]
+}
 
 export const remove = async (driver: Driver, workdir: string, project: string): Promise<void> => {
   await takeDown(driver, project)

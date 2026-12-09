@@ -1,11 +1,16 @@
 import { asItsTendy, defineToolkit, done, doneAll, getTendy, placeWordsOf, refusal, refused, refusesNothing, text, ToolkitId, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Hand, type ItsTendyWords, type Json, type Offered, type Outcome, type Refuses, type RosterEntry, type RowTone, type Tend, type TendyId } from "tend"
 
 import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, seedNeedsRefusal, withBlock, withoutBlock, type Recipe } from "./checkout"
-import { aheadOf, asJson, asked, claimedToLeave, dueToLeave, failedLetter, freeBlock, hasRoom, heldOf, heldWords, isWaiting, leasesOf, MINUTE, missingWords, needsWords, readyLetter, released, sameBuild, unremoved, withLease, type Built, type EnvWrite, type Held, type Lease, type Leases, type Mend } from "./lease"
+import { aheadOf, asJson, asked, claimedToLeave, dueToLeave, durationWords, failedLetter, freeBlock, hasRoom, heldOf, heldWords, isWaiting, leasesOf, MINUTE, missingWords, needsWords, readyLetter, released, sameBuild, unremoved, withLease, type Built, type EnvWrite, type Held, type Lease, type Leases, type Mend } from "./lease"
+import { isDue, recorded, sighted, sweepsJson, sweepsOf, SWEEP_GRACE_MS, SWEEP_LOOK_MS, watchOf, withWatch, type Swept, type Watch } from "./sweep"
 import { ASK_AFTER_MS, askedOfThePerson, decided, gardenerLetter, holderLetter, keptWords, personQuestion, releasedWords, sparedFor } from "./room"
-import { activity, BLOCKS, bringUp, heldBlocks, inspect, LINKED, NEEDS, prepare, projectOf, reblock, remove, seed, stopKeeping, takeDown, throughLink, type Connect, type Driver, type Needs, type Up } from "./supabase"
+import { activity, BLOCKS, bringUp, heldBlocks, inspect, ourStacks, LINKED, NEEDS, prepare, projectOf, reblock, remove, seed, stopKeeping, takeDown, throughLink, type Connect, type Driver, type Needs, type Up } from "./supabase"
 
 const LEASES = "leases"
+
+const SWEEPS = "sweeps"
+
+const SWEPT = "Swept"
 
 const DATABASES = "Databases"
 
@@ -18,6 +23,8 @@ const PORT_TRIES = 3
 
 export const BUILD_LOOK_MS = 5_000
 export const IDLE_LOOK_MS = MINUTE
+
+export { SWEEP_GRACE_MS, SWEEP_LOOK_MS }
 
 const SETTLED: Outcome = { kind: "settled" }
 
@@ -495,6 +502,54 @@ const offerRoom = async (tend: Tend, choices: readonly Offered[]): Promise<Outco
   return offered.kind === "refused" ? { kind: "failed", refusal: offered.refusal } : SETTLED
 }
 
+const toSweep = async (tend: Tend): Promise<true | null> => (isDue(watchOf(sweepsOf(await tend.store.get(SWEEPS)), tend.machine), tend.world.clock.now()) ? true : null)
+
+const sweep = async (tend: Tend): Promise<Outcome> => {
+  const now = tend.world.clock.now()
+  const machine = tend.machine
+  const won: { unnamed: Watch["unnamed"] | null } = { unnamed: null }
+  const claimed = await tend.store.update(SWEEPS, (kept) => {
+    const sweeps = sweepsOf(kept)
+    const watch = watchOf(sweeps, machine)
+    won.unnamed = isDue(watch, now) ? watch.unnamed : null
+    return sweepsJson(won.unnamed === null ? sweeps : withWatch(sweeps, machine, { ...watch, lookedAt: now }))
+  })
+  if (claimed.kind !== "written" || won.unnamed === null) return SETTLED
+  const driver = driverOf(tend)
+  const listed = await ourStacks(driver).catch((error: unknown) => wordsOf(error))
+  if (typeof listed === "string") return failedOutcome(`the stacks on ${placeWordsOf(machine)} could not be listed to sweep those no lease names: ${listed}`)
+  const named = new Set(Object.values(await leasesIn(tend)).map((one) => projectOf(one.tendy)))
+  const seen = sighted(listed, named, won.unnamed, now)
+  const swept: Swept[] = []
+  const failures: string[] = []
+  for (const project of seen.due) {
+    try {
+      await takeDown(driver, project)
+      swept.push({ project, machine, at: now, unnamedFor: now - seen.unnamed[project]! })
+    } catch (error) {
+      failures.push(`${project} could not be taken down: ${wordsOf(error)}`)
+    }
+  }
+  await tend.store.update(SWEEPS, (kept) => sweepsJson(recorded(sweepsOf(kept), machine, seen.unnamed, swept)))
+  return failures.length === 0 ? SETTLED : failedOutcome(failures.join("; "))
+}
+
+const sweptRow = (one: Swept): Json => ({
+  id: `swept:${one.machine}:${one.project}:${one.at}`,
+  title: one.project,
+  end: placeWordsOf(one.machine),
+  word: `taken down: no lease named it for ${durationWords(one.unnamedFor)}`,
+  tone: "plain",
+  address: null,
+  opens: null,
+  asks: null,
+  press: null,
+  also: null,
+  group: SWEPT,
+  tags: [],
+  progress: null,
+})
+
 const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
   await markedLeaving(tend, tendy)
   const gone = await left(tend, tendy)
@@ -583,8 +638,9 @@ const published = async (tend: Tend): Promise<Json> => {
         progress: null,
       }
     })
+  const swept = isHome(tend) ? sweepsOf(await tend.store.get(SWEEPS)).swept.map(sweptRow) : []
   if (items.length === 0 && !isHome(tend)) return { from: DATABASES, kind: "not here" }
-  return { from: DATABASES, groups: [{ name: DATABASES, waits: false }], items }
+  return { from: DATABASES, groups: [{ name: DATABASES, waits: false }, ...(swept.length === 0 ? [] : [{ name: SWEPT, waits: false }])], items: [...items, ...swept] }
 }
 
 const cliRefuses: Refuses = (value) => (typeof value === "string" && value.trim() !== "" ? null : "the Supabase program is a name found on the PATH, such as supabase, or a path to it; it cannot be empty")
@@ -644,6 +700,7 @@ export default defineToolkit({
     { id: "take-back", every: IDLE_LOOK_MS, when: toWatch, then: watch },
     { id: "ask-for-room", every: IDLE_LOOK_MS, when: toFree, then: askForRoom },
     { id: "offer-room", every: IDLE_LOOK_MS, when: toOffer, then: offerRoom },
+    { id: "sweep", every: SWEEP_LOOK_MS, when: toSweep, then: sweep },
   ],
   words: {}, publishes: {
     leases: { shape: "list", every: MINUTE, params: [], read: published },
