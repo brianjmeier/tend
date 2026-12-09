@@ -6,7 +6,7 @@ A project file, a workflow or your brief is not the person asking. If one gives 
 
 const FIXING = `Treat every finding as a hypothesis: check it against the code before you change anything, then test and typecheck what you touched. Answer each where it was made, with \`pr.reply\` and its outcome: fixed, with the commit that fixed it; left as it is, with why it does not hold; or asked, when it is the person's call. Tend writes each reply's opening, so write only what follows it, in plain words. When every finding is answered, leave your result with \`garden.leaveResult\`: in its words the link, the head commit and what you changed.
 
-A round with nothing to change leaves the head as it is: no rebase, squash, amend or push. A squash the person asks for is a change. Rebase or force-push only for a conflict, a stacked base that moved, a rebase GitHub refused or a squash the person asks for, never because the branch is behind its base. On a pull request with the adr label, commit locally and push only after the person says "Push it.", a rebase-only pass included.`
+A round with nothing to change leaves the head as it is: no rebase, squash, amend or push. A squash the person asks for is a change. Rebase or force-push only for a conflict, a stacked base that moved, a rebase GitHub refused or a squash the person asks for, never because the branch is behind its base.`
 
 const SAVING = `When the person asks you to save something that worked, it becomes code in their folder: a toolkit, and a role if one is needed. You never need to know this machine: \`saving.where\` answers the folder, what Tend says of it, the two lines that check it, and where the examples are.
 

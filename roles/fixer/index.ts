@@ -2,7 +2,7 @@ import { decodeWith, defineRole, flag, isRecord, json, list, nullable, outcomeOf
 
 const FIXING = `Treat every finding as a hypothesis: check it against the code before you change anything, then test and typecheck what you touched. Answer each where it was made, with \`pr.reply\` and its outcome: fixed, with the commit that fixed it; left as it is, with why it does not hold; or asked, when it is the person's call. Tend writes each reply's opening, so write only what follows it, in plain words. When every finding is answered, leave your result with \`garden.leaveResult\`: in its words the link, the head commit and what you changed.
 
-A round with nothing to change leaves the head as it is: no rebase, squash, amend or push. A squash the person asks for is a change. Rebase or force-push only for a conflict, a stacked base that moved, a rebase GitHub refused or a squash the person asks for, never because the branch is behind its base. On a pull request with the adr label, commit locally and push only after the person says "Push it.", a rebase-only pass included.`
+A round with nothing to change leaves the head as it is: no rebase, squash, amend or push. A squash the person asks for is a change. Rebase or force-push only for a conflict, a stacked base that moved, a rebase GitHub refused or a squash the person asks for, never because the branch is behind its base.`
 
 const FIXER_LEAD = `You are handed one fix round on a pull request. Take it with \`pr.take\` before you work on it, even when \`pr.tended\` lists it: you may tend several, and taking it puts your worktree on its branch. Start with "git status", commit on that branch, and push it with \`push.push\`, never with git itself. When the person asks for the commits squashed, squash with \`push.squash\` and push under a lease. A pull request that conflicts with its base, or whose stacked base moved, is rebased at once, draft or ready, whatever reviews or checks are running: rebase it, resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched and push under a lease. Never ask the person when or whether to rebase; ask only when no resolution keeps both sides' behaviour. On a draft fix nothing else and leave it a draft. Your result's outcome is \`fixed\` or \`nothing to change\`. Ask for review with \`pr.requestReview\` once the pull request is ready: from whom the person named, or else from who owns the code it changes.`
 
@@ -75,24 +75,18 @@ const checkLines = async (tend: Tend, pull: PullRequest, head: string): Promise<
   return checks.value.flatMap(logLines)
 }
 
-const pushLine = (adrLabel: string | null): string => {
-  const push = "push with `push.push` under a lease, the head it had before the rebase"
-  if (adrLabel === null) return `and ${push}.`
-  return `and commit locally. It has the ${adrLabel} label: ${push}, only after the person says "Push it.".`
-}
+const rebaseLine = (base: string): string =>
+  `  Rebase it onto ${base} now, whatever reviews or checks are running, and do not ask the person when or whether. Resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched, and push with \`push.push\` under a lease, the head it had before the rebase. Ask the person only when no resolution keeps both sides' behaviour.`
 
-const rebaseLine = (base: string, adrLabel: string | null): string =>
-  `  Rebase it onto ${base} now, whatever reviews or checks are running, and do not ask the person when or whether. Resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched, ${pushLine(adrLabel)} Ask the person only when no resolution keeps both sides' behaviour.`
-
-const debtLines = async (tend: Tend, pull: PullRequest, head: string, adrLabel: string | null, one: Debt): Promise<readonly string[]> => {
+const debtLines = async (tend: Tend, pull: PullRequest, head: string, one: Debt): Promise<readonly string[]> => {
   const line = `- ${one.owes}, owed to ${one.to}: ${one.why}`
-  if (one.owes === "rebase") return [line, rebaseLine(one.to, adrLabel)]
+  if (one.owes === "rebase") return [line, rebaseLine(one.to)]
   return one.id.startsWith("ci:") ? [line, ...(await checkLines(tend, pull, head))] : [line]
 }
 
-const owedLetter = async (tend: Tend, pull: PullRequest, head: string, adrLabel: string | null, debts: readonly Debt[]): Promise<string> => {
+const owedLetter = async (tend: Tend, pull: PullRequest, head: string, debts: readonly Debt[]): Promise<string> => {
   const lines: string[] = [`Your pull request ${pull.link} at ${short(head)} owes:`]
-  for (const one of debts) lines.push(...(await debtLines(tend, pull, head, adrLabel, one)))
+  for (const one of debts) lines.push(...(await debtLines(tend, pull, head, one)))
   return lines.join("\n")
 }
 
@@ -162,8 +156,6 @@ const tellOwed = async (tend: Tend, pull: PullRequest): Promise<Outcome> => {
   if (owed.kind !== "value") return outcomeOf(owed)
   const head = valueOf(asked, "head", text)
   if (head.kind !== "value") return outcomeOf(head)
-  const adr = valueOf(asked, "adrLabel", nullable(text))
-  if (adr.kind !== "value") return outcomeOf(adr)
   const debts = debtsOf(owed.value)
   if (debts.kind !== "value") return outcomeOf(debts)
   const read = valueOf(asked, "reading", reading)
@@ -174,7 +166,7 @@ const tellOwed = async (tend: Tend, pull: PullRequest): Promise<Outcome> => {
   if (standing.kind !== "value") return outcomeOf(standing)
   if (end.kind !== "value") return outcomeOf(end)
   if (end.value !== null) return tellEnded(tend, pull, end.value)
-  const letter = await tellDebts(tend, pull, head.value, adr.value, debts.value, standing.value)
+  const letter = await tellDebts(tend, pull, head.value, debts.value, standing.value)
   const quiet = read.value === null ? SETTLED : await tellNothing(tend, pull, read.value.readAsNothing, standing.value)
   if (handed !== null && handed.kind !== "done") return outcomeOf(handed)
   return letter.kind === "settled" ? quiet : letter
@@ -204,10 +196,10 @@ const tellNothing = async (tend: Tend, pull: PullRequest, found: readonly Findin
   return tellOnce(tend, pull, NOTHING_TOLD, found, standing, (untold) => tend.call("messages.fyi", { to: me, body: nothingFyi(pull, untold) }), "the Fixer was told what was read as needing nothing, and could not keep that it was told")
 }
 
-const tellDebts = async (tend: Tend, pull: PullRequest, head: string, adrLabel: string | null, debts: readonly Debt[], standing: readonly string[]): Promise<Outcome> => {
+const tellDebts = async (tend: Tend, pull: PullRequest, head: string, debts: readonly Debt[], standing: readonly string[]): Promise<Outcome> => {
   if (tend.caller.who.kind !== "tendy") return SETTLED
   const me = tend.caller.who.tendy
-  return tellOnce(tend, pull, TOLD, debts, standing, async (untold) => tend.call("messages.mail", { to: me, body: await owedLetter(tend, pull, head, adrLabel, untold) }), "the Fixer was told what its pull request owes, and could not keep that it was told")
+  return tellOnce(tend, pull, TOLD, debts, standing, async (untold) => tend.call("messages.mail", { to: me, body: await owedLetter(tend, pull, head, untold) }), "the Fixer was told what its pull request owes, and could not keep that it was told")
 }
 
 export default defineRole({
