@@ -30,6 +30,7 @@ const plan = (): LaunchPlan => ({
   mcp: { command: "/tend/bin/bun", args: ["/tend/helper/main.ts", "mcp", "--socket", installUnder("/under").socket], env: { TEND_TENDY_TOKEN: SECRET } },
   hook: HOOK,
   resume: null,
+  server: "tend_0123456789abcdef",
   programTools: "all",
 })
 

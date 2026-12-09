@@ -60,6 +60,7 @@ const lane = async (executable: string): Promise<number> => {
     mcp: helper(process.execPath, ["-e", NO_TOOLS_SERVER]),
     hook: helper("/bin/sh", ["-c", ALLOWS, "hook"]),
     resume: null,
+    server: "tend_0123456789abcdef",
     programTools: "all",
   }
   const subject = { program, routes: [route, route] as const, world, base: root }

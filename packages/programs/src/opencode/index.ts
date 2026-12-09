@@ -2,7 +2,6 @@ import { ProgramName } from "../../../protocol/src/index"
 import type { World } from "../../../world/src/index"
 import { NONE, renderGuidance, resumeToken, type Capabilities, type Launch, type LaunchPlan, type LaunchRefusal, type Program } from "../index"
 import { FOUR_IMAGES } from "../attachments"
-import { serverName } from "../server"
 import { onDaemon } from "../environment"
 import { ownCall } from "./hook"
 import { ACP, admitted, CONFIG, hookEnv, launchEnv, mcpServers, prepared, toolsAt } from "./launch"
@@ -91,7 +90,7 @@ export const opencode = (world: World, options: OpencodeOptions): Program => ({
     const daemon = world.env.vars()
     const env = launchEnv(plan, daemon)
     if (env.kind !== "env") return env
-    const server = serverName(world.random)
+    const server = plan.server
     const written = await prepared(world, plan, server)
     if (written !== null) return written
     const started = await world.processes.pipe({ program: options.executable, args: [ACP], cwd: plan.cwd, env: env.env, stdin: new Uint8Array() })

@@ -4,6 +4,7 @@ import type { SpentSign } from "../../../../packages/programs/src/spent"
 import { chosenEntry, type Here, type ProgramEntry } from "../../../../packages/programs/src/entries"
 import { gated, programToolsRefusal, sameRoute, tendGuidance, type Capabilities, type Handover, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits, type Opening, type Guidance } from "../../../../packages/programs/src/index"
 import { liveRun, RunId, type Run, type RunEnd } from "../../../../packages/programs/src/run"
+import { serverName } from "../../../../packages/programs/src/server"
 import { isOpening, skillDescription, skillText } from "../../../../packages/tend/src/role"
 import { nowAt, tokenOf, type Files, type World } from "../../../../packages/world/src/index"
 import type { DaemonScope } from "../scope/daemon-runtime"
@@ -30,7 +31,7 @@ export type RunsOptions = {
   readonly noSignIn: (route: Route) => Promise<string | null>
 }
 
-export type Holding = { readonly token: ResumeToken; readonly program: ProgramName }
+export type Holding = { readonly token: ResumeToken; readonly program: ProgramName; readonly server: string | null }
 
 export type Launching = {
   readonly tendy: TendyId
@@ -63,10 +64,10 @@ export type Runs = {
   accepting(): boolean
 }
 
-type Continuing = { readonly kind: "continue"; readonly token: ResumeToken } | { readonly kind: "fresh"; readonly why: HandOffWhy }
+type Continuing = { readonly kind: "continue"; readonly token: ResumeToken; readonly server: string | null } | { readonly kind: "fresh"; readonly why: HandOffWhy }
 
 const continuing = (holding: Holding | null, from: ProgramName | null, to: ProgramName): Continuing => {
-  if (holding !== null && holding.program === to) return { kind: "continue", token: holding.token }
+  if (holding !== null && holding.program === to) return { kind: "continue", token: holding.token, server: holding.server }
   const was = holding?.program ?? from
   if (was !== null && was !== to) return { kind: "fresh", why: { kind: "moved", from: was, to } }
   return { kind: "fresh", why: { kind: "unnamed", on: to } }
@@ -158,7 +159,9 @@ export const runs = (options: RunsOptions): Runs => {
     return folder
   }
 
-  const planFor = async (run: RunId, launching: Launching, programTools: ProgramTools, token: string, program: Program, resume: LaunchPlan["resume"]): Promise<LaunchPlan> => {
+  const serverOf = (going: Continuing): string => (going.kind === "continue" && going.server !== null ? going.server : serverName(world.random))
+
+  const planFor = async (run: RunId, launching: Launching, programTools: ProgramTools, token: string, program: Program, resume: LaunchPlan["resume"], server: string): Promise<LaunchPlan> => {
     return {
       cwd: await workIn(launching.tendy, launching.worktree),
       folder: await folderOf(run),
@@ -167,6 +170,7 @@ export const runs = (options: RunsOptions): Runs => {
       route: launching.route,
       ...helpers(token, program),
       resume,
+      server,
       programTools,
     }
   }
@@ -201,7 +205,7 @@ export const runs = (options: RunsOptions): Runs => {
     return held(tendy, async () => {
       const id = RunId.spelled(`run-${world.ids.mint()}`)
       const token = credential()
-      return opening(id, program, launching, plannedOf(launching.history, going), token, sameRoute(launching.route, launching.home) ? null : launching.home, owedOf(launching.history, going, launching.route.program))
+      return opening(id, program, launching, plannedOf(launching.history, going), serverOf(going), token, sameRoute(launching.route, launching.home) ? null : launching.home, owedOf(launching.history, going, launching.route.program))
     })
   }
 
@@ -216,11 +220,11 @@ export const runs = (options: RunsOptions): Runs => {
     const going: Continuing =
       handover.kind === "written"
         ? { kind: "fresh", why: { kind: "written", from: was.plan.route.program, to: to.program, words: handover.words } }
-        : continuing(was.token === null ? null : { token: was.token, program: was.plan.route.program }, was.plan.route.program, to.program)
+        : continuing(was.token === null ? null : { token: was.token, program: was.plan.route.program, server: was.plan.server }, was.plan.route.program, to.program)
     return held(tendy, async () => {
       const id = RunId.spelled(`run-${world.ids.mint()}`)
       const token = credential()
-      const launched = await opening(id, program, { ...was.built, route: to }, resumeOf(going), token, sameRoute(to, was.built.home) ? null : was.plan.route, whyOf(going))
+      const launched = await opening(id, program, { ...was.built, route: to }, resumeOf(going), serverOf(going), token, sameRoute(to, was.built.home) ? null : was.plan.route, whyOf(going))
       if (launched.kind === "launched") {
         update(was.id, (record) => ({ ...record, ended: { at: nowAt(world.clock), why: { kind: "replaced", by: id } } }))
         enders.get(was.id)?.({ kind: "replaced", by: id })
@@ -229,11 +233,11 @@ export const runs = (options: RunsOptions): Runs => {
     })
   }
 
-  const opening = async (id: RunId, program: Program, built: Launching, resume: LaunchPlan["resume"], token: string, leftFrom: Route | null, why: HandOffWhy | null): Promise<Launched> => {
+  const opening = async (id: RunId, program: Program, built: Launching, resume: LaunchPlan["resume"], server: string, token: string, leftFrom: Route | null, why: HandOffWhy | null): Promise<Launched> => {
     const programTools = answer(built.tendy)
     const unfit = programToolsRefusal(programTools, program)
     if (unfit !== null) return { kind: "refused", why: unfit }
-    const plan = await planFor(id, built, programTools, token, program, resume)
+    const plan = await planFor(id, built, programTools, token, program, resume, server)
     const launched = await started(id, program, built, plan, token, leftFrom)
     if (launched.kind === "not-started" && plan.resume?.kind === "continue") return reopened(program, built, plan.route.program, leftFrom, launched.why)
     if (launched.kind === "not-started") return { kind: "refused", why: `${program.name} did not start: ${launched.why}` }
@@ -243,7 +247,7 @@ export const runs = (options: RunsOptions): Runs => {
 
   const reopened = async (program: Program, built: Launching, on: ProgramName, leftFrom: Route | null, why: string): Promise<Launched> => {
     const id = RunId.spelled(`run-${world.ids.mint()}`)
-    return opening(id, program, built, null, credential(), leftFrom, { kind: "unreopened", on, why })
+    return opening(id, program, built, null, serverName(world.random), credential(), leftFrom, { kind: "unreopened", on, why })
   }
 
   const reopenAfter = (program: Program, built: Launching, on: ProgramName, leftFrom: Route | null): Promise<void> =>

@@ -143,6 +143,7 @@ export type LaunchPlan = {
   readonly mcp: McpServer
   readonly hook: Hook | null
   readonly resume: Resume | null
+  readonly server: string
   readonly programTools: ProgramTools
 }
 

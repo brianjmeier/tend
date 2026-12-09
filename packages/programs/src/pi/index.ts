@@ -2,7 +2,6 @@ import { ProgramName } from "../../../protocol/src/index"
 import type { World } from "../../../world/src/index"
 import { NONE, resumeToken, type Capabilities, type Launch, type Program } from "../index"
 import { FOUR_IMAGES } from "../attachments"
-import { serverName } from "../server"
 import { onDaemon } from "../environment"
 import { admitted, HOME, launchArgs, launchEnv, prepare, toolsAt } from "./launch"
 import { exchanged, MODELS_CWD } from "../models"
@@ -26,7 +25,7 @@ export const pi = (world: World, options: PiOptions): Program => ({
   launch: async (plan, signal): Promise<Launch> => {
     const admission = admitted(CAN, plan)
     if (admission.kind !== "admitted") return admission
-    const server = serverName(world.random)
+    const server = plan.server
     const prepared = await prepare(world, plan, admission.hook, server, options.homes)
     if (prepared.kind === "missing" || prepared.kind === "invalid") return prepared
     const started = await world.processes.pipe({

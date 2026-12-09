@@ -66,6 +66,7 @@ const plan = (): LaunchPlan => {
     mcp: { command: HELPER, args: ["mcp"], env: {} },
     hook: null,
     resume: null,
+    server: "tend_0123456789abcdef",
     programTools: "all",
   }
 }

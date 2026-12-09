@@ -19,6 +19,7 @@ const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   mcp: { command: "/usr/local/bin/bun", args: ["/tend/helper/main.ts", "mcp", "--socket", installUnder("/under").socket], env: { TEND_TENDY_TOKEN: SECRET } },
   hook: HOOK,
   resume: null,
+  server: "tend_0123456789abcdef",
   programTools: "all",
   ...change,
 })
@@ -129,7 +130,7 @@ describe("the MCP config", () => {
 })
 
 describe("the server's name", () => {
-  test("is tend_ and sixteen hex digits drawn for each launch", () => {
+  test("is tend_ and sixteen hex digits, drawn anew each time", () => {
     let drawn = 0
     const random = { fill: (bytes: Uint8Array) => { bytes.fill((drawn += 17)) } }
     const first = serverName(random)

@@ -45,6 +45,7 @@ const plan = (withHook: Hook | null): LaunchPlan => ({
   mcp: { command: HELPER, args: ["mcp"], env: {} },
   hook: withHook,
   resume: null,
+  server: "tend_0123456789abcdef",
   programTools: "all",
 })
 

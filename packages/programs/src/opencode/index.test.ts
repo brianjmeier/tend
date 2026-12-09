@@ -40,6 +40,7 @@ const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   mcp: { command: BUN, args: ["/tend/helper/main.ts", "mcp", "--socket", installUnder("/under").socket], env: { TEND_TENDY_TOKEN: SECRET } },
   hook: HOOK,
   resume: null,
+  server: "tend_0123456789abcdef",
   programTools: "all",
   ...change,
 })

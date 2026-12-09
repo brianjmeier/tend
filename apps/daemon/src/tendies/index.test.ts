@@ -1321,6 +1321,34 @@ describe("words relaunch a Tendy with no live run", () => {
     await again.stop()
   })
 
+  test("after a restart, the kept conversation is launched under the name Tend's server had when the conversation began", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const tendy = await builderUnder(first, first.roster.root()!)
+    await named(first, tendy)
+    const began = first.ran.live(tendy)!.plan.server
+    await first.stop()
+    const again = await bench(fake)
+    await again.roster.say({ tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [], pointed: [] }, [])
+    expect(again.program.launches().map((plan) => plan.server)).toEqual([began])
+    await again.stop()
+  })
+
+  test("after a restart, a conversation kept before Tend kept its server's name is resumed under a newly drawn one", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const tendy = await builderUnder(first, first.roster.root()!)
+    const token = await named(first, tendy)
+    const began = first.ran.live(tendy)!.plan.server
+    await first.writer.commit(() => new Map([[partKey(["roster", "tendies", tendy]), { ...recordOf(first, tendy), conversation: { token, program: "stand-in" } } as Json]]))
+    await first.stop()
+    const again = await bench(fake)
+    await again.roster.say({ tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [], pointed: [] }, [])
+    const plan = again.program.launches()[0]!
+    expect([plan.resume, plan.server === began, /^tend_[0-9a-f]{16}$/.test(plan.server)]).toEqual([{ kind: "continue", token }, false, true])
+    await again.stop()
+  })
+
   test("words said as the reopened conversation's program is seen to end before its first turn go to the new conversation Tend starts, and are answered there", async () => {
     const fake = fakeWorld(FAKE_START)
     const first = await bench(fake)
@@ -3900,7 +3928,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     b.program.play([{ kind: "say", text: "fixing" }])
     await b.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [], pointed: [] }, [])
     const plan = b.program.launches().at(-1)!
-    expect([plan.route, plan.resume, b.program.deliveries().at(-1)!.text.includes(OPENS), recordOf(b, tendy).conversation]).toEqual([sameProgram, { kind: "continue", token }, false, { token, program: STAND_IN }])
+    expect([plan.route, plan.resume, b.program.deliveries().at(-1)!.text.includes(OPENS), recordOf(b, tendy).conversation]).toEqual([sameProgram, { kind: "continue", token }, false, { token, program: STAND_IN, server: plan.server }])
     await b.stop()
   })
 
@@ -6123,7 +6151,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await b.stop()
   })
 
-  test("it waits for its starter's turn to end, then launches as a fork of the starter's conversation and is told who it is now, while the starter keeps its own", async () => {
+  test("it waits for its starter's turn to end, then launches as a fork of the starter's conversation, under the name the starter's server has, and is told who it is now, while the starter keeps its own", async () => {
     const b = await bench(fakeWorld(FAKE_START), FORKS)
     const { starter, held } = await planning(b)
     const forked = startedTendy(await forkUnder(b, starter, starter))
@@ -6135,7 +6163,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     const own = await named(b, forked)
     expect(waiting).toEqual([{ kind: "waits", forStep: `${nameIn(b, starter)}'s turn to end` }, 1, null])
     expect(refusalOf(spoken)).toEqual(["unreachable", `${nameIn(b, forked)} starts as a fork of ${nameIn(b, starter)} once ${nameIn(b, starter)}'s turn ends: speak to it then`])
-    expect([plan.resume, plan.cwd, texts(b), own === held, b.ran.live(starter)?.token === held]).toEqual([{ kind: "fork", token: held }, `/under/work/${forked}`, ["plan the shelves", forkedWords(b, forked, starter)], false, true])
+    expect([plan.resume, plan.server, plan.cwd, texts(b), own === held, b.ran.live(starter)?.token === held]).toEqual([{ kind: "fork", token: held }, b.ran.live(starter)!.plan.server, `/under/work/${forked}`, ["plan the shelves", forkedWords(b, forked, starter)], false, true])
     await b.stop()
   })
 

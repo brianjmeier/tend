@@ -31,6 +31,7 @@ const planIn = (folder: string, server: string): LaunchPlan => ({
   mcp: { command: process.execPath, args: [server], env: { TEND_TENDY_TOKEN: TOKEN } },
   hook: null,
   resume: null,
+  server: "tend_0123456789abcdef",
   programTools: "all",
 })
 

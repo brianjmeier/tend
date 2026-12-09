@@ -266,7 +266,7 @@ export type OpenedTendies = { readonly kind: "opened"; readonly tendies: Tendies
 
 type Routes = { readonly home: Route; readonly on: Route }
 
-type Held = { readonly token: string; readonly program: ProgramName }
+type Held = { readonly token: string; readonly program: ProgramName; readonly server: string | null }
 
 export const CONTINUE_WORDS = "Continue the interrupted work."
 
@@ -361,7 +361,7 @@ const routes = struct<Routes>({ home: route, on: route })
 
 const runsOnOf = (on: Route | null): RunsOn | null => (on === null ? null : ranOn(on))
 
-const held = struct<Held>({ token: text, program: ProgramName })
+const held = filledSince({ server: null }, struct<Held>({ token: text, program: ProgramName, server: nullable(text) }))
 
 const refName: Decoder<RefName> = {
   decode: (value, where, refuse) => {
@@ -979,7 +979,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const starterName = (of: TendyId): string => find(of)?.name ?? "its starter"
 
   const forkLaunched = (launching: Omit<Launching, "resume" | "history">, source: Source): Promise<Launched> =>
-    runs.launch(source.kind === "fork" ? { ...launching, resume: { token: resumeToken(source.held.token), program: source.held.program }, history: "forked" } : { ...launching, resume: null, history: "new" })
+    runs.launch(source.kind === "fork" ? { ...launching, resume: { token: resumeToken(source.held.token), program: source.held.program, server: source.held.server }, history: "forked" } : { ...launching, resume: null, history: "new" })
 
   type Taken = Woken | { readonly kind: "unbegun"; readonly why: string; readonly note: string }
 
@@ -1320,9 +1320,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return { kind: "routed", routes }
   }
 
-  const heldBy = (run: RunRecord): Held | null => (run.token === null ? null : { token: run.token, program: run.plan.route.program })
+  const heldBy = (run: RunRecord): Held | null => (run.token === null ? null : { token: run.token, program: run.plan.route.program, server: run.plan.server })
 
-  const sameHeld = (a: Held | null, b: Held | null): boolean => a?.token === b?.token && a?.program === b?.program
+  const sameHeld = (a: Held | null, b: Held | null): boolean => a?.token === b?.token && a?.program === b?.program && a?.server === b?.server
 
   const keepHeld = (tendy: TendyId): Promise<void> => {
     const run = runs.live(tendy)
@@ -1379,7 +1379,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         brief: entry.brief,
         route: route.routes.on,
         home: route.routes.home,
-        resume: entry.conversation === null ? null : { token: resumeToken(entry.conversation.token), program: entry.conversation.program },
+        resume: entry.conversation === null ? null : { token: resumeToken(entry.conversation.token), program: entry.conversation.program, server: entry.conversation.server },
         history: movedHere(entry) ? "moved" : history,
       })
     const first = await launchIn(worktree)
@@ -2240,7 +2240,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     for await (const { tendy, event } of conversations.events.subscribe(signal)) {
       if (event.kind === "resumable") {
         const run = runs.all().filter((one) => one.tendy === tendy && one.token === event.token).at(-1) ?? null
-        if (run !== null) inOrder(async () => { if (startedOverFrom.get(tendy) !== run.id) await keep(tendy, (was) => ({ ...was, conversation: { token: event.token, program: run.plan.route.program } })) })
+        if (run !== null) inOrder(async () => { if (startedOverFrom.get(tendy) !== run.id) await keep(tendy, (was) => ({ ...was, conversation: { token: event.token, program: run.plan.route.program, server: run.plan.server } })) })
       }
       if (event.kind === "switched") {
         inOrder(() => keep(tendy, (was) => ({ ...was, routes: was.routes === null ? null : { ...was.routes, on: event.route } })))

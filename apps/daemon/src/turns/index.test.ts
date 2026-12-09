@@ -50,6 +50,7 @@ const plan = (n: number, can: Capabilities): LaunchPlan => ({
   mcp: { command: HELPER, args: ["mcp"], env: {} },
   hook: gated(can) ? { command: HELPER, args: ["hook"], env: {} } : null,
   resume: null,
+  server: "tend_0123456789abcdef",
   programTools: "all",
 })
 

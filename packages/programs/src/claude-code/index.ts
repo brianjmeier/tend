@@ -4,7 +4,6 @@ import { FileError, thrownWords, type World } from "../../../world/src/index"
 import { NONE, renderGuidance, type Capabilities, type Launch, type LaunchPlan, type LaunchRefusal, type Program } from "../index"
 import { FOUR_IMAGES } from "../attachments"
 import { ownCall } from "./hook"
-import { serverName } from "../server"
 import { personalHome, prepareHome, type Home } from "../home"
 import { HOME, launchArgs, launchEnv, modelsEnv, pluginFiles, refusal, toolsAt, versionRefusal } from "./launch"
 import { exchanged, MODELS_CWD } from "../models"
@@ -61,7 +60,7 @@ export const claudeCode = (world: World, options: ClaudeCodeOptions): Program =>
     if (refused !== null) return refused
     const unapproved = await projectServersOff(world, plan)
     if (unapproved.kind !== "read") return unapproved
-    const server = serverName(world.random)
+    const server = plan.server
     const started = await world.processes.pipe({
       program: options.executable,
       args: launchArgs(plan, server, unapproved.names),

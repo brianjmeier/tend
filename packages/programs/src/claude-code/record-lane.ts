@@ -113,6 +113,7 @@ const lane = async (scenario: Scenario, executable: string): Promise<number> => 
     mcp: helper(process.execPath, ["-e", STAND_IN_SERVER]),
     hook: helper("/bin/sh", ["-c", gate, "hook"]),
     resume,
+    server: "tend_0123456789abcdef",
     programTools: "all",
   })
 

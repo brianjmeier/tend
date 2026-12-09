@@ -16,6 +16,7 @@ const plan = (folder: string, resume: Resume | null): LaunchPlan => ({
   mcp: { command: "/tend/helper", args: ["mcp"], env: {} },
   hook: null,
   resume,
+  server: "tend_0123456789abcdef",
   programTools: "all",
 })
 
