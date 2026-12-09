@@ -3,8 +3,6 @@ import { describe, test } from "bun:test"
 import { branchRef, parseBranch, parseRefName, TIP, type Branch, type CommitId, type NameRefusal, type Push, type ReadingAt, type RefName } from "../../world/src/index"
 import { detachedWords, strandedOntoWords, underwayWords, type Checkout, type Remote, type Repo, type RepoDir, type RepoFault, type Underway } from "./index"
 
-export const WAIT_MS = 120_000
-
 export type Bench = {
   readonly remote: Remote
   readonly base: string
@@ -192,10 +190,10 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     const [main, head] = [branch(MAIN), branch(`${WORK}-head`)]
     await bench.advance(head)
     const before = await bench.tip(main)
+    const dir = await ensured(subject)
     const refusedOn = async (name: string, ready: (at: string) => Promise<void>, why: (from: Branch) => string): Promise<void> => {
       const [own, at] = [branch(`${WORK}-${name}`), `${bench.base}/${name}`]
-      await worktree(subject, at, own)
-      await bench.commit(at)
+      done("addWorktree", await repo.addWorktree(dir, own, at, "kept-or-default"))
       await bench.commit(at)
       await ready(at)
       same("landHead", await repo.landHead(at, null), { kind: "refused", why: why(own) }, `a landing ${name} was not refused in words that say what to do first`)
@@ -231,7 +229,7 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
   "a checkout reads its remote, branch, changes, unpushed commits and commits ahead of the default branch from what the clone last fetched, the remote cut off or not, and a path that is no worktree is missing": async (subject) => {
     const { repo, bench } = subject
     const [work, at, fresh] = [branch(WORK), `${bench.base}/read`, `${bench.base}/fresh`]
-    await worktree(subject, at, work)
+    const dir = await worktree(subject, at, work)
     const clean = { remote: bench.remote, branch: work, changed: false, unpushed: 0, ahead: 0 }
     same("checkout", await checkedOut(subject, at), clean, "a fresh worktree does not read clean")
     await bench.touch(at)
@@ -245,7 +243,7 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     done("a push to an archive ref", await repo.push(at, push(ref(`refs/tend/archive/${WORK}-read`), null), null))
     same("checkout", await checkedOut(subject, at), { ...clean, ahead: 2 }, "commits an archive ref holds still read as unpushed, or no longer as ahead of the default branch")
     const other = branch(`${WORK}-fresh`)
-    await worktree(subject, fresh, other)
+    done("addWorktree", await repo.addWorktree(dir, other, fresh, "kept-or-default"))
     await bench.create(fresh)
     same("checkout", await checkedOut(subject, fresh), { ...clean, branch: other, changed: true }, "a new file no commit holds does not read as changed")
     same("checkout", await repo.checkout(`${bench.base}/nowhere`), { kind: "missing", path: `${bench.base}/nowhere` }, "a path that is no worktree did not answer missing")
@@ -352,12 +350,10 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     const { repo, bench } = subject
     const head = branch(`${WORK}-head`)
     await bench.advance(head)
+    const dir = await ensured(subject)
     const refusedOn = async (name: string, ready: (at: string) => Promise<void>, why: (from: Branch) => string): Promise<void> => {
       const [own, at] = [branch(`${WORK}-${name}`), `${bench.base}/${name}`]
-      const dir = await worktree(subject, at, own)
-      await bench.commit(at)
-      await bench.commit(at)
-      done(`a push of ${own}`, await repo.push(at, push(branchRef(own), null), null))
+      done("addWorktree", await repo.addWorktree(dir, own, at, "kept-or-default"))
       await ready(at)
       same("move", await repo.move(at, head, "refuse", "open", null), { kind: "refused", why: why(own) }, `a move ${name} was not refused in words that say what to do first`)
       same("worktrees", done("worktrees", await repo.worktrees(dir)).worktrees.filter((one) => one.at === at), [{ at, branch: own }], `a move refused ${name} moved the worktree`)
@@ -369,9 +365,9 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     for (const underway of ["rebase", "merge", "cherry-pick"] as const) await refusedOn(underway, (at) => bench.begin(at, underway), (from) => underwayWords(underway, from))
   },
 
-  "a worktree whose branch was checked out by hand is moved onto that branch keeping the commits made there, and of two worktrees moved onto one branch at once exactly one is": async (subject) => {
+  "a worktree whose branch was checked out by hand is moved onto that branch keeping the commits made there": async (subject) => {
     const { repo, bench } = subject
-    const [work, head, at, second] = [branch(WORK), branch(`${WORK}-head`), `${bench.base}/hand`, `${bench.base}/second`]
+    const [work, head, at] = [branch(WORK), branch(`${WORK}-head`), `${bench.base}/hand`]
     const dir = await worktree(subject, at, work)
     await bench.advance(head)
     done("an ensure after the head moved", await repo.ensure(bench.remote, null))
@@ -383,8 +379,14 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     same("move", await repo.move(at, work, "refuse", "open", null), { kind: "refused", why: `${head} has 1 commit that is on no remote branch, so the worktree stays on ${head}, and so does the commit` }, "a worktree with a commit nowhere else was moved off the branch checked out by hand")
     done("a push of the commit made by hand", await repo.push(at, push(branchRef(head), null), null))
     same("move", await repo.move(at, work, "refuse", "open", null), { kind: "moved", from: head }, "a worktree whose commits are pushed was not moved back")
-    const other = branch(`${WORK}-second`)
-    await worktree(subject, second, other)
+  },
+
+  "of two worktrees moved onto one branch at once exactly one is": async (subject) => {
+    const { repo, bench } = subject
+    const [head, at, second] = [branch(`${WORK}-head`), `${bench.base}/hand`, `${bench.base}/second`]
+    await bench.advance(head)
+    const dir = await worktree(subject, at, branch(WORK))
+    done("addWorktree", await repo.addWorktree(dir, branch(`${WORK}-second`), second, "kept-or-default"))
     const both = await Promise.all([repo.move(at, head, "refuse", "open", null), repo.move(second, head, "refuse", "open", null)])
     same("moves", both.map((one) => one.kind).sort(), ["moved", "taken"], "two worktrees moved onto one branch at once did not end with exactly one on it")
   },
@@ -409,7 +411,7 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     done("an ensure after main moved", await repo.ensure(bench.remote, null))
     same("read", await repo.read(dir, at, TIP, null), { kind: "refreshed", commit: moved }, "a reading checkout was placed again instead of refreshed")
     same("head", await bench.head(at), { commit: moved, changed: false }, "a refresh did not move to the default branch as fetched")
-    await worktree(subject, work, branch(WORK))
+    done("addWorktree", await repo.addWorktree(dir, branch(WORK), work, "kept-or-default"))
     same("worktrees", done("worktrees", await repo.worktrees(dir)).worktrees, [{ at: work, branch: branch(WORK) }], "a worktree beside a reading checkout is not listed alone")
     done("unread", await repo.unread(at, null))
     same("readings", done("readings", await repo.readings(dir)).readings, [], "an unread checkout is still listed")
@@ -439,7 +441,7 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     faulted(await repo.read(dir, at, fetched(missing), null), "refused", "a commit the refs named do not bring was read")
     faulted(await repo.read(dir, at, held(missing), null), "refused", "a commit the clone does not hold was read")
     same("head", await bench.head(at), { commit: head, changed: false }, "a refused pin moved the reading")
-    await worktree(subject, work, branch(WORK))
+    done("addWorktree", await repo.addWorktree(dir, branch(WORK), work, "kept-or-default"))
     const made = await bench.commit(work)
     await bench.cut()
     same("read", await repo.read(dir, at, held(moved), null), { kind: "refreshed", commit: moved }, "the base fetched beside the head is not in the clone, or a pin on the clone reached the remote")
@@ -489,7 +491,7 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
 export const repoContract = (adapter: string, make: () => Promise<RepoSubject>): void => {
   describe(`${adapter} repo`, () => {
     for (const [clause, check] of Object.entries(repoClauses)) {
-      test.concurrent(clause, async () => { await check(await make()) }, WAIT_MS)
+      test(clause, async () => { await check(await make()) })
     }
   })
 }

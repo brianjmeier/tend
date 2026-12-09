@@ -20,7 +20,11 @@ const OUT = join(ROOT, "out-bin")
 const HANG = join(ROOT, "hang-bin")
 const WHERE = "Moss's bench"
 const SECRET = "bench-secret-only"
-const ON_PATH = process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
+const EXEC = await (async (): Promise<string> => {
+  const found = await world.processes.run({ program: "git", args: ["--exec-path"], cwd: "/", env: [["PATH", process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"]], stdin: new Uint8Array() }, null)
+  return decoder.decode(found.stdout).trim()
+})()
+const ON_PATH = `${EXEC}:${process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"}`
 let made = 0
 
 const BENCH_ENV: readonly (readonly [string, string])[] = [
@@ -42,7 +46,7 @@ const sh = async (args: readonly string[], cwd: string, stdin: string): Promise<
 
 const benchGit = (args: readonly string[], cwd: string): Promise<string> => sh(args, cwd, "")
 
-const BACKEND = join(await benchGit(["--exec-path"], "/"), "git-http-backend")
+const BACKEND = join(EXEC, "git-http-backend")
 
 const authorized = (request: Request): boolean => request.headers.get("authorization") === `Basic ${btoa(`fern:${SECRET}`)}`
 
@@ -229,13 +233,22 @@ describe("a folder that is a checkout of a GitHub repository", () => {
     expect(commands.some((cmd) => JSON.stringify([cmd.program, cmd.args, cmd.env]).includes(SECRET))).toBe(false)
   })
 
-  test("with gh unable to confirm its sign-in, the fault claims no cause, names the machine and gives the command to run there, and nothing falls back to the folder", async () => {
+  test("with gh unable to confirm its sign-in, the fault claims no cause, names the machine and gives the command to run there; with no gh on the PATH git runs with, it says gh is missing there; with gh signed in and the origin refusing all the same, it is git's own and says nothing of signing in; and nothing falls back to the folder", async () => {
     const made = await shed((address) => address)
-    const repo = gitRepo(world, made.under, () => reachWith(OUT), ORIGINS, WHERE)
-    const fault = await repo.ensure(made.folder, null)
+    const gitOnly = join(ROOT, "git-only")
+    await mkdir(gitOnly, { recursive: true })
+    await symlink(join(EXEC, "git"), join(gitOnly, "git"))
+    const faultWith = (reach: readonly (readonly [string, string])[]): Promise<Awaited<ReturnType<Repo["ensure"]>>> => gitRepo(world, made.under, () => reach, ORIGINS, WHERE).ensure(made.folder, null)
+    const unconfirmed = await faultWith(reachWith(OUT))
+    const missing = await faultWith([["PATH", gitOnly]])
+    const refusing = await faultWith(reachWith(WRONG))
 
-    expect(fault).toEqual({ kind: "signed-out", remote: made.address, cli: "gh", state: "unconfirmed", where: WHERE })
-    expect(fault.kind === "signed-out" ? signedOutWords(fault) : "").toBe(`${made.address} could not be reached: Tend signs in to GitHub through GitHub's CLI, gh, and gh could not confirm that it is signed in to GitHub on Moss's bench (it is not signed in there, or GitHub cannot be reached from there). To sign in, run this on Moss's bench, then try again:\ngh auth login`)
+    expect(unconfirmed).toEqual({ kind: "signed-out", remote: made.address, cli: "gh", state: "unconfirmed", where: WHERE })
+    expect(unconfirmed.kind === "signed-out" ? signedOutWords(unconfirmed) : "").toBe(`${made.address} could not be reached: Tend signs in to GitHub through GitHub's CLI, gh, and gh could not confirm that it is signed in to GitHub on Moss's bench (it is not signed in there, or GitHub cannot be reached from there). To sign in, run this on Moss's bench, then try again:\ngh auth login`)
+    expect(missing).toEqual({ kind: "signed-out", remote: made.address, cli: "gh", state: "missing", where: WHERE })
+    expect(missing.kind === "signed-out" ? signedOutWords(missing) : "").toBe(`${made.address} could not be reached: Tend signs in to GitHub through GitHub's CLI, gh, and gh is not on the PATH Tend runs git with on Moss's bench. Install gh there, run this, then try again:\ngh auth login`)
+    expect(refusing.kind).toBe("unreachable")
+    expect(refusing.kind === "unreachable" ? refusing.why : "").not.toContain("gh auth login")
   })
 
   test("the sign-in check is called off with the call that asked for it", async () => {
@@ -245,27 +258,6 @@ describe("a folder that is a checkout of a GitHub repository", () => {
     const repo = gitRepo({ processes: calledOff, files: world.files }, made.under, () => reachWith(HANG), ORIGINS, WHERE)
 
     await expect(repo.ensure(made.folder, calling.signal)).rejects.toThrow("called off")
-  })
-
-  test("with no gh on the PATH git runs with, the fault says gh is missing there", async () => {
-    const made = await shed((address) => address)
-    const gitOnly = join(ROOT, "git-only")
-    await mkdir(gitOnly, { recursive: true })
-    await symlink(Bun.which("git", { PATH: ON_PATH })!, join(gitOnly, "git"))
-    const repo = gitRepo(world, made.under, () => [["PATH", gitOnly]], ORIGINS, WHERE)
-    const fault = await repo.ensure(made.folder, null)
-
-    expect(fault).toEqual({ kind: "signed-out", remote: made.address, cli: "gh", state: "missing", where: WHERE })
-    expect(fault.kind === "signed-out" ? signedOutWords(fault) : "").toBe(`${made.address} could not be reached: Tend signs in to GitHub through GitHub's CLI, gh, and gh is not on the PATH Tend runs git with on Moss's bench. Install gh there, run this, then try again:\ngh auth login`)
-  })
-
-  test("with gh signed in and the origin refusing all the same, the fault is git's own and says nothing of signing in", async () => {
-    const made = await shed((address) => address)
-    const repo = gitRepo(world, made.under, () => reachWith(WRONG), ORIGINS, WHERE)
-    const fault = await repo.ensure(made.folder, null)
-
-    expect(fault.kind).toBe("unreachable")
-    expect(fault.kind === "unreachable" ? fault.why : "").not.toContain("gh auth login")
   })
 
   test("Fern's worktree from the folder's own clone, pushed by hand to the pull request's branch, moves onto that branch with nothing lost", async () => {
@@ -321,7 +313,7 @@ describe("a folder that is a checkout of a GitHub repository", () => {
     expect(await benchGit(["branch", "--list", "fern"], made.folder)).toBe("")
   })
 
-  test("a clone made before origins were kept, whose folder is gone, is refused in words that say the folder could not be read, and nothing is recorded", async () => {
+  test("a clone made before origins were kept, whose folder is gone, is refused a move in words that say the folder could not be read, and nothing is recorded, and can still be looked at and given up: only reaching the remote needs the origin", async () => {
     const made = await shed((address) => address)
     const repo = gitRepo(world, made.under, () => reachWith(SIGNED), ORIGINS, WHERE)
     const dir = await ensured(repo, made.folder)
@@ -330,9 +322,13 @@ describe("a folder that is a checkout of a GitHub repository", () => {
     await oldLedger(dir)
     await rm(made.folder, { recursive: true, force: true })
     const moved = await repo.move(at, branch("fix-gate"), "refuse", "open", null)
+    const unrecorded = "origin" in (await ledgerOf(dir))
+    const looked = await repo.checkout(at)
+    const removed = await repo.removeWorktree(at)
 
     expect(moved).toEqual({ kind: "unreachable", why: `${made.folder} could not be read, so Tend cannot tell which repository it is a checkout of: it is not there` })
-    expect("origin" in (await ledgerOf(dir))).toBe(false)
+    expect(unrecorded).toBe(false)
+    expect([looked.kind, removed.kind, answered(await repo.worktrees(dir), "worktrees").worktrees]).toEqual(["checkout", "removed", []])
   })
 
   test("with three folder clones on the machine, a look at the clones starts no git command and a push asks no other folder", async () => {
@@ -356,20 +352,6 @@ describe("a folder that is a checkout of a GitHub repository", () => {
     const asked = commands.filter((cmd) => cmd.args.includes("-C"))
 
     expect([looked, asked.length, commands.length]).toEqual([0, 0, 3])
-  })
-
-  test("a clone made before origins were kept, whose folder is gone, can still be looked at and given up: only reaching the remote needs the origin", async () => {
-    const made = await shed((address) => address)
-    const repo = gitRepo(world, made.under, () => reachWith(SIGNED), ORIGINS, WHERE)
-    const dir = await ensured(repo, made.folder)
-    const at = join(made.base, "fern")
-    answered(await repo.addWorktree(dir, branch("fern"), at, "kept-or-default"), "added")
-    await oldLedger(dir)
-    await rm(made.folder, { recursive: true, force: true })
-    const looked = await repo.checkout(at)
-    const removed = await repo.removeWorktree(at)
-
-    expect([looked.kind, removed.kind, answered(await repo.worktrees(dir), "worktrees").worktrees]).toEqual(["checkout", "removed", []])
   })
 
   test("an address typed with a user and no password is worked against without the user, signed in by GitHub's CLI", async () => {
