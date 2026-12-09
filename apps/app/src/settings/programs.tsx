@@ -5,7 +5,7 @@ import { ageOf } from "../../../../packages/view/src/age"
 import { kindCalledOf } from "../../../../packages/view/src/item-fields"
 import { programOffersOf, type ProgramOffer, type ProgramsRead } from "../../../../packages/view/src/set-up"
 import { machineHeadingOf } from "../../../../packages/view/src/machines"
-import { cx, Icon } from "../kit/icons"
+import { Icon } from "../kit/icons"
 import { listedShown, ProgramMark, READING_NAME } from "../kit/program-mark"
 import { Press, pressClass } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
@@ -18,7 +18,8 @@ import { AddableRows, type Adding } from "./list-items"
 import { ItemEntry, NO_EXTRA, NOTHING_FIXED, useReadings } from "./item-entry"
 import { textOf, type MachinePicks } from "./machine-picks"
 import { Note } from "./note"
-import { RecordLine, RemovePress } from "../kit/records"
+import { RecordLine } from "../kit/records"
+import { MenuButton } from "../kit/menu"
 import type { Mark } from "../kit/source-mark"
 import { MARK } from "./row"
 import { RowLabel } from "./row-label"
@@ -32,7 +33,7 @@ const stateWords = (picks: Picks | undefined, name: string, now: number): { read
   if (models === null) return { words: "Not asked for its models yet", failed: false }
   if (failedLast(models) && models.failed !== null) return { words: `Its last ask for models failed: ${models.failed.why}`, failed: true }
   const listed = models.listed
-  return listed === null ? { words: "Not asked for its models yet", failed: false } : { words: `Offers ${countWords(listed.models.length)} · checked ${ageOf(listed.at, now)} ago`, failed: false }
+  return listed === null ? { words: "Not asked for its models yet", failed: false } : { words: `${countWords(listed.models.length)} · checked ${ageOf(listed.at, now)} ago`, failed: false }
 }
 
 const machineName = (at: RowAt, machine: string): string => at.facts.machines.find((one) => one.value === machine)?.label ?? machine
@@ -58,7 +59,19 @@ function ProgramRow({ item, at, own, picks, found, now, words, save }: { readonl
       title={
         <span className="flex min-w-0 flex-1 items-center gap-2">
           <ProgramMark kind={kind} size={14} />
-          <RowLabel label={shown ?? READING_NAME} sub={[...(shown === called ? [] : [called]), textOf(item.value, "executable")].join(" · ")} mark={null} />
+          <RowLabel
+            label={shown ?? READING_NAME}
+            sub={
+              <>
+                <span>{[...(shown === called ? [] : [called]), textOf(item.value, "executable")].join(" · ")}</span>
+                {" · "}
+                <span role="status" className={state.failed ? "text-red" : ""}>
+                  {state.words}
+                </span>
+              </>
+            }
+            mark={null}
+          />
         </span>
       }
       from={at === null ? words : null}
@@ -67,17 +80,16 @@ function ProgramRow({ item, at, own, picks, found, now, words, save }: { readonl
         at === null ? null : (
           <>
             <Switch label={`${shown ?? "This program"} is ${on ? "on" : "off"}`} on={on} onFlip={(next) => changed({ on: next })} />
-            <RemovePress name={shown ?? "this program"} onRemove={() => void written(own.filter((_, index) => index !== at))} />
+            <MenuButton items={[{ kind: "danger", label: "Remove", icon: "trash", onSelect: () => void written(own.filter((_, index) => index !== at)) }]} label={`Change ${shown ?? "this program"}`} width={180} disabled={false} />
           </>
         )
       }
       under={
-        <div className="flex min-w-0 flex-col gap-1 pl-[22px]">
-          <p role="status" className={cx("m-0 text-meta", state.failed ? "text-red" : "text-muted")}>
-            {state.words}
-          </p>
-          <Note notice={notice} />
-        </div>
+        notice === null ? null : (
+          <div className="flex min-w-0 flex-col gap-1 pl-[22px]">
+            <Note notice={notice} />
+          </div>
+        )
       }
     />
   )
