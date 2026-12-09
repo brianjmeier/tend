@@ -193,6 +193,13 @@ const row = (id: string): HTMLElement => [...document.querySelectorAll<HTMLEleme
 
 const mark = (id: string): string => row(id).querySelector("[data-source-mark] > span")?.textContent ?? ""
 
+const keptLine = (id: string): string | null => within(row(id)).queryByText(/^Kept/)?.textContent ?? null
+
+const unmarked = (node: Node | null): string => {
+  if (node === null || (node instanceof HTMLElement && node.hasAttribute("data-source-mark"))) return ""
+  return node.nodeType === Node.TEXT_NODE ? (node.textContent ?? "") : [...node.childNodes].map(unmarked).join("")
+}
+
 const PROGRAMS_DECLARED: Declared = { id: "programs", heading: "Tend", label: "Programs", control: { kind: "programs", list: { kind: "list", titledBy: "name", shows: [], starts: { name: "", kind: "claude", machine: "local", path: "", on: true }, fields: [] } }, default: [] }
 
 const NEVER = new Promise<never>(() => {})
@@ -909,7 +916,7 @@ describe("a garden's settings", () => {
 
   const chosenAt = async (client: Client, at: TendyId, id: string, value: Json): Promise<void> => void (await client.call("settings.change", { garden: at, changes: [{ id: SettingId.spelled(id), value, was: null }] }))
 
-  const rowsOf = (garden: TendyId): readonly (readonly [string, string])[] => [...gardenShown(garden)!.querySelectorAll<HTMLElement>("[data-setting]")].map((one) => [one.querySelector("span")?.textContent ?? "", one.querySelector("[data-source-mark] > span")?.textContent ?? ""])
+  const rowsOf = (garden: TendyId): readonly (readonly [string, string])[] => [...gardenShown(garden)!.querySelectorAll<HTMLElement>("[data-setting]")].map((one) => [unmarked(one.querySelector("span")), one.querySelector("[data-source-mark] > span")?.textContent ?? ""])
 
   test("a garden holding Safety itself lists that one row, set here, and a press for the rest, which lists them, each as Home", async () => {
     const shown = atHome([SAFETY, REPOSITORY, SOUND], ALWAYS)
@@ -957,6 +964,14 @@ describe("a garden's settings", () => {
     await waitFor(() => expect(mark(REPOSITORY.id)).toBe("set here"))
     await openGarden(shown.client, "fixer 2")
     expect([mark(REPOSITORY.id), fieldOf(REPOSITORY.id).value]).toEqual(["as builder 1", "/srv/builder.git"])
+  })
+
+  test("a row's mark stands with its control, so they wrap together; a field as wide as the row has its mark beside the label", async () => {
+    const shown = atHome([REPOSITORY, SOUND], ALWAYS)
+    await openGarden(shown.client, "builder 1")
+    await waitFor(() => expect(mark(SOUND.id)).toBe("as Home"))
+    const markOn = (id: string): HTMLElement => row(id).querySelector<HTMLElement>("[data-source-mark]")!
+    expect([markOn(SOUND.id).contains(within(row(SOUND.id)).getByRole("switch")), markOn(REPOSITORY.id).contains(fieldOf(REPOSITORY.id)), row(REPOSITORY.id).querySelector("span")!.textContent]).toEqual([true, false, `${REPOSITORY.label}as Home`])
   })
 
   test("a garden's own value is marked in the accent, one from above plainly", async () => {
@@ -1019,34 +1034,34 @@ describe("a secret", () => {
   test("a kept one says where it is kept and offers Replace alone, and a missing one draws nothing: a Tendy asks for it", async () => {
     const shown = daemon([TOKEN, LINEAR_KEY], ALWAYS, ALWAYS, NO_PICKS, NOT_SERVED)
     await pageIn(shown.client, dataOn("devbox", LOCAL))
-    await waitFor(() => expect(within(row(TOKEN.id)).getByText("kept on this machine")).toBeDefined())
-    expect([within(row(TOKEN.id)).getAllByRole("button").map((one) => one.textContent), document.querySelector(`[data-setting="${LINEAR_KEY.id}"]`)]).toEqual([["Replace"], null])
+    await waitFor(() => expect(within(row(TOKEN.id)).getByText("Kept on this machine")).toBeDefined())
+    expect([within(row(TOKEN.id)).getAllByRole("button").map((one) => one.getAttribute("aria-label")), document.querySelector(`[data-setting="${LINEAR_KEY.id}"]`)]).toEqual([["Replace GitHub token"], null])
   })
 
   test("Replace opens a password field with Save and Cancel; Save sends it at once and closes the field, and the page holds it nowhere", async () => {
     const shown = daemon([TOKEN], ALWAYS, ALWAYS, NO_PICKS, NOT_SERVED)
     await openHome(shown.client)
-    expect(mark(TOKEN.id)).toBe("kept")
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace" }))
+    expect([mark(TOKEN.id), keptLine(TOKEN.id)]).toEqual(["", "Kept"])
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace GitHub token" }))
     expect(secretField().type).toBe("password")
     fireEvent.change(secretField(), { target: { value: WORDS } })
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(row(TOKEN.id).querySelector("input")).toBeNull())
-    expect([shown.secrets(), document.body.innerHTML.includes(WORDS), mark(TOKEN.id)]).toEqual([[{ id: SettingId.spelled(TOKEN.id), value: WORDS }], false, "kept"])
+    expect([shown.secrets(), document.body.innerHTML.includes(WORDS), keptLine(TOKEN.id)]).toEqual([[{ id: SettingId.spelled(TOKEN.id), value: WORDS }], false, "Kept"])
   })
 
   test("Cancel closes the field and sends nothing; Enter in the field saves, Escape cancels", async () => {
     const shown = daemon([TOKEN], ALWAYS, ALWAYS, NO_PICKS, NOT_SERVED)
     await openHome(shown.client)
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace" }))
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace GitHub token" }))
     fireEvent.change(secretField(), { target: { value: WORDS } })
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Cancel" }))
     expect(row(TOKEN.id).querySelector("input")).toBeNull()
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace" }))
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace GitHub token" }))
     expect(secretField().value).toBe("")
     await act(async () => void fireEvent.keyDown(secretField(), { key: "Escape" }))
     expect([row(TOKEN.id).querySelector("input"), shown.secrets()]).toEqual([null, []])
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace" }))
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace GitHub token" }))
     fireEvent.change(secretField(), { target: { value: WORDS } })
     await act(async () => void fireEvent.keyDown(secretField(), { key: "Enter" }))
     await waitFor(() => expect(shown.secrets().map((giving) => giving.value)).toEqual([WORDS]))
@@ -1055,11 +1070,11 @@ describe("a secret", () => {
   test("a refused Replace puts the daemon's words under its row, keeps the field open and empty, and the page holds the secret nowhere", async () => {
     const shown = daemon([TOKEN], ALWAYS, () => refusedWrite("the secret github.token was not kept: the keychain is locked"), NO_PICKS, NOT_SERVED)
     await openHome(shown.client)
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace" }))
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace GitHub token" }))
     fireEvent.change(secretField(), { target: { value: WORDS } })
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(within(row(TOKEN.id)).getByRole("alert").textContent).toBe("the secret github.token was not kept: the keychain is locked"))
-    expect([mark(TOKEN.id), secretField().value, document.body.innerHTML.includes(WORDS)]).toEqual(["kept", "", false])
+    expect([keptLine(TOKEN.id), secretField().value, document.body.innerHTML.includes(WORDS)]).toEqual(["Kept", "", false])
   })
 })
 
@@ -1121,7 +1136,7 @@ describe("a list", () => {
   const items = (id: string): readonly HTMLElement[] => within(row(id)).queryAllByRole("listitem")
 
   const seen = (id: string): readonly (readonly [string, string, boolean])[] =>
-    items(id).map((item) => [item.querySelector("[data-record-title]")?.textContent ?? "", item.querySelector("[data-source-mark] > span")?.textContent ?? "", within(item).queryByRole("button", { name: /^Remove / }) !== null])
+    items(id).map((item) => [unmarked(item.querySelector("[data-record-title]")), item.querySelector("[data-source-mark] > span")?.textContent ?? "", within(item).queryByRole("button", { name: /^Remove / }) !== null])
 
   const sent = (shown: Daemon, before: number): readonly Json[] => shown.writes().slice(before).map((write) => write.value)
 

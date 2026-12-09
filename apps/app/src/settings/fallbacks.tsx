@@ -12,7 +12,7 @@ import type { Notice } from "../kit/refusal"
 import { fromOpener, fromPress, type DropdownFrom } from "../kit/dropdown"
 import { BANNED_FOR_TENDIES, entriesOf, NOT_STARTED, OPENS_ON_ROUTE, PickerPress, RoutePicker, type PickerHost, type Picks } from "../kit/route-picker"
 import { Segmented } from "../kit/segmented"
-import { SourceMarkOrNone, type Mark } from "../kit/source-mark"
+import { Trailed, type Mark } from "../kit/source-mark"
 import {
   accountConditions,
   addAccount,
@@ -818,7 +818,13 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
   return (
     <li ref={root} data-fallback-map={map.name} data-kind={map.kind} className="border-b border-line py-2 pl-3">
       <div className="flex min-h-7 flex-wrap items-center gap-3 text-ui text-ink">
-        {editable ? <NameField value={map.name} onCommit={(name) => void written({ ...map, name })} onRefused={setNotice} /> : <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{map.name}</span>}
+        {editable ? (
+          <NameField value={map.name} onCommit={(name) => void written({ ...map, name })} onRefused={setNotice} />
+        ) : (
+          <span className="min-w-0 font-medium [overflow-wrap:anywhere]">
+            <Trailed mark={row.keptAbove}>{map.name}</Trailed>
+          </span>
+        )}
         <span className="flex-1" />
         {!editable || map.cards.length < 2 || !gutters.measured ? null : (
           <button type="button" aria-label={`Tidy ${map.name}`} className={pressClass("ghost")} onClick={() => void written(tidied())}>
@@ -827,7 +833,6 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
           </button>
         )}
         {editable ? <RemoveMap name={map.name} empty={map.cards.length === 0} onRemove={() => void written(null)} /> : null}
-        {editable ? null : <SourceMarkOrNone mark={row.keptAbove} />}
       </div>
       {editable ? <AppliesPicker label={`Where ${map.name} applies`} applies={map.applies} offers={offers} onChange={(applies) => void written({ ...map, applies })} /> : <p className="m-0 pt-1 text-meta text-muted">{appliedWords(map.applies, offers)}</p>}
       {map.start === null && map.cards.length > 0 ? <p className="m-0 pt-1 text-meta text-red">No card starts this map</p> : null}

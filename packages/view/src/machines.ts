@@ -43,7 +43,7 @@ export const heardWords = (data: Data, machine: string, now: number): string | n
 export const machineChoices = (data: Data, now: number): readonly Choice<string>[] =>
   data.machines.map((one) => ({ value: one.machine, label: [machineWords(one.machine), one.kind === "here" ? "this machine" : "", heardWords(data, one.machine, now) ?? ""].filter((said) => said !== "").join(" · ") }))
 
-export const secretWords = (data: Data): string => (hereMachineOf(data) === null || data.machines.length < 2 ? "kept" : `kept on ${THIS_MACHINE_WORDS}`)
+export const secretWords = (data: Data): string => (hereMachineOf(data) === null || data.machines.length < 2 ? "Kept" : `Kept on ${THIS_MACHINE_WORDS}`)
 
 export const homeSettingsWords = (data: Data, now: number): string | null => {
   const machine = rootMachine(data)

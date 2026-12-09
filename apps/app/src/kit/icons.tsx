@@ -6,6 +6,7 @@ import {
   Sun,
   AppWindow,
   Archive,
+  ArrowRightLeft,
   ArrowRightToLine,
   ArrowDown,
   ArrowDownRight,
@@ -158,6 +159,7 @@ const ICONS = {
   grow: Maximize2,
   shrink: Minimize2,
   fold: ArrowDownRight,
+  swap: ArrowRightLeft,
 } as const
 
 export type IconName = keyof typeof ICONS

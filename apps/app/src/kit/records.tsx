@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 
 import { cx } from "./icons"
-import { Marked, type Mark } from "./source-mark"
+import { MarkedOrBare, Trailed, type Mark } from "./source-mark"
 import { GlyphPress } from "./glyph-press"
 
 export type RecordMarks = { readonly [attribute: `data-${string}`]: string }
@@ -14,8 +14,9 @@ export function RecordLine({ marks, title, from, facts, ends, under, busy }: { r
   return (
     <li data-list-item="" {...marks} aria-busy={busy} className="@container/record border-b border-line">
       <div className={LINE}>
-        <span data-record-title="" className="flex min-w-[180px] flex-1 flex-wrap items-center gap-2 break-words">{title}</span>
-        {from === null ? null : <Marked mark={from}>{null}</Marked>}
+        <span data-record-title="" className="flex min-w-[180px] flex-1 flex-wrap items-center gap-2 break-words">
+          <Trailed mark={ends === null ? from : null}>{title}</Trailed>
+        </span>
         {facts === null && ends === null ? null : (
           <span className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-3 @max-[520px]/record:contents">
             {facts === null ? null : (
@@ -25,7 +26,7 @@ export function RecordLine({ marks, title, from, facts, ends, under, busy }: { r
             )}
             {ends === null ? null : (
               <span data-record-ends="" className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-3 @max-[520px]/record:order-last @max-[520px]/record:basis-full">
-                {ends}
+                <MarkedOrBare mark={from}>{ends}</MarkedOrBare>
               </span>
             )}
           </span>

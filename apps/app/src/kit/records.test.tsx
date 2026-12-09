@@ -58,3 +58,20 @@ test("a record's status stands apart from its presses, so on a narrow card it ca
   const remove = view.getByRole("button", { name: "Remove north" })
   expect([status.closest("[data-record-facts]") !== null, status.closest("[data-record-ends]"), remove.closest("[data-record-ends]") !== null, view.getByRole("listitem").textContent]).toEqual([true, null, true, "northsigned inRemove north"])
 })
+
+test("a record's mark stands with its presses, so they wrap together, and with no press it stands beside the title", () => {
+  const view = render(
+    <Records
+      name="Rules"
+      mark={null}
+      head={null}
+      rows={[
+        <RecordLine busy={false} key="own" marks={{ "data-one": "own" }} title="own" from={{ words: "set here", tone: "accent" }} facts={null} ends={<button type="button">Remove own</button>} under={null} />,
+        <RecordLine busy={false} key="above" marks={{ "data-one": "above" }} title="above" from={{ words: "as Home", tone: "plain" }} facts={null} ends={null} under={null} />,
+      ]}
+      empty={null}
+    />,
+  )
+  const markOf = (words: string): HTMLElement => view.getByText(words).closest<HTMLElement>("[data-source-mark]")!
+  expect([markOf("set here").contains(view.getByRole("button", { name: "Remove own" })), markOf("as Home").closest("[data-record-title]")?.textContent]).toEqual([true, "aboveas Home"])
+})

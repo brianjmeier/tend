@@ -18,3 +18,5 @@ export const MARK = "text-meta text-muted"
 export const FIELD = cx("h-7 touch:min-h-11 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink", FOCUS_RING)
 
 export const WIDE_FIELD = cx(FIELD, "w-full min-w-0 basis-full")
+
+export const SUB = "block text-meta font-normal text-muted"

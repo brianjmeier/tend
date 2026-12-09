@@ -84,7 +84,7 @@ const replaced = async (container: HTMLElement): Promise<void> => {
     if (found === null) throw new Error("the secret is not drawn yet")
     return found
   })
-  await press(within(row).getByRole("button", { name: "Replace" }))
+  await press(within(row).getByRole("button", { name: "Replace GitHub token" }))
   fireEvent.change(within(row).getByLabelText("GitHub token value"), { target: { value: WORDS } })
   await press(within(row).getByRole("button", { name: "Save" }))
 }

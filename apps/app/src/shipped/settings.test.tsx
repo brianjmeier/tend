@@ -131,7 +131,7 @@ describe("Settings opened from the frame", () => {
     await press(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }))
     await waitFor(() => expect(callsTo("settings.change")).toEqual([{ garden: JUNIPER, changes: [{ id: "gate.safety", value: "yolo", was: null }] }]))
     const token = section("Secrets").querySelector<HTMLElement>('[data-setting="github.token"]')!
-    await press(within(token).getByRole("button", { name: "Replace" }))
+    await press(within(token).getByRole("button", { name: "Replace GitHub token" }))
     const field = within(token).getByLabelText("GitHub token value") as HTMLInputElement
     expect(field.type).toBe("password")
     fireEvent.change(field, { target: { value: WORDS } })

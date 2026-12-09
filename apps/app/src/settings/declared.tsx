@@ -13,11 +13,13 @@ import { ListRows } from "./list-items"
 import type { MachinePicks } from "./machine-picks"
 import { Note } from "./note"
 import { SecretEntry } from "../kit/secret-entry"
-import { SourceMark, SourceMarkOrNone, type Mark } from "../kit/source-mark"
+import { MarkedOrBare, type Mark } from "../kit/source-mark"
+import { GlyphPress } from "../kit/glyph-press"
+import { RowLabel } from "./row-label"
 import { JsonCode } from "./json-code"
 import { pickedField } from "./kind-fields"
 import type { DeclaredState, Listing } from "./use-declared"
-import { ROW_LINE, SETTING, WIDE_FIELD, WRAPPED_LABEL } from "./row"
+import { ROW_LINE, SETTING, WIDE_FIELD } from "./row"
 import { addsToWords, SAFETY_RULES } from "./safety-row"
 import { ImportRules } from "./import-rules"
 import { fieldPlaceOf, offersOf, type GardenRowAt, type RowAt } from "./row-at"
@@ -53,19 +55,25 @@ function TextField({ setting, control, value, onCommit }: { readonly setting: Se
   )
 }
 
-function Field({ listed, control, now, state, at }: { readonly listed: ListedSetting; readonly control: DrawnControl; readonly now: Shown; readonly state: DeclaredState; readonly at: RowAt }): ReactNode {
+type Field = { readonly wide: boolean; readonly drawn: ReactNode }
+
+const fieldOf = ({ listed, control, now, state, at }: { readonly listed: ListedSetting; readonly control: DrawnControl; readonly now: Shown; readonly state: DeclaredState; readonly at: RowAt }): Field => {
   const { setting } = listed
   const choose = (value: Json): Promise<Notice | null> => state.write(setting, editOf(listed, value, at.here))
-  if (control.kind === "json") return <JsonCode value={now.value} />
+  if (control.kind === "json") return { wide: true, drawn: <JsonCode value={now.value} /> }
   const picked = pickedField({ label: setting.label, control, value: now.value, place: fieldPlaceOf(at), onChoose: (value) => void choose(value) })
-  if (picked === null) return <TextField setting={setting} control={control} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />
-  return <End>{picked}</End>
+  if (picked === null) return { wide: true, drawn: <TextField setting={setting} control={control} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} /> }
+  return { wide: false, drawn: picked }
 }
 
 const HEAD = cx(ROW_LINE, "flex-wrap")
 
-function End({ children }: { readonly children: ReactNode }) {
-  return <span className="ml-auto flex min-w-0 max-w-full justify-end">{children}</span>
+function End({ mark, children }: { readonly mark: Mark | null; readonly children: ReactNode }) {
+  return (
+    <span className="ml-auto flex min-w-0 max-w-full justify-end">
+      <MarkedOrBare mark={mark}>{children}</MarkedOrBare>
+    </span>
+  )
 }
 
 export const SET_HERE = "set here"
@@ -96,13 +104,10 @@ export function SecretRow({ listed, state, at }: { readonly listed: ListedSettin
   return (
     <div data-setting={setting.id} className={SETTING}>
       <div className={HEAD}>
-        <span className={WRAPPED_LABEL}>{setting.label}</span>
-        <SourceMark mark={{ words: at.facts.secrets, tone: "plain" }} />
+        <RowLabel label={setting.label} sub={at.facts.secrets} mark={null} />
         {replacing ? null : (
-          <End>
-            <Press kind="quiet" icon="retry" onClick={() => setReplacing(true)}>
-              Replace
-            </Press>
+          <End mark={null}>
+            <GlyphPress glyph="swap" words={`Replace ${setting.label}`} keys={null} look="row" current={false} disabled={false} onPress={() => setReplacing(true)} />
           </End>
         )}
       </div>
@@ -118,8 +123,7 @@ export function SecretAway({ listed, at, machine }: { readonly listed: ListedSet
   return (
     <div data-setting={setting.id} className={SETTING}>
       <div className={HEAD}>
-        <span className={WRAPPED_LABEL}>{setting.label}</span>
-        <SourceMark mark={{ words: at.facts.secrets, tone: "plain" }} />
+        <RowLabel label={setting.label} sub={at.facts.secrets} mark={null} />
       </div>
       <p className="m-0 pb-1 text-meta text-muted">{`Replaced on ${machine} itself.`}</p>
     </div>
@@ -129,12 +133,13 @@ export function SecretAway({ listed, at, machine }: { readonly listed: ListedSet
 export function ValueRow({ listed, control, state, at, below }: { readonly listed: ListedSetting; readonly control: DrawnControl; readonly state: DeclaredState; readonly at: RowAt; readonly below: ReactNode }) {
   const { setting } = listed
   const now = shown(listed, state.edits.get(setting.id), at.here)
+  const mark = markOf(now.from, at)
+  const field = fieldOf({ listed, control, now, state, at })
   return (
     <div data-setting={setting.id} className={SETTING}>
       <div className={HEAD}>
-        <span className={WRAPPED_LABEL}>{setting.label}</span>
-        <SourceMarkOrNone mark={markOf(now.from, at)} />
-        <Field listed={listed} control={control} now={now} state={state} at={at} />
+        <RowLabel label={setting.label} sub={null} mark={field.wide ? mark : null} />
+        {field.wide ? field.drawn : <End mark={mark}>{field.drawn}</End>}
       </div>
       {below}
       <RowNote setting={setting} state={state} />
@@ -166,10 +171,9 @@ export function ListRow({ listed, control, state, at }: { readonly listed: Liste
     return (
       <div data-setting={setting.id} className={SETTING}>
         <div className={HEAD}>
-          <span className={WRAPPED_LABEL}>{setting.label}</span>
-          <SourceMarkOrNone mark={markOf(listed.from, at)} />
+          <RowLabel label={setting.label} sub={null} mark={own ? null : markOf(listed.from, at)} />
           {own ? (
-            <End>
+            <End mark={markOf(listed.from, at)}>
               <Press kind="ghost" icon="trash" onClick={() => void state.write(setting, { kind: "default" })}>
                 Remove these rules
               </Press>
