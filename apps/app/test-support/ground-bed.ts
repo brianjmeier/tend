@@ -58,11 +58,11 @@ export const groundBedOf = (html: string, appearance: Appearance): GroundBed => 
     return found
   }
   const haloOf = (leaf: Element): Rgba => {
-    const lit = style(view.document.documentElement)
-    const base = parsed(lit.getPropertyValue("--leaf-halo-base").trim())
-    const strength = Number.parseFloat(lit.getPropertyValue("--leaf-halo")) / 100
-    if (base === null || !(strength > 0)) throw new Error("the halo of a leaf that waits does not resolve")
-    return { channels: over({ channels: colour(leaf, "color").channels, alpha: strength }, base.channels), alpha: 1 }
+    const drawn = style(leaf).boxShadow
+    const mixed = /color-mix\(in srgb, currentColor ([\d.]+)%, ([^)]+)\)/.exec(drawn)
+    const base = mixed === null ? null : parsed(mixed[2]!.trim())
+    if (mixed === null || base === null) throw new Error(`the halo of a leaf that waits does not resolve: "${drawn}"`)
+    return { channels: over({ channels: colour(leaf, "color").channels, alpha: Number.parseFloat(mixed[1]!) / 100 }, base.channels), alpha: 1 }
   }
   const ground = (element: Element): readonly number[] => {
     const layers: Rgba[] = []

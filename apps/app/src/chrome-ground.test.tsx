@@ -67,7 +67,7 @@ describe("what is drawn on the chrome ground", () => {
     expect(short).toEqual([])
   })
 
-  test("a leaf at full strength stands out at 3:1 from the row it sits on, a resting one fades but keeps 2:1 in light and 3:1 in dark, and the focus colour stands out from the chrome, in both appearances", async () => {
+  test("a leaf at full strength stands out at 3:1 from what it sits on, a waiting one from its own halo, a resting one fades but keeps 2:1 in light and 3:1 in dark, and the focus colour stands out from the chrome, in both appearances", async () => {
     const html = await drawnFrame()
     const FLOOR: Readonly<Record<Appearance, number>> = { light: 2, dark: 3 }
     const short = APPEARANCES.flatMap((appearance) => {
@@ -84,6 +84,16 @@ describe("what is drawn on the chrome ground", () => {
       return [...(["working", "waits", "stuck", "resting"].every((look) => looks.has(look)) ? [] : [`${appearance}: not every look is drawn`]), ...faint, ...(bed.contrast(accent) < 3 ? [`${appearance} focus`] : [])]
     })
     expect(short).toEqual([])
+  })
+
+  test("a waiting leaf's halo is a step lighter than the row in light and darker in dark, at 1.15:1 or more, so it is seen without its colour", async () => {
+    const html = await drawnFrame()
+    const flat = APPEARANCES.flatMap((appearance) => {
+      const bed = groundBedOf(html, appearance)
+      const waiting = [...rowsOf(bed, "row"), ...rowsOf(bed, "selected")].filter((row) => row.querySelector('[data-leaf][data-look="waits"]') !== null)
+      return waiting.length === 0 ? [`${appearance}: no waiting leaf drawn`] : waiting.filter((row) => ratioOf(bed.ground(leafOf(row)), bed.ground(row)) < 1.15).map((row) => `${appearance} ${row.getAttribute("aria-label")} ${ratioOf(bed.ground(leafOf(row)), bed.ground(row))}`)
+    })
+    expect(flat).toEqual([])
   })
 
   test("in the light appearance the band above the pane is told from the pane: the pane is the lightest, the band a step deeper, and the pane's edge deeper than both", async () => {

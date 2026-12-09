@@ -221,7 +221,7 @@ test("no row of the tree keeps space of its own above it, so Home and each garde
   expect(tree(view).getAllByRole("treeitem").filter((one) => /(^|\s)(mt|my|m)-/.test(one.className)).map((one) => one.dataset.garden)).toEqual([])
 })
 
-test("an ask Safety raised on a garden's own Tendy stands that garden's leaf up as waiting on you, as any ask does, on a warm ground while it is out of view", () => {
+test("an ask Safety raised on a garden's own Tendy stands that garden's leaf up as waiting on you, as any ask does, and keeps the sidebar's own ground", () => {
   const data = fixture()
   const refused = {
     ...data.asks[1]!,

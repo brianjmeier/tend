@@ -177,7 +177,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
         leaf
       ) : (
         <>
-          <span aria-hidden="true" style={{ left: `${Math.max(0, indentOf(depth) - CARET_ROOM)}px` }} className={cx("pointer-events-none absolute top-1/2 flex -translate-y-1/2 text-faint group-hover/line:text-ink group-focus-within/line:text-ink", fold === "open" && REACHED)}>
+          <span aria-hidden="true" style={{ left: `${Math.max(0, indentOf(depth) - CARET_ROOM)}px` }} className={cx("pointer-events-none absolute top-1/2 z-1 flex -translate-y-1/2 text-faint group-hover/line:text-ink group-focus-within/line:text-ink", fold === "open" && REACHED)}>
             <Icon name={fold === "folded" ? "chevron_r" : "chevron_d"} size={CARET} />
           </span>
           <Tip text={fold === "folded" ? `Unfold ${name}` : `Fold ${name}`} keys={null}>

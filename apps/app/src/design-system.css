@@ -49,7 +49,7 @@
   --leaf-lean: 10deg;
   --leaf-rest: 0.75;
   --leaf-rest-role-6: 0.75;
-  --leaf-halo: 20%;
+  --leaf-halo: 8%;
   --leaf-halo-base: #ffffff;
 }
 
@@ -156,7 +156,7 @@
   transition-timing-function: var(--ease-out);
   &[data-look="waits"] {
     background-color: color-mix(in srgb, currentColor var(--leaf-halo), var(--leaf-halo-base));
-    box-shadow: 0 0 0 4px color-mix(in srgb, currentColor var(--leaf-halo), var(--leaf-halo-base));
+    box-shadow: 0 0 0 2px color-mix(in srgb, currentColor var(--leaf-halo), var(--leaf-halo-base));
   }
   &[data-palette="role-6"] {
     --rest: var(--leaf-rest-role-6);
