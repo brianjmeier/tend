@@ -383,9 +383,11 @@ const graced = async (driver: Driver, logs: Promise<string>): Promise<string> =>
   return said
 }
 
-const status = async (driver: Driver, workdir: string, needs: Needs): Promise<Connect | string> => {
+type Status = { readonly kind: "down"; readonly why: string } | { readonly kind: "short"; readonly why: string } | { readonly kind: "up"; readonly connect: Connect }
+
+const status = async (driver: Driver, workdir: string, needs: Needs): Promise<Status> => {
   const output = await supabase(driver, workdir, ["status", "-o", "json"], ANSWER_LIMIT_MS)
-  if (!succeeded(output)) return `supabase status failed: ${causeOf(saidBy(output))}`
+  if (!succeeded(output)) return { kind: "down", why: `supabase status failed: ${causeOf(saidBy(output))}` }
   const parsed = ((): Json | string => {
     try {
       return JSON.parse(textOf(output.stdout)) as Json
@@ -393,7 +395,8 @@ const status = async (driver: Driver, workdir: string, needs: Needs): Promise<Co
       return `supabase status did not answer JSON: ${clip(textOf(output.stdout).trim(), SAID_AT_MOST)}`
     }
   })()
-  return typeof parsed === "string" ? parsed : connectOf(parsed, needs)
+  const connect = typeof parsed === "string" ? parsed : connectOf(parsed, needs)
+  return typeof connect === "string" ? { kind: "short", why: connect } : { kind: "up", connect }
 }
 
 const start = async (driver: Driver, workdir: string, project: string, needs: Needs): Promise<Up | null> => {
@@ -418,12 +421,13 @@ const start = async (driver: Driver, workdir: string, project: string, needs: Ne
 export const bringUp = async (driver: Driver, workdir: string, project: string, needs: Needs): Promise<Up> => {
   try {
     const before = await status(driver, workdir, needs)
-    const started = typeof before === "string" ? await start(driver, workdir, project, needs) : null
+    if (before.kind === "short") await takeDown(driver, project)
+    const started = before.kind === "up" ? null : await start(driver, workdir, project, needs)
     if (started !== null) return started
     const ids = await containersOf(driver, project)
     if (ids.length > 0) await docker(driver, ["update", "--restart=no", ...ids])
     const after = await status(driver, workdir, needs)
-    return typeof after === "string" ? { kind: "failed", why: `the database started, but ${after}` } : { kind: "up", connect: after }
+    return after.kind === "up" ? after : { kind: "failed", why: `the database started, but ${after.why}` }
   } catch (error) {
     return { kind: "failed", why: thrownWords(error) }
   }

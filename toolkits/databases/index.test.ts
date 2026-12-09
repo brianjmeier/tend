@@ -52,6 +52,29 @@ const STATUS = JSON.stringify({ REST_URL: "http://127.0.0.1:55021/rest/v1", DB_U
 
 const DB_URL = "postgresql://postgres:postgres@127.0.0.1:55022/postgres"
 
+const ANON_2_105 = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0"
+
+const SERVICE_2_105 = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU"
+
+const DB_ONLY_2_105 = `{\n  "DB_URL": "${DB_URL}"\n}\n`
+
+const DB_ONLY_STOPPED_2_105 = "Stopped services: [supabase_kong_x supabase_auth_x supabase_inbucket_x supabase_realtime_x supabase_rest_x supabase_storage_x supabase_imgproxy_x supabase_pg_meta_x supabase_studio_x supabase_edge_runtime_x supabase_analytics_x supabase_vector_x supabase_pooler_x]\n"
+
+const AUTH_2_105 = `{
+  "ANON_KEY": "${ANON_2_105}",
+  "API_URL": "http://127.0.0.1:55021",
+  "DB_URL": "${DB_URL}",
+  "GRAPHQL_URL": "http://127.0.0.1:55021/graphql/v1",
+  "INBUCKET_URL": "http://127.0.0.1:55024",
+  "JWT_SECRET": "super-secret-jwt-token-with-at-least-32-characters-long",
+  "MAILPIT_URL": "http://127.0.0.1:55024",
+  "PUBLISHABLE_KEY": "sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH",
+  "REST_URL": "http://127.0.0.1:55021/rest/v1",
+  "SECRET_KEY": "sb_secret_N7UND0UgjKTVK-Uodkm0Hg_xSvEMPvz",
+  "SERVICE_ROLE_KEY": "${SERVICE_2_105}"
+}
+`
+
 const FOLDER = "/machines/mac/toolkits/databases"
 
 type Planted = ReturnType<typeof garden>
@@ -355,6 +378,23 @@ describe("the build", () => {
   test("runs status, start without the services db leaves out, turns restart off and reads status, in that order", async () => {
     const { g, tendy } = await readyOne("db")
     expect(argsSince(g, 0)).toEqual(builtUp(tendy, "db"))
+  })
+
+  test("a stack of its project running only the database is taken down first, since start would leave it as it is and status would name no API", async () => {
+    const { g, tend, tendy } = await withBuilder(PROJECT)
+    const status = ["status", "-o", "json", "--workdir", workdirOf(tendy)]
+    g.world.processes.scriptOnce("supabase", status, ends(0, DB_ONLY_2_105, DB_ONLY_STOPPED_2_105))
+    g.world.processes.scriptOnce("supabase", status, ends(0, AUTH_2_105, ""))
+    await tend.call("databases.lease", { needs: "auth" })
+    await look(g, BUILD_LOOK_MS)
+    const [first, ...rest] = builtUp(tendy, "auth")
+    expect(argsSince(g, 0)).toEqual([first!, ...takenDown(tendy), ...rest])
+    expect(leaseOf(await tend.call("databases.held", {}))).toEqual({
+      kind: "ready",
+      needs: "auth",
+      connect: { needs: "auth", dbUrl: DB_URL, apiUrl: "http://127.0.0.1:55021", anonKey: ANON_2_105, serviceRoleKey: SERVICE_2_105 },
+      checkout: { envFile: null, seeded: null },
+    })
   })
 
   test("auth and full each keep their own services", async () => {
