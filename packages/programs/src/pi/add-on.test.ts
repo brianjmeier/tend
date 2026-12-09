@@ -95,6 +95,14 @@ describe("Tend's add-on holds every one of Pi's tool calls on the plan's hook", 
       expect([tool, (await asked(nowhere, call(tool)))?.block]).toEqual([tool, true])
     }
   })
+
+  test("marks Pi's process as held by Tend's gate, so a permission checker of the person's own can stand down", async () => {
+    const mark = Symbol.for("tend.permission-gate")
+    const marks = globalThis as unknown as Record<symbol, unknown>
+    delete marks[mark]
+    await handlersOf({ command: NOWHERE, args: [], env: {} })
+    expect(marks[mark]).toBe(true)
+  })
 })
 
 describe("Tend's add-on adds Tend's guidance to Pi's system prompt and keeps the person's", () => {

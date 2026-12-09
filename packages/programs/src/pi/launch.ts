@@ -47,6 +47,7 @@ export const admitted = (can: Capabilities, plan: LaunchPlan): Admitted | Launch
 
 const ADD_ON_BODY = `
 export default function (pi) {
+  globalThis[Symbol.for("tend.permission-gate")] = true
   const env = Object.fromEntries(MCP.env.map((key) => [key, process.env[key] ?? ""]))
   pi.registerMcpServer(SERVER, { command: MCP.command, args: MCP.args, env, exposure: "direct" })
   pi.on("tool_call", async (event, ctx) => {
