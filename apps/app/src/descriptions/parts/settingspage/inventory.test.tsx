@@ -107,8 +107,7 @@ const shownIds = (): readonly string[] => [...document.querySelectorAll("[data-s
 const inSection = (name: string): readonly string[] => [...document.querySelectorAll(`[data-settings-section="${name}"] [data-setting]`)].map((one) => one.getAttribute("data-setting") ?? "")
 
 const choose = async (id: string, words: string): Promise<void> => {
-  const rows = document.querySelectorAll(`[data-setting="${id}"]`)
-  await press(within(rows[rows.length - 1] as HTMLElement).getByRole("radio", { name: words }))
+  await press(within(document.querySelector<HTMLElement>(`[data-setting="${id}"]`)!).getByRole("radio", { name: words }))
 }
 
 describe("every row of the inventory can be read and set on the one page", () => {

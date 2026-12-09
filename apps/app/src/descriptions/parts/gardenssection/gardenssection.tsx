@@ -10,7 +10,7 @@ import { useLive } from "../../live"
 import { usePresses } from "../../presses"
 import { useWindowPorts } from "../../window"
 import { drawn } from "../drawing"
-import { GardenSettingsAt } from "../gardensettings/gardensettings"
+import { GardenIfSet, GardenSettingsAt } from "../gardensettings/gardensettings"
 import { InSettings, type Opened } from "../settings/opened"
 import { SettingsSection } from "../settingspage/settingspage"
 import { openBubble } from "../tendy/tendy"
@@ -34,12 +34,17 @@ function GardensOpened({ port, at }: Opened) {
             <LastHeard words={heard} className="" />
           </p>
         )}
+        {garden === null ? null : <GardenSettingsAt key={garden.id} at={at} garden={garden.id} shows="set here" />}
         <GardenSettingsAt at={at} garden={at.facts.home} shows="all" />
+        {at.facts.gardens
+          .filter((one) => one.id !== garden?.id)
+          .map((one) => (
+            <GardenIfSet key={one.id} at={at} garden={one.id} />
+          ))}
         <Group name="Safety's reviewers" note={null}>
           <Reviewers data={data} now={now} hosting={port.sections.hosting} onOpen={onOpen} />
         </Group>
       </div>
-      {garden === null ? null : <GardenSettingsAt key={garden.id} at={at} garden={garden.id} shows="set here" />}
     </SettingsSection>
   )
 }

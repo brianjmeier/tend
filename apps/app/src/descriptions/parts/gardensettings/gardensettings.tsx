@@ -119,6 +119,15 @@ function GardenIn({ at, garden, shows }: { readonly at: SettingsAt; readonly gar
   )
 }
 
+const setsAnything = (settings: DeclaredState, at: GardenRowAt): boolean => settings.listing.kind === "read" && settings.listing.listed.some((one) => !isSecret(one) && isHere(one.from, at.here))
+
+export function GardenIfSet({ at, garden }: { readonly at: SettingsAt; readonly garden: TendyId }) {
+  const settings = useGardenSettings(at.readers, at.places.atOf(garden), at.moved, KEPT_UNDER_SECRETS)
+  const [listed, setListed] = useState(false)
+  if (!listed && setsAnything(settings, at.places.rowAtOf(garden))) setListed(true)
+  return listed ? <GardenIn at={at} garden={garden} shows="set here" /> : null
+}
+
 export function GardenSettingsAt({ at, garden, shows }: { readonly at: SettingsAt; readonly garden: string; readonly shows: Shows }) {
   const named = gardenNamed(at.places, garden)
   return named.kind === "refused" ? <Refused why={named.why} /> : <GardenIn key={`${named.garden} ${shows}`} at={at} garden={named.garden} shows={shows} />

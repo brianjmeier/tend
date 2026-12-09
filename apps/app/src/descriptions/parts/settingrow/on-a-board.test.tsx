@@ -85,14 +85,14 @@ const NEVER = new Promise<never>(() => {})
 
 const STILL: UpdatesPort = { state: () => NEVER, install: () => NEVER, switchNow: () => NEVER, retry: () => NEVER, subscribe: () => NEVER, builds: () => NEVER, restart: () => NEVER }
 
-test("a garden's board holding a SettingsPage of the seven sections draws all seven and their rail, and its Gardens section shows Home and the board's own garden", async () => {
+test("a garden's board holding a SettingsPage of the seven sections draws all seven and their rail, and its Gardens section shows the board's own garden first, then Home", async () => {
   const client = daemon()
   const text = ['root = Stack("stack", [page])', "page = SettingsPage([SignInsSection(), SecretsSection(), GardensSection(), MachinesSection(), PhoneSection(), LookSection(), UpdatesSection()])"].join("\n")
   const { view } = drawnOnBoard(text, fixture(), MOSS, client.call, boardOf(client.call, MOSS, RESTING_APPEARANCE, STILL))
   const words = ["Sign-ins", "Secrets", "Gardens", "Machines", "Phone", "Look and keys", "Updates"]
   await waitFor(() => expect(view.container.querySelectorAll("[data-garden-settings]").length).toBe(2))
   const rail = within(view.getByRole("navigation", { name: "Settings sections" })).getAllByRole("button").map((press) => press.textContent)
-  expect([[...view.container.querySelectorAll("[data-settings-section] h2")].map((one) => one.textContent), rail, [...view.container.querySelectorAll<HTMLElement>("[data-garden-settings]")].map((one) => one.dataset["gardenSettings"])]).toEqual([words, words, [HOME, MOSS]])
+  expect([[...view.container.querySelectorAll("[data-settings-section] h2")].map((one) => one.textContent), rail, [...view.container.querySelectorAll<HTMLElement>("[data-garden-settings]")].map((one) => one.dataset["gardenSettings"])]).toEqual([words, words, [MOSS, HOME]])
 })
 
 test("a SettingsPage on a board opens at its top and scrolls the board to no section, where the page opened for a garden goes to Gardens", async () => {

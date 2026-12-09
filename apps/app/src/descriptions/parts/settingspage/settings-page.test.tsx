@@ -139,6 +139,23 @@ const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
 
 const ALWAYS = (): null => null
 
+const soundIn = (garden: TendyId, own: boolean): readonly ListedSetting[] => {
+  const from: From = own ? { kind: "chosen", at: garden } : { kind: "chosen", at: HOME }
+  const row = (each: Declared, value: Json, at: From): ListedSetting => ({ setting: { id: SettingId.spelled(each.id), path: [], label: each.label, control: each.control, value }, heading: each.heading, chosen: at.kind === "chosen" && at.at === garden, from: at, above: { kind: "chosen", at: HOME }, critical: null, aboveValue: each.default, default: each.default, items: null })
+  return [row(SOUND, !own, from), row(PACE, "steady", { kind: "chosen", at: HOME })]
+}
+
+const plantedIn = (planted: ReadonlyMap<TendyId, boolean>): FakeClient => {
+  const sets = new Map(planted)
+  const write = (choice: SettingChoice): Frame => {
+    sets.set(choice.tendy, choice.value !== null)
+    return answered({ kind: "done", done: { written: choice.id } })
+  }
+  return fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered(soundIn(HOME, false)), "tendies.settings": ({ tendy }) => answered(soundIn(tendy, sets.get(tendy) ?? false)), "settings.change": changedThrough(write), "tendies.picks": NO_PICKS, "models.startsOn": NOT_SERVED } })
+}
+
+const gardensRead = (client: FakeClient): readonly TendyId[] => [...new Set(client.calls.filter((call) => call.name === "tendies.settings").map((call) => (call.input as { readonly tendy: TendyId }).tendy))].sort()
+
 const NO_PICKS = (): Frame => answered({ entries: [], ladders: [] })
 
 const NOT_SERVED = (): Frame => answered({ kind: "unserved" })
@@ -189,7 +206,7 @@ const openGardenOn = async (client: Client, name: string, machines: readonly Mac
 
 const openGarden = (client: Client, name: string): Promise<void> => openGardenOn(client, name, LOCAL)
 
-const row = (id: string): HTMLElement => [...document.querySelectorAll<HTMLElement>(`[data-setting="${id}"]`)].at(-1)!
+const row = (id: string): HTMLElement => document.querySelector<HTMLElement>(`[data-setting="${id}"]`)!
 
 const mark = (id: string): string => row(id).querySelector("[data-source-mark] > span")?.textContent ?? ""
 
@@ -234,7 +251,7 @@ describe("the one page", () => {
     ])
   })
 
-  test("the page opens scrolled to the section it is sent to, and a garden sent to opens Gardens with that garden shown", async () => {
+  test("the page opens scrolled to the section it is sent to, and a garden sent to opens Gardens with that garden shown first", async () => {
     const opened: (readonly string[])[] = []
     for (const first of ["look", "machines", "gardens", BUILDER] as const) {
       const scroll = await shownOn(first, atHome([SOUND], ALWAYS).client, null)
@@ -245,7 +262,7 @@ describe("the one page", () => {
       ["look", HOME],
       ["machines", HOME],
       ["gardens", HOME],
-      ["gardens", HOME, BUILDER],
+      ["gardens", BUILDER, HOME],
     ])
   })
 
@@ -365,24 +382,50 @@ describe("the one page", () => {
     expect(said).toEqual(["gardens", "machines", "signins", "look"])
   })
 
-  test("Gardens holds Home's settings, its programs, models and when a rested Tendy's program stops among them, then the garden it opened for with its own", async () => {
+  test("Gardens holds Home's settings, its programs, models and when a rested Tendy's program stops among them, with the garden it opened for first, with its own", async () => {
     const home = atHome([SOUND, RELEASE, PROGRAMS_DECLARED], ALWAYS)
     await openGarden(home.client, "builder 1")
     const ids = (garden: TendyId): readonly string[] => [...document.querySelectorAll(`[data-settings-section="gardens"] [data-garden-settings="${garden}"] [data-setting]`)].map((one) => one.getAttribute("data-setting") ?? "")
     await waitFor(() => expect(ids(HOME)).toContain("agents.sound"))
     await waitFor(() => expect(ids(BUILDER)).toContain("programs"))
-    expect(home.gardenLists()).toEqual([BUILDER])
+    expect(home.gardenLists()).toEqual([BUILDER, INNER])
     expect([ids(HOME), ids(BUILDER)]).toEqual([
       ["models.release", "programs", "agents.sound"],
       ["models.release", "programs", "agents.sound"],
     ])
   })
 
-  test("Gardens shows Home and the garden it opened for, read once, and draws no menu of gardens", async () => {
+  test("Gardens shows the garden it opened for first, then Home, each garden read once, and draws no menu of gardens", async () => {
     const home = atHome([SOUND], ALWAYS)
     await openGarden(home.client, "fixer 2")
     const gardens = section("Gardens")
-    expect([shownGardens(), home.gardenLists(), within(gardens).queryByRole("button", { name: "Garden" }), gardens.querySelector('[aria-haspopup="menu"]'), within(gardens).getByRole("heading", { name: "fixer 2" }).tagName]).toEqual([[HOME, INNER], [INNER], null, null, "H3"])
+    expect([shownGardens(), home.gardenLists(), within(gardens).queryByRole("button", { name: "Garden" }), gardens.querySelector('[aria-haspopup="menu"]'), within(gardens).getByRole("heading", { name: "fixer 2" }).tagName]).toEqual([[INNER, HOME], [INNER, BUILDER], null, null, "H3"])
+  })
+
+  test("Gardens lists Home, then every garden that sets something itself with only what it sets, in garden order, and a garden that sets nothing has no block", async () => {
+    const client = plantedIn(new Map([[INNER, true]]))
+    await shownOn("signins", client, null)
+    await waitFor(() => expect(gardensRead(client)).toEqual([BUILDER, INNER]))
+    await waitFor(() => expect(shownGardens()).toEqual([HOME, INNER]))
+    const inner = gardenShown(INNER)!
+    expect([[...inner.querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting")), inner.querySelector("[data-heading-note]")?.textContent, [...inner.querySelectorAll("[data-source-mark]")].map((one) => [one.textContent, one.getAttribute("data-tone")])]).toEqual([["agents.sound"], "1 more as Home", [["set here", "accent"]]])
+  })
+
+  test("a garden listed for what it sets keeps its block and row once its last own value is cleared on the page", async () => {
+    const client = plantedIn(new Map([[INNER, true]]))
+    await shownOn("signins", client, null)
+    const sound = await waitFor(() => within(gardenShown(INNER)!).getByRole("switch", { name: "Sound" }))
+    await press(sound)
+    await waitFor(() => expect(changedChoices(client.calls).map((one) => [one.tendy, one.value])).toEqual([[INNER, null]]))
+    await act(async () => {})
+    expect([shownGardens(), [...gardenShown(INNER)!.querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting"))]).toEqual([[HOME, INNER], ["agents.sound"]])
+  })
+
+  test("opened for a garden, Gardens shows that garden first, even when it sets nothing itself, then Home and every other garden that sets something", async () => {
+    const client = plantedIn(new Map([[INNER, true]]))
+    await drawnIn(dataOn("local", LOCAL), client, BUILDER, null, () => {})
+    await waitFor(() => expect(shownGardens()).toEqual([BUILDER, HOME, INNER]))
+    expect(within(section("Gardens")).getAllByRole("heading", { level: 3 }).map((one) => one.textContent)).toEqual(["builder 1", "Home", "fixer 2", "Safety's reviewers"])
   })
 
   test("nothing on the page says internal, and no caption says who it is for", async () => {
@@ -907,11 +950,11 @@ describe("a garden's settings", () => {
     })
   }
 
-  test("its listing is read once as the page opens at it, and never polled", async () => {
+  test("its listing is read once as the page opens at it, and never polled, as is each other garden's to see whether it sets anything", async () => {
     const shown = atHome([REPOSITORY], ALWAYS)
     await openGarden(shown.client, "builder 1")
     await act(async () => {})
-    expect(shown.gardenLists()).toEqual([BUILDER])
+    expect(shown.gardenLists()).toEqual([BUILDER, INNER])
   })
 
   const chosenAt = async (client: Client, at: TendyId, id: string, value: Json): Promise<void> => void (await client.call("settings.change", { garden: at, changes: [{ id: SettingId.spelled(id), value, was: null }] }))

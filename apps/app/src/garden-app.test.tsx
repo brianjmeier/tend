@@ -112,7 +112,7 @@ describe("settings reopened in the same run", () => {
     await act(async () => fireEvent.click(body().getByRole("button", { name: "Close Settings" })))
     await waitFor(() => expect(body().queryByRole("tabpanel", { name: "Settings" })).toBeNull())
     await act(async () => fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-side]")!).getByRole("button", { name: /^Settings/ })))
-    expect(gardensShown(await body().findByRole("tabpanel", { name: "Settings" }))).toEqual([JUNIPER, DUSK_OTTER])
+    expect(gardensShown(await body().findByRole("tabpanel", { name: "Settings" }))).toEqual([DUSK_OTTER, JUNIPER])
   })
 })
 
@@ -122,10 +122,10 @@ describe("the gear in a garden's header", () => {
     return body().findByRole("tabpanel", { name: "Settings" })
   }
 
-  test("opens the Settings tab at Gardens with that garden shown, which reads that garden's settings", async () => {
+  test("opens the Settings tab at Gardens with that garden shown first, which reads that garden's settings", async () => {
     const { client } = mountedOn({ stream: [fixture()] }, openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), { runs: [] })
     const panel = await openSettingsFromGear("Moss")
-    expect([selected(), gardensShown(panel)]).toEqual(["Settings", [JUNIPER, MOSS]])
+    expect([selected(), gardensShown(panel)]).toEqual(["Settings", [MOSS, JUNIPER]])
     await waitFor(() => expect(callsTo(client, "tendies.settings")).toContainEqual({ tendy: MOSS }))
   })
 
@@ -135,7 +135,7 @@ describe("the gear in a garden's header", () => {
     const rail = within(within(panel).getByRole("navigation", { name: "Settings sections" }))
     await act(async () => fireEvent.click(rail.getByRole("button", { name: "Machines" })))
     await act(async () => fireEvent.click(rail.getByRole("button", { name: "Gardens" })))
-    expect(gardensShown(body().getByRole("tabpanel", { name: "Settings" }))).toEqual([JUNIPER, MOSS])
+    expect(gardensShown(body().getByRole("tabpanel", { name: "Settings" }))).toEqual([MOSS, JUNIPER])
   })
 
   test("on Home's board it opens Gardens with Home alone shown, and a second press after going to another section opens Gardens again", async () => {
