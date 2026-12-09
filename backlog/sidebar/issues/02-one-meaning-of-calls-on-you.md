@@ -1,5 +1,5 @@
 ID: SIDE-02
-Status: needs-triage
+Status: ready-for-agent
 Type: improvement
 Created: 2026-12-09
 Project: sidebar
@@ -19,3 +19,11 @@ Spec: [The sidebar](../spec.md)
 **How**: slice 1 of the Backyard design ([gardens/backyard.md](../../gardens/backyard.md), section 6). Behaviour is unchanged on landing: everything that calls on you today still does.
 
 **How it is proved**: the existing tests, plus one where an assumption ask makes the row state, the leaf and the T key agree.
+
+## Ruled, 9 Dec
+
+- **A went-ahead ask keeps calling on him.** No change from today. Correction to **Why**: row state and `needsUnder` both count assumption asks today. They disagree on two things: refused Safety calls, which only `needsUnder` counts, and reach, the Tendy and its helpers against the whole subtree.
+- **A Tendy cut by a restart is revived on its own** (MACH-04, on main since 81caac593b and 9a55a6fccc). Brian: "it should continue automatically on all those cases, why are we stalling?" It stays `stoppedByDaemon` only in two cases:
+  - **Its revival is refused** (role gone, program not listed, branch gone). Then it calls on him, and its line gives the reason.
+  - **Its garden has Automations off.** That is his own choice, so it does not call on him.
+- `callsOnYou` will also read snooze (backyard.md R5), so it is written to take the garden's snooze into account from the start.

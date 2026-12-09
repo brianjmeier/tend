@@ -254,14 +254,14 @@ The tree of gardens down the window's side: what each row says about its Tendy, 
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [SIDE-01 — The sidebar's leaf says what each Tendy is doing](sidebar/issues/01-the-sidebars-leaf-says-what-each-tendy-is-doing.md) | feature | in-review |
-| [SIDE-02 — One meaning of "calls on you", read by the leaf, the T key, notifications and Home's Needs you](sidebar/issues/02-one-meaning-of-calls-on-you.md) | improvement | needs-triage |
+| [SIDE-02 — One meaning of "calls on you", read by the leaf, the T key, notifications and Home's Needs you](sidebar/issues/02-one-meaning-of-calls-on-you.md) | improvement | ready-for-agent |
 | [SIDE-04 — What the leaf cannot say yet](sidebar/issues/04-states-the-leaf-cannot-show-yet.md) | improvement | needs-triage |
 
 **Waits on you**
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [SIDE-03 — What needs you comes first in the sidebar, without taking away the order you dragged](sidebar/issues/03-what-needs-you-comes-first.md) | decision | needs-info |
+| [SIDE-03 — What needs you comes first in the sidebar, without taking away the order you dragged](sidebar/issues/03-what-needs-you-comes-first.md) | decision | ready-for-agent |
 
 ### Gardens
 
@@ -271,7 +271,7 @@ A garden and its Tendies: how a garden is started, set up, moved, stored and end
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [GDN-01 — A Backyard garden keeps gardens for later, and any garden can be moved into another](gardens/issues/01-a-backyard-garden-keeps-gardens-for-later.md) | feature | needs-info |
+| [GDN-01 — A Backyard garden keeps gardens for later, and any garden can be moved into another](gardens/issues/01-a-backyard-garden-keeps-gardens-for-later.md) | feature | ready-for-agent |
 | [GDN-02 — "Grows in" lists every Tendy on the machine in one flat list](gardens/issues/02-grows-in-lists-every-tendy-in-one-flat-list.md) | bug | needs-triage |
 | [GDN-03 — A Tendy running a long check does not read as idle to its Gardener](gardens/issues/03-a-tendy-running-a-long-check-does-not-read-as-idle-to-its-gardener.md) | bug | needs-triage |
 | [GDN-04 — A brief that mentions a tool is refused as if it told the Tendy to call it](gardens/issues/04-a-brief-that-mentions-a-tool-is-refused-as-if-it-told-the-tendy-to-call-it.md) | bug | needs-triage |

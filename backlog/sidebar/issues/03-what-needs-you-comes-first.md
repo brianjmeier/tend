@@ -1,5 +1,5 @@
 ID: SIDE-03
-Status: needs-info
+Status: ready-for-agent
 Type: decision
 Created: 2026-12-09
 Project: sidebar
@@ -23,3 +23,7 @@ Blocked by: SIDE-02
 Lean: A first. It answers "what needs me on top" without moving a row under his hand, and B can follow as a per-garden setting if the shelf is not enough.
 
 **How it is proved**: picture of the sidebar with three Tendies calling and none calling, in light and dark; T walks the shelf in its order; a drag order survives.
+
+## Ruled, 9 Dec
+
+Brian picked **B: float and sink in place**, within siblings, only at calm moments, as a garden setting ("Order: as I placed it, or by what needs me") that an agent can set too. A dragged garden is pinned. Snoozed gardens leave the tree for the Backyard (backyard.md R3), so they need no sinking.

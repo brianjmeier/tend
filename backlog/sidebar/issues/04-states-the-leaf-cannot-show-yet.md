@@ -12,7 +12,7 @@ Blocked by: SIDE-02
 
 **What**:
 
-- **Stopped by a restart** (`stoppedByDaemon`): only the person can press Continue, yet it reads "not moving" and T skips it. Whether it calls on you is ruled in SIDE-02.
+- **Stopped by a restart** (`stoppedByDaemon`): revived on its own since MACH-04. It stays stopped only when its revival is refused, and then it calls on him with the reason (ruled in SIDE-02, 9 Dec), or when Automations is off in its garden, and then it stays still and quiet.
 - **Home choosing** (a need without an ask, `needsUnder`): not a waits look, since T does not reach it. Same ruling.
 - **A run left in the background after the turn ended**: reads as resting until GDN-03 lands; then it breezes like work.
 - **Home keeps its house**: Home has no sprout, so it never sways. Whether Home becomes a sprout is a brand question (the T key is the wordmark's sprout).

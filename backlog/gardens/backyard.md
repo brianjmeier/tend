@@ -1,8 +1,39 @@
-# The Backyard: a garden that keeps working slowly and never calls on you
+# The Backyard: where snoozed gardens wait, working slowly
 
-Design for [GDN-01](issues/01-a-backyard-garden-keeps-gardens-for-later.md), written 9 Dec 2026 from Brian's words of that day. Not ruled: the open questions in section 7 wait on him.
+Design for [GDN-01](issues/01-a-backyard-garden-keeps-gardens-for-later.md). Written 9 Dec 2026 from Brian's words of that day, and ruled by him the same evening. Ruling 0 changes the design, so sections 1 to 8 below are the earlier draft. Where a section disagrees with a ruling, the ruling wins.
 
-Read on `claude/youthful-snyder-621e7b` (head 317b27bb03), with GDN-01, GDN-18, `backyard-PLAN.md` (3 Dec) and Brian's setup folder `~/dev/ai-sharing/brian-setup/tend-gardens/`. Nothing was edited.
+## 0. Rulings, 9 Dec
+
+Brian: "What about instead of having a backyard we just have snooze be that. When a garden is snoozed is on the backyard. And all gardens that are snoozed are organized by the backyard gardener (That's special) and are aware until when they are snoozed. But we merge the concepts and this make it impossible for work to be silent forever."
+
+```
+garden ──"snooze until Fri 9:00"──►  Backyard (its machine's, last in the sidebar)
+                                       ├─ Theo PRs        until Fri 9:00
+                                       └─ Upkeep / Reed   until 15 Dec
+                                     Backyard Gardener (special): tells each
+                                     Tendy "snoozed until <time>", organizes
+                                            │
+                       snooze ends ◄────────┘
+garden goes back to its place ──► one summary notice; its asks call on you again
+```
+
+| # | Ruling |
+|---|---|
+| R0 | One concept. A snoozed garden is in the Backyard, and a garden in the Backyard is snoozed. There is no "calls on you only when you look" setting: every snooze has an end, so no work stays silent forever. Storage for later is a long snooze. |
+| R1 | Snooze is a setting on any garden: snoozed until a time, or not. There is no "remind by" (Q2). |
+| R2 | The end is chosen from presets (Later today, Tomorrow morning, Next Monday, In a week) or a picked date. There is no "forever". Wake now ends the snooze early. |
+| R3 | Snoozing moves the garden into its machine's Backyard, at the bottom of the sidebar. When the snooze ends it goes back where it was. Each machine has one Backyard and one Backyard Gardener (Q11). |
+| R4 | A snoozed garden keeps working slowly. The pace lives in his config: 3 turns at once and no rest (Q8). |
+| R5 | While snoozed, nothing in it calls on him: no halo, no T stop, no notification, no place in Home's Needs you. |
+| R6 | A question only he can answer: where it can, the Tendy takes the safest choice it can undo, goes on, and leaves the question open to change. Where it cannot, it waits, listed first on the Backyard's board. Either way the question reaches him when the snooze ends (Q3). |
+| R7 | Program asks stay quiet and are listed first on the Backyard's board, and the keeper skips that Tendy (Q4). Safety's refused-call asks stay quiet too, and Safety still decides every call (Q5). |
+| R8 | When a snooze ends he gets one summary notice ("Theo PRs is back: 3 decisions made alone, 1 question waiting"), and its open asks call on him again (Q6). |
+| R9 | An agent may snooze a garden, but it asks him first and gives its reason (Q10). |
+| R10 | No spend budget for now: the pace is enough (Q9). |
+| R11 | Automations is independent of snooze (Q14). |
+| R12 | Moving into the Backyard is the snooze itself, so code does it and no Gardener agrees. Moving out is the wake (Q12). `stands` is dropped: the Backyard is last by construction (Q13). |
+| R13 | Order of work: snooze, the Backyard, pace and the wake notice first. The Gardener's organizing (shelves, duplicates, dependencies) is the next slice. |
+| R14 | It is built in one workflow, slice by slice. Each slice gets tests, a cold review and a design look, and he sees screenshots before any UI lands. |
 
 ## 1. What changed since GDN-01
 
