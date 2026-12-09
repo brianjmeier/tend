@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup } from "@testing-library/react"
 
-import { TendyId, type Revival } from "../../../../packages/protocol/src/index"
+import { AskId, TendyId, type Revival } from "../../../../packages/protocol/src/index"
 import { asksCalling } from "../../../../packages/view/src/calls"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import { fillBoard, gardenFactsOf, homePoseOf, tendyRowOf } from "../../../../packages/view/src/fill"
@@ -111,7 +111,7 @@ describe("one meaning of calls on you: the row's state, its leaf and the T key a
 
   test("an ask from a Tendy the page does not know yet is still noticed, so no question goes unheard while its Tendy is on its way", () => {
     const data = fixture()
-    const stray = { ...data.asks[0]!, id: data.asks[0]!.id + "-stray", from: at("t-not-here-yet") }
+    const stray = { ...data.asks[0]!, id: AskId.spelled("ask-stray"), from: at("t-not-here-yet") }
     expect(asksCalling({ ...data, asks: [...data.asks, stray] }).map((ask) => ask.id)).toContain(stray.id)
   })
 
