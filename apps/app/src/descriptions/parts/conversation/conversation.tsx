@@ -16,6 +16,7 @@ import { CardsContext, type CardsBeside } from "../../../transcript/cards"
 import { useScroll, useSizeOf, type Box, type Scroll } from "../../../transcript/scroll"
 import { isEditable, ownerOf } from "../../../shell/keys"
 import { useWindowPorts } from "../../window"
+import { boxInFrame } from "../../../comments/frame-words"
 import { askIn, boardIn, helpersOf, tendyIn, useLive } from "../../live"
 import { Corner, useBubble, type Bubble } from "../tendy/tendy"
 import { aboveSmallest, besideOf, coversPane, onPhone, smallerOf, smallestOf } from "../tendy/sizes"
@@ -156,12 +157,8 @@ type Brought = Extract<BoardView, { readonly kind: "bring" | "note" | "element" 
 
 const elementIn = (card: HTMLElement, element: string, world: HTMLElement, scroll: Scroll): Box | null => {
   const frame = card.querySelector("iframe")
-  const page = frame?.contentDocument ?? null
-  const inner = page?.getElementById(element) ?? null
-  if (frame === null || page === null || page.body === null || inner === null) return null
-  const placed = scroll.box(frame, world)
-  const within = scroll.box(inner, page.body)
-  return { x: placed.x + within.x, y: placed.y + within.y, width: within.width, height: within.height }
+  const inner = frame?.contentDocument?.getElementById(element) ?? null
+  return frame === null || inner === null ? null : boxInFrame(frame, inner, world, scroll)
 }
 
 const cardTarget = (world: HTMLElement, region: string, measured: Measured): Target | null => {
@@ -310,7 +307,8 @@ function Zoom({ camera, onView, pane, mode }: { readonly camera: Camera; readonl
   )
 }
 
-function Canvas({ tendy, held, covers, talk, crowds, uncover, shrink, over }: { readonly tendy: TendyId; readonly held: ReactNode; readonly covers: (pane: Size) => boolean; readonly talk: (pane: Size) => number; readonly crowds: (pane: Size) => boolean; readonly uncover: (pane: Size) => void; readonly shrink: (pane: Size) => boolean; readonly over: (pane: Size) => ReactNode }) {
+function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly held: ReactNode; readonly bubble: Bubble }) {
+  const talk = (size: Size): number => besideOf(bubble.keptIn(size), size)
   const scroll = useScroll()
   const live = useLive()
   const offered = useOffered()
@@ -498,28 +496,28 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, shrink, over }: { 
   const outlinedKey = JSON.stringify([...new Set([...unseen, lit, focused])].filter((region) => region !== null).sort())
   const outlined = useMemo(() => new Set<string>(JSON.parse(outlinedKey)), [outlinedKey])
   const changed = measured.cards.filter((card) => unseen.has(card.region))
-  const covering = covers(pane)
+  const covering = coversPane(bubble.keptIn(pane), pane)
   const opening = fitOf(extent, pane, talk).scale
   const looked = shown === "shown" && !covering ? changed.filter((card) => inView(onScreen(card.box, camera), pane, measured.covered, camera.scale, opening)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
   useSeenAfter(looked, see)
-  const openBeside = (covered: Box): Box => {
-    const free = clearOf(openPartOf(pane, covered), measured.foot, [])
-    return onPhone(pane) ? clearOf(free, [], measured.head) : clearOf(free, measured.head, [])
+  const phone = onPhone(pane)
+  const openIn = (seen: Box): Box => {
+    const free = clearOf(seen, measured.foot, [])
+    return phone ? clearOf(free, [], measured.head) : clearOf(free, measured.head, [])
   }
   const seen = openPartOf(pane, measured.covered)
   const free = clearOf(seen, measured.foot, [])
-  const open = openBeside(measured.covered)
+  const open = openIn(seen)
   now.current = { camera, extent, pane, open: covering ? { x: 0, y: 0, ...pane } : open, held: measured.held, talk }
-  const goToTarget = ({ region, element, box }: Target, from: Camera): void => {
-    element.tabIndex = -1
-    element.focus({ preventScroll: true })
-    moveTo(broughtIn(box, from, open))
+  const focusOn = (element: HTMLElement, region: string): void => {
     setFocused(region)
     element.addEventListener("blur", () => setFocused((was) => (was === region ? null : was)), { once: true })
   }
-  const goTo = (region: string, from: Camera): void => {
-    const target = world.current === null ? null : cardTarget(world.current, region, measured)
-    if (target !== null) goToTarget(target, from)
+  const goTo = ({ region, element, box }: Target, from: Camera): void => {
+    element.tabIndex = -1
+    element.focus({ preventScroll: true })
+    moveTo(broughtIn(box, from, open))
+    focusOn(element, region)
   }
   const goToAsk = (ask: AskId, from: Camera): void => {
     const found = measured.asks.find((one) => one.region === ask)
@@ -530,15 +528,15 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, shrink, over }: { 
     element.focus({ preventScroll: true })
     const box = found?.box ?? (card === null || world.current === null ? null : scroll.box(card, world.current))
     if (box !== null) moveTo(broughtIn(box, from, open))
-    if (card?.dataset.card === undefined) return
-    const region = card.dataset.card
-    setFocused(region)
-    element.addEventListener("blur", () => setFocused((was) => (was === region ? null : was)), { once: true })
+    if (card?.dataset.card !== undefined) focusOn(element, card.dataset.card)
   }
   const beside: CardsBeside = {
     nameOf: (region) => (measured.cards.some((card) => card.region === region) ? nameOn(board, region, named) : null),
     light: setLit,
-    go: (region) => goTo(region, camera),
+    go: (region) => {
+      const target = world.current === null ? null : cardTarget(world.current, region, measured)
+      if (target !== null) goTo(target, camera)
+    },
     goAsk: (ask) => goToAsk(ask, camera),
   }
   const wished = useSyncExternalStore(shows.watch, () => shows.wanted(tendy))
@@ -551,9 +549,10 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, shrink, over }: { 
     const target = world.current === null ? null : targetIn(world.current, wished, measured, scroll)
     if (target === null) return
     const from = camera.scale < readableFloor(opening) ? scaledAbout(camera, opening, centreOf(pane)) : camera
-    if ((covering || crowdedBy(target.box, from.scale, open, openBeside(NO_BOX))) && shrink(pane)) return
+    const smaller = smallerOf(bubble.keptIn(pane), pane)
+    if (smaller !== null && (covering || crowdedBy(target.box, from.scale, open, openIn(openPartOf(pane, NO_BOX))))) return bubble.keep(smaller)
     shows.drop(tendy)
-    goToTarget(target, from)
+    goTo(target, from)
   }, [wished, measured, covering, pane.width])
   const { ask } = usePresses()
   const view = (asked: BoardView): void => askView(shows, ask, { tendy, view: asked })
@@ -568,7 +567,6 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, shrink, over }: { 
   const heldBack = useHeldBack()
   const [showResolved, setShowResolved] = useState(false)
   const [, setStripTall] = useState(0)
-  const phone = onPhone(pane)
   useLayoutEffect(() => {
     if (strip === null) return
     const read = (): void => setStripTall(scroll.box(strip, strip).height)
@@ -597,7 +595,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, shrink, over }: { 
     moveTo(next)
   }, [asked, open.y, open.height, camera.x, camera.y, camera.scale])
   const makeRoom = (needed: Size): void => {
-    if (phone && crowds(pane) && !covering && needed.height > open.height - 2 * MARGIN_PX) uncover(pane)
+    if (phone && aboveSmallest(bubble.keptIn(pane)) && !covering && needed.height > open.height - 2 * MARGIN_PX) bubble.keep(smallestOf(bubble.keptIn(pane), pane))
   }
   const seat: CanvasSeat = {
     layer,
@@ -762,7 +760,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, shrink, over }: { 
         covers={[...(measured.selected === null ? [] : [ringAround(onScreen(measured.selected, camera), camera.scale)]), ...measured.cards.map((card) => onScreen(card.box, camera))]}
         onGo={(box) => moveTo(broughtIn(box, camera, open))}
       />
-      <CardsContext.Provider value={covering ? null : beside}>{over(pane)}</CardsContext.Provider>
+      <CardsContext.Provider value={covering ? null : beside}>{<Corner tendy={tendy} pane={pane} bubble={bubble} />}</CardsContext.Provider>
       {panelLayout === null || panelLayout.kind === "sheet" ? null : panel(panelLayout, () => setListed(false))}
       <div ref={setSheet} data-canvas-sheet="" className="pointer-events-none absolute inset-0 z-[3]" />
       {panelLayout !== null && panelLayout.kind === "sheet" && sheet !== null ? createPortal(
@@ -776,16 +774,9 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, shrink, over }: { 
   )
 }
 
-const shrunk = (bubble: Bubble, pane: Size): boolean => {
-  const next = smallerOf(bubble.keptIn(pane), pane)
-  if (next === null) return false
-  bubble.keep(next)
-  return true
-}
-
 function Laid({ tendy, held }: { readonly tendy: TendyId; readonly held: ReactNode }) {
   const bubble = useBubble(tendy)
-  return <Canvas tendy={tendy} held={held} covers={(pane) => coversPane(bubble.keptIn(pane), pane)} talk={(pane) => besideOf(bubble.keptIn(pane), pane)} crowds={(pane) => aboveSmallest(bubble.keptIn(pane))} uncover={(pane) => bubble.keep(smallestOf(bubble.keptIn(pane), pane))} shrink={(pane) => shrunk(bubble, pane)} over={(pane) => <Corner tendy={tendy} pane={pane} bubble={bubble} />} />
+  return <Canvas tendy={tendy} held={held} bubble={bubble} />
 }
 
 export const DrawnConversation = drawn(Conversation, ({ props, held }) => {

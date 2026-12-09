@@ -32,12 +32,18 @@ export const wordsAt = (frame: HTMLIFrameElement | null, at: Spot, pointed: (doc
 
 const drawn = (element: Element): element is HTMLElement => "offsetWidth" in element
 
+export const boxInFrame = (frame: HTMLIFrameElement, inner: HTMLElement, outer: HTMLElement, scroll: Scroll): Box | null => {
+  const body = frame.contentDocument?.body ?? null
+  if (body === null) return null
+  const inFrame = scroll.box(inner, body)
+  const placed = scroll.box(frame, outer)
+  return { x: placed.x + inFrame.x, y: placed.y + inFrame.y, width: inFrame.width, height: inFrame.height }
+}
+
 export const wordsBoxAt = (frame: HTMLIFrameElement | null, drawing: HTMLElement, at: Spot, scroll: Scroll): Box | null => {
   const document = frame?.contentDocument ?? null
   const under = document === null ? null : scroll.pointed(document, at)
   const block = under === null ? null : (under.closest(BLOCK) ?? under)
-  if (frame === null || document === null || block === null || !drawn(block) || document.body === null) return null
-  const inFrame = scroll.box(block, document.body)
-  const placed = scroll.box(frame, drawing)
-  return { x: placed.x + inFrame.x, y: placed.y + inFrame.y, width: inFrame.width, height: inFrame.height }
+  if (frame === null || block === null || !drawn(block)) return null
+  return boxInFrame(frame, block, drawing, scroll)
 }

@@ -282,10 +282,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
       if (kept === undefined || kept.body.kind !== "scripted" || !kept.body.tells) return { kind: "refused", answer: refused("denied", `page ${shown} in ${region} was not drawn to send ${placed.name} words, so nothing was sent`) }
       return { kind: "page", page: shown }
     },
-    holdsPage: (tendy, region) =>
-      sent()
-        .filter((one) => one.tendy === tendy)
-        .some(({ part }) => part.draws.some((one) => one.region === region && part.pages.some((kept) => pointsAt(one.view, tendy, kept.page)))),
+    holdsPage: (tendy, region) => keptIn(tendy, region) !== undefined,
     pageWords: (tendy, region) => {
       const kept = keptIn(tendy, region)
       return kept === undefined || kept.body.kind !== "markdown" ? null : { words: kept.body.markdown, revision: kept.revision }

@@ -16,7 +16,7 @@ export const showsOf = (): Shows => {
   const held = new Map<TendyId, BoardView>()
   const waiting = new Map<TendyId, BoardView>()
   const watchers = new Set<() => void>()
-  const inView = { tendies: [] as readonly TendyId[] }
+  let inView: readonly TendyId[] = []
   const told = (): void => watchers.forEach((changed) => changed())
   const want = (wish: Wish): void => {
     held.set(wish.tendy, wish.view)
@@ -25,7 +25,7 @@ export const showsOf = (): Shows => {
   return {
     want,
     later: (wish) => {
-      if (inView.tendies.includes(wish.tendy)) return want(wish)
+      if (inView.includes(wish.tendy)) return want(wish)
       waiting.set(wish.tendy, wish.view)
     },
     wanted: (tendy) => held.get(tendy) ?? null,
@@ -33,7 +33,7 @@ export const showsOf = (): Shows => {
       if (held.delete(tendy)) told()
     },
     keepOnly: (shown) => {
-      inView.tendies = shown
+      inView = shown
       const gone = [...held.keys()].filter((tendy) => !shown.includes(tendy))
       gone.forEach((tendy) => held.delete(tendy))
       const come = [...waiting].filter(([tendy]) => shown.includes(tendy))

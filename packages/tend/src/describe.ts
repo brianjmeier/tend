@@ -99,7 +99,7 @@ export const notesIn = (text: string): readonly string[] => headsIn(text.split("
 
 const unnoteStatements = (lines: readonly string[], name: string): Statements => {
   const notes = notesIn(lines.join("\n"))
-  if (!notes.includes(name)) return refusedWith(noNoteWords(name, notes, "taken off"))
+  if (!notes.includes(name)) return refusedWith(noNoteWords(name, notes, "taken off", "your"))
   const statement = statementOf(name)
   const prefix = helpersOf(statement)
   const helpers = headsIn(lines).filter((head) => head.name.startsWith(prefix)).map((head) => `${head.name} = null`)

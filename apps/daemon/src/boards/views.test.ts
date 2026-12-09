@@ -24,7 +24,7 @@ const board = (): BoardRead => ({ kind: "board", kept: REGIONS, shown: REGIONS }
 const CANVAS = RegionId.spelled("canvas")
 
 const PAGES: ReadonlyMap<RegionId, PageBody> = new Map<RegionId, PageBody>([
-  [PLAN, { kind: "html", html: '<h1>Plan</h1><section id="risks"><p>Seed may be late</p></section><p data-id="later">Later</p>' }],
+  [PLAN, { kind: "html", html: '<h1>Plan</h1><!-- <p id="old">Old</p> --><section id="risks"><p title=" id=hidden ">Seed may be late</p></section><p data-id="later">Later</p><script>const id = "<p id=scripted>"</script>' }],
   [CANVAS, { kind: "markdown", markdown: "# Canvas" }],
 ])
 
@@ -108,7 +108,7 @@ describe("board.view, the one tool for what the person sees of a board", () => {
     const kept = shown.asked()
     const asked = await call(by(fern), { garden: fern, view: { kind: "note", note: "sowing" } })
     expect([[missing, none].map((one) => (one.kind === "refused" ? one.refusal.why : one.kind)), kept, asked.kind, shown.asked().map((one) => one.view)]).toEqual([
-      ["harvest is not a note of your board: its notes are sowing", "t-sorrel's board holds no note, so there is no note harvest to bring"],
+      ['"harvest" is not a note of your board: its notes are sowing', 't-sorrel\'s board holds no note, so "harvest" is not brought'],
       [],
       "done",
       [{ kind: "note", note: "sowing" }],
@@ -121,11 +121,14 @@ describe("board.view, the one tool for what the person sees of a board", () => {
       const answer = await call(by(fern), { garden: fern, view: { kind: "element", region, element } })
       return answer.kind === "refused" ? answer.refusal.why : answer.kind
     }
-    const refusals = [await why(PLAN, "later"), await why(PLAN, "#risks"), await why(CANVAS, "risks"), await why(RegionId.spelled("attic"), "risks")]
+    const refusals = [await why(PLAN, "later"), await why(PLAN, "old"), await why(PLAN, "hidden"), await why(PLAN, "scripted"), await why(PLAN, "#risks"), await why(CANVAS, "risks"), await why(RegionId.spelled("attic"), "risks")]
     const kept = shown.asked()
     expect([refusals, kept, await why(PLAN, "risks"), shown.asked().map((one) => one.view)]).toEqual([
       [
-        'the page in plan has no element with id "later"',
+        'the page in plan has no element with id "later": its ids are risks',
+        'the page in plan has no element with id "old": its ids are risks',
+        'the page in plan has no element with id "hidden": its ids are risks',
+        'the page in plan has no element with id "scripted": its ids are risks',
         'element "#risks" is not an id: name one element by its id, without # and without spaces or quotes',
         "the page in canvas is markdown, whose elements have no ids: bring the region itself, or write the page as html with an id on the element",
         "attic is not a region of your board: its regions are plan, canvas",

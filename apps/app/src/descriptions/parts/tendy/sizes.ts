@@ -101,7 +101,7 @@ export const smallerOf = (kept: Kept, pane: Size): Kept | null => {
   return next === undefined ? null : { ...kept, ...next }
 }
 
-export const besideOf =(kept: Kept, pane: Size): number => (kept.open && !onPhone(pane) && !coversPane(kept, pane) ? pixelsOf(kept, pane).width + INSET_PX : 0)
+export const besideOf = (kept: Kept, pane: Size): number => (kept.open && !onPhone(pane) && !coversPane(kept, pane) ? pixelsOf(kept, pane).width + INSET_PX : 0)
 
 export const bubbleStyleOf = (kept: Kept, pane: Size): { readonly width: number; readonly height: number | undefined; readonly maxHeight: number } => {
   const size = pixelsOf(kept, pane)

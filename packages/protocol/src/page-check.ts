@@ -138,6 +138,8 @@ const piecesOf = (html: string): readonly Piece[] => {
   return pieces
 }
 
+export const pageIdsOf = (html: string): readonly string[] => piecesOf(html).flatMap((piece) => (piece.kind === "tag" && !piece.tag.closing ? [piece.tag.attributes.get("id") ?? ""] : [])).filter((id) => id !== "")
+
 type Fold = { readonly closed: boolean; summary: boolean }
 
 type Run = { words: number; showing: number; readonly first: string[]; kind: string }

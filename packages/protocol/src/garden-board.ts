@@ -29,14 +29,14 @@ const settled = (board: GardenBoard, template: Template, proposals: readonly Pro
 
 export const samePlaced = (one: PlacedCard, other: PlacedCard): boolean => (one.kind === "note" ? other.kind === "note" && one.name === other.name : other.kind === "region" && one.region === other.region)
 
-export const noNoteWords = (name: string, notes: readonly string[], undone: string): string =>
-  notes.length === 0 ? `your board holds no note, so ${JSON.stringify(name)} is not ${undone}` : `${JSON.stringify(name)} is not a note of your board: its notes are ${notes.join(", ")}`
+export const noNoteWords = (name: string, notes: readonly string[], undone: string, whose: string): string =>
+  notes.length === 0 ? `${whose} board holds no note, so ${JSON.stringify(name)} is not ${undone}` : `${JSON.stringify(name)} is not a note of ${whose} board: its notes are ${notes.join(", ")}`
 
 export const notARegionWords = (shown: readonly Region[], region: string, whose: string): string => `${region} is not a region of ${whose} board: its regions are ${shown.map((one) => one.id).join(", ")}`
 
 export const withPlace = (board: GardenBoard, place: CardPlace, notes: readonly string[]): Changed => {
   const { card } = place
-  if (card.kind === "note" && !notes.includes(card.name)) return refused(noNoteWords(card.name, notes, "placed"))
+  if (card.kind === "note" && !notes.includes(card.name)) return refused(noNoteWords(card.name, notes, "placed", "your"))
   const shown = shownRegions(board)
   if (card.kind === "region" && !shown.some((one) => one.id === card.region)) return refused(notARegionWords(shown, card.region, "your"))
   return { kind: "board", board: { ...board, places: [...board.places.filter((one) => !samePlaced(one.card, card)), place] } }
