@@ -65,7 +65,7 @@ export const read = async (id: string, from: string) => {
 
 const built = async (): Promise<string> => {
   const compiler = await compile(await Bun.file(SHEET).text(), { base: dirname(SHEET.pathname), loadStylesheet: read })
-  return flattened(compiler.build([...MOVES, "peeks", "transition-colors", "transition-transform"]))
+  return flattened(compiler.build([...MOVES, "peeks", "leaf", "transition-colors", "transition-transform"]))
 }
 
 const CSS = await built()

@@ -3,23 +3,22 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import type { After, TendyId } from "../../../../../../packages/protocol/src/index"
 import { Gardens } from "../../../../../../packages/kit/src/parts/gardens/gardens"
 import { gardenTreeOf, placedBefore, type GardenTree } from "../../../../../../packages/view/src/fill"
-import { listedAt, type Choice, type MoveAsked, type Palette, type TendyRowView } from "../../../../../../packages/view/src/index"
+import { activityOf, listedAt, type Choice, type MoveAsked, type Palette, type TendyRowView } from "../../../../../../packages/view/src/index"
 import { cx, Icon } from "../../../kit/icons"
-import { NAV_GLYPH, navGround, navRowClass } from "../../../kit/primitives"
+import { navGround, navRowClass } from "../../../kit/primitives"
 import { usePointerDrag, type Point, type PointerDrag } from "../../../kit/pointer-drag"
 import { WordsDialog, type WordsAsked } from "../../../kit/words-dialog"
-import { stepOf, treeLines, type ListedLine } from "../../region-kinds/lines"
+import { lookOf, stepOf, treeLines, type LeafLook, type ListedLine } from "../../region-kinds/lines"
+import { Leaf } from "../../../kit/leaf"
 import { WaitingCount } from "../../region-kinds/regions"
 import { movingWhy, RowMenu } from "../../region-kinds/tendy-menu"
-import { gardenInView, pathTo, Reading, waitsOnYou, type Live } from "../../live"
+import { callingRows, gardenInView, pathTo, Reading, type Live } from "../../live"
 import { drawn } from "../drawing"
 import { NameInPlace, sideSpot } from "../../name-in-place"
 import { GlyphPress, glyphPressClass } from "../../../kit/glyph-press"
 import { Tip } from "../../../kit/tip"
 
 const NO_HOME = { words: "No garden is here yet." }
-
-const WAITS = "waits on you"
 
 const STEP = 16
 
@@ -36,12 +35,23 @@ const MARK: Readonly<Record<Palette, string>> = {
   unlisted: "text-faint",
 }
 
-type Seen = { readonly live: Live; readonly chosen: TendyId | null; readonly path: ReadonlySet<TendyId>; readonly tree: GardenTree }
+type Seen = { readonly live: Live; readonly chosen: TendyId | null; readonly calling: ReadonlySet<TendyId>; readonly tree: GardenTree }
 
-const parentOf = (seen: Seen, tendy: TendyId): TendyId | null => seen.live.data.tendies.find((one) => one.id === tendy)?.parent ?? null
+const named = (rows: readonly TendyRowView[]): string => rows.map((one) => one.name).join(", ")
 
-const marked = (seen: Seen, { row, depth }: ListedLine): boolean =>
-  depth > 0 && row.id !== seen.chosen && parentOf(seen, row.id) !== seen.chosen && !seen.path.has(row.id) && waitsOnYou(seen.live, row.id)
+const toldOf = ({ look, own, inside }: LeafLook): string | null => {
+  if (look === "waits") {
+    if (!own) return `inside, waits on you: ${named(inside)}`
+    return inside.length === 0 ? "waits on you" : `waits on you, and inside: ${named(inside)}`
+  }
+  if (look === "working") return own ? "working" : "working inside"
+  if (look === "stuck") return own ? "not moving" : "not moving inside"
+  return null
+}
+
+const CARET_ROOM = 9
+
+const CARET = 8
 
 const opened = (seen: Seen, row: TendyRowView) => seen.live.act({ kind: "open", subject: seen.tree.lineOf(row).subject })
 
@@ -133,11 +143,14 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
   const here = row.id === seen.chosen
   const said = seen.tree.lineOf(row)
   const name = said.name
-  const waits = marked(seen, line)
+  const look = lookOf(line, seen.calling, (one) => activityOf(seen.live.data, one.id))
+  const told = toldOf(look)
+  const washed = look.look === "waits" && !here
+  const leaf = <Leaf glyph={said.glyph} look={look.look} here={here} palette={row.palette} ink={MARK[row.palette]} />
   const moving = row.moves.moving
   const held = drag.held?.dragged.id === row.id
   const into = drag.target?.kind === "into" && drag.target.parent.value === row.id
-  const ground = into ? "bg-accent-wash ring-1 ring-inset ring-accent" : held ? "" : navGround(here)
+  const ground = into ? "bg-accent-wash ring-1 ring-inset ring-accent" : held ? "" : washed ? "bg-waits-wash" : navGround(here)
   return (
     <>
     <div
@@ -145,13 +158,14 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
       aria-level={depth + 1}
       aria-current={here ? "page" : undefined}
       aria-expanded={fold === "leaf" ? undefined : fold === "open"}
-      aria-label={[name, ...(moving === null ? [] : [moving]), ...(waits ? [WAITS] : [])].join(", ")}
+      aria-label={[name, ...(moving === null ? [] : [moving])].join(", ")}
+      {...(told === null ? {} : { "aria-description": told })}
       tabIndex={stop ? 0 : -1}
       data-garden={row.id}
       data-name-spot={sideSpot(row.id)}
       data-group={depth === 1 ? "" : undefined}
       style={{ paddingLeft: `${indentOf(depth)}px` }}
-      className={cx(navRowClass("window"), "group/line pr-1", depth === 1 && "font-semibold", ground, held && "opacity-50")}
+      className={cx(navRowClass("window"), "group/line relative pr-1 transition-colors", depth === 1 && "font-semibold", ground, held && "opacity-50")}
       onClick={() => {
         if (!drag.swallowsClick()) opened(seen, row)
       }}
@@ -161,24 +175,27 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
       onFocus={() => onStop(row.id)}
     >
       {fold === "leaf" ? (
-        <span className={cx("flex flex-none", MARK[row.palette])}>
-          <Icon name={said.glyph} size={NAV_GLYPH} />
-        </span>
+        leaf
       ) : (
-        <Tip text={fold === "folded" ? `Unfold ${name}` : `Fold ${name}`} keys={null}>
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label={fold === "folded" ? `Unfold ${name}` : `Fold ${name}`}
-            className={cx(glyphPressClass("tree"), MARK[row.palette])}
-            onClick={(event) => {
-              keep(event)
-              onFold(row.id, fold === "open")
-            }}
-          >
-            <Icon name={fold === "folded" ? "chevron_r" : "chevron_d"} size={NAV_GLYPH} />
-          </button>
-        </Tip>
+        <>
+          <span aria-hidden="true" data-caret={fold} style={{ left: `${Math.max(0, indentOf(depth) - CARET_ROOM)}px` }} className={cx("pointer-events-none absolute top-1/2 flex -translate-y-1/2 text-faint group-hover/line:text-ink group-focus-within/line:text-ink", fold === "open" && REACHED)}>
+            <Icon name={fold === "folded" ? "chevron_r" : "chevron_d"} size={CARET} />
+          </span>
+          <Tip text={fold === "folded" ? `Unfold ${name}` : `Fold ${name}`} keys={null}>
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={fold === "folded" ? `Unfold ${name}` : `Fold ${name}`}
+              className={glyphPressClass("tree")}
+              onClick={(event) => {
+                keep(event)
+                onFold(row.id, fold === "open")
+              }}
+            >
+              {leaf}
+            </button>
+          </Tip>
+        </>
       )}
       <span className="flex min-w-0 flex-1 flex-col [overflow-wrap:anywhere]">
         {said.subject.kind === "home" ? (
@@ -191,7 +208,6 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
         {moving === null ? null : <span className="text-meta font-normal text-muted">{moving}</span>}
       </span>
       <WaitingCount row={row} />
-      {waits ? <span aria-hidden="true" className="size-2 flex-none rounded-full bg-waits" /> : null}
       {said.subject.kind === "home" ? null : (
         <span className={cx("flex flex-none", REACHED)} onClick={keep} onKeyDown={keep}>
           <RowMenu row={row} spot={sideSpot(row.id)} />
@@ -210,7 +226,8 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
   const [cursor, setCursor] = useState<TendyId | null>(null)
   const current = gardenInView(live)
   const chosen = current === null ? null : listedAt(live.data, current)
-  const seen: Seen = { live, chosen, path: new Set(chosen === null ? [] : pathTo(live.data, chosen).map((one) => one.id)), tree }
+  const calling = callingRows(live)
+  const seen: Seen = { live, chosen, calling, tree }
   const listed = listedAt(live.data, live.here)
   const [arrived, setArrived] = useState(listed)
   if (arrived !== listed) {
@@ -219,7 +236,7 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
     setHeld((was) => new Map([...was].filter(([id]) => id === listed || !above.has(id))))
   }
   const folds = { current: listed, folds: new Map([...tree.gardens.map((row) => [row.id, false] as const), ...held]) }
-  const lines = [homeLine(tree), ...treeLines(tree.gardens, 1, folds)]
+  const lines = [homeLine(tree), ...treeLines(tree.gardens, 1, folds, calling)]
   const stop = [cursor, listed].find((id) => lines.some((line) => line.row.id === id)) ?? tree.home.id
   const fold = (tendy: TendyId, folded: boolean) => setHeld((was) => new Map([...was, [tendy, folded]]))
   const root = useRef<HTMLDivElement | null>(null)

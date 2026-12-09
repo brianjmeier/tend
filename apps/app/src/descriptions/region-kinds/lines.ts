@@ -1,5 +1,6 @@
 import type { TendyId } from "../../../../../packages/protocol/src/index"
-import type { FaceState, TendyRowView } from "../../../../../packages/view/src/index"
+import type { Activity, FaceState, TendyRowView } from "../../../../../packages/view/src/index"
+import type { Look } from "../../kit/leaf"
 import { STATE_WORD, type DotState } from "../../kit/primitives"
 import type { Folds } from "../listing"
 
@@ -19,32 +20,48 @@ export const pressingIn = (row: TendyRowView): FaceState => pressingAmong([row, 
 
 export const byPressing = (rows: readonly TendyRowView[]): readonly TendyRowView[] => [...rows].sort((left, right) => URGENCY.indexOf(pressingIn(left)) - URGENCY.indexOf(pressingIn(right)))
 
-export const foldOf = (row: TendyRowView, folding: readonly TendyRowView[], { current, folds }: Folds): Fold => {
+type Calls = (row: TendyRowView) => boolean
+
+const asks: Calls = (row) => row.state === "needs"
+
+export const foldOf = (row: TendyRowView, folding: readonly TendyRowView[], { current, folds }: Folds, calls: Calls): Fold => {
   if (folding.length === 0) return "leaf"
-  const unasked = row.id !== current && !folding.some((each) => each.state === "needs" || each.id === current)
+  const unasked = row.id !== current && !folding.some((each) => calls(each) || each.id === current)
   return (folds.get(row.id) ?? unasked) ? "folded" : "open"
 }
 
 export const leafLine = (row: TendyRowView, depth: number, unseen: readonly TendyRowView[]): ListedLine => ({ row, depth, fold: "leaf", hides: unseen })
 
-const foldedLine = (row: TendyRowView, depth: number, folds: Folds): ListedLine => {
+const foldedLine = (row: TendyRowView, depth: number, folds: Folds, calls: Calls): ListedLine => {
   const folding = below(row)
-  const fold = foldOf(row, folding, folds)
+  const fold = foldOf(row, folding, folds, calls)
   return { row, depth, fold, hides: fold === "folded" ? folding : [] }
 }
 
 export const gardenLines = (rows: readonly TendyRowView[], folds: Folds): readonly ListedLine[] =>
   byPressing(rows).flatMap((row) => {
-    const line = foldedLine(row, 0, folds)
+    const line = foldedLine(row, 0, folds, asks)
     if (line.fold !== "open") return [line]
     return [line, ...byPressing(row.started).map((started) => leafLine(started, 1, under(started.started)))]
   })
 
-export const treeLines = (rows: readonly TendyRowView[], depth: number, folds: Folds): readonly ListedLine[] =>
+export const treeLines = (rows: readonly TendyRowView[], depth: number, folds: Folds, calling: ReadonlySet<TendyId>): readonly ListedLine[] =>
   rows.flatMap((row) => {
-    const line = foldedLine(row, depth, folds)
-    return line.fold === "open" ? [line, ...treeLines(row.started, depth + 1, folds)] : [line]
+    const line = foldedLine(row, depth, folds, (each) => calling.has(each.id))
+    return line.fold === "open" ? [line, ...treeLines(row.started, depth + 1, folds, calling)] : [line]
   })
+
+export type LeafLook = { readonly look: Look; readonly own: boolean; readonly inside: readonly TendyRowView[] }
+
+export const lookOf = ({ row, hides }: ListedLine, calling: ReadonlySet<TendyId>, activity: (row: TendyRowView) => Activity): LeafLook => {
+  const seen = [row, ...hides]
+  const waits = (one: TendyRowView): boolean => calling.has(one.id)
+  const working = (one: TendyRowView): boolean => activity(one) === "working" && one.heard === null
+  const stuck = (one: TendyRowView): boolean => activity(one) === "stuck" || one.heard !== null
+  const look: Look = seen.some(waits) ? "waits" : seen.some(working) ? "working" : seen.some(stuck) ? "stuck" : "resting"
+  const ownBy: Readonly<Record<Look, (one: TendyRowView) => boolean>> = { waits, working, stuck, resting: () => true }
+  return { look, own: ownBy[look](row), inside: hides.filter(waits) }
+}
 
 export const startedLines = (rows: readonly TendyRowView[], depth: number): readonly ListedLine[] => rows.flatMap((row) => [leafLine(row, depth, []), ...startedLines(row.started, depth + 1)])
 

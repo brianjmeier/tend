@@ -3,7 +3,7 @@ import { createContext, useContext, useMemo, type ReactNode } from "react"
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import { askerWords, askViewOf, askWhoOf } from "../../../../packages/view/src/asks"
 import { fillBoard, gardenFactsOf, gardenLineOf, holdsWaits, listWaits, type GardenLine } from "../../../../packages/view/src/fill"
-import { homeOf, isListed, type Act, type AskView, type AskWho, type Board, type BoardRegion, type Data, type DetailsView, type HoldsView, type Tendy } from "../../../../packages/view/src/index"
+import { homeOf, isListed, listedAt, type Act, type AskView, type AskWho, type Board, type BoardRegion, type Data, type DetailsView, type HoldsView, type Tendy } from "../../../../packages/view/src/index"
 import { boardOffered, type Offered } from "../../../../packages/view/src/offered"
 import { nameIn, tendyOfCall, waitingWords, waitsWords } from "../../../../packages/view/src/waiting"
 import type { Send } from "./acts"
@@ -119,6 +119,8 @@ export const waitersIn = (live: Live): readonly TendyId[] => {
   if (home === null) return []
   return [...new Set(needsUnder(live, home.id).flatMap((need) => (need.on === "you" ? [TendyId.spelled(need.asker)] : [])))]
 }
+
+export const callingRows = (live: Live): ReadonlySet<TendyId> => new Set(waitersIn(live).map((id) => listedAt(live.data, id)))
 
 export function GardensInWords({ children }: { readonly children: ReactNode }) {
   const live = useLive()

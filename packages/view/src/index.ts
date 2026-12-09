@@ -167,6 +167,18 @@ export const faceOf = (state: WorkState): Face => {
   }
 }
 
+export type Activity = "working" | "stuck" | "resting"
+
+const STUCK: ReadonlySet<WorkState["kind"]> = new Set(["stalled", "held", "stoppedByDaemon"])
+
+export const activityOf = (data: Pick<Data, "tendies">, id: TendyId): Activity => {
+  const own = data.tendies.find((tendy) => tendy.id === id)
+  if (own === undefined) return "resting"
+  const helpers = data.tendies.filter((tendy) => tendy.parent === id && !isListed(tendy))
+  if ([own, ...helpers].some((tendy) => tendy.state.kind === "working")) return "working"
+  return STUCK.has(own.state.kind) ? "stuck" : "resting"
+}
+
 export const restingPose = (bubble: string | null): Pose => (bubble === null ? "quiet" : "presenting")
 
 export type Palette = RolePalette | "unlisted"

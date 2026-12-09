@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { AskId, RoleId, TendyId, type RoleInfo, type WorkState } from "../../protocol/src/index"
 import { fixture } from "./fake"
-import { boardOf, faceOf, offeredFirstOf, type Face } from "./index"
+import { activityOf, boardOf, faceOf, offeredFirstOf, type Face } from "./index"
 
 const SINCE = "2026-11-11T11:00:00Z"
 
@@ -22,6 +22,18 @@ describe("a face", () => {
     test(`resolves ${name}`, () => {
       expect(faceOf(state)).toEqual(face)
     })
+  })
+})
+
+describe("what a Tendy is doing", () => {
+  const of = (id: string) => activityOf(fixture(), TendyId.spelled(id))
+
+  test("a turn in flight is working, a silent, held or cut Tendy is stuck, and every other is resting", () => {
+    expect([of("t-moss"), of("t-ember"), of("t-dusk-otter"), of("t-quiet-heron"), of("t-tidal-wren")]).toEqual(["working", "stuck", "resting", "resting", "resting"])
+  })
+
+  test("a Tendy whose helper is at work is working, whatever it is itself", () => {
+    expect([of("t-fern"), of("t-reed")]).toEqual(["working", "resting"])
   })
 })
 

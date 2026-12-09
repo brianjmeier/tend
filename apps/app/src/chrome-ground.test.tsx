@@ -67,15 +67,23 @@ describe("what is drawn on the chrome ground", () => {
     expect(short).toEqual([])
   })
 
-  test("a row's role mark and the waits-on-you dot stand out at 3:1 from the row they sit on, and the focus colour from the chrome, in both appearances", async () => {
+  test("a row's role mark stands out at 3:1 from the row it sits on, and the focus colour from the chrome, in both appearances", async () => {
     const html = await drawnFrame()
     const short = APPEARANCES.flatMap((appearance) => {
       const bed = groundBedOf(html, appearance)
-      const rows = [...rowsOf(bed, "row"), ...rowsOf(bed, "hovered").filter((row) => row.querySelector(".bg-waits") !== null)]
       const marks = rowsOf(bed, "row").filter((row) => bed.contrast(markOf(row)) < 3).map((row) => `${appearance} mark of ${row.getAttribute("aria-label")}`)
-      const dots = rows.filter((row) => row.querySelector(".bg-waits") !== null && ratioOf(bed.ground(row.querySelector(".bg-waits")!), bed.ground(row)) < 3).map((row) => `${appearance} dot of ${row.getAttribute("aria-label")}`)
       const accent = bed.root.querySelector("[data-accent-probe]")!
-      return [...marks, ...dots, ...(bed.contrast(accent) < 3 ? [`${appearance} focus`] : [])]
+      return [...marks, ...(bed.contrast(accent) < 3 ? [`${appearance} focus`] : [])]
+    })
+    expect(short).toEqual([])
+  })
+
+  test("leaves standing up for you read at 3:1 on the warm row they wait on, and on the selected row, in both appearances", async () => {
+    const html = await drawnFrame()
+    const short = APPEARANCES.flatMap((appearance) => {
+      const bed = groundBedOf(html, appearance)
+      const leaves = [...bed.root.querySelectorAll('[role=treeitem] [data-leaf][data-look="waits"] > [data-part="left"]')]
+      return leaves.length === 0 ? [`${appearance}: no leaf waits on you`] : leaves.filter((leaf) => bed.contrast(leaf) < 3).map((leaf) => `${appearance} ${leaf.closest("[role=treeitem]")!.getAttribute("aria-label")} ${bed.contrast(leaf)}`)
     })
     expect(short).toEqual([])
   })

@@ -94,6 +94,50 @@ describe("the sidebar's peek", () => {
   })
 })
 
+describe("the sidebar's leaf", () => {
+  const named = (style: CSSStyleDeclaration): string => style.animationName || "none"
+  const degreesOf = (style: CSSStyleDeclaration): number => {
+    const [, degrees, times] = /^(?:calc\()?(-?[\d.]+)deg(?: \* (-?[\d.]+)\))?$/.exec(style.getPropertyValue("rotate"))!
+    return Number(degrees) * Number(times ?? 1)
+  }
+  const firstDelay = (style: CSSStyleDeclaration): number => millisecondsOf(style.transitionDelay.split(",")[0]!)
+  const leafIn = (bed: Bed, look: string, swaying: boolean): ((part: string) => CSSStyleDeclaration) => {
+    const leaf = bed.drawn("leaf")
+    leaf.dataset.look = look
+    if (swaying) leaf.dataset.swaying = ""
+    leaf.innerHTML = '<span data-part="stem"></span><span data-part="left"></span><span data-part="right"></span>'
+    return (part) => bed.view.getComputedStyle(leaf.querySelector(`[data-part="${part}"]`)!)
+  }
+
+  test("sways its two leaves in the breeze while it works, the right one late, and holds a still lean when a person asks for reduced motion", () => {
+    const moving = leafIn(bedWith("no-preference"), "working", true)
+    expect([named(moving("left")), named(moving("right")), named(moving("stem"))]).toEqual(["tend-leaf-breeze", "tend-leaf-breeze-late", "none"])
+    const still = leafIn(bedWith("reduce"), "working", true)
+    expect([named(still("left")), degreesOf(still("left")), named(still("right"))]).toEqual(["none", 10, "none"])
+  })
+
+  test("stands its leaves up when it waits on you, and never sways while it rests", () => {
+    const waits = leafIn(bedWith("no-preference"), "waits", false)
+    expect([degreesOf(waits("left")), degreesOf(waits("right"))]).toEqual([20, -20])
+    expect(named(leafIn(bedWith("no-preference"), "resting", false)("left"))).toBe("none")
+  })
+
+  test("brightens slowly a second after work starts and dims two seconds after it ends, so a short turn never flickers", () => {
+    const working = leafIn(bedWith("no-preference"), "working", false)("left")
+    const resting = leafIn(bedWith("no-preference"), "resting", false)("left")
+    expect([firstDelay(working), firstDelay(resting), working.opacity]).toEqual([1000, 2000, "1"])
+  })
+
+  test("stops its breeze where the floating sidebar has slid away, and keeps it where the sidebar shows", () => {
+    const bed = bedWith("no-preference")
+    const shown = leafIn(bed, "working", true)
+    const side = bed.drawn("peeks")
+    side.dataset.peek = "out"
+    side.append(bed.view.document.querySelector(".leaf")!.cloneNode(true))
+    expect([shown("left").animationPlayState || "running", bed.view.getComputedStyle(side.querySelector('[data-part="left"]')!).animationPlayState]).toEqual(["running", "paused"])
+  })
+})
+
 describe("transitions this branch does not name", () => {
   const tailwind = readFileSync(Bun.resolveSync("tailwindcss/theme.css", import.meta.dir), "utf8")
   const said = (token: string): string => new RegExp(`${token}:\\s*([^;]+);`).exec(tailwind)![1]!.trim()

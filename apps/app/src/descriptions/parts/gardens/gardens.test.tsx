@@ -42,7 +42,7 @@ test("Gardens is a tree: Home first, each garden directly under Home a heading w
 
 test("Home's row keeps its house, and a garden row with nothing to fold shows the sprout that stands for a Tendy", () => {
   const { view } = drawnLive(GARDENS, fixture())
-  const glyph = (name: RegExp | string) => tree(view).getByRole("treeitem", { name }).querySelector("svg")!.dataset.glyph
+  const glyph = (name: RegExp | string) => tree(view).getByRole("treeitem", { name }).querySelector<HTMLElement>("[data-leaf]")!.dataset.leaf
   expect([glyph("Home"), glyph(/^Linden/), glyph(/^Maple/)]).toEqual(["home", "sprout", "sprout"])
 })
 
@@ -53,13 +53,42 @@ test("Home is opened with Home's own act, and the garden in view is marked", () 
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "home" } }])
 })
 
-test("a garden out of view with something waiting inside carries a mark, and the one in view and those around it do not", () => {
-  const atHome = tree(drawnLive(GARDENS, fixture()).view)
-  expect(atHome.getByRole("treeitem", { name: "Moss" })).toBeTruthy()
-  cleanup()
-  const away = tree(drawnLiveAt(GARDENS, fixture(), at("t-fern")).view)
-  expect(away.getByRole("treeitem", { name: "Moss, waits on you" })).toBeTruthy()
-  expect(away.getByRole("treeitem", { name: "Fern" })).toBeTruthy()
+const leafOf = (view: View, id: string) => {
+  const row = view.container.querySelector<HTMLElement>(`[data-garden="${id}"]`)!
+  return { look: row.querySelector<HTMLElement>("[data-leaf]")!.dataset.look, told: row.getAttribute("aria-description"), washed: row.classList.contains("bg-waits-wash") }
+}
+
+test("each row's leaf says what its Tendy is doing: working, waiting on you on a warm ground, not moving, or resting, and nothing else marks the row", () => {
+  const { view } = drawnLive(GARDENS, fixture())
+  expect([leafOf(view, "t-moss"), leafOf(view, "t-tidal-wren"), leafOf(view, "t-ember"), leafOf(view, "t-dusk-otter")]).toEqual([
+    { look: "working", told: "working", washed: false },
+    { look: "waits", told: "waits on you", washed: true },
+    { look: "stuck", told: "not moving", washed: false },
+    { look: "resting", told: null, washed: false },
+  ])
+  expect(view.container.querySelector(".bg-waits")).toBeNull()
+})
+
+test("a garden whose helper is at work is working, though the garden itself has gone silent", () => {
+  expect(leafOf(drawnLive(GARDENS, fixture()).view, "t-fern")).toEqual({ look: "working", told: "working", washed: false })
+})
+
+test("a folded garden says for what it hides who waits on you inside, and an open one leaves that to the rows it shows", () => {
+  const { view } = drawnLive(GARDENS, fixture())
+  expect(leafOf(view, "t-quiet-heron")).toEqual({ look: "resting", told: null, washed: false })
+  fireEvent.keyDown(tree(view).getByRole("treeitem", { name: "Rowan" }), { key: "ArrowLeft" })
+  expect(leafOf(view, "t-quiet-heron")).toEqual({ look: "waits", told: "inside, waits on you: Maple", washed: true })
+})
+
+test("the garden in view shows its leaf standing up when it waits on you, on its own selected ground", () => {
+  const { view } = drawnLiveAt(GARDENS, fixture(), at("t-tidal-wren"))
+  expect(leafOf(view, "t-tidal-wren")).toEqual({ look: "waits", told: "waits on you", washed: false })
+})
+
+test("a parent row's leaf is its fold press, and a caret beside it says whether it is folded", () => {
+  const { view } = drawnLive(GARDENS, fixture())
+  const moss = tree(view).getByRole("treeitem", { name: "Moss" })
+  expect([within(moss).getByRole("button", { name: "Fold Moss" }).querySelector("[data-leaf]") !== null, moss.querySelector<HTMLElement>("[data-caret]")!.dataset.caret]).toEqual([true, "open"])
 })
 
 test("the tree's keys: one stop, arrows walk it, left folds a garden and right unfolds it, and Enter steps in", () => {
@@ -153,7 +182,7 @@ test("no row of the tree keeps space of its own above it, so Home and each garde
   expect(tree(view).getAllByRole("treeitem").filter((one) => /(^|\s)(mt|my|m)-/.test(one.className)).map((one) => one.dataset.garden)).toEqual([])
 })
 
-test("an ask Safety raised on a garden's own Tendy marks that garden as waiting on you while it is out of view, as any ask does; the garden in view says it on its card instead", () => {
+test("an ask Safety raised on a garden's own Tendy stands that garden's leaf up as waiting on you, as any ask does, on a warm ground while it is out of view", () => {
   const data = fixture()
   const refused = {
     ...data.asks[1]!,
@@ -162,9 +191,9 @@ test("an ask Safety raised on a garden's own Tendy marks that garden as waiting 
     questions: [{ ...data.asks[1]!.questions[0]!, question: 'Safety refused "echo sowing": let it run?' }],
   }
   const safety = { ...data, asks: [refused], waiting: [] }
-  expect(tree(drawnLiveAt(GARDENS, safety, at("t-fern")).view).getByRole("treeitem", { name: "Moss, waits on you" }).querySelector(".bg-waits")).not.toBeNull()
+  expect(leafOf(drawnLiveAt(GARDENS, safety, at("t-fern")).view, "t-moss")).toEqual({ look: "waits", told: "waits on you", washed: true })
   cleanup()
-  expect(tree(drawnLiveAt(GARDENS, safety, at("t-moss")).view).getByRole("treeitem", { name: "Moss" })).toBeTruthy()
+  expect(leafOf(drawnLiveAt(GARDENS, safety, at("t-moss")).view, "t-moss")).toEqual({ look: "waits", told: "waits on you", washed: false })
 })
 
 test("a Tendy's Safety reviewer has no row, and with the reviewer open the Tendy it reviews is the row chosen", () => {

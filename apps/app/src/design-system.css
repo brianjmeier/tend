@@ -38,6 +38,17 @@
   --sheet-from: -100%;
   --turn-from: -90deg;
   --turn-scale: 0.5;
+  --ease-breeze: cubic-bezier(0.37, 0, 0.63, 1);
+  --duration-lift: 320ms;
+  --duration-wake: 1200ms;
+  --delay-wake: 1000ms;
+  --duration-rest: 600ms;
+  --delay-rest: 2000ms;
+  --leaf-period: 7s;
+  --leaf-lift: 20deg;
+  --leaf-lean: 10deg;
+  --leaf-rest: 0.75;
+  --leaf-rest-role-6: 0.75;
 }
 
 @utility press-feedback {
@@ -98,6 +109,153 @@
     &[data-peek="in"] {
       opacity: 1;
       transition-duration: var(--duration-fade);
+    }
+  }
+}
+
+@keyframes tend-leaf-breeze {
+  0% {
+    transform: rotate(0deg);
+    animation-timing-function: var(--ease-breeze);
+  }
+  8% {
+    transform: rotate(10deg);
+    animation-timing-function: var(--ease-breeze);
+  }
+  14% {
+    transform: rotate(-3deg);
+    animation-timing-function: var(--ease-breeze);
+  }
+  20%,
+  50% {
+    transform: rotate(0deg);
+    animation-timing-function: var(--ease-breeze);
+  }
+  55% {
+    transform: rotate(4deg);
+    animation-timing-function: var(--ease-breeze);
+  }
+  60%,
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes tend-leaf-breeze-late {
+  0%,
+  4% {
+    transform: rotate(0deg);
+    animation-timing-function: var(--ease-breeze);
+  }
+  12% {
+    transform: rotate(8deg);
+    animation-timing-function: var(--ease-breeze);
+  }
+  18% {
+    transform: rotate(-2.4deg);
+    animation-timing-function: var(--ease-breeze);
+  }
+  24%,
+  54% {
+    transform: rotate(0deg);
+    animation-timing-function: var(--ease-breeze);
+  }
+  59% {
+    transform: rotate(3.2deg);
+    animation-timing-function: var(--ease-breeze);
+  }
+  64%,
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@utility leaf {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  --rest: var(--leaf-rest);
+  &[data-palette="role-6"] {
+    --rest: var(--leaf-rest-role-6);
+  }
+  & > [data-part] {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    opacity: var(--rest);
+    rotate: 0deg;
+    transition-property: opacity, rotate, color;
+    transition-duration: var(--duration-rest), var(--duration-lift), var(--duration-fade);
+    transition-delay: var(--delay-rest), 0s, 0s;
+    transition-timing-function: var(--ease-in-out), var(--ease-out), var(--ease-out);
+  }
+  & > [data-part="left"] {
+    transform-origin: 50% 50%;
+  }
+  & > [data-part="right"] {
+    transform-origin: 50% 59.375%;
+  }
+  & > [data-part] path {
+    fill: transparent;
+    transition-property: fill;
+    transition-duration: var(--duration-fade);
+    transition-timing-function: var(--ease-out);
+  }
+  &:is([data-look="working"], [data-look="waits"], [data-look="stuck"], [data-here]) > [data-part] {
+    opacity: 1;
+  }
+  &[data-look="working"] > [data-part] {
+    transition-duration: var(--duration-wake), var(--duration-lift), var(--duration-fade);
+    transition-delay: var(--delay-wake), 0s, 0s;
+  }
+  &:is([data-look="waits"], [data-look="stuck"], [data-here]) > [data-part] {
+    transition-delay: 0s, 0s, 0s;
+  }
+  &[data-swaying] > :is([data-part="left"], [data-part="right"]) {
+    animation-duration: var(--leaf-period);
+    animation-iteration-count: infinite;
+    animation-delay: calc(var(--leaf-wait, 0) * 1ms);
+  }
+  &[data-swaying] > [data-part="left"] {
+    animation-name: tend-leaf-breeze;
+  }
+  &[data-swaying] > [data-part="right"] {
+    animation-name: tend-leaf-breeze-late;
+  }
+  &[data-look="waits"] > [data-part="left"] {
+    rotate: var(--leaf-lift);
+    color: var(--color-waits);
+  }
+  &[data-look="waits"] > [data-part="right"] {
+    rotate: calc(var(--leaf-lift) * -1);
+    color: var(--color-waits);
+  }
+  &[data-look="waits"] > :is([data-part="left"], [data-part="right"]) path {
+    fill: currentColor;
+  }
+  &[data-look="waits"] > [data-part="house"] {
+    color: var(--color-waits);
+  }
+  &[data-look="waits"] > [data-part="house"] svg {
+    stroke-width: 2.25;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &[data-swaying] > :is([data-part="left"], [data-part="right"]) {
+      animation-name: none;
+    }
+    &[data-look="working"] > [data-part="left"] {
+      rotate: var(--leaf-lean);
+    }
+    &[data-look="working"] > [data-part="right"] {
+      rotate: calc(var(--leaf-lean) * 0.8);
+    }
+  }
+  @media (forced-colors: active) {
+    &[data-look="waits"] > :not([data-part="stem"]) {
+      forced-color-adjust: none;
+      color: Mark;
     }
   }
 }
@@ -436,6 +594,8 @@
 }
 
 :root[data-appearance="dark"] {
+  --leaf-rest: 0.6;
+  --leaf-rest-role-6: 0.85;
   --color-paper: #151d18;
   --color-paper-deep: #101712;
   --color-surface: #1d2821;
@@ -594,7 +754,18 @@
       --animate-working: none;
     }
   }
+  @media (prefers-contrast: more) {
+    :root,
+    :root[data-appearance="dark"] {
+      --leaf-rest: 1;
+      --leaf-rest-role-6: 1;
+    }
+  }
+  .peeks[data-peek="out"] .leaf > [data-part] {
+    animation-play-state: paused;
+  }
   :root[data-moved-by="keys"] {
+    --duration-lift: 0ms;
     --duration-press: 0ms;
     --duration-pop: 0ms;
     --duration-cover: 0ms;
@@ -610,9 +781,10 @@
       --duration-pop: 0ms;
       --duration-cover: 0ms;
       --duration-glide: 0ms;
-    --duration-leave: 0ms;
+      --duration-leave: 0ms;
       --duration-sheet: 0ms;
       --duration-theme: 0ms;
+      --duration-lift: 0ms;
       --press-scale: 1;
       --pop-scale: 1;
       --sheet-from: 0px;
