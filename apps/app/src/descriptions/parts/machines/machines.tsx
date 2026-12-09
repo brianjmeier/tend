@@ -27,7 +27,7 @@ function Line({ live }: { readonly live: Live }) {
   const words = lineOf(live, placeOf)
   if (words === "") return null
   return (
-    <p className="m-0 flex min-w-0 items-center gap-2 text-meta text-muted">
+    <p className="m-0 flex min-w-0 basis-full items-center gap-2 text-meta text-muted">
       <span className="flex-none text-faint">
         <Icon name="machine" size={14} />
       </span>

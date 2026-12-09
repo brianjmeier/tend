@@ -4,7 +4,7 @@ import { drawn, Nothing } from "../drawing"
 
 const AT = {
   top: "justify-end @max-[720px]/shell:contents",
-  foot: "ps-2 [&>button:first-of-type]:-ms-[7px] touch:[&>button:first-of-type]:-ms-[15px]",
+  foot: "gap-1",
 } as const
 
 export const DrawnBar = drawn(Bar, ({ props, held }) => (

@@ -20,7 +20,7 @@ export function OpenPress({ word, glyph, page }: PropsOf<typeof Open>) {
         const command = OPENED_BY[page]
         const current = live.inView.kind === "page" && live.inView.page === page
         const open = (): void => void live.act({ kind: "open", subject })
-        if (shape === "glyph") return <GlyphPress glyph={glyph} words={word} keys={command === null ? null : printedFor(command.command, command.mods)} look="square" current={current} disabled={false} onPress={open} />
+        if (shape === "glyph") return <GlyphPress glyph={glyph} words={word} keys={command === null ? null : printedFor(command.command, command.mods)} look="cell" current={current} disabled={false} onPress={open} />
         return (
           <PressButton look="ghost" glyph={glyph} word={word} aria-current={current ? "page" : undefined} onPress={open}>
             {command === null ? null : <KeyHint command={command.command} mods={command.mods} />}

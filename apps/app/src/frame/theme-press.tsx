@@ -18,6 +18,6 @@ export function ThemePress({ appearance, onRefused }: { readonly appearance: App
     void appearance.choose(other).then((why) => {
       if (why !== null) onRefused(why)
     })
-  if (shape === "glyph") return <GlyphPress glyph={GLYPH[other]} words={WORD[other]} keys={null} look="square" current={false} disabled={false} onPress={choose} />
+  if (shape === "glyph") return <GlyphPress glyph={GLYPH[other]} words={WORD[other]} keys={null} look="cell" current={false} disabled={false} onPress={choose} />
   return <PressButton look="ghost" glyph={GLYPH[other]} word={WORD[other]} onPress={choose} />
 }
