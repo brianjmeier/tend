@@ -63,10 +63,19 @@ const drawnBy = (writer: Writer, text: string, data: Data, here: TendyId, call: 
   const scroll = fakeScroll()
   const visibility = fakeVisibility()
   const window = windowOf({ ...windowFactsOn(UNSCRIPTED, []), timers: clock, scroll, visibility })
-  const portsAt = (shown: Data, now: number): Ports => ({ ...portsFor({ data: shown, now, here, inView: GARDEN_IN_VIEW }, recorded.presses, ({ what }) => void seen.said.push(what)), window, writer, settings })
-  const ports = portsAt(data, FIXTURE_NOW)
+  const portsAt = (shown: Data, now: number, at: TendyId): Ports => ({ ...portsFor({ data: shown, now, here: at, inView: GARDEN_IN_VIEW }, recorded.presses, ({ what }) => void seen.said.push(what)), window, writer, settings })
+  const ports = portsAt(data, FIXTURE_NOW, here)
   const view = render(<Surface text={text} ports={ports} />)
-  return { view, seen, clock, scroll, visibility, redraw: (next: string) => view.rerender(<Surface text={next} ports={ports} />), movedTo: (shown: Data, now: number) => view.rerender(<Surface text={text} ports={portsAt(shown, now)} />) }
+  return {
+    view,
+    seen,
+    clock,
+    scroll,
+    visibility,
+    redraw: (next: string) => view.rerender(<Surface text={next} ports={ports} />),
+    movedTo: (shown: Data, now: number) => view.rerender(<Surface text={text} ports={portsAt(shown, now, here)} />),
+    wentTo: (to: TendyId) => view.rerender(<Surface text={text} ports={portsAt(data, FIXTURE_NOW, to)} />),
+  }
 }
 
 export const drawnLiveAt = (text: string, data: Data, here: TendyId) => drawnBy("garden", text, data, here, UNSCRIPTED, NO_SETTINGS)

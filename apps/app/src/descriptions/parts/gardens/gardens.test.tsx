@@ -78,6 +78,33 @@ test("the tree's keys: one stop, arrows walk it, left folds a garden and right u
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: at("t-moss") } }])
 })
 
+test("going into a garden whose gardens above were folded unfolds them so the garden in view shows, and a fold made after that stays", () => {
+  const { view, wentTo } = drawnLive(GARDENS, fixture())
+  const row = (id: string) => view.container.querySelector<HTMLElement>(`[data-garden="${id}"]`)
+  fireEvent.keyDown(tree(view).getByRole("treeitem", { name: "Moss" }), { key: "ArrowLeft" })
+  expect(row("t-calm-moth")).toBeNull()
+  wentTo(at("t-calm-moth"))
+  expect([row("t-moss")?.getAttribute("aria-expanded"), row("t-quiet-heron")?.getAttribute("aria-expanded"), row("t-calm-moth")?.getAttribute("aria-current")]).toEqual(["true", "true", "page"])
+  fireEvent.keyDown(row("t-moss")!, { key: "ArrowLeft" })
+  expect([row("t-moss")?.getAttribute("aria-expanded"), row("t-calm-moth")]).toEqual(["false", null])
+})
+
+test("going into a garden brings its row into the sidebar's view", () => {
+  const scrolled: string[] = []
+  const was = HTMLElement.prototype.scrollIntoView
+  HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+    scrolled.push(this.dataset.garden ?? "")
+  }
+  try {
+    const { wentTo } = drawnLive(GARDENS, fixture())
+    scrolled.length = 0
+    wentTo(at("t-calm-moth"))
+    expect(scrolled).toEqual(["t-calm-moth"])
+  } finally {
+    HTMLElement.prototype.scrollIntoView = was
+  }
+})
+
 test("a garden's ⋯ menu offers what the app's tree offers, and acts through the page", async () => {
   const { view, seen } = drawnLive(GARDENS, fixture())
   const moss = tree(view).getByRole("treeitem", { name: "Moss" })

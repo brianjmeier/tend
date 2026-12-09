@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 
 import type { After, TendyId } from "../../../../../../packages/protocol/src/index"
 import { Gardens } from "../../../../../../packages/kit/src/parts/gardens/gardens"
@@ -212,11 +212,20 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
   const chosen = current === null ? null : listedAt(live.data, current)
   const seen: Seen = { live, chosen, path: new Set(chosen === null ? [] : pathTo(live.data, chosen).map((one) => one.id)), tree }
   const listed = listedAt(live.data, live.here)
+  const [arrived, setArrived] = useState(listed)
+  if (arrived !== listed) {
+    const above = new Set(pathTo(live.data, listed).map((one) => one.id))
+    setArrived(listed)
+    setHeld((was) => new Map([...was].filter(([id]) => id === listed || !above.has(id))))
+  }
   const folds = { current: listed, folds: new Map([...tree.gardens.map((row) => [row.id, false] as const), ...held]) }
   const lines = [homeLine(tree), ...treeLines(tree.gardens, 1, folds)]
   const stop = [cursor, listed].find((id) => lines.some((line) => line.row.id === id)) ?? tree.home.id
   const fold = (tendy: TendyId, folded: boolean) => setHeld((was) => new Map([...was, [tendy, folded]]))
   const root = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    root.current?.querySelector<HTMLElement>(`[data-garden="${CSS.escape(listed)}"]`)?.scrollIntoView?.({ block: "nearest" })
+  }, [listed])
   const [asking, setAsking] = useState<Asking | null>(null)
   const drag = usePointerDrag<TendyRowView, Drop>({
     targetAt: (at, row) => dropAt(at, measured(root.current), row),
