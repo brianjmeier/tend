@@ -10,6 +10,8 @@ export type RelayHere =
 
 export const RELAY_SAYS = "tend relay: "
 
+export const ENDS_WITH_PARENT = "--ends-with-parent"
+
 const LISTENING = `${RELAY_SAYS}listening on `
 
 export const relayListeningLine = (url: string): string => `${LISTENING}${url}`

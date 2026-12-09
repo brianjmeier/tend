@@ -1,6 +1,7 @@
 import { ROUTE_CHUNK_HEADER_BYTES, ROUTE_FRAME_BOUND, ROUTE_MALFORMED_CODE, parseRoutePath } from "../../../packages/protocol/src/relay"
 import { sleep, thrownWords, within, type Cryptography, type Random } from "../../../packages/world/src/index"
 import { answerRelayHttp, createRelayCore, type EndpointAddress, type EndpointSession, type PipeSession, type RelayClock, type RouteSocket } from "./core"
+import { ENDS_WITH_PARENT } from "../../../packages/protocol/src/relay-here"
 
 type SocketData =
   | { readonly kind: "endpoint"; readonly route: string; readonly address: EndpointAddress; session: EndpointSession | null }
@@ -24,8 +25,9 @@ export type RunningRelay = {
 }
 
 export type RelayArgs =
-  | { readonly kind: "args"; readonly hostname: string; readonly port: number; readonly publicUrl: string | null }
+  | { readonly kind: "args"; readonly hostname: string; readonly port: number; readonly publicUrl: string | null; readonly endsWithParent: boolean }
   | { readonly kind: "refused"; readonly why: string }
+
 
 const GOODBYE_MS = 20
 const STOP_BOUND_MS = 1_000
@@ -51,9 +53,11 @@ const portOf = (text: string): number | null => {
 
 export const relayArgsOf = (words: readonly string[]): RelayArgs => {
   const said = new Map<string, string>()
-  for (let at = 0; at < words.length; at += 2) {
-    const name = words[at]!
-    const value = words[at + 1]
+  const endsWithParent = words.includes(ENDS_WITH_PARENT)
+  const valued = words.filter((word) => word !== ENDS_WITH_PARENT)
+  for (let at = 0; at < valued.length; at += 2) {
+    const name = valued[at]!
+    const value = valued[at + 1]
     if (!["--port", "--host", "--public-url"].includes(name)) return refused(`${name} is not a word the relay knows`)
     if (value === undefined) return refused(`${name} needs a value`)
     said.set(name, value)
@@ -67,7 +71,7 @@ export const relayArgsOf = (words: readonly string[]): RelayArgs => {
   const hostname = said.get("--host") ?? LOOPBACK
   if (publicUrl === null && !THIS_MACHINE.includes(hostname))
     return refused("a relay that listens beyond this machine is told its public address with --public-url: a daemon's claim is signed for that address, and the relay does not take it from a caller")
-  return { kind: "args", hostname, port: listening, publicUrl }
+  return { kind: "args", hostname, port: listening, publicUrl, endsWithParent }
 }
 
 export const endpointAddressOf = (publicUrl: string | null, listening: Listening): EndpointAddress => {

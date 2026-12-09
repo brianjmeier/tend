@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { CodeEnded, PhoneDevice, PhoneLine, PhoneShown } from "../../protocol/src/phone"
-import { phoneReachesOf, phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, relayHereOf, RELAY_SHOWN, relayInstructions, relayUnsetOf } from "./phone"
+import { phoneReachesOf, phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, relayHereOf, RELAY_SHOWN, relayInstructions, relayOnlyHereOf, RELAY_UNSET } from "./phone"
 
 const NOW = Date.parse("2026-11-23T10:00:00.000Z")
 const RELAY = "http://127.0.0.1:8787"
@@ -45,12 +45,13 @@ describe("the phone, as a machine's settings say it", () => {
     ])
   })
 
-  test("with no relay written, on or off, it says how a phone reaches the machine, that Tend runs no relay but can run one there, and https only", () => {
+  test("with no relay written, on or off, it points to a relay elsewhere or the switch above, names the machine whose relay no phone reaches, and says https only", () => {
     const unset = (on: boolean) => phoneView({ kind: "read", shown: { ...shown(on ? { kind: "no-relay" } : { kind: "off" }, [], on), relay: "" } }, NOW).relay
-    expect([unset(true), unset(false), relayUnsetOf("devbox"), relayHereOf("devbox"), RELAY_HTTPS]).toEqual([
+    expect([unset(true), unset(false), RELAY_UNSET, relayOnlyHereOf("devbox"), relayHereOf("devbox"), RELAY_HTTPS]).toEqual([
       { kind: "unset" },
       { kind: "unset" },
-      "Tend runs no relay for you: run one on devbox, or write the address of one you run elsewhere.",
+      "Write the address of a relay you run elsewhere, or turn the relay on above.",
+      "No phone reaches the relay on devbox yet: it answers devbox only.",
       "Run a relay on devbox",
       "A phone reaches a relay only over https: put Tailscale or Caddy in front of the relay, and write its https address here.",
     ])

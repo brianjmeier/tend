@@ -1,9 +1,11 @@
-import { RELAY_SAYS, relayListeningLine } from "../../../packages/protocol/src/relay-here"
+import { ENDS_WITH_PARENT, RELAY_SAYS, relayListeningLine } from "../../../packages/protocol/src/relay-here"
 import { thrownWords } from "../../../packages/world/src/index"
 import { realWorld } from "../../../packages/world/src/real"
 import { relayArgsOf, startRelay } from "./program"
 
-const USAGE = "usage: bun apps/relay/src/main.ts --port <port> [--host <address>] [--public-url <url>]"
+const USAGE = `usage: bun apps/relay/src/main.ts --port <port> [--host <address>] [--public-url <url>] [${ENDS_WITH_PARENT}]`
+
+const PARENT_EVERY_MS = 1_000
 
 const args = relayArgsOf(process.argv.slice(2))
 if (args.kind === "refused") {
@@ -38,3 +40,12 @@ const stop = (): void => {
 }
 process.on("SIGTERM", stop)
 process.on("SIGINT", stop)
+
+if (args.endsWithParent) {
+  const parent = process.ppid
+  const watching = setInterval(() => {
+    if (process.ppid === parent) return
+    clearInterval(watching)
+    stop()
+  }, PARENT_EVERY_MS)
+}

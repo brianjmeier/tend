@@ -83,7 +83,7 @@ test("with the relay here on and no address written, the phone dials the relay h
     ["", "dialling", "starting"],
     [RELAY, "starting"],
     [new URL(localRelayOf(RELAY_HERE_PORT)).host, new URL(RELAY).host],
-    [["--port", "8080"], ["--port", "8080", "--public-url", RELAY]],
+    [["--port", "8080", "--ends-with-parent"], ["--port", "8080", "--public-url", RELAY, "--ends-with-parent"]],
   ])
 })
 

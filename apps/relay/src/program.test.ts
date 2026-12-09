@@ -149,8 +149,9 @@ test("a claim signed for the host a caller names in its own headers is refused: 
 })
 
 test("the program's words: a port, and a host and a public URL only when told", () => {
-  expect(relayArgsOf(["--port", "7430"])).toEqual({ kind: "args", hostname: "127.0.0.1", port: 7430, publicUrl: null })
-  expect(relayArgsOf(["--port", "0", "--host", "0.0.0.0", "--public-url", "https://relay.example"])).toEqual({ kind: "args", hostname: "0.0.0.0", port: 0, publicUrl: "https://relay.example" })
+  expect(relayArgsOf(["--port", "7430"])).toEqual({ kind: "args", hostname: "127.0.0.1", port: 7430, publicUrl: null, endsWithParent: false })
+  expect(relayArgsOf(["--port", "7430", "--ends-with-parent", "--public-url", "https://relay.example"])).toEqual({ kind: "args", hostname: "127.0.0.1", port: 7430, publicUrl: "https://relay.example", endsWithParent: true })
+  expect(relayArgsOf(["--port", "0", "--host", "0.0.0.0", "--public-url", "https://relay.example"])).toEqual({ kind: "args", hostname: "0.0.0.0", port: 0, publicUrl: "https://relay.example", endsWithParent: false })
   expect(relayArgsOf(["--port", "1", "--host", "0.0.0.0"])).toEqual({ kind: "refused", why: "a relay that listens beyond this machine is told its public address with --public-url: a daemon's claim is signed for that address, and the relay does not take it from a caller" })
   for (const here of ["127.0.0.1", "::1", "localhost"]) expect(relayArgsOf(["--port", "1", "--host", here]).kind).toBe("args")
   expect(relayArgsOf([])).toEqual({ kind: "refused", why: "say which port to listen on with --port" })
@@ -185,4 +186,21 @@ test("a line that drops what is sent to it is closed, so its bytes are never los
     return closes
   }
   expect([lineThat(0), lineThat(-1), lineThat(1)]).toEqual([[1013], [], []])
+})
+
+test("told to end with its parent, the relay stops listening once the program that started it is gone", async () => {
+  const parent = `const child = Bun.spawn([process.execPath, ${JSON.stringify(MAIN)}, "--port", "0", "--ends-with-parent"], { stdout: "pipe", stderr: "inherit", detached: true })
+const reader = child.stdout.getReader()
+process.stdout.write(new TextDecoder().decode((await reader.read()).value))
+process.exit(0)`
+  const spawned = await world.processes.pipe(command(process.execPath, ["-e", parent], import.meta.dir))
+  if (spawned.kind !== "started") throw new Error(`the parent did not start: ${JSON.stringify(spawned)}`)
+  const said = new TextDecoder().decode((await within(clock, WAIT_MS, spawned.piped.output.getReader().read(), () => ({ done: true as const, value: undefined }))).value)
+  const url = /listening on (http:\/\/127\.0\.0\.1:\d+)/.exec(said)?.[1]
+  if (url === undefined) throw new Error(`the relay said ${JSON.stringify(said)}`)
+  await spawned.piped.group.wait()
+  const answers = async (): Promise<boolean> => fetch(`${url}/health`).then(() => true, () => false)
+  const started = clock.monotonic()
+  while ((await answers()) && clock.monotonic() - started < WAIT_MS) await Bun.sleep(50)
+  expect(await answers()).toBe(false)
 })

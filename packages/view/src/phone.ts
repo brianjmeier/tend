@@ -21,9 +21,9 @@ export const phoneReachesOf = (machine: string): string => `A phone reaches ${ma
 
 export const relayHereOf = (machine: string): string => `Run a relay on ${machine}`
 
-export const relayUnsetOf = (machine: string): string => `Tend runs no relay for you: run one on ${machine}, or write the address of one you run elsewhere.`
+export const RELAY_UNSET = "Write the address of a relay you run elsewhere, or turn the relay on above."
 
-export const RELAY_THIS_COMPUTER = "No phone reaches the relay on this computer yet: it answers this computer only."
+export const relayOnlyHereOf = (machine: string): string => `No phone reaches the relay on ${machine} yet: it answers ${machine} only.`
 
 export const RELAY_HTTPS = "A phone reaches a relay only over https: put Tailscale or Caddy in front of the relay, and write its https address here."
 

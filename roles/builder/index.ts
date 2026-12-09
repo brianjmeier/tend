@@ -52,7 +52,7 @@ Your other skills, each to open at the moment named here, since your program's l
 - \`pull-requests\`: as soon as your change is made, and before you touch a pull request that is open.
 - \`fixing\`: before you act on a finding on your pull request.
 - \`saving\`: when the person asks you to save something that worked, before you write.
-- \`relay-on-cloudflare\`: when the person wants the phone's relay on their own Cloudflare account, before the first step.`
+- \`relay-on-cloudflare\`: when the person wants the phone's relay on their own Cloudflare account, before the first step. That work ends with your result, not a pull request.`
 
 export default defineRole({
   id: "builder",

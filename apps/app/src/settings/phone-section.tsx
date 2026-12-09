@@ -6,7 +6,7 @@ import type { Call, Refused, Waits } from "../../../../packages/client/src/index
 import { SettingId, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { PHONE_ON_SETTING, PHONE_RELAY_SETTING, type Pairing, type PhoneShown } from "../../../../packages/protocol/src/phone"
 import { PHONE_RELAY_HERE_SETTING } from "../../../../packages/protocol/src/relay-here"
-import { phoneReachesOf, phoneView, RELAY_HTTPS, RELAY_THIS_COMPUTER, relayHereOf, relayInstructions, relayUnsetOf, type PhoneDeviceView, type PhonePairingView, type PhoneReading, type PhoneView, type RelayAdvice, type RelayHereView } from "../../../../packages/view/src/phone"
+import { phoneReachesOf, phoneView, RELAY_HTTPS, relayHereOf, relayInstructions, relayOnlyHereOf, RELAY_UNSET, type PhoneDeviceView, type PhonePairingView, type PhoneReading, type PhoneView, type RelayAdvice, type RelayHereView } from "../../../../packages/view/src/phone"
 import { QrCode } from "../kit/qr-code"
 import { CodeLine } from "../kit/code-line"
 import { cx, Icon } from "../kit/icons"
@@ -17,7 +17,7 @@ import { noticeOf, outcomeOf } from "../outcome"
 import { Markdown } from "../transcript/markdown"
 import { LeadLine, Note } from "./note"
 import { PairingCode } from "./pairing-code"
-import { LABEL, MARK, ROW, WIDE_FIELD, WRAPPED_LABEL } from "./row"
+import { LABEL, MARK, ROW, ROW_LINE, SETTING, WIDE_FIELD, WRAPPED_LABEL } from "./row"
 import { RecordLine, Records } from "../kit/records"
 import { Switch } from "../kit/switch"
 import { GlyphPress } from "../kit/glyph-press"
@@ -207,8 +207,8 @@ function Advice({ advice, refused, name }: { readonly advice: RelayAdvice | null
   if (why === null && advice === null) return null
   return (
     <div className="flex flex-col items-start gap-2 py-2">
-      {why === null && advice?.kind === "unset" ? <p className={ADVICE}>{relayUnsetOf(name)}</p> : null}
-      {why === null && advice?.kind === "this-computer-only" ? <p className={ADVICE}>{RELAY_THIS_COMPUTER}</p> : null}
+      {why === null && advice?.kind === "unset" ? <p className={ADVICE}>{RELAY_UNSET}</p> : null}
+      {why === null && advice?.kind === "this-computer-only" ? <p className={ADVICE}>{relayOnlyHereOf(name)}</p> : null}
       {why === null ? null : <Note notice={{ words: why, tone: "error" }} />}
       <p className={ADVICE}>{RELAY_HTTPS}</p>
       <HowTo />
@@ -254,9 +254,9 @@ function Relay({ written, advice, name, onSave }: { readonly written: string; re
 
 const NOTE_TONE: Readonly<Record<PhoneView["tone"], "error" | "info" | "quiet" | null>> = { off: null, quiet: "quiet", working: "info", refused: "error" }
 
-function SwitchRow({ label, on, onFlip }: { readonly label: string; readonly on: boolean; readonly onFlip: (on: boolean) => void }) {
+function SwitchRow({ row, label, on, onFlip }: { readonly row: string; readonly label: string; readonly on: boolean; readonly onFlip: (on: boolean) => void }) {
   return (
-    <div className={cx(ROW, "flex-wrap")}>
+    <div className={cx(row, "flex-wrap")}>
       <span className={LABEL}>{label}</span>
       <Switch label={label} on={on} onFlip={onFlip} />
     </div>
@@ -266,8 +266,8 @@ function SwitchRow({ label, on, onFlip }: { readonly label: string; readonly on:
 function RelayHereRow({ here, name, onFlip }: { readonly here: RelayHereView; readonly name: string; readonly onFlip: (on: boolean) => void }) {
   const tone = NOTE_TONE[here.tone]
   return (
-    <div data-phone-relay-here="">
-      <SwitchRow label={relayHereOf(name)} on={here.on} onFlip={onFlip} />
+    <div data-phone-relay-here="" className={SETTING}>
+      <SwitchRow row={ROW_LINE} label={relayHereOf(name)} on={here.on} onFlip={onFlip} />
       {here.words === null || tone === null ? null : <LeadLine words={here.words} tone={tone} />}
     </div>
   )
@@ -321,7 +321,7 @@ export function PhoneSection({ calls, machine, name, now }: { readonly calls: Ph
       {view.relay?.kind === "refused" ? null : <Said view={view} />}
       {view.setting === null ? null : (
         <>
-          <SwitchRow label={phoneReachesOf(name)} on={view.setting.on} onFlip={(on) => void flip(PHONE_ON_SETTING, on)} />
+          <SwitchRow row={ROW} label={phoneReachesOf(name)} on={view.setting.on} onFlip={(on) => void flip(PHONE_ON_SETTING, on)} />
           {view.relayHere === null ? null : <RelayHereRow here={view.relayHere} name={name} onFlip={(on) => void flip(PHONE_RELAY_HERE_SETTING, on)} />}
           <Relay written={view.setting.relay} advice={view.relay} name={name} onSave={saveRelay} />
         </>

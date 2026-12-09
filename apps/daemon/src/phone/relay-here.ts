@@ -1,6 +1,6 @@
 import { SettingId } from "../../../../packages/protocol/src/index"
 import { relayOriginRefusal } from "../../../../packages/protocol/src/phone"
-import { PHONE_RELAY_HERE_SETTING, RELAY_SAYS, relayListeningIn, type RelayHere } from "../../../../packages/protocol/src/relay-here"
+import { ENDS_WITH_PARENT, PHONE_RELAY_HERE_SETTING, RELAY_SAYS, relayListeningIn, type RelayHere } from "../../../../packages/protocol/src/relay-here"
 import { lines } from "../../../../packages/programs/src/lines"
 import type { SettingDecl } from "../../../../packages/tend/src/declare"
 import { howItEnded, spawnFaultWords, type Command, type Exit, type Piped, type Processes } from "../../../../packages/world/src/index"
@@ -24,7 +24,7 @@ export const localRelayOf = (port: number): string => `http://127.0.0.1:${port}`
 
 export const relayCommand = (program: string, code: string, port: number, publicUrl: string | null): Command => ({
   program,
-  args: [`${code}/${RELAY_MAIN}`, "--port", String(port), ...(publicUrl === null ? [] : ["--public-url", publicUrl])],
+  args: [`${code}/${RELAY_MAIN}`, "--port", String(port), ...(publicUrl === null ? [] : ["--public-url", publicUrl]), ENDS_WITH_PARENT],
   cwd: code,
   env: [["BUN_BE_BUN", "1"]],
   stdin: new Uint8Array(),
@@ -68,6 +68,7 @@ const endedWords = (exit: Exit, errors: Uint8Array): string => {
 
 export const relayRunner = (options: RelayRunnerOptions): RelayRunner => {
   let run: Run = OFF
+  let stopped = false
   let following: Promise<unknown> = Promise.resolve()
 
   const shownAs = (watched: Run, shown: RelayHere): void => {
@@ -111,13 +112,16 @@ export const relayRunner = (options: RelayRunnerOptions): RelayRunner => {
     turn: (here, written) =>
       inTurn(async () => {
         const chosen = relayChoiceOf(here, written, options.port)
-        if (same(run.wanted, chosen.wanted)) return chosen.dialled
+        if (stopped || same(run.wanted, chosen.wanted)) return chosen.dialled
         await end()
         if (chosen.wanted.on) await start(chosen.wanted)
         options.changed()
         return chosen.dialled
       }),
     shown: () => run.shown,
-    stop: () => inTurn(end),
+    stop: () => {
+      stopped = true
+      return inTurn(end)
+    },
   }
 }
