@@ -16,7 +16,7 @@ const ranFor = (startTime: number | null, animationName?: string): Running => ({
 
 const running = new Map<Element, readonly Running[]>()
 
-let startedAt: number | null = NOW
+let startedAt: number | null = null
 
 const playing = (part: Element): readonly Running[] => {
   if (!running.has(part)) running.set(part, [ranFor(startedAt, "tend-leaf-breeze"), ranFor(NOW)])
@@ -38,7 +38,7 @@ afterAll(() => {
 afterEach(() => {
   cleanup()
   running.clear()
-  startedAt = NOW
+  startedAt = null
 })
 
 const drawn = (look: Look) => {
@@ -54,6 +54,7 @@ const drawn = (look: Look) => {
     began: (which: "left" | "right") => fireEvent.animationStart(part(which)),
     gusted: (which: "left" | "right") => fireEvent.animationIteration(part(which)),
     restarted: () => {
+      startedAt = NOW
       running.delete(part("left"))
       running.delete(part("right"))
       fireEvent.animationStart(part("left"))
