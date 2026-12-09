@@ -306,6 +306,39 @@ describe("the one page", () => {
     expect([opened, pressed, current()]).toEqual([["Secrets location"], ["Machines location"], ["Gardens location"]])
   })
 
+  test("the row of sections fades the side that has more sections past its edge, and only while it has more, as a wide Board does", async () => {
+    await drawnIn(dataOn("local", LOCAL), atHome([SOUND], ALWAYS).client, "secrets", null, () => {})
+    const row = within(within(document.body).getByRole("navigation", { name: "Settings sections" })).getByRole("list")
+    const more = (): readonly boolean[] => [row.hasAttribute("data-more-before"), row.hasAttribute("data-more-after")]
+    const scrolledTo = (left: number): readonly boolean[] => {
+      for (const [name, value] of Object.entries({ clientWidth: 330, scrollWidth: 763, scrollLeft: left })) Object.defineProperty(row, name, { configurable: true, value, writable: true })
+      fireEvent.scroll(row)
+      return more()
+    }
+    expect([row.className.split(" ").includes("shows-more-x"), scrolledTo(0), scrolledTo(200), scrolledTo(433)]).toEqual([true, [false, true], [true, true], [true, false]])
+  })
+
+  test("the row of sections brings the current section's press into view within itself, never the page: the one opened at, the one pressed, then the one scrolled to by hand", async () => {
+    const TOPS: Readonly<Record<string, number>> = { signins: 0, secrets: 400, gardens: 800, machines: 1600, phone: 2400, look: 2800 }
+    const { scroll } = await drawnIn(dataOn("local", LOCAL), atHome([SOUND], ALWAYS).client, "secrets", null, () => {})
+    scroll.boxOf = (element) => ({ x: 0, y: TOPS[element.getAttribute("data-settings-section") ?? ""] ?? 0, width: 0, height: 0 })
+    scroll.foot = 2600
+    const nav = within(document.body).getByRole("navigation", { name: "Settings sections" })
+    const row = within(nav).getByRole("list")
+    await press(within(nav).getByRole("button", { name: "Machines" }))
+    const page = document.querySelector<HTMLElement>("[data-settings]")!
+    fireEvent.wheel(page)
+    await act(async () => {
+      scroll.top = 820
+      fireEvent.scroll(page)
+    })
+    expect(scroll.revealedAcross.map((one) => [one.element.textContent, one.row === row])).toEqual([
+      ["Secrets", true],
+      ["Machines", true],
+      ["Gardens", true],
+    ])
+  })
+
   test("scrolled by hand, it says the section whose heading has reached the top of the page, and the last section once the page is at its end", async () => {
     const said: FirstSection[] = []
     const TOPS: Readonly<Record<string, number>> = { signins: 0, secrets: 400, gardens: 800, machines: 1600, phone: 2400, look: 2800 }

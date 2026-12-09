@@ -13,6 +13,7 @@ import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import { cx, Icon, type IconName } from "../../../kit/icons"
 import { useReach, type ThisPhone } from "../../../kit/offered"
 import { NAV_GLYPH, navGround, navRowClass } from "../../../kit/primitives"
+import { useShowsMore } from "../../../kit/shows-more"
 import { ThisPhoneSection } from "../../../phone/this-phone"
 import { GROUP, GROUPS, GroupHeading, SettingsCard } from "../../../settings/group"
 import { useScroll, type RevealWay, type Scroll } from "../../../transcript/scroll"
@@ -66,7 +67,7 @@ const RAIL = cx(
   "@min-[720px]/settings:top-0 @min-[720px]/settings:mx-0 @min-[720px]/settings:self-start @min-[720px]/settings:bg-transparent @min-[720px]/settings:p-0",
 )
 
-const RAIL_ROWS = "m-0 -mx-2 flex list-none gap-px overflow-x-auto p-0 [scrollbar-width:none] touch:-mx-3 @min-[720px]/settings:mx-0 @min-[720px]/settings:flex-col @min-[720px]/settings:overflow-visible"
+const RAIL_ROWS = "m-0 -mx-2 flex list-none gap-px overflow-x-auto scroll-px-8 p-0 shows-more-x [scrollbar-width:none] touch:-mx-3 @min-[720px]/settings:mx-0 @min-[720px]/settings:flex-col @min-[720px]/settings:overflow-visible"
 
 const FRAMED = cx(
   "grid grid-cols-[minmax(0,1fr)] gap-y-4 [grid-template-areas:'head'_'rail'_'body']",
@@ -88,9 +89,16 @@ export function SettingsSection({ kind, children }: { readonly kind: NamedSectio
 }
 
 function Rail({ sections, current, onGo }: { readonly sections: readonly NamedSection[]; readonly current: NamedSection; readonly onGo: (kind: NamedSection) => void }) {
+  const scroll = useScroll()
+  const row = useShowsMore<HTMLUListElement>()
+  useLayoutEffect(() => {
+    const list = row.seen.current
+    const press = list?.querySelector<HTMLElement>("[aria-current]") ?? null
+    if (list !== null && press !== null) scroll.revealAcross(press, list)
+  }, [current, scroll, row.seen])
   return (
     <nav aria-label="Settings sections" className={RAIL}>
-      <ul className={RAIL_ROWS}>
+      <ul ref={row.ref} className={RAIL_ROWS}>
         {sections.map((kind) => (
           <li key={kind} className="flex-none">
             <button type="button" aria-current={kind === current ? "location" : undefined} className={cx(navRowClass("page"), navGround(kind === current))} onClick={() => onGo(kind)}>

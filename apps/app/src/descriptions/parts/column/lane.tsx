@@ -1,7 +1,8 @@
-import { useCallback, useId, useLayoutEffect, useRef, type ReactNode, type RefCallback } from "react"
+import { useId, type ReactNode } from "react"
 
 import { cx } from "../../../kit/icons"
 import { StateDot } from "../../../kit/primitives"
+import { useShowsMore } from "../../../kit/shows-more"
 import { COUNT_VOICE } from "../../region-kinds/count-voice"
 import { InColumn, LAID_OUT } from "../drawing"
 
@@ -10,33 +11,8 @@ const ROW =
 
 const LAID = { column: "grid min-w-0 items-start gap-2", spread: LAID_OUT.cards } as const
 
-const markMore = (scroller: HTMLElement): void => {
-  scroller.toggleAttribute("data-more-before", scroller.scrollLeft > 1)
-  scroller.toggleAttribute("data-more-after", scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 1)
-}
-
-function useShowsMore(): RefCallback<HTMLDivElement> {
-  const seen = useRef<HTMLDivElement | null>(null)
-  useLayoutEffect(() => {
-    if (seen.current) markMore(seen.current)
-  })
-  return useCallback((scroller: HTMLDivElement) => {
-    seen.current = scroller
-    const mark = () => markMore(scroller)
-    const observer = new ResizeObserver(mark)
-    observer.observe(scroller)
-    scroller.addEventListener("scroll", mark, { passive: true })
-    mark()
-    return () => {
-      seen.current = null
-      observer.disconnect()
-      scroller.removeEventListener("scroll", mark)
-    }
-  }, [])
-}
-
 export function Lanes({ children }: { readonly children: ReactNode }) {
-  const row = useShowsMore()
+  const row = useShowsMore<HTMLDivElement>().ref
   return (
     <div className="@container/lanes min-w-0 max-w-full">
       <div ref={row} data-columns="" className={ROW}>

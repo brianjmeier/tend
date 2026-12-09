@@ -120,6 +120,15 @@ export const browserScroll: Scroll = {
     log.scrollTop = log.scrollHeight
   },
   reveal: (element, way) => (way === "glide" ? glide(element) : jump(element)),
+  revealAcross: (element, row) => {
+    const padding = getComputedStyle(row)
+    const before = parseFloat(padding.scrollPaddingInlineStart) || 0
+    const after = parseFloat(padding.scrollPaddingInlineEnd) || 0
+    const left = element.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft
+    const right = left + element.offsetWidth
+    if (left - before < row.scrollLeft) row.scrollLeft = left - before
+    else if (right + after > row.scrollLeft + row.clientWidth) row.scrollLeft = right + after - row.clientWidth
+  },
   resized: (log, changed) => {
     const observer = new ResizeObserver(changed)
     observer.observe(log)
