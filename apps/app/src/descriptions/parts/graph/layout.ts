@@ -306,6 +306,7 @@ type ReadabilityMetrics = {
   readonly edgeEdgeCrossings: number
   readonly labelOverlaps: number
   readonly pinOverlaps: number
+  readonly pinsFolded: number
   readonly bends: number
   readonly edgeSpan: number
   readonly aspectRatio: number
@@ -377,16 +378,30 @@ const segmentHitsBox = (a: Point, b: Point, box: Box, inset: number): boolean =>
   const minY = box.y + inset
   const maxY = box.y + box.height - inset
   if (minX >= maxX || minY >= maxY) return false
-  if (Math.max(a.x, b.x) <= minX || Math.min(a.x, b.x) >= maxX || Math.max(a.y, b.y) <= minY || Math.min(a.y, b.y) >= maxY) return false
-  const steps = 16
-  for (let i = 1; i < steps; i += 1) {
-    const t = i / steps
-    const x = a.x + (b.x - a.x) * t
-    const y = a.y + (b.y - a.y) * t
-    if (x > minX && x < maxX && y > minY && y < maxY) return true
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const sides: readonly (readonly [number, number])[] = [
+    [-dx, a.x - minX],
+    [dx, maxX - a.x],
+    [-dy, a.y - minY],
+    [dy, maxY - a.y],
+  ]
+  let from = 0
+  let to = 1
+  for (const [toward, room] of sides) {
+    if (toward === 0) {
+      if (room <= 0) return false
+      continue
+    }
+    const at = room / toward
+    if (toward < 0) from = Math.max(from, at)
+    else to = Math.min(to, at)
+    if (from >= to) return false
   }
-  return false
+  return true
 }
+
+const lineHitsBox = (points: readonly Point[], box: Box, inset: number): boolean => points.some((point, at) => at > 0 && segmentHitsBox(points[at - 1]!, point, box, inset))
 
 const hitsOf = (points: readonly Point[], boxes: readonly Box[]): number => {
   let hits = 0
@@ -809,11 +824,38 @@ const boxInside = (inner: Box, outer: Box): boolean =>
   inner.x + inner.width <= outer.x + outer.width + 1 &&
   inner.y + inner.height <= outer.y + outer.height + 1
 
+const padded = (box: Box, pad: number): Box => ({ x: box.x - pad, y: box.y - pad, width: box.width + pad * 2, height: box.height + pad * 2 })
+
+const crossesBorder = (box: Box, group: Box): boolean => boxesOverlap(box, group, 6) && !boxInside(padded(box, 4), group)
+
 const badgeAnchorOf = (found: { readonly box: Box; readonly isNode: boolean; readonly hasLabel: boolean }): Point => {
   if (found.isNode) return { x: found.box.x + found.box.width - 4, y: found.box.y + 4 }
   if (found.hasLabel) return { x: found.box.x + found.box.width + 12, y: found.box.y + found.box.height / 2 }
   return centreOf(found.box)
 }
+
+type Callout = { readonly box: Box; readonly leader: readonly [Point, Point] }
+
+const calloutsBeside = (target: Box, frame: Box, note: Size): readonly Callout[] => {
+  const { width, height } = note
+  const g = GAP.pinGap
+  const row = target.y + Math.min(18, target.height / 2)
+  const middle = target.y + target.height / 2
+  const column = target.x + Math.min(24, target.width / 2)
+  const right = frame.x + frame.width + g
+  const below = frame.y + frame.height + g
+  const above = frame.y - height - g
+  const left = frame.x - width - g
+  return [
+    { box: { x: right, y: row - Math.min(18, height / 2), width, height }, leader: [{ x: target.x + target.width, y: row }, { x: right, y: row }] },
+    { box: { x: right, y: middle - height / 2, width, height }, leader: [{ x: target.x + target.width, y: middle }, { x: right, y: middle }] },
+    { box: { x: target.x, y: below, width, height }, leader: [{ x: column, y: target.y + target.height }, { x: column, y: below }] },
+    { box: { x: target.x, y: above, width, height }, leader: [{ x: column, y: target.y }, { x: column, y: above + height }] },
+    { box: { x: left, y: row - Math.min(18, height / 2), width, height }, leader: [{ x: target.x, y: row }, { x: left + width, y: row }] },
+  ]
+}
+
+type PlacedPins = { readonly pins: readonly LaidPin[]; readonly folded: number; readonly width: number; readonly height: number }
 
 const placePins = (
   input: DiagramShapeInput,
@@ -823,12 +865,13 @@ const placePins = (
   edges: readonly LaidEdge[],
   baseWidth: number,
   baseHeight: number,
-): { readonly pins: readonly LaidPin[]; readonly width: number; readonly height: number } => {
+): PlacedPins => {
   const allowCallout = room === 0 || room >= CALLOUT_MIN_ROOM
   const labelBoxes = edges.flatMap((edge) => (edge.label === null ? [] : [edge.label]))
   const allGroups = [...groupBoxes.values()]
-  const baseObstacles: Box[] = [...nodeBoxes.values(), ...labelBoxes, ...allGroups.map(headerOf)]
-  const placedPinBoxes: Box[] = []
+  const solid: readonly Box[] = [...nodeBoxes.values(), ...labelBoxes, ...allGroups.map(headerOf)]
+  const placed: Callout[] = []
+  let folded = 0
   let maxX = baseWidth
   let maxY = baseHeight
 
@@ -841,39 +884,33 @@ const placePins = (
   const pins: LaidPin[] = input.pins.map((pin) => {
     const found = pinTargetBoxOf(pin.target, nodeBoxes, groupBoxes, edges)
     if (found === null) return { target: pin.target, anchor: { x: GAP.margin, y: GAP.margin }, callout: null }
-    const targetBox = found.box
-    const badgeAnchor = badgeAnchorOf(found)
-    if (!allowCallout || pin.note.width === 0) return badge(pin.target, badgeAnchor)
+    const target = found.box
+    const anchor = badgeAnchorOf(found)
+    if (!allowCallout || pin.note.width === 0) return badge(pin.target, anchor)
 
-    const otherGroups = allGroups.filter((g) => !(found.isNode && boxInside(targetBox, g)))
-    const obstacles: readonly Box[] = [...baseObstacles, ...otherGroups]
-    const w = pin.note.width
-    const h = pin.note.height
-    const g = GAP.pinGap
-    const candidates: readonly { readonly box: Box; readonly from: Point; readonly to: Point }[] = [
-      { box: { x: targetBox.x + targetBox.width + g, y: targetBox.y, width: w, height: h }, from: { x: targetBox.x + targetBox.width, y: targetBox.y + Math.min(18, targetBox.height / 2) }, to: { x: targetBox.x + targetBox.width + g, y: targetBox.y + Math.min(18, h / 2) } },
-      { box: { x: targetBox.x + targetBox.width + g, y: targetBox.y - h / 2, width: w, height: h }, from: { x: targetBox.x + targetBox.width, y: targetBox.y + targetBox.height / 2 }, to: { x: targetBox.x + targetBox.width + g, y: targetBox.y } },
-      { box: { x: targetBox.x, y: targetBox.y + targetBox.height + g, width: w, height: h }, from: { x: targetBox.x + Math.min(24, targetBox.width / 2), y: targetBox.y + targetBox.height }, to: { x: targetBox.x + Math.min(24, w / 2), y: targetBox.y + targetBox.height + g } },
-      { box: { x: targetBox.x, y: targetBox.y - h - g, width: w, height: h }, from: { x: targetBox.x + Math.min(24, targetBox.width / 2), y: targetBox.y }, to: { x: targetBox.x + Math.min(24, w / 2), y: targetBox.y - g } },
-      { box: { x: targetBox.x - w - g, y: targetBox.y, width: w, height: h }, from: { x: targetBox.x, y: targetBox.y + Math.min(18, targetBox.height / 2) }, to: { x: targetBox.x - g, y: targetBox.y + Math.min(18, h / 2) } },
-    ]
+    const around = allGroups.filter((group) => group !== target && boxInside(target, group)).sort((a, b) => b.depth - a.depth)
+    const walls = allGroups.filter((group) => !around.includes(group))
+    const clear = ({ box, leader: [from, to] }: Callout): boolean =>
+      box.x >= GAP.margin / 2 &&
+      box.y >= GAP.margin / 2 &&
+      solid.every((one) => !boxesOverlap(box, one, 6) && (one === target || !segmentHitsBox(from, to, one, 0))) &&
+      walls.every((wall) => !boxesOverlap(box, wall, 6)) &&
+      around.every((group) => !crossesBorder(box, group)) &&
+      edges.every((edge) => !lineHitsBox(edge.points, box, -4)) &&
+      placed.every((other) => !boxesOverlap(box, other.box, 6) && !segmentHitsBox(other.leader[0], other.leader[1], box, -4) && !segmentHitsBox(from, to, other.box, -4))
 
-    const chosen = candidates.find(
-      (candidate) =>
-        candidate.box.x >= GAP.margin / 2 &&
-        candidate.box.y >= GAP.margin / 2 &&
-        obstacles.every((obs) => !boxesOverlap(candidate.box, obs, 6)) &&
-        placedPinBoxes.every((obs) => !boxesOverlap(candidate.box, obs, 6)),
-    )
-
-    if (chosen === undefined) return badge(pin.target, badgeAnchor)
-    placedPinBoxes.push(chosen.box)
+    const chosen = [target, ...around].flatMap((frame) => calloutsBeside(target, frame, pin.note)).find(clear)
+    if (chosen === undefined) {
+      folded += 1
+      return badge(pin.target, anchor)
+    }
+    placed.push(chosen)
     maxX = Math.max(maxX, chosen.box.x + chosen.box.width + GAP.margin)
     maxY = Math.max(maxY, chosen.box.y + chosen.box.height + GAP.margin)
-    return { target: pin.target, anchor: badgeAnchor, callout: { box: chosen.box, leader: [chosen.from, chosen.to] } }
+    return { target: pin.target, anchor, callout: chosen }
   })
 
-  return { pins, width: maxX, height: maxY }
+  return { pins, folded, width: maxX, height: maxY }
 }
 
 const aspectPenaltyOf = (ratio: number): number => {
@@ -886,13 +923,12 @@ const scoreDiagram = (
   nodes: readonly (Box & { readonly id: string })[],
   groups: readonly LaidGroup[],
   edges: readonly LaidEdge[],
-  pins: readonly LaidPin[],
-  width: number,
-  height: number,
+  pins: PlacedPins,
   room: number,
   kind: DiagramKind,
   direction: Direction,
 ): ReadabilityMetrics => {
+  const { width, height } = pins
   const groupHeaders: Box[] = groups.map(headerOf)
   const edgeNodeIntersections = sum(edges.map((edge) => hitsOf(edge.points, [...nodes.filter((n) => n.id !== edge.from && n.id !== edge.to), ...groupHeaders])))
 
@@ -923,7 +959,7 @@ const scoreDiagram = (
     })
   })
 
-  const pinBoxes = pins.flatMap((pin) => (pin.callout === null ? [] : [pin.callout.box]))
+  const pinBoxes = pins.pins.flatMap((pin) => (pin.callout === null ? [] : [pin.callout.box]))
   let pinOverlaps = 0
   pinBoxes.forEach((box, index) => {
     nodes.forEach((node) => {
@@ -960,13 +996,14 @@ const scoreDiagram = (
     edgeEdgeCrossings * 120 +
     labelOverlaps * 200 +
     pinOverlaps * 180 +
+    pins.folded * 90 +
     scalePenalty +
     aspectPenalty +
     bends * 5 +
     edgeSpan * 0.02 +
     kindBias
 
-  return { edgeNodeIntersections, edgeEdgeCrossings, labelOverlaps, pinOverlaps, bends, edgeSpan, aspectRatio, scale, score }
+  return { edgeNodeIntersections, edgeEdgeCrossings, labelOverlaps, pinOverlaps, pinsFolded: pins.folded, bends, edgeSpan, aspectRatio, scale, score }
 }
 
 type Shaped = { readonly direction: Direction; readonly components: readonly ComponentBoxes[] }
@@ -990,7 +1027,7 @@ export const shapeDiagram = (input: DiagramShapeInput): ShapedDiagram => {
 const finished = (input: DiagramShapeInput, room: number, { direction, components }: Shaped): LaidDiagram => {
   const packed = packComponents(components, room > 0 ? room : DEFAULT_ROOM)
   const edges = routeAllEdges(input, packed.nodes, packed.groups, direction)
-  const edgeBounds = edges.flatMap((edge) => [...edge.points, ...(edge.label === null ? [] : [{ x: edge.label.x + edge.label.width, y: edge.label.y + edge.label.height }])])
+  const edgeBounds = edges.flatMap((edge) => [...edge.points, ...(edge.label === null ? [] : [edge.label, { x: edge.label.x + edge.label.width, y: edge.label.y + edge.label.height }])])
   const shiftX = -Math.min(0, ...edgeBounds.map((p) => p.x - GAP.margin))
   const shiftY = -Math.min(0, ...edgeBounds.map((p) => p.y - GAP.margin))
 
@@ -1007,7 +1044,7 @@ const finished = (input: DiagramShapeInput, room: number, { direction, component
   const withPins = placePins(input, room, shiftedNodes, shiftedGroups, shiftedEdges, baseWidth, baseHeight)
   const nodes = input.nodes.map((node) => ({ id: node.id, ...(shiftedNodes.get(node.id) ?? { x: 0, y: 0, width: node.width, height: node.height }) }))
   const groups = input.groups.map((group) => shiftedGroups.get(group.id)!)
-  const metrics = scoreDiagram(nodes, groups, shiftedEdges, withPins.pins, withPins.width, withPins.height, room, input.kind, direction)
+  const metrics = scoreDiagram(nodes, groups, shiftedEdges, withPins, room, input.kind, direction)
 
   return {
     width: withPins.width,
@@ -1031,7 +1068,7 @@ const EMPTY: LaidDiagram = {
   groups: [],
   edges: [],
   pins: [],
-  metrics: { edgeNodeIntersections: 0, edgeEdgeCrossings: 0, labelOverlaps: 0, pinOverlaps: 0, bends: 0, edgeSpan: 0, aspectRatio: 1, scale: 1, score: 0 },
+  metrics: { edgeNodeIntersections: 0, edgeEdgeCrossings: 0, labelOverlaps: 0, pinOverlaps: 0, pinsFolded: 0, bends: 0, edgeSpan: 0, aspectRatio: 1, scale: 1, score: 0 },
 }
 
 export const layDiagram = ({ input, shapes }: ShapedDiagram, room: number): LaidDiagram => {

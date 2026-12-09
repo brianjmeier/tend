@@ -11,6 +11,7 @@ import { BadgeChip } from "../badge/badge"
 import { drawn } from "../drawing"
 import { grownOf, Grows } from "../plot/plot"
 import { fitted, shaped } from "./fit"
+import { DrawingRoom } from "./room"
 import { columned, laidOut, type Laid, type Point, type Size, type ToLay } from "./layout"
 
 const NONE: Size = { width: 0, height: 0 }
@@ -191,30 +192,26 @@ export function GraphShown({ name, head, graph }: { readonly name: string; reado
   return (
     <section data-graph="" data-wide={seat === null ? undefined : ""} className="flex w-full min-w-0 flex-col gap-3">
       {head}
-      <div ref={room} data-graph-room="" data-direction={fit.direction} data-scale={fit.scale} className={seat === null ? "w-full min-w-0 overflow-x-auto" : "w-max"}>
-        <div className="relative" style={{ width: laid.width * fit.scale, height: laid.height * fit.scale }}>
-          <div className="absolute left-0 top-0 origin-top-left" style={{ width: laid.width, height: laid.height, transform: `scale(${fit.scale})` }}>
-            {laid.bands.map((band, index) => (
-              <div key={index} data-band={band.name} className="absolute rounded-card bg-paper-deep/60" style={{ ...placedAt(band), width: band.width, height: band.height }}>
-                <p ref={(element) => void lanes.current.set(index, element)} className="absolute m-0 w-max max-w-32 text-meta font-semibold text-muted [overflow-wrap:anywhere]" style={placedAt({ x: band.label.x - band.x, y: band.label.y - band.y })}>
-                  {band.name}
-                </p>
-              </div>
-            ))}
-            {drawing === "words" ? null : <Lines graph={graph} laid={laid} />}
-            {graph.edges.map((edge, index) =>
-              edge.words === "" || drawing === "words" ? null : (
-                <span key={`${edge.from} ${edge.to} ${index}`} ref={(element) => void words.current.set(index, element)} className="absolute w-max max-w-28 -translate-x-1/2 -translate-y-1/2 rounded-chip bg-paper px-1 text-center text-fact text-muted" style={placedAt(laid.edges[index]?.label ?? { x: 0, y: 0 })}>
-                  {edge.words}
-                </span>
-              ),
-            )}
-            {graph.nodes.map((node, index) => (
-              <NodeShown key={index} graph={graph} name={name} node={node} at={laid.nodes[index] ?? { x: 0, y: 0 }} ended={ended} drawing={drawing} measure={(element) => void nodes.current.set(index, element)} />
-            ))}
+      <DrawingRoom measure={room} marks={{ "data-graph-room": "", "data-direction": fit.direction }} look="" drawing={laid} scale={fit.scale}>
+        {laid.bands.map((band, index) => (
+          <div key={index} data-band={band.name} className="absolute rounded-card bg-paper-deep/60" style={{ ...placedAt(band), width: band.width, height: band.height }}>
+            <p ref={(element) => void lanes.current.set(index, element)} className="absolute m-0 w-max max-w-32 text-meta font-semibold text-muted [overflow-wrap:anywhere]" style={placedAt({ x: band.label.x - band.x, y: band.label.y - band.y })}>
+              {band.name}
+            </p>
           </div>
-        </div>
-      </div>
+        ))}
+        {drawing === "words" ? null : <Lines graph={graph} laid={laid} />}
+        {graph.edges.map((edge, index) =>
+          edge.words === "" || drawing === "words" ? null : (
+            <span key={`${edge.from} ${edge.to} ${index}`} ref={(element) => void words.current.set(index, element)} className="absolute w-max max-w-28 -translate-x-1/2 -translate-y-1/2 rounded-chip bg-paper px-1 text-center text-fact text-muted" style={placedAt(laid.edges[index]?.label ?? { x: 0, y: 0 })}>
+              {edge.words}
+            </span>
+          ),
+        )}
+        {graph.nodes.map((node, index) => (
+          <NodeShown key={index} graph={graph} name={name} node={node} at={laid.nodes[index] ?? { x: 0, y: 0 }} ended={ended} drawing={drawing} measure={(element) => void nodes.current.set(index, element)} />
+        ))}
+      </DrawingRoom>
     </section>
   )
 }

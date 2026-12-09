@@ -17,6 +17,7 @@ import { useCanvasSeat } from "../../selection"
 import { BadgeChip, TONE_LOOK } from "../badge/badge"
 import { drawn } from "../drawing"
 import { useEndedNames, type EndedName } from "../graph/graph"
+import { DrawingRoom } from "../graph/room"
 import { layDiagram, shapeDiagram, type LaidDiagram, type LaidGroup, type Point, type Size } from "../graph/layout"
 import { grownOf, Grows } from "../plot/plot"
 
@@ -360,69 +361,65 @@ function DiagramCanvas({ name, kind, model }: { readonly name: string; readonly 
         <h3 className="m-0 text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">{name}</h3>
         <span className="font-mono text-fact uppercase text-muted">{kind}</span>
       </div>
-      <div ref={roomRef} data-diagram-room="" data-direction={laid.direction} data-scale={laid.scale} className={cx("rounded-card border border-line bg-paper/50 p-1", onCanvas ? "w-max" : "w-full min-w-0 overflow-x-auto")}>
-        <div className="relative" style={{ width: laid.width * laid.scale, height: laid.height * laid.scale }}>
-          <div className="absolute left-0 top-0 origin-top-left" style={{ width: laid.width, height: laid.height, transform: `scale(${laid.scale})` }}>
-            {model.groups.map((group, index) => {
-              const placed = laid.groups[index]
-              if (placed === undefined) return null
-              return <GroupBox key={group.id} name={name} group={group} box={placed} measureLabel={(el) => void groupLabelRefs.current.set(index, el)} />
-            })}
-            <EdgeLines model={model} laid={laid} focused={focused} />
-            {model.edges.map((edge, index) => {
-              const text = edgeLabelText(edge)
-              const labelBox = laid.edges[index]?.label
-              if (text === "" || labelBox === null || labelBox === undefined) return null
-              const lit = edgeLit(focused, edge)
-              return (
-                <span
-                  key={`label-${edge.from}-${edge.to}-${index}`}
-                  ref={(el) => void edgeLabelRefs.current.set(index, el)}
-                  onMouseEnter={() => setFocused(`${edge.from}->${edge.to}`)}
-                  onMouseLeave={() => setFocused(null)}
-                  className={cx("absolute w-max max-w-36 rounded-chip border border-line/70 bg-paper px-1.5 py-px text-center text-fact text-muted transition-opacity", !lit && "opacity-25")}
-                  style={{ left: labelBox.x, top: labelBox.y }}
-                >
-                  {text}
-                </span>
-              )
-            })}
-            {model.nodes.map((node, index) => {
-              const box = laid.nodes[index]
-              if (box === undefined) return null
-              const dimmed = connectedTo !== null && !connectedTo.has(node.id)
-              return (
-                <div key={node.id} ref={(el) => void nodeRefs.current.set(index, el)} className="absolute" style={{ left: box.x, top: box.y }}>
-                  <NodeCard name={name} node={node} ended={ended} dimmed={dimmed} onHover={setFocused} />
-                </div>
-              )
-            })}
-            {model.pins.map((pin, index) => {
-              const placed = laid.pins[index]
-              if (placed === undefined) return null
-              if (placed.callout !== null) {
-                return (
-                  <div key={`pin-${index}`} ref={(el) => void pinNoteRefs.current.set(index, el)}>
-                    <PinCallout name={name} pin={pin} box={placed.callout.box} onHover={setFocused} />
-                  </div>
-                )
-              }
-              return (
-                <span
-                  key={`pin-badge-${index}`}
-                  data-diagram-pin-badge={pin.mark}
-                  onMouseEnter={() => setFocused(pin.target)}
-                  onMouseLeave={() => setFocused(null)}
-                  className={cx("absolute -translate-x-1/2 -translate-y-1/2 rounded-chip px-1.5 py-px font-mono text-fact font-semibold ring-2 ring-paper", TONE_LOOK[pin.tone])}
-                  style={{ left: placed.anchor.x, top: placed.anchor.y }}
-                >
-                  {pin.mark}
-                </span>
-              )
-            })}
-          </div>
-        </div>
-      </div>
+      <DrawingRoom measure={roomRef} marks={{ "data-diagram-room": "", "data-direction": laid.direction }} look="rounded-card border border-line bg-paper/50 p-1" drawing={laid} scale={laid.scale}>
+        {model.groups.map((group, index) => {
+          const placed = laid.groups[index]
+          if (placed === undefined) return null
+          return <GroupBox key={group.id} name={name} group={group} box={placed} measureLabel={(el) => void groupLabelRefs.current.set(index, el)} />
+        })}
+        <EdgeLines model={model} laid={laid} focused={focused} />
+        {model.edges.map((edge, index) => {
+          const text = edgeLabelText(edge)
+          const labelBox = laid.edges[index]?.label
+          if (text === "" || labelBox === null || labelBox === undefined) return null
+          const lit = edgeLit(focused, edge)
+          return (
+            <span
+              key={`label-${edge.from}-${edge.to}-${index}`}
+              ref={(el) => void edgeLabelRefs.current.set(index, el)}
+              onMouseEnter={() => setFocused(`${edge.from}->${edge.to}`)}
+              onMouseLeave={() => setFocused(null)}
+              className={cx("absolute w-max max-w-36 rounded-chip border border-line/70 bg-paper px-1.5 py-px text-center text-fact text-muted transition-opacity", !lit && "opacity-25")}
+              style={{ left: labelBox.x, top: labelBox.y }}
+            >
+              {text}
+            </span>
+          )
+        })}
+        {model.nodes.map((node, index) => {
+          const box = laid.nodes[index]
+          if (box === undefined) return null
+          const dimmed = connectedTo !== null && !connectedTo.has(node.id)
+          return (
+            <div key={node.id} ref={(el) => void nodeRefs.current.set(index, el)} className="absolute" style={{ left: box.x, top: box.y }}>
+              <NodeCard name={name} node={node} ended={ended} dimmed={dimmed} onHover={setFocused} />
+            </div>
+          )
+        })}
+        {model.pins.map((pin, index) => {
+          const placed = laid.pins[index]
+          if (placed === undefined) return null
+          if (placed.callout !== null) {
+            return (
+              <div key={`pin-${index}`} ref={(el) => void pinNoteRefs.current.set(index, el)}>
+                <PinCallout name={name} pin={pin} box={placed.callout.box} onHover={setFocused} />
+              </div>
+            )
+          }
+          return (
+            <span
+              key={`pin-badge-${index}`}
+              data-diagram-pin-badge={pin.mark}
+              onMouseEnter={() => setFocused(pin.target)}
+              onMouseLeave={() => setFocused(null)}
+              className={cx("absolute -translate-x-1/2 -translate-y-1/2 rounded-chip px-1.5 py-px font-mono text-fact font-semibold ring-2 ring-paper", TONE_LOOK[pin.tone])}
+              style={{ left: placed.anchor.x, top: placed.anchor.y }}
+            >
+              {pin.mark}
+            </span>
+          )
+        })}
+      </DrawingRoom>
       {footerPins.length === 0 ? null : (
         <ol data-diagram-pins="" className="m-0 flex list-none flex-col gap-1.5 p-0">
           {footerPins.map(({ pin }, index) => (

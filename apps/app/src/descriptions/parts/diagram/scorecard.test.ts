@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { boxesOverlap, layDiagram, shapeDiagram, type DiagramShapeInput, type LaidDiagram } from "../graph/layout"
+import { boxesOverlap, layDiagram, shapeDiagram, type Box, type DiagramShapeInput, type LaidDiagram, type Point } from "../graph/layout"
 
 type Fixture = DiagramShapeInput & { readonly room: number }
 
@@ -81,6 +81,41 @@ const NESTED_MODULES: Fixture = {
   pins: [{ target: "app-render", note: PIN_NOTE }],
 }
 
+const LANES: Fixture = {
+  kind: "flow",
+  room: 1100,
+  nodes: [
+    { id: "email", ...NODE, group: "gc" },
+    { id: "backfill", ...NODE, group: "gc" },
+    { id: "retire-gc", ...NODE, group: "gc" },
+    { id: "pl-backfill", ...NODE, group: "pl" },
+    { id: "retire-pl", ...NODE, group: "pl" },
+    { id: "leaks", ...NODE, group: "stop" },
+    { id: "finish", ...NODE, group: null },
+  ],
+  groups: [
+    { id: "gc", title: "Lane 3: GC retirement", parent: null, depth: 1, label: { width: 140, height: 18 } },
+    { id: "pl", title: "Lane 2: PL retirement", parent: null, depth: 1, label: { width: 140, height: 18 } },
+    { id: "stop", title: "Lane 1: Stop leaks", parent: null, depth: 1, label: { width: 120, height: 18 } },
+  ],
+  edges: [
+    { from: "email", to: "retire-gc", label: LABEL },
+    { from: "backfill", to: "retire-gc", label: LABEL },
+    { from: "pl-backfill", to: "backfill", label: LABEL },
+    { from: "pl-backfill", to: "retire-pl", label: LABEL },
+    { from: "retire-pl", to: "finish", label: LABEL },
+    { from: "retire-gc", to: "finish", label: NO_LABEL },
+    { from: "leaks", to: "finish", label: LABEL },
+  ],
+  pins: [
+    { target: "email->retire-gc", note: PIN_NOTE },
+    { target: "backfill", note: PIN_NOTE },
+    { target: "retire-gc", note: PIN_NOTE },
+    { target: "gc", note: PIN_NOTE },
+    { target: "pl-backfill->retire-pl", note: PIN_NOTE },
+  ],
+}
+
 const DISCONNECTED_CLUSTERS: Fixture = {
   kind: "map",
   room: 720,
@@ -131,6 +166,61 @@ describe("Diagram geometric readability scorecard", () => {
         pinOverlaps: 0,
       })
     }
+  })
+
+  const ROOMS = [560, 720, 980, 1400] as const
+
+  const insideOf = (inner: Box, outer: Box): boolean => inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height
+
+  const meets = (a: Point, b: Point, box: Box): boolean => {
+    const steps = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)))
+    return Array.from({ length: steps + 1 }, (_, at) => ({ x: a.x + ((b.x - a.x) * at) / steps, y: a.y + ((b.y - a.y) * at) / steps })).some((p) => p.x > box.x && p.x < box.x + box.width && p.y > box.y && p.y < box.y + box.height)
+  }
+
+  const troubleOf = (laid: LaidDiagram): readonly string[] => {
+    const whole = { x: 0, y: 0, width: laid.width, height: laid.height }
+    const labels = laid.edges.flatMap((edge) => (edge.label === null ? [] : [{ name: `label ${edge.from}->${edge.to}`, box: edge.label }]))
+    const callouts = laid.pins.flatMap((pin) => (pin.callout === null ? [] : [{ name: `note on ${pin.target}`, box: pin.callout.box }]))
+    const solids = [...laid.nodes.map((node) => ({ name: `node ${node.id}`, box: node as Box })), ...labels]
+    return [
+      ...[...solids, ...callouts, ...laid.groups.map((group) => ({ name: `group ${group.id}`, box: group as Box }))].filter(({ box }) => !insideOf(box, whole)).map(({ name }) => `${name} is outside the drawing`),
+      ...callouts.flatMap(({ name, box }, at) => [
+        ...[...solids, ...callouts.slice(at + 1)].filter((other) => boxesOverlap(box, other.box)).map((other) => `${name} covers ${other.name}`),
+        ...laid.groups.filter((group) => boxesOverlap(box, group) && !insideOf(box, group)).map((group) => `${name} crosses the border of group ${group.id}`),
+        ...laid.edges.filter((edge) => edge.points.some((point, i) => i > 0 && meets(edge.points[i - 1]!, point, box))).map((edge) => `${name} sits on the line ${edge.from}->${edge.to}`),
+      ]),
+    ]
+  }
+
+  test("at every room, no note covers a box, a label, another note or a line, crosses a group's border, or falls outside the drawing, and no box or label does", () => {
+    const corpus = [...CORPUS, ["lanes with notes on boxes, edges and a group", LANES] as const]
+    const trouble = corpus.flatMap(([name, fixture]) => ROOMS.flatMap((room) => troubleOf(lay({ ...fixture, room })).map((one) => `${name} at ${room}: ${one}`)))
+    expect(trouble).toEqual([])
+  })
+
+  test("an edge's words reaching left of every box are shifted into the drawing, not cut at its edge", () => {
+    const LOOPED: Fixture = {
+      kind: "flow",
+      room: 700,
+      nodes: [
+        { id: "plan", width: 174, height: 62, group: null },
+        { id: "build", width: 160, height: 89, group: null },
+      ],
+      groups: [],
+      edges: [
+        { from: "build", to: "build", label: { width: 146, height: 18 } },
+        { from: "build", to: "build", label: { width: 112, height: 18 } },
+      ],
+      pins: [],
+    }
+    expect(troubleOf(lay(LOOPED))).toEqual([])
+  })
+
+  test("a note that finds no clear room beside its target folds to a badge on it, and the layout prefers a shape where notes stand beside their targets", () => {
+    const laid = lay(LANES)
+    expect(laid.pins.length).toBe(LANES.pins.length)
+    expect(laid.pins.filter((pin) => pin.callout === null).length).toBe(laid.metrics.pinsFolded)
+    expect(laid.metrics.pinsFolded).toBeLessThan(LANES.pins.length)
   })
 
   test("nested groups fully enclose their child groups and nodes with clear header room", () => {
