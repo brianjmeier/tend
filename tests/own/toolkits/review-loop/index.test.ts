@@ -12,6 +12,7 @@ import github from "../../../../toolkits/github/index"
 import { answer, type Answered, detailOf, GRAPHQL, ok, pull, signedIn, status, TEND } from "../../../../toolkits/github/fixtures"
 import messagesToolkit from "../../../../toolkits/messages/index"
 import pr from "../../../../toolkits/pr/index"
+import review from "../../../../toolkits/review/index"
 import { graphqlOk, missingPull } from "../../../../toolkits/pr/fixtures"
 import tendyToolkit from "../../../../toolkits/tendy/index"
 import loopBuilder from "../../roles/loop-builder"
@@ -64,7 +65,7 @@ const kindOf = (answered: Answer): string => (answered.kind === "refused" ? `${a
 
 const loopGarden = () => {
   refusing.calls = []
-  const g = garden({ toolkits: [reviewLoop, github, pr, gardenToolkit, tendyToolkit, messagesToolkit, WARDEN], roles: [gardener, LEAD, loopBuilder, reviewer, builder, fixer] })
+  const g = garden({ toolkits: [reviewLoop, github, pr, review, gardenToolkit, tendyToolkit, messagesToolkit, WARDEN], roles: [gardener, LEAD, loopBuilder, reviewer, builder, fixer] })
   signedIn(g.world.processes, "t0ken")
   g.choose("repository", REMOTE)
   const lead = g.wear("lead")
@@ -101,15 +102,15 @@ const loopGarden = () => {
     await g.advance(LOOK_MS)
     await g.acted()
   }
-  const postNow = (who: TendyId, verdict: "approve" | "request-changes" | "comment"): Promise<Answer> => {
+  const postNow = (who: TendyId, verdict: "approve" | "request-changes"): Promise<Answer> => {
     const commit = g.standsAt(who)
     if (commit === null) throw new Error(`${who} stands at no commit`)
     const number = numberReviewed(who)
     answer(g.world.http, openAt(commit, "OPEN", number))
     g.world.http.respond("POST", `${PULLS}/${number}/reviews`, ok({ id: 40, html_url: `${linkOf(number)}#pullrequestreview-40` }))
-    return g.tendOf(who).call("pr.review", { owner: "o", repo: "r", number, commit, verdict, body: "src/shelf.ts:4 drops the lid.", comments: [] })
+    return g.tendOf(who).call("review.post", { head: commit, verdict: verdict === "approve" ? "approve" : "changes", summary: "Ran the shelf tests.", findings: verdict === "approve" ? [] : [{ path: "src/shelf.ts", line: 4, body: "It drops the lid." }] })
   }
-  const post = async (who: TendyId, verdict: "approve" | "request-changes" | "comment"): Promise<Answer> => {
+  const post = async (who: TendyId, verdict: "approve" | "request-changes"): Promise<Answer> => {
     const posted = await postNow(who, verdict)
     await look()
     return posted
@@ -176,7 +177,7 @@ describe("review-loop.start, the one call the head of a garden makes", () => {
 })
 
 describe("review-loop.handIn, the Builder's pull request handed to a Reviewer", () => {
-  test("the first hand-in starts one Reviewer inside the Builder's garden through pr.startReviewer, telling the Builder, its checkout at the pull request's head, briefed with the pull request and not the Builder", async () => {
+  test("the first hand-in starts one Reviewer inside the Builder's garden through pr.assignReview, telling nobody, its checkout at the pull request's head, briefed with the pull request and not the Builder", async () => {
     const { g, entry, start, reviewers, handIn } = loopGarden()
     const built = await start("Build the shelf.")
     const handed = await handIn(built)
@@ -185,7 +186,7 @@ describe("review-loop.handIn, the Builder's pull request handed to a Reviewer", 
       done("handedIn", handedInWords),
       1,
       built,
-      "starter",
+      "nobody",
       true,
       true,
       false,
@@ -211,7 +212,7 @@ describe("review-loop.handIn, the Builder's pull request handed to a Reviewer", 
     expect([said.map(kindOf), reviewers()]).toEqual([[`invalid: ${NOT_A_PULL_REQUEST}`, `invalid: ${NOT_A_PULL_REQUEST}`], []] as never)
   })
 
-  test("a pull request pr.startReviewer refuses is refused with its words, starts nothing and counts no round", async () => {
+  test("a pull request pr.assignReview refuses is refused with its words, starts nothing and counts no round", async () => {
     const { g, start, reviewers, handInAs, flow, stepIn } = loopGarden()
     const built = await start("Build the shelf.")
     const closed = await handInAs(built, LINK, (commit) => openAt(commit, "CLOSED"))
@@ -228,15 +229,14 @@ describe("review-loop.handIn, the Builder's pull request handed to a Reviewer", 
     expect(reviewers().filter((one) => entry(one.tendy) !== null)).toHaveLength(1)
   })
 
-  test("a newer hand-in starts a new Reviewer at the new head and ends the one before it", async () => {
+  test("a newer hand-in goes to the same Reviewer, its checkout at the new head, and ends nobody", async () => {
     const { g, entry, start, reviewerOf, reviewers, handIn } = loopGarden()
     const built = await start("Build the shelf.")
     await handIn(built)
     const first = reviewerOf(0)
     const firstAt = g.standsAt(first)
     await handIn(built)
-    const second = reviewerOf(1)
-    expect([reviewers().length, entry(first), entry(second)?.parent, g.standsAt(second) !== firstAt, g.record().ends.map((one) => one.tendy)]).toEqual([2, null, built, true, [first]] as never)
+    expect([reviewers().length, entry(first)?.parent, g.standsAt(first) !== firstAt, g.record().ends]).toEqual([1, built, true, []] as never)
   })
 
   test("a hand-in whose round is not kept ends the Reviewer it started and is answered so; the next one starts a Reviewer that stays", async () => {

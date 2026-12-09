@@ -1,6 +1,6 @@
 import { actsFor, decodeWith, defineToolkit, own, dict, done, flag, getTendy, list, nullable, outcomeOf, refused, struct, text, valueOf, whole, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId, words as oneOf, ComponentId, type Region } from "tend"
 
-import { FLOW_NAME, FLOW_PROPOSED, START_SAYS, FLOW_SAYS, NOTHING_STARTED, PLAN_TO_BUILDERS, PLAN_TO_BUILDERS_BODY, PLAN_TO_BUILDERS_WHEN, APPROVED_ALREADY, NOT_A_PULL_REQUEST, NOT_IN_A_LOOP, notTendedWords, reviewerGoneTrouble, draftLetter, handedInWords, NO_MORE_ROUNDS, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
+import { FLOW_NAME, FLOW_PROPOSED, START_SAYS, FLOW_SAYS, NOTHING_STARTED, PLAN_TO_BUILDERS, PLAN_TO_BUILDERS_BODY, PLAN_TO_BUILDERS_WHEN, APPROVED_ALREADY, NOT_A_PULL_REQUEST, NOT_IN_A_LOOP, notTendedWords, reviewerGoneTrouble, draftLetter, handedInWords, NO_MORE_ROUNDS, ROUNDS_AT_MOST, reviewedWords, roundsTrouble, UNREADABLE_LOOP } from "./words"
 
 export { FLOW_NAME, NOTHING_STARTED, PLAN_TO_BUILDERS } from "./words"
 
@@ -144,9 +144,9 @@ const askOnce = async (tend: Tend, mine: Mine, kept: Loop): Promise<Answer> => {
 }
 
 const reviewed = async (tend: Tend, mine: Mine, pull: PullRequest, before: Loop): Promise<Answer> => {
-  const started = await tend.call("pr.startReviewer", { owner: pull.owner, repo: pull.repo, number: pull.number, role: REVIEWER_ROLE, more: "", once: null })
-  const reviewer = valueOf(started, "started", text)
-  if (reviewer.kind !== "value") return started
+  const assigned = await tend.call("pr.assignReview", { owner: pull.owner, repo: pull.repo, number: pull.number, role: REVIEWER_ROLE, round: 1, more: "", then: null })
+  const reviewer = valueOf(assigned, "reviewer", text)
+  if (reviewer.kind !== "value") return assigned
   const registered = await changed(tend, mine.key, (now) => {
     if (now.reviewer !== before.reviewer || now.rounds !== before.rounds || now.approved !== null) return null
     return { ...now, reviewer: reviewer.value, rounds: now.rounds + 1, pull, warned: null }
@@ -155,7 +155,7 @@ const reviewed = async (tend: Tend, mine: Mine, pull: PullRequest, before: Loop)
     await tend.end(reviewer.value as TendyId, UNKEPT_ENDS)
     return KEPT_NOTHING
   }
-  if (alive(tend, before.reviewer)) await tend.end(before.reviewer, REPLACED_ENDS)
+  if (alive(tend, before.reviewer) && before !== reviewer.value) await tend.end(before.reviewer, REPLACED_ENDS)
   return done("handedIn", handedInWords)
 }
 
@@ -196,6 +196,8 @@ const verdictThen = async (tend: Tend, seen: Verdict): Promise<Outcome> => {
     const fixing = await tend.takeRole(FIXER_ROLE)
     if (fixing.kind !== "done") return outcomeOf(fixing)
   }
+  const told = await tend.mail(seen.builder, reviewedWords(nameOf(tend, seen.reviewer), seen.outcome, seen.words))
+  if (told.kind === "refused") return outcomeOf(told)
   return outcomeOf(await tend.end(seen.reviewer, POSTED_ENDS))
 }
 

@@ -71,9 +71,9 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
   })
 
   test("the Reviewer's is its one skill: it is a Reviewer, then how it reviews", () => {
-    expect([reviewer.skills.map((skill) => String(skill.name)), opening(reviewer)!.description, opening(reviewer)!.body.startsWith("You are a Reviewer. Your checkout stands at the head of the pull request you were started on")]).toEqual([
+    expect([reviewer.skills.map((skill) => String(skill.name)), opening(reviewer)!.description, opening(reviewer)!.body.startsWith("You are a Reviewer. Your checkout stands at the head of the change you were assigned")]).toEqual([
       ["role"],
-      "You are a Reviewer of one pull request: read the change in your own checkout, judge the change itself, not its description, and post your review with pr.review.",
+      "You are a Reviewer of one change: read it in your own checkout against the base you were given, judge the change itself, not its description, and leave your review with review.post.",
       true,
     ])
   })

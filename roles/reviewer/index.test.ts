@@ -17,9 +17,9 @@ const REVIEWER = RoleId.spelled("reviewer")
 const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 const GITHUB_TOOLS: readonly string[] = ["pr", "push", "github"]
 
-const PICKS = ["pr.review", "pr.view", "pr.logs", "tendy.proposeName", "files.give", "databases.lease", "databases.held", "databases.release", "databases.using", "databases.releaseFor", "board.note", "board.erase", "board.kit"]
+const PICKS = ["review.post", "pr.view", "pr.logs", "tendy.proposeName", "files.give", "databases.lease", "databases.held", "databases.release", "databases.using", "databases.releaseFor", "board.note", "board.erase", "board.kit"]
 
-const REVIEWING = `Your checkout stands at the head of the pull request you were started on, and Tend puts it back there before each of your turns; your brief names the pull request, its base and its head. Read the change itself: \`git diff <base>...HEAD\` and \`git log\`, the code around it and its tests, and run the tests and typechecks of what it touches. Read its discussion with \`pr.view\` and its checks with \`pr.logs\`. Judge the change, not its description. A finding is something you checked: it names a file and a line and says what goes wrong and when. Leave out what a formatter or a linter settles. Post your review with \`pr.review\`, naming the commit your checkout stands at. Never comment on GitHub otherwise, and never push to the branch you review. When \`pr.review\` says the head moved, your checkout already stands at the new head: read the change again there, check each of your earlier findings again, and post again.`
+const REVIEWING = `Your checkout stands at the head of the change you were assigned, and Tend puts it back there before each of your turns; your brief names the change, its base, its head and what it is for. Read the change against that base: \`git diff <base>...HEAD\` and \`git log <base>..HEAD\`, the code around it and its tests, and run the tests and typechecks of what it touches. When what it is for names a pull request, read its discussion with \`pr.view\` and its checks with \`pr.logs\`. Judge the change, not its description. A finding is something you checked: it names a file and a line and says what goes wrong and when. Leave out what a formatter or a linter settles. Leave your review with \`review.post\`, naming the head your checkout stands at: "approve", or "changes" with the findings. That is your result, and nothing else leaves it. Never comment on GitHub, and never push to the branch you review. When you are given a new head or round, your checkout stands there: check each of your earlier findings there first, then read the change again and post again.`
 
 const registry = async (): Promise<Registry> => {
   const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], DERIVED_PROVIDED)
@@ -44,18 +44,18 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
     expect([code.roles().find((info) => info.id === REVIEWER)?.name, reviewer.tools.filter((call) => code.tool(callOf(call)) === null)]).toEqual(["Reviewer", []] as never)
   })
 
-  test("it picks pr.review and what a review reads, and no diff handed to it, no result, no peer's result and no mail", () => {
+  test("it picks review.post and what a review reads, and no diff handed to it, no result, no peer's result and no mail", () => {
     expect([...reviewer.tools].map(String).sort()).toEqual([...PICKS].sort())
   })
 
-  test("of the calls that reach GitHub it writes only pr.review: no reply, comment or push", async () => {
+  test("it writes nothing to GitHub: no review, reply, comment or push, as its review leaves with review.post", async () => {
     const code = await registry()
     const writes = reviewer.tools.filter((call) => GITHUB_TOOLS.includes(toolkitOf(call)) && code.tool(call)?.onlyReads !== true)
-    expect([writes, reviewer.tools.filter((call) => ["pr.reply", "pr.progress", "push.push", "push.squash"].includes(call))]).toEqual([["pr.review"], []] as never)
+    expect([writes, reviewer.tools.filter((call) => ["pr.review", "pr.reply", "pr.progress", "push.push", "push.squash"].includes(call))]).toEqual([[], []] as never)
   })
 
-  test("its skill's description says it reads the change in its own checkout and posts with pr.review", () => {
-    expect(reviewer.skills.map((skill) => skill.body.split("\n")[2])).toEqual(['description: "You are a Reviewer of one pull request: read the change in your own checkout, judge the change itself, not its description, and post your review with pr.review."'])
+  test("its skill's description says it reads the change in its own checkout and leaves its review with review.post", () => {
+    expect(reviewer.skills.map((skill) => skill.body.split("\n")[2])).toEqual(['description: "You are a Reviewer of one change: read it in your own checkout against the base you were given, judge the change itself, not its description, and leave your review with review.post."'])
   })
 
   test("it says nothing of who judges it, as the Builder does not, and has no listener and no helper", () => {

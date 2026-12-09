@@ -184,7 +184,7 @@ export type Drawn = { readonly by: Hand; readonly on: TendyId; readonly region: 
 export type Paged = { readonly by: Hand; readonly region: RegionId; readonly page: PageId; readonly body: PageBody; readonly made: Maker }
 export type Mailed = { readonly by: Hand; readonly to: TendyId; readonly body: string }
 export type Fyied = { readonly id: string; readonly by: Hand; readonly to: TendyId; readonly body: string }
-export type Breakable = { readonly keep: string } | "mail" | "changeRole" | "end" | "onMachine"
+export type Breakable = { readonly keep: string } | "mail" | "changeRole" | "end" | "onMachine" | "leaveResult"
 
 const breakKey = (what: Breakable): string => (typeof what === "string" ? what : `keep:${what.keep}`)
 
@@ -1200,6 +1200,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     takeRole: async (tend, by, role) => takeRoleNow(tend, by, null, role),
     changeRole: async (tend, by, tendy, role) => (brokeOnce("changeRole") ? BROKE : takeRoleNow(tend, by, tendy, role)),
     leaveResult: async (_tend, within, by, outcome, words) => {
+      if (brokeOnce("leaveResult")) return BROKE
       const owed = resultOwedRefusal(resultsHeld(code, held.holds(entryOf(by))), within)
       return owed === null ? leaveNow(by, outcome, words) : refused("denied", owed)
     },

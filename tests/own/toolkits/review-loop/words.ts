@@ -81,3 +81,5 @@ Each start takes:
 - brief: all the Builder needs to build that ticket alone, since it starts from the brief and not from this conversation: what the ticket asks and why, what done looks like, where in the code to begin, and what must not change.
 
 Start every Builder asked for in one turn. After the starts your part is done. Each Builder hands its work to a Reviewer through the loop, and an approved pull request leaves draft by itself once its checks pass. Tell the person in one line that the Builders stand on this garden's graph, then stop. Do not follow the Builders, do not relay what a Builder or Reviewer says, and do not answer for them: the person speaks to each one directly. When you need to know where each stands, read \`review-loop.flow\`.`
+
+export const reviewedWords = (reviewer: string, verdict: string, summary: string): string => `${reviewer} finished: ${verdict}: ${summary}`

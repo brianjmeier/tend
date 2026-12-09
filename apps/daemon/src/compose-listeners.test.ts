@@ -32,6 +32,7 @@ import { fetchOver } from "./mcp-proxy/index"
 import { worktrees } from "./worktrees/index"
 import { finishedWords, idleReminder, idleTwiceWords } from "./finishing/index"
 import { skillDescription } from "../../../packages/tend/src/role"
+import type { CallName } from "../../../packages/tend/src/ids"
 import { ACCEPTANCE, APPROVAL, BUILD, BUILT_FROM, DONE_OUTPUT, FAKE_REPO, FAR_COMMAND, GARDEN_TOOL, GITHUB_GRAPHQL, HELPER, HOLDER, ISOLATE, LAMP_LARGE, LAMP_PROGRAMS, LAMP_SMALL, LOOKER, LOOK_LATE_MS, MESSAGES, OWN, PR_HEAD, PR_LINK, ROOT, SDK, SHELF, STAND_IN_LADDERS, START_LINE, TENDY_TOOL, THREAD, UNTOLD, WHEN, askingOn, automationsOn, boardBeside, buildersAtHome, buildersIn, cleanupScratch, composedAs, composedBy, daemonOf, diagnosed, doneWith, ended, errorOf, firstData, githubStandIn, helperStandIn, homeOf, homeStarted, imported, keptListingOf, kindOfBody, lampCard, lampListed, lastToken, launched, linesOf, linkedAs, linkedPair, linkedPairOn, listedOn, listingNear, mailRows, nameOn, partsOf, stateValuesOf, programmed, proposalsOf, realBuild, realRolesCode, roleOf, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, send, settleFor, shownPull, socketPipe, startBuilder, startOn, startUnder, started, tendyToken, until, yolo, type Daemon, type GitHubStandIn, type Pair, type Peer } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
@@ -1251,8 +1252,8 @@ describe("the review loop, kept in your folder and started by a head that carrie
   const LOOK_MS = 30_000
   const OWN = resolve(ROOT, "tests/own")
   const LOOP_LOOK_MS = 120_000
-  const BRIEF = "Review acme/shelf#7."
-  const ASKED_CHANGES = "finished: request-changes:"
+  const BRIEF = `Review ${PR_LINK}.`
+  const ASKED_CHANGES = "finished: changes:"
   const APPROVED = "finished: approve:"
 
   type Loop = Daemon & { readonly clock: RestingManual; readonly code: string; readonly home: TendyId; readonly github: GitHubStandIn }
@@ -1365,9 +1366,9 @@ describe("the review loop, kept in your folder and started by a head that carrie
     return offered.commit
   }
 
-  const findings = "src/shelf.ts:4 drops the lid when the jar is full."
+  const findings = [{ path: "src/shelf.ts", line: 4, body: "drops the lid when the jar is full." }]
 
-  const reviewAt = (daemon: Daemon, run: Act, verdict: "approve" | "request-changes", commit: string): Promise<Answer> => run(daemon, AS_REVIEWER, "pr.review", { owner: "acme", repo: "shelf", number: 7, commit, verdict, body: findings, comments: [] })
+  const reviewAt = (daemon: Daemon, run: Act, verdict: "approve" | "changes", commit: string): Promise<Answer> => run(daemon, AS_REVIEWER, "review.post", { head: commit, verdict, summary: "The shelf holds jars.", findings: verdict === "changes" ? findings : [] })
 
   const reviewersGone = (daemon: Loop): Promise<readonly TendyLine[]> => stepped(daemon.clock, () => reviewersOn(daemon), (seen) => seen.length === 0, 2 * LOOP_LOOK_MS / STEP_MS)
 
@@ -1378,19 +1379,19 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const firstIn = await run(daemon, HOLDS_HANDING_IN, "review-loop.handIn", { pullRequest: PR_LINK })
     const reviewer = await reviewerStarted(daemon, [])
     const brief = delivered(daemon, BRIEF)
-    const asked = await reviewAt(daemon, run, "request-changes", first)
-    const woken = await stepped(daemon.clock, () => lettersTo(daemon, builder, ASKED_CHANGES), (seen) => seen.length >= 1, 2 * LOOK_MS / STEP_MS)
+    const asked = await reviewAt(daemon, run, "changes", first)
+    const woken = await stepped(daemon.clock, () => lettersTo(daemon, builder, ASKED_CHANGES), (seen) => seen.length >= 1, 2 * LOOP_LOOK_MS / STEP_MS)
     const ended = await reviewersGone(daemon)
     const second = headAt(daemon)
     await run(daemon, HOLDS_HANDING_IN, "review-loop.handIn", { pullRequest: PR_LINK })
     const again = await reviewerStarted(daemon, [reviewer.id])
     const approved = await reviewAt(daemon, run, "approve", second)
-    const approvedLetters = await stepped(daemon.clock, () => lettersTo(daemon, builder, APPROVED), (seen) => seen.length >= 1, 2 * LOOK_MS / STEP_MS)
+    const approvedLetters = await stepped(daemon.clock, () => lettersTo(daemon, builder, APPROVED), (seen) => seen.length >= 1, 2 * LOOP_LOOK_MS / STEP_MS)
     const gone = await reviewersGone(daemon)
     return { builder, name, firstIn, reviewer, brief, asked, woken, ended, again, approved, approvedLetters, gone }
   }
 
-  test("a head that carries the loop starts a Builder through it; its hand-in starts a Reviewer under it, briefed with the pull request and not the Builder's name; the review it posts on GitHub wakes the Builder once and the loop ends it; the next hand-in starts a new Reviewer at the new head, whose approval wakes the Builder, which takes the Fixer's role", async () => {
+  test("a head that carries the loop starts a Builder through it; its hand-in starts a Reviewer under it, briefed with the pull request and not the Builder's name; the review it leaves with review.post is posted on GitHub and wakes the Builder once and the loop ends it; the next hand-in starts a new Reviewer at the new head, whose approval wakes the Builder, which takes the Fixer's role", async () => {
     const daemon = await looping("yolo")
     const seen = await wholeLoop(daemon, act)
     const finalLines = await linesOf(daemon)
@@ -1409,13 +1410,36 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await run(daemon, HOLDS_HANDING_IN, "review-loop.handIn", { pullRequest: PR_LINK })
     await reviewerStarted(daemon, [])
     const approved = await reviewAt(daemon, run, "approve", head)
-    const approvedLetters = await stepped(daemon.clock, () => lettersTo(daemon, builder, APPROVED), (seen) => seen.length >= 1, 2 * LOOK_MS / STEP_MS)
+    const approvedLetters = await stepped(daemon.clock, () => lettersTo(daemon, builder, APPROVED), (seen) => seen.length >= 1, 2 * LOOP_LOOK_MS / STEP_MS)
     const gone = await reviewersGone(daemon)
     const checked = checkedCalls(daemon)
     const role = (await linesOf(daemon)).find((one) => one.id === builder)?.role
     await daemon.stop()
     expect([approved.kind, approvedLetters.length, gone, role]).toEqual(["done", 1, [], "fixer"] as never)
-    expect(checked).toEqual(["review-loop.start", "pr.open", "review-loop.handIn", "pr.tended", "pr.startReviewer", "pr.review"])
+    expect(checked).toEqual(["review-loop.start", "pr.open", "review-loop.handIn", "pr.tended", "pr.assignReview", "review.assign", "review.post", "pr.reviewed"])
+  })
+
+  test("a Reviewer that goes idle owing its review is reminded once to leave it with review.post and the second time asks the person; given a second head while it is idle, it stands at that head on the turn its letter wakes, not at the first", async () => {
+    const daemon = await looping("yolo")
+    await startLoop(daemon, act)
+    const first = headAt(daemon)
+    await act(daemon, HOLDS_HANDING_IN, "review-loop.handIn", { pullRequest: PR_LINK })
+    const reviewer = await reviewerStarted(daemon, [])
+    const reminder = idleReminder(["review.post" as CallName], null)
+    const asking = await stepped(daemon.clock, async () => (await linesOf(daemon)).find((one) => one.id === reviewer.id)?.state, (seen) => seen?.kind === "waitingOnYou", 2 * LOOP_LOOK_MS / STEP_MS)
+    if (asking?.kind !== "waitingOnYou") throw new Error(JSON.stringify(asking))
+    const reminded = delivered(daemon, reminder).length
+    await rpc(daemon, "asks.dismiss", daemon.app, { ask: asking.ask })
+    await until(() => linesOf(daemon), (lines) => lines.find((one) => one.id === reviewer.id)?.state.kind === "idle")
+    const checkout = daemon.program.launches().filter((plan) => plan.skills.some((one) => held(one, AS_REVIEWER))).at(-1)!.cwd
+    const stoodFirst = daemon.repo.reading(checkout)?.commit
+    const second = headAt(daemon)
+    await act(daemon, HOLDS_HANDING_IN, "review-loop.handIn", { pullRequest: PR_LINK })
+    await stepped(daemon.clock, async () => delivered(daemon, second), (seen) => seen.length >= 1, 2 * LOOP_LOOK_MS / STEP_MS)
+    const stoodSecond = daemon.repo.reading(checkout)?.commit
+    const reviewing = (await reviewersOn(daemon)).map((one) => one.id)
+    await daemon.stop()
+    expect([reminded, stoodFirst, stoodSecond, reviewing]).toEqual([1, first, second, [reviewer.id]] as never)
   })
 
   const CHECK_ID = /The check's id:\n````\n(\S+)\n/
