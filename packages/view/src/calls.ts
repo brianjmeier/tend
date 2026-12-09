@@ -31,7 +31,8 @@ export const callsOnYou = (data: Data, tendy: Tendy): boolean => callsOf(data, t
 
 export const asksCalling = (data: Data): readonly Ask[] => {
   const calling = new Set(data.tendies.flatMap((tendy) => callsOf(data, tendy)).flatMap((call) => (call.kind === "ask" ? [call.ask.id] : [])))
-  return data.asks.filter((ask) => calling.has(ask.id))
+  const known = new Set<string>(data.tendies.map((tendy) => tendy.id))
+  return data.asks.filter((ask) => calling.has(ask.id) || !known.has(ask.from))
 }
 
 export const callsOnYouAt = (data: Data, tendy: Tendy): boolean => [tendy, ...data.tendies.filter((one) => one.parent === tendy.id && !isListed(one))].some((one) => callsOnYou(data, one))

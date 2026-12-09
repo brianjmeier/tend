@@ -109,6 +109,12 @@ describe("one meaning of calls on you: the row's state, its leaf and the T key a
     expect(view.getByRole("heading").getAttribute("aria-label")).toBe("Needs you: 1 waiting on you, 1 went ahead")
   })
 
+  test("an ask from a Tendy the page does not know yet is still noticed, so no question goes unheard while its Tendy is on its way", () => {
+    const data = fixture()
+    const stray = { ...data.asks[0]!, id: data.asks[0]!.id + "-stray", from: at("t-not-here-yet") }
+    expect(asksCalling({ ...data, asks: [...data.asks, stray] }).map((ask) => ask.id)).toContain(stray.id)
+  })
+
   test("a Tendy cut by a restart that has not been revived yet does not call on you", () => {
     const seenUntried = seen(emberStopped({ kind: "untried" }, "on", "on"), EMBER)
     expect([seenUntried.state, seenUntried.look, seenUntried.why, seenUntried.stop]).toEqual(["idle", "stuck", null, null])
