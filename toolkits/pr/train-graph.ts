@@ -42,7 +42,7 @@ const wordsOf = (said: string): readonly string[] => said.split(/\s+/).filter((w
 
 const shortWord = (word: string): string => (word.length > WORD_CHARS ? `${word.slice(0, WORD_CHARS - 1)}…` : word)
 
-const clipped = (said: string, most: number): string => {
+export const clipped = (said: string, most: number): string => {
   const all = wordsOf(said)
   const kept = all.length <= most ? all : [...all.slice(0, most - 1), `${all[most - 1]}…`]
   return kept.map(shortWord).join(" ")

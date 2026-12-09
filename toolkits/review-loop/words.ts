@@ -72,8 +72,10 @@ export const notMergedLetter = (url: string, head: string, why: string): string 
 
 const NO_LANDING: { readonly [how in "closed" | "ended"]: string } = { closed: "whose pull request closed without landing", ended: "whose Builder ended before it opened a pull request" }
 
+export const waitClosedKey = (key: string): string => `waits-on-closed-${key}`
+
 export const waitClosedTrouble = (key: string, closed: string, how: "closed" | "ended", now: number): Trouble => ({
-  key: `waits-on-closed-${key}`,
+  key: waitClosedKey(key),
   holdsUp: `the ticket ${key}`,
   context: `${key} waits on ${closed}, ${NO_LANDING[how]}, so no Builder starts for ${key}.`,
   questions: [
@@ -110,7 +112,21 @@ export const FLOW_PROPOSED = `${FLOW_NAME}: each Builder, its Reviewer and where
 
 export const NOTHING_STARTED = "No Builder yet: agree a plan with this garden's Tendy, and one Builder starts for each ticket."
 
-export const FLOW_SAYS = "The Builders you started with review-loop.start and their Reviewers, as the person sees them on your board: each one's id and where its work stands, and who started or reviews whom. The person reads the same graph, so do not tell them what it shows."
+export const FLOW_SAYS = "Each change the loop holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its key, its line the round and the verdict, its state one of waiting, assigned, building, handed in, in review, changes asked, approved, ready, waits on you, in merge queue, landed, stalled or stopped, and its web address its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. The person reads the same graph, so do not tell them what it shows."
+
+export const leftOutName = (count: number): string => `${FLOW_NAME}, ${count} left out`
+
+export const roundLine = (round: number, verdict: string): string => (round === 0 ? "" : `round ${round} of ${ROUNDS_AT_MOST}${verdict === "" ? "" : `, ${verdict}`}`)
+
+export const waitsOnLine = (keys: readonly string[]): string => `waits on ${keys.join(", ")}`
+
+export const ROUNDS_DONE_LINE = `${ROUNDS_AT_MOST} rounds of review done`
+
+export const REVIEWER_ENDED_LINE = "its Reviewer ended before its review"
+
+export const CLOSED_LINE = "its pull request closed unmerged"
+
+export const ENDED_LINE = "its Tendy ended"
 
 export const PLAN_TO_BUILDERS = "from-a-plan-to-builders"
 

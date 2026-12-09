@@ -10,7 +10,7 @@ import pr from "../pr/index"
 import { allSent, graphqlOk } from "../pr/fixtures"
 import { FORKED_PULL } from "../pr/reviewing"
 import review from "../review/index"
-import reviewLoop, { BACK_TO_DRAFT, FLOW_EVERY_MS, FLOW_NAME, landedLetter, LOOK_MS, notBelowWords, notMergedLetter, NOTHING_STARTED, notTenderWords, PLAN_TO_BUILDERS, reviewerGoneLetter, roundsLetter, unknownWaitWords, waitClosedTrouble, waitLoopWords } from "./index"
+import reviewLoop, { BACK_TO_DRAFT, CLOSED_LINE, ENDED_LINE, FLOW_EVERY_MS, FLOW_NAME, landedLetter, leftOutName, LOOK_MS, notBelowWords, notMergedLetter, NOTHING_STARTED, notTenderWords, PLAN_TO_BUILDERS, REVIEWER_ENDED_LINE, reviewerGoneLetter, roundsLetter, unknownWaitWords, waitClosedTrouble, waitLoopWords } from "./index"
 
 const REMOTE = "https://github.com/o/r.git"
 
@@ -114,13 +114,17 @@ const loopGarden = () => {
   const byHead = () => g.record().mails.filter((one) => one.by.kind === "tendy" && one.by.tendy === head)
   const readies = () => g.world.http.sent().filter((one) => one.url === GRAPHQL && new TextDecoder().decode(one.body).includes("markPullRequestReadyForReview")).length
   const flow = async (): Promise<Json> => doneOf(await lead.call("review-loop.flow", {})).flow ?? null
-  const stepOf = (read: Json, tendy: TendyId): Json => ((read as { readonly nodes: readonly (readonly Json[])[] }).nodes.find((node) => node[1] === tendy) ?? [])[3] ?? null
+  const standOf = (read: Json, title: string): readonly Json[] | null => {
+    const node = (read as { readonly nodes: readonly (readonly Json[])[] }).nodes.find((one) => one.length === 6 && one[1] === title)
+    return node === undefined ? null : [(node[3] as readonly Json[])[0]!, node[2]!, node[5]!]
+  }
+  const stepOf = (read: Json, title: string): Json => standOf(read, title)?.[0] ?? null
   const reviewedRound = async (builder: TendyId): Promise<Json> => {
     const read = doneOf(await lead.call("seam.ask", { call: "build.handedIn", input: { of: builder } })).result
     return (read as { readonly round: Json } | null)?.round ?? null
   }
   const reviewing = async (key: string): Promise<Json> => (doneOf(await lead.call("seam.ask", { call: "review.reviewed", input: { key } })).reviewed as { readonly reviewer: Json } | null)?.reviewer ?? null
-  return { g, lead, head, entry, start, handIn, shows, found, look, reviewers, post, asked, toHead, byHead, readies, flow, stepOf, reviewedRound, reviewing, heads, numbers }
+  return { g, lead, head, entry, start, handIn, shows, found, look, reviewers, post, asked, toHead, byHead, readies, flow, standOf, stepOf, reviewedRound, reviewing, heads, numbers }
 }
 
 const firstRound = async (loop: ReturnType<typeof loopGarden>, builder: TendyId, shown: Shown = {}): Promise<TendyId> => {
@@ -315,7 +319,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     shows(built)
     await look()
     const findings = g.record().mails.filter((one) => one.to === built && one.body.includes("src/shelf.ts:4: It drops the lid."))
-    expect([findings.length, stepOf(await flow(), built)]).toEqual([1, "changes asked"] as never)
+    expect([findings.length, stepOf(await flow(), "shelf")]).toEqual([1, "changes asked"] as never)
   })
 
   test("a garden whose repository is a checkout here, its origin on GitHub, has a hand-in assigned its Reviewer as one chosen by its address", async () => {
@@ -345,7 +349,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     g.roster.put({ ...entry(reviewer)!, result: { id: "r-free" as ResultId, outcome: "approved", words: "Looks good.", at: stampOf(g.clock.now()) }, owing: "nothing" })
     shows(built)
     await look()
-    expect([entry(built)?.role, g.record().roleChanges, g.record().mails]).toEqual(["builder", [], []] as never)
+    expect([entry(built)?.role, g.record().roleChanges, g.record().mails, loop.stepOf(await loop.flow(), "shelf")]).toEqual(["builder", [], [], "in review"] as never)
   })
 
   test("a Builder whose turn ends with no hand-in hears nothing from the loop, and nor does the head", async () => {
@@ -367,7 +371,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     await look()
     shows(built)
     await look()
-    expect([asked("reviewer-ended").length, toHead(), loop.stepOf(await loop.flow(), built)]).toEqual([1, [reviewerGoneLetter(entry(built)!.name)], "Reviewer ended"] as never)
+    expect([asked("reviewer-ended").length, toHead(), loop.stepOf(await loop.flow(), "shelf")]).toEqual([1, [reviewerGoneLetter(entry(built)!.name)], "waits on you"] as never)
   })
 
   test("a merged pull request is written merged and tells the head it landed once; a closed one is written closed and tells nothing", async () => {
@@ -383,7 +387,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     closing.shows(closed, { state: "CLOSED" })
     await closing.look()
     await closing.look()
-    expect([merging.toHead(), merging.stepOf(await merging.flow(), merged), closing.toHead(), closing.stepOf(await closing.flow(), closed)]).toEqual([[landedLetter(LINK)], "landed", [], "closed"] as never)
+    expect([merging.toHead(), merging.stepOf(await merging.flow(), "shelf"), closing.toHead(), closing.stepOf(await closing.flow(), "shelf")]).toEqual([[landedLetter(LINK)], "landed", [], "stopped"] as never)
   })
 
   test("over one whole run, from start through a round of changes to approval, ready and merged, the head's mail holds one letter: landed", async () => {
@@ -441,7 +445,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     await loop.look()
     const sent = loop.g.world.http.sent().length
     await loop.look()
-    expect([merges(loop), loop.g.world.http.sent().length - sent, loop.toHead(), loop.stepOf(await loop.flow(), built)]).toEqual([[{ merge_method: "squash", sha: loop.heads.get(built)! }], 0, [landedLetter(LINK)], "landed"] as never)
+    expect([merges(loop), loop.g.world.http.sent().length - sent, loop.toHead(), loop.stepOf(await loop.flow(), "shelf")]).toEqual([[{ merge_method: "squash", sha: loop.heads.get(built)! }], 0, [landedLetter(LINK)], "landed"] as never)
   })
 
   test("not yet: CI still running, a conflict, no approval at its head, or a check it is blocked by that has not passed send no merge and raise no ask; once the check passes, the next look merges", async () => {
@@ -538,7 +542,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     queuing.shows(queued, inQueue)
     answer(queuing.g.world.http, graphqlOk({ enqueuePullRequest: { mergeQueueEntry: { position: 1 } } }))
     await queuing.look()
-    const atQueue = queuing.stepOf(await queuing.flow(), queued)
+    const atQueue = queuing.stepOf(await queuing.flow(), "shelf")
     queuing.shows(queued, { ...inQueue, state: "MERGED" })
     await queuing.look()
     const refusing = loopGarden()
@@ -552,7 +556,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     await refusing.look()
     const told = mailedTo(refusing, refused).filter((one) => one.startsWith("GitHub did not merge"))
     const enqueues = refusing.g.world.http.sent().filter((one) => one.url === GRAPHQL && new TextDecoder().decode(one.body).includes("enqueuePullRequest")).length
-    expect([atQueue, queuing.stepOf(await queuing.flow(), queued), told.length, told[0]?.includes("Pull request is not mergeable"), landsAsked(refusing).length, enqueues]).toEqual(["in the merge queue", "landed", 1, true, 1, 1] as never)
+    expect([atQueue, queuing.stepOf(await queuing.flow(), "shelf"), told.length, told[0]?.includes("Pull request is not mergeable"), landsAsked(refusing).length, enqueues]).toEqual(["in merge queue", "landed", 1, true, 1, 1] as never)
   })
 
   test("GitHub refusing a plain merge tells its holder once a head, in GitHub's words, and the look after at that head sends no merge again", async () => {
@@ -635,9 +639,9 @@ describe("the flow lands what it approved, from the head's look", () => {
     await joined()
     loop.shows(built, { ...inQueue, more: { isMergeQueueEnabled: true, mergeQueueEntry: { position: 1 } } })
     await loop.look()
-    const standing = [enqueues(), loop.stepOf(await loop.flow(), built)]
+    const standing = [enqueues(), loop.stepOf(await loop.flow(), "shelf")]
     await joined()
-    expect([standing, enqueues(), loop.stepOf(await loop.flow(), built)]).toEqual([[1, "in the merge queue"], 2, "in the merge queue"] as never)
+    expect([standing, enqueues(), loop.stepOf(await loop.flow(), "shelf")]).toEqual([[1, "in merge queue"], 2, "in merge queue"] as never)
   })
 
   test("a pull request on the garden's train waits for the person: no merge is sent and no ask is raised", async () => {
@@ -691,6 +695,30 @@ describe("the plan says what waits on what", () => {
     await loop.look()
     await loop.look()
     expect(loop.g.record().starts.filter((one) => String(one.role) === "builder").map((one) => one.brief)).toEqual(["Build the shelf.", "Put the jars on the shelf."])
+  })
+
+  test("a ticket waited on whose first Builder ended before a pull request, restarted, lands after its second Builder ended, still starts the ticket waiting, and the board draws it once", async () => {
+    const loop = loopGarden()
+    const { g, lead, start, look, shows, post, flow } = loop
+    const first = await start("shelf", "Build the shelf.")
+    doneOf(await lead.call("review-loop.start", { key: "jars", brief: "Put the jars on the shelf.", waitsOn: ["shelf"] }))
+    await g.leave(first, { kind: "person" })
+    for (const n of Array.from({ length: 7 }, (_, at) => at + 1)) await start(`k${n}`, `Build k${n}.`)
+    const second = await start("shelf", "Build the shelf.")
+    const reviewer = await firstRound(loop, second)
+    await post(reviewer, second, "approve")
+    shows(second)
+    await look()
+    const inQueue: Shown = { ...LANDABLE, more: { isMergeQueueEnabled: true } }
+    Array.from({ length: 3 }).forEach(() => shows(second, inQueue))
+    answer(g.world.http, graphqlOk({ enqueuePullRequest: { mergeQueueEntry: { position: 1 } } }))
+    await look()
+    await g.leave(second, { kind: "person" })
+    shows(second, { ...inQueue, state: "MERGED" })
+    await look()
+    await look()
+    const shelves = ((await flow()) as { readonly nodes: readonly (readonly Json[])[] }).nodes.filter((one) => one.length === 6 && one[1] === "shelf").map((one) => (one[3] as readonly Json[])[0])
+    expect([second !== first, g.record().starts.filter((one) => String(one.role) === "builder").map((one) => one.brief).filter((brief) => brief.includes("jars")), loop.asked("waits-on-closed-jars"), shelves]).toEqual([true, ["Put the jars on the shelf."], [], ["landed"]] as never)
   })
 
   test("a ticket waited on that closes without landing raises one ask, and the ticket waiting starts nothing", async () => {
@@ -770,7 +798,7 @@ describe("review-loop.take puts work already in progress in", () => {
     const taken = await lead.call("review-loop.take", { tendy: fixer, owner: "o", repo: "r", number: 1 })
     const sent = g.world.http.sent().length
     await look()
-    expect([refusedAs(taken), reviewers(), g.world.http.sent().length - sent, stepOf(await flow(), fixer)]).toEqual([["denied", FORKED_PULL], [], 0, null] as never)
+    expect([refusedAs(taken), reviewers(), g.world.http.sent().length - sent, stepOf(await flow(), "o/r#1")]).toEqual([["denied", FORKED_PULL], [], 0, null] as never)
   })
 
   test("a taken pull request whose head moves goes to the same Reviewer at the new head; a head past the rounds count raises one ask on the head and assigns nothing, and the next raises none", async () => {
@@ -802,7 +830,18 @@ describe("review-loop.take puts work already in progress in", () => {
   })
 })
 
-describe("the flow on the head's board, read from what the loop keeps", () => {
+const gardenUnder = async (loop: ReturnType<typeof loopGarden>, name: string): Promise<TendyId> =>
+  String(doneOf(await loop.lead.start({ role: "lead", parent: loop.head, name, brief: "Run the beds.", machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).started) as TendyId
+
+const startIn = async (loop: ReturnType<typeof loopGarden>, garden: TendyId, key: string): Promise<TendyId> => {
+  const builder = String(doneOf(await loop.g.tendOf(garden).call("review-loop.start", { key, brief: `Build the ${key}.`, waitsOn: [] })).started) as TendyId
+  loop.g.worktree(builder, REMOTE)
+  return builder
+}
+
+const flowAt = async (tend: Tend): Promise<Json> => doneOf(await tend.call("review-loop.flow", {})).flow ?? null
+
+describe("the flow on the head's board", () => {
   test("with nothing started it draws no Tendy and says in one line how a Builder is started", async () => {
     const { g, head } = loopGarden()
     await g.advance(FLOW_EVERY_MS)
@@ -810,22 +849,273 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
     expect(read !== null && read.kind === "read" ? read.value : null).toEqual({ name: FLOW_NAME, none: NOTHING_STARTED, nodes: [], edges: [] })
   })
 
-  test("a Builder building and one in review stand under the head, the Reviewer beside the work it reviews, and a Tendy reads the same flow the person sees", async () => {
+  test("one change walks every state in order, from assigned to landed, its pull request's address on the node once the look finds it", async () => {
     const loop = loopGarden()
-    const { g, head, start, flow } = loop
-    const building = await start("seed", "Order the seed.")
-    const reviewed = await start("nets", "Hang the nets.")
-    const reviewer = await firstRound(loop, reviewed)
+    const { g, start, flow, standOf, shows, look, post } = loop
+    const built = await start("shelf", "Build the shelf.")
+    const seen: (readonly Json[] | null)[] = []
+    const now = async (): Promise<void> => void seen.push(standOf(await flow(), "shelf"))
+    await now()
+    g.endTurn(built)
+    await now()
+    await loop.handIn(built, "Build the shelf")
+    await now()
+    loop.found(built)
+    shows(built)
+    await look()
+    await now()
+    const reviewer = loop.reviewers().at(-1)!
+    await post(reviewer, built, "changes")
+    await now()
+    shows(built)
+    await look()
+    await loop.handIn(built, "Keep the lid on")
+    await now()
+    shows(built)
+    await look()
+    await now()
+    await post(reviewer, built, "approve")
+    await now()
+    shows(built)
+    await look()
+    shows(built, { ci: "SUCCESS" })
+    shows(built, { ci: "SUCCESS" })
+    answer(g.world.http, graphqlOk({ done: { pullRequest: { isDraft: false } } }))
+    await look()
+    await now()
+    const inQueue: Shown = { ...LANDABLE, more: { isMergeQueueEnabled: true } }
+    Array.from({ length: 3 }).forEach(() => shows(built, inQueue))
+    answer(g.world.http, graphqlOk({ enqueuePullRequest: { mergeQueueEntry: { position: 1 } } }))
+    await look()
+    await now()
+    shows(built, { ...inQueue, state: "MERGED" })
+    await look()
+    await now()
+    const approved = "round 2 of 3, approved"
+    expect(seen).toEqual([
+      ["assigned", "", ""],
+      ["building", "", ""],
+      ["handed in", "round 1 of 3", ""],
+      ["in review", "round 1 of 3", LINK],
+      ["changes asked", "round 1 of 3, changes asked", LINK],
+      ["handed in", "round 2 of 3", LINK],
+      ["in review", "round 2 of 3", LINK],
+      ["approved", approved, LINK],
+      ["ready", approved, LINK],
+      ["in merge queue", approved, LINK],
+      ["landed", approved, LINK],
+    ] as never)
+  })
+
+  test("a pull request closed unmerged reads stopped; a merged one reads landed, and stays drawn after its Builder ends", async () => {
+    const merging = loopGarden()
+    const merged = await merging.start("shelf", "Build the shelf.")
+    await firstRound(merging, merged)
+    merging.shows(merged, { state: "MERGED" })
+    await merging.look()
+    await merging.g.leave(merged, { kind: "person" })
+    const closing = loopGarden()
+    const closed = await closing.start("shelf", "Build the shelf.")
+    await firstRound(closing, closed)
+    closing.shows(closed, { state: "CLOSED" })
+    await closing.look()
+    expect([merging.standOf(await merging.flow(), "shelf"), closing.standOf(await closing.flow(), "shelf")]).toEqual([
+      ["landed", "round 1 of 3", LINK],
+      ["stopped", CLOSED_LINE, LINK],
+    ] as never)
+  })
+
+  test("a land ask in a garden reads waits on you there and in the garden above, and once the person answers it the step moves on in both", async () => {
+    const loop = loopGarden()
+    const { g, lead } = loop
+    const alder = await gardenUnder(loop, "Alder")
+    const built = await startIn(loop, alder, "shelf")
+    const reviewer = await firstRound(loop, built)
+    await loop.post(reviewer, built, "approve")
+    loop.shows(built)
+    await loop.look()
+    const adr: Shown = { ...LANDABLE, isDraft: true, more: { labels: { nodes: [{ name: "adr" }] } } }
+    const looked = async (): Promise<readonly Json[]> => {
+      Array.from({ length: 3 }).forEach(() => loop.shows(built, adr))
+      await loop.look()
+      return [loop.stepOf(await flowAt(lead), "shelf"), loop.stepOf(await flowAt(g.tendOf(alder)), "shelf")]
+    }
+    const asked = await looked()
+    const ask = g.record().asks.find((one) => one.from === alder && one.key.startsWith("lands-by-you-"))!
+    doneOf(await g.answer(ask.id, "I do it"))
+    expect([asked, await looked()]).toEqual([["waits on you", "waits on you"], ["approved", "approved"]] as never)
+  })
+
+  test("an approved change whose Fixer ends while its land ask stands still waits on you, and merged on GitHub after, the next look reads landed", async () => {
+    const loop = loopGarden()
+    const built = await fixerOf(loop)
+    Array.from({ length: 2 }).forEach(() => loop.shows(built, { ...LANDABLE, more: { labels: { nodes: [{ name: "adr" }] } } }))
+    await loop.look()
+    await loop.g.leave(built, { kind: "person" })
+    const ended = loop.standOf(await loop.flow(), "shelf")
+    loop.shows(built, { ...LANDABLE, state: "MERGED" })
+    await loop.look()
+    expect([ended, loop.standOf(await loop.flow(), "shelf")]).toEqual([
+      ["waits on you", "round 1 of 3, approved", LINK],
+      ["landed", "round 1 of 3, approved", LINK],
+    ] as never)
+  })
+
+  test("a change in the merge queue whose Fixer ended, taken out of the queue by GitHub, reads approved again", async () => {
+    const loop = loopGarden()
+    const built = await fixerOf(loop)
+    const inQueue: Shown = { ...LANDABLE, more: { isMergeQueueEnabled: true } }
+    Array.from({ length: 3 }).forEach(() => loop.shows(built, inQueue))
+    answer(loop.g.world.http, graphqlOk({ enqueuePullRequest: { mergeQueueEntry: { position: 1 } } }))
+    await loop.look()
+    await loop.g.leave(built, { kind: "person" })
+    const queued = loop.stepOf(await loop.flow(), "shelf")
+    loop.shows(built, inQueue)
+    await loop.look()
+    expect([queued, loop.stepOf(await loop.flow(), "shelf")]).toEqual(["in merge queue", "approved"] as never)
+  })
+
+  test("once the person answers the ask a Reviewer gone raised, or the ask a ticket waited on that closed raised, the step no longer waits on them", async () => {
+    const gone = loopGarden()
+    const built = await gone.start("shelf", "Build the shelf.")
+    const reviewer = await firstRound(gone, built)
+    await gone.g.leave(reviewer, { kind: "person" })
+    gone.shows(built)
+    await gone.look()
+    const asked = gone.standOf(await gone.flow(), "shelf")
+    doneOf(await gone.g.answer(gone.asked("reviewer-ended")[0]!.id, "Go on unreviewed"))
+    gone.shows(built)
+    await gone.look()
+    const closing = loopGarden()
+    const first = await closing.start("shelf", "Build the shelf.")
+    doneOf(await closing.lead.call("review-loop.start", { key: "jars", brief: "Put the jars on the shelf.", waitsOn: ["shelf"] }))
+    await firstRound(closing, first)
+    closing.shows(first, { state: "CLOSED" })
+    await closing.look()
+    await closing.look()
+    const waits = closing.stepOf(await closing.flow(), "jars")
+    doneOf(await closing.g.answer(closing.asked("waits-on-closed-jars")[0]!.id, "I do it"))
+    await closing.look()
+    expect([asked, gone.standOf(await gone.flow(), "shelf"), waits, closing.stepOf(await closing.flow(), "jars")]).toEqual([
+      ["waits on you", REVIEWER_ENDED_LINE, LINK],
+      ["handed in", REVIEWER_ENDED_LINE, LINK],
+      "waits on you",
+      "waiting",
+    ] as never)
+  })
+
+  test("a Builder idle with no result reads building after its first miss and stalled after its second; one waiting on the person reads its step through both", async () => {
+    const { g, start, entry, flow, stepOf } = loopGarden()
+    const idle = await start("shelf", "Build the shelf.")
+    const waiting = await start("nets", "Hang the nets.")
+    g.endTurn(idle)
+    g.endTurn(waiting)
+    const owes = (tendy: TendyId, owing: "reminded" | "missed", onYou: boolean): void =>
+      g.roster.put({ ...entry(tendy)!, owing, state: onYou ? { kind: "waitingOnYou", ask: "a-1" as never, since: stampOf(g.clock.now()) } : { kind: "idle" } })
+    const both = async (): Promise<readonly Json[]> => {
+      const read = await flow()
+      return [stepOf(read, "shelf"), stepOf(read, "nets")]
+    }
+    owes(idle, "reminded", false)
+    owes(waiting, "reminded", true)
+    const first = await both()
+    owes(idle, "missed", false)
+    owes(waiting, "missed", true)
+    expect([first, await both()]).toEqual([["building", "building"], ["stalled", "building"]] as never)
+  })
+
+  test("a Builder that leaves stopped reads stopped with its why as the line, and one that ends with no result reads stopped", async () => {
+    const { g, start, flow, standOf } = loopGarden()
+    const stopping = await start("shelf", "Build the shelf.")
+    const leaving = await start("nets", "Hang the nets.")
+    doneOf(await g.tendOf(stopping).call("build.stop", { why: "The shelf needs a wall to hang on." }))
+    await g.leave(leaving, { kind: "person" })
+    const read = await flow()
+    expect([standOf(read, "shelf"), standOf(read, "nets")]).toEqual([
+      ["stopped", "The shelf needs a wall to hang on.", ""],
+      ["stopped", ENDED_LINE, ""],
+    ] as never)
+  })
+
+  test("a ticket that waits reads waiting, its line naming what it waits on, with an edge to it beside its Builder's; a Tendy reads the same flow the person sees", async () => {
+    const { g, lead, head, entry, start, flow } = loopGarden()
+    const built = await start("shelf", "Build the shelf.")
+    doneOf(await lead.call("review-loop.start", { key: "jars", brief: "Put the jars on the shelf.", waitsOn: ["shelf"] }))
     await g.advance(FLOW_EVERY_MS)
     const read = g.reading(head, "review-loop.flow", {})
+    const lane = `${entry(head)!.name}'s garden`
     expect([await flow(), read !== null && read.kind === "read" ? read.value : null]).toEqual([
       {
         name: FLOW_NAME,
         none: NOTHING_STARTED,
-        nodes: [["tendy", head, ""], ["tendy", building, "", "building"], ["tendy", reviewed, "", "in review, round 1 of 3"], ["tendy", reviewer, "", "reviewing"]],
-        edges: [[head, building, "started", "started by"], [head, reviewed, "started", "started by"], [reviewer, reviewed, "reviews", "reviewed by"]],
+        nodes: [["w1", "shelf", "", ["assigned", "plain"], lane, ""], ["tendy", built, lane], ["w2", "jars", "waits on shelf", ["waiting", "plain"], lane, ""]],
+        edges: [[built, "w1", "builds", "built by"], ["w2", "w1", "waits on", "waited on by"]],
       },
       await flow(),
+    ] as never)
+  })
+
+  test("a garden above reads the changes of each garden under it as work nodes in that garden's lane; each garden under it reads only its own, its Builder and Reviewer in its lane", async () => {
+    const loop = loopGarden()
+    const { g, lead, reviewers } = loop
+    const alder = await gardenUnder(loop, "Alder")
+    const birch = await gardenUnder(loop, "Birch")
+    const seed = await startIn(loop, alder, "seed")
+    const nets = await startIn(loop, birch, "nets")
+    await firstRound(loop, seed)
+    const reviewer = reviewers().at(-1)!
+    const seedNode = ["w1", "seed", "round 1 of 3", ["in review", "plain"], "Alder's garden", LINK]
+    const netsNode = (id: string) => [id, "nets", "", ["assigned", "plain"], "Birch's garden", ""]
+    expect([await flowAt(lead), await flowAt(g.tendOf(alder)), await flowAt(g.tendOf(birch))]).toEqual([
+      { name: FLOW_NAME, none: NOTHING_STARTED, nodes: [seedNode, netsNode("w2")], edges: [] },
+      {
+        name: FLOW_NAME,
+        none: NOTHING_STARTED,
+        nodes: [seedNode, ["tendy", seed, "Alder's garden"], ["tendy", reviewer, "Alder's garden"]],
+        edges: [[seed, "w1", "builds", "built by"], [reviewer, "w1", "reviews", "reviewed by"]],
+      },
+      { name: FLOW_NAME, none: NOTHING_STARTED, nodes: [netsNode("w1"), ["tendy", nets, "Birch's garden"]], edges: [[nets, "w1", "builds", "built by"]] },
+    ] as never)
+  })
+
+  test("past 40 nodes in one garden, the landed change leaves first, then the stopped one, and the name says how many were left out", async () => {
+    const loop = loopGarden()
+    const { g, start, look, shows, flow } = loop
+    const landed = await start("k1", "Build k1.")
+    await firstRound(loop, landed)
+    shows(landed, { state: "MERGED" })
+    await look()
+    const stopped = await start("k2", "Build k2.")
+    doneOf(await g.tendOf(stopped).call("build.stop", { why: "Nothing to build." }))
+    for (const n of Array.from({ length: 20 }, (_, at) => at + 3)) await start(`k${n}`, `Build k${n}.`)
+    const read = (await flow()) as { readonly name: string; readonly nodes: readonly (readonly Json[])[] }
+    const titles = read.nodes.filter((one) => one.length === 6).map((one) => one[1])
+    expect([read.nodes.length, titles.includes("k1"), titles.includes("k2"), titles.length, read.name]).toEqual([40, false, false, 20, leftOutName(2)] as never)
+  })
+
+  test("past 40 changes under a garden above, landed changes leave first, the one that landed first before the other, then stopped ones, and the name says how many were left out", async () => {
+    const loop = loopGarden()
+    const { g, flow, shows, look } = loop
+    const alder = await gardenUnder(loop, "Alder")
+    const stopped = await startIn(loop, alder, "k1")
+    doneOf(await g.tendOf(stopped).call("build.stop", { why: "Nothing to build." }))
+    const later = await startIn(loop, alder, "k2")
+    const sooner = await startIn(loop, alder, "k3")
+    for (const builder of [sooner, later]) {
+      await firstRound(loop, builder)
+      shows(builder, { state: "MERGED" })
+      await look()
+    }
+    for (const n of Array.from({ length: 38 }, (_, at) => at + 4)) await startIn(loop, alder, `k${n}`)
+    const drawn = async (): Promise<readonly Json[]> => {
+      const read = (await flow()) as { readonly name: string; readonly nodes: readonly (readonly Json[])[] }
+      return [read.nodes.length, ["k1", "k2", "k3"].filter((key) => read.nodes.some((one) => one[1] === key)), read.name]
+    }
+    const one = await drawn()
+    await startIn(loop, alder, "k42")
+    expect([one, await drawn()]).toEqual([
+      [40, ["k1", "k2"], leftOutName(1)],
+      [40, ["k1"], leftOutName(2)],
     ] as never)
   })
 
