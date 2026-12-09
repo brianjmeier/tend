@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { SettingId, type ListedSetting, type Picked, type StartsOn, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Choice } from "../../../../packages/view/src/index"
 import { ReviewerPick } from "../kit/reviewer-pick"
-import type { Picks } from "../kit/route-picker"
+import { READING, type Picks } from "../kit/route-picker"
 import type { GardenRowAt } from "./row-at"
 import { shown } from "./edits"
 import { allPicks, useMachineReads } from "./machine-picks"
@@ -40,8 +40,6 @@ const useMachineLines = (read: ReviewerPlace["startsOn"], garden: TendyId | null
     return line === null ? [] : [line]
   })
 }
-
-const READING: Picks = { kind: "reading" }
 
 const offWords = (name: string): string => `Safety is off for ${name} because no reviewer is chosen, so every call runs unchecked.`
 

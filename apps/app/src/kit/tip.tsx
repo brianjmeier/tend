@@ -1,5 +1,6 @@
+import { mergeProps } from "@base-ui/react/merge-props"
 import { Tooltip } from "@base-ui/react/tooltip"
-import { useEffect, useRef, useState, type MouseEvent, type ReactElement } from "react"
+import { useEffect, useRef, useState, type HTMLAttributes, type MouseEvent, type ReactElement } from "react"
 
 import { Kbd } from "./primitives"
 import { useTimers } from "./timers"
@@ -12,15 +13,17 @@ const HOVER = "trigger-hover"
 
 export type TipSide = "top" | "right"
 
-export function Tip({ text, keys, children }: { readonly text: string; readonly keys: string | null; readonly children: ReactElement }) {
+type Given = Omit<HTMLAttributes<HTMLElement>, "children">
+
+export function Tip({ text, keys, children, ...given }: { readonly text: string; readonly keys: string | null; readonly children: ReactElement } & Given) {
   return (
-    <TipAt text={text} keys={keys} side="top">
+    <TipAt text={text} keys={keys} side="top" {...given}>
       {children}
     </TipAt>
   )
 }
 
-export function TipAt({ text, keys, side, children }: { readonly text: string; readonly keys: string | null; readonly side: TipSide; readonly children: ReactElement }) {
+export function TipAt({ text, keys, side, children, ...given }: { readonly text: string; readonly keys: string | null; readonly side: TipSide; readonly children: ReactElement } & Given) {
   const timers = useTimers()
   const [open, setOpen] = useState(false)
   const armed = useRef<unknown>(null)
@@ -56,7 +59,7 @@ export function TipAt({ text, keys, side, children }: { readonly text: string; r
   }
   return (
     <Tooltip.Root open={open} onOpenChange={onOpenChange}>
-      <Tooltip.Trigger render={children} delay={0} onMouseMove={onMouseMove} onPointerDown={disarm} onClick={disarm} />
+      <Tooltip.Trigger render={children} delay={0} {...mergeProps<"button">(given, { onMouseMove, onPointerDown: disarm, onClick: disarm })} />
       <Tooltip.Portal>
         <Tooltip.Positioner side={side} sideOffset={6} collisionPadding={8} className="z-[var(--z-menu)]">
           <Tooltip.Popup role="tooltip" className="max-w-[min(320px,calc(100vw-16px))] whitespace-normal rounded-chip bg-ink px-2 py-1 text-fact text-paper shadow-pop [overflow-wrap:anywhere]">

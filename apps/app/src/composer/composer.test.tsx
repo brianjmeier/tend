@@ -38,7 +38,6 @@ const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = 
   const given: string[] = []
   const removed: string[] = []
   const stops: string[] = []
-  const routes: string[] = []
   const gardened: string[] = []
   const Held = () => {
     const [draft, setDraft] = useState("")
@@ -50,8 +49,7 @@ const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = 
         onDraft={setDraft}
         working={working}
         route={route}
-        onRoute={() => routes.push("route")}
-        picker={null}
+        routing={{ open: false, drops: (press) => press }}
         routeRefusal={null}
         stop={stop}
         carryOn={NO_CARRY_ON}
@@ -75,7 +73,7 @@ const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = 
     )
   }
   const view = render(<Held />, { wrapper: Timed })
-  return { view, sent, attaches, given, removed, stops, routes, gardened, field: view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement }
+  return { view, sent, attaches, given, removed, stops, gardened, field: view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement }
 }
 
 describe("the composer box", () => {
@@ -362,8 +360,7 @@ const menuing = (working: boolean, first: string) => {
         onDraft={setDraft}
         working={working}
         route={NO_ROUTE}
-        onRoute={() => {}}
-        picker={null}
+        routing={{ open: false, drops: (press) => press }}
         routeRefusal={null}
         stop={NOT_STOPPING}
         carryOn={NO_CARRY_ON}
@@ -544,8 +541,7 @@ describe("the list of earlier messages /fork opens over the box (from SessionSur
           onDraft={() => {}}
           working={false}
           route={NO_ROUTE}
-          onRoute={() => {}}
-          picker={null}
+          routing={{ open: false, drops: (press) => press }}
           routeRefusal={null}
           stop={NOT_STOPPING}
           carryOn={NO_CARRY_ON}
@@ -619,8 +615,7 @@ describe("the composer drawn with no window around it, as the seal bed draws it"
           onDraft={setDraft}
           working={false}
           route={NO_ROUTE}
-          onRoute={() => {}}
-          picker={null}
+          routing={{ open: false, drops: (press) => press }}
           routeRefusal={null}
           stop={NOT_STOPPING}
           carryOn={NO_CARRY_ON}

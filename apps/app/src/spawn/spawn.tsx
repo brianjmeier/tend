@@ -7,7 +7,8 @@ import { cx } from "../kit/icons"
 import { Intake, IntakeChoice, type Submits, IntakeField, IntakeLine, IntakeOneLine, IntakeText } from "../kit/intake"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
 import { FOCUS_RING, LABELLED_PRESS, Press } from "../kit/primitives"
-import { ChosenRoute, fromPress, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks, type RouteChoice } from "../kit/route-picker"
+import { fromPress } from "../kit/dropdown"
+import { ChosenRoute, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks, type RouteChoice } from "../kit/route-picker"
 import type { Notice } from "../kit/refusal"
 import { kindIn } from "../kit/program-mark"
 import { FolderPicker, type FoldersOn } from "../kit/folder-picker"
@@ -112,7 +113,6 @@ export function SpawnTendyDialog({
   const [name, setName] = useState(kept?.name ?? "")
   const [brief, setBrief] = useState(kept?.brief ?? "")
   const [picking, setPicking] = useState(false)
-  const runsOnPress = useRef<HTMLButtonElement | null>(null)
   const [given, setGiven] = useState(kept?.given ?? "")
   const [choosing, setChoosing] = useState(false)
   const root = useRef<HTMLDivElement | null>(null)
@@ -178,23 +178,16 @@ export function SpawnTendyDialog({
           {role === null ? null : (
             <IntakeLine label="Runs on">
               <div className="relative">
-                <button
-                  ref={runsOnPress}
-                  type="button"
-                  aria-label={`Runs on: ${words}`}
-                  aria-haspopup="dialog"
-                  aria-expanded={picking}
-                  disabled={picks.kind === "reading"}
-                  className={cx(LABELLED_PRESS, "w-full max-w-full", picking && "bg-selected", FOCUS_RING)}
-                  onClick={() => setPicking((was) => !was)}
-                >
-                  <ChosenRoute kind={choiceKind(choice, picks)} words={words} />
-                </button>
-                {picking ? (
                   <RoutePicker
                     title={PICKER_TITLE}
                     titleRow="drawn"
-                    anchor={fromPress(runsOnPress)}
+                    from={fromPress(
+                      <button type="button" aria-label={`Runs on: ${words}`} disabled={picks.kind === "reading"} className={cx(LABELLED_PRESS, "w-full max-w-full data-[popup-open]:bg-selected", FOCUS_RING)}>
+                        <ChosenRoute kind={choiceKind(choice, picks)} words={words} />
+                      </button>,
+                    )}
+                    open={picking}
+                    onOpenChange={setPicking}
                     picks={picks}
                     chosen={choice}
                     ladders="garden"
@@ -207,9 +200,7 @@ export function SpawnTendyDialog({
                       setPicking(false)
                     }}
                     onSettings={onSettings}
-                    onClose={() => setPicking(false)}
                   />
-                ) : null}
               </div>
               {picks.kind === "refused" ? <span className="text-meta text-red">{picks.why}</span> : null}
               {picks.kind === "read" && choice === null ? <span className="text-meta text-muted">No Accounts map serves this role here: pick a program for it to run on.</span> : null}

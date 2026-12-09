@@ -46,7 +46,8 @@ import { FileChip } from "../kit/file-chip"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, Press } from "../kit/primitives"
 import { useTimers } from "../kit/timers"
-import { fromPress, NOT_STARTED, OPENS_ON_ROUTE, RoutePicker, type PickerOpens, type Picks, type RouteChoice, type RunsNow } from "../kit/route-picker"
+import { fromPress } from "../kit/dropdown"
+import { NOT_STARTED, OPENS_ON_ROUTE, READING, RoutePicker, type PickerOpens, type Picks, type RouteChoice, type RunsNow } from "../kit/route-picker"
 import { noticeOf, outcomeOf, pickerHostOf, readPicks, toldOf } from "../outcome"
 import { fileMachineOf, WordsContext, type Outside } from "../transcript/markdown"
 import { useTendyRefs } from "../transcript/tendy-refs"
@@ -585,7 +586,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const programOf: ProgramOf = (program) => kept.find((one) => one.name === program) ?? null
   const route = shownRoute(runsOn, runsOn === null ? null : programOf(runsOn.program), stepped)
 
-  const lastPicks = useRef<Picks>({ kind: "reading" })
+  const lastPicks = useRef<Picks>(READING)
   const picksRead = useRef(0)
   const readLatest = async (): Promise<Picks> => {
     picksRead.current += 1
@@ -595,7 +596,6 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     return read
   }
   const openPicker = (): void => {
-    if (picking !== null) return setPicking(null)
     setOpens(OPENS_ON_ROUTE)
     setPicking(lastPicks.current)
     setRouteRefusal(null)
@@ -890,14 +890,18 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               onDraft={(draft) => onHeld((now) => ({ ...now, draft }))}
               working={working}
               route={routeShownOf(hosting, route)}
-              onRoute={offers.pickPrograms ? openPicker : null}
-              picker={
-                picking === null ? null : (press) => (
+              routing={
+                offers.pickPrograms
+                  ? {
+                      open: picking !== null,
+                      drops: (press) => (
                   <RoutePicker
                     title={`What ${tendy.name} runs on`}
                     titleRow="said by its press"
-                    anchor={fromPress(press)}
-                    picks={picking}
+                    from={fromPress(press)}
+                    open={picking !== null}
+                    onOpenChange={(open) => (open ? openPicker() : setPicking(null))}
+                    picks={picking ?? READING}
                     chosen={chosenOf(hosting)}
                     now={runsNowOf(runsOn, route, heldWords(hosting, now, viewer.timeZone))}
                     ladders="each"
@@ -909,9 +913,10 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
                       setPicking(null)
                       onSettings(tendy.parent ?? tendy.id)
                     }}
-                    onClose={() => setPicking(null)}
                   />
-                )
+                      ),
+                    }
+                  : null
               }
               routeRefusal={routeRefusal}
               stop={stopper.stop}

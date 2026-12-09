@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
+import { useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent, type ReactElement, type ReactNode } from "react"
 
 import { accountNamed, isLongMessage, PROGRAMS_OWN_CHOICE, SENT_AS_FILE, shortModel, standsOnWords, type Goes, type PickedCredential } from "../../../../packages/protocol/src/index"
 import { FileChip } from "../kit/file-chip"
@@ -49,14 +49,15 @@ export const CONTINUE_TITLE = "Continue interrupted turn"
 
 export type Garden = { readonly name: string; readonly tend: () => void; readonly start: (() => void) | null; readonly escStops: boolean }
 
+export type Routing = { readonly open: boolean; readonly drops: (press: ReactElement) => ReactNode }
+
 export type ComposerProps = {
   readonly placeholder: string
   readonly draft: string
   readonly onDraft: (draft: string) => void
   readonly working: boolean
   readonly route: RouteShown
-  readonly onRoute: (() => void) | null
-  readonly picker: ((press: RefObject<HTMLElement | null>) => ReactNode) | null
+  readonly routing: Routing | null
   readonly routeRefusal: string | null
   readonly stop: Stop
   readonly carryOn: CarryOn
@@ -228,19 +229,15 @@ function RouteUnread({ route }: { readonly route: RouteShown }) {
   )
 }
 
-function RoutePress({ route, open, press, onPress }: { readonly route: RouteShown; readonly open: boolean; readonly press: RefObject<HTMLButtonElement | null>; readonly onPress: () => void }) {
+function RoutePress({ route, ...given }: { readonly route: RouteShown } & Omit<HTMLAttributes<HTMLElement>, "children">) {
   const { words, kind, drawn } = pressedOf(route)
   return (
-    <Tip keys={null} text={words}>
+    <Tip keys={null} text={words} {...given}>
       <button
-        ref={press}
         type="button"
         aria-label={words}
-        aria-haspopup="dialog"
-        aria-expanded={open}
         data-route-press=""
-        className={cx("flex min-h-6 min-w-0 cursor-pointer items-center gap-1 rounded-press border-0 px-[6px] py-[2px] text-ui text-ink touch:min-h-11 touch:py-1 @max-[288px]/presses:px-[2px]", open ? "bg-selected" : "bg-transparent hover:bg-hover", FOCUS_RING)}
-        onClick={onPress}
+        className={cx("flex min-h-6 min-w-0 cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-[6px] py-[2px] text-ui text-ink hover:bg-hover data-[popup-open]:bg-selected touch:min-h-11 touch:py-1 @max-[288px]/presses:px-[2px]", FOCUS_RING)}
       >
         <ProgramMark kind={kind} size={14} />
         {drawn === null || drawn.account === null ? null : (
@@ -287,10 +284,9 @@ function ContinuePress({ carryOn }: { readonly carryOn: CarryOn }) {
   )
 }
 
-export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, carryOn, commands, tendies, own, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove, printLine, forks, garden, platform }: ComposerProps) {
+export function Composer({ placeholder, draft, onDraft, working, route, routing, routeRefusal, stop, carryOn, commands, tendies, own, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove, printLine, forks, garden, platform }: ComposerProps) {
   const continues = continueShows(carryOn, draft, files)
   const field = useRef<HTMLTextAreaElement>(null)
-  const routePress = useRef<HTMLButtonElement | null>(null)
   const caret = useRef<Caret | null>(null)
   const [at, setAt] = useState(draft.length)
   const [selected, setSelected] = useState(0)
@@ -356,7 +352,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
     const command = composerCommandOf(
       platform,
       { key: event.key, metaKey: event.metaKey, ctrlKey: event.ctrlKey, shiftKey: event.shiftKey, altKey: event.altKey, composing: event.nativeEvent.isComposing },
-      { running: working, draft, caretAtStart: collapsed && box.selectionStart === 0, caretAtEnd: collapsed && box.selectionEnd === draft.length, menuOpen: picker !== null || menu !== null },
+      { running: working, draft, caretAtStart: collapsed && box.selectionStart === 0, caretAtEnd: collapsed && box.selectionEnd === draft.length, menuOpen: routing?.open === true || menu !== null },
     )
     if (command === null || command.kind === "abort") return
     const goes = goesOf(command)
@@ -397,7 +393,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
         />
         <div className="@container/presses flex items-center gap-[2px] px-[6px] pb-[6px] pt-1">
           {onAttach === null ? null : <GlyphPress glyph="paperclip" words={ATTACH} keys={null} look="quiet" current={false} disabled={false} onPress={onAttach} />}
-          {onRoute === null ? null : <RoutePress route={route} open={picker !== null} press={routePress} onPress={onRoute} />}
+          {routing === null ? null : routing.drops(<RoutePress route={route} />)}
           <span className="flex-1" />
           <GlyphPress glyph="inbox" words={TEND} keys={printedFor("next", "none")} look="quiet" current={false} disabled={false} onPress={garden.tend} />
           {garden.start === null ? null : <GlyphPress glyph="sprout" words={START} keys={printedFor("start", "⌘")} look="quiet" current={false} disabled={false} onPress={garden.start} />}
@@ -410,8 +406,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
           {SENT_AS_FILE}
         </p>
       ) : null}
-      {picker === null ? null : picker(routePress)}
-      {onRoute === null ? null : <RouteUnread route={route} />}
+      {routing === null ? null : <RouteUnread route={route} />}
       {routeRefusal === null ? null : (
         <p role="alert" data-route-refusal="" className="m-0 whitespace-pre-line px-[6px] pt-[5px] text-meta text-red">
           {routeRefusal}

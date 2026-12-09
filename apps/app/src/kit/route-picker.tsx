@@ -1,10 +1,11 @@
 import { Popover } from "@base-ui/react/popover"
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
+import { Fragment, useEffect, useId, useRef, useState, type ComponentPropsWithRef, type KeyboardEvent, type ReactNode } from "react"
 
 import { accountNamed, bannedPick, OWN_SIGN_IN, PROGRAMS_OWN_CHOICE, sameCredential, standsOnWords, type Effort, type KeptModels, type LadderName, type MapCard, type ModelId, type ModelOffer, type Pickable, type Picked, type PickedCredential, type PickEntry, type PicksOf, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
 import { cx, Icon, type IconName } from "./icons"
 import { kindIn, ProgramMark, shownIn } from "./program-mark"
-import { useOpener, useOverlayFocus } from "./use-overlay-focus"
+import { Dropdown, type DropdownFrom } from "./dropdown"
+import { useOverlayFocus } from "./use-overlay-focus"
 import { labelledPress, NAV_GLYPH, UNDERLINE_FOCUS_RING, Press, type PressKind } from "./primitives"
 import { GlyphPress, glyphPressClass } from "./glyph-press"
 import { Tip } from "./tip"
@@ -20,6 +21,8 @@ export type LaddersOffered = "none" | "garden" | "each"
 export type Picks = { readonly kind: "reading" } | { readonly kind: "read"; readonly pickable: Pickable; readonly readFor: ReadonlyMap<ProgramName, PicksOf> } | { readonly kind: "refused"; readonly why: string }
 
 export type PickerOpens = { readonly kind: "route" } | { readonly kind: "effort"; readonly program: ProgramName; readonly model: ModelId; readonly effort: Effort | null }
+
+export const READING: Picks = { kind: "reading" }
 
 export const entriesOf = (picks: Picks): readonly PickEntry[] => (picks.kind === "read" ? picks.pickable.entries : [])
 
@@ -37,18 +40,13 @@ export type AskAgain = (of: PicksOf, program: ProgramName) => Promise<AskedAgain
 
 export type PickerHost = { readonly recents: Recents; readonly askAgain: AskAgain }
 
-export type PickerAnchor = { readonly kind: "press"; readonly press: RefObject<HTMLElement | null> } | { readonly kind: "opener" }
-
-export const FROM_OPENER: PickerAnchor = { kind: "opener" }
-
-export const fromPress = (press: RefObject<HTMLElement | null>): PickerAnchor => ({ kind: "press", press })
-
 export type TitleRow = "drawn" | "said by its press"
 
 export type RoutePickerProps = {
   readonly title: string
   readonly titleRow: TitleRow
-  readonly anchor: PickerAnchor
+  readonly from: DropdownFrom
+  readonly open: boolean
   readonly picks: Picks
   readonly chosen: RouteChoice | null
   readonly now: RunsNow
@@ -58,7 +56,7 @@ export type RoutePickerProps = {
   readonly onModel: ((picked: Picked) => void) | null
   readonly onChoose: (choice: RouteChoice) => void
   readonly onSettings: () => void
-  readonly onClose: () => void
+  readonly onOpenChange: (open: boolean) => void
 }
 
 export const MODELS_OWN = "the model's own"
@@ -436,63 +434,22 @@ function CardChain({ row, pickable }: { readonly row: FollowRow; readonly pickab
   )
 }
 
-const RETURNED_BY_THE_PRESS = (): boolean => false
+const RETURNED_BY_THE_DROPDOWN = (): boolean => false
 
-const FOCUS_GUARD = "data-base-ui-focus-guard"
-
-export function PickerPress({ kind, icon, open, press, onPress, children }: { readonly kind: PressKind; readonly icon: IconName; readonly open: boolean; readonly press: RefObject<HTMLButtonElement | null>; readonly onPress: () => void; readonly children: ReactNode }) {
+export function PickerPress({ kind, icon, children, ...given }: { readonly kind: PressKind; readonly icon: IconName; readonly children: ReactNode } & Omit<ComponentPropsWithRef<"button">, "children" | "className">) {
   return (
-    <button ref={press} type="button" aria-haspopup="dialog" aria-expanded={open} className={cx(labelledPress(kind), "max-w-full", open && "bg-selected")} onClick={onPress}>
+    <button type="button" {...given} className={cx(labelledPress(kind), "max-w-full data-[popup-open]:bg-selected")}>
       <Icon name={icon} size={14} />
       {children}
     </button>
   )
 }
 
-const leavesFor = (reason: "outside-press" | "focus-out", event: Event, from: HTMLElement | null): boolean => {
-  const toward = reason === "focus-out" && "relatedTarget" in event ? event.relatedTarget : event.target
-  return !(toward instanceof Node && from !== null && from.contains(toward))
-}
-
-export function RoutePicker(props: RoutePickerProps) {
-  const opener = useOpener()
-  const [from, setFrom] = useState<HTMLElement | null>(null)
-  const [settled, setSettled] = useState(false)
-  const anchor = props.anchor
-  useLayoutEffect(() => setFrom(anchor.kind === "press" ? anchor.press.current : opener), [])
-  useEffect(
-    () => () => {
-      if (from !== null && from.isConnected) from.focus()
-    },
-    [from],
-  )
+export function RoutePicker({ from, open, onOpenChange, ...props }: RoutePickerProps) {
   return (
-    <Popover.Root
-      open
-      modal={false}
-      onOpenChangeComplete={setSettled}
-      onOpenChange={(open, change) => {
-        if (!open && change.reason === "escape-key") return props.onClose()
-        if (!open && (change.reason === "outside-press" || change.reason === "focus-out") && leavesFor(change.reason, change.event, from)) props.onClose()
-      }}
-    >
-      <Popover.Portal>
-        <Popover.Positioner
-          anchor={from}
-          side="bottom"
-          align="start"
-          sideOffset={4}
-          collisionPadding={8}
-          collisionAvoidance={{ side: "flip", align: "shift" }}
-          className="z-[var(--z-menu)]"
-          onBlur={(event) => {
-            if (event.relatedTarget instanceof HTMLElement && event.relatedTarget.hasAttribute(FOCUS_GUARD)) props.onClose()
-          }}
-        >
-          <Picker {...props} settled={settled} />
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+    <Dropdown from={from} open={open} onOpenChange={onOpenChange}>
+      {(settled) => <Picker {...props} onClose={() => onOpenChange(false)} settled={settled} />}
+    </Dropdown>
   )
 }
 
@@ -518,7 +475,7 @@ const onARowsEdge = (list: HTMLElement, ticked: HTMLElement): void => {
   if (ticked.getBoundingClientRect().bottom > list.getBoundingClientRect().bottom) list.scrollTop = was
 }
 
-function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, host, onModel, onChoose, onSettings, onClose, settled }: RoutePickerProps & { readonly settled: boolean }) {
+function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, host, onModel, onChoose, onSettings, onClose, settled }: Omit<RoutePickerProps, "from" | "open" | "onOpenChange"> & { readonly onClose: () => void; readonly settled: boolean }) {
   const [answers, setAnswers] = useState<ReadonlyMap<ProgramName, Answered>>(new Map())
   const [asking, setAsking] = useState<ReadonlySet<ProgramName>>(new Set())
   const picks = withAnswers(given, answers)
@@ -549,7 +506,7 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
   const timers = useTimers()
   const dwell = useRef<{ readonly handle: unknown } | null>(null)
   const movedBy = useRef<"keys" | "pointer">("keys")
-  useOverlayFocus(root, SEARCH_FIRST, RETURNED_BY_THE_PRESS)
+  useOverlayFocus(root, SEARCH_FIRST, RETURNED_BY_THE_DROPDOWN)
   const ids = useId()
   const searching = query.trim() !== ""
   const item = rail[at(rail, lookAt)] ?? null
