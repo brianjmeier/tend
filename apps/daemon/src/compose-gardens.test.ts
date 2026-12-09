@@ -27,6 +27,7 @@ import { fetchOver } from "./mcp-proxy/index"
 import { NO_SECRET_CARRIED } from "./mcp-proxy/fake-server"
 import { worktrees } from "./worktrees/index"
 import { answerEdited, SHELF, IDLE, IDLE_LABEL, idleOf, NINETY_MINUTES, SHED_ROWS, THREE_HOURS, ACCEPTANCE, ANSWERS, BUILD, BUILT_FROM, BUILT_THREE, FAKE_REPO, FAR_COMMAND, GITHUB_SHED, GIT_REPOS, HELPER, HOLDER, ISOLATE, KEEPER, KEEP_TOOL, LAMP_LADDERS, LAMP_LARGE, LAMP_SMALL, LAMP_TINY, LANDER, LARGE_NOW, LARGE_TARGET, ONE_OFF, OWN, POST_TOOL, REACH_TOOL, ROOT, SAT_AT, SDK, SETTINGS_PROPOSED, SHED, SHED_CARD, SMALL_NOW, SMALL_SET, SMALL_TARGET, STAND_IN_LADDERS, STAND_IN_PROGRAMS, THREE_ACCOUNTS, UNTOLD, WORK, answerCard, asking, automationsOn, bareRemote, boardBeside, chosen, cleanupScratch, clonesIn, composedAs, composedWith, daemonOf, diagnosed, doneWith, ended, errorOf, farBuilder, farGardenCode, firstData, folders, framed, git, helperStandIn, holding, homeOf, filesUnder, homeTendyIn, homeTendyOn, homeTendyOver, farSettingsCode, homeTendyWith, homeCallerOn, ownReviewers, imported, keeperCode, keeperDaemon, keeperDaemonOver, keeperPair, keptOn, kindOfBody, LEAP_BUDGET, LEAP_MS, lampCard, lampShed, lampShedOn, launched, leaping, linesOf, linkedAs, linkedPair, linkedPairOn, listedAsks, listedOf, listedOn, mailRows, missing, movedAgreed, nameOn, oneOffStart, partsOf, plainRole, postCode, pressCard, proposalsOf, raiseAsk, readRoles, realBuild, realRolesCode, restatedCard, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, settingsCard, settleFor, shedChosen, shedSet, socketPipe, startBuilder, startKeeper, startOn, startUnder, started, startedOnceRead, tendyToken, threeAccounts, toldOf, until, whyOfBody, yolo, type Daemon, type Kept, type Pair, type RolesRead, type Severable, type Shed } from "./test-support/compose-harness"
+import { SHOWN_CHANGED } from "./proposals/index"
 
 afterEach(cleanupScratch)
 
@@ -946,7 +947,7 @@ describe("a garden hosted on another machine is set up by asking Home's Tendy", 
     expect(after).toEqual([["automations", "on", true], ["roles.carry", [{ role: "gardener", toolkit: "shelf" }], true]] as never)
   })
 
-  test("a value moved on the devbox between the read and the press: the press is refused with the moved words, and nothing of the set is written there", async () => {
+  test("a value moved on the devbox between the read and the press: the press is refused, the card shows it as it stands, and nothing of the set is written there", async () => {
     const { pair, home, call, garden } = await farGarden()
     await call("settings.change", farSet(garden))
     const moved = await rpcAnswer(pair.far(), "settings.write", pair.far().app, { tendy: garden, id: "automations", path: [], value: "on" })
@@ -954,7 +955,7 @@ describe("a garden hosted on another machine is set up by asking Home's Tendy", 
     const after = await farChosen(pair, garden)
     const card = await settingsCard(pair.home, home)
     await pair.stop()
-    expect([moved.kind, pressed.kind === "refused" ? pressed.refusal.why : pressed.kind, after, card.presses.length]).toEqual(["done", "Automations changed since it was read, so nothing was changed", [["automations", "on", true], ["roles.carry", [], false]], 2] as never)
+    expect([moved.kind, pressed.kind === "refused" ? pressed.refusal.why : pressed.kind, after, card.presses.length]).toEqual(["done", SHOWN_CHANGED, [["automations", "on", true], ["roles.carry", [], false]], 2] as never)
   })
 })
 
