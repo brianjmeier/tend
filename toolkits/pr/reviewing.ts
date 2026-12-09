@@ -66,7 +66,7 @@ const originOf = async (tend: Tend, folder: string): Promise<string | null> => {
 
 type Mine = { readonly kind: "mine"; readonly name: string; readonly chosen: string }
 
-const gardenRepository = async (tend: Tend): Promise<Mine | Answer> => {
+export const gardenRepository = async (tend: Tend): Promise<Mine | Answer> => {
   const works = valueOf(await tend.repositories(), "works", nullable(text))
   if (works.kind !== "value") return works
   const chosen = works.value?.trim() ?? ""
@@ -77,7 +77,7 @@ const gardenRepository = async (tend: Tend): Promise<Mine | Answer> => {
 
 const isMine = (found: Mine | Answer): found is Mine => found.kind === "mine"
 
-const readingAtHead = (ref: PrRef, facts: PrFacts): ReadingAt | string => {
+export const readingAtHead = (ref: PrRef, facts: Pick<PrFacts, "head" | "baseRef">): Extract<ReadingAt, { readonly kind: "commit" }> | string => {
   const commit = parseCommitId(facts.head)
   const pulled = parseRefName(`refs/pull/${ref.number}/head`)
   const base = parseBranch(facts.baseRef)

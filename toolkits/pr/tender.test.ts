@@ -107,6 +107,18 @@ describe("who tends a pull request: a record pr keeps, never words a Tendy wrote
     expect([await keptKeys(g), await held(g.wear("reviewer")), g.world.http.sent()]).toEqual([[keyOf(ONE)], [], []])
   })
 
+  test("pr.tender answers who tends one pull request and its link: the Tendy that took it, and nobody once it ended or for one nobody took, asking nothing of GitHub", async () => {
+    const g = planted(null)
+    const first = g.wear("fixer")
+    const asker = g.wear("reviewer")
+    const before = doneOf(await call(asker, "pr.tender", ONE))
+    await call(first, "pr.take", ONE)
+    const tended = doneOf(await call(asker, "pr.tender", ONE))
+    await g.leave(idOf(first), { kind: "tendy", tendy: g.home })
+    const after = doneOf(await call(asker, "pr.tender", ONE))
+    expect([before, tended, after, g.world.http.sent()]).toEqual([{ tender: null, link: LINK }, { tender: idOf(first), link: LINK }, { tender: null, link: LINK }, []])
+  })
+
   test("a tender gone from the roster with its record still there reads as nobody", async () => {
     const g = planted(null)
     const first = g.wear("fixer")

@@ -479,7 +479,7 @@ Asked on 27 November 2026, to be built after the redesign is installed and on Br
 | --- | --- | --- |
 | [PLUG-30 — A Builder takes its work by assign and leaves a typed hand-in](toolkit-plugins/issues/30-a-builder-takes-its-work-by-assign-and-leaves-a-typed-hand-in.md) | feature | in-review |
 | [PLUG-31 — A Reviewer takes a change by assign and leaves a typed review](toolkit-plugins/issues/31-a-reviewer-takes-a-change-by-assign-and-leaves-a-typed-review.md) | feature | in-review |
-| [PLUG-32 — The review loop is listeners on the units' results, and takes work already in progress](toolkit-plugins/issues/32-the-review-loop-is-listeners-on-the-units-results.md) | feature | ready-for-agent |
+| [PLUG-32 — The review loop is listeners on the units' results, and takes work already in progress](toolkit-plugins/issues/32-the-review-loop-is-listeners-on-the-units-results.md) | feature | in-review |
 | [PLUG-33 — The flow lands what it approved](toolkit-plugins/issues/33-the-flow-lands-what-it-approved.md) | feature | ready-for-agent |
 | [PLUG-34 — The flow's board shows each change from assigned to landed](toolkit-plugins/issues/34-the-flows-board-shows-each-change-from-assignment-to-landed.md) | feature | ready-for-agent |
 | [PLUG-35 — A Fixer is told when a person approves or dismisses at its head](toolkit-plugins/issues/35-a-fixer-is-told-when-a-person-approves-or-dismisses-at-its-head.md) | feature | in-review |

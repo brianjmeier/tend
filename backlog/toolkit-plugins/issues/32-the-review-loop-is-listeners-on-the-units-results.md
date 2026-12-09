@@ -1,5 +1,5 @@
 ID: PLUG-32
-Status: ready-for-agent
+Status: in-review
 Type: feature
 Created: 2026-12-09
 Project: toolkit-plugins
@@ -60,3 +60,18 @@ On the daemon's bench, the describe at `apps/daemon/src/compose-listeners.test.t
 
 - 2026-12-09: filed from the flows spec's units section (Brian: "Take the leans").
 - 2026-12-09: aligned with PLUG-30 and PLUG-31: the Builder starts by `build.assign`; the pull request is opened only by PLUG-30's default; the head's listener assigns the Reviewer and reads `review.reviewed`; build's round is the only round; owing is PLUG-30's finishing; a taken Fixer stays a Fixer (ruling 3); the record is listed.
+- 2026-12-09: built; what differs from the ticket and why:
+  - pr's new read tool is `pr.tender { owner, repo, number }`, answering `{ tender, link }`, since `pr.held` became `pr.tended` on main.
+  - The record keeps the start key inside `assigned`, and carries `asked` and `warned` now, so the rounds ask and the gone-Reviewer ask are raised once each across looks. `taken` is read from `assigned.kind`, not a second field.
+  - One head listener, `look`, every 120 s, runs hand-in, verdict, ready and landed for each record in turn, instead of one listener per step.
+  - `review-loop.take` looks at the pull request at once and answers `{ taken: { link, reviewer } }`, so the head sees the Reviewer it was assigned.
+  - The draft letters (a stacked or refused draft told to the Builder) are dropped: `pr.ready` refusals other than unreachable settle quietly, and the board reads them in PLUG-34.
+  - Brian's rounds `holdsUp` line was not in this tree, so `roundsTrouble` keeps Tend's wording with his trouble keys.
+  - Toolkits have no Settings description field, so "add it to the role that heads the garden" is said by the tests and this note, not by Settings.
+  - The daemon bench keeps the start test and the Fixer tests, and runs the loop end to end through the real roles: the GitHub stand-in now answers the hand-in's look and `pr.find`'s search. With reviewing chosen, the checked calls are, in order, `review-loop.start`, `build.assign` inside it, `build.handIn`, `pr.handedIn` inside it (which opens the pull request), and `review.post`; the head's look asks no check, so `review.assign` is not among them. The Builder is refused the loop's tools before its hand-in, and so is the Fixer it becomes. `check-deps` and `check-tree` were not run here: the landing lane runs them.
+  - The loop resolves the garden's repository and the change's refs through pr's `gardenRepository` and `readingAtHead`, so a checkout whose origin is on GitHub works as an address does. A take whose first look is refused keeps no record.
+  - Added on purpose: once a Builder is no longer a Builder (approved, now a Fixer), a newer head on its pull request is treated as a taken one's. It goes to the same Reviewer through `pr.assignReview`, so the review is posted and reaches the Fixer as a `pr.owes` debt, and the loop only writes the verdict: no `build.assign`, so the Fixer is never told to hand in. It stays a draft until that head is approved. Such a head counts no round: build's round stays the count, so a rebase after an approval at round 3 is reviewed, not asked about.
+  - A verdict is acted on before it is written. If the write fails after the act, the next look acts again: approve finds a Fixer and only writes, changes sends the findings a second time and build counts one more round. Nothing is left undone, as a claim written first would leave it across a restart.
+  - The daemon bench brings back, through `build.handIn` and the head's look: a restart between hand-in and review finishing with the one Reviewer; the approved draft marked ready exactly once, when green; and a stop while the look waits on GitHub, whose next look after restart marks it ready.
+
+  Landing note for Brian, before he presses Refresh: delete `toolkits/review-loop/` and `roles/loop-builder.ts` from his own folder, together. The loader refuses a folder toolkit with the id of one Tend ships, and his `loop-builder.ts` picks `review-loop.handIn`, which no longer exists. Any Tendy still in the role `loop-builder` loses its role's code: end it or give it another role. A garden that carries "Review loop" keeps carrying it; it now belongs on the role that heads the garden, and no Builder or Fixer needs to carry it. No agent touches his folder or the installed app's data.

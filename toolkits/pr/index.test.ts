@@ -75,7 +75,7 @@ describe("the pr toolkit", () => {
     expect(Object.keys(pr.tools)).toEqual([
       "find", "view", "diff", "logs", "owes", "gates",
       "open", "handedIn", "edit", "reply", "resolve", "review", "close", "requestReview", "dismiss", "attach", "progress",
-      "claim", "release", "take", "leave", "tended", "leaveFor", "offHere",
+      "claim", "release", "take", "leave", "tended", "tender", "leaveFor", "offHere",
       "block", "unblock", "proved", "keepBlocks", "merge", "ready", "draft", "autoMerge", "askBot", "resolveBot",
       "train", "trainAdd", "trainEdge", "trainUnedge", "trainOff",
       "startReviewer", "assignReview", "reviewed", "read", "unread", "judge",
