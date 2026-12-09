@@ -1,4 +1,4 @@
-import { ambiguousTendy, closest, defineToolkit, findMailed, FYI_SAYS_SOMETHING, refused, seenBy, stampOf, type Answer, type Ask, type AskId, type Raising, type RegionId, type Tend, type TendyId } from "tend"
+import { actsFor, ambiguousTendy, closest, defineToolkit, doneAll, findMailed, FYI_SAYS_SOMETHING, refused, seenBy, stampOf, type Answer, type Ask, type AskId, type Json, type Raising, type RegionId, type Tend, type TendyId } from "tend"
 
 const FLOOR_MINUTES = 10
 
@@ -28,6 +28,27 @@ const mail = async (tend: Tend, to: string, body: string): Promise<Answer> => {
 const fyi = async (tend: Tend, to: string, body: string): Promise<Answer> => {
   if (body.trim() === "") return refused("invalid", FYI_SAYS_SOMETHING)
   return addressed(tend, to, (tendy) => tend.fyi(tendy, body))
+}
+
+type Sent = "mail" | "fyi"
+
+const NO_TENDIES = "your garden has no Tendy one level down to broadcast to: start one with garden.start, or write to one Tendy with messages.mail or messages.fyi"
+
+const broadcast = async (tend: Tend, body: string, as: Sent): Promise<Answer> => {
+  if (body.trim() === "") return refused("invalid", as === "mail" ? "a broadcast needs a body: say what your Tendies should hear" : FYI_SAYS_SOMETHING)
+  const own = actsFor(tend.caller)
+  const children = tend.roster().entries.filter((entry) => entry.parent === own && entry.helping === null)
+  if (children.length === 0) return refused("invalid", NO_TENDIES)
+  const reached: Json[] = []
+  const unreached: { readonly to: string; readonly why: string }[] = []
+  for (const child of children) {
+    const answer = as === "mail" ? await tend.mail(child.id, body) : await tend.fyi(child.id, body)
+    if (answer.kind === "done") reached.push(as === "mail" ? child.name : { to: child.name, fyi: answer.done.fyi! })
+    else unreached.push({ to: child.name, why: answer.kind === "refused" ? answer.refusal.why : answer.condition.waitsFor })
+  }
+  if (reached.length === 0) return refused("unreachable", unreached.map((one) => `${one.to}: ${one.why}`).join("; "))
+  const delivered = { [as === "mail" ? "mailed" : "fyis"]: reached }
+  return doneAll(unreached.length === 0 ? delivered : { ...delivered, unreached })
 }
 
 const waitOf = (wait: WaitInput): Ask["wait"] | null => {
@@ -135,6 +156,12 @@ export default defineToolkit({
       input: { to: "string", body: "string" },
       onlyReads: false,
       call: async (tend, input) => fyi(tend, input.to, input.body),
+    },
+    broadcast: {
+      says: "Sends the same words to every Tendy one level down in your garden, never deeper, each as messages.mail or messages.fyi would: as mail wakes each one, as fyi waits until each next wakes. Answers who got it by name, and as fyi each one's fyi id, by which messages.unfyi takes back that one. A Tendy it could not reach is named in unreached with why.",
+      input: { body: "string", as: { type: "string", enum: ["mail", "fyi"] } },
+      onlyReads: false,
+      call: async (tend, input) => broadcast(tend, input.body, input.as),
     },
     unfyi: {
       says: "Takes back an fyi you told a Tendy, by the id messages.fyi answered, before that Tendy reads it. One already read, or told by another, is refused.",

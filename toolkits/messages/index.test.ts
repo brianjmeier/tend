@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, done, queued, type Answer, type AskId, type Json, type Tend, type TendyId } from "tend"
+import { defineRole, done, doneAll, queued, type Answer, type AskId, type Json, type Tend, type TendyId } from "tend"
 import { garden } from "tend/testing"
 
 import board from "../board/index"
@@ -447,5 +447,91 @@ describe("messages.fyi and messages.unfyi", () => {
     const other = tendyOf(g.wear("quiet"))
     expect([kindOf(await teller.call("messages.fyi", { to: other, body: "  " })), kindOf(await teller.call("messages.fyi", { to: "nobody here", body: "hi" }))]).toEqual(["invalid", "unknown"])
     expect(g.record().fyis).toEqual([])
+  })
+})
+
+describe("messages.broadcast", () => {
+  const broadcastPlanted = () => garden({ toolkits: [messages, board], roles: [role("teller", ["messages.broadcast", "messages.unfyi"]), role("quiet", [])] })
+
+  const nameOf = (g: ReturnType<typeof broadcastPlanted>, tendy: TendyId): string => g.roster.roster().entries.find((entry) => entry.id === tendy)!.name
+
+  const under = (g: ReturnType<typeof broadcastPlanted>, tendy: TendyId, parent: TendyId): TendyId => {
+    g.roster.put({ ...g.roster.roster().entries.find((entry) => entry.id === tendy)!, parent })
+    return tendy
+  }
+
+  const family = () => {
+    const g = broadcastPlanted()
+    const teller = g.wear("teller")
+    const own = tendyOf(teller)
+    const first = under(g, tendyOf(g.wear("quiet")), own)
+    const second = under(g, tendyOf(g.wear("quiet")), own)
+    const deeper = under(g, tendyOf(g.wear("quiet")), first)
+    const beside = tendyOf(g.wear("quiet"))
+    const home = g.roster.roster().entries[0]!
+    g.roster.put({ ...home, id: "t-helper" as TendyId, name: "helper", role: "quiet" as never, parent: own, helping: "board" as never })
+    return { g, teller, first, second, deeper, beside }
+  }
+
+  test("as mail, wakes each Tendy one level down in the caller's garden with the same words, and names who got it", async () => {
+    const { g, teller, first, second } = family()
+    const answer = await teller.call("messages.broadcast", { body: "the release is cut", as: "mail" })
+    expect(answer).toEqual(doneAll({ mailed: [nameOf(g, first), nameOf(g, second)] }))
+    expect(g.record().mails).toEqual([
+      { by: teller.caller.who, to: first, body: "the release is cut" },
+      { by: teller.caller.who, to: second, body: "the release is cut" },
+    ])
+    expect(g.record().fyis).toEqual([])
+  })
+
+  test("as fyi, queues one fyi for each Tendy one level down and answers each one's id, by which messages.unfyi takes that one back", async () => {
+    const { g, teller, first, second } = family()
+    const answer = await teller.call("messages.broadcast", { body: "the shelf moved", as: "fyi" })
+    const told = g.record().fyis
+    expect(told.map((one) => [one.to, one.body])).toEqual([[first, "the shelf moved"], [second, "the shelf moved"]])
+    expect(answer).toEqual(doneAll({ fyis: [{ to: nameOf(g, first), fyi: told[0]!.id }, { to: nameOf(g, second), fyi: told[1]!.id }] }))
+    expect(g.record().mails).toEqual([])
+    expect(kindOf(await teller.call("messages.unfyi", { to: nameOf(g, first), fyi: told[0]!.id }))).toBe("done")
+    expect(g.record().fyis.map((one) => one.to)).toEqual([second])
+  })
+
+  test("a Tendy whose delivery is refused is named with why, while the others still get it", async () => {
+    const { g, teller, first, second } = family()
+    g.breakOnce("mail", 0)
+    const answer = await teller.call("messages.broadcast", { body: "the release is cut", as: "mail" })
+    expect(answer).toEqual(doneAll({ mailed: [nameOf(g, second)], unreached: [{ to: nameOf(g, first), why: expect.any(String) }] }))
+    expect(g.record().mails.map((one) => one.to)).toEqual([second])
+  })
+
+  test("when no Tendy one level down could be reached, the broadcast is refused naming each with why", async () => {
+    const g = broadcastPlanted()
+    const teller = g.wear("teller")
+    const only = under(g, tendyOf(g.wear("quiet")), tendyOf(teller))
+    g.breakOnce("mail", 0)
+    const answer = await teller.call("messages.broadcast", { body: "the release is cut", as: "mail" })
+    expect(answer.kind === "refused" ? answer.refusal.why : "").toStartWith(`${nameOf(g, only)}: `)
+    expect(g.record().mails).toEqual([])
+  })
+
+  test("a garden with no Tendy one level down is refused saying so, and nothing is sent", async () => {
+    const g = broadcastPlanted()
+    const teller = g.wear("teller")
+    g.wear("quiet")
+    const answer = await teller.call("messages.broadcast", { body: "anyone?", as: "fyi" })
+    expect(kindOf(answer)).toBe("invalid")
+    expect(answer.kind === "refused" ? answer.refusal.why : "").toContain("no Tendy one level down")
+    expect([g.record().mails, g.record().fyis]).toEqual([[], []])
+  })
+
+  test("an empty body is refused as mail and as fyi, and nothing is sent", async () => {
+    const { g, teller } = family()
+    for (const as of ["mail", "fyi"]) expect(kindOf(await teller.call("messages.broadcast", { body: " \n", as }))).toBe("invalid")
+    expect([g.record().mails, g.record().fyis]).toEqual([[], []])
+  })
+
+  test("how it is sent is required: a broadcast with no as, or another word, is refused", async () => {
+    const { g, teller } = family()
+    expect([kindOf(await teller.call("messages.broadcast", { body: "hi" })), kindOf(await teller.call("messages.broadcast", { body: "hi", as: "shout" }))]).toEqual(["invalid", "invalid"])
+    expect([g.record().mails, g.record().fyis]).toEqual([[], []])
   })
 })
