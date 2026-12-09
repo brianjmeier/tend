@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { FAKE_START, fakeWorld } from "../../world/src/fake"
-import { AGREE_PUBLIC_BYTES, type Cryptography, type KeyPair } from "../../world/src/index"
+import { AGREE_PUBLIC_BYTES, type Cryptography } from "../../world/src/index"
 import { finishedOn, shaken, welcomed } from "../test-support/handshake"
 import { unmarking } from "../test-support/unmarking"
 import { base64UrlOf, decodeKeyPair, keptKeyPair } from "./keys"
@@ -237,8 +237,22 @@ describe("the handshake", () => {
     const toRelay = await welcomed(crypto, key, concatOf(hello.hello.subarray(0, 1), relayKey.public, hello.hello.subarray(1 + AGREE_PUBLIC_BYTES)))
     const toPhone = await crypto.encapsulate(hello.hello.subarray(1, 1 + AGREE_PUBLIC_BYTES))
     if (toPhone === null) throw new Error("the phone's key takes no secret")
-    const phone = await hello.finish(concatOf(Uint8Array.of(3), key.public, toPhone.cipherText))
-    expect(await brokenBetween(phone.seal, await finishedOn(toRelay, phone.finished))).toEqual([true, true])
+    const forged = concatOf(Uint8Array.of(3), key.public, toPhone.cipherText)
+    const phone = await hello.finish(forged)
+    const sent = await phone.seal.seal(text("only for the daemon"))
+    const fromDaemon = await crypto.decapsulate(relayKey.secret, toRelay.welcome.subarray(1 + AGREE_PUBLIC_BYTES))
+    if (fromDaemon === null) throw new Error("the daemon's welcome holds no secret for the relay")
+    const salt = await crypto.digest(concatOf(hello.hello, forged, phone.finished))
+    const known = [toPhone.secret, fromDaemon, new Uint8Array(toPhone.secret.length)]
+    const guesses = known.flatMap((first) => [first, ...known.map((second) => concatOf(first, second))])
+    const held = await Promise.all(
+      guesses.map(async (secret) => {
+        const keys = await crypto.derive(secret, salt, text("tend seal v3"), 96)
+        const opened = await (await crypto.sealer(keys.subarray(0, 32))).open(new Uint8Array(12), sent)
+        return opened !== null || base64UrlOf(keys.subarray(64)) === phone.seal.session
+      }),
+    )
+    expect([held.includes(true), await brokenBetween(phone.seal, await finishedOn(toRelay, phone.finished))]).toEqual([false, [true, true]])
   })
 
   test("a hello that is not one, or whose key is not one, is refused in words", async () => {
