@@ -8,7 +8,7 @@ import { cx } from "../kit/icons"
 import type { Notice } from "../kit/refusal"
 import { useScroll } from "../transcript/scroll"
 import { editOf, isHere, ownEdit, shown, shownItems, type Shown } from "./edits"
-import { FallbackMaps } from "./fallbacks"
+import { FallbackMaps, type KeptMap } from "./fallbacks"
 import { ListRows } from "./list-items"
 import type { MachinePicks } from "./machine-picks"
 import { Note } from "./note"
@@ -210,10 +210,12 @@ export function ListRow({ listed, control, state, at }: { readonly listed: Liste
 
 export function FallbackSetting({ listed, state, at, picks }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly at: GardenRowAt; readonly picks: MachinePicks }) {
   const { setting } = listed
-  const maps = shownItems(listed, state.edits.get(setting.id), at.here).map((item) => ({ value: item.value, keptAbove: isHere(item.from, at.here) || item.from.kind === "default" ? null : (sourceOf(item.from, at) ?? NOT_HEARD) }))
+  const kept = (items: readonly ListItem[]): readonly KeptMap[] => items.map((item) => ({ value: item.value, keptAbove: isHere(item.from, at.here) || item.from.kind === "default" ? null : (sourceOf(item.from, at) ?? NOT_HEARD) }))
+  const maps = kept(shownItems(listed, state.edits.get(setting.id), at.here))
+  const was = at.drawn === "held" ? kept(shownItems(listed, undefined, at.here)) : null
   return (
     <div data-setting={setting.id}>
-      <FallbackMaps maps={maps} offers={{ picks, machines: at.facts.machines, roles: at.facts.mapRoles, gardens: at.facts.gardens }} picker={at.calls.picker} measure={useScroll()} write={(own) => state.save(setting, own)} />
+      <FallbackMaps maps={maps} was={was} offers={{ picks, machines: at.facts.machines, roles: at.facts.mapRoles, gardens: at.facts.gardens }} picker={at.calls.picker} measure={useScroll()} write={(own) => state.save(setting, own)} />
       <RowNote setting={setting} state={state} />
     </div>
   )

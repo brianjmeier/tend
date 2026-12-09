@@ -14,7 +14,7 @@ export function SettingsCard({ children }: { readonly children: ReactNode }) {
   )
 }
 
-const LOOKS = { h2: "text-eyebrow uppercase text-faint", h3: "text-meta font-semibold text-muted" } as const
+const LOOKS = { h2: "text-eyebrow uppercase text-faint", h3: "text-meta font-semibold text-muted", h4: "text-eyebrow uppercase text-faint" } as const
 
 export function Eyebrow({ level, id, name, note }: { readonly level: keyof typeof LOOKS; readonly id: string; readonly name: ReactNode; readonly note: string | null }) {
   const Heading = level

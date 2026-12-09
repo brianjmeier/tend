@@ -6,11 +6,7 @@ type LaidCard = { readonly id: CardId; readonly at: Place }
 
 type LaidLine = { readonly from: CardId; readonly to: CardId; readonly words: string }
 
-type LaidRestore = { readonly card: CardId; readonly words: readonly string[] }
-
 type Spot = { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
-
-type RestoreDrawn = { readonly card: CardId; readonly words: string; readonly path: string; readonly spot: Spot }
 
 type Held = { readonly id: CardId; readonly at: Place } | null
 
@@ -19,7 +15,6 @@ export type Measured = { readonly tall: (id: CardId) => number; readonly words: 
 type Layout = {
   readonly cards: ReadonlyMap<CardId, Place>
   readonly lines: readonly ({ readonly path: string; readonly spot: Spot } | null)[]
-  readonly restores: readonly RestoreDrawn[]
   readonly width: number
   readonly height: number
 }
@@ -28,7 +23,6 @@ type Point = { readonly x: number; readonly y: number }
 
 const SPREAD = 36
 const BEND = 40
-const ARROW = 26
 const ROOM = 4
 const SEARCH = 8
 const NEAR = 40
@@ -37,7 +31,6 @@ const STRETCH = 29
 const CLEAR_OF = 16
 const CORNER = 10
 const ON_CARD = 100
-const ON_WORDS = 1
 
 const centre = (box: Spot): Point => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
 
@@ -62,12 +55,6 @@ const onCurve = (start: Point, control: Point, end: Point, t: number): Point => 
 const SAMPLES = Array.from({ length: 31 }, (_, at) => (at + 1) / 32)
 
 const BENDS = [0, 1, -1, 2, -2, 3, -3, 4, -4]
-
-const gutterOf = (words: readonly string[], sizeOf: Measured["words"]): number => (words.length === 0 ? 0 : Math.ceil((Math.max(...words.map((one) => sizeOf(one).width)) + ARROW + ROOM * 2) / 8) * 8)
-
-const stepOf = (words: readonly string[], sizeOf: Measured["words"]): number => Math.max(0, ...words.map((one) => sizeOf(one).height)) + ROOM
-
-const restoreHalf = (words: readonly string[], sizeOf: Measured["words"], height: number): number => Math.max(height / 2, (words.length * stepOf(words, sizeOf) - ROOM) / 2)
 
 type Obstacle = { readonly box: Spot; readonly weight: number }
 
@@ -143,7 +130,7 @@ const lanesOf = (from: Spot, to: Spot, xs: readonly number[]): readonly (readonl
 
 type Drawn = { readonly path: string; readonly anchor: Point; readonly reach: number }
 
-const drawnLine = (lines: readonly LaidLine[], at: number, places: ReadonlyMap<CardId, Spot>, words: readonly Spot[]): Drawn | null => {
+const drawnLine = (lines: readonly LaidLine[], at: number, places: ReadonlyMap<CardId, Spot>): Drawn | null => {
   const line = lines[at]!
   const from = places.get(line.from)
   const to = places.get(line.to)
@@ -157,7 +144,7 @@ const drawnLine = (lines: readonly LaidLine[], at: number, places: ReadonlyMap<C
   const a = { x: centre(from).x + normal.x * offset, y: centre(from).y + normal.y * offset }
   const b = { x: centre(to).x + normal.x * offset, y: centre(to).y + normal.y * offset }
   const others = [...places.entries()].filter(([id]) => id !== line.from && id !== line.to).map(([, place]) => grown(place, SEARCH))
-  const obstacles: readonly Obstacle[] = [...others.map((box) => ({ box, weight: ON_CARD })), ...words.map((box) => ({ box, weight: ON_WORDS }))]
+  const obstacles: readonly Obstacle[] = others.map((box) => ({ box, weight: ON_CARD }))
   const curveOf = (bend: number) => {
     const control = { x: (a.x + b.x) / 2 + normal.x * bend * 2, y: (a.y + b.y) / 2 + normal.y * bend * 2 }
     return { start: edgeOf(a, from, control), control, end: edgeOf(b, to, control) }
@@ -208,38 +195,24 @@ const spread = (wanted: readonly Wanted[], fixed: readonly Spot[], wide: number)
 
 type Reserved = { readonly id: CardId; readonly at: Place; readonly box: Spot }
 
-const reservedAt = (id: CardId, at: Place, gutter: number, half: number, height: number): Reserved => ({ id, at, box: { x: at.x - gutter, y: at.y + height / 2 - half, width: gutter + CARD_WIDTH, height: half * 2 } })
+const reservedAt = (id: CardId, at: Place, height: number): Reserved => ({ id, at, box: { x: at.x, y: at.y, width: CARD_WIDTH, height } })
 
-const resolved = (places: ReadonlyMap<CardId, Place>, held: Held, gutterOf: (id: CardId) => number, halfOf: (id: CardId) => number, tall: (id: CardId) => number): ReadonlyMap<CardId, Place> => {
+const resolved = (places: ReadonlyMap<CardId, Place>, held: Held, tall: (id: CardId) => number): ReadonlyMap<CardId, Place> => {
   const order = [...places.entries()].sort(([p, a], [q, b]) => Number(held !== null && q === held.id) - Number(held !== null && p === held.id) || a.x - b.x || a.y - b.y)
   const placed: Reserved[] = []
   for (const [id, at] of order) {
-    const gutter = gutterOf(id)
     const pinned = held !== null && held.id === id
-    let x = pinned ? at.x : Math.max(at.x, gutter)
-    let blocking = pinned ? undefined : placed.find((other) => crosses(reservedAt(id, { x, y: at.y }, gutter, halfOf(id), tall(id)).box, grown(other.box, ROOM)))
+    let x = at.x
+    let blocking = pinned ? undefined : placed.find((other) => crosses(reservedAt(id, { x, y: at.y }, tall(id)).box, grown(other.box, ROOM)))
     while (blocking !== undefined) {
-      x = blocking.box.x + blocking.box.width + ROOM * 2 + gutter
+      x = blocking.box.x + blocking.box.width + ROOM * 2
       const next = x
-      blocking = placed.find((other) => crosses(reservedAt(id, { x: next, y: at.y }, gutter, halfOf(id), tall(id)).box, grown(other.box, ROOM)))
+      blocking = placed.find((other) => crosses(reservedAt(id, { x: next, y: at.y }, tall(id)).box, grown(other.box, ROOM)))
     }
-    placed.push(reservedAt(id, { x, y: at.y }, gutter, halfOf(id), tall(id)))
+    placed.push(reservedAt(id, { x, y: at.y }, tall(id)))
   }
   const top = Math.min(0, ...placed.map((one) => one.box.y))
   return new Map(placed.map((one) => [one.id, { x: one.at.x, y: one.at.y - top }]))
-}
-
-const restoreArrows = (restore: LaidRestore, box: Spot, sizeOf: Measured["words"]): readonly { readonly words: string; readonly path: string; readonly spot: Spot }[] => {
-  const count = restore.words.length
-  const step = stepOf(restore.words, sizeOf)
-  const straight = count * step <= box.height - SEARCH
-  const tail = box.x - ARROW
-  return restore.words.map((words, at) => {
-    const y = box.y + box.height / 2 + (at - (count - 1) / 2) * step
-    const edgeY = straight || count < 2 ? y : box.y + 12 + (at * (box.height - 24)) / (count - 1)
-    const size = sizeOf(words)
-    return { words, path: `M ${tail} ${y} L ${box.x} ${edgeY}`, spot: { x: tail - ROOM - size.width, y: y - size.height / 2, width: size.width, height: size.height } }
-  })
 }
 
 type Pass = { readonly layout: Layout; readonly far: readonly Point[] }
@@ -254,31 +227,22 @@ const bandsOf = (cards: readonly LaidCard[], tall: Measured["tall"]): Bands => {
 const offsetOf = (bands: Bands, extra: readonly number[]) => (y: number): number =>
   bands.ys.slice(1).reduce((sum, band, at) => (band <= y ? sum + bands.tallest[at]! - CARD_HEIGHT + (extra[at] ?? 0) : sum), 0)
 
-const pass = (cards: readonly LaidCard[], lines: readonly LaidLine[], restores: readonly LaidRestore[], wide: number, held: Held, extra: readonly number[], measured: Measured): Pass => {
+const pass = (cards: readonly LaidCard[], lines: readonly LaidLine[], wide: number, held: Held, extra: readonly number[], measured: Measured): Pass => {
   const offset = offsetOf(bandsOf(cards, measured.tall), extra)
-  const wordsOf = (id: CardId): readonly string[] => restores.find((one) => one.card === id)?.words ?? []
   const kept = new Map(cards.map((card) => [card.id, held !== null && held.id === card.id ? held.at : { x: card.at.x, y: card.at.y + offset(card.at.y) }]))
-  const places = resolved(
-    kept,
-    held,
-    (id) => gutterOf(wordsOf(id), measured.words),
-    (id) => restoreHalf(wordsOf(id), measured.words, measured.tall(id)),
-    measured.tall,
-  )
+  const places = resolved(kept, held, measured.tall)
   const boxes = new Map([...places.entries()].map(([id, at]) => [id, { x: at.x, y: at.y, width: CARD_WIDTH, height: measured.tall(id) }]))
-  const arrows = restores.flatMap((restore) => {
-    const box = boxes.get(restore.card)
-    return box === undefined ? [] : restoreArrows(restore, box, measured.words).map((one) => ({ ...one, card: restore.card }))
-  })
-  const words = arrows.map((one) => one.spot)
-  const drawn = lines.map((_, at) => drawnLine(lines, at, boxes, words))
+  const drawn = lines.map((_, at) => drawnLine(lines, at, boxes))
   const reach = Math.max(0, ...[...boxes.values()].map((box) => box.x + box.width + ROOM * 2), ...drawn.map((one) => (one === null ? 0 : one.reach + SEARCH)))
   const width = Math.ceil(Math.max(wide, reach))
   const shownLines = drawn.flatMap((one, at) => (one === null ? [] : [{ at, one }]))
-  const wanted = shownLines.map(({ at, one }) => ({ anchor: one.anchor, ...measured.words(lines[at]!.words) }))
-  const spots = spread(wanted, [...[...boxes.values()].map((box) => grown(box, ROOM)), ...words.map((spot) => grown(spot, ROOM))], width)
+  const wanted = shownLines.map(({ at, one }) => {
+    const size = measured.words(lines[at]!.words)
+    return { anchor: { x: one.anchor.x, y: one.anchor.y + size.height / 2 + ROOM }, ...size }
+  })
+  const spots = spread(wanted, [...boxes.values()].map((box) => grown(box, ROOM)), width)
   const lineSpots = new Map(shownLines.map(({ at }, index) => [at, spots[index]!]))
-  const cardsBottom = Math.max(0, ...[...boxes.values()].map((box) => box.y + box.height + 24))
+  const cardsBottom = Math.max(0, ...[...boxes.values()].map((box) => box.y + box.height + ROOM))
   const far = wanted.flatMap((one, at) => {
     const spot = spots[at]!
     return Math.hypot(spot.x + spot.width / 2 - one.anchor.x, spot.y + spot.height / 2 - one.anchor.y) > NEAR ? [one.anchor] : []
@@ -287,9 +251,8 @@ const pass = (cards: readonly LaidCard[], lines: readonly LaidLine[], restores: 
     layout: {
       cards: places,
       lines: drawn.map((one, at) => (one === null ? null : { path: one.path, spot: lineSpots.get(at)! })),
-      restores: arrows.map((one) => ({ card: one.card, words: one.words, path: one.path, spot: one.spot })),
       width,
-      height: Math.ceil(Math.max(cardsBottom, ...spots.map((spot) => spot.y + spot.height + ROOM), ...words.map((spot) => spot.y + spot.height + ROOM))),
+      height: Math.ceil(Math.max(cardsBottom, ...spots.map((spot) => spot.y + spot.height + ROOM))),
     },
     far,
   }
@@ -300,11 +263,11 @@ const gapOf = (bands: Bands, extra: readonly number[], y: number): number => {
   return bands.ys.findIndex((band, at) => at + 1 < bands.ys.length && band + offset(band) + bands.tallest[at]! <= y && y < bands.ys[at + 1]! + offset(bands.ys[at + 1]!))
 }
 
-export const stretchOf = (cards: readonly LaidCard[], lines: readonly LaidLine[], restores: readonly LaidRestore[], wide: number, measured: Measured): readonly number[] => {
+export const stretchOf = (cards: readonly LaidCard[], lines: readonly LaidLine[], wide: number, measured: Measured): readonly number[] => {
   const bands = bandsOf(cards, measured.tall)
   let extra: readonly number[] = bands.ys.slice(1).map(() => 0)
   for (let at = 0; at < STRETCHES; at += 1) {
-    const { far } = pass(cards, lines, restores, wide, null, extra, measured)
+    const { far } = pass(cards, lines, wide, null, extra, measured)
     const gaps = new Set(far.map((anchor) => gapOf(bands, extra, anchor.y)).filter((gap) => gap !== -1))
     if (gaps.size === 0) return extra
     extra = extra.map((one, gap) => (gaps.has(gap) ? one + STRETCH : one))
@@ -312,6 +275,4 @@ export const stretchOf = (cards: readonly LaidCard[], lines: readonly LaidLine[]
   return extra
 }
 
-export const layout = (cards: readonly LaidCard[], lines: readonly LaidLine[], restores: readonly LaidRestore[], wide: number, held: Held, extra: readonly number[], measured: Measured): Layout => pass(cards, lines, restores, wide, held, extra, measured).layout
-
-export const guttersOf = (restores: readonly LaidRestore[], measured: Measured): ReadonlyMap<CardId, number> => new Map(restores.map((one) => [one.card, gutterOf(one.words, measured.words)]))
+export const layout = (cards: readonly LaidCard[], lines: readonly LaidLine[], wide: number, held: Held, extra: readonly number[], measured: Measured): Layout => pass(cards, lines, wide, held, extra, measured).layout

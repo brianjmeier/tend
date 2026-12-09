@@ -398,8 +398,9 @@ describe("Settings › Fallbacks", () => {
 
   test("a map applies to the gardens Settings knows, Home first", async () => {
     const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
-    await opened(shown.client)
+    const view = await opened(shown.client)
     await waitFor(() => expect(mapRow("models", "agents")).not.toBeNull())
+    await fromMenu(view, within(mapRow("models", "agents")).getByRole("button", { name: "Change agents" }), "Applies to…")
     await press(within(mapRow("models", "agents")).getByRole("radio", { name: "Gardens" }))
     await waitFor(() => expect(within(mapRow("models", "agents")).getByRole("button", { name: "Home" })).toBeDefined())
     await press(within(mapRow("models", "agents")).getByRole("button", { name: "Home" }))
