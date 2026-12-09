@@ -697,6 +697,10 @@ leans".
    the toolkits this build refuses, and those known to be behind without a
    fetch, in the same words.
 
+Tickets, 9 Dec: PLUG-40 (item 1, and Update from a source with no
+`plugin.json`), PLUG-41 (items 2 and 5), PLUG-42 (items 2 and 3), PLUG-43
+(items 4 and 5, edited copies), and the last slice of OWN-22 (item 6).
+
 **How it is proved**: a scratch daemon and folder. A toolkit missing a
 required field shows on Needs you in the SDK's words while its neighbour
 serves. A copy from Tend's repository whose source moved shows one line in
