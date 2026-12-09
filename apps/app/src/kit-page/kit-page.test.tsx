@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 
 import { KIT } from "../../../../packages/kit/src/kit"
 import { WindowGiven, windowOf } from "../descriptions/window"
-import { portsFor, pressPort, UNSCRIPTED, windowFactsOn, windowOn } from "../../test-support/descriptions/ports"
+import { portsFor, pressPort, UNSCRIPTED, windowFactsOn } from "../../test-support/descriptions/ports"
 import { fakeScroll } from "../../test-support/scroll"
 import type { Stored } from "../stored/stored"
 import { Surface } from "../descriptions/description"
@@ -14,11 +14,15 @@ import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import { IN_THE_BOX } from "./box"
 import { KIT_HERE, KIT_SEATS, KitPage as Page, kitData, kitHere } from "./kit-page"
 
-const KitPage = () => (
-  <WindowGiven window={windowOn(UNSCRIPTED, [])}>
-    <Page />
-  </WindowGiven>
-)
+const showing = (...parts: readonly string[]) => {
+  const scroll = fakeScroll()
+  scroll.isNearView = (element) => parts.includes((element as HTMLElement).dataset.kitPart ?? "")
+  return render(
+    <WindowGiven window={windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll })}>
+      <Page />
+    </WindowGiven>,
+  )
+}
 
 const BRAND = /\b(mac|macos|macbook|imac|iphone|ipad|ios|microsoft|linux|ubuntu|debian|android|chromebook|chromeos|thinkpad|lenovo|samsung)\b/gi
 
@@ -73,13 +77,21 @@ const IN_A_MENU: Exempt = { name: "More", reason: "Put in a Head, More is an ite
 
 const EXEMPT: readonly Exempt[] = [...FRAME_ONLY, DRAWS_NOTHING, IN_A_MENU]
 
+const quartersOf = <T,>(all: readonly T[]): readonly (readonly T[])[] => [0, 1, 2, 3].map((quarter) => all.filter((_, at) => at % 4 === quarter))
+
+const QUARTERS = quartersOf(KIT.filter((part) => !EXEMPT.some((one) => one.name === part.name)))
+
+const QUARTERS_OF_KIT = quartersOf(KIT)
+
+const boxesIn = (page: HTMLElement, name: string): readonly Element[] => [...within(page).getByRole("region", { name }).querySelectorAll('[role="group"]')].filter((box) => box.parentElement?.closest('[role="group"]') === null)
+
 const pressedLine = (page: HTMLElement): HTMLElement => within(page.querySelector<HTMLElement>("header")!).getByRole("status")
 
 afterEach(cleanup)
 
 describe("the kit page", () => {
   test("it shows every part of the kit under its name and its line, drawn from a description it also shows", () => {
-    const view = render(<KitPage />)
+    const view = showing()
     for (const part of KIT) {
       const shown = view.getByRole("region", { name: part.name })
       expect(within(shown).getByText(part.description)).toBeTruthy()
@@ -89,13 +101,13 @@ describe("the kit page", () => {
   })
 
   test("the Holds sample draws a Tendy that holds more than its role, so the part is seen at work", () => {
-    const view = render(<KitPage />)
+    const view = showing("Holds")
     const holds = within(view.getAllByRole("region", { name: "Holds" })[0]!)
     expect(holds.getAllByRole("region", { name: "Held here" }).length).toBeGreaterThan(0)
   })
 
   test("a part whose sample asks for a narrow box is drawn a second time in 360px, and only such a part", () => {
-    const view = render(<KitPage />)
+    const view = showing()
     for (const part of KIT) {
       const shown = within(view.getByRole("region", { name: part.name }))
       expect(shown.queryByText(`The same ${part.name} in 360px`) !== null).toBe(part.sample.narrow)
@@ -103,7 +115,7 @@ describe("the kit page", () => {
   })
 
   test("each sample and its 360px copy is drawn in a box of its own, apart from its code, and the Tendy stands inside its box", () => {
-    const view = render(<KitPage />)
+    const view = showing("Conversation")
     const boxesOf = (part: (typeof KIT)[number]): readonly Element[] => {
       const shown = view.getByRole("region", { name: part.name })
       return [...shown.querySelectorAll('[role="group"]')].filter((box) => box.parentElement?.closest('[role="group"]') === null)
@@ -117,7 +129,7 @@ describe("the kit page", () => {
   })
 
   test("no sample covers the window or takes focus when the page opens, and one in its box still reports closing", () => {
-    const view = render(<KitPage />)
+    const view = showing("Sheet")
     expect(document.querySelector('[data-dimmed="window"], [data-toast="window"]')).toBeNull()
     expect(document.activeElement).toBe(document.body)
     const sheet = within(view.getByRole("region", { name: "Sheet" }))
@@ -126,28 +138,28 @@ describe("the kit page", () => {
   })
 
   test("pressing a Press on the page says what the description named", () => {
-    const view = render(<KitPage />)
+    const view = showing("Press")
     const press = within(view.getByRole("region", { name: "Press" }))
     fireEvent.click(press.getAllByRole("button")[0]!)
     expect(pressedLine(view.container).textContent).toBe('Its Tendy is told: The person pressed "Open" in your garden: Open a new garden beside this one.')
   })
 
   test("setting a field says what its Tendy is told, with the value set", () => {
-    const view = render(<KitPage />)
+    const view = showing("Switch")
     const flips = within(view.getByRole("region", { name: "Switch" }))
     fireEvent.click(flips.getAllByRole("switch", { name: "Starts work by itself" })[0]!)
     expect(pressedLine(view.container).textContent).toBe('Its Tendy is told: The person turned "Starts work by itself" off in your garden: Start work by yourself, or wait to be asked, as the person set.')
   })
 
   test("a part that reads live data reads the page's sample data, and its press says what it did", () => {
-    const view = render(<KitPage />)
+    const view = showing("Plot")
     const plot = within(view.getByRole("region", { name: "Plot" }))
     fireEvent.click(plot.getAllByRole("button", { name: "Moss" })[0]!)
     expect(pressedLine(view.container).textContent).toContain('"open t-moss"')
   })
 
   test("opening a repository's folder picker reads folders and leaves the line a person reads as it was, and taking a folder says what that press does", async () => {
-    const view = render(<KitPage />)
+    const view = showing("Strips")
     fireEvent.click(view.getByRole("region", { name: "Strips" }).querySelector<HTMLElement>('[data-head-cluster] [data-repository-line] button[title^="Repository: "]')!)
     await waitFor(() => expect(view.getAllByRole("dialog").length).toBeGreaterThan(0))
     await act(async () => {})
@@ -159,13 +171,13 @@ describe("the kit page", () => {
   })
 
   test("a part that reaches the page's folders browses the kit page's stand-in folders", () => {
-    const view = render(<KitPage />)
+    const view = showing("FolderPick")
     const pick = within(view.getByRole("region", { name: "FolderPick" }))
     expect(pick.getAllByRole("button", { name: "Browse" }).length).toBeGreaterThan(0)
   })
 
   test("a part that reaches the page's routes chooses from the kit page's stand-in picks", () => {
-    const view = render(<KitPage />)
+    const view = showing("RouteField")
     const route = within(view.getByRole("region", { name: "RouteField" }))
     fireEvent.click(route.getAllByRole("button", { name: "Choose" })[0]!)
     fireEvent.click(within(view.getByRole("dialog", { name: "Runs on" })).getByRole("button", { name: "Follow strong" }))
@@ -173,14 +185,14 @@ describe("the kit page", () => {
   })
 
   test("the Outlet sample draws the seat's line on the page's own ground, with no frame's chrome around it", () => {
-    const view = render(<KitPage />)
+    const view = showing("Outlet")
     const outlet = view.getByRole("region", { name: "Outlet" })
     const line = within(outlet).getByText("In the app, the gardens in their tabs and panes, and Tend's own pages, sit here.")
     expect([line.closest('[data-ground="chrome"]'), outlet.querySelectorAll("[data-ground]").length]).toEqual([null, 0])
   })
 
   test("Out, Path, Page, Proposals and Conversation draw what the fixture holds, and SettingsPage says once in each of its two samples that it opens from the frame", async () => {
-    const view = render(<KitPage />)
+    const view = showing("Out", "Path", "Page", "Proposals", "Conversation", "SettingsPage")
     const region = (name: string) => within(view.getByRole("region", { name }))
     await waitFor(() => expect(region("Page").getAllByRole("heading", { name: "Rounding handed to review" }).length).toBe(2))
     expect([
@@ -194,7 +206,7 @@ describe("the kit page", () => {
   })
 
   test("the Garden sample draws each garden its row, its sentence and its table cell name as that garden's press, never as a raw id", () => {
-    const view = render(<KitPage />)
+    const view = showing("Garden")
     const garden = view.getAllByRole("region", { name: "Garden" })[0]!
     const presses = [...garden.querySelectorAll("[data-tendy-ref]")].map((press) => press.getAttribute("aria-label"))
     const drawn = [...garden.querySelectorAll('[role="group"]')].map((box) => box.textContent).join(" ")
@@ -202,13 +214,13 @@ describe("the kit page", () => {
   })
 
   test("the Conversation sample draws the canvas page once in each of its boxes, not twice", async () => {
-    const view = render(<KitPage />)
+    const view = showing("Conversation")
     const boxes = [...view.getByRole("region", { name: "Conversation" }).querySelectorAll('[role="group"]')].filter((box) => box.parentElement?.closest('[role="group"]') === null)
     await waitFor(() => expect(boxes.map((box) => within(box as HTMLElement).queryAllByRole("heading", { name: "Rounding handed to review" }).length)).toEqual([1, 1]))
   })
 
   test("Decision and Need draw the ask the fixture has, and Need shows one ask that is gone on purpose", () => {
-    const view = render(<KitPage />)
+    const view = showing("Decision", "Need")
     const decision = view.getByRole("region", { name: "Decision" })
     const need = view.getByRole("region", { name: "Need" })
     expect([
@@ -219,18 +231,19 @@ describe("the kit page", () => {
     ]).toEqual([2, 0, 1, 1])
   })
 
-  test("every part's sample draws something of its own beyond its helpers' lines and a line saying what is not here, and each exempt part shows why", () => {
-    const view = render(<KitPage />)
-    const boxesOf = (name: string) => [...view.getByRole("region", { name }).querySelectorAll('[role="group"]')].filter((box) => box.parentElement?.closest('[role="group"]') === null)
-    const exempt = EXEMPT.map((one) => one.name)
-    const guarded = KIT.filter((part) => !exempt.includes(part.name))
-    const helpers = helpersOf(guarded.map((part) => ({ name: part.name, text: part.sample.text })))
-    const empty = guarded.filter((part) => boxesOf(part.name).some((box) => seenIn(box) === helpers.get(part.name))).map((part) => part.name)
-    const frameOnly = FRAME_ONLY.flatMap((one) => boxesOf(one.name).map((box) => box.querySelectorAll(FALLBACKS).length))
+  test.each(QUARTERS.map((parts, at) => [at + 1, parts] as const))("every part's sample draws something of its own beyond its helpers' lines and a line saying what is not here: quarter %d of the guarded parts", (_, parts) => {
+    const view = showing(...parts.map((part) => part.name))
+    const helpers = helpersOf(parts.map((part) => ({ name: part.name, text: part.sample.text })))
+    expect(parts.filter((part) => boxesIn(view.container, part.name).some((box) => seenIn(box) === helpers.get(part.name))).map((part) => part.name)).toEqual([])
+  })
+
+  test("each exempt part shows why: a part that opens in settings says once in each box where it opens, and Details draws only what is above and below it", () => {
+    const view = showing(...EXEMPT.map((one) => one.name))
+    const frameOnly = FRAME_ONLY.flatMap((one) => boxesIn(view.container, one.name).map((box) => box.querySelectorAll(FALLBACKS).length))
     const details = within(view.getByRole("region", { name: DRAWS_NOTHING.name }))
     const below = details.getAllByText("Below")
     const between = details.getAllByText("Above").map((one, at) => one.nextElementSibling === below[at])
-    expect([empty, frameOnly, between, EXEMPT.every((one) => one.reason.length > 0)]).toEqual([[], [1, 1, 1, 1, 1, 1, 1, 1, 1], [true, true], true])
+    expect([frameOnly, between, EXEMPT.every((one) => one.reason.length > 0)]).toEqual([[1, 1, 1, 1, 1, 1, 1, 1, 1], [true, true], true])
   })
 
   test("a lone ask that is gone draws only its not-here line, which the guard does not count", () => {
@@ -249,9 +262,9 @@ describe("the kit page", () => {
     expect("It opens in its own windows, with an apple, a pixel, a galaxy and a dell.".match(BRAND)).toBeNull()
   })
 
-  test("no sample names a brand of computer, phone or system, in its description or in what it draws", () => {
-    const view = render(<KitPage />)
-    const branded = KIT.flatMap((part) => {
+  test.each(QUARTERS_OF_KIT.map((parts, at) => [at + 1, parts] as const))("no sample names a brand of computer, phone or system, in its description or in what it draws: quarter %d of the kit", (_, parts) => {
+    const view = showing(...parts.map((part) => part.name))
+    const branded = parts.flatMap((part) => {
       const drawn = view.getByRole("region", { name: part.name }).textContent ?? ""
       return [part.sample.text, drawn].flatMap((words) => words.match(BRAND) ?? []).map((brand) => `${part.name}: ${brand}`)
     })
