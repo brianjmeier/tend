@@ -2475,7 +2475,12 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
       text = text.slice(text.indexOf("\n") + 1)
       return { ...framed(read, line), line }
     }
-    return { next, close: () => reader.cancel() }
+    const nextPaged = async (revision: number): Promise<{ readonly sequence: number; readonly data: Data; readonly line: string }> => {
+      let frame = await next()
+      for (let more = 0; more < 20 && !frame.data.pages.some((one) => one.revision === revision); more += 1) frame = await next()
+      return frame
+    }
+    return { next, nextPaged, close: () => reader.cancel() }
   }
 
   const paged = async (daemon: Daemon, token: string, region: string, markdown: string): Promise<Answer> =>
@@ -2507,10 +2512,10 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const stream = await frames(daemon)
     const first = await stream.next()
     const answer = await paged(daemon, token, "canvas", "# Plan")
-    const after = await stream.next()
+    const after = await stream.nextPaged(1)
     const read = await pageOf(daemon, tendy, "plan")
     await paged(daemon, token, "canvas", "# Plan, again")
-    const replaced = await stream.next()
+    const replaced = await stream.nextPaged(2)
     const reread = await pageOf(daemon, tendy, "plan")
     await stream.close()
     await daemon.stop()
@@ -2530,8 +2535,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     await stream.next()
     const words = "lantern-".repeat(12_500)
     await drewPage(daemon, tendyToken(daemon, 0), "canvas", words)
-    let after = await stream.next()
-    for (let more = 0; more < 20 && after.data.pages.length === 0; more += 1) after = await stream.next()
+    const after = await stream.nextPaged(1)
     const read = await pageOf(daemon, tendy, "plan")
     await stream.close()
     await daemon.stop()
