@@ -47,7 +47,7 @@ export const toolkitOffers = ({ pick, alive, changed }: ToolkitOffersOptions): T
 
   const ran = async (tendy: TendyId, toolkit: ToolkitId, option: OfferedOption): Promise<Answer> => {
     if (!alive(tendy)) return done("ended", tendy)
-    return option.call === null ? done("kept", option.label) : pick(tendy, toolkit, option.call.tool, option.call.input)
+    return pick(tendy, toolkit, option.call.tool, option.call.input)
   }
 
   const choiceOf = (tendy: TendyId, toolkit: ToolkitId, choice: Offered): Choice => ({

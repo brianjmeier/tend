@@ -587,7 +587,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const held = offeredAsks.get(ask)
     if (held === undefined) return null
     const option = label === held.choice.yes.label ? held.choice.yes : held.choice.no
-    const answer = option.call === null ? done("kept", label) : await openTend(opening(personCaller(held.tendy), { kind: "offered", toolkit: held.toolkit, by: held.tendy }, memStore(NEVER_BROKEN), null, machineOf(held.tendy))).tend.call(option.call.tool, option.call.input)
+    const answer = await openTend(opening(personCaller(held.tendy), { kind: "offered", toolkit: held.toolkit, by: held.tendy }, memStore(NEVER_BROKEN), null, machineOf(held.tendy))).tend.call(option.call.tool, option.call.input)
     if (answer.kind !== "refused") offeredAsks.delete(ask)
     return answer
   }

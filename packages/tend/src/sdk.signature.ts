@@ -225,7 +225,7 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["NameRefusal", 23, "7e7e44f4a4ffb469"],
   ["Offered", 23, "80b304d7c5b57ec7"],
   ["OfferedCall", 23, "ea2a7f2fd059bfa9"],
-  ["OfferedOption", 23, "b91926b37c560dd6"],
+  ["OfferedOption", 25, "e65a4b346f99778c"],
   ["On", 23, "3cd676a4c636e98a"],
   ["OpenAsk", 23, "3a8dd8796cb64ac8"],
   ["OpenAsksRead", 23, "6fd1269f04ba2b55"],

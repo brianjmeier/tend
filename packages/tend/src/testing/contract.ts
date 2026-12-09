@@ -2560,7 +2560,7 @@ export const handing = (make: MakeBench): void => {
     const SHELF_CHOICE: Offered = {
       question: "Clear the shelf?",
       yes: { label: "Clear it", consequence: "The shelf is cleared.", call: { tool: "chore.clear", input: {} } },
-      no: { label: "Leave it", consequence: "The shelf stays as it is.", call: null },
+      no: { label: "Leave it", consequence: "The shelf stays as it is.", call: { tool: "chore.leave", input: {} } },
     }
     const cleared: string[] = []
 
@@ -2580,6 +2580,7 @@ export const handing = (make: MakeBench): void => {
         trouble: { says: "Shows trouble to the caller.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(STUCK) },
         offer: { says: "Offers the person to clear the shelf.", input: {}, onlyReads: false, call: async (tend) => tend.offer([SHELF_CHOICE]) },
         offerOthers: { says: "Offers the person a tool of another toolkit.", input: {}, onlyReads: false, call: async (tend) => tend.offer([{ ...SHELF_CHOICE, yes: { ...SHELF_CHOICE.yes, call: { tool: "crew.start", input: {} } } }]) },
+        leave: { says: "Leaves the shelf as it is.", input: {}, onlyReads: true, call: async () => done("left", true) },
         clear: {
           says: "Clears the shelf.",
           input: {},
