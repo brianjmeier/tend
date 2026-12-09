@@ -9,5 +9,5 @@ export const Markdown = part({
   props: z.object({ text: words }),
   controls: {},
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [Markdown("## Run a relay\\n\\nA relay lets the phone reach this daemon from anywhere.\\n\\n1. Pick a machine the phone reaches over HTTPS.\\n2. Start it with `bun run relay --port 8443`.\\n3. Write its address in **The relay\'s address**.\\n\\n```sh\\nbun run relay --port 8443\\n```")])', narrow: true },
+  sample: { text: 'root = Stack("stack", [Markdown("## Run a relay\\n\\nA relay lets the phone reach this daemon from anywhere. #479 added it.\\n\\n1. Pick a machine the phone reaches over HTTPS.\\n2. Start it with `bun run relay --port 8443`.\\n3. Write its address in **The relay\'s address**.\\n\\n```sh\\nbun run relay --port 8443\\n```")])', narrow: true },
 })

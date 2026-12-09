@@ -1,5 +1,5 @@
 import { Renderer } from "@openuidev/react-lang"
-import { useId, useMemo, useState, type ReactNode } from "react"
+import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { drawnProblems, pressedIn, problemPieces, problemWords, readDescription, type Piece, type Pressed, type Problem, type Writer } from "../../../../packages/kit/src/index"
 import { Icon } from "../kit/icons"
@@ -10,8 +10,9 @@ import type { FoldersOn } from "../kit/folder-picker"
 import { CoveredIn, type Covered } from "./covered"
 import { FrameActsIn, FrameStateIn, OwnFrame, OwnFrameState, type FrameActs, type FrameScreen, type FrameState } from "./frame-state"
 import type { Presses } from "./acts"
-import { GardensInWords, LiveData, type Moment } from "./live"
-import { PressesIn } from "./presses"
+import { GardensInWords, gardenInView, LiveData, useLive, type Moment } from "./live"
+import { PressesIn, usePresses } from "./presses"
+import { LiveWordsIn, type FindWords } from "../transcript/live-words"
 import { ListingIn, type Listing } from "./listing"
 import { WindowGiven, type WindowPorts } from "./window"
 import { FoldersHere } from "./parts/folderpick/folderpick"
@@ -141,6 +142,20 @@ function Offered({ offers, children }: { readonly offers: Offers; readonly child
   )
 }
 
+function LiveWordsHere({ writer, onDo, children }: { readonly writer: Writer; readonly onDo: (pressed: Pressed) => void; readonly children: ReactNode }) {
+  const garden = gardenInView(useLive())
+  const { ask } = usePresses()
+  const asking = useRef(ask)
+  asking.current = ask
+  const find = useMemo((): FindWords | null => (garden === null ? null : (texts) => asking.current({ kind: "findWords", garden, texts })), [garden])
+  const draw = useCallback((card: string) => <Description text={card} writer={writer} onDo={onDo} />, [writer, onDo])
+  return (
+    <LiveWordsIn find={find} draw={draw}>
+      {children}
+    </LiveWordsIn>
+  )
+}
+
 export function Surface({ text, ports }: { readonly text: string; readonly ports: Ports }) {
   const [hiddenAt, setHiddenAt] = useState<string | null>(null)
   const live = useMemo(() => ({ ...ports.live, act: ports.presses.send }), [ports.live, ports.presses.send])
@@ -152,6 +167,7 @@ export function Surface({ text, ports }: { readonly text: string; readonly ports
         <LiveData live={live}>
         <GardensInWords>
         <PressesIn presses={ports.presses}>
+        <LiveWordsHere writer={ports.writer} onDo={ports.toTendy}>
           <SeatsIn seats={ports.seats}>
             <OverlaysIn place={ports.place}>
               <Hides.Provider value={hides}>
@@ -171,6 +187,7 @@ export function Surface({ text, ports }: { readonly text: string; readonly ports
               </Hides.Provider>
             </OverlaysIn>
           </SeatsIn>
+        </LiveWordsHere>
         </PressesIn>
         </GardensInWords>
         </LiveData>

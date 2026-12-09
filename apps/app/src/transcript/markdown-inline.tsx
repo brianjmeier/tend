@@ -2,7 +2,8 @@ import type { ReactNode } from "react"
 
 import { Icon } from "../kit/icons"
 import { AUTOLINK_PATTERN, fileOf, hrefOf, opensAt, resolveAutolink, startsAutolink, type Autolink, type FileLink } from "./markdown-links"
-import { TendyChip, withTendyChips, type TendyRefs } from "./tendy-refs"
+import { LiveText } from "./live-words"
+import { TendyChip, type TendyRefs } from "./tendy-refs"
 
 export type OpenLink = (href: string) => void
 
@@ -94,7 +95,7 @@ const markOf = (token: string, key: string, links: Links): ReactNode => {
   return anchorOf(key, hrefOf(destination), words, file, links)
 }
 
-const gap = (text: string, from: number, to: number, key: string, links: Links): readonly ReactNode[] => (to > from ? withTendyChips(text.slice(from, to), `${key}-g`, links.tendies) : [])
+const gap = (text: string, from: number, to: number, key: string, links: Links): readonly ReactNode[] => (to > from ? [<LiveText key={`${key}-g`} text={text.slice(from, to)} keyPrefix={`${key}-g`} tendies={links.tendies} />] : [])
 
 const stepAt = (text: string, match: RegExpExecArray, last: number, key: string, links: Links): Step => {
   const token = match[0]

@@ -26,7 +26,7 @@ const stageTone = (stand: Stand, at: number): BadgeTone => {
 
 export const cardOf = (ref: PrRef, stand: Stand, now: number): string =>
   [
-    'root = Stack("stack", [Card([head, title, stages, waits])])',
+    'root = Stack("stack", [head, title, stages, waits])',
     `head = Label(${quoted(`${ref.owner}/${ref.repo}#${ref.number} · ${stand.branch} at ${short(stand.head)} · ${readAgo(stand.at, now)}`)})`,
     `title = Title(${quoted(stand.title)})`,
     `stages = Stack("row", [${STAGES.map((stage, at) => `Badge(${quoted(stage)}, ${quoted(stageTone(stand, at))})`).join(", ")}])`,

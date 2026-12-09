@@ -19,7 +19,7 @@ import { useWindowPorts, type WindowPorts } from "../descriptions/window"
 import { GARDEN_IN_VIEW } from "../descriptions/live"
 import { NOTHING_BESIDE, type Seat, type Seats } from "../descriptions/seats"
 import { PressButton } from "../descriptions/parts/press/press"
-import { AskId, BuildId, LadderName, type Ask, type Json, PageId, ProgramName, SettingId, TendyId, ToolkitId, type DaemonReport, type MoveWaiting, type Subject } from "../../../../packages/protocol/src/index"
+import { AskId, BuildId, LadderName, type Ask, type Json, PageId, ProgramName, SettingId, TendyId, ToolkitId, type DaemonReport, type FoundWord, type MoveWaiting, type Subject } from "../../../../packages/protocol/src/index"
 import type { PageBook, PageShown } from "../pages/book"
 import { PaneSteps, UNKEYED_STEPS } from "../shell/shell"
 import { fakeStored } from "../stored/fake"
@@ -239,10 +239,19 @@ const KIT_REPORT: DaemonReport = {
   ],
 }
 
+const KIT_PULL = /(?<![\w/#])#\d+\b/g
+
+const kitCard = (said: string): string =>
+  `root = Stack("stack", [Label(${JSON.stringify(`o/r${said} · fern/rounding at 4e1c2a9 · read just now`)}), Title("Currency rounding audit"), Stack("row", [Badge("draft", "good"), Badge("checks", "warn"), Badge("reviews", "plain"), Badge("queue", "plain")]), Records("What it waits on", [Item("CI red", "typecheck failed at 4e1c2a9; Tend reads it again on the next push", [])])])`
+
+const kitWords = (texts: readonly string[]): readonly FoundWord[] =>
+  [...new Set(texts.flatMap((text) => [...text.matchAll(KIT_PULL)].map((match) => match[0])))].map((said) => ({ said, chip: { words: "CI red", tone: "warn" }, card: kitCard(said) }))
+
 const kitAnswers = (did: (words: string) => void): Answering => ({
   pressBoard: async ({ press }) => (did(`press "${press.label}"`), { kind: "ran" }),
   readFields: async () => ({ kind: "fields", fields: [] }),
   readAgain: async () => (did("read a source again"), { kind: "read" }),
+  findWords: async ({ texts }) => kitWords(texts),
   tellBoard: async ({ words }) => (did(`tell its Tendy: ${words}`), { kind: "sent", words }),
   setRepository: async ({ garden, value }) => (did(value === null ? `use the default repository for ${garden}` : `set the repository for ${garden} to ${value}`), { kind: "set" }),
   browseFolders: ({ at }) => KIT_FOLDERS.browse(at),

@@ -3,7 +3,9 @@ import type { LineTone, ListItem, PressedOn } from "../../../../packages/view/sr
 import { cx, Icon } from "./icons"
 import { AlsoPress, ROW_END, RowPress } from "./press-card"
 import { labelledPress } from "./primitives"
+import { LiveText } from "../transcript/live-words"
 import { useWords } from "../transcript/markdown"
+import { NO_TENDY_REFS } from "../transcript/tendy-refs"
 
 export const FACT = "font-mono text-fact text-muted"
 
@@ -16,7 +18,11 @@ const WEB = /^https?:\/\//
 export const webOf = (item: ListItem): string | null => (item.opens === null && item.address !== null && WEB.test(item.address) ? item.address : null)
 
 function Reference({ item }: { readonly item: ListItem }) {
-  return item.reference === null ? null : <span className={FACT}>{item.reference}</span>
+  return item.reference === null ? null : (
+    <span className={FACT}>
+      <LiveText text={item.reference} keyPrefix="reference" tendies={NO_TENDY_REFS} />
+    </span>
+  )
 }
 
 function WebTitle({ item, web }: { readonly item: ListItem; readonly web: string }) {

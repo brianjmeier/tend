@@ -13,7 +13,7 @@ export const NO_TENDY_REFS: TendyRefs = { pattern: null, find: () => null, open:
 
 export const openGarden = (act: Acts, tendy: TendyId) => act({ kind: "open", subject: { kind: "tendy", tendy } })
 
-const escaped = (word: string): string => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+export const escaped = (word: string): string => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
 const BEFORE = "(?<![\\p{L}\\p{N}_-])"
 
