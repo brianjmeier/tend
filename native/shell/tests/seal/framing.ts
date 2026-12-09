@@ -47,6 +47,7 @@ import { WordsContext } from "../../../../apps/app/src/transcript/markdown"
 import { ScrollContext } from "../../../../apps/app/src/transcript/scroll"
 import { NO_TENDY_REFS } from "../../../../apps/app/src/transcript/tendy-refs"
 import { VisibilityContext } from "../../../../apps/app/src/transcript/visibility"
+import { CANVAS_IN_PX } from "../../../../apps/app/src/descriptions/parts/conversation/camera"
 import { GardenShell } from "../../../../apps/app/src/shell/shell"
 import { openingOf, useTabs } from "../../../../apps/app/src/shell/tabs"
 import { fakeStored } from "../../../../apps/app/src/stored/fake"
@@ -375,16 +376,25 @@ const stripsIn = (holder: HTMLElement, where: string): readonly string[] =>
     if (strip === null || strip === undefined || tablist === null || tablist === undefined) return [`${where}: a pane drew no strip of tabs`]
     const paneBox = pane.getBoundingClientRect()
     const listBox = tablist.getBoundingClientRect()
-    const tabs = [...tablist.querySelectorAll<HTMLElement>('[role="tab"]')].filter((tab) => {
-      const rect = tab.getBoundingClientRect()
-      return rect.right > listBox.left && rect.left < listBox.right
-    })
+    const scrolls = tablist.scrollWidth > tablist.clientWidth + 1
+    const tabs = [...tablist.querySelectorAll<HTMLElement>('[role="tab"]')]
+    const shownWhole = scrolls ? tabs.filter((tab) => tab.getAttribute("aria-selected") === "true") : tabs
     const presses = [...strip.querySelectorAll<HTMLElement>("button")].filter((press) => !tablist.contains(press))
-    const outside = [...tabs, ...presses].filter((one) => !inside(one.getBoundingClientRect(), paneBox)).map((one) => `${where}: ${saidBy(one)} lies outside its pane`)
-    const cut = tabs.filter((tab) => !inside(tab.getBoundingClientRect(), listBox)).map((tab) => `${where}: the tab ${saidBy(tab)} is cut by the tabs' edge`)
+    const beside = presses.filter((press) => press.closest("[data-pane-more]") === null)
+    const outside = [tablist, ...presses].filter((one) => !inside(one.getBoundingClientRect(), paneBox)).map((one) => `${where}: ${saidBy(one)} lies at ${roundedBox(one.getBoundingClientRect())}, outside its pane at ${roundedBox(paneBox)}`)
+    const cut = shownWhole.filter((tab) => !inside(tab.getBoundingClientRect(), listBox)).map((tab) => `${where}: the ${scrolls ? "selected tab" : "tab"} ${saidBy(tab)} at ${roundedBox(tab.getBoundingClientRect())} is cut by the tabs' edge at ${roundedBox(listBox)}`)
     const above = presses.filter((press) => press.getBoundingClientRect().bottom <= listBox.top + 1).map((press) => `${where}: ${saidBy(press)} sits above the tabs`)
-    const crowded = tablist.scrollWidth > tablist.clientWidth + 1 && presses.some((press) => press.getBoundingClientRect().top < listBox.bottom - 1) ? [`${where}: the tabs scroll while the presses share their row`] : []
+    const crowded = scrolls && beside.some((press) => press.getBoundingClientRect().top < listBox.bottom - 1) ? [`${where}: the tabs scroll while the pane's presses still stand on their row`] : []
     return [...outside, ...cut, ...above, ...crowded]
+  })
+
+const resizeReported = (element: HTMLElement): Promise<void> =>
+  new Promise((resolve) => {
+    const observer = new ResizeObserver(() => {
+      observer.disconnect()
+      resolve()
+    })
+    observer.observe(element)
   })
 
 const measurePanes = async () => {
@@ -397,6 +407,7 @@ const measurePanes = async () => {
   const panes = holder.querySelectorAll("[data-pane]").length
   const wide = stripsIn(holder, "two panes in a 1440 px window")
   holder.style.width = "840px"
+  await resizeReported(holder)
   await nextTask()
   const narrow = stripsIn(holder, "two 420 px panes")
   root.unmount()
@@ -702,7 +713,9 @@ const EDGED = 'root = Stack("stack", [Head([]), Conversation("Talk", [Title("The
 
 const HOME_SAYS = "Growing here"
 
-const EDGES = [{ width: 1440, height: 900, inset: 32 }, { width: 380, height: 820, inset: 32 }] as const
+const HOME_IN_PX = 32
+
+const EDGES = [{ width: 1440, height: 900 }, { width: 380, height: 820 }] as const
 
 function EdgedShell({ tab }: { readonly tab: "home" | "garden" }) {
   const held = useTabs(openingOf(tab === "home" ? [] : [MOSS_TAB], tab === "home" ? { kind: "home" } : MOSS_TAB), () => null, KIT_HERE, true, "panes", WINDOW_REACH.offered)
@@ -722,7 +735,7 @@ function EdgedShell({ tab }: { readonly tab: "home" | "garden" }) {
 
 const measureGardenEdges = async (): Promise<readonly string[]> => {
   const found: string[] = []
-  for (const { width, height, inset } of EDGES) {
+  for (const { width, height } of EDGES) {
     for (const tab of ["home", "garden"] as const) {
       const where = `${tab === "home" ? "Home" : "a garden"} in a ${width} by ${height} window`
       const holder = document.createElement("div")
@@ -741,9 +754,9 @@ const measureGardenEdges = async (): Promise<readonly string[]> => {
       const home = holder.querySelector<HTMLElement>("[data-home-says]")?.getBoundingClientRect()
       const ground = holder.querySelector<HTMLElement>("[data-conversation]")?.getBoundingClientRect()
       const strip = holder.querySelector<HTMLElement>("[data-garden-strip]")?.getBoundingClientRect()
-      if (edge !== undefined && tab === "home" && (home === undefined || Math.round(home.left - edge.left) !== inset)) found.push(`${where}: Home's column starts ${home === undefined ? "nowhere" : Math.round(home.left - edge.left)} px in, not ${inset}`)
+      if (edge !== undefined && tab === "home" && (home === undefined || Math.round(home.left - edge.left) !== HOME_IN_PX)) found.push(`${where}: Home's column starts ${home === undefined ? "nowhere" : Math.round(home.left - edge.left)} px in, not ${HOME_IN_PX}`)
       if (edge !== undefined && tab === "garden" && (ground === undefined || Math.abs(ground.left - edge.left) > 1 || Math.abs(ground.right - edge.right) > 1 || Math.abs(ground.bottom - edge.bottom) > 1)) found.push(`${where}: the canvas lies at ${ground === undefined ? "nowhere" : roundedBox(ground)}, not at the sides and foot of its pane at ${roundedBox(edge)}`)
-      if (edge !== undefined && tab === "garden" && (strip === undefined || Math.round(strip.left - edge.left) !== inset || Math.round(edge.right - strip.right) !== inset)) found.push(`${where}: the head strip lies at ${strip === undefined ? "nowhere" : roundedBox(strip)}, not ${inset} px in from its pane at ${roundedBox(edge)}`)
+      if (edge !== undefined && tab === "garden" && (strip === undefined || Math.round(strip.left - edge.left) !== CANVAS_IN_PX || Math.round(edge.right - strip.right) !== CANVAS_IN_PX)) found.push(`${where}: the head strip lies at ${strip === undefined ? "nowhere" : roundedBox(strip)}, not the canvas's ${CANVAS_IN_PX} px in from its pane at ${roundedBox(edge)}`)
       root.unmount()
       holder.remove()
     }

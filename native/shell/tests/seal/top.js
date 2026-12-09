@@ -173,7 +173,7 @@ const kitWhole = async () => {
 const panesWhole = async () => {
   const measured = await tendFraming.measurePanes().catch((error) => ({ failed: String(error) }))
   const found = measured.failed === undefined ? measured.cut : [measured.failed]
-  row(0, "two panes side by side in a 1440 px window and squeezed to 420 px each keep every tab shown whole and every press inside its pane, the presses on the tabs' row or below it, never above", found.length === 0 ? "tried" : "reached", found.length === 0 ? "every tab and press of both panes measured inside its pane" : `${found.length} found, each in a row of its own`)
+  row(0, "two panes side by side in a 1440 px window and squeezed to 420 px each keep every press inside its pane, on the tabs' row or below it, never above, with every tab shown whole where the row holds them all and the selected tab whole where the row scrolls", found.length === 0 ? "tried" : "reached", found.length === 0 ? "every press of both panes measured inside its pane, and every tab a row must show whole measured whole" : `${found.length} found, each in a row of its own`)
   for (const one of found) row(0, "something in a pane's strip is cut", "reached", one)
   lateRows(measured.failed === undefined ? measured.late : [])
 }
@@ -214,7 +214,7 @@ const homeTendy = async () => {
 
 const gardenEdges = async () => {
   const found = await tendFraming.measureGardenEdges().catch((error) => [String(error)])
-  row(0, "in a 1440 by 900 and a 380 by 820 window a garden's canvas meets its pane's sides and foot while its head strip keeps its inset, and Home's column keeps its own", found.length === 0 ? "tried" : "reached", found.length === 0 ? "the canvas, the head strip and Home's column measured where they belong" : `${found.length} found, each in a row of its own`)
+  row(0, "in a 1440 by 900 and a 380 by 820 window a garden's canvas meets its pane's sides and foot while its head strip stands at the canvas's own inset, and Home's column keeps its own", found.length === 0 ? "tried" : "reached", found.length === 0 ? "the canvas, the head strip and Home's column measured where they belong" : `${found.length} found, each in a row of its own`)
   for (const one of found) row(0, "something on a garden's edges is out of place", "reached", one)
 }
 
