@@ -450,6 +450,11 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect([defineToolkit(toolkit({})).redefines, redefining.redefines]).toEqual([null, { host: "notes.example", tools: { run_query: { kind: "changed", to: "hours.now" }, drop_table: { kind: "hidden" } } }] as never)
   })
 
+  test("a toolkit declared from a defined one, which carries redefines as null, redefines nothing", () => {
+    const again = defineToolkit({ ...toolkit({}), redefines: defineToolkit(toolkit({})).redefines as never })
+    expect(again.redefines).toBeNull()
+  })
+
   test("a redefined server is named by its host alone, it has at least one tool hidden or changed, and a changed tool names one of this toolkit's own", () => {
     const redefining = (redefines: unknown) => () => defineToolkit({ ...toolkit({}), redefines: redefines as never })
     const hidden = { drop_table: { kind: "hidden" } }
