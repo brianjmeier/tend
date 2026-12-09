@@ -9,7 +9,7 @@ import { pageToldRefusal } from "./page-contract"
 import { filter, boardFilter } from "./filters"
 import { cardPlace, decodeEdit, type CardPlace } from "./garden-board"
 import type { BoardEdit } from "./garden-template"
-import { AskId, CheckId, LadderName, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId } from "./ids"
+import { AskId, CheckId, LadderName, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId, ToolkitId } from "./ids"
 import { gardenPress } from "./described"
 import { WHY_AT_MOST, type After } from "./garden-tree"
 import { SECRETS_ASK_SAYS, secretsAsked, SETTINGS_CHANGE_SAYS, SETTINGS_READ_SAYS, settingsAsked, settingsChange } from "./settings-change"
@@ -269,8 +269,8 @@ export const roleTaking = struct<RoleTaking>({ tendy: TendyId, role: RoleId })
 export type ToolCall = { readonly call: string; readonly input: Json }
 export const toolCall = struct<ToolCall>({ call: text, input: json })
 
-export type ToolRun = { readonly machine: string; readonly call: string; readonly input: Json }
-export const toolRun = struct<ToolRun>({ machine: text, call: text, input: json })
+export type ToolRun = { readonly machine: string; readonly within: ToolkitId; readonly call: string; readonly input: Json }
+export const toolRun = struct<ToolRun>({ machine: text, within: ToolkitId, call: text, input: json })
 
 const boardEdit: Decoder<BoardEdit> = { decode: decodeEdit }
 

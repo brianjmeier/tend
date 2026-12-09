@@ -1,4 +1,4 @@
-import { getTendy, treeBelow, type Json, type RefusedCall, type Tend } from "tend"
+import { getTendy, treeBelow, type Json, type RefusedCall, type RosterEntry, type Tend } from "tend"
 
 const SAFETY = "Safety"
 
@@ -26,6 +26,11 @@ const inTree = (tend: Tend): ((one: RefusedCall) => boolean) => {
   return (one) => tree.has(one.tendy)
 }
 
+const titleOf = (one: RefusedCall, entry: RosterEntry): string => {
+  if (one.by.kind === "toolkit") return one.by.toolkit
+  return one.by.kind === "person" ? `You, on ${entry.name}'s board` : entry.name
+}
+
 export const refusedList = async (tend: Tend): Promise<Json> => {
   const roster = tend.roster()
   const now = tend.world.clock.now()
@@ -36,7 +41,7 @@ export const refusedList = async (tend: Tend): Promise<Json> => {
     .flatMap((one, place) => {
       const entry = getTendy(roster, one.tendy)
       if (entry === null) return []
-      return [{ id: `${one.tendy}/${place}`, title: entry.name, end: agoWords(now - Date.parse(one.at)), word: one.reason, tone: "warn", address: one.call, opens: one.tendy, asks: null, press: null, group: SAFETY, tags: [], progress: null }]
+      return [{ id: `${one.tendy}/${place}`, title: titleOf(one, entry), end: agoWords(now - Date.parse(one.at)), word: one.reason, tone: "warn", address: one.call, opens: one.tendy, asks: null, press: null, group: SAFETY, tags: [], progress: null }]
     })
   if (items.length === 0 && !isHome(tend)) return { from: SAFETY, kind: "not here" }
   return { from: SAFETY, groups: [{ name: SAFETY, waits: false }], items }

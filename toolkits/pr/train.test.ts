@@ -198,7 +198,7 @@ describe("the train holds pull requests and edges (PULL-10)", () => {
     answer(g.world.http, status(502, [], ""))
     comments(g, 2, 1)
     const drawn = await edge(fern, 1, 2, "after", [])
-    expect([drawn.kind, why(drawn).startsWith("o/r#1→o/r#2 is drawn and o/r#2 waits on o/r#1, but"), why(drawn).endsWith("a look tries again while automations are on in the looker's garden, its role picks pr.keepRules and Safety lets the call through; otherwise call pr.keepRules once the trouble clears"), (await trainOf(fern)).edges.length, (await rulesOf(g, fern, B)).length]).toEqual(["refused", true, true, 1, 1])
+    expect([drawn.kind, why(drawn).startsWith("o/r#1→o/r#2 is drawn and o/r#2 waits on o/r#1, but"), why(drawn).endsWith("a look tries again while automations are on in the looker's garden and Safety lets the call through; otherwise call pr.keepRules once the trouble clears"), (await trainOf(fern)).edges.length, (await rulesOf(g, fern, B)).length]).toEqual(["refused", true, true, 1, 1])
   })
 
   test("two Tendies drawing A→B and B→A at once: one is drawn with its rule, the other is refused as a loop and writes no rule", async () => {

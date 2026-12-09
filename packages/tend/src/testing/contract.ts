@@ -321,10 +321,11 @@ export const nestedCalls = (make: MakeBench): void => {
         },
       }
       const b = await make([counting(), relay([listening])], [plain("builder", ["relay.pass"])])
-      await b.wear("builder")
+      const builder = await b.wear("builder")
       await b.advance(MINUTE)
       await b.acted()
-      expect(said).toEqual(["done"])
+      const kept = builder.calls(tendyOf(builder))
+      expect([said, kept.kind === "calls" ? kept.calls.map((one) => one.call) : kept.why]).toEqual([["done"], ["count.add"]])
     })
 
     test("a supervisor over the Tendy still rules on the call made inside the tool it called", async () => {
@@ -337,6 +338,85 @@ export const nestedCalls = (make: MakeBench): void => {
       const b = await make([counting(), relay([]), lid], [plain("builder", ["relay.pass"])])
       const answer = await (await b.wear("builder")).call("relay.pass", {})
       expect(ownWords(answer)).toBe("lid refused count.add: the lid is shut")
+    })
+  })
+
+  describe("a call off the Tendy path reaches Safety", () => {
+    type Refusals = { readonly kind: string; readonly refusals: readonly { readonly tendy: string; readonly by: Json; readonly call: string }[] }
+    const shutOn = (call: string, heard: Json[]): SupervisorDeclaration<unknown> => ({
+      id: "shut",
+      when: async (_tend, gated) => (gated.gated.kind === "tool" && gated.gated.call === call ? true : null),
+      then: async (_tend, gated) => {
+        heard.push(gated.madeBy as unknown as Json)
+        return { kind: "refuse", reason: "the lid is shut", stands: "while what it read is so" }
+      },
+    })
+    const refusalsOf = async (tend: Tend): Promise<readonly Json[]> => {
+      const read = field(await tend.call("lid.refusals", {}), "refusals") as unknown as Refusals
+      return read.refusals.map(({ tendy, by, call }) => ({ tendy, by, call }))
+    }
+    const far = toolkit(
+      "far",
+      {
+        there: { says: "Runs far.here on the devbox.", input: {}, onlyReads: false, call: async (tend) => tend.onMachine("devbox", "far.here", {}) },
+        stray: { says: "Runs count.add on the devbox.", input: {}, onlyReads: false, call: async (tend) => tend.onMachine("devbox", "count.add", {}) },
+        here: { says: "Answers where it ran.", input: {}, onlyReads: false, call: async () => done("here", true) },
+      },
+      [],
+    )
+
+    test("a published read's own call is judged by Safety as made by the toolkit that reads, and its refusal is listed under that toolkit's name", async () => {
+      const heard: Json[] = []
+      const said: string[] = []
+      const ledger = defineToolkit({
+        id: "ledger",
+        name: "Ledger",
+        settings: [],
+        secrets: [],
+        tools: { look: { says: "Looks at the ledger.", input: {}, onlyReads: true, call: async () => done("looked", true) } },
+        listens: [],
+        publishes: {
+          tally: {
+            shape: "list",
+            every: MINUTE,
+            params: ["kind"],
+            read: async (tend) => {
+              said.push(kindOf(await tend.call("count.add", {})))
+              return { from: "tally", items: [] }
+            },
+          },
+        },
+        base: false,
+        supervises: null,
+        skills: [],
+        components: { desk: [{ id: "tally", title: null, component: "bound-list", source: { name: "ledger.tally", params: { kind: "all" } } }] },
+        ended: async () => {},
+      })
+      const keeper = defineRole({ id: "keeper", tools: ["ledger.look", "lid.refusals"], listens: [], skills: [], settings: [], secrets: [], board: "ledger.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+      const b = await make([counting(), ledger, supervising("lid", "owner", [shutOn("count.add", heard)], [])], [keeper])
+      const tend = await b.wear("keeper")
+      await b.advance(MINUTE)
+      expect([said.includes("denied"), heard[0], (await refusalsOf(tend))[0]]).toEqual([true, { kind: "toolkit", toolkit: "ledger" }, { tendy: tendyOf(tend), by: { kind: "toolkit", toolkit: "ledger" }, call: "count.add {}" }])
+    })
+
+    test("a toolkit's tool run on another machine is judged before it is asked, as the Tendy whose call it runs in", async () => {
+      const heard: Json[] = []
+      const b = await make([counting(), far, supervising("lid", "owner", [shutOn("far.here", heard)], [])], [plain("builder", ["far.there", "lid.refusals"])])
+      const builder = await b.wear("builder")
+      const answer = await builder.call("far.there", {})
+      expect([ownWords(answer), heard, await refusalsOf(builder)]).toEqual(["lid refused far.here: the lid is shut", [{ kind: "caller" }], [{ tendy: tendyOf(builder), by: { kind: "tendy" }, call: "far.here {}" }]])
+    })
+
+    test("a toolkit's tool run on another machine runs there once Safety allows it", async () => {
+      const b = await make([counting(), far], [plain("builder", ["far.there"])])
+      expect(await (await b.wear("builder")).call("far.there", {})).toEqual(done("here", true))
+    })
+
+    test("the machine asked to run another toolkit's tool refuses it in words, and nothing runs", async () => {
+      const b = await make([counting(), far], [plain("builder", ["far.stray", "count.peek"])])
+      const builder = await b.wear("builder")
+      const answer = await builder.call("far.stray", {})
+      expect([kindOf(answer), ownWords(answer), await builder.call("count.peek", {})]).toEqual(["denied", "far runs only its own tools on a machine, and count.add is count's", done("count", null)])
     })
   })
 }
@@ -2955,6 +3035,22 @@ export const pressing = (make: MakePressingBench): void => {
       const typed = told !== null && told.kind === "told" ? [told.told.brief, told.told.said.filter((line) => line.how.kind === "typed").map((line) => line.line)] : told
       expect([kindOf(started), typed]).toEqual(["done", ["ship it on Friday", []]])
     })
+
+    test("a call a pressed tool makes that Safety refuses is listed as the person's, in the garden of the board pressed", async () => {
+      const shut: SupervisorDeclaration<unknown> = {
+        id: "shut",
+        when: async (_tend, call) => (call.gated.kind === "tool" && call.gated.call === "count.add" ? true : null),
+        then: async () => ({ kind: "refuse", reason: "the lid is shut", stands: "while what it read is so" }),
+      }
+      const knocker = toolkit("knocker", { knock: { says: "Knocks once on the count.", input: {}, onlyReads: false, call: async (tend) => tend.call("count.add", {}) } }, [])
+      const b = await make([counting(), knocker, supervising("lid", "owner", [shut], [])], [plain("keeper", ["knocker.knock", "lid.refusals"])])
+      const keeper = await b.wear("keeper")
+      const own = tendyOf(keeper)
+      await keeper.draw(CANVAS, { kind: "press", label: "Knock", tool: "knocker.knock", input: {}, open: [], glyph: null }, "own")
+      const pressed = await b.pressOn(own, { region: CANVAS, at: 0, label: "Knock", tool: "knocker.knock", input: {} })
+      const read = field(await keeper.call("lid.refusals", {}), "refusals") as unknown as { readonly refusals: readonly { readonly tendy: string; readonly by: Json; readonly call: string }[] }
+      expect([refusedSaying(pressed, "lid refused count.add: the lid is shut"), read.refusals.map(({ tendy, by, call }) => ({ tendy, by, call }))]).toEqual([["denied", true], [{ tendy: own, by: { kind: "person" }, call: "count.add {}" }]])
+    })
   })
 }
 
@@ -3921,7 +4017,7 @@ export const refusedCalls = (make: MakeOwnCallsBench): void => {
     const judging: SupervisorDeclaration<unknown> = { id: "friday", when: async () => true, then: async (_tend, call) => ruling(call) }
     const peeking = toolkit("peek", { refusals: { says: "Reads the calls refused at the gate.", input: {}, onlyReads: true, call: async (tend) => done("refusals", tend.refused()) } }, [])
     const bench = () => make([counting(), peeking, supervising("safety", "owner", [judging], [])], [plain("fixer", ["count.add", "count.peek", "peek.refusals", "safety.refusals"])])
-    type Read = { readonly kind: string; readonly refusals: readonly { readonly tendy: string; readonly call: string; readonly reason: string; readonly at: string }[] }
+    type Read = { readonly kind: string; readonly refusals: readonly { readonly tendy: string; readonly by: Json; readonly call: string; readonly reason: string; readonly at: string }[] }
     const readOf = (answer: Answer): Read => field(answer, "refusals") as unknown as Read
 
     test("a supervising toolkit's own tool reads a refused own call back with the Tendy that made it, the call in words, the reason and when, and an allowed one is not", async () => {
@@ -3929,7 +4025,7 @@ export const refusedCalls = (make: MakeOwnCallsBench): void => {
       const fixer = await b.wear("fixer")
       const answers = [await b.own(tendyOf(fixer), SAFE), await b.own(tendyOf(fixer), COMMAND)]
       const read = readOf(await fixer.call("safety.refusals", {}))
-      expect([answers.map((one) => one.kind), read.kind, read.refusals.map(({ at, ...rest }) => rest), read.refusals.every((one) => !Number.isNaN(Date.parse(one.at)))]).toEqual([["allow", "refuse"], "refusals", [{ tendy: tendyOf(fixer), call: "touch planted", reason: "not on a Friday" }], true])
+      expect([answers.map((one) => one.kind), read.kind, read.refusals.map(({ at, ...rest }) => rest), read.refusals.every((one) => !Number.isNaN(Date.parse(one.at)))]).toEqual([["allow", "refuse"], "refusals", [{ tendy: tendyOf(fixer), by: { kind: "tendy" }, call: "touch planted", reason: "not on a Friday" }], true])
     })
 
     test("the refused calls are read back newest first", async () => {

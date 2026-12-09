@@ -157,7 +157,6 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
       who: { says: "Who called, and in which garden.", input: {}, onlyReads: false, call: async (tend) => done("who", { kind: tend.caller.kind, garden: tend.caller.garden }) },
       relay: { says: "Calls probe.who.", input: {}, onlyReads: false, call: async (tend) => tend.call("probe.who", {}) },
       far: { says: "Runs probe.who on devbox.", input: {}, onlyReads: false, call: async (tend) => tend.onMachine("devbox", "probe.who", { from: "far" }) },
-      stray: { says: "Runs shelf.peek on devbox.", input: {}, onlyReads: false, call: async (tend) => tend.onMachine("devbox", "shelf.peek", {}) },
       start: { says: "Starts once.", input: { key: "string", role: "string", brief: "string" }, onlyReads: false, call: async (tend, input) => tend.start({ role: input.role, parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: input.key, reads: { kind: "tip" }, tells: "nobody" }) },
       end: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.end(TendyId.spelled(input.tendy), "done with it") },
       setting: {
@@ -242,7 +241,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     components: {},
     ended: async () => {},
   })
-  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.stall", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.reply", "probe.resolve", "probe.threads", "probe.far", "probe.stray", "git.push", "git.squash", "git.land", "git.move", "git.where"]
+  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.stall", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.reply", "probe.resolve", "probe.threads", "probe.far", "git.push", "git.squash", "git.land", "git.move", "git.where"]
   return {
     toolkits: [shelf, probe, git, { ...safetyRulesToolkit, supervises: null }, watch],
     roles: [role(GARDENER, []), role("builder", builds), role("fixer", ["shelf.count", "probe.hold", "safety-rules.verdict", "git.move"])],
@@ -461,7 +460,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     listened: () => {},
     automations: () => "on",
     root: () => c.root,
-    onMachine: async (machine, call, input) => {
+    onMachine: async (machine, _within, call, input) => {
       c.events.push(`on ${machine} ${call} ${JSON.stringify(input)}`)
       return done("ranOn", machine)
     },
@@ -565,19 +564,27 @@ describe("a toolkit's own tool run on a machine", () => {
     expect([answer, b.c.events]).toEqual([done("ranOn", "devbox"), ["admit probe.far", 'on devbox probe.who {"from":"far"}']])
   })
 
-  test("naming another toolkit's tool is refused in words, and nothing is asked", async () => {
+  test("a supervisor over the Tendy whose call it runs in refuses the tool before the machine is asked", async () => {
     const b = await bench(recording)
-    const answer = await call(b, "probe.stray", {})
-    expect([kindOf(answer), whyOf(answer), b.c.events]).toEqual(["denied", "probe runs only its own tools on a machine, and shelf.peek is shelf's", ["admit probe.stray"]])
+    b.watch()
+    b.c.ruling = async (asked) => (asked.gated.kind === "tool" && asked.gated.call === "probe.who" ? { kind: "refuse", reason: "not today", stands: "until the person speaks" } : { kind: "allow", reason: "fine", words: null })
+    const answer = await call(b, "probe.far", {})
+    expect([kindOf(answer), whyOf(answer).split("\n\n")[0], b.c.events]).toEqual(["denied", "watch refused probe.who: not today", ["admit probe.far", "gate probe.far", "gate probe.who"]])
+  })
+
+  test("asked to run another toolkit's tool for a toolkit, the machine refuses it in words, and nothing runs", async () => {
+    const b = await bench(recording)
+    const answer = await b.calls.run(ToolkitId.spelled("probe"), "shelf.put", { item: "jam" }, null)
+    expect([kindOf(answer), whyOf(answer), b.c.events]).toEqual(["denied", "probe runs only its own tools on a machine, and shelf.put is shelf's", []])
   })
 
   test("asked to run a tool here, the runtime runs it in the toolkit's own hand over the root's garden, with this daemon's memory for the toolkit and its settings, and nothing admits or judges it", async () => {
     const b = await bench(recording)
     b.watch()
     b.c.ruling = async () => ({ kind: "refuse", reason: "not today", stands: "until the person speaks" })
-    const who = await b.calls.run("probe.who", {}, null)
-    const put = await b.calls.run("shelf.put", { item: "jam" }, null)
-    const colour = await b.calls.run("probe.setting", { id: "probe.colour" }, null)
+    const who = await b.calls.run(ToolkitId.spelled("probe"), "probe.who", {}, null)
+    const put = await b.calls.run(ToolkitId.spelled("shelf"), "shelf.put", { item: "jam" }, null)
+    const colour = await b.calls.run(ToolkitId.spelled("probe"), "probe.setting", { id: "probe.colour" }, null)
     const events = [...b.c.events]
     b.c.ruling = async () => ({ kind: "allow", reason: "it reads", words: null })
     const peeked = await call(b, "shelf.peek", {})
@@ -588,20 +595,20 @@ describe("a toolkit's own tool run on a machine", () => {
   test("with no root heard yet, it is refused in words saying this daemon has not heard from Home, and nothing runs", async () => {
     const b = await bench(recording)
     b.c.root = null
-    const answer = await b.calls.run("shelf.put", { item: "jam" }, null)
+    const answer = await b.calls.run(ToolkitId.spelled("shelf"), "shelf.put", { item: "jam" }, null)
     expect([kindOf(answer), whyOf(answer), b.c.events]).toEqual(["unknown", "shelf.put is run over the root's garden, and no Home is known to this daemon yet: start Home, or ask again once the machine it runs on has listed it", []])
   })
 
   test("a tool no toolkit declares is refused as unknown, and one that is no call as invalid", async () => {
     const b = await bench(recording)
-    const unknown = await b.calls.run("shelf.dust", {}, null)
-    const unspelled = await b.calls.run("shelf", {}, null)
+    const unknown = await b.calls.run(ToolkitId.spelled("shelf"), "shelf.dust", {}, null)
+    const unspelled = await b.calls.run(ToolkitId.spelled("shelf"), "shelf", {}, null)
     expect([kindOf(unknown), whyOf(unknown), kindOf(unspelled), b.c.events]).toEqual(["unknown", "no tool is called shelf.dust", "invalid", []])
   })
 
   test("a tool named constructor or toString is one no toolkit declares: refused as unknown, in words naming it, and nothing runs", async () => {
     const b = await bench(recording)
-    const answers = [await b.calls.run("shelf.constructor", {}, null), await b.calls.run("shelf.toString", {}, null)]
+    const answers = [await b.calls.run(ToolkitId.spelled("shelf"), "shelf.constructor", {}, null), await b.calls.run(ToolkitId.spelled("shelf"), "shelf.toString", {}, null)]
     expect([answers.map((answer) => [kindOf(answer), whyOf(answer)]), b.c.events]).toEqual([
       [
         ["unknown", "no tool is called shelf.constructor"],
@@ -690,7 +697,7 @@ describe("one admission rule, on the garden and on the runtime", () => {
       b.watch()
       await call(b, "shelf.peek", {})
       b.roster.remove(BUILDER)
-      await flush()
+      for (let round = 0; round < 4; round += 1) await flush()
       await b.calls.stop()
     })
     const c = control()
@@ -701,7 +708,7 @@ describe("one admission rule, on the garden and on the runtime", () => {
       await g.leave(ofTendy(tend), { kind: "person" })
     })
     expect(onRuntime).toEqual(onGarden)
-    expect(onRuntime).toEqual(["supervisor", "done", "denied", "toolkit", "done", "done"])
+    expect(onRuntime).toEqual(["supervisor", "done", "denied", "supervisor", "done", "denied", "supervisor", "done", "denied", "toolkit", "done", "done"])
   })
 })
 
@@ -992,9 +999,9 @@ describe("where a worktree stands and moving it", () => {
   test("a toolkit's own code moves a Tendy's worktree off a branch it stands on, wherever that Tendy grows, and onto none", async () => {
     const b = await bench(asIs)
     const git = toolkitOf(CallName.spelled("git.move"))
-    const off = await withTend(b.calls.toolkitHand(BUILDER, git, { kind: "caller" }), (tend) => tend.moveWorktree(BUILDER, { kind: "off", branch: kept(parseBranch("fix/shelf-7")) }, "landed"))
-    const onto = await withTend(b.calls.toolkitHand(BUILDER, git, { kind: "caller" }), (tend) => tend.moveWorktree(BUILDER, { kind: "branch", branch: kept(parseBranch("fix/shelf-7")) }, "open"))
-    const own = await withTend(b.calls.toolkitHand(BUILDER, git, { kind: "caller" }), (tend) => tend.moveWorktree(BUILDER, { kind: "own" }, "open"))
+    const off = await withTend(b.calls.toolkitHand(BUILDER, git), (tend) => tend.moveWorktree(BUILDER, { kind: "off", branch: kept(parseBranch("fix/shelf-7")) }, "landed"))
+    const onto = await withTend(b.calls.toolkitHand(BUILDER, git), (tend) => tend.moveWorktree(BUILDER, { kind: "branch", branch: kept(parseBranch("fix/shelf-7")) }, "open"))
+    const own = await withTend(b.calls.toolkitHand(BUILDER, git), (tend) => tend.moveWorktree(BUILDER, { kind: "own" }, "open"))
     expect([off, onto, own].map((one) => [kindOf(one), whyOf(one)])).toEqual([
       ["done", ""],
       ["invalid", TOOLKIT_MOVES_OFF],
@@ -1022,7 +1029,7 @@ describe("land", () => {
   test("a toolkit's own hand and a supervisor have no Tendy behind the call, so their land is refused in words and never reaches the port", async () => {
     const b = await bench(asIs)
     const git = toolkitOf(CallName.spelled("git.land"))
-    const tool = await withTend(b.calls.toolkitHand(BUILDER, git, { kind: "caller" }), (tend) => tend.land())
+    const tool = await withTend(b.calls.toolkitHand(BUILDER, git), (tend) => tend.land())
     const supervisor = await withTend(b.calls.supervisorHand({ toolkit: ToolkitId.spelled("watch"), owner: HOME, covers: "owner" }, { kind: "caller" }), (tend) => tend.land())
     expect([tool, supervisor].map((one) => [kindOf(one), whyOf(one)])).toEqual([
       ["invalid", LANDED_BY_ITS_TENDY],
@@ -1044,7 +1051,7 @@ describe("push and squash", () => {
   test("a toolkit's own hand and a supervisor hold no worktree, so their push and squash are refused naming why and never reach the port", async () => {
     const b = await bench(asIs)
     const git = toolkitOf(CallName.spelled("git.push"))
-    const tool = await withTend(b.calls.toolkitHand(BUILDER, git, { kind: "caller" }), async (tend) => [await tend.push({ to: ref("refs/heads/builder-1"), lease: null }), await tend.squash(kept(parseBranch("main")), "one commit")])
+    const tool = await withTend(b.calls.toolkitHand(BUILDER, git), async (tend) => [await tend.push({ to: ref("refs/heads/builder-1"), lease: null }), await tend.squash(kept(parseBranch("main")), "one commit")])
     const supervisor = await withTend(b.calls.supervisorHand({ toolkit: ToolkitId.spelled("watch"), owner: HOME, covers: "owner" }, { kind: "caller" }), (tend) => tend.push({ to: ref("refs/heads/builder-1"), lease: null }))
     expect([...tool, supervisor].map((one) => [kindOf(one), whyOf(one)])).toEqual([
       ["invalid", "a toolkit has no worktree of its own; only a Tendy pushes or squashes, from its worktree"],
@@ -1100,14 +1107,14 @@ describe("the person's press", () => {
     expect(b.c.events).toEqual(["admit probe.relay", "admit probe.who", "admit probe.relay"])
   })
 
-  test("a supervisor that refuses a Tendy's call is never asked about the person's same call, and the journal holds no check for it", async () => {
+  test("a supervisor that refuses a Tendy's call is never asked about the person's same call, and the journal holds it as allowed with no supervisor heard", async () => {
     const b = await bench(recording)
     b.watch()
     b.c.ruling = async () => ({ kind: "refuse", reason: "not today", stands: "until the person speaks" })
     const theirs = await call(b, "shelf.put", { item: "jam" })
-    const before = b.calls.journal().length
     const own = await press(b, HOME, "shelf.put", { item: "jam" })
-    expect([kindOf(theirs), own, b.c.events, b.calls.journal().length]).toEqual(["denied", done("items", ["jam"]), ["admit shelf.put", "gate shelf.put", "admit shelf.put", "tool shelf.put"], before])
+    const [latest] = b.calls.journal()
+    expect([kindOf(theirs), own, b.c.events, latest?.call.caller.kind, latest?.decided]).toEqual(["denied", done("items", ["jam"]), ["admit shelf.put", "gate shelf.put", "admit shelf.put", "tool shelf.put"], "person", { kind: "allowed", allowed: [] }])
   })
 
   test("a press that ran clears the refusals counted against the Tendy whose board it is on, and a refused one clears none", async () => {
@@ -1182,7 +1189,7 @@ describe("a Tendy proposes a change to its own board", () => {
   test("the person's press, a toolkit's own hand and a supervisor are refused in words, and nothing reaches the boards", async () => {
     const b = await bench(asIs)
     const pressed = await b.calls.press(BUILDER, "probe.propose", { region: "asks" }, null)
-    const tool = await withTend(b.calls.toolkitHand(BUILDER, toolkitOf(CallName.spelled("probe.propose")), { kind: "caller" }), (tend) => tend.propose({ kind: "remove", region: "asks" }))
+    const tool = await withTend(b.calls.toolkitHand(BUILDER, toolkitOf(CallName.spelled("probe.propose"))), (tend) => tend.propose({ kind: "remove", region: "asks" }))
     const supervised: Answer[] = []
     b.watch()
     b.c.bySupervisor = async (tend) => {
@@ -1207,14 +1214,14 @@ describe("a Tendy fills its own board", () => {
 
   test("a toolkit's own code draws a view on its garden's board, named as that toolkit", async () => {
     const b = await bench(asIs)
-    const drawn = await withTend(b.calls.toolkitHand(BUILDER, toolkitOf(CallName.spelled("probe.draw")), { kind: "caller" }), (tend) => tend.draw("canvas", { kind: "prose", markdown: "x" }, "own"))
+    const drawn = await withTend(b.calls.toolkitHand(BUILDER, toolkitOf(CallName.spelled("probe.draw"))), (tend) => tend.draw("canvas", { kind: "prose", markdown: "x" }, "own"))
     expect([drawn, b.c.events]).toEqual([done("drawn", "canvas"), [`draw ${BUILDER} canvas prose by probe`]])
   })
 
   test("the person's press, a toolkit's own hand and a supervisor are refused, and nothing reaches the draws", async () => {
     const b = await bench(asIs)
     const pressed = await b.calls.press(BUILDER, "probe.page", { region: "canvas", page: "notes" }, null)
-    const tool = await withTend(b.calls.toolkitHand(BUILDER, toolkitOf(CallName.spelled("probe.page")), { kind: "caller" }), (tend) => tend.page("canvas", "notes", { kind: "markdown", markdown: "x" }))
+    const tool = await withTend(b.calls.toolkitHand(BUILDER, toolkitOf(CallName.spelled("probe.page"))), (tend) => tend.page("canvas", "notes", { kind: "markdown", markdown: "x" }))
     const supervised: Answer[] = []
     b.watch()
     b.c.bySupervisor = async (tend) => {
@@ -1238,7 +1245,7 @@ describe("a Tendy answers comments on its pages", () => {
     const b = await bench(asIs)
     const pressed = await b.calls.press(BUILDER, "probe.reply", { thread: "th-1" }, null)
     const read = await b.calls.press(BUILDER, "probe.threads", {}, null)
-    const tool = await withTend(b.calls.toolkitHand(BUILDER, toolkitOf(CallName.spelled("probe.reply")), { kind: "caller" }), async (tend) => [await tend.resolve(ThreadId.spelled("th-1"), true), tend.threads().threads])
+    const tool = await withTend(b.calls.toolkitHand(BUILDER, toolkitOf(CallName.spelled("probe.reply"))), async (tend) => [await tend.resolve(ThreadId.spelled("th-1"), true), tend.threads().threads])
     expect([pressed, read, tool]).toEqual([done("replied", "th-1"), done("threads", []), [refused("denied", COMMENTS_BY_A_TENDY), []]])
     expect(b.c.events).toEqual(["reply the person th-1 fixed"])
   })

@@ -2352,7 +2352,7 @@ describe("a Tendy's name, through the daemon's socket, with the real Builder rol
 })
 
 describe("a toolkit's own tool is run on a machine through tools.run", () => {
-  const RUN = { machine: "local", call: "shelf.put", input: { item: "jam" } }
+  const RUN = { machine: "local", within: "shelf", call: "shelf.put", input: { item: "jam" } }
 
   test("from the app's socket and with a Tendy's credential it is refused in words, and nothing is put on the shelf", async () => {
     const daemon = await started("yolo")

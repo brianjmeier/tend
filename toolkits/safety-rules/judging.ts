@@ -65,6 +65,7 @@ const repeatedByListeners = (gated: Gated): boolean => gated.kind === "tool" && 
 
 export const sharedRuling = (answered: Answered, madeBy: MadeBy, gated: Gated): Judged => {
   if (answered.kind === "ruled") return answered
+  if (madeBy.kind === "toolkit") return { kind: "ruled", ruling: { kind: "allow", reason: `A toolkit's own code makes a call the shared rules leave to judgment (${answered.reason}); no Tendy made it for a reviewer to judge, and the rules do not deny it.`, words: null } }
   if (madeBy.kind === "listener" && repeatedByListeners(gated)) return { kind: "ruled", ruling: { kind: "allow", reason: `A listener repeats a call the shared rules leave to judgment (${answered.reason}); the rules do not deny it.`, words: null } }
   return { kind: "review", reason: answered.reason, needsWords: false }
 }

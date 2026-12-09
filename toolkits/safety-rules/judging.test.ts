@@ -13,6 +13,7 @@ import { UNMATCHED } from "./rules"
 const LISTENER = { kind: "listener", listener: "keep" } as GatedCall["madeBy"]
 const CALLER: GatedCall["madeBy"] = { kind: "caller" }
 const WRITTEN = { kind: "written", listener: "keep" } as GatedCall["madeBy"]
+const TOOLKIT = { kind: "toolkit", toolkit: "pr" } as GatedCall["madeBy"]
 const VIEW = toolCall("pr.view", { owner: "o", repo: "r", number: 1 }).gated
 
 const asReviewer = (call: GatedCall): GatedCall => ({ ...call, caller: callerIn("t-home", "safety-reviewer", "t-9") })
@@ -143,6 +144,16 @@ describe("what each rule rules", () => {
     const fetches = programCall("web", "https://example.com/x", "fetch").gated
     const reviewed = { kind: "review", reason: left.reason, needsWords: false } as const
     expect([sharedRuling(left, LISTENER, pushes), sharedRuling(left, WRITTEN, pushes), sharedRuling(left, CALLER, pushes), sharedRuling(left, LISTENER, fetches), sharedRuling(left, WRITTEN, fetches)]).toEqual([reviewed, reviewed, reviewed, reviewed, reviewed])
+  })
+
+  test("a call left to judgment that a toolkit's own code makes is allowed, since no Tendy made it for a reviewer to judge, and a ruled deny of it stays a deny", () => {
+    const left = { kind: "review", reason: "No allow, deny or check rule matched." } as const
+    const refused: Settle = { kind: "refuse", reason: "denied by pr.keepRules *" }
+    const keeps = toolCall("pr.keepRules", { owner: "o", repo: "r", number: 1 }).gated
+    expect([sharedRuling(left, TOOLKIT, keeps), sharedRuling({ kind: "ruled", ruling: refused }, TOOLKIT, keeps)]).toEqual([
+      { kind: "ruled", ruling: { kind: "allow", reason: `A toolkit's own code makes a call the shared rules leave to judgment (${left.reason}); no Tendy made it for a reviewer to judge, and the rules do not deny it.`, words: null } },
+      { kind: "ruled", ruling: refused },
+    ])
   })
 
   test("a ruled deny of a listener's command stays a deny", () => {

@@ -237,15 +237,22 @@ export type MadeBy =
   | { readonly kind: "written"; readonly listener: ListenerId }
   | { readonly kind: "pressed"; readonly pressed: Pressed }
   | { readonly kind: "offered"; readonly toolkit: ToolkitId; readonly by: TendyId }
+  | { readonly kind: "toolkit"; readonly toolkit: ToolkitId }
 
-export const judgedAs = (caller: Caller, madeBy: MadeBy): TendyId | null => {
-  if (caller.kind === "tendy") return caller.who.tendy
-  return caller.kind === "person" && madeBy.kind === "pressed" ? caller.garden : null
+export type RefusedBy = { readonly kind: "tendy" } | { readonly kind: "person" } | { readonly kind: "toolkit"; readonly toolkit: ToolkitId }
+
+export type JudgedAs = { readonly tendy: TendyId; readonly by: RefusedBy }
+
+export const judgedAs = (caller: Caller, madeBy: MadeBy): JudgedAs | null => {
+  if (caller.kind === "tendy") return { tendy: caller.who.tendy, by: { kind: "tendy" } }
+  if (caller.kind === "person" && madeBy.kind === "pressed") return { tendy: caller.garden, by: { kind: "person" } }
+  if (caller.kind === "toolkit" && madeBy.kind === "toolkit") return { tendy: caller.garden, by: { kind: "toolkit", toolkit: madeBy.toolkit } }
+  return null
 }
 
 export type GatedCall = { readonly check: CheckId; readonly caller: Caller; readonly gated: Gated; readonly at: At; readonly madeBy: MadeBy }
 
-export type RefusedCall = { readonly tendy: TendyId; readonly call: string; readonly reason: string; readonly at: At }
+export type RefusedCall = { readonly tendy: TendyId; readonly by: RefusedBy; readonly call: string; readonly reason: string; readonly at: At }
 
 export type CallOutcome =
   | { readonly kind: "done" }

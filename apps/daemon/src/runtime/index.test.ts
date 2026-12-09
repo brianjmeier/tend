@@ -293,7 +293,7 @@ describe("Health's troubles", () => {
   test("a toolkit's hand reads Health's troubles on this machine, while a Tendy's own hand is refused in words", async () => {
     const GROUP: ReportedGroup = { kind: "error", reason: "failed", subject: "shelf.put crashed", words: "shelf.put crashed: disk full", count: 1, firstSeen: "2026-01-05T09:00:00.000Z", lastSeen: "2026-01-05T09:00:00.000Z", giveUp: null }
     const { runner } = await composed("yolo", [], [GROUP], asOpened)
-    const asToolkit = openTend(runner.toolkitHand(HOME, ToolkitId.spelled("shelf"), { kind: "caller" })).tend.troubles()
+    const asToolkit = openTend(runner.toolkitHand(HOME, ToolkitId.spelled("shelf"))).tend.troubles()
     const asTendy = openTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" })).tend.troubles()
     expect(asToolkit).toEqual({ kind: "troubles", groups: [GROUP] })
     expect(asTendy.kind).toBe("refused")
@@ -309,7 +309,7 @@ describe("recent calls", () => {
     await calls.call(BUILDER, "shelf.crash", {})
     const asBuilder = openTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" })).tend
     const read = asBuilder.calls(BUILDER)
-    const away = openTend(runner.toolkitHand(HOME, ToolkitId.spelled("shelf"), { kind: "caller" })).tend.calls(AWAY)
+    const away = openTend(runner.toolkitHand(HOME, ToolkitId.spelled("shelf"))).tend.calls(AWAY)
     expect(read.kind === "calls" ? read.calls.map(({ call, outcome }) => ({ call, outcome })) : read).toEqual([
       { call: "shelf.put", outcome: { kind: "done" } },
       { call: "shelf.unknown", outcome: { kind: "refused", why: "builder does not pick shelf.unknown" } },

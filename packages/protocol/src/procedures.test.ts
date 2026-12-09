@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { TendyId } from "./ids"
+import { TendyId, ToolkitId } from "./ids"
 import { about, DRAFT_BYTES, DRAFT_TOO_LARGE, KEPT_NAMES, PROCEDURES, startedBy, type Address, type Addressing, type InputOf, type KeptName, type ProcedureName } from "./procedures"
 import { runsOn } from "./transcript"
 import type { Subject } from "./view"
@@ -141,11 +141,11 @@ describe("the procedures the acceptance run drives", () => {
     expect(decodes(decodeWith(call, { call: "shelf.put", input: { item: "jam" }, as: { kind: "person" } }))).toBe(false)
   })
 
-  test("a toolkit's own tool run on a machine names the machine, the call and its input; it addresses the machine named, is never kept, and answers as every call does", () => {
+  test("a toolkit's own tool run on a machine names the machine, the toolkit asking, the call and its input; it addresses the machine named, is never kept, and answers as every call does", () => {
     const run = PROCEDURES["tools.run"]
-    const asked = { machine: "devbox", call: "tunnels.openHere", input: { port: 3000, by: "t-1" } }
+    const asked = { machine: "devbox", within: ToolkitId.spelled("tunnels"), call: "tunnels.openHere", input: { port: 3000, by: "t-1" } }
     expect(decodeWith(run.input, asked)).toEqual({ kind: "decoded", value: asked })
-    expect([decodeWith(run.input, { call: "tunnels.openHere", input: null }).kind, decodeWith(run.input, { ...asked, tool: "tunnels" }).kind, decodeWith(run.input, { ...asked, as: { kind: "tend" } }).kind]).toEqual(["refused", "refused", "refused"])
+    expect([decodeWith(run.input, { call: "tunnels.openHere", input: null }).kind, decodeWith(run.input, { machine: "devbox", call: "tunnels.openHere", input: null }).kind, decodeWith(run.input, { ...asked, tool: "tunnels" }).kind, decodeWith(run.input, { ...asked, as: { kind: "tend" } }).kind]).toEqual(["refused", "refused", "refused", "refused"])
     expect([run.addresses(asked), run.silent]).toEqual([{ kind: "machine", machine: "devbox" }, "refused"])
     expect([decodeWith(run.answer, { kind: "done", done: { url: "http://localhost:3000" } }).kind, decodeWith(run.answer, { kind: "refused", refusal: { kind: { kind: "denied" }, why: "no" } }).kind]).toEqual(["decoded", "decoded"])
   })

@@ -160,7 +160,7 @@ import {
   type RosterEntry,
   type Ruled,
 } from "../ports"
-import { AUTOMATIONS_OFF, awayCallsWords, hear, notHeldWords, nobodyRuled, notPinnedWords, notReadWords, openTend, pinnedByWords, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
+import { AUTOMATIONS_OFF, awayCallsWords, hear, notHeldWords, nobodyRuled, notItsOwnWords, notPinnedWords, notReadWords, openTend, pinnedByWords, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { runTool, settleTool, UNWATCHED } from "../run"
 import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../own-acts"
 import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } from "../work"
@@ -460,7 +460,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const recentCalls = new Map<TendyId, RecentCall[]>()
   const troubles: ReportedGroup[] = []
   const refusedAt = (call: GatedCall, reason: string): void => {
-    if (call.caller.who.kind === "tendy") refusals.unshift({ tendy: call.caller.who.tendy, call: gatedWords(call.gated), reason, at: call.at })
+    const judged = judgedAs(call.caller, call.madeBy)
+    if (judged !== null) refusals.unshift({ tendy: judged.tendy, by: judged.by, call: gatedWords(call.gated), reason, at: call.at })
   }
   const sources = new Map<string, Listened>()
   const since = new Map<string, number>([[`tendy:${HOME}`, FAKE_START]])
@@ -616,6 +617,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const machineOf = (tendy: TendyId): MachineId => getTendy(roster.roster(), tendy)?.machine ?? HOST
   const opening = (caller: Caller, madeBy: MadeBy, store: Store, toolkit: ToolkitId | null, machine: MachineId): Opening => ({ host, caller, madeBy, machine, build: BUILT, builtFrom: daemonBuilt.from, world: fake.world, folders: `/machines/${machine}/toolkits`, store, toolkit })
+  const toolkitOpening = (garden: TendyId, toolkit: ToolkitId, machine: MachineId): Opening => opening(toolkitCaller(garden), { kind: "toolkit", toolkit }, toolkitStore(toolkit, machine), toolkit, machine)
   const startable = (): readonly Startable[] => [...roles.values()].filter((one) => startersOf(toolkits.values(), one.id).length === 0).sort((a, b) => (a.id < b.id ? -1 : 1)).map(startableOf)
 
   const plant = (role: RoleId, parent: TendyId, helping: ToolkitId | null, name: string | null, machine: string | null): TendyId => {
@@ -717,9 +719,9 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return [...helpers, { tendy, by }]
   }
 
-  const hearEnded = async (gone: readonly Ending[], caller: Caller, machine: MachineId): Promise<void> => {
+  const hearEnded = async (gone: readonly Ending[], garden: TendyId, machine: MachineId): Promise<void> => {
     await agreed.seen()
-    await Promise.all(gone.flatMap((ending) => [...toolkits.values()].map((toolkit) => withTend(opening(caller, { kind: "caller" }, toolkitStore(toolkit.id, machine), toolkit.id, machine), (tend) => toolkit.ended(tend, ending)))))
+    await Promise.all(gone.flatMap((ending) => [...toolkits.values()].map((toolkit) => withTend(toolkitOpening(garden, toolkit.id, machine), (tend) => toolkit.ended(tend, ending)))))
   }
 
   const nameRefused = (name: string, goesBy: string, self: TendyId | null): string | null => {
@@ -918,20 +920,24 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const heardOver = (over: readonly Over[], gated: GatedCall, machine: MachineId): Promise<Ruled[]> =>
     hear(over, gated, (toolkit) => toolkits.get(toolkit)?.supervises?.supervisors ?? [], (one) => opening(supervisorCaller(roster.roster(), one), { kind: "caller" }, toolkitStore(one.toolkit, machine), one.toolkit, machine))
 
-  const supervised = async (caller: Caller, madeBy: MadeBy, call: CallName, tool: Tool, input: Json, machine: MachineId): Promise<Settled> => {
-    const check = `check-${mint()}` as CheckId
-    const held: Held = { check, call, tool, toolkit: toolkitOf(call), input, caller, madeBy, machine }
+  const overOf = (caller: Caller, madeBy: MadeBy): readonly Over[] => {
     const subject = judgedAs(caller, madeBy)
-    if (subject === null) return release(held)
-    const over = supervisorsOver(roster.roster(), supervising(), subject)
-    if (over.length === 0) return release(held)
-    const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: tool.onlyReads }, at: at(), madeBy }
+    return subject === null ? [] : supervisorsOver(roster.roster(), supervising(), subject.tendy)
+  }
+
+  const refusedOver = async (over: readonly Over[], caller: Caller, madeBy: MadeBy, call: CallName, tool: Tool, input: Json, machine: MachineId): Promise<Answer | null> => {
+    const gated: GatedCall = { check: `check-${mint()}` as CheckId, caller, gated: { kind: "tool", call, input, onlyReads: tool.onlyReads }, at: at(), madeBy }
     const weighed = weigh(await heardOver(over, gated, machine))
-    if (weighed.kind === "refused") {
-      refusedAt(gated, weighed.reason)
-      return { kind: "answered", answer: refusedBy(weighed.by, call, weighed.reason) }
-    }
-    return release(held)
+    if (weighed.kind !== "refused") return null
+    refusedAt(gated, weighed.reason)
+    return refusedBy(weighed.by, call, weighed.reason)
+  }
+
+  const supervised = async (caller: Caller, madeBy: MadeBy, call: CallName, tool: Tool, input: Json, machine: MachineId): Promise<Settled> => {
+    const over = overOf(caller, madeBy)
+    const refusal = over.length === 0 ? null : await refusedOver(over, caller, madeBy, call, tool, input, machine)
+    if (refusal !== null) return { kind: "answered", answer: refusal }
+    return release({ check: `check-${mint()}` as CheckId, call, tool, toolkit: toolkitOf(call), input, caller, madeBy, machine })
   }
 
   const ownRepositories = new Map<TendyId, string>()
@@ -1129,13 +1135,16 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const outcome = await supervised(admission.admitted.caller, tend.madeBy, call, found, input, tend.machine)
       return recordedCall(admission.admitted.caller, call, outcome)
     },
-    onMachine: async (_tend, machine, call, input) => {
+    onMachine: async (tend, within, machine, call, input) => {
       if (brokeOnce("onMachine")) return BROKE
       const tool = toolAt(call)
       if (tool === null) return refused({ kind: "unknown", closest: closest(call, calls()) }, `no tool is called ${call}`)
+      const over = overOf(tend.caller, tend.madeBy)
+      const refusal = over.length === 0 ? null : await refusedOver(over, tend.caller, tend.madeBy, call, tool, input, tend.machine)
+      if (refusal !== null) return refusal
+      if (toolkitOf(call) !== within) return refused("denied", notItsOwnWords(within, call))
       kept.ranOn.push({ machine, call, input })
-      const on = machine as MachineId
-      return runTool(opening(toolkitCaller(HOME), { kind: "caller" }, toolkitStore(toolkitOf(call), on), toolkitOf(call), on), call, tool, input)
+      return runTool(toolkitOpening(HOME, within, machine as MachineId), call, tool, input)
     },
     start: async (tend, input) => startFrom(tend, input),
     fork: async (tend, _by, role, brief, place, name) => {
@@ -1147,9 +1156,9 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (brokeOnce("end")) return BROKE
       if (getTendy(roster.roster(), tendy) === null) return refused("gone", `${tendy} has ended already`)
       if (!mayEnd(tend, tendy)) return refused("denied", `${tendy} stands outside the caller's own garden`)
-      const caller = toolkitCaller(standsIn(entryOf(tendy)))
+      const garden = standsIn(entryOf(tendy))
       const on = machineOf(tendy)
-      await hearEnded(endNow(tendy, why, tend.caller.who), caller, on)
+      await hearEnded(endNow(tendy, why, tend.caller.who), garden, on)
       return done("ended", tendy)
     },
     rename: async (tend, tendy, name) => renameNow(tend, tendy, name),
@@ -1588,7 +1597,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
           since: FAKE_START,
           every: one.every,
           name: sourceName(toolkit.id, one.name),
-          opening: opening(toolkitCaller(HOME), { kind: "caller" }, toolkitStore(toolkit.id, machineOf(HOME)), toolkit.id, machineOf(HOME)),
+          opening: toolkitOpening(HOME, toolkit.id, machineOf(HOME)),
           read: (tend) => one.read(tend, {}),
         }),
       ),
@@ -1606,7 +1615,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
                 since: FAKE_START,
                 every: one.every,
                 name: source.name,
-                opening: opening(toolkitCaller(entry.id), { kind: "caller" }, toolkitStore(toolkit.id, entry.machine), toolkit.id, entry.machine),
+                opening: toolkitOpening(entry.id, toolkit.id, entry.machine),
                 read: (tend) => one.read(tend, source.params),
               }),
             ),
@@ -1888,7 +1897,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       archiveNow(tendy, "it left", by)
       roster.remove(tendy)
       forget(tendy)
-      await hearEnded([...helpers, { tendy, by }], toolkitCaller(standsIn(left)), left.machine)
+      await hearEnded([...helpers, { tendy, by }], standsIn(left), left.machine)
     },
     endTurn: (tendy) => {
       const entry = entryOf(tendy)

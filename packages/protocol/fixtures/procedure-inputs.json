@@ -517,6 +517,7 @@
   },
   "tools.run": {
     "machine": "mac",
+    "within": "tunnels",
     "call": "tunnels.openHere",
     "input": {
       "port": 3000,

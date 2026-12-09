@@ -1577,7 +1577,7 @@ describe("a toolkit's listener is each picking Tendy's own, judged and told as t
     await d.stop()
   })
 
-  test("a toolkit that supervises judges a Tendy's look, seeing the listener that made it, and not the look of a Tendy whose own garden chose yolo; a published read in Tend's tool hand is not judged", async () => {
+  test("a toolkit that supervises judges a Tendy's look, seeing the listener that made it, and not the look of a Tendy whose own garden chose yolo; a published read's call is judged as made by the toolkit that reads", async () => {
     const t = tallied()
     const outcomes: string[] = []
     const heard: { readonly tendy: Hand; readonly madeBy: MadeBy }[] = []
@@ -1599,8 +1599,9 @@ describe("a toolkit's listener is each picking Tendy's own, judged and told as t
     const d = await startOn(fakeWorld(FAKE_START), fakeRoster([entry(HOME, GARDENER, null), stocker, ringer]), twoPickers(t, [guard]), { ...YOLO, safety: (garden) => (garden === FERN ? "yolo" : "reviewing") })
     await stepped(d, MINUTE)
     expect([...outcomes].sort()).toEqual([`${FERN} done`, `${STOCKER} guard refused tally.count: no counting on a schedule`].sort())
-    expect(heard).toEqual([{ tendy: { kind: "tendy", tendy: STOCKER }, madeBy: { kind: "listener", listener: "look" as never } }])
-    expect(valueOf(d, "tally.count")).toBe("done")
+    expect(heard.filter((one) => one.tendy.kind === "tendy")).toEqual([{ tendy: { kind: "tendy", tendy: STOCKER }, madeBy: { kind: "listener", listener: "look" as never } }])
+    expect([...new Set(heard.filter((one) => one.tendy.kind !== "tendy").map((one) => JSON.stringify(one)))]).toEqual([JSON.stringify({ tendy: { kind: "tend" }, madeBy: { kind: "toolkit", toolkit: "tally" } })])
+    expect(valueOf(d, "tally.count")).toBe("refused")
     expect(d.told.map((one) => one.tendy)).toEqual([STOCKER])
     await d.stop()
   })
@@ -1713,7 +1714,7 @@ describe("a listener a Tendy writes for itself", () => {
     const r = ran()
     storing(d, r)
     await own(d, fern).listen(LISTENER)
-    const tool = openTend(d.calls.toolkitHand(HOME, "tally" as never, { kind: "caller" })).tend
+    const tool = openTend(d.calls.toolkitHand(HOME, "tally" as never)).tend
     const supervisor = openTend(d.calls.supervisorHand({ toolkit: ToolkitId.spelled("guard"), owner: FERN, covers: "owner" }, { kind: "caller" })).tend
     expect(own(d, moss).listeners()).toEqual([])
     expect(await own(d, moss).unlisten("ci")).toEqual(refused({ kind: "unknown", closest: [] }, "no listener of yours is called ci"))

@@ -40,6 +40,7 @@ export type {
   Gated,
   GatedCall,
   RecentCall,
+  RefusedBy,
   RefusedCall,
   Isolate,
   Isolated,

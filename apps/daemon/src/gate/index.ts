@@ -1,7 +1,7 @@
-import { canonical, TEND_HAND, CheckId as CheckIdCodec, list, struct, text, TendyId as TendyIdCodec, type Answer, type At, type CheckId, type Hand, type Refusal, type TendyId, type ToolkitId } from "../../../../packages/protocol/src/index"
+import { canonical, TEND_HAND, CheckId as CheckIdCodec, list, struct, text, TendyId as TendyIdCodec, ToolkitId as ToolkitIdCodec, union, type Answer, type At, type CheckId, type Hand, type Refusal, type TendyId, type ToolkitId } from "../../../../packages/protocol/src/index"
 import type { TurnEvents } from "../../../../packages/programs/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import { gatedWords, type Allowed, type Checked, type Checker, type Gated, type GatedCall, type RefusedCall, type Roster, type Stands, type TendyLookup } from "../../../../packages/tend/src/ports"
+import { gatedWords, judgedAs, type Allowed, type Checked, type Checker, type Gated, type GatedCall, type RefusedBy, type RefusedCall, type Roster, type Stands, type TendyLookup } from "../../../../packages/tend/src/ports"
 import { wordsOf } from "../../../../packages/tend/src/tend"
 import { nowAt, type World } from "../../../../packages/world/src/index"
 
@@ -38,16 +38,18 @@ export type Check = { readonly check: CheckId; readonly call: GatedCall; readonl
 
 export type KeptRefusal = RefusedCall & { readonly check: CheckId }
 
-export const keptRefusals = list<KeptRefusal>(struct<KeptRefusal>({ check: CheckIdCodec, tendy: TendyIdCodec, call: text, reason: text, at: text }))
+const refusedBy = union<RefusedBy>({ tendy: {}, person: {}, toolkit: { toolkit: ToolkitIdCodec } })
+
+export const keptRefusals = list<KeptRefusal>(struct<KeptRefusal>({ check: CheckIdCodec, tendy: TendyIdCodec, by: refusedBy, call: text, reason: text, at: text }))
 
 export type KeptBefore = { readonly before: readonly KeptRefusal[]; keep(refusals: readonly KeptRefusal[]): void }
 
 const refusalOf = (check: Check): KeptRefusal | null => {
-  const who = check.call.caller.who
-  return check.decided.kind === "refused" && who.kind === "tendy" ? { check: check.check, tendy: who.tendy, call: gatedWords(check.call.gated), reason: check.decided.reason, at: check.at } : null
+  const judged = judgedAs(check.call.caller, check.call.madeBy)
+  return check.decided.kind === "refused" && judged !== null ? { check: check.check, tendy: judged.tendy, by: judged.by, call: gatedWords(check.call.gated), reason: check.decided.reason, at: check.at } : null
 }
 
-const sameRefusal = (one: KeptRefusal, other: KeptRefusal | null): boolean => other !== null && one.tendy === other.tendy && one.call === other.call && one.reason === other.reason && one.at === other.at
+const sameRefusal = (one: KeptRefusal, other: KeptRefusal | null): boolean => other !== null && one.tendy === other.tendy && JSON.stringify(one.by) === JSON.stringify(other.by) && one.call === other.call && one.reason === other.reason && one.at === other.at
 
 const refusalsAfter = (refusals: readonly KeptRefusal[], check: Check): readonly KeptRefusal[] => {
   const refusal = refusalOf(check)
@@ -59,7 +61,7 @@ const refusalsAfter = (refusals: readonly KeptRefusal[], check: Check): readonly
 
 export const refusedSeen = (refusals: readonly KeptRefusal[], seen: Roster): readonly RefusedCall[] => {
   const ids = new Set(seen.entries.map((entry) => entry.id))
-  return refusals.flatMap((one) => (ids.has(one.tendy) ? [{ tendy: one.tendy, call: one.call, reason: one.reason, at: one.at }] : []))
+  return refusals.flatMap((one) => (ids.has(one.tendy) ? [{ tendy: one.tendy, by: one.by, call: one.call, reason: one.reason, at: one.at }] : []))
 }
 
 export type Refusing = { readonly check: CheckId; readonly tendy: TendyId; readonly call: GatedCall; readonly key: string; readonly reason: string }

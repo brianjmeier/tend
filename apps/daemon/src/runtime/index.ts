@@ -34,7 +34,7 @@ import {
   type Telling,
   actsFor,
 } from "../../../../packages/tend/src/ports"
-import { AUTOMATIONS_OFF, awayCallsWords, hear, nobodyRuled, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, notPinnedWords, notReadWords, pinnedByWords, type ReadingHere, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
+import { AUTOMATIONS_OFF, awayCallsWords, hear, nobodyRuled, notItsOwnWords, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, notPinnedWords, notReadWords, pinnedByWords, type ReadingHere, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { nowAt, sleep, stampOf, TIP, type BuiltFrom, type MachineId, type ReadingAt, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -134,7 +134,7 @@ export type RuntimeOptions = {
   readonly root: () => TendyId | null
   readonly startable: () => readonly Startable[]
   readonly opensRole: (tendy: TendyId) => boolean
-  readonly onMachine: (machine: string, call: CallName, input: Json, signal: AbortSignal) => Promise<Answer>
+  readonly onMachine: (machine: string, within: ToolkitId, call: CallName, input: Json, signal: AbortSignal) => Promise<Answer>
   readonly give: (tendy: TendyId, path: string, label: string | null) => Promise<Answer>
   readonly raiseOn: (owner: TendyId, trouble: Trouble) => Promise<Answer>
   readonly offer: (toolkit: ToolkitId, by: TendyId, choices: readonly Offered[]) => Promise<Answer>
@@ -156,7 +156,7 @@ export type Runtime = {
   pressOn(board: Subject, sent: Sent, signal: AbortSignal | null): Promise<Answer>
   tellOn(board: Subject, region: RegionId, words: string): Promise<Answer>
   fields(tool: string): readonly InputField[] | null
-  run(call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
+  run(within: ToolkitId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
   judge(tendy: TendyId, gated: Gated, signal: AbortSignal | null): Promise<GateAnswer>
   live(): readonly LiveCall[]
   cancel(check: CheckId): boolean
@@ -164,7 +164,7 @@ export type Runtime = {
   outages(): readonly HeldOutage[]
   allowOnce(check: CheckId, by: Hand): Answer
   dismiss(check: CheckId, by: Hand): Answer
-  toolkitHand(garden: TendyId, toolkit: ToolkitId, madeBy: MadeBy): Opening
+  toolkitHand(garden: TendyId, toolkit: ToolkitId): Opening
   tendyHand(entry: RosterEntry, from: From, madeBy: MadeBy): Opening
   supervisorHand(over: Over, madeBy: MadeBy): Opening
   endAgain(connected: (heard: () => void, signal: AbortSignal) => void, signal: AbortSignal): Promise<void>
@@ -179,7 +179,7 @@ export const START_KEY_TOO_LONG = `the key is too long to keep: a start is kept 
 
 export const UNFINISHED_AT_MOST = 256
 
-export const REFUSED = partKey(["gate", "refused"])
+export const REFUSED = partKey(["gate", "refusals"])
 
 type Unfinished = { readonly tool: ToolkitId; readonly tendy: TendyId; readonly garden: TendyId; readonly by: Hand }
 
@@ -230,7 +230,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const toolkitStore = (toolkit: ToolkitId): Store => storeOver(writer, ["tools", toolkit])
   const tendyStore = (tendy: TendyId): Store => storeOver(writer, tendyStoreScope(tendy))
   const opening = (caller: Caller, madeBy: MadeBy, store: Store, toolkit: ToolkitId | null): Opening => ({ host, caller, madeBy, machine, build, builtFrom, world, folders, store, toolkit })
-  const toolkitHand = (garden: TendyId, toolkit: ToolkitId, madeBy: MadeBy): Opening => opening(toolkitCaller(garden), madeBy, toolkitStore(toolkit), toolkit)
+  const toolkitHand = (garden: TendyId, toolkit: ToolkitId): Opening => opening(toolkitCaller(garden), { kind: "toolkit", toolkit }, toolkitStore(toolkit), toolkit)
   const supervisorHand = (over: Over, madeBy: MadeBy): Opening => opening(supervisorCaller(lookup.now(), over), madeBy, toolkitStore(over.toolkit), over.toolkit)
 
   const reviews = outages(world.clock, {
@@ -242,7 +242,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   })
   const checker: Checker = {
     check: async (gated) => {
-      const subject = judgedAs(gated.caller, gated.madeBy)
+      const subject = judgedAs(gated.caller, gated.madeBy)?.tendy ?? null
       if (subject === null) return { kind: "allowed", allowed: [] }
       const code = registry()
       const over = supervisorsOver(lookup.now(), code.supervising(), subject)
@@ -291,20 +291,28 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const tool = code.tool(call)
     if (tool === null) return answered(refused({ kind: "unknown", closest: closest(call, caller.role === null ? [] : (code.role(caller.role)?.tools ?? [])) }, `no tool is called ${call}`))
     const toolkit = toolkitOf(call)
-    const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: tool.onlyReads }, at: nowAt(world.clock), madeBy }
-    if (caller.kind === "person") {
-      const heard = await checker.check(gated)
-      if (heard.kind === "refused") return answered(heard.by === null ? refused("denied", `${call} was refused: ${heard.reason}`) : refusedBy(heard.by, call, heard.reason))
-      return settleTool(opening(caller, madeBy, toolkitStore(toolkit), toolkit), call, tool, input, watched(signal))
-    }
+    const ruled = await judging({ check, caller, gated: { kind: "tool", call, input, onlyReads: tool.onlyReads }, at: nowAt(world.clock), madeBy }, call, signal)
+    if (ruled !== null) return ruled
+    return settleTool(opening(caller, madeBy, toolkitStore(toolkit), toolkit), call, tool, input, watched(signal))
+  }
+
+  const judging = async (gated: GatedCall, call: CallName, signal: AbortSignal): Promise<Settled | null> => {
     const judgment = await judged.judge(gated, signal).catch((error: unknown) => {
       if (signal.aborted) return null
       throw error
     })
     if (judgment === null || signal.aborted) return cancelled(signal, life.signal)
-    if (judgment.kind === "pending") return answered(queued(`the gate to decide ${check}`, "gate"))
+    if (judgment.kind === "pending") return answered(queued(`the gate to decide ${gated.check}`, "gate"))
     if (judgment.kind === "refused") return answered(judgment.by === null ? refused("denied", `${call} was refused: ${judgment.reason}`) : refusedBy(judgment.by, call, judgment.reason))
-    return settleTool(opening(caller, madeBy, toolkitStore(toolkit), toolkit), call, tool, input, watched(signal))
+    return null
+  }
+
+  const ruledOnMachine = async (tend: Tend, within: ToolkitId, machine: string, call: CallName, input: Json): Promise<Answer> => {
+    const tool = registry().tool(call)
+    if (tool === null) return refused({ kind: "unknown", closest: [] }, `no tool is called ${call}`)
+    const check = CheckId.spelled(`check-${world.ids.mint()}`)
+    const ruled = await judging({ check, caller: tend.caller, gated: { kind: "tool", call, input, onlyReads: tool.onlyReads }, at: nowAt(world.clock), madeBy: tend.madeBy }, call, tend.signal)
+    return ruled === null ? onMachine(machine, within, call, input, tend.signal) : settledAnswer(ruled)
   }
 
   const called = async (caller: Caller, within: ToolkitId | null, name: string, input: Json, madeBy: MadeBy, from: AbortSignal | null): Promise<Answer> => {
@@ -417,16 +425,17 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return done("unlistened", id)
   }
 
-  const ownRun = async (name: string, input: Json, from: AbortSignal | null): Promise<Answer> => {
+  const ownRun = async (within: ToolkitId, name: string, input: Json, from: AbortSignal | null): Promise<Answer> => {
     const parsed = CallName.parse(name)
     if (parsed.kind === "refused") return refused("invalid", `${name} is not a call: name it toolkit.tool`)
     const call = parsed.id
+    if (toolkitOf(call) !== within) return refused("denied", notItsOwnWords(within, call))
     const over = root()
     if (over === null) return refused({ kind: "unknown", closest: [] }, `${call} is run over the root's garden, and no Home is known to this daemon yet: start Home, or ask again once the machine it runs on has listed it`)
     const tool = registry().tool(call)
     if (tool === null) return refused({ kind: "unknown", closest: closest(call, Object.keys(registry().toolkit(toolkitOf(call))?.tools ?? {}).map((one) => `${toolkitOf(call)}.${one}`)) }, `no tool is called ${call}`)
     const signal = AbortSignal.any(from === null ? [life.signal] : [life.signal, from])
-    return settledAnswer(await settleTool(toolkitHand(over, toolkitOf(call), { kind: "caller" }), call, tool, input, watched(signal)))
+    return settledAnswer(await settleTool(toolkitHand(over, within), call, tool, input, watched(signal)))
   }
 
   const roleNow = (tendy: TendyId): RoleId => getTendy(lookup.now(), tendy)?.role ?? UNWORN
@@ -460,7 +469,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const host: Host = {
     call: (tend, within, call, input) => called(tend.caller, within, call, input, tend.madeBy, tend.signal),
-    onMachine: (tend, machine, call, input) => onMachine(machine, call, input, tend.signal),
+    onMachine: ruledOnMachine,
     start: startBy,
     fork: async (tend, by, role, brief, place, name) => {
       const refusing = briefed(role, brief, place === "beside" ? tend.caller.garden : by)
@@ -671,7 +680,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       return
     }
     runningEnds.add(key)
-    const opened = openTend(toolkitHand(one.garden, one.tool, { kind: "caller" }))
+    const opened = openTend(toolkitHand(one.garden, one.tool))
     const over = new AbortController()
     const late = sleep(world.clock, TOOL_DEADLINE_MS, AbortSignal.any([over.signal, life.signal])).then(
       () => Promise.reject(new Error(`it was still running after ${TOOL_DEADLINE_MS / 1000} s`)),

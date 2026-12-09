@@ -741,7 +741,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     listened: () => schedule?.changed(),
     automations: automationsFor,
     root: roster.root,
-    onMachine: async (on, call, input, signal) => ranIn(outcomeIn(await askedIn("tools.run", { machine: on, call, input }, TEND_HAND, signal))),
+    onMachine: async (on, within, call, input, signal) => ranIn(outcomeIn(await askedIn("tools.run", { machine: on, within, call, input }, TEND_HAND, signal))),
     give: async (tendy, path, label) => {
       const entry = getTendy(roster.roster(), tendy)
       return entry === null ? refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept on ${machine}, so it gives nothing from here`) : given.give(tendy, entry.name, path, label)
@@ -1177,7 +1177,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("gate.judge", "tendy", async (input, as, signal): Promise<GateAnswer> => (as.kind === "tendy" ? judged(as.tendy, input, signal) : { kind: "refuse", reason: "the gate judges a Tendy's own call, by the credential its run was given" })),
       procedure("tools.published", "app", async () => looking.published()),
       procedure("tools.call", "tendy", async (input, as, signal) => (as.kind === "tendy" ? running.call(as.tendy, input.call, input.input, signal) : refused("denied", "a tool is called by a Tendy"))),
-      procedure("tools.run", "runtime", async (input, as, signal) => (as.kind === "runtime" && as.hand.kind === "tend" ? running.run(input.call, input.input, signal) : refused("denied", RUN_IN_TENDS_HAND))),
+      procedure("tools.run", "runtime", async (input, as, signal) => (as.kind === "runtime" && as.hand.kind === "tend" ? running.run(input.within, input.call, input.input, signal) : refused("denied", RUN_IN_TENDS_HAND))),
       procedure("mail.deliver", "runtime", (input, as) => letters.deliver(handOf(as), input)),
       procedure("waiting.drop", "app", (input) => waits.drop(input.id)),
       reading("files.given", "runtime", async (input, as, signal) => (inTendsHand(as) ? answered(await given.waitFor(input.after, input.waitMs, signal)) : { kind: "refused", error: "invalid", why: GIVES_IN_TENDS_HAND })),

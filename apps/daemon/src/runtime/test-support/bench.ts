@@ -447,7 +447,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     listened: () => looking.changed(),
     automations: lit,
     root: roster.root,
-    onMachine: async () => refused("unreachable", "no tool runs on another machine on the daemon's bench"),
+    onMachine: (_machine, within, call, input, signal) => calls.run(within, call, input, signal),
     give: async () => refused("unreachable", "no file is given in this test"),
     raiseOn: (owner, trouble) => asks.raiseAs(owner, trouble, "tendy"),
     offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
