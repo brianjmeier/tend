@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 
-import { accountCardWords, appliesClash, bannedPick, CONDITION_WORDS, credentialWords, duplicateMap, duplicateWords, LadderName, LIMIT_KINDS, MAP_KIND_WORDS, modelOfTarget, modelRunBy, sameTarget, SettingId, sameCredential, securityMoveOf, targetOf, type CardId, type Effort, type Json, type MapApplies, type ModelTarget, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type RoleInfo, type TendyId, roleNameOf, type AppliesNamer } from "../../../../packages/protocol/src/index"
+import { accountCardWords, appliesClash, bannedPick, replacedBy, CONDITION_WORDS, credentialWords, duplicateMap, duplicateWords, LadderName, LIMIT_KINDS, MAP_KIND_WORDS, modelOfTarget, modelRunBy, sameTarget, SettingId, sameCredential, securityMoveOf, targetOf, type CardId, type Effort, type Json, type MapApplies, type ModelTarget, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type RoleInfo, type TendyId, roleNameOf, type AppliesNamer } from "../../../../packages/protocol/src/index"
 import { machineHeadingOf } from "../../../../packages/view/src/machines"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
@@ -960,19 +960,21 @@ const readRows = (maps: readonly KeptMap[], machineOf: MachineOf, readKept: Read
       }),
     }
   })
-  return { read: withClashes(read, named), own }
+  return { read: settled(read, named), own }
 }
 
 const sourceOf = (row: MapRowData): string | null => row.keptAbove?.words ?? null
 
-const withClashes = (read: readonly Read[], named: AppliesNamer): readonly Read[] => {
-  const earlier: ShownItem[] = []
+const settled = (read: readonly Read[], named: AppliesNamer): readonly Read[] => {
+  const earlier: MapRowData[] = []
   return read.map((one) => {
     if (one.kind === "unread") return one
-    const rows = one.rows.map((row) => {
-      const clash = earlier.map((other) => appliesClash([other, row.map], named)).find((words) => words !== null) ?? null
-      earlier.push(row.map)
-      return { ...row, clash: clash === null ? null : capital(clash) }
+    const rows = one.rows.flatMap((row) => {
+      const nearer = earlier.filter((other) => sourceOf(other) !== sourceOf(row)).map((other) => other.map)
+      if (row.at === null && replacedBy(row.map, nearer)) return []
+      const clash = earlier.filter((other) => sourceOf(other) === sourceOf(row)).map((other) => appliesClash([other.map, row.map], named)).find((words) => words !== null) ?? null
+      earlier.push(row)
+      return [{ ...row, clash: clash === null ? null : capital(clash) }]
     })
     return { ...one, rows }
   })

@@ -81,6 +81,7 @@ const kept = (...values: readonly unknown[]): readonly KeptMap[] => values.map((
 
 const FROM_HOME = { words: "from Home", tone: "plain" } as const
 const FROM_SHOP = { words: "from Shop", tone: "plain" } as const
+const keptAt = (keptAbove: KeptMap["keptAbove"], ...values: readonly unknown[]): readonly KeptMap[] => values.map((value) => ({ value: value as Json, keptAbove }))
 
 type Writes = (readonly Json[])[]
 
@@ -206,7 +207,7 @@ describe("the fallback editor hosted on its own", () => {
     hostedWith(
       [
         { value: DAILY as unknown as Json, keptAbove: FROM_HOME },
-        { value: { ...DAILY, start: "b" } as unknown as Json, keptAbove: FROM_SHOP },
+        { value: { ...DAILY, start: "b", applies: { kind: "roles", roles: ["builder"] } } as unknown as Json, keptAbove: FROM_SHOP },
       ],
       null,
       sized(AS_ESTIMATED),
@@ -738,6 +739,26 @@ describe("a map's name and what it applies to", () => {
   test("two maps applying to one garden say so by the garden's name, never its id", async () => {
     await hosted({ ...DAILY, applies: { kind: "gardens", gardens: ["t-shop"] } }, { ...DAILY, name: "spare", applies: { kind: "gardens", gardens: ["t-shop"] } })
     expect(within(mapRow("accounts", "spare")).getByText(/both apply to/).textContent).toBe("The Accounts maps daily and spare both apply to the garden Shop: a garden takes one")
+  })
+
+  test("a garden's own maps the same as Home's are drawn once, with no clash: Home's copies they replace are left out", async () => {
+    const builder = { ...CAREFUL, name: "Builder", applies: { kind: "roles", roles: ["builder"] } }
+    hostedWith([...kept(DAILY, builder), ...keptAt(FROM_HOME, DAILY, builder)], null, sized(AS_ESTIMATED))
+    await waitFor(() => expect(mapRow("accounts", "daily")).not.toBeNull())
+    expect([document.querySelectorAll("[data-fallback-map]").length, document.querySelectorAll("[data-fallback-map] [role=alert]").length, within(document.body).queryByText("from Home")]).toEqual([2, 0, null])
+  })
+
+  test("a map from Home stays while it still applies somewhere the garden's own do not, and no clash is said across the two", async () => {
+    const builder = { ...CAREFUL, name: "Builder", applies: { kind: "roles", roles: ["builder"] } }
+    hostedWith([...kept(builder), ...keptAt(FROM_HOME, { ...builder, name: "Both", applies: { kind: "roles", roles: ["builder", "reviewer"] } })], null, sized(AS_ESTIMATED))
+    await waitFor(() => expect(mapRow("models", "Both")).not.toBeNull())
+    expect([within(mapRow("models", "Both")).getByText("from Home") !== null, document.querySelectorAll("[data-fallback-map] [role=alert]").length]).toEqual([true, 0])
+  })
+
+  test("two maps from Home applying to the same Tendies still say so", async () => {
+    hostedWith(keptAt(FROM_HOME, DAILY, { ...DAILY, name: "spare" }), null, sized(AS_ESTIMATED))
+    await waitFor(() => expect(mapRow("accounts", "spare")).not.toBeNull())
+    expect(within(mapRow("accounts", "spare")).getByRole("alert").textContent).toBe("The Accounts maps daily and spare both apply to everything: one map of a kind applies to everything")
   })
 
   test("two maps of one kind applying to the same Tendies is said under the map that clashes, and nothing is written", async () => {

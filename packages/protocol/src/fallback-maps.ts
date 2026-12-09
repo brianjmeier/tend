@@ -397,6 +397,14 @@ export const appliesClash = <C>(maps: readonly FallbackItem<C>[], named: Applies
   return clashes[0] ?? null
 }
 
+const BY_ID: AppliesNamer = { role: (role) => role, garden: (garden) => garden }
+
+export const replacedBy = <C>(map: FallbackItem<C>, nearer: readonly FallbackItem<C>[]): boolean => {
+  const taken = nearer.filter((other) => other.kind === map.kind).flatMap((other) => appliedTo(other.applies, BY_ID).map((one) => one.key))
+  const keys = appliedTo(map.applies, BY_ID).map((one) => one.key)
+  return keys.length > 0 && keys.every((key) => taken.includes(key))
+}
+
 export const isMapOfAKind = (item: unknown): boolean => isRecord(item) && "kind" in item
 
 const NEITHER = "it is neither an old fallback list nor an Accounts map or a Models map"

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { appliesClash, type AppliesNamer, fallbackItemCodec, isMapOfAKind, keptFallbacksOf, limitOf, limitsReportedBy, machineStartOf, modelRunBy, pairOfChain, pairOfLadder, refusalTakes, securityMoveOf, type AccountCondition, type AccountsMap, type FallbackItem, type KeptLadder, type ModelsMap } from "./fallback-maps"
+import { appliesClash, replacedBy, type AppliesNamer, fallbackItemCodec, isMapOfAKind, keptFallbacksOf, limitOf, limitsReportedBy, machineStartOf, modelRunBy, pairOfChain, pairOfLadder, refusalTakes, securityMoveOf, type AccountCondition, type AccountsMap, type FallbackItem, type KeptLadder, type ModelsMap } from "./fallback-maps"
 import { CardId, Effort, LadderName, ModelId, ProgramName, RoleId, TendyId } from "./ids"
 import { pickedCredential, REST, samePicked, type Picked, type PickedCredential } from "./picks"
 
@@ -224,6 +224,20 @@ describe("two maps of one kind applying to the same Tendies", () => {
       "the Models maps a and b both apply to everything: one map of a kind applies to everything",
       null,
     ])
+  })
+
+  test("a map kept further up is replaced only once nearer maps of its kind take every Tendy it applies to", () => {
+    const builder = { kind: "roles", roles: ["builder"] }
+    const both = { kind: "roles", roles: ["builder", "fixer"] }
+    const [farBuilder, farBoth, farEverything, farNothing] = kept(accounts("x", builder), accounts("y", both), accounts("z", { kind: "everything" }), accounts("n", { kind: "roles", roles: [] }))
+    expect([
+      replacedBy(farBuilder!, kept(accounts("a", builder))),
+      replacedBy(farBoth!, kept(accounts("a", builder))),
+      replacedBy(farBoth!, kept(accounts("a", builder), accounts("b", { kind: "roles", roles: ["fixer"] }))),
+      replacedBy(farEverything!, kept(accounts("a", { kind: "everything" }))),
+      replacedBy(farBuilder!, kept(models("a", builder))),
+      replacedBy(farNothing!, kept(accounts("a", builder))),
+    ]).toEqual([true, false, true, true, false, false])
   })
 })
 
