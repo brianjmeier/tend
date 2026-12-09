@@ -5,7 +5,7 @@ import { cp, readFile, rm, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { BuildId, PageId, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type Json, type TendyLine, type TranscriptRow, list, text, struct, whole, json, nullable, at, answer as answerCodec, type Skill } from "../../../packages/protocol/src/index"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
-import { fakeAdapters, fakeProgram } from "../../../packages/programs/src/fake"
+import { fakeAdapters, fakeProgram, type FakeProgram, type Step } from "../../../packages/programs/src/fake"
 import { done, doneAll, queued, refused } from "../../../packages/tend/src/answers"
 import { NONE, type Capabilities } from "../../../packages/programs/src/index"
 import type { Pipe } from "../../../packages/pipe/src/index"
@@ -26,7 +26,7 @@ import { diagnostics } from "./diagnostics/index"
 import { runIsolateChild } from "./isolate/child"
 import { ISOLATE_FLAG } from "./isolate/index"
 import { createDaemonRuntime } from "./scope/daemon-runtime"
-import { daemonStop, STOP_GRACE_MS } from "./scope/stop"
+import { daemonStop, STOP_GRACE_MS, type Ending } from "./scope/stop"
 import { fakeSecretStore } from "./settings/fake"
 import { fetchOver } from "./mcp-proxy/index"
 import { worktrees } from "./worktrees/index"
@@ -1906,14 +1906,21 @@ export default defineToolkit({
 describe("a Tendy cut off mid-turn by a restart carries on", () => {
   const CONTINUED = "Continue the interrupted work."
 
-  type Restarted = Daemon & { readonly reports: readonly string[]; readonly ahead: (ms: number) => void }
+  type Restarted = Daemon & { readonly reports: readonly string[]; readonly exits: readonly number[]; readonly entered: () => number; readonly ahead: (ms: number) => void; asked(ending: Ending): Promise<void> }
 
-  const untouchedAt = async (under: string, home: string): Promise<Restarted> => {
+  const scriptedAt = async (under: string, home: string, turns: readonly (readonly Step[])[], launching: Promise<void>): Promise<Restarted> => {
     const real = helperStandIn(realWorld())
     let skew = 0
     const world = { ...real, clock: { ...real.clock, now: () => real.clock.now() + skew } }
     const runtime = createDaemonRuntime()
-    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
+    const played = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
+    turns.forEach((turn) => played.play(turn))
+    let entered = 0
+    const program: FakeProgram = { ...played, launch: async (plan, signal) => {
+      entered += 1
+      await launching
+      return played.launch(plan, signal)
+    } }
     const reports: string[] = []
     const report = (what: string, error: unknown): void => {
       reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`)
@@ -1921,8 +1928,12 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     const watched = diagnosed(world)
     const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: imported, report, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home, models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: watched.diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
-    return yolo({ under, socket: composed.socket, app, program, reports, ahead: (ms: number) => { skew += ms }, stop: () => runtime.dispose() })
+    const exits: number[] = []
+    const stopping = daemonStop({ timers: world.clock, log: () => {}, drain: runtime.dispose, unsettled: runtime.unsettled, report, exit: (code) => { exits.push(code) } })
+    return yolo({ under, socket: composed.socket, app, program, reports, exits, entered: () => entered, ahead: (ms: number) => { skew += ms }, asked: stopping, stop: () => runtime.dispose() })
   }
+
+  const untouchedAt = (under: string, home: string): Promise<Restarted> => scriptedAt(under, home, [], Promise.resolve())
 
   const daemonAt = async (under: string, home: string): Promise<Restarted> => automationsOn(await untouchedAt(under, home))
 
@@ -2052,6 +2063,110 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     const rows = await until(() => rowsOf(second, cut), (seen) => seen.some((row) => row.kind === "agent" && row.words === "carrying on"))
     await second.stop()
     expect([left, carried, launchedIn(second), continues(rows).length, second.reports]).toEqual([[[], "stoppedByDaemon"], { kind: "done", done: { continued: cut } }, [cut], 1, []])
+  })
+
+  const CARRYING: readonly (readonly Step[])[] = [[{ kind: "say", text: "carrying on" }, { kind: "agent", name: "helper" }]]
+
+  const carriedOn = async (daemon: Restarted, tendy: TendyId): Promise<readonly [number, string]> => {
+    const rows = await until(() => rowsOf(daemon, tendy), (seen) => seen.some((row) => row.kind === "agent" && row.words === "carrying on"))
+    return [continues(rows).length, await stateOf(daemon, tendy)]
+  }
+
+  const endsFirst = async (daemon: Restarted): Promise<TendyId> => {
+    const cut = await startBuilder(daemon)
+    daemon.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }, { kind: "exit", code: null }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy: cut, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [], pointed: [] })
+    await until(() => stateOf(daemon, cut), (state) => state === "working")
+    await until(async () => {
+      daemon.program.carryOn()
+      return stateOf(daemon, cut)
+    }, (state) => state !== "working")
+    return cut
+  }
+
+  const EXITS: readonly (readonly [Ending, number])[] = [["asked", 0], ["SIGTERM", 0], ["SIGINT", 0], ["failed", 1]]
+
+  for (const [ending, code] of EXITS) {
+    test(`a turn cut by the stop ${ending} asks for is carried on at the next start, told once to continue, and works`, async () => {
+      const under = await scratch()
+      const home = await scratch()
+      const first = await daemonAt(under, home)
+      const { cut } = await midTurn(first)
+      await first.asked(ending)
+      const second = await scriptedAt(under, home, CARRYING, Promise.resolve())
+      const carried = await carriedOn(second, cut)
+      await second.stop()
+      expect([first.exits, carried, launchedIn(second), second.reports]).toEqual([[code], [1, "working"], [cut], []])
+    })
+  }
+
+  test("a turn whose program ended first, as when the machine goes down and every process is told to stop, is carried on at the next start, told once to continue, and works", async () => {
+    const under = await scratch()
+    const home = await scratch()
+    const first = await daemonAt(under, home)
+    const cut = await endsFirst(first)
+    await first.asked("SIGTERM")
+    const second = await scriptedAt(under, home, CARRYING, Promise.resolve())
+    const carried = await carriedOn(second, cut)
+    await second.stop()
+    expect([carried, launchedIn(second), second.reports]).toEqual([[1, "working"], [cut], []])
+  })
+
+  test("with nothing chosen, a turn whose program ended first says at the next start that Tend stopped it, and is not launched", async () => {
+    const under = await scratch()
+    const home = await scratch()
+    const first = await untouchedAt(under, home)
+    const cut = await endsFirst(first)
+    await first.asked("SIGTERM")
+    const second = await untouchedAt(under, home)
+    const state = await until(() => stateOf(second, cut), (seen) => seen === "stoppedByDaemon")
+    await second.asked("asked")
+    expect([state, launchedIn(second), second.reports]).toEqual(["stoppedByDaemon", [], []])
+  })
+
+  test("with nothing chosen, a turn cut by the asked stop says at the next start that Tend stopped it, and is not launched", async () => {
+    const under = await scratch()
+    const home = await scratch()
+    const first = await untouchedAt(under, home)
+    const { cut } = await midTurn(first)
+    await first.asked("asked")
+    const second = await untouchedAt(under, home)
+    const state = await until(() => stateOf(second, cut), (seen) => seen === "stoppedByDaemon")
+    await second.asked("asked")
+    expect([state, launchedIn(second), second.reports]).toEqual(["stoppedByDaemon", [], []])
+  })
+
+  test("a turn the person stopped before the daemon stopped is not carried on at the next start", async () => {
+    const under = await scratch()
+    const home = await scratch()
+    const first = await daemonAt(under, home)
+    const { cut } = await midTurn(first)
+    await rpc(first, "tendies.stop", first.app, { tendy: cut })
+    await until(() => stateOf(first, cut), (state) => state === "idle")
+    await first.asked("asked")
+    const second = await scriptedAt(under, home, CARRYING, Promise.resolve())
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const left = [launchedIn(second), await stateOf(second, cut), continues(await rowsOf(second, cut)).length]
+    await second.asked("asked")
+    expect([left, second.reports]).toEqual([[[], "idle", 0], []])
+  })
+
+  test("a start stopped while its revive launches the cut Tendy tells it nothing, and the start after tells it once to continue and it works", async () => {
+    const under = await scratch()
+    const home = await scratch()
+    const first = await daemonAt(under, home)
+    const { cut } = await midTurn(first)
+    await first.asked("asked")
+    const held = Promise.withResolvers<void>()
+    const second = await scriptedAt(under, home, CARRYING, held.promise)
+    const entered = await until(async () => second.entered(), (count) => count > 0)
+    const stopping = second.asked("SIGTERM")
+    held.resolve()
+    await stopping
+    const third = await scriptedAt(under, home, CARRYING, Promise.resolve())
+    const carried = await carriedOn(third, cut)
+    await third.stop()
+    expect([entered, second.exits, carried, third.reports]).toEqual([1, [0], [1, "working"], []])
   })
 })
 
