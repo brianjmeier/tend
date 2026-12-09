@@ -1,4 +1,4 @@
-import { defineToolkit, done, placeWordsOf, refused, refusesNothing, succeeded, text, type Answer, type Ending, type Json, type Output, type Tend } from "tend"
+import { defineToolkit, done, handedOn, placeWordsOf, refused, refusesNothing, succeeded, text, type Answer, type Ending, type Json, type Output, type Tend } from "tend"
 
 const SCRIPT = "tunnels.script"
 const HOST = "tunnels.host"
@@ -52,7 +52,7 @@ const runScript = async (tend: Tend, args: readonly string[]): Promise<Read<Outp
   const remote = remoteOf(tend)
   if (remote.kind === "refused") return remote
   if (remote.value === null) return { kind: "refused", answer: refused("invalid", `the tunnel script needs the remote host and user: set ${HOST} and ${USER} in Home's settings`) }
-  const env = [["WORK_HOST", remote.value.host], ["WORK_USER", remote.value.user]] as const
+  const env = [...handedOn(tend.world.env, ["PATH", "HOME"]), ["WORK_HOST", remote.value.host], ["WORK_USER", remote.value.user]] as const
   return read(await tend.world.processes.run({ program: script.value, args, cwd: "/", env, stdin: new Uint8Array() }, tend.signal))
 }
 

@@ -42,6 +42,16 @@ describe("tunnels.tunnel", () => {
     expect(ran[0]?.env).toEqual([["WORK_HOST", "work.example"], ["WORK_USER", "builder"]])
   })
 
+  test("the script is found on the PATH programs launch on and runs in the person's home, which it keeps its tunnels under", async () => {
+    const { g, builder, processes } = withRemote()
+    g.world.env.set("PATH", "/home/someone/.local/bin:/usr/bin")
+    g.world.env.set("HOME", "/home/someone")
+    g.world.env.set("UNRELATED", "kept back")
+    processes.script("tunnel", ends(0, "Tunnel :3000 up (PID 4242)\n", ""))
+    await builder.call("tunnels.tunnel", { port: 3000 })
+    expect(processes.ran()[0]?.env).toEqual([["PATH", "/home/someone/.local/bin:/usr/bin"], ["HOME", "/home/someone"], ["WORK_HOST", "work.example"], ["WORK_USER", "builder"]])
+  })
+
   test("a tunnel that does not come up is refused unreachable with what the script said", async () => {
     const { builder, processes } = withRemote()
     processes.script("tunnel", ends(0, "", "ERROR: (gcloud.compute.start-iap-tunnel) Reauthentication required"))
