@@ -197,7 +197,6 @@ function SecretLine({ secret, onKeep }: { readonly secret: ShownSecret; readonly
 function ServerEnds({ row, onSignIn, onSignOut, onEdit, onRemove }: { readonly row: McpProxyServerRow; readonly onSignIn: () => void; readonly onSignOut: () => void; readonly onEdit: () => void; readonly onRemove: () => void }) {
   return (
     <>
-      <span className={cx(MARK, "whitespace-nowrap")}>{row.signedIn ? "signed in" : "signed out"}</span>
       <Press kind="ghost" icon="external" onClick={onSignIn}>
         {row.signedIn ? "Sign in again" : "Sign in"}
       </Press>
@@ -314,6 +313,7 @@ export function McpProxyRows({ listed, state, calls, at }: { readonly listed: Li
               </>
             }
             from={null}
+            facts={<span className={cx(MARK, "whitespace-nowrap")}>{row.signedIn ? "signed in" : "signed out"}</span>}
             ends={<ServerEnds row={row} onSignIn={() => void begin(row.name)} onSignOut={() => void signOut(row.name)} onEdit={() => setOpened({ kind: "editing", server: row.name })} onRemove={() => void remove(row.name)} />}
             under={
               <>

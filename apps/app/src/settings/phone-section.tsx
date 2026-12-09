@@ -95,10 +95,14 @@ function Device({ device, act }: { readonly device: Shown; readonly act: (call: 
         </>
       }
       from={null}
-      ends={
+      facts={
         <>
           <span className={MARK}>{device.seen}</span>
           <span className={MARK}>{device.paired}</span>
+        </>
+      }
+      ends={
+        <>
           {asking ? null : <IconButton name="trash" label={`Revoke ${device.name}`} size={14} box={24} className="" onClick={() => setAsking(true)} />}
         </>
       }

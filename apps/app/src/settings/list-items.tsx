@@ -113,6 +113,7 @@ export function ListRows({ label, titledBy, shows, starts, fields, offers, items
                 )
               }
               from={words(item.from)}
+              facts={null}
               ends={
                 isOwn(item.from) ? (
                   <IconButton name="trash" label={`Remove ${titleOf(item.value, titledBy)}`} size={14} box={24} className="" onClick={() => removed(own.filter((_, index) => index !== at))} />

@@ -4,7 +4,7 @@ import type { Call, Refused, Waits } from "../../../../../../packages/client/src
 import { CREDENTIAL_WORDS, limitKindWords, OWN_SIGN_IN_WORDS, type AccountRow, type AccountSpent, type Answer, type DailyReset, type ProgramAccounts, type ProgramName, type SignInAccount, type SignInStanding, type SignInStarted, type SignInUnderWay, type SignsIn } from "../../../../../../packages/protocol/src/index"
 import { TimeOfDay } from "../../../kit/time-field"
 import { cx, Icon } from "../../../kit/icons"
-import { FOCUS_RING, IconButton, labelledPress, Press, TYPED } from "../../../kit/primitives"
+import { FOCUS_RING, IconButton, Press, pressClass, TYPED } from "../../../kit/primitives"
 import { ComboboxFace, type HeldPress } from "../combobox/combobox"
 import { IN_THE_WINDOW, OverlaysIn } from "../../place"
 import { noticeOf } from "../../../outcome"
@@ -208,7 +208,7 @@ function SignableAccount({ row, program, signs, underWay, spent, calls, act, rer
       {panel}
     </>
   )
-  if (row.kind === "own") return <RecordLine busy={false} marks={{ "data-account-row": `${program}/own` }} title={<Said words={OWN_SIGN_IN_WORDS} className="min-w-0" />} from={null} ends={press} under={under} />
+  if (row.kind === "own") return <RecordLine busy={false} marks={{ "data-account-row": `${program}/own` }} title={<Said words={OWN_SIGN_IN_WORDS} className="min-w-0" />} from={null} facts={null} ends={press} under={under} />
   return (
     <RecordLine busy={false}
       marks={{ "data-account-row": `${program}/${row.name}` }}
@@ -219,9 +219,9 @@ function SignableAccount({ row, program, signs, underWay, spent, calls, act, rer
         </>
       }
       from={null}
+      facts={signedOutBy(row.spent) ? null : <Said words={STATE_WORDS[row.state]} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} />}
       ends={
         <>
-          {signedOutBy(row.spent) ? null : <Said words={STATE_WORDS[row.state]} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} />}
           {press}
           <RemovePress name={row.name} onRemove={() => void act(() => calls.remove(program, row.name))} />
         </>
@@ -241,12 +241,12 @@ function TagAccount({ row, program, spent, calls, act }: { readonly row: Extract
       marks={{ "data-account-row": `${program}/${row.name}` }}
       title={<Said words={row.name} className="min-w-[80px] font-mono" />}
       from={null}
+      facts={<Said words={CREDENTIAL_WORDS.tag} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} />}
       ends={
         <>
-          <Said words={CREDENTIAL_WORDS.tag} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} />
-          <button type="button" className={cx(labelledPress("ghost"), "max-w-full")} onClick={() => setScheduling(!scheduling)}>
+          <button type="button" className={cx(pressClass("ghost"), "min-w-0 max-w-max @max-[520px]/record:flex-[1_1_0]")} onClick={() => setScheduling(!scheduling)}>
             <Icon name="clock" size={14} />
-            <Said words={resetWords(row.reset)} className="" />
+            <Said words={resetWords(row.reset)} className="min-w-0 truncate" />
           </button>
           <RemovePress name={row.name} onRemove={() => void act(() => calls.remove(program, row.name))} />
         </>

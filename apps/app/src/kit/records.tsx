@@ -1,8 +1,8 @@
 import type { ReactNode } from "react"
 
 import { cx } from "./icons"
-import { IconButton } from "./primitives"
 import { Marked } from "./source-mark"
+import { IconButton } from "./primitives"
 
 export type RecordMarks = { readonly [attribute: `data-${string}`]: string }
 
@@ -10,17 +10,24 @@ const LINE = "flex min-h-[44px] min-w-0 flex-wrap items-center gap-x-3 gap-y-2 p
 
 export const UNDER_MARK = "pl-[26px]"
 
-const STACKED_ENDS = "@max-[520px]/record:order-last"
-
-export function RecordLine({ marks, title, from, ends, under, busy }: { readonly marks: RecordMarks; readonly title: ReactNode; readonly from: string | null; readonly ends: ReactNode; readonly under: ReactNode; readonly busy: boolean }) {
+export function RecordLine({ marks, title, from, facts, ends, under, busy }: { readonly marks: RecordMarks; readonly title: ReactNode; readonly from: string | null; readonly facts: ReactNode; readonly ends: ReactNode; readonly under: ReactNode; readonly busy: boolean }) {
   return (
     <li data-list-item="" {...marks} aria-busy={busy} className="@container/record border-b border-line">
       <div className={LINE}>
         <span data-record-title="" className="flex min-w-[180px] flex-1 flex-wrap items-center gap-2 break-words">{title}</span>
         {from === null ? null : <Marked from={from}>{null}</Marked>}
-        {ends === null ? null : (
-          <span data-record-ends="" className={cx("ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-3", STACKED_ENDS)}>
-            {ends}
+        {facts === null && ends === null ? null : (
+          <span className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-3 @max-[520px]/record:contents">
+            {facts === null ? null : (
+              <span data-record-facts="" className="flex min-w-0 flex-wrap items-center gap-3 @max-[520px]/record:basis-full">
+                {facts}
+              </span>
+            )}
+            {ends === null ? null : (
+              <span data-record-ends="" className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-3 @max-[520px]/record:order-last @max-[520px]/record:basis-full">
+                {ends}
+              </span>
+            )}
           </span>
         )}
         {under === null ? null : <div className="flex min-w-0 basis-full flex-col gap-1">{under}</div>}

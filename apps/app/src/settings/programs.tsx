@@ -60,10 +60,9 @@ function ProgramRow({ item, at, own, picks, found, now, words, save }: { readonl
         </span>
       }
       from={at === null ? words : null}
+      facts={at === null ? <span className={MARK}>{on ? "on" : "off"}</span> : null}
       ends={
-        at === null ? (
-          <span className={MARK}>{on ? "on" : "off"}</span>
-        ) : (
+        at === null ? null : (
           <>
             <Switch label={`${shown ?? "This program"} is ${on ? "on" : "off"}`} on={on} onFlip={(next) => changed({ on: next })} />
             <RemovePress name={shown ?? "this program"} onRemove={() => void written(own.filter((_, index) => index !== at))} />
