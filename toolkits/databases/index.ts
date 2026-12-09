@@ -1,7 +1,7 @@
 import { asItsTendy, defineToolkit, done, doneAll, getTendy, placeWordsOf, refusal, refused, refusesNothing, text, ToolkitId, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Hand, type ItsTendyWords, type Json, type Offered, type Outcome, type Refuses, type RosterEntry, type RowTone, type Tend, type TendyId } from "tend"
 
 import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, seedNeedsRefusal, withBlock, withoutBlock, type Recipe } from "./checkout"
-import { aheadOf, asJson, asked, failedLetter, freeBlock, hasRoom, heldOf, heldWords, isWaiting, leasesOf, missingWords, needsWords, readyLetter, sameBuild, type Asking, type Built, type EnvWrite, type Held, type Lease, type Leases, type Mend } from "./lease"
+import { aheadOf, asJson, asked, failedLetter, freeBlock, hasRoom, heldOf, heldWords, isWaiting, leasesOf, MINUTE, missingWords, needsWords, readyLetter, sameBuild, type Asking, type Built, type EnvWrite, type Held, type Lease, type Leases, type Mend } from "./lease"
 import { ASK_AFTER_MS, askedOfThePerson, gardenerLetter, holderLetter, keptWords, personQuestion, releasedWords, sparedFor, stepFor, type Step } from "./room"
 import { activity, BLOCKS, bringUp, inspect, LINKED, NEEDS, prepare, projectOf, reblock, remove, seed, stopKeeping, takeDown, throughLink, type Connect, type Driver, type Needs, type Up } from "./supabase"
 
@@ -14,7 +14,6 @@ const MOST = "databases.maxRunning"
 const IDLE = "databases.idleLimit"
 const CHECKOUT = "databases.checkout"
 const AUTOMATIONS = "automations"
-const MINUTE = 60_000
 const PORT_TRIES = 3
 
 export const BUILD_LOOK_MS = 5_000
@@ -107,7 +106,7 @@ const heldAnswer = async (tend: Tend, tendy: string | null): Promise<Answer> => 
   return done("lease", held as unknown as Json)
 }
 
-const entryOf = (tend: Tend, tendy: string): RosterEntry | null => tend.roster().entries.find((entry) => entry.id === tendy) ?? null
+const entryOf = (tend: Tend, tendy: string): RosterEntry | null => getTendy(tend.roster(), tendy as TendyId)
 
 const nameIn = (tend: Tend, tendy: string): string => entryOf(tend, tendy)?.name ?? tendy
 
@@ -147,7 +146,7 @@ const RELEASING: ItsTendyWords = { byToolkit: RELEASED_FOR_THE_PERSON, undrawn: 
 
 const releaseFor = (tend: Tend, tendy: string): Promise<Answer> =>
   asItsTendy(tend, RELEASING, DATABASES_TOOLKIT, async (by) => {
-    const entry = tend.roster().entries.find((one) => one.id === tendy) ?? null
+    const entry = entryOf(tend, tendy)
     if (by.kind === "tendy" && entry?.parent !== by.tendy) return refused("denied", RELEASED_FOR_THE_PERSON)
     if (entry === null) return refused("invalid", `${tendy} is no Tendy on the roster, so no database was released`)
     return leaving(tend, entry.id)
@@ -160,7 +159,7 @@ const USING: ItsTendyWords = { byToolkit: USING_BY_ITSELF, undrawn: USING_BY_ITS
 const using = (tend: Tend, tendy: string): Promise<Answer> => asItsTendy(tend, USING, DATABASES_TOOLKIT, (by) => usingBy(tend, by, tendy))
 
 const usingBy = async (tend: Tend, by: Hand, tendy: string): Promise<Answer> => {
-  const entry = tend.roster().entries.find((one) => one.id === tendy) ?? null
+  const entry = entryOf(tend, tendy)
   if (entry === null || (by.kind === "tendy" && by.tendy !== tendy && entry.parent !== by.tendy)) return refused("denied", USING_BY_ITSELF)
   const now = tend.world.clock.now()
   const idle = settingOf(tend, IDLE, whole)
@@ -188,22 +187,21 @@ const leaving = async (tend: Tend, tendy: TendyId): Promise<Answer> => {
   return changed.kind === "written" ? heldAnswer(tend, tendy) : refused("gone", CLOSED)
 }
 
-const ownLease = async (tend: Tend): Promise<Lease | null> => {
+const ownIn = (tend: Tend, leases: Leases): Lease | null => {
   const tendy = callerTendy(tend)
-  return tendy === null ? null : ((await leasesIn(tend))[tendy] ?? null)
+  return tendy === null ? null : (leases[tendy] ?? null)
 }
 
 const toBuild = async (tend: Tend): Promise<Lease | null> => {
   const leases = await leasesIn(tend)
-  const me = callerTendy(tend)
-  const own = me === null ? null : (leases[me] ?? null)
+  const own = ownIn(tend, leases)
   if (own !== null && (own.state.kind === "asked" || own.state.kind === "leaving")) return own
   const living = new Set<string>(tend.roster().entries.map((entry) => entry.id))
   return Object.values(leases).find((one) => one.state.kind === "leaving" && !living.has(one.tendy)) ?? null
 }
 
 const toWatch = async (tend: Tend): Promise<Lease | null> => {
-  const own = await ownLease(tend)
+  const own = ownIn(tend, await leasesIn(tend))
   return own !== null && own.state.kind === "ready" ? own : null
 }
 
@@ -423,16 +421,16 @@ const watch = async (tend: Tend, seen: Lease): Promise<Outcome> => {
 }
 
 const toFree = async (tend: Tend): Promise<Lease | null> => {
-  const own = await ownLease(tend)
+  const leases = await leasesIn(tend)
+  const own = ownIn(tend, leases)
   const now = tend.world.clock.now()
   if (own === null || !isWaiting(own) || now - own.state.since < ASK_AFTER_MS) return null
-  const leases = await leasesIn(tend)
   return aheadOf(leases, own, now) === 0 && !hasRoom(leases, own, settingOf(tend, MOST, whole), now) ? own : null
 }
 
 const gardenerIn = (tend: Tend, tendy: string): string | null => entryOf(tend, tendy)?.parent ?? null
 
-type Decided = { readonly step: Step; readonly leases: Leases; readonly waiter: Lease }
+type Decided = { readonly step: Step; readonly waiter: Lease }
 
 const withHolder = (leases: Leases, holder: Lease, change: Partial<Lease>): Leases => withLease(leases, holder.tendy, { ...holder, ...change })
 
@@ -440,7 +438,7 @@ const decided = (tendy: string, now: number, idle: number, gardenerOf: (tendy: s
   const waiter = leases[tendy] ?? null
   if (waiter === null || !isWaiting(waiter)) return [leases, null]
   const step = stepFor(leases, waiter, now, gardenerOf)
-  const seen = { step, leases, waiter }
+  const seen = { step, waiter }
   if (step.kind === "wait") return [leases, seen]
   if (step.kind === "stuck") {
     const asking: Asking = { who: "person", for: tendy, at: now }
@@ -464,7 +462,7 @@ const askForRoom = async (tend: Tend, seen: Lease): Promise<Outcome> => {
   const idle = settingOf(tend, IDLE, whole)
   const changed = await change(tend, decided(seen.tendy, now, idle, (tendy) => gardenerIn(tend, tendy)))
   if (changed.kind !== "written" || changed.value === null) return SETTLED
-  const { step, leases, waiter } = changed.value
+  const { step, waiter } = changed.value
   const named = (tendy: string): string => nameIn(tend, tendy)
   if (step.kind === "ask-gardener") return mailed(tend, step.gardener, gardenerLetter(named, waiter, step.holder, now))
   if (step.kind !== "ask-holder") return SETTLED
@@ -472,9 +470,9 @@ const askForRoom = async (tend: Tend, seen: Lease): Promise<Outcome> => {
 }
 
 const offeredFor = async (tend: Tend): Promise<readonly Offered[]> => {
-  const own = await ownLease(tend)
-  if (own === null) return []
   const leases = await leasesIn(tend)
+  const own = ownIn(tend, leases)
+  if (own === null) return []
   const idle = settingOf(tend, IDLE, whole)
   const named = (tendy: string): string => nameIn(tend, tendy)
   return askedOfThePerson(leases, own).map((holder) => ({

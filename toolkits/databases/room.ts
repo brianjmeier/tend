@@ -1,6 +1,4 @@
-import { durationWords, isBuilding, isWaiting, nextToAsk, type Lease, type Leases } from "./lease"
-
-const MINUTE = 60_000
+import { durationWords, isBuilding, isWaiting, MINUTE, nextToAsk, type Asking, type Lease, type Leases } from "./lease"
 
 export const ASK_AFTER_MS = 10 * MINUTE
 
@@ -19,17 +17,17 @@ export type Step =
 
 const WAIT: Step = { kind: "wait" }
 
-const isOpen = (leases: Leases, one: Lease): boolean => {
+const isOpen = (leases: Leases, one: Lease): one is Lease & { readonly asking: Asking } => {
   if (one.state.kind !== "ready" || one.asking === null) return false
   const asker = leases[one.asking.for] ?? null
   return asker !== null && isWaiting(asker)
 }
 
 export const stepFor = (leases: Leases, waiter: Lease, now: number, gardenerOf: (tendy: string) => string | null): Step => {
-  const open = Object.values(leases).filter((one) => isOpen(leases, one) && one.asking?.who !== "person")
-  const unanswered = open.find((one) => one.asking !== null && now - one.asking.at >= ANSWER_WITHIN_MS) ?? null
+  const open = Object.values(leases).filter((one) => isOpen(leases, one)).filter((one) => one.asking.who !== "person")
+  const unanswered = open.find((one) => now - one.asking.at >= ANSWER_WITHIN_MS) ?? null
   if (unanswered !== null) {
-    const gardener = unanswered.asking?.who === "holder" ? gardenerOf(unanswered.tendy) : null
+    const gardener = unanswered.asking.who === "holder" ? gardenerOf(unanswered.tendy) : null
     return gardener === null ? { kind: "spare", holder: unanswered } : { kind: "ask-gardener", holder: unanswered, gardener }
   }
   if (open.length > 0) return WAIT
@@ -63,18 +61,18 @@ export const gardenerLetter = (named: Named, waiter: Lease, holder: Lease, now: 
 export const askedOfThePerson = (leases: Leases, waiter: Lease): readonly Lease[] => {
   if (waiter.state.kind !== "asked" || !waiter.state.toldStuck) return []
   return Object.values(leases)
-    .filter((one) => one.asking !== null && one.asking.who === "person" && one.asking.for === waiter.tendy && isOpen(leases, one))
+    .filter((one) => isOpen(leases, one) && one.asking.who === "person" && one.asking.for === waiter.tendy)
     .sort((left, right) => left.tendy.localeCompare(right.tendy))
 }
 
-const heldWords = (named: Named, holder: Lease): string => {
+const keptSoFarWords = (named: Named, holder: Lease): string => {
   if (holder.kept) return `You kept ${named(holder.tendy)}'s database.`
   if (holder.askedTimes === 0) return `${named(holder.tendy)} said it still needs it.`
   return holder.askedTimes === 1 ? `${named(holder.tendy)} was asked once and kept it.` : `${named(holder.tendy)} was asked ${holder.askedTimes} times and kept it each time.`
 }
 
 export const personQuestion = (named: Named, waiter: Lease, holder: Lease): string =>
-  `${named(waiter.tendy)} is waiting for a database, and every one on this machine is in use. Release ${named(holder.tendy)}'s? ${heldWords(named, holder)}`
+  `${named(waiter.tendy)} is waiting for a database, and every one on this machine is in use. Release ${named(holder.tendy)}'s? ${keptSoFarWords(named, holder)}`
 
 export const releasedWords = (named: Named, waiter: Lease, holder: Lease): string => `${named(holder.tendy)}'s database and its data are taken down, and ${named(waiter.tendy)} gets the room`
 

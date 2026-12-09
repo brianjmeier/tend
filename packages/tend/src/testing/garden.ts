@@ -167,7 +167,7 @@ import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } f
 import { heldAfter, mayReadAgain, nextReadAt, notShownWords, type HeldRead } from "../source-reads"
 import { boardRefusal, componentCatalogue, ROLES_BOARD_TITLE, startedBoard, startedFrom, startRefusal, startsOf, templateOf, publishedSources, toolkitSources, type KeptStart, type Starts } from "../starts"
 import type { Trouble } from "../trouble"
-import type { Offered } from "../offer"
+import { sameOffered, type Offered } from "../offer"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
 import { describedBy, keptText, pressFoundIn, type Describer, type Describing, type TendyKept } from "../describe"
@@ -575,7 +575,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   })
   const offerNow = (tendy: TendyId, toolkit: ToolkitId, choices: readonly Offered[]): Answer => {
     const held = offeredOf(tendy, toolkit)
-    if (JSON.stringify(held.map(([, one]) => one.choice)) === JSON.stringify(choices)) return done("offered", choices.length)
+    if (sameOffered(held.map(([, one]) => one.choice), choices)) return done("offered", choices.length)
     for (const [ask] of held) {
       offeredAsks.delete(ask)
       openAsks.delete(ask)

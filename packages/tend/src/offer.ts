@@ -1,4 +1,4 @@
-import type { Json } from "../../protocol/src/index"
+import { sameJson, type Json } from "../../protocol/src/index"
 
 export type OfferedCall = { readonly tool: string; readonly input: Json }
 
@@ -12,3 +12,5 @@ export const offersOnlyItsOwn = (toolkit: string, tool: string): string => `${to
 
 export const foreignTool = (toolkit: string, choices: readonly Offered[]): string | null =>
   choices.flatMap((choice) => [choice.yes.call, choice.no.call]).find((call) => call !== null && !call.tool.startsWith(`${toolkit}.`))?.tool ?? null
+
+export const sameOffered = (one: readonly Offered[], other: readonly Offered[]): boolean => sameJson(one as unknown as Json, other as unknown as Json)

@@ -108,7 +108,9 @@ const sinceOf = (held: Lease): number => (held.state.kind === "asked" ? held.sta
 
 const isAheadOf = (one: Lease, held: Lease): boolean => sinceOf(one) < sinceOf(held) || (sinceOf(one) === sinceOf(held) && one.tendy < held.tendy)
 
-export const LIVE_WAIT_MS = 60_000
+export const MINUTE = 60_000
+
+export const LIVE_WAIT_MS = MINUTE
 
 const isLive = (one: Lease, now: number): boolean => one.state.kind === "asked" && now - one.state.lookedAt <= LIVE_WAIT_MS
 
@@ -153,7 +155,6 @@ export const nextToAsk = (candidates: readonly Lease[]): Lease | null => [...can
 
 const HOUR = 3_600_000
 
-const MINUTE = 60_000
 
 export const durationWords = (ms: number): string => (ms >= HOUR ? `${Math.round(ms / HOUR)} h` : `${Math.max(1, Math.round(ms / MINUTE))} min`)
 
