@@ -28,13 +28,16 @@ const minting = fakeWorld(FAKE_START).world.crypto
 
 const publicOf = new Map<Uint8Array, Uint8Array>()
 
+const sha256 = (bytes: Uint8Array): Uint8Array => new Uint8Array(new Bun.CryptoHasher("sha256").update(bytes).digest())
+
 const digestSignature = async (publicKey: Uint8Array, message: Uint8Array): Promise<Uint8Array> => {
-  const digest = await minting.digest(Buffer.concat([publicKey, message]))
+  const digest = sha256(Buffer.concat([publicKey, message]))
   return Uint8Array.from({ length: SIGNATURE_BYTES }, (_, at) => digest[at % digest.length]!)
 }
 
 const crypto: Cryptography = {
   ...minting,
+  digest: async (bytes) => sha256(bytes),
   mint: async (use) => {
     const key = await minting.mint(use)
     publicOf.set(key.secret, key.public)
