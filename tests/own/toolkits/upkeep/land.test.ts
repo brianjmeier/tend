@@ -67,6 +67,30 @@ describe("upkeep.land", () => {
     expect([landed, before === head, String(d.main())]).toEqual([doneAll({ landed: "main", commit: head }), false, head])
   })
 
+  test("a landing reads the patch once: a fix as it was handed in is not hashed again, and a head on a fix that is not the approved one is hashed against the fix's base", async () => {
+    const d = await landing()
+    const asked = (from: number) => d.g.world.processes.ran().slice(from).filter((one) => one.program === "git").map((one) => one.args[2] ?? "")
+    const fix = d.sha("4".repeat(40))
+    await d.approve(fix, APPROVED)
+    d.closing(fix, APPROVED, [SENSOR, README], closedText(fix.slice(0, 10)))
+    const before = d.g.world.processes.ran().length
+    const landed = await d.land()
+    const onApproved = asked(before)
+    const other = await landing()
+    const otherAsked = (from: number) => other.g.world.processes.ran().slice(from).filter((one) => one.program === "git").map((one) => one.args[2] ?? "")
+    await other.approve(other.sha("4".repeat(40)), APPROVED)
+    const amended = other.sha("5".repeat(40))
+    other.closing(amended, "b".repeat(40), [SENSOR, README], closedText(amended))
+    other.patchOnce("c".repeat(40))
+    const at = other.g.world.processes.ran().length
+    const refusedLanding = await other.land()
+    expect([landed.kind, refusedLanding.kind]).toEqual(["done", "refused"])
+    expect([onApproved, otherAsked(at)]).toEqual([
+      ["rev-parse", "rev-parse", "rev-list", "rev-list", "merge-base", "diff", "cat-file"],
+      ["rev-parse", "rev-parse", "rev-list", "rev-list", "merge-base", "diff", "patch-id", "diff", "patch-id"],
+    ])
+  })
+
   test("nothing handed in, under review, and changes asked: refused in the seam's words, and main is unchanged", async () => {
     const d = await landing()
     const fix = d.sha("4".repeat(40))

@@ -51,18 +51,28 @@ const textOf = (bytes: Uint8Array): string => new TextDecoder().decode(bytes).tr
 
 export type Patched = { readonly kind: "patch"; readonly base: string; readonly patch: string } | { readonly kind: "refused"; readonly why: string }
 
-export const patchOf = async (tend: Tend, commit: string): Promise<Patched> => {
+type Based = { readonly kind: "base"; readonly base: string } | { readonly kind: "refused"; readonly why: string }
+
+export const baseOf = async (tend: Tend, commit: string): Promise<Based> => {
   const ahead = await gitRan(tend, ["rev-list", "--count", `origin/main..${commit}`], NOTHING)
   if (ahead.kind === "failed") return { kind: "refused", why: commitUnreadWords(ahead.why) }
   if (Number(textOf(ahead.out)) === 0) return { kind: "refused", why: NOT_AHEAD }
   const base = await gitRan(tend, ["merge-base", "origin/main", commit], NOTHING)
-  if (base.kind === "failed") return { kind: "refused", why: commitUnreadWords(base.why) }
-  const diff = await gitRan(tend, ["diff", "--binary", textOf(base.out), commit], NOTHING)
+  return base.kind === "failed" ? { kind: "refused", why: commitUnreadWords(base.why) } : { kind: "base", base: textOf(base.out) }
+}
+
+export const patchOn = async (tend: Tend, base: string, commit: string): Promise<Patched> => {
+  const diff = await gitRan(tend, ["diff", "--binary", base, commit], NOTHING)
   if (diff.kind === "failed") return { kind: "refused", why: commitUnreadWords(diff.why) }
   const id = await gitRan(tend, ["patch-id", "--verbatim"], diff.out)
   if (id.kind === "failed") return { kind: "refused", why: commitUnreadWords(id.why) }
   const patch = patchIdOf(new TextDecoder().decode(id.out))
-  return patch === "" ? { kind: "refused", why: NO_CHANGE } : { kind: "patch", base: textOf(base.out), patch }
+  return patch === "" ? { kind: "refused", why: NO_CHANGE } : { kind: "patch", base, patch }
+}
+
+export const patchOf = async (tend: Tend, commit: string): Promise<Patched> => {
+  const based = await baseOf(tend, commit)
+  return based.kind === "refused" ? based : patchOn(tend, based.base, commit)
 }
 
 export type Approval = { readonly kind: "approved"; readonly round: number } | { readonly kind: "not approved"; readonly why: string }

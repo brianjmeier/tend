@@ -491,13 +491,14 @@ export const byOthers = (commit: string): readonly (readonly [string, Json])[] =
 export const refusedBy = (count: number): readonly (string | number)[] => [...Array.from({ length: count * 3 }, () => "refused"), ...Array.from({ length: count }, () => 401)]
 
 export const approvedAs = async (b: Awaited<ReturnType<typeof reviewBench>>, fix: string): Promise<void> => {
-    const patch = String(Reflect.get(Object(await b.doneOf("patched", { commit: fix })), "patch"))
+    const patched = Object(await b.doneOf("patched", { commit: fix }))
+    const [patch, base] = [String(Reflect.get(patched, "patch")), String(Reflect.get(patched, "base"))]
     const builder = String(b.builder.id)
     const at = Date.parse("2026-01-05T09:00:00Z")
     await Promise.all([
       b.keeper.call("seed", { key: `verdict:${builder}#1`, value: JSON.stringify({ builder, round: 1, verdict: "approved", words: "Checked.", reviewer: "t-sorrel", reviewerName: "Sorrel", commit: fix, patch, at }) }),
       b.keeper.call("seed", { key: `told:${builder}#1`, value: JSON.stringify({ builder, round: 1, at }) }),
-      b.keeper.call("seed", { key: `handin:${builder}#1`, value: JSON.stringify({ builder, path: lampAt(0).path, briefed: "0".repeat(40), commit: fix, base: "0".repeat(40), patch, round: 1, at }) }),
+      b.keeper.call("seed", { key: `handin:${builder}#1`, value: JSON.stringify({ builder, path: lampAt(0).path, briefed: "0".repeat(40), commit: fix, base, patch, round: 1, at }) }),
     ])
   }
 

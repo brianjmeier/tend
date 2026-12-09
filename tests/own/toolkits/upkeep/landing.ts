@@ -4,8 +4,8 @@ import { gitRan, README } from "./backlog"
 import { CHANGES_ASKED_AT_MOST } from "./bounds"
 import type { Builds } from "./builds"
 import { headerOf, landedOf } from "./parse"
-import { approvedChange, buildingOf, headOf, patchOf } from "./review"
-import { changesAskedOf } from "./work"
+import { approvedChange, baseOf, buildingOf, headOf, patchOf, patchOn, type Patched } from "./review"
+import { changesAskedOf, newestHandIn } from "./work"
 import { writtenOf } from "./written"
 import { besideWords, changesSpentWords, fixItselfWords, headUnreadWords, landedElsewhereWords, mergeWords, noLandedWords, notClosedWords, notLandedWords, ticketGoneWords } from "./words"
 
@@ -17,17 +17,24 @@ const textOf = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
 
 type Approved = { readonly kind: "approved" } | { readonly kind: "not approved"; readonly why: string }
 
-const approvalOf = async (tend: Tend, builds: Builds, builder: string, commit: string): Promise<Approved> => {
-  const patched = await patchOf(tend, commit)
+const approvalOf = (builds: Builds, builder: string, patched: Patched): Approved => {
   if (patched.kind === "refused") return { kind: "not approved", why: patched.why }
   const approval = approvedChange(builds, builder, patched.patch)
   return approval.kind === "approved" ? { kind: "approved" } : approval
 }
 
+const fixPatchOf = async (tend: Tend, builds: Builds, builder: string, fix: string): Promise<Patched> => {
+  const based = await baseOf(tend, fix)
+  if (based.kind === "refused") return based
+  const handed = newestHandIn(builds, builder)
+  return handed !== null && handed.commit === fix && handed.base === based.base ? { kind: "patch", base: based.base, patch: handed.patch } : patchOn(tend, based.base, fix)
+}
+
 const fixRefused = async (tend: Tend, builds: Builds, builder: string, head: string, fix: string): Promise<Answer | null> => {
-  const ofFix = await approvalOf(tend, builds, builder, fix)
+  const patched = await fixPatchOf(tend, builds, builder, fix)
+  const ofFix = approvalOf(builds, builder, patched)
   if (ofFix.kind === "approved") return null
-  const ofHead = await approvalOf(tend, builds, builder, head)
+  const ofHead = approvalOf(builds, builder, patched.kind === "patch" ? await patchOn(tend, patched.base, head) : await patchOf(tend, head))
   return refused("invalid", ofHead.kind === "approved" ? fixItselfWords(head) : notLandedWords(ofFix.why))
 }
 
