@@ -80,6 +80,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
   const SPENT_ERRORS = Array.from({ length: 30 }, (_, at) => ({ status: 400 + at, words: `budget ${at} exceeded` }))
   const listedOf = (id: string, label: string, control: Control, value: Json, heading: string, chosen: boolean, from: From): ListedSetting => ({ setting: { id: SettingId.spelled(id), path: [], label, control, value }, heading, chosen, from, above: { kind: "default" }, aboveValue: null, default: null, items: null, critical: null })
   const SPENT = listedOf("models.spent", "Errors that mean a key is spent", { kind: "list", titledBy: "status", shows: [], starts: { status: 0, words: "" }, fields: [{ path: ["status"], label: "Status", control: { kind: "count", least: 100, most: 599 }, when: null }] }, SPENT_ERRORS, "Models", true, { kind: "chosen", at: HOME })
+  const LIMITS = listedOf("hours.limits", "Limits", { kind: "duration", least: 0 }, 0, "Tend", false, { kind: "default" })
   const GARDENS = [{ id: HOME, name: "Home" }, { id: MOSS, name: "Moss" }, { id: FERN, name: "Fern" }]
   const changingOf = (kept: ReadonlyMap<string, Json>): Changing => {
     const parts = new Map<PartKey, Json>()
@@ -91,7 +92,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
         declared: (id: SettingId) => DECLARED.find((one) => one.id === id) ?? null,
         own: (_garden: TendyId, id: SettingId) => kept.get(id) ?? null,
         read: (_garden: TendyId, id: SettingId) => { const chosen = kept.get(id); return chosen === undefined ? null : { chosen, default: [] } },
-        listed: (garden: TendyId) => (garden === HOME ? [SPENT] : garden === FERN ? [listedOf("agents.sound", "Sound", { kind: "toggle" }, false, "Agents", false, farHeard ? { kind: "default" } : { kind: "unheard", at: FERN })] : []),
+        listed: (garden: TendyId) => (garden === HOME ? [SPENT, LIMITS] : garden === FERN ? [listedOf("agents.sound", "Sound", { kind: "toggle" }, false, "Agents", false, farHeard ? { kind: "default" } : { kind: "unheard", at: FERN })] : []),
         one: () => null,
         listedHere: () => [listedOf("code.own", "Your folder of toolkits/ and roles/", { kind: "folder" }, kept.get("code.own") ?? "", "Tend", true, { kind: "machine" })],
         refusal: () => null,
@@ -138,9 +139,9 @@ describe("a Tendy's set with a setting the question says as code or not in words
     ] as never)
   })
 
-  test("a read with no search lists each setting by section, by id and label, and never a value", async () => {
+  test("a read with no search lists each setting by section, by id and label, and never a value, with this machine's own in a section of their own", async () => {
     const read = await changingOf(new Map()).read(tendy, { garden: HOME, find: null })
-    expect(read).toEqual(doneAll({ garden: "Home", sections: [{ section: "Models", items: [{ id: "models.spent", label: "Errors that mean a key is spent" }] }, { section: "Toolkits", items: [{ id: "lamp", label: "Lamp" }] }, { section: "Tend", items: [{ id: "code.own", label: "Your folder of toolkits/ and roles/" }] }] }) as never)
+    expect(read).toEqual(doneAll({ garden: "Home", sections: [{ section: "Models", items: [{ id: "models.spent", label: "Errors that mean a key is spent" }] }, { section: "Tend", items: [{ id: "hours.limits", label: "Limits" }] }, { section: "Toolkits", items: [{ id: "lamp", label: "Lamp" }] }, { section: "This machine (local)", items: [{ id: "code.own", label: "Your folder of toolkits/ and roles/" }] }] }) as never)
   })
 
   test("a machine is found by its name and what its programs, models and accounts are called, never by the words its answer is written in", async () => {

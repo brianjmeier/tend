@@ -121,9 +121,10 @@ const machineShown = (one: MachineRead, whole: boolean): Json => (whole || one.p
 
 const offerFound = (section: string, place: Place) => (one: Offer & { readonly needs?: string }): Found => ({ findable: { id: one.id, label: one.name, section, words: one.needs === undefined ? [] : [one.needs] }, place, shown: () => one as unknown as Json, role: null })
 
-const sectionsOf = (found: readonly Found[]): Json => {
-  const sections = [...new Set(found.map((one) => one.findable.section))]
-  return sections.map((section) => ({ section, items: found.filter((one) => one.findable.section === section).map((one) => ({ id: one.findable.id, label: one.findable.label })) }))
+const sectionsOf = (found: readonly Found[], machine: string): Json => {
+  const sectionOf = (one: Found): string => (one.place === "thisMachine" ? `This machine (${machine})` : one.findable.section)
+  const sections = [...new Set(found.map(sectionOf))]
+  return sections.map((section) => ({ section, items: found.filter((one) => sectionOf(one) === section).map((one) => ({ id: one.findable.id, label: one.findable.label })) }))
 }
 
 type Checked = { readonly kind: "checked"; readonly chosen: readonly Chosen[]; readonly runs: readonly Worded[] } | { readonly kind: "refused"; readonly answer: Answer }
@@ -397,7 +398,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const listed = settings.listed(garden)
     if (away !== null && listed.some((one) => one.from.kind === "unheard")) return refused("unreachable", `unheard: ${nameOf(garden)}'s settings have not come from ${away} yet, so nothing was read: read them again in a moment`)
     const found = await foundIn(changer, garden, listed)
-    return input.find === null ? doneAll({ garden: nameOf(garden), sections: sectionsOf(found) }) : foundAnswer(garden, input.find, found)
+    return input.find === null ? doneAll({ garden: nameOf(garden), sections: sectionsOf(found, options.machine) }) : foundAnswer(garden, input.find, found)
   }
 
   const nowOf = (garden: TendyId, shown: SettingShown, names: Names): string => {
