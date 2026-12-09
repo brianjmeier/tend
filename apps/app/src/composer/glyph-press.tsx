@@ -1,5 +1,5 @@
 import { cx, Icon, type IconName } from "../kit/icons"
-import { FOCUS_RING } from "../kit/primitives"
+import { FOCUS_RING, NAV_GLYPH } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 
 export type Look = "quiet" | "filled" | "square"
@@ -11,8 +11,6 @@ const LOOKS: Readonly<Record<Look, string>> = {
   filled: cx(ROUND, "flex-none bg-ink text-paper"),
   square: "size-7 flex-none rounded-press bg-transparent text-muted hover:bg-hover hover:text-ink aria-[current=page]:bg-selected aria-[current=page]:text-ink aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted touch:size-11",
 }
-
-const GLYPH_SIZE: Readonly<Record<Look, number>> = { quiet: 14, filled: 14, square: 16 }
 
 export const withKey = (words: string, printed: string | null): string => (printed === null ? words : `${words} (${printed})`)
 
@@ -29,7 +27,7 @@ export function GlyphPress({ glyph, words, hint, look, current, disabled, onPres
           if (!disabled) onPress()
         }}
       >
-        <Icon name={glyph} size={GLYPH_SIZE[look]} />
+        <Icon name={glyph} size={NAV_GLYPH} />
       </button>
     </Tip>
   )
