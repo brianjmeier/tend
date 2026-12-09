@@ -1,6 +1,6 @@
 # The Backyard: where snoozed gardens wait, working slowly
 
-Design for [GDN-01](issues/01-a-backyard-garden-keeps-gardens-for-later.md). Written 9 Dec 2026 from Brian's words of that day, and ruled by him the same evening. Sections 1 to 8 are the design that realises those rulings, rewritten the same day; the earlier draft is in the history at 46071b3531. Where a section disagrees with a ruling, the ruling wins.
+Design for [GDN-01](issues/01-a-backyard-garden-keeps-gardens-for-later.md). Written 9 Dec 2026 from Brian's words of that day, and ruled by him the same evening. Sections 1 to 8 are the design that realises those rulings, rewritten the same day and revised after a cold review; the earlier draft is in the history at 46071b3531. Where a section disagrees with a ruling, the ruling wins. Where the design departs from a ruling's words, the departure is listed under "Still open for Brian" and waits for his yes.
 
 ## 0. Rulings, 9 Dec
 
@@ -35,6 +35,15 @@ garden goes back to its place ──► one summary notice; its asks call on you
 | R13 | Order of work: snooze, the Backyard, pace and the wake notice first. The Gardener's organizing (shelves, duplicates, dependencies) is the next slice. |
 | R14 | It is built in one workflow, slice by slice. Each slice gets tests, a cold review and a design look, and he sees screenshots before any UI lands. |
 
+### Still open for Brian
+
+Two places where the design departs from a ruling's words. Each needs his yes before slice 1 lands. The design below is written with the lean.
+
+| # | Departure | Options | Lean |
+|---|---|---|---|
+| B1 | **Who tells each Tendy "snoozed until".** The picture above gives it to the Backyard Gardener: "Backyard Gardener (special): tells each Tendy \"snoozed until <time>\"", and he said snoozed gardens "are aware until when they are snoozed". | (a) Tend tells them: one fyi to each Tendy in the garden at the snooze, at a change of its end and at the wake, and `garden.about` says it after. The Gardener organizes only. (b) The Backyard Gardener tells them, as an agent, when it hears of a snooze. | (a). Code can decide it, so code decides it: the fyi lands at the moment the snooze does and cannot be forgotten or delayed by a busy Gardener. The Gardener still reads every wake time for its organizing (4.6). |
+| B2 | **R1 calls snooze a setting.** A setting that only one tool may write, that a move never changes, and whose `critical` has no effect, is a second surface for one fact. | (a) A real setting: a Tendy changes it through `settings.change`, whose proposal card already serves R9 (it needs a `why`), and the snooze module moves the garden when it sees the write. That is two writes for one fact, so "snoozed" and "in the Backyard" can disagree after a crash. (b) One tool, `garden.snooze`, and one record on the roster. He sees and changes it on the sidebar row (its wake time and its menu) and in the proposal card. It is not in the garden's settings list. (c) As (b), plus a read-only `Snooze: until Fri 9:00` line in the settings list, through a new read port. | (b). One writer and one commit keep R0 true across a crash. The sidebar row is where he looks at a garden's state; (c) adds a port for a line he can already read on the row. |
+
 ## 1. What the rulings subtract from the draft
 
 The draft of 9 Dec built a quiet garden out of several new core parts. R0 makes snooze the one concept, so most of them go:
@@ -49,32 +58,37 @@ The draft of 9 Dec built a quiet garden out of several new core parts. R0 makes 
 | `stands` (always last) | **Gone** (R12): the sidebar draws each Backyard after the tree by construction. |
 | Keeper, shelves, duplicates, dependencies | **Moved** to the organizing slice in his folder (R13). |
 | Storage as a "Resting" shelf | **Gone:** storage is a long snooze (R0). |
+| A wake tool beside the snooze tool | **Folded:** `garden.snooze` with `until: awake` is the wake (4.4). |
 
 GDN-18's one move and kept sibling order stay. Snooze writes through them without the Gardeners' handshake (R12).
 
 ## 2. The whole of it, in one picture
 
 ```
- person / Tendy                       daemon of the garden's machine
- ─────────────                        ─────────────────────────────────────────────
- garden.snooze(of, until, why) ──►  person: done at once
-                                     Tendy:  a proposal card; his "Snooze" runs it as him (R9)
-                                         │
-                                         ▼  one commit
-                                     roster/snoozes[garden] = until + its place
-                                     record.parent = this machine's Backyard
-                                         │
-            ┌────────────────────────────┼─────────────────────────────────┐
-            ▼                            ▼                                 ▼
-  view: snoozeOf(data, tendy)    turns: paced hold                 wake clock (serve scope,
-  callsOnYou = false (R5)        "snooze.atOnce" turns             injected clock): earliest
-  no halo, T stop, notice,       at once per Backyard (R4)         until, overdue ones at start
-  Home's Needs you                                                     │
-                                                                       ▼  one commit
-                                                       back to parent + after (its place)
-                                                       roster/snoozes[garden] removed
-                                                       one notice: "back: 3 decided alone,
-                                                       1 question waiting" (R8)
+ person / Tendy                         daemon of the garden's machine
+ ─────────────                          ─────────────────────────────────────────────
+ garden.snooze(of, until, why) ──►    person: done at once
+   until = a preset | a moment |       Tendy:  a proposal card; his yes runs it as him (R9)
+           awake                       preset → instant by one function, his zone (4.4)
+                                           │
+                                           ▼  one commit
+                                       roster/snoozes[garden] = id, until, its place
+                                       record.parent = this machine's Backyard
+                                           │
+         ┌──────────────────┬──────────────┼───────────────────┬────────────────────┐
+         ▼                  ▼              ▼                   ▼                    ▼
+  settings: read     view: snoozeOf   turns: paced hold   wake clock (serve      fyi to each
+  through where it   callsOnYou =     atOnce running      scope, injected        Tendy in it
+  grew, not the      false (R5)       turns per           clock): checks often,
+  Backyard (4.1)                      Backyard (R4)       overdue ones at start
+                                                               │
+                                                               ▼  one commit
+                                                 back to its place; roster/snoozes[garden]
+                                                 removed; roster/woken[garden] written
+                                                               │
+                                                               ▼
+                                                 one notice, keyed by the snooze id (R8);
+                                                 roster/woken[garden] cleared
 ```
 
 ## 3. Each ruling, its seam
@@ -84,43 +98,45 @@ Line numbers were read for this design at 46071b3531. "Core" is Tend; "his" is h
 | R | Seam | File:line | Exists | Where |
 |---|---|---|---|---|
 | R0 | Snoozed ⇔ under a Backyard: one record written with the move | roster parts, `apps/daemon/src/tendies/index.ts:427` (INDEX), `:2042-2063` (move) | move yes; `roster/snoozes` new | core |
-| R1 | The `snooze` setting, per garden, read-only in settings, written by its tool | `apps/daemon/src/compose.ts:175-193` (TEND_SETTINGS), `:556` (`gardenAlone: []`), `apps/daemon/src/settings/index.ts:124, 200-213` (reach), `settings/change.ts:192` (REPOSITORY precedent) | reach yes; setting new | core |
-| R2 | Presets and a date on the page; `until` is an instant on the wire | a snooze control beside `select` and `duration`, `packages/protocol/src/settings.ts:61-69` | new control kind | core |
-| R3 | One Backyard per machine; the exact place kept and restored | `packages/protocol/src/garden-tree.ts:53-66` (`orderRefusal`, `orderedAfter`); Home's record made without a launch, `tendies/index.ts:1068-1094` | order yes; Backyard new | core |
-| R4 | A `paced` hold counted per Backyard; the count is a setting | `apps/daemon/src/turns/index.ts:50` (HeldWhy), `:52` (Holding), `:477-485` (holdNow), `:906-951` (delivered) | hold yes; `paced` new | core mechanism, his value |
+| R1 | Snooze is the roster record, changed by one tool (B2) | `toolkits/garden/index.ts` | record and tool new | core |
+| R2 | Presets and a picked moment; one function turns a preset into an instant | the `moment` control, `packages/protocol/src/settings.ts:20, 75, 250`; drawn by `MomentField` in the person's zone, `apps/app/src/settings/kind-fields.tsx:84, 99`; `momentOf`, `packages/view/src/item-fields.ts:198` | moment yes; presets new | core |
+| R3 | One Backyard per machine; the exact place kept and restored; settings read through where it grew | `packages/protocol/src/garden-tree.ts:53-66` (`orderRefusal`, `orderedAfter`); Home's record made without a launch, `tendies/index.ts:1068-1094`; `above` passed to settings, models, repository and the change reach, `apps/daemon/src/compose.ts:412, 556, 796, 812`, from `apps/daemon/src/machines/shown.ts:89` | order yes; Backyard and `grownAbove` new | core |
+| R4 | A `paced` hold, counted per Backyard over running turns; the count is a setting | `apps/daemon/src/turns/index.ts:50` (HeldWhy), `:52` (Holding), `:477-485` (holdNow), `:906-951` (delivered); the roster's `state`, `tendies/index.ts:742-757` | hold yes; `paced` new | core mechanism, his value |
 | R5 | `callsOnYou` reads `snoozeOf` | `packages/view` (SIDE-02, in flight); today `packages/view/src/fill.ts:192-200, 245`, `apps/app/src/descriptions/live.tsx:97-123` | SIDE-02 | core |
 | R6 | The ask is accepted; its answer names the wake | `apps/daemon/src/asks/index.ts:709` (raise), `:723` (revise) | yes | core |
-| R7 | Program and Safety asks quiet, first on the Backyard's board | `fill.ts:392, 406` (a board's asks), `apps/app/src/descriptions/region-kinds/regions.tsx:201-213` (NeedsYou counts blocking first) | yes | core |
-| R8 | One summary notice, raised as Tend's trouble on the woken garden | `packages/tend/src/moves.ts:24, 66-74` (`raise`, `noticeOf`); `apps/app/src/asks/notices.tsx:57-93` (`known`) | yes | core |
+| R7 | Program and Safety asks quiet, first on the Backyard's board | a shipped board component, `packages/protocol/src/garden-starter-boards.ts:30-55`; `fill.ts:392, 406` (a board's asks); `apps/app/src/descriptions/region-kinds/regions.tsx:201-213` (NeedsYou counts blocking first) | asks yes; the `snoozed` board new | core |
+| R8 | One summary notice, raised as Tend's trouble on the woken garden, kept until raised | `packages/tend/src/moves.ts:24, 66-74` (`raise`, `noticeOf`); `apps/app/src/asks/notices.tsx:57-93` (`known`) | yes; `roster/woken` new | core |
 | R9 | A Tendy's snooze or wake is a proposal with its why | `apps/daemon/src/compose.ts:599` (proposal sources), `apps/daemon/src/proposals/tendies.ts:6-22` (`deletionsProposed`) | yes | core |
 | R10 | No budget | none | none | none |
-| R11 | Automations untouched | `apps/daemon/src/listeners/index.ts:327` | yes | none |
+| R11 | Automations untouched: it is read through where the garden grew (4.1) | `apps/daemon/src/listeners/index.ts:327` | yes | none |
 | R12 | Snooze and wake skip the handshake; a move into or out of a Backyard is refused toward them | `tendies/index.ts:2034-2040` (`movable`, which the handshake reads too); `fill.ts:208, 232` (Grows in choices) | yes | core |
 | R13 | Slice order | section 5 | none | none |
 | R14 | One workflow; review and screenshots per slice | section 5 | none | none |
 
 ## 4. How it works
 
-### 4.1 The snooze record and the `snooze` setting
+### 4.1 The snooze record, and where a snoozed garden reads its settings
 
 ```
 roster/snoozes = { [garden: TendyId]: Snoozed }       one part per daemon
+roster/woken   = { [garden: TendyId]: Woken }         a notice owed (4.9)
 
 type Snoozed = {
+  id: SnoozeId                       from world ids; keys the fyis and the notice
   until: At                          the wake, an instant
   at: At; by: Hand; why: string      who snoozed it and why ("" from the person)
   place: {
     parent: TendyId                  where it grew
     earlier: readonly TendyId[]      its siblings before it, nearest first
-    above: readonly TendyId[]        gardensAbove(parent), nearest first
+    above: readonly TendyId[]        grownAbove(parent), nearest first: never a Backyard
   }
 }
 ```
 
-- **Per garden, not up the tree.** The setting is declared with the existing `gardenAlone` reach. A garden inside a snoozed one is snoozed because it stands under the Backyard, not because it inherits a value. Inheriting would give a child a "snoozed until" that is not where it stands, the second truth R0 rules out.
-- **One owner, one commit.** The record lives on the roster, beside the parent it changes. Snooze and wake each write record, parent and INDEX in one `writer.commit`, so "snoozed" and "in the Backyard" never disagree, not even across a crash.
-- **A setting to read.** `settings.read` and the garden's settings list `Snooze: until Fri 9:00` or `Snooze: awake`, through a read port, the way the settings module already lists a value chosen elsewhere (`chosenElsewhere`, `compose.ts:556`). `settings.change` refuses it toward `garden.snooze`, as it refuses the repository toward `garden.chooseRepository` (`change.ts:192`).
-- **Critical.** It is declared `critical: { why: "it moves the garden into its machine's Backyard, where it calls on you only when it wakes" }`. Today critical means that a board press asks the person before writing, and that a move that changes it is told to him (`packages/tend/src/declare.ts:148-156`). It does not make an agent ask: any `settings.change` by a Tendy is already a proposal (`change.ts:306-315`). R9 is kept by the tool (4.4).
+- **Per garden, not up the tree.** A garden inside a snoozed one is snoozed because it stands under the Backyard, not because it inherits a value. Inheriting would give a child a "snoozed until" that is not where it stands, the second truth R0 rules out.
+- **One owner, one commit.** The record lives on the roster, beside the parent it changes. Snooze, a change of its end, and wake each write record, parent and INDEX in one `writer.commit`, so "snoozed" and "in the Backyard" never disagree, not even across a crash. `RosterEntry.snooze` (4.6) and `Data.snoozes` (4.2) are reads of this record for the SDK and the page; neither is written.
+- **Settings follow where it grew.** Settings are read up the live tree (`apps/daemon/src/settings/index.ts:200-213`, `wayUp` for inherited reach), so a garden standing under the Backyard would read Home's Safety, Programs, model fallbacks, Repository and Automations in place of its own parents'. A garden under Moss whose Safety rules allow `bun test` would lose them for the whole snooze, and its refusals would pile up quietly (R7). R4 keeps it working and R11 keeps Automations apart, so neither may change. One new function, `grownAbove(garden)`, walks up like `shown.above` (`shown.ts:89`), but where it meets a garden in `roster/snoozes` it goes on from that garden's `place.parent` instead of the Backyard. It replaces `showing.above` where a setting is read or reached: settings (`compose.ts:556`), models (`:412`), the change reach (`:796`) and the repository (`:812`). The sidebar and the view still show it under the Backyard. So nothing a snoozed garden runs under changes when it is snoozed or woken, and no move book `changes` are owed.
+- **Settings on the Backyard itself** reach only the Backyard's own Tendy, since no garden reads through it.
 - **Bounds.** `until` is after now and at most a year ahead. There is no forever (R2), and a year covers storage.
 
 ### 4.2 What a Backyard is in the data
@@ -129,59 +145,76 @@ type Snoozed = {
 |---|---|
 | What is it? | A Tendy record like any garden's head: `parent` Home, `machine` its machine, named "Backyard". It has no conversation until something mails it, as Home's record is made (`tendies/index.ts:1068-1094`). |
 | How many? | One per daemon, kept in the roster part `roster/backyard` (a TendyId). A garden moves only within its machine (`garden-tree.ts:45`), so each machine snoozes into its own. |
-| Created how? | By code, in the commit of the first snooze on that machine. It is never ended, moved, ordered or snoozed: each of those acts refuses it with words that name snooze. |
-| Its role? | The value of a Home setting `snooze.role` ("The Backyard's role"): a select over the offered roles, default the shipped `gardener`, critical. His Home sets `backyard`, a role in his folder (slice 7). When the value changes, each Backyard here takes the new role. Core never names `backyard`. |
-| Its board? | The board its role gives. The shipped garden board has a NeedsYou region (`packages/protocol/src/garden-starter-boards.ts:33-37`), which is enough for R6 and R7 until slice 7. |
+| Created how? | By code, in the commit of the first snooze on that machine. It is never ended, moved, ordered, snoozed or given another role by a tool: each of those acts refuses it with words that name snooze or the setting below. |
+| Its role? | The Home setting `snooze.role`, "The Backyard's role", declared with the existing `{ kind: "role", none: null }` control (`apps/daemon/src/settings/tend.ts:201` uses it), default the shipped `gardener`, critical. When the value changes, each Backyard here takes the new role. The setting is the one owner: `garden.changeRole` and `tendy.takeRole` (`toolkits/garden/index.ts:157-161`, `apps/daemon/src/runtime/index.ts:495-496`) refuse a Backyard with "the Backyard's role is the Home setting The Backyard's role". His Home sets `backyard`, a role in his folder (slice 6). Core never names `backyard`. |
+| Its board? | A new shipped board component, `snoozed`, beside `home` and `garden` (`garden-starter-boards.ts:30-55`): Needs you first, then the gardens it holds (`tendies-started`), then its conversation. The shipped garden board puts the canvas first and fills it (`region-body.tsx:63`), so its Needs you would sit below; R6 and R7 put these asks first, so the Backyard starts from `snoozed`. His role's board replaces it in slice 6 through the existing "Board starts from" entry of Roles. |
 | On the view? | `Data` gains `backyards: readonly { machine; garden }[]` and `snoozes: readonly { garden; until }[]`. Both are shipped next to `automations` (`apps/daemon/src/machines/shown.ts:120`, `packages/view/src/index.ts:80-90`). |
 
-### 4.3 Snooze and wake: the move and the exact place
+### 4.3 Snooze, a new end, and wake: the move and the exact place
 
 ```
-snooze(G, until)                              wake(G)
-  refuse: Home, a helper, a Backyard,           p = first living of [place.parent, ...place.above], else Home
-          a garden snoozed already (4.10)       after = first of place.earlier still under p, else "first"
-  B = this machine's Backyard (made if none)    (if p is not place.parent: last among p's children)
-  place = { parent, earlier, above }          one commit:
-  one commit:                                   record.parent = p; INDEX: G after `after`
-    roster/snoozes[G] = { until, place, ... }   delete roster/snoozes[G]
-    record.parent = B                         then: fyi to each Tendy in G (4.6), the notice (4.9),
-  then: fyi to each Tendy in G (4.6)                release G's paced turns (4.8)
+snooze(G, until)                               wake(G)
+  G awake:                                       G not in roster/snoozes, or ended:
+    B = this machine's Backyard (made if none)     refuse "Theo PRs is awake" (a tool),
+    place = { parent, earlier,                     or done with no notice (the clock)
+              above: grownAbove(parent) }        p = first of [place.parent, ...place.above]
+    one commit:                                      that is living and not a Backyard,
+      roster/snoozes[G] = { id, until, place }       else Home
+      record.parent = B                          after = first of place.earlier still under p,
+    then: fyi to each Tendy in G (4.6)               else "first"
+  G snoozed already:                             (if p is not place.parent: last among p's children)
+    one commit: roster/snoozes[G].until = until  one commit:
+    then: one fyi "now snoozed until …",           record.parent = p; INDEX: G after `after`
+          the timer set again                      delete roster/snoozes[G]; roster/woken[G] = counts
+    no move, no notice, no release               then: fyi to each Tendy in G (4.6), the notice (4.9),
+                                                       release G's paced turns (4.8)
 ```
 
-- The roster's `move` appends the Tendy to INDEX (`tendies/index.ts:2051`) and checks `moveRefusal`, which refuses a parent on another machine (`garden-tree.ts:45`). A top-level garden on the devbox has Home on the Mac as its parent, so moving it back at wake would be refused. Snooze and wake therefore use one new roster act, `replant(tendy, parent, after)`. It writes parent and INDEX in one commit and keeps every refusal of `moveRefusal` except the machine line, because the parent is one the record already had.
-- A move into a Backyard or into a snoozed garden, and a move of a snoozed garden, is refused toward `garden.snooze` or `garden.wake`. The refusal is in `movable` (`tendies/index.ts:2034-2040`), which the handshake also reads. On the page, the Grows in choices leave out Backyards and what is in them (`fill.ts:208, 232`).
-- When the person drags a row out of the Backyard, Tend wakes it and then moves it, as his own move, to where he dropped it. An agent does the same with `garden.wake` and then `tendies.move`.
+- The roster's `move` appends the Tendy to INDEX (`tendies/index.ts:2051`) and checks `moveRefusal`, which refuses a parent on another machine (`garden-tree.ts:45`). A top-level garden on the devbox has Home on the Mac as its parent, so moving it back at wake would be refused. Snooze and wake therefore use one new roster act, `replant(tendy, parent, after)`. It writes parent and INDEX in one commit and keeps every refusal of `moveRefusal` except the machine line, because the parent is one the record already had. It also refuses any Backyard as the target, so a garden can never land in a Backyard without a record.
+- A move into a Backyard or into a snoozed garden, and a move of a snoozed garden, is refused toward `garden.snooze`. The refusal is in `movable` (`tendies/index.ts:2034-2040`), which the handshake also reads. On the page, the Grows in choices leave out Backyards and what is in them (`fill.ts:208, 232`).
+- When the person drags a row out of the Backyard, Tend wakes it and then moves it, as his own move, to where he dropped it. An agent does the same with `garden.snooze` `until: awake` and then `tendies.move`.
+- **Ending a snoozed garden.** End's commit (`tendies/index.ts:1494-1530`) deletes `roster/snoozes[G]` and writes the ended record's `parent` as `place.parent`, so the archive remembers where it grew. Restore then follows its existing rules (`placedUnder`, `:1582-1588`): under that parent when it lives, else as those rules say. A restored garden is awake. The wake clock is set again.
 
 ### 4.4 Who snoozes, and asking first (R9)
 
 One tool serves the page and an agent, in the `garden` toolkit (`toolkits/garden/index.ts`):
 
-| Tool | Input | The person | A Tendy |
-|---|---|---|---|
-| `garden.snooze` | `of`, `until` (an instant), `why` (one line) | done at once | a proposal: "Snooze Theo PRs until Fri 9:00? <why>", with Snooze / Keep it awake |
-| `garden.wake` | `of`, `why` | done at once | a proposal: "Wake Theo PRs now? <why>", with Wake / Let it sleep |
+```
+garden.snooze { of: TendyId, until: Until, why: string }
+type Until =
+  | { kind: "preset"; preset: "laterToday" | "tomorrowMorning" | "nextMonday" | "inAWeek" }
+  | { kind: "at"; at: Moment }                  the existing moment: a date and time with its zone
+  | { kind: "awake" }                           the wake
+```
 
-- A Tendy reaches its own garden and the gardens inside it, as with settings (`change.ts:184`). Home's Tendy reaches every garden.
-- The proposal is one more source beside `deletionsProposed` (`compose.ts:599`, `proposals/tendies.ts:6-22`). Its yes runs the act as the person. Waking is a proposal too, since it puts asks back in his loop.
+| Act | The person | A Tendy |
+|---|---|---|
+| snooze or a new end | done at once | a proposal: "Snooze Theo PRs until Fri 9:00? <why>", with Snooze / Keep it awake |
+| `awake` | done at once | a proposal: "Wake Theo PRs now? <why>", with Wake / Let it sleep |
+
+- **Presets are code.** One function, `untilOf(preset, now, zone)` in `packages/protocol`, beside `momentOf`, turns a preset into an instant. Later today is 18:00, or three hours on after 15:00. Tomorrow morning and Next Monday are at 9:00. In a week keeps the same time. The daemon calls it for the page and for an agent alike, with the injected clock and the person's zone, so the card confirms a time code worked out, not one a model guessed. These hours are words of the control, not his values.
+- **The person's zone.** The daemon does not know it today; only the page does (`place.timeZone`, `kind-fields.tsx:99`). The page tells its zone when it connects, and the daemon keeps the last one it heard, else the machine's own zone from `world`. That is a new fact in core (section 6).
+- **Reach.** A Tendy may propose for any garden on its own machine: his yes on the card is the gate R9 asks for, and GDN-18 already lets any Tendy ask to move any garden. A garden hosted on another machine is refused for now, with the words `settings.change` uses (`apps/daemon/src/settings/change.ts:185`).
+- **From inside.** A Tendy standing under a Backyard is refused when it proposes for the garden it stands in or one above it: "Theo PRs is snoozed, so a proposal would wait unseen until it wakes: ask the person with messages.ask, which reaches them at the wake." R5 keeps every call from inside quiet, so such a card could never be answered in time.
+- The proposal is one more source beside `deletionsProposed` (`compose.ts:599`, `proposals/tendies.ts:6-22`). Its yes runs the act as the person. The source drops a wake proposal whose garden is already awake, and a snooze proposal whose garden has since been snoozed by someone else.
 - A press a Tendy draws acts as that Tendy, so it proposes too.
-- An agent passes an instant. The presets are words on the person's page, worked out on his device with its clock, so the time zone is his. The card shows the time in his zone, which catches an agent's mistake.
 
 ### 4.5 The wake clock
 
 - **Owner.** A daemon module, `apps/daemon/src/snoozes/`, runs under `ownTask(runtime.scope("serve"), "waking snoozed gardens", ...)`, as the revival does at `compose.ts:1391`. It takes `world.clock`. Tests pass the controlled clock through the same parameter.
-- **Timer.** It follows the `arm()` pattern of the move book (`moves.ts:154-163`). The timer is set for the earliest `until` and set again after every snooze, wake and change. It is never set more than a day ahead, and looks again then. A timer cannot span more than about 24.8 days, and a sleeping machine fires late anyway.
-- **Daemon down at the wake time.** At start, `arm()` finds every `until` already past and wakes those gardens at once (`Math.max(0, …)`, as at `moves.ts:163`). This runs before `reviveCut` (`compose.ts:1391`), so a garden whose snooze ended while Tend was down is revived in its place, not in the Backyard. The notice says when it woke: "It woke at 9:14; its time was 9:00, while Tend was not running."
+- **Timer.** Snoozes, new ends and wakes on one daemon run one at a time, on one chain, like the move book's `turned` (`moves.ts`). The timer follows the `arm()` pattern of the move book (`moves.ts:154-163`), but is set for the earliest `until` or five minutes on, whichever is sooner. Each time it fires it compares `clock.now()` with every `until`. A relative timer drifts when the machine sleeps or the wall clock moves, and the daemon has no hook for waking from sleep, so the check against the clock is what keeps a wake on time. It is set again after every snooze, new end, wake and end.
+- **Daemon down at the wake time.** At start, the first check finds every `until` already past and wakes those gardens at once (`Math.max(0, …)`, as at `moves.ts:163`). This runs before `reviveCut` (`compose.ts:1391`), so a garden whose snooze ended while Tend was down is revived in its place, not in the Backyard.
+- **Late.** Whenever a wake runs more than a minute after its `until`, the notice says so: "It woke at 9:14; its time was 9:00." When Tend was not running at 9:00, it adds "while Tend was not running".
 - **The garden's machine is off.** Its own daemon wakes it when that daemon starts. The other machine shows the last snooze it heard of, as every far row does.
-- Snoozes and wakes on one daemon run one at a time, on one chain, like the move book's `turned` (`moves.ts`).
 
 ### 4.6 What a Tendy learns (rung 2 first)
 
 | When | What it reads | Rung |
 |---|---|---|
-| Snoozed or woken | An fyi from Tend to each Tendy in the garden: "Your garden Theo PRs is snoozed until Fri 9:00 in this machine's Backyard: you keep working, a few turns at a time, and what you ask the person reaches them when it wakes." An fyi wakes no one (`toolkits/messages/index.ts:154`). | Tend's word, at the moment it holds |
+| Snoozed, given a new end, or woken | An fyi from Tend to each Tendy in the garden (B1): "Your garden Theo PRs is snoozed until Fri 9:00 in this machine's Backyard: you keep working, a few turns at a time, and what you ask the person reaches them when it wakes." An fyi wakes no one (`toolkits/messages/index.ts:154`). | Tend's word, at the moment it holds |
 | Asking | The ask's own answer (4.7) | 2 |
 | Asking where it stands | `garden.about you`: one line added to `standsWords` (`toolkits/garden/index.ts:60-68`) | 2 |
-| Reading settings | `Snooze: until Fri 9:00` | 2 |
+| Proposing from inside | The refusal of 4.4 | 2 |
 | Meeting the word | `snooze` and `Backyard` in the glossary `toolkits/garden/words.ts` | 3 |
 
 `RosterEntry` gains `snooze: { kind: "awake" } | { kind: "snoozed"; until: At; with: TendyId }` (`packages/tend/src/ports.ts:15-27`). `with` is the garden whose snooze holds it. `garden.about` reads it, and so does the organizing slice's keeper. Nothing goes in `tendGuidance` or in a skill.
@@ -192,40 +225,45 @@ One tool serves the page and an agent, in the `garden` toolkit (`toolkits/garden
 |---|---|---|
 | A Tendy's, `wait: assumption` (a choice made alone) | accepted as today, quiet | calls on him again; counted "decided alone" |
 | A Tendy's, `wait: blocks` | accepted, quiet, first on the Backyard's board; the answer teaches (below) | calls again; counted "waiting" |
-| A program's (`askedBy: "program"`, its turn held) | quiet, first on the Backyard's board; the organizing keeper skips that Tendy | calls again; counted "waiting" |
+| A program's (`askedBy: "program"`, its turn held) | quiet, first on the Backyard's board; its turn frees its paced slot (4.8); the organizing keeper skips that Tendy | calls again; counted "waiting" |
 | Safety's refused call (an assumption ask, `apps/daemon/src/gate/asked.ts:173`) | quiet; Safety still decides every call | calls again; counted "decided alone" |
 | A refused call on a link (`data.waiting`, `live.tsx:101-107`) | quiet | calls again |
-| A Tendy's proposal (`askedBy: "proposal"`) | quiet | calls again |
+| A Tendy's proposal (`askedBy: "proposal"`), about a garden other than its own | quiet | calls again |
 
 For a Tendy under a Backyard, `raise` and `revise` (`asks/index.ts:709, 723`) answer `queued` with: "the person, who sees it when Theo PRs wakes at Fri 9:00. Where a choice is safe and can be undone, revise this ask with wait assumption naming it, and go on; where none is, wait." Whether such a choice exists is a judgment, so the Tendy makes it, and the tool says so at the moment it matters. Neither the messages toolkit nor Safety changes.
 
-Putting these asks first on the Backyard's board needs nothing new. A board's asks are its subtree's (`fill.ts:392`), and NeedsYou counts blocking asks before the ones that went ahead (`regions.tsx:203-210`). Home's board takes every Tendy (`fill.ts:392`), so its NeedsYou filters through `callsOnYou`.
+The asks come first because the Backyard's board is `snoozed`, whose first region is Needs you (4.2). A board's asks are its subtree's (`fill.ts:392`), and NeedsYou counts blocking asks before the ones that went ahead (`regions.tsx:203-210`). Home's board takes every Tendy (`fill.ts:392`), so its NeedsYou filters through `callsOnYou`.
 
 ### 4.8 Pace (R4)
 
 ```
-deliver(T)                                             a turn under B ends
-  T under Backyard B, not the person's words,            release the oldest T held "paced" under B
-  turn === null, and turns open under B >= atOnce(B)     (first held, first released)
-  ──► queue, held("paced")
+deliver(T)                                              a counted turn under B stops
+  T under Backyard B, not the person's words,             (ends, rests, is stopped or cut,
+  turn === null, and running(B) >= atOnce               its Tendy ends, or a program ask
+  ──► queue, held("paced")                                holds it), a garden under B wakes,
+                                                          or the daemon starts
+running(B) = Tendies under B whose turn is open,        ──► recount; release the oldest
+  whose run is live, and that wait on no program ask        T held "paced" under B while
+                                                            running(B) < atOnce
 ```
 
-- **Core mechanism.** `HeldWhy` gains `"paced"` (`turns/index.ts:50`), and `Holding` gains `paced(tendy): boolean` (`:52`). `holdNow` (`:477-485`) and `delivered` (`:906-951`) read it beside `signedOut`. Its words go in `HELD` (`tendies/index.ts:431-438`): "a free turn in this machine's Backyard, where 3 run at once". A paced Tendy's daemon state is the existing `waits` (`packages/protocol/src/state.ts:12`), which `faceOf` already draws quiet (`packages/view/src/index.ts:155-156`). There is no new WorkState.
-- **Counting.** A turn is open while its edge is `opened`, the fact `cutHere` already reads (`tendies/index.ts:739-740`). A run left in the background after its turn is not counted until GDN-03 lands.
-- **Release (new).** `Conversations.release(tendy)` dispatches a held queue once `holdNow()` is null. The pacer calls it on each turn end under a Backyard, and for every held Tendy of a garden that wakes.
+- **Core mechanism.** `HeldWhy` gains `"paced"` (`turns/index.ts:50`), and `Holding` gains `paced(tendy): boolean` (`:52`). `holdNow` (`:477-485`) and `delivered` (`:906-951`) read it beside `signedOut`. Its words go in `HELD` (`tendies/index.ts:433-440`): "a free turn in this machine's Backyard, where 3 run at once".
+- **Its state (new).** No code path turns a hold into a WorkState today: the roster's `state` (`tendies/index.ts:742-757`) returns `waits` only for a fork, and otherwise takes the conversation's `idle` when no turn runs (`turns/index.ts:1317-1319`). So `state` gains one line: an idle Tendy with a paced queue returns `{ kind: "waits", forStep: HELD.paced(name) }`, the existing WorkState (`packages/protocol/src/state.ts:11`) that `faceOf` draws quiet as "waits for …" (`packages/view/src/index.ts:155-156`).
+- **Counting running turns only.** A turn held on a program ask stays quiet until the wake (R7), and a turn cut by a restart keeps its edge `opened` while nothing runs (`cutHere`, `tendies/index.ts:739-740`). Counting either would let three of them stop every snoozed garden on the machine for as long as the longest snooze, which breaks R4. So the count is of turns with a live run (`runs.live`) whose Tendy waits on no program ask. When the program ask is answered at the wake, that turn goes on, so for a moment more than `atOnce` may run. A run left in the background after its turn is not counted until GDN-03 lands.
+- **Release (new).** `Conversations.release(tendy)` dispatches a held queue once `holdNow()` is null. The pacer recounts and releases on each event in the picture above, including daemon start, since the held queue is reloaded at start with nothing dispatched (`turns/index.ts:1181-1195`).
+- **Revival is paced too.** Revival restarts a cut turn through `carryOn`, which never reads the holds. For a Tendy under a Backyard, revival goes through the paced hold instead, so a restart never runs more than `atOnce` at once.
 - **His own words are never paced** (`isPerson`, `turns/index.ts:912`): he is looking.
-- **His value.** The Home setting `snooze.atOnce`, "Snoozed turns at once", is the literal union `"free" | "1" … "10"` on a select. Its default is `"free"`, so an empty configuration is off, and it is critical. His Home sets `"3"`. There is no rest and no budget (R4, R10).
+- **His value.** The Home setting `snooze.atOnce`, "Snoozed turns at once", is the literal union `"free" | "1" … "10"` on a select. Its default is `"free"`, so an empty configuration is off, and it is critical. His Home sets `"3"`. The existing `count` control (`{ least, most }`) cannot say "free" without a magic number, so the select stays. There is no rest and no budget (R4, R10).
 
 ### 4.9 The wake notice (R8)
-
-At the wake, the module counts the open asks of the woken garden's Tendies. It raises one trouble on the garden's head, with the port and shape the move book uses for a settled move (`moves.ts:24, 66-74`): wait nothing, one option "Noted", answer within a day.
 
 ```
 Theo PRs is back from the Backyard, in Moss after Quiet Heron:
 3 decisions made alone, 1 question waiting.
 ```
 
-- **Decided alone** counts the assumption asks raised since the snooze, Safety's included. **Waiting** counts blocking asks and program asks. The notice also says when the place changed ("Moss had ended, so it is back in Home") and when it woke late (4.5).
+- **Counts.** The wake commit counts the open asks of the woken garden's Tendies and writes them in `roster/woken[G]`: the snooze id, the counts, where it went back to, and when it woke. **Decided alone** counts the assumption asks raised since the snooze, Safety's included. **Waiting** counts blocking asks and program asks. The notice also says when the place changed ("Moss had ended, so it is back in Home") and when it woke late (4.5).
+- **Raised once, never lost.** After the commit, the module raises one trouble on the garden's head, with the port and shape the move book uses for a settled move (`moves.ts:24, 66-74`): wait nothing, one option "Noted", answer within a day. Its key is `snooze-<id>-woke`. `raisedByCode` does not refuse a repeated key (`asks/index.ts:654`), so the module raises only when the head has no open ask with that key, then clears `roster/woken[G]`. At start, every entry left in `roster/woken` is raised the same way. A crash between the wake and the notice therefore raises it at start, and a crash between the notice and the clear raises nothing twice.
 - **One notification, not a burst.** `AskNotices` takes `quiet: (ask) => boolean` (`apps/app/src/asks/notices.tsx:57`, passed at `apps/app/src/garden-app.tsx:404-405`). Quiet asks are added to `known` and `pastTime` with no notice or card (`:77-82`). At the wake they are already known, so the one fresh ask is the summary, notified like any other. An ask that went past its time while snoozed gets no "Past its time" note: the summary covers it.
 
 ### 4.10 Nesting and Home
@@ -233,9 +271,10 @@ Theo PRs is back from the Backyard, in Moss after Quiet Heron:
 | Case | Ruling here |
 |---|---|
 | Snoozing a parent with children | Its whole garden goes with it, as a move takes it. The children are snoozed by standing under it, and their places inside it are untouched. |
-| Snoozing a garden inside a snoozed one | Allowed only until after the snoozed ancestor's wake. It moves into the Backyard on its own, and its place is inside its parent. When the parent wakes, the child stays. When the child wakes, it goes back inside the parent, wherever the parent is. An earlier time is refused: "Fern is snoozed with Theo PRs until Fri 9:00, which wakes it." |
+| Snoozing a garden inside a snoozed one | Allowed only with an end after the snoozed ancestor's wake. It moves into the Backyard on its own, and its place is inside its parent; `place.above` is `grownAbove(parent)`, so it never holds a Backyard. When the parent wakes, the child stays. When the child wakes, it goes back inside the parent, wherever the parent is. An earlier end is refused, when it is set and when it is brought earlier: "Fern is snoozed with Theo PRs until Fri 9:00, which wakes it." A later end for the parent needs no check: a child that wakes first goes back inside it and is snoozed by standing there. |
+| A child snoozed inside a parent that then ends | At the child's wake, the first living garden of `[place.parent, ...place.above]` that is not a Backyard: the parent's own place, else above it, else Home. |
 | A child whose ancestor is snoozed: T key, halo, leaf, notices | Quiet. `snoozeOf(data, tendy)` walks parents to the nearest garden in `snoozes` (a new `packages/view/src/snooze.ts`, beside `automations.ts`), and `callsOnYou` reads it once. |
-| A Tendy started inside a snoozed garden | Snoozed by where it stands, and paced. |
+| A Tendy started inside a snoozed garden | Snoozed by where it stands, paced, and reading its settings through where the garden grew. |
 | Home | Never snoozed. `moveRefusal` already says it grows in no garden (`garden-tree.ts:37`). Snoozing everything at once is the sidebar spec's attention modes (idea 6), not this. |
 | A Backyard, a helper | Refused, with words that say why. |
 
@@ -256,59 +295,67 @@ Theo PRs is back from the Backyard, in Moss after Quiet Heron:
 - `gardenTreeOf` (`fill.ts:285-289`) leaves Backyards out of `startedOf(home)` (`:178`) and returns them in a new `backyards` list. The Tree draws that list after its lines (`apps/app/src/descriptions/parts/gardens/gardens.tsx:238`), so they are last by construction and drag order does not apply.
 - **The wake time** takes the place of `WaitingCount` (`regions.tsx:253`), in the meta voice: a time for today, a weekday for this week, otherwise a date.
 - **The Backyard's leaf** takes working or resting from what it hides (SIDE-01). It never shows the waits look, because `callingRows` leaves it out.
-- **Menus** (`apps/app/src/descriptions/region-kinds/tendy-menu.tsx:80`): every garden row has Snooze, with Later today, Tomorrow morning, Next Monday, In a week and Pick a date. A snoozed row has Wake now and Snooze until. Each press has a glyph and a tooltip.
+- **Menus** (`apps/app/src/descriptions/region-kinds/tendy-menu.tsx:80`): every garden row has Snooze, with Later today, Tomorrow morning, Next Monday, In a week and Pick a date. A snoozed row has Wake now and Snooze until, the same list, which sets a new end in place (4.3). Each press has a glyph and a tooltip. A preset press sends the preset, not a time; Pick a date opens the existing `MomentField` in his zone.
 - **Dropping a row on the Backyard** opens the same presets in place of the "Why" dialog (`gardens.tsx:247-251`).
-- **Preset hours** are constants of the control. Later today is 18:00, or three hours on after 15:00. Tomorrow morning and Next Monday are at 9:00. In a week keeps the same time. These are page words, not his values.
 
 ## 5. Slices
 
-Each slice lands alone with tests (none over 2 s, on a controlled clock), a cold review and a design look (R14). UI slices show him screenshots in light and dark before they land. The order follows R13: snooze, the Backyard, pace and the wake notice, then organizing. SIDE-02 (`callsOnYou`) is being built in parallel, and only slice 2 waits for it.
+Each slice lands alone with tests (none over 2 s, on a controlled clock), a cold review and a design look (R14). Every slice changes what he sees, so each shows him screenshots in light and dark before it lands. The order follows R13: snooze, the Backyard, pace and the wake notice, then organizing. SIDE-02 (`callsOnYou`) is being built in parallel, and only slice 2 waits for it. SIDE-03 (float and sink) is its own ticket and not part of this workflow. It also changes `gardenTreeOf`, so whichever of it and slice 3 lands second rebases onto the other, and a snoozed garden never floats.
 
 | # | Slice | Where | Proof |
 |---|---|---|---|
-| 1 | **Snooze in the daemon.** `roster/snoozes`, the Backyard record and `snooze.role`, `replant`, `garden.snooze` and `garden.wake` (the person at once, a Tendy by proposal), the wake clock, the move and order refusals, the read-only `snooze` setting, the fyis, `RosterEntry.snooze`, the glossary words. | core | Daemon bench on a controlled clock. G between B and C under M snoozes into the Backyard and wakes back between B and C. A restart after the wake time wakes it at start, before revival. With M ended, it lands in M's parent. A child's earlier wake is refused. Home, a Backyard and a helper are refused. A Tendy's snooze waits on the card, and the yes snoozes. A devbox garden under a Mac Home wakes back under Home. |
-| 2 | **Quiet while snoozed** (after SIDE-02). `Data.snoozes` and `backyards`, `snoozeOf`, `callsOnYou` reading it, `AskNotices.quiet`, Home's NeedsYou filter, the ask answer naming the wake. | core | Fake garden: an ask under a snoozed garden gives no row needs, no T stop, no notice (fresh or past its time) and no line on Home's Needs you. It is first on the Backyard's board. A nested child is quiet too. After the wake its asks call again and nothing is notified. |
-| 3 | **The Backyard in the sidebar.** Rows after the tree, wake times, menus and presets, dropping onto the Backyard, dragging out to wake, Grows in without Backyards. | core UI | Screenshots in light and dark with two snoozed gardens, a nested one and a second machine. The keyboard walks into the Backyard. A drag order elsewhere survives. |
-| 4 | **Pace.** The `paced` hold, `Conversations.release`, `snooze.atOnce`, the person's words unpaced. | core; his value `3` | Turns bench: five Tendies under a Backyard with 3 at once are mailed together. Three start, two show "waits for a free turn", and each turn end starts the next. A wake releases its held turns. The person's words start at once. |
-| 5 | **The wake notice.** The counts, the place and lateness words, one trouble. | core | Bench: two assumption asks and one blocking ask give "2 decisions made alone, 1 question waiting". The page test shows exactly one notification at the wake. |
-| 6 | **SIDE-03, float and sink.** Needs SIDE-02, and comes after slice 3 because both change `gardenTreeOf`. The garden setting "Order: as I placed it, or by what needs me", reordering only at calm moments, dragged gardens pinned. Backyards stay last and outside it. | core UI | As SIDE-03 says, and a snoozed garden never floats. |
-| 7 | **Organizing: his Backyard role and toolkit.** Role `backyard` and its board: what waits first, then what was decided alone, then the snoozed gardens with their wake times. Shelves are a fact in its store. Duplicate and dependency facts come from what Tend can read (same repository and branch, a shared worktree, a stacked pull request), never from guesses. A keeper nudges one idle snoozed Tendy at a time, with the `listens` pattern of `roles/upkeep.ts:52`, and skips one held by a program ask. His Home sets `snooze.role: backyard` and `snooze.atOnce: 3`. | his folder | The `tests/own` loader and the fake garden, a picture of the board, and an independent review of what wakes a Tendy. |
+| 1 | **Snooze in the daemon.** `roster/snoozes`, the Backyard record, its `snoozed` board and `snooze.role`, `replant`, `garden.snooze` with presets, a moment and `awake` (the person at once, a Tendy by proposal), `untilOf` and the person's zone, a new end in place, `grownAbove` for settings, the wake clock, end and restore of a snoozed garden, the move, order and role refusals, the fyis, `RosterEntry.snooze`, the glossary words. | core; changes the page | Daemon bench on a controlled clock. G between B and C under M snoozes into the Backyard and wakes back between B and C. A setting inherited from M (Safety rules, Automations) reads the same before, during and after the snooze. A new end moves no row and raises no notice. A restart after the wake time wakes it at start, before revival; a wall clock jumped forward wakes it within five minutes, with the late words. With M ended, it lands in M's parent. F snoozed inside T, then T ended: F wakes into T's own place, never the Backyard. G ended while snoozed, then restored: awake in its old place, and the clock does not fire for it. A child's earlier end is refused. Home, a Backyard, a helper and `awake` on an awake garden are refused. A Tendy's snooze waits on the card, and the yes snoozes; a Tendy inside the snoozed garden is refused. A devbox garden under a Mac Home wakes back under Home. A preset resolves to the same instant for the page and an agent. Screenshots, light and dark: the proposal card, the Backyard's board. |
+| 2 | **Quiet while snoozed** (after SIDE-02). `Data.snoozes` and `backyards`, `snoozeOf`, `callsOnYou` reading it, `AskNotices.quiet`, Home's NeedsYou filter, the ask answer naming the wake. | core; changes the page | Fake garden: an ask under a snoozed garden gives no row needs, no T stop, no notice (fresh or past its time) and no line on Home's Needs you. It is the first thing on the Backyard's board. A nested child is quiet too. After the wake its asks call again and nothing is notified. Screenshots, light and dark: a quiet snoozed row beside a calling one, Home's Needs you without it, the Backyard's board with the ask first. |
+| 3 | **The Backyard in the sidebar.** Rows after the tree, wake times, menus and presets, Pick a date, dropping onto the Backyard, dragging out to wake, Grows in without Backyards. | core UI | Screenshots in light and dark with two snoozed gardens, a nested one and a second machine. The keyboard walks into the Backyard. A drag order elsewhere survives. |
+| 4 | **Pace.** The `paced` hold, its `waits` state, the running count, `Conversations.release` and its events, paced revival, `snooze.atOnce`, the person's words unpaced. | core, changes the page; his value `3` | Turns bench: five Tendies under a Backyard with 3 at once are mailed together. Three start, two show "waits for a free turn", and each turn end starts the next. Three Tendies held on program asks do not stop a fourth from starting. A restart with cut and held turns runs at most 3, and releases held turns with nothing else running. A wake releases its held turns. The person's words start at once. Screenshots, light and dark: a row and the leaf saying "waits for a free turn". |
+| 5 | **The wake notice.** The counts, the place and lateness words, `roster/woken`, the keyed trouble. | core; changes the page | Bench: two assumption asks and one blocking ask give "2 decisions made alone, 1 question waiting". A crash after the wake commit raises the notice at start; a crash after the notice raises no second one. The page test shows exactly one notification at the wake. Screenshots, light and dark: the notice card and its notification. |
+| 6 | **Organizing: his Backyard role and toolkit.** Role `backyard` and its board: what waits first, then what was decided alone, then the snoozed gardens with their wake times. Shelves are a fact in its store. Duplicate and dependency facts come from what Tend can read (same repository and branch, a shared worktree, a stacked pull request), never from guesses. A keeper nudges one idle snoozed Tendy at a time, with the `listens` pattern of `roles/upkeep.ts:52`, and skips one held by a program ask. His Home sets `snooze.role: backyard`, `snooze.atOnce: 3` and the Roles board entry for `backyard`. | his folder | The `tests/own` loader and the fake garden: the Backyard takes his role and his board when the setting changes. A picture of the board, and an independent review of what wakes a Tendy. |
 
 ## 6. What is new, counted
 
 | Core, new | Core, reused as it is | His folder |
 |---|---|---|
-| `roster/snoozes`, `roster/backyard`, `replant` | `gardenAlone` reach, critical, the `chosenElsewhere` listing | role `backyard` and its board |
-| `garden.snooze`, `garden.wake` | the proposals card and its sources | shelves, duplicate and dependency facts |
-| the wake clock module | the `arm()` pattern, `ownTask`, `world.clock` | the keeper |
-| `HeldWhy "paced"`, `Holding.paced`, `Conversations.release` | WorkState `waits`, `faceOf` | values: `snooze.role`, `snooze.atOnce` |
-| settings `snooze`, `snooze.role`, `snooze.atOnce` | `moveRefusal`, `orderedAfter`, INDEX | |
-| `Data.snoozes`, `Data.backyards`, `snoozeOf`, `RosterEntry.snooze` | `callsOnYou` (SIDE-02), NeedsYou, `raise` and `noticeOf` | |
-| the snooze control, the Backyard rows, `AskNotices.quiet` | WaitingCount's place, RowMenu, drop targets | |
+| `roster/snoozes`, `roster/backyard`, `roster/woken`, `replant` | `moveRefusal`, `orderedAfter`, INDEX, end and `placedUnder` | role `backyard` and its board |
+| `garden.snooze` (snooze, new end, wake) and its proposal source | the proposals card | shelves, duplicate and dependency facts |
+| `untilOf` and the person's zone, told by the page | the `moment` control, `MomentField`, `momentOf` | the keeper |
+| `grownAbove`, in place of `showing.above` where settings are read | settings reach and `wayUp` | values: `snooze.role`, `snooze.atOnce`, the Roles board entry |
+| the wake clock module | the `arm()` pattern, `ownTask`, `world.clock` | |
+| `HeldWhy "paced"`, `Holding.paced`, `Conversations.release`, paced revival, one line in the roster's `state` | WorkState `waits`, `faceOf` | |
+| settings `snooze.role` (the `role` control) and `snooze.atOnce` (a select); the role refusal in `changeRole`/`takeRole` | the `role` and `select` controls, critical | |
+| the `snoozed` board component | NeedsYou, `tendies-started`, the board toolkit's components | |
+| `Data.snoozes`, `Data.backyards`, `snoozeOf`, `RosterEntry.snooze` | `callsOnYou` (SIDE-02), `raise` and `noticeOf` | |
+| the Backyard rows, the preset menu, `AskNotices.quiet` | WaitingCount's place, RowMenu, drop targets | |
 
 ## 7. Decisions the rulings left open, taken with a lean
 
-Each one is written into a slice above, and Brian may overrule any of them.
+Each one is written into a slice above, and Brian may overrule any of them. The two departures from a ruling's words are not here: they are B1 and B2 in section 0.
 
 | # | Question | Taken |
 |---|---|---|
-| Q1 | Snooze per garden or up the tree? | Per garden (`gardenAlone`). Standing inside is what snoozes a child (4.1). |
+| Q1 | Snooze per garden or up the tree? | Per garden. Standing inside is what snoozes a child (4.1). |
 | Q2 | Does an agent's wake ask first too? | Yes, as a proposal, because waking puts asks back in his loop (4.4). |
-| Q3 | What is the Backyard's role? | A Home setting, default the shipped `gardener`; his is `backyard` (4.2). |
+| Q3 | What is the Backyard's role, and who changes it? | The Home setting `snooze.role`, default the shipped `gardener`; his is `backyard`. The setting is the one owner, so the role tools refuse a Backyard (4.2). |
 | Q4 | Is mail out of a snoozed garden held? | No. No ruling asks for it, and `callsOnYou` meets R5's list. If a woken Gardener turns out to relay Backyard news to him, that becomes a slice. |
-| Q5 | Is the pace one count per machine's Backyard or per snoozed garden? | Per Backyard: "3 at once" is how slowly the whole back burner moves. |
+| Q5 | Is the pace one count per machine's Backyard or per snoozed garden? | Per Backyard: "3 at once" is how slowly the whole back burner moves. Only running turns count, so a stuck turn never starves the others (4.8). |
 | Q6 | Are the person's own words paced? | No. |
 | Q7 | May a child wake earlier than its snoozed parent? | No: refused with words (4.10). |
-| Q8 | Where does a woken garden go when its old parent has ended? | The nearest living garden above it, else Home, and the notice says so. |
+| Q8 | Where does a woken garden go when its old parent has ended? | The nearest living garden above where it grew, never a Backyard, else Home, and the notice says so. |
 | Q9 | Is the Backyard drawn when it is empty? | Yes, once made: it appears with the first snooze and stays, folded. |
 | Q10 | How far ahead can a snooze end? | A year at most. |
-| Q11 | Who tells each Tendy "snoozed until"? | Tend's fyi at the snooze and the wake, and the tools' answers, not the Backyard Gardener. Code can decide it (R0's picture gave it to the Gardener). |
+| Q12 | Can a snooze's end be changed? | Yes: `garden.snooze` on a snoozed garden sets a new end in place, with no move and no notice (4.3). |
+| Q13 | Does a turn held on a program ask take a paced slot? | No (4.8). |
+| Q14 | What does a snoozed garden run under? | What it ran under before: settings are read through where it grew (4.1). |
+| Q15 | Which gardens may a Tendy propose to snooze? | Any on its own machine; his yes is the gate (4.4). |
+| Q16 | May a Tendy inside a snoozed garden propose to wake it? | No: refused toward `messages.ask`, since R5 keeps its card quiet until the wake (4.4). |
+| Q17 | What board does the Backyard start with? | A shipped `snoozed` board with Needs you first, until his role's board replaces it (4.2). |
 
 ## 8. Risks
 
 - **A torn snooze.** Record, parent and order must land in one commit (4.1). A test kills the write between them and reads the roster back.
 - **Cross-machine parents.** `replant` drops only the machine line of `moveRefusal`. A review checks that a plain move cannot reach it.
+- **Two chains up.** The sidebar shows a snoozed garden under the Backyard, while its settings are read through where it grew. A review checks that every reader of a setting goes through `grownAbove`, and that no view reads it.
 - **A burst at the wake.** If quiet asks are not added to `known`, every waiting ask notifies at once. Slice 2's page test guards against it.
-- **A wake that never comes.** The timer is capped at a day and set again, and overdue wakes run at start. A garden whose machine never comes back stays snoozed. Every far row already shows that state; it is not a new silence.
-- **Pace starving a garden.** First-held-first-released and the person's unpaced words bound it. A program ask that holds a turn counts as an open turn until it is answered, and the organizing keeper skips that Tendy. Slice 4 measures whether it should count.
+- **A wake that never comes.** The clock checks every five minutes against the wall clock, and overdue wakes run at start. A garden whose machine never comes back stays snoozed. Every far row already shows that state; it is not a new silence.
+- **Pace running over.** Uncounted program-held turns resume at the wake, so for a moment more than `atOnce` may run. The person's unpaced words do the same. Both are bounded and short.
+- **The person's zone.** Until a page has connected, a preset uses the machine's zone. On the devbox that may be UTC; the card shows the time in his zone, so he sees it before saying yes.
 - **SIDE-02 drift.** `callsOnYou` is being built in parallel. Slice 2 is the only snooze slice that touches it: one line, plus `AskNotices.quiet`.
