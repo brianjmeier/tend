@@ -12,7 +12,7 @@ import { useDetail } from "./detail-context"
 import { FileEdits } from "./diff"
 import { Markdown, ProseLinks } from "./markdown"
 import { PlacesContext } from "./places"
-import { ToolOutput } from "./tool-output-view"
+import { DONE_FOLD, RUNNING_FOLD, ToolOutput } from "./tool-output-view"
 import { FoldedHeading, FoldedTurn, ToolHeading, Trace, type TraceWord } from "./trace"
 import { FYI_WAITS_FOR, STEER_NOW, SteeringCaption, UserTurn, WaitingCaption, type Caption } from "./turns"
 import { DETAIL_BYTES, useWholes, wholeOf } from "./wholes"
@@ -418,13 +418,13 @@ export function ToolTrace({ tool, called, input, output, state, cut, edits, kept
       {input.kind === "said" ? (
         <>
           <Label>Arguments</Label>
-          <ToolOutput text={JSON.stringify(input.input, null, 2)} tone="plain" />
+          <ToolOutput text={JSON.stringify(input.input, null, 2)} tone="plain" fold={DONE_FOLD} />
         </>
       ) : null}
       {said ? (
         <>
           <Label>{state.kind === "running" ? "Progress · preview" : "Result"}</Label>
-          <ToolOutput text={rest.shown} tone={why === null ? "plain" : "error"} />
+          <ToolOutput text={rest.shown} tone={why === null ? "plain" : "error"} fold={state.kind === "running" ? RUNNING_FOLD : DONE_FOLD} />
         </>
       ) : null}
       {rest.line}

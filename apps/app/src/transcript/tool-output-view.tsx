@@ -2,9 +2,12 @@ import { useMemo, useState } from "react"
 
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
-import { capToolOutput, readToolOutput, type CodeLanguage, type ToolOutputBlock } from "./tool-output"
+import { capToolOutput, readToolOutput, type CodeLanguage, type OutputEnd, type ToolOutputBlock } from "./tool-output"
 
-export const OUTPUT_ROWS = 12
+export type OutputFold = { readonly rows: number; readonly end: OutputEnd }
+
+export const RUNNING_FOLD: OutputFold = { rows: 16, end: "last" }
+export const DONE_FOLD: OutputFold = { rows: 60, end: "first" }
 
 type Segment = { readonly text: string; readonly className: string | null }
 
@@ -91,10 +94,10 @@ function OutputBlock({ block, tone }: { readonly block: ToolOutputBlock; readonl
   return <p className={cx("m-0 min-w-0 whitespace-pre-wrap text-meta leading-[1.6] [overflow-wrap:anywhere]", ALIGNED.test(block.text) && "font-mono", tone === "error" ? "text-red" : "text-ink")}>{block.text}</p>
 }
 
-export function ToolOutput({ text, tone }: { readonly text: string; readonly tone: "plain" | "error" }) {
+export function ToolOutput({ text, tone, fold }: { readonly text: string; readonly tone: "plain" | "error"; readonly fold: OutputFold }) {
   const [all, setAll] = useState(false)
   const blocks = useMemo(() => readToolOutput(text), [text])
-  const capped = capToolOutput(blocks, OUTPUT_ROWS)
+  const capped = capToolOutput(blocks, fold.rows, fold.end)
   const lines = blocks.reduce((total, block) => total + block.text.split("\n").length, 0)
   return (
     <div className="my-2 flex min-w-0 flex-col gap-2" data-tool-output="">

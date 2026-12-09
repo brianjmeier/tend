@@ -9,7 +9,7 @@ import { WordsContext, type Words } from "./markdown"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
 import { NO_TENDY_REFS } from "./tendy-refs"
-import { Entry, type ProgramOf, type NameOf } from "./rows"
+import { Entry, Writing, type ProgramOf, type NameOf } from "./rows"
 import type { Transcript } from "../conversation/transcript"
 import { NO_BACK, TranscriptView, type Mine } from "./transcript"
 import { voicesOf } from "../../test-support/voices"
@@ -474,14 +474,32 @@ describe("a tool row", () => {
     expect(view.container.querySelector("[data-why]")).toBeNull()
   })
 
-  test("a capped row says how much was left out, and long output shows twelve rows until asked for all", () => {
-    const output = Array.from({ length: 30 }, (_, n) => `line ${n}`).join("\n")
-    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "read", called: { kind: "program", does: "read", gist: "" }, input: { kind: "unsaid" }, output, outcome: { kind: "done" }, cut: { kind: "cut", bytes: 9000, lines: 412, rest: { kind: "lost", why: "it was not kept" } }, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+  const shownLines = (container: HTMLElement) => container.querySelector("[data-tool-output] p")!.textContent!.split("\n")
+  const linesOf = (count: number) => Array.from({ length: count }, (_, n) => `line ${n}`).join("\n")
+  const longCall = (lines: number): TranscriptRow => ({ kind: "tool", tool: "read", called: { kind: "program", does: "read", gist: "" }, input: { kind: "unsaid" }, output: linesOf(lines), outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } })
+
+  test("a capped row says how much was left out", () => {
+    const row = { ...longCall(30), cut: { kind: "cut", bytes: 9000, lines: 412, rest: { kind: "lost", why: "it was not kept" } } } as TranscriptRow
+    const view = wrapped(<Entry above={null} n={0} row={row} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
     fireEvent.click(view.container.querySelector("[data-trace='tool'] [aria-expanded]")!)
     expect(view.container.querySelector("[data-cut]")!.textContent).toBe("+412 lines not shown: it was not kept")
-    expect(view.container.querySelector("[data-tool-output] p")!.textContent!.split("\n")).toHaveLength(12)
-    fireEvent.click(view.getByRole("button", { name: "Show all 30 lines" }))
-    expect(view.container.querySelector("[data-tool-output] p")!.textContent!.split("\n")).toHaveLength(30)
+  })
+
+  test("a running call shows only the last 16 lines of its output until asked for all", () => {
+    const view = wrapped(<Writing open={{ kind: "tool", item: "item-1", tool: "read", called: { kind: "program", does: "read", gist: "" }, input: { kind: "unsaid" }, output: linesOf(40) }} />)
+    const shown = shownLines(view.container)
+    expect([shown.length, shown[0], shown[15]]).toEqual([16, "line 24", "line 39"])
+    fireEvent.click(view.getByRole("button", { name: "Show all 40 lines" }))
+    expect(shownLines(view.container)).toHaveLength(40)
+  })
+
+  test("a finished call shows the first 60 lines of its output until asked for all", () => {
+    const view = wrapped(<Entry above={null} n={0} row={longCall(80)} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    fireEvent.click(view.container.querySelector("[data-trace='tool'] [aria-expanded]")!)
+    const shown = shownLines(view.container)
+    expect([shown.length, shown[0], shown[59]]).toEqual([60, "line 0", "line 59"])
+    fireEvent.click(view.getByRole("button", { name: "Show all 80 lines" }))
+    expect(shownLines(view.container)).toHaveLength(80)
   })
 })
 

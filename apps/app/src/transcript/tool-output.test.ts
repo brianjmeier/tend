@@ -50,17 +50,17 @@ describe("capping long output", () => {
 
   test("output within the rows is whole and not cut", () => {
     const blocks = readToolOutput(lines(12))
-    expect(capToolOutput(blocks, 12)).toEqual({ blocks, cut: false })
+    expect(capToolOutput(blocks, 12, "first")).toEqual({ blocks, cut: false })
   })
 
   test("longer output keeps its first rows across blocks", () => {
-    const capped = capToolOutput([{ kind: "prose", text: lines(4) }, { kind: "code", language: "plain", text: lines(20) }], 6)
+    const capped = capToolOutput([{ kind: "prose", text: lines(4) }, { kind: "code", language: "plain", text: lines(20) }], 6, "first")
     expect(capped.cut).toBe(true)
     expect(capped.blocks).toEqual([{ kind: "prose", text: lines(4) }, { kind: "code", language: "plain", text: "line 1\nline 2" }])
   })
 
   test("one very long line counts as the rows it wraps to", () => {
-    const capped = capToolOutput([{ kind: "prose", text: "x".repeat(5000) }], 3)
+    const capped = capToolOutput([{ kind: "prose", text: "x".repeat(5000) }], 3, "first")
     expect(capped.cut).toBe(true)
     expect(capped.blocks).toEqual([{ kind: "prose", text: "x".repeat(300) }])
   })
