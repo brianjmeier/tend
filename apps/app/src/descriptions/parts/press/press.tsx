@@ -7,7 +7,11 @@ import { TipAt } from "../../../kit/tip"
 import { FOCUS_RING, STANDING_OFF_RING } from "../../../kit/primitives"
 import { drawn, type Acting, type Told } from "../drawing"
 
-const PRESS_SHAPE = "press-feedback inline-flex min-h-7.5 min-w-0 max-w-full cursor-pointer items-center gap-[7px] rounded-press border px-2.5 py-1 text-left text-ui font-semibold touch:min-h-11 touch:px-3 disabled:cursor-default"
+const PRESS_SHAPE = "press-feedback inline-flex min-h-7.5 min-w-0 max-w-full cursor-pointer items-center gap-[7px] rounded-press border py-1 text-left text-ui font-semibold touch:min-h-11 disabled:cursor-default"
+
+const PADDED = "px-2.5 touch:px-3"
+
+const ON_THE_GLYPH_COLUMN = "px-[7px]"
 
 export type PressShape = "words" | "glyph"
 
@@ -22,12 +26,12 @@ const TOAST_FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-toast-fo
 const PLAIN = cx("border-line bg-card text-ink aria-expanded:bg-selected enabled:hover:border-line-strong enabled:hover:bg-turn enabled:active:bg-paper-deep disabled:text-muted", FOCUS_RING)
 
 const LOOKS: Readonly<Record<PressLook, string>> = {
-  plain: PLAIN,
-  row: cx(PLAIN, "w-full"),
-  primary: cx("border-transparent bg-accent text-accent-foreground enabled:hover:opacity-90 disabled:border-line disabled:bg-paper-deep disabled:text-muted", STANDING_OFF_RING),
-  ghost: cx("border-transparent bg-transparent text-muted enabled:hover:bg-hover enabled:hover:text-ink aria-[current=page]:bg-selected aria-[current=page]:text-ink", FOCUS_RING),
-  toast: cx(TOAST_FOCUS_RING, "border-transparent bg-toast-raised text-toast-ink hover:bg-toast-high"),
-  "toast-quiet": cx(TOAST_FOCUS_RING, "border-transparent bg-transparent text-toast-muted hover:bg-toast-raised hover:text-toast-ink"),
+  plain: cx(PLAIN, PADDED),
+  row: cx(PLAIN, "w-full", ON_THE_GLYPH_COLUMN),
+  primary: cx(PADDED, "border-transparent bg-accent text-accent-foreground enabled:hover:opacity-90 disabled:border-line disabled:bg-paper-deep disabled:text-muted", STANDING_OFF_RING),
+  ghost: cx(PADDED, "border-transparent bg-transparent text-muted enabled:hover:bg-hover enabled:hover:text-ink aria-[current=page]:bg-selected aria-[current=page]:text-ink", FOCUS_RING),
+  toast: cx(PADDED, TOAST_FOCUS_RING, "border-transparent bg-toast-raised text-toast-ink hover:bg-toast-high"),
+  "toast-quiet": cx(PADDED, TOAST_FOCUS_RING, "border-transparent bg-transparent text-toast-muted hover:bg-toast-raised hover:text-toast-ink"),
 }
 
 const pressLook = (look: PressLook): string => cx(PRESS_SHAPE, LOOKS[look])
@@ -38,7 +42,7 @@ export function Sentence({ told, children }: { readonly told: Told; readonly chi
   const id = useId()
   return (
     <>
-      <TipAt text={told.sentence} side="top">
+      <TipAt keys={null} text={told.sentence} side="top">
         {children(id)}
       </TipAt>
       <span id={id} hidden>

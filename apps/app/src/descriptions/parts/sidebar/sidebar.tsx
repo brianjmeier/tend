@@ -242,7 +242,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
         </div>
         {props.children.some(isJump) ? <div data-side-jump="" className="flex min-w-0 flex-none flex-col pr-2">{held(props.children.filter(isJump))}</div> : null}
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-2">{held(props.children.filter(inTheColumn)) ?? <Nothing />}</div>
-        <div data-side-foot="" className={cx("flex min-w-0 flex-col gap-1 border-t pt-2 pr-2", "border-line")}>
+        <div data-side-foot="" className={cx("mr-2 flex min-w-0 flex-col gap-1 border-t pt-2", "border-line")}>
           <PressShapeContext.Provider value="glyph">{held(props.children.filter(isBar))}</PressShapeContext.Provider>
         </div>
       </nav>
