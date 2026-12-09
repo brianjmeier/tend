@@ -149,6 +149,8 @@ export function InColumn({ children }: { readonly children: ReactNode }) {
 
 export const useInColumn = (): boolean => useContext(InAColumn)
 
+export const useDrawnIn = (): "card" | "page" => (useInColumn() ? "card" : "page")
+
 export function Named({ name, level, children, className }: { readonly name: string; readonly level: "h3" | "h4"; readonly children: ReactNode; readonly className: string }) {
   const id = useId()
   const Heading = level

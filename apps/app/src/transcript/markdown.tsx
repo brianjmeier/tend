@@ -117,9 +117,15 @@ export const FOLD_SUMMARY = "flex min-h-7 cursor-pointer list-none items-center 
 
 export type TableCell = { readonly shown: ReactNode; readonly look: string | null }
 
-export function TableFace({ head, rows }: { readonly head: readonly TableCell[]; readonly rows: readonly (readonly TableCell[])[] }) {
+const TABLE_ROOM: Readonly<Record<DrawnIn, string>> = {
+  row: "[contain:inline-size]",
+  page: "",
+  card: "[contain:inline-size]",
+}
+
+export function TableFace({ head, rows, drawnIn }: { readonly head: readonly TableCell[]; readonly rows: readonly (readonly TableCell[])[]; readonly drawnIn: DrawnIn }) {
   return (
-    <div className="my-2 w-full min-w-0 max-w-full overflow-x-auto rounded-card border border-line [contain:inline-size]">
+    <div className={cx("my-2 w-full min-w-0 max-w-full overflow-x-auto rounded-card border border-line", TABLE_ROOM[drawnIn])}>
       <table className="w-full border-collapse text-meta leading-[1.45]">
         <thead>
           <tr>
@@ -187,6 +193,7 @@ const blockOf = (block: MarkdownBlock, key: string, links: Links, drawnIn: Drawn
       return (
         <TableFace
           key={key}
+          drawnIn={drawnIn}
           head={(block.rows[0] ?? []).map((cell, cellIndex) => ({ shown: renderMarkdownInline(cell, `${key}-head-${cellIndex}`, links), look: tableCellClass(block.alignments[cellIndex] ?? null) }))}
           rows={block.rows.slice(1).map((row, rowIndex) => row.map((cell, cellIndex) => ({ shown: renderMarkdownInline(cell, `${key}-row-${rowIndex}-${cellIndex}`, links), look: tableCellClass(block.alignments[cellIndex] ?? null) })))}
         />

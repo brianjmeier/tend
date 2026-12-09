@@ -333,7 +333,7 @@ test("a selected card is as wide as the card it draws: it fits what it holds and
   const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
   fireEvent.click(cardNamed(view, "plan"))
   const sizing = [...cardNamed(view, "plan").classList].filter((one) => /^(min-w|max-w|w)-/.test(one)).sort()
-  expect(sizing).toEqual(["min-w-0", "w-auto"])
+  expect(sizing).toEqual(["min-w-min", "w-auto"])
 })
 
 test("a link in a markdown card opens nothing while the card is not selected, and opens the app's way once it is", async () => {
@@ -551,14 +551,14 @@ test("a card its board placed stands at that place on the canvas when the board 
 
 const positionsAndWidths = (card: HTMLElement) => card.className.split(" ").filter((one) => /^(relative|absolute|w-|min-w-|data-placed:)/.test(one))
 
-test("a placed card is as wide as a card in the column, 720 px at most, and grows to what it holds when that is wider, so its words never break to a sliver", () => {
+test("a placed card is as wide as a card in the column, 720 px at most, and like every card is never narrower than what it holds, so its words never break to a sliver", () => {
   const { view } = drawnIn(MOSS_GARDEN, placedOn(fixture(), MOSS_GARDEN, 240, 96), {})
-  expect(positionsAndWidths(cardNamed(view, "plan"))).toEqual(["w-auto", "min-w-0", "data-placed:w-[min(var(--container-reading),100%)]", "data-placed:min-w-min", "absolute"])
+  expect(positionsAndWidths(cardNamed(view, "plan"))).toEqual(["w-auto", "min-w-min", "data-placed:w-[min(var(--container-reading),100%)]", "absolute"])
 })
 
 test("a placed note stands at its place, as wide as a card in the column, and its markdown fills it, so a table in it shows", () => {
   const data = { ...fixture(), tendies: fixture().tendies.map((one) => (one.id === MOSS_GARDEN ? { ...one, board: { ...one.board, places: [{ card: { kind: "note" as const, name: "beds" }, x: 40, y: 0 }] } } : one)) }
   const { view } = drawnWithBodies(MOSS_GARDEN, data, {}, fixtureBodies(), 'root = Stack("stack", [Conversation("Talk", [beds])])\nbeds = Card([Title("Seed beds"), Markdown("| Bed | Crop |\\n|---|---|\\n| North | Peas |")])', NOWHERE)
   const note = view.container.querySelector<HTMLElement>('[data-note="beds"]')!
-  expect([standing(note), positionsAndWidths(note), note.querySelector("table")!.closest(".self-stretch")?.parentElement === note]).toEqual([[true, "40px", "0px"], ["min-w-0", "data-placed:w-[min(var(--container-reading),100%)]", "data-placed:min-w-min", "absolute"], true])
+  expect([standing(note), positionsAndWidths(note), note.querySelector("table")!.closest(".self-stretch")?.parentElement === note]).toEqual([[true, "40px", "0px"], ["min-w-min", "data-placed:w-[min(var(--container-reading),100%)]", "absolute"], true])
 })

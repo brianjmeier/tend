@@ -9,7 +9,7 @@ import { Card } from "../../card"
 import { Trouble } from "../../could-not-draw"
 import { useLive } from "../../live"
 import { TONE_LOOK } from "../badge/badge"
-import { drawn } from "../drawing"
+import { drawn, useDrawnIn } from "../drawing"
 
 const NAME = "m-0 text-pane-title font-semibold text-ink"
 
@@ -22,7 +22,8 @@ const cellOf = (cell: Cell, tendies: TendyRefs): TableCell => ({
 
 function Cells({ columns, rows }: { readonly columns: readonly string[]; readonly rows: readonly Row[] }) {
   const { tendies } = useWords()
-  return <TableFace head={columns.map((heading) => ({ shown: heading, look: WRAPS }))} rows={rows.map((row) => row.cells.map((cell) => cellOf(cell, tendies)))} />
+  const drawnIn = useDrawnIn()
+  return <TableFace head={columns.map((heading) => ({ shown: heading, look: WRAPS }))} rows={rows.map((row) => row.cells.map((cell) => cellOf(cell, tendies)))} drawnIn={drawnIn} />
 }
 
 function Folded({ table, columns, group, open }: { readonly table: string; readonly columns: readonly string[]; readonly group: Group; readonly open: boolean }) {
