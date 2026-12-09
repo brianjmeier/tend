@@ -5,7 +5,7 @@ import { OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING } from "../../../../../../pack
 import { HOME_NAME, type Choice } from "../../../../../../packages/view/src/index"
 import { machineHeadingOf, machineWordsAt } from "../../../../../../packages/view/src/machines"
 import { FOLDERS_NOWHERE, type FolderPlace } from "../../../kit/folder-picker"
-import { Icon } from "../../../kit/icons"
+import { cx, Icon } from "../../../kit/icons"
 import { useReach } from "../../../kit/offered"
 import { Press } from "../../../kit/primitives"
 import { useEvery } from "../../../kit/timers"
@@ -93,10 +93,11 @@ function LinkedMachine({ sections, links, ours, machine, nameOf, owned, facts }:
               <span className="flex w-3.5 flex-none justify-center text-faint">
                 <Icon name="circle" size={8} />
               </span>
-              <span className="min-w-0 flex-1 break-words font-semibold">Its settings appear when it answers.</span>
-              <span className={MARK} title={settings.listing.why}>
-                waiting
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="break-words font-semibold">Its settings appear when it answers.</span>
+                <span className={cx(MARK, "break-words")}>{settings.listing.why}</span>
               </span>
+              <span className={MARK}>waiting</span>
             </div>
           </div>
         ) : null}

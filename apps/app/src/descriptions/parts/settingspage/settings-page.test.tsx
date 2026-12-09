@@ -1676,10 +1676,11 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     expect(asked()).toEqual([{ machine: "devbox" }])
   })
 
-  test("a linked machine that does not answer shows waiting, with the reason on hover, and that its settings appear when it answers; nothing else is drawn", async () => {
+  test("a linked machine that does not answer shows waiting and says why on the row, with no hover-only title, and that its settings appear when it answers; nothing else is drawn", async () => {
     const { view } = await openOn(linked("away").client)
     const waiting = await view.findByText("waiting")
-    expect([waiting.getAttribute("title"), view.getByText("Its settings appear when it answers.").textContent, section("Machines").querySelector("[data-accounts]"), section("Machines").querySelector("[data-setting]")]).toEqual(["the link to devbox is down, so settings.listOn got no answer", "Its settings appear when it answers.", null, null])
+    const row = waiting.closest("[data-machine-waiting]")!
+    expect([waiting.hasAttribute("title"), row.querySelectorAll("[title]").length, within(row as HTMLElement).getByText("the link to devbox is down, so settings.listOn got no answer") !== null, view.getByText("Its settings appear when it answers.").textContent, section("Machines").querySelector("[data-accounts]"), section("Machines").querySelector("[data-setting]")]).toEqual([false, 0, true, "Its settings appear when it answers.", null, null])
   })
 })
 
