@@ -47,3 +47,4 @@ Spec: [Your own toolkits](../spec.md)
 **Ref**: `apps/daemon/src/itself.ts`, `packages/protocol/src/update.ts`, `apps/daemon/src/registry/index.ts`, OWN-20, OWN-21.
 
 ## Comments
+- 2026-12-09: ruled, where the words come from: "A line per landing". Each landing writes one line in plain words, or "none", kept in a file the build packs; new toolkits and the build number are listed by code beside them. Still open: how the page finds a toolkit's setUp (tool names or a declared field).
