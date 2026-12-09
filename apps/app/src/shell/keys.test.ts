@@ -178,6 +178,8 @@ describe("the shell's keys", () => {
       "↵ · Space Open what is focused",
       "M Comment on what is selected",
       "N Comment mode on or off",
+      "⌘-click Pick a card to send with your next message, or put it back",
+      "⌘-drag Pick every card in the box you draw",
     ])
   })
 

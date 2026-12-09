@@ -833,14 +833,14 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     const home = await homeOf(daemon)
     const tendy = await startUnder(daemon, "builder", home)
     daemon.program.play([{ kind: "say", text: "built" }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "build it", id: sayOf("build it"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "build it", id: sayOf("build it"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(daemon, tendy), agentSaid("built"))
     const builderToken = tendyToken(daemon, 0)
     const child = startedBy(await tool(daemon, builderToken, "crew.start", { role: "reviewer", brief: "Review the shelf.", place: "inside" }))!
     const taken = await tool(daemon, builderToken, "tendy.takeRole", { role: "fixer" })
     const listed = await roleOn(daemon, tendy)
     daemon.program.play([{ kind: "say", text: "fixing" }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [], pointed: [] })
     const rows = await until(() => rowsOf(daemon, tendy), agentSaid("fixing"))
     const plan = daemon.program.launches().at(-1)!
     const fixerToken = lastToken(daemon)
@@ -859,12 +859,12 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     const tendy = await startUnder(daemon, "builder", await homeOf(daemon))
     const builderToken = tendyToken(daemon, 0)
     daemon.program.play([{ kind: "call", tool: "tendy_takeRole" }, { kind: "say", text: "took the fixer's role" }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "take the fixer's role", id: sayOf("take the fixer's role"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "take the fixer's role", id: sayOf("take the fixer's role"), goes: "now", files: [], pointed: [] })
     const turn = await until(() => rowsOf(daemon, tendy), agentSaid("took the fixer's role"))
     const afterTurn = { launches: daemon.program.launches().length, role: await roleOn(daemon, tendy) }
     const ended = await until(async () => (await rpc(daemon, "tools.call", builderToken, { call: "shelf.peek", input: {} })).status, (status) => status === 401)
     daemon.program.play([{ kind: "say", text: "fixing" }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(daemon, tendy), agentSaid("fixing"))
     const plans = daemon.program.launches()
     const delivered = daemon.program.deliveries().map((one) => one.text)
@@ -944,7 +944,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     const there = await roleOn(pair.far(), far)
     const atHome = await until(() => roleOn(pair.home, far), (seen) => seen === "fixer")
     pair.far().program.play([{ kind: "say", text: "fixing on devbox" }])
-    const said = await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "fix it", id: sayOf("fix it"), goes: "now", files: [] })
+    const said = await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "fix it", id: sayOf("fix it"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(pair.home, far), agentSaid("fixing on devbox"))
     const count = await rpc(pair.far(), "tools.call", lastToken(pair.far()), { call: "shelf.count", input: {} })
     const reports = [...pair.reports]
@@ -1225,7 +1225,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const read = await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), { call: "garden.result", input: { of: far } })
     const peers = await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), { call: "garden.peers", input: {} })
     const turnsBefore = listed?.turns
-    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "and the jars", id: sayOf("and the jars"), goes: "now", files: [] })
+    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "and the jars", id: sayOf("and the jars"), goes: "now", files: [], pointed: [] })
     const turnsThere = (await until(() => linesOf(pair.far()), (seen) => (seen.find((one) => one.id === far)?.turns ?? 0) > (turnsBefore ?? 0))).find((one) => one.id === far)?.turns
     const turnsHome = (await until(() => linesOf(pair.home), (seen) => seen.find((one) => one.id === far)?.turns === turnsThere)).find((one) => one.id === far)?.turns
     const reports = [...pair.reports]
@@ -1521,7 +1521,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const reviewer = await reviewerStarted(first, [])
     await first.stop()
     const second = { ...(await openOn(first.repo, first.code, under, first.clock, first.github, NONE)), clock: first.clock, code: first.code, home: first.home, github: first.github }
-    await rpc(second, "tendies.say", second.app, { tendy: reviewer.id, words: "Post your review.", id: sayOf("Post your review."), goes: "now", files: [] })
+    await rpc(second, "tendies.say", second.app, { tendy: reviewer.id, words: "Post your review.", id: sayOf("Post your review."), goes: "now", files: [], pointed: [] })
     await stepped(second.clock, async () => second.program.launches().some((plan) => plan.skills.some((one) => held(one, AS_REVIEWER))), (seen) => seen, 3 * LOOK_MS / STEP_MS)
     const answered = await reviewAt(second, act, "approve", commit)
     const gone = await reviewersGone(second)
@@ -1842,7 +1842,7 @@ export default defineToolkit({
     const tendy = await startBuilder(daemon)
     const token = tendyToken(daemon, 0)
     daemon.program.play([{ kind: "say", text: "on it" }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "draw the plan", id: sayOf("draw the plan"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "draw the plan", id: sayOf("draw the plan"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "agent"))
     await tool(daemon, token, "board.page", { region: "canvas", page: "plan", markdown: "# Plan\n\nShip on Friday." })
     await rpc(daemon, "comments.send", daemon.app, sendOf(letterOf(tendy, TWO), "draft-1"))
@@ -1936,7 +1936,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     const cut = await startBuilder(daemon)
     const resting = await startBuilder(daemon)
     daemon.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy: cut, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy: cut, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [], pointed: [] })
     await until(() => stateOf(daemon, cut), (state) => state === "working")
     return { cut, resting }
   }
@@ -1991,7 +1991,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
     const left = [launchedIn(second), await stateOf(second, cut)]
     second.program.play([{ kind: "say", text: "picking it up" }])
-    const said = kindOfBody((await rpc(second, "tendies.say", second.app, { tendy: cut, words: "pick up the shelf", id: sayOf("pick up the shelf"), goes: "now", files: [] })).body)
+    const said = kindOfBody((await rpc(second, "tendies.say", second.app, { tendy: cut, words: "pick up the shelf", id: sayOf("pick up the shelf"), goes: "now", files: [], pointed: [] })).body)
     const rows = await until(() => rowsOf(second, cut), (seen) => seen.some((row) => row.kind === "agent" && row.words === "picking it up"))
     await second.stop()
     expect([left, said, launchedIn(second), continues(rows), second.reports]).toEqual([[[], "stoppedByDaemon"], "done", [cut], [], []])
@@ -2020,7 +2020,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     const older = await copiedWith(under, cut)
     first.ahead(60_000)
     first.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
-    await rpc(first, "tendies.say", first.app, { tendy: cut, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] })
+    await rpc(first, "tendies.say", first.app, { tendy: cut, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [], pointed: [] })
     await until(() => stateOf(first, cut), (state) => state === "working")
     await first.stop()
     await rm(`${under}/state`, { recursive: true, force: true })
@@ -2310,7 +2310,7 @@ describe("a fork reads the conversation it was forked from, through the daemon's
     await launched(daemon, 1)
     const token = tendyToken(daemon, 0)
     daemon.program.play([{ kind: "say", text: "the plan has two shelves" }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy: daemon.builder, words: "plan the shelves", id: sayOf("plan the shelves"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy: daemon.builder, words: "plan the shelves", id: sayOf("plan the shelves"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(daemon, daemon.builder), (rows) => rows.some((row) => row.kind === "agent"))
     const child = startedBy(await rpcAnswer(daemon, "tools.call", token, { call: "garden.fork", input: { name: "Check the second shelf", role: "builder", brief: "Check the second shelf.", place: "inside" } }))!
     await launched(daemon, 2)

@@ -12,13 +12,22 @@ describe("how the person said a line", () => {
   const pressed = { label: "Approve", tool: "messages.mail", input: { to: "t-moss", body: "ship it" }, region: "canvas", drawnBy: { kind: "tendy", tendy: "t-moss" }, at: "2026-01-05T09:00:00.000Z" }
 
   test("a person's row is typed or pressed with the record it came from, and one kept before rows said how reads as typed", () => {
-    const typed = { kind: "person", words: "ship it", id: null, files: [], how: { kind: "typed" } }
+    const typed = { kind: "person", words: "ship it", id: null, files: [], pointed: [], how: { kind: "typed" } }
     const fromPress = { ...typed, how: { kind: "pressed", pressed } }
     const before = { kind: "person", words: "ship it", id: null, files: [] }
     expect([decodeWith(transcriptRow, typed), decodeWith(transcriptRow, fromPress), decodeWith(transcriptRow, before)]).toEqual([
       { kind: "decoded", value: typed as TranscriptRow },
       { kind: "decoded", value: fromPress as TranscriptRow },
       { kind: "decoded", value: typed as TranscriptRow },
+    ])
+  })
+
+  test("a person's row keeps the cards it pointed at, and one kept before rows pointed reads as pointing at none", () => {
+    const pointing = { kind: "person", words: "these", id: null, files: [], pointed: ["Plan", "Notes, drawn by Moss"], how: { kind: "typed" } }
+    const before = { kind: "person", words: "these", id: null, files: [], how: { kind: "typed" } }
+    expect([decodeWith(transcriptRow, pointing), decodeWith(transcriptRow, before)]).toEqual([
+      { kind: "decoded", value: pointing as TranscriptRow },
+      { kind: "decoded", value: { ...before, pointed: [] } as TranscriptRow },
     ])
   })
 

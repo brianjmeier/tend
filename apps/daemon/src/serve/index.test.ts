@@ -215,7 +215,7 @@ describe("the door", () => {
 
   test("a call that waits goes out as its own status and frame, never a 200 or an error frame: 202 with the id it waits under and the machine whose link could not carry it", async () => {
     const { door } = made()
-    const answer = read(await door(arrived("POST", "/v1/rpc/tendies.say", APP, JSON.stringify({ tendy: AWAY, words: "hello", id: "say-1", goes: "now", files: [] }))))
+    const answer = read(await door(arrived("POST", "/v1/rpc/tendies.say", APP, JSON.stringify({ tendy: AWAY, words: "hello", id: "say-1", goes: "now", files: [], pointed: [] }))))
     expect(answer).toEqual({ status: 202, body: { waits: { id: "call-7", machine: "devbox" } } })
   })
 

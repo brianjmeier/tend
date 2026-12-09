@@ -82,7 +82,7 @@ const ran = async (root: string): Promise<Seen> => {
     const pieces: number[] = []
     const notes = await uploaded(first, tendy, "notes.txt", "text/plain", NOTES, pieces)
     const image = await uploaded(first, tendy, "dot.png", "image/png", PNG, pieces)
-    const said = (await first.rpc("tendies.say", { tendy, words: "read these", id: "say-files", goes: "now", files: [notes.id, image.id] })) as Answer
+    const said = (await first.rpc("tendies.say", { tendy, words: "read these", id: "say-files", goes: "now", files: [notes.id, image.id], pointed: [] })) as Answer
     const before = await answered(first, tendy)
     const work = `${under}/work/${tendy}`
     const prompt = JSON.parse((await readFile(`${work}/prompts-seen`, "utf8")).trim().split("\n").at(-1)!) as unknown
@@ -123,7 +123,7 @@ const PERSON: TranscriptRow = {
   files: [
     { name: "notes.txt", mimeType: "text/plain", sizeBytes: NOTES.byteLength },
     { name: "dot.png", mimeType: "image/png", sizeBytes: PNG.byteLength },
-  ], how: { kind: "typed" }
+  ], pointed: [], how: { kind: "typed" }
 }
 
 describe("the tracer: a file given to a Tendy, through one real daemon and the Claude Code stand-in", () => {

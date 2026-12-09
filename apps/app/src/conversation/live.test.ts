@@ -11,7 +11,7 @@ const AT = "2026-11-18T09:00:00.000Z"
 
 const rowOf = (n: number, row: TranscriptRow): Row => ({ n, at: AT, row })
 
-const PERSON = rowOf(0, { kind: "person", words: "put jam on the shelf", id: null, files: [], how: { kind: "typed" } })
+const PERSON = rowOf(0, { kind: "person", words: "put jam on the shelf", id: null, files: [], pointed: [], how: { kind: "typed" } })
 
 const standOf = (epoch: string, n: number, rows: readonly Row[], open: readonly OpenItem[]): LiveLine => ({ kind: "stand", epoch, n, page: { rows, older: null, newer: null }, open, queued: [] })
 

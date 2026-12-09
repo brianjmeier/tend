@@ -37,9 +37,9 @@ export type SayWaits = { readonly kind: "queued" } | { readonly kind: "steering"
 
 export const sayWaits = union<SayWaits>({ queued: {}, steering: {}, held: { waitsFor: text }, fyi: {} })
 
-export type QueuedSay = { readonly id: SayId; readonly from: Hand; readonly words: string; readonly about: MailAbout; readonly files: readonly FileFacts[]; readonly waits: SayWaits }
+export type QueuedSay = { readonly id: SayId; readonly from: Hand; readonly words: string; readonly about: MailAbout; readonly files: readonly FileFacts[]; readonly pointed: readonly string[]; readonly waits: SayWaits }
 
-export const queuedSay = struct<QueuedSay>({ id: SayId, from: hand, words: text, about: mailAbout, files: list(fileFacts), waits: sayWaits })
+export const queuedSay = struct<QueuedSay>({ id: SayId, from: hand, words: text, about: mailAbout, files: list(fileFacts), pointed: list(text), waits: sayWaits })
 
 export type LiveChange =
   | { readonly kind: "row"; readonly row: Row }

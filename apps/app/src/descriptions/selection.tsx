@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 
-import type { On, PlacedCard, TendyId } from "../../../../packages/protocol/src/index"
+import { WHOLE, type CardAbout, type On, type PlacedCard, type Pointed, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Size } from "../kit/measure"
 import type { Box } from "../transcript/scroll"
 import { isEditable, ownerOf } from "../shell/keys"
@@ -29,9 +29,26 @@ export const wordsSelectedIn = (element: Element): boolean => {
   return selection !== null && !selection.isCollapsed && element.contains(selection.anchorNode)
 }
 
-export type Selected = { readonly card: string; readonly inner: On | null }
+export type Selected = { readonly card: string; readonly tendy: TendyId; readonly about: CardAbout; readonly inner: On | null }
 
-export type Selection = { readonly selected: Selected | null; readonly select: (next: Selected | null) => void; readonly commenting: boolean; readonly comment: (on: boolean) => void }
+export type Selection = {
+  readonly picked: readonly Selected[]
+  readonly selected: Selected | null
+  readonly pointed: readonly Pointed[]
+  readonly select: (next: Selected | null) => void
+  readonly toggle: (one: Selected) => void
+  readonly add: (cards: readonly string[]) => void
+  readonly known: (one: Selected) => () => void
+  readonly drop: (card: string) => void
+  readonly commenting: boolean
+  readonly comment: (on: boolean) => void
+}
+
+export const cardKeyOf = (tendy: TendyId, about: CardAbout): string => JSON.stringify([tendy, about])
+
+export const addsToPicked = (event: { readonly metaKey: boolean; readonly ctrlKey: boolean }): boolean => event.metaKey || event.ctrlKey
+
+export const pointedOf = (one: Selected): Pointed => ({ tendy: one.tendy, about: { ...one.about, on: one.inner ?? WHOLE } })
 
 const SelectionContext = createContext<Selection | null>(null)
 
@@ -41,27 +58,52 @@ const threadOpen = (target: EventTarget | null): boolean => target instanceof El
 
 const talking = (target: EventTarget | null): boolean => target instanceof Element && (target.closest("[data-tendy-corner]")?.querySelector("[data-bubble]") ?? null) !== null
 
-const outerOf = (selected: Selected): Selected | null => (selected.inner === null ? null : { card: selected.card, inner: null })
+const outerOf = (picked: readonly Selected[]): readonly Selected[] => {
+  const only = picked.length === 1 ? picked[0]! : null
+  return only === null || only.inner === null ? [] : [{ ...only, inner: null }]
+}
+
+const without = (picked: readonly Selected[], card: string): readonly Selected[] => picked.filter((one) => one.card !== card)
 
 export function SelectionIn({ children }: { readonly children: ReactNode }) {
-  const [selected, select] = useState<Selected | null>(null)
+  const [picked, pick] = useState<readonly Selected[]>([])
   const [commenting, comment] = useState(false)
-  const held = useRef({ selected, commenting })
-  held.current = { selected, commenting }
+  const cards = useRef(new Map<string, Selected>())
+  const known = useCallback((one: Selected): (() => void) => {
+    cards.current.set(one.card, one)
+    return () => {
+      if (cards.current.get(one.card) === one) cards.current.delete(one.card)
+    }
+  }, [])
+  const held = useRef({ picked, commenting })
+  held.current = { picked, commenting }
   useEffect(() => {
     const escaped = (event: KeyboardEvent): void => {
       const now = held.current
-      if (event.key !== "Escape" || (now.selected === null && !now.commenting) || event.defaultPrevented || isEditable(event.target) || threadOpen(event.target) || talking(event.target) || ownerOf(event.target) !== "page") return
+      if (event.key !== "Escape" || (now.picked.length === 0 && !now.commenting) || event.defaultPrevented || isEditable(event.target) || threadOpen(event.target) || talking(event.target) || ownerOf(event.target) !== "page") return
       if (!now.commenting && aiming(event.target)) return
       event.preventDefault()
       event.stopPropagation()
       if (now.commenting) comment(false)
-      select(now.commenting || now.selected === null ? null : outerOf(now.selected))
+      pick(now.commenting ? [] : outerOf(now.picked))
     }
     window.addEventListener("keydown", escaped, true)
     return () => window.removeEventListener("keydown", escaped, true)
   }, [])
-  return <SelectionContext.Provider value={{ selected, select, commenting, comment }}>{children}</SelectionContext.Provider>
+  const acts = useMemo(
+    () => ({
+      select: (next: Selected | null) => pick(next === null ? [] : [next]),
+      toggle: (one: Selected) => pick((was) => (was.some((kept) => kept.card === one.card) ? without(was, one.card) : [...was, { ...one, inner: null }])),
+      add: (keys: readonly string[]) => pick((was) => [...was, ...keys.filter((key) => !was.some((kept) => kept.card === key)).flatMap((key) => cards.current.get(key) ?? [])]),
+      drop: (card: string) => pick((was) => (was.some((kept) => kept.card === card) ? without(was, card) : was)),
+    }),
+    [],
+  )
+  const selection = useMemo<Selection>(
+    () => ({ ...acts, picked, selected: picked.length === 1 ? picked[0]! : null, pointed: picked.map(pointedOf), known, commenting, comment }),
+    [acts, picked, commenting, known],
+  )
+  return <SelectionContext.Provider value={selection}>{children}</SelectionContext.Provider>
 }
 
 export const useSelection = (): Selection => {

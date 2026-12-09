@@ -49,7 +49,7 @@ import type { FilePorts } from "./composer/attachments"
 import { draftsKey, sendsKey, stashKey, type Stashes } from "./composer/stash"
 import type { Stored } from "./stored/stored"
 import { seenKey } from "./descriptions/seen-key"
-import { intoBox, NOTHING_HELD, Talk, together, type Boxes, type Held } from "./conversation/conversation"
+import { intoBox, NOTHING_HELD, PointingTalk, together, type Boxes, type Held } from "./conversation/conversation"
 import { escStops, stopsOf, useStop, type Stops } from "./conversation/stop"
 import { askView, showsOf, type Shows } from "./descriptions/shows"
 import { EndedOr, EndedTalk } from "./conversation/ended"
@@ -545,7 +545,7 @@ function Shell(props: ShellProps) {
   const takeBack = (asker: TendyId, question: string): void => {
     const words = `I take back my answer to "${question}". Treat it as unanswered, and ask me again if you still need it.`
     const name = nameIn(data, asker)
-    void client.call("tendies.say", { tendy: asker, words, id: SayId.spelled(ids.mint()), goes: "now", files: [] }).then((called) => setNotice(toldOf(called, wordsOf("tendies.say", asker)) ?? { words: `Told ${name} you took the answer back.`, tone: "info" }))
+    void client.call("tendies.say", { tendy: asker, words, id: SayId.spelled(ids.mint()), goes: "now", files: [], pointed: [] }).then((called) => setNotice(toldOf(called, wordsOf("tendies.say", asker)) ?? { words: `Told ${name} you took the answer back.`, tone: "info" }))
   }
 
   const pressOf = (undo: Undo): ToastPress => {
@@ -761,7 +761,7 @@ function Shell(props: ShellProps) {
     const found = data.tendies.find((each) => each.id === tendy)
     if (found === undefined) return null
     return (
-      <Talk
+      <PointingTalk
         key={tendy}
         platform={platform}
         asked={shown.asks}

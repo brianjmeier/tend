@@ -1,5 +1,5 @@
 import type { Refused, Waits } from "../../../../packages/client/src/index"
-import type { Answer, Goes, Row, WorkState } from "../../../../packages/protocol/src/index"
+import type { Answer, Goes, Pointed, Row, WorkState } from "../../../../packages/protocol/src/index"
 import type { Slot } from "../composer/attachments"
 import { outcomeOf } from "../outcome"
 
@@ -11,7 +11,7 @@ export const NOT_RESTORED = "The earlier message could not be restored."
 
 export const RESTORING = "Restoring earlier message…"
 
-export type Waiting = { readonly key: string; readonly words: string; readonly goes: Goes; readonly slots: readonly Slot[] }
+export type Waiting = { readonly key: string; readonly words: string; readonly goes: Goes; readonly pointed: readonly Pointed[]; readonly slots: readonly Slot[] }
 
 export type GoingBack = { readonly row: number; readonly words: string; readonly epoch: string; readonly answered: boolean; readonly was: string; readonly waiting: readonly Waiting[] }
 

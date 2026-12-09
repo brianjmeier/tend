@@ -29,7 +29,7 @@ export const gardenDescribed: Scenario = {
     const carried = await eventually(daemons, () => home.call("settings.write", { tendy: garden, id: SettingId.spelled("roles.carry"), path: [], value: [{ role: "gardener", toolkit: "board" }] }, PERSON), (answer) => answer.kind === "done")
     expect(carried.kind).toBe("done")
     program.play([{ kind: "say", text: "Describing my garden." }])
-    expect(await home.call("tendies.say", { tendy: garden, words: "Describe your garden.", id: SayId.spelled("say-describe"), goes: "now", files: [] }, PERSON)).toMatchObject({ kind: "done" })
+    expect(await home.call("tendies.say", { tendy: garden, words: "Describe your garden.", id: SayId.spelled("say-describe"), goes: "now", files: [], pointed: [] }, PERSON)).toMatchObject({ kind: "done" })
     await eventually(daemons, () => transcript(home, garden), (rows) => agentSaid(rows, "Describing my garden."))
 
     expect(await callAs(home, garden, "board.describe", { statements: GARDEN })).toMatchObject({ kind: "done" })

@@ -23,7 +23,7 @@ export const aBuilderOnTheDevbox = async (daemons: Daemons): Promise<TendyId> =>
   expect(daemons.program(0).launches()).toHaveLength(0)
   expect(there.launches()).toHaveLength(1)
 
-  expect(await home.call("tendies.say", { tendy: builder, words: WORDS, id: SayId.spelled("say-26"), goes: "now", files: [] }, PERSON)).toMatchObject({ kind: "done" })
+  expect(await home.call("tendies.say", { tendy: builder, words: WORDS, id: SayId.spelled("say-26"), goes: "now", files: [], pointed: [] }, PERSON)).toMatchObject({ kind: "done" })
   const rows = await eventually(daemons, () => transcript(home, builder), (now) => agentSaid(now, "The checkout tests pass."))
   expect(agentSaid(rows, "The checkout tests pass.")).toBe(true)
   expect(there.deliveries()).toContainEqual(prompt(WORDS))
@@ -56,7 +56,7 @@ const yoursOnTheDevbox = async (daemons: Daemons): Promise<void> => {
   const listed = async (): Promise<boolean> => (await devbox.call("roles.list", {}, PERSON)).some((role) => role.id === "greeter")
   expect(await eventually(daemons, listed, (there) => there)).toBe(true)
   daemons.program(1).play([{ kind: "say", text: "Here again." }])
-  expect(await home.call("tendies.say", { tendy: greeter, words: "Greet Ada again.", id: SayId.spelled("say-greet-again"), goes: "now", files: [] }, PERSON)).toMatchObject({ kind: "done" })
+  expect(await home.call("tendies.say", { tendy: greeter, words: "Greet Ada again.", id: SayId.spelled("say-greet-again"), goes: "now", files: [], pointed: [] }, PERSON)).toMatchObject({ kind: "done" })
   expect(await eventually(daemons, () => stoppedOr(greeted()), (said) => said === "Good day, Ada.")).toBe("Good day, Ada.")
   expect(daemons.program(1).launches()).toHaveLength(3)
 }

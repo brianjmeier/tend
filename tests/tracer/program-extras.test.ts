@@ -62,11 +62,11 @@ const ran = async (): Promise<Seen> => {
     const hostingOf = (tendy: string) => async (): Promise<TendyHosting> => (await rpc("tendies.hosting", { tendy })) as TendyHosting
 
     const reviewer = await start("reviewer")
-    await rpc("tendies.say", { tendy: reviewer, words: "print a widget", id: "say-widget", goes: "now", files: [] })
+    await rpc("tendies.say", { tendy: reviewer, words: "print a widget", id: "say-widget", goes: "now", files: [], pointed: [] })
     const printed = await until("the reviewer's widget", hostingOf(reviewer), (hosting) => hosting.widgets.length > 0)
 
     const builder = await start("builder")
-    await rpc("tendies.say", { tendy: builder, words: "wait until stopped", id: "say-stopped", goes: "now", files: [] })
+    await rpc("tendies.say", { tendy: builder, words: "wait until stopped", id: "say-stopped", goes: "now", files: [], pointed: [] })
     const working = await until("the builder at work", async () => (await rpc("tendies.state", { tendy: builder })) as WorkState, (state) => state.kind === "working")
     await rpc("tendies.stop", { tendy: builder })
     const stopped = await until("the builder interrupted", hostingOf(builder), (hosting) => hosting.continues)

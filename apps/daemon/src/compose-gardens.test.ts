@@ -740,7 +740,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     await rpcAnswer(pair.home, "settings.write", pair.home.app, { tendy: home, id: "programs", path: [], value: [...(STAND_IN_PROGRAMS as readonly Json[]), wickHere, lampOnDevbox] })
     await rpcAnswer(pair.home, "settings.write", pair.home.app, { tendy: home, id: "models.ladders", path: [], value: [...(STAND_IN_LADDERS as readonly Json[]), far] })
     pair.home.program.play([{ kind: "say", text: "hello" }])
-    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: home, words: "hello", id: sayOf("hello"), goes: "now", files: [] })
+    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: home, words: "hello", id: sayOf("hello"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(pair.home, home), (rows) => rows.some((row) => row.kind === "agent"))
     const token = tendyToken(pair.home, pair.home.program.launches().length - 1)
     const call = (name: string, input: Json): Promise<Answer> => rpcAnswer(pair.home, "tools.call", token, { call: name, input })
@@ -801,7 +801,7 @@ describe("a garden's repository, chosen by a Tendy among those its machine holds
     const leadName = await nameOn(daemon, lead)
     const over = await rpcAnswer(daemon, "tools.call", tendyToken(daemon, 0), { call: "garden.chooseRepository", input: { garden: "own", repository: daemon.remote } })
     daemon.program.play([{ kind: "say", text: "hello" }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy: home, words: "hello", id: sayOf("hello"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy: home, words: "hello", id: sayOf("hello"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(daemon, home), (rows) => rows.some((row) => row.kind === "agent"))
     const atHome = await rpcAnswer(daemon, "tools.call", tendyToken(daemon, daemon.program.launches().length - 1), { call: "garden.chooseRepository", input: { garden: "own", repository: "/work/orchard" } })
     const seen = (await firstData(daemon)).data.repositories
@@ -901,7 +901,7 @@ describe("a garden asked for from Home stands on the machine that holds its repo
       const pair = await linkedPairOn(await farGardenCode(), (under) => realBuild(`${under}/builds`, SDK), holding(!mine, mine), "yolo", "devbox")
       const home = await homeOf(pair.home)
       pair.far().program.play([{ kind: "say", text: "hello" }])
-      await rpc(pair.home, "tendies.say", pair.home.app, { tendy: home, words: "hello", id: sayOf("hello"), goes: "now", files: [] })
+      await rpc(pair.home, "tendies.say", pair.home.app, { tendy: home, words: "hello", id: sayOf("hello"), goes: "now", files: [], pointed: [] })
       await until(async () => pair.far().program.launches().length, (seen) => seen > 0)
       const token = tendyToken(pair.far(), pair.far().program.launches().length - 1)
       const call = (name: string, input: Json): Promise<Answer> => rpcAnswer(pair.far(), "tools.call", token, { call: name, input })
@@ -1208,7 +1208,7 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
     const cut = lineOf(await archivedOn(pair.home), keeper)
     const reopened = await reopenedHome(kept)
     const again = lineOf(await archivedOn(reopened), keeper)
-    const said = await rpc(reopened, "tendies.say", reopened.app, { tendy: keeper, words: "still there?", id: sayOf("still there?"), goes: "now", files: [] })
+    const said = await rpc(reopened, "tendies.say", reopened.app, { tendy: keeper, words: "still there?", id: sayOf("still there?"), goes: "now", files: [], pointed: [] })
     const page = (await rpc(reopened, "boards.page", reopened.app, { tendy: keeper, page: PLAN })).body
     await reopened.stop()
     const line = [name, "keeper", home, "the shelf is stocked", "person", true]
@@ -1227,7 +1227,7 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
     const restored = await rpc(pair.home, "tendies.restore", pair.home.app, { tendy: keeper })
     const lines = await until(() => linesOf(pair.home), (seen) => seen.some((one) => one.id === keeper))
     pair.far().program.play([{ kind: "say", text: "back on the shelf" }])
-    const said = await rpc(pair.home, "tendies.say", pair.home.app, { tendy: keeper, words: "back?", id: sayOf("back?"), goes: "now", files: [] })
+    const said = await rpc(pair.home, "tendies.say", pair.home.app, { tendy: keeper, words: "back?", id: sayOf("back?"), goes: "now", files: [], pointed: [] })
     const relaunched = pair.far().program.launches().slice(launches)
     const data = (await until(() => firstData(pair.home), (seen) => seen.data.pages.length > 0 && JSON.stringify(boardOf(seen.data)) === JSON.stringify(boardBefore))).data
     const page = (await rpc(pair.home, "boards.page", pair.home.app, { tendy: keeper, page: PLAN })).body
@@ -1297,7 +1297,7 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
     const { home, far } = await farBuilder(pair, "yolo")
     const local = await startOn(pair.home, home, "local", "yolo")
     pair.far().program.play([{ kind: "say", text: "the shelf is stocked" }])
-    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "stock the shelf", id: sayOf("stock the shelf"), goes: "now", files: [] })
+    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "stock the shelf", id: sayOf("stock the shelf"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(pair.far(), far), (rows) => rows.some((one) => one.kind === "agent"))
     await rpc(pair.home, "tendies.end", pair.home.app, { tendy: far, why: "done" })
     await rpc(pair.home, "tendies.end", pair.home.app, { tendy: local, why: "done" })
@@ -1307,7 +1307,7 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
     const last = latest.rows.at(-1)!.n
     const before = (await rpc(pair.home, "tendies.transcript", pair.home.app, { tendy: far, at: { kind: "before", row: last } })).body
     const beforeOnFar = await rpcAnswer(pair.far(), "tendies.transcript", pair.far().app, { tendy: far, at: { kind: "before", row: last } })
-    const said = await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "still there?", id: sayOf("still there?"), goes: "now", files: [] })
+    const said = await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "still there?", id: sayOf("still there?"), goes: "now", files: [], pointed: [] })
     await pair.stop()
     expect([latest, before]).toEqual([onFar, beforeOnFar])
     expect(JSON.stringify(latest.rows)).toContain("the shelf is stocked")
@@ -1660,17 +1660,17 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     const home = await homeOf(daemon)
     const tendy = startedBy((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "build the shelf", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)!
     daemon.program.play([{ kind: "say", text: "on it" }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "build it", id: sayOf("build it"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "build it", id: sayOf("build it"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "agent"))
     const over = await rpc(daemon, "tendies.startOver", daemon.app, { tendy })
     const noted = await rowsOf(daemon, tendy)
     daemon.program.play([{ kind: "say", text: "fresh" }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "hello again", id: sayOf("hello again"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "hello again", id: sayOf("hello again"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(daemon, tendy), (rows) => rows.at(-1)?.kind === "agent" && rows.length > noted.length)
     daemon.program.play([{ kind: "exit", code: 0 }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "bye", id: sayOf("bye"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "bye", id: sayOf("bye"), goes: "now", files: [], pointed: [] })
     await until(async () => (await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body as { alive: boolean }, (seen) => !seen.alive)
-    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "back", id: sayOf("back"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "back", id: sayOf("back"), goes: "now", files: [], pointed: [] })
     const plans = await until(async () => daemon.program.launches(), (launched) => launched.length >= 3)
     const rows = await rowsOf(daemon, tendy)
     await daemon.stop()
@@ -1684,7 +1684,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     const home = await homeOf(daemon)
     const tendy = startedBy((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "plant the hedge", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)!
     daemon.program.play([{ kind: "say", text: "planting" }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "plant it", id: sayOf("plant it"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "plant it", id: sayOf("plant it"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "agent"))
     await until(() => rpcAnswer(daemon, "tendies.state", daemon.app, { tendy }), (state) => state.kind === "idle")
     const before = await rowsOf(daemon, tendy)
@@ -1697,7 +1697,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     const back = await rpc(daemon, "tendies.bringBack", daemon.app, { tendy })
     const rows = await rowsOf(daemon, tendy)
     daemon.program.play([{ kind: "say", text: "still planting" }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [], pointed: [] })
     const plans = await until(async () => daemon.program.launches(), (launched) => launched.length >= 2)
     await daemon.stop()
     expect(back.body).toEqual({ kind: "done", done: { broughtBack: tendy } })
@@ -1711,7 +1711,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     const home = await homeOf(first)
     const tendy = startedBy((await rpc(first, "tendies.start", first.app, { name: null, role: "builder", parent: home, brief: "plant the hedge", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)!
     first.program.play([{ kind: "say", text: "planting" }])
-    await rpc(first, "tendies.say", first.app, { tendy, words: "plant it", id: sayOf("plant it"), goes: "now", files: [] })
+    await rpc(first, "tendies.say", first.app, { tendy, words: "plant it", id: sayOf("plant it"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(first, tendy), (rows) => rows.some((row) => row.kind === "agent"))
     await until(() => rpcAnswer(first, "tendies.state", first.app, { tendy }), (state) => state.kind === "idle")
     const over = (await rpc(first, "tendies.startOver", first.app, { tendy })).body
@@ -1731,20 +1731,20 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "programs", path: [], value: [...(STAND_IN_PROGRAMS as readonly Json[]), { name: "stand-in-two", kind: "claude-code", machine: "local", executable: "/programs/stand-in", on: true }] })
     const tendy = startedBy((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "plant the hedge", machine: "local", route: picked, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)!
     daemon.program.play([{ kind: "say", text: "planting" }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "plant it", id: sayOf("plant it"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "plant it", id: sayOf("plant it"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "agent"))
     daemon.program.play([{ kind: "exit", code: 0 }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "rest", id: sayOf("rest"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "rest", id: sayOf("rest"), goes: "now", files: [], pointed: [] })
     await until(async () => (await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body as { alive: boolean }, (seen) => !seen.alive)
     daemon.program.play([{ kind: "say", text: "planting on" }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(daemon, tendy), (rows) => rows.at(-1)?.kind === "agent" && rows.filter((row) => row.kind === "agent").length >= 2)
     await until(() => rpcAnswer(daemon, "tendies.state", daemon.app, { tendy }), (state) => state.kind === "idle")
     const overs: Json[] = []
     for (const _ of Array.from({ length: times })) overs.push((await rpc(daemon, "tendies.startOver", daemon.app, { tendy })).body)
     const back = (await rpc(daemon, "tendies.bringBack", daemon.app, { tendy })).body
     daemon.program.play([{ kind: "say", text: "still planting" }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "and on", id: sayOf("and on"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "and on", id: sayOf("and on"), goes: "now", files: [], pointed: [] })
     const plans = await until(async () => daemon.program.launches(), (launched) => launched.length >= 3)
     await daemon.stop()
     return { plans, back, overs }
@@ -1774,7 +1774,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     const never = (await rpc(daemon, "tendies.bringBack", daemon.app, { tendy: home })).body
     const byTendy = (await rpc(daemon, "tendies.bringBack", tendyToken(daemon, 0), { tendy })).status
     daemon.program.play([{ kind: "say", text: "fresh" }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "hello again", id: sayOf("hello again"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "hello again", id: sayOf("hello again"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(daemon, tendy), (rows) => rows.at(-1)?.kind === "agent")
     const said = (await rpc(daemon, "tendies.bringBack", daemon.app, { tendy })).body
     const name = await nameIn(daemon, tendy)
@@ -1798,9 +1798,9 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     const home = await homeOf(daemon)
     const tendy = startedBy((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "plant the hedge", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)!
     daemon.program.play([{ kind: "say", text: "planting" }, { kind: "pause" }, { kind: "say", text: "planted" }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "plant it", id: sayOf("plant it"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "plant it", id: sayOf("plant it"), goes: "now", files: [], pointed: [] })
     await until(() => rpcAnswer(daemon, "tendies.state", daemon.app, { tendy }), (state) => state.kind === "working")
-    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "then water it", id: sayOf("then water it"), goes: "after", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "then water it", id: sayOf("then water it"), goes: "after", files: [], pointed: [] })
     const over = (await rpc(daemon, "tendies.startOver", daemon.app, { tendy })).body
     const back = (await rpc(daemon, "tendies.bringBack", daemon.app, { tendy })).body
     const name = await nameIn(daemon, tendy)
@@ -1829,7 +1829,7 @@ describe("the person goes back to an earlier message, through the daemon's socke
     const tendy = await startBuilder(daemon)
     for (const words of ["one", "two"]) {
       daemon.program.play([{ kind: "say", text: `heard ${words}` }])
-      await rpc(daemon, "tendies.say", daemon.app, { tendy, words, id: sayOf(words), goes: "now", files: [] })
+      await rpc(daemon, "tendies.say", daemon.app, { tendy, words, id: sayOf(words), goes: "now", files: [], pointed: [] })
       await until(() => rowsOf(daemon, tendy), (seen) => seen.some((row) => row.kind === "agent" && row.words === `heard ${words}`))
     }
     const page = await rpcAnswer(daemon, "tendies.transcript", daemon.app, { tendy, at: null })
@@ -1897,7 +1897,7 @@ describe("the person changes a Tendy's role and gives it a new parent, through t
     const home = await homeOf(first)
     const tendy = await startUnder(first, "builder", home)
     first.program.play([{ kind: "say", text: "built" }])
-    await rpc(first, "tendies.say", first.app, { tendy, words: "build it", id: sayOf("build it"), goes: "now", files: [] })
+    await rpc(first, "tendies.say", first.app, { tendy, words: "build it", id: sayOf("build it"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(first, tendy), agentSaid("built"))
     const builderToken = tendyToken(first, 0)
     const child = await startUnder(first, "reviewer", tendy)
@@ -1906,10 +1906,10 @@ describe("the person changes a Tendy's role and gives it a new parent, through t
     const { data } = await firstData(first)
     const ended = await rpc(first, "tools.call", builderToken, { call: "shelf.peek", input: {} })
     first.program.play([{ kind: "say", text: "fixing" }])
-    await rpc(first, "tendies.say", first.app, { tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [] })
+    await rpc(first, "tendies.say", first.app, { tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(first, tendy), agentSaid("fixing"))
     first.program.play([{ kind: "say", text: "still fixing" }])
-    await rpc(first, "tendies.say", first.app, { tendy, words: "and more", id: sayOf("and more"), goes: "now", files: [] })
+    await rpc(first, "tendies.say", first.app, { tendy, words: "and more", id: sayOf("and more"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(first, tendy), agentSaid("still fixing"))
     const plans = first.program.launches()
     const fixerToken = tendyToken(first, 2)
@@ -2034,7 +2034,7 @@ describe("the archive of ended Tendies, through the daemon's socket", () => {
     const tendy = await startBuilder(first)
     const other = await startBuilder(first)
     const name = await nameOn(first, tendy)
-    await rpc(first, "tendies.say", first.app, { tendy, words: "put the jam on the shelf", id: sayOf("put the jam on the shelf"), goes: "now", files: [] })
+    await rpc(first, "tendies.say", first.app, { tendy, words: "put the jam on the shelf", id: sayOf("put the jam on the shelf"), goes: "now", files: [], pointed: [] })
     const said = await until(() => rowsOf(first, tendy), (rows) => rows.some((row) => row.kind === "person"))
     const ended = await rpc(first, "tendies.end", first.app, { tendy, why: "Archived from its row's menu." })
     const listed = await archivedOn(first)
@@ -2106,14 +2106,14 @@ describe("restoring and forgetting an ended Tendy, through the daemon's socket",
     const tendy = await startBuilder(first)
     await startBuilder(first)
     const before = (await firstData(first)).sequence
-    await rpc(first, "tendies.say", first.app, { tendy, words: "put the jam on the shelf", id: sayOf("put the jam on the shelf"), goes: "now", files: [] })
+    await rpc(first, "tendies.say", first.app, { tendy, words: "put the jam on the shelf", id: sayOf("put the jam on the shelf"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(first, tendy), (rows) => rows.some((row) => row.kind === "person"))
     await rpc(first, "tendies.end", first.app, { tendy, why: "Archived from its row's menu." })
     const asTendy = [await rpc(first, "tendies.restore", tendyToken(first, 1), { tendy }), await rpc(first, "tendies.forget", tendyToken(first, 1), { tendy })].map((one) => one.status)
     const restored = await rpc(first, "tendies.restore", first.app, { tendy })
     const placed = [await parentOn(first, tendy), await archivedOn(first), (await firstData(first)).sequence > before]
     const launches = first.program.launches().length
-    await rpc(first, "tendies.say", first.app, { tendy, words: "is the jam still there?", id: sayOf("is the jam still there?"), goes: "now", files: [] })
+    await rpc(first, "tendies.say", first.app, { tendy, words: "is the jam still there?", id: sayOf("is the jam still there?"), goes: "now", files: [], pointed: [] })
     const resumed = first.program.launches().slice(launches).map((plan) => plan.resume?.kind ?? null)
     await first.stop()
     const again = await openedOn(under)
@@ -2144,7 +2144,7 @@ describe("restoring and forgetting an ended Tendy, through the daemon's socket",
     const kept = (await rpc(first, "tendies.keepDraft", first.app, { tendy, draft: "then the honey" })).body
     const tooLarge = await rpc(first, "tendies.keepDraft", first.app, { tendy, draft: "x".repeat(DRAFT_BYTES + 1) })
     const nobody = await rpc(first, "tendies.draft", first.app, { tendy: TendyId.spelled("t-nobody") })
-    await rpc(first, "tendies.say", first.app, { tendy, words: "put the jam on the shelf", id: sayOf("put the jam on the shelf"), goes: "now", files: [] })
+    await rpc(first, "tendies.say", first.app, { tendy, words: "put the jam on the shelf", id: sayOf("put the jam on the shelf"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(first, tendy), (rows) => rows.some((row) => row.kind === "person"))
     await first.stop()
     const again = await openedOn(under)
@@ -2164,7 +2164,7 @@ describe("restoring and forgetting an ended Tendy, through the daemon's socket",
     const tendy = await startBuilder(first)
     const other = await startBuilder(first)
     const name = await nameOn(first, tendy)
-    await rpc(first, "tendies.say", first.app, { tendy, words: "put the jam on the shelf", id: sayOf("put the jam on the shelf"), goes: "now", files: [] })
+    await rpc(first, "tendies.say", first.app, { tendy, words: "put the jam on the shelf", id: sayOf("put the jam on the shelf"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(first, tendy), (rows) => rows.some((row) => row.kind === "person"))
     await rpc(first, "tendies.end", first.app, { tendy, why: "done" })
     const forgotten = await rpc(first, "tendies.forget", first.app, { tendy })
@@ -2571,7 +2571,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const missing = await paged(daemon, tendyToken(daemon, 0), "plan", "x")
     const home = await homeOf(daemon)
     daemon.program.play([{ kind: "say", text: "hello" }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy: home, words: "hello", id: sayOf("hello"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy: home, words: "hello", id: sayOf("hello"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(daemon, home), (rows) => rows.some((row) => row.kind === "agent"))
     const homeName = await nameOn(daemon, home)
     const gardener = await paged(daemon, tendyToken(daemon, daemon.program.launches().length - 1), "canvas", "x")

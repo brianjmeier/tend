@@ -40,7 +40,7 @@ const ran = async (root: string): Promise<Seen> => {
     await running.rpc("settings.write", { tendy: gardener.id, id: "gate.safety", path: [], value: "yolo" })
     const tendy = startedBy((await running.rpc("tendies.start", { role: RoleId.spelled("builder"), parent: gardener.id, name: null, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })) as Answer)
     if (tendy === null) throw new Error("tendies.start did not start a Builder")
-    const said = (await running.rpc("tendies.say", { tendy, words: `edit ${path} replacing "bread" with "honey"`, id: "say-edit", goes: "now", files: [] })) as Answer
+    const said = (await running.rpc("tendies.say", { tendy, words: `edit ${path} replacing "bread" with "honey"`, id: "say-edit", goes: "now", files: [], pointed: [] })) as Answer
     const rows = await running.waits.until("the Builder's answer", () => rowsOf(running, tendy), (seen) => seen.some((row) => row.kind === "agent"))
     return { said, tool: rows.find((row) => row.kind === "tool"), file: await readFile(path, "utf8"), path }
   } finally {

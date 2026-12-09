@@ -54,7 +54,7 @@ export const builderBecomesFixer: Scenario = {
     const fixerWords = await home.call("roles.words", { role: role("fixer") }, PERSON)
     expect(fixerWords.tools).toContain("shelf.count")
 
-    expect(await home.call("tendies.say", { tendy: builder, words: "Fix what the review found.", id: SayId.spelled("say-57"), goes: "now", files: [] }, PERSON)).toMatchObject({ kind: "done" })
+    expect(await home.call("tendies.say", { tendy: builder, words: "Fix what the review found.", id: SayId.spelled("say-57"), goes: "now", files: [], pointed: [] }, PERSON)).toMatchObject({ kind: "done" })
     const rows = await eventually(daemons, () => transcript(home, builder), (now) => agentSaid(now, "Fixing what the review found."))
     expect(doneWith(await callAs(home, builder, "shelf.count", {}), "count")).toBe(0)
     expect((await callAs(home, builder, "shelf.put", { item: "jam" })).kind).toBe("refused")

@@ -84,7 +84,7 @@ export type TurnEdge = "opened" | "ended" | "stopped"
 
 export type TranscriptRow =
   | { readonly kind: "turn"; readonly edge: TurnEdge }
-  | { readonly kind: "person"; readonly words: string; readonly id: SayId | null; readonly files: readonly FileFacts[]; readonly how: HowSaid }
+  | { readonly kind: "person"; readonly words: string; readonly id: SayId | null; readonly files: readonly FileFacts[]; readonly pointed: readonly string[]; readonly how: HowSaid }
   | { readonly kind: "answer"; readonly picks: readonly AnswerPick[] }
   | { readonly kind: "agent"; readonly words: string; readonly ended: Ended }
   | { readonly kind: "thinking"; readonly words: string; readonly cut: Cut }
@@ -98,7 +98,7 @@ export type TranscriptRow =
 
 const rowKinds = union<TranscriptRow>({
   turn: { edge: words<TurnEdge>(["opened", "ended", "stopped"]) },
-  person: { words: text, id: nullable(SayId), files: list(fileFacts), how: howSaid },
+  person: { words: text, id: nullable(SayId), files: list(fileFacts), pointed: list(text), how: howSaid },
   answer: { picks: list(answerPick) },
   agent: { words: text, ended },
   thinking: { words: text, cut },
@@ -111,7 +111,7 @@ const rowKinds = union<TranscriptRow>({
   compacted: { summary },
 })
 
-export const transcriptRow: Decoder<TranscriptRow> = typedWhenUnsaid(rowKinds, (value) => value.kind === "person")
+export const transcriptRow: Decoder<TranscriptRow> = kindFilledSince("person", { pointed: [] }, typedWhenUnsaid(rowKinds, (value) => value.kind === "person"))
 
 export type Cursor = { readonly kind: "before"; readonly row: number } | { readonly kind: "after"; readonly row: number }
 

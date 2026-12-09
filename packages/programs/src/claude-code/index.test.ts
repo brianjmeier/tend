@@ -87,30 +87,39 @@ describe("files given to Claude Code", () => {
   test("images inline as base64 blocks after the words, and other files are named in the manifest", async () => {
     const bench = await launched()
     await nextEvent(bench)
-    expect(await bench.running.deliver({ text: "look", mode: "prompt", attachments: [image, file] })).toEqual({ kind: "taken" })
+    expect(await bench.running.deliver({ text: "look", mode: "prompt", pointed: [], attachments: [image, file] })).toEqual({ kind: "taken" })
     expect(await nextWritten(bench)).toEqual({ type: "user", message: { role: "user", content: [
       { type: "text", text: 'look\n\n[tend attachments]\n[Attached file "notes.txt" (text/plain, 5 bytes) is saved at: /claimed/notes.txt]' },
       { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } },
     ] } })
   })
 
+  test("cards the person picked follow the words and the files under [tend selection], one line each", async () => {
+    const bench = await launched()
+    await nextEvent(bench)
+    expect(await bench.running.deliver({ text: "what are these?", mode: "prompt", pointed: ["Plan", "the words “ship it” in Notes, drawn by Moss"], attachments: [file] })).toEqual({ kind: "taken" })
+    expect(await nextWritten(bench)).toEqual({ type: "user", message: { role: "user", content: [
+      { type: "text", text: 'what are these?\n\n[tend attachments]\n[Attached file "notes.txt" (text/plain, 5 bytes) is saved at: /claimed/notes.txt]\n\n[tend selection]\n- Plan\n- the words “ship it” in Notes, drawn by Moss' },
+    ] } })
+  })
+
   test("images with no words ask it to look; an image too large to inline goes by its path in the manifest", async () => {
     const bench = await launched()
     await nextEvent(bench)
-    await bench.running.deliver({ text: "", mode: "prompt", attachments: [image] })
+    await bench.running.deliver({ text: "", mode: "prompt", pointed: [], attachments: [image] })
     expect(await nextWritten(bench)).toMatchObject({ message: { content: [{ type: "text", text: "Please inspect the attached files." }, { type: "image" }] } })
     const big = await launched()
     await nextEvent(big)
-    await big.running.deliver({ text: "", mode: "prompt", attachments: [{ ...image, base64: null }] })
+    await big.running.deliver({ text: "", mode: "prompt", pointed: [], attachments: [{ ...image, base64: null }] })
     expect(await nextWritten(big)).toEqual({ type: "user", message: { role: "user", content: [{ type: "text", text: '[tend attachments]\n[Attached file "shot.png" (image/png, 3 bytes) is saved at: /claimed/shot.png]' }] } })
   })
 
   test("more than eight files, more than four images or an image over 8 MiB is refused in words and nothing is written", async () => {
     const bench = await launched()
     await nextEvent(bench)
-    expect(await bench.running.deliver({ text: "x", mode: "prompt", attachments: Array.from({ length: 9 }, () => file) })).toEqual({ kind: "refused", why: "A prompt can carry at most 8 attachments." })
-    expect(await bench.running.deliver({ text: "x", mode: "prompt", attachments: Array.from({ length: 5 }, () => image) })).toEqual({ kind: "refused", why: "A prompt can carry at most four images of at most 8 MiB each." })
-    expect(await bench.running.deliver({ text: "x", mode: "prompt", attachments: [{ ...image, sizeBytes: 9 * 1024 * 1024 }] })).toEqual({ kind: "refused", why: "A prompt can carry at most four images of at most 8 MiB each." })
+    expect(await bench.running.deliver({ text: "x", mode: "prompt", pointed: [], attachments: Array.from({ length: 9 }, () => file) })).toEqual({ kind: "refused", why: "A prompt can carry at most 8 attachments." })
+    expect(await bench.running.deliver({ text: "x", mode: "prompt", pointed: [], attachments: Array.from({ length: 5 }, () => image) })).toEqual({ kind: "refused", why: "A prompt can carry at most four images of at most 8 MiB each." })
+    expect(await bench.running.deliver({ text: "x", mode: "prompt", pointed: [], attachments: [{ ...image, sizeBytes: 9 * 1024 * 1024 }] })).toEqual({ kind: "refused", why: "A prompt can carry at most four images of at most 8 MiB each." })
     expect(await bench.running.deliver(prompt("then this"))).toEqual({ kind: "taken" })
     expect(await nextWritten(bench)).toEqual({ type: "user", message: { role: "user", content: [{ type: "text", text: "then this" }] } })
   })
@@ -227,7 +236,7 @@ describe("Claude Code launched through the world", () => {
     expect(await bench.running.deliver(prompt("again"))).toEqual({ kind: "busy" })
     expect(await bench.running.deliver(steer("and the pears"))).toEqual({ kind: "taken" })
     expect(await nextWritten(bench)).toEqual({ type: "user", message: { role: "user", content: [{ type: "text", text: "and the pears" }] } })
-    for (const mode of ["queue", "followUp"] as const) expect(await bench.running.deliver({ text: "later", mode, attachments: [] })).toEqual({ kind: "unsupported", mode })
+    for (const mode of ["queue", "followUp"] as const) expect(await bench.running.deliver({ text: "later", mode, attachments: [], pointed: [] })).toEqual({ kind: "unsupported", mode })
   })
 
   test("says it steers", () => {
@@ -393,7 +402,7 @@ const untilKind = async (bench: Bench, kind: ProgramEvent["kind"]): Promise<Prog
   return got
 }
 
-const steer = (text: string): Delivery => ({ text, mode: "steer", attachments: [] })
+const steer = (text: string): Delivery => ({ text, mode: "steer", attachments: [], pointed: [] })
 
 const replayed = (...texts: readonly string[]): object => ({ type: "user", message: { role: "user", content: texts.map((text) => ({ type: "text", text })) }, session_id: "conversation-1", isReplay: true })
 

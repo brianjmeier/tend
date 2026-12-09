@@ -104,7 +104,7 @@ const ran = async (root: string): Promise<Seen> => {
     const agentRows = async (): Promise<number> => (await rows()).filter((row) => row.kind === "agent").length
     const turn = async (words: string): Promise<string> => {
       const before = await agentRows()
-      await rpc("tendies.say", app, { tendy: home.id, words, id: nextSay(), goes: "now", files: [] })
+      await rpc("tendies.say", app, { tendy: home.id, words, id: nextSay(), goes: "now", files: [], pointed: [] })
       return lastWords(await waits.until(`the answer to ${words}`, rows, (seen) => seen.filter((row) => row.kind === "agent").length !== before))
     }
     const work = `${under}/worktrees/${home.id}`
@@ -117,7 +117,7 @@ const ran = async (root: string): Promise<Seen> => {
     await turn("run `touch allowed`")
     const unmatchedSaid = await turn("run `touch unmatched`")
     const before = await agentRows()
-    await rpc("tendies.say", app, { tendy: home.id, words: 'ask the person "Shall I go on?"', id: nextSay(), goes: "now", files: [] })
+    await rpc("tendies.say", app, { tendy: home.id, words: 'ask the person "Shall I go on?"', id: nextSay(), goes: "now", files: [], pointed: [] })
     const programAsks = async (): Promise<readonly Ask[]> => ((await rpc("asks.list", app, {})).body as readonly Ask[]).filter((ask) => ask.askedBy === "program")
     const raised = (await waits.until("the program's ask", programAsks, (seen) => seen.length > 0))[0]
     await rpc("asks.answer", app, { ask: raised?.id ?? "ask-none", version: 1, replies: [{ kind: "picked", labels: ["Yes"], words: "" }] })
@@ -221,7 +221,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
 
   test("a Builder started from the app's procedure answers its brief with nothing said: the brief is the person's first words in its transcript", () => {
     expect(seen.builder.first.filter((row) => row.kind === "person" || row.kind === "agent")).toEqual([
-      { kind: "person", words: "add the missing test on the shelf", id: null, files: [], how: { kind: "typed" } },
+      { kind: "person", words: "add the missing test on the shelf", id: null, files: [], pointed: [], how: { kind: "typed" } },
       { kind: "agent", words: "I heard: add the missing test on the shelf", ended: { kind: "whole" } },
     ])
   })

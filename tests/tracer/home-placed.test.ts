@@ -77,7 +77,7 @@ const SAID_NEAR = SayId.spelled("say-near")
 const SAID_FAR = SayId.spelled("say-far")
 
 const turnOf = async (of: string, words: string, id: SayId): Promise<readonly TranscriptRow[]> => {
-  const said = (await running().send("tendies.say", { tendy: of, words, id, goes: "now", files: [] })) as Answer
+  const said = (await running().send("tendies.say", { tendy: of, words, id, goes: "now", files: [], pointed: [] })) as Answer
   if (said.kind !== "done") throw new Error(`words to ${of} were not taken: ${JSON.stringify(said)}`)
   return (await until(`${of}'s answer`, () => rowsOf(of), (rows) => rows.some((row) => row.kind === "agent"))).filter((row) => row.kind !== "thinking")
 }
@@ -152,8 +152,8 @@ describe("the tracer: Home is started on devbox from the machine you sit at, on 
   test("a Builder started under Home on each machine is listed under Home where it runs, and each takes one turn", () => {
     expect([...seen.tree].sort()).toEqual([[seen.home, null, "devbox"] as const, ...seen.builders.map(([id, machine]) => [id, seen.home, machine] as const)].sort())
     expect(seen.turns).toEqual([
-      [{ kind: "person", words: "hello from the machine you sit at", id: SAID_NEAR, files: [], how: { kind: "typed" } }, { kind: "agent", words: "I heard: hello from the machine you sit at", ended: { kind: "whole" } }],
-      [{ kind: "person", words: "hello devbox", id: SAID_FAR, files: [], how: { kind: "typed" } }, { kind: "agent", words: "I heard: hello devbox", ended: { kind: "whole" } }],
+      [{ kind: "person", words: "hello from the machine you sit at", id: SAID_NEAR, files: [], pointed: [], how: { kind: "typed" } }, { kind: "agent", words: "I heard: hello from the machine you sit at", ended: { kind: "whole" } }],
+      [{ kind: "person", words: "hello devbox", id: SAID_FAR, files: [], pointed: [], how: { kind: "typed" } }, { kind: "agent", words: "I heard: hello devbox", ended: { kind: "whole" } }],
     ])
   })
 

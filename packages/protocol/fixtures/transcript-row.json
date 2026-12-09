@@ -15,6 +15,7 @@
         "sizeBytes": 40960
       }
     ],
+    "pointed": [],
     "how": {
       "kind": "typed"
     }

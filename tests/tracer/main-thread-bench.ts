@@ -75,7 +75,7 @@ const scene = async (daemon: Bun.Subprocess<"ignore", "pipe", "pipe">, root: str
   const followed = { lines: 0, bytes: 0 }
   void drained(await fetch(`${ORIGIN}/v1/live`, { unix: socket, method: "POST", headers: { authorization: `Bearer ${app}`, "content-type": "application/json" }, body: JSON.stringify({ tendy: tendies[0], since: null }), signal: window.signal }), followed).catch(() => {})
   for (const [at, tendy] of tendies.slice(0, WORKING).entries()) {
-    const said = await rpc("tendies.say", { tendy, words: `work ${ROUNDS} rounds, a word every ${GAP_MS} ms`, id: SayId.spelled(`bench-${at}`), goes: "now", files: [] })
+    const said = await rpc("tendies.say", { tendy, words: `work ${ROUNDS} rounds, a word every ${GAP_MS} ms`, id: SayId.spelled(`bench-${at}`), goes: "now", files: [], pointed: [] })
     if (typeof said === "object" && said !== null && "error" in said) throw new Error(`tendies.say refused: ${JSON.stringify(said)}`)
   }
   await Bun.sleep(5_000)

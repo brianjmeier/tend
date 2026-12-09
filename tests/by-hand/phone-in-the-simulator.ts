@@ -182,7 +182,7 @@ const said = async (pieces: Pieces, words: string): Promise<void> => {
   const rpc = await rpcOf(pieces)
   const builder = (await rpc<readonly TendyLine[]>("tendies.list", {})).find((one) => one.role === "builder")
   if (builder === undefined) return fail("there is no Builder: run up first")
-  done("tendies.say", await rpc<Answer>("tendies.say", { tendy: builder.id, words, id: `by-hand-${performance.now()}`, goes: "now", files: [] }))
+  done("tendies.say", await rpc<Answer>("tendies.say", { tendy: builder.id, words, id: `by-hand-${performance.now()}`, goes: "now", files: [], pointed: [] }))
   process.stdout.write(`${builder.name} was sent: ${words}\n`)
 }
 

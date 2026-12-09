@@ -66,7 +66,7 @@ const answeredRows = async (running: Running, tendy: string, agents: number): Pr
 
 const turn = async (running: Running, tendy: string, words: string): Promise<void> => {
   const before = (await rowsOf(running, tendy)).filter((row) => row.kind === "agent").length
-  await rpc(running, "tendies.say", running.app, { tendy, words, id: nextSay(), goes: "now", files: [] })
+  await rpc(running, "tendies.say", running.app, { tendy, words, id: nextSay(), goes: "now", files: [], pointed: [] })
   await answeredRows(running, tendy, before + 1)
 }
 

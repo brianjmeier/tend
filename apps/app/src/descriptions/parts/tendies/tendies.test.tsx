@@ -94,7 +94,7 @@ test("a card that changes column while its Say… field is open keeps the field,
   const field = willow().getByRole("textbox", { name: "Say to Willow" }) as HTMLInputElement
   expect([field.closest("[data-column]")?.getAttribute("data-column"), field.value]).toEqual(["working", "wrap it up"])
   await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
-  await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: WILLOW, words: "wrap it up", id: "id-2", goes: "now", files: [] }]))
+  await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: WILLOW, words: "wrap it up", id: "id-2", goes: "now", files: [], pointed: [] }]))
 })
 
 test("a card whose Tendy changes column right after a line is sent to it still says the line was sent", async () => {

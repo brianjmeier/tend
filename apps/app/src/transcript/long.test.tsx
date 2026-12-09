@@ -240,7 +240,7 @@ describe("an ask a Tendy raised, in the conversation", () => {
 describe("a long message the person sent as a file", () => {
   const sentAs = (message: string): TranscriptRow => {
     const folded = longMessageFile(message, "0f3a")
-    return { kind: "person", words: folded.words, id: null, files: [{ name: folded.name, mimeType: folded.mimeType, sizeBytes: folded.bytes.byteLength }], how: { kind: "typed" } }
+    return { kind: "person", words: folded.words, id: null, files: [{ name: folded.name, mimeType: folded.mimeType, sizeBytes: folded.bytes.byteLength }], pointed: [], how: { kind: "typed" } }
   }
 
   test("says in words that it was long and sent as a file, with its first line whole, and shows no file's name", () => {

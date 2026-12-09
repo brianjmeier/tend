@@ -213,7 +213,7 @@ export const mail = (options: MailOptions): Mail => {
     const waiting = (await readJson(parkedAt(tendy), parkedCodec)) ?? []
     const tellings: { readonly sender: TendyId; readonly words: string }[] = []
     for (const { by, words, letter } of waiting) {
-      const delivered = await conversation.deliver({ by, words, kind: "mail", id: idFor(tendy, letter.about), goes: "now", files: [], letter, pressed: null })
+      const delivered = await conversation.deliver({ by, words, kind: "mail", id: idFor(tendy, letter.about), goes: "now", files: [], pointed: [], letter, pressed: null })
       if (delivered.kind === "refused" && by.kind === "tendy") tellings.push({ sender: by.tendy, words: undelivered(tendy, delivered.refusal.why) })
     }
     await files.remove(parkedAt(tendy))
@@ -253,7 +253,7 @@ export const mail = (options: MailOptions): Mail => {
         return queued(`${to} to have a run on ${machine}${woken.kind === "asleep" ? `: ${woken.why}` : ""}`, "tendy")
       }
       tell(await flush(to))
-      return answerOf(to, await conversation.deliver({ by, words, kind: "mail", id: idFor(to, about), goes: "now", files: [], letter, pressed: null }))
+      return answerOf(to, await conversation.deliver({ by, words, kind: "mail", id: idFor(to, about), goes: "now", files: [], pointed: [], letter, pressed: null }))
     })
 
   const keyed = async (from: Hand, to: string, body: string, key: string, deliver: () => Promise<Answer>): Promise<Answer> => {
@@ -283,7 +283,7 @@ export const mail = (options: MailOptions): Mail => {
     inTurn(to, async () => {
       const framed = await wordsFor(to, `FYI from ${sender}, to know and consider`, body)
       const id = SayId.spelled(`fyi-${ids.mint()}`)
-      const delivered = await conversations.fyi(to, { by, words: framed.words, kind: "fyi", id, goes: "now", files: [], letter: { words: framed.letter, about: ABOUT_FYI }, pressed: null })
+      const delivered = await conversations.fyi(to, { by, words: framed.words, kind: "fyi", id, goes: "now", files: [], pointed: [], letter: { words: framed.letter, about: ABOUT_FYI }, pressed: null })
       return delivered.kind === "refused" ? { kind: "refused", refusal: delivered.refusal } : done("fyi", id)
     })
 

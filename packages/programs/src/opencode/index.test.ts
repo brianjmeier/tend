@@ -144,7 +144,7 @@ const methods = (talk: Talk): readonly unknown[] => talk.sent.filter((frame) => 
 
 const said = (stdout: string, code = 0): Output => ({ exit: { kind: "code", code }, stdout: new TextEncoder().encode(stdout), stderr: new Uint8Array() })
 
-const words = (text: string, mode: Delivery["mode"]): Delivery => ({ text, mode, attachments: [] })
+const words = (text: string, mode: Delivery["mode"]): Delivery => ({ text, mode, attachments: [], pointed: [] })
 
 const configOf = (bench: Bench): Fields => JSON.parse(bench.env.OPENCODE_CONFIG_CONTENT ?? "null") as Fields
 
@@ -602,6 +602,13 @@ describe("what OpenCode asks that Tend cannot show is the person's to dismiss (f
     expect(await replyTo(bench, 9)).toEqual({ code: -32601, message: "The person declined session/elicitation, which Tend could not show them." })
   })
 
+  test("cards the person picked reach OpenCode in the text block under [tend selection]", async () => {
+    const bench = await launched()
+    await bench.running.deliver({ ...prompt("what are these?"), pointed: ["Plan"] })
+    const turn = await bench.talk.sentWith((frame) => frame.method === "session/prompt")
+    expect((turn.params as { readonly prompt: readonly unknown[] }).prompt).toEqual([{ type: "text", text: "what are these?\n\n[tend selection]\n- Plan" }])
+  })
+
   test("a stop and the exit take it back", async () => {
     const bench = await launched()
     await bench.running.deliver(prompt("hello there"))
@@ -658,22 +665,22 @@ describe("words delivered to a running OpenCode", () => {
     const image = { name: "dot.png", mimeType: "image/png", sizeBytes: 68, path: "/work/app/dot.png", base64: "AQID" }
     const note = { name: "note.txt", mimeType: "text/plain", sizeBytes: 7, path: "/work/app/note.txt", base64: null }
     const bench = await launched()
-    await bench.running.deliver({ text: "look at this", mode: "prompt", attachments: [image, note] })
+    await bench.running.deliver({ text: "look at this", mode: "prompt", pointed: [], attachments: [image, note] })
     expect(((await bench.talk.sentWith((frame) => frame.method === "session/prompt")).params as Fields).prompt).toEqual([
       { type: "text", text: "look at this" },
       { type: "image", data: "AQID", mimeType: "image/png" },
       { type: "resource_link", uri: "file:///work/app/note.txt", name: "note.txt", mimeType: "text/plain", size: 7 },
     ])
     const alone = await launched()
-    await alone.running.deliver({ text: "", mode: "prompt", attachments: [note] })
+    await alone.running.deliver({ text: "", mode: "prompt", pointed: [], attachments: [note] })
     expect(((await alone.talk.sentWith((frame) => frame.method === "session/prompt")).params as Fields).prompt).toEqual([{ type: "text", text: "Please inspect the attached files." }, { type: "resource_link", uri: "file:///work/app/note.txt", name: "note.txt", mimeType: "text/plain", size: 7 }])
   })
 
   test("more than eight files or a fifth image is refused in words, and OpenCode says its limits", async () => {
     const bench = await launched()
     const image = { name: "dot.png", mimeType: "image/png", sizeBytes: 68, path: "/work/app/dot.png", base64: "AQID" }
-    expect(await bench.running.deliver({ text: "x", mode: "prompt", attachments: Array.from({ length: 9 }, (_, at) => ({ ...image, name: `f${at}`, mimeType: "text/plain", base64: null })) })).toEqual({ kind: "refused", why: "A prompt can carry at most 8 attachments." })
-    expect(await bench.running.deliver({ text: "x", mode: "prompt", attachments: Array.from({ length: 5 }, () => image) })).toEqual({ kind: "refused", why: "A prompt can carry at most four images of at most 8 MiB each." })
+    expect(await bench.running.deliver({ text: "x", mode: "prompt", pointed: [], attachments: Array.from({ length: 9 }, (_, at) => ({ ...image, name: `f${at}`, mimeType: "text/plain", base64: null })) })).toEqual({ kind: "refused", why: "A prompt can carry at most 8 attachments." })
+    expect(await bench.running.deliver({ text: "x", mode: "prompt", pointed: [], attachments: Array.from({ length: 5 }, () => image) })).toEqual({ kind: "refused", why: "A prompt can carry at most four images of at most 8 MiB each." })
     expect(made(fake()).limits()).toEqual({ attachments: 8, images: 4 })
   })
 

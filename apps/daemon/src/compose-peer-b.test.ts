@@ -35,7 +35,7 @@ test("a move of Home is refused in whole words, and Home stays where it runs: wh
     const rootToken = await rootSpoken(pair, root)
     await homeIdle(pair.home, root)
     pair.home.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }])
-    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "take your time", id: sayOf("take your time"), goes: "now", files: [] })
+    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "take your time", id: sayOf("take your time"), goes: "now", files: [], pointed: [] })
     await until(() => linesOf(pair.home), (lines) => lines.find((one) => one.id === root)?.state.kind === "working")
     const inTurn = refusalOfBody((await rpc(pair.home, "tendies.moveHome", pair.home.app, { machine: "devbox" })).body)
     pair.home.program.carryOn()
@@ -282,9 +282,9 @@ test("while Home is moving, every write to it on the machine it leaves is refuse
       await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "automations", path: [], value: "on" }),
       await rpc(pair.home, "boards.propose", pair.home.app, { board: { kind: "home" }, edit: { kind: "remove", region: "asks" } }),
       await rpc(pair.home, "comments.send", pair.home.app, { letter, key: "draft-moving" }),
-      await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "after the move", id: sayOf("after the move"), goes: "after", files: [] }),
+      await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "after the move", id: sayOf("after the move"), goes: "after", files: [], pointed: [] }),
       await rpc(pair.home, "tendies.keepDraft", pair.home.app, { tendy: root, draft: "half a thought" }),
-      await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "are you there", id: sayOf("are you there"), goes: "now", files: [] }),
+      await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "are you there", id: sayOf("are you there"), goes: "now", files: [], pointed: [] }),
     ].map((one) => refusedWhy(one.body))
     await leapedUntil(pair.clock, () => linkKind(pair.home), (kind) => kind !== "connected")
     pair.mend()
@@ -589,7 +589,7 @@ test("Home moved to devbox whose fallbacks name no card that runs there: its fir
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "models.ladders", path: [], value: ladders })
     const moved = kindOfBody((await rpc(pair.home, "tendies.moveHome", pair.home.app, { machine: "devbox" })).body)
     const roots = await homeOnly(pair, pair.home, "devbox")
-    const said = refusalOfBody((await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "hello there", id: sayOf("hello there"), goes: "now", files: [] })).body)
+    const said = refusalOfBody((await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "hello there", id: sayOf("hello there"), goes: "now", files: [], pointed: [] })).body)
     await pair.stop()
     expect([moved, roots]).toEqual(["done", [[[root, "devbox"]], [[root, "devbox"]]]])
     expect(said).toEqual(["unreachable", "The Accounts map stand-in has no account that runs on devbox, where this Tendy runs: add one for devbox to it under Fallbacks."])

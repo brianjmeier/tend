@@ -46,7 +46,7 @@ const ran = async (): Promise<Seen> => {
       await waits.until(`a reply saying ${words}`, () => page(null), (newest) => newest.rows.some((one) => one.row.kind === "agent" && one.row.words.includes(words)))
     }
     const turn = async (n: number, words: string, reply: string): Promise<void> => {
-      await rpc("tendies.say", { tendy: started, words, id: SayId.spelled(`say-long-${n}`), goes: "now", files: [] })
+      await rpc("tendies.say", { tendy: started, words, id: SayId.spelled(`say-long-${n}`), goes: "now", files: [], pointed: [] })
       await answered(reply)
     }
     await turn(0, `run \`seq 1 ${SEQ}\``, `I ran \`seq 1 ${SEQ}\``)

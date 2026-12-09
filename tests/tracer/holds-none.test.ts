@@ -123,7 +123,7 @@ const held = async (root: string): Promise<Seen> => {
     const agentRows = async (tendy: TendyId): Promise<number> => (await rows(tendy)).filter((row) => row.kind === "agent").length
     const turn = async (tendy: TendyId, words: string, id: string): Promise<void> => {
       const before = await agentRows(tendy)
-      await send("POST", "/v1/rpc/tendies.say", app, { tendy, words, id, goes: "now", files: [] })
+      await send("POST", "/v1/rpc/tendies.say", app, { tendy, words, id, goes: "now", files: [], pointed: [] })
       await until(`the answer to ${words}`, () => agentRows(tendy), (agents) => agents !== before)
     }
     await turn(reader, "run `touch hidden`", "say-hidden")
@@ -136,7 +136,7 @@ const held = async (root: string): Promise<Seen> => {
     const argsOf = async (tendy: TendyId): Promise<readonly string[]> => (await readFile(`${under}/work/${tendy}/args`, "utf8")).split("\n").slice(0, -1)
     const turncoat = await started("turncoat")
     const stateOf = async (): Promise<WorkState> => (await send("POST", "/v1/rpc/tendies.state", app, { tendy: turncoat })).body as WorkState
-    await send("POST", "/v1/rpc/tendies.say", app, { tendy: turncoat, words: "wait until stopped", id: "say-turncoat", goes: "now", files: [] })
+    await send("POST", "/v1/rpc/tendies.say", app, { tendy: turncoat, words: "wait until stopped", id: "say-turncoat", goes: "now", files: [], pointed: [] })
     const working = await until("the turncoat at work", stateOf, (state) => state.kind === "working")
     const before = await argsOf(turncoat)
     await writeFile(`${code}/roles/turncoat.ts`, readerRole("turncoat", "none"))

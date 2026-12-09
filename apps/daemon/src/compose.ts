@@ -515,6 +515,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
     fenced: () => updating.fence(),
     proposed: (tendy) => proposals.later(tendy),
+    pointedLines: (to, pointed) => commenting.pointedLines(to, pointed),
     report,
   })
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }

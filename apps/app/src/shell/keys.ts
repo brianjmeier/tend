@@ -125,6 +125,8 @@ const LISTED_ONLY: readonly KeyRow[] = [
   { keys: chord("none", "/", []), group: "Composer", words: "Commands" },
   { keys: chord("none", "M", []), group: "Garden", words: "Comment on what is selected" },
   { keys: chord("none", "N", []), group: "Garden", words: "Comment mode on or off" },
+  { keys: chord("⌘", "⌘-click", []), group: "Garden", words: "Pick a card to send with your next message, or put it back" },
+  { keys: chord("⌘", "⌘-drag", []), group: "Garden", words: "Pick every card in the box you draw" },
 ]
 
 export const KEY_ROWS: readonly KeyRow[] = [...SHORTCUTS, ...LISTED_ONLY]

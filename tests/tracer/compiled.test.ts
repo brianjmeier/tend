@@ -125,7 +125,7 @@ const ran = async (root: string): Promise<Seen> => {
     const rowsOf = async (tendy: string): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", app, { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
     const agentRows = async (): Promise<number> => (await rowsOf(gardener.id)).filter((row) => row.kind === "agent").length
     const before = await agentRows()
-    await rpc("tendies.say", app, { tendy: gardener.id, words: "run `touch hooked`", id: "say-123", goes: "now", files: [] })
+    await rpc("tendies.say", app, { tendy: gardener.id, words: "run `touch hooked`", id: "say-123", goes: "now", files: [], pointed: [] })
     const said = lastWords(await waits.until("the Gardener's answer", () => rowsOf(gardener.id), (seen) => seen.filter((row) => row.kind === "agent").length !== before))
     const args = (await readFile(`${under}/worktrees/${gardener.id}/args`, "utf8")).split("\n")
     const roles = ((await rpc("roles.list", app, {})).body as readonly RoleInfo[]).map((role) => role.id)

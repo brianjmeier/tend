@@ -1,5 +1,5 @@
 import { refusal, type Call, type Refused } from "../../../../packages/client/src/index"
-import { decodedOr, goes as goesWord, keptFile, list, SayId, struct, text, type Goes, type KeptFile, type QueuedSay, type Row, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { decodedOr, goes as goesWord, keptFile, list, SayId, struct, text, type Goes, type KeptFile, type Pointed, type QueuedSay, type Row, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { sleep, type Timers } from "../../../../packages/world/src/index"
 import { attachedFiles, keptSlots, readyFiles, slotsLanded, slotsRetried, withoutFailed, type Slot, type Uploaded } from "../composer/attachments"
 import { readKept, writeKept } from "../composer/stash"
@@ -22,7 +22,7 @@ export type Travel =
   | { readonly kind: "accepted" }
   | { readonly kind: "waits"; readonly call: string; readonly machine: string; readonly seen: boolean }
 
-export type Send = { readonly id: SayId; readonly words: string; readonly goes: Goes; readonly slots: readonly Slot[]; readonly travel: Travel }
+export type Send = { readonly id: SayId; readonly words: string; readonly goes: Goes; readonly pointed: readonly Pointed[]; readonly slots: readonly Slot[]; readonly travel: Travel }
 
 export type Sends = readonly Send[]
 
@@ -30,9 +30,9 @@ export type Change = (sends: Sends) => Sends
 
 const travelling = (id: SayId, travel: Travel): Change => (sends) => sends.map((send) => (send.id === id ? { ...send, travel } : send))
 
-export const sent = (id: SayId, words: string, goes: Goes, slots: readonly Slot[]): Change => (sends) => [
+export const sent = (id: SayId, words: string, goes: Goes, pointed: readonly Pointed[], slots: readonly Slot[]): Change => (sends) => [
   ...sends.filter((send) => send.id !== id),
-  { id, words, goes, slots, travel: readyFiles(slots) === null ? { kind: "attaching" } : { kind: "sending" } },
+  { id, words, goes, pointed, slots, travel: readyFiles(slots) === null ? { kind: "attaching" } : { kind: "sending" } },
 ]
 
 const slotted = (change: (slots: readonly Slot[]) => readonly Slot[]): Change => (sends) => sends.map((send) => (send.travel.kind === "attaching" ? { ...send, slots: change(send.slots) } : send))
@@ -86,9 +86,9 @@ const patient = async <T>(timers: Timers, calling: Promise<T>): Promise<T | Refu
   return called
 }
 
-export const deliver = async ({ call, timers, tendy, change }: Carry, { id, words, goes }: Pick<Send, "id" | "words" | "goes">, files: readonly KeptFile[]): Promise<void> => {
+export const deliver = async ({ call, timers, tendy, change }: Carry, { id, words, goes, pointed }: Pick<Send, "id" | "words" | "goes" | "pointed">, files: readonly KeptFile[]): Promise<void> => {
   for (let tries = 0; ; tries += 1) {
-    const outcome = outcomeOf(await patient(timers, call("tendies.say", { tendy, words, id, goes, files: files.map((file) => file.id) })))
+    const outcome = outcomeOf(await patient(timers, call("tendies.say", { tendy, words, id, goes, files: files.map((file) => file.id), pointed })))
     if (outcome.kind === "waits") return change(travelling(id, { kind: "waits", call: outcome.call, machine: outcome.machine, seen: false }))
     if (outcome.kind === "answer" && outcome.answer.kind === "refused") return change(travelling(id, { kind: "failed", why: outcome.answer.refusal.why }))
     if (outcome.kind === "answer") return change(travelling(id, { kind: "accepted" }))
@@ -121,6 +121,6 @@ export const keepSends = (place: Place, mine: ReadonlySet<SayId>, sends: Sends):
   return held
 }
 
-export const keptSendsIn = (place: Place): Sends => keptIn(place).map(({ id, words, goes, files, why }) => ({ id, words, goes, slots: keptSlots(files), travel: { kind: "failed", why } }))
+export const keptSendsIn = (place: Place): Sends => keptIn(place).map(({ id, words, goes, files, why }) => ({ id, words, goes, pointed: [], slots: keptSlots(files), travel: { kind: "failed", why } }))
 
 export const broughtBack = (back: Sends): Change => (sends) => [...back.filter((one) => !sends.some((send) => send.id === one.id)), ...sends]

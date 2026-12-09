@@ -111,7 +111,7 @@ const ran = async (root: string): Promise<Seen> => {
     const builder = await startOn(first)
     const worktree = `${under}/worktrees/${builder}`
     await appeared(first, `${worktree}/token`)
-    await first.rpc("tendies.say", { tendy: builder, words: "run `git rev-parse --abbrev-ref HEAD > head-seen`", id: "say-121", goes: "now", files: [] })
+    await first.rpc("tendies.say", { tendy: builder, words: "run `git rev-parse --abbrev-ref HEAD > head-seen`", id: "say-121", goes: "now", files: [], pointed: [] })
     await said(first, `${worktree}/head-seen`)
     const firstConversation = (await readFile(`${worktree}/conversations`, "utf8")).trim().split("\n")[0]!
     await writeFile(`${worktree}/shelf.txt`, "jam\n")
@@ -132,7 +132,7 @@ const ran = async (root: string): Promise<Seen> => {
     await appeared(second, `${worktree}/shelf.txt`)
     const head = await git(["rev-parse", "HEAD"], worktree)
     const shelf = await readFile(`${worktree}/shelf.txt`, "utf8").then((text) => text.trim(), () => "")
-    await second.rpc("tendies.say", { tendy: builder, words: "run `cat shelf.txt > again-seen`", id: "say-142", goes: "now", files: [] })
+    await second.rpc("tendies.say", { tendy: builder, words: "run `cat shelf.txt > again-seen`", id: "say-142", goes: "now", files: [], pointed: [] })
     const heard = await said(second, `${worktree}/again-seen`)
     const conversations = (await readFile(`${worktree}/conversations`, "utf8")).trim().split("\n")
     const listed = await listedOn(second)

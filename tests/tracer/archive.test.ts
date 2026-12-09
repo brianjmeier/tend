@@ -90,7 +90,7 @@ const ran = async (root: string): Promise<Seen> => {
     const builder = startedBy((await first.rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "keep the shelf", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)
     if (builder === null) throw new Error("the Builder did not start")
     const name = (await listed(first)).find((tendy) => tendy.id === builder)!.name
-    await first.rpc("tendies.say", { tendy: builder, words: "hello", id: "say-103", goes: "now", files: [] })
+    await first.rpc("tendies.say", { tendy: builder, words: "hello", id: "say-103", goes: "now", files: [], pointed: [] })
     const said = await first.waits.until("the answer to hello", () => rowsOn(first, builder), (rows) => rows.some((row) => row.kind === "agent" && row.words === "I heard: hello"))
     const ended = await first.rpc("tendies.end", { tendy: builder, why: WHY })
     const archived = (await first.rpc("tendies.archived", {})).body as readonly ArchivedLine[]

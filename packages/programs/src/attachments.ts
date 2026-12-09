@@ -19,6 +19,11 @@ export const attachedFileLine = (file: Attachment): string => `[Attached file "$
 export const withAttachmentManifest = (words: string, lines: readonly string[]): string =>
   lines.length === 0 ? words : [words, `${MANIFEST_HEADER}\n${lines.join("\n")}`].filter((part) => part !== "").join("\n\n")
 
+export const SELECTION_HEADER = "[tend selection]"
+
+export const withSelection = (words: string, pointed: readonly string[]): string =>
+  pointed.length === 0 ? words : [words, [SELECTION_HEADER, ...pointed.map((line) => `- ${line}`)].join("\n")].filter((part) => part !== "").join("\n\n")
+
 export type InlineImage = { readonly mimeType: string; readonly base64: string }
 
 export type Split = { readonly kind: "split"; readonly images: readonly InlineImage[]; readonly others: readonly Attachment[] } | { readonly kind: "refused"; readonly why: string }

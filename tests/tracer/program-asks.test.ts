@@ -89,7 +89,7 @@ type Asked = { readonly ask: Ask | null; readonly state: WorkState; readonly bef
 
 const asking = async (running: Running, tendy: string, words: string): Promise<Asked> => {
   const before = (await agentWords(running, tendy)).length
-  await running.rpc("tendies.say", { tendy, words, id: nextSay(), goes: "now", files: [] })
+  await running.rpc("tendies.say", { tendy, words, id: nextSay(), goes: "now", files: [], pointed: [] })
   const ask = await askedOf(running)
   return { ask, state: await stateOf(running, tendy), before }
 }

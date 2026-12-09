@@ -24,7 +24,7 @@ const FERN = TendyId.spelled("t-fern")
 const ENDED: ArchivedLine = { id: MOSS, name: "Moss", role: RoleId.spelled("builder"), parent: null, startedAt: "2026-11-11T08:00:00.000Z", endedAt: "2026-11-11T11:40:00.000Z", endedBy: { kind: "person" }, why: "the jam shelf is built", kept: true, machine: "local", deletion: null, leaves: { kind: "nothing" } }
 
 const FERNS: readonly TranscriptRow[] = [
-  { kind: "person", words: "plan the shelves", id: null, files: [], how: { kind: "typed" } },
+  { kind: "person", words: "plan the shelves", id: null, files: [], pointed: [], how: { kind: "typed" } },
   { kind: "agent", words: "The plan has three shelves.", ended: { kind: "whole" } },
 ]
 

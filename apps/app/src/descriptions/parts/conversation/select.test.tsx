@@ -562,3 +562,38 @@ test("a placed note stands at its place, as wide as a card in the column, and it
   const note = view.container.querySelector<HTMLElement>('[data-note="beds"]')!
   expect([standing(note), positionsAndWidths(note), note.querySelector("table")!.closest(".self-stretch")?.parentElement === note]).toEqual([[true, "40px", "0px"], ["min-w-0", "data-placed:w-[min(var(--container-reading),100%)]", "data-placed:min-w-min", "absolute"], true])
 })
+
+const placeAt = (element: HTMLElement, box: Box): void => {
+  element.getBoundingClientRect = () => ({ x: box.x, y: box.y, left: box.x, top: box.y, right: box.x + box.width, bottom: box.y + box.height, width: box.width, height: box.height, toJSON: () => box })
+}
+
+const cardNames = (view: View) => [...view.container.querySelectorAll("[data-card]")].map((card) => card.getAttribute("data-card")!)
+
+test("⌘-click picks a card beside those already picked and a second ⌘-click puts it back, and with two picked no bar stands", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
+  const [first, second] = cardNames(view)
+  fireEvent.click(cardNamed(view, first!), { metaKey: true })
+  fireEvent.click(cardNamed(view, second!), { ctrlKey: true })
+  const both = selectedCards(view)
+  const bar = barOf(view)
+  fireEvent.click(cardNamed(view, first!), { metaKey: true })
+  expect([both, bar, selectedCards(view)]).toEqual([[first!, second!], null, [second!]])
+})
+
+test("⌘-drag on the ground draws a box and picks every card it touches, a plain press after it still picks one, and Esc puts them all back", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
+  const [first, second, third] = cardNames(view)
+  placeAt(groundOf(view), { x: 0, y: 0, width: 1000, height: 600 })
+  placeAt(cardNamed(view, first!), { x: 10, y: 10, width: 100, height: 50 })
+  placeAt(cardNamed(view, second!), { x: 10, y: 100, width: 100, height: 50 })
+  placeAt(cardNamed(view, third!), { x: 600, y: 400, width: 100, height: 50 })
+  const ground = groundOf(view)
+  fireEvent.pointerDown(ground, { pointerId: 1, button: 0, clientX: 0, clientY: 0, pointerType: "mouse", metaKey: true })
+  fireEvent.pointerMove(ground, { pointerId: 1, clientX: 200, clientY: 120, pointerType: "mouse", metaKey: true })
+  const drawing = view.container.querySelector("[data-picking-box]") !== null
+  fireEvent.pointerUp(ground, { pointerId: 1, clientX: 200, clientY: 120, pointerType: "mouse", metaKey: true })
+  fireEvent.click(ground, { metaKey: true })
+  const boxed = [selectedCards(view), view.container.querySelector("[data-picking-box]")]
+  fireEvent.keyDown(cardNamed(view, first!), { key: "Escape" })
+  expect([drawing, ...boxed, selectedCards(view)]).toEqual([true, [first!, second!], null, []])
+})

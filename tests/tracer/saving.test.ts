@@ -206,7 +206,7 @@ const told = async (root: string): Promise<Seen> => {
     const asked = async (call: string, input: unknown): Promise<Answer> => {
       const before = (await lastSaid()).n
       turns += 1
-      await send("POST", "/v1/rpc/tendies.say", credential, { tendy: saver, words: `call the Tend tool ${call} with ${JSON.stringify(input)}`, id: `say-${turns}`, goes: "now", files: [] })
+      await send("POST", "/v1/rpc/tendies.say", credential, { tendy: saver, words: `call the Tend tool ${call} with ${JSON.stringify(input)}`, id: `say-${turns}`, goes: "now", files: [], pointed: [] })
       return answerIn((await until(`the saver did not answer ${call}`, lastSaid, (now) => now.n > before)).words)
     }
     const where = async (): Promise<Where> => doneWith<Where>(await asked("saving.where", {}), "here")

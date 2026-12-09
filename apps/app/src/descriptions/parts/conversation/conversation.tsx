@@ -25,7 +25,7 @@ import { useDrawingNamer, type DrawingNamer } from "../../drawing-name"
 import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
-import { CanvasSeatContext, onCardWords, RING_OUT_PX, selectsWords, useSelection, wordsSelectedIn, type CanvasSeat } from "../../selection"
+import { addsToPicked, CanvasSeatContext, onCardWords, RING_OUT_PX, selectsWords, useSelection, wordsSelectedIn, type CanvasSeat } from "../../selection"
 import { CommentBar, CommentPanel, PANEL_FLOAT_PX, useHeldBack, type Layout } from "../../../comments/panel"
 import { NumbersContext, numbersOf, ResolvedShownContext } from "../../../comments/numbered"
 import { useCommenting } from "../../../comments/context"
@@ -61,12 +61,27 @@ const NOT_PANNED = "button, a, input, textarea, select, label, summary, iframe, 
 
 const pannedFrom = (target: EventTarget | null): boolean => !(target instanceof Element) || target.closest(NOT_PANNED) === null
 
+const onCard = (target: EventTarget | null): boolean => target instanceof Element && target.closest("[data-card]") !== null
+
+const boxBetween = (from: Point, to: Point): Box => ({ x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), width: Math.abs(to.x - from.x), height: Math.abs(to.y - from.y) })
+
+const cardsMet = (ground: HTMLElement, from: Point, to: Point): readonly string[] => {
+  const at = ground.getBoundingClientRect()
+  const box = boxBetween(from, to)
+  const [left, top, right, bottom] = [at.left + box.x, at.top + box.y, at.left + box.x + box.width, at.top + box.y + box.height]
+  return [...ground.querySelectorAll<HTMLElement>("[data-card-key]")].flatMap((card) => {
+    const met = card.getBoundingClientRect()
+    const touches = met.right >= left && met.left <= right && met.bottom >= top && met.top <= bottom
+    return touches && card.dataset.cardKey !== undefined ? [card.dataset.cardKey] : []
+  })
+}
+
 
 const sameSize = (one: Size, other: Size): boolean => one.width === other.width && one.height === other.height
 
 type Viewed = { readonly pane: Size; readonly extent: Size; readonly kept: Kept | null; readonly moved: Camera | null }
 
-type Moving = { readonly kind: "still" } | { readonly kind: "press" | "drag"; readonly from: Point; readonly camera: Camera } | { readonly kind: "pinch"; readonly camera: Camera; readonly a: Point; readonly b: Point }
+type Moving = { readonly kind: "still" } | { readonly kind: "box"; readonly from: Point } | { readonly kind: "press" | "drag"; readonly from: Point; readonly camera: Camera } | { readonly kind: "pinch"; readonly camera: Camera; readonly a: Point; readonly b: Point }
 
 const STILL: Moving = { kind: "still" }
 
@@ -333,9 +348,11 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
   const camera = shownBy(viewed, talk)
   const now = useRef({ camera, extent, pane, open: NO_BOX, held: [] as readonly Box[], talk })
   const moving = useRef<Moving>(STILL)
+  const { select, add, commenting, comment } = useSelection()
   const pointers = useRef(new Map<number, Point>())
   const panned = useRef(false)
   const fromWords = useRef(false)
+  const [boxed, setBoxed] = useState<{ readonly from: Point; readonly to: Point } | null>(null)
   const onCanvas = (target: EventTarget | null): boolean => target === ground.current || (target instanceof Node && world.current !== null && world.current.contains(target))
   const moveTo = (next: Camera): void => setViewed((was) => movedTo(was, bounded(next, now.current.extent, now.current.held, now.current.open)))
   useLayoutEffect(() => {
@@ -404,6 +421,14 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
     panned.current = false
     fromWords.current = selectsWords(event.pointerType) && onCardWords(event.target)
     if (event.button !== 0 || !onCanvas(event.target) || !pannedFrom(event.target) || fromWords.current) return
+    if (addsToPicked(event) && !onCard(event.target)) {
+      const from = pointOf(event)
+      pointers.current.set(event.pointerId, from)
+      moving.current = { kind: "box", from }
+      capture(event.currentTarget, event.pointerId)
+      setBoxed({ from, to: from })
+      return
+    }
     pointers.current.set(event.pointerId, pointOf(event))
     moving.current = settled("press")
     if (moving.current.kind !== "pinch") return
@@ -415,6 +440,7 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
     const at = pointOf(event)
     pointers.current.set(event.pointerId, at)
     const held = moving.current
+    if (held.kind === "box") return setBoxed({ from: held.from, to: at })
     const [a, b] = [...pointers.current.values()]
     if (held.kind === "pinch" && a !== undefined && b !== undefined) return moveTo(pinchCamera(held, a, b))
     if (held.kind === "press" && Math.hypot(at.x - held.from.x, at.y - held.from.y) >= CARRY_SLOP) {
@@ -427,6 +453,16 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
   }
   const released = (event: ReactPointerEvent<HTMLDivElement>): void => {
     if (!pointers.current.delete(event.pointerId)) return
+    const held = moving.current
+    if (held.kind === "box") {
+      const at = pointOf(event)
+      setBoxed(null)
+      moving.current = STILL
+      if (Math.hypot(at.x - held.from.x, at.y - held.from.y) < CARRY_SLOP) return
+      panned.current = true
+      add(cardsMet(event.currentTarget, held.from, at))
+      return
+    }
     moving.current = settled("drag")
   }
   const clicked = (event: ReactMouseEvent<HTMLDivElement>): void => {
@@ -435,7 +471,6 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
     event.preventDefault()
     event.stopPropagation()
   }
-  const { select, commenting, comment } = useSelection()
   const turned = useRef(commenting)
   turned.current = commenting
   const mayComment = offered.commentPages
@@ -450,7 +485,7 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
     return () => window.removeEventListener("keydown", keyed)
   }, [comment, mayComment])
   const grounded = (event: ReactMouseEvent<HTMLDivElement>): void => {
-    if (!onCanvas(event.target) || (event.target instanceof Element && event.target.closest("[data-card]") !== null)) return
+    if (addsToPicked(event) || !onCanvas(event.target) || (event.target instanceof Element && event.target.closest("[data-card]") !== null)) return
     if (fromWords.current && wordsSelectedIn(event.currentTarget)) return
     select(null)
   }
@@ -769,6 +804,7 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
       />
       <CardsContext.Provider value={covering ? null : beside}><Corner tendy={tendy} pane={pane} bubble={bubble} /></CardsContext.Provider>
       {panelLayout === null || panelLayout.kind === "sheet" ? null : panel(panelLayout, () => setListed(false))}
+      {boxed === null ? null : <PickingBox box={boxBetween(boxed.from, boxed.to)} />}
       <div ref={setSheet} data-canvas-sheet="" className="pointer-events-none absolute inset-0 z-[3]" />
       {panelLayout !== null && panelLayout.kind === "sheet" && sheet !== null ? createPortal(
             <>
@@ -790,3 +826,7 @@ export const DrawnConversation = drawn(Conversation, ({ props, held }) => {
   const live = useLive()
   return <Laid key={live.here} tendy={live.here} held={held(props.children) ?? <Nothing />} />
 })
+
+function PickingBox({ box }: { readonly box: Box }) {
+  return <div data-picking-box="" className="pointer-events-none absolute z-[2] rounded-press border border-ink bg-ink/5" style={{ left: box.x, top: box.y, width: box.width, height: box.height }} />
+}

@@ -51,7 +51,7 @@ const ran = async (): Promise<readonly TranscriptRow[]> => {
     const heard = await waiting(socket, app, AbortSignal.timeout(50_000))
     const moves = (n: number) => (seen: readonly TranscriptRow[]) => seen.filter((row) => row.kind === "switched").length >= n
     const answered = (words: string) => (seen: readonly TranscriptRow[]) => seen.at(-1)?.kind === "agent" && seen.some((row) => row.kind === "person" && row.words === words)
-    const say = (words: string, id: string) => done(`${words} was not taken`, "tendies.say", { tendy: builder, words, id, goes: "now", files: [] })
+    const say = (words: string, id: string) => done(`${words} was not taken`, "tendies.say", { tendy: builder, words, id, goes: "now", files: [], pointed: [] })
     await say("hello", "say-1")
     await heard.until("account a did not answer hello", rowsNow, answered("hello"))
     await done("the pin to b was not kept", "tendies.pin", { tendy: builder, on: { kind: "route", route: onAccount("b") } })

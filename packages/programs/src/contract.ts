@@ -127,7 +127,7 @@ const launch = async (bench: Bench, plan: LaunchPlan): Promise<Opened> => {
 }
 
 const prompted = async (opened: Opened, text: string): Promise<void> => {
-  const delivered = await opened.running.deliver({ text, mode: "prompt", attachments: [] })
+  const delivered = await opened.running.deliver({ text, mode: "prompt", attachments: [], pointed: [] })
   if (delivered.kind !== "taken") fail(`the program refused a prompt between turns: ${shown(delivered)}`)
 }
 
@@ -200,7 +200,7 @@ const compactedBetweenTurns = async (bench: Bench, keep: string | null): Promise
     seen.push(event.kind)
   }
   if (!seen.includes("compacting")) fail(`a compaction reset the context without saying it was compacting: ${shown(seen)}`)
-  const first = await opened.running.deliver({ text: THEN_STOP, mode: "prompt", attachments: [] })
+  const first = await opened.running.deliver({ text: THEN_STOP, mode: "prompt", attachments: [], pointed: [] })
   if (first.kind === "taken") return
   if (first.kind !== "busy") fail(`a prompt after a compaction was refused: ${shown(first)}`)
   let event = await nextEvent(opened.events, world)
@@ -308,7 +308,7 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
       event = await nextEvent(opened.events, world)
     }
     for (const text of program.can().steer ? [STEERED, STEERED] : []) {
-      const steered = await opened.running.deliver({ text, mode: "steer", attachments: [] })
+      const steered = await opened.running.deliver({ text, mode: "steer", attachments: [], pointed: [] })
       if (steered.kind !== "taken") fail(`a message steered into a running turn was not taken: ${shown(steered)}`)
     }
     const stopped = await opened.running.stop()
@@ -332,9 +332,9 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     const opened = await launch(bench, bench.plan)
     await prompted(opened, ASK_THE_PERSON)
     await askedOf(opened, world)
-    const handed = opened.running.deliver({ text: STEERED, mode: "steer", attachments: [] })
+    const handed = opened.running.deliver({ text: STEERED, mode: "steer", attachments: [], pointed: [] })
     const stopped = await opened.running.stop()
-    const late = await opened.running.deliver({ text: STEERED, mode: "steer", attachments: [] })
+    const late = await opened.running.deliver({ text: STEERED, mode: "steer", attachments: [], pointed: [] })
     await handed
     if (stopped.kind !== "accepted") fail(`a stop while the program waited on the person did not stop its turn: ${shown(stopped)}`)
     if (late.kind === "taken") fail("a message steered after the stop was taken into the stopped run")
@@ -360,7 +360,7 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     const opened = await launch(bench, bench.plan)
     await prompted(opened, ASK_THE_PERSON)
     const asked = await askedOf(opened, world)
-    const steered = await opened.running.deliver({ text: STEERED, mode: "steer", attachments: [] })
+    const steered = await opened.running.deliver({ text: STEERED, mode: "steer", attachments: [], pointed: [] })
     if (steered.kind !== "taken") fail(`a message steered into a running turn was not taken: ${shown(steered)}`)
     const answered = await opened.running.answer(asked.id, fittingAnswer(asked))
     if (answered.kind !== "taken") fail(`an answer that fits the question was not taken: ${shown(answered)}`)
@@ -402,7 +402,7 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     if (started.kind !== "turn-started") fail(`a prompt's turn did not start first: ${shown(started)}`)
     const modes: readonly (readonly [Mode, boolean])[] = [["steer", can.steer], ["queue", can.queue], ["followUp", can.followUp]]
     for (const [mode, advertised] of modes) {
-      const delivery: Delivery = { text: THEN_STOP, mode, attachments: [] }
+      const delivery: Delivery = { text: THEN_STOP, mode, attachments: [], pointed: [] }
       const answered = await opened.running.deliver(delivery)
       if (advertised && answered.kind !== "taken") fail(`${mode} is advertised, but one mid-turn was refused: ${shown(answered)}`)
       const unsupported = answered.kind === "unsupported" && answered.mode === mode

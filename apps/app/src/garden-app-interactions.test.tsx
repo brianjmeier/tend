@@ -92,7 +92,7 @@ describe("the frame round the gardens", () => {
     const box = (await within(talk).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
     fireEvent.change(box, { target: { value: "put jam on the shelf" } })
     fireEvent.keyDown(box, { key: "Enter" })
-    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now", files: [] }]))
+    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now", files: [], pointed: [] }]))
   })
 
   test("on a far machine that holds Home while the machine that dials it has never connected, the page shows Home and what is sent reaches a Tendy", async () => {
@@ -109,7 +109,7 @@ describe("the frame round the gardens", () => {
     const box = (await within(body().getByRole("dialog", { name: "Talking to Moss" })).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
     fireEvent.change(box, { target: { value: "put jam on the shelf" } })
     fireEvent.keyDown(box, { key: "Enter" })
-    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now", files: [] }]))
+    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now", files: [], pointed: [] }]))
   })
 
   test("with Home out of reach, Home's machine rows to try again, the garden here opens and takes words, the other is faint, and Move Home here claims Home", async () => {
@@ -139,7 +139,7 @@ describe("the frame round the gardens", () => {
     const box = (await within(body().getByRole("dialog", { name: "Talking to Moss" })).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
     fireEvent.change(box, { target: { value: "put jam on the shelf" } })
     fireEvent.keyDown(box, { key: "Enter" })
-    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now", files: [] }]))
+    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now", files: [], pointed: [] }]))
   })
 
   test("a garden whose Tendy wrote a description is drawn from it, and a press there reaches that Tendy", async () => {
@@ -838,7 +838,7 @@ describe("the design's keys", () => {
     fireEvent.change(box, { target: { value: "then the shelf" } })
     const queued = fireEvent.keyDown(box, { key: "Tab" })
     await waitFor(() => expect(callsTo(client, "tendies.say")).toHaveLength(1))
-    expect([left, queued, callsTo(client, "tendies.say")]).toEqual([true, false, [{ tendy: MOSS, words: "then the shelf", id: "id-1", goes: "after", files: [] }]])
+    expect([left, queued, callsTo(client, "tendies.say")]).toEqual([true, false, [{ tendy: MOSS, words: "then the shelf", id: "id-1", goes: "after", files: [], pointed: [] }]])
   })
 
   test("the letters t, c, s, r, k, l, [ and / typed in the bubble's field are written there and start nothing; once Esc leaves the field, C and T act", async () => {
@@ -994,7 +994,7 @@ describe("the toast's undo", () => {
     await waitFor(() => expect(strip()?.textContent).toContain("You answered Linden."))
 
     await press("Take back")
-    expect(callsTo(client, "tendies.say")).toEqual([{ tendy: ask.from, words: 'I take back my answer to "Cap per endpoint, or per plan?". Treat it as unanswered, and ask me again if you still need it.', id: "id-1", goes: "now", files: [] }])
+    expect(callsTo(client, "tendies.say")).toEqual([{ tendy: ask.from, words: 'I take back my answer to "Cap per endpoint, or per plan?". Treat it as unanswered, and ask me again if you still need it.', id: "id-1", goes: "now", files: [], pointed: [] }])
     expect(strip()?.textContent).toContain("Told Linden you took the answer back.")
   })
 
@@ -1920,7 +1920,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     expect([document.activeElement === box, within(bubble()!).getByRole("region", { name: "Conversation with Moss" }) !== null]).toEqual([true, true])
     fireEvent.change(box, { target: { value: "put jam on the shelf" } })
     fireEvent.keyDown(box, { key: "Enter" })
-    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now", files: [] }]))
+    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now", files: [], pointed: [] }]))
   })
 
   test("a Gardener's garden shows no Say… press of its own (its Tendies' cards keep theirs), and Choose a repository, Open terminal and Details sit in one cluster at the end of its strip", async () => {
@@ -2391,7 +2391,7 @@ describe("a row that cannot draw, in the bubble", () => {
   const frameOf = () => document.querySelector("[data-shell]") as HTMLElement
   const BROKEN = { kind: "mail", from: null, words: "the crate went missing", about: { kind: "nothing" } } as unknown as TranscriptRow
   const ROWS: readonly Row[] = [
-    { n: 0, at: "2026-11-11T11:30:00.000Z", row: { kind: "person", words: "put jam on the shelf", id: null, files: [], how: { kind: "typed" } } },
+    { n: 0, at: "2026-11-11T11:30:00.000Z", row: { kind: "person", words: "put jam on the shelf", id: null, files: [], pointed: [], how: { kind: "typed" } } },
     { n: 1, at: "2026-11-11T11:31:00.000Z", row: BROKEN },
     { n: 2, at: "2026-11-11T11:32:00.000Z", row: { kind: "agent", words: "Jam is on the shelf.", ended: { kind: "whole" } } },
   ]

@@ -34,6 +34,12 @@ const aboutNow = union<CommentAbout>({ page: { page: PageId, on }, region: { reg
 
 const commentAbout: Decoder<CommentAbout> = { decode: (value, where, refuse) => aboutNow.decode(isRecord(value) && !("on" in value) ? { ...value, on: WHOLE } : value, where, refuse) }
 
+export type Pointed = { readonly tendy: TendyId; readonly about: CommentAbout }
+
+export const pointed = struct<Pointed>({ tendy: TendyId, about: commentAbout })
+
+export const pointedLine = (one: Pointed, naming: CardNaming): string => commentWhere(one.about, cardWords(one.about, naming))
+
 const cardKey = (card: CardAbout): string => {
   if (card.kind === "page") return card.page
   if (card.kind === "region") return card.region

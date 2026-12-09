@@ -54,7 +54,7 @@ const steeredNow = (running: Running, tendy: string): Promise<Answer> => {
   const tried = async (): Promise<Answer> => {
     const id = `say-now-${tries}`
     tries += 1
-    const answer = (await running.rpc("tendies.say", { tendy, words: "and the jam now", id, goes: "now", files: [] })) as Answer
+    const answer = (await running.rpc("tendies.say", { tendy, words: "and the jam now", id, goes: "now", files: [], pointed: [] })) as Answer
     if (answer.kind === "queued") await running.rpc("tendies.withdraw", { tendy, id })
     return answer
   }
@@ -91,9 +91,9 @@ const ran = async (): Promise<Seen> => {
     second = await daemonOn(under)
     const running = second
     const after = await running.rpc("tendies.draft", { tendy })
-    await running.rpc("tendies.say", { tendy, words: "begin", id: "say-begin", goes: "now", files: [] })
+    await running.rpc("tendies.say", { tendy, words: "begin", id: "say-begin", goes: "now", files: [], pointed: [] })
     await running.waits.until("the program compacting", compacting(running, tendy), (seen) => seen)
-    const later = (await running.rpc("tendies.say", { tendy, words: "then the honey", id: "say-later", goes: "after", files: [] })) as Answer
+    const later = (await running.rpc("tendies.say", { tendy, words: "then the honey", id: "say-later", goes: "after", files: [], pointed: [] })) as Answer
     await writeFile(`${gate}/open`, "")
     await running.waits.until("the compaction over", compacting(running, tendy), (seen) => !seen)
     const now = await steeredNow(running, tendy)

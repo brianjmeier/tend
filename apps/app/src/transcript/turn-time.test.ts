@@ -8,7 +8,7 @@ const row = (n: number, at: string, transcriptRow: TranscriptRow): Row => ({ n, 
 describe("turnTimesOf", () => {
   test("each turn is stamped once where it opens: the person's words, then the agent's first answer", () => {
     const times = turnTimesOf([
-      row(1, "2026-10-08T09:00:00Z", { kind: "person", words: "hi", id: null, files: [], how: { kind: "typed" } }),
+      row(1, "2026-10-08T09:00:00Z", { kind: "person", words: "hi", id: null, files: [], pointed: [], how: { kind: "typed" } }),
       row(2, "2026-10-08T09:00:05Z", { kind: "agent", words: "ok", ended: { kind: "whole" } }),
       row(3, "2026-10-08T09:00:20Z", { kind: "agent", words: "ok", ended: { kind: "whole" } }),
       row(4, "2026-10-08T09:05:00Z", { kind: "mail", from: { kind: "tendy", tendy: TendyId.spelled("t-fern") }, words: "hi", about: { kind: "nothing" } }),
@@ -19,7 +19,7 @@ describe("turnTimesOf", () => {
 
   test("a turn the agent opens with a tool call is stamped on the call, and its words after it are the same turn", () => {
     const times = turnTimesOf([
-      row(1, "2026-10-08T09:00:00Z", { kind: "person", words: "hi", id: null, files: [], how: { kind: "typed" } }),
+      row(1, "2026-10-08T09:00:00Z", { kind: "person", words: "hi", id: null, files: [], pointed: [], how: { kind: "typed" } }),
       row(2, "2026-10-08T09:00:05Z", { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }),
       row(3, "2026-10-08T09:00:20Z", { kind: "agent", words: "ok", ended: { kind: "whole" } }),
       row(4, "2026-10-08T09:00:30Z", { kind: "tool", tool: "shelf.peek", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }),
@@ -31,7 +31,7 @@ describe("turnTimesOf", () => {
 describe("a turn opened by thinking", () => {
   test("is stamped on the thinking, and its tool and words after it are the same turn", () => {
     const times = turnTimesOf([
-      row(1, "2026-10-08T09:00:00Z", { kind: "person", words: "hi", id: null, files: [], how: { kind: "typed" } }),
+      row(1, "2026-10-08T09:00:00Z", { kind: "person", words: "hi", id: null, files: [], pointed: [], how: { kind: "typed" } }),
       row(2, "2026-10-08T09:00:02Z", { kind: "thinking", words: "hm", cut: { kind: "whole" } }),
       row(3, "2026-10-08T09:00:05Z", { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }),
       row(4, "2026-10-08T09:00:20Z", { kind: "agent", words: "ok", ended: { kind: "whole" } }),

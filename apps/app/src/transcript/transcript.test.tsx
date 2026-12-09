@@ -86,7 +86,7 @@ describe("a system note", () => {
 describe("the person's own words", () => {
   test("link a pasted address without turning the turn into Markdown", () => {
     opened.length = 0
-    const view = wrapped(<Entry above={null} n={0} row={{ kind: "person", words: "look at https://linear.app/example-org/issue/EX-5077 — **not bold**", id: null, files: [], how: { kind: "typed" } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    const view = wrapped(<Entry above={null} n={0} row={{ kind: "person", words: "look at https://linear.app/example-org/issue/EX-5077 — **not bold**", id: null, files: [], pointed: [], how: { kind: "typed" } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
     expect(fireEvent.click(view.getByRole("link", { name: "https://linear.app/example-org/issue/EX-5077" }))).toBe(false)
     expect(opened).toEqual(["https://linear.app/example-org/issue/EX-5077"])
     expect(view.container.querySelector("strong")).toBeNull()
@@ -94,7 +94,7 @@ describe("the person's own words", () => {
   })
 
   test("sit in a right-aligned turn-coloured bubble that cannot grow its column", () => {
-    const view = wrapped(<Entry above={null} n={0} row={{ kind: "person", words: "put jam on the shelf ".repeat(40), id: null, files: [], how: { kind: "typed" } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    const view = wrapped(<Entry above={null} n={0} row={{ kind: "person", words: "put jam on the shelf ".repeat(40), id: null, files: [], pointed: [], how: { kind: "typed" } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
     const bubble = view.container.querySelector("div.rounded-pane")!
     expect(bubble.className).toContain("bg-turn")
     expect(bubble.className).toContain("max-w-full")
@@ -105,7 +105,7 @@ describe("the person's own words", () => {
 
   test("an option they picked on an ask is drawn under its question as their pick, and offers no going back to it", () => {
     const how = { kind: "answered" as const, ask: "ask-five" as never, context: "starting the project gardens", question: "Start these five project gardens, with these words?", options: [{ label: "Yes, start all five", consequence: "the five gardens start" }], picked: ["Yes, start all five"], words: "", page: { kind: "none" as const } }
-    const view = wrapped(<Entry above={null} n={0} row={{ kind: "person", words: "Yes, start all five", id: null, files: [], how }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={() => {}} />)
+    const view = wrapped(<Entry above={null} n={0} row={{ kind: "person", words: "Yes, start all five", id: null, files: [], pointed: [], how }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={() => {}} />)
     expect([view.container.textContent, view.container.querySelector('[data-turn="answered"] svg')?.getAttribute("data-glyph")]).toEqual(["You answeredStart these five project gardens, with these words?Yes, start all five", "comment"])
     expect(view.queryByRole("button", { name: "Edit message" })).toBeNull()
   })
@@ -126,7 +126,7 @@ describe("the person's own words", () => {
   test("a pick drawn right under its question says only the pick, and a pick far from it keeps the question", () => {
     const question = "Start these five project gardens, with these words?"
     const how = { kind: "answered" as const, ask: "ask-five" as never, context: "starting the project gardens", question, options: [{ label: "Yes, start all five", consequence: "the five gardens start" }], picked: ["Yes, start all five"], words: "", page: { kind: "none" as const } }
-    const pick: TranscriptRow = { kind: "person", words: "Yes, start all five", id: null, files: [], how }
+    const pick: TranscriptRow = { kind: "person", words: "Yes, start all five", id: null, files: [], pointed: [], how }
     const asked: TranscriptRow = { kind: "tool", tool: "messages.ask", input: { kind: "said", input: { questions: [{ question }] } }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }
     const times = (text: string): number => text.split(question).length - 1
     const under = drawn(page([asked, pick]), [])
@@ -167,7 +167,7 @@ describe("the transcript's page", () => {
   test("stamps a turn where it opens, on the side its turn sits, in the viewer's clock", () => {
     const view = drawn(
       page([
-        { kind: "person", words: "put jam on the shelf", id: null, files: [], how: { kind: "typed" } },
+        { kind: "person", words: "put jam on the shelf", id: null, files: [], pointed: [], how: { kind: "typed" } },
         { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
         { kind: "agent", words: "Jam is on the shelf.", ended: { kind: "whole" } },
         { kind: "mail", from: { kind: "tendy", tendy: FERN }, words: "the shelf is full", about: { kind: "nothing" } },
@@ -191,7 +191,7 @@ describe("the transcript's page", () => {
 
   test("keeps the newest row in view while the reader is near the bottom, and lets them read back", () => {
     const scroll = fakeScroll()
-    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], pointed: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
     const three: TranscriptRow = { kind: "agent", words: "three", ended: { kind: "whole" } }
     const view = wrapped(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
@@ -206,15 +206,15 @@ describe("the transcript's page", () => {
     expect([scroll.bottoms.count, scroll.held[scroll.held.length - 1]]).toEqual([followed, { row: 1, offset: -100 }])
     scroll.close = true
     fireEvent.scroll(log)
-    view.rerender(held(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[{ kind: "words", key: "say-4", words: "four", carried: { kind: "sent", files: [] }, caption: { kind: "steering" } }]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[{ kind: "words", key: "say-4", words: "four", carried: { kind: "sent", files: [] }, pointed: [], caption: { kind: "steering" } }]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect(scroll.bottoms.count).toBeGreaterThan(followed)
   })
 
   test("a message the person sends brings the page to its end though they read back and came back short of it, and the answer after it is followed", () => {
     const scroll = fakeScroll()
-    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], pointed: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
-    const sent: Mine = { kind: "words", key: "say-3", words: "three", carried: { kind: "sent", files: [] }, caption: { kind: "sending" } }
+    const sent: Mine = { kind: "words", key: "say-3", words: "three", carried: { kind: "sent", files: [] }, pointed: [], caption: { kind: "sending" } }
     const view = wrapped(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
     scroll.close = false
@@ -224,13 +224,13 @@ describe("the transcript's page", () => {
     const reading = scroll.bottoms.count
     view.rerender(held(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[sent]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     const sending = scroll.bottoms.count
-    view.rerender(held(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two, { kind: "person", words: "three", id: null, files: [], how: { kind: "typed" } }, { kind: "agent", words: "four", ended: { kind: "whole" } }])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two, { kind: "person", words: "three", id: null, files: [], pointed: [], how: { kind: "typed" } }, { kind: "agent", words: "four", ended: { kind: "whole" } }])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect([sending > reading, scroll.bottoms.count > sending]).toEqual([true, true])
   })
 
   test("a scroll up the page has not been told of yet when an answer arrives is read where the log sits, and the answer does not pull it down", () => {
     const scroll = fakeScroll()
-    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], pointed: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
     const view = wrapped(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const following = scroll.bottoms.count
@@ -243,7 +243,7 @@ describe("the transcript's page", () => {
 
   test("a scroll back to the end the page has not been told of yet when an answer arrives is read where the log sits, and the answer is followed", () => {
     const scroll = fakeScroll()
-    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], pointed: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
     const view = wrapped(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
@@ -259,8 +259,8 @@ describe("the transcript's page", () => {
 
   test("words the person sent from another window, waiting in the queue, leave this page where they read back", () => {
     const scroll = fakeScroll()
-    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
-    const elsewhere: Mine = { kind: "words", key: "say-7", words: "from the phone", carried: { kind: "sent", files: [] }, caption: { kind: "queued", onSteer: null, onTakeBack: null } }
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], pointed: [], how: { kind: "typed" } }
+    const elsewhere: Mine = { kind: "words", key: "say-7", words: "from the phone", carried: { kind: "sent", files: [] }, pointed: [], caption: { kind: "queued", onSteer: null, onTakeBack: null } }
     const view = wrapped(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
     scroll.top = -240
@@ -274,8 +274,8 @@ describe("the transcript's page", () => {
 
   test("a queued message that becomes held is not a new message: a reader scrolled up stays where they are", () => {
     const scroll = fakeScroll()
-    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
-    const queued: Mine = { kind: "words", key: "say-8", words: "and then", carried: { kind: "sent", files: [] }, caption: { kind: "queued", onSteer: null, onTakeBack: null } }
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], pointed: [], how: { kind: "typed" } }
+    const queued: Mine = { kind: "words", key: "say-8", words: "and then", carried: { kind: "sent", files: [] }, pointed: [], caption: { kind: "queued", onSteer: null, onTakeBack: null } }
     const holding: Mine = { ...queued, caption: { kind: "held", waitsFor: "Crocus to start as a fork of Moss's conversation", onTakeBack: null } }
     const view = wrapped(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[queued]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
@@ -290,7 +290,7 @@ describe("the transcript's page", () => {
 
   test("a nudge up of a few pixels while an answer streams stops following, and the next words do not pull it back", () => {
     const scroll = fakeScroll()
-    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], pointed: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
     const view = wrapped(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
@@ -304,7 +304,7 @@ describe("the transcript's page", () => {
 
   test("a log that grows at its end, as a composer that shrinks after a send makes it, is pulled back to the end by the page, not scrolled by the person, and the answer after it is followed", () => {
     const scroll = fakeScroll()
-    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], pointed: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
     const three: TranscriptRow = { kind: "agent", words: "three", ended: { kind: "whole" } }
     const view = wrapped(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
@@ -324,7 +324,7 @@ describe("the transcript's page", () => {
 
   test("a log pulled back to its end at a zoom other than 100 %, where the page reports a fraction of a pixel short of the end, is still followed", () => {
     const scroll = fakeScroll()
-    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], pointed: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
     const view = wrapped(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
@@ -339,7 +339,7 @@ describe("the transcript's page", () => {
 
   test("a nudge up of a few pixels the page has not been told of yet when an answer arrives stops following", () => {
     const scroll = fakeScroll()
-    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], pointed: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
     const view = wrapped(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const following = scroll.bottoms.count
@@ -351,7 +351,7 @@ describe("the transcript's page", () => {
 
   test("a scroll down to the end as an answer taller than the reach lands is read against the end it reached, and the answer is followed", () => {
     const scroll = fakeScroll()
-    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], pointed: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
     const view = wrapped(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
@@ -368,7 +368,7 @@ describe("the transcript's page", () => {
 
   test("a page hidden while it followed the newest row goes back to the bottom when shown, though a scroll that came on the way back read as reading back, and follows what arrives after", () => {
     const scroll = fakeScroll()
-    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], pointed: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "said while away", ended: { kind: "whole" } }
     const view = wrapped(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
@@ -384,7 +384,7 @@ describe("the transcript's page", () => {
 
   test("a scroll taken while away that reaches the page only after it is shown is read where the page is drawn then, at the bottom, and what arrives after is followed", () => {
     const scroll = fakeScroll()
-    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], pointed: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "said while away", ended: { kind: "whole" } }
     const view = wrapped(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
@@ -400,7 +400,7 @@ describe("the transcript's page", () => {
 
   test("a page or window hidden while the person read back is left where they put it when shown, and what arrives after does not move it", () => {
     const scroll = fakeScroll()
-    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], pointed: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "said while away", ended: { kind: "whole" } }
     const view = wrapped(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
@@ -418,7 +418,7 @@ describe("the transcript's page", () => {
 
   test("when the log is made shorter, as a phone's keyboard does, the newest row stays in view for a reader at the bottom, and not for one reading back", () => {
     const scroll = fakeScroll()
-    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], pointed: [], how: { kind: "typed" } }
     const view = wrapped(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
     const before = scroll.bottoms.count
@@ -516,7 +516,7 @@ describe("what is still being written", () => {
     const view = wrapped(
       <TranscriptView kept={NOWHERE} above={NO_ABOVE}
         label="Transcript with Moss"
-        transcript={page([{ kind: "person", words: "go", id: null, files: [], how: { kind: "typed" } }])}
+        transcript={page([{ kind: "person", words: "go", id: null, files: [], pointed: [], how: { kind: "typed" } }])}
         open={[
           { kind: "thinking", item: "t", words: "Reading" },
           { kind: "tool", item: "c", tool: "command", input: { kind: "said", input: { command: "ls" } }, output: "a\nb" },

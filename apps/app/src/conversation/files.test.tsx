@@ -105,7 +105,7 @@ const talking = (given: { readonly tendy: TendyId; readonly script: Script; read
     return (
       <TimersContext.Provider value={clock}>
         <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
-          <OnTheMac><Talk platform="other" asked="shown" transcript="shown" stops={stops}
+          <OnTheMac><Talk platform="other" pointing={[]} asked="shown" transcript="shown" stops={stops}
             client={client}
             ids={ids}
             data={data}
@@ -314,7 +314,7 @@ describe("files back on Stop and Take back", () => {
 
   test("Take back on a queued message brings its files back with its words", async () => {
     const id = SayId.spelled("say-1")
-    talk(REED, { "tendies.withdraw": () => answered({ kind: "taken", words: "queued words", files: [NOTES] }) }, storeOf(), [], [{ id, words: "queued words", files: [{ name: "notes.txt", mimeType: "text/plain", sizeBytes: 2048 }], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }])
+    talk(REED, { "tendies.withdraw": () => answered({ kind: "taken", words: "queued words", files: [NOTES] }) }, storeOf(), [], [{ id, words: "queued words", files: [{ name: "notes.txt", mimeType: "text/plain", sizeBytes: 2048 }], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }])
     fireEvent.click(await body().findByRole("button", { name: "Take back" }))
     await waitFor(async () => expect((await box()).value).toBe("queued words"))
     expect(boxChips()).toEqual(["notes.txt · 2kb"])
@@ -329,7 +329,7 @@ describe("a sent message's files", () => {
       { name: "notes.txt", mimeType: "text/plain", sizeBytes: 10 },
       { name: "b.jpg", mimeType: "image/jpeg", sizeBytes: 10 },
     ]
-    talk(REED, {}, storeOf(), [{ kind: "person", words: "look", id: null, files, how: { kind: "typed" } }])
+    talk(REED, {}, storeOf(), [{ kind: "person", words: "look", id: null, files, pointed: [], how: { kind: "typed" } }])
     const row = await shown("[data-entry-key]")
     expect([...row.querySelectorAll("[data-file-chip]")].map((chip) => [chip.textContent, chip.querySelector("svg") !== null])).toEqual([["plan.md", true], ["notes.txt", true]])
     expect(row.querySelector("[data-image-count]")!.textContent).toBe("2 images")

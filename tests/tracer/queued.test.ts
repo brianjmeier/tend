@@ -51,15 +51,15 @@ const ran = async (): Promise<Seen> => {
     const started = (await rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })) as Answer
     const tendy = startedBy(started)
     if (tendy === null) throw new Error(`tendies.start did not start a builder: ${JSON.stringify(started)}`)
-    await rpc("tendies.say", { tendy, words: "begin", id: "say-begin", goes: "now", files: [] })
+    await rpc("tendies.say", { tendy, words: "begin", id: "say-begin", goes: "now", files: [], pointed: [] })
     const compacting = async (): Promise<boolean> => {
       const state = (await rpc("tendies.state", { tendy })) as WorkState
       return state.kind === "working" && state.verb === COMPACTING_VERB
     }
     await until("the program compacting", compacting, (seen) => seen)
     const queued = [
-      (await rpc("tendies.say", { tendy, words: "take me back", id: "say-back", goes: "now", files: [] })) as Answer,
-      (await rpc("tendies.say", { tendy, words: "steer me in", id: "say-steer", goes: "now", files: [] })) as Answer,
+      (await rpc("tendies.say", { tendy, words: "take me back", id: "say-back", goes: "now", files: [], pointed: [] })) as Answer,
+      (await rpc("tendies.say", { tendy, words: "steer me in", id: "say-steer", goes: "now", files: [], pointed: [] })) as Answer,
     ]
     const early = (await rpc("tendies.steer", { tendy, id: "say-steer" })) as Answer
     const taken = (await rpc("tendies.withdraw", { tendy, id: "say-back" })) as TakenBack
@@ -108,8 +108,8 @@ describe("two messages queued on a busy program, one taken back and one steered,
     const { steered, rows } = seen!
     expect(steered.kind).toBe("done")
     expect(rows.filter((row) => row.kind === "person")).toEqual([
-      { kind: "person", words: "begin", id: SayId.spelled("say-begin"), files: [], how: { kind: "typed" } },
-      { kind: "person", words: "steer me in", id: SayId.spelled("say-steer"), files: [], how: { kind: "typed" } },
+      { kind: "person", words: "begin", id: SayId.spelled("say-begin"), files: [], pointed: [], how: { kind: "typed" } },
+      { kind: "person", words: "steer me in", id: SayId.spelled("say-steer"), files: [], pointed: [], how: { kind: "typed" } },
     ])
     expect(rows.at(-1)).toEqual({ kind: "agent", words: "heard: steer me in", ended: { kind: "whole" } })
   })

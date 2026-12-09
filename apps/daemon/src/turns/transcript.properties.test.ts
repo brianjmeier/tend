@@ -36,7 +36,7 @@ const EDGES: readonly TurnEdge[] = ["opened", "ended", "stopped"]
 const rowsOf = (draw: Draw): readonly TurnRow[] => {
   const words = draw.pick(WORDS)
   return [
-    { kind: "person", words: `${words} "kind":"turn"`, id: null, files: [], how: { kind: "typed" } },
+    { kind: "person", words: `${words} "kind":"turn"`, id: null, files: [], pointed: [], how: { kind: "typed" } },
     { kind: "mail", from: { kind: "tend" }, words, about: { kind: "nothing" } },
     { kind: "agent", words, ended: WHOLE },
     { kind: "turn", edge: draw.pick(EDGES) },

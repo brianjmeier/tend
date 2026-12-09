@@ -166,11 +166,12 @@ export type Delivery = {
   readonly text: string
   readonly mode: Mode
   readonly attachments: readonly Attachment[]
+  readonly pointed: readonly string[]
 }
 
 export type TurnLimits = { readonly attachments: number; readonly images: number }
 
-export const prompt = (text: string): Delivery => ({ text, mode: "prompt", attachments: [] })
+export const prompt = (text: string): Delivery => ({ text, mode: "prompt", attachments: [], pointed: [] })
 
 export type DeliveryFault =
   | { readonly kind: "busy" }

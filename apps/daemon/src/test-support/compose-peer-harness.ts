@@ -144,7 +144,7 @@ export const rootPair = async (): Promise<Severable> => linkedPairOn(await rootC
 export const rootSpoken = async (pair: Pair, root: TendyId): Promise<string> => {
     await listedOn(pair.far(), root)
     const before = pair.home.program.launches().length
-    const said = await rpc(pair.far(), "tendies.say", pair.far().app, { tendy: root, words: "hello Home, from devbox", id: sayOf("hello Home, from devbox"), goes: "now", files: [] })
+    const said = await rpc(pair.far(), "tendies.say", pair.far().app, { tendy: root, words: "hello Home, from devbox", id: sayOf("hello Home, from devbox"), goes: "now", files: [], pointed: [] })
     expect(kindOfBody(said.body)).toBe("done")
     await until(async () => pair.home.program.launches().length, (seen) => seen > before)
     return tendyToken(pair.home, before)
@@ -249,7 +249,7 @@ export const writesFailing = (failing: () => boolean) => (world: World, machine:
   }
 
 export const heardHere = async (daemon: Daemon, root: TendyId, words: string): Promise<boolean> => {
-    const said = await rpc(daemon, "tendies.say", daemon.app, { tendy: root, words, id: sayOf(words), goes: "now", files: [] })
+    const said = await rpc(daemon, "tendies.say", daemon.app, { tendy: root, words, id: sayOf(words), goes: "now", files: [], pointed: [] })
     if (kindOfBody(said.body) !== "done") return false
     await until(async () => daemon.program.deliveries().map((one) => one.text).join("\n"), (texts) => texts.includes(words))
     return true

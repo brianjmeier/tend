@@ -50,7 +50,7 @@ describe("an upload", () => {
 
   test("a say names the files it carries, and a say without the field is refused", () => {
     const say = PROCEDURES["tendies.say"].input
-    const given = { tendy: "t-1", words: "", id: "say-1", goes: "now" }
+    const given = { tendy: "t-1", words: "", id: "say-1", goes: "now", pointed: [] }
     expect(decodeWith(say, { ...given, files: ["f-1.png"] }).kind).toBe("decoded")
     expect(decodeWith(say, given).kind).toBe("refused")
   })

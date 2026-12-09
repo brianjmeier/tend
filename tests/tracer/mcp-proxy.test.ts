@@ -92,7 +92,7 @@ const mcpProxyRun = async (root: string): Promise<Seen> => {
     const { until } = await waiting(socket, app, AbortSignal.timeout(50_000))
     const turn = async (words: string, id: string): Promise<void> => {
       const before = (await agentRows()).length
-      await send("POST", "/v1/rpc/tendies.say", app, { tendy: prober, words, id, goes: "now", files: [] })
+      await send("POST", "/v1/rpc/tendies.say", app, { tendy: prober, words, id, goes: "now", files: [], pointed: [] })
       await until(`the prober did not answer "${words}"`, agentRows, (now) => now.length > before)
     }
     await turn('search the MCP tools for "query"', "say-search")

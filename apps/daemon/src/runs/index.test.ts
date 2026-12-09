@@ -636,7 +636,7 @@ describe("runs", () => {
     const events = handed[0]!.events()[Symbol.asyncIterator]()
     const seen = [(await events.next()).value?.kind]
     const before = kept.launching(BUILDER)
-    const refused = await handed[0]!.deliver({ text: "on b", mode: "prompt", attachments: [] })
+    const refused = await handed[0]!.deliver({ text: "on b", mode: "prompt", attachments: [], pointed: [] })
     const launching = kept.launching(BUILDER)
     exiting.resolve()
     await events.next()

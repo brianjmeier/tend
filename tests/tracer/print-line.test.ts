@@ -39,10 +39,10 @@ const lineAndSummary = async (root: string): Promise<Seen> => {
     const rows = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
     const hosting = async (): Promise<TendyHosting> => (await rpc("tendies.hosting", { tendy })) as TendyHosting
     const { until } = await waiting(socket, app, AbortSignal.timeout(50_000))
-    await rpc("tendies.say", { tendy, words: "say your usage", id: "say-usage", goes: "now", files: [] })
+    await rpc("tendies.say", { tendy, words: "say your usage", id: "say-usage", goes: "now", files: [], pointed: [] })
     const counted = await until("the stand-in's usage in tendies.hosting", hosting, (seen) => seen.facts.length > 0)
     const reread = await hosting()
-    await rpc("tendies.say", { tendy, words: "compact", id: "say-compact", goes: "now", files: [] })
+    await rpc("tendies.say", { tendy, words: "compact", id: "say-compact", goes: "now", files: [], pointed: [] })
     const compactedRows = await until("the compaction as a row", rows, (seen) => seen.some((row) => row.kind === "compacted"))
     const compacted = await hosting()
     daemon.kill("SIGTERM")

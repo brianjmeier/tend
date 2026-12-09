@@ -86,10 +86,23 @@ function Slots({ slots }: { readonly slots: readonly SlotShown[] }) {
   )
 }
 
+function PointedCards({ pointed }: { readonly pointed: readonly string[] }) {
+  if (pointed.length === 0) return null
+  return (
+    <span className="mt-1 flex flex-wrap justify-end gap-1" data-pointed="">
+      {pointed.map((line, index) => (
+        <FileChip key={`${index}-${line}`} icon="shapes" tone="plain" label={line}>
+          {line}
+        </FileChip>
+      ))}
+    </span>
+  )
+}
+
 const withoutFile = (carried: Carried, file: string): Carried =>
   carried.kind === "sent" ? { kind: "sent", files: carried.files.filter((one) => one.name !== file) } : { kind: "slots", slots: carried.slots.filter((one) => one.name !== file || one.state === "failed") }
 
-export function PersonWords({ words, caption, carried, edit }: { readonly words: string; readonly caption: Caption; readonly carried: Carried; readonly edit: (() => void) | null }) {
+export function PersonWords({ words, caption, carried, pointed, edit }: { readonly words: string; readonly caption: Caption; readonly carried: Carried; readonly pointed: readonly string[]; readonly edit: (() => void) | null }) {
   const long = longMessageOf(words)
   const said = long === null ? words : long.words
   const kept = long === null ? carried : withoutFile(carried, long.file)
@@ -101,6 +114,7 @@ export function PersonWords({ words, caption, carried, edit }: { readonly words:
         </span>
       )}
       {kept.kind === "sent" ? <SentFiles files={kept.files} /> : <Slots slots={kept.slots} />}
+      <PointedCards pointed={pointed} />
     </UserTurn>
   )
 }
@@ -642,7 +656,7 @@ export function Entry({ n, row, above, nameOf, programOf, edit }: { readonly n: 
       return null
     case "person":
       if (row.how.kind === "answered") return <AnswerCard picks={[{ question: askedRightAbove(above, row.how.question) ? null : row.how.question, line: row.words, words: row.how.words }]} />
-      return <PersonWords words={row.words} caption={NO_CAPTION} carried={{ kind: "sent", files: row.files }} edit={edit} />
+      return <PersonWords words={row.words} caption={NO_CAPTION} carried={{ kind: "sent", files: row.files }} pointed={row.pointed} edit={edit} />
     case "answer":
       return <AnswerCard picks={row.picks.map((pick, at) => ({ question: at === 0 && row.picks.length === 1 && askedRightAbove(above, pick.how.question) ? null : pick.how.question, line: pick.line, words: pick.how.words }))} />
     case "agent":
@@ -661,7 +675,7 @@ export function Entry({ n, row, above, nameOf, programOf, edit }: { readonly n: 
       return <ToolTrace tool={row.tool} input={row.input} output={row.output} state={{ kind: "ended", outcome: row.outcome }} cut={row.cut} edits={row.edits} kept={{ kind: "row", n, part: "output" }} />
     }
     case "mail":
-      return row.from.kind === "person" ? <PersonWords words={row.words} caption={NO_CAPTION} carried={NOTHING_CARRIED} edit={null} /> : <Letter from={row.from} words={row.words} about={row.about} waits={HEARD} nameOf={nameOf} />
+      return row.from.kind === "person" ? <PersonWords words={row.words} caption={NO_CAPTION} carried={NOTHING_CARRIED} pointed={[]} edit={null} /> : <Letter from={row.from} words={row.words} about={row.about} waits={HEARD} nameOf={nameOf} />
     case "note":
       return (
         <p className="my-2 whitespace-pre-wrap text-meta text-muted [overflow-wrap:anywhere]" data-note="system">

@@ -70,17 +70,18 @@ describe("the procedures the acceptance run drives", () => {
 
   test("the person's words reach a Tendy by the Tendy alone, under the one id the page minted for that send", () => {
     const say = PROCEDURES["tendies.say"]
-    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: "say-1", goes: "now", files: [] }))).toBe(true)
-    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", goes: "now", files: [] }))).toBe(false)
-    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: null, goes: "now", files: [] }))).toBe(false)
-    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: " ", goes: "now", files: [] }))).toBe(false)
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: "say-1", goes: "now", files: [], pointed: [] }))).toBe(true)
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", goes: "now", files: [], pointed: [] }))).toBe(false)
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: null, goes: "now", files: [], pointed: [] }))).toBe(false)
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: " ", goes: "now", files: [], pointed: [] }))).toBe(false)
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: "say-1", goes: "now", files: [] }))).toBe(false)
     expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: "say-1", goes: "now", machine: "devbox" }))).toBe(false)
   })
 
   test("the person says whether words go into a live run now or after it, and a say that leaves it out or names another way is refused", () => {
     const say = PROCEDURES["tendies.say"].input
     const given = { tendy: "t-1", words: "hello", id: "say-1", files: [] }
-    expect([decodes(decodeWith(say, { ...given, goes: "now", files: [] })), decodes(decodeWith(say, { ...given, goes: "after", files: [] }))]).toEqual([true, true])
+    expect([decodes(decodeWith(say, { ...given, goes: "now", files: [], pointed: [] })), decodes(decodeWith(say, { ...given, goes: "after", files: [], pointed: [] }))]).toEqual([true, true])
     expect([decodes(decodeWith(say, given)), decodes(decodeWith(say, { ...given, goes: "steer" })), decodes(decodeWith(say, { ...given, goes: null }))]).toEqual([false, false, false])
   })
 

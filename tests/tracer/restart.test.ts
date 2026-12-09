@@ -63,7 +63,7 @@ const restarted = async (root: string): Promise<Seen> => {
   try {
     const builder = await builderOf(first, under)
     const put = await first.send("POST", "/v1/rpc/tools.call", builder.token, { call: "shelf.put", input: { item: "jam" } })
-    await first.send("POST", "/v1/rpc/tendies.say", first.app, { tendy: builder.id, words: "hello", id: "say-hello", goes: "now", files: [] })
+    await first.send("POST", "/v1/rpc/tendies.say", first.app, { tendy: builder.id, words: "hello", id: "say-hello", goes: "now", files: [], pointed: [] })
     const before = await first.waits.until("the answer to hello", () => rowsOf(first, builder.id), (seen) => seen.some((row) => row.kind === "agent"))
 
     const intruder = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--build", "tracer"], { env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
@@ -82,7 +82,7 @@ const restarted = async (root: string): Promise<Seen> => {
     const peek = await second.send("POST", "/v1/rpc/tools.call", after.token, { call: "shelf.peek", input: {} })
     const read = await second.send("POST", "/v1/rpc/tendies.transcript", second.app, { tendy: builder.id, at: null })
     const listed = (await second.send("POST", "/v1/rpc/tendies.list", second.app, {})).body as readonly TendyLine[]
-    const resumed = await second.send("POST", "/v1/rpc/tendies.say", second.app, { tendy: builder.id, words: "are you back?", id: "say-back", goes: "now", files: [] })
+    const resumed = await second.send("POST", "/v1/rpc/tendies.say", second.app, { tendy: builder.id, words: "are you back?", id: "say-back", goes: "now", files: [], pointed: [] })
     const rows = await second.waits.until("the answer to are you back?", () => rowsOf(second, builder.id), (seen) => seen.some((row) => row.kind === "agent" && row.words === "I heard: are you back?"))
     const work = `${under}/work/${builder.id}`
     const conversations = (await readFile(`${work}/conversations`, "utf8")).trim().split("\n")
@@ -134,7 +134,7 @@ describe("the tracer: what a tool keeps survives a restart", () => {
     expect([plant(second), second === first.name]).toEqual([true, false])
     expect((seen.kept.said.body as { kind: string }).kind).toBe("done")
     expect(seen.kept.rows.filter((row) => row.kind !== "thinking").slice(-2)).toEqual([
-      { kind: "person", words: "are you back?", id: SayId.spelled("say-back"), files: [], how: { kind: "typed" } },
+      { kind: "person", words: "are you back?", id: SayId.spelled("say-back"), files: [], pointed: [], how: { kind: "typed" } },
       { kind: "agent", words: "I heard: are you back?", ended: { kind: "whole" } },
     ])
     expect([seen.kept.conversations.length, seen.kept.conversations[1]]).toEqual([2, seen.kept.conversations[0]])
@@ -144,7 +144,7 @@ describe("the tracer: what a tool keeps survives a restart", () => {
 
   test("a transcript written before the restart is read through tendies.transcript for that Tendy after it", () => {
     expect(seen.before.filter((row) => row.kind !== "thinking")).toEqual([
-      { kind: "person", words: "hello", id: SayId.spelled("say-hello"), files: [], how: { kind: "typed" } },
+      { kind: "person", words: "hello", id: SayId.spelled("say-hello"), files: [], pointed: [], how: { kind: "typed" } },
       { kind: "agent", words: "I heard: hello", ended: { kind: "whole" } },
     ])
     expect(seen.after.status).toBe(200)

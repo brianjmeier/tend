@@ -2,7 +2,7 @@ import type { Json } from "../../../protocol/src/index"
 import type { Piped, World } from "../../../world/src/index"
 import { answerRefusal, book, notWaiting } from "../asking"
 import { askedId, nothingToPick, type AskTaken, type TakenBack, type Delivered, type Delivery, type Hook, type Interrupt, type ItemRef, type Launched, type ProgramEvent, type ResumeToken, type Running } from "../index"
-import { FOUR_IMAGES, NO_WORDS, splitInline } from "../attachments"
+import { FOUR_IMAGES, NO_WORDS, splitInline, withSelection } from "../attachments"
 import { lines } from "../lines"
 import { eventQueue } from "../queue"
 import { allowed, question, type Question } from "./hook"
@@ -212,7 +212,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
     if (split.kind === "refused") return split
     const images = split.images.map((image) => ({ type: "image", data: image.base64, mimeType: image.mimeType }))
     const links = split.others.map((file) => ({ type: "resource_link", uri: `file://${file.path}`, name: file.name, mimeType: file.mimeType, size: file.sizeBytes }))
-    const words = delivery.text === "" && images.length + links.length > 0 ? NO_IMAGE_WORDS : delivery.text
+    const words = withSelection(delivery.text === "" && images.length + links.length > 0 ? NO_IMAGE_WORDS : delivery.text, delivery.pointed)
     return { kind: "blocks", blocks: [...(words === "" ? [] : [{ type: "text", text: words }]), ...images, ...links] }
   }
 

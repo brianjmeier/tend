@@ -132,7 +132,7 @@ type Into = { readonly kind: "home" } | { readonly kind: "settings" } | { readon
 type Scene = { readonly name: string; readonly into: Into; readonly data: Data; readonly bodies: readonly FixtureBody[]; readonly seen: readonly TendyId[]; readonly handled: boolean }
 
 const TALKED: readonly TranscriptRow[] = Array.from({ length: 40 }, (_, n): TranscriptRow =>
-  n % 2 === 0 ? { kind: "person", words: `Message ${n}: water the bed by the pond and say what you moved.`, id: null, files: [], how: { kind: "typed" } } : { kind: "agent", words: `I moved the seedlings in row ${n} to the shade, watered the bed and put the labels back in their order.`, ended: { kind: "whole" } },
+  n % 2 === 0 ? { kind: "person", words: `Message ${n}: water the bed by the pond and say what you moved.`, id: null, files: [], pointed: [], how: { kind: "typed" } } : { kind: "agent", words: `I moved the seedlings in row ${n} to the shade, watered the bed and put the labels back in their order.`, ended: { kind: "whole" } },
 )
 
 const COMMENTED: TranscriptRow = {

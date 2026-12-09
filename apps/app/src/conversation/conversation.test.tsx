@@ -7,7 +7,7 @@ import { useEffect, useState } from "react"
 
 import type { Call } from "../../../../packages/client/src/index"
 import { answered, failed, fakeClient, waiting, type Frame, type Script } from "../../../../packages/client/src/fake"
-import { AskId, Effort, LadderName, ModelId, ProgramName, RoleId, SayId, TendyId, type Ask, type LiveLine, type Pickable, type QueuedSay, type Row, type TendyHosting, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { AskId, Effort, LadderName, ModelId, ProgramName, RoleId, SayId, TendyId, type Ask, type LiveLine, type Pickable, type Pointed, type QueuedSay, type Row, type TendyHosting, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import type { Act, Data } from "../../../../packages/view/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
@@ -37,7 +37,7 @@ const REED = TendyId.spelled("t-reed")
 const FERN = TendyId.spelled("t-fern")
 
 const ROWS: readonly TranscriptRow[] = [
-  { kind: "person", words: "put jam on the shelf", id: null, files: [], how: { kind: "typed" } },
+  { kind: "person", words: "put jam on the shelf", id: null, files: [], pointed: [], how: { kind: "typed" } },
   { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
   { kind: "mail", from: { kind: "tendy", tendy: FERN }, words: "the shelf is full", about: { kind: "nothing" } },
   { kind: "tool", tool: "shelf.drop", input: { kind: "unsaid" }, output: "", outcome: { kind: "blocked", why: "the gate refused it" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
@@ -85,9 +85,9 @@ const straight: Through = (call) => call
 const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[] = []) => talkingThrough(script, straight, tendy, first, rows, queued, NOWHERE)
 
 const talkingThrough = (script: Script, through: Through, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[], sendsAt: Place) =>
-  talkingWith(script, through, tendy, first, rows, queued, sendsAt, seqIds())
+  talkingWith(script, through, tendy, first, rows, queued, sendsAt, seqIds(), [])
 
-const talkingWith = (script: Script, through: Through, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[], sendsAt: Place, ids: Ids) => {
+const talkingWith = (script: Script, through: Through, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[], sendsAt: Place, ids: Ids, pointing: readonly Pointed[]) => {
   const client = fakeClient({ live: [standOf(rows, queued)], reachable: true, script, stream: [] })
   const reached = { ...client, call: through(client.call) }
   const clock = manualClock(0)
@@ -110,7 +110,7 @@ const talkingWith = (script: Script, through: Through, tendy: TendyId, first: Da
     return (
       <TimersContext.Provider value={clock}>
         <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
-          <OnTheMac><Talk platform="other" asked="shown" transcript="shown" stops={stops}
+          <OnTheMac><Talk platform="other" pointing={pointing} asked="shown" transcript="shown" stops={stops}
             key={mount}
             client={reached}
             ids={ids}
@@ -292,6 +292,7 @@ describe("a program's question in the conversation", () => {
             <div role="tabpanel">
               <div data-ask={GO_ON.id} />
               <Talk
+                pointing={[]}
                 platform="other"
                 asked="left to the garden"
                 transcript="shown"
@@ -386,6 +387,7 @@ describe("a program's question in the conversation", () => {
         <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
           <OnTheMac>
             <Talk
+              pointing={[]}
               platform="other"
               asked="left to the garden"
               transcript="hidden"
@@ -455,8 +457,19 @@ describe("the conversation region", () => {
     fireEvent.keyDown(field, { key: "Enter" })
     fireEvent.keyDown(field, { key: "Enter" })
     await waitFor(() => expect(field.value).toBe(""))
-    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now", files: [] }])
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now", files: [], pointed: [] }])
     expect(body().queryByText("Waits for the turn to end")).toBeNull()
+  })
+
+  test("cards picked on the board go with the words as their own field, the words left as typed, and the row shows each card the agent was given", async () => {
+    const pointing: readonly Pointed[] = [{ tendy: REED, about: { kind: "part", name: "Plan", on: { kind: "page" } } }]
+    const { client } = talkingWith({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, straight, REED, fixture(), [], [], NOWHERE, seqIds(), pointing)
+    const field = await typed("what is this?")
+    fireEvent.keyDown(field, { key: "Enter" })
+    await waitFor(() => expect(field.value).toBe(""))
+    act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "what is this?", id: ID_1, files: [], pointed: ["Plan"], how: { kind: "typed" } } } } }))
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "what is this?", id: ID_1, goes: "now", files: [], pointed: pointing }])
+    await waitFor(() => expect(body().getByLabelText("Plan")).not.toBeNull())
   })
 
   test("the words stand as the person's own bubble with a clock the moment send is pressed, and the box clears before the call answers", async () => {
@@ -470,7 +483,7 @@ describe("the conversation region", () => {
     expect(callsOf(client.calls, "tendies.say")).toBe(1)
     await waitFor(() => expect(body().queryByRole("status", { name: "Sending" })).toBeNull())
     expect(body().getByText("put jam on the shelf")).toBeDefined()
-    act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "put jam on the shelf", id: ID_1, files: [], how: { kind: "typed" } } } } }))
+    act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "put jam on the shelf", id: ID_1, files: [], pointed: [], how: { kind: "typed" } } } } }))
     await waitFor(() => expect(body().getAllByText("put jam on the shelf").length).toBe(1))
     expect(body().getByText("put jam on the shelf").closest("[data-entry-key]")).not.toBeNull()
   })
@@ -493,7 +506,7 @@ describe("the conversation region", () => {
     act(() => clock.advance(15_000))
     await waitFor(() => expect(body().queryByText("Trying again…")).toBeNull())
     expect(waits).toEqual([1_000, 2_000, 4_000, 8_000])
-    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual(Array.from({ length: 6 }, () => ({ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now", files: [] })))
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual(Array.from({ length: 6 }, () => ({ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now", files: [], pointed: [] })))
     expect(body().queryByText("Not delivered")).toBeNull()
   })
 
@@ -536,9 +549,9 @@ describe("the conversation region", () => {
     act(() => client.reaches(true))
     act(() => clock.advance(1_000))
     await waitFor(() => expect(body().queryByRole("status", { name: "Sending" })).toBeNull())
-    act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "put jam on the shelf", id: ID_1, files: [], how: { kind: "typed" } } } } }))
+    act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "put jam on the shelf", id: ID_1, files: [], pointed: [], how: { kind: "typed" } } } } }))
     await waitFor(() => expect(body().getAllByText("put jam on the shelf").length).toBe(1))
-    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now", files: [] }])
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now", files: [], pointed: [] }])
     expect(body().queryByText("Not delivered")).toBeNull()
   })
 
@@ -546,7 +559,7 @@ describe("the conversation region", () => {
 
   const hangingSays: Through = (call) => (name, input) => (name === "tendies.say" ? new Promise(() => {}) : call(name, input))
 
-  const JAM_ROW: TranscriptRow = { kind: "person", words: "put jam on the shelf", id: ID_1, files: [], how: { kind: "typed" } }
+  const JAM_ROW: TranscriptRow = { kind: "person", words: "put jam on the shelf", id: ID_1, files: [], pointed: [], how: { kind: "typed" } }
 
   test("a line still on its way when the page closes comes back after a reload as Not delivered; Retry sends it once under the same id, and once it lands it is gone for good", async () => {
     const kept = new Map<string, string>()
@@ -562,7 +575,7 @@ describe("the conversation region", () => {
     act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: JAM_ROW } } }))
     await waitFor(() => expect(body().getByText("put jam on the shelf").closest("[data-entry-key]")).not.toBeNull())
     expect(body().getAllByText("put jam on the shelf").length).toBe(1)
-    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now", files: [] }])
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now", files: [], pointed: [] }])
     cleanup()
     talking({}, REED, fixture(), [])
     await box()
@@ -610,8 +623,8 @@ describe("the conversation region", () => {
 
   test("two windows on one Tendy keep each other's unlanded lines: the second's save keeps the first's line", async () => {
     const kept = new Map<string, string>()
-    const first = talkingWith({}, hangingSays, REED, fixture(), [], [], sharedPlace(kept), pageIds("a"))
-    const second = talkingWith({}, hangingSays, REED, fixture(), [], [], sharedPlace(kept), pageIds("b"))
+    const first = talkingWith({}, hangingSays, REED, fixture(), [], [], sharedPlace(kept), pageIds("a"), [])
+    const second = talkingWith({}, hangingSays, REED, fixture(), [], [], sharedPlace(kept), pageIds("b"), [])
     await within(second.view.container).findByRole("textbox", { name: "Message" })
     fireEvent.keyDown(await typedIn(first.view, "put jam on the shelf"), { key: "Enter" })
     await within(first.view.container).findByRole("status", { name: "Sending" })
@@ -619,16 +632,16 @@ describe("the conversation region", () => {
     await within(second.view.container).findByRole("status", { name: "Sending" })
     expect(keptWords(kept)).toEqual(["put jam on the shelf", "fetch the bread"])
     cleanup()
-    talkingWith({}, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("c"))
+    talkingWith({}, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("c"), [])
     await waitFor(() => expect(body().getAllByText("Not delivered").length).toBe(2))
   })
 
   test("a line deleted in one window is gone from what is kept and does not come back on a reload of either", async () => {
     const kept = new Map<string, string>()
-    const first = talkingWith(REFUSING_SAYS, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("a"))
+    const first = talkingWith(REFUSING_SAYS, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("a"), [])
     fireEvent.keyDown(await typedIn(first.view, "put jam on the shelf"), { key: "Enter" })
     await within(first.view.container).findByText("Not delivered")
-    const second = talkingWith(REFUSING_SAYS, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("b"))
+    const second = talkingWith(REFUSING_SAYS, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("b"), [])
     await within(second.view.container).findByText("Not delivered")
     fireEvent.keyDown(await typedIn(second.view, "fetch the bread"), { key: "Enter" })
     await waitFor(() => expect(within(second.view.container).getAllByText("Not delivered").length).toBe(2))
@@ -637,7 +650,7 @@ describe("the conversation region", () => {
     await waitFor(() => expect(within(first.view.container).queryByText("Not delivered")).toBeNull())
     expect(keptWords(kept)).toEqual(["fetch the bread"])
     cleanup()
-    talkingWith({}, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("c"))
+    talkingWith({}, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("c"), [])
     await waitFor(() => expect(body().getAllByText("Not delivered").length).toBe(1))
     expect(body().queryByText("put jam on the shelf")).toBeNull()
   })
@@ -683,8 +696,8 @@ describe("the conversation region", () => {
     fireEvent.click(body().getByRole("button", { name: "Retry" }))
     await waitFor(() => expect(body().queryByText("Not delivered")).toBeNull())
     expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([
-      { tendy: REED, words: "hello", id: ID_1, goes: "now", files: [] },
-      { tendy: REED, words: "hello", id: ID_1, goes: "now", files: [] },
+      { tendy: REED, words: "hello", id: ID_1, goes: "now", files: [], pointed: [] },
+      { tendy: REED, words: "hello", id: ID_1, goes: "now", files: [], pointed: [] },
     ])
     answers.current = "refuse"
     fireEvent.keyDown(await typed("goodbye"), { key: "Enter" })
@@ -700,10 +713,10 @@ describe("the conversation region", () => {
     fireEvent.keyDown(await typed("again"), { key: "Enter" })
     await waitFor(() => expect(body().queryByRole("status", { name: "Sending" })).toBeNull())
     expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => (call.input as { readonly id: SayId }).id)).toEqual([ID_1, ID_2])
-    act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "again", id: ID_1, files: [], how: { kind: "typed" } } } } }))
+    act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "again", id: ID_1, files: [], pointed: [], how: { kind: "typed" } } } } }))
     await waitFor(() => expect(document.querySelectorAll("[data-entry-key]").length).toBe(1))
     expect(body().getAllByText("again").length).toBe(2)
-    act(() => client.tell({ kind: "change", n: 2, change: { kind: "row", row: { n: 1, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "again", id: ID_2, files: [], how: { kind: "typed" } } } } }))
+    act(() => client.tell({ kind: "change", n: 2, change: { kind: "row", row: { n: 1, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "again", id: ID_2, files: [], pointed: [], how: { kind: "typed" } } } } }))
     await waitFor(() => expect(document.querySelectorAll("[data-entry-key]").length).toBe(2))
     expect(body().getAllByText("again").length).toBe(2)
   })
@@ -713,14 +726,14 @@ describe("the conversation region", () => {
     const field = await typed("and also this")
     fireEvent.keyDown(field, { key: "Enter" })
     await waitFor(() => expect(body().queryByRole("status", { name: "Sending" })).toBeNull())
-    act(() => client.tell({ kind: "change", n: 2, change: { kind: "queued", queued: [{ id: ID_1, words: "and also this", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }] } }))
+    act(() => client.tell({ kind: "change", n: 2, change: { kind: "queued", queued: [{ id: ID_1, words: "and also this", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }] } }))
     const queued = await body().findByText("Waits for the turn to end")
     expect(queued.closest("[data-queued]")!.textContent).toBe("and also thisWaits for the turn to endSteer nowTake back")
     expect(body().getAllByText("and also this").length).toBe(1)
     expect(body().getByRole("status", { name: "working" })).toBeDefined()
     act(() => {
       client.tell({ kind: "change", n: 3, change: { kind: "queued", queued: [] } })
-      client.tell({ kind: "change", n: 4, change: { kind: "row", row: { n: 1, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "and also this", id: ID_1, files: [], how: { kind: "typed" } } } } })
+      client.tell({ kind: "change", n: 4, change: { kind: "row", row: { n: 1, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "and also this", id: ID_1, files: [], pointed: [], how: { kind: "typed" } } } } })
     })
     await waitFor(() => expect(body().queryByText("Waits for the turn to end")).toBeNull())
     expect(body().getByText("and also this").closest("[data-queued]")).toBeNull()
@@ -728,7 +741,7 @@ describe("the conversation region", () => {
 
   const FORK_WORDS = "Crocus to start as a fork of Thistle's conversation"
   const HELD_FOR_FORK = { kind: "queued", condition: { waitsFor: FORK_WORDS, on: { kind: "delivery" } } } as const
-  const queuedOne = (id: SayId, words: string, waits: QueuedSay["waits"]): QueuedSay => ({ id, words, files: [], waits, from: { kind: "person" }, about: { kind: "nothing" } })
+  const queuedOne = (id: SayId, words: string, waits: QueuedSay["waits"]): QueuedSay => ({ id, words, files: [], pointed: [], waits, from: { kind: "person" }, about: { kind: "nothing" } })
   const rowsQueued = (): readonly (string | null)[] => [...document.querySelectorAll("[data-queued]")].map((row) => row.textContent)
 
   test("a message the daemon holds for a fork reads the hold's words whole on its queued row and offers no Steer now, whether the answer or the line comes first", async () => {
@@ -786,8 +799,8 @@ describe("the conversation region", () => {
 
   test("a queued row the daemon holds is drawn from its line, so it is still there when the page mounts anew; one being steered says Steering… with nothing to press", async () => {
     const queued: readonly QueuedSay[] = [
-      { id: ID_1, words: "and also this", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } },
-      { id: ID_2, words: "and the honey", files: [], waits: { kind: "steering" }, from: { kind: "person" }, about: { kind: "nothing" } },
+      { id: ID_1, words: "and also this", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } },
+      { id: ID_2, words: "and the honey", files: [], pointed: [], waits: { kind: "steering" }, from: { kind: "person" }, about: { kind: "nothing" } },
     ]
     const { remount } = talking({}, REED, fixture(), [], queued)
     expect((await body().findByText("Waits for the turn to end")).closest("[data-queued]")!.textContent).toBe("and also thisWaits for the turn to endSteer nowTake back")
@@ -800,9 +813,9 @@ describe("the conversation region", () => {
 
   test("his message and a Tendy's letter being steered say Steering… in one face with one ellipsis; a waiting message's two presses stand together, apart from its words", async () => {
     const queued: readonly QueuedSay[] = [
-      { id: ID_1, words: "and also this", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } },
-      { id: ID_2, words: "and the honey", files: [], waits: { kind: "steering" }, from: { kind: "person" }, about: { kind: "nothing" } },
-      { id: SayId.spelled("mail-1"), words: "the shelf is ready", files: [], waits: { kind: "steering" }, from: { kind: "tendy", tendy: FERN }, about: { kind: "nothing" } },
+      { id: ID_1, words: "and also this", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } },
+      { id: ID_2, words: "and the honey", files: [], pointed: [], waits: { kind: "steering" }, from: { kind: "person" }, about: { kind: "nothing" } },
+      { id: SayId.spelled("mail-1"), words: "the shelf is ready", files: [], pointed: [], waits: { kind: "steering" }, from: { kind: "tendy", tendy: FERN }, about: { kind: "nothing" } },
     ]
     talking({}, REED, fixture(), [], queued)
     const steering = await waitFor(() => {
@@ -826,7 +839,7 @@ describe("the conversation region", () => {
       REED,
       fixture(),
       [],
-      [{ id: ID_1, words: "and also this", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }],
+      [{ id: ID_1, words: "and also this", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }],
     )
     fireEvent.click(await body().findByRole("button", { name: "Steer now" }))
     await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.steer").map((call) => call.input)).toEqual([{ tendy: REED, id: ID_1 }]))
@@ -837,7 +850,7 @@ describe("the conversation region", () => {
   })
 
   test("a letter in the queue is drawn as a letter from its sender that waits for the turn to end, its Steer now steers it by its id, it has no Take back, and where the program cannot steer it offers no Steer now", async () => {
-    const letter: QueuedSay = { id: SayId.spelled("mail-1"), words: "the shelf is ready", files: [], waits: { kind: "queued" }, from: { kind: "tendy", tendy: FERN }, about: { kind: "nothing" } }
+    const letter: QueuedSay = { id: SayId.spelled("mail-1"), words: "the shelf is ready", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "tendy", tendy: FERN }, about: { kind: "nothing" } }
     const { client } = talking({ "tendies.steer": () => answered({ kind: "done", done: { steered: REED } }) }, REED, fixture(), [], [letter])
     const said = await waitFor(() => document.querySelector("[data-turn='said']") as HTMLElement)
     expect([said.textContent, document.querySelector("[data-queued]")]).toEqual(["Message fromFernthe shelf is readyWaits for the turn to endSteer now", null])
@@ -850,7 +863,7 @@ describe("the conversation region", () => {
   })
 
   test("a letter being steered into the run says Steering… once, with nothing to press", async () => {
-    const letter: QueuedSay = { id: SayId.spelled("mail-1"), words: "the shelf is ready", files: [], waits: { kind: "steering" }, from: { kind: "tendy", tendy: FERN }, about: { kind: "nothing" } }
+    const letter: QueuedSay = { id: SayId.spelled("mail-1"), words: "the shelf is ready", files: [], pointed: [], waits: { kind: "steering" }, from: { kind: "tendy", tendy: FERN }, about: { kind: "nothing" } }
     talking({}, REED, fixture(), [], [letter])
     const said = await waitFor(() => document.querySelector("[data-turn='said']") as HTMLElement)
     expect([said.textContent, said.querySelectorAll("button").length]).toEqual(["Message fromFernthe shelf is readySteering…", 0])
@@ -862,7 +875,7 @@ describe("the conversation region", () => {
       REED,
       fixture(),
       [],
-      [{ id: ID_1, words: "and also this", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }],
+      [{ id: ID_1, words: "and also this", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }],
     )
     fireEvent.click(await body().findByRole("button", { name: "Take back" }))
     await waitFor(async () => expect((await box()).value).toBe("and also this"))
@@ -877,7 +890,7 @@ describe("the conversation region", () => {
     expect(document.querySelector("[data-taken-back]")).toBeNull()
     expect(notices).toEqual([])
     cleanup()
-    const gone = talking({ "tendies.withdraw": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That message is no longer queued; it may have been sent already." } }) }, REED, fixture(), [], [{ id: ID_2, words: "x", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }])
+    const gone = talking({ "tendies.withdraw": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That message is no longer queued; it may have been sent already." } }) }, REED, fixture(), [], [{ id: ID_2, words: "x", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }])
     fireEvent.click(await body().findByRole("button", { name: "Take back" }))
     await waitFor(() => expect(gone.notices).toEqual([{ words: "That message is no longer queued; it may have been sent already.", tone: "error" }]))
   })
@@ -898,7 +911,7 @@ describe("the conversation region", () => {
     show(fixture())
     expect(body().getByText("Waits for the link to devbox")).toBeDefined()
     expect(document.querySelector("[data-waiting-says]")).toBeNull()
-    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "and also this", id: ID_1, goes: "now", files: [] }])
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "and also this", id: ID_1, goes: "now", files: [], pointed: [] }])
     show({ ...fixture(), waiting: [] })
     await waitFor(() => expect(body().queryByText("Waits for the link to devbox")).toBeNull())
     expect(body().getByText("and also this")).toBeDefined()
@@ -1260,7 +1273,7 @@ describe("the conversation region", () => {
       MOSS,
       fixture(),
       [],
-      [{ id: ID_1, words: "and also this", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }],
+      [{ id: ID_1, words: "and also this", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }],
     )
     const field = await typed("one more thing")
     expect(await body().findByText("Waits for the turn to end")).toBeDefined()
@@ -1294,7 +1307,7 @@ describe("the conversation region", () => {
       MOSS,
       resting(fixture(), MOSS, { kind: "stalled", silentFor: 18 * 60_000 }),
       [],
-      [{ id: ID_1, words: "and also this", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }],
+      [{ id: ID_1, words: "and also this", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }],
     )
     const field = await box()
     expect(await body().findByText("Waits for the turn to end")).toBeDefined()
@@ -1338,7 +1351,7 @@ describe("the conversation region", () => {
   })
 
   test("a reply paints as it is written from the line, with its thinking and a running tool, and no transcript read is asked while lines arrive", async () => {
-    const { client, show } = talking({}, MOSS, fixture(), [{ kind: "person", words: "put jam on the shelf", id: null, files: [], how: { kind: "typed" } }])
+    const { client, show } = talking({}, MOSS, fixture(), [{ kind: "person", words: "put jam on the shelf", id: null, files: [], pointed: [], how: { kind: "typed" } }])
     const log = await body().findByRole("log", { name: "Transcript with Moss" })
     await waitFor(() => expect(log.querySelectorAll("[data-entry-key]").length).toBe(1))
     act(() => {
@@ -1387,7 +1400,7 @@ describe("the conversation region", () => {
     render(
       <TimersContext.Provider value={manualClock(0)}>
         <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
-          <OnTheMac><Talk platform="other" asked="shown" transcript="shown" stops={stopsOf()} client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} sendsAt={NOWHERE} readingAt={NOWHERE} boxes={NO_BOXES} onAct={() => {}} files={pickingNothing} /></OnTheMac>
+          <OnTheMac><Talk platform="other" pointing={[]} asked="shown" transcript="shown" stops={stopsOf()} client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} sendsAt={NOWHERE} readingAt={NOWHERE} boxes={NO_BOXES} onAct={() => {}} files={pickingNothing} /></OnTheMac>
         </VisibilityContext.Provider></ScrollContext.Provider>
       </TimersContext.Provider>,
     )
@@ -1430,7 +1443,7 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
 
   test("a read that fails after a good one keeps the program's commands, its widgets and Steer now as they were", async () => {
     const reading: { current: "answers" | "unreachable" } = { current: "answers" }
-    const queued: readonly QueuedSay[] = [{ id: ID_1, words: "and also this", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }]
+    const queued: readonly QueuedSay[] = [{ id: ID_1, words: "and also this", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }]
     const planned: TendyHosting = { ...RELOADS, widgets: [{ key: "plan", placement: "above", lines: ["Plan (1 step)", "○ next stock the jars"] }] }
     const { show } = talking({ "tendies.hosting": () => (reading.current === "answers" ? answered(planned) : failed(503, "unreachable", "nothing answers at the daemon's address")) }, REED, fixture(), [], queued)
     const queuedRow = () => (document.querySelector("[data-queued]") as HTMLElement).textContent
@@ -1504,7 +1517,7 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
     await waitFor(() => expect(callsOf(client.calls, "tendies.hosting")).toBeGreaterThan(0))
     await act(async () => {})
     const field = await sentAs("/reload")
-    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "/reload", id: SayId.spelled("id-1"), goes: "after", files: [] }]))
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "/reload", id: SayId.spelled("id-1"), goes: "after", files: [], pointed: [] }]))
     expect(field.value).toBe("")
     cleanup()
     const refusals = async (hosting: TendyHosting, tendy: TendyId, data: Data): Promise<readonly Notice[]> => {
@@ -1529,7 +1542,7 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
   })
 
   test("Steer now is left off a queued row where the program cannot steer, and offered where it can", async () => {
-    const queued: readonly QueuedSay[] = [{ id: ID_1, words: "and also this", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }]
+    const queued: readonly QueuedSay[] = [{ id: ID_1, words: "and also this", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }]
     const { client } = talking(hostingScript(HOSTING), REED, fixture(), [], queued)
     await waitFor(() => expect(callsOf(client.calls, "tendies.hosting")).toBeGreaterThan(0))
     await waitFor(() => expect((document.querySelector("[data-queued]") as HTMLElement).textContent).toBe("and also thisWaits for the turn to endTake back"))
@@ -1570,10 +1583,10 @@ describe("Tendies named in the conversation's replies (from chat-session-refs.ts
 
 describe("going back to an earlier message (from SessionSurface.tsx forkAt and kit chat.tsx UserTurn)", () => {
   const TALK: readonly TranscriptRow[] = [
-    { kind: "person", words: "put jam on the shelf", id: null, files: [], how: { kind: "typed" } },
+    { kind: "person", words: "put jam on the shelf", id: null, files: [], pointed: [], how: { kind: "typed" } },
     { kind: "agent", words: "Jam is on the shelf.", ended: { kind: "whole" } },
     { kind: "mail", from: { kind: "person" }, words: "and the honey", about: { kind: "nothing" } },
-    { kind: "person", words: "now the honey", id: null, files: [], how: { kind: "typed" } },
+    { kind: "person", words: "now the honey", id: null, files: [], pointed: [], how: { kind: "typed" } },
     { kind: "agent", words: "Honey is up.", ended: { kind: "whole" } },
   ]
   const WENT: Frame = answered({ kind: "done", done: { wentBack: "now the honey" } })
@@ -1598,7 +1611,7 @@ describe("going back to an earlier message (from SessionSurface.tsx forkAt and k
   const saidWords = (calls: readonly { readonly name: string; readonly input: unknown }[]): readonly string[] => calls.filter((call) => call.name === "tendies.say").map((call) => (call.input as { words: string }).words)
 
   test("the pencil stands on the person's own messages only, never on mail, never before the last start over, and on none while the Tendy works", async () => {
-    const { show } = talking({}, REED, fixture(), [{ kind: "person", words: "before", id: null, files: [], how: { kind: "typed" } }, { kind: "startedOver" }, ...TALK])
+    const { show } = talking({}, REED, fixture(), [{ kind: "person", words: "before", id: null, files: [], pointed: [], how: { kind: "typed" } }, { kind: "startedOver" }, ...TALK])
     await waitFor(() => expect(pencils()).toEqual(["2", "5"]))
     show(resting(fixture(), REED, { kind: "working", verb: "shelving" }))
     await waitFor(() => expect(pencils()).toEqual([]))
@@ -1694,7 +1707,7 @@ describe("going back to an earlier message (from SessionSurface.tsx forkAt and k
   })
 
   test("/fork opens Fork from a message on the messages a pencil stands on, newest first and none before the last start over, and choosing one goes back to it", async () => {
-    const { client } = talking({ "tendies.goBack": () => WENT }, REED, fixture(), [{ kind: "person", words: "before", id: null, files: [], how: { kind: "typed" } }, { kind: "startedOver" }, ...TALK])
+    const { client } = talking({ "tendies.goBack": () => WENT }, REED, fixture(), [{ kind: "person", words: "before", id: null, files: [], pointed: [], how: { kind: "typed" } }, { kind: "startedOver" }, ...TALK])
     await waitFor(() => expect(pencils()).toEqual(["2", "5"]))
     const field = await typed("/fork")
     if (body().queryByRole("listbox", { name: "Commands" }) !== null) fireEvent.keyDown(field, { key: "Enter" })
@@ -1957,7 +1970,7 @@ test("@ in a Tendy's box offers the Tendies a person reads, never a Safety revie
 describe("a forked Tendy's conversation shows the conversation it was forked from", () => {
   const POPPY = TendyId.spelled("t-poppy")
   const FERNS: readonly TranscriptRow[] = [
-    { kind: "person", words: "plan the shelves", id: null, files: [], how: { kind: "typed" } },
+    { kind: "person", words: "plan the shelves", id: null, files: [], pointed: [], how: { kind: "typed" } },
     { kind: "agent", words: "The plan has three shelves.", ended: { kind: "whole" } },
   ]
   const MOSSES: readonly TranscriptRow[] = [

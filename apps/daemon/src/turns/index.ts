@@ -41,7 +41,7 @@ export type { HandOffWhy } from "./hand-off"
 
 export type LetterRow = { readonly words: string; readonly about: MailAbout }
 
-export type Delivery = { readonly by: Hand; readonly words: string; readonly kind: "words" | "mail" | "wake" | "fyi"; readonly id: SayId | null; readonly goes: Goes; readonly files: readonly KeptFile[]; readonly letter: LetterRow | null; readonly pressed: Pressed | null }
+export type Delivery = { readonly by: Hand; readonly words: string; readonly kind: "words" | "mail" | "wake" | "fyi"; readonly id: SayId | null; readonly goes: Goes; readonly files: readonly KeptFile[]; readonly pointed: readonly string[]; readonly letter: LetterRow | null; readonly pressed: Pressed | null }
 
 export type Prepare = (tendy: TendyId, files: readonly KeptFile[]) => Promise<Prepared>
 
@@ -208,7 +208,7 @@ const howOf = (pressed: Pressed | null): HowSaid => (pressed === null ? TYPED : 
 const shownOf = (delivery: Delivery): LetterRow => delivery.letter ?? { words: delivery.words, about: ABOUT_NOTHING }
 
 const said = (delivery: Delivery): TurnRow =>
-  isPerson(delivery) && delivery.kind !== "fyi" ? { kind: "person", words: delivery.words, id: delivery.id, files: delivery.files.map(factsOf), how: howOf(delivery.pressed) } : { kind: "mail", from: delivery.by, ...shownOf(delivery) }
+  isPerson(delivery) && delivery.kind !== "fyi" ? { kind: "person", words: delivery.words, id: delivery.id, files: delivery.files.map(factsOf), pointed: delivery.pointed, how: howOf(delivery.pressed) } : { kind: "mail", from: delivery.by, ...shownOf(delivery) }
 
 const answers = (row: TurnRow, ask: AskId): boolean => (row.kind === "answer" && row.picks.some((one) => one.how.ask === ask)) || (row.kind === "person" && row.how.kind === "answered" && row.how.ask === ask)
 
@@ -376,7 +376,7 @@ const STEERING: SayWaits = { kind: "steering" }
 
 const sayOf = (delivery: Delivery, waits: SayWaits): readonly QueuedSay[] =>
   delivery.id !== null && isQueued(delivery.id)(delivery)
-    ? [{ id: delivery.id, from: delivery.by, words: isPerson(delivery) && delivery.kind !== "fyi" ? delivery.words : shownOf(delivery).words, about: shownOf(delivery).about, files: delivery.files.map(factsOf), waits }]
+    ? [{ id: delivery.id, from: delivery.by, words: isPerson(delivery) && delivery.kind !== "fyi" ? delivery.words : shownOf(delivery).words, about: shownOf(delivery).about, files: delivery.files.map(factsOf), pointed: delivery.pointed, waits }]
     : []
 
 const queuedOf = (queue: readonly Delivery[], steering: SayId | null, waits: SayWaits): readonly QueuedSay[] =>
@@ -716,16 +716,16 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     listenFrom(heard)
   }
 
-  const given = async (text: string, files: readonly KeptFile[], mode: Mode): Promise<Taken> => {
-    if (files.length === 0) return running.deliver({ text, mode, attachments: [] })
+  const given = async (text: string, files: readonly KeptFile[], pointed: readonly string[], mode: Mode): Promise<Taken> => {
+    if (files.length === 0) return running.deliver({ text, mode, attachments: [], pointed })
     const ready = await prepare(tendy, files)
     if (ready.kind === "refused") return ready
-    const delivery: ProgramDelivery = { text, mode, attachments: ready.attachments }
+    const delivery: ProgramDelivery = { text, mode, attachments: ready.attachments, pointed }
     return running.deliver(delivery)
   }
 
   const sendInto = async (delivery: Delivery, mode: Mode): Promise<Taken> => {
-    const answer = await given(delivery.words, delivery.files, mode)
+    const answer = await given(delivery.words, delivery.files, delivery.pointed, mode)
     if (answer.kind !== "taken") return answer
     if (mode === "prompt") items.prompted()
     if (mode === "prompt") givenBack = []
@@ -830,7 +830,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     const rode = carried === null ? [] : [...(carried.notice.words === null ? [] : [carried.notice.words]), ...carried.fyis.map((one) => one.words)]
     const tendSaid = [...(told.words === null ? [] : [told.words]), ...(readied === null ? [] : [readied])]
     const text = [...lead, ...rode, ...tendSaid, ...reading.map((one) => one.words), delivery.words].join("\n\n")
-    const answer = await given(text, delivery.files, "prompt")
+    const answer = await given(text, delivery.files, delivery.pointed, "prompt")
     if (answer.kind === "busy") {
       queue.unshift(delivery)
       return QUEUED
@@ -1058,7 +1058,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
   }
 
   const tellToCarryOn = (words: string): void => {
-    queue.unshift({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null })
+    queue.unshift({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
   }
 
   const carriedOn = (event: ProgramEvent): void => {
@@ -1243,7 +1243,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       }),
     carryOn: (words) =>
       job(async () => {
-        const wake: Delivery = { by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null }
+        const wake: Delivery = { by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null }
         if (rested || gone) return refused({ kind: "gone" }, "the conversation's program has ended")
         if (draining !== null && continuing !== null && queue.includes(continuing)) return held("stopping")
         if (draining !== null) {
@@ -1299,7 +1299,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
         if (rested || gone) return { kind: "unasked", why: "the conversation's program has ended" }
         if (stopped) return { kind: "unasked", why: "the conversation was stopped" }
         if (turn !== null || draining !== null || closing || compacting || switching !== null || delivering > 0 || queue.length > 0) return { kind: "unasked", why: UNSETTLED_CONTINUE }
-        const answer = await begin({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null }, stops)
+        const answer = await begin({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null }, stops)
         if (answer.kind === "refused") return { kind: "unasked", why: answer.refusal.why }
         writing = { words: [], done: asked.resolve }
         return null
@@ -1309,7 +1309,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     again: () => {
       const words = owner.started
       if (words === null) return Promise.resolve(refused({ kind: "invalid" }, `${tendy} has no turn to ask again`))
-      return conversation.deliver({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null })
+      return conversation.deliver({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
     },
     compact: () => job(compactNow),
     compactWhenSettled: (keep) => job(() => compactWhenSettled(keep)),

@@ -287,6 +287,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     keptPrograms: () => [{ name: program.name, kind: program.kind, shown: shownNamesOf(fakeAdapters(() => program), [fakeEntry(program, machine)])(program.name) }],
     fenced: () => null,
     proposed: () => {},
+    pointedLines: (to, pointed) => commenting.pointedLines(to, pointed),
     report,
   })
   if (tending.kind === "refused") throw new Error(tending.why)
@@ -651,7 +652,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     journal: () => up.calls.journal(),
     delivered: () => up.program.deliveries().map((one) => `${one.mode}: ${one.text}`),
     play: (turn) => up.program.play(turn),
-    tell: (tendy, words) => up.roster.say({ tendy, words, id: SayId.spelled(`said-${fake.world.ids.mint()}`), goes: "now", files: [] }, []),
+    tell: (tendy, words) => up.roster.say({ tendy, words, id: SayId.spelled(`said-${fake.world.ids.mint()}`), goes: "now", files: [], pointed: [] }, []),
     press: (call, input) => up.calls.press(up.home, call, input, null),
     pressOn: (tendy, sent) => up.calls.pressOn({ kind: "tendy", tendy }, sent, null),
     pressed: async (tendy) => up.roster.pressed(tendy),
@@ -708,7 +709,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
       if (conversation === null) throw new Error(`${tendy} has no conversation on the bench to end a turn of`)
       const inTurn = conversation.state().kind !== "idle"
       up.program.carryOn()
-      if (!inTurn) await conversation.deliver({ by: { kind: "tend" }, words: "End this turn.", kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null })
+      if (!inTurn) await conversation.deliver({ by: { kind: "tend" }, words: "End this turn.", kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
       for (let flush = 0; flush < 50 && (turnsOf() === before || up.roster.state(tendy).kind !== "idle"); flush += 1) await settle()
       if (turnsOf() === before) throw new Error(`${tendy}'s turn did not end on the bench`)
     },

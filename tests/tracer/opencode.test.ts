@@ -126,7 +126,7 @@ const ran = async (root: string, version: "1" | "2"): Promise<Seen> => {
     const agentRows = async (tendy: TendyId): Promise<number> => (await rows(tendy)).filter((row) => row.kind === "agent").length
     const turn = async (tendy: TendyId, words: string): Promise<void> => {
       const before = await agentRows(tendy)
-      await rpc("tendies.say", { tendy, words, id: nextSay(), goes: "now", files: [] })
+      await rpc("tendies.say", { tendy, words, id: nextSay(), goes: "now", files: [], pointed: [] })
       await waits.until(`the answer to ${words}`, () => agentRows(tendy), (agents) => agents !== before)
     }
     const client = realClient(`http://127.0.0.1:${proxy.port}`)
@@ -134,7 +134,7 @@ const ran = async (root: string, version: "1" | "2"): Promise<Seen> => {
       const heard = hearing<LiveLine>(AbortSignal.timeout(50_000))
       const ended = client.live({ tendy, since: null }, following.signal, heard.hear)
       await heard.until(`${tendy}'s first line`, (got) => got.length > 0)
-      const said = await client.call("tendies.say", { tendy, words, id: nextSay(), goes: "now", files: [] })
+      const said = await client.call("tendies.say", { tendy, words, id: nextSay(), goes: "now", files: [], pointed: [] })
       if ("error" in (said as object)) throw new Error(`tendies.say was refused: ${JSON.stringify(said)}`)
       const got = await heard.until(`${tendy}'s answer on its line`, (lines) => lines.some((line) => line.kind === "change" && line.change.kind === "row" && line.change.row.row.kind === "agent"))
       void ended.catch(() => {})

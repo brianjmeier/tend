@@ -1,7 +1,7 @@
 import type { Piped } from "../../../world/src/index"
 import { answerRefusal, book, notWaiting } from "../asking"
 import type { AskedId, AskTaken, TakenBack, Delivered, Delivery, Interrupt, ProgramEvent, Running } from "../index"
-import { attachedFileLine, FOUR_IMAGES, splitInline, withAttachmentManifest, wordsWithImages } from "../attachments"
+import { attachedFileLine, FOUR_IMAGES, splitInline, withAttachmentManifest, withSelection, wordsWithImages } from "../attachments"
 import { lines, lineWriter } from "../lines"
 import { eventQueue } from "../queue"
 import { askerOf, dialogOf, spelled, toolMark, wordsFrame, type Spelling } from "./asks"
@@ -37,7 +37,7 @@ const wordsOf = (delivery: Delivery, type: string): Worded => {
   const split = splitInline(delivery.attachments, FOUR_IMAGES)
   if (split.kind === "refused") return split
   const images = split.images.map((image) => ({ type: "image", data: image.base64, mimeType: image.mimeType }))
-  const message = withAttachmentManifest(wordsWithImages(delivery.text, images.length), split.others.map(attachedFileLine))
+  const message = withSelection(withAttachmentManifest(wordsWithImages(delivery.text, images.length), split.others.map(attachedFileLine)), delivery.pointed)
   return { kind: "command", command: images.length === 0 ? { type, message } : { type, message, images } }
 }
 

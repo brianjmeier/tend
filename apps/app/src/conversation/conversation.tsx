@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, heldLimitWords, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type KeptProgram, type ModelOffer, type PickEntry, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
+import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, heldLimitWords, isLongMessage, longMessageFile, SayId, type Pointed, type Answer, type AskId, type KeptFile, type KeptProgram, type ModelOffer, type PickEntry, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
 import { boxAnswerOf, clearAllsOf, tendyAsks, turnOpen } from "../../../../packages/view/src/asks"
 import { machineWords } from "../../../../packages/view/src/machines"
 import { isListed, type Acts, type BoxAnswer, type Data, type Tendy } from "../../../../packages/view/src/index"
@@ -55,6 +55,7 @@ import type { Carried, LetterWaits, ProgramOf, SlotShown } from "../transcript/r
 import { TailLoader, type Leaves } from "../transcript/tail-loader"
 import { NO_BACK, TranscriptView, type Back, type Mine } from "../transcript/transcript"
 import { Guard, IN_PLACE } from "../descriptions/could-not-draw"
+import { useSelection } from "../descriptions/selection"
 import { WholesContext } from "../transcript/wholes"
 import { NotesContext, type DiffNote, type Notes } from "../transcript/diff"
 import { PlacesContext } from "../transcript/places"
@@ -297,9 +298,10 @@ export type TalkProps = {
   readonly onAct: Acts
   readonly files: FilePorts
   readonly platform: Platform
+  readonly pointing: readonly Pointed[]
 }
 
-export function Talk({ asked, transcript: drawsTranscript, client, ids, data, tendy, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, sendsAt, readingAt, boxes, stops, onAct, files, platform }: TalkProps) {
+export function Talk({ asked, transcript: drawsTranscript, client, ids, data, tendy, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, sendsAt, readingAt, boxes, stops, onAct, files, platform, pointing }: TalkProps) {
   const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin, epoch } = useLive(client, tendy.id)
   const above = useAbove(client, tendy.id, transcript.kind === "read" && !history.earlier, starterOpener(data, onAct))
   const wholes = useTendyWholes(client, tendy.id)
@@ -398,11 +400,11 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     })
   }
 
-  const dispatch = (words: string, goes: Goes, slots: readonly Slot[]): void => {
+  const dispatch = (words: string, goes: Goes, pointed: readonly Pointed[], slots: readonly Slot[]): void => {
     const id = SayId.spelled(ids.mint())
-    onHeld((was) => ({ ...was, sends: sent(id, words, goes, slots)(was.sends) }))
+    onHeld((was) => ({ ...was, sends: sent(id, words, goes, pointed, slots)(was.sends) }))
     const files = slots.every((slot) => slot.kind === "attached") ? attachedFiles(slots) : null
-    if (files !== null) void deliver(carry, { id, words, goes }, files)
+    if (files !== null) void deliver(carry, { id, words, goes, pointed }, files)
   }
 
   const backing = useRef(false)
@@ -410,9 +412,9 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const go = (words: string, goes: Goes, slots: readonly Slot[]): void => {
     browse.current = null
     setBackRefusal(null)
-    if (backing.current || pending(latest.current.goingBack)) return onHeld((was) => waited(was, { key: ids.mint(), words, goes, slots }))
+    if (backing.current || pending(latest.current.goingBack)) return onHeld((was) => waited(was, { key: ids.mint(), words, goes, pointed: pointing, slots }))
     onHeld((was) => ({ ...was, draft: "", files: [] }))
-    dispatch(words, goes, slots)
+    dispatch(words, goes, pointing, slots)
   }
 
   const sendLong = async (words: string, goes: Goes): Promise<void> => {
@@ -484,7 +486,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const answeredBack = (at: GoingBack, words: string, typed: string): void => {
     onHeld((was) => wentBack(was, at, words))
     if (at.was.trim() !== "") setStash([...loadStash(stashAt), at.was.trim()])
-    at.waiting.forEach((one) => dispatch(one.words, one.goes, one.slots))
+    at.waiting.forEach((one) => dispatch(one.words, one.goes, one.pointed, one.slots))
     if (typed !== at.words) void client.call("tendies.keepDraft", { tendy: tendy.id, draft: typed })
   }
 
@@ -568,13 +570,13 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
 
   const queuedMine = (one: QueuedSay): Mine =>
     one.from.kind === "person"
-      ? { kind: "words", key: one.id, words: one.words, carried: { kind: "sent", files: one.files }, caption: queuedCaption(one) }
+      ? { kind: "words", key: one.id, words: one.words, carried: { kind: "sent", files: one.files }, pointed: one.pointed, caption: queuedCaption(one) }
       : { kind: "letter", key: one.id, from: one.from, words: one.words, about: one.about, waits: letterWaits(one) }
 
   const mine: readonly Mine[] = [
     ...inLine(queued).map(queuedMine),
-    ...sends.map((one): Mine => ({ kind: "words", key: one.id, words: one.words, carried: carriedOf(one.slots), caption: captionOf(one) })),
-    ...(going?.waiting ?? []).map((one): Mine => ({ kind: "words", key: one.key, words: one.words, carried: carriedOf(one.slots), caption: { kind: "sending" } })),
+    ...sends.map((one): Mine => ({ kind: "words", key: one.id, words: one.words, carried: carriedOf(one.slots), pointed: [], caption: captionOf(one) })),
+    ...(going?.waiting ?? []).map((one): Mine => ({ kind: "words", key: one.key, words: one.words, carried: carriedOf(one.slots), pointed: [], caption: { kind: "sending" } })),
   ]
 
   const [picking, setPicking] = useState<Picks | null>(null)
@@ -944,4 +946,8 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
       </section>
     </WordsContext.Provider>
   )
+}
+
+export function PointingTalk(props: Omit<TalkProps, "pointing">) {
+  return <Talk {...props} pointing={useSelection().pointed} />
 }

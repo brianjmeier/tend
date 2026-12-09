@@ -17,7 +17,7 @@ import type { Size } from "../kit/measure"
 import { useScroll, useSizeOf } from "../transcript/scroll"
 import { useWords } from "../transcript/markdown"
 import { useLive } from "./live"
-import { CARD_WORDS_SELECT, onCardWords, SELECTED_RING, selectsWords, useCanvasSeat, useSelection, wordsSelectedIn, type CanvasSeat } from "./selection"
+import { addsToPicked, CARD_WORDS_SELECT, cardKeyOf, onCardWords, SELECTED_RING, selectsWords, useCanvasSeat, useSelection, wordsSelectedIn, type CanvasSeat, type Selected } from "./selection"
 
 export type How = "pointer" | "keyboard" | "press"
 
@@ -115,8 +115,6 @@ export const regionAbout = (region: string, name: string): CardAbout => {
   const parsed = RegionId.parse(region)
   return parsed.kind === "id" ? { kind: "region", region: parsed.id } : { kind: "part", name }
 }
-
-const keyOf = (tendy: TendyId, about: CardAbout): string => JSON.stringify([tendy, about])
 
 const pressedOn = (target: EventTarget, card: HTMLElement): boolean => {
   const press = target instanceof Element ? target.closest(PRESSES) : null
@@ -324,12 +322,14 @@ function Bar({ shape, commentWords, card, seat, commentable, commenting, words, 
 const commentWordsOf = (shape: CardShape, inner: On | null): string => (inner === null ? `Comment on ${shape.name}` : `Comment on ${commentWhere({ ...shape.about, on: inner }, shape.name)}`)
 
 function Selectable({ shape }: { readonly shape: CardShape }) {
-  const { selected, select, commenting } = useSelection()
+  const { selected, picked, select, toggle, drop, known, commenting } = useSelection()
   const seat = useCanvasSeat()
-  const key = keyOf(shape.tendy, shape.about)
+  const key = cardKeyOf(shape.tendy, shape.about)
   const mine = selected !== null && selected.card === key
-  const ringed = mine && !commenting
+  const ringed = picked.some((one) => one.card === key) && !commenting
   const inner = mine ? selected.inner : null
+  const pickOf = (next: On | null): Selected => ({ card: key, tendy: shape.tendy, about: shape.about, inner: next })
+  useEffect(() => known(pickOf(null)), [key, known])
   const element = useRef<HTMLElement | null>(null)
   const fromWordsPress = useRef(false)
   const [claimed, setClaimed] = useState<Commenter | null>(null)
@@ -344,17 +344,17 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   useEffect(() => {
     if (!mine) setWriting(null)
   }, [mine])
-  const held = useRef(mine)
-  held.current = mine
+  const held = useRef(ringed)
+  held.current = picked.some((one) => one.card === key)
   const seated = useRef(seat)
   seated.current = seat
   useEffect(
     () => () => {
       if (!held.current) return
-      select(null)
+      drop(key)
       if (document.activeElement === null || document.activeElement === document.body) seated.current?.land()
     },
-    [select],
+    [drop, key],
   )
   const startComment = (how: How, on: On): void => {
     if (claimed !== null) return claimed(how, on)
@@ -365,7 +365,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     startComment(how, inner ?? WHOLE)
   }
   const claim = useCallback((commenter: Commenter | null): void => setClaimed(() => commenter), [])
-  const given: CardSeat = { selected: mine, inner, pick: (next) => select({ card: key, inner: next }), claim, standIn: setInstead, bar: bar === null ? null : barSize, offerWords: setWords }
+  const given: CardSeat = { selected: mine, inner, pick: (next) => select(pickOf(next)), claim, standIn: setInstead, bar: bar === null ? null : barSize, offerWords: setWords }
   const places = placesNow(shape, offered.arrangeBoards, seat)
   const keptAt = places === null || seat === null ? null : seat.placeOf(shape.tendy, places)
   const [carried, setCarried] = useState<{ readonly from: Point; readonly at: Point } | null>(null)
@@ -375,12 +375,12 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   const placing: Placing | null = places === null ? null : { places, standing: standsAt, keyed: sent?.keyed ?? false, carry: setCarried, send: (at, keyed) => setSent(at === null ? null : { at, keyed }), carried: carried === null || standsAt !== null ? { x: 0, y: 0 } : { x: carried.at.x - carried.from.x, y: carried.at.y - carried.from.y } }
   const presses = [commentable, words !== null, places !== null, erasesNow(shape, offered.arrangeBoards) !== null].filter((one) => one).length
   const selecting = (card: HTMLElement): void => {
-    select({ card: key, inner: null })
+    select(pickOf(null))
     if (presses > 0) seat?.roomFor(card, barSizeOf(presses))
   }
   const inWords = (card: HTMLElement): void => {
     const on = selectedOn(card)
-    if (!mine || JSON.stringify(on) !== JSON.stringify(inner)) select({ card: key, inner: on })
+    if (!mine || JSON.stringify(on) !== JSON.stringify(inner)) select(pickOf(on))
   }
   const wordsHeld = useRef(inWords)
   wordsHeld.current = inWords
@@ -398,13 +398,14 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     fromWordsPress.current = false
     if (commenting && seat !== null) return pressedToComment(event)
     if (pressedOn(event.target, event.currentTarget)) return
+    if (addsToPicked(event)) return toggle(pickOf(null))
     if (fromWords && wordsSelectedIn(event.currentTarget)) return inWords(event.currentTarget)
     if (!mine) return selecting(event.currentTarget)
-    if (inner !== null) select({ card: key, inner: null })
+    if (inner !== null) select(pickOf(null))
   }
   const commentPressed = (event: MouseEvent<HTMLElement>): void => {
     const on = event.target instanceof Node ? onIn(event.currentTarget, event.target, "") : WHOLE
-    select({ card: key, inner: on.kind === "element" ? on : null })
+    select(pickOf(on.kind === "element" ? on : null))
     startComment("press", on)
   }
   const pressedToComment = (event: MouseEvent<HTMLElement>): void => {
@@ -444,6 +445,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
           element.current = node
         }}
         data-card={shape.name}
+        data-card-key={key}
         data-selected={ringed ? "" : undefined}
         data-placed={placedOn === null ? undefined : ""}
         tabIndex={0}
@@ -452,7 +454,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
         {...shape.marks}
         onFocus={(event) => {
           if (event.target !== event.currentTarget || !event.currentTarget.matches(":focus-visible")) return
-          if (!mine) select({ card: key, inner: null })
+          if (!ringed) select(pickOf(null))
           seat?.bring(event.currentTarget)
         }}
         onClickCapture={pressCommented}

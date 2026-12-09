@@ -1380,7 +1380,7 @@ export const homeTendyIn = (): Promise<Shed> => homeTendyWith(fakeSecretStore())
 export const homeTendyWith = async (secrets: SecretStore): Promise<Shed> => {
   const daemon = await buildersWith(await scratch(), NONE, await shedCode(), secrets)
   daemon.program.play([{ kind: "say", text: "hello" }])
-  await rpc(daemon, "tendies.say", daemon.app, { tendy: daemon.home, words: "hello", id: sayOf("hello"), goes: "now", files: [] })
+  await rpc(daemon, "tendies.say", daemon.app, { tendy: daemon.home, words: "hello", id: sayOf("hello"), goes: "now", files: [], pointed: [] })
   await until(() => rowsOf(daemon, daemon.home), (rows) => rows.some((row) => row.kind === "agent"))
   const token = tendyToken(daemon, daemon.program.launches().length - 1)
   const call = (name: string, input: Json): Promise<Answer> => rpcAnswer(daemon, "tools.call", token, { call: name, input })
@@ -1486,7 +1486,7 @@ export const homeTendyOn = async (repos: RepoOf): Promise<HomeTendy> => {
   const pair = await linkedPairOn(await farGardenCode(), (under) => realBuild(`${under}/builds`, SDK), repos, "yolo", "dialing")
   const home = await homeOf(pair.home)
   pair.home.program.play([{ kind: "say", text: "hello" }])
-  await rpc(pair.home, "tendies.say", pair.home.app, { tendy: home, words: "hello", id: sayOf("hello"), goes: "now", files: [] })
+  await rpc(pair.home, "tendies.say", pair.home.app, { tendy: home, words: "hello", id: sayOf("hello"), goes: "now", files: [], pointed: [] })
   await until(() => rowsOf(pair.home, home), (rows) => rows.some((row) => row.kind === "agent"))
   const token = tendyToken(pair.home, pair.home.program.launches().length - 1)
   return { pair, home, call: (name, input) => rpcAnswer(pair.home, "tools.call", token, { call: name, input }) }

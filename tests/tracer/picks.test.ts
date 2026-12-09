@@ -70,7 +70,7 @@ const ran = async (): Promise<Seen> => {
     const rowsNow = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
     const { until } = await waiting(socket, app, AbortSignal.timeout(50_000))
     const answeredTo = (words: string) => (rows: readonly TranscriptRow[]): boolean => rows.at(-1)?.kind === "agent" && rows.some((row) => row.kind === "person" && row.words === words)
-    await rpc("tendies.say", { tendy: builder, words: "hello", id: "say-78", goes: "now", files: [] })
+    await rpc("tendies.say", { tendy: builder, words: "hello", id: "say-78", goes: "now", files: [], pointed: [] })
     await until("claude-code did not answer hello", rowsNow, answeredTo("hello"))
     const firstHosting = (await rpc("tendies.hosting", { tendy: builder })) as TendyHosting
     const both = (picks: Pickable): boolean => picks.entries.length === 2 && picks.entries.every((one) => one.models?.listed != null)
@@ -78,12 +78,12 @@ const ran = async (): Promise<Seen> => {
     const startPicks = (await rpc("tendies.picks", { kind: "start", parent: home.id, role: "builder", machine: "local" })) as Pickable
     const pinned = (await rpc("tendies.pin", { tendy: builder, on: { kind: "route", route: { program: "pi", credential: { kind: "own" }, model: "stand-in/thinker", effort: null } } })) as Answer
     await until("the builder was not moved to pi at the pick", rowsNow, (rows) => rows.some((row) => row.kind === "note" && row.words === MOVED) && rows.some((row) => row.kind === "switched"))
-    await rpc("tendies.say", { tendy: builder, words: "again", id: "say-86", goes: "now", files: [] })
+    await rpc("tendies.say", { tendy: builder, words: "again", id: "say-86", goes: "now", files: [], pointed: [] })
     const rows = await until("pi did not answer again", rowsNow, answeredTo("again"))
     const moved = (await rpc("tendies.hosting", { tendy: builder })) as TendyHosting
     const repinned = (await rpc("tendies.pin", { tendy: builder, on: { kind: "route", route: { program: "pi", credential: { kind: "own" }, model: "stand-in/deep", effort: "high" } } })) as Answer
     await until("the builder was not moved to another model of pi at the pick", rowsNow, (rows) => rows.filter((row) => row.kind === "switched").length === 2)
-    await rpc("tendies.say", { tendy: builder, words: "once more", id: "say-87", goes: "now", files: [] })
+    await rpc("tendies.say", { tendy: builder, words: "once more", id: "say-87", goes: "now", files: [], pointed: [] })
     const tunedRows = await until("pi did not answer once more", rowsNow, answeredTo("once more"))
     const tuned = (await rpc("tendies.hosting", { tendy: builder })) as TendyHosting
     const launched = (await readFile(`${root}/launched`, "utf8")).trim().split("\n").filter((line) => line.includes(builder))

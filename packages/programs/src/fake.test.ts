@@ -336,7 +336,7 @@ describe("the fake program's turns", () => {
     await opened.running.deliver(prompt("One."))
 
     expect(await opened.running.deliver(prompt("Two."))).toEqual({ kind: "busy" })
-    expect(await opened.running.deliver({ text: "Also.", mode: "steer", attachments: [] })).toEqual({ kind: "unsupported", mode: "steer" })
+    expect(await opened.running.deliver({ text: "Also.", mode: "steer", attachments: [], pointed: [] })).toEqual({ kind: "unsupported", mode: "steer" })
   })
 
   test("words the program refuses come back with its why and start no turn", async () => {
@@ -356,7 +356,7 @@ describe("the fake program's turns", () => {
     const opened = await launched(program, plan(hook()))
     await opened.running.deliver(prompt("One."))
 
-    for (const mode of ["steer", "queue", "followUp"] as const) await opened.running.deliver({ text: "More.", mode, attachments: [] })
+    for (const mode of ["steer", "queue", "followUp"] as const) await opened.running.deliver({ text: "More.", mode, attachments: [], pointed: [] })
 
     expect(program.deliveries().map((delivery) => delivery.mode)).toEqual(["prompt"])
     expect(program.traffic().filter((traffic) => traffic.kind === "sent")).toHaveLength(1)

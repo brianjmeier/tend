@@ -68,6 +68,7 @@ import {
   type KeptFile,
   type Leaves,
   type SayId,
+  type Pointed,
   type Saying,
   type SayOf,
   type TakenBack,
@@ -157,6 +158,7 @@ export type TendiesOptions = {
   readonly keptPrograms: (garden: TendyId) => readonly KeptProgram[]
   readonly fenced: () => string | null
   readonly proposed: (tendy: TendyId) => void
+  readonly pointedLines: (to: TendyId, pointed: readonly Pointed[]) => readonly string[]
   readonly report: Report
 }
 
@@ -940,7 +942,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const conversation = conversations.of(entry.id)
     const delivered = conversation === null
       ? refusedWith("gone", "its program ended before its brief reached it")
-      : await conversation.deliver({ by: entry.startedBy, words: entry.brief, kind: "words", id: null, goes: "now", files: [], letter: null, pressed })
+      : await conversation.deliver({ by: entry.startedBy, words: entry.brief, kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed })
     if (delivered.kind !== "refused") return
     await conversations.note(entry.id, `Tend did not send ${entry.name} its brief, so it rests until it is told something: ${delivered.refusal.why}`)
   }
@@ -1005,7 +1007,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const becoming = { name: entry.name, role: entry.role, opens: opensRole(run.plan.skills, run.plan.programTools), folder: run.plan.cwd, starter, brief: entry.brief }
     const words = source.kind === "fork" ? forkedWords(becoming) : freshWords(becoming, source.why)
     const conversation = conversations.of(entry.id)
-    const delivered = conversation === null ? refusedWith("gone", "its program ended before it heard") : await conversation.deliver({ by: TEND_HAND, words, kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
+    const delivered = conversation === null ? refusedWith("gone", "its program ended before it heard") : await conversation.deliver({ by: TEND_HAND, words, kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
     if (delivered.kind === "refused") {
       await runs.end(entry.id, TEND_HAND)
       await conversations.note(entry.id, `Tend did not send ${entry.name} its first words, so it starts again as a fork of ${starter} when ${starter}'s next turn ends or the daemon starts again: ${delivered.refusal.why}`)
@@ -1034,7 +1036,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const ended = await end(tendy, TEND_HAND, taken.note)
     if (ended.kind === "refused") return report(`ending ${entry.name}, which could not begin`, new Error(ended.refusal.why))
     const conversation = conversations.of(of)
-    const told = conversation === null ? refusedWith("gone", "its program ended") : await conversation.deliver({ by: TEND_HAND, words: unbegunWords(entry.name, entry.role, taken.why), kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
+    const told = conversation === null ? refusedWith("gone", "its program ended") : await conversation.deliver({ by: TEND_HAND, words: unbegunWords(entry.name, entry.role, taken.why), kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
     if (told.kind === "refused") report(`telling ${starterName(of)} that ${entry.name} could not begin`, new Error(told.refusal.why))
   }
 
@@ -1393,7 +1395,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const continued = async (entry: Live): Promise<void> => {
     const conversation = conversations.of(entry.id)
-    const delivered = conversation === null ? null : await conversation.deliver({ by: TEND_HAND, words: CONTINUE_WORDS, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null })
+    const delivered = conversation === null ? null : await conversation.deliver({ by: TEND_HAND, words: CONTINUE_WORDS, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
     if (delivered !== null && delivered.kind !== "refused") return
     owed.add(entry.id)
     report(`telling ${entry.name} to continue its interrupted work`, new Error(delivered === null ? "its program ended before it heard" : delivered.refusal.why))
@@ -1437,18 +1439,18 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return relaunch(entry, "kept")
   }
 
-  const sayAs = async (saying: Saying, files: readonly KeptFile[], pressed: Pressed | null): Promise<Answer> => {
-    const answer = await sayOnce(saying, files, pressed)
-    return answer.kind === "replaced" ? (await sayOnce(saying, files, pressed)).answer : answer.answer
+  const sayAs = async (saying: Saying, files: readonly KeptFile[], pointed: readonly string[], pressed: Pressed | null): Promise<Answer> => {
+    const answer = await sayOnce(saying, files, pointed, pressed)
+    return answer.kind === "replaced" ? (await sayOnce(saying, files, pointed, pressed)).answer : answer.answer
   }
 
-  const say = (saying: Saying, files: readonly KeptFile[]): Promise<Answer> => sayAs(saying, files, null)
+  const say = (saying: Saying, files: readonly KeptFile[]): Promise<Answer> => sayAs(saying, files, options.pointedLines(saying.tendy, saying.pointed), null)
 
-  const sayPressed = (tendy: TendyId, words: string, id: SayId, pressed: Pressed): Promise<Answer> => sayAs({ tendy, words, id, goes: "after", files: [] }, [], pressed)
+  const sayPressed = (tendy: TendyId, words: string, id: SayId, pressed: Pressed): Promise<Answer> => sayAs({ tendy, words, id, goes: "after", files: [], pointed: [] }, [], [], pressed)
 
   type Said = { readonly kind: "said" | "replaced"; readonly answer: Answer }
 
-  const sayOnce = async (saying: Saying, files: readonly KeptFile[], pressed: Pressed | null): Promise<Said> => {
+  const sayOnce = async (saying: Saying, files: readonly KeptFile[], pointed: readonly string[], pressed: Pressed | null): Promise<Said> => {
     const said = (answer: Answer): Said => ({ kind: "said", answer })
     const entry = live(saying.tendy)
     if (!isLive(entry)) return said(entry)
@@ -1461,7 +1463,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (conversation === null) return said(refused("gone", `${entry.name}'s run ended before it heard you`))
     if (saying.goes === "now") await dismissAsks(entry.id)
     const run = runs.live(entry.id)
-    const delivered = await conversation.deliver({ by: { kind: "person" }, words: saying.words, kind: "words", id: saying.id, goes: saying.goes, files, letter: null, pressed })
+    const delivered = await conversation.deliver({ by: { kind: "person" }, words: saying.words, kind: "words", id: saying.id, goes: saying.goes, files, pointed, letter: null, pressed })
     const gone = delivered.kind === "refused" && delivered.refusal.kind.kind === "gone"
     if (gone && run !== null) await runs.over(run.id)
     const replaced = delivered.kind === "refused" && (conversations.of(entry.id) !== conversation || (gone && runs.launching(entry.id) !== null))

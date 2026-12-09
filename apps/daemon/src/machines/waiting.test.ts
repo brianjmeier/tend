@@ -162,7 +162,7 @@ const bench = async (start: Start): Promise<Bench> => {
       const handler = route(table, options()).find((one) => one.name === "mail.deliver")!
       return handler.run({ to, from: "quiet fern", body, key: `key-${body}`, about }, { kind: "runtime", hand: by as Extract<Hand, { readonly kind: "tendy" | "tend" }>, made: { kind: "asked" }, claim: null }, life.signal)
     },
-    say: (to, words) => route(table, options()).find((one) => one.name === "tendies.say")!.run({ tendy: to, words, id: nextSay(), goes: "now", files: [] }, { kind: "app", made: { kind: "asked" }, claim: null }, life.signal),
+    say: (to, words) => route(table, options()).find((one) => one.name === "tendies.say")!.run({ tendy: to, words, id: nextSay(), goes: "now", files: [], pointed: [] }, { kind: "app", made: { kind: "asked" }, claim: null }, life.signal),
     stop: (to) => route(table, options()).find((one) => one.name === "tendies.stop")!.run({ tendy: to }, { kind: "app", made: { kind: "asked" }, claim: null }, life.signal),
     follow: () => {
       const stop = new AbortController()

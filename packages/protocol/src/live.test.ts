@@ -5,7 +5,7 @@ import { liveAsk, liveLine, type LiveLine } from "./live"
 
 const decoded = (line: unknown) => decodeWith(liveLine, line)
 
-const PAGE = { rows: [{ n: 0, at: "2026-11-18T09:00:00.000Z", row: { kind: "person", words: "put jam on the shelf", id: "say-1", files: [], how: { kind: "typed" } } }], older: null, newer: null }
+const PAGE = { rows: [{ n: 0, at: "2026-11-18T09:00:00.000Z", row: { kind: "person", words: "put jam on the shelf", id: "say-1", files: [], pointed: [], how: { kind: "typed" } } }], older: null, newer: null }
 
 describe("a line of a Tendy's changes", () => {
   test("first says where things stand: the epoch, the number it stands at, the last page and every open item", () => {
@@ -19,7 +19,7 @@ describe("a line of a Tendy's changes", () => {
         { kind: "message", item: "m.1", words: "Jam is" },
         { kind: "tool", item: "call_1", tool: "command", input: { kind: "said", input: { command: "ls" } }, output: "a.ts\n" },
       ],
-      queued: [{ id: "say-2" as never, words: "and the honey", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }],
+      queued: [{ id: "say-2" as never, words: "and the honey", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }],
     }
     expect(decoded(stand)).toEqual({ kind: "decoded", value: stand })
     expect(decoded({ ...stand, n: -1 }).kind).toBe("refused")
@@ -35,7 +35,7 @@ describe("a line of a Tendy's changes", () => {
       { kind: "grew", item: "call_1", grown: { kind: "replaced", text: "a.ts\nb.ts\n" } },
       { kind: "closed", item: "m.1" },
       { kind: "interrupted" },
-      { kind: "queued", queued: [{ id: "say-2", words: "and the honey", files: [], waits: { kind: "steering" }, from: { kind: "person" }, about: { kind: "nothing" } }] },
+      { kind: "queued", queued: [{ id: "say-2", words: "and the honey", files: [], pointed: [], waits: { kind: "steering" }, from: { kind: "person" }, about: { kind: "nothing" } }] },
     ]
     expect(changes.map((change, n) => decoded({ kind: "change", n: n + 1, change }).kind)).toEqual(changes.map(() => "decoded"))
     expect(decoded({ kind: "change", n: 1, change: { kind: "grew", item: "m.1", grown: { kind: "shrank", text: "" } } }).kind).toBe("refused")
@@ -44,7 +44,7 @@ describe("a line of a Tendy's changes", () => {
 
   test("says which of the person's messages wait queued or are being steered, each by the id its page sent it under, and nothing else", () => {
     const queued = (one: unknown) => decoded({ kind: "change", n: 1, change: { kind: "queued", queued: [one] } }).kind
-    expect([queued({ id: "say-2", words: "x", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }), queued({ id: "say-2", words: "x", files: [], waits: "sent", from: { kind: "person" } }), queued({ words: "x", files: [], waits: { kind: "queued" } })]).toEqual(["decoded", "refused", "refused"])
+    expect([queued({ id: "say-2", words: "x", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }), queued({ id: "say-2", words: "x", files: [], pointed: [], waits: "sent", from: { kind: "person" } }), queued({ words: "x", files: [], pointed: [], waits: { kind: "queued" } })]).toEqual(["decoded", "refused", "refused"])
     const { queued: _queued, ...without } = { kind: "stand", epoch: "e-1", n: 0, page: PAGE, open: [], queued: [] }
     expect(decoded(without).kind).toBe("refused")
   })

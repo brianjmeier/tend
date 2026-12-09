@@ -81,7 +81,7 @@ test("a question a Tendy at Home's program asks is in devbox's data as asked by 
     const pair = await keptPair()
     const { near } = await atHome(pair)
     const asked = async (words: string): Promise<Data> => {
-      await rpc(pair.home, "tendies.say", pair.home.app, { tendy: near, words, id: sayOf(words), goes: "now", files: [] })
+      await rpc(pair.home, "tendies.say", pair.home.app, { tendy: near, words, id: sayOf(words), goes: "now", files: [], pointed: [] })
       return dataUntil(pair.far(), (data) => data.asks.some((ask) => ask.askedBy === "program"))
     }
     const first = await asked("ask the person whether to go on")
@@ -224,7 +224,7 @@ test("with the link down, words to the root, an answer to its ask and a proposal
     await cutOff(pair)
     await until(() => firstData(pair.far()), () => true)
     const answers = [
-      await rpc(pair.far(), "tendies.say", pair.far().app, { tendy: root, words: "while the link was down", id: sayOf("while the link was down"), goes: "now", files: [] }),
+      await rpc(pair.far(), "tendies.say", pair.far().app, { tendy: root, words: "while the link was down", id: sayOf("while the link was down"), goes: "now", files: [], pointed: [] }),
       await rpc(pair.far(), "asks.answer", pair.far().app, { ask, version: 1, replies: [{ kind: "picked", labels: ["No"], words: "" }] }),
       await rpc(pair.far(), "boards.propose", pair.far().app, { board: { kind: "home" }, edit: { kind: "remove", region: "asks" } }),
     ]
@@ -327,7 +327,7 @@ test("devbox holding Home, opened again while the machine that dials it is stopp
     const far = await pair.restartFar()
     const { data } = await firstData(far)
     const words = "hello Home, alone on devbox"
-    const said = await rpc(far, "tendies.say", far.app, { tendy: root, words, id: sayOf(words), goes: "now", files: [] })
+    const said = await rpc(far, "tendies.say", far.app, { tendy: root, words, id: sayOf(words), goes: "now", files: [], pointed: [] })
     const heard = await until(async () => far.program.deliveries().map((one) => one.text).join("\n"), (texts) => texts.includes(words))
     await pair.stopFar()
     expect([homeKnownOf(data).kind, data.tendies.find((one) => one.parent === null)?.id, kindOfBody(said.body), heard.includes(words)]).toEqual(["home", root, "done", true])
@@ -398,7 +398,7 @@ test("the phone paired with devbox, which holds Home, reconnects through the rel
     const proved = await phone.prove(device, seal)
     const listed = JSON.parse(new TextDecoder().decode((await phone.request("POST", "/v1/rpc/tendies.list", {})).body)) as readonly TendyLine[]
     const words = "hello Home, from the phone alone"
-    const said = await phone.request("POST", "/v1/rpc/tendies.say", { tendy: root, words, id: sayOf(words), goes: "now", files: [] })
+    const said = await phone.request("POST", "/v1/rpc/tendies.say", { tendy: root, words, id: sayOf(words), goes: "now", files: [], pointed: [] })
     const heard = await until(async () => far.program.deliveries().map((one) => one.text).join("\n"), (texts) => texts.includes(words))
     phone.close()
     await pair.stopFar()
@@ -433,7 +433,7 @@ test("with Home on devbox, a Builder starts under it on each machine from the di
     const far = await startOn(pair.home, root, "devbox", "yolo")
     pair.home.program.play([{ kind: "say", text: "heard you here" }])
     pair.far().program.play([{ kind: "say", text: "heard you on devbox" }])
-    const said = [await rpc(pair.home, "tendies.say", pair.home.app, { tendy: near, words: "hello here", id: sayOf("hello here"), goes: "now", files: [] }), await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "hello devbox", id: sayOf("hello devbox"), goes: "now", files: [] })]
+    const said = [await rpc(pair.home, "tendies.say", pair.home.app, { tendy: near, words: "hello here", id: sayOf("hello here"), goes: "now", files: [], pointed: [] }), await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "hello devbox", id: sayOf("hello devbox"), goes: "now", files: [], pointed: [] })]
     const answered = async (tendy: TendyId) => (await until(() => rowsOf(pair.home, tendy), (seen) => seen.some((row) => row.kind === "agent"))).filter((row) => row.kind === "agent").length
     const turns = [await answered(near), await answered(far)]
     const home = await pair.restartHome()
@@ -473,7 +473,7 @@ test("Home, with a garden on each machine, moves to devbox by the person's press
     const nearReads = await leapedUntil(pair.clock, async () => listedOf((await rpc(pair.home, "tendies.settings", pair.home.app, { tendy: near })).body).find(([id]) => id === "automations"), (seen) => seen?.[1] === "on")
     const tree = (await linesOf(pair.home)).filter((one) => one.id !== root).map((one) => [one.id, one.parent, one.machine]).sort()
     const launched = pair.far().program.launches().length
-    const said = await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "hello Home, now on devbox", id: sayOf("hello Home, now on devbox"), goes: "now", files: [] })
+    const said = await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "hello Home, now on devbox", id: sayOf("hello Home, now on devbox"), goes: "now", files: [], pointed: [] })
     await until(async () => pair.far().program.deliveries().map((one) => one.text).join("\n"), (texts) => texts.includes("hello Home, now on devbox"))
     const heard = pair.far().program.deliveries().map((one) => one.text).join("\n")
     await homeIdle(pair.far(), root)
@@ -548,7 +548,7 @@ test("with the first machine cut off, Move Home here on devbox claims Home from 
     await until(() => keptCopyOn(pair.far()), (copy) => copy !== null)
     await pair.cut()
     pair.home.program.play([{ kind: "say", text: "heard while cut off" }])
-    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "said while cut off", id: sayOf("said while cut off"), goes: "now", files: [] })
+    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "said while cut off", id: sayOf("said while cut off"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(pair.home, root), (rows) => rows.some((row) => row.kind === "agent"))
     await homeIdle(pair.home, root)
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "automations", path: [], value: "on" })
@@ -594,7 +594,7 @@ test("with the first machine cut off, devbox shows Home unreached: the garden on
     await pair.cut()
     const known = homeKnownOf(await leapedUntil(pair.clock, async () => (await firstData(pair.far())).data, (data) => homeKnownOf(data).kind === "unreached"))
     const words = "hello Moss, with Home out of reach"
-    const said = await rpc(pair.far(), "tendies.say", pair.far().app, { tendy: there, words, id: sayOf(words), goes: "now", files: [] })
+    const said = await rpc(pair.far(), "tendies.say", pair.far().app, { tendy: there, words, id: sayOf(words), goes: "now", files: [], pointed: [] })
     const heard = await until(async () => pair.far().program.deliveries().map((one) => one.text).join("\n"), (texts) => texts.includes(words))
     await pair.stop()
     const unreached = known.kind === "unreached" ? { on: known.on, gardens: known.gardens.map((one) => [one.id, one.stands]), movable: known.movable } : known.kind

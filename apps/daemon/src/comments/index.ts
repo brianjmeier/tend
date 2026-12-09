@@ -16,6 +16,7 @@ import {
   thread as threadCodec,
   threadAboutOf,
   ThreadId,
+  pointedLine,
   titleOf,
   RegionId,
   type AskId,
@@ -29,6 +30,7 @@ import {
   type Letter,
   type MailAbout,
   type PageId,
+  type Pointed,
   type TendyId,
   type Thread,
   type Titled,
@@ -66,6 +68,7 @@ export type Comments = {
   threads(tendy: TendyId): readonly Thread[]
   shown(): readonly Thread[]
   belongsTo(thread: ThreadId): TendyId | null
+  pointedLines(to: TendyId, pointed: readonly Pointed[]): readonly string[]
 }
 
 type Send = { readonly key: string; readonly threads: readonly ThreadId[] }
@@ -301,6 +304,10 @@ export const comments = ({ world, writer, place, pages, regionName, regions, ask
     clear,
     threads: (tendy) => allKept().filter((one) => inThread(one, { kind: "tendy", tendy })),
     belongsTo: (id) => allKept().find((one) => one.id === id)?.tendy ?? null,
+    pointedLines: (to, pointed) => pointed.map((one) => {
+      const line = pointedLine(one, namingOf(one.tendy, regions(one.tendy)))
+      return one.tendy === to ? line : `${line}, drawn by ${nameOf(one.tendy)}`
+    }),
     shown: () => {
       const doc = writer.doc()
       return tendiesKept(doc).flatMap((tendy) => (place(tendy).kind === "here" ? keptOf(doc, tendy) : []))

@@ -3,7 +3,7 @@ import { at, decodeWith, dict, empty, flag, isRecord, json, list, nullable, refi
 import { readingAt } from "./reading-at"
 import { answer, doneCodec, hand, refusal, refusalRecord, type Answer, type Hand, type Refusal } from "./answer"
 import { answered, answering, ask, dismissing, type Answering, type Dismissing } from "./ask"
-import { letter, mailAbout, type Letter, type MailAbout } from "./comments"
+import { letter, mailAbout, pointed, type Letter, type MailAbout, type Pointed } from "./comments"
 import { letterFromCodec, type LetterFrom } from "./letter-from"
 import { pageToldRefusal } from "./page-contract"
 import { filter, boardFilter } from "./filters"
@@ -243,8 +243,8 @@ export const replyOn = struct<ReplyOn>({ thread: ThreadId, body: text })
 export type Goes = "now" | "after"
 export const goes = words<Goes>(["now", "after"])
 
-export type Saying = { readonly tendy: TendyId; readonly words: string; readonly id: SayId; readonly goes: Goes; readonly files: readonly FileId[] }
-export const saying = struct<Saying>({ tendy: TendyId, words: text, id: SayId, goes, files: list(FileId) })
+export type Saying = { readonly tendy: TendyId; readonly words: string; readonly id: SayId; readonly goes: Goes; readonly files: readonly FileId[]; readonly pointed: readonly Pointed[] }
+export const saying = struct<Saying>({ tendy: TendyId, words: text, id: SayId, goes, files: list(FileId), pointed: list(pointed) })
 
 export { DRAFT_BYTES }
 

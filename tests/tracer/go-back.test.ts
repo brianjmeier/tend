@@ -54,9 +54,9 @@ const ran = async (root: string): Promise<Seen> => {
     const folder = `${under}/work/${builder}`
     const launch = async (): Promise<Launch> => ({ pid: await read(`${folder}/pid`), args: (await read(`${folder}/args`)).split("\n") })
 
-    await call("tendies.say", { tendy: builder, words: "first light", id: SayId.spelled("say-81"), goes: "now", files: [] })
+    await call("tendies.say", { tendy: builder, words: "first light", id: SayId.spelled("say-81"), goes: "now", files: [], pointed: [] })
     await until("the answer to the first words", rows, answeredAt("first light"))
-    await call("tendies.say", { tendy: builder, words: "second wind", id: SayId.spelled("say-82"), goes: "now", files: [] })
+    await call("tendies.say", { tendy: builder, words: "second wind", id: SayId.spelled("say-82"), goes: "now", files: [], pointed: [] })
     const twice = await until("the answer to the second words", rows, answeredAt("second wind"))
     const point = twice.find((one) => one.row.kind === "person" && one.row.words === "second wind")
     if (point === undefined) throw new Error(`no row holds the second words: ${JSON.stringify(twice)}`)
@@ -68,7 +68,7 @@ const ran = async (root: string): Promise<Seen> => {
     const before = await launch()
     const back = await call("tendies.goBack", { tendy: builder, row: point.n })
     const after = await until("the Builder launched again", launch, (seen) => seen.pid !== "" && seen.pid !== before.pid)
-    await call("tendies.say", { tendy: builder, words: "fresh start", id: SayId.spelled("say-83"), goes: "now", files: [] })
+    await call("tendies.say", { tendy: builder, words: "fresh start", id: SayId.spelled("say-83"), goes: "now", files: [], pointed: [] })
     const answered = await until("the answer to the words after going back", rows, answeredAt("fresh start"))
     daemon.kill("SIGTERM")
     await daemon.exited

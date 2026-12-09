@@ -1,4 +1,4 @@
-import { attachedFileLine, FOUR_IMAGES, splitInline, withAttachmentManifest, wordsWithImages } from "../attachments"
+import { attachedFileLine, FOUR_IMAGES, splitInline, withAttachmentManifest, withSelection, wordsWithImages } from "../attachments"
 import type { Delivery } from "../index"
 
 export type Framed = { readonly kind: "frame"; readonly frame: string } | { readonly kind: "refused"; readonly why: string }
@@ -6,7 +6,7 @@ export type Framed = { readonly kind: "frame"; readonly frame: string } | { read
 export const promptFrame = (delivery: Delivery): Framed => {
   const split = splitInline(delivery.attachments, FOUR_IMAGES)
   if (split.kind === "refused") return split
-  const text = withAttachmentManifest(wordsWithImages(delivery.text, split.images.length), split.others.map(attachedFileLine))
+  const text = withSelection(withAttachmentManifest(wordsWithImages(delivery.text, split.images.length), split.others.map(attachedFileLine)), delivery.pointed)
   return {
     kind: "frame",
     frame: JSON.stringify({

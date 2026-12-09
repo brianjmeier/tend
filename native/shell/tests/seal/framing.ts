@@ -238,7 +238,7 @@ const NARROW_COMPOSERS = [348, 240] as const
 const narrowComposer = (width: number): string => `the composer at ${width} px, running on pi-stand-in · plain`
 
 const TALKED: readonly TranscriptRow[] = Array.from({ length: 40 }, (_, n): TranscriptRow =>
-  n % 2 === 0 ? { kind: "person", words: `Message ${n}: tidy the shelf and say what you moved.`, id: null, files: [], how: { kind: "typed" } } : { kind: "agent", words: `I moved the jars on row ${n} to the left, dusted the shelf and put the labels back in their order.`, ended: { kind: "whole" } },
+  n % 2 === 0 ? { kind: "person", words: `Message ${n}: tidy the shelf and say what you moved.`, id: null, files: [], pointed: [], how: { kind: "typed" } } : { kind: "agent", words: `I moved the jars on row ${n} to the left, dusted the shelf and put the labels back in their order.`, ended: { kind: "whole" } },
 )
 
 type Crowd = "nothing" | "three asks" | "three asks, review notes and widgets"
@@ -265,7 +265,7 @@ const talking = (key: string, above: Crowd, transcript: "shown" | "hidden") => {
   const stand: LiveLine = { kind: "stand", epoch: "e-seal", n: TALKED.length, page: { rows: TALKED.map((row, n) => ({ n, at: "2026-11-11T11:30:00.000Z", row })), older: null, newer: null }, open: [], queued: [] }
   const hosting: TendyHosting = { displayName: tendy.name, alive: true, role: RoleId.spelled("builder"), pinned: null, ladders: [], worktree: false, facts: [], limit: null, runsOn: { program: Program.spelled(LONGEST_ROUTE.program), credential: null, model: LONGEST_ROUTE.model, effort: LONGEST_ROUTE.effort }, programs: [{ name: Program.spelled(LONGEST_ROUTE.program), kind: "claude-code", shown: "Claude Code" }], can: { steer: false, compact: true }, commands: [], widgets: crowded ? WIDGETED : [], continues: false }
   const client = fakeClient({ live: [stand], reachable: true, script: { "tendies.hosting": () => answered(hosting) }, stream: [] })
-  const talk = createElement(Talk, { key, platform: "mac", asked: "shown", transcript, client, ids: seqIds(), data, tendy, now: FIXTURE_NOW, viewer: { timeZone: "UTC", locale: "en-US" }, outside: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }) }, leaves: { random: () => 0, still: () => true }, notice: () => {}, held: crowded ? { ...NOTHING_HELD, notes: NOTED } : NOTHING_HELD, onHeld: () => {}, onSettings: () => {}, stashAt: NOWHERE, sendsAt: NOWHERE, readingAt: NOWHERE, boxes: { hold: () => () => {} }, stops: stopsOf(), onAct: () => {}, files: { pick: async () => [], read: async (file: File) => new Uint8Array(await file.arrayBuffer()) } })
+  const talk = createElement(Talk, { key, pointing: [], platform: "mac", asked: "shown", transcript, client, ids: seqIds(), data, tendy, now: FIXTURE_NOW, viewer: { timeZone: "UTC", locale: "en-US" }, outside: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }) }, leaves: { random: () => 0, still: () => true }, notice: () => {}, held: crowded ? { ...NOTHING_HELD, notes: NOTED } : NOTHING_HELD, onHeld: () => {}, onSettings: () => {}, stashAt: NOWHERE, sendsAt: NOWHERE, readingAt: NOWHERE, boxes: { hold: () => () => {} }, stops: stopsOf(), onAct: () => {}, files: { pick: async () => [], read: async (file: File) => new Uint8Array(await file.arrayBuffer()) } })
   return createElement(
     WordsContext.Provider,
     { value: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null } },

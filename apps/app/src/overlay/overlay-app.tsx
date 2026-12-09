@@ -8,7 +8,7 @@ import { homeOf, type Acts, type DrawnPage } from "../../../../packages/view/src
 import type { Thread, WaitingCall } from "../../../../packages/protocol/src/index"
 import type { Clock, Ids } from "../../../../packages/world/src/index"
 import type { FilePorts } from "../composer/attachments"
-import { NOTHING_HELD, Talk, type Held } from "../conversation/conversation"
+import { NOTHING_HELD, PointingTalk, type Held } from "../conversation/conversation"
 import type { Boxes } from "../conversation/use-box-commands"
 import { Sprite } from "../face/sprite"
 import { WINDOW_REACH } from "../kit/offered"
@@ -195,7 +195,7 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
                 </button>
                 {talking !== null ? (
                   <div ref={surface} data-overlay-tray="" className="flex min-h-0 w-full flex-1 flex-col gap-2 rounded-palette border border-line-strong bg-card px-3 py-3 shadow-pop">
-                    <Talk
+                    <PointingTalk
                       platform={platform}
                       asked="shown"
                       transcript="shown"

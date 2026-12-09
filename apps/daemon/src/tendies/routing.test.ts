@@ -101,7 +101,7 @@ const listing = async (items: readonly FallbackItem[], credentials: readonly Cre
       await settle()
     },
     say: async (words) => {
-      await talks.of(TENDY)!.deliver({ by: PERSON, words, kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
+      await talks.of(TENDY)!.deliver({ by: PERSON, words, kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
       await settle()
     },
     rows: async () => (await talks.pages(TENDY).page(null)).rows.map((row) => row.row).filter((row) => row.kind !== "turn"),
@@ -132,7 +132,7 @@ describe("a Tendy is moved when its route is spent", () => {
     const plans = b.program.launches()
     expect([routes(b.program), plans[1]?.resume?.kind, b.ran.live(TENDY)?.built.home, b.ran.live(TENDY)?.leftFrom]).toEqual([[ONE, TWO], "continue", ONE, ONE])
     expect((await b.rows()).map((row) => said(row))).toEqual([
-      { kind: "person", words: "build it", id: null, files: [], how: { kind: "typed" } },
+      { kind: "person", words: "build it", id: null, files: [], pointed: [], how: { kind: "typed" } },
       "stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account two: stand-in on the account one is spent.",
       { kind: "mail", from: { kind: "tend" }, words: "build it", about: { kind: "nothing" } },
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
@@ -165,7 +165,7 @@ describe("a Tendy is moved when its route is spent", () => {
     expect([early, routes(b.program), turnsAtClimb - turnsBefore, b.ran.live(TENDY)?.leftFrom]).toEqual([2, [ONE, TWO, ONE], 0, null])
     expect((await b.rows()).slice(-3).map((row) => said(row))).toEqual([
       "stand-in → stand-in: Tend moved this conversation from stand-in on the account two to stand-in on the account one: stand-in on the account one is free again.",
-      { kind: "person", words: "and the tests", id: null, files: [], how: { kind: "typed" } },
+      { kind: "person", words: "and the tests", id: null, files: [], pointed: [], how: { kind: "typed" } },
       { kind: "agent", words: "back on one", ended: { kind: "whole" } },
     ])
     await b.stop()
@@ -376,7 +376,7 @@ describe("a move to another program", () => {
       "and the tests",
     ].join("\n\n"))
     expect((await b.rows()).slice(2).map((row) => said(row))).toEqual([
-      { kind: "person", words: "and the tests", id: null, files: [], how: { kind: "typed" } },
+      { kind: "person", words: "and the tests", id: null, files: [], pointed: [], how: { kind: "typed" } },
       "Moved from stand-in to pi. pi gets this conversation's history with the next message.",
       "stand-in → pi: Tend moved this conversation from stand-in on the account one to pi on the account two: stand-in on the account one is spent.",
       { kind: "mail", from: { kind: "tend" }, words: "and the tests", about: { kind: "nothing" } },
@@ -403,7 +403,7 @@ describe("a pin takes effect at once", () => {
     expect((await b.rows()).slice(2).map((row) => said(row))).toEqual([
       "Moved from stand-in to pi. pi gets this conversation's history with the next message.",
       "stand-in → pi: Tend moved this conversation from stand-in on the account one to pi on its own sign-in: its pin changed.",
-      { kind: "person", words: "and the tests", id: null, files: [], how: { kind: "typed" } },
+      { kind: "person", words: "and the tests", id: null, files: [], pointed: [], how: { kind: "typed" } },
       { kind: "agent", words: "on pi", ended: { kind: "whole" } },
     ])
     expect(b.choices.land(TENDY, PICKED).reason).toBe("asAsked")
@@ -452,13 +452,13 @@ describe("a warning near a limit", () => {
       "This conversation moved to you from the program stand-in, because stand-in nearly reached its usage limit. You are continuing a conversation another agent started. Its handoff:\n\nGoal: build it. Done: the parser. Next: the tests.\n\nand the tests",
     )
     expect((await b.rows()).map((row) => said(row))).toEqual([
-      { kind: "person", words: "build it", id: null, files: [], how: { kind: "typed" } },
+      { kind: "person", words: "build it", id: null, files: [], pointed: [], how: { kind: "typed" } },
       { kind: "agent", words: "on it", ended: { kind: "whole" } },
       { kind: "mail", from: { kind: "tend" }, words: HANDOFF_ASKED, about: { kind: "nothing" } },
       { kind: "agent", words: "Goal: build it. Done: the parser. Next: the tests.", ended: { kind: "whole" } },
       "Moved from stand-in to stand-in. stand-in gets the handoff stand-in wrote, not the whole history, with the next message.",
       "stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account two: stand-in on the account one nearly reached its usage limit.",
-      { kind: "person", words: "and the tests", id: null, files: [], how: { kind: "typed" } },
+      { kind: "person", words: "and the tests", id: null, files: [], pointed: [], how: { kind: "typed" } },
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
     ])
     await b.stop()
@@ -694,7 +694,7 @@ describe("a turn that ends well on an account", () => {
     const other = b.talks.of(OTHER)
     if (other === null) throw new Error("the other Tendy has a conversation")
     b.program.play([{ kind: "say", text: "answered on two" }])
-    await other.deliver({ by: PERSON, words: "check two", kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
+    await other.deliver({ by: PERSON, words: "check two", kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
     await settle()
     b.program.play([{ kind: "say", text: "tests done" }])
     await b.say("and the tests")
@@ -774,8 +774,8 @@ describe("a refusal is charged to the account that gave it", () => {
     b.program.play([{ kind: "say", text: "and on" }])
     const conversation = b.talks.of(TENDY)!
     const release = b.holdStore()
-    void conversation.deliver({ by: PERSON, words: "build it", kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
-    void conversation.deliver({ by: PERSON, words: "continue", kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
+    void conversation.deliver({ by: PERSON, words: "build it", kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
+    void conversation.deliver({ by: PERSON, words: "continue", kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
     await settle()
     release()
     await settle()
@@ -986,7 +986,7 @@ describe("a Tendy standing on an account marked signed out", () => {
   const SIGNED_OUT: ModelRefusal = { kind: "signed-out" }
   const MOSS = TendyId.spelled("t-moss")
   const pickTwo = { program: STAND_IN, credential: { kind: "home" as const, name: CredentialName.spelled("two") }, model: null, effort: null }
-  const mailFromMoss = (words: string) => ({ by: { kind: "tendy" as const, tendy: MOSS }, words, kind: "mail" as const, id: null, goes: "now" as const, files: [], letter: null, pressed: null })
+  const mailFromMoss = (words: string) => ({ by: { kind: "tendy" as const, tendy: MOSS }, words, kind: "mail" as const, id: null, goes: "now" as const, files: [], pointed: [], letter: null, pressed: null })
 
   test("mail from a peer is never sent there: routing hears of it as of the person's words, moves the Tendy along its map, and the mail goes once where it lands", async () => {
     const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))

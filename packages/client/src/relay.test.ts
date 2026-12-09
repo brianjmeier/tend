@@ -81,7 +81,7 @@ describe("the client over the relay", () => {
   test("a call in flight when the line drops answers unreachable and is never sent again", async () => {
     const side = await sideOf(sceneOf({ script: { "tendies.list": () => answered([]) } }), OURS, ["tendies.say"])
     await until(() => side.client.state().kind === "up")
-    const pending = side.client.call("tendies.say", { tendy: TendyId.spelled("t-moss"), words: "hello", id: "say-1" as never, goes: "now", files: [] })
+    const pending = side.client.call("tendies.say", { tendy: TendyId.spelled("t-moss"), words: "hello", id: "say-1" as never, goes: "now", files: [], pointed: [] })
     await until(() => side.daemon.asked.some((one) => one.path === "/v1/rpc/tendies.say"))
     side.fake.lines.drop()
     const answer = await pending

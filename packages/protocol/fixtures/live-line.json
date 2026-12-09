@@ -13,6 +13,7 @@
             "words": "Start with the slowest query.",
             "id": "say-1",
             "files": [],
+            "pointed": [],
             "how": {
               "kind": "typed"
             }
@@ -117,6 +118,7 @@
           "words": "Start with the slowest query.",
           "id": "say-1",
           "files": [],
+          "pointed": [],
           "how": {
             "kind": "typed"
           }

@@ -80,14 +80,14 @@ export const clientContract = (name: string, make: MakeClient): void => {
 
     test("an error frame comes back as a refusal value with its kind and why", async () => {
       const scene = sceneOf({ script: { "tendies.say": () => failed(400, "invalid", "words must be text") } })
-      const answer = await using(make, scene, (client) => client.call("tendies.say", { tendy: MOSS, words: "hello", id: SayId.spelled("say-71"), goes: "now", files: [] }))
+      const answer = await using(make, scene, (client) => client.call("tendies.say", { tendy: MOSS, words: "hello", id: SayId.spelled("say-71"), goes: "now", files: [], pointed: [] }))
       expect(isRefused(answer)).toBe(true)
       expect(answer).toMatchObject({ kind: "invalid", why: "words must be text" })
     })
 
     test("a call that waits comes back as a marked wait with the id it waits under and the machine, never as an answer or a refusal", async () => {
       const scene = sceneOf({ script: { "tendies.say": () => waiting("call-7", "devbox") } })
-      const answer = await using(make, scene, (client) => client.call("tendies.say", { tendy: MOSS, words: "hello", id: SayId.spelled("say-78"), goes: "now", files: [] }))
+      const answer = await using(make, scene, (client) => client.call("tendies.say", { tendy: MOSS, words: "hello", id: SayId.spelled("say-78"), goes: "now", files: [], pointed: [] }))
       expect([isWaits(answer), isRefused(answer)]).toEqual([true, false])
       expect(answer).toEqual({ id: "call-7", machine: "devbox" } as never)
     })
@@ -140,8 +140,8 @@ export const clientContract = (name: string, make: MakeClient): void => {
         await client.call("tendies.keepDraft", { tendy: MOSS, draft: "then the honey" }),
         await client.call("tendies.draft", { tendy: MOSS }),
         await client.call("tendies.sent", { tendy: MOSS }),
-        await client.call("tendies.say", { tendy: MOSS, words: "now", id: SayId.spelled("say-now"), goes: "now", files: [] }),
-        await client.call("tendies.say", { tendy: MOSS, words: "later", id: SayId.spelled("say-later"), goes: "after", files: [] }),
+        await client.call("tendies.say", { tendy: MOSS, words: "now", id: SayId.spelled("say-now"), goes: "now", files: [], pointed: [] }),
+        await client.call("tendies.say", { tendy: MOSS, words: "later", id: SayId.spelled("say-later"), goes: "after", files: [], pointed: [] }),
       ])
       expect(answers.slice(0, 3)).toEqual([{ kept: MOSS }, "then the honey", ["first", "second"]])
       expect(said).toEqual(["now", "after"])

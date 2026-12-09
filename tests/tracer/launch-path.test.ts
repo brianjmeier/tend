@@ -63,7 +63,7 @@ const ran = async (): Promise<Seen> => {
     const answer = (await rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })) as Answer
     const builder = startedBy(answer)
     if (builder === null) throw new Error(`tendies.start did not start a Builder: ${JSON.stringify(answer)}`)
-    await rpc("tendies.say", { tendy: builder, words: "hello", id: "say-1", goes: "now", files: [] })
+    await rpc("tendies.say", { tendy: builder, words: "hello", id: "say-1", goes: "now", files: [], pointed: [] })
     const rows = await waits.until(
       `${builder}'s answer`,
       async () => ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn"),
