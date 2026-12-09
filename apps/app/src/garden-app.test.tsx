@@ -1654,7 +1654,7 @@ describe("the garden shell on the daemon's data", () => {
       expect(within(lostLine()!).getByRole("button", { name: "Try now" }).querySelector("svg")).not.toBeNull()
     })
 
-    test("while Tend is not reachable the sidebar's foot no longer says a machine is in reach, and says it again once the link is back", async () => {
+    test("the sidebar's foot names no machine while every machine is in reach, nor while Tend is not reachable", async () => {
       const shown = mounted({})
       await waitFor(() => gardenLine(MOSS))
       const footSays = (): string => document.querySelector("[data-side-foot]")?.textContent ?? "no foot"
@@ -1665,7 +1665,7 @@ describe("the garden shell on the daemon's data", () => {
       shown.client.reaches(true)
       for (let second = 0; second < 3; second += 1) await waited(shown.clock, 1_000)
       await waitFor(() => expect(lostLine()).toBeNull())
-      expect([before.includes("in reach"), lost[0], String(lost[1]).includes("in reach"), lost[2], footSays().includes("in reach")]).toEqual([true, true, false, true, true])
+      expect([before.includes("reach"), lost[0], String(lost[1]).includes("reach"), lost[2], footSays().includes("reach")]).toEqual([false, true, false, true, false])
     })
 
     test("a stream the daemon ends cleanly is lost the same way", async () => {

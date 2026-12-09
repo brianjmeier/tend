@@ -8,10 +8,10 @@ import { drawnLive } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 
-test("Machines as a line say which machines are in reach and which are not", () => {
-  expect(drawnLive('root = Stack("stack", [Machines("line")])', fixture()).view.container.textContent).toBe("this machine and devbox in reach")
+test("Machines as a line name only the machines out of reach", () => {
+  expect(drawnLive('root = Stack("stack", [Machines("line")])', fixture()).view.container.textContent).toBe("")
   cleanup()
-  expect(drawnLive('root = Stack("stack", [Machines("line")])', linkDownFixture()).view.container.textContent).toBe("this machine in reach · devbox out of reach")
+  expect(drawnLive('root = Stack("stack", [Machines("line")])', linkDownFixture()).view.container.textContent).toBe("devbox out of reach")
 })
 
 test("Machines as a list give each machine a row: in reach or not, when it was last heard, and how many Tendies run on it", () => {

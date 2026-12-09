@@ -15,9 +15,8 @@ const inReach = (entry: MachineEntry): boolean => entry.kind !== "notConnected"
 const named = (placeOf: (machine: string) => string, entries: readonly MachineEntry[]): string => entries.map((entry) => placeOf(entry.machine)).join(" and ")
 
 const lineOf = (live: Live, placeOf: (machine: string) => string): string => {
-  const up = live.data.machines.filter(inReach)
   const out = live.data.machines.filter((entry) => !inReach(entry))
-  return [up.length > 0 ? `${named(placeOf, up)} in reach` : "", out.length > 0 ? `${named(placeOf, out)} out of reach` : ""].filter((words) => words !== "").join(" · ")
+  return out.length > 0 ? `${named(placeOf, out)} out of reach` : ""
 }
 
 const factsOf = (live: Live, entry: MachineEntry): string =>
@@ -25,12 +24,14 @@ const factsOf = (live: Live, entry: MachineEntry): string =>
 
 function Line({ live }: { readonly live: Live }) {
   const placeOf = useMachineWords()(live.data)
+  const words = lineOf(live, placeOf)
+  if (words === "") return null
   return (
     <p className="m-0 flex min-w-0 items-center gap-2 text-meta text-muted">
       <span className="flex-none text-faint">
         <Icon name="machine" size={14} />
       </span>
-      <span className="min-w-0">{lineOf(live, placeOf)}</span>
+      <span className="min-w-0">{words}</span>
     </p>
   )
 }
