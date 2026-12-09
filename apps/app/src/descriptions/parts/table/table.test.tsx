@@ -82,3 +82,12 @@ test("kept data the kit now refuses is never drawn as nothing: the reason is sai
   const view = drawnFrom('root = Stack("stack", [Table("Wide", ["A", "B", "C", "D", "E", "F", "G", "H", "I"], [["1", "2", "3", "4", "5", "6", "7", "8", "9"]], false)])')
   expect(view.container.textContent).toContain("a table holds at most 8 columns, and this one holds 9")
 })
+
+test("a Table on a page widens what holds it so no column is cut off, and in a Board column, whose lane cannot grow, it scrolls inside its own box", () => {
+  const table = 'Table("Machines", ["Machine", "State", "Where"], [["Mossbank", ["Linked", "good"], "Shed"]], false)'
+  const contained = (text: string) => drawnFrom(text).getByRole("table").parentElement!.classList.contains("[contain:inline-size]")
+  const onPage = contained(`root = Stack("stack", [${table}])`)
+  cleanup()
+  const inLane = contained(`root = Stack("row", [Column("Doing", [${table}], "plain")])`)
+  expect([onPage, inLane]).toEqual([false, true])
+})

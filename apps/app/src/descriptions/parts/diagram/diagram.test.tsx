@@ -1,6 +1,6 @@
 import "../../../../test-support/dom"
 
-import { cleanup, fireEvent } from "@testing-library/react"
+import { cleanup, fireEvent, render } from "@testing-library/react"
 import { afterEach, describe, expect, test } from "bun:test"
 
 import { Branches } from "../../../../../../packages/kit/src/parts/branches/branches"
@@ -9,8 +9,12 @@ import { Compare } from "../../../../../../packages/kit/src/parts/compare/compar
 import { Diagram } from "../../../../../../packages/kit/src/parts/diagram/diagram"
 import { Split } from "../../../../../../packages/kit/src/parts/split/split"
 import { fixture } from "../../../../../../packages/view/src/fake"
-import { drawnOnCanvas, problemsOf } from "../../../../test-support/descriptions/seen"
+import { drawnOnCanvas, pressingPorts, problemsOf } from "../../../../test-support/descriptions/seen"
 import { drawnLive } from "../../../../test-support/descriptions/seen-live"
+import { windowFactsOn, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
+import { fakeScroll } from "../../../../test-support/scroll"
+import { Surface } from "../../description"
+import { windowOf } from "../../window"
 
 afterEach(cleanup)
 
@@ -87,4 +91,25 @@ test("on a canvas, a Diagram lays out for the room beside the conversation, neve
     return laid
   }
   expect(laidIn(300)).toEqual(laidIn(1200))
+})
+
+const NARROW = { width: 200, height: 900 }
+
+const diagramRoomOf = (onCanvas: boolean) => {
+  const scroll = fakeScroll()
+  scroll.placeOf = (element) => (element.hasAttribute("data-diagram-room") ? { width: NARROW.width, height: 0 } : null)
+  const view = onCanvas
+    ? drawnOnCanvas(Diagram.sample.text, NARROW, scroll.placeOf)
+    : render(<Surface text={Diagram.sample.text} ports={{ ...pressingPorts(() => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }) }} />)
+  const room = view.container.querySelector<HTMLElement>("[data-diagram-room]")!
+  const drawn = [Number(room.getAttribute("data-scale")) < 1, room.classList.contains("overflow-x-auto"), room.classList.contains("w-max")]
+  cleanup()
+  return drawn
+}
+
+test("in a narrow column a Diagram shrinks to fit and scrolls what still cannot, and on a canvas it is drawn at its own size so its card grows to hold it", () => {
+  expect([diagramRoomOf(false), diagramRoomOf(true)]).toEqual([
+    [true, true, false],
+    [false, false, true],
+  ])
 })

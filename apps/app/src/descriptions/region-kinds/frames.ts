@@ -8,9 +8,11 @@ export const CARD = cx(CARD_FACE, "w-[min(var(--container-reading),calc(100%-26p
 
 export type Width = "reading" | "its columns" | "its page"
 
-export const PLACED_READING = cx(HOLDS_ITS_CONTENT, "data-placed:w-[min(var(--container-reading),100%)]")
+const PLACED_WIDTH = "data-placed:w-[min(var(--container-reading),100%)]"
 
-export const UNFRAMED = cx("w-auto", PLACED_READING)
+export const PLACED_READING = cx(PLACED_WIDTH, "data-placed:min-w-min")
+
+export const UNFRAMED = cx("w-auto", HOLDS_ITS_CONTENT, PLACED_WIDTH)
 
 type Frame = { readonly look: string; readonly marks: Readonly<Record<`data-${string}`, string>> }
 
