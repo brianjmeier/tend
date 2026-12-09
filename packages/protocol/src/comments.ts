@@ -1,6 +1,6 @@
 import { at, isRecord, list, nullable, real, refined, struct, text, union, type At, type Decoder } from "./decode"
 import { closest, hand, PERSON, type Hand, type Refusal } from "./answer"
-import { letterFromWords } from "./letter-from"
+import { letterFromWords, mailOrFyi, ownCode, type OwnCode } from "./letter-from"
 import { andJoined } from "./prose"
 import type { Ask } from "./ask"
 import { AskId, PageId, RegionId, TendyId, ThreadId } from "./ids"
@@ -99,14 +99,20 @@ export type MailAbout =
   | { readonly kind: "page"; readonly page: PageId; readonly region: RegionId }
   | { readonly kind: "fyi" }
   | { readonly kind: "answer" }
+  | { readonly kind: "code"; readonly code: OwnCode; readonly told: "mail" | "fyi" }
 
-export const mailAbout = union<MailAbout>({ nothing: {}, comments: { threads: list(threadAbout) }, reply: { thread: threadAbout, reply: text }, page: { page: PageId, region: RegionId }, fyi: {}, answer: {} })
+export const mailAbout = union<MailAbout>({ nothing: {}, comments: { threads: list(threadAbout) }, reply: { thread: threadAbout, reply: text }, page: { page: PageId, region: RegionId }, fyi: {}, answer: {}, code: { code: ownCode, told: mailOrFyi } })
 
 export const ABOUT_FYI: MailAbout = { kind: "fyi" }
 
 export const ABOUT_NOTHING: MailAbout = { kind: "nothing" }
 
 export const ABOUT_ANSWER: MailAbout = { kind: "answer" }
+
+export const toldBy = (code: OwnCode | null, told: "mail" | "fyi"): MailAbout => {
+  if (code !== null) return { kind: "code", code, told }
+  return told === "fyi" ? ABOUT_FYI : ABOUT_NOTHING
+}
 
 export const threadAboutOf = (one: Thread): ThreadAbout => ({ id: one.id, about: one.about, body: one.body })
 

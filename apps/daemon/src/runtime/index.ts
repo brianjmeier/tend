@@ -1,4 +1,4 @@
-import { TEND_HAND, CheckId, closest, SayId, type Above, type AboveAt, decodeWith, readingAt, startedBy, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type CardPlace, type Erased, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, CheckId, closest, SayId, type Above, type AboveAt, decodeWith, readingAt, startedBy, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type CardPlace, type Erased, type GateAnswer, type Hand, type OwnCode, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
 import { cancelled, settleTool, type RunWatch } from "../../../../packages/tend/src/run"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Fetched } from "../../../../packages/tend/src/fetched"
@@ -107,9 +107,9 @@ export type RuntimeOptions = {
   readonly compactItself: (tendy: TendyId, keep: string) => Promise<Answer>
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
   readonly items: (garden: TendyId, id: SettingId) => readonly ListItem[]
-  readonly mail: (from: Hand, to: TendyId, body: string) => Promise<Answer>
+  readonly mail: (from: Hand, to: TendyId, body: string, code: OwnCode | null) => Promise<Answer>
   readonly assign: (from: Hand, to: TendyId, words: string) => Promise<Answer>
-  readonly fyi: (from: Hand, to: TendyId, body: string) => Promise<Answer>
+  readonly fyi: (from: Hand, to: TendyId, body: string, code: OwnCode | null) => Promise<Answer>
   readonly unfyi: (by: Hand, to: TendyId, fyi: SayId) => Promise<Answer>
   readonly told: (tendy: TendyId) => Promise<Telling>
   readonly ask: (by: Hand, raising: Raising) => Promise<Answer>
@@ -207,6 +207,13 @@ const notWired = (verb: string): Answer => refused("unreachable", `${verb} is no
 const NOT_ITS_TENDY = refused("denied", DRAWN_BY_ITS_TENDY)
 
 const ONLY_A_TENDY_LISTENS = "only a Tendy adds a listener, for itself: a toolkit and a role declare their own in listens"
+
+const ownCodeOf = (tend: Tend, toolkit: ToolkitId | null, to: TendyId): OwnCode | null => {
+  if (tend.caller.kind !== "tendy" || tend.caller.who.tendy !== to) return null
+  if (tend.madeBy.kind === "written") return { kind: "written" }
+  if (tend.madeBy.kind !== "listener") return null
+  return toolkit === null ? { kind: "role", role: tend.caller.role } : { kind: "toolkit", toolkit }
+}
 
 const asTendy = <A>(caller: Caller, otherwise: NoInfer<Awaited<A>>, work: (tendy: TendyId) => A): A | Awaited<A> => (caller.kind === "tendy" ? work(caller.who.tendy) : otherwise)
 
@@ -525,9 +532,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     offered: (_tend, toolkit, by) => offered(toolkit, by),
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
     close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),
-    mail: async (tend, to, body) => (tend.caller.kind === "person" && tend.madeBy.kind === "pressed" ? say(to, body, tend.madeBy.pressed) : (unheard(tend.caller, to) ?? mail(tend.caller.who, to, body))),
+    mail: async (tend, toolkit, to, body) => (tend.caller.kind === "person" && tend.madeBy.kind === "pressed" ? say(to, body, tend.madeBy.pressed) : (unheard(tend.caller, to) ?? mail(tend.caller.who, to, body, ownCodeOf(tend, toolkit, to)))),
     assign: async (tend, to, words) => unheard(tend.caller, to) ?? assign(tend.caller.who, to, words),
-    fyi: async (tend, to, body) => unheard(tend.caller, to) ?? fyi(tend.caller.who, to, body),
+    fyi: async (tend, toolkit, to, body) => unheard(tend.caller, to) ?? fyi(tend.caller.who, to, body, ownCodeOf(tend, toolkit, to)),
     unfyi: async (tend, to, id) => {
       const parsed = SayId.parse(id)
       return parsed.kind === "id" ? unfyi(tend.caller.who, to, parsed.id) : refused("invalid", `${id} is not the id of an fyi: give the id messages.fyi answered`)

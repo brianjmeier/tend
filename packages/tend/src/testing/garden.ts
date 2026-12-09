@@ -1245,7 +1245,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.closes.push({ ask, why, answeredElsewhere })
       return done("closed", ask)
     },
-    mail: async (tend, to, body) => {
+    mail: async (tend, _toolkit, to, body) => {
       if (brokeOnce("mail")) return BROKE
       const refusing = roster.live(to)
       if (refusing !== null) return { kind: "refused", refusal: refusing }
@@ -1260,11 +1260,11 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return done("mailed", to)
     },
     assign: async (tend, to, words) => {
-      const mailed = await host.mail(tend, to, words)
+      const mailed = await host.mail(tend, null, to, words)
       if (mailed.kind === "done") roster.put({ ...entryOf(to), owing: "open" })
       return mailed
     },
-    fyi: async (tend, to, body) => {
+    fyi: async (tend, _toolkit, to, body) => {
       if (body.trim() === "") return refused("invalid", FYI_SAYS_SOMETHING)
       const refusing = roster.live(to)
       if (refusing !== null) return { kind: "refused", refusal: refusing }

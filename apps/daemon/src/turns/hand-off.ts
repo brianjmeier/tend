@@ -1,4 +1,4 @@
-import { letterFrom, letterFromWords, nullable, ProgramName, struct, text, union, type Naming } from "../../../../packages/protocol/src/index"
+import { isFyi, letterFrom, letterFromWords, nullable, ProgramName, struct, text, union, type Naming } from "../../../../packages/protocol/src/index"
 import type { TurnRow } from "./transcript"
 
 export const HAND_OFF_BYTES = 256 * 1024
@@ -49,7 +49,7 @@ export const rowText = (row: TurnRow): string | null => {
   if (row.kind === "agent") return `You: ${row.words}`
   if (row.kind === "thinking") return null
   if (row.kind === "tool") return `Tool ${row.tool}: ${row.outcome.kind}`
-  if (row.kind === "mail") return `${row.about.kind === "fyi" ? "FYI" : "Mail"} from ${letterFromWords(letterFrom(row.from, row.about), HISTORY_NAMING)}: ${row.words}`
+  if (row.kind === "mail") return `${isFyi(row.about) ? "FYI" : "Mail"} from ${letterFromWords(letterFrom(row.from, row.about), HISTORY_NAMING)}: ${row.words}`
   if (row.kind === "startedOver" || row.kind === "wentBack" || row.kind === "turn") return null
   if (row.kind === "switched") return `Note: ${row.caveats.join(" ")}`
   if (row.kind === "compacted") return row.summary.kind === "said" ? `Note: The program compacted its context: ${row.summary.words}` : null

@@ -272,9 +272,9 @@ export type Host = {
   offered(tend: Tend, toolkit: ToolkitId, by: TendyId): readonly Offered[]
   withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
   close(tend: Tend, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
-  mail(tend: Tend, to: TendyId, body: string): Promise<Answer>
+  mail(tend: Tend, toolkit: ToolkitId | null, to: TendyId, body: string): Promise<Answer>
   assign(tend: Tend, to: TendyId, words: string): Promise<Answer>
-  fyi(tend: Tend, to: TendyId, body: string): Promise<Answer>
+  fyi(tend: Tend, toolkit: ToolkitId | null, to: TendyId, body: string): Promise<Answer>
   unfyi(tend: Tend, to: TendyId, fyi: string): Promise<Answer>
   draw(tend: Tend, toolkit: ToolkitId | null, region: RegionId, view: View): Promise<Answer>
   page(tend: Tend, toolkit: ToolkitId | null, region: RegionId, page: PageId, body: PageBody): Promise<Answer>
@@ -564,14 +564,14 @@ export const openTend = (opening: Opening): Opened => {
     offered: () => (toolkit === null || caller.kind !== "tendy" ? [] : host.offered(tend, toolkit, caller.who.tendy)),
     withdraw: (ask, why) => act(() => host.withdraw(tend, ask, why)),
     close: (ask, why, answeredElsewhere) => act(() => host.close(tend, ask, why, answeredElsewhere)),
-    mail: (to, body) => act(() => host.mail(tend, to, body)),
+    mail: (to, body) => act(() => host.mail(tend, toolkit, to, body)),
     assign: (to, words) => (toolkit === null ? Promise.resolve(refused("denied", ASSIGNED_BY_A_TOOLKIT)) : act(() => host.assign(tend, to, words))),
     draw: (region, view, words) => {
       if (words === "own") return spelled(RegionId, region, (id) => host.draw(tend, toolkit, id, view))
       if (words === "caller") return inItsOwnName(() => spelled(RegionId, region, (id) => host.draw(tend, null, id, view)))
       return Promise.resolve(refused("invalid", WORDS_UNSAID))
     },
-    fyi: (to, body) => act(() => host.fyi(tend, to, body)),
+    fyi: (to, body) => act(() => host.fyi(tend, toolkit, to, body)),
     unfyi: (to, fyi) => act(() => host.unfyi(tend, to, fyi)),
     page: (region, page, body) => spelled(RegionId, region, (id) => spelled(PageId, page, (pageId) => host.page(tend, toolkit, id, pageId, body))),
     pageAsCaller: (region, page, body) => inItsOwnName(() => spelled(RegionId, region, (id) => spelled(PageId, page, (pageId) => host.page(tend, null, id, pageId, body)))),

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
-import { ABOUT_NOTHING, type MailAbout } from "./comments"
+import { ABOUT_NOTHING, mailAbout, type MailAbout } from "./comments"
 import { decodeWith } from "./decode"
-import { PageId, RegionId, TendyId, ThreadId } from "./ids"
+import { PageId, RegionId, RoleId, TendyId, ThreadId, ToolkitId } from "./ids"
 import { aboutKept, letterFrom, letterFromCodec, letterFromWords, type Naming } from "./letter-from"
 
 const FERN = TendyId.spelled("t-fern")
@@ -41,6 +41,16 @@ describe("who wrote a letter", () => {
 
   test("a Tendy's letter that says it is about a page is named as that Tendy", () => {
     expect(letterFromWords(letterFrom({ kind: "tendy", tendy: FERN }, PAGE), AGENT)).toBe("the Tendy t-fern")
+  })
+
+  test("a Tendy's letter from its own code is named as that code, and crosses the wire as it was written", () => {
+    const codes: readonly MailAbout[] = [
+      { kind: "code", code: { kind: "role", role: RoleId.spelled("keeper") }, told: "mail" },
+      { kind: "code", code: { kind: "toolkit", toolkit: ToolkitId.spelled("pr") }, told: "fyi" },
+      { kind: "code", code: { kind: "written" }, told: "mail" },
+    ]
+    expect(codes.map((about) => letterFromWords(letterFrom({ kind: "tendy", tendy: FERN }, about), AGENT))).toEqual(["Tend, by the code of the role keeper", "Tend, by the code of the toolkit pr", "Tend, by a listener written with tendy.listen"])
+    expect(codes.map((about) => decodeWith(mailAbout, JSON.parse(JSON.stringify(about))))).toEqual(codes.map((value) => ({ kind: "decoded", value })))
   })
 
   test("crosses the wire as it was written", () => {

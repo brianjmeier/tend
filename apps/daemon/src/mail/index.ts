@@ -1,6 +1,5 @@
 import {
   TEND_HAND,
-  ABOUT_FYI,
   ABOUT_NOTHING,
   aboutKept,
   answer as answerCodec,
@@ -8,6 +7,7 @@ import {
   decodeWith,
   hand as handCodec,
   INLINE_BYTES,
+  isFyi,
   letterFrom,
   letterFromWords,
   list,
@@ -16,12 +16,14 @@ import {
   struct,
   TendyId,
   text,
+  toldBy,
   type Answer,
   type Decoder,
   type Hand,
   type MailAbout,
   type RegionId,
   type Mailing,
+  type OwnCode,
   type Refusal,
 } from "../../../../packages/protocol/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
@@ -56,7 +58,7 @@ export type Mail = {
   address(to: string): Addressed
   send(from: Hand, to: string, body: string, key: string | null, about: MailAbout): Promise<Answer>
   deliver(by: Hand, letter: Mailing): Promise<Answer>
-  fyi(from: Hand, to: string, body: string): Promise<Answer>
+  fyi(from: Hand, to: string, body: string, code: OwnCode | null): Promise<Answer>
   unfyi(by: Hand, to: string, id: SayId): Promise<Answer>
 }
 
@@ -118,6 +120,8 @@ const relationWords = (relation: Relation): string => {
 }
 
 const PERSON = "the person"
+
+const ITSELF = "yourself, by a call of your own"
 
 const undelivered = (to: string, why: string): string => `Your mail to ${to} was not delivered: ${why}.`
 
@@ -280,33 +284,36 @@ export const mail = (options: MailOptions): Mail => {
     return sent.kind === "waits" ? queued(`the link to ${sent.machine} to carry it to ${recipient}`, "delivery") : sent
   }
 
-  const kept = (by: Hand, sender: string, to: TendyId, body: string): Promise<Answer> =>
+  const kept = (by: Hand, sender: string, to: TendyId, body: string, about: MailAbout): Promise<Answer> =>
     inTurn(to, async () => {
       const framed = await wordsFor(to, `FYI from ${sender}, to know and consider`, body)
       const id = SayId.spelled(`fyi-${ids.mint()}`)
-      const delivered = await conversations.fyi(to, { by, words: framed.words, kind: "fyi", id, goes: "now", files: [], pointed: [], letter: { words: framed.letter, about: ABOUT_FYI }, pressed: null })
+      const delivered = await conversations.fyi(to, { by, words: framed.words, kind: "fyi", id, goes: "now", files: [], pointed: [], letter: { words: framed.letter, about }, pressed: null })
       return delivered.kind === "refused" ? { kind: "refused", refusal: delivered.refusal } : done("fyi", id)
     })
 
   const deliver = async (by: Hand, letter: Mailing): Promise<Answer> => {
     if (by.kind === "person" && letter.about.kind !== "fyi") return refused("invalid", "the person's words go to a Tendy as their own prompt, never as mail")
-    const { to, from, body, key, about } = letter
+    const { to, from, body, key } = letter
     const entry = lookup.get(to)
     if (entry === null) return { kind: "refused", refusal: missing(to) }
     if (entry.machine !== machine) return refused("unreachable", `${to} is not hosted on ${machine}, so mail to it is not delivered here`)
-    if (about.kind === "fyi") return kept(by, letterFromWords(letterFrom(by, about), { person: PERSON, tendy: (tendy) => `${from}, ${relationWords(relationOf(tendy, entry, lookup.get))}` }), entry.id, body)
-    const senderOf = (tendy: TendyId): string => `${from}, ${relationWords(relationOf(tendy, entry, lookup.get))}; if you will not do what it asks, tell ${from} so with \`messages.mail\``
+    const itself = by.kind === "tendy" && by.tendy === entry.id
+    const about = letter.about.kind === "code" && !itself ? toldBy(null, letter.about.told) : letter.about
+    const relation = (tendy: TendyId): string => `${from}, ${relationWords(relationOf(tendy, entry, lookup.get))}`
+    if (isFyi(about)) return kept(by, letterFromWords(letterFrom(by, about), { person: PERSON, tendy: (tendy) => (tendy === entry.id ? ITSELF : relation(tendy)) }), entry.id, body, about)
+    const senderOf = (tendy: TendyId): string => (tendy === entry.id ? ITSELF : `${relation(tendy)}; if you will not do what it asks, tell ${from} so with \`messages.mail\``)
     const named = letterFromWords(letterFrom(by, about), { person: PERSON, tendy: senderOf })
     const delivering = (): Promise<Answer> => here(by, named, entry.id, body, aboutKept(by, about))
     return key === null ? delivering() : keyed(by, to, body, key, delivering)
   }
 
-  const fyi = async (from: Hand, to: string, body: string): Promise<Answer> => {
+  const fyi = async (from: Hand, to: string, body: string, code: OwnCode | null): Promise<Answer> => {
     if (body.trim() === "") return refused("invalid", FYI_SAYS_SOMETHING)
     const resolved = resolve(to)
     if (resolved.kind === "refused") return resolved
     const recipient = resolved.entry.id
-    const sent = await asked(from, { to: recipient, from: senderName(from), body, key: null, about: ABOUT_FYI })
+    const sent = await asked(from, { to: recipient, from: senderName(from), body, key: null, about: toldBy(code, "fyi") })
     return sent.kind === "waits" ? queued(`the link to ${sent.machine} to carry it to ${recipient}`, "delivery") : sent
   }
 

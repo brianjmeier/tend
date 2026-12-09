@@ -509,7 +509,7 @@ Asked on 27 November 2026, to be built after the redesign is installed and on Br
 | [PLUG-16 — check-deps refuses an import that leaves tests/own](toolkit-plugins/issues/16-check-deps-refuses-an-import-that-leaves-tests-own.md) | improvement | ready-for-agent |
 | [PLUG-17 — A clock stepped back does not refuse the Again press](toolkit-plugins/issues/17-a-clock-stepped-back-does-not-refuse-the-again-press.md) | bug | ready-for-agent |
 | [PLUG-18 — A desk in another garden shows a ticket with an open question by its file alone](toolkit-plugins/issues/18-a-desk-in-another-garden-shows-an-open-question-by-the-file-alone.md) | feature | ready-for-agent |
-| [PLUG-19 — A role's listener mails its own Tendy as "another Tendy"](toolkit-plugins/issues/19-a-roles-listener-mails-its-tendy-as-another-tendy.md) | bug | ready-for-agent |
+| [PLUG-19 — A role's listener mails its own Tendy as "another Tendy"](toolkit-plugins/issues/19-a-roles-listener-mails-its-tendy-as-another-tendy.md) | bug | in-review |
 | [PLUG-20 — The fake garden lands and moves unlike the real one](toolkit-plugins/issues/20-the-fake-garden-lands-and-moves-unlike-the-real-one.md) | bug | needs-triage |
 
 **Then**
