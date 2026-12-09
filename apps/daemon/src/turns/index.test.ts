@@ -154,7 +154,7 @@ describe("a conversation's rows come from the one assembler", () => {
     await settle()
     expect(await b.rows()).toEqual([
       { kind: "person", words: "put jam on the shelf", id: null, files: [], pointed: [], how: { kind: "typed" } },
-      { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
+      { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "agent", words: "jam is on the shelf", ended: { kind: "whole" } },
     ])
     expect(conversation.state()).toEqual({ kind: "idle" })
@@ -174,7 +174,7 @@ describe("a conversation's rows come from the one assembler", () => {
     await settle()
     expect(await b.rows()).toEqual([
       { kind: "person", words: "peek", id: null, files: [], pointed: [], how: { kind: "typed" } },
-      { kind: "tool", tool: "shelf_peek", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
+      { kind: "tool", tool: "shelf_peek", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "person", words: "again", id: null, files: [], pointed: [], how: { kind: "typed" } },
       { kind: "agent", words: "still here", ended: { kind: "whole" } },
     ])
@@ -259,7 +259,7 @@ describe("deliveries go in the way the program can take them", () => {
     expect(modes(b.program)).toEqual([["prompt", "first"], ["prompt", "and also this"]])
     expect(await b.rows()).toEqual([
       { kind: "person", words: "first", id: null, files: [], pointed: [], how: { kind: "typed" } },
-      { kind: "tool", tool: "shelf_peek", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
+      { kind: "tool", tool: "shelf_peek", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "person", words: "and also this", id: null, files: [], pointed: [], how: { kind: "typed" } },
     ])
     expect(conversation.state()).toEqual({ kind: "idle" })
@@ -281,7 +281,7 @@ describe("deliveries go in the way the program can take them", () => {
     expect(await b.rows()).toEqual([
       { kind: "person", words: "look into it", id: null, files: [], pointed: [], how: { kind: "typed" } },
       { kind: "person", words: "meanwhile", id: null, files: [], pointed: [], how: { kind: "typed" } },
-      { kind: "tool", tool: "helper", called: { kind: "agent" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
+      { kind: "tool", tool: "helper", called: { kind: "agent" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
     ])
   })
 })
@@ -492,7 +492,7 @@ describe("stop", () => {
     expect(conversation.state()).toEqual({ kind: "idle" })
     expect(await b.rows()).toEqual([
       { kind: "person", words: "start", id: null, files: [], pointed: [], how: { kind: "typed" } },
-      { kind: "tool", tool: "shelf_peek", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
+      { kind: "tool", tool: "shelf_peek", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "note", words: "Stopped.", detail: null },
     ])
   })

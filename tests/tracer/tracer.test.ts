@@ -194,7 +194,7 @@ describe("the tracer: a daemon, a program and its helper as real processes", () 
     expect(seen.rows).toEqual([
       { kind: "person", words: SAID, id: SayId.spelled("say-103"), files: [], pointed: [], how: { kind: "typed" } },
       { kind: "thinking", words: "Reading what was asked: put jam on the shelf", cut: { kind: "whole" } },
-      { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "said", input: { item: "jam" } }, output: JSON.stringify({ kind: "done", done: { items: ["jam"] } }), outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
+      { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "said", input: { item: "jam" } }, output: JSON.stringify({ kind: "done", done: { items: ["jam"] } }), outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "agent", words: "I put jam on the shelf.", ended: { kind: "whole" } },
     ])
     expect(seen.runs).toHaveLength(1)

@@ -115,7 +115,7 @@ describe("the whole of a cut text, read in segments, over drawn texts", () => {
       const whole = textDrawn(draw)
       const made = kept(whole)
       const store = transcript(memFiles(), manualClock(FAKE_START), PATH, WHOLES_BYTES)
-      const [row] = await store.keep([{ row: { kind: "tool", tool: "read", called: { kind: "program", does: "read", gist: "" }, input: { kind: "unsaid" }, output: made.text, outcome: { kind: "done" }, cut: made.cut, edits: { files: [], cut: WHOLE } }, wholes: made.whole === null ? [] : [{ part: "output", text: made.whole }] }])
+      const [row] = await store.keep([{ row: { kind: "tool", tool: "read", called: { kind: "program", does: "read", title: "read", gist: "" }, input: { kind: "unsaid" }, output: made.text, outcome: { kind: "done" }, cut: made.cut, edits: { files: [], cut: WHOLE, added: 0, removed: 0 } }, wholes: made.whole === null ? [] : [{ part: "output", text: made.whole }] }])
       const segments: string[] = []
       let from: number | null = 0
       while (from !== null) {

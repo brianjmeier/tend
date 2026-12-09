@@ -3,7 +3,7 @@ import { fieldsOf, type Fields } from "./fields"
 
 export type Pair = { readonly removed: string; readonly added: string }
 
-const sideLines = (side: string, mark: "-" | "+"): readonly string[] => side.split("\n").filter((_, index) => side !== "" || index > 0).map((line) => `${mark}${line}`)
+const sideLines = (side: string, mark: "-" | "+"): readonly string[] => (side === "" ? [] : side.replace(/\n$/, "").split("\n").map((line) => `${mark}${line}`))
 
 export const pairsDiff = (pairs: readonly Pair[]): string => pairs.flatMap((pair) => [...sideLines(pair.removed, "-"), ...sideLines(pair.added, "+")]).join("\n")
 

@@ -1,4 +1,4 @@
-import type { Cut, Edits, FileEdit, Json } from "../../../../packages/protocol/src/index"
+import { linesChanged, type Cut, type Edits, type FileEdit, type Json } from "../../../../packages/protocol/src/index"
 
 export const KEPT_BYTES = 8 * 1024
 export const KEPT_HEAD_BYTES = 4 * 1024
@@ -69,7 +69,8 @@ const headOf = (diff: string, room: number): string => {
 
 export const keptEdits = (files: readonly FileEdit[]): KeptEdits => {
   const total = files.reduce((sum, file) => sum + bytesIn(file.diff), 0)
-  if (total <= KEPT_BYTES) return { edits: { files, cut: { kind: "whole" } }, whole: null }
+  const changed = linesChanged(files)
+  if (total <= KEPT_BYTES) return { edits: { files, cut: { kind: "whole" }, ...changed }, whole: null }
   const shown: FileEdit[] = []
   let room = KEPT_HEAD_BYTES
   for (const file of files) {
@@ -86,6 +87,7 @@ export const keptEdits = (files: readonly FileEdit[]): KeptEdits => {
     edits: {
       files: shown,
       cut: { kind: "cut", bytes: total - shownBytes, lines: Math.max(0, lines(files) - lines(shown)), rest: keeps ? { kind: "kept", bytes: bytesIn(text) } : { kind: "lost", why: lostWords(total) } },
+      ...changed,
     },
     whole: keeps ? text : null,
   }

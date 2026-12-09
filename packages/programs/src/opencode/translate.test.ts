@@ -30,21 +30,21 @@ describe("each line OpenCode writes, read alone", () => {
   })
 
   test("a command opens as a shell call under the tool's name, takes its line as its gist once OpenCode says it, gives its arguments and its output as it grows, and closes done with its output whole", () => {
-    expect(translate(TAPE.bashOpened)).toEqual([{ kind: "item-opened", item: BASH, what: { kind: "call", does: "shell", name: "bash", gist: "" } }, { kind: "tool-input", item: BASH, input: { cwd: "." } }])
+    expect(translate(TAPE.bashOpened)).toEqual([{ kind: "item-opened", item: BASH, what: { kind: "call", does: "shell", name: "bash", title: "bash", gist: "" } }, { kind: "tool-input", item: BASH, input: { cwd: "." } }])
     const input = { command: "printf hi", description: "Print hi", cwd: "." }
-    expect(translate(TAPE.bashCommand)).toEqual([{ kind: "item-opened", item: BASH, what: { kind: "call", does: "shell", name: "printf hi", gist: "printf hi" } }, { kind: "tool-input", item: BASH, input }])
+    expect(translate(TAPE.bashCommand)).toEqual([{ kind: "item-opened", item: BASH, what: { kind: "call", does: "shell", name: "printf hi", title: "printf hi", gist: "printf hi" } }, { kind: "tool-input", item: BASH, input }])
     expect(translate(TAPE.bashGrew)).toEqual([
-      { kind: "item-opened", item: BASH, what: { kind: "call", does: "shell", name: "printf hi", gist: "printf hi" } },
+      { kind: "item-opened", item: BASH, what: { kind: "call", does: "shell", name: "printf hi", title: "printf hi", gist: "printf hi" } },
       { kind: "tool-input", item: BASH, input },
       { kind: "tool-output", item: BASH, output: { kind: "whole", text: "hi" } },
     ])
     expect(translate(TAPE.bashDone)).toEqual([{ kind: "tool-output", item: BASH, output: { kind: "whole", text: "hi" } }, { kind: "item-closed", item: BASH, outcome: { kind: "done" } }])
   })
 
-  test("a file write opens as an edit under its tool, its path becomes its gist and its arguments come when OpenCode says them, and its output closes it done", () => {
-    expect(translate(TAPE.writeOpened)).toEqual([{ kind: "item-opened", item: WRITE, what: { kind: "call", does: "edit", name: "write", gist: "" } }])
+  test("a file write opens as a write under its tool, its path becomes its gist and its arguments come when OpenCode says them, and its output closes it done", () => {
+    expect(translate(TAPE.writeOpened)).toEqual([{ kind: "item-opened", item: WRITE, what: { kind: "call", does: "write", name: "write", title: "write", gist: "" } }])
     expect(translate(TAPE.writeInput)).toEqual([
-      { kind: "item-opened", item: WRITE, what: { kind: "call", does: "edit", name: "write", gist: "/work/app/note.txt" } },
+      { kind: "item-opened", item: WRITE, what: { kind: "call", does: "write", name: "write", title: "write", gist: "/work/app/note.txt" } },
       { kind: "tool-input", item: WRITE, input: { filePath: "/work/app/note.txt", content: "a note\n" } },
     ])
     expect(translate(TAPE.writeDone)).toEqual([{ kind: "tool-output", item: WRITE, output: { kind: "whole", text: "Wrote file successfully." } }, { kind: "item-closed", item: WRITE, outcome: { kind: "done" } }])
@@ -86,8 +86,8 @@ describe("each line OpenCode writes, read alone", () => {
     const skill = translate(update({ sessionUpdate: "tool_call", toolCallId: "call_s", title: "skill", kind: "other", status: "pending", rawInput: { name: "tdd" } }))[0]
     const read = translate(update({ sessionUpdate: "tool_call", toolCallId: "call_r", title: "read", kind: "read", status: "pending", rawInput: { filePath: "/w/skills/diagnose/SKILL.md" } }))[0]
     expect([skill, read]).toEqual([
-      { kind: "item-opened", item: itemRef("call_s"), what: { kind: "call", does: "skill", name: "skill", gist: "tdd" } },
-      { kind: "item-opened", item: itemRef("call_r"), what: { kind: "call", does: "skill", name: "read", gist: "diagnose" } },
+      { kind: "item-opened", item: itemRef("call_s"), what: { kind: "call", does: "skill", name: "skill", title: "skill", gist: "tdd" } },
+      { kind: "item-opened", item: itemRef("call_r"), what: { kind: "call", does: "skill", name: "read", title: "read", gist: "diagnose" } },
     ])
   })
 
@@ -138,7 +138,7 @@ describe("the lines followed in the order a Running hears them", () => {
       { kind: "item-opened", item: MESSAGE, what: { kind: "message" } },
       { kind: "item-opened", item: MESSAGE, what: { kind: "message" } },
       { kind: "item-closed", item: MESSAGE, outcome: { kind: "done" } },
-      { kind: "item-opened", item: BASH, what: { kind: "call", does: "shell", name: "bash", gist: "" } },
+      { kind: "item-opened", item: BASH, what: { kind: "call", does: "shell", name: "bash", title: "bash", gist: "" } },
     ])
   })
 
@@ -217,7 +217,7 @@ describe("the lines followed in the order a Running hears them", () => {
     const pending = update({ sessionUpdate: "tool_call", toolCallId: "call_cm_2", title: "execute", kind: "other", status: "pending", rawInput: {} })
     const running = update({ sessionUpdate: "tool_call_update", toolCallId: "call_cm_2", status: "in_progress", kind: "other", title: "execute", rawInput: { code: "await tools.tend_0123456789abcdef.a(); await tools.tend_0123456789abcdef.b();" } })
     const events = heard([pending, running])
-    expect(events[0]).toEqual({ kind: "item-opened", item: ref, what: { kind: "call", does: "codemode", name: "execute", gist: "await tools.tend_0123456789abcdef.a(); await tools.tend_0123456789abcdef.b();" } })
+    expect(events[0]).toEqual({ kind: "item-opened", item: ref, what: { kind: "call", does: "codemode", name: "execute", title: "execute", gist: "await tools.tend_0123456789abcdef.a(); await tools.tend_0123456789abcdef.b();" } })
   })
 
   test("2.x Code Mode execute calling multiple tools says the calls its code makes, then the calls OpenCode says it made", () => {
@@ -232,8 +232,18 @@ describe("the lines followed in the order a Running hears them", () => {
     })
     const inner = heard([pending, running, done]).filter((event) => event.kind === "inner-calls")
     expect(inner).toEqual([
-      { kind: "inner-calls", item: ref, calls: ["a", "b"] },
-      { kind: "inner-calls", item: ref, calls: ["a", "a", "b"] },
+      { kind: "inner-calls", item: ref, calls: [{ tool: "a", given: null }, { tool: "b", given: null }], from: "code" },
+      { kind: "inner-calls", item: ref, calls: [{ tool: "a", given: null }, { tool: "a", given: null }, { tool: "b", given: null }], from: "ran" },
+    ])
+  })
+
+  test("a skill opened before OpenCode names it takes its name once it is said, and only once", () => {
+    const skill = itemRef("call_s")
+    const named = update({ sessionUpdate: "tool_call_update", toolCallId: "call_s", status: "in_progress", kind: "other", title: "skill", rawInput: { name: "tdd" } })
+    const opens = heard([update({ sessionUpdate: "tool_call", toolCallId: "call_s", title: "skill", kind: "other", status: "pending", rawInput: {} }), named, named]).filter((event) => event.kind === "item-opened")
+    expect(opens).toEqual([
+      { kind: "item-opened", item: skill, what: { kind: "call", does: "skill", name: "skill", title: "skill", gist: "" } },
+      { kind: "item-opened", item: skill, what: { kind: "call", does: "skill", name: "skill", title: "skill", gist: "tdd" } },
     ])
   })
 

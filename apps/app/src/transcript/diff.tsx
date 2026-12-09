@@ -61,13 +61,6 @@ const sideLines = (diff: string): readonly DiffLine[] => diff.split("\n").map((t
 
 export const linesOf = (edit: FileEdit): readonly DiffLine[] => (edit.kind === "numbered" ? numberDiffLines(edit.diff) : sideLines(edit.diff))
 
-export type Counted = { readonly added: number; readonly removed: number }
-
-export const linesChanged = (files: readonly FileEdit[]): Counted => {
-  const lines = files.flatMap((edit) => linesOf(edit).filter((line) => !isFileHeader(line.text)))
-  return { added: lines.filter((line) => line.tone === "added").length, removed: lines.filter((line) => line.tone === "removed").length }
-}
-
 export const noteText = (note: DiffNote): string => [note.anchor === null ? note.file : `${note.file}:${note.anchor}`, "", `> ${note.quote}`, "", note.note.trim()].join("\n")
 
 const LINE_TONE: Readonly<Record<DiffLineTone, string>> = {

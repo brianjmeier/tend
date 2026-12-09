@@ -34,12 +34,12 @@ const DIFF = "@@ -10,2 +10,2 @@\n-old line\n+new line"
 const EDITED: TranscriptRow = {
   kind: "tool",
   tool: "Edit",
-  called: { kind: "program", does: "edit", gist: "src/a.ts" },
+  called: { kind: "program", does: "edit", title: "Edit", gist: "src/a.ts" },
   input: { kind: "said", input: { path: "src/a.ts" } },
   output: "Edited src/a.ts",
   outcome: { kind: "done" },
   cut: { kind: "whole" },
-  edits: { files: [{ kind: "numbered", path: "src/a.ts", diff: DIFF }], cut: { kind: "whole" } },
+  edits: { files: [{ kind: "numbered", path: "src/a.ts", diff: DIFF }], cut: { kind: "whole" }, added: 1, removed: 1 },
 }
 
 const stand: LiveLine = { kind: "stand", epoch: "e-1", n: 1, page: { rows: [{ n: 0, at: "2026-11-11T11:30:00.000Z", row: EDITED }], older: null, newer: null }, open: [], queued: [] }

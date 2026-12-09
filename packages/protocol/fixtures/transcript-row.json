@@ -57,7 +57,9 @@
       "files": [],
       "cut": {
         "kind": "whole"
-      }
+      },
+      "added": 0,
+      "removed": 0
     }
   },
   {
@@ -66,6 +68,7 @@
     "called": {
       "kind": "program",
       "does": "shell",
+      "title": "Bash",
       "gist": "false"
     },
     "input": {
@@ -86,7 +89,9 @@
       "files": [],
       "cut": {
         "kind": "whole"
-      }
+      },
+      "added": 0,
+      "removed": 0
     }
   },
   {
@@ -113,7 +118,9 @@
       "files": [],
       "cut": {
         "kind": "whole"
-      }
+      },
+      "added": 0,
+      "removed": 0
     }
   },
   {
@@ -122,6 +129,7 @@
     "called": {
       "kind": "program",
       "does": "shell",
+      "title": "Bash",
       "gist": ""
     },
     "input": {
@@ -144,7 +152,9 @@
       "files": [],
       "cut": {
         "kind": "whole"
-      }
+      },
+      "added": 0,
+      "removed": 0
     }
   },
   {
@@ -225,6 +235,7 @@
     "called": {
       "kind": "program",
       "does": "shell",
+      "title": "Bash",
       "gist": ""
     },
     "input": {
@@ -261,7 +272,9 @@
           "kind": "kept",
           "bytes": 13096
         }
-      }
+      },
+      "added": 2,
+      "removed": 2
     }
   },
   {

@@ -1,18 +1,22 @@
 import { isRecord, type GateAnswer, type Json, type ProgramCall, type ToolKind } from "../../../protocol/src/index"
 import type { Output } from "../../../world/src/index"
 import { parsed } from "../fields"
-import type { CallKind, HookCall, HookSaid, OwnCall } from "../index"
+import { GATED_AS, type HookCall, type HookSaid, type OwnCall } from "../index"
 
 export const GATE_SAYS = "Tend's gate"
 
-export type Reading = { readonly call: CallKind | "command"; readonly fields: readonly string[]; readonly does: ToolKind; readonly shows: readonly string[] }
+export type Reading = { readonly does: ToolKind; readonly gated: readonly string[]; readonly shows: readonly string[] }
+
+const COMMAND = ["command", "cmd"]
+
+const FILE = ["filePath", "filepath", "path"]
 
 export const CALLS: Readonly<Record<string, Reading>> = {
-  execute: { call: "command", fields: ["command", "cmd"], does: "shell", shows: ["command", "cmd"] },
-  edit: { call: "edit", fields: ["filePath", "filepath", "path"], does: "edit", shows: ["filePath", "filepath", "path"] },
-  read: { call: "read", fields: ["filePath", "filepath", "path"], does: "read", shows: ["filePath", "filepath", "path"] },
-  search: { call: "read", fields: ["path"], does: "search", shows: ["pattern", "query", "path"] },
-  fetch: { call: "web", fields: ["url"], does: "web", shows: ["url", "query"] },
+  execute: { does: "shell", gated: COMMAND, shows: COMMAND },
+  edit: { does: "edit", gated: FILE, shows: FILE },
+  read: { does: "read", gated: FILE, shows: FILE },
+  search: { does: "search", gated: ["path"], shows: ["pattern", "query", "path"] },
+  fetch: { does: "web", gated: ["url"], shows: ["url", "query"] },
 }
 
 const fieldOf = (input: Json, field: string): string | null => {
@@ -23,10 +27,11 @@ const fieldOf = (input: Json, field: string): string | null => {
 
 export const ownCall = (kind: string, input: Json): OwnCall => {
   const reading = Object.hasOwn(CALLS, kind) ? CALLS[kind]! : null
-  const named = reading === null ? null : (reading.fields.map((field) => fieldOf(input, field)).find((value) => value !== null) ?? null)
+  const named = reading === null ? null : (reading.gated.map((field) => fieldOf(input, field)).find((value) => value !== null) ?? null)
   if (reading === null || named === null) return { kind: "tool", call: "other", subject: `${kind} ${JSON.stringify(input)}` }
-  if (reading.call === "command") return { kind: "command", line: named }
-  return { kind: "tool", call: reading.call, subject: named }
+  const gated = GATED_AS[reading.does]
+  if (gated === "command") return { kind: "command", line: named }
+  return { kind: "tool", call: gated, subject: named }
 }
 
 export type Question = { readonly tool: string; readonly kind: string; readonly input: Json; readonly cwd: string }

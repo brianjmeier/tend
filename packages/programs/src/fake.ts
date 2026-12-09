@@ -223,7 +223,7 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
     if (step.kind === "run" || step.kind === "fail") {
       const at = item()
       const ran: ItemOutcome = step.kind === "run" ? { kind: "done" } : { kind: "failed", why: step.why }
-      return [opened(at, { kind: "call", does: "shell", name: "bash", gist: step.line }), event({ kind: "tool-input", item: at, input: { command: step.line } }), { kind: "run", item: at, line: step.line, ran }]
+      return [opened(at, { kind: "call", does: "shell", name: "bash", title: "bash", gist: step.line }), event({ kind: "tool-input", item: at, input: { command: step.line } }), { kind: "run", item: at, line: step.line, ran }]
     }
     if (step.kind === "agent") return [opened(item(), { kind: "agent", name: step.name })]
     if (step.kind === "refused") return [event({ kind: "model-refused", refusal: step.refusal })]

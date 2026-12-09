@@ -57,7 +57,9 @@
             "files": [],
             "cut": {
               "kind": "whole"
-            }
+            },
+            "added": 0,
+            "removed": 0
           }
         }
       },

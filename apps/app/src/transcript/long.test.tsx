@@ -6,7 +6,7 @@ import type { ReactNode } from "react"
 
 import files from "../../../../toolkits/files/index"
 import messages from "../../../../toolkits/messages/index"
-import { ABOUT_NOTHING, GIVE_CALL, longMessageFile, ProgramName, TendyId, type Row, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, GIVE_CALL, longMessageFile, MAIL_CALL, ProgramName, TendyId, type Row, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
 import type { HistoryView } from "../conversation/live"
 import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
 import { ConversationDetail, type Detailed } from "./detail"
@@ -15,7 +15,7 @@ import { WordsContext, type Words } from "./markdown"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
 import { NO_TENDY_REFS } from "./tendy-refs"
-import { Entry, MAIL_CALL, Writing, type ProgramOf, type NameOf } from "./rows"
+import { Entry, Writing, type ProgramOf, type NameOf } from "./rows"
 import { ScrollContext } from "./scroll"
 import { NO_BACK, TranscriptView, type Paging } from "./transcript"
 import { DETAIL_BYTES, WholesContext, type WholeRead, type Wholes } from "./wholes"
@@ -172,7 +172,7 @@ describe("a start over", () => {
 })
 
 describe("mail a Tendy sent", () => {
-  const sent = (tool: string, input: { readonly [field: string]: string }): TranscriptRow => ({ kind: "tool", tool, called: { kind: "tend" }, input: { kind: "said", input }, output: "Mailed Fern.", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } })
+  const sent = (tool: string, input: { readonly [field: string]: string }): TranscriptRow => ({ kind: "tool", tool, called: { kind: "tend" }, input: { kind: "said", input }, output: "Mailed Fern.", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } })
 
   test("the mail call is the messages tool's own mail action", () => {
     expect([`${messages.id}.mail`, "mail" in messages.tools]).toEqual([MAIL_CALL, true])
@@ -221,27 +221,40 @@ describe("mail a Tendy sent", () => {
     expect(pressedParty(sent(MAIL_CALL, { to: FERN, body: "The shelf is full." }))).toEqual([[FERN], "false"])
   })
 
+  test("a key pressed on the Tendy's chip is the chip's own, and leaves the message folded", () => {
+    const shown = drawnRow(2, sent(MAIL_CALL, { to: FERN, body: "The shelf is full." }))
+    const chip = shown.getByRole("button", { name: "Open Fern's garden" })
+    const kept = ["Enter", " "].map((key) => fireEvent.keyDown(chip, { key }))
+    expect([kept, shown.container.querySelector("[data-turn='sent'] [aria-expanded]")!.getAttribute("aria-expanded")]).toEqual([[true, true], "false"])
+  })
+
   test("a letter from a Tendy names it with the same chip", () => {
     expect(pressedParty({ kind: "mail", from: { kind: "tendy", tendy: FERN }, words: "The shelf is ready.", about: ABOUT_NOTHING })).toEqual([[FERN], "false"])
   })
 
   describe("sent from inside a program's code", () => {
-    const CODE = `const one = await tool("mcp__tend_0123456789abcdef__messages_mail", { to: "${FERN}", body: "The shelf is full.\\nMove the jam first." })\nawait tools.mcp__tend_0123456789abcdef__messages_mail({ to: 'One-off tickets', body: \`Start a worker.\` })\nreturn one`
-    const coded = (code: string): TranscriptRow => ({ kind: "tool", tool: "mcp__codemode__run", called: { kind: "code", calls: [{ tool: "messages.mail", times: 2 }], took: { kind: "took", ms: 40 } }, input: { kind: "said", input: { code } }, output: "done", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } })
+    const CODE = `await tools.mcp__tend_0123456789abcdef__messages_mail({ to: "${FERN}", body: "The shelf is full." })`
+    const MAILED = [
+      { to: FERN, body: "The shelf is full.\nMove the jam first." },
+      { to: "One-off tickets", body: "Start a worker." },
+    ]
+    const program = (mailed: readonly { readonly to: string; readonly body: string }[], took: { readonly kind: "running" } | { readonly kind: "took"; readonly ms: number }) =>
+      ({ kind: "code", code: CODE, cut: { kind: "whole" }, calls: [{ tool: "messages.mail", times: mailed.length }], took, mailed }) as const
+    const coded = (mailed: readonly { readonly to: string; readonly body: string }[]): TranscriptRow => ({ kind: "tool", tool: "mcp__codemode__run", called: program(mailed, { kind: "took", ms: 40 }), input: { kind: "said", input: { code: CODE } }, output: "done", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } })
     const sentLines = (container: HTMLElement) => [...container.querySelectorAll("[data-turn='sent'] [aria-expanded]")].map((heading) => heading.textContent)
 
-    test("each mail call in the code reads as a message, above the program's own row", () => {
-      const shown = drawnRow(2, coded(CODE))
+    test("each mail the program sent reads as a message, above the program's own row", () => {
+      const shown = drawnRow(2, coded(MAILED))
       expect([sentLines(shown.container), shown.container.querySelector("[data-trace='tool']") === null]).toEqual([["Message toFernThe shelf is full.", "Message toOne-off ticketsStart a worker."], false])
     })
 
     test("while the program runs its mail already reads as messages that are running", () => {
-      const shown = render(given(<Writing open={{ kind: "tool", item: "item-4", tool: "mcp__codemode__run", called: { kind: "code", calls: [], took: { kind: "running" } }, input: { kind: "said", input: { code: CODE } }, output: "" }} nameOf={nameOf} />, fakeScroll(), NOTHING))
+      const shown = render(given(<Writing open={{ kind: "tool", item: "item-4", tool: "mcp__codemode__run", called: program(MAILED, { kind: "running" }), input: { kind: "said", input: { code: CODE } }, output: "" }} nameOf={nameOf} />, fakeScroll(), NOTHING))
       expect(sentLines(shown.container)).toEqual(["Message toFernThe shelf is full.running", "Message toOne-off ticketsStart a worker.running"])
     })
 
-    test("code that builds the mail from values it computes is left the program's own row", () => {
-      const shown = drawnRow(2, coded("for (const to of names) await tools.mcp__tend_0123456789abcdef__messages_mail({ to, body })"))
+    test("a program whose code sent no mail it wrote out is left the program's own row", () => {
+      const shown = drawnRow(2, coded([]))
       expect([sentLines(shown.container), shown.container.querySelector("[data-trace='tool']") === null]).toEqual([[], false])
     })
   })
@@ -250,7 +263,7 @@ describe("mail a Tendy sent", () => {
 describe("an ask a Tendy raised, in the conversation", () => {
   const ASK_CALL = `${messages.id}.ask`
   const asking = { key: "go-on", holdsUp: "the release", answerWithinMinutes: 60, context: "The person asked me to check first.", questions: [{ question: "Go on?", options: [{ label: "Yes" }, { label: "No" }] }, { question: "Which branch?", options: [] }], wait: { kind: "blocks" } }
-  const raised: TranscriptRow = { kind: "tool", tool: ASK_CALL, called: { kind: "tend" }, input: { kind: "said", input: asking }, output: "Asked.", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }
+  const raised: TranscriptRow = { kind: "tool", tool: ASK_CALL, called: { kind: "tend" }, input: { kind: "said", input: asking }, output: "Asked.", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }
   const lineOf = (shown: ReturnType<typeof render>) => [shown.container.querySelector("[data-turn='asked']")?.textContent ?? null, shown.container.querySelector("[data-trace='tool']"), shown.container.textContent!.includes("{")]
 
   test("the ask call is the messages tool's own ask action", () => {
@@ -303,7 +316,7 @@ describe("a long message the person sent as a file", () => {
 describe("a file a Tendy gave, in the conversation", () => {
   const RECEIPT = { id: "0a13cbcf", name: "sheet.csv", bytes: 2048 }
   const answered = JSON.stringify([{ type: "text", text: JSON.stringify({ kind: "done", done: RECEIPT }) }])
-  const gave = (outcome: ToolOutcome, output: string): TranscriptRow => ({ kind: "tool", tool: GIVE_CALL, called: { kind: "tend" }, input: { kind: "said", input: { path: "/work/sheet.csv" } }, output, outcome, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } })
+  const gave = (outcome: ToolOutcome, output: string): TranscriptRow => ({ kind: "tool", tool: GIVE_CALL, called: { kind: "tend" }, input: { kind: "said", input: { path: "/work/sheet.csv" } }, output, outcome, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } })
 
   test("the give call is the files tool's own give action", () => {
     expect([`${files.id}.give`, "give" in files.tools]).toEqual([GIVE_CALL, true])
@@ -332,12 +345,12 @@ describe("a cut row", () => {
   const cutTool = (rest: { readonly kind: "kept"; readonly bytes: number } | { readonly kind: "lost"; readonly why: string }): TranscriptRow => ({
     kind: "tool",
     tool: "Read",
-    called: { kind: "program", does: "read", gist: "" },
+    called: { kind: "program", does: "read", title: "Read", gist: "" },
     input: { kind: "unsaid" },
     output: "a".repeat(20),
     outcome: { kind: "done" },
     cut: { kind: "cut", bytes: 82, lines: 3, rest },
-    edits: { files: [], cut: { kind: "whole" } },
+    edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 },
   })
 
   test("says how much more there is and reads the rest in segments to the last byte, a character on a segment's edge kept whole", async () => {

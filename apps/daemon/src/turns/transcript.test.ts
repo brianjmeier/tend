@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import type { Files } from "../../../../packages/world/src/index"
 import { FAKE_START, manualClock, memFiles } from "../../../../packages/world/src/fake"
-import { SEGMENT_BYTES, type Edits, type FileEdit, type TurnEdge } from "../../../../packages/protocol/src/index"
+import { SEGMENT_BYTES, type Cut, type Edits, type FileEdit, type TurnEdge } from "../../../../packages/protocol/src/index"
 import { KEPT_BYTES, WHOLE_BYTES, kept, keptEdits } from "./caps"
 import { lastEdge, PAGE, rowLine, transcript, type Kept, type Transcript, type TurnRow, WHOLES_BYTES } from "./transcript"
 
@@ -79,7 +79,7 @@ describe("a transcript", () => {
     const before = `{"at":"${AT}","row":{"kind":"tool","tool":"command","outcome":"done"}}\n`
     await files.writePrivate(PATH, new TextEncoder().encode(before))
     const kept = transcript(files, manualClock(FAKE_START), PATH, WHOLES_BYTES)
-    const failed: TurnRow = { kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", gist: "false" }, input: { kind: "said", input: { command: "false" } }, output: "", outcome: { kind: "failed", why: "Exit code 1" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }
+    const failed: TurnRow = { kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "false" }, input: { kind: "said", input: { command: "false" } }, output: "", outcome: { kind: "failed", why: "Exit code 1" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }
     await kept.append([failed])
     const rows = (await transcript(files, manualClock(FAKE_START), PATH, WHOLES_BYTES).page(null)).rows.map((row) => row.row)
     expect(rows[0]).toMatchObject({ kind: "note", words: "This row could not be read." })
@@ -101,7 +101,7 @@ describe("a transcript", () => {
       { kind: "person", words: "first", id: null, files: [], pointed: [], how: { kind: "typed" } },
       { kind: "agent", words: "one", ended: WHOLE },
       { kind: "thinking", words: "hm", cut: WHOLE },
-      { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } },
+      { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "agent", words: "two", ended: WHOLE },
       { kind: "mail", from: { kind: "tend" }, words: "a notice", about: { kind: "nothing" } },
       { kind: "person", words: long, id: null, files: [], pointed: [], how: { kind: "typed" } },
@@ -133,7 +133,7 @@ describe("a transcript", () => {
 describe("the whole of a text a row cut", () => {
   const cutTool = (whole: string): Kept => {
     const made = kept(whole)
-    return { row: { kind: "tool", tool: "read", called: { kind: "program", does: "read", gist: "" }, input: { kind: "unsaid" }, output: made.text, outcome: { kind: "done" }, cut: made.cut, edits: { files: [], cut: { kind: "whole" } } }, wholes: made.whole === null ? [] : [{ part: "output", text: made.whole }] }
+    return { row: { kind: "tool", tool: "read", called: { kind: "program", does: "read", title: "read", gist: "" }, input: { kind: "unsaid" }, output: made.text, outcome: { kind: "done" }, cut: made.cut, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }, wholes: made.whole === null ? [] : [{ part: "output", text: made.whole }] }
   }
 
   const readAll = async (kept: Transcript, n: number): Promise<{ readonly text: string; readonly segments: number }> => {
@@ -269,7 +269,7 @@ describe("which rows stand after going back to an earlier message", () => {
     const store = transcript(memFiles(), manualClock(FAKE_START), PATH, WHOLES_BYTES)
     const whole = "x".repeat(KEPT_BYTES + 1)
     const made = kept(whole)
-    await store.keep([{ row: said("read it"), wholes: [] }, { row: { kind: "tool", tool: "read", called: { kind: "program", does: "read", gist: "" }, input: { kind: "unsaid" }, output: made.text, outcome: { kind: "done" }, cut: made.cut, edits: { files: [], cut: { kind: "whole" } } }, wholes: [{ part: "output", text: whole }] }])
+    await store.keep([{ row: said("read it"), wholes: [] }, { row: { kind: "tool", tool: "read", called: { kind: "program", does: "read", title: "read", gist: "" }, input: { kind: "unsaid" }, output: made.text, outcome: { kind: "done" }, cut: made.cut, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }, wholes: [{ part: "output", text: whole }] }])
     expect((await store.whole(1, "output", 0)).kind).toBe("read")
     await store.append([{ kind: "wentBack", before: 0 }])
     expect(await store.whole(1, "output", 0)).toEqual({ kind: "refused", why: "row 1 no longer stands: the conversation went back to an earlier message before it" })
@@ -301,12 +301,32 @@ describe("the whole of a tool row's edits", () => {
   test("edits cut on the row read whole as the files they were, and a row whose edits were whole has nothing more", async () => {
     const files: readonly FileEdit[] = [{ kind: "numbered", path: "/work/a.ts", diff: `@@ -0,0 +1,900 @@\n${Array.from({ length: 900 }, (_, at) => `+line ${at}`).join("\n")}` }]
     const made = keptEdits(files)
-    const row = (edits: Edits): TurnRow => ({ kind: "tool", tool: "edit", called: { kind: "program", does: "edit", gist: "" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits })
+    const row = (edits: Edits): TurnRow => ({ kind: "tool", tool: "edit", called: { kind: "program", does: "edit", title: "edit", gist: "" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits })
     const kept = transcript(memFiles(), manualClock(FAKE_START), PATH, WHOLES_BYTES)
-    await kept.keep([{ row: row(made.edits), wholes: made.whole === null ? [] : [{ part: "edits", text: made.whole }] }, { row: row({ files, cut: WHOLE }), wholes: [] }])
+    await kept.keep([{ row: row(made.edits), wholes: made.whole === null ? [] : [{ part: "edits", text: made.whole }] }, { row: row({ files, cut: WHOLE, added: 900, removed: 0 }), wholes: [] }])
     const read = await kept.whole(0, "edits", 0)
     expect(read.kind === "read" ? JSON.parse(read.segment.text) : read).toEqual(files)
     expect((await kept.whole(1, "edits", 0)).kind).toBe("refused")
+  })
+})
+
+describe("the whole of a program's code", () => {
+  test("code cut on the row reads whole, and a program whose code was whole has nothing more", async () => {
+    const code = Array.from({ length: 2_000 }, (_, at) => `await tool("Read", { file_path: "f${at}" })`).join("\n")
+    const made = kept(code)
+    const row = (text: string, cut: Cut): TurnRow => ({ kind: "tool", tool: "mcp__codemode__run", called: { kind: "code", code: text, cut, calls: [], took: { kind: "took", ms: 5 }, mailed: [] }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: WHOLE, added: 0, removed: 0 } })
+    const store = transcript(memFiles(), manualClock(FAKE_START), PATH, WHOLES_BYTES)
+    await store.keep([{ row: row(made.text, made.cut), wholes: made.whole === null ? [] : [{ part: "code", text: made.whole }] }, { row: row("return 1", WHOLE), wholes: [] }])
+    const segments: string[] = []
+    let from: number | null = 0
+    while (from !== null) {
+      const read = await store.whole(0, "code", from)
+      if (read.kind !== "read") throw new Error(read.kind)
+      segments.push(read.segment.text)
+      from = read.segment.next
+    }
+    expect(segments.join("")).toBe(code)
+    expect((await store.whole(1, "code", 0)).kind).toBe("refused")
   })
 })
 

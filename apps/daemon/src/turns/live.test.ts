@@ -102,7 +102,7 @@ describe("one line of changes per Tendy", () => {
   test("a closed item leaves where things stand, and output grown then replaced stands as replaced", async () => {
     const hub = liveHub(minted())
     hub.told(tendy, [
-      { kind: "opened", open: { kind: "tool", item: "c", tool: "Bash", called: { kind: "program", does: "shell", gist: "ls" }, input: { kind: "unsaid" }, output: "" } },
+      { kind: "opened", open: { kind: "tool", item: "c", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls" }, input: { kind: "unsaid" }, output: "" } },
       { kind: "grew", item: "c", grown: { kind: "input", input: { command: "ls" } } },
       { kind: "grew", item: "c", grown: { kind: "output", text: "a\n" } },
       { kind: "grew", item: "c", grown: { kind: "replaced", text: "b\n" } },
@@ -111,7 +111,7 @@ describe("one line of changes per Tendy", () => {
     ])
     const stop = new AbortController()
     const [stand] = await taken(hub.lines(tendy, null, page, stop.signal), 1, stop)
-    expect(stand?.kind === "stand" ? stand.open : null).toEqual([{ kind: "tool", item: "c", tool: "Bash", called: { kind: "program", does: "shell", gist: "ls" }, input: { kind: "said", input: { command: "ls" } }, output: "b\n" }])
+    expect(stand?.kind === "stand" ? stand.open : null).toEqual([{ kind: "tool", item: "c", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls" }, input: { kind: "said", input: { command: "ls" } }, output: "b\n" }])
   })
 
   test("a follower that leaves stops waiting", async () => {

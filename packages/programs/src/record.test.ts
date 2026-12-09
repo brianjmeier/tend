@@ -181,9 +181,10 @@ describe("a recorded scenario", () => {
   })
 
   test("the calls a program made read back as written, and calls that are not names read as nothing", () => {
-    const inner = { kind: "inner-calls", item: "cm-1", calls: ["Read", "mcp__tend_00__shelf_put"] }
+    const inner = { kind: "inner-calls", item: "cm-1", calls: [{ tool: "Read", given: { file_path: "a" } }, { tool: "mcp__tend_00__shelf_put", given: null }], from: "code" }
     expect(readEvent(JSON.stringify(inner))).toEqual({ ...inner, item: itemRef(inner.item) } as never)
-    expect(readEvent(JSON.stringify({ ...inner, calls: ["Read", 2] }))).toBeNull()
+    expect(readEvent(JSON.stringify({ ...inner, calls: [{ tool: "Read", given: null }, { tool: 2, given: null }] }))).toBeNull()
+    expect(readEvent(JSON.stringify({ ...inner, from: "guessed" }))).toBeNull()
   })
 
   test("replays into the events its run reported", async () => {

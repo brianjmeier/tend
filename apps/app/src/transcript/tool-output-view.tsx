@@ -99,12 +99,14 @@ export function ToolOutput({ text, tone, fold }: { readonly text: string; readon
   const blocks = useMemo(() => readToolOutput(text), [text])
   const capped = capToolOutput(blocks, fold.rows, fold.end)
   const lines = blocks.reduce((total, block) => total + block.text.split("\n").length, 0)
+  const showAll = capped.cut ? <ShowAll open={all} lines={lines} onToggle={() => setAll((open) => !open)} /> : null
   return (
     <div className="my-2 flex min-w-0 flex-col gap-2" data-tool-output="">
+      {fold.end === "last" ? showAll : null}
       {(all ? blocks : capped.blocks).map((block, index) => (
         <OutputBlock key={index} block={block} tone={tone} />
       ))}
-      {capped.cut ? <ShowAll open={all} lines={lines} onToggle={() => setAll((open) => !open)} /> : null}
+      {fold.end === "first" ? showAll : null}
     </div>
   )
 }

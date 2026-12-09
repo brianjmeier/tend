@@ -143,15 +143,15 @@ describe("a Claude Code line becomes the program's events", () => {
   test("Claude Code's Skill tool, or its read of a skill's SKILL.md, opens a skill call named by the skill", () => {
     const used = (name: string, input: object) => translate(line({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id: "toolu_skill", name, input }] }, uuid: "5d76c39c-a71e-4c7e-9d3f-0d1f2a3b4c00" }))[0]
     expect([used("Skill", { skill: "tdd" }), used("Read", { file_path: "/home/me/.claude/skills/diagnose/SKILL.md" })]).toEqual([
-      { kind: "item-opened", item: itemRef("toolu_skill"), what: { kind: "call", does: "skill", name: "Skill", gist: "tdd" } },
-      { kind: "item-opened", item: itemRef("toolu_skill"), what: { kind: "call", does: "skill", name: "Read", gist: "diagnose" } },
+      { kind: "item-opened", item: itemRef("toolu_skill"), what: { kind: "call", does: "skill", name: "Skill", title: "Skill", gist: "tdd" } },
+      { kind: "item-opened", item: itemRef("toolu_skill"), what: { kind: "call", does: "skill", name: "Read", title: "Read", gist: "diagnose" } },
     ])
   })
 
   test("Claude Code's own tool opens a call item under its name, showing it runs a shell command and its line, with its arguments, and a refused one closes blocked with why", () => {
     const bash = itemRef("toolu_01Hi8BoyLfkBA2XWAsdXQU9y")
     expect(translate(BASH)).toEqual([
-      { kind: "item-opened", item: bash, what: { kind: "call", does: "shell", name: "Bash", gist: "true" } },
+      { kind: "item-opened", item: bash, what: { kind: "call", does: "shell", name: "Bash", title: "Bash", gist: "true" } },
       { kind: "tool-input", item: bash, input: { command: "true", description: "Run true" } },
     ])
     const refused = itemRef("toolu_01YFLt2qm4ruxXr76mapgMWt")
@@ -273,7 +273,7 @@ describe("Claude Code's stream, read along one run", () => {
       whole({ ...block, input: { command: "ls" } }),
     ].flatMap(follow)
     expect(heard).toEqual([
-      { kind: "item-opened", item, what: { kind: "call", does: "shell", name: "Bash", gist: "ls" } },
+      { kind: "item-opened", item, what: { kind: "call", does: "shell", name: "Bash", title: "Bash", gist: "ls" } },
       { kind: "tool-input", item, input: { command: "ls" } },
     ])
   })
@@ -469,24 +469,24 @@ describe("a codemode program", () => {
 
   test("opens with its code and the calls its code makes, read from the code", () => {
     expect(translate(whole(block))).toEqual([
-      { kind: "item-opened", item, what: { kind: "call", does: "codemode", name: "mcp__codemode__run", gist: CODE } },
+      { kind: "item-opened", item, what: { kind: "call", does: "codemode", name: "mcp__codemode__run", title: "mcp__codemode__run", gist: CODE } },
       { kind: "tool-input", item, input: { code: CODE } },
-      { kind: "inner-calls", item, calls: ["Read", "tend.shelf_put"] },
+      { kind: "inner-calls", item, calls: [{ tool: "Read", given: {} }, { tool: "tend.shelf_put", given: {} }], from: "code" },
     ])
   })
 
   test("its result names the calls it really made, counted, and its output is the whole report", () => {
     const report = "jam\n\nlog:\nput\n\ntool calls: Read ×2, mcp__tend_00__shelf_put"
     expect(translate(answered(report, false))).toEqual([
-      { kind: "inner-calls", item, calls: ["Read", "Read", "mcp__tend_00__shelf_put"] },
+      { kind: "inner-calls", item, calls: [{ tool: "Read", given: null }, { tool: "Read", given: null }, { tool: "mcp__tend_00__shelf_put", given: null }], from: "ran" },
       { kind: "tool-output", item, output: { kind: "whole", text: report } },
       { kind: "item-closed", item, outcome: { kind: "done" } },
     ])
-    expect(translate(answered("<tool_use_error>The program failed: boom\n\ntool calls: Read</tool_use_error>", true))[0]).toEqual({ kind: "inner-calls", item, calls: ["Read"] })
+    expect(translate(answered("<tool_use_error>The program failed: boom\n\ntool calls: Read</tool_use_error>", true))[0]).toEqual({ kind: "inner-calls", item, calls: [{ tool: "Read", given: null }], from: "ran" })
     expect(translate(answered("(no value returned)", false)).map((event) => event.kind)).toEqual(["tool-output", "item-closed"])
   })
 
-  test("streams its code in as it is written, says the calls seen so far when they change, and opens once", () => {
+  test("streams its code in as it is written, says the code again at each new line and the calls seen so far when they change, and opens once", () => {
     const follow = following(NO_SIGNS)
     const heard = [
       MESSAGE_START,
@@ -497,11 +497,35 @@ describe("a codemode program", () => {
       streamed({ type: "content_block_stop", index: 0 }),
     ].flatMap(follow)
     expect(heard).toEqual([
-      { kind: "item-opened", item, what: { kind: "call", does: "codemode", name: "mcp__codemode__run", gist: "" } },
+      { kind: "item-opened", item, what: { kind: "call", does: "codemode", name: "mcp__codemode__run", title: "mcp__codemode__run", gist: "" } },
       { kind: "tool-input", item, input: { code: 'const a = await tool("Re' } },
-      { kind: "tool-input", item, input: { code: 'const a = await tool("Read", {})' } },
-      { kind: "inner-calls", item, calls: ["Read"] },
+      { kind: "inner-calls", item, calls: [{ tool: "Read", given: {} }], from: "code" },
       { kind: "tool-input", item, input: { code: 'const a = await tool("Read", {})\n' } },
     ])
+  })
+})
+
+describe("a file Claude Code changed", () => {
+  const item = itemRef("toolu_w")
+  const result = (isError: boolean, patch: unknown): string =>
+    line({
+      type: "user",
+      message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_w", content: "File updated", ...(isError ? { is_error: true } : {}) }] },
+      tool_use_result: { type: "update", filePath: "/w/a.ts", structuredPatch: patch },
+      parent_tool_use_id: null,
+      session_id: CONVERSATION,
+    })
+  const HUNK = { oldStart: 3, oldLines: 2, newStart: 3, newLines: 2, lines: [" keep", "-old", "+new"] }
+
+  test("reads as the lines its patch changed, numbered where they sit in the file, before its output", () => {
+    expect(translate(result(false, [HUNK]))).toEqual([
+      { kind: "tool-edits", item, edits: [{ kind: "numbered", path: "/w/a.ts", diff: "@@ -3,2 +3,2 @@\n keep\n-old\n+new" }] },
+      { kind: "tool-output", item, output: { kind: "whole", text: "File updated" } },
+      { kind: "item-closed", item, outcome: { kind: "done" } },
+    ])
+  })
+
+  test("a refused change, a new file's empty patch or a hunk without its numbers says no changed lines", () => {
+    for (const heard of [result(true, [HUNK]), result(false, []), result(false, [{ ...HUNK, oldStart: "3" }])]) expect(translate(heard).some((event) => event.kind === "tool-edits")).toBe(false)
   })
 })

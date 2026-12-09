@@ -28,9 +28,19 @@ export type ToolInput = { readonly kind: "unsaid" } | { readonly kind: "said"; r
 
 export const toolInput = union<ToolInput>({ unsaid: {}, said: { input: json } })
 
-export type ToolKind = "shell" | "read" | "write" | "edit" | "search" | "web" | "skill" | "mcp" | "codemode" | "other"
+export type ProgramKind = "shell" | "read" | "write" | "edit" | "search" | "web" | "skill" | "mcp" | "other"
 
-export const TOOL_KINDS: readonly ToolKind[] = ["shell", "read", "write", "edit", "search", "web", "skill", "mcp", "codemode", "other"]
+export const PROGRAM_KINDS: readonly ProgramKind[] = ["shell", "read", "write", "edit", "search", "web", "skill", "mcp", "other"]
+
+export type ToolKind = ProgramKind | "codemode"
+
+export const TOOL_KINDS: readonly ToolKind[] = [...PROGRAM_KINDS, "codemode"]
+
+export const MAIL_CALL = "messages.mail"
+
+export type SentMail = { readonly to: string; readonly body: string }
+
+export const sentMail = struct<SentMail>({ to: text, body: text })
 
 export type InnerCall = { readonly tool: string; readonly times: number }
 
@@ -44,12 +54,10 @@ export type Called =
   | { readonly kind: "tend" }
   | { readonly kind: "agent" }
   | { readonly kind: "asked" }
-  | { readonly kind: "program"; readonly does: ToolKind; readonly gist: string }
-  | { readonly kind: "code"; readonly calls: readonly InnerCall[]; readonly took: Took }
+  | { readonly kind: "program"; readonly does: ProgramKind; readonly title: string; readonly gist: string }
+  | { readonly kind: "code"; readonly code: string; readonly cut: Cut; readonly calls: readonly InnerCall[]; readonly took: Took; readonly mailed: readonly SentMail[] }
 
-export const called = union<Called>({ tend: {}, agent: {}, asked: {}, program: { does: words(TOOL_KINDS), gist: text }, code: { calls: list(innerCall), took } })
-
-export const UNNAMED_CALLED: Called = { kind: "program", does: "other", gist: "" }
+export const called = union<Called>({ tend: {}, agent: {}, asked: {}, program: { does: words(PROGRAM_KINDS), title: text, gist: text }, code: { code: text, cut, calls: list(innerCall), took, mailed: list(sentMail) } })
 
 export type ToolOutcome =
   | { readonly kind: "done" }
@@ -67,11 +75,33 @@ export const fileEdit = union<FileEdit>({ numbered: { path: text, diff: text }, 
 
 export const fileEdits = list(fileEdit)
 
-export type Edits = { readonly files: readonly FileEdit[]; readonly cut: Cut }
+export type LinesChanged = { readonly added: number; readonly removed: number }
 
-export const edits = struct<Edits>({ files: fileEdits, cut })
+const changedIn = (edit: FileEdit): readonly string[] => {
+  const lines = edit.diff.split("\n")
+  return edit.kind === "unnumbered" ? lines : lines.slice(Math.max(0, lines.findIndex((line) => line.startsWith("@@"))))
+}
 
-export const NO_EDITS: Edits = { files: [], cut: { kind: "whole" } }
+export const linesChanged = (files: readonly FileEdit[]): LinesChanged => {
+  const lines = files.flatMap(changedIn)
+  return { added: lines.filter((line) => line.startsWith("+")).length, removed: lines.filter((line) => line.startsWith("-")).length }
+}
+
+export type Edits = { readonly files: readonly FileEdit[]; readonly cut: Cut } & LinesChanged
+
+const countedEdits = struct<Edits>({ files: fileEdits, cut, added: whole, removed: whole })
+
+const uncountedEdits = struct<Pick<Edits, "files" | "cut">>({ files: fileEdits, cut })
+
+export const edits: Decoder<Edits> = {
+  decode: (value, where, refuse) => {
+    if (!isRecord(value) || Object.hasOwn(value, "added")) return countedEdits.decode(value, where, refuse)
+    const before = uncountedEdits.decode(value, where, refuse)
+    return { ...before, ...linesChanged(before.files) }
+  },
+}
+
+export const NO_EDITS: Edits = { files: [], cut: { kind: "whole" }, added: 0, removed: 0 }
 
 export type Ended = { readonly kind: "whole" } | { readonly kind: "stopped" } | { readonly kind: "failed"; readonly why: string }
 
@@ -134,7 +164,12 @@ const rowKinds = union<TranscriptRow>({
   compacted: { summary },
 })
 
-export const transcriptRow: Decoder<TranscriptRow> = kindFilledSince("person", { pointed: [] }, kindFilledSince("tool", { called: UNNAMED_CALLED }, typedWhenUnsaid(rowKinds, (value) => value.kind === "person")))
+const calledWhenUnsaid = (codec: Decoder<TranscriptRow>): Decoder<TranscriptRow> => ({
+  decode: (value, where, refuse) =>
+    codec.decode(isRecord(value) && value.kind === "tool" && !Object.hasOwn(value, "called") ? { ...value, called: { kind: "program", does: "other", title: typeof value.tool === "string" ? value.tool : "", gist: "" } } : value, where, refuse),
+})
+
+export const transcriptRow: Decoder<TranscriptRow> = kindFilledSince("person", { pointed: [] }, calledWhenUnsaid(typedWhenUnsaid(rowKinds, (value) => value.kind === "person")))
 
 export type Cursor = { readonly kind: "before"; readonly row: number } | { readonly kind: "after"; readonly row: number }
 
@@ -171,9 +206,9 @@ export type Above =
 
 export const above = union<Above>({ none: {}, read: { starter: TendyId, name: text, at, rows: list(row), older: nullable(aboveAt) }, unreadable: { why: text } })
 
-export type WholePart = "words" | "output" | "summary" | "edits"
+export type WholePart = "words" | "output" | "summary" | "edits" | "code"
 
-export const WHOLE_PARTS: readonly WholePart[] = ["words", "output", "summary", "edits"]
+export const WHOLE_PARTS: readonly WholePart[] = ["words", "output", "summary", "edits", "code"]
 
 export const SEGMENT_BYTES = 64 * 1024
 

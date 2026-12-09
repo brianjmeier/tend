@@ -8,7 +8,7 @@ import { contextFact, costFact } from "../facts"
 import { countOf, fieldsOf, isFields, listOf, numberOf, parsed, textOf, type Fields } from "../fields"
 import { ASK_USER_QUESTION } from "./asks"
 import { CALLS } from "./hook"
-import { WindowName, callsInCode, codeCalls, itemOf, itemRef, shownCall, providerReason, resumeToken, usageIn, type Interrupt, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
+import { WindowName, callsInCode, codeCalls, itemOf, itemRef, servedTitle, shownCall, providerReason, resumeToken, usageIn, type Interrupt, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
 
 const AGENTS: readonly string[] = ["Task", "Agent"]
 
@@ -79,8 +79,6 @@ const outcomeOf = (frame: Fields, id: string, block: Fields): ItemOutcome => {
   return { kind: "done" }
 }
 
-const unchanged = (tool: string): string => tool
-
 const REPORTED_CALLS = /\n\ntool calls: ([^\n]+?)(?:<\/tool_use_error>)?$/
 
 const COUNTED = /^(.+) ×(\d+)$/
@@ -92,7 +90,25 @@ const reportedCalls = (item: ItemRef, output: string): readonly ProgramEvent[] =
     const counted = COUNTED.exec(one)
     return counted === null ? [one] : Array.from({ length: Number(counted[2]) }, () => counted[1]!)
   })
-  return [{ kind: "inner-calls", item, calls }]
+  return [{ kind: "inner-calls", item, calls: calls.map((tool) => ({ tool: servedTitle(tool), given: null })), from: "ran" }]
+}
+
+const hunkOf = (hunk: unknown): string | null => {
+  const read = fieldsOf(hunk)
+  const counts = [read.oldStart, read.oldLines, read.newStart, read.newLines].map(countOf)
+  const lines = listOf(read.lines)
+  if (counts.some((count) => count === null) || !lines.every((line) => typeof line === "string")) return null
+  const [oldStart, oldLines, newStart, newLines] = counts
+  return [`@@ -${oldStart},${oldLines} +${newStart},${newLines} @@`, ...lines].join("\n")
+}
+
+const patched = (frame: Fields, item: ItemRef, block: Fields): readonly ProgramEvent[] => {
+  const result = fieldsOf(frame.tool_use_result)
+  const path = textOf(result.filePath)
+  const hunks = listOf(result.structuredPatch).map(hunkOf)
+  const one = blocksOf(frame).filter((each) => each.type === "tool_result").length === 1
+  if (!one || block.is_error === true || path === null || hunks.length === 0 || hunks.some((hunk) => hunk === null)) return []
+  return [{ kind: "tool-edits", item, edits: [{ kind: "numbered", path, diff: hunks.join("\n") }] }]
 }
 
 const closed = (frame: Fields, block: Fields): readonly ProgramEvent[] => {
@@ -102,6 +118,7 @@ const closed = (frame: Fields, block: Fields): readonly ProgramEvent[] => {
   const output = said(block.content)
   return [
     ...reportedCalls(item, output),
+    ...patched(frame, item, block),
     { kind: "tool-output", item, output: { kind: "whole", text: output } },
     { kind: "item-closed", item, outcome: outcomeOf(frame, id, block) },
   ]
@@ -147,7 +164,7 @@ const opened = (block: Fields): readonly ProgramEvent[] => {
   const input = fieldsOf(block.input)
   const asked: readonly ProgramEvent[] = block.input === undefined ? [] : [{ kind: "tool-input", item, input: block.input as Json }]
   const shown = what(name, input, block.input)
-  return [{ kind: "item-opened", item, what: shown }, ...asked, ...codeCalls(item, shown, block.input, unchanged), ...editsOf(item, name, input)]
+  return [{ kind: "item-opened", item, what: shown }, ...asked, ...codeCalls(item, shown, block.input), ...editsOf(item, name, input)]
 }
 
 const spoken = (item: ItemRef, kind: "message" | "thinking", text: string): readonly ProgramEvent[] => [
@@ -260,7 +277,7 @@ const codeSoFar = (json: string): string | null => {
   }
 }
 
-type Writing = { readonly item: ItemRef; json: string; calls: string }
+type Writing = { readonly item: ItemRef; json: string; calls: string; lines: number }
 
 export type Follow = (line: string) => readonly ProgramEvent[]
 
@@ -330,7 +347,7 @@ export const following = (spent: SpentSigns): Follow => {
     const shown = what(name, {}, {})
     if (shown.kind !== "call" || shown.does !== "codemode") return []
     const item = itemRef(id)
-    writing.set(index, { item, json: "", calls: "" })
+    writing.set(index, { item, json: "", calls: "[]", lines: 0 })
     return [{ kind: "item-opened", item, what: shown }]
   }
 
@@ -341,10 +358,14 @@ export const following = (spent: SpentSigns): Follow => {
     written.json += piece
     const code = codeSoFar(written.json)
     if (code === null) return []
-    const calls = callsInCode(code, unchanged)
-    const grew: readonly ProgramEvent[] = calls.join("\n") === written.calls ? [] : [{ kind: "inner-calls", item: written.item, calls }]
-    written.calls = calls.join("\n")
-    return [{ kind: "tool-input", item: written.item, input: { code } }, ...grew]
+    const calls = callsInCode(code)
+    const said = JSON.stringify(calls)
+    const grew: readonly ProgramEvent[] = said === written.calls ? [] : [{ kind: "inner-calls", item: written.item, calls, from: "code" }]
+    written.calls = said
+    const lines = code.split("\n").length
+    const input: readonly ProgramEvent[] = lines === written.lines ? [] : [{ kind: "tool-input", item: written.item, input: { code } }]
+    written.lines = lines
+    return [...input, ...grew]
   }
 
   const started = (index: number, block: Fields): readonly ProgramEvent[] => {

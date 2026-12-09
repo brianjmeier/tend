@@ -197,7 +197,7 @@ export type ItemKind =
   | { readonly kind: "message" }
   | { readonly kind: "thinking" }
   | { readonly kind: "tool"; readonly tool: string }
-  | { readonly kind: "call"; readonly does: ToolKind; readonly name: string; readonly gist: string }
+  | { readonly kind: "call"; readonly does: ToolKind; readonly name: string; readonly title: string; readonly gist: string }
   | { readonly kind: "agent"; readonly name: string }
   | { readonly kind: "asked" }
 
@@ -208,6 +208,12 @@ export type ItemOutcome =
   | { readonly kind: "failed"; readonly why: string }
   | { readonly kind: "blocked"; readonly why: string }
   | { readonly kind: "stopped" }
+
+export type MadeCall = { readonly tool: string; readonly given: Json }
+
+export type CallsFrom = "code" | "ran"
+
+export const CALLS_FROM: readonly CallsFrom[] = ["code", "ran"]
 
 export type ToolOutput = { readonly kind: "grew"; readonly text: string } | { readonly kind: "whole"; readonly text: string }
 
@@ -282,7 +288,7 @@ export type ProgramEvent =
   | { readonly kind: "tool-input"; readonly item: ItemRef; readonly input: Json }
   | { readonly kind: "tool-output"; readonly item: ItemRef; readonly output: ToolOutput }
   | { readonly kind: "tool-edits"; readonly item: ItemRef; readonly edits: readonly FileEdit[] }
-  | { readonly kind: "inner-calls"; readonly item: ItemRef; readonly calls: readonly string[] }
+  | { readonly kind: "inner-calls"; readonly item: ItemRef; readonly calls: readonly MadeCall[]; readonly from: CallsFrom }
   | { readonly kind: "item-closed"; readonly item: ItemRef; readonly outcome: ItemOutcome }
   | { readonly kind: "usage"; readonly inputTokens: number; readonly outputTokens: number }
   | { readonly kind: "facts"; readonly facts: readonly Fact[] }
@@ -346,7 +352,15 @@ const SKILL_FILE = /(?:^|[\\/])([^\\/]+)[\\/]SKILL\.md$/
 
 export const readCall = (name: string, path: string): ItemKind => {
   const skill = SKILL_FILE.exec(path)?.[1]
-  return skill === undefined || skill === "." || skill === ".." ? { kind: "call", does: "read", name, gist: path } : { kind: "call", does: "skill", name, gist: skill }
+  return skill === undefined || skill === "." || skill === ".." ? { kind: "call", does: "read", name, title: name, gist: path } : { kind: "call", does: "skill", name, title: name, gist: skill }
+}
+
+const SERVED = /^mcp__(.+?)__(.+)$/
+
+export const servedTitle = (tool: string): string => {
+  const [, server, name] = SERVED.exec(tool) ?? []
+  if (server === undefined || name === undefined || server === "codemode" || server.startsWith("tend_")) return tool
+  return `${server} · ${name}`
 }
 
 export const shownCall = (table: CallTable, tool: string, input: Json): ItemKind => {
@@ -354,19 +368,87 @@ export const shownCall = (table: CallTable, tool: string, input: Json): ItemKind
   if (reading !== null) {
     const named = fieldOf(input, reading.gist)
     const gist = typeof named === "string" ? named : ""
-    return reading.does === "read" ? readCall(tool, gist) : { kind: "call", does: reading.does, name: tool, gist }
+    return reading.does === "read" ? readCall(tool, gist) : { kind: "call", does: reading.does, name: tool, title: tool, gist }
   }
-  return { kind: "call", does: tool.startsWith("mcp__") ? "mcp" : "other", name: tool, gist: givenWords(input) }
+  if (SERVED.test(tool)) return { kind: "call", does: "mcp", name: tool, title: servedTitle(tool), gist: givenWords(input) }
+  return { kind: "call", does: "other", name: tool, title: tool, gist: givenWords(input) }
 }
 
 const CODE_CALL = /\btool\s*\(\s*(["'`])([^"'`\n]+)\1|\btools\.([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*\(|\btools\[\s*(["'`])([^"'`\n]+)\4\s*\]\s*\(/g
 
-export const callsInCode = (code: string, named: (tool: string) => string): readonly string[] =>
-  [...code.matchAll(CODE_CALL)].map((found) => named(found[2] ?? found[3] ?? found[5] ?? ""))
+const QUOTES = "\"'`"
 
-export const codeCalls = (item: ItemRef, what: ItemKind, input: unknown, named: (tool: string) => string): readonly ProgramEvent[] => {
+const OPENS = "{[("
+
+const CLOSES = "}])"
+
+const templatePart = (code: string, from: number): number | null => {
+  let depth = 0
+  for (let at = from; at < code.length; at += 1) {
+    if (code[at] === "{") depth += 1
+    if (code[at] === "}") depth -= 1
+    if (depth === 0) return at
+  }
+  return null
+}
+
+const quoteEnd = (code: string, from: number): number | null => {
+  const quote = code[from]
+  for (let at = from + 1; at < code.length; at += 1) {
+    if (code[at] === "\\") at += 1
+    else if (quote === "`" && code[at] === "$" && code[at + 1] === "{") {
+      const end = templatePart(code, at + 1)
+      if (end === null) return null
+      at = end
+    } else if (code[at] === quote) return at
+    else if (quote !== "`" && code[at] === "\n") return null
+  }
+  return null
+}
+
+const objectAfter = (code: string, from: number): string | null => {
+  const start = /^\s*,?\s*\{/.exec(code.slice(from))
+  if (start === null) return null
+  let depth = 0
+  let flat = ""
+  for (let at = from + start[0].length - 1; at < code.length; at += 1) {
+    const char = code[at]!
+    if (QUOTES.includes(char)) {
+      const end = quoteEnd(code, at)
+      if (end === null) return null
+      if (depth === 1) flat += code.slice(at, end + 1)
+      at = end
+    } else if (OPENS.includes(char)) {
+      depth += 1
+      if (depth === 1) flat += char
+    } else if (CLOSES.includes(char)) {
+      depth -= 1
+      if (depth === 0) return `${flat}${char}`
+    } else if (depth === 1) flat += char
+  }
+  return null
+}
+
+const LITERAL = /(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\$]|\\.|\$(?!\{))*)`)/.source
+
+const FIELD = new RegExp(String.raw`[{,]\s*(?:([A-Za-z_$][\w$]*)|"([^"\\]+)"|'([^'\\]+)')\s*:\s*${LITERAL}\s*(?=[,}])`, "g")
+
+const ESCAPED: Readonly<Record<string, string>> = { n: "\n", t: "\t", r: "\r" }
+
+const unescaped = (said: string): string => said.replace(/\\(.)/gs, (_, char: string) => ESCAPED[char] ?? char)
+
+const literalsIn = (object: string | null): Json => {
+  if (object === null) return null
+  const fields = [...object.matchAll(FIELD)].map((found) => [found[1] ?? found[2] ?? found[3] ?? "", unescaped(found[4] ?? found[5] ?? found[6] ?? "")] as const)
+  return Object.fromEntries(fields)
+}
+
+export const callsInCode = (code: string): readonly MadeCall[] =>
+  [...code.matchAll(CODE_CALL)].map((found) => ({ tool: servedTitle(found[2] ?? found[3] ?? found[5] ?? ""), given: literalsIn(objectAfter(code, found.index + found[0].length)) }))
+
+export const codeCalls = (item: ItemRef, what: ItemKind, input: unknown): readonly ProgramEvent[] => {
   const code = what.kind === "call" && what.does === "codemode" ? textOf(fieldsOf(input).code) : null
-  return code === null ? [] : [{ kind: "inner-calls", item, calls: callsInCode(code, named) }]
+  return code === null ? [] : [{ kind: "inner-calls", item, calls: callsInCode(code), from: "code" }]
 }
 
 export const readOwnCall = (table: CallTable, tool: string, input: Json): OwnCall => {

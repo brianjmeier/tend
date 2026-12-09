@@ -151,11 +151,11 @@ describe("a program's own calls", () => {
   })
 
   test("a call is shown by what it does and its gist: the field its table names, and a tool the table does not know by the first words it was given", () => {
-    expect(shownCall(TABLE, "Bash", { command: "ls -la", description: "list" })).toEqual({ kind: "call", does: "shell", name: "Bash", gist: "ls -la" })
-    expect(shownCall(TABLE, "Grep", { pattern: "TODO", path: "src" })).toEqual({ kind: "call", does: "search", name: "Grep", gist: "TODO" })
-    expect(shownCall(TABLE, "Bash", { cwd: "/w" })).toEqual({ kind: "call", does: "shell", name: "Bash", gist: "" })
-    expect(shownCall(TABLE, "mcp__linear__get_issue", { id: "ABC-1", team: "core", limit: 3 })).toEqual({ kind: "call", does: "mcp", name: "mcp__linear__get_issue", gist: "ABC-1 · core" })
-    expect(shownCall(TABLE, "Teapot", null)).toEqual({ kind: "call", does: "other", name: "Teapot", gist: "" })
+    expect(shownCall(TABLE, "Bash", { command: "ls -la", description: "list" })).toEqual({ kind: "call", does: "shell", name: "Bash", title: "Bash", gist: "ls -la" })
+    expect(shownCall(TABLE, "Grep", { pattern: "TODO", path: "src" })).toEqual({ kind: "call", does: "search", name: "Grep", title: "Grep", gist: "TODO" })
+    expect(shownCall(TABLE, "Bash", { cwd: "/w" })).toEqual({ kind: "call", does: "shell", name: "Bash", title: "Bash", gist: "" })
+    expect(shownCall(TABLE, "mcp__linear__get_issue", { id: "ABC-1", team: "core", limit: 3 })).toEqual({ kind: "call", does: "mcp", name: "mcp__linear__get_issue", title: "linear · get_issue", gist: "ABC-1 · core" })
+    expect(shownCall(TABLE, "Teapot", null)).toEqual({ kind: "call", does: "other", name: "Teapot", title: "Teapot", gist: "" })
   })
 
   test("a program's code is read for the calls it makes, in order, by tool(name), tools.name and tools[name], and nothing else", () => {
@@ -166,8 +166,22 @@ describe("a program's own calls", () => {
       "const tools2 = mytool('Write'); log(tools.length)",
       "await tool(`Bash`, {})",
     ].join("\n")
-    expect(callsInCode(code, (tool) => tool.toUpperCase())).toEqual(["READ", "TEND_0011.PR_REPLY", "MCP__TEND_00__PR_REPLY", "BASH"])
-    expect(callsInCode("return 1", (tool) => tool)).toEqual([])
+    expect(callsInCode(code)).toEqual([
+      { tool: "Read", given: { file_path: "a" } },
+      { tool: "tend_0011.pr_reply", given: { body: "x" } },
+      { tool: "mcp__tend_00__pr_reply", given: {} },
+      { tool: "Bash", given: {} },
+    ])
+    expect(callsInCode("return 1")).toEqual([])
+  })
+
+  test("a call in a program's code names an MCP server and tool, and is given only the words written in its own braces", () => {
+    const code = 'await tool("mcp__github__get_issue", { repo: "acme/web", number: 42 })\nawait tools.messages_mail({ to: "Fern", body: note }); await tools.pr_reply({ body: "LGTM" })'
+    expect(callsInCode(code)).toEqual([
+      { tool: "github · get_issue", given: { repo: "acme/web" } },
+      { tool: "messages_mail", given: { to: "Fern" } },
+      { tool: "pr_reply", given: { body: "LGTM" } },
+    ])
   })
 })
 

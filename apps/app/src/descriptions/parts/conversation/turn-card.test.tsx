@@ -37,7 +37,7 @@ const endedIn = (tool: string, region: string, outcome: ToolOutcome): Transcript
   output: "drawn",
   outcome,
   cut: { kind: "whole" },
-  edits: { files: [], cut: { kind: "whole" } },
+  edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 },
 })
 
 const drewIn = (tool: string, region: string): TranscriptRow => endedIn(tool, region, { kind: "done" })

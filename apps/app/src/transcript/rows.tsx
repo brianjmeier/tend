@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react"
 
-import { ABOUT_NOTHING, aboutKept, decodeWith, fileEdits, GIVE_CALL, isImage, isRecord, letterFrom, letterFromWords, longMessageOf, NO_EDITS, onWords, receiptIn, roleNameOf, TendyId, type Called, type CardNaming, type KeptProgram, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type MailAbout, type CommentAbout, type On, type OpenItem, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, aboutKept, decodeWith, fileEdits, GIVE_CALL, isImage, isRecord, letterFrom, letterFromWords, longMessageOf, MAIL_CALL, NO_EDITS, onWords, receiptIn, roleNameOf, TendyId, type Called, type SentMail, type CardNaming, type KeptProgram, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type MailAbout, type CommentAbout, type On, type OpenItem, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
 import { routeWords } from "../composer/composer"
 import { ProgramMark } from "../kit/program-mark"
 import { cx, Icon, type IconName } from "../kit/icons"
@@ -9,7 +9,7 @@ import { GivenFileCard } from "../files/downloads"
 import { FOCUS_RING, Press } from "../kit/primitives"
 import { useCardsBeside, type CardsBeside } from "./cards"
 import { useDetail } from "./detail-context"
-import { FileEdits, linesChanged } from "./diff"
+import { FileEdits } from "./diff"
 import { Markdown, ProseLinks, useWords } from "./markdown"
 import { PlacesContext } from "./places"
 import { TendyChip } from "./tendy-refs"
@@ -17,8 +17,6 @@ import { DONE_FOLD, ProgramCode, RUNNING_FOLD, ToolOutput } from "./tool-output-
 import { FoldedHeading, FoldedTurn, toolBody, ToolHeading, tookWords, Trace, type Given, type TraceWord } from "./trace"
 import { FYI_WAITS_FOR, STEER_NOW, SteeringCaption, UserTurn, WaitingCaption, type Caption } from "./turns"
 import { DETAIL_BYTES, useWholes, wholeOf } from "./wholes"
-
-export const MAIL_CALL = "messages.mail"
 
 const ASK_CALLS: readonly string[] = ["messages.ask", "asked"]
 
@@ -392,20 +390,18 @@ const whyOf = (state: ToolState): string | null => {
   return state.outcome.kind === "failed" || state.outcome.kind === "blocked" ? state.outcome.why : null
 }
 
-const wordOf = (state: ToolState, files: readonly FileEdit[]): TraceWord => {
+const wordOf = (state: ToolState, edits: Edits): TraceWord => {
   if (state.kind === "running") return { words: "running", tone: "faint" }
-  if (state.outcome.kind === "done" && files.length > 0) {
-    const counted = linesChanged(files)
-    return { words: `+${counted.added} −${counted.removed}`, tone: "faint" }
-  }
+  if (state.outcome.kind === "done" && edits.files.length > 0) return { words: `+${edits.added} −${edits.removed}`, tone: "faint" }
   if (state.outcome.kind === "done" || state.outcome.kind === "stopped") return { words: state.outcome.kind, tone: "faint" }
   return { words: state.outcome.kind, tone: "error" }
 }
 
-const timedWord = (word: TraceWord, called: Called): TraceWord => {
+const timedWord = (word: TraceWord, state: ToolState, called: Called): TraceWord => {
   const took = called.kind === "code" ? tookWords(called.took) : null
   if (took === null) return word
-  return { ...word, words: `${word.words} ${word.words === "done" ? "in" : "after"} ${took}` }
+  const done = state.kind === "ended" && state.outcome.kind === "done"
+  return { ...word, words: `${word.words} ${done ? "in" : "after"} ${took}` }
 }
 
 function Label({ children }: { readonly children: string }) {
@@ -416,9 +412,7 @@ function GivenPart({ given }: { readonly given: Given }) {
   return (
     <>
       <Label>{given.label}</Label>
-      {given.look === "code" ? (
-        <ProgramCode source={given.text} />
-      ) : given.look === "content" ? (
+      {given.look === "content" ? (
         <ToolOutput text={given.text} tone="plain" fold={DONE_FOLD} />
       ) : (
         <p className="my-2 min-w-0 whitespace-pre-wrap rounded-row border border-line px-3 py-2 font-mono text-meta leading-[1.6] text-ink [overflow-wrap:anywhere]" data-tool-given="">
@@ -430,6 +424,21 @@ function GivenPart({ given }: { readonly given: Given }) {
 }
 
 const editsKept = (kept: Kept): Kept => (kept.kind === "row" ? { ...kept, part: "edits" } : kept)
+
+const codeKept = (kept: Kept): Kept => (kept.kind === "row" ? { ...kept, part: "code" } : kept)
+
+const WHOLE_CUT: Cut = { kind: "whole" }
+
+function CodePart({ code, cut, kept }: { readonly code: string; readonly cut: Cut; readonly kept: Kept }) {
+  const rest = useRest(code, cut, codeKept(kept), asText)
+  return (
+    <>
+      <Label>Code</Label>
+      <ProgramCode source={rest.shown} />
+      {rest.line}
+    </>
+  )
+}
 
 export function ToolTrace({ tool, called, input, output, state, cut, edits, kept }: { readonly tool: string; readonly called: Called; readonly input: ToolInput; readonly output: string; readonly state: ToolState; readonly cut: Cut; readonly edits: Edits; readonly kept: Kept }) {
   const why = whyOf(state)
@@ -445,7 +454,9 @@ export function ToolTrace({ tool, called, input, output, state, cut, edits, kept
     <div data-tool-body="">
       {edited ? <FileEdits files={diffs.shown} /> : null}
       {diffs.line}
-      {edited ? null : shown.kind === "own" ? (
+      {edited ? null : shown.kind === "code" ? (
+        <CodePart code={shown.code} cut={called.kind === "code" ? called.cut : WHOLE_CUT} kept={kept} />
+      ) : shown.kind === "own" ? (
         shown.given === null ? null : <GivenPart given={shown.given} />
       ) : input.kind === "said" ? (
         <>
@@ -455,7 +466,7 @@ export function ToolTrace({ tool, called, input, output, state, cut, edits, kept
       ) : null}
       {said ? (
         <>
-          <Label>{shown.kind === "own" ? shown.result : state.kind === "running" ? "Progress · preview" : "Result"}</Label>
+          <Label>{shown.kind === "own" ? shown.result : shown.kind === "code" ? "Output" : state.kind === "running" ? "Progress · preview" : "Result"}</Label>
           <ToolOutput text={rest.shown} tone={why === null ? "plain" : "error"} fold={state.kind === "running" ? RUNNING_FOLD : DONE_FOLD} />
         </>
       ) : null}
@@ -467,8 +478,8 @@ export function ToolTrace({ tool, called, input, output, state, cut, edits, kept
       ) : null}
     </div>
   )
-  const folds = edited || input.kind === "said" || (shown.kind === "own" && shown.given !== null) || said || owned || cut.kind === "cut"
-  return <Trace kind="tool" heading={<ToolHeading tool={tool} called={called} />} word={timedWord(wordOf(state, edits.files), called)} fold={folds ? { open, onToggle: () => setChoice(!open), body } : null} />
+  const folds = edited || input.kind === "said" || shown.kind === "code" || (shown.kind === "own" && shown.given !== null) || said || owned || cut.kind === "cut"
+  return <Trace kind="tool" heading={<ToolHeading tool={tool} called={called} />} word={timedWord(wordOf(state, edits), state, called)} fold={folds ? { open, onToggle: () => setChoice(!open), body } : null} />
 }
 
 function EndedLine({ ended }: { readonly ended: Ended }) {
@@ -573,8 +584,6 @@ const fieldOf = (input: Json, field: string): string | null => {
   return typeof value === "string" ? value : null
 }
 
-export type SentMail = { readonly to: string; readonly body: string }
-
 export const givenOf = (tool: string, outcome: ToolOutcome, output: string): GiveReceipt | null => (tool === GIVE_CALL && outcome.kind === "done" ? receiptIn(output) : null)
 
 export const sentMailOf = (tool: string, input: ToolInput): SentMail | null => {
@@ -584,43 +593,12 @@ export const sentMailOf = (tool: string, input: ToolInput): SentMail | null => {
   return to === null || body === null ? null : { to, body }
 }
 
-const MAILED_IN_CODE = /messages[._]mail\b/
-
-const LITERAL = /(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\$]|\\.|\$(?!\{))*)`)/.source
-
-const FIELDS: Readonly<Record<keyof SentMail, RegExp>> = { to: new RegExp(String.raw`\bto\s*:\s*${LITERAL}`), body: new RegExp(String.raw`\bbody\s*:\s*${LITERAL}`) }
-
-const ESCAPED: Readonly<Record<string, string>> = { n: "\n", t: "\t", r: "\r" }
-
-const literalIn = (code: string, field: keyof SentMail): string | null => {
-  const found = FIELDS[field].exec(code)
-  const said = found === null ? undefined : (found[1] ?? found[2] ?? found[3])
-  return said === undefined ? null : said.replace(/\\(.)/gs, (_, char: string) => ESCAPED[char] ?? char)
-}
-
-export const mailedInCode = (code: string): readonly SentMail[] =>
-  code
-    .split(MAILED_IN_CODE)
-    .slice(1)
-    .flatMap((call) => {
-      const to = literalIn(call, "to")
-      const body = literalIn(call, "body")
-      return to === null || body === null ? [] : [{ to, body }]
-    })
-
-const mailedBy = (called: Called, input: ToolInput): readonly SentMail[] => {
-  const program = called.kind === "code" || (called.kind === "program" && called.does === "codemode")
-  if (!program || input.kind !== "said") return []
-  const code = fieldOf(input.input, "code")
-  return code === null ? [] : mailedInCode(code)
-}
-
 function Mailed({ tool, called, input, state, nameOf, trace }: { readonly tool: string; readonly called: Called; readonly input: ToolInput; readonly state: ToolState; readonly nameOf: NameOf; readonly trace: ReactNode }) {
   const mail = sentMailOf(tool, input)
   if (mail !== null) return <MessageTo mail={mail} state={state} nameOf={nameOf} />
   return (
     <>
-      {mailedBy(called, input).map((one, at) => (
+      {(called.kind === "code" ? called.mailed : []).map((one, at) => (
         <MessageTo key={at} mail={one} state={state} nameOf={nameOf} />
       ))}
       {trace}
@@ -636,7 +614,7 @@ function MailedTo({ to, nameOf }: { readonly to: string; readonly nameOf: NameOf
 function MessageTo({ mail, state, nameOf }: { readonly mail: SentMail; readonly state: ToolState; readonly nameOf: NameOf }) {
   const [open, setOpen] = useState(false)
   const why = whyOf(state)
-  const word = why === null && state.kind === "ended" ? null : wordOf(state, [])
+  const word = why === null && state.kind === "ended" ? null : wordOf(state, NO_EDITS)
   const party = <MailedTo to={mail.to} nameOf={nameOf} />
   const body = (
     <div className="min-w-0 py-1 text-prose leading-[1.5] text-ink [overflow-wrap:anywhere] phone:text-touch" data-folded-body="">

@@ -4,6 +4,7 @@ import { ProgramName, TOOL_KINDS, type At, type CommandKind, type Fact, type Fil
 import type { Files } from "../../world/src/index"
 import { isFields, type Fields } from "./fields"
 import {
+  CALLS_FROM,
   WindowName,
   itemRef,
   resumeToken,
@@ -11,6 +12,7 @@ import {
   type ItemKind,
   type ItemOutcome,
   type Launched,
+  type MadeCall,
   type ModelRefusal,
   type Program,
   type ProgramEvent,
@@ -91,9 +93,9 @@ const decodeItemKind = (value: unknown): ItemKind | null => {
   if (exactly(value, ["kind"]) !== null && value.kind === "thinking") return { kind: "thinking" }
   const tool = exactly(value, ["kind", "tool"])
   if (tool !== null && tool.kind === "tool" && isText(tool.tool)) return { kind: "tool", tool: tool.tool }
-  const call = exactly(value, ["kind", "does", "name", "gist"])
+  const call = exactly(value, ["kind", "does", "name", "title", "gist"])
   const does = call === null ? undefined : TOOL_KINDS.find((kind) => kind === call.does)
-  if (call !== null && call.kind === "call" && does !== undefined && isText(call.name) && isText(call.gist)) return { kind: "call", does, name: call.name, gist: call.gist }
+  if (call !== null && call.kind === "call" && does !== undefined && isText(call.name) && isText(call.title) && isText(call.gist)) return { kind: "call", does, name: call.name, title: call.title, gist: call.gist }
   const agent = exactly(value, ["kind", "name"])
   if (agent !== null && agent.kind === "agent" && isText(agent.name)) return { kind: "agent", name: agent.name }
   return null
@@ -169,8 +171,10 @@ export const decodeProgramEvent = (value: unknown): ProgramEvent | null => {
     return edits === null || listed === null || edits.length !== listed.length ? null : { kind: "tool-edits", item: itemRef(value.item as string), edits }
   }
   if (value.kind === "inner-calls") {
-    const fits = exactly(value, ["kind", "item", "calls"]) !== null && isText(value.item) && Array.isArray(value.calls) && value.calls.every(isText)
-    return fits ? { kind: "inner-calls", item: itemRef(value.item as string), calls: value.calls as readonly string[] } : null
+    const calls = exactly(value, ["kind", "item", "calls", "from"]) === null || !isText(value.item) || !Array.isArray(value.calls) ? null : value.calls.map((one) => exactly(one, ["tool", "given"]))
+    const from = CALLS_FROM.find((one) => one === value.from)
+    const made = calls === null ? [] : calls.flatMap((one): readonly MadeCall[] => (one !== null && isText(one.tool) ? [{ tool: one.tool, given: one.given as Json }] : []))
+    return calls === null || from === undefined || made.length !== calls.length ? null : { kind: "inner-calls", item: itemRef(value.item as string), calls: made, from }
   }
   if (value.kind === "item-closed") {
     const outcome = exactly(value, ["kind", "item", "outcome"]) === null || !isText(value.item) ? null : decodeOutcome(value.outcome)

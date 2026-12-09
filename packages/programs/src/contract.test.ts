@@ -394,7 +394,7 @@ const stoppedMidCommand = (): Recording =>
     { kind: "item-opened", item: itemRef("msg-1"), what: { kind: "message" } },
     { kind: "text-delta", item: itemRef("msg-1"), text: "Running the tests." },
     { kind: "item-closed", item: itemRef("msg-1"), outcome: { kind: "done" } },
-    { kind: "item-opened", item: itemRef("cmd-1"), what: { kind: "call", does: "shell", name: "Bash", gist: "make test" } },
+    { kind: "item-opened", item: itemRef("cmd-1"), what: { kind: "call", does: "shell", name: "Bash", title: "Bash", gist: "make test" } },
     { kind: "turn-ended" },
   ])
 
@@ -481,7 +481,7 @@ describe("the translation contract", () => {
       { kind: "item-opened", item: itemRef("agent-1"), what: { kind: "agent", name: "explorer" } },
       { kind: "item-opened", item: itemRef("tool-1"), what: { kind: "tool", tool: "files.give" } },
       { kind: "item-closed", item: itemRef("tool-1"), outcome: { kind: "blocked", why: "no answer" } },
-      { kind: "item-opened", item: itemRef("cmd-1"), what: { kind: "call", does: "shell", name: "Bash", gist: "false" } },
+      { kind: "item-opened", item: itemRef("cmd-1"), what: { kind: "call", does: "shell", name: "Bash", title: "Bash", gist: "false" } },
       { kind: "item-closed", item: itemRef("cmd-1"), outcome: { kind: "failed", why: "exit 1" } },
       { kind: "usage", inputTokens: 1200, outputTokens: 80 },
       { kind: "compacting" },

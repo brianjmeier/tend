@@ -86,24 +86,26 @@ const rowsOf = (line: string): number => Math.max(1, Math.ceil(line.length / ROW
 const rowCountOf = (blocks: readonly ToolOutputBlock[]): number =>
   blocks.reduce((total, block) => total + block.text.split("\n").reduce((rows, line) => rows + rowsOf(line), 0), 0)
 
-const cutLines = (text: string, rows: number): string => {
+export type OutputEnd = "first" | "last"
+
+const cutLines = (text: string, rows: number, end: OutputEnd): string => {
   const kept: string[] = []
   let left = rows
   for (const line of text.split("\n")) {
-    const take = left > 0 ? line.slice(0, left * ROW_CHARS) : null
+    const take = left > 0 ? (end === "first" ? line.slice(0, left * ROW_CHARS) : line.slice(-left * ROW_CHARS)) : null
     if (take !== null) kept.push(take)
     left -= rowsOf(line)
   }
   return kept.join("\n")
 }
 
-const capFirst = (blocks: readonly ToolOutputBlock[], rows: number): { readonly blocks: readonly ToolOutputBlock[]; readonly cut: boolean } => {
+const capFirst = (blocks: readonly ToolOutputBlock[], rows: number, end: OutputEnd): { readonly blocks: readonly ToolOutputBlock[]; readonly cut: boolean } => {
   const kept: ToolOutputBlock[] = []
   let left = rows
   for (const block of blocks) {
     const need = rowCountOf([block])
     if (left > 0 && need <= left) kept.push(block)
-    if (left > 0 && need > left) kept.push({ ...block, text: cutLines(block.text, left) })
+    if (left > 0 && need > left) kept.push({ ...block, text: cutLines(block.text, left, end) })
     left -= need
   }
   return { blocks: kept, cut: left < 0 }
@@ -112,10 +114,8 @@ const capFirst = (blocks: readonly ToolOutputBlock[], rows: number): { readonly 
 const flip = (blocks: readonly ToolOutputBlock[]): ToolOutputBlock[] =>
   [...blocks].reverse().map(block => ({ ...block, text: block.text.split("\n").reverse().join("\n") }))
 
-export type OutputEnd = "first" | "last"
-
 export const capToolOutput = (blocks: readonly ToolOutputBlock[], rows: number, end: OutputEnd): { readonly blocks: readonly ToolOutputBlock[]; readonly cut: boolean } => {
-  if (end === "first") return capFirst(blocks, rows)
-  const capped = capFirst(flip(blocks), rows)
+  if (end === "first") return capFirst(blocks, rows, end)
+  const capped = capFirst(flip(blocks), rows, end)
   return { blocks: flip(capped.blocks), cut: capped.cut }
 }

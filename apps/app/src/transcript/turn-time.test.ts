@@ -20,9 +20,9 @@ describe("turnTimesOf", () => {
   test("a turn the agent opens with a tool call is stamped on the call, and its words after it are the same turn", () => {
     const times = turnTimesOf([
       row(1, "2026-10-08T09:00:00Z", { kind: "person", words: "hi", id: null, files: [], pointed: [], how: { kind: "typed" } }),
-      row(2, "2026-10-08T09:00:05Z", { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }),
+      row(2, "2026-10-08T09:00:05Z", { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }),
       row(3, "2026-10-08T09:00:20Z", { kind: "agent", words: "ok", ended: { kind: "whole" } }),
-      row(4, "2026-10-08T09:00:30Z", { kind: "tool", tool: "shelf.peek", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }),
+      row(4, "2026-10-08T09:00:30Z", { kind: "tool", tool: "shelf.peek", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }),
     ])
     expect([...times.keys()]).toEqual([1, 2])
   })
@@ -33,7 +33,7 @@ describe("a turn opened by thinking", () => {
     const times = turnTimesOf([
       row(1, "2026-10-08T09:00:00Z", { kind: "person", words: "hi", id: null, files: [], pointed: [], how: { kind: "typed" } }),
       row(2, "2026-10-08T09:00:02Z", { kind: "thinking", words: "hm", cut: { kind: "whole" } }),
-      row(3, "2026-10-08T09:00:05Z", { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }),
+      row(3, "2026-10-08T09:00:05Z", { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }),
       row(4, "2026-10-08T09:00:20Z", { kind: "agent", words: "ok", ended: { kind: "whole" } }),
     ])
     expect([...times.keys()]).toEqual([1, 2])

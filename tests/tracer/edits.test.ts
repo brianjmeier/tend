@@ -66,6 +66,6 @@ describe("the tracer: a file a Tendy edits, through one real daemon and the Clau
     const { said, tool, file, path } = seen!
     expect(said.kind).toBe("done")
     expect(file).toBe("jam\nhoney\n")
-    expect(tool?.kind === "tool" ? [tool.outcome, tool.edits] : tool).toEqual([{ kind: "done" }, { files: [{ kind: "unnumbered", path, diff: "-bread\n+honey" }], cut: { kind: "whole" } }])
+    expect(tool?.kind === "tool" ? [tool.outcome, tool.edits] : tool).toEqual([{ kind: "done" }, { files: [{ kind: "unnumbered", path, diff: "-bread\n+honey" }], cut: { kind: "whole" }, added: 1, removed: 1 }])
   })
 })

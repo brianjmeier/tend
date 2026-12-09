@@ -1,4 +1,4 @@
-import { at, decodeWith, SEGMENT_BYTES, struct, transcriptRow, type At, type Cursor, type Cut, type PersonLine, type Row, type TranscriptPage, type TranscriptRow, type TurnEdge, type WholePart, type WholeSegment } from "../../../../packages/protocol/src/index"
+import { at, decodeWith, SEGMENT_BYTES, struct, transcriptRow, WHOLE_PARTS, type At, type Cursor, type Cut, type PersonLine, type Row, type TranscriptPage, type TranscriptRow, type TurnEdge, type WholePart, type WholeSegment } from "../../../../packages/protocol/src/index"
 import { FileError, folderOf, nameOf, nowAt, type Clock, type Files } from "../../../../packages/world/src/index"
 
 export type { Cursor, PersonLine, Row, TranscriptPage } from "../../../../packages/protocol/src/index"
@@ -74,10 +74,9 @@ const cutOf = (row: TurnRow, part: WholePart): Cut | null => {
   if (part === "output" && row.kind === "tool") return row.cut
   if (part === "summary" && row.kind === "compacted" && row.summary.kind === "said") return row.summary.cut
   if (part === "edits" && row.kind === "tool") return row.edits.cut
+  if (part === "code" && row.kind === "tool" && row.called.kind === "code") return row.called.cut
   return null
 }
-
-const PARTS: readonly WholePart[] = ["words", "output", "summary", "edits"]
 
 type Held = { readonly n: number; readonly part: WholePart; readonly bytes: number }
 
@@ -192,7 +191,7 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
   const heldOf = (name: string): readonly Held[] => {
     const [row, part] = nameOf(name).split(".")
     const n = Number(row)
-    const known = PARTS.find((one) => one === part) ?? null
+    const known = WHOLE_PARTS.find((one) => one === part) ?? null
     if (known === null || !Number.isSafeInteger(n) || n < 0 || n >= lines.length) return []
     const cut = cutOf(rowAt(n).row, known)
     return cut !== null && cut.kind === "cut" && cut.rest.kind === "kept" ? [{ n, part: known, bytes: cut.rest.bytes }] : []

@@ -29,7 +29,7 @@ const RUST_SHELL = "bash"
 
 const whatOf = (value: unknown): unknown => {
   const what = tagged(value)
-  return isFields(what) && what.kind === "command" ? { kind: "call", does: "shell", name: RUST_SHELL, gist: what.line } : what
+  return isFields(what) && what.kind === "command" ? { kind: "call", does: "shell", name: RUST_SHELL, title: RUST_SHELL, gist: what.line } : what
 }
 
 const refusal = (value: unknown): unknown => {

@@ -124,27 +124,27 @@ describe("a Pi rpc line becomes the program's events", () => {
       line({ type: "tool_execution_start", toolCallId: "call_1", toolName, args, ...(nested ? { parentToolCallId: "call_0" } : {}) })
     const call = itemRef("call_1")
     expect(translate(start("bash", { command: "true" }, false))).toEqual([
-      { kind: "item-opened", item: call, what: { kind: "call", does: "shell", name: "bash", gist: "true" } },
+      { kind: "item-opened", item: call, what: { kind: "call", does: "shell", name: "bash", title: "bash", gist: "true" } },
       { kind: "tool-input", item: call, input: { command: "true" } },
     ])
-    expect(translate(start("read", { path: "a.ts" }, false))[0]).toEqual({ kind: "item-opened", item: call, what: { kind: "call", does: "read", name: "read", gist: "a.ts" } })
-    expect(translate(start("mcp__github__get_issue", { repo: "acme/web", number: 42, title: "Bug" }, false))[0]).toEqual({ kind: "item-opened", item: call, what: { kind: "call", does: "mcp", name: "mcp__github__get_issue", gist: "acme/web · Bug" } })
+    expect(translate(start("read", { path: "a.ts" }, false))[0]).toEqual({ kind: "item-opened", item: call, what: { kind: "call", does: "read", name: "read", title: "read", gist: "a.ts" } })
+    expect(translate(start("mcp__github__get_issue", { repo: "acme/web", number: 42, title: "Bug" }, false))[0]).toEqual({ kind: "item-opened", item: call, what: { kind: "call", does: "mcp", name: "mcp__github__get_issue", title: "github · get_issue", gist: "acme/web · Bug" } })
     expect(translate(start("mcp__tend_00112233445566ff__shelf_put", { item: "jam" }, false))[0]).toEqual({ kind: "item-opened", item: call, what: { kind: "tool", tool: "shelf_put" } })
     expect(translate(start("bash", { command: "true" }, true))).toEqual([])
   })
 
   test("Pi's read of a skill's SKILL.md opens a skill call named by the skill", () => {
     const opened = translate(line({ type: "tool_execution_start", toolCallId: "call_1", toolName: "read", args: { path: "/home/me/.pi/agent/skills/tdd/SKILL.md" } }))[0]
-    expect(opened).toEqual({ kind: "item-opened", item: itemRef("call_1"), what: { kind: "call", does: "skill", name: "read", gist: "tdd" } })
+    expect(opened).toEqual({ kind: "item-opened", item: itemRef("call_1"), what: { kind: "call", does: "skill", name: "read", title: "read", gist: "tdd" } })
   })
 
   test("a codemode program opens with its code and the calls its code makes, under either name Pi gives it", () => {
     const code = 'await tool("bash", { command: "ls" })\nreturn await tools.read({ path: "a.ts" })'
     for (const toolName of ["codemode", "tool_code"]) {
       expect(translate(line({ type: "tool_execution_start", toolCallId: "call_1", toolName, args: { code } }))).toEqual([
-        { kind: "item-opened", item: itemRef("call_1"), what: { kind: "call", does: "codemode", name: toolName, gist: code } },
+        { kind: "item-opened", item: itemRef("call_1"), what: { kind: "call", does: "codemode", name: toolName, title: toolName, gist: code } },
         { kind: "tool-input", item: itemRef("call_1"), input: { code } },
-        { kind: "inner-calls", item: itemRef("call_1"), calls: ["bash", "read"] },
+        { kind: "inner-calls", item: itemRef("call_1"), calls: [{ tool: "bash", given: { command: "ls" } }, { tool: "read", given: { path: "a.ts" } }], from: "code" },
       ])
     }
   })
@@ -155,7 +155,7 @@ describe("a Pi rpc line becomes the program's events", () => {
     const end = (id: string): string => line({ type: "tool_execution_end", toolCallId: id, toolName: "tool_code", result: { content: [{ type: "text", text: "ok" }] }, isError: false })
     const inner = [nestedStart("cm", "bash"), nestedStart("cm", "read"), nestedStart("cm", "bash"), end("cm"), nestedStart("cm", "read")]
       .flatMap(follow)
-      .flatMap((event) => (event.kind === "inner-calls" ? [event.calls] : []))
+      .flatMap((event) => (event.kind === "inner-calls" ? [event.calls.map((call) => call.tool)] : []))
     expect(inner).toEqual([["bash"], ["bash", "read"], ["bash", "read", "bash"], ["read"]])
   })
 

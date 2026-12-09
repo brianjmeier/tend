@@ -1,6 +1,6 @@
 import type { ReactNode, SyntheticEvent } from "react"
 
-import { isRecord, type Called, type InnerCall, type ToolInput, type ToolKind, type Took } from "../../../../packages/protocol/src/index"
+import { isRecord, type Called, type InnerCall, type ProgramKind, type ToolInput, type Took } from "../../../../packages/protocol/src/index"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
 
@@ -16,10 +16,10 @@ export function Trace({ kind, heading, word, fold }: { readonly kind: "tool" | "
         role={fold === null ? undefined : "button"}
         aria-expanded={fold === null ? undefined : fold.open}
         tabIndex={fold === null ? undefined : 0}
-        className={cx("flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 rounded-chip text-meta text-muted", fold !== null && "cursor-pointer touch:min-h-11", FOCUS_RING)}
+        className={cx("flex min-h-6 min-w-0 items-center gap-x-2 rounded-chip text-meta text-muted", kind !== "tool" && "flex-wrap", fold !== null && "cursor-pointer touch:min-h-11", FOCUS_RING)}
         onClick={toggle}
         onKeyDown={(event) => {
-          if (toggle === undefined || (event.key !== "Enter" && event.key !== " ")) return
+          if (toggle === undefined || event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return
           event.preventDefault()
           toggle()
         }}
@@ -37,70 +37,62 @@ export function Trace({ kind, heading, word, fold }: { readonly kind: "tool" | "
   )
 }
 
-export type Given = { readonly label: string; readonly text: string; readonly look: "line" | "content" | "code" }
+export type Given = { readonly label: string; readonly text: string; readonly look: "line" | "content" }
 
-export type ToolBody = { readonly kind: "own"; readonly given: Given | null; readonly result: string } | { readonly kind: "raw" }
+export type ToolBody = { readonly kind: "own"; readonly given: Given | null; readonly result: string } | { readonly kind: "code"; readonly code: string } | { readonly kind: "raw" }
 
 type Own = Extract<ToolBody, { kind: "own" }>
 
-type Heading = { readonly icon: IconName; readonly verb: (tool: string) => string; readonly body: (gist: string, input: ToolInput) => Own | null }
+type Verb = { readonly kind: "said"; readonly words: string } | { readonly kind: "titled" }
 
-const named = (tool: string): string => tool
+type Heading = { readonly icon: IconName; readonly verb: Verb; readonly body: (gist: string, input: ToolInput) => Own | null }
 
-const SERVED = /^mcp__(.+?)__(.+)$/
+const said = (words: string): Verb => ({ kind: "said", words })
 
-const served = (tool: string): string => {
-  const [, server, name] = SERVED.exec(tool) ?? []
-  if (server === undefined || name === undefined || server === "codemode" || server.startsWith("tend_")) return tool
-  return `${server} · ${name}`
-}
+const TITLED: Verb = { kind: "titled" }
 
 const raw = (): null => null
 
-const textIn = (input: ToolInput, field: "content" | "code"): string | null => {
+const contentIn = (input: ToolInput): string | null => {
   if (input.kind !== "said" || !isRecord(input.input)) return null
-  const text = input.input[field]
+  const text = input.input.content
   return typeof text === "string" ? text : null
 }
 
 const WEB_ADDRESS = /^https?:\/\//
 
-const HEADINGS: Readonly<Record<ToolKind, Heading>> = {
-  shell: { icon: "terminal", verb: () => "Run", body: (gist) => ({ kind: "own", given: { label: "Command", text: gist, look: "line" }, result: "Output" }) },
-  read: { icon: "file", verb: () => "Read", body: (gist) => ({ kind: "own", given: null, result: gist }) },
+const HEADINGS: Readonly<Record<ProgramKind, Heading>> = {
+  shell: { icon: "terminal", verb: said("Run"), body: (gist) => ({ kind: "own", given: { label: "Command", text: gist, look: "line" }, result: "Output" }) },
+  read: { icon: "file", verb: said("Read"), body: (gist) => ({ kind: "own", given: null, result: gist }) },
   write: {
     icon: "pencil",
-    verb: () => "Write",
+    verb: said("Write"),
     body: (gist, input) => {
-      const content = textIn(input, "content")
+      const content = contentIn(input)
       return content === null ? null : { kind: "own", given: { label: gist, text: content, look: "content" }, result: "Result" }
     },
   },
-  edit: { icon: "pencil", verb: () => "Edit", body: raw },
-  search: { icon: "search", verb: () => "Search", body: (gist) => ({ kind: "own", given: { label: "Pattern", text: gist, look: "line" }, result: "Matches" }) },
-  web: { icon: "external", verb: () => "Fetch", body: (gist) => ({ kind: "own", given: { label: WEB_ADDRESS.test(gist) ? "Address" : "Query", text: gist, look: "line" }, result: "Result" }) },
-  skill: { icon: "package", verb: () => "Reading skill", body: raw },
-  mcp: { icon: "wrench", verb: served, body: raw },
-  codemode: { icon: "program", verb: () => "Ran a program", body: raw },
-  other: { icon: "wrench", verb: named, body: raw },
+  edit: { icon: "pencil", verb: said("Edit"), body: raw },
+  search: { icon: "search", verb: said("Search"), body: (gist) => ({ kind: "own", given: { label: "Pattern", text: gist, look: "line" }, result: "Matches" }) },
+  web: { icon: "external", verb: said("Fetch"), body: (gist) => ({ kind: "own", given: { label: WEB_ADDRESS.test(gist) ? "Address" : "Query", text: gist, look: "line" }, result: "Result" }) },
+  skill: { icon: "package", verb: said("Reading skill"), body: raw },
+  mcp: { icon: "wrench", verb: TITLED, body: raw },
+  other: { icon: "wrench", verb: TITLED, body: raw },
 }
 
 const RAW: ToolBody = { kind: "raw" }
 
 export const toolBody = (called: Called, input: ToolInput): ToolBody => {
-  if (called.kind === "code") {
-    const code = textIn(input, "code")
-    return code === null ? RAW : { kind: "own", given: { label: "Code", text: code, look: "code" }, result: "Output" }
-  }
+  if (called.kind === "code") return called.code === "" ? RAW : { kind: "code", code: called.code }
   if (called.kind !== "program" || called.gist === "") return RAW
   return HEADINGS[called.does].body(called.gist, input) ?? RAW
 }
 
-export type ToolHead = { readonly icon: IconName; readonly verb: string; readonly gist: string }
+type ToolHead = { readonly icon: IconName; readonly verb: string; readonly gist: string }
 
 const callWords = (call: InnerCall): string => (call.times === 1 ? call.tool : `${call.tool} ×${call.times}`)
 
-export const innerWords = (calls: readonly InnerCall[]): string => calls.map(callWords).join(", ")
+const innerWords = (calls: readonly InnerCall[]): string => calls.map(callWords).join(", ")
 
 const SECOND = 1000
 
@@ -109,11 +101,11 @@ export const tookWords = (took: Took): string | null => {
   return took.ms < SECOND ? `${took.ms} ms` : `${(took.ms / SECOND).toFixed(1).replace(/\.0$/, "")} s`
 }
 
-export const toolHead = (tool: string, called: Called): ToolHead => {
-  if (called.kind === "code") return { icon: HEADINGS.codemode.icon, verb: called.took.kind === "running" ? "Running a program" : "Ran a program", gist: innerWords(called.calls) }
+const toolHead = (tool: string, called: Called): ToolHead => {
+  if (called.kind === "code") return { icon: "program", verb: called.took.kind === "running" ? "Running a program" : "Ran a program", gist: innerWords(called.calls) }
   if (called.kind !== "program") return { icon: "wrench", verb: tool, gist: "" }
   const heading = HEADINGS[called.does]
-  return { icon: heading.icon, verb: heading.verb(tool), gist: called.gist }
+  return { icon: heading.icon, verb: heading.verb.kind === "said" ? heading.verb.words : called.title, gist: called.gist }
 }
 
 export function ToolHeading({ tool, called }: { readonly tool: string; readonly called: Called }) {
@@ -123,7 +115,9 @@ export function ToolHeading({ tool, called }: { readonly tool: string; readonly 
       <span className="shrink-0">
         <Icon name={head.icon} size={12} />
       </span>
-      <span className="shrink-0 whitespace-nowrap font-medium">{head.verb}</span>
+      <span className="min-w-0 truncate font-medium" title={head.verb}>
+        {head.verb}
+      </span>
       {head.gist === "" ? null : (
         <span className="min-w-0 flex-1 basis-0 truncate font-mono text-fact text-faint" title={head.gist} data-tool-gist="">
           {head.gist}
