@@ -30,6 +30,7 @@ const far: Listed = {
   descriptions: () => [],
   views: () => [],
   roles: () => [],
+  offered: () => null,
   keeping: () => null,
   relayable: () => null,
 }

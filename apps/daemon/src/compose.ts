@@ -799,7 +799,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     above: (garden) => showing.above(garden),
     named: (garden) => getTendy(showing.roster(), garden)?.name ?? garden,
     gardens: () => showing.roster().entries,
-    offered: () => offeredIn(registry()),
+    offered: (garden) => {
+      const hosting = hostingOf("settings.read", garden, { machine, host: showing.host, link: machines.link })
+      return hosting.kind === "away" ? (farListings.offered(hosting.machine) ?? { roles: [], toolkits: [], boards: [] }) : offeredIn(registry())
+    },
     writer,
     proposed: (tendy) => proposals.changed(tendy),
     handles: typedSecrets,
@@ -1370,7 +1373,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         return entry === undefined ? [] : [farLine(one, entry)]
       })
       const values = settings.listing(roster.roster().entries.map((entry) => entry.id))
-      const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), answered: asks.answered(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(heldIds()), views: viewing.asked(), roles: registry().roles(), relayed: relayedTo(from), listed })
+      const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), answered: asks.answered(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(heldIds()), views: viewing.asked(), roles: registry().roles(), offered: offeredIn(registry()), relayed: relayedTo(from), listed })
       return { kind: "answered", value: listing as unknown as Json }
     },
   }

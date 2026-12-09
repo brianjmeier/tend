@@ -66,7 +66,7 @@ describe("what settings.read says to a Tendy", () => {
 
 describe("a Tendy's set with a setting the question says as code or not in words", () => {
   const shownOf = (id: string, label: string, control: Control, critical: string | null, here = false): SettingShown => ({ id: SettingId.spelled(id), label, heading: "Tend", control, critical: critical === null ? null : { why: critical }, here })
-  const DECLARED = [shownOf("code.own", "Your folder of toolkits/ and roles/", { kind: "folder" }, "it decides what code Tend loads and runs", true), shownOf("models.ladders", "Fallbacks", { kind: "fallbacks", list: LADDERS_LIST }, "it spends your seats and names your accounts"), shownOf("hours.limits", "Limits", { kind: "duration", least: 0 }, null), shownOf("databases.checkout", "How a checkout is seeded", { kind: "json" }, "it names the command run to seed each database"), shownOf("agents.sound", "Sound", { kind: "toggle" }, null)]
+  const DECLARED = [shownOf("garden.kit", "Kit", { kind: "toolkit" }, null), shownOf("code.own", "Your folder of toolkits/ and roles/", { kind: "folder" }, "it decides what code Tend loads and runs", true), shownOf("models.ladders", "Fallbacks", { kind: "fallbacks", list: LADDERS_LIST }, "it spends your seats and names your accounts"), shownOf("hours.limits", "Limits", { kind: "duration", least: 0 }, null), shownOf("databases.checkout", "How a checkout is seeded", { kind: "json" }, "it names the command run to seed each database"), shownOf("agents.sound", "Sound", { kind: "toggle" }, null)]
   const writtenHere: (readonly [string, Json])[] = []
   const sentThere: SettingsChange[] = []
   const FERN = TendyId.spelled("t-fern")
@@ -107,7 +107,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
         return done("changed", chosen.map((one) => String(one.id)))
       },
       hereRefusal: async (_id: SettingId, value: Json) => (value === "/own/notes.md" ? "/own/notes.md is not a folder on local" : null),
-      offered: () => ({ roles: [], toolkits: [], boards: [] }),
+      offered: (garden: TendyId) => ({ roles: [], toolkits: garden === FERN ? [{ id: "fern-kit", name: "Fern kit", needs: "Needs nothing beside it." }] : [{ id: "lamp", name: "Lamp", needs: "Needs nothing beside it." }], boards: [] }),
       runs: { compose: async () => null, read: async () => ({ runs: [], machines: [] }), worded: async () => [] },
       writer: { doc: () => ({ part: (key: string) => parts.get(key) ?? null }), commit: async (change: () => ReadonlyMap<string, unknown>) => change().forEach((value, key) => void parts.set(key, value)) },
       proposed: async () => {},
@@ -129,7 +129,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
 
   test("a read with no search lists each setting by section, by id and label, and never a value", async () => {
     const read = await changingOf(new Map()).read(tendy, { garden: HOME, find: null })
-    expect(read).toEqual(doneAll({ garden: "Home", sections: [{ section: "Models", items: [{ id: "models.spent", label: "Errors that mean a key is spent" }] }, { section: "Tend", items: [{ id: "code.own", label: "Your folder of toolkits/ and roles/" }] }] }) as never)
+    expect(read).toEqual(doneAll({ garden: "Home", sections: [{ section: "Models", items: [{ id: "models.spent", label: "Errors that mean a key is spent" }] }, { section: "Toolkits", items: [{ id: "lamp", label: "Lamp" }] }, { section: "Tend", items: [{ id: "code.own", label: "Your folder of toolkits/ and roles/" }] }] }) as never)
   })
 
   test("a search answers only what matches, a long value summed up, and the whole id answers the whole value", async () => {
@@ -142,6 +142,19 @@ describe("a Tendy's set with a setting the question says as code or not in words
   test("a search that matches nothing says so in words, so the Tendy can tell the person at once", async () => {
     const read = await changingOf(new Map()).read(tendy, { garden: MOSS, find: "spent" })
     expect(read).toEqual(doneAll({ garden: "Moss", find: "spent", none: 'no setting of Moss matches "spent": nothing here is about it' }) as never)
+  })
+
+  test("a garden on another machine offers what that machine offers: a search finds its toolkits, and a set naming one only this machine offers is refused, from a Tendy or from the page", async () => {
+    const changing = changingOf(new Map())
+    const kit = SettingId.spelled("garden.kit")
+    const [read, fromTendy, fromPage, here] = await Promise.all([
+      changing.read(tendy, { garden: FERN, find: "kit" }),
+      changing.change(tendy, { garden: FERN, changes: [{ id: kit, value: "lamp", was: null }] }),
+      changing.change({ kind: "page" }, { garden: FERN, changes: [{ id: kit, value: "lamp", was: null }] }),
+      changing.change({ kind: "page" }, { garden: HOME, changes: [{ id: kit, value: "fern-kit", was: null }] }),
+    ])
+    const unoffered = (named: string) => refused("invalid", `Kit names the toolkit ${named}, which is not offered here: settings.read lists the roles, toolkits and boards it offers, so nothing was changed`)
+    expect([(read as unknown as { readonly done: { readonly toolkits: Json } }).done.toolkits, fromTendy, fromPage, here]).toEqual([[{ id: "fern-kit", name: "Fern kit", needs: "Needs nothing beside it." }], unoffered("lamp"), unoffered("lamp"), unoffered("fern-kit")] as never)
   })
 
   test("a garden is named by its id or by its name, Home as home", async () => {

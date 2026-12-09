@@ -77,7 +77,7 @@ const FAR_ROOT = rootOf("t-far-root", devbox)
 
 const FIRST_LISTED: ListedAt = { instance: "i-devbox", revision: 1 }
 
-const AS_LISTED = { views: [], roles: [], relayed: null, listed: FIRST_LISTED } as const
+const AS_LISTED = { views: [], roles: [], offered: { roles: [], toolkits: [], boards: [] }, relayed: null, listed: FIRST_LISTED } as const
 
 const liveOnly = (live: readonly FarTendy[]): FarListing => ({ live, archived: [], settings: [], ...NOTHING_KEPT, ...AS_LISTED })
 
@@ -692,6 +692,16 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.life.abort()
     expect(keptOn(b.listings)).toEqual({ asks: listed.asks, answered: listed.answered, drawn: listed.drawn, pages: listed.pages, threads: listed.threads, descriptions: listed.descriptions })
     expect([b.listings.keeping("ask", "ask-1"), b.listings.keeping("thread", "th-1"), b.listings.keeping("ask", "th-1"), b.listings.keeping("thread", "ask-1"), b.listings.keeping("ask", "ask-2")]).toEqual([devbox, devbox, null, null, null])
+  })
+
+  test("a listing carries what its machine offers a garden, its roles, toolkits and boards, and a machine not heard offers nothing known", async () => {
+    const b = await bench()
+    const offered = { roles: [{ id: "gardener", name: "Gardener" }], toolkits: [{ id: "shelf", name: "Shelf", needs: "Needs nothing beside it." }], boards: [{ id: "board.garden", name: "Board garden" }] }
+    b.far.listed = { ...liveOnly([tendy("t-a")]), offered }
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    expect([b.listings.offered(devbox), b.listings.offered("box2" as MachineId)]).toEqual([offered, null])
   })
 
   const naming: Readonly<Record<keyof typeof NOTHING_KEPT, (tendy: string) => readonly unknown[]>> = {

@@ -20,6 +20,10 @@ export type FarArchived = ArchivedLine
 
 export type Relayed = { readonly line: FarTendy; readonly settings: readonly GardenValue[] }
 
+export type FarOffer = { readonly id: string; readonly name: string }
+
+export type FarOffered = { readonly roles: readonly FarOffer[]; readonly toolkits: readonly (FarOffer & { readonly needs: string })[]; readonly boards: readonly FarOffer[] }
+
 export type FarListing = {
   readonly live: readonly FarTendy[]
   readonly archived: readonly FarArchived[]
@@ -32,6 +36,7 @@ export type FarListing = {
   readonly descriptions: readonly GardenDescription[]
   readonly views: readonly ViewAsked[]
   readonly roles: readonly RoleInfo[]
+  readonly offered: FarOffered
   readonly relayed: Relayed | null
   readonly listed: ListedAt
 }
@@ -56,6 +61,7 @@ export type Listed = {
   descriptions(): readonly GardenDescription[]
   views(): readonly ViewAsked[]
   roles(): readonly MachineRoles[]
+  offered(machine: MachineId): FarOffered | null
   keeping(what: KeptByTendy, id: string): MachineId | null
   relayable(): Relayed | null
 }
@@ -101,7 +107,13 @@ const farTendyLine = struct<FarTendy>({ ...lineFields, board: { decode: decodeGa
 
 const LISTED_SINCE = { troubles: [], components: [], holds: null, readings: null, standing: NO_STANDING, knownBy: [] } as const
 
-const LISTING_SINCE = { descriptions: [], views: [], roles: [], answered: [] } as const
+const NOTHING_OFFERED: FarOffered = { roles: [], toolkits: [], boards: [] }
+
+const LISTING_SINCE = { descriptions: [], views: [], roles: [], answered: [], offered: NOTHING_OFFERED } as const
+
+const farOffer = struct<FarOffer>({ id: text, name: text })
+
+const farOffered = struct<FarOffered>({ roles: list(farOffer), toolkits: list(struct<FarOffer & { readonly needs: string }>({ id: text, name: text, needs: text })), boards: list(farOffer) })
 
 export const farTendy: Decoder<FarTendy> = filledSince(LISTED_SINCE, farTendyLine)
 
@@ -115,7 +127,7 @@ const drawn = drawnFromBefore(struct<Drawn>({ by: TendyId, region: RegionId, vie
 
 const drawnPage = struct<DrawnPage>({ tendy: TendyId, page: PageId, format: pageFormat, revision: whole })
 
-const listingFields = { live: list(farTendy), archived: list(archivedLine), settings: list(gardenValues), asks: list(ask), answered: list(answeredAsk), drawn: list(drawn), pages: list(drawnPage), threads: list(thread), descriptions: list(gardenDescription), views: list(viewAsked), roles: list(roleInfo), relayed: nullable(relayed), listed: listedAt }
+const listingFields = { live: list(farTendy), archived: list(archivedLine), settings: list(gardenValues), asks: list(ask), answered: list(answeredAsk), drawn: list(drawn), pages: list(drawnPage), threads: list(thread), descriptions: list(gardenDescription), views: list(viewAsked), roles: list(roleInfo), offered: farOffered, relayed: nullable(relayed), listed: listedAt }
 
 export const farListing = filledSince(LISTING_SINCE, struct<FarListing>(listingFields))
 
@@ -164,7 +176,7 @@ type LinkRead = { readonly link: number; readonly heard: "down" | "unread" | "re
 
 const FIRST_LINK: LinkRead = { link: 0, heard: "down" }
 
-const UNREAD: FarListing ={ live: [], archived: [], settings: [], asks: [], answered: [], drawn: [], pages: [], threads: [], descriptions: [], views: [], roles: [], relayed: null, listed: { instance: "", revision: 0 } }
+const UNREAD: FarListing ={ live: [], archived: [], settings: [], asks: [], answered: [], drawn: [], pages: [], threads: [], descriptions: [], views: [], roles: [], offered: NOTHING_OFFERED, relayed: null, listed: { instance: "", revision: 0 } }
 
 export const listings = (options: ListingsOptions): Listings => {
   const { writer, clock, ids, report, touched, stopping, holdsRoot } = options
@@ -367,6 +379,7 @@ export const listings = (options: ListingsOptions): Listings => {
     descriptions: () => all().flatMap((listing) => listing.descriptions),
     views: () => all().flatMap((listing) => listing.views),
     roles: () => [...held].map(([machine, listing]) => ({ machine, roles: listing.roles })),
+    offered: (machine) => held.get(machine)?.offered ?? null,
     keeping: (what, id) => [...held].find(([, listing]) => keepsIt(listing, what, id))?.[0] ?? null,
     archived,
     ended: (tendy) => {
