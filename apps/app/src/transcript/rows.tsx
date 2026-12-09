@@ -13,7 +13,7 @@ import { FileEdits, linesChanged } from "./diff"
 import { Markdown, ProseLinks } from "./markdown"
 import { PlacesContext } from "./places"
 import { DONE_FOLD, RUNNING_FOLD, ToolOutput } from "./tool-output-view"
-import { FoldedHeading, FoldedTurn, ToolHeading, Trace, type TraceWord } from "./trace"
+import { FoldedHeading, FoldedTurn, toolBody, ToolHeading, Trace, type Given, type TraceWord } from "./trace"
 import { FYI_WAITS_FOR, STEER_NOW, SteeringCaption, UserTurn, WaitingCaption, type Caption } from "./turns"
 import { DETAIL_BYTES, useWholes, wholeOf } from "./wholes"
 
@@ -404,6 +404,21 @@ function Label({ children }: { readonly children: string }) {
   return <p className="m-0 mt-1 text-meta text-faint">{children}</p>
 }
 
+function GivenPart({ given }: { readonly given: Given }) {
+  return (
+    <>
+      <Label>{given.label}</Label>
+      {given.look === "content" ? (
+        <ToolOutput text={given.text} tone="plain" fold={DONE_FOLD} />
+      ) : (
+        <p className="my-2 min-w-0 whitespace-pre-wrap rounded-row border border-line px-3 py-2 font-mono text-meta leading-[1.6] text-ink [overflow-wrap:anywhere]" data-tool-given="">
+          {given.text}
+        </p>
+      )}
+    </>
+  )
+}
+
 const editsKept = (kept: Kept): Kept => (kept.kind === "row" ? { ...kept, part: "edits" } : kept)
 
 export function ToolTrace({ tool, called, input, output, state, cut, edits, kept }: { readonly tool: string; readonly called: Called; readonly input: ToolInput; readonly output: string; readonly state: ToolState; readonly cut: Cut; readonly edits: Edits; readonly kept: Kept }) {
@@ -415,11 +430,14 @@ export function ToolTrace({ tool, called, input, output, state, cut, edits, kept
   const open = choice ?? (state.kind === "running" || why !== null)
   const said = output.trim() !== ""
   const owned = why !== null && why.trim() !== output.trim()
+  const shown = toolBody(called, input)
   const body = (
     <div data-tool-body="">
       {edited ? <FileEdits files={diffs.shown} /> : null}
       {diffs.line}
-      {input.kind === "said" && !edited ? (
+      {edited ? null : shown.kind === "own" ? (
+        shown.given === null ? null : <GivenPart given={shown.given} />
+      ) : input.kind === "said" ? (
         <>
           <Label>Arguments</Label>
           <ToolOutput text={JSON.stringify(input.input, null, 2)} tone="plain" fold={DONE_FOLD} />
@@ -427,7 +445,7 @@ export function ToolTrace({ tool, called, input, output, state, cut, edits, kept
       ) : null}
       {said ? (
         <>
-          <Label>{state.kind === "running" ? "Progress · preview" : "Result"}</Label>
+          <Label>{shown.kind === "own" ? shown.result : state.kind === "running" ? "Progress · preview" : "Result"}</Label>
           <ToolOutput text={rest.shown} tone={why === null ? "plain" : "error"} fold={state.kind === "running" ? RUNNING_FOLD : DONE_FOLD} />
         </>
       ) : null}
@@ -439,7 +457,7 @@ export function ToolTrace({ tool, called, input, output, state, cut, edits, kept
       ) : null}
     </div>
   )
-  const folds = edited || input.kind === "said" || said || owned || cut.kind === "cut"
+  const folds = edited || input.kind === "said" || (shown.kind === "own" && shown.given !== null) || said || owned || cut.kind === "cut"
   return <Trace kind="tool" heading={<ToolHeading tool={tool} called={called} />} word={wordOf(state, edits.files)} fold={folds ? { open, onToggle: () => setChoice(!open), body } : null} />
 }
 

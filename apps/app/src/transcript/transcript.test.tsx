@@ -616,6 +616,63 @@ describe("a program's own call", () => {
   })
 })
 
+describe("what a program's own call opens to", () => {
+  const opened = (tool: string, called: Called, input: Json, output: string) => {
+    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool, called, input: { kind: "said", input }, output, outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    fireEvent.click(view.container.querySelector("[data-trace='tool'] [aria-expanded]")!)
+    const body = view.container.querySelector("[data-tool-body]")!
+    const seen = {
+      labels: [...body.querySelectorAll("p.text-faint")].map((label) => label.textContent),
+      given: body.querySelector("[data-tool-given]")?.textContent ?? null,
+      outputs: [...body.querySelectorAll("[data-tool-output]")].map((output) => output.textContent),
+    }
+    cleanup()
+    return seen
+  }
+
+  test("a shell command shows its command line, monospaced, and its output", () => {
+    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", gist: "ls src" }, input: { kind: "said", input: { command: "ls src", description: "List" } }, output: "a.ts\nb.ts", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    fireEvent.click(view.container.querySelector("[data-trace='tool'] [aria-expanded]")!)
+    expect(view.container.querySelector("[data-tool-given]")!.className).toContain("font-mono")
+    cleanup()
+    expect(opened("Bash", { kind: "program", does: "shell", gist: "ls src" }, { command: "ls src", description: "List" }, "a.ts\nb.ts")).toEqual({ labels: ["Command", "Output"], given: "ls src", outputs: ["a.ts\nb.ts"] })
+  })
+
+  test("a read shows the path over the text it read", () => {
+    expect(opened("Read", { kind: "program", does: "read", gist: "src/a.ts" }, { file_path: "src/a.ts" }, "export const a = 1")).toEqual({ labels: ["src/a.ts"], given: null, outputs: ["export const a = 1"] })
+  })
+
+  test("a write shows the path over the content it wrote", () => {
+    expect(opened("write", { kind: "program", does: "write", gist: "notes.md" }, { path: "notes.md", content: "# Jam\nstrawberry" }, "")).toEqual({ labels: ["notes.md"], given: null, outputs: ["# Jam\nstrawberry"] })
+  })
+
+  test("a search shows its pattern and what matched", () => {
+    expect(opened("Grep", { kind: "program", does: "search", gist: "TODO" }, { pattern: "TODO", path: "src" }, "src/a.ts:3: TODO jam")).toEqual({ labels: ["Pattern", "Matches"], given: "TODO", outputs: ["src/a.ts:3: TODO jam"] })
+  })
+
+  test("a fetch shows the address or the query it asked, and its result", () => {
+    expect([
+      opened("WebFetch", { kind: "program", does: "web", gist: "https://example.com/jam" }, { url: "https://example.com/jam", prompt: "Summarise" }, "Jam is fruit"),
+      opened("WebSearch", { kind: "program", does: "web", gist: "strawberry jam" }, { query: "strawberry jam" }, "3 results"),
+    ]).toEqual([
+      { labels: ["Address", "Result"], given: "https://example.com/jam", outputs: ["Jam is fruit"] },
+      { labels: ["Query", "Result"], given: "strawberry jam", outputs: ["3 results"] },
+    ])
+  })
+
+  test("any other call, or one with nothing to go by, keeps its arguments and result", () => {
+    expect([
+      opened("mcp__linear__get_issue", { kind: "program", does: "mcp", gist: "ABC-1" }, { id: "ABC-1" }, "open").labels,
+      opened("Bash", { kind: "program", does: "shell", gist: "" }, { cmd: 1 }, "ok").labels,
+      opened("write", { kind: "program", does: "write", gist: "notes.md" }, { path: "notes.md" }, "ok").labels,
+    ]).toEqual([
+      ["Arguments", "Result"],
+      ["Arguments", "Result"],
+      ["Arguments", "Result"],
+    ])
+  })
+})
+
 describe("thinking", () => {
   test("is folded under Thinking, and opens to its words, muted", () => {
     const view = wrapped(<Entry above={null} n={0} row={{ kind: "thinking", words: "Reading what was asked", cut: WHOLE }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
@@ -665,7 +722,7 @@ describe("what is still being written", () => {
     )
     expect([...view.container.querySelectorAll("[data-open-item]")].map((item) => item.getAttribute("data-open-item"))).toEqual(["thinking", "tool", "message"])
     const tool = view.container.querySelector("[data-open-item='tool']")!
-    expect([tool.querySelector("[aria-expanded]")!.textContent, [...tool.querySelectorAll("p.text-faint")].map((label) => label.textContent)]).toEqual(["Runlsrunning", ["Arguments", "Progress · preview"]])
+    expect([tool.querySelector("[aria-expanded]")!.textContent, [...tool.querySelectorAll("p.text-faint")].map((label) => label.textContent)]).toEqual(["Runlsrunning", ["Command", "Output"]])
     expect(view.container.querySelector("[data-open-item='message']")!.textContent).toBe("Jam is")
   })
 
