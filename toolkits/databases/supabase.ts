@@ -432,11 +432,7 @@ export const stopKeeping = async (driver: Driver, workdir: string): Promise<void
   if (!succeeded(output)) throw new Error(`supabase stop failed: ${causeOf(saidBy(output))}`)
 }
 
-export const takeDown = async (driver: Driver, workdir: string, project: string): Promise<void> => {
-  if (await exists(driver.world, configOf(workdir))) {
-    const output = await supabase(driver, workdir, ["stop", "--no-backup"], STOP_LIMIT_MS)
-    if (!succeeded(output)) throw new Error(`supabase stop --no-backup failed: ${causeOf(saidBy(output))}`)
-  }
+export const takeDown = async (driver: Driver, project: string): Promise<void> => {
   const containers = await containersOf(driver, project)
   if (containers.length > 0) await docker(driver, ["rm", "-f", ...containers])
   const volumes = linesOf(await docker(driver, ["volume", "ls", "-q", "--filter", labelled(project)]))
@@ -446,7 +442,7 @@ export const takeDown = async (driver: Driver, workdir: string, project: string)
 }
 
 export const remove = async (driver: Driver, workdir: string, project: string): Promise<void> => {
-  await takeDown(driver, workdir, project)
+  await takeDown(driver, project)
   await driver.world.files.remove(workdir)
 }
 

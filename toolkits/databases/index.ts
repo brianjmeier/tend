@@ -250,7 +250,7 @@ const upWithin = async (tend: Tend, driver: Driver, held: Lease, block: number, 
   const up = await bringUp(driver, held.workdir, project, held.needs)
   if (up.kind !== "port-taken") return up
   if (tried.length + 1 >= PORT_TRIES) return { kind: "failed", why: `its ports were taken in ${PORT_TRIES} blocks in a row: ${up.why}` }
-  await takeDown(driver, held.workdir, project)
+  await takeDown(driver, project)
   const moved = await change(tend, moveBlock(held.tendy, [...tried, block]))
   if (moved.kind !== "written" || moved.value === null) return { kind: "failed", why: `its ports were taken and no other block is free: ${up.why}` }
   await reblock(driver.world, held.workdir, project, moved.value)
@@ -309,7 +309,7 @@ const settle = (tendy: string, checked: CheckedOut, now: number, downWhy: string
 
 const tookDown = async (driver: Driver, held: Lease): Promise<string | null> => {
   try {
-    await takeDown(driver, held.workdir, projectOf(held.tendy))
+    await takeDown(driver, projectOf(held.tendy))
     return null
   } catch (error) {
     return wordsOf(error)

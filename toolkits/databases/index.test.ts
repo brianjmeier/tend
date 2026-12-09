@@ -155,7 +155,6 @@ const builtUp = (tendy: string, needs: "db" | "auth" | "full"): (readonly string
 ]
 
 const takenDown = (tendy: string): (readonly string[])[] => [
-  ["supabase", "stop", "--no-backup", "--workdir", workdirOf(tendy)],
   ["docker", "ps", "-a", "-q", "--filter", `label=com.supabase.cli.project=${projectOf(tendy)}`],
   ["docker", "rm", "-f", "c1", "c2"],
   ["docker", "volume", "ls", "-q", "--filter", `label=com.supabase.cli.project=${projectOf(tendy)}`],
@@ -432,7 +431,7 @@ describe("the build", () => {
     await look(g, BUILD_LOOK_MS)
     expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
     expect(await read(g, `${workdirOf(tendy)}/supabase/config.toml`)).toContain("port = 55122")
-    const starts = g.world.processes.ran().filter((one) => one.args[0] === "start" || one.args.includes("--no-backup"))
+    const starts = g.world.processes.ran().filter((one) => one.args[0] === "start" || one.args[0] === "rm")
     expect(starts.map((one) => one.args[0] === "start" ? "start" : "down")).toEqual(["start", "down", "start"])
   })
 
@@ -565,7 +564,7 @@ describe("taken back when unused", () => {
     const ran = argsSince(g, before)
     expect(ran[0]).toEqual(probe(tendy))
     expect(ran.at(-1)).toEqual(["supabase", "stop", "--workdir", workdirOf(tendy)])
-    expect(ran.some((one) => one.includes("--no-backup") || one.includes("rm"))).toBe(false)
+    expect(ran.some((one) => one.includes("rm"))).toBe(false)
     const held = leaseOf(await tend.call("databases.held", {})) as { readonly kind: string; readonly unusedFor: number }
     expect([held.kind, held.unusedFor >= IDLE_LIMIT, held.unusedFor < IDLE_LIMIT + IDLE_LOOK_MS]).toEqual(["stopped", true, true])
     expect(mailsTo(g, tendy).length).toBe(1)
@@ -652,14 +651,14 @@ describe("release and ended", () => {
 
   test("a removal that does not finish within its limit is stopped, and the next look removes it", async () => {
     const { g, tend, tendy } = await readyOne("db")
-    g.world.processes.scriptOnce("supabase", ["stop", "--no-backup"], RUNS)
+    g.world.processes.scriptOnce("docker", ["ps"], RUNS)
     await tend.call("databases.release", {})
     const before = ranCount(g)
     await g.advance(BUILD_LOOK_MS)
     expect([argsSince(g, before), stateOf(await tend.call("databases.held", {}))]).toEqual([[takenDown(tendy)[0]!], "leaving"])
-    await look(g, STOP_LIMIT_MS)
+    await look(g, ANSWER_LIMIT_MS)
     await look(g, BUILD_LOOK_MS)
-    expect(await outcomes(g)).toContain("your database could not be removed, and it is tried again on the next look: supabase stop did not finish within 3 min, so it was stopped")
+    expect(await outcomes(g)).toContain("your database could not be removed, and it is tried again on the next look: docker ps did not finish within 1 min, so it was stopped")
     expect(argsSince(g, before)).toEqual([takenDown(tendy)[0]!, ...takenDown(tendy)])
     expect(stateOf(await tend.call("databases.held", {}))).toBe("none")
   })
@@ -711,7 +710,7 @@ describe("databases.leases", () => {
     await tend.call("databases.lease", { needs: "full" })
     await look(g, IDLE_LOOK_MS)
     expect(said()).toEqual(row("database, API, sign-in and realtime", "Applying migration 20260101000000_init.sql...\nERROR: the migration broke", "warn", null, null))
-    g.world.processes.scriptOnce("supabase", ["stop", "--no-backup"], RUNS)
+    g.world.processes.scriptOnce("docker", ["ps"], RUNS)
     await tend.call("databases.release", {})
     await g.advance(IDLE_LOOK_MS)
     expect(said()).toEqual(row("database, API, sign-in and realtime", "being removed", "plain", null, null))
@@ -975,7 +974,7 @@ describe("what a machine lacks", () => {
     const [held, told] = await failedWith(g, tend, tendy)
     const words = "the Supabase program supabase-elsewhere is not installed on mac, or databases.cli names the wrong program, so no database can be built there"
     expect([held, told]).toEqual([words, [`Your database could not be built: ${words}\n\n${askThePerson}`]])
-    expect(g.world.processes.ran().filter((one) => one.args.includes("rm") || one.args.includes("--no-backup"))).toEqual([])
+    expect(g.world.processes.ran().filter((one) => one.args.includes("rm"))).toEqual([])
   })
 
   test("no container runtime answering is said by machine, and the Tendy is told to ask the person", async () => {
@@ -1249,7 +1248,7 @@ describe("making room", () => {
 
   test("a waiter ahead whose old database cannot be taken down stops holding back the one behind it within a minute", async () => {
     const { g, first } = await twoHeld()
-    g.world.processes.scriptArgs("supabase", ["stop", "--no-backup", "--workdir", workdirOf(first.tendy)], ends(1, "", "cannot stop\n"))
+    g.world.processes.scriptArgs("docker", ["volume", "ls", "-q", "--filter", `label=com.supabase.cli.project=${projectOf(first.tendy)}`], ends(1, "", "cannot list\n"))
     await writeProject(g, first.tendy, { "migrations/20260101000000_init.sql": "create table orders (id bigint);" })
     await first.tend.call("databases.lease", { needs: "db" })
     await look(g, BUILD_LOOK_MS)
@@ -1584,20 +1583,19 @@ describe("what a Tendy that is gone still holds", () => {
 
   test("a lease left leaving by a removal that failed when its Tendy ended is removed by the other Tendies' listeners, at once, with no crash", async () => {
     const { g, tendy } = await twoWith()
-    g.world.processes.scriptOnce("supabase", ["stop", "--no-backup"], ends(1, "", "Error: the docker daemon is not answering\n"))
+    g.world.processes.scriptOnce("docker", ["rm"], ends(1, "", "Error: the docker daemon is not answering\n"))
     const left = await g.leave(tendy, { kind: "person" }).then(
       () => "removed",
       (error: unknown) => (error instanceof Error ? error.message : String(error)),
     )
-    expect(left).toContain("supabase stop --no-backup failed")
+    expect(left).toContain("docker rm -f c1 c2 failed")
     expect(await read(g, envPathOf(tendy))).toBe(`${ENV_BEFORE}${blockFor(DB_LINES)}\n`)
     const before = ranCount(g)
     const acts = (await g.acted()).length
     await look(g, BUILD_LOOK_MS)
     const after = await g.acted()
     expect(after.slice(acts).filter((one) => one.outcome.kind === "crashed")).toEqual([])
-    const stops = argsSince(g, before).filter((one) => one.includes("--no-backup"))
-    expect(stops.length >= 1 && stops.every((one) => one.includes(workdirOf(tendy)))).toBe(true)
+    expect(argsSince(g, before)).toContainEqual(takenDown(tendy)[1]!)
     await look(g, IDLE_LOOK_MS)
     expect(itemsOf(g)).toEqual([])
     expect([await isMissing(g, workdirOf(tendy)), await read(g, envPathOf(tendy))]).toEqual([true, ENV_BEFORE])
@@ -1605,7 +1603,7 @@ describe("what a Tendy that is gone still holds", () => {
 
   test("its port block is free again for the next one", async () => {
     const { g, tendy, others } = await twoWith()
-    g.world.processes.scriptOnce("supabase", ["stop", "--no-backup"], ends(1, "", "Error: no answer\n"))
+    g.world.processes.scriptOnce("docker", ["rm"], ends(1, "", "Error: no answer\n"))
     await g.leave(tendy, { kind: "person" }).catch(() => undefined)
     await look(g, BUILD_LOOK_MS)
     const next = await placed(g, others[0]!, PROJECT)
@@ -1617,13 +1615,13 @@ describe("what a Tendy that is gone still holds", () => {
 
   test("a leaving lease of a living Tendy is left to that Tendy", async () => {
     const { g, gone, tendy } = await twoWith()
-    g.world.processes.scriptOnce("supabase", ["stop", "--no-backup"], RUNS)
+    g.world.processes.scriptOnce("docker", ["ps"], RUNS)
+    const before = ranCount(g)
     await gone.call("databases.release", {})
     await g.advance(BUILD_LOOK_MS)
     await g.advance(BUILD_LOOK_MS)
     await g.advance(BUILD_LOOK_MS)
-    const stops = g.world.processes.ran().filter((one) => one.args.includes("--no-backup"))
-    expect(stops.length).toBe(1)
+    expect(argsSince(g, before)).toEqual([takenDown(idOf(gone))[0]!])
     expect(stateOf(await gone.call("databases.held", {}))).toBe("leaving")
     expect(tendy === idOf(gone)).toBe(true)
   })
