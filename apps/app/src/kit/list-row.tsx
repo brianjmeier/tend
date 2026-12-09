@@ -25,15 +25,21 @@ function Reference({ item }: { readonly item: ListItem }) {
   )
 }
 
-function WebTitle({ item, web }: { readonly item: ListItem; readonly web: string }) {
+export function WebPress({ web, look, title }: { readonly web: string; readonly look: string; readonly title: string }) {
   const open = useWords().open
+  return (
+    <button type="button" className={cx(OPENS, look)} onClick={() => open(web)}>
+      <Icon name="external" size={14} />
+      <bdi>{title}</bdi>
+    </button>
+  )
+}
+
+function WebTitle({ item, web }: { readonly item: ListItem; readonly web: string }) {
   return (
     <>
       <Reference item={item} />
-      <button type="button" className={cx(OPENS, "-ml-2 font-semibold")} onClick={() => open(web)}>
-        <Icon name="external" size={14} />
-        <bdi>{item.title}</bdi>
-      </button>
+      <WebPress web={web} look="-ml-2 font-semibold" title={item.title} />
     </>
   )
 }

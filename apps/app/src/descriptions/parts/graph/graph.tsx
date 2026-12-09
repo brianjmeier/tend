@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { Graph, graphOf, type Drawn, type Edge, type Node, type TendyNode, type WorkNode } from "../../../../../../packages/kit/src/parts/graph/graph"
+import { WebPress } from "../../../kit/list-row"
 import { useScroll } from "../../../transcript/scroll"
 import { Card } from "../../card"
 import { Trouble } from "../../could-not-draw"
@@ -103,7 +104,7 @@ function WorkShown({ name, node, before }: Shown<WorkNode>) {
   const named = `${node.title} (${node.id}) in ${name}`
   return (
     <Card tendy={live.here} about={{ kind: "part", name: named }} name={named} proposals={[]} erases={null} as="div" look="flex w-max min-w-32 max-w-48 flex-col items-start gap-1 rounded-card border border-line-strong bg-paper px-2.5 py-2" marks={{}}>
-      <h4 className="m-0 text-row-title font-semibold text-ink [overflow-wrap:anywhere]">{node.title}</h4>
+      <h4 className="m-0 text-row-title font-semibold text-ink [overflow-wrap:anywhere]">{node.address === null ? node.title : <WebPress web={node.address} look="-ml-2 text-left font-semibold" title={node.title} />}</h4>
       {node.state === null ? null : (
         <span data-state="" data-tone={node.state.tone}>
           <BadgeChip words={node.state.words} tone={node.state.tone} />

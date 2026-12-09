@@ -1,5 +1,5 @@
 ID: PLUG-37
-Status: ready-for-agent
+Status: in-review
 Type: feature
 Created: 2026-12-09
 Project: toolkit-plugins
@@ -25,3 +25,4 @@ Spec: [Toolkits, roles and flows](../flows-spec.md), "Units: one way in, one typ
 ## Comments
 
 - 2026-12-09: split from PLUG-34 so each slice lands on its own.
+- 2026-12-09: built; the address is checked with the platform's URL parser and only http: and https: are taken, so "javascript:" and words are refused naming the node. The pr train fills the sixth field with the pull request's own address (its facts' url, "" when it cannot be read), so its titles open the pull request now rather than waiting on PLUG-34. The list row's web title and the work node's title share one `WebPress`. The board toolkit's Graph guidance names the sixth field. No kit version change: the Graph's props are the same three, and a five-field node is refused in words as the ticket rules.

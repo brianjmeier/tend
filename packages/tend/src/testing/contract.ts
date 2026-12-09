@@ -4236,7 +4236,7 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       const own = tendyOf(writer)
       const child = field(await writer.start({ role: "writer", parent: actsFor(writer.caller), name: null, brief: "Write the plan.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }), "started") as TendyId
       await writer.end(child, "planned")
-      const naming = (id: string): string => ['root = Stack("stack", [work])', `work = Graph("Who does what", [["tendy", "${id}", ""], ["plan", "Plan", "", "", ""]], [["${id}", "plan", ""]])`].join("\n")
+      const naming = (id: string): string => ['root = Stack("stack", [work])', `work = Graph("Who does what", [["tendy", "${id}", ""], ["plan", "Plan", "", "", "", ""]], [["${id}", "plan", ""]])`].join("\n")
       const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "")
       expect(kindOf(await writer.call("board.describe", { statements: naming(own) }))).toBe("done")
       const gone = await writer.call("board.describe", { statements: naming(child) })

@@ -870,7 +870,7 @@ describe("board.note", () => {
     expect([kindOf(digit), digit.kind === "refused" && digit.refusal.why, text()]).toEqual(["invalid", 'the name "482-reads" is not a note\'s name: name a note with small letters and digits, its words joined by - and the first begun with a letter, as plan or pr-482-reads', before] as never)
   })
 
-  const GRAPH = 'Graph("Who reads the list", [["rule", "Read rule", "Only hosts read it", "", ""], ["page", "Event page", "", "", ""]], [["rule", "page", "used by"]])'
+  const GRAPH = 'Graph("Who reads the list", [["rule", "Read rule", "Only hosts read it", "", "", ""], ["page", "Event page", "", "", "", ""]], [["rule", "page", "used by"]])'
 
   test("draws single-line and multi-statement composed notes, auto-namespaces helpers, and unnote cleans up every helper", async () => {
     const { noter, text } = noting()
@@ -932,7 +932,7 @@ describe("board.note", () => {
     const chrome = await noter.call("board.note", { ...PLAN, statements: "Head([Strips()])" })
     const ascii = await noter.call("board.note", { ...PLAN, statements: 'Markdown("┌───┐\\n│ A │\\n└───┘")' })
     const named = await noter.call("board.note", { ...PLAN, statements: "page" })
-    const twice = await noter.call("board.note", { ...PLAN, statements: 'Graph("G", [["a", "A", "", "", ""], ["b", "B", "", "", ""]], [["a", "b", ""], ["a", "b", ""]])' })
+    const twice = await noter.call("board.note", { ...PLAN, statements: 'Graph("G", [["a", "A", "", "", "", ""], ["b", "B", "", "", "", ""]], [["a", "b", ""], ["a", "b", ""]])' })
     expect([
       [chrome, ascii, named, twice].map(kindOf),
       whyOf(chrome).includes("is not a note part"),

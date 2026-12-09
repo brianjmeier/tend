@@ -105,7 +105,7 @@ const lineOf = (seen: readonly Seen[], one: Seen, names: Names): string => {
 export const drawTrain = (train: Train, seen: readonly Seen[], names: Names): Json => ({
   name: TRAIN_NAME,
   none: TRAIN_NONE,
-  nodes: seen.map((one) => [idOf(train, one.pull), titleOf(one), lineOf(seen, one, names), [...standsOf(seen, one)], ""]),
+  nodes: seen.map((one) => [idOf(train, one.pull), titleOf(one), lineOf(seen, one, names), [...standsOf(seen, one)], "", one.facts === null ? "" : one.facts.url]),
   edges: train.edges.map((one) => [idOf(train, one.from), idOf(train, one.to), one.kind === "stacked" ? "stacked" : ""]),
 })
 

@@ -104,7 +104,7 @@ test("a Graph on the board takes its shape from the room Fit uses: across in the
   const board = [
     'root = Stack("stack", [Conversation("Talk", [work])])',
     `work = Graph("Chain", [${chain.join(", ")}], [${chain.slice(1).map((id, at) => `["${chain[at]}", "${id}", ""]`).join(", ")}])`,
-    ...chain.map((id) => `${id} = ["${id}", "${id}", "", "", ""]`),
+    ...chain.map((id) => `${id} = ["${id}", "${id}", "", "", "", ""]`),
   ].join("\n")
   const { view, scroll } = drawnOf(1024, 700, fixture(), board)
   const placed = scroll.placeOf

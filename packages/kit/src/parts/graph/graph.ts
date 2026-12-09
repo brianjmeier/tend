@@ -14,7 +14,7 @@ export const NODE_LINE_WORDS = 8
 
 export const EDGE_WORDS = 3
 
-export type WorkNode = { readonly kind: "work"; readonly id: string; readonly title: string; readonly line: string; readonly state: State | null; readonly lane: string | null }
+export type WorkNode = { readonly kind: "work"; readonly id: string; readonly title: string; readonly line: string; readonly state: State | null; readonly lane: string | null; readonly address: string | null }
 
 export type TendyNode = { readonly kind: "tendy"; readonly id: string; readonly lane: string | null; readonly line: string | null }
 
@@ -28,7 +28,7 @@ const TENDY_WRITTEN = '["tendy", "its id", "lane"], its lane "" when it stands i
 
 const EDGE_WRITTEN = '["id it comes from", "id it goes to", "a few words"], its words "" when it has none, or written ["id it comes from", "id it goes to", "a few words", "a few words said on the node it goes to"] to say the edge on that node, before the other node\'s name, as "started by"'
 
-const NODE_WRITTEN = `["id", "title", "one short line", "state", "lane"], its line "" when it has none, its state a few words or ["words", "tone"] or "" for none, and its lane "" when it stands in none; a Tendy is written ${TENDY_WRITTEN}`
+const NODE_WRITTEN = `["id", "title", "one short line", "state", "lane", "web address"], its line "" when it has none, its state a few words or ["words", "tone"] or "" for none, its lane "" when it stands in none, and its web address an http or https address its title opens, or "" for none; a Tendy is written ${TENDY_WRITTEN}`
 
 const isSaid = (value: unknown): value is string => isWords(value) && value.length > 0
 
@@ -41,6 +41,14 @@ const stateOf = (value: unknown, id: string): Read<State | null> => {
 }
 
 const laneOf = (lane: string): string | null => (lane === "" ? null : lane)
+
+const WEB = ["http:", "https:"]
+
+const addressOf = (value: unknown, id: string): Read<string | null> => {
+  if (value === "") return read(null)
+  if (isWords(value) && URL.canParse(value) && WEB.includes(new URL(value).protocol)) return read(value)
+  return wrong(`the web address of ${id} is an http or https address, or "" for none, and this one is ${JSON.stringify(value)}`)
+}
 
 const laneWrong = (lane: string, id: string): readonly string[] => {
   if (wordsIn(lane) > NAME_WORDS) return [`a lane's name is at most ${NAME_WORDS} words, and the lane of ${id} holds ${wordsIn(lane)}`]
@@ -72,15 +80,16 @@ const tendyOf = (value: readonly unknown[]): Read<Node> => {
 }
 
 const nodeOf = (value: unknown): Read<Node> => {
-  if (Array.isArray(value) && value[0] === "tendy" && value.length !== 5) return tendyOf(value)
-  if (!Array.isArray(value) || value.length !== 5 || !isSaid(value[0]) || !isSaid(value[1]) || !isWords(value[2]) || !isWords(value[4])) return wrong(`a node is written ${NODE_WRITTEN}, and this one is ${JSON.stringify(value)}`)
-  const [id, title, line, given, lane] = value as [string, string, string, unknown, string]
+  if (Array.isArray(value) && value[0] === "tendy" && value.length !== 6) return tendyOf(value)
+  if (!Array.isArray(value) || value.length !== 6 || !isSaid(value[0]) || !isSaid(value[1]) || !isWords(value[2]) || !isWords(value[4])) return wrong(`a node is written ${NODE_WRITTEN}, and this one is ${JSON.stringify(value)}`)
+  const [id, title, line, given, lane, web] = value as [string, string, string, unknown, string, unknown]
   if (wordsIn(title) > NODE_TITLE_WORDS) return wrong(`a node's title holds at most ${NODE_TITLE_WORDS} words, and the title of ${id} holds ${wordsIn(title)}`)
   if (wordsIn(line) > NODE_LINE_WORDS) return wrong(`a node's line holds at most ${NODE_LINE_WORDS} words, and the line of ${id} holds ${wordsIn(line)}`)
-  const reasons = [...idWrong(id), ...longWordIn(title, `the title of ${id} has`), ...longWordIn(line, `the line of ${id} has`), ...laneWrong(lane, id)]
-  if (reasons.length > 0) return wrong(...reasons)
+  const address = addressOf(web, id)
+  const reasons = [...idWrong(id), ...longWordIn(title, `the title of ${id} has`), ...longWordIn(line, `the line of ${id} has`), ...laneWrong(lane, id), ...(address.kind === "wrong" ? address.reasons : [])]
+  if (reasons.length > 0 || address.kind === "wrong") return wrong(...reasons)
   const state = stateOf(given, id)
-  return state.kind === "read" ? read({ kind: "work", id, title, line, state: state.value, lane: laneOf(lane) }) : state
+  return state.kind === "read" ? read({ kind: "work", id, title, line, state: state.value, lane: laneOf(lane), address: address.value }) : state
 }
 
 export const nodesOf = (value: unknown): Read<readonly Node[]> => {
@@ -145,7 +154,7 @@ export const Graph = part({
   name: "Graph",
   description: `Boxes joined by arrows, for how work moves or what waits on what: Tend places every box and draws every arrow. A node is ${NODE_WRITTEN}; a state is at most ${STATE_WORDS} words, as "waits on you", drawn on the node in its tone, with a tone of ${TONE_NAMES}, and a tone never stands alone. A Tendy kept here stands as a node written ${TENDY_WRITTEN}, drawn as its card, which opens it; edges name it by its id. An edge is ${EDGE_WRITTEN}, each at most ${EDGE_WORDS} words; where a Graph stands in one column it draws no lines and says each edge on the node it goes to, and in one column the nodes stand in the order given, so give what comes first first. Nodes that share a lane stand in one labelled band, a lane named in at most ${NAME_WORDS} words; edges may go back round, and each edge is given once. At most ${GRAPH_NODES} nodes and ${GRAPH_EDGES} edges; a title and a line at most ${NODE_TITLE_WORDS} words each, and a word at most ${WORD_CHARS} characters.`,
   props: z
-    .object({ name: words, nodes: given(nodesOf, '[["cut", "Cut the branch", "", "", ""]]'), edges: given(edgesOf, '[["cut", "tests", ""]]') })
+    .object({ name: words, nodes: given(nodesOf, '[["cut", "Cut the branch", "", "", "", ""]]'), edges: given(edgesOf, '[["cut", "tests", ""]]') })
     .superRefine((props, context) => {
       const nodes = nodesOf(props.nodes)
       const edges = edgesOf(props.edges)
@@ -157,12 +166,12 @@ export const Graph = part({
     text: lines(
       'root = Stack("stack", [work])',
       'work = Graph("How the kitchen work moves", [cut, tests, review, draft, page, colours], edges)',
-      'cut = ["cut", "Cut the branch", "From main at noon", ["done", "good"], "Alder"]',
-      'tests = ["tests", "Write the tests", "Three suites, one still red", ["one red suite", "warn"], "Alder"]',
-      'review = ["review", "Review", "", "", "Alder"]',
-      'draft = ["draft", "Open the draft", "", "", "Alder"]',
-      'page = ["page", "Wire the page", "Needs the new branch", "not started", "Birch"]',
-      'colours = ["colours", "Choose the colours", "Your pick of two", ["waits on you", "waits"], "Birch"]',
+      'cut = ["cut", "Cut the branch", "From main at noon", ["done", "good"], "Alder", ""]',
+      'tests = ["tests", "Write the tests", "Three suites, one still red", ["one red suite", "warn"], "Alder", ""]',
+      'review = ["review", "Review", "", "", "Alder", ""]',
+      'draft = ["draft", "Open the draft", "", "", "Alder", "https://example.com/pull/812"]',
+      'page = ["page", "Wire the page", "Needs the new branch", "not started", "Birch", ""]',
+      'colours = ["colours", "Choose the colours", "Your pick of two", ["waits on you", "waits"], "Birch", ""]',
       'edges = [["cut", "tests", ""], ["tests", "review", ""], ["review", "tests", "changes asked"], ["review", "draft", "approved"], ["cut", "page", "branch"], ["page", "colours", ""]]',
     ),
     narrow: false,

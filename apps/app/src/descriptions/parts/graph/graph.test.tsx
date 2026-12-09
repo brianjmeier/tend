@@ -21,9 +21,9 @@ afterEach(cleanup)
 const WORK = [
   'root = Stack("stack", [work])',
   'work = Graph("Work", [cut, tests, page], [["cut", "tests", ""], ["tests", "cut", "red again"], ["cut", "page", "branch"]])',
-  'cut = ["cut", "Cut the branch", "From main", ["merged", "good"], "Alder"]',
-  'tests = ["tests", "Write the tests", "", ["blocked by Cedar", "warn"], "Alder"]',
-  'page = ["page", "Wire the page", "", "", "Birch"]',
+  'cut = ["cut", "Cut the branch", "From main", ["merged", "good"], "Alder", ""]',
+  'tests = ["tests", "Write the tests", "", ["blocked by Cedar", "warn"], "Alder", ""]',
+  'page = ["page", "Wire the page", "", "", "Birch", ""]',
 ].join("\n")
 
 const nodesOf = (view: ReturnType<typeof drawnFrom>) => [...view.container.querySelectorAll("[data-node]")].map((node) => [node.getAttribute("data-node"), node.querySelector("h4")?.textContent, node.querySelector("[data-state]")?.textContent ?? null, node.querySelector("[data-state]")?.getAttribute("data-tone") ?? null])
@@ -50,10 +50,10 @@ test("on a canvas, a Graph is drawn whole at its own size however narrow its car
   const chain = [
     'root = Stack("stack", [work])',
     'work = Graph("Chain", [cut, tests, review, page], [["cut", "tests", ""], ["tests", "review", ""], ["review", "page", ""]])',
-    'cut = ["cut", "Cut the branch", "", "", "Alder"]',
-    'tests = ["tests", "Write the tests", "", "", "Alder"]',
-    'review = ["review", "Review it", "", "", "Alder"]',
-    'page = ["page", "Wire the page", "", "", "Birch"]',
+    'cut = ["cut", "Cut the branch", "", "", "Alder", ""]',
+    'tests = ["tests", "Write the tests", "", "", "Alder", ""]',
+    'review = ["review", "Review it", "", "", "Alder", ""]',
+    'page = ["page", "Wire the page", "", "", "Birch", ""]',
   ].join("\n")
   const tall = drawnOnCanvasOf(chain, { width: 400, height: 1600 })
   const bands = [...tall.container.querySelectorAll<HTMLElement>("[data-band]")].map((band) => band.style.top)
@@ -101,7 +101,7 @@ test("a reader that cannot see the lines hears, in each box, what it comes after
 test("lanes are drawn as bands named by their lane, and nodes in no lane draw no band", () => {
   expect([...drawnFrom(WORK).container.querySelectorAll("[data-band]")].map((band) => band.textContent)).toEqual(["Alder", "Birch"])
   cleanup()
-  expect(drawnFrom('root = Stack("stack", [Graph("Work", [["a", "Cut", "", "", ""], ["b", "Ship", "", "", ""]], [["a", "b", ""]])])').container.querySelectorAll("[data-band]").length).toBe(0)
+  expect(drawnFrom('root = Stack("stack", [Graph("Work", [["a", "Cut", "", "", "", ""], ["b", "Ship", "", "", "", ""]], [["a", "b", ""]])])').container.querySelectorAll("[data-band]").length).toBe(0)
 })
 
 test("a Graph draws no legend: each state says itself", () => {
@@ -114,7 +114,7 @@ test("each node takes a comment of its own, named by its title, its id and its G
   fireEvent.click(view.getByRole("heading", { name: "Wire the page" }))
   expect(view.getByRole("button", { name: "Comment on Wire the page (page) in Work" })).toBeTruthy()
   cleanup()
-  const twins = drawnFrom('root = Stack("stack", [Graph("Work", [["a", "Review", "", "", "Alder"], ["b", "Review", "", "", "Birch"]], [["a", "b", ""]])])')
+  const twins = drawnFrom('root = Stack("stack", [Graph("Work", [["a", "Review", "", "", "Alder", ""], ["b", "Review", "", "", "Birch", ""]], [["a", "b", ""]])])')
   expect([...twins.container.querySelectorAll("[data-card]")].map((card) => card.getAttribute("data-card"))).toEqual(["Review (a) in Work", "Review (b) in Work"])
 })
 
@@ -125,7 +125,7 @@ test("a reader that cannot see the bands hears, in each box, the lane it stands 
 
 test("ids every object already has draw like any other, leave Object.prototype as it was, and a Graph drawn after them is right", () => {
   const before = Object.getOwnPropertyNames(Object.prototype).sort()
-  const odd = drawnFrom('root = Stack("stack", [Graph("Odd", [["__proto__", "Proto", "", "", ""], ["constructor", "Maker", "", "", ""], ["toString", "Words", "", "", ""], ["hasOwnProperty", "Owns", "", "", ""]], [["__proto__", "constructor", ""], ["constructor", "toString", ""], ["toString", "hasOwnProperty", ""]])])')
+  const odd = drawnFrom('root = Stack("stack", [Graph("Odd", [["__proto__", "Proto", "", "", "", ""], ["constructor", "Maker", "", "", "", ""], ["toString", "Words", "", "", "", ""], ["hasOwnProperty", "Owns", "", "", "", ""]], [["__proto__", "constructor", ""], ["constructor", "toString", ""], ["toString", "hasOwnProperty", ""]])])')
   expect([problemsOf(odd), [...odd.container.querySelectorAll("[data-node] h4")].map((title) => title.textContent)]).toEqual([[], ["Proto", "Maker", "Words", "Owns"]])
   expect([Object.getOwnPropertyNames(Object.prototype).sort(), Object.keys(Object.prototype)]).toEqual([before, []])
   cleanup()
@@ -141,7 +141,7 @@ test("a Graph's boxes are measured again when one changes size, as when the font
     return null
   }
   const ports = { ...pressingPorts(() => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }) }
-  const view = render(<Surface text='root = Stack("stack", [Graph("Work", [["a", "A", "", "", ""], ["b", "B", "", "", ""]], [["a", "b", ""]])])' ports={ports} />)
+  const view = render(<Surface text='root = Stack("stack", [Graph("Work", [["a", "A", "", "", "", ""], ["b", "B", "", "", "", ""]], [["a", "b", ""]])])' ports={ports} />)
   const leftOf = (id: string): number => Number.parseFloat((view.container.querySelector(`[data-node="${id}"]`) as HTMLElement).style.left)
   const narrow = leftOf("b") - leftOf("a")
   wide.width = 200
@@ -149,7 +149,17 @@ test("a Graph's boxes are measured again when one changes size, as when the font
   expect(leftOf("b") - leftOf("a") - narrow).toBe(100)
 })
 
-const TENDIES = ['root = Stack("stack", [work])', 'work = Graph("Who does what", [["tendy", "t-moss", ""], ["tray", "Tray", "", "", ""], ["tendy", "t-gone", ""]], [["t-moss", "tray", "hands to"], ["tray", "t-gone", ""]])'].join("\n")
+test("a work node with a web address opens it from its title, and one with none draws its title as words", () => {
+  const opened: string[] = []
+  const window = windowOf({ ...windowFactsOn(UNSCRIPTED, []), outside: { open: (href) => void opened.push(href), copy: async () => {}, file: async () => ({ kind: "opened" }) } })
+  const text = 'root = Stack("stack", [Graph("Train", [["pr-1", "#1 Add the tray API", "", "", "", "https://example.com/pull/1"], ["pr-2", "#2 Docs", "", "", "", ""]], [["pr-1", "pr-2", ""]])])'
+  const view = render(<Surface text={text} ports={{ ...pressingPorts(() => {}), window }} />)
+  const node = (id: string) => within(view.container.querySelector(`[data-node="${id}"]`) as HTMLElement)
+  fireEvent.click(node("pr-1").getByRole("button", { name: "#1 Add the tray API" }))
+  expect([opened, node("pr-1").getByRole("heading").textContent, node("pr-2").queryAllByRole("button").length]).toEqual([["https://example.com/pull/1"], "#1 Add the tray API", 0])
+})
+
+const TENDIES = ['root = Stack("stack", [work])', 'work = Graph("Who does what", [["tendy", "t-moss", ""], ["tray", "Tray", "", "", "", ""], ["tendy", "t-gone", ""]], [["t-moss", "tray", "hands to"], ["tray", "t-gone", ""]])'].join("\n")
 
 test("a Tendy in a Graph is drawn as its small card, with its name, its role and how it is, and pressing it opens the Tendy", () => {
   const { view, seen } = drawnLive(TENDIES, fixture())
@@ -175,14 +185,14 @@ test("a Tendy in a Graph that has since ended gives the name the archive keeps f
 
 test("the line said for an edge from a Tendy that has since ended names it as its box does", async () => {
   const ended = { ...archivedFixture()[0]!, id: TendyId.spelled("t-gone"), name: "Sorrel" }
-  const text = ['root = Stack("stack", [work])', 'work = Graph("Who does what", [["tendy", "t-gone", ""], ["tray", "Tray", "", "", ""]], [["t-gone", "tray", "handed"]])'].join("\n")
+  const text = ['root = Stack("stack", [work])', 'work = Graph("Who does what", [["tendy", "t-gone", ""], ["tray", "Tray", "", "", "", ""]], [["t-gone", "tray", "handed"]])'].join("\n")
   const { view } = drawnLiveCalling(text, fixture(), fakeClient({ live: [], reachable: true, stream: [], script: { "tendies.archived": () => answered([ended]) } }).call)
   const tray = view.container.querySelector('[data-node="tray"]') as HTMLElement
   await waitFor(() => expect(tray.querySelector("[data-said]")?.textContent).toBe("After Sorrel, handed"))
 })
 
 test("kept data the kit now refuses is never drawn as nothing: the reason is said in words", () => {
-  const view = drawnFrom('root = Stack("stack", [Graph("Work", [["a", "A", "", "", ""], ["b", "B", "", "", ""]], [["a", "b", ""], ["a", "b", ""]])])')
+  const view = drawnFrom('root = Stack("stack", [Graph("Work", [["a", "A", "", "", "", ""], ["b", "B", "", "", "", ""]], [["a", "b", ""], ["a", "b", ""]])])')
   expect(view.container.textContent).toContain("the edge from a to b is given twice")
 })
 
@@ -194,7 +204,7 @@ test("a Tendy in a Graph given a line of where it stands says it in words under 
 })
 
 test("in one column a Graph draws no lines: each edge is said on its own line above the node it reaches, in the words given for that end and the other node's name", () => {
-  const text = ['root = Stack("stack", [work])', 'work = Graph("Who does what", [["tendy", "t-moss", ""], ["tendy", "t-fern", "", "building"], ["check", "Check", "", "", ""]], [["t-moss", "t-fern", "started", "started by"], ["t-fern", "check", "hands to"]])'].join("\n")
+  const text = ['root = Stack("stack", [work])', 'work = Graph("Who does what", [["tendy", "t-moss", ""], ["tendy", "t-fern", "", "building"], ["check", "Check", "", "", "", ""]], [["t-moss", "t-fern", "started", "started by"], ["t-fern", "check", "hands to"]])'].join("\n")
   const { view } = drawnLive(text, fixture())
   const saidOn = (id: string) => [...view.container.querySelectorAll(`[data-node="${id}"] [data-said]`)].map((line) => line.textContent)
   expect(view.container.querySelector("[data-graph-room]")?.getAttribute("data-direction")).toBe("column")

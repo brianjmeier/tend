@@ -484,7 +484,7 @@ Asked on 27 November 2026, to be built after the redesign is installed and on Br
 | [PLUG-34 — The flow's board shows each change from assigned to landed](toolkit-plugins/issues/34-the-flows-board-shows-each-change-from-assignment-to-landed.md) | feature | ready-for-agent |
 | [PLUG-35 — A Fixer is told when a person approves or dismisses at its head](toolkit-plugins/issues/35-a-fixer-is-told-when-a-person-approves-or-dismisses-at-its-head.md) | feature | in-review |
 | [PLUG-36 — pr.merge adds to the merge queue where the base has one](toolkit-plugins/issues/36-pr-merge-adds-to-the-merge-queue-where-the-base-has-one.md) | feature | done |
-| [PLUG-37 — A graph work node may open a web address](toolkit-plugins/issues/37-a-graph-work-node-may-open-a-web-address.md) | feature | ready-for-agent |
+| [PLUG-37 — A graph work node may open a web address](toolkit-plugins/issues/37-a-graph-work-node-may-open-a-web-address.md) | feature | in-review |
 | [PLUG-38 — The Lookout's Reviewers take changes by review.assign](toolkit-plugins/issues/38-the-lookouts-reviewers-take-changes-by-review-assign.md) | feature | ready-for-agent |
 | [PLUG-39 — Upkeep's Reviewer takes hand-ins by review.assign](toolkit-plugins/issues/39-upkeeps-reviewer-takes-hand-ins-by-review-assign.md) | feature | ready-for-agent |
 | [PLUG-40 — A copy in your folder is adopted with its lock line, and updates from a source with no plugin.json](toolkit-plugins/issues/40-a-copy-in-your-folder-is-adopted-with-its-lock-line.md) | feature | ready-for-agent |
