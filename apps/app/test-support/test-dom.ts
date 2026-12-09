@@ -22,6 +22,7 @@ if (Reflect.get(testWindow.document, "adoptedStyleSheets") === undefined) {
 if (Reflect.get(testWindow.Element.prototype, "getAnimations") === undefined) {
   Reflect.set(testWindow.Element.prototype, "getAnimations", () => [])
 }
+Reflect.set(globalThis, "BASE_UI_ANIMATIONS_DISABLED", true)
 
 const list = (query: string, matches: boolean): MediaQueryList =>
   ({
