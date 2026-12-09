@@ -52,6 +52,40 @@ describe("the person's folder is named by asking Home's Tendy", () => {
   })
 })
 
+describe("a garden's repository is proposed by asking its Tendy", () => {
+  const ORCHARD = "https://github.com/o/orchard.git"
+  const repositoryOf = async (daemon: Daemon, garden: TendyId) => listedOf((await rpcAnswer(daemon, "tendies.settings", daemon.app, { tendy: garden })) as unknown as Json).find(([id]) => id === "repository")
+
+  test("an address the machine does not hold is proposed for a garden with none of its own: the question waits, Drop writes nothing, and Change writes it", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    const set = { garden: shed, changes: [{ id: "repository", value: ORCHARD, was: null }] }
+    const proposed = await call("settings.change", set)
+    const card = await settingsCard(daemon, daemon.home)
+    await answerCard(daemon, daemon.home, ["Drop"])
+    const dropped = await repositoryOf(daemon, shed)
+    await call("settings.change", set)
+    const pressed = await answerCard(daemon, daemon.home, ["Change 1 setting"])
+    const chosen = await repositoryOf(daemon, shed)
+    await daemon.stop()
+    expect([proposed, card.words[0], dropped?.[2], pressed.kind, chosen]).toEqual([done("proposed", SETTINGS_PROPOSED), `Change 1 setting in ${SHED}?`, false, "done", ["repository", ORCHARD, true]] as never)
+  })
+
+  test("Home's repository, and a garden's that it already has, are the person's: a set naming either is refused and nothing waits", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    const home = await call("settings.change", { garden: daemon.home, changes: [{ id: "repository", value: ORCHARD, was: null }] })
+    const written = await rpcAnswer(daemon, "settings.write", daemon.app, { tendy: shed, id: "repository", path: [], value: GITHUB_SHED })
+    const again = await call("settings.change", { garden: shed, changes: [{ id: "repository", value: ORCHARD, was: GITHUB_SHED }] })
+    const card = await settingsCard(daemon, daemon.home)
+    await daemon.stop()
+    expect([written.kind, home, again, card.presses]).toEqual([
+      "done",
+      refused("denied", "Home works in file:///shelf.git: changing it is the person's, on Home's board, so nothing was changed"),
+      refused("denied", `${SHED} already works in ${GITHUB_SHED}: changing it is the person's, on ${SHED}'s board, so nothing was changed`),
+      [],
+    ] as never)
+  })
+})
+
 describe("a garden is set up by asking its Tendy: one settings.change, one question on its proposals card, the person's answer", () => {
   test("Home's Tendy starts a garden for o/shed and changes its settings in one set: nothing is written until the person answers Change on its own proposals card, whose question carries each setting as a row of the garden it changes, then everything is, and the Tendy is told by the answer", async () => {
     const { daemon, call, shed } = await homeTendyIn()
@@ -955,7 +989,7 @@ describe("a garden asked for from Home stands on the machine that holds its repo
     const chose = await call("garden.chooseRepository", { garden: ONE_OFF, repository: WORK })
     const seen = (await firstData(pair.home)).data.repositories.find((one) => one.garden === garden)?.repository ?? ""
     await pair.stop()
-    expect([chose, seen]).toEqual([refused("invalid", `devbox holds no repository yet, so ${JSON.stringify(WORK)} cannot be named: the person chooses one on a garden's board; garden.machines answers what each machine holds`), ""] as never)
+    expect([chose, seen]).toEqual([refused("invalid", `devbox holds no repository yet, so ${JSON.stringify(WORK)} cannot be chosen with garden.chooseRepository: the Tendy heading the garden proposes it as the garden's repository with settings.change, and the person's Change writes it; garden.machines answers what each machine holds`), ""] as never)
   })
 
   for (const [held, on, mine] of [["the other machine", "devbox", true], ["the machine the person sits at", "local", false]] as const) {

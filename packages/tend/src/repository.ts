@@ -23,7 +23,7 @@ export const HERE = "this machine"
 export const heldRefusal = (named: string, held: readonly string[], where: string): string | null => {
   const sorted = [...new Set(held)].sort()
   if (sorted.includes(named)) return null
-  if (sorted.length === 0) return `${where} holds no repository yet, so ${JSON.stringify(named)} cannot be named: the person chooses one on a garden's board`
+  if (sorted.length === 0) return `${where} holds no repository yet, so ${JSON.stringify(named)} cannot be chosen with garden.chooseRepository: the Tendy heading the garden proposes it as the garden's repository with settings.change, and the person's Change writes it`
   return `${JSON.stringify(named)} is not a repository ${where} holds: name one of ${sorted.join(", ")}`
 }
 

@@ -591,7 +591,7 @@ describe("a garden's repository, among those the machine holds", () => {
     expect([chose.kind, read(await tend.call("garden.repositories", {}))]).toEqual(["done", { held: [BRAMBLE, ORCHARD], works: BRAMBLE, from: "own" }] as never)
   })
 
-  test("a repository the machine does not hold is refused with the list, a garden neither its own nor one it started is refused, and on a machine that holds none the person is named", async () => {
+  test("a repository the machine does not hold is refused with the list, a garden neither its own nor one it started is refused, and on a machine that holds none settings.change is named", async () => {
     const g = holding()
     const { tend } = await startedInside(g)
     const other = g.wear("builder")
@@ -604,7 +604,7 @@ describe("a garden's repository, among those the machine holds", () => {
       ["invalid", '"/work/quillworth" is not a repository this machine holds: name one of /work/bramblegate, /work/orchard'],
       ["unknown", `${otherName} names none of the Tendies one level down in your garden, and you have none`],
       ["unknown", "Quillworth names none of the Tendies one level down in your garden, and you have none"],
-      ["invalid", 'this machine holds no repository yet, so "/work/bramblegate" cannot be named: the person chooses one on a garden\'s board'],
+      ["invalid", 'this machine holds no repository yet, so "/work/bramblegate" cannot be chosen with garden.chooseRepository: the Tendy heading the garden proposes it as the garden\'s repository with settings.change, and the person\'s Change writes it'],
     ])
   })
 

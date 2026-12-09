@@ -1353,7 +1353,7 @@ export const tendies = (make: MakeBench): void => {
       const lead = await wearOn(bench(), "planner")
       expect([await lead.repositories(), await lead.chooseRepository(tendyOf(lead), "/work/orchard")]).toEqual([
         doneAll({ held: [], works: null, from: "none" }),
-        refused("invalid", 'this machine holds no repository yet, so "/work/orchard" cannot be named: the person chooses one on a garden\'s board'),
+        refused("invalid", 'this machine holds no repository yet, so "/work/orchard" cannot be chosen with garden.chooseRepository: the Tendy heading the garden proposes it as the garden\'s repository with settings.change, and the person\'s Change writes it'),
       ])
     })
 

@@ -809,6 +809,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     ask: (tendy, asking) => asks.raiseSecrets(tendy, asking),
     machine: String(machine),
     writeHere: (id, value) => writeHere(id, [], value),
+    repositoryRefusal: (garden) => choiceRefusal(getTendy(showing.roster(), garden)?.name ?? garden, worksOf(garden), garden === roster.root()),
     hereRefusal: async (id, value) => (id === CODE_OWN && typeof value === "string" && value !== "" ? folderRefusal(value) : null),
     runs: roleRuns({
       roles: () => offeredIn(registry()).roles,
