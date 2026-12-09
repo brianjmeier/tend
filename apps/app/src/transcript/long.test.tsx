@@ -217,12 +217,12 @@ describe("mail a Tendy sent", () => {
     expect([line.parentElement === heading, line.textContent, line.className.includes("flex-1"), word.parentElement === heading, word.className.includes("ml-auto"), heading.className.includes("items-start")]).toEqual([true, "Message toFernThe shelf is full.", true, true, true, true])
   })
 
-  test("its folded line reads the first line's words without their markdown marks, and is gone once the whole message shows", () => {
+  test("its folded line reads the first line's words without the marks the open message draws, and is gone once the whole message shows", () => {
     const shown = drawnRow(2, sent(MAIL_CALL, { to: FERN, body: "## **Check** the `jam` on [the shelf](https://tend.dev/shelf) _now_, snake_case kept\nMore." }))
     const heading = shown.container.querySelector("[data-turn='sent'] [aria-expanded]")!
     const folded = heading.querySelector("[data-folded-gist]")?.textContent
     fireEvent.click(heading)
-    expect([folded, heading.querySelector("[data-folded-gist]"), shown.container.querySelector("[data-folded-body] strong")?.textContent]).toEqual(["Check the jam on the shelf now, snake_case kept", null, "Check"])
+    expect([folded, heading.querySelector("[data-folded-gist]"), shown.container.querySelector("[data-folded-body] strong")?.textContent, shown.container.querySelector("[data-folded-body]")?.textContent?.includes("_now_")]).toEqual(["Check the jam on the shelf _now_, snake_case kept", null, "Check", true])
   })
 
   const pressedParty = (row: TranscriptRow) => {

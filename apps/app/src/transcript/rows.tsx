@@ -28,9 +28,8 @@ const PLAIN_MARKS: readonly (readonly [RegExp, string])[] = [
   [/^(?:#{1,6}\s+|>\s?)+/, ""],
   [/!?\[([^\]]*)\]\([^)]*\)/g, "$1"],
   [/`+([^`]*)`+/g, "$1"],
-  [/(\*\*|__)(.+?)\1/g, "$2"],
+  [/\*\*(.+?)\*\*/g, "$1"],
   [/(^|[^\w*])\*(?!\s)([^*]+?)\*(?!\w)/g, "$1$2"],
-  [/(^|[^\w_])_(?!\s)([^_]+?)_(?!\w)/g, "$1$2"],
 ]
 
 const plainOf = (line: string): string => PLAIN_MARKS.reduce((text, [mark, kept]) => text.replace(mark, kept), line).trim()

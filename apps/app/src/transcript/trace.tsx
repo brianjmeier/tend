@@ -40,7 +40,7 @@ export function Trace({ kind, heading, word, fold }: { readonly kind: "tool" | "
           <span className={cx(LINE_HIGH, "ml-auto")} data-trace-word="">
             {word.map((part, at) => (
               <Fragment key={at}>
-                {at === 0 ? null : <span className="font-mono text-fact"> </span>}
+                {at === 0 ? null : <span className="whitespace-pre font-mono text-fact"> </span>}
                 <span className={cx("font-mono text-fact", WORD_TONE[part.tone])}>{part.words}</span>
               </Fragment>
             ))}

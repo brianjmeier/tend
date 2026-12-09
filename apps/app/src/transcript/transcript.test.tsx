@@ -547,6 +547,12 @@ describe("an edit row", () => {
     expect([word.className.includes("ml-auto"), view.getByText(/^\+\d+$/).className.includes("text-green"), view.getByText(/^−\d+$/).className.includes("text-red")]).toEqual([true, true, true])
   })
 
+  test("heads with a space the eye sees between the lines it added and the lines it removed", () => {
+    const view = wrapped(<Entry above={null} n={0} row={edited("Edit", [EDITS[0]![1]], { kind: "done" })} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    const between = view.getByText(/^\+\d+$/).nextElementSibling!
+    expect([between.textContent, between.className.includes("whitespace-pre")]).toEqual([" ", true])
+  })
+
   test("that failed still says failed", () => {
     const view = wrapped(<Entry above={null} n={0} row={edited("Edit", [EDITS[0]![1]], { kind: "failed", why: "no match" })} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
     expect(view.getByText("failed").className).toContain("text-red")
