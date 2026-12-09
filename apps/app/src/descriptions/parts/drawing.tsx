@@ -6,6 +6,7 @@ import { drawsAs, heldBy, placedIn, actOf, toldIn, withDone, withWord, type Acti
 import { cx } from "../../kit/icons"
 import { Guard, IN_PLACE } from "../could-not-draw"
 import { usePresses } from "../presses"
+import { useCanvasSeat } from "../selection"
 
 const NOTHING_HERE = "Nothing here."
 
@@ -150,6 +151,8 @@ export function InColumn({ children }: { readonly children: ReactNode }) {
 export const useInColumn = (): boolean => useContext(InAColumn)
 
 export const useDrawnIn = (): "card" | "page" => (useInColumn() ? "card" : "page")
+
+export const useSizedBy = (): "its room" | "what it holds" => (useCanvasSeat() === null ? "its room" : "what it holds")
 
 export function Named({ name, level, children, className }: { readonly name: string; readonly level: "h3" | "h4"; readonly children: ReactNode; readonly className: string }) {
   const id = useId()

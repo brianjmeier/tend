@@ -1,6 +1,6 @@
 import { Split, type SplitRatio } from "../../../../../../packages/kit/src/parts/split/split"
 import { cx } from "../../../kit/icons"
-import { drawn, Nothing } from "../drawing"
+import { drawn, Nothing, useSizedBy } from "../drawing"
 
 const RATIO_GRID: Readonly<Record<SplitRatio, string>> = {
   equal: "@min-[720px]/split:grid-cols-2",
@@ -10,9 +10,10 @@ const RATIO_GRID: Readonly<Record<SplitRatio, string>> = {
 
 export const DrawnSplit = drawn(Split, ({ props, held }) => {
   const count = props.children.length
+  const sizedBy = useSizedBy()
   const columns = count === 3 ? "@min-[840px]/split:grid-cols-3" : RATIO_GRID[props.ratio]
   return (
-    <div data-split={props.ratio} data-wide="" className="@container/split w-full min-w-0">
+    <div data-split={props.ratio} data-wide="" className={cx(sizedBy === "its room" && "@container/split", "w-full min-w-0")}>
       <div className={cx("grid grid-cols-1 items-start gap-3 [&>*]:min-w-0", columns)}>{held(props.children) ?? <Nothing />}</div>
     </div>
   )

@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from "react"
 import { cx } from "../../../kit/icons"
-import { useCanvasSeat } from "../../selection"
+import { useSizedBy } from "../drawing"
 import type { Size } from "./layout"
 
 export function DrawingRoom({ measure, marks, look, drawing, scale, children }: {
@@ -11,7 +11,7 @@ export function DrawingRoom({ measure, marks, look, drawing, scale, children }: 
   readonly scale: number
   readonly children: ReactNode
 }) {
-  const onCanvas = useCanvasSeat() !== null
+  const onCanvas = useSizedBy() === "what it holds"
   const shown = onCanvas ? 1 : scale
   return (
     <div ref={onCanvas ? undefined : measure} {...marks} data-scale={shown} className={cx(look, onCanvas ? "w-max" : "w-full min-w-0 overflow-x-auto")}>

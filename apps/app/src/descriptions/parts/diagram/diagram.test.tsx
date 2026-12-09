@@ -113,3 +113,20 @@ test("in a narrow column a Diagram shrinks to fit and scrolls what still cannot,
     [false, false, true],
   ])
 })
+
+const sizeContainedIn = (text: string, onCanvas: boolean): boolean => {
+  const view = onCanvas ? drawnOnCanvas(text, NARROW, () => null) : render(<Surface text={text} ports={pressingPorts(() => {})} />)
+  const holder = view.container.querySelector<HTMLElement>("[data-compare], [data-split], [data-branches]")!
+  const contained = [...holder.classList].some((name) => name.startsWith("@container"))
+  cleanup()
+  return contained
+}
+
+test("a Compare, Split or Branches is sized by its room in a column and by what it holds on a canvas, so a wide diagram inside widens its card", () => {
+  const holders = [Compare.sample.text, Split.sample.text, Branches.sample.text]
+  expect(holders.map((text) => [sizeContainedIn(text, false), sizeContainedIn(text, true)])).toEqual([
+    [true, false],
+    [true, false],
+    [true, false],
+  ])
+})
