@@ -11,11 +11,11 @@ import { PLACED_READING } from "../../region-kinds/frames"
 import { useLive } from "../../live"
 import { noteNameOf } from "../../../../../../packages/tend/src/describe"
 
-const FACE = "flex has-[[data-wide]]:w-max flex-col items-start gap-2 rounded-card border border-line bg-card p-3.5 shadow-card"
+const FACE = "flex min-w-0 has-[[data-wide]]:w-max flex-col items-start gap-2 rounded-card border border-line bg-card p-3.5 shadow-card"
 
 export function CardFace({ stop, children }: { readonly stop: boolean; readonly children: ReactNode }) {
   return (
-    <article data-kit-card="" data-stop={stop ? "" : undefined} tabIndex={stop ? 0 : undefined} className={cx("relative min-w-0", FACE, stop ? cx(FOCUS_RING, "hover:border-line-strong") : "")}>
+    <article data-kit-card="" data-stop={stop ? "" : undefined} tabIndex={stop ? 0 : undefined} className={cx("relative", FACE, stop ? cx(FOCUS_RING, "hover:border-line-strong") : "")}>
       {children}
     </article>
   )

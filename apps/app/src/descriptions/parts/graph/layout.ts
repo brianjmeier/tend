@@ -306,7 +306,6 @@ type ReadabilityMetrics = {
   readonly edgeEdgeCrossings: number
   readonly labelOverlaps: number
   readonly pinOverlaps: number
-  readonly pinsFolded: number
   readonly bends: number
   readonly edgeSpan: number
   readonly aspectRatio: number
@@ -894,10 +893,16 @@ const placePins = (
       box.x >= GAP.margin / 2 &&
       box.y >= GAP.margin / 2 &&
       solid.every((one) => !boxesOverlap(box, one, 6) && (one === target || !segmentHitsBox(from, to, one, 0))) &&
-      walls.every((wall) => !boxesOverlap(box, wall, 6)) &&
+      walls.every((wall) => !boxesOverlap(box, wall, 6) && !segmentHitsBox(from, to, wall, 0)) &&
       around.every((group) => !crossesBorder(box, group)) &&
-      edges.every((edge) => !lineHitsBox(edge.points, box, -4)) &&
-      placed.every((other) => !boxesOverlap(box, other.box, 6) && !segmentHitsBox(other.leader[0], other.leader[1], box, -4) && !segmentHitsBox(from, to, other.box, -4))
+      edges.every((edge) => !lineHitsBox(edge.points, box, -4) && (`${edge.from}->${edge.to}` === pin.target || !edge.points.some((point, at) => at > 0 && segmentsCross(from, to, edge.points[at - 1]!, point)))) &&
+      placed.every(
+        (other) =>
+          !boxesOverlap(box, other.box, 6) &&
+          !segmentHitsBox(other.leader[0], other.leader[1], box, -4) &&
+          !segmentHitsBox(from, to, other.box, -4) &&
+          !segmentsCross(from, to, other.leader[0], other.leader[1]),
+      )
 
     const chosen = [target, ...around].flatMap((frame) => calloutsBeside(target, frame, pin.note)).find(clear)
     if (chosen === undefined) {
@@ -1003,7 +1008,7 @@ const scoreDiagram = (
     edgeSpan * 0.02 +
     kindBias
 
-  return { edgeNodeIntersections, edgeEdgeCrossings, labelOverlaps, pinOverlaps, pinsFolded: pins.folded, bends, edgeSpan, aspectRatio, scale, score }
+  return { edgeNodeIntersections, edgeEdgeCrossings, labelOverlaps, pinOverlaps, bends, edgeSpan, aspectRatio, scale, score }
 }
 
 type Shaped = { readonly direction: Direction; readonly components: readonly ComponentBoxes[] }
@@ -1068,7 +1073,7 @@ const EMPTY: LaidDiagram = {
   groups: [],
   edges: [],
   pins: [],
-  metrics: { edgeNodeIntersections: 0, edgeEdgeCrossings: 0, labelOverlaps: 0, pinOverlaps: 0, pinsFolded: 0, bends: 0, edgeSpan: 0, aspectRatio: 1, scale: 1, score: 0 },
+  metrics: { edgeNodeIntersections: 0, edgeEdgeCrossings: 0, labelOverlaps: 0, pinOverlaps: 0, bends: 0, edgeSpan: 0, aspectRatio: 1, scale: 1, score: 0 },
 }
 
 export const layDiagram = ({ input, shapes }: ShapedDiagram, room: number): LaidDiagram => {
