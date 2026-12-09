@@ -2580,6 +2580,8 @@ export const handing = (make: MakeBench): void => {
         trouble: { says: "Shows trouble to the caller.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(STUCK) },
         offer: { says: "Offers the person to clear the shelf.", input: {}, onlyReads: false, call: async (tend) => tend.offer([SHELF_CHOICE]) },
         offerOthers: { says: "Offers the person a tool of another toolkit.", input: {}, onlyReads: false, call: async (tend) => tend.offer([{ ...SHELF_CHOICE, yes: { ...SHELF_CHOICE.yes, call: { tool: "crew.start", input: {} } } }]) },
+        held: { says: "Reads back what the toolkit offers the person.", input: {}, onlyReads: true, call: async (tend) => done("offered", tend.offered().map((one) => one.question)) },
+        withdraw: { says: "Offers the person nothing.", input: {}, onlyReads: false, call: async (tend) => tend.offer([]) },
         leave: { says: "Leaves the shelf as it is.", input: {}, onlyReads: true, call: async () => done("left", true) },
         clear: {
           says: "Clears the shelf.",
@@ -2593,7 +2595,7 @@ export const handing = (make: MakeBench): void => {
       },
     })
 
-    const roles = [plain("lead", ["chore.trouble", "chore.offer", "chore.offerOthers"])]
+    const roles = [plain("lead", ["chore.trouble", "chore.offer", "chore.offerOthers", "chore.held", "chore.withdraw"])]
     const turnsOf = (tend: Tend, tendy: TendyId): number | null => getTendy(tend.roster(), tendy)?.turns ?? null
 
     test("trouble a toolkit's code shows is raised as a question of the Tendy that code acts as, as its own, and waits on the person without waking that Tendy's agent or showing a row on its board", async () => {
@@ -2615,6 +2617,18 @@ export const handing = (make: MakeBench): void => {
       const asked = b.asks().filter((ask) => ask.questions.some((one) => one.question === SHELF_CHOICE.question))
       const picked = await b.answer(asked[0]!.id, "Clear it")
       expect([offered.kind === "refused", asked.map((ask) => [ask.from, ask.askedBy]), picked.kind === "refused", cleared]).toEqual([false, [[tendyOf(lead), "proposal"]], false, ["person offered"]])
+    })
+
+    test("the same choices offered again are asked once, are what the toolkit reads back, and offering none takes them away", async () => {
+      const b = await make([chore], roles)
+      const lead = await b.wear("lead")
+      await lead.call("chore.offer", {})
+      await lead.call("chore.offer", {})
+      await b.advance(0)
+      const asked = b.asks().filter((ask) => ask.questions.some((one) => one.question === SHELF_CHOICE.question)).length
+      const held = await lead.call("chore.held", {})
+      await lead.call("chore.withdraw", {})
+      expect([asked, held, await lead.call("chore.held", {})]).toEqual([1, done("offered", [SHELF_CHOICE.question]), done("offered", [])])
     })
 
     test("a toolkit offers the person only its own tools", async () => {
