@@ -227,7 +227,7 @@ describe("mail a Tendy sent", () => {
 
   describe("sent from inside a program's code", () => {
     const CODE = `const one = await tool("mcp__tend_0123456789abcdef__messages_mail", { to: "${FERN}", body: "The shelf is full.\\nMove the jam first." })\nawait tools.mcp__tend_0123456789abcdef__messages_mail({ to: 'One-off tickets', body: \`Start a worker.\` })\nreturn one`
-    const coded = (code: string): TranscriptRow => ({ kind: "tool", tool: "mcp__codemode__run", called: { kind: "program", does: "codemode", gist: "code" }, input: { kind: "said", input: { code } }, output: "done", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } })
+    const coded = (code: string): TranscriptRow => ({ kind: "tool", tool: "mcp__codemode__run", called: { kind: "code", calls: [{ tool: "messages.mail", times: 2 }], took: { kind: "took", ms: 40 } }, input: { kind: "said", input: { code } }, output: "done", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } })
     const sentLines = (container: HTMLElement) => [...container.querySelectorAll("[data-turn='sent'] [aria-expanded]")].map((heading) => heading.textContent)
 
     test("each mail call in the code reads as a message, above the program's own row", () => {
@@ -236,7 +236,7 @@ describe("mail a Tendy sent", () => {
     })
 
     test("while the program runs its mail already reads as messages that are running", () => {
-      const shown = render(given(<Writing open={{ kind: "tool", item: "item-4", tool: "mcp__codemode__run", called: { kind: "program", does: "codemode", gist: "code" }, input: { kind: "said", input: { code: CODE } }, output: "" }} nameOf={nameOf} />, fakeScroll(), NOTHING))
+      const shown = render(given(<Writing open={{ kind: "tool", item: "item-4", tool: "mcp__codemode__run", called: { kind: "code", calls: [], took: { kind: "running" } }, input: { kind: "said", input: { code: CODE } }, output: "" }} nameOf={nameOf} />, fakeScroll(), NOTHING))
       expect(sentLines(shown.container)).toEqual(["Message toFernThe shelf is full.running", "Message toOne-off ticketsStart a worker.running"])
     })
 
