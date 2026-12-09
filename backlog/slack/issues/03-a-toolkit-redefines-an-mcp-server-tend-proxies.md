@@ -1,5 +1,6 @@
 ID: SLACK-03
-Status: in-review
+Status: done
+Landed: e3e76dcdbf
 Type: feature
 Created: 2026-12-09
 Project: slack
@@ -32,3 +33,7 @@ Spec: [Slack](../spec.md)
 **How it is proved**: `apps/daemon/src/mcp-proxy/toolkit.test.ts` runs a test toolkit over the fake MCP server: search, describe, the pinned list and the call each show the changed tool and never the hidden one; the changed call runs the toolkit's tool and reaches the server with what the tool sent; the settings listing stays the server's own; a toolkit that redefines nothing is refused the real tools; no server and two servers each say what to do. `packages/tend/src/toolkit.test.ts` covers the declaration and its refusals, `packages/tend/src/tend.test.ts` whose hand may call a real tool, `apps/daemon/src/registry/index.test.ts` two toolkits on one host.
 
 **Ref**: Brian, 9 Dec 2026, in the session that reworked Tendy's Slack voice. Slack through the proxy is AFTER-197.
+
+## Comments
+
+- 9 Dec 2026: on main as e3e76dcdbf, with a fix after it, 76de7709fe: a toolkit declared from a defined one carries `redefines` as null and was refused, which the landing lane's full suite caught in two settings tests. Null now redefines nothing.

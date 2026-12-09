@@ -1,5 +1,6 @@
 ID: SLACK-04
-Status: in-review
+Status: done
+Landed: eae3bfbbed
 Type: feature
 Created: 2026-12-09
 Project: slack
@@ -40,3 +41,7 @@ Spec: [Slack](../spec.md)
 **How it is proved**: `toolkits/slack/index.test.ts`, 15 tests over a pretend Slack that answers in Slack's own form: a send is refused with the unseen messages and posts nothing; the same send goes out; a message that came later holds the next send back and is the only one shown; a channel message holds back a thread send; a send after the toolkit's reads goes straight out; a thread reply is mailed and ends the wait; channel news is mailed and the wait goes on; a top-level ask is woken through its own thread; a day without a reply is told once. Each rule was broken once by hand and a test failed. `apps/daemon/src/registry/index.test.ts` loads the shipped folder with the toolkit in it.
 
 **Ref**: Brian, 9 Dec 2026, in the session that reworked Tendy's Slack voice.
+
+## Comments
+
+- 9 Dec 2026: on main as eae3bfbbed. The landing lane's full suite passed. It has not sent or read through the real Slack yet: the first real send is the test of the answer shape named under Not covered.
