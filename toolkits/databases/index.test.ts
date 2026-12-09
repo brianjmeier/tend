@@ -16,7 +16,9 @@ import { ANSWER_LIMIT_MS, excludedFor, SEED_LIMIT_MS, START_LIMIT_MS, STOP_LIMIT
 
 const CALLS = ["databases.lease", "databases.held", "databases.release", "databases.releaseFor", "databases.keep", "databases.using"]
 
-const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+const roleWith = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+
+const role = (id: string) => roleWith(id, CALLS)
 
 const encoded = (words: string): Uint8Array => new TextEncoder().encode(words)
 
@@ -1038,7 +1040,7 @@ describe("making room", () => {
   const nameOf = (g: Planted, tendy: TendyId): string => g.roster.roster().entries.find((one) => one.id === tendy)!.name
 
   const full = async () => {
-    const g = planted([role("builder"), defineRole({ ...role("lead"), tools: CALLS.filter((call) => call !== "databases.releaseFor") }), gardener])
+    const g = planted([role("builder"), roleWith("lead", CALLS.filter((call) => call !== "databases.releaseFor")), gardener])
     const holder = g.wear("builder")
     const holderId = await placed(g, holder, PROJECT)
     notUpOnce(g, holderId)
