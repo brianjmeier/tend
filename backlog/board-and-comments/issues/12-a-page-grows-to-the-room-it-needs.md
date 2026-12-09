@@ -3,7 +3,7 @@ Status: done
 Type: bug
 Created: 2026-12-04
 Project: board-and-comments
-Landed: 7f475960eb829a0c703def7ac4d40c9743416b25
+Landed: 5850367e59b76704db9b122c0e979816c4703cfb
 Spec: [Board and comments](../spec.md)
 
 # A page grows to the room it needs, diagrams first
@@ -39,3 +39,9 @@ Spec: [Board and comments](../spec.md)
   - Evidence: `.cache/evidence/board-12-graph/` (3 lanes, 12 nodes, light and dark at 1440, across at 44 %, and 1024, down at 77 %).
 - 2026-12-07, Fixer (`brian/board-12-graph-wide`), after review: a pane wider than tall draws a Graph across unless down shows it a fifth bigger; the shape is chosen from the room Fit uses (the canvas less the open conversation), handed over as the canvas seat's `room`; a note card holding a Graph is as wide as its drawing; down, a lane is at least as wide as its name; an edge's words stand on its own line in a gap, not the gap's middle. Left for Brian: off a canvas, a narrow room now draws a laned graph as the one-column shape, words on each box and no lines, where it once drew one column with lines. Not changed: a card moved to its own place on the board still fills the canvas when it holds a Graph (`has-[[data-wide]]:w-full!` in `descriptions/card.tsx`).
 - 2026-12-07, Lander: the graph reopening landed on main as `125011c780` and `45e632e199`, rebased onto `c687819de9`. The one conflict was the board column's width class: it keeps main's `max-w-reading` token and widens any card that holds a wide drawing. Proved on the rebased head: check-types, check-deps, and `bun run test` (13126 tests, 0 fail).
+- 2026-12-09, Builder (`claude/board-overlap-overflow-fixes-f609c0`): reopened for overlap and cut-off. Brian, 9 Dec, with screenshots: a diagram's numbered notes stood over other parts and past the page's edge, and a table on a page always lost a column; a page should never shrink below what it holds. Changed:
+  - A diagram's note stands beside its target or beside a group around it, clear of boxes, labels, group titles, lines and other notes, crossing no group's border, its leader crossing no line but its own target's and no other leader; with no clear spot it folds to a badge on its target. An edge's words that reach left of every box shift the drawing instead of being cut.
+  - On a canvas a Diagram is drawn at its own size, as a Graph is; one room (`graph/room.tsx`) draws both.
+  - This reverses the 5 Dec line that a table never sets the width of what holds it: a table on a page widens its card so no column is cut off, and scrolls inside its own box only in a lane, a grid of cards or a transcript row. A page and a region's card never shrink below what they hold; a note does so once placed.
+  - Not changed: a page that grows on the canvas can now reach a page placed beside it; the board does not yet make room.
+  - Evidence: `.cache/evidence/board-fit/`, `.cache/evidence/board-fit-look/` (kit at 1600, 760 and 390, light and dark).
