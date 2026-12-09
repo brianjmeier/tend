@@ -172,9 +172,9 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
     const rules = book([set("after: #4", "person")], { drafted: true })
     const held = owedOf(rules, allMet(rules), shown({ draft: true, queued: true }), { ...OPEN, held: true })
     const gated = owedOf(rules, allMet(rules), shown({ draft: true, queued: true }), { ...OPEN, gated: true })
-    const back = held.next(rules, took("dequeue"))
+    const back = held.next(rules, took("dequeue"))!
     const released = owedOf(back, allMet(back), shown({ draft: true }), OPEN)
-    expect([held.writes, gated.writes, back?.requeue, released.writes]).toEqual([["dequeue"], ["dequeue"], true, ["ready", "autoMergeOn"]])
+    expect([held.writes, gated.writes, back.requeue, released.writes]).toEqual([["dequeue"], ["dequeue"], true, ["ready", "autoMergeOn"]])
   })
 
   test("a dequeue GitHub answered no at this head is not sent again at it", () => {
