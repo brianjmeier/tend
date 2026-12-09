@@ -633,6 +633,7 @@ Slack from a Tendy: scheduled sends in working hours, and watching a channel or 
 | [SLACK-01 — A Tendy schedules a Slack message that goes out in working hours, after its checks pass](slack/issues/01-a-tendy-schedules-a-slack-message-that-goes-out.md) | feature | needs-triage |
 | [SLACK-02 — A Tendy watches a Slack channel or thread and is woken when it changes](slack/issues/02-a-tendy-watches-a-slack-channel-or-thread-and.md) | feature | needs-triage |
 | [SLACK-03 — A toolkit redefines an MCP server Tend proxies: it hides and changes tools, and a Tendy sees only the result](slack/issues/03-a-toolkit-redefines-an-mcp-server-tend-proxies.md) | feature | in-review |
+| [SLACK-04 — A Tendy reads the thread and the channel before it sends to Slack, and is woken by the reply it asked for](slack/issues/04-a-tendy-reads-the-thread-and-the-channel-before-it-sends.md) | feature | in-review |
 
 ### Saved code
 
