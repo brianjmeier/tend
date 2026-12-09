@@ -119,11 +119,11 @@
     animation-timing-function: var(--ease-breeze);
   }
   8% {
-    transform: rotate(10deg);
+    transform: rotate(calc(10deg * var(--sway)));
     animation-timing-function: var(--ease-breeze);
   }
   14% {
-    transform: rotate(-3deg);
+    transform: rotate(calc(-3deg * var(--sway)));
     animation-timing-function: var(--ease-breeze);
   }
   20%,
@@ -132,39 +132,10 @@
     animation-timing-function: var(--ease-breeze);
   }
   55% {
-    transform: rotate(4deg);
+    transform: rotate(calc(4deg * var(--sway)));
     animation-timing-function: var(--ease-breeze);
   }
   60%,
-  100% {
-    transform: rotate(0deg);
-  }
-}
-
-@keyframes tend-leaf-breeze-late {
-  0%,
-  4% {
-    transform: rotate(0deg);
-    animation-timing-function: var(--ease-breeze);
-  }
-  12% {
-    transform: rotate(8deg);
-    animation-timing-function: var(--ease-breeze);
-  }
-  18% {
-    transform: rotate(-2.4deg);
-    animation-timing-function: var(--ease-breeze);
-  }
-  24%,
-  54% {
-    transform: rotate(0deg);
-    animation-timing-function: var(--ease-breeze);
-  }
-  59% {
-    transform: rotate(3.2deg);
-    animation-timing-function: var(--ease-breeze);
-  }
-  64%,
   100% {
     transform: rotate(0deg);
   }
@@ -186,15 +157,17 @@
     display: flex;
     opacity: var(--rest);
     rotate: 0deg;
-    transition-property: opacity, rotate, color;
-    transition-duration: var(--duration-rest), var(--duration-lift), var(--duration-fade);
-    transition-delay: var(--delay-rest), 0s, 0s;
-    transition-timing-function: var(--ease-in-out), var(--ease-out), var(--ease-out);
+    transition-property: opacity, rotate;
+    transition-duration: var(--duration-rest), var(--duration-lift);
+    transition-delay: var(--delay-rest), 0s;
+    transition-timing-function: var(--ease-in-out), var(--ease-out);
   }
   & > [data-part="left"] {
+    --sway: 1;
     transform-origin: 50% 50%;
   }
   & > [data-part="right"] {
+    --sway: 0.8;
     transform-origin: 50% 59.375%;
   }
   & > [data-part] path {
@@ -203,40 +176,33 @@
     transition-duration: var(--duration-fade);
     transition-timing-function: var(--ease-out);
   }
-  &:is([data-look="working"], [data-look="waits"], [data-look="stuck"], [data-here]) > [data-part] {
+  &:is([data-look="working"], [data-look="waits"], [data-look="stuck"]) > [data-part] {
     opacity: 1;
   }
   &[data-look="working"] > [data-part] {
-    transition-duration: var(--duration-wake), var(--duration-lift), var(--duration-fade);
-    transition-delay: var(--delay-wake), 0s, 0s;
+    transition-duration: var(--duration-wake), var(--duration-lift);
+    transition-delay: var(--delay-wake), 0s;
   }
-  &:is([data-look="waits"], [data-look="stuck"], [data-here]) > [data-part] {
-    transition-delay: 0s, 0s, 0s;
+  &:is([data-look="waits"], [data-look="stuck"]) > [data-part] {
+    transition-delay: 0s, 0s;
   }
   &[data-swaying] > :is([data-part="left"], [data-part="right"]) {
+    animation-name: tend-leaf-breeze;
     animation-duration: var(--leaf-period);
     animation-iteration-count: infinite;
     animation-delay: calc(var(--leaf-wait, 0) * 1ms);
   }
-  &[data-swaying] > [data-part="left"] {
-    animation-name: tend-leaf-breeze;
-  }
   &[data-swaying] > [data-part="right"] {
-    animation-name: tend-leaf-breeze-late;
+    animation-delay: calc(var(--leaf-wait, 0) * 1ms + var(--leaf-period) * 0.04);
   }
   &[data-look="waits"] > [data-part="left"] {
     rotate: var(--leaf-lift);
-    color: var(--color-waits);
   }
   &[data-look="waits"] > [data-part="right"] {
     rotate: calc(var(--leaf-lift) * -1);
-    color: var(--color-waits);
   }
   &[data-look="waits"] > :is([data-part="left"], [data-part="right"]) path {
     fill: currentColor;
-  }
-  &[data-look="waits"] > [data-part="house"] {
-    color: var(--color-waits);
   }
   &[data-look="waits"] > [data-part="house"] svg {
     stroke-width: 2.25;
@@ -754,16 +720,6 @@
       --animate-working: none;
     }
   }
-  @media (prefers-contrast: more) {
-    :root,
-    :root[data-appearance="dark"] {
-      --leaf-rest: 1;
-      --leaf-rest-role-6: 1;
-    }
-  }
-  .peeks[data-peek="out"] .leaf > [data-part] {
-    animation-play-state: paused;
-  }
   :root[data-moved-by="keys"] {
     --duration-lift: 0ms;
     --duration-press: 0ms;
@@ -886,4 +842,12 @@
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+}
+
+@media (prefers-contrast: more) {
+  :root,
+  :root[data-appearance="dark"] {
+    --leaf-rest: 1;
+    --leaf-rest-role-6: 1;
+  }
 }

@@ -39,7 +39,7 @@ const rowsOf = (bed: GroundBed, kind: "row" | "hovered" | "selected"): readonly 
 
 const wordsOf = (row: Element): Element => row.querySelector("span.flex-1")!
 
-const markOf = (row: Element): Element => row.querySelector("[class*='-mark']")!
+const leafOf = (row: Element): Element => row.querySelector('[data-leaf] > :is([data-part="left"], [data-part="house"])')!
 
 describe("what is drawn on the chrome ground", () => {
   test("in the light appearance every keyboard chip on the chrome reads at 4.5:1 on what it draws", async () => {
@@ -67,23 +67,21 @@ describe("what is drawn on the chrome ground", () => {
     expect(short).toEqual([])
   })
 
-  test("a row's role mark stands out at 3:1 from the row it sits on, and the focus colour from the chrome, in both appearances", async () => {
+  test("a leaf at full strength stands out at 3:1 from the row it sits on, a resting one fades but keeps 2:1 in light and 3:1 in dark, and the focus colour stands out from the chrome, in both appearances", async () => {
     const html = await drawnFrame()
+    const FLOOR: Readonly<Record<Appearance, number>> = { light: 2, dark: 3 }
     const short = APPEARANCES.flatMap((appearance) => {
       const bed = groundBedOf(html, appearance)
-      const marks = rowsOf(bed, "row").filter((row) => bed.contrast(markOf(row)) < 3).map((row) => `${appearance} mark of ${row.getAttribute("aria-label")}`)
+      const leaves = [...rowsOf(bed, "row"), ...rowsOf(bed, "selected")].map((row) => ({ row, leaf: leafOf(row) }))
+      const looks = new Set(leaves.map(({ leaf }) => leaf.closest<HTMLElement>("[data-leaf]")!.dataset.look))
+      const faint = leaves
+        .filter(({ leaf }) => {
+          const ratio = bed.contrast(leaf)
+          return !(ratio >= (leaf.closest<HTMLElement>("[data-leaf]")!.dataset.look === "resting" ? FLOOR[appearance] : 3))
+        })
+        .map(({ row, leaf }) => `${appearance} ${row.getAttribute("aria-label")} ${bed.contrast(leaf)}`)
       const accent = bed.root.querySelector("[data-accent-probe]")!
-      return [...marks, ...(bed.contrast(accent) < 3 ? [`${appearance} focus`] : [])]
-    })
-    expect(short).toEqual([])
-  })
-
-  test("leaves standing up for you read at 3:1 on the warm row they wait on, and on the selected row, in both appearances", async () => {
-    const html = await drawnFrame()
-    const short = APPEARANCES.flatMap((appearance) => {
-      const bed = groundBedOf(html, appearance)
-      const leaves = [...bed.root.querySelectorAll('[role=treeitem] [data-leaf][data-look="waits"] > [data-part="left"]')]
-      return leaves.length === 0 ? [`${appearance}: no leaf waits on you`] : leaves.filter((leaf) => bed.contrast(leaf) < 3).map((leaf) => `${appearance} ${leaf.closest("[role=treeitem]")!.getAttribute("aria-label")} ${bed.contrast(leaf)}`)
+      return [...(["working", "waits", "stuck", "resting"].every((look) => looks.has(look)) ? [] : [`${appearance}: not every look is drawn`]), ...faint, ...(bed.contrast(accent) < 3 ? [`${appearance} focus`] : [])]
     })
     expect(short).toEqual([])
   })

@@ -25,28 +25,37 @@ function Part({ part }: { readonly part: LeafPart }) {
   )
 }
 
-export type LeafProps = { readonly glyph: "sprout" | "home"; readonly look: Look; readonly here: boolean; readonly palette: Palette; readonly ink: string }
+export type LeafProps = { readonly glyph: "sprout" | "home"; readonly look: Look; readonly palette: Palette; readonly ink: string }
 
-export function Leaf({ glyph, look, here, palette, ink }: LeafProps) {
+const leftOf = (event: AnimationEvent<HTMLSpanElement>): boolean => (event.target as HTMLElement).dataset.part === "left"
+
+export function Leaf({ glyph, look, palette, ink }: LeafProps) {
   const timers = useTimers()
   const [wait, setWait] = useState<number | null>(null)
+  const [gusting, setGusting] = useState(false)
   const sways = glyph === "sprout" && look === "working"
   useLayoutEffect(() => {
     if (sways && wait === null) setWait(waitFor(timers.now()))
-  }, [sways, wait, timers])
+    if (!sways && wait !== null && !gusting) setWait(null)
+  }, [sways, wait, gusting, timers])
+  const began = (event: AnimationEvent<HTMLSpanElement>): void => {
+    if (leftOf(event)) setGusting(true)
+  }
   const settled = (event: AnimationEvent<HTMLSpanElement>): void => {
-    if (!sways && (event.target as HTMLElement).dataset.part === "left") setWait(null)
+    if (sways || !leftOf(event)) return
+    setWait(null)
+    setGusting(false)
   }
   return (
     <span
       aria-hidden="true"
       data-leaf={glyph}
       data-look={look}
-      data-here={here ? "" : undefined}
       data-palette={palette}
       data-swaying={wait === null ? undefined : ""}
       style={wait === null ? undefined : ({ "--leaf-wait": wait } as CSSProperties)}
       className={cx("leaf", ink)}
+      onAnimationStart={began}
       onAnimationIteration={settled}
     >
       {glyph === "home" ? (

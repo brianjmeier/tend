@@ -11,7 +11,9 @@ import { Confirm } from "./kit/confirm"
 import { POPUP } from "./kit/menu"
 import { pressClass } from "./kit/primitives"
 import { SURFACE } from "./descriptions/parts/overlay/covering"
-import { bedWith, curveOf, lengthsOf, MOVES, type Bed, type Motion } from "../test-support/motion-bed"
+import { bedWith, curveOf, lengthsOf, MOVES, read, type Bed, type Motion } from "../test-support/motion-bed"
+import { compile } from "tailwindcss"
+import { LEAF_PERIOD_MS } from "./kit/leaf"
 import { millisecondsOf } from "./browser-window"
 import { movedByIn } from "./screen/moved-by"
 
@@ -100,25 +102,38 @@ describe("the sidebar's leaf", () => {
     const [, degrees, times] = /^(?:calc\()?(-?[\d.]+)deg(?: \* (-?[\d.]+)\))?$/.exec(style.getPropertyValue("rotate"))!
     return Number(degrees) * Number(times ?? 1)
   }
+  const termOf = (term: string): number => term.split("*").map((one) => one.trim()).reduce((product, one) => product * (one.endsWith("ms") ? Number(one.slice(0, -2)) : one.endsWith("s") ? Number(one.slice(0, -1)) * 1000 : Number(one)), 1)
+  const sumOf = (length: string): number => length.replace(/^calc\((.*)\)$/, "$1").split("+").reduce((sum, term) => sum + termOf(term), 0)
   const firstDelay = (style: CSSStyleDeclaration): number => millisecondsOf(style.transitionDelay.split(",")[0]!)
-  const leafIn = (bed: Bed, look: string, swaying: boolean): ((part: string) => CSSStyleDeclaration) => {
-    const leaf = bed.drawn("leaf")
+  const leafIn = (bed: Bed, look: string, swaying: boolean, around: HTMLElement = bed.view.document.body): ((part: string) => CSSStyleDeclaration) => {
+    const leaf = bed.view.document.createElement("span")
+    leaf.className = "leaf"
+    around.append(leaf)
     leaf.dataset.look = look
-    if (swaying) leaf.dataset.swaying = ""
+    leaf.style.color = "rgb(10, 20, 30)"
+    if (swaying) {
+      leaf.dataset.swaying = ""
+      leaf.style.setProperty("--leaf-wait", "4500")
+    }
     leaf.innerHTML = '<span data-part="stem"></span><span data-part="left"></span><span data-part="right"></span>'
     return (part) => bed.view.getComputedStyle(leaf.querySelector(`[data-part="${part}"]`)!)
   }
 
-  test("sways its two leaves in the breeze while it works, the right one late, and holds a still lean when a person asks for reduced motion", () => {
+  test("sways its two leaves in one breeze while it works, the right one smaller and late, and holds a still lean when a person asks for reduced motion", () => {
     const moving = leafIn(bedWith("no-preference"), "working", true)
-    expect([named(moving("left")), named(moving("right")), named(moving("stem"))]).toEqual(["tend-leaf-breeze", "tend-leaf-breeze-late", "none"])
+    expect([named(moving("left")), named(moving("right")), named(moving("stem")), moving("left").getPropertyValue("--sway"), moving("right").getPropertyValue("--sway")]).toEqual(["tend-leaf-breeze", "tend-leaf-breeze", "none", "1", "0.8"])
     const still = leafIn(bedWith("reduce"), "working", true)
     expect([named(still("left")), degreesOf(still("left")), named(still("right"))]).toEqual(["none", 10, "none"])
   })
 
-  test("stands its leaves up when it waits on you, and never sways while it rests", () => {
+  test("its gust starts when the clock says, lasts the leaf's period, and the right leaf follows a beat later", () => {
+    const moving = leafIn(bedWith("no-preference"), "working", true)
+    expect([sumOf(moving("left").animationDelay), sumOf(moving("right").animationDelay), sumOf(moving("left").animationDuration)]).toEqual([4500, 4500 + LEAF_PERIOD_MS * 0.04, LEAF_PERIOD_MS])
+  })
+
+  test("raises its leaves when it waits on you and keeps them in its role's colour, and never sways while it rests", () => {
     const waits = leafIn(bedWith("no-preference"), "waits", false)
-    expect([degreesOf(waits("left")), degreesOf(waits("right"))]).toEqual([20, -20])
+    expect([degreesOf(waits("left")), degreesOf(waits("right")), waits("left").color, waits("right").color]).toEqual([20, -20, "rgb(10, 20, 30)", "rgb(10, 20, 30)"])
     expect(named(leafIn(bedWith("no-preference"), "resting", false)("left"))).toBe("none")
   })
 
@@ -128,13 +143,18 @@ describe("the sidebar's leaf", () => {
     expect([firstDelay(working), firstDelay(resting), working.opacity]).toEqual([1000, 2000, "1"])
   })
 
-  test("stops its breeze where the floating sidebar has slid away, and keeps it where the sidebar shows", () => {
+  test("keeps its breeze where the floating sidebar has slid away, so every leaf in the column stays on one gust", () => {
     const bed = bedWith("no-preference")
-    const shown = leafIn(bed, "working", true)
     const side = bed.drawn("peeks")
     side.dataset.peek = "out"
-    side.append(bed.view.document.querySelector(".leaf")!.cloneNode(true))
-    expect([shown("left").animationPlayState || "running", bed.view.getComputedStyle(side.querySelector('[data-part="left"]')!).animationPlayState]).toEqual(["running", "paused"])
+    expect(leafIn(bed, "working", true, side)("left").animationPlayState || "running").toBe("running")
+  })
+
+  test("Increase Contrast lifts a resting leaf to full strength in both appearances: its rule stands outside every layer, after the dark values", async () => {
+    const sheet = (await compile(await Bun.file(new URL("./design-system.css", import.meta.url)).text(), { base: new URL("./", import.meta.url).pathname, loadStylesheet: read })).build(["leaf"])
+    const lifted = sheet.lastIndexOf("@media (prefers-contrast: more)")
+    const above = sheet.slice(0, lifted)
+    expect([lifted > sheet.indexOf("--leaf-rest: 0.6"), (above.match(/\{/g) ?? []).length - (above.match(/\}/g) ?? []).length, sheet.slice(lifted).includes("--leaf-rest: 1")]).toEqual([true, 0, true])
   })
 })
 

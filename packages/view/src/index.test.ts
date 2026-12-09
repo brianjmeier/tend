@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { AskId, RoleId, TendyId, type RoleInfo, type WorkState } from "../../protocol/src/index"
 import { fixture } from "./fake"
-import { activityOf, boardOf, faceOf, offeredFirstOf, type Face } from "./index"
+import { activityOf, boardOf, faceOf, offeredFirstOf, type Activity, type Face } from "./index"
 
 const SINCE = "2026-11-11T11:00:00Z"
 
@@ -30,6 +30,12 @@ describe("what a Tendy is doing", () => {
 
   test("a turn in flight is working, a silent, held or cut Tendy is stuck, and every other is resting", () => {
     expect([of("t-moss"), of("t-ember"), of("t-dusk-otter"), of("t-quiet-heron"), of("t-tidal-wren")]).toEqual(["working", "stuck", "resting", "resting", "resting"])
+    const turned = (state: WorkState): Activity => {
+      const data = fixture()
+      const otter = TendyId.spelled("t-dusk-otter")
+      return activityOf({ tendies: data.tendies.map((tendy) => (tendy.id === otter ? { ...tendy, state } : tendy)) }, otter)
+    }
+    expect([turned({ kind: "stalled", silentFor: 18 * 60_000 }), turned({ kind: "held", until: { kind: "checking" } }), turned({ kind: "stoppedByDaemon" })]).toEqual(["stuck", "stuck", "stuck"])
   })
 
   test("a Tendy whose helper is at work is working, whatever it is itself", () => {

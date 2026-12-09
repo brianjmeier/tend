@@ -3,7 +3,7 @@ import { openMenu } from "../../../../test-support/dom"
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
-import { TendyId } from "../../../../../../packages/protocol/src/index"
+import { AskId, TendyId, type WorkState } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_AT, FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import { GARDEN_IN_VIEW } from "../../live"
 import { portsFor, UNSCRIPTED, drawnWith } from "../../../../test-support/descriptions/ports"
@@ -80,6 +80,26 @@ test("a folded garden says for what it hides who waits on you inside, and an ope
   expect(leafOf(view, "t-quiet-heron")).toEqual({ look: "waits", told: "inside, waits on you: Maple", washed: true })
 })
 
+test("a folded garden says what it does itself and what is under it, so a screen reader hears both", () => {
+  const MAPLE = TendyId.spelled("t-calm-moth")
+  const ROWAN = TendyId.spelled("t-quiet-heron")
+  const base = fixture()
+  const foldedRowan = (data: typeof base) => {
+    const { view } = drawnLive(GARDENS, data)
+    fireEvent.keyDown(tree(view).getByRole("treeitem", { name: "Rowan" }), { key: "ArrowLeft" })
+    const told = leafOf(view, "t-quiet-heron").told
+    cleanup()
+    return told
+  }
+  const quiet = (state: WorkState) => ({ ...base, asks: base.asks.filter((ask) => ask.from !== MAPLE), tendies: base.tendies.map((tendy) => (tendy.id === MAPLE ? { ...tendy, state } : tendy)) })
+  const gate = base.asks.find((ask) => ask.from === MAPLE)!
+  expect([
+    foldedRowan({ ...base, asks: [...base.asks, { ...gate, id: AskId.spelled("ask-rowan"), from: ROWAN }] }),
+    foldedRowan(quiet({ kind: "working", verb: "reading" })),
+    foldedRowan(quiet({ kind: "stalled", silentFor: 18 * 60_000 })),
+  ]).toEqual(["waits on you, and inside: Maple", "working inside", "not moving inside"])
+})
+
 test("the garden in view shows its leaf standing up when it waits on you, on its own selected ground", () => {
   const { view } = drawnLiveAt(GARDENS, fixture(), at("t-tidal-wren"))
   expect(leafOf(view, "t-tidal-wren")).toEqual({ look: "waits", told: "waits on you", washed: false })
@@ -107,11 +127,13 @@ test("the tree's keys: one stop, arrows walk it, left folds a garden and right u
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: at("t-moss") } }])
 })
 
-test("going into a garden whose gardens above were folded unfolds them so the garden in view shows, and a fold made after that stays", () => {
+test("going into a garden whose gardens above were folded by hand, at every depth, unfolds them so the garden in view shows, and a fold made after that stays", () => {
   const { view, wentTo } = drawnLive(GARDENS, fixture())
   const row = (id: string) => view.container.querySelector<HTMLElement>(`[data-garden="${id}"]`)
+  fireEvent.keyDown(row("t-quiet-heron")!, { key: "ArrowLeft" })
+  expect([row("t-quiet-heron")?.getAttribute("aria-expanded"), row("t-calm-moth")]).toEqual(["false", null])
   fireEvent.keyDown(tree(view).getByRole("treeitem", { name: "Moss" }), { key: "ArrowLeft" })
-  expect(row("t-calm-moth")).toBeNull()
+  expect(row("t-quiet-heron")).toBeNull()
   wentTo(at("t-calm-moth"))
   expect([row("t-moss")?.getAttribute("aria-expanded"), row("t-quiet-heron")?.getAttribute("aria-expanded"), row("t-calm-moth")?.getAttribute("aria-current")]).toEqual(["true", "true", "page"])
   fireEvent.keyDown(row("t-moss")!, { key: "ArrowLeft" })

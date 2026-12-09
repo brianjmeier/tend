@@ -146,11 +146,11 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
   const look = lookOf(line, seen.calling, (one) => activityOf(seen.live.data, one.id))
   const told = toldOf(look)
   const washed = look.look === "waits" && !here
-  const leaf = <Leaf glyph={said.glyph} look={look.look} here={here} palette={row.palette} ink={MARK[row.palette]} />
+  const leaf = <Leaf glyph={said.glyph} look={look.look} palette={row.palette} ink={MARK[row.palette]} />
   const moving = row.moves.moving
   const held = drag.held?.dragged.id === row.id
   const into = drag.target?.kind === "into" && drag.target.parent.value === row.id
-  const ground = into ? "bg-accent-wash ring-1 ring-inset ring-accent" : held ? "" : washed ? "bg-waits-wash" : navGround(here)
+  const ground = into ? "bg-accent-wash ring-1 ring-inset ring-accent" : held ? "" : washed ? "bg-waits-wash hover:bg-waits-wash/70 hover:text-ink" : navGround(here)
   return (
     <>
     <div
