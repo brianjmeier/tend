@@ -10,8 +10,9 @@ import { FOCUS_RING, Press } from "../kit/primitives"
 import { useCardsBeside, type CardsBeside } from "./cards"
 import { useDetail } from "./detail-context"
 import { FileEdits, linesChanged } from "./diff"
-import { Markdown, ProseLinks } from "./markdown"
+import { Markdown, ProseLinks, useWords } from "./markdown"
 import { PlacesContext } from "./places"
+import { TendyChip } from "./tendy-refs"
 import { DONE_FOLD, RUNNING_FOLD, ToolOutput } from "./tool-output-view"
 import { FoldedHeading, FoldedTurn, toolBody, ToolHeading, Trace, type Given, type TraceWord } from "./trace"
 import { FYI_WAITS_FOR, STEER_NOW, SteeringCaption, UserTurn, WaitingCaption, type Caption } from "./turns"
@@ -28,8 +29,9 @@ export type ProgramOf = (program: string) => KeptProgram | null
 const gistOf = (body: string): string => body.split("\n").find((line) => line.trim() !== "")?.trim() ?? ""
 
 function Party({ from, nameOf }: { readonly from: Hand; readonly nameOf: NameOf }) {
-  const words = letterFromWords(letterFrom(from, ABOUT_NOTHING), { person: "you", tendy: (tendy) => nameOf({ kind: "tendy", tendy }) })
-  return <span className={from.kind === "tendy" ? "font-mono text-fact text-ink" : "text-ink"}>{words}</span>
+  const { tendies } = useWords()
+  if (from.kind === "tendy") return <TendyChip tendy={{ id: from.tendy, name: nameOf(from) }} open={tendies.open} stands="in words" />
+  return <span className="text-ink">{letterFromWords(letterFrom(from, ABOUT_NOTHING), { person: "you", tendy: (tendy) => nameOf({ kind: "tendy", tendy }) })}</span>
 }
 
 const NO_CAPTION: Caption = { kind: "none" }
@@ -477,12 +479,14 @@ function Said({ words, ended }: { readonly words: string; readonly ended: Ended 
 
 const OPEN: Kept = { kind: "open" }
 
-export function Writing({ open }: { readonly open: OpenItem }) {
+const RUNNING: ToolState = { kind: "running" }
+
+export function Writing({ open, nameOf }: { readonly open: OpenItem; readonly nameOf: NameOf }) {
   if (open.kind === "message") return open.words.trim() === "" ? null : <Markdown text={open.words} drawnIn="row" />
   if (open.kind === "thinking") return <Thinking words={open.words} cut={{ kind: "whole" }} kept={OPEN} />
   const asked = askedOf(open.tool, open.input)
   if (asked !== null) return <Asked question={asked} />
-  return <ToolTrace tool={open.tool} called={open.called} input={open.input} output={open.output} state={{ kind: "running" }} cut={{ kind: "whole" }} edits={NO_EDITS} kept={OPEN} />
+  return <Mailed tool={open.tool} called={open.called} input={open.input} state={RUNNING} nameOf={nameOf} trace={<ToolTrace tool={open.tool} called={open.called} input={open.input} output={open.output} state={RUNNING} cut={{ kind: "whole" }} edits={NO_EDITS} kept={OPEN} />} />
 }
 
 const DIVIDER = "my-1 flex h-6 w-full items-center gap-2 font-mono text-fact text-faint before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line"
@@ -572,16 +576,58 @@ export const sentMailOf = (tool: string, input: ToolInput): SentMail | null => {
   return to === null || body === null ? null : { to, body }
 }
 
+const MAILED_IN_CODE = /messages[._]mail\b/
+
+const LITERAL = /(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\$]|\\.|\$(?!\{))*)`)/.source
+
+const FIELDS: Readonly<Record<keyof SentMail, RegExp>> = { to: new RegExp(String.raw`\bto\s*:\s*${LITERAL}`), body: new RegExp(String.raw`\bbody\s*:\s*${LITERAL}`) }
+
+const ESCAPED: Readonly<Record<string, string>> = { n: "\n", t: "\t", r: "\r" }
+
+const literalIn = (code: string, field: keyof SentMail): string | null => {
+  const found = FIELDS[field].exec(code)
+  const said = found === null ? undefined : (found[1] ?? found[2] ?? found[3])
+  return said === undefined ? null : said.replace(/\\(.)/gs, (_, char: string) => ESCAPED[char] ?? char)
+}
+
+export const mailedInCode = (code: string): readonly SentMail[] =>
+  code
+    .split(MAILED_IN_CODE)
+    .slice(1)
+    .flatMap((call) => {
+      const to = literalIn(call, "to")
+      const body = literalIn(call, "body")
+      return to === null || body === null ? [] : [{ to, body }]
+    })
+
+const mailedBy = (called: Called, input: ToolInput): readonly SentMail[] => {
+  if (called.kind !== "program" || called.does !== "codemode" || input.kind !== "said") return []
+  const code = fieldOf(input.input, "code")
+  return code === null ? [] : mailedInCode(code)
+}
+
+function Mailed({ tool, called, input, state, nameOf, trace }: { readonly tool: string; readonly called: Called; readonly input: ToolInput; readonly state: ToolState; readonly nameOf: NameOf; readonly trace: ReactNode }) {
+  const mail = sentMailOf(tool, input)
+  if (mail !== null) return <MessageTo mail={mail} state={state} nameOf={nameOf} />
+  return (
+    <>
+      {mailedBy(called, input).map((one, at) => (
+        <MessageTo key={at} mail={one} state={state} nameOf={nameOf} />
+      ))}
+      {trace}
+    </>
+  )
+}
+
 function MailedTo({ to, nameOf }: { readonly to: string; readonly nameOf: NameOf }) {
   const read = decodeWith(TendyId, to)
   return read.kind === "decoded" ? <Party from={{ kind: "tendy", tendy: read.value }} nameOf={nameOf} /> : <span className="font-mono text-fact text-ink">{to}</span>
 }
 
-function MessageTo({ mail, outcome, nameOf }: { readonly mail: SentMail; readonly outcome: ToolOutcome; readonly nameOf: NameOf }) {
+function MessageTo({ mail, state, nameOf }: { readonly mail: SentMail; readonly state: ToolState; readonly nameOf: NameOf }) {
   const [open, setOpen] = useState(false)
-  const state: ToolState = { kind: "ended", outcome }
   const why = whyOf(state)
-  const word = why === null ? null : wordOf(state, [])
+  const word = why === null && state.kind === "ended" ? null : wordOf(state, [])
   const party = <MailedTo to={mail.to} nameOf={nameOf} />
   const body = (
     <div className="min-w-0 py-1 text-prose leading-[1.5] text-ink [overflow-wrap:anywhere] phone:text-touch" data-folded-body="">
@@ -686,15 +732,14 @@ export function Entry({ n, row, above, nameOf, programOf, edit }: { readonly n: 
     case "thinking":
       return <Thinking words={row.words} cut={row.cut} kept={{ kind: "row", n, part: "words" }} />
     case "tool": {
-      const mail = sentMailOf(row.tool, row.input)
-      if (mail !== null) return <MessageTo mail={mail} outcome={row.outcome} nameOf={nameOf} />
       const receipt = givenOf(row.tool, row.outcome, row.output)
       if (receipt !== null) return <GivenFileCard receipt={receipt} />
       const drew = drewOn(row.tool, row.input, row.outcome)
       if (drew !== null) return <Drew region={drew} />
       const asked = row.outcome.kind === "done" ? askedOf(row.tool, row.input) : null
       if (asked !== null) return <Asked question={asked} />
-      return <ToolTrace tool={row.tool} called={row.called} input={row.input} output={row.output} state={{ kind: "ended", outcome: row.outcome }} cut={row.cut} edits={row.edits} kept={{ kind: "row", n, part: "output" }} />
+      const ended: ToolState = { kind: "ended", outcome: row.outcome }
+      return <Mailed tool={row.tool} called={row.called} input={row.input} state={ended} nameOf={nameOf} trace={<ToolTrace tool={row.tool} called={row.called} input={row.input} output={row.output} state={ended} cut={row.cut} edits={row.edits} kept={{ kind: "row", n, part: "output" }} />} />
     }
     case "mail":
       return row.from.kind === "person" ? <PersonWords words={row.words} caption={NO_CAPTION} carried={NOTHING_CARRIED} pointed={[]} edit={null} /> : <Letter from={row.from} words={row.words} about={row.about} waits={HEARD} nameOf={nameOf} />

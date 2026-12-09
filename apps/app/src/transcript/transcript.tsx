@@ -345,7 +345,7 @@ export function TranscriptView({
           {detailed === null || scroller.current === null ? null : createPortal(<ConversationDetail detailed={detailed} onClose={() => setDetailed(null)} />, scroller.current.ownerDocument.body)}
           {open.map((item) => (
             <div key={item.item} data-open-item={item.kind}>
-              <Writing open={item} />
+              <Writing open={item} nameOf={nameOf} />
             </div>
           ))}
           {interrupted ? (

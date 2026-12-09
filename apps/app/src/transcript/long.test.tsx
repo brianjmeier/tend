@@ -6,7 +6,7 @@ import type { ReactNode } from "react"
 
 import files from "../../../../toolkits/files/index"
 import messages from "../../../../toolkits/messages/index"
-import { GIVE_CALL, longMessageFile, ProgramName, TendyId, type Row, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, GIVE_CALL, longMessageFile, ProgramName, TendyId, type Row, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
 import type { HistoryView } from "../conversation/live"
 import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
 import { ConversationDetail, type Detailed } from "./detail"
@@ -64,9 +64,9 @@ const NOTHING = segmented(new Map(), 64).wholes
 
 const opened: Detailed[] = []
 
-const given = (node: ReactNode, scroll: FakeScroll, wholes: Wholes) => (
+const givenIn = (words: Words) => (node: ReactNode, scroll: FakeScroll, wholes: Wholes) => (
   <TimersContext.Provider value={manualClock(0)}>
-    <WordsContext.Provider value={WORDS}>
+    <WordsContext.Provider value={words}>
       <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
         <WholesContext.Provider value={wholes}>
           <DetailContext.Provider value={(detailed) => void opened.push(detailed)}>{node}</DetailContext.Provider>
@@ -75,6 +75,8 @@ const given = (node: ReactNode, scroll: FakeScroll, wholes: Wholes) => (
     </WordsContext.Provider>
   </TimersContext.Provider>
 )
+
+const given = givenIn(WORDS)
 
 const drawnRow = (n: number, row: TranscriptRow, wholes: Wholes = NOTHING) => render(given(<Entry above={null} n={n} row={row} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, fakeScroll(), wholes))
 
@@ -200,6 +202,49 @@ describe("mail a Tendy sent", () => {
     const shown = drawnRow(2, sent("shelf.put", { to: FERN, body: "jam" }))
     expect([shown.container.querySelector("[data-turn='sent']"), shown.container.querySelector("[data-trace='tool']") === null]).toEqual([null, false])
   })
+
+  test("reads as a message to the Tendy named while the mail call is still running", () => {
+    const shown = render(given(<Writing open={{ kind: "tool", item: "item-3", tool: MAIL_CALL, called: { kind: "tend" }, input: { kind: "said", input: { to: FERN, body: "The shelf is full." } }, output: "" }} nameOf={nameOf} />, fakeScroll(), NOTHING))
+    const heading = shown.container.querySelector("[data-turn='sent'] [aria-expanded]")
+    expect([heading?.textContent, shown.container.querySelector("[data-trace='tool']")]).toEqual(["Message toFernThe shelf is full.running", null])
+  })
+
+  const pressedParty = (row: TranscriptRow) => {
+    const tendies: TendyId[] = []
+    const words: Words = { ...WORDS, tendies: { ...NO_TENDY_REFS, open: (tendy) => void tendies.push(tendy) } }
+    const shown = render(givenIn(words)(<Entry above={null} n={2} row={row} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, fakeScroll(), NOTHING))
+    fireEvent.click(shown.getByRole("button", { name: "Open Fern's garden" }))
+    return [tendies, shown.container.querySelector("[aria-expanded]")!.getAttribute("aria-expanded")]
+  }
+
+  test("the Tendy it went to is a chip that opens that Tendy and leaves the message folded", () => {
+    expect(pressedParty(sent(MAIL_CALL, { to: FERN, body: "The shelf is full." }))).toEqual([[FERN], "false"])
+  })
+
+  test("a letter from a Tendy names it with the same chip", () => {
+    expect(pressedParty({ kind: "mail", from: { kind: "tendy", tendy: FERN }, words: "The shelf is ready.", about: ABOUT_NOTHING })).toEqual([[FERN], "false"])
+  })
+
+  describe("sent from inside a program's code", () => {
+    const CODE = `const one = await tool("mcp__tend_0123456789abcdef__messages_mail", { to: "${FERN}", body: "The shelf is full.\\nMove the jam first." })\nawait tools.mcp__tend_0123456789abcdef__messages_mail({ to: 'One-off tickets', body: \`Start a worker.\` })\nreturn one`
+    const coded = (code: string): TranscriptRow => ({ kind: "tool", tool: "mcp__codemode__run", called: { kind: "program", does: "codemode", gist: "code" }, input: { kind: "said", input: { code } }, output: "done", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } })
+    const sentLines = (container: HTMLElement) => [...container.querySelectorAll("[data-turn='sent'] [aria-expanded]")].map((heading) => heading.textContent)
+
+    test("each mail call in the code reads as a message, above the program's own row", () => {
+      const shown = drawnRow(2, coded(CODE))
+      expect([sentLines(shown.container), shown.container.querySelector("[data-trace='tool']") === null]).toEqual([["Message toFernThe shelf is full.", "Message toOne-off ticketsStart a worker."], false])
+    })
+
+    test("while the program runs its mail already reads as messages that are running", () => {
+      const shown = render(given(<Writing open={{ kind: "tool", item: "item-4", tool: "mcp__codemode__run", called: { kind: "program", does: "codemode", gist: "code" }, input: { kind: "said", input: { code: CODE } }, output: "" }} nameOf={nameOf} />, fakeScroll(), NOTHING))
+      expect(sentLines(shown.container)).toEqual(["Message toFernThe shelf is full.running", "Message toOne-off ticketsStart a worker.running"])
+    })
+
+    test("code that builds the mail from values it computes is left the program's own row", () => {
+      const shown = drawnRow(2, coded("for (const to of names) await tools.mcp__tend_0123456789abcdef__messages_mail({ to, body })"))
+      expect([sentLines(shown.container), shown.container.querySelector("[data-trace='tool']") === null]).toEqual([[], false])
+    })
+  })
 })
 
 describe("an ask a Tendy raised, in the conversation", () => {
@@ -216,7 +261,7 @@ describe("an ask a Tendy raised, in the conversation", () => {
     const ended = drawnRow(2, raised)
     const done = lineOf(ended)
     cleanup()
-    const running = lineOf(render(given(<Writing open={{ kind: "tool", item: "item-1", tool: ASK_CALL, called: { kind: "tend" }, input: { kind: "said", input: asking }, output: "" }} />, fakeScroll(), NOTHING)))
+    const running = lineOf(render(given(<Writing open={{ kind: "tool", item: "item-1", tool: ASK_CALL, called: { kind: "tend" }, input: { kind: "said", input: asking }, output: "" }} nameOf={nameOf} />, fakeScroll(), NOTHING)))
     expect([done, running]).toEqual([
       ["Asked you: Go on?", null, false],
       ["Asked you: Go on?", null, false],
@@ -228,7 +273,7 @@ describe("an ask a Tendy raised, in the conversation", () => {
     const ended = drawnRow(3, { ...raised, tool: "asked", input: { kind: "said", input: own }, output: "" })
     const done = [...lineOf(ended), ended.container.textContent!.includes("running")]
     cleanup()
-    const shown = render(given(<Writing open={{ kind: "tool", item: "item-2", tool: "asked", called: { kind: "asked" }, input: { kind: "said", input: own }, output: "" }} />, fakeScroll(), NOTHING))
+    const shown = render(given(<Writing open={{ kind: "tool", item: "item-2", tool: "asked", called: { kind: "asked" }, input: { kind: "said", input: own }, output: "" }} nameOf={nameOf} />, fakeScroll(), NOTHING))
     const running = [...lineOf(shown), shown.container.textContent!.includes("running")]
     expect([done, running]).toEqual([
       ["Asked you: Go on?", null, false, false],
