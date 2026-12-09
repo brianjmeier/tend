@@ -1,3 +1,4 @@
+import { RELAY_SAYS, relayListeningLine } from "../../../packages/protocol/src/relay-here"
 import { thrownWords } from "../../../packages/world/src/index"
 import { realWorld } from "../../../packages/world/src/real"
 import { relayArgsOf, startRelay } from "./program"
@@ -6,7 +7,7 @@ const USAGE = "usage: bun apps/relay/src/main.ts --port <port> [--host <address>
 
 const args = relayArgsOf(process.argv.slice(2))
 if (args.kind === "refused") {
-  process.stderr.write(`tend relay: ${args.why}\n${USAGE}\n`)
+  process.stderr.write(`${RELAY_SAYS}${args.why}\n${USAGE}\n`)
   process.exit(2)
 }
 
@@ -21,16 +22,16 @@ const started = (): ReturnType<typeof startRelay> => {
       random: world.random,
       crypto: world.crypto,
       report: (line) => {
-        process.stderr.write(`tend relay: ${line}\n`)
+        process.stderr.write(`${RELAY_SAYS}${line}\n`)
       },
     })
   } catch (error) {
-    process.stderr.write(`tend relay: could not listen on ${args.hostname}:${args.port}: ${thrownWords(error)}\n`)
+    process.stderr.write(`${RELAY_SAYS}could not listen on ${args.hostname}:${args.port}: ${thrownWords(error)}\n`)
     process.exit(1)
   }
 }
 const relay = started()
-process.stdout.write(`tend relay: listening on ${relay.url}\n`)
+process.stdout.write(`${relayListeningLine(relay.url)}\n`)
 
 const stop = (): void => {
   void relay.stop().finally(() => process.exit(0))

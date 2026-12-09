@@ -70,7 +70,7 @@ import { ownTask, type Report } from "./scope/task"
 import { finishing } from "./finishing/index"
 import { writtenBy } from "./runtime/written"
 import { PHONE_ON, PHONE_RELAY, PHONE_SETTINGS, phone, phoneTurnOf, UNPAIRS_ITSELF } from "./phone/index"
-import { PHONE_RELAY_HERE, RELAY_HERE_PORT, RELAY_HERE_SETTING, relayChoiceOf, relayRunner } from "./phone/relay-here"
+import { PHONE_RELAY_HERE, RELAY_HERE_PORT, relayRunner } from "./phone/relay-here"
 import { phonePageOf } from "./phone/pages"
 import { eraser } from "../../../packages/tend/src/erase"
 import { placer } from "../../../packages/tend/src/place"
@@ -182,7 +182,6 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   MCP_PROXY_SERVERS_SETTING,
   CODE_OWN_SETTING,
   ...PHONE_SETTINGS,
-  RELAY_HERE_SETTING,
   ...OVERLAY_SETTINGS,
 ]
 
@@ -1049,8 +1048,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const why = updating.fence()
     return why === null ? start() : refused("invalid", why)
   }
-  const phoneHere = phone({ world, folder: `${under}/phone`, serve: (arrived) => door(arrived), app, changed: () => changes.touch(), report })
   const relayHere = relayRunner({ processes: world.processes, program: world.program, code: sdk, port: RELAY_HERE_PORT, changed: () => changes.touch(), report })
+  const phoneHere = phone({ world, folder: `${under}/phone`, serve: (arrived) => door(arrived), app, relayHere, changed: () => changes.touch(), report })
   const table: readonly Handler[] = [
     procedure("roles.list", "app", async () => registry().roles()),
       reading("roles.words", "app", async (input) => {
@@ -1104,7 +1103,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("mcpProxy.signIn.complete", "app", async (input) => mcpProxyDone(await proxying.completeSignIn(input.key, input.landing), "signedIn", (row) => row.name)),
       procedure("mcpProxy.signOut", "app", async (input) => mcpProxyDone(await proxying.signOut(input.server), "signedOut", (server) => server)),
       procedure("mcpProxy.client.keep", "app", async (input) => mcpProxyDone(await proxying.keepSecret(input.server, input.secret), "kept", (server) => server)),
-      procedure("phone.state", "app", async () => ({ ...(await phoneHere.shown()), relayHere: relayHere.shown() })),
+      procedure("phone.state", "app", () => phoneHere.shown()),
       reading("phone.pair", "app", () => phoneHere.pair()),
       procedure("phone.devices", "app", () => phoneHere.devices()),
       procedure("phone.revoke", "app", (input) => phoneHere.revoke(input.device)),
@@ -1365,12 +1364,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   await world.files.writePrivate(credential, new TextEncoder().encode(app))
   runtime.scope("serve").own(async () => phoneHere.stop())
   runtime.scope("serve").own(() => relayHere.stop())
-  const followPhone = async (): Promise<void> => {
-    const chosen = relayChoiceOf(valueOf(settings.here(PHONE_RELAY_HERE)), valueOf(settings.here(PHONE_RELAY)), RELAY_HERE_PORT)
-    await relayHere.turn(chosen.wanted)
-    await phoneHere.turn(phoneTurnOf(valueOf(settings.here(PHONE_ON)), chosen.dialled))
-  }
-  ownTask(runtime.scope("serve"), "following whether the phone is on", report, (signal) => eachChange(changes, followPhone, signal))
+  ownTask(runtime.scope("serve"), "following whether the phone is on", report, (signal) => eachChange(changes, () => phoneHere.turn(phoneTurnOf(valueOf(settings.here(PHONE_ON)), valueOf(settings.here(PHONE_RELAY)), valueOf(settings.here(PHONE_RELAY_HERE)))), signal))
   await asks.resume()
   await proposals.resume()
   await steps.next("the revive")

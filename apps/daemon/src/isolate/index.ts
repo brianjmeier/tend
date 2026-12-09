@@ -2,7 +2,7 @@ import { TendyId, idRefusalWords, isRecord, type Json } from "../../../../packag
 import { refusal, type Refusing } from "../../../../packages/tend/src/answers"
 import type { Isolate, Isolated } from "../../../../packages/tend/src/ports"
 import { wordsOf, type Tend } from "../../../../packages/tend/src/tend"
-import type { Exit, Piped, Processes, SpawnFault } from "../../../../packages/world/src/index"
+import { spawnFaultWords, type Exit, type Piped, type Processes } from "../../../../packages/world/src/index"
 import { LineTooLong, linesOf } from "./lines"
 
 export const ISOLATE_FLAG = "--tend-isolate"
@@ -86,8 +86,6 @@ const turnedDown = (kind: Refusing, why: string): Isolated => ({ kind: "refused"
 
 const crashed = (why: string): Isolated => turnedDown("unreachable", `the source's run crashed: ${why}`)
 
-const faultWords = (fault: SpawnFault): string => (fault.kind === "other" ? fault.why : `${fault.program} was ${fault.kind === "denied" ? "denied" : "not found"}`)
-
 const exitWords = (exit: Exit): string => {
   if (exit.kind === "code") return `exit ${exit.code}`
   if (exit.kind === "signal") return `signal ${exit.signal}`
@@ -158,7 +156,7 @@ export const isolate = (processes: Processes, command: IsolateCommand): Isolate 
     if (size > SOURCE_BYTES) return turnedDown("invalid", `a source is at most ${SOURCE_BYTES / 1024} KiB, and this one is ${Math.ceil(size / 1024)} KiB`)
     if (tend.signal.aborted) return turnedDown("gone", "the source was not run: the call it was for has ended")
     const started = await processes.pipe({ program: "/bin/sh", args: limitedCommand(command, limitMs), cwd: "/", env: [], stdin: new Uint8Array() })
-    if (started.kind !== "started") return turnedDown("unreachable", `the isolate did not start: ${faultWords(started)}`)
+    if (started.kind !== "started") return turnedDown("unreachable", `the isolate did not start: ${spawnFaultWords(started)}`)
     return ran(started.piped, source, tend, args, limitMs)
   },
 })

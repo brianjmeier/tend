@@ -35,7 +35,7 @@ const keptPhone = (line: PhoneLine, devices: readonly PhoneDevice[], copy: Copy,
     write: async (id: string, value: Json) => {
       sent.push(`write ${id} ${JSON.stringify(value)}`)
       if (id === "phone.on") shown = { ...shown, on: value === "on", line: value === "on" ? { kind: "up" } : { kind: "off" } }
-      else if (id === "phone.relay-here") shown = value === "on" ? { ...shown, relay: shown.relay === "" ? LOCAL_RELAY : shown.relay, relayHere: { kind: "listening", url: LOCAL_RELAY } } : { ...shown, relay: shown.relay === LOCAL_RELAY ? "" : shown.relay, relayHere: { kind: "off" } }
+      else if (id === "phone.relay-here") shown = { ...shown, relayHere: value === "on" ? { kind: "listening", url: LOCAL_RELAY } : { kind: "off" } }
       else shown = { ...shown, relay: String(value) }
       return done("written")
     },
@@ -135,7 +135,7 @@ describe("the phone under a machine in settings", () => {
     expect([said, view.container.querySelector("[data-code-line]"), view.getAllByText("No relay is set.").length, view.container.textContent?.includes("repository")]).toEqual([[RELAY_UNSET_HERE, RELAY_HTTPS], null, 1, false])
   })
 
-  test("Run a relay on this machine turned on writes the machine's setting, says where the relay listens, fills the address with it, and says only this computer reaches it", async () => {
+  test("Run a relay on this machine turned on writes the machine's setting, says where the relay listens, leaves the address as written, and says only this computer reaches it", async () => {
     const { calls, sent } = keptPhone({ kind: "no-relay" }, [], CLIPBOARD, "")
     const view = await shownWith(calls)
     await press(view.getByRole("switch", { name: "Run a relay on this machine" }))
@@ -148,11 +148,11 @@ describe("the phone under a machine in settings", () => {
       relay.getByText(RELAY_THIS_COMPUTER).textContent,
       relay.getByText(RELAY_HTTPS).textContent,
       relay.queryByText(RELAY_UNSET_HERE),
-    ]).toEqual([['write phone.relay-here "on"'], "true", `The relay listens at ${LOCAL_RELAY}.`, LOCAL_RELAY, RELAY_THIS_COMPUTER, RELAY_HTTPS, null])
+    ]).toEqual([['write phone.relay-here "on"'], "true", `The relay listens at ${LOCAL_RELAY}.`, "", RELAY_THIS_COMPUTER, RELAY_HTTPS, null])
   })
 
   test("a relay on this machine that stopped says why and how to start it again", async () => {
-    const { calls } = keptPhone({ kind: "dialling", attempt: 2, why: "connection refused" }, [], CLIPBOARD, LOCAL_RELAY)
+    const { calls } = keptPhone({ kind: "dialling", attempt: 2, why: "connection refused" }, [], CLIPBOARD, "")
     const view = await shownWith({ ...calls, state: async () => ({ ...((await calls.state()) as PhoneShown), relayHere: { kind: "stopped", why: "could not listen on 127.0.0.1:8080: Failed to start server. Is port 8080 in use?" } }) })
     expect(view.getByText(/^The relay stopped:/).textContent).toBe("The relay stopped: could not listen on 127.0.0.1:8080: Failed to start server. Is port 8080 in use? Turn it off and on again to start it.")
   })

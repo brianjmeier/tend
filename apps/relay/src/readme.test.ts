@@ -5,7 +5,7 @@ import { resolve } from "node:path"
 import { ROUTE_FRAME_BOUND, ROUTE_PIPES_PER_ROUTE, ROUTE_UNADMITTED_PIPES, type RouteControl } from "../../../packages/protocol/src/relay"
 import { SEAL_STEP_ABOVE, SEAL_STEPS, SEAL_TAG_BYTES } from "../../../packages/protocol/src/seal"
 import { realWorld } from "../../../packages/world/src/real"
-import { phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, relayHereOf, RELAY_SHOWN, relayInstructions, relayUnsetOf } from "../../../packages/view/src/phone"
+import { phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, relayHereOf, relayHereView, RELAY_SHOWN, RELAY_THIS_COMPUTER, relayInstructions, relayUnsetOf } from "../../../packages/view/src/phone"
 import { RELAY_MAIN } from "../../pack/src/relay"
 import { localRelayOf, RELAY_HERE_PORT } from "../../daemon/src/phone/relay-here"
 import type { PhoneLine, PhoneShown } from "../../../packages/protocol/src/phone"
@@ -119,14 +119,14 @@ test("what the phone's settings say is here: no relay run for you unless you tur
 test("a computer of your own leads with the switch Tend shows and the words under it, then keeps the line from a copy of the repository, which runs the same main file", async () => {
   const own = (await readme()).split("### A computer of your own")[1]?.split("### Put https in front")[0] ?? ""
   const local = localRelayOf(RELAY_HERE_PORT)
-  const here = (relayHere: PhoneShown["relayHere"]): string => phoneView({ kind: "read", shown: { on: true, relay: local, line: { kind: "up" }, devices: [], pairing: null, ended: null, relayHere } }, 0).relayHere?.words ?? ""
+  const here = (relayHere: PhoneShown["relayHere"]): string => relayHereView(relayHere).words ?? ""
   const stopped = here({ kind: "stopped", why: "…" })
   const switched = `**${relayHereOf("<computer>").replace(" <computer>", "")}`
   const scripts = ((await Bun.file(resolve(REPOSITORY, "package.json")).json()) as { readonly scripts: Readonly<Record<string, string>> }).scripts
   const fromRepository = `bun run relay --port ${RELAY_HERE_PORT}`
   expect([
     own.indexOf(switched) >= 0 && own.indexOf(switched) < own.indexOf(fromRepository),
-    [here({ kind: "starting" }), here({ kind: "listening", url: local }), stopped.slice(0, stopped.indexOf("…") + 1)].filter((said) => !own.includes(`"${said}"`)),
+    [here({ kind: "starting" }), here({ kind: "listening", url: local }), stopped.slice(0, stopped.indexOf("…") + 1), RELAY_THIS_COMPUTER].filter((said) => !own.includes(`"${said}"`)),
     own.includes(`port ${RELAY_HERE_PORT}`),
     scripts.relay,
   ]).toEqual([true, [], true, `bun ${RELAY_MAIN}`])

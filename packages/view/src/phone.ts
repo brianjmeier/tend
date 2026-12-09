@@ -23,7 +23,7 @@ export const relayHereOf = (machine: string): string => `Run a relay on ${machin
 
 export const relayUnsetOf = (machine: string): string => `Tend runs no relay for you: run one on ${machine}, or write the address of one you run elsewhere.`
 
-export const RELAY_THIS_COMPUTER = "This address reaches the relay from this computer only: a phone cannot use it."
+export const RELAY_THIS_COMPUTER = "No phone reaches the relay on this computer yet: it answers this computer only."
 
 export const RELAY_HTTPS = "A phone reaches a relay only over https: put Tailscale or Caddy in front of the relay, and write its https address here."
 
@@ -94,12 +94,12 @@ const lineWords = (line: PhoneLine, paired: number): { readonly tone: PhoneTone;
 }
 
 const relayAdvice = (shown: PhoneShown, words: string): RelayAdvice | null => {
-  if (shown.relay === "") return { kind: "unset" }
   if (shown.line.kind === "unusable-relay") return { kind: "refused", why: words }
-  return URL.parse(shown.relay)?.protocol === "http:" ? { kind: "this-computer-only" } : null
+  if (shown.relay !== "") return null
+  return shown.relayHere.kind === "off" ? { kind: "unset" } : { kind: "this-computer-only" }
 }
 
-const relayHereView = (here: RelayHere): RelayHereView => {
+export const relayHereView = (here: RelayHere): RelayHereView => {
   if (here.kind === "off") return { on: false, tone: "off", words: null }
   if (here.kind === "starting") return { on: true, tone: "working", words: "Starting the relay." }
   if (here.kind === "listening") return { on: true, tone: "quiet", words: `The relay listens at ${here.url}.` }

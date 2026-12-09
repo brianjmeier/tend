@@ -11,6 +11,7 @@ import type { Read } from "../serve/index"
 import { devices as openDevices, type Devices } from "./devices"
 import { sealedDoor } from "./door"
 import { relayLink, type LinkState, type RelayLink } from "./link"
+import { RELAY_HERE_SETTING, type RelayRunner } from "./relay-here"
 
 export const UNPAIRS_ITSELF = "a phone removes only itself, from its own sealed line: remove a phone here with Revoke in the phone's settings"
 
@@ -22,13 +23,14 @@ export const relayRefusal = (value: Json): string | null => (value === "" ? null
 export const PHONE_SETTINGS: readonly SettingDecl[] = [
   { id: PHONE_ON, label: "The phone", default: "off", control: { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] }, refuses: (value) => (value === "on" || value === "off" ? null : "the phone is on or off"), critical: { why: "it lets a phone reach your Tendies" } },
   { id: PHONE_RELAY, label: "The relay's address", default: "", control: { kind: "text", trims: true }, refuses: relayRefusal, critical: { why: "it decides where the phone's messages pass" } },
+  RELAY_HERE_SETTING,
 ]
 
-export type PhoneTurn = { readonly on: boolean; readonly relay: string }
+export type PhoneTurn = { readonly on: boolean; readonly relay: string; readonly here: boolean }
 
-export const phoneTurnOf = (on: Json, relay: Json): PhoneTurn => ({ on: on === "on", relay: typeof relay === "string" ? relay : "" })
+export const phoneTurnOf = (on: Json, relay: Json, here: Json): PhoneTurn => ({ on: on === "on", relay: typeof relay === "string" ? relay : "", here: here === "on" })
 
-const dialledRelay = (turned: PhoneTurn): string | null => (turned.on && turned.relay !== "" && relayRefusal(turned.relay) === null ? new URL(turned.relay).origin : null)
+const dialledRelay = (on: boolean, address: string): string | null => (on && address !== "" && relayRefusal(address) === null ? new URL(address).origin : null)
 
 export type PhoneState = { readonly kind: "off" } | { readonly kind: "no-relay" } | { readonly kind: "unusable-relay"; readonly why: string } | { readonly kind: "failed"; readonly why: string } | LinkState
 
@@ -37,7 +39,7 @@ export type PhoneKeys = { readonly signing: KeyPair; readonly agreement: KeyPair
 export type Phone = {
   turn(turned: PhoneTurn): Promise<void>
   state(): PhoneState
-  shown(): Promise<Omit<PhoneShown, "relayHere">>
+  shown(): Promise<PhoneShown>
   pair(): Promise<Read<Pairing>>
   devices(): Promise<readonly PhoneDevice[]>
   revoke(device: string): Promise<Answer>
@@ -51,6 +53,7 @@ export type PhoneOptions = {
   readonly folder: string
   readonly serve: Serve
   readonly app: string
+  readonly relayHere: RelayRunner
   readonly changed: () => void
   readonly report: Report
 }
@@ -118,7 +121,8 @@ type Running = { readonly relay: string; readonly keys: PhoneKeys; readonly rout
 
 export const phone = (options: PhoneOptions): Phone => {
   const { world } = options
-  let turned: PhoneTurn = { on: false, relay: "" }
+  let turned: PhoneTurn = { on: false, relay: "", here: false }
+  let address = ""
   let running: Running | null = null
   let failed: string | null = null
   let following: Promise<void> = Promise.resolve()
@@ -190,10 +194,12 @@ export const phone = (options: PhoneOptions): Phone => {
   }
 
   const follow = async (next: PhoneTurn): Promise<void> => {
-    const relay = dialledRelay(next)
+    const dials = await options.relayHere.turn(next.here, next.relay)
+    const relay = dialledRelay(next.on, dials)
     const redial = relay !== (running?.relay ?? null)
-    const shownSame = next.on === turned.on && next.relay === turned.relay
+    const shownSame = next.on === turned.on && next.relay === turned.relay && next.here === turned.here
     turned = next
+    address = dials
     if (!redial) {
       if (!shownSame) options.changed()
       return
@@ -215,9 +221,9 @@ export const phone = (options: PhoneOptions): Phone => {
 
   const state = (): PhoneState => {
     if (!turned.on) return { kind: "off" }
-    const unusable = relayRefusal(turned.relay)
+    const unusable = relayRefusal(address)
     if (unusable !== null) return { kind: "unusable-relay", why: unusable }
-    if (dialledRelay(turned) === null) return { kind: "no-relay" }
+    if (dialledRelay(turned.on, address) === null) return { kind: "no-relay" }
     if (running === null && failed !== null) return { kind: "failed", why: failed }
     return running?.link.state() ?? { kind: "dialling", attempt: 1, why: null }
   }
@@ -233,7 +239,7 @@ export const phone = (options: PhoneOptions): Phone => {
     state,
     shown: async () => {
       const store = await deviceStore()
-      return { on: turned.on, relay: turned.relay, line: lineOf(state()), devices: store.list().map(shownDevice), pairing: await pairingNow(store), ended: store.ended() }
+      return { on: turned.on, relay: turned.relay, line: lineOf(state()), devices: store.list().map(shownDevice), pairing: await pairingNow(store), ended: store.ended(), relayHere: options.relayHere.shown() }
     },
     pair: async () => {
       const store = await deviceStore()
@@ -251,7 +257,7 @@ export const phone = (options: PhoneOptions): Phone => {
         const keys = await mintKeys(world, options.folder)
         await store.forgetAll()
         endLines(null)
-        const relay = dialledRelay(turned)
+        const relay = dialledRelay(turned.on, address)
         halt()
         failed = null
         if (relay !== null) await dial(relay, keys)
@@ -260,7 +266,8 @@ export const phone = (options: PhoneOptions): Phone => {
       }),
     retry: () => running?.link.retry(),
     stop: () => {
-      turned = { on: false, relay: "" }
+      turned = { on: false, relay: "", here: false }
+      address = ""
       halt()
     },
   }

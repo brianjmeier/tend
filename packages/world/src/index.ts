@@ -136,15 +136,22 @@ export const succeeded = (output: Output): boolean => output.exit.kind === "code
 
 const saidIn = (bytes: Uint8Array): string => new TextDecoder().decode(bytes).trim()
 
+export const howItEnded = (exit: Exit): string => {
+  if (exit.kind === "not-started") return exit.why
+  return `it ended with ${exit.kind === "code" ? `code ${exit.code}` : `signal ${exit.signal}`}`
+}
+
 export const outputWords = (output: Output): string => {
   if (output.exit.kind === "not-started") return output.exit.why
-  return saidIn(output.stderr) || saidIn(output.stdout) || `it ended with ${output.exit.kind === "code" ? `code ${output.exit.code}` : `signal ${output.exit.signal}`}`
+  return saidIn(output.stderr) || saidIn(output.stdout) || howItEnded(output.exit)
 }
 
 export type SpawnFault =
   | { readonly kind: "not-found"; readonly program: string }
   | { readonly kind: "denied"; readonly program: string }
   | { readonly kind: "other"; readonly why: string }
+
+export const spawnFaultWords = (fault: SpawnFault): string => (fault.kind === "other" ? fault.why : `${fault.program} was ${fault.kind === "denied" ? "denied" : "not found"}`)
 
 declare const groupBrand: unique symbol
 

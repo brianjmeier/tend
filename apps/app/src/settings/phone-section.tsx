@@ -254,14 +254,20 @@ function Relay({ written, advice, name, onSave }: { readonly written: string; re
 
 const NOTE_TONE: Readonly<Record<PhoneView["tone"], "error" | "info" | "quiet" | null>> = { off: null, quiet: "quiet", working: "info", refused: "error" }
 
+function SwitchRow({ label, on, onFlip }: { readonly label: string; readonly on: boolean; readonly onFlip: (on: boolean) => void }) {
+  return (
+    <div className={cx(ROW, "flex-wrap")}>
+      <span className={LABEL}>{label}</span>
+      <Switch label={label} on={on} onFlip={onFlip} />
+    </div>
+  )
+}
+
 function RelayHereRow({ here, name, onFlip }: { readonly here: RelayHereView; readonly name: string; readonly onFlip: (on: boolean) => void }) {
   const tone = NOTE_TONE[here.tone]
   return (
     <div data-phone-relay-here="">
-      <div className={cx(ROW, "flex-wrap")}>
-        <span className={LABEL}>{relayHereOf(name)}</span>
-        <Switch label={relayHereOf(name)} on={here.on} onFlip={onFlip} />
-      </div>
+      <SwitchRow label={relayHereOf(name)} on={here.on} onFlip={onFlip} />
       {here.words === null || tone === null ? null : <LeadLine words={here.words} tone={tone} />}
     </div>
   )
@@ -315,10 +321,7 @@ export function PhoneSection({ calls, machine, name, now }: { readonly calls: Ph
       {view.relay?.kind === "refused" ? null : <Said view={view} />}
       {view.setting === null ? null : (
         <>
-          <div className={cx(ROW, "flex-wrap")}>
-            <span className={LABEL}>{phoneReachesOf(name)}</span>
-            <Switch label={phoneReachesOf(name)} on={view.setting.on} onFlip={(on) => void flip(PHONE_ON_SETTING, on)} />
-          </div>
+          <SwitchRow label={phoneReachesOf(name)} on={view.setting.on} onFlip={(on) => void flip(PHONE_ON_SETTING, on)} />
           {view.relayHere === null ? null : <RelayHereRow here={view.relayHere} name={name} onFlip={(on) => void flip(PHONE_RELAY_HERE_SETTING, on)} />}
           <Relay written={view.setting.relay} advice={view.relay} name={name} onSave={saveRelay} />
         </>

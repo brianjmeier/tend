@@ -156,8 +156,8 @@ Under the switch it says what the relay is doing:
   It is not started again on its own: turn the switch off and on again.
 
 With no relay's address written, the daemon dials the relay it runs, and
-**The relay's address** shows `http://127.0.0.1:8080`. That relay listens on
-this computer only. A daemon on the same computer can use it, and so can the
+the settings say "No phone reaches the relay on this computer yet: it answers
+this computer only." That relay listens on this computer only. A daemon on the same computer can use it, and so can the
 iOS simulator on a Mac. A phone cannot. It reaches a relay only over `https`,
 for three reasons in the code:
 

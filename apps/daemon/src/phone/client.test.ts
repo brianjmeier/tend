@@ -16,6 +16,7 @@ import { pulse, type Pulse } from "../serve/pulse"
 import { PAIRING_MS, PAIRING_TRIES } from "./devices"
 import { phone, phoneTurnOf, type Phone } from "./index"
 import { relayInProcess } from "../../../relay/test-support/recording"
+import { relayHereIn } from "./test-support/relay-here"
 
 const TOO_BIG = phoneWordsFor("phone").tooBig
 
@@ -118,8 +119,8 @@ const sideOf = async (): Promise<Side> => {
     pulse: beat,
     closing: new AbortController().signal,
   })
-  const owner = phone({ world: { ...fake.world, crypto: signs }, folder: FOLDER, serve: front, app: APP, changed: () => {}, report: () => {} })
-  await owner.turn(phoneTurnOf("on", RELAY))
+  const owner = phone({ world: { ...fake.world, crypto: signs }, folder: FOLDER, serve: front, app: APP, relayHere: relayHereIn(fake.world.processes), changed: () => {}, report: () => {} })
+  await owner.turn(phoneTurnOf("on", RELAY, "off"))
   await until(() => owner.state().kind === "up")
   return {
     fake,

@@ -18,6 +18,7 @@ import { relayInProcess } from "../../../relay/test-support/recording"
 import { sealedClient, type SealedClient } from "./test-support/phone"
 import { eventually } from "./test-support/waits"
 import { TOLD } from "./told"
+import { relayHereIn } from "./test-support/relay-here"
 
 const RELAY = "https://relay.test"
 const APP = "the-app-credential"
@@ -65,8 +66,8 @@ const answering = async (health: DaemonHealth): Promise<Answering> => {
   const { crypto } = fake.world
   relayInProcess(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto })
   const calls: string[] = []
-  const owner = phone({ world: fake.world, folder: FOLDER, serve: frontDoor(health, calls), app: APP, changed: () => {}, report: () => {} })
-  await owner.turn(phoneTurnOf("on", RELAY))
+  const owner = phone({ world: fake.world, folder: FOLDER, serve: frontDoor(health, calls), app: APP, relayHere: relayHereIn(fake.world.processes), changed: () => {}, report: () => {} })
+  await owner.turn(phoneTurnOf("on", RELAY, "off"))
   await eventually(() => owner.state().kind, "up")
   const pipes = (): string => {
     const state = owner.state()

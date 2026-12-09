@@ -1,13 +1,15 @@
 import { expect, test } from "bun:test"
 
 import { BuildId, type DaemonHealth } from "../../../../packages/protocol/src/index"
-import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
+import { FAKE_PROGRAM, FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { FileError, type Files, type Serve } from "../../../../packages/world/src/index"
 import { RELAY_IN_THE_CLEAR, RELAY_WORDS } from "../../../../packages/protocol/src/phone"
 import { fingerprintOf, phone, phoneKeys, phoneTurnOf, relayRefusal, type Phone } from "./index"
 import { relayInProcess } from "../../../relay/test-support/recording"
 import { sealedClient } from "./test-support/phone"
 import { eventually } from "./test-support/waits"
+import { relayHereIn } from "./test-support/relay-here"
+import { localRelayOf, RELAY_HERE_PORT } from "./relay-here"
 
 const RELAY = "https://relay.test"
 const FOLDER = "/daemon/state/phone"
@@ -15,13 +17,13 @@ const HEALTH: DaemonHealth = { status: "ready", instance: "instance-1", build: B
 
 const healthOnly: Serve = async () => ({ kind: "whole", status: 200, headers: [], body: new TextEncoder().encode(JSON.stringify(HEALTH)) })
 
-const phoneOn = (fake: FakeWorld): Phone => phone({ world: fake.world, folder: FOLDER, serve: healthOnly, app: "the-app-credential", changed: () => {}, report: () => {} })
+const phoneOn = (fake: FakeWorld): Phone => phone({ world: fake.world, folder: FOLDER, serve: healthOnly, app: "the-app-credential", relayHere: relayHereIn(fake.world.processes), changed: () => {}, report: () => {} })
 
 test("off, the phone dials nothing and makes no key", async () => {
   const fake = fakeWorld(FAKE_START)
   relayInProcess(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto: fake.world.crypto })
   const one = phoneOn(fake)
-  await one.turn(phoneTurnOf("off", RELAY))
+  await one.turn(phoneTurnOf("off", RELAY, "off"))
   fake.clock.advance(120_000)
   expect([one.state(), fake.lines.dialed(), (await fake.files.kind(`${FOLDER}/keys.json`)).kind]).toEqual([{ kind: "off" }, [], "missing"])
 })
@@ -29,7 +31,7 @@ test("off, the phone dials nothing and makes no key", async () => {
 test("on with no relay's address, the phone says so, dials nothing and makes no key", async () => {
   const fake = fakeWorld(FAKE_START)
   const one = phoneOn(fake)
-  await one.turn(phoneTurnOf("on", ""))
+  await one.turn(phoneTurnOf("on", "", "off"))
   expect([one.state(), fake.lines.dialed(), (await fake.files.kind(`${FOLDER}/keys.json`)).kind]).toEqual([{ kind: "no-relay" }, [], "missing"])
 })
 
@@ -37,7 +39,7 @@ test("on with a relay, the phone makes its keys once, claims its route and answe
   const fake = fakeWorld(FAKE_START)
   const relay = relayInProcess(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto: fake.world.crypto })
   const one = phoneOn(fake)
-  await one.turn(phoneTurnOf("on", RELAY))
+  await one.turn(phoneTurnOf("on", RELAY, "off"))
   await eventually(() => one.state().kind, "up")
   const keys = await phoneKeys(fake.world, FOLDER)
   const state = one.state()
@@ -45,7 +47,7 @@ test("on with a relay, the phone makes its keys once, claims its route and answe
   const client = await sealedClient(fake.lines, fake.world.crypto, state.pipes, await fingerprintOf(fake.world, keys))
   const answered = await client.request("GET", "/v1/health", null)
   expect(answered.status).toBe(200)
-  await one.turn(phoneTurnOf("off", RELAY))
+  await one.turn(phoneTurnOf("off", RELAY, "off"))
   await eventually(() => [one.state(), relay.core.liveRoutes()], [{ kind: "off" }, []])
   expect(await phoneKeys(fake.world, FOLDER)).toEqual(keys)
 })
@@ -53,16 +55,35 @@ test("on with a relay, the phone makes its keys once, claims its route and answe
 test("what the phone shows keeps the setting as written, and a change of words alone tells the window without redialling", async () => {
   const fake = fakeWorld(FAKE_START)
   let told = 0
-  const one = phone({ world: fake.world, folder: FOLDER, serve: healthOnly, app: "the-app-credential", changed: () => (told += 1), report: () => {} })
-  await one.turn(phoneTurnOf("off", "https://relay.example/path"))
+  const one = phone({ world: fake.world, folder: FOLDER, serve: healthOnly, app: "the-app-credential", relayHere: relayHereIn(fake.world.processes), changed: () => (told += 1), report: () => {} })
+  await one.turn(phoneTurnOf("off", "https://relay.example/path", "off"))
   const off = await one.shown()
-  await one.turn(phoneTurnOf("on", "https://relay.example/path"))
+  await one.turn(phoneTurnOf("on", "https://relay.example/path", "off"))
   const wrong = await one.shown()
   expect([off, wrong, told, fake.lines.dialed()]).toEqual([
-    { on: false, relay: "https://relay.example/path", line: { kind: "off" }, devices: [], pairing: null, ended: null },
-    { on: true, relay: "https://relay.example/path", line: { kind: "unusable-relay", why: RELAY_WORDS }, devices: [], pairing: null, ended: null },
+    { on: false, relay: "https://relay.example/path", line: { kind: "off" }, devices: [], pairing: null, ended: null, relayHere: { kind: "off" } },
+    { on: true, relay: "https://relay.example/path", line: { kind: "unusable-relay", why: RELAY_WORDS }, devices: [], pairing: null, ended: null, relayHere: { kind: "off" } },
     2,
     [],
+  ])
+})
+
+test("with the relay here on and no address written, the phone dials the relay here and shows the address as written, empty; writing one dials that one", async () => {
+  const fake = fakeWorld(FAKE_START)
+  fake.processes.script(FAKE_PROGRAM, { kind: "runs" })
+  const one = phone({ world: fake.world, folder: FOLDER, serve: healthOnly, app: "the-app-credential", relayHere: relayHereIn(fake.world.processes), changed: () => {}, report: () => {} })
+  await one.turn(phoneTurnOf("on", "", "on"))
+  const here = await one.shown()
+  await eventually(() => fake.lines.dialed().length, 1)
+  await one.turn(phoneTurnOf("on", RELAY, "on"))
+  const written = await one.shown()
+  await eventually(() => fake.lines.dialed().length, 2)
+  one.stop()
+  expect([[here.relay, here.line.kind, here.relayHere.kind], [written.relay, written.relayHere.kind], fake.lines.dialed().map((url) => new URL(url).host), fake.processes.ran().map((run) => run.args.slice(1))]).toEqual([
+    ["", "dialling", "starting"],
+    [RELAY, "starting"],
+    [new URL(localRelayOf(RELAY_HERE_PORT)).host, new URL(RELAY).host],
+    [["--port", "8080"], ["--port", "8080", "--public-url", RELAY]],
   ])
 })
 
@@ -78,7 +99,7 @@ test("a plain http relay elsewhere kept from before still reads, the phone says 
   const fake = fakeWorld(FAKE_START)
   relayInProcess(fake.lines, "http://relay.example", { clock: fake.clock, random: fake.world.random, crypto: fake.world.crypto })
   const one = phoneOn(fake)
-  await one.turn(phoneTurnOf("on", "http://relay.example"))
+  await one.turn(phoneTurnOf("on", "http://relay.example", "off"))
   fake.clock.advance(120_000)
   const shown = await one.shown()
   expect([shown.relay, shown.line, fake.lines.dialed()]).toEqual(["http://relay.example", { kind: "unusable-relay", why: RELAY_IN_THE_CLEAR }, []])
@@ -90,11 +111,11 @@ test("keys it cannot read leave the phone saying why it could not start, and onc
   await fake.files.createDirAll(FOLDER)
   await fake.files.writePrivate(`${FOLDER}/keys.json`, new TextEncoder().encode("not the keys"))
   const one = phoneOn(fake)
-  await one.turn(phoneTurnOf("on", RELAY))
+  await one.turn(phoneTurnOf("on", RELAY, "off"))
   const failed = [one.state(), (await one.shown()).line, fake.lines.dialed().length]
   await fake.files.writePrivate(`${FOLDER}/keys.json`, new TextEncoder().encode(JSON.stringify({ signing: await fake.world.crypto.mint("sign"), agreement: await fake.world.crypto.mint("agree") })))
-  await one.turn(phoneTurnOf("off", RELAY))
-  await one.turn(phoneTurnOf("on", RELAY))
+  await one.turn(phoneTurnOf("off", RELAY, "off"))
+  await one.turn(phoneTurnOf("on", RELAY, "off"))
   await eventually(() => one.state().kind, "up")
   const why = `${FOLDER}/keys.json does not hold the phone's two keys`
   expect(failed).toEqual([{ kind: "failed", why }, { kind: "failed", why }, 0])
@@ -112,11 +133,11 @@ test("a write of the phone's keys that fails leaves the phone saying so, and a l
       await fake.files.writePrivate(path, bytes)
     },
   }
-  const one = phone({ world: { ...fake.world, files }, folder: FOLDER, serve: healthOnly, app: "the-app-credential", changed: () => {}, report: () => {} })
-  await one.turn(phoneTurnOf("on", RELAY))
+  const one = phone({ world: { ...fake.world, files }, folder: FOLDER, serve: healthOnly, app: "the-app-credential", relayHere: relayHereIn(fake.world.processes), changed: () => {}, report: () => {} })
+  await one.turn(phoneTurnOf("on", RELAY, "off"))
   const failed = one.state()
   failing = false
-  await one.turn(phoneTurnOf("on", "https://other.test"))
+  await one.turn(phoneTurnOf("on", "https://other.test", "off"))
   await eventually(() => one.state().kind, "up")
   expect(failed).toEqual({ kind: "failed", why: `${FOLDER}/keys.json: the disk is full` })
 })

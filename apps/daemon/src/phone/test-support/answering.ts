@@ -9,6 +9,7 @@ import { fingerprintOf, phone, phoneKeys, phoneTurnOf, type Phone, type PhoneKey
 import { sealedClient, type SealedClient } from "./phone"
 import { meddlingRelay, type InProcessRelay, type Meddle } from "../../../../relay/test-support/recording"
 import { eventually } from "./waits"
+import { relayHereIn } from "./relay-here"
 
 export const RELAY = "https://relay.test"
 export const FOLDER = "/daemon/phone"
@@ -55,8 +56,8 @@ export const answering = async (meddle: Meddle, door: FrontDoor): Promise<Answer
   const { crypto } = fake.world
   const relay = meddlingRelay(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto }, meddle)
   const served: string[] = []
-  const owner = phone({ world: fake.world, folder: FOLDER, serve: frontDoor(door, served), app: door.app, changed: () => {}, report: () => {} })
-  await owner.turn(phoneTurnOf("on", RELAY))
+  const owner = phone({ world: fake.world, folder: FOLDER, serve: frontDoor(door, served), app: door.app, relayHere: relayHereIn(fake.world.processes), changed: () => {}, report: () => {} })
+  await owner.turn(phoneTurnOf("on", RELAY, "off"))
   await eventually(() => owner.state().kind, "up")
   const keys = await phoneKeys(fake.world, FOLDER)
   const fingerprint = await fingerprintOf(fake.world, keys)

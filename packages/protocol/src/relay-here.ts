@@ -8,6 +8,14 @@ export type RelayHere =
   | { readonly kind: "listening"; readonly url: string }
   | { readonly kind: "stopped"; readonly why: string }
 
+export const RELAY_SAYS = "tend relay: "
+
+const LISTENING = `${RELAY_SAYS}listening on `
+
+export const relayListeningLine = (url: string): string => `${LISTENING}${url}`
+
+export const relayListeningIn = (line: string): string | null => (line.startsWith(LISTENING) ? line.slice(LISTENING.length) : null)
+
 export const relayHere = union<RelayHere>({
   off: {},
   starting: {},

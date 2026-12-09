@@ -4,6 +4,7 @@
 !apps/relay/src/core.ts
 !packages/protocol/src/decode.ts
 !packages/protocol/src/keys.ts
+!packages/protocol/src/relay-here.ts
 !packages/protocol/src/relay.ts
 !packages/world/src/crypto.ts
 !packages/world/src/index.ts

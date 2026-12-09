@@ -67,12 +67,14 @@ describe("the phone, as a machine's settings say it", () => {
     ])
   })
 
-  test("a relay's address the machine keeps but will not dial is said beside the address; one it dials needs no advice", () => {
-    const relayOf = (line: PhoneLine, relay = "https://relay.example") => phoneView({ kind: "read", shown: { ...shown(line), relay } }, NOW).relay
-    expect([relayOf({ kind: "unusable-relay", why: "plain http would carry the line in the clear" }), relayOf({ kind: "up" }), relayOf({ kind: "refused", why: "the claim does not own this route" }), relayOf({ kind: "up" }, RELAY)]).toEqual([
+  test("a relay's address the machine keeps but will not dial is said beside the address; one it dials needs no advice; none written says Tend runs none, or that only this computer reaches the relay it runs", () => {
+    const relayOf = (line: PhoneLine, relay = "https://relay.example", relayHere: PhoneShown["relayHere"] = { kind: "off" }) => phoneView({ kind: "read", shown: { ...shown(line), relay, relayHere } }, NOW).relay
+    expect([relayOf({ kind: "unusable-relay", why: "plain http would carry the line in the clear" }), relayOf({ kind: "up" }), relayOf({ kind: "refused", why: "the claim does not own this route" }), relayOf({ kind: "up" }, RELAY), relayOf({ kind: "no-relay" }, ""), relayOf({ kind: "up" }, "", { kind: "listening", url: RELAY })]).toEqual([
       { kind: "refused", why: "The relay's address is kept but not dialled: plain http would carry the line in the clear" },
       null,
       null,
+      null,
+      { kind: "unset" },
       { kind: "this-computer-only" },
     ])
   })

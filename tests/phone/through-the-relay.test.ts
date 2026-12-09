@@ -18,6 +18,7 @@ import { pairFrom, unpairFrom } from "../../packages/client/src/pairing"
 import { DONE_CODE } from "../../apps/daemon/src/phone/door"
 import { TOLD } from "../../apps/daemon/src/phone/told"
 import { relayClient } from "../../packages/client/src/relay"
+import { relayHereIn } from "../../apps/daemon/src/phone/test-support/relay-here"
 
 const RELAY = "https://relay.test"
 const FOLDER = "/daemon/phone"
@@ -111,8 +112,8 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
     pulse: pulse(),
     closing: new AbortController().signal,
   })
-  const owner = phone({ world: fake.world, folder: FOLDER, serve: front, app: APP, changed: () => {}, report: () => {} })
-  await owner.turn(phoneTurnOf("on", RELAY))
+  const owner = phone({ world: fake.world, folder: FOLDER, serve: front, app: APP, relayHere: relayHereIn(fake.world.processes), changed: () => {}, report: () => {} })
+  await owner.turn(phoneTurnOf("on", RELAY, "off"))
   await until(() => owner.state().kind === "up")
   const keys = await phoneKeys(fake.world, FOLDER)
   const route = present("the route", await routeIdOf(crypto, keys.signing.publicJwk))

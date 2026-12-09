@@ -30,10 +30,10 @@ export const relayRun = async (program: string, code: string, port: number): Pro
   const reported: string[] = []
   const runner = relayRunner({ processes: realWorld().processes, program, code, port, changed: () => {}, report: (what, error) => void reported.push(`${what}: ${String(error)}`) })
   try {
-    await runner.turn({ on: true, publicUrl: null })
+    await runner.turn(true, "")
     const shown = await settledFrom(() => runner.shown())
     const health = await answerOf(port)
-    await runner.turn({ on: false })
+    await runner.turn(false, "")
     return { shown, health, stopped: runner.shown(), after: await answerOf(port), reported }
   } finally {
     await runner.stop()
