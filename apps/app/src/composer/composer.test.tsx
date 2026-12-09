@@ -147,7 +147,7 @@ describe("the composer box", () => {
     const onOwn = { ...onSeat, credential: { kind: "own" }, effort: null } as const
     const seat = composing(false, chosen(onSeat)).view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · seat one · Kimi K3 · high." })
     const account = seat.querySelector("[data-route-account]") as HTMLElement
-    expect([account.textContent, [...account.classList].filter((one) => one.includes("/presses")), drawn(seat)]).toEqual(["seat one", ["@max-[360px]/presses:hidden"], ["Kimi K3", "high"]])
+    expect([account.textContent, [...account.classList].filter((one) => one.includes("/presses")), account.classList.contains("truncate"), drawn(seat)]).toEqual(["seat one", ["@max-[360px]/presses:hidden"], true, ["Kimi K3", "high"]])
     cleanup()
     const own = composing(false, chosen(onOwn)).view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · the machine's own sign-in · Kimi K3." })
     expect([own.querySelector("[data-route-account]"), drawn(own)]).toEqual([null, ["Kimi K3", null]])
@@ -191,14 +191,14 @@ describe("the composer box", () => {
     expect(unread.view.getByRole("button", { name: "Choose the program and model. Runs on an unknown program." }).textContent).toBe("")
   })
 
-  test("in a narrow row the quiet presses give way before the route press, which takes the room left with no width of its own and never cuts the name, which goes on between its words; Send never gives way; the tip carries the name whole", async () => {
+  test("in a narrow row the quiet presses give way before the route press, which takes the room left with no width of its own and keeps the model's name whole on one line while the account beside it is cut first; Send never gives way; the tip carries the name whole", async () => {
     const { view } = composing(false, chosen({ program: "work-pi", credential: null, model:"lab/A Very Long Model Name That Goes On And On", effort: "high", kind: "pi" }))
     const press = view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · A Very Long Model Name That Goes On And On · high." })
     const model = press.querySelector("[data-route-model]")!
     const row = [...press.parentElement!.querySelectorAll("button")]
     const quiet = row.filter((one) => one !== press && !one.className.includes("bg-ink"))
     const send = view.getByRole("button", { name: "Send" })
-    expect([press.classList.contains("flex-none"), press.classList.contains("min-w-0"), model.classList.contains("truncate"), [...model.classList].some((one) => one.startsWith("max-w-")), model.textContent]).toEqual([false, true, false, false, "A Very Long Model Name That Goes On And On"])
+    expect([press.classList.contains("flex-none"), press.classList.contains("min-w-0"), model.classList.contains("truncate"), model.classList.contains("whitespace-nowrap"), [...model.classList].some((one) => one.startsWith("max-w-")), model.textContent]).toEqual([false, true, false, true, false, "A Very Long Model Name That Goes On And On"])
     expect(quiet.map((one) => [one.classList.contains("flex-none"), one.classList.contains("shrink-[10000]"), one.classList.contains("min-w-6")])).toEqual(quiet.map(() => [false, true, true]))
     expect(send.classList.contains("flex-none")).toBe(true)
     expect(press.querySelector("[data-route-effort]")!.classList.contains("@max-[288px]/presses:hidden")).toBe(true)

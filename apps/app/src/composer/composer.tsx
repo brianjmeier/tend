@@ -253,12 +253,12 @@ function RoutePress({ route, ...given }: { readonly route: RouteShown } & Omit<H
       >
         <ProgramMark kind={kind} size={14} />
         {drawn === null || drawn.account === null ? null : (
-          <span data-route-account="" className="flex-none whitespace-nowrap text-muted @max-[360px]/presses:hidden">
+          <span data-route-account="" className="min-w-0 truncate text-muted @max-[360px]/presses:hidden">
             {drawn.account}
           </span>
         )}
         {drawn === null ? null : (
-          <span data-route-model="" className={cx("min-w-0 text-left leading-[1.2]", drawn.short === null ? "" : "@max-[320px]/presses:hidden touch:@max-[360px]/presses:hidden")}>
+          <span data-route-model="" className={cx("flex-none whitespace-nowrap text-left leading-[1.2]", drawn.short === null ? "" : "@max-[320px]/presses:hidden touch:@max-[360px]/presses:hidden")}>
             {drawn.model}
           </span>
         )}
