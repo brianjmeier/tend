@@ -24,6 +24,7 @@ const WORDED: readonly string[] = ["pr.unblock", "pr.close", "pr.merge"]
 const onWords = defineToolkit({
   id: "words-safety",
   name: "Words safety",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => doneAll({ rules: "removing blocks" }) } },
@@ -52,6 +53,7 @@ const lander = (heard: Heard) =>
   defineToolkit({
     id: "lander",
     name: "Lander",
+    needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
     tools: { idle: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => doneAll({}) } },
@@ -83,6 +85,7 @@ const tickets = (linear: Linear) =>
   defineToolkit({
     id: "tickets",
     name: "Tickets",
+    needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
     words: {},

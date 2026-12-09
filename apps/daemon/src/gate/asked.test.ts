@@ -22,6 +22,7 @@ import { refusalAsks, refusedTrouble, type ToolWords } from "./asked"
 const SHELF = defineToolkit({
   id: "shelf",
   name: "Shelf",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

@@ -323,6 +323,7 @@ const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
 export default defineToolkit({
   id: "step-back",
   name: "Step back",
+  needs: "Carried by the role Fixers start as: fixer.",
   settings: [{ id: ROUNDS, label: "Ask the Fixer whether to step back once this many commits of a pull request drew a blocking review", default: 3, control: { kind: "count", least: 1, most: 20 }, refuses: refusesNothing, critical: null }],
   secrets: [],
   tools: {

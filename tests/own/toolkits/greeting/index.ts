@@ -5,6 +5,7 @@ import { greetingFor } from "./words"
 export default defineToolkit({
   id: "greeting",
   name: "Greeting",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

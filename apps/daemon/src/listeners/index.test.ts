@@ -61,6 +61,7 @@ const guarding = (supervisors: readonly Supervisor[]): Toolkit =>
   defineToolkit({
     id: "guard",
     name: "Guard",
+    needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
     tools: { rules: { says: "What the guard rules on.", input: {}, onlyReads: true, call: async () => done("rules", "counting") } },
@@ -92,6 +93,7 @@ const tally = (version: string, t: Tally, listener: string): Toolkit =>
   defineToolkit({
     id: "tally",
     name: "Tally",
+    needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
     tools: { count: { says: "The count so far.", input: {}, onlyReads: true, call: async (tend) => done("count", (await tend.store.get("n")) ?? 0) } },
@@ -803,6 +805,7 @@ const notes = (shelf: Shelf): Toolkit =>
   defineToolkit({
     id: "notes",
     name: "Notes",
+    needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
     tools: {},
@@ -821,9 +824,9 @@ const stockedWith = (toolkit: Toolkit): Registry => registryOf([toolkit], [picki
 
 const notesCode = (shelf: Shelf): Registry => stockedWith(notes(shelf))
 
-const countOnly = defineToolkit({ id: "notes", name: "Notes", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "everyone", items: [] }) } }, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
+const countOnly = defineToolkit({ id: "notes", name: "Notes", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "everyone", items: [] }) } }, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
 
-const jars = defineToolkit({ id: "jars", name: "Jars", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "jars", items: [] }) } }, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
+const jars = defineToolkit({ id: "jars", name: "Jars", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "jars", items: [] }) } }, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
 
 const kept = (kind: string): SourceBinding => ({ name: "notes.kept", params: { kind } })
 
@@ -1476,7 +1479,7 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
   })
 
   test("a call queued on anything but Safety, as a delivery, is an ordinary answer and the listener's run has worked", async () => {
-    const post = defineToolkit({ id: "post", name: "Post", settings: [], secrets: [], tools: { send: { says: "Send a note.", input: {}, onlyReads: true, call: async () => queued("Moss to wake", "delivery") } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
+    const post = defineToolkit({ id: "post", name: "Post", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { send: { says: "Send a note.", input: {}, onlyReads: true, call: async () => queued("Moss to wake", "delivery") } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
     const w = watched()
     const outcomes: string[] = []
     w.then = async (tend) => {
@@ -1492,6 +1495,7 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
 const bell = defineToolkit({
   id: "bell",
   name: "Bell",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: { ring: { says: "Rings the bell.", input: {}, onlyReads: false, call: async () => done("rung", true) } },

@@ -36,6 +36,7 @@ const planted = () => {
   const shelf = defineToolkit({
     id: "shelf",
     name: "Shelf",
+    needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
     tools: {
@@ -64,6 +65,7 @@ const planted = () => {
   const watch = defineToolkit({
     id: "watch",
     name: "Watch",
+    needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
     tools: { seen: { says: "What the watch has seen.", input: {}, onlyReads: true, call: async () => done("seen", []) } },
@@ -175,7 +177,7 @@ describe("admit, beside the fake garden", () => {
   test("a supervisor is admitted to a read of a toolkit every role holds, and refused that toolkit's write and another toolkit's read, as the garden admits it", async () => {
     const heard: Made[] = []
     const toolkitOf = (id: string, tools: Parameters<typeof defineToolkit>[0]["tools"], base: boolean, supervises: Parameters<typeof defineToolkit>[0]["supervises"]) =>
-      defineToolkit({ id, name: id, settings: [], secrets: [], tools, listens: [], words: {}, publishes: {}, base, supervises, skills: [], components: {}, ended: async () => {} })
+      defineToolkit({ id, name: id, needs: "Needs nothing beside it.", settings: [], secrets: [], tools, listens: [], words: {}, publishes: {}, base, supervises, skills: [], components: {}, ended: async () => {} })
     const ledger = toolkitOf(
       "ledger",
       {

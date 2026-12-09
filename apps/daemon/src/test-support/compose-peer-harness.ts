@@ -118,6 +118,7 @@ export const VAULT_TOOL = `import { defineToolkit, done } from "tend"
 export default defineToolkit({
   id: "vault",
   name: "Vault",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [{ id: "vault.key", label: "Vault key" }],
   tools: { peek: { says: "Says whether the vault's key is given.", input: {}, onlyReads: true, call: async () => done("peeked", null) } },

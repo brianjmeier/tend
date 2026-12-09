@@ -10,6 +10,7 @@ const SHED = "https://example.com/o/shed.git"
 const allowing = defineToolkit({
   id: "notes",
   name: "Notes",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {},

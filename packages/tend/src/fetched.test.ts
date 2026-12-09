@@ -166,6 +166,7 @@ describe("a call that has ended", () => {
     const lingering = defineToolkit({
       id: "lingering",
       name: "Lingering",
+      needs: "Needs nothing beside it.",
       settings: [],
       secrets: [],
       tools: { hold: { says: "Holds on past its call's end.", input: {}, onlyReads: true, call: async (tend) => { kept.push(tend); return new Promise<never>(() => {}) } } },

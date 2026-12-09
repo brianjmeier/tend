@@ -27,6 +27,7 @@ const judge = async (_tend: Tend, _call: GatedCall, gated: Own): Promise<Ruling>
 export default defineToolkit({
   id: "gatekeeper",
   name: "Gatekeeper",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: { lets: { says: "What the gatekeeper lets in.", input: {}, onlyReads: true, call: async () => done("lets", "all but kept-out") } },

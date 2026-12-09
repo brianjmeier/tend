@@ -379,6 +379,7 @@ const rise = async (tend: Tend, tendy: TendyId): Promise<void> => {
 export default defineToolkit({
   id: "memory",
   name: "Memory",
+  needs: "Every role holds it; needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

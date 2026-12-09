@@ -130,6 +130,7 @@ describe("the window's credential is never a Tendy's to read", () => {
     const reader = defineToolkit({
       id: "reader",
       name: "Reader",
+      needs: "Needs nothing beside it.",
       settings: [],
       secrets: [],
       tools: { read: { says: "Reads a file.", input: { path: "string" }, onlyReads: true, call: async () => done("read", "the bytes") } },
@@ -154,6 +155,7 @@ describe("the window's credential is never a Tendy's to read", () => {
     const asking = defineToolkit({
       id: "asking",
       name: "Asking",
+      needs: "Needs nothing beside it.",
       settings: [],
       secrets: [],
       tools: { write: { says: "Writes.", input: {}, onlyReads: false, call: async (tend) => done("written", tend.caller.kind) } },
@@ -178,6 +180,7 @@ describe("the window's credential is never a Tendy's to read", () => {
     const reader = defineToolkit({
       id: "reader",
       name: "Reader",
+      needs: "Needs nothing beside it.",
       settings: [],
       secrets: [],
       tools: { read: { says: "Reads a file.", input: { path: "string" }, onlyReads: true, call: async () => done("read", "the bytes") } },

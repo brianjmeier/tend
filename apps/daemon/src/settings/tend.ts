@@ -236,7 +236,7 @@ export const offeredIn = (registry: Registry): Offered => ({
   toolkits: registry
     .toolkits()
     .filter((toolkit) => !toolkit.base && carriedByOf(toolkit) === "anyRole")
-    .map((toolkit) => ({ id: toolkit.id, name: toolkit.name })),
+    .map((toolkit) => ({ id: toolkit.id, name: toolkit.name, needs: toolkit.needs })),
   boards: registry.toolkits().flatMap((toolkit) => Object.keys(toolkit.components).map((name) => ({ id: `${toolkit.id}.${name}`, name: `${toolkit.name} ${name}` }))),
 })
 

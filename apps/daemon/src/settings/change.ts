@@ -23,7 +23,7 @@ export type Offer = { readonly id: string; readonly name: string }
 
 export type Hosting = { readonly kind: "here" } | { readonly kind: "away"; readonly machine: string } | { readonly kind: "unreached"; readonly why: string }
 
-export type Offered = { readonly roles: readonly Offer[]; readonly toolkits: readonly Offer[]; readonly boards: readonly Offer[] }
+export type Offered = { readonly roles: readonly Offer[]; readonly toolkits: readonly (Offer & { readonly needs: string })[]; readonly boards: readonly Offer[] }
 
 const namedIn = (offers: readonly Offer[]) => (id: string): string | null => offers.find((one) => one.id === id)?.name ?? null
 

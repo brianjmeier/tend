@@ -5,6 +5,7 @@ const MINUTE = 60_000
 export default defineToolkit({
   id: "notes",
   name: "Notes",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {},

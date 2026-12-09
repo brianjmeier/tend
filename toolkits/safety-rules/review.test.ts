@@ -44,6 +44,7 @@ const plain = (id: string, tools: readonly string[]) =>
 const shelf = defineToolkit({
   id: "shelf",
   name: "Shelf",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

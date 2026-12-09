@@ -99,6 +99,7 @@ const KEEP_REFUSED = "Safety refuses pr.keepBlocks on the work repository for no
 const refusingKeeps: Toolkit = defineToolkit({
   id: "keeps-safety",
   name: "Keeps safety",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => doneAll({ rules: "keeps" }) } },

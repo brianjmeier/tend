@@ -76,6 +76,7 @@ export const LAMP = `import { defineToolkit, refused } from "tend"
 export default defineToolkit({
   id: "lamp",
   name: "Lamp",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

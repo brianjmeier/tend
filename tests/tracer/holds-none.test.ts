@@ -19,6 +19,7 @@ const judge = async (): Promise<Ruling> => ({ kind: "allow", reason: "the gateke
 export default defineToolkit({
   id: "gatekeeper",
   name: "Gatekeeper",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: { lets: { says: "What the gatekeeper lets in.", input: {}, onlyReads: true, call: async () => done("lets", "everything") } },

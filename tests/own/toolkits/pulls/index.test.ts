@@ -79,6 +79,7 @@ describe("pulls, one list of pull requests that two roles show", () => {
     const shelf = defineToolkit({
       id: "shelf",
       name: "Shelf",
+      needs: "Needs nothing beside it.",
       settings: [],
       secrets: [],
       tools: {},

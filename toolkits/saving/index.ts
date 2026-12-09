@@ -99,6 +99,7 @@ export const whereOf = async (program: string, code: CodeHere, named: (folder: s
 export default defineToolkit({
   id: "saving",
   name: "Saving",
+  needs: "Needs the person's folder named in this machine's settings.",
   settings: [],
   secrets: [],
   tools: {

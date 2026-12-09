@@ -104,7 +104,7 @@ const scriptUp = (g: Planted): void => {
 
 const notUpOnce = (g: Planted, tendy: string): void => g.world.processes.scriptOnce("supabase", ["status", "-o", "json", "--workdir", workdirOf(tendy)], ends(1, "", "supabase start is not running.\n"))
 
-const PR_BOARD = defineToolkit({ id: "pr", name: "Pull requests", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: { "pull-request": pr.components["pull-request"]! }, ended: async () => {} })
+const PR_BOARD = defineToolkit({ id: "pr", name: "Pull requests", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: { "pull-request": pr.components["pull-request"]! }, ended: async () => {} })
 
 const planted = (roles: readonly Role[]) => {
   const g = garden({ toolkits: [databases, board, PR_BOARD], roles })
@@ -980,6 +980,7 @@ describe("where a database is kept", () => {
     const before = defineToolkit({
       id: "databases",
       name: "Databases",
+      needs: "Needs nothing beside it.",
       settings: [],
       secrets: [],
       tools: {

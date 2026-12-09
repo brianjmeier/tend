@@ -30,6 +30,7 @@ const items = { type: "array", items: "string", description: "Its parts, each sh
 export default defineToolkit({
   id: "approval",
   name: "Approval",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

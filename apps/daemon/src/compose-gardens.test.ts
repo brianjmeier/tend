@@ -321,13 +321,13 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     expect(written).toEqual(["safety-rules.rules", rows, true] as never)
   })
 
-  test("who may carry a derived toolkit is its declaration's: Settings only a garden's head, so settings.read offers it to no role and roles.carry refuses it in words", async () => {
+  test("who may carry a derived toolkit is its declaration's: Settings only a garden's head, so settings.read offers it to no role and roles.carry refuses it in words, and each toolkit it offers says what it needs", async () => {
     const { daemon, call, shed } = await homeTendyIn()
     const read = await call("settings.read", { garden: shed })
     const carried = await call("settings.change", { garden: shed, changes: [{ id: "roles.carry", value: [{ role: "builder", toolkit: "settings" }], was: null }] })
     await daemon.stop()
     const offered = JSON.stringify(read)
-    expect([read.kind, offered.includes('{"id":"github","name":"GitHub"}'), offered.includes('{"id":"settings","name":"Settings"}')]).toEqual(["done", true, false])
+    expect([read.kind, offered.includes('{"id":"github","name":"GitHub","needs":"Needs a GitHub sign-in that gh or git can use on the machine the garden runs on; carried beside pr."}'), offered.includes('"id":"settings"'), offered.includes('{"id":"reviewers","name":"Reviewers","needs":"Carried by the garden\'s head with pr and github; the garden needs a repository and Automations on; start its head from reviewers.desk."}')]).toEqual(["done", true, false, true])
     expect(carried).toEqual(refused("invalid", "Each role's toolkits here cannot take that value: Settings is carried only by the head of a garden, as its declaration says, so a garden does not add it to builder.") as never)
   })
 

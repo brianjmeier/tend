@@ -30,6 +30,7 @@ export const derivedAsking = <N extends ToolProcedureName, A>(name: N, toolkitNa
   const toolkit = defineToolkit({
     id: toolkitIdOf(tool.calls[0]),
     name: toolkitName,
+    needs: carriedBy === "gardenHead" ? "Carried only by the head of a garden; needs nothing beside it." : "Needs nothing beside it.",
     settings: [],
     secrets: [],
     tools: Object.fromEntries(tool.calls.map((call) => [call.slice(call.indexOf(".") + 1), derived])),

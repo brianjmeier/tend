@@ -19,6 +19,7 @@ export type Scripted = World["http"] & {
 export const keeper = defineToolkit({
   id: "tickets",
   name: "Tickets",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [{ id: TOKEN, label: "Linear API key" }],
   tools: {

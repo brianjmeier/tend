@@ -1793,6 +1793,7 @@ describe("a toolkit's code reads the facts of the daemon it runs in, and runs it
 export default defineToolkit({
   id: "facts",
   name: "Facts",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {
@@ -1895,6 +1896,7 @@ describe("a garden's repository fetched through the daemon's own composition", (
 export default defineToolkit({
   id: "probe",
   name: "Probe",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

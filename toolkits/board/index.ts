@@ -191,6 +191,7 @@ const PAGE_HELD = `${PAGE_WIDE}, and ${SHOWN_TALL}; the person comments on its e
 export default defineToolkit({
   id: "board",
   name: "Board",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

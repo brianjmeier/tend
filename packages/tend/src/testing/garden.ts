@@ -312,7 +312,7 @@ const ENDED_BY_TEND: Hand = { kind: "tend" }
 
 export const FAKE_SDK = "/opt/tend/code"
 
-const BOARD_TOOLKIT = defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: BOARD_COMPONENTS, ended: async () => {} })
+const BOARD_TOOLKIT = defineToolkit({ id: "board", name: "Board", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: BOARD_COMPONENTS, ended: async () => {} })
 
 export const withBoards = (toolkits: readonly Toolkit[]): readonly Toolkit[] => (toolkits.some((toolkit) => toolkit.id === BOARD_TOOLKIT.id) ? toolkits : [...toolkits, BOARD_TOOLKIT])
 

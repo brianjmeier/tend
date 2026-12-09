@@ -23,6 +23,7 @@ const LAMP = (owner: string, lit: string): string => `import { defineToolkit, do
 export default defineToolkit({
   id: "lamp",
   name: "Lamp",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: { lit: { says: "Says whether the lamp of the named owner is lit.", input: { owner: "string" }, onlyReads: true, call: async (_tend, input) => done("lit", { owner: input.owner, lit: ${lit} }) } },
@@ -56,6 +57,7 @@ const KEPT = (desk: string): string => `import { defineToolkit } from "tend"
 export default defineToolkit({
   id: "kept",
   name: "Kept",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {},

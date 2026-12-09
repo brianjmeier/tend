@@ -12,6 +12,7 @@ const drawing = (id: string, row: number) => ({ id, title: null, component: "dra
 const deck = defineToolkit({
   id: "deck",
   name: "Deck",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {},
@@ -477,6 +478,7 @@ describe("code that runs on one machine for a garden hosted on another", () => {
   const keeper = defineToolkit({
     id: "keeper",
     name: "Keeper",
+    needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
     tools: { merge: { says: "Merges a pull request, made up for the test.", input: { pr: "number" }, onlyReads: false, call: async (_tend, input) => done("merged", input.pr) } },

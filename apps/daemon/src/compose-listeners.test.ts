@@ -73,6 +73,7 @@ describe("the composed daemon runs the listeners of the roles its Tendies wear",
 export default defineToolkit({
   id: "seen",
   name: "Seen",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {
@@ -276,6 +277,7 @@ describe("the composed daemon runs a toolkit's listeners once for each Tendy who
 export default defineToolkit({
   id: "beat",
   name: "Beat",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: { count: { says: "How many beats were kept.", input: {}, onlyReads: true, call: async (tend) => done("beats", ((await tend.store.get("beats")) ?? []) as Json) } },
@@ -391,6 +393,7 @@ describe("devbox runs the listeners of the Tendies it hosts, and the machine you
 export default defineToolkit({
   id: "mark",
   name: "Mark",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {
@@ -1745,6 +1748,7 @@ describe("the composed daemon carries the person's comments to a page's Tendy", 
 export default defineToolkit({
   id: "told",
   name: "Told",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

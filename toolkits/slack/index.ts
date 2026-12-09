@@ -56,6 +56,7 @@ const PAGE = { limit: { type: "number", optional: true }, oldest: { type: "strin
 export default defineToolkit({
   id: "slack",
   name: "Slack",
+  needs: "Needs the Slack MCP server (mcp.slack.com) among the MCP servers the person's programs already have, signed in; needs nothing else beside it.",
   settings: [],
   secrets: [],
   tools: {

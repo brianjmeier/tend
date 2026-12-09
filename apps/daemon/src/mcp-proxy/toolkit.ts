@@ -17,6 +17,7 @@ export const mcpProxyToolkit = (proxying: McpProxy, route: (target: string) => R
   defineToolkit({
     id: "mcp_proxy",
     name: "MCP proxy",
+    needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
     tools: {

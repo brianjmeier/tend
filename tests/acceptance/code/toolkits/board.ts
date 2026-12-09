@@ -3,6 +3,7 @@ import { BOARD_COMPONENTS, defineToolkit } from "tend"
 export default defineToolkit({
   id: "board",
   name: "Board",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

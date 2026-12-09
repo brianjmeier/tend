@@ -23,6 +23,7 @@ const messageRefusal = (message: string): Answer | null => {
 export default defineToolkit({
   id: "push",
   name: "Push",
+  needs: "Carried by a role that works in a worktree of the garden's repository.",
   settings: [],
   secrets: [],
   tools: {

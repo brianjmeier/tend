@@ -27,6 +27,7 @@ const PIPELINE_EVERY_MS = 60_000
 export default defineToolkit({
   id: "pr",
   name: PULL_REQUESTS,
+  needs: "Carried by the head of a garden that reviews or lands pull requests, beside github; the garden needs a repository on GitHub and Automations on, and Fixers start as the role fixer.",
   settings: [...SETTINGS, BOT_ASK_SETTING, BOT_NUDGE_SETTING, NUDGE_AFTER_SETTING],
   secrets: [],
   tools: {

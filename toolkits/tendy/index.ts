@@ -3,6 +3,7 @@ import { defineToolkit, done } from "tend"
 export default defineToolkit({
   id: "tendy",
   name: "Tendy",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

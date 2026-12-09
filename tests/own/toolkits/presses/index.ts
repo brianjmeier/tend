@@ -73,6 +73,7 @@ const drawOnce = async (tend: Tend) => {
 export default defineToolkit({
   id: "presses",
   name: "Presses",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

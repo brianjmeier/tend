@@ -3,6 +3,7 @@ import { actsFor, defineToolkit, findTendy, parsePlace, placeWords, refused } fr
 export default defineToolkit({
   id: "crew",
   name: "Crew",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

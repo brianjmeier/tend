@@ -23,6 +23,7 @@ const role = (id: string, tools: readonly string[]) =>
 const refusedListed = defineToolkit({
   id: "safety-rules",
   name: "Safety rules",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {},
@@ -186,6 +187,7 @@ describe("board.draw", () => {
     const lamp = defineToolkit({
       id: "lamp",
       name: "Lamp",
+      needs: "Needs nothing beside it.",
       settings: [],
       secrets: [],
       tools: {},
@@ -315,6 +317,7 @@ describe("board.add and board.show", () => {
     const shelf = defineToolkit({
       id: "shelf",
       name: "Shelf",
+      needs: "Needs nothing beside it.",
       settings: [],
       secrets: [],
       tools: {},
@@ -340,7 +343,7 @@ describe("board.add and board.show", () => {
   })
 
   test("show refuses a name nothing declares by listing the declared ones, at most twelve with a count of the rest, and tells a name with no toolkit the <toolkit>.<name> form", async () => {
-    const many = defineToolkit({ id: "many", name: "Many", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: Object.fromEntries(Array.from({ length: 14 }, (_, index) => [`c${String(index).padStart(2, "0")}`, []])), ended: async () => {} })
+    const many = defineToolkit({ id: "many", name: "Many", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: Object.fromEntries(Array.from({ length: 14 }, (_, index) => [`c${String(index).padStart(2, "0")}`, []])), ended: async () => {} })
     const g = garden({ toolkits: [board, many], roles: [role("drawer", ["board.show"])] })
     const drawer = g.wear("drawer")
     const unknown = await drawer.call("board.show", { region: "elsewhere", title: "Elsewhere", component: "board.hom" })

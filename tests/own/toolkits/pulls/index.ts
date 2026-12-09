@@ -41,6 +41,7 @@ const startingWith = (which: Which, title: string) => [
 export default defineToolkit({
   id: "pulls",
   name: "Pull request lists",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

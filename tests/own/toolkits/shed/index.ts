@@ -37,6 +37,7 @@ const rowOf = (one: Ticket): Json => ({ id: one.key, title: one.title, end: one.
 export default defineToolkit({
   id: "shed",
   name: "Shed",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

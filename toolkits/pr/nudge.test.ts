@@ -47,6 +47,7 @@ const CARRIES_PR = defineRole({ id: "bystander", tools: [], listens: [], skills:
 const NOT_NOW: Toolkit = defineToolkit({
   id: "not-now",
   name: "Not now",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {},

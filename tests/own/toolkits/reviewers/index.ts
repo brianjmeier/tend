@@ -1251,6 +1251,7 @@ const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
 export default defineToolkit({
   id: "reviewers",
   name: "Reviewers",
+  needs: "Carried by the garden's head with pr and github; the garden needs a repository and Automations on; start its head from reviewers.desk.",
   settings: [
     { id: AUTO_REVIEW, label: "Auto Review", default: false, control: { kind: "toggle" }, refuses: refusesNothing, critical: { why: "it posts reviews of pull requests in your name" } },
     { id: WATCH, label: "Watch this repository's pull requests here", default: false, control: { kind: "toggle" }, refuses: refusesNothing, critical: null },

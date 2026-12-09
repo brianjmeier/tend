@@ -593,6 +593,7 @@ const cliRefuses: Refuses = (value) => (typeof value === "string" && value.trim(
 export default defineToolkit({
   id: "databases",
   name: DATABASES,
+  needs: "Carried by a role that works in a worktree of a repository holding a supabase/config.toml; builds nothing until Automations is on in the garden.",
   settings: [
     { id: CLI, label: "The Supabase program that builds each database", default: "supabase", control: { kind: "text", trims: true }, refuses: cliRefuses, critical: { why: "it names the program run to build each database" } },
     { id: MOST, label: "The most databases running or being built at once on this machine", default: 8, control: { kind: "count", least: 1, most: BLOCKS }, refuses: refusesNothing, critical: null },

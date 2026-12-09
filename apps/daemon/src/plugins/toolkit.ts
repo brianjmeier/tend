@@ -50,6 +50,7 @@ export const pluginsToolkit = (plugins: Plugins): Toolkit =>
   defineToolkit({
     id: PLUGINS,
     name: "Plugins",
+    needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
     tools: {

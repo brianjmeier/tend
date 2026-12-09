@@ -22,6 +22,7 @@ const AT = "2026-01-05T09:00:00.000Z"
 const pr = defineToolkit({
   id: "pr",
   name: "Pull requests",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {
@@ -249,6 +250,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     const keeps = defineToolkit({
       id: "pr",
       name: "Pull requests",
+      needs: "Needs nothing beside it.",
       settings: [],
       secrets: [],
       tools: {

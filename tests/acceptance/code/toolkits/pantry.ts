@@ -20,6 +20,7 @@ const restock = async (tend: Tend) => {
 export default defineToolkit({
   id: "pantry",
   name: "Pantry",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

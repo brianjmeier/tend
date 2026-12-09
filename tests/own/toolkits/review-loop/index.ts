@@ -287,6 +287,7 @@ const start = async (tend: Tend, brief: string, key: string): Promise<Answer> =>
 export default defineToolkit({
   id: "review-loop",
   name: "Review loop",
+  needs: "Carried by the head; the head starts Builders with review-loop.start, never garden.start, or nothing reviews them.",
   settings: [],
   secrets: [],
   tools: {

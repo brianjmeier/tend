@@ -18,6 +18,7 @@ const thrownBy = (declare: () => unknown): string | null => {
 const toolkit = (change: Partial<ToolkitDeclaration<ToolInputs>>): ToolkitDeclaration<ToolInputs> => ({
   id: "hours",
   name: "Working hours",
+  needs: "Needs nothing beside it.",
   settings: [{ id: "hours.week", label: "Working hours", critical: null, default: { zone: "UTC", days: [1, 2, 3, 4, 5], start: 9, end: 18 }, control: { kind: "json" }, refuses: refusesNothing }],
   secrets: [],
   tools: { now: { says: "The time on the person's clock.", input: {}, onlyReads: true, call: async () => done("working", true) } },
@@ -55,6 +56,15 @@ const judge: SupervisorDeclaration<unknown> = { id: "judge", when: async () => t
 describe("defineToolkit checks the declaration when the file loads", () => {
   test("a good declaration loads", () => {
     expect(defineToolkit(toolkit({})).id).toBe("hours" as never)
+  })
+
+  test("a toolkit says in a sentence what it needs beside it; one with none, or an empty one, is told what to write", () => {
+    expect(defineToolkit(toolkit({ needs: " Carried by the head of a garden. " })).needs).toBe("Carried by the head of a garden.")
+    const { needs: _needs, ...unsaid } = toolkit({})
+    const words = 'toolkit "hours": needs must say in a sentence what this toolkit needs beside it to work, which another Tendy reads before it sets the toolkit up, as needs: "Carried by the head of a garden with pr and github; the garden needs a repository and Automations on", or needs: "Needs nothing beside it."'
+    // @ts-expect-error
+    expect(() => defineToolkit(unsaid)).toThrow(words)
+    expect(() => defineToolkit(toolkit({ needs: "  " }))).toThrow(words)
   })
 
   test("a toolkit says its name in the words a person reads; one with none, or with an empty or a two-line one, is told what to write", () => {
@@ -361,6 +371,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     defineToolkit({
       id: "typed",
       name: "Typed",
+      needs: "Needs nothing beside it.",
       settings: [],
       secrets: [],
       tools: {
@@ -396,6 +407,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     defineToolkit({
       id: "typed",
       name: "Typed",
+      needs: "Needs nothing beside it.",
       settings: [],
       secrets: [],
       tools: { now: { says: "Now.", input: {}, onlyReads: true, call: async () => done("now", 1) } },

@@ -77,6 +77,7 @@ export const REFUSED_LISTED = `import { defineToolkit } from "tend"
 export default defineToolkit({
   id: "safety-rules",
   name: "Safety rules",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {},
@@ -414,6 +415,7 @@ export const PRESSER = `import { defineToolkit, done } from "tend"
 export default defineToolkit({
   id: "presser",
   name: "Presser",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {
@@ -438,6 +440,7 @@ const rowsOf = (items: readonly string[]) => ({ from: "ledger", groups: [{ name:
 export default defineToolkit({
   id: "ledger",
   name: "Ledger",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {
@@ -471,6 +474,7 @@ export const POST_TOOL = `import { defineToolkit, done, refusesNothing } from "t
 export default defineToolkit({
   id: "post",
   name: "Post",
+  needs: "Needs nothing beside it.",
   settings: [{ id: "post.colour", label: "Colour", default: "grey", control: { kind: "select", options: [{ value: "grey", words: "Grey" }, { value: "blue", words: "Blue" }] }, refuses: refusesNothing, critical: null }],
   secrets: [],
   tools: {
@@ -577,6 +581,7 @@ const tokenOf = (tend: Tend) => {
 export default defineToolkit({
   id: "${id}",
   name: "Toolkit ${id}",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: ${secrets},
   tools: { read: { says: "Reads the signed sign-in.", input: {}, onlyReads: true, call: async (tend) => tokenOf(tend) } },
@@ -594,6 +599,7 @@ export const ENDS_TOOL = `import { defineToolkit, findTendy, refused } from "ten
 export default defineToolkit({
   id: "ends",
   name: "Ends",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {
@@ -685,6 +691,7 @@ const acted = async (tend: Tend, act: string): Promise<string> => {
 export default defineToolkit({
   id: "keep",
   name: "Keep",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: { note: { says: "Notes what to do with keep's helper.", input: { act: "string" }, onlyReads: true, call: async (tend) => done("checked", [String(await tend.store.get("acted"))]) } },
@@ -1096,6 +1103,7 @@ export const LEAVE_TOOL = `import { defineToolkit } from "tend"
 export default defineToolkit({
   id: "leave",
   name: "Leave",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {
@@ -1133,6 +1141,7 @@ export const REACH_TOOL = `import { actsFor, defineToolkit, done } from "tend"
 export default defineToolkit({
   id: "reach",
   name: "Reach",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {
@@ -1299,6 +1308,7 @@ export const LANDING = `import { defineToolkit } from "tend"
 export default defineToolkit({
   id: "landing",
   name: "Landing",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {
@@ -1811,6 +1821,7 @@ export const SECRET_TOOL = `import { defineToolkit, done } from "tend"
 export default defineToolkit({
   id: "vault",
   name: "Vault",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [{ id: "vault.key", label: "Vault key" }],
   tools: { peek: { says: "Says whether the vault's key is given.", input: {}, onlyReads: true, call: async () => done("peeked", null) } },
@@ -1885,6 +1896,7 @@ const judge = async (_tend: Tend, call: GatedCall, gated: Called): Promise<Rulin
 export default defineToolkit({
   id: "gatekeeper",
   name: "Gatekeeper",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: { lets: { says: "What the gatekeeper lets in.", input: {}, onlyReads: true, call: async () => done("lets", "no MCP call") } },
@@ -2124,6 +2136,7 @@ export const SDK_STARTS = `import { actsFor, defineToolkit } from "tend"
 export default defineToolkit({
   id: "sdk",
   name: "Sdk",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {
@@ -2165,6 +2178,7 @@ export const AROUND_TOOL = `import { defineToolkit, done, refused, type Json } f
 export default defineToolkit({
   id: "reach",
   name: "Reach",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {
@@ -2193,6 +2207,7 @@ export const START_DRAWER = `import { defineToolkit } from "tend"
 export default defineToolkit({
   id: "drawer",
   name: "Drawer",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {
@@ -2223,6 +2238,7 @@ export const OWN_STARTS = `import { defineToolkit, type Json } from "tend"
 export default defineToolkit({
   id: "own",
   name: "Own",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {
@@ -2244,6 +2260,7 @@ const question = { question: "Which shelf?", options: [{ label: "Top", consequen
 export default defineToolkit({
   id: "asking",
   name: "Asking",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

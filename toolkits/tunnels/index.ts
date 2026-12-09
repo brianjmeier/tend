@@ -137,6 +137,7 @@ const portInput = { port: { type: "number", description: `The remote machine's p
 export default defineToolkit({
   id: "tunnels",
   name: "Tunnels",
+  needs: "Needs nothing beside it.",
   settings: [
     { id: SCRIPT, label: "The tunnel script on this Mac", default: "tunnel", control: { kind: "text", trims: true }, refuses: refusesNothing, critical: { why: "it names the script run on this Mac" } },
     { id: HOST, label: "The remote machine the tunnels reach", default: "", control: { kind: "sshHost" }, refuses: refusesNothing, critical: { why: "it decides which machine the tunnels reach" } },

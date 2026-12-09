@@ -15,6 +15,7 @@ const STUCK = (shelf: number, holder: string, at: string): string => `the shelf 
 const lamp = defineToolkit({
   id: "lamp",
   name: "Lamp",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

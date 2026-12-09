@@ -20,6 +20,7 @@ const allowing = (id: string, on: string, rule: (call: GatedCall) => Ruling): To
   defineToolkit({
     id,
     name: `Toolkit ${id}`,
+    needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
     tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => done("rules", "reviewer requests") } },

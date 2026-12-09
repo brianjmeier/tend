@@ -16,6 +16,7 @@ const REFUSALS_KEPT = 300
 const SHELF = defineToolkit({
   id: "shelf",
   name: "Shelf",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: { put: { says: "Puts one item on the shelf.", input: { item: "string" }, onlyReads: false, call: async (_tend, input) => doneAll({ put: input.item }) } },
@@ -98,6 +99,7 @@ describe("a call a toolkit's own code makes is judged by Safety's rules as that 
   const STOCKER = defineToolkit({
     id: "stocker",
     name: "Stocker",
+    needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
     tools: { look: { says: "Looks at the stock.", input: {}, onlyReads: true, call: async () => doneAll({ looked: true }) } },
@@ -141,6 +143,7 @@ describe("a call a pressed tool makes is judged as the person's", () => {
   const KNOCKER = defineToolkit({
     id: "knocker",
     name: "Knocker",
+    needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
     tools: { knock: { says: "Puts a knock on the shelf.", input: {}, onlyReads: false, call: async (tend) => tend.call("shelf.put", { item: "knock" }) } },

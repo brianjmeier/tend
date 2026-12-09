@@ -154,6 +154,7 @@ const openList = async (tend: Tend): Promise<Json> => ({ from: "follow-ups", gro
 export default defineToolkit({
   id: "follow-ups",
   name: "Follow-ups",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {},

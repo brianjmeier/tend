@@ -264,6 +264,7 @@ const refusing = { calls: [] as readonly string[] }
 const WARDEN = defineToolkit({
   id: "warden",
   name: "Warden",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: { refusing: { says: "The calls the warden refuses today.", input: {}, onlyReads: true, call: async () => done("refusing", [...refusing.calls]) } },
@@ -867,6 +868,7 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
 const CRASH = defineToolkit({
   id: "pr",
   name: "Pull requests",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

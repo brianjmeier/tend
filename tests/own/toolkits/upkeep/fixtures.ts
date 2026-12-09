@@ -147,6 +147,7 @@ const CALLED: readonly (readonly [string, Json])[] = [
 export const shed = defineToolkit({
   id: "shed",
   name: "Shed",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {},

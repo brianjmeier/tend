@@ -66,6 +66,7 @@ export type RedefiningDeclaration = { readonly host: string; readonly tools: { r
 export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly id: ToolkitId
   readonly name: string
+  readonly needs: string
   readonly settings: readonly SettingDecl[]
   readonly secrets: readonly SecretDecl[]
   readonly tools: { readonly [Name in keyof A]: Tool<A[Name]> }
@@ -99,6 +100,7 @@ export type SupervisingDeclaration<Ss extends readonly unknown[]> = { readonly c
 type ToolkitHeld<A extends ToolInputs, Ls extends readonly unknown[], Ss extends readonly unknown[]> = {
   readonly id: string
   readonly name: string
+  readonly needs: string
   readonly settings: readonly SettingDeclaration[]
   readonly secrets: readonly SecretDeclaration[]
   readonly tools: { readonly [Name in keyof A]: ToolDeclaration<A[Name]> }
@@ -139,9 +141,10 @@ export const defineToolkit = <const A extends ToolInputs, const Ls extends reado
     const components = componentsOf(declaration.components, id, fault)
     const templates = templatesOf(declaration.components, fault)
     const name = namedOf(declaration.name, fault)
+    const needs = needsOf(declaration.needs, fault)
     const redefines = "redefines" in declaration && declaration.redefines !== null ? redefiningOf(declaration.redefines, id, names, fault) : null
     if (names.length === 0 && listens.length === 0 && publishes.length === 0 && words.length === 0 && supervises === null && skills.length === 0 && Object.keys(components).length === 0) fault("tools", HOLDS_NOTHING)
-    return { id, name, settings, secrets, tools: tools as Toolkit<A>["tools"], listens, publishes, words, base, supervises, skills, toolSkills, components, templates, redefines, ended: fn(declaration.ended, "ended", fault) }
+    return { id, name, needs, settings, secrets, tools: tools as Toolkit<A>["tools"], listens, publishes, words, base, supervises, skills, toolSkills, components, templates, redefines, ended: fn(declaration.ended, "ended", fault) }
   })
 
 const NAME_WORDS = 'must be the toolkit\'s name in the words a person reads, as name: "Pull requests" for a toolkit with the id pr'
@@ -171,6 +174,10 @@ const redefiningOf = (declared: unknown, toolkit: ToolkitId, names: readonly str
   if (real.length === 0) fault("redefines.tools", "is empty: a toolkit that redefines a server hides or changes at least one of its tools")
   return { host, tools: Object.fromEntries(real.map((name) => [name, redefinedOf(tools[name], toolkit, names, `redefines.tools.${name}`, fault)])) }
 }
+
+const NEEDS_WORDS = 'must say in a sentence what this toolkit needs beside it to work, which another Tendy reads before it sets the toolkit up, as needs: "Carried by the head of a garden with pr and github; the garden needs a repository and Automations on", or needs: "Needs nothing beside it."'
+
+const needsOf = (declared: unknown, fault: Fault): string => (typeof declared === "string" && declared.trim() !== "" ? declared.trim() : fault("needs", NEEDS_WORDS))
 
 const HOLDS_NOTHING = "is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a word it says more about, a supervisor, a skill or a component"
 

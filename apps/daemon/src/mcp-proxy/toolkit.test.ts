@@ -112,6 +112,7 @@ const listTables: FakeTool = {
 const kettle = defineToolkit({
   id: "kettle",
   name: "Kettle",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {
@@ -136,6 +137,7 @@ const kettle = defineToolkit({
 const shed = defineToolkit({
   id: "shed",
   name: "Shed",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: { peek: { says: "Peek at the tables.", input: {}, onlyReads: true, call: async (tend) => tend.proxied("list_tables", {}) } },

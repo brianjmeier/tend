@@ -84,6 +84,7 @@ const onPicked = (picked: Picked, act: (id: TendyId) => Promise<Answer>): Promis
 export default defineToolkit({
   id: "garden",
   name: "Garden",
+  needs: "Every role holds it; needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

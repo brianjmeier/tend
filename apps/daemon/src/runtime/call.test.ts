@@ -78,6 +78,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
   const shelf = defineToolkit({
     id: "shelf",
     name: "Shelf",
+    needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
     tools: {
@@ -118,6 +119,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
   const probe = defineToolkit({
     id: "probe",
     name: "Probe",
+    needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
     tools: {
@@ -191,6 +193,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
   const git = defineToolkit({
     id: "git",
     name: "Git",
+    needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
     tools: {
@@ -228,6 +231,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
   const watch = defineToolkit({
     id: "watch",
     name: "Watch",
+    needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
     tools: {

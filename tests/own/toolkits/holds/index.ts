@@ -22,6 +22,7 @@ const heldWords = async (tend: Tend): Promise<string | null> => {
 export default defineToolkit({
   id: "holds",
   name: "Holds",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

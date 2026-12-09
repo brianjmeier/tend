@@ -7,6 +7,7 @@ const itemsOf = (kept: Json | null): readonly string[] => decodedOr(list(text), 
 export default defineToolkit({
   id: "shelf",
   name: "Shelf",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

@@ -28,6 +28,7 @@ const HELD = "held for a second look"
 const holding = defineToolkit({
   id: "holding",
   name: "Holding",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {},
@@ -55,6 +56,7 @@ const waiting: Toolkit = { ...approval, tools: { ...approval.tools, approve: { .
 const lookalike = defineToolkit({
   id: "lookalike",
   name: "Lookalike",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

@@ -12,6 +12,7 @@ const refusingOf = (fault: Fault): Refusing => {
 export default defineToolkit({
   id: "github",
   name: "GitHub",
+  needs: "Needs a GitHub sign-in that gh or git can use on the machine the garden runs on; carried beside pr.",
   settings: [],
   secrets: [],
   tools: {

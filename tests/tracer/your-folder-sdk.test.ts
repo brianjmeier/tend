@@ -19,6 +19,7 @@ import { defineToolkit, done } from "tend"
 export default defineToolkit({
   id: "lamp",
   name: basename("/toolkits/Lamp"),
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: { lit: { says: "Says whether the lamp is lit.", input: {}, onlyReads: ${onlyReads}, call: async () => done("lit", true) } },
@@ -188,7 +189,7 @@ describe("the tracer: a toolkit in a folder outside the tree type-checks and run
   })
 
   test("a type error in the toolkit turns the type-check red, naming the file", () => {
-    expect([seen.mistyped.code, seen.mistyped.said]).toEqual([2, expect.stringContaining("toolkits/lamp/index.ts(10,")])
+    expect([seen.mistyped.code, seen.mistyped.said]).toEqual([2, expect.stringContaining("toolkits/lamp/index.ts(11,")])
   })
 
   test("a wrong expectation turns the test red", () => {

@@ -82,6 +82,7 @@ const factsOf = (tend: Tend, words: Words): Gathered => {
 export default defineToolkit({
   id: "upkeep",
   name: "Upkeep",
+  needs: "One keeper Tendy in role upkeep, on the machine that keeps Home, in a garden on Tend's repository; Automations on.",
   settings: [],
   secrets: [],
   tools: {

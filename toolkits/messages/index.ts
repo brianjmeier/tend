@@ -142,6 +142,7 @@ const asking = {
 export default defineToolkit({
   id: "messages",
   name: "Messages",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

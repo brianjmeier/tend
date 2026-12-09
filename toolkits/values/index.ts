@@ -313,6 +313,7 @@ const read = async (tend: Tend, name: string): Promise<Answer> => {
 export default defineToolkit({
   id: "values",
   name: "Values",
+  needs: "Every role holds it; needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

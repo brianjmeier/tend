@@ -12,6 +12,7 @@ const LAMP = `import { defineToolkit, done } from "tend"
 export default defineToolkit({
   id: "lamp",
   name: "Lamp",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: { lit: { says: "Says whether the lamp is lit.", input: {}, onlyReads: true, call: async () => done("lit", true) } },
