@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 
 import { cx } from "./icons"
-import { Marked } from "./source-mark"
+import { Marked, type Mark } from "./source-mark"
 import { GlyphPress } from "./glyph-press"
 
 export type RecordMarks = { readonly [attribute: `data-${string}`]: string }
@@ -10,12 +10,12 @@ const LINE = "flex min-h-[44px] min-w-0 flex-wrap items-center gap-x-3 gap-y-2 p
 
 export const UNDER_MARK = "pl-[26px]"
 
-export function RecordLine({ marks, title, from, facts, ends, under, busy }: { readonly marks: RecordMarks; readonly title: ReactNode; readonly from: string | null; readonly facts: ReactNode; readonly ends: ReactNode; readonly under: ReactNode; readonly busy: boolean }) {
+export function RecordLine({ marks, title, from, facts, ends, under, busy }: { readonly marks: RecordMarks; readonly title: ReactNode; readonly from: Mark | null; readonly facts: ReactNode; readonly ends: ReactNode; readonly under: ReactNode; readonly busy: boolean }) {
   return (
     <li data-list-item="" {...marks} aria-busy={busy} className="@container/record border-b border-line">
       <div className={LINE}>
         <span data-record-title="" className="flex min-w-[180px] flex-1 flex-wrap items-center gap-2 break-words">{title}</span>
-        {from === null ? null : <Marked from={from}>{null}</Marked>}
+        {from === null ? null : <Marked mark={from}>{null}</Marked>}
         {facts === null && ends === null ? null : (
           <span className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-3 @max-[520px]/record:contents">
             {facts === null ? null : (

@@ -13,7 +13,7 @@ import { ListRows } from "./list-items"
 import type { MachinePicks } from "./machine-picks"
 import { Note } from "./note"
 import { SecretEntry } from "../kit/secret-entry"
-import { SourceMark, SourceMarkOrNone } from "../kit/source-mark"
+import { SourceMark, SourceMarkOrNone, type Mark } from "../kit/source-mark"
 import { JsonCode } from "./json-code"
 import { pickedField } from "./kind-fields"
 import type { DeclaredState, Listing } from "./use-declared"
@@ -72,14 +72,15 @@ export const SET_HERE = "set here"
 
 export const asWords = (name: string): string => `as ${name}`
 
-export const markOf = (from: From, at: RowAt): string | null => {
+const sourceOf = (from: From, at: RowAt): Mark | null => {
   if (at.marks === "machine" || from.kind === "machine" || from.kind === "unheard") return null
-  if (isHere(from, at.here)) return SET_HERE
-  if (from.kind === "chosen") return asWords(at.nameOf(from.at))
-  return at.marks === "garden" ? asWords(HOME_NAME) : null
+  if (isHere(from, at.here)) return { words: SET_HERE, tone: "accent" }
+  return { words: asWords(from.kind === "chosen" ? at.nameOf(from.at) : HOME_NAME), tone: "plain" }
 }
 
-const NOT_HEARD = "not heard from"
+export const markOf = (from: From, at: RowAt): Mark | null => (at.marks === "garden" && at.drawn === "live" ? sourceOf(from, at) : null)
+
+const NOT_HEARD: Mark = { words: "not heard from", tone: "plain" }
 
 function RowNote({ setting, state }: { readonly setting: Setting; readonly state: DeclaredState }) {
   return <Note notice={state.notes.get(setting.id) ?? null} />
@@ -96,7 +97,7 @@ export function SecretRow({ listed, state, at }: { readonly listed: ListedSettin
     <div data-setting={setting.id} className={SETTING}>
       <div className={HEAD}>
         <span className={WRAPPED_LABEL}>{setting.label}</span>
-        <SourceMark from={at.facts.secrets} />
+        <SourceMark mark={{ words: at.facts.secrets, tone: "plain" }} />
         {replacing ? null : (
           <End>
             <Press kind="quiet" icon="retry" onClick={() => setReplacing(true)}>
@@ -118,7 +119,7 @@ export function SecretAway({ listed, at, machine }: { readonly listed: ListedSet
     <div data-setting={setting.id} className={SETTING}>
       <div className={HEAD}>
         <span className={WRAPPED_LABEL}>{setting.label}</span>
-        <SourceMark from={at.facts.secrets} />
+        <SourceMark mark={{ words: at.facts.secrets, tone: "plain" }} />
       </div>
       <p className="m-0 pb-1 text-meta text-muted">{`Replaced on ${machine} itself.`}</p>
     </div>
@@ -132,7 +133,7 @@ export function ValueRow({ listed, control, state, at, below }: { readonly liste
     <div data-setting={setting.id} className={SETTING}>
       <div className={HEAD}>
         <span className={WRAPPED_LABEL}>{setting.label}</span>
-        <SourceMarkOrNone from={markOf(now.from, at)} />
+        <SourceMarkOrNone mark={markOf(now.from, at)} />
         <Field listed={listed} control={control} now={now} state={state} at={at} />
       </div>
       {below}
@@ -166,7 +167,7 @@ export function ListRow({ listed, control, state, at }: { readonly listed: Liste
       <div data-setting={setting.id} className={SETTING}>
         <div className={HEAD}>
           <span className={WRAPPED_LABEL}>{setting.label}</span>
-          <SourceMarkOrNone from={markOf(listed.from, at)} />
+          <SourceMarkOrNone mark={markOf(listed.from, at)} />
           {own ? (
             <End>
               <Press kind="ghost" icon="trash" onClick={() => void state.write(setting, { kind: "default" })}>
@@ -205,7 +206,7 @@ export function ListRow({ listed, control, state, at }: { readonly listed: Liste
 
 export function FallbackSetting({ listed, state, at, picks }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly at: GardenRowAt; readonly picks: MachinePicks }) {
   const { setting } = listed
-  const maps = shownItems(listed, state.edits.get(setting.id), at.here).map((item) => ({ value: item.value, keptAbove: isHere(item.from, at.here) || item.from.kind === "default" ? null : (markOf(item.from, at) ?? NOT_HEARD) }))
+  const maps = shownItems(listed, state.edits.get(setting.id), at.here).map((item) => ({ value: item.value, keptAbove: isHere(item.from, at.here) || item.from.kind === "default" ? null : (sourceOf(item.from, at) ?? NOT_HEARD) }))
   return (
     <div data-setting={setting.id}>
       <FallbackMaps maps={maps} offers={{ picks, machines: at.facts.machines, roles: at.facts.mapRoles, gardens: at.facts.gardens }} picker={at.calls.picker} measure={useScroll()} write={(own) => state.save(setting, own)} />

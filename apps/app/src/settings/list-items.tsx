@@ -12,6 +12,7 @@ import { Opener, useFocusBack } from "./focus-back"
 import { ItemEntry, NO_EXTRA, NOTHING_FIXED, type ItemOffers } from "./item-entry"
 import { Note } from "./note"
 import { RecordLine, RecordOpen, Records } from "../kit/records"
+import type { Mark } from "../kit/source-mark"
 import { GlyphPress } from "../kit/glyph-press"
 
 export const titleOf = (item: Json, field: string): string => {
@@ -59,7 +60,7 @@ export type ListItems = {
   readonly offers: ItemOffers
   readonly items: readonly ListItem[]
   readonly isOwn: (from: From) => boolean
-  readonly words: (from: From) => string | null
+  readonly words: (from: From) => Mark | null
   readonly write: (own: readonly Json[]) => void
   readonly save: (own: readonly Json[]) => Promise<Notice | null>
 }

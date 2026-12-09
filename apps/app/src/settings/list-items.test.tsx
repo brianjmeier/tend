@@ -12,6 +12,8 @@ import type { ItemOffers } from "./item-entry"
 import { ListRows } from "./list-items"
 import { Timed } from "../../test-support/descriptions/seen"
 
+const SET_HERE = { words: "set here", tone: "accent" } as const
+
 afterEach(cleanup)
 
 const HOME = TendyId.spelled("t-home")
@@ -48,7 +50,7 @@ const shown = (items: readonly Json[]) => {
     return null
   }
   const listed: readonly ListItem[] = items.map((value) => ({ value, from: { kind: "chosen", at: HOME } }))
-  render(<ListRows label="Shifts" titledBy="name" shows={[]} starts={STARTS} fields={FIELDS} offers={offers([])} items={listed} isOwn={() => true} words={() => "set here"} write={() => {}} save={save} />, { wrapper: Timed })
+  render(<ListRows label="Shifts" titledBy="name" shows={[]} starts={STARTS} fields={FIELDS} offers={offers([])} items={listed} isOwn={() => true} words={() => SET_HERE} write={() => {}} save={save} />, { wrapper: Timed })
   return { saved }
 }
 
@@ -69,7 +71,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
       { path: ["ends", "kind"], label: "Ends", control: { kind: "select", options: [{ value: "at", words: "Ends at a set time" }, { value: "never", words: "Does not end" }] }, when: null },
     ]
     const listed: readonly ListItem[] = [{ name: "night", ends: { kind: "never" } }, { name: "day", ends: { kind: "at" } }].map((value) => ({ value, from: { kind: "chosen", at: HOME } }))
-    render(<ListRows label="Shifts" titledBy="name" shows={[["ends", "kind"]]} starts={STARTS} fields={ends} offers={offers([])} items={listed} isOwn={() => true} words={() => "set here"} write={() => {}} save={async () => null} />, { wrapper: Timed })
+    render(<ListRows label="Shifts" titledBy="name" shows={[["ends", "kind"]]} starts={STARTS} fields={ends} offers={offers([])} items={listed} isOwn={() => true} words={() => SET_HERE} write={() => {}} save={async () => null} />, { wrapper: Timed })
     expect([within(document.body).getByText("Does not end") !== null, within(document.body).getByText("Ends at a set time") !== null]).toEqual([true, true])
   })
 
@@ -90,7 +92,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
       { path: ["ends", "at"], label: "Until", control: { kind: "moment" }, when: { path: ["ends", "kind"], is: ["at"] } },
     ]
     const listed: readonly ListItem[] = ([{ name: "night", ends: { kind: "never" } }, { name: "day", ends: { kind: "at", at: "2027-11-27T16:51:00.000Z" } }] as readonly Json[]).map((value) => ({ value, from: { kind: "chosen", at: HOME } }))
-    render(<ListRows label="Shifts" titledBy="name" shows={[["ends", "kind"], ["ends", "at"]]} starts={STARTS} fields={ends} offers={offers([])} items={listed} isOwn={() => true} words={() => "set here"} write={() => {}} save={async () => null} />, { wrapper: Timed })
+    render(<ListRows label="Shifts" titledBy="name" shows={[["ends", "kind"], ["ends", "at"]]} starts={STARTS} fields={ends} offers={offers([])} items={listed} isOwn={() => true} words={() => SET_HERE} write={() => {}} save={async () => null} />, { wrapper: Timed })
     expect([within(document.body).getByText("Does not end") !== null, within(document.body).getByText("Ends at a set time · 27 Nov 2027, 17:51") !== null]).toEqual([true, true])
   })
 
@@ -159,7 +161,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
       { path: ["kind"], label: "Kind", control: { kind: "programKind", machine: ["machine"] }, when: null },
     ]
     const slow: ItemOffers = { ...offers([]), programsOn: (machine) => new Promise((resolve) => void answers.set(machine, resolve)) }
-    render(<ListRows label="Programs" titledBy="name" shows={[]} starts={{ machine: "", kind: "" }} fields={fields} offers={slow} items={[]} isOwn={() => true} words={() => "set here"} write={() => {}} save={async () => null} />, { wrapper: Timed })
+    render(<ListRows label="Programs" titledBy="name" shows={[]} starts={{ machine: "", kind: "" }} fields={fields} offers={slow} items={[]} isOwn={() => true} words={() => SET_HERE} write={() => {}} save={async () => null} />, { wrapper: Timed })
     await press(document.querySelector("button") as HTMLElement)
     await pick("Machine", "devbox")
     await pick("Machine", "This machine")
@@ -218,7 +220,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
       { path: ["until"], label: "Until", control: { kind: "moment" }, when: null },
       { path: ["on"], label: "Turned on", control: { kind: "toggle" }, when: null },
     ]
-    render(<ListRows label="Shifts" titledBy="name" shows={[]} starts={{ name: "", shift: "day", where: { machine: "" }, who: null, until: "", on: false }} fields={fields} offers={offers([])} items={[]} isOwn={() => true} words={() => "set here"} write={() => {}} save={async () => null} />, { wrapper: Timed })
+    render(<ListRows label="Shifts" titledBy="name" shows={[]} starts={{ name: "", shift: "day", where: { machine: "" }, who: null, until: "", on: false }} fields={fields} offers={offers([])} items={[]} isOwn={() => true} words={() => SET_HERE} write={() => {}} save={async () => null} />, { wrapper: Timed })
     await press(within(document.body).getByRole("button", { name: "Add" }))
     const reached = [...entry().querySelectorAll("[data-field]")].map((field) => [field.getAttribute("data-field"), [...field.querySelectorAll<HTMLElement>("input, button, textarea, [role=radio], [role=switch]")].some((one) => one.tabIndex >= 0 && one.getAttribute("type") !== "hidden")])
     expect(reached).toEqual([["name", true], ["shift", true], ["where.machine", true], ["who", true], ["until", true], ["on", true]])
@@ -259,7 +261,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
       saved.push(own)
       return null
     }
-    render(<ListRows label="Notes" titledBy="name" shows={[]} starts={{ name: "", says: "" }} fields={fields} offers={offers([])} items={[]} isOwn={() => true} words={() => "set here"} write={() => {}} save={save} />, { wrapper: Timed })
+    render(<ListRows label="Notes" titledBy="name" shows={[]} starts={{ name: "", says: "" }} fields={fields} offers={offers([])} items={[]} isOwn={() => true} words={() => SET_HERE} write={() => {}} save={save} />, { wrapper: Timed })
     await press(within(document.body).getByRole("button", { name: "Add" }))
     fireEvent.change(within(entry()).getByRole("textbox", { name: "Name" }), { target: { value: "  night shift\t" } })
     fireEvent.change(within(entry()).getByRole("textbox", { name: "Says" }), { target: { value: "  keep it short  " } })

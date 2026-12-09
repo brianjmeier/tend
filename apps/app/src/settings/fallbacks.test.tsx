@@ -79,6 +79,9 @@ const P = "The program's default · default effort"
 
 const kept = (...values: readonly unknown[]): readonly KeptMap[] => values.map((value) => ({ value: value as Json, keptAbove: null }))
 
+const FROM_HOME = { words: "from Home", tone: "plain" } as const
+const FROM_SHOP = { words: "from Shop", tone: "plain" } as const
+
 type Writes = (readonly Json[])[]
 
 type Sizes = { readonly wide: number; readonly cardTall: (id: string) => number; readonly words: (text: string) => Size }
@@ -189,7 +192,7 @@ describe("the fallback editor hosted on its own", () => {
   })
 
   test("a map kept above says where with the words it is handed and has no presses", async () => {
-    const shown = hostedWith([{ value: DAILY as unknown as Json, keptAbove: "from Home" }], null, sized(AS_ESTIMATED))
+    const shown = hostedWith([{ value: DAILY as unknown as Json, keptAbove: FROM_HOME }], null, sized(AS_ESTIMATED))
     await waitFor(() => expect(mapRow("accounts", "daily")).not.toBeNull())
     const row = within(mapRow("accounts", "daily"))
     expect([row.getByText("from Home") !== null, row.queryByRole("button", { name: "Remove daily" }), row.queryAllByRole("button").filter((one) => one.hasAttribute("aria-haspopup"))]).toEqual([true, null, []])
@@ -202,8 +205,8 @@ describe("the fallback editor hosted on its own", () => {
     console.error = (...words: readonly unknown[]) => void said.push(words.map(String).join(" "))
     hostedWith(
       [
-        { value: DAILY as unknown as Json, keptAbove: "from Home" },
-        { value: { ...DAILY, start: "b" } as unknown as Json, keptAbove: "from Shop" },
+        { value: DAILY as unknown as Json, keptAbove: FROM_HOME },
+        { value: { ...DAILY, start: "b" } as unknown as Json, keptAbove: FROM_SHOP },
       ],
       null,
       sized(AS_ESTIMATED),
@@ -717,7 +720,7 @@ describe("a map's name and what it applies to", () => {
   })
 
   test("a map kept above reads its roles by their names, a role no longer offered by the name made from it, never an id", async () => {
-    hostedWith([{ value: { ...DAILY, applies: { kind: "roles", roles: ["safety-reviewer", "root-digger"] } } as unknown as Json, keptAbove: "from Home" }], null, sized(AS_ESTIMATED))
+    hostedWith([{ value: { ...DAILY, applies: { kind: "roles", roles: ["safety-reviewer", "root-digger"] } } as unknown as Json, keptAbove: FROM_HOME }], null, sized(AS_ESTIMATED))
     await waitFor(() => expect(mapRow("accounts", "daily")).not.toBeNull())
     expect(within(mapRow("accounts", "daily")).getByText(/^Applies to /).textContent).toBe("Applies to Safety reviewer, Root digger")
   })

@@ -560,7 +560,7 @@ describe("writing, per control", () => {
     const home = atHome([SAFETY], ALWAYS)
     await openHome(home.client)
     await press(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }))
-    await waitFor(() => expect(mark("gate.safety")).toBe("set here"))
+    await waitFor(() => expect(home.lists()).toBe(2))
     expect(home.writes()).toEqual([{ tendy: HOME, id: SettingId.spelled("gate.safety"), path: [], value: "yolo" }])
     expect(home.lists()).toBe(2)
   })
@@ -585,7 +585,7 @@ describe("writing, per control", () => {
     })
     const offered = items.map((item) => item.textContent)
     await press(items[2] as HTMLElement)
-    await waitFor(() => expect(mark("models.release")).toBe("set here"))
+    await waitFor(() => expect(home.writes().length).toBe(1))
     expect([shown, offered, home.writes()]).toEqual(["Never", ["Never", "After 5 minutes idle", "After 15 minutes idle", "After 30 minutes idle", "After 60 minutes idle"], [{ tendy: HOME, id: SettingId.spelled("models.release"), path: [], value: "15" }]])
   })
 
@@ -593,7 +593,7 @@ describe("writing, per control", () => {
     const home = atHome([SOUND], ALWAYS)
     await openHome(home.client)
     await press(within(row("agents.sound")).getByRole("switch", { name: "Sound" }))
-    await waitFor(() => expect(mark("agents.sound")).toBe("set here"))
+    await waitFor(() => expect(home.writes().length).toBe(1))
     expect(home.writes().map((write) => write.value)).toEqual([false])
     expect(within(row("agents.sound")).getByRole("switch").getAttribute("aria-checked")).toBe("false")
   })
@@ -605,7 +605,7 @@ describe("writing, per control", () => {
     fireEvent.change(field, { target: { value: "/srv/shelf.git" } })
     expect(home.writes()).toEqual([])
     await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
-    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("set here"))
+    await waitFor(() => expect(home.writes().length).toBe(1))
     fireEvent.change(field, { target: { value: "/srv/other.git" } })
     await act(async () => void fireEvent.blur(field))
     await waitFor(() => expect(home.writes().map((write) => write.value)).toEqual(["/srv/shelf.git", "/srv/other.git"]))
@@ -623,10 +623,10 @@ describe("writing, per control", () => {
     const home = atHome([SAFETY], ALWAYS)
     await openHome(home.client)
     await press(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }))
-    await waitFor(() => expect(mark("gate.safety")).toBe("set here"))
+    await waitFor(() => expect(home.writes().length).toBe(1))
     expect(within(row("gate.safety")).queryByRole("button", { name: /^Use / })).toBeNull()
     await press(within(row("gate.safety")).getByRole("radio", { name: "Reviews each call" }))
-    await waitFor(() => expect(mark("gate.safety")).toBe(""))
+    await waitFor(() => expect(home.writes().length).toBe(2))
     expect(home.writes().at(-1)!.value).toBeNull()
     expect(within(row("gate.safety")).getByRole("radio", { name: "Reviews each call" }).getAttribute("aria-checked")).toBe("true")
   })
@@ -944,12 +944,13 @@ describe("a garden's settings", () => {
     expect([shown.client.calls.filter((call) => call.name === "settings.change").at(-1)?.input, within(row(SAFETY.id)).getByRole("radio", { name: "Lets every call through" }).getAttribute("aria-checked")]).toEqual([{ garden: BUILDER, changes: [{ id: SAFETY.id, value: null, was: "reviewing" }] }, "true"])
   })
 
-  test("each row says where its value comes from: nothing at Home's default, set here, as Home, or as the garden above by its name", async () => {
+  test("each row says where its value comes from: nothing on Home's rows, set here, as Home, or as the garden above by its name", async () => {
     const shown = atHome([REPOSITORY, SOUND], ALWAYS)
     await openHome(shown.client)
     expect(mark(REPOSITORY.id)).toBe("")
     await typeInto(REPOSITORY.id, "/srv/home.git")
-    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("set here"))
+    await waitFor(() => expect(shown.writes().length).toBe(1))
+    expect(mark(REPOSITORY.id)).toBe("")
     await openGarden(shown.client, "builder 1")
     expect([mark(REPOSITORY.id), fieldOf(REPOSITORY.id).value, mark(SOUND.id)]).toEqual(["as Home", "/srv/home.git", "as Home"])
     await typeInto(REPOSITORY.id, "/srv/builder.git")
@@ -958,11 +959,20 @@ describe("a garden's settings", () => {
     expect([mark(REPOSITORY.id), fieldOf(REPOSITORY.id).value]).toEqual(["as builder 1", "/srv/builder.git"])
   })
 
+  test("a garden's own value is marked in the accent, one from above plainly", async () => {
+    const shown = atHome([REPOSITORY, SOUND], ALWAYS)
+    await chosenAt(shown.client, BUILDER, REPOSITORY.id, "/srv/builder.git")
+    await openGarden(shown.client, "builder 1")
+    const tone = (id: string): string | null => row(id).querySelector("[data-source-mark]")?.getAttribute("data-tone") ?? null
+    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("set here"))
+    expect([tone(REPOSITORY.id), mark(SOUND.id), tone(SOUND.id)]).toEqual(["accent", "as Home", "plain"])
+  })
+
   test("choosing in a garden writes to that garden's Tendy and leaves Home's as it was; typing Home's value back clears it, with no Use press anywhere", async () => {
     const shown = atHome([REPOSITORY], ALWAYS)
     await openHome(shown.client)
     await typeInto(REPOSITORY.id, "/srv/home.git")
-    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("set here"))
+    await waitFor(() => expect(shown.writes().length).toBe(1))
     await openGarden(shown.client, "builder 1")
     await typeInto(REPOSITORY.id, "/srv/builder.git")
     await waitFor(() => expect(mark(REPOSITORY.id)).toBe("set here"))
@@ -1078,12 +1088,12 @@ describe("saving (ledger 240 #4)", () => {
     fireEvent.change(field, { target: { value: "/srv/shelf.git" } })
     await act(async () => void fireEvent.blur(field))
     await act(async () => gated.open())
-    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("set here"))
+    await waitFor(() => expect(home.writes().length).toBe(2))
     expect(home.writes().map((write) => [write.id, write.value])).toEqual([
       ["gate.safety", "yolo"],
       [REPOSITORY.id, "/srv/shelf.git"],
     ])
-    expect(mark("gate.safety")).toBe("set here")
+    expect(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }).getAttribute("aria-checked")).toBe("true")
   })
 
   test("the page prints the edit while it is in flight, and the list read back takes it over", async () => {
@@ -1092,7 +1102,6 @@ describe("saving (ledger 240 #4)", () => {
     await openHome(gated.client)
     await press(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }))
     expect(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }).getAttribute("aria-checked")).toBe("true")
-    expect(mark("gate.safety")).toBe("set here")
     await act(async () => gated.open())
     await waitFor(() => expect(home.lists()).toBe(2))
     expect(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }).getAttribute("aria-checked")).toBe("true")
@@ -1123,13 +1132,13 @@ describe("a list", () => {
     expect(items(DECISIONS.id)).toEqual([])
   })
 
-  test("the garden's own items are rows titled by the declared field, chosen here, each with Remove, and each opens to edit", async () => {
+  test("Home's own items are rows titled by the declared field, with no mark of where they come from, each with Remove, and each opens to edit", async () => {
     const shown = atHome([DECISIONS], ALWAYS)
     await chosenFirst(shown, HOME, DECISIONS.id, [RUN, READ])
     await openHome(shown.client)
     expect(seen(DECISIONS.id)).toEqual([
-      ["Run the tests.", "set here", true],
-      ["Read the docs.", "set here", true],
+      ["Run the tests.", "", true],
+      ["Read the docs.", "", true],
     ])
     expect(within(row(DECISIONS.id)).getByRole("button", { name: "Run the tests." })).toBeDefined()
   })

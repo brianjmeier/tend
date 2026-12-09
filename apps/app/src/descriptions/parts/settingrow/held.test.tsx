@@ -109,11 +109,11 @@ const pickChange = async (view: View) => act(async () => void fireEvent.click(vi
 
 const answersOf = (seen: ReturnType<typeof onBoard>["seen"]) => seen.acts.filter((one) => one.kind === "answer")
 
-test("a proposals card draws its settings question as live rows holding the proposed values and says what each is now, not the question's lines", async () => {
+test("a proposals card draws its settings question as live rows holding the proposed values, with no mark of where they come from, and says what each is now, not the question's lines", async () => {
   const { view } = onBoard(mossDaemon(), proposals)
   const row = await soundRow(view)
   const card = view.container.querySelector<HTMLElement>("[data-question]")!
-  expect([within(row).getByRole("switch", { name: "Sound" }).getAttribute("aria-checked"), row.textContent?.includes("Now Off"), row.hasAttribute("data-changed-by-you")]).toEqual(["true", true, false])
+  expect([within(row).getByRole("switch", { name: "Sound" }).getAttribute("aria-checked"), row.textContent?.includes("Now Off"), row.hasAttribute("data-changed-by-you"), row.querySelector("[data-source-mark]")]).toEqual(["true", true, false, null])
   expect([card.textContent?.includes("Sound: Off → On"), card.textContent?.includes(MODELS_LINE)]).toEqual([false, false])
 })
 

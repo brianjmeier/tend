@@ -5,7 +5,7 @@ import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
 
 export const DrawnSourceMark = drawn(SourceMark, ({ props, kept }) => (
-  <Marked from={props.from}>
+  <Marked mark={{ words: props.from, tone: "plain" }}>
     {kept(props.children, Press)
       .slice(0, 1)
       .map((back) => (

@@ -19,6 +19,7 @@ import { ItemEntry, NO_EXTRA, NOTHING_FIXED, useReadings } from "./item-entry"
 import { textOf, type MachinePicks } from "./machine-picks"
 import { Note } from "./note"
 import { RecordLine, RemovePress } from "../kit/records"
+import type { Mark } from "../kit/source-mark"
 import { MARK } from "./row"
 
 export const countWords = (count: number): string => (count === 1 ? "1 model" : `${count} models`)
@@ -37,7 +38,7 @@ const machineName = (at: RowAt, machine: string): string => at.facts.machines.fi
 
 type Save = (own: readonly Json[]) => Promise<Notice | null>
 
-function ProgramRow({ item, at, own, picks, found, now, words, save }: { readonly item: ListItem; readonly at: number | null; readonly own: readonly Json[]; readonly picks: MachinePicks; readonly found: ReadonlyMap<string, ProgramsRead>; readonly now: number; readonly words: string | null; readonly save: Save }) {
+function ProgramRow({ item, at, own, picks, found, now, words, save }: { readonly item: ListItem; readonly at: number | null; readonly own: readonly Json[]; readonly picks: MachinePicks; readonly found: ReadonlyMap<string, ProgramsRead>; readonly now: number; readonly words: Mark | null; readonly save: Save }) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const name = textOf(item.value, "name")
   const kind = textOf(item.value, "kind")
@@ -152,7 +153,7 @@ function ProgramOffers({ rowAt, kept, fields, adding }: { readonly rowAt: RowAt;
   )
 }
 
-export function ProgramRows({ listed, list, state, rowAt, picks, words }: { readonly listed: ListedSetting; readonly list: ListControl; readonly state: DeclaredState; readonly rowAt: GardenRowAt; readonly picks: MachinePicks; readonly words: (item: ListItem) => string | null }) {
+export function ProgramRows({ listed, list, state, rowAt, picks, words }: { readonly listed: ListedSetting; readonly list: ListControl; readonly state: DeclaredState; readonly rowAt: GardenRowAt; readonly picks: MachinePicks; readonly words: (item: ListItem) => Mark | null }) {
   const found = useReadings((listed.items ?? []).map((item) => textOf(item.value, "machine")), rowAt.calls.programsOn)
   const kept = shownItems(listed, state.edits.get(listed.setting.id), rowAt.here).map((item) => item.value)
   return (

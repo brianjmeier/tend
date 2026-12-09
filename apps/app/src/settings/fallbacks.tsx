@@ -12,7 +12,7 @@ import type { Notice } from "../kit/refusal"
 import { fromOpener, fromPress, type DropdownFrom } from "../kit/dropdown"
 import { BANNED_FOR_TENDIES, entriesOf, NOT_STARTED, OPENS_ON_ROUTE, PickerPress, RoutePicker, type PickerHost, type Picks } from "../kit/route-picker"
 import { Segmented } from "../kit/segmented"
-import { SourceMarkOrNone } from "../kit/source-mark"
+import { SourceMarkOrNone, type Mark } from "../kit/source-mark"
 import {
   accountConditions,
   addAccount,
@@ -62,7 +62,7 @@ type Choice<T> = { readonly value: T; readonly label: string }
 
 type Machines = readonly Choice<string>[]
 
-export type KeptMap = { readonly value: Json; readonly keptAbove: string | null }
+export type KeptMap = { readonly value: Json; readonly keptAbove: Mark | null }
 
 export type MapOffers = { readonly picks: MachinePicks; readonly machines: Machines; readonly roles: readonly Choice<RoleId>[]; readonly gardens: readonly Choice<TendyId>[] }
 
@@ -561,7 +561,7 @@ function NameField({ value, onCommit, onRefused }: { readonly value: string; rea
   )
 }
 
-type MapRowData = { readonly map: ShownItem; readonly at: number | null; readonly keptAbove: string | null; readonly inexact: string | null; readonly apart: number; readonly clash: string | null }
+type MapRowData = { readonly map: ShownItem; readonly at: number | null; readonly keptAbove: Mark | null; readonly inexact: string | null; readonly apart: number; readonly clash: string | null }
 
 type RowProps = { readonly row: MapRowData; readonly offers: MapOffers; readonly picker: PickerHost; readonly measure: Measure; readonly seen: Seen; readonly save: (at: number, next: ShownItem | null) => Promise<Notice | null> }
 
@@ -827,7 +827,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
           </button>
         )}
         {editable ? <RemoveMap name={map.name} empty={map.cards.length === 0} onRemove={() => void written(null)} /> : null}
-        {editable ? null : <SourceMarkOrNone from={row.keptAbove} />}
+        {editable ? null : <SourceMarkOrNone mark={row.keptAbove} />}
       </div>
       {editable ? <AppliesPicker label={`Where ${map.name} applies`} applies={map.applies} offers={offers} onChange={(applies) => void written({ ...map, applies })} /> : <p className="m-0 pt-1 text-meta text-muted">{appliedWords(map.applies, offers)}</p>}
       {map.start === null && map.cards.length > 0 ? <p className="m-0 pt-1 text-meta text-red">No card starts this map</p> : null}
@@ -963,6 +963,8 @@ const readRows = (maps: readonly KeptMap[], machineOf: MachineOf, readKept: Read
   return { read: withClashes(read, named), own }
 }
 
+const sourceOf = (row: MapRowData): string | null => row.keptAbove?.words ?? null
+
 const withClashes = (read: readonly Read[], named: AppliesNamer): readonly Read[] => {
   const earlier: ShownItem[] = []
   return read.map((one) => {
@@ -997,7 +999,7 @@ const mapsIn = (items: readonly Json[], readKept: ReadKept): readonly ShownItem[
     return read.kind === "decoded" ? read.value.maps : []
   })
 
-const placeOf = (row: MapRowData): string => (row.at === null ? `above ${row.keptAbove}` : `here ${row.at}`)
+const placeOf = (row: MapRowData): string => (row.at === null ? `above ${sourceOf(row)}` : `here ${row.at}`)
 
 const rowKey = (row: MapRowData): string => `${row.map.kind} ${placeOf(row)} ${row.map.name}`
 

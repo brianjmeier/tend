@@ -83,7 +83,7 @@ export type Held = { readonly edit: Edit; readonly onEdit: (edit: Edit) => void 
 
 const REVIEWER_ON_THE_PAGE = "A reviewer is chosen on the settings page: this card changes only the settings it proposes."
 
-const heldAt = (at: GardenRowAt, refuse: () => void): GardenRowAt => ({ ...at, garden: { ...at.garden, reviewer: { ...at.garden.reviewer, keep: async () => refuse() } } })
+const heldAt = (at: GardenRowAt, refuse: () => void): GardenRowAt => ({ ...at, drawn: "held", garden: { ...at.garden, reviewer: { ...at.garden.reviewer, keep: async () => refuse() } } })
 
 const heldIn = (state: DeclaredState, id: string, held: Held, notes: ReadonlyMap<SettingId, Notice>, note: (id: SettingId, notice: Notice) => void): DeclaredState => ({
   ...state,
