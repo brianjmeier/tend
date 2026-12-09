@@ -75,6 +75,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
   const FERN = TendyId.spelled("t-fern")
   const hostings = new Map<string, Hosting>([[String(FERN), { kind: "away", machine: "devbox" as MachineId }]])
   let farHeard = true
+  let farLate = false
   const SPENT_ERRORS = Array.from({ length: 30 }, (_, at) => ({ status: 400 + at, words: `budget ${at} exceeded` }))
   const listedOf = (id: string, label: string, control: Control, value: Json, heading: string, chosen: boolean, from: From): ListedSetting => ({ setting: { id: SettingId.spelled(id), path: [], label, control, value }, heading, chosen, from, above: { kind: "default" }, aboveValue: null, default: null, items: null, critical: null })
   const SPENT = listedOf("models.spent", "Errors that mean a key is spent", { kind: "list", titledBy: "status", shows: [], starts: { status: 0, words: "" }, fields: [{ path: ["status"], label: "Status", control: { kind: "count", least: 100, most: 599 }, when: null }] }, SPENT_ERRORS, "Models", true, { kind: "chosen", at: HOME })
@@ -103,7 +104,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
       hosting: (garden: TendyId) => hostings.get(String(garden)) ?? { kind: "here" },
       changeThere: async (input: SettingsChange): Promise<Answer> => {
         sentThere.push(input)
-        return done("changed", input.changes.map((one) => String(one.id)))
+        return farLate ? { kind: "refused", refusal: { kind: { kind: "machine", fault: { id: "devbox", procedure: "settings.change", reason: { kind: "deadline" }, waited: 30_000 } }, why: "devbox did not answer in time" } } : done("changed", input.changes.map((one) => String(one.id)))
       },
       above: (garden: TendyId) => (garden === MOSS || garden === FERN ? [HOME] : []),
       named: (garden: TendyId) => GARDENS.find((one) => one.id === garden)?.name ?? String(garden),
@@ -218,6 +219,16 @@ describe("a Tendy's set with a setting the question says as code or not in words
     const before = [...sentThere]
     const decided = await choice?.decide(true, [])
     expect([asked, before, decided?.kind, sentThere]).toEqual([done("proposed", SETTINGS_PROPOSED), [], "decided", [{ garden: FERN, changes: [sound] }]] as never)
+  })
+
+  test("a far set whose answer comes too late, after the far machine may have written it, says it is not known whether it was written, never that it was refused", async () => {
+    const changing = changingOf(new Map())
+    await changing.change(tendy, { garden: FERN, changes: [{ id: SettingId.spelled("agents.sound"), value: true, was: null }] })
+    const [choice] = await changing.choices(HOME)
+    farLate = true
+    const decided = await choice?.decide(true, [])
+    farLate = false
+    expect(decided?.kind === "refused" ? decided.refusal.why : decided?.kind).toBe("devbox did not answer in time, so it is not known whether Fern's set was written there: read Fern's settings again with settings.read before you propose any of it again")
   })
 
   test("a garden on another machine whose settings have not come from there is refused unheard, and one on a machine with no link is refused unreachable", async () => {

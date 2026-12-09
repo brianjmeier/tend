@@ -435,10 +435,16 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return unoffered === null ? null : refused("invalid", `${shown.label} names ${unoffered}, which is not offered here: settings.read lists the roles, toolkits and boards it offers, so nothing was changed`)
   }
 
+  const lateThere = (garden: TendyId, answer: Answer): Answer => {
+    if (answer.kind !== "refused" || answer.refusal.kind.kind !== "machine" || answer.refusal.kind.fault.reason.kind !== "deadline") return answer
+    const name = nameOf(garden)
+    return { kind: "refused", refusal: { ...answer.refusal, why: `${answer.refusal.why}, so it is not known whether ${name}'s set was written there: read ${name}'s settings again with settings.read before you propose any of it again` } }
+  }
+
   const changed = async (changer: Changer, input: SettingsChange): Promise<Answer> => {
     const checked = await check(changer, input)
     if (checked.kind === "refused") return checked.answer
-    if (changer.kind === "proposed" && awayOn(input.garden) !== null) return options.changeThere({ garden: input.garden, changes: valuesOf(input.changes) })
+    if (changer.kind === "proposed" && awayOn(input.garden) !== null) return lateThere(input.garden, await options.changeThere({ garden: input.garden, changes: valuesOf(input.changes) }))
     if (changer.kind !== "tendy") return onMachine(input) ? options.writeAllHere(checked.chosen, (label) => movedWords(changer, label)) : settings.writeAll(scopeOf(input.garden), checked.chosen, (label) => movedWords(changer, label))
     const earlier = heldOf(changer.tendy)
     await hold(changer.tendy, input)
