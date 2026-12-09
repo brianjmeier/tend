@@ -3,6 +3,7 @@ import "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
+import { Timed } from "../../test-support/descriptions/seen"
 import { frame, openMenu } from "../../test-support/dom"
 import { Icon } from "./icons"
 import { ContextMenu, MenuButton, PressMenu, type MenuEntry } from "./menu"
@@ -29,7 +30,7 @@ const opened = async (trigger: HTMLElement): Promise<void> => {
 
 describe("a menu taller than the room it has", () => {
   test("a More menu and its Grows in list are each no taller than the room they have, and scroll inside", async () => {
-    const view = render(<MenuButton items={ITEMS} label="More" size={14} box={28} width={220} disabled={false} />)
+    const view = render(<MenuButton items={ITEMS} label="More" width={220} disabled={false} />, { wrapper: Timed })
     await opened(view.getByRole("button", { name: "More" }))
     const menu = view.getByRole("menu", { name: "More" })
     await act(async () => {
@@ -95,7 +96,7 @@ describe("a menu's choice", () => {
   test("choosing one closes the menu and its list and gives the focus back to the press that opened it", async () => {
     const chosen: string[] = []
     const roles = ["Digger", "Sifter", "Weeder"].map((label) => ({ value: label.toLowerCase(), label, onChoose: () => chosen.push(label) }))
-    const view = render(<MenuButton items={[{ kind: "choice", label: "Role", value: "digger", options: roles }]} label="More" size={14} box={28} width={220} disabled={false} />)
+    const view = render(<MenuButton items={[{ kind: "choice", label: "Role", value: "digger", options: roles }]} label="More" width={220} disabled={false} />, { wrapper: Timed })
     const more = view.getByRole("button", { name: "More" })
     await opened(more)
     await act(async () => {

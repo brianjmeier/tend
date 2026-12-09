@@ -4,9 +4,10 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
 import { Timed } from "../../test-support/descriptions/seen"
 import { NumberField } from "./number-field"
-import { IconButton, pressClass, StateDot } from "./primitives"
+import { pressClass, StateDot } from "./primitives"
 import { Segmented } from "./segmented"
 import { Switch } from "./switch"
+import { GlyphPress } from "./glyph-press"
 
 afterEach(cleanup)
 
@@ -56,7 +57,7 @@ describe("a glyph press on a row", () => {
   test("a row's remove press and a NumberField's steppers say their name in the kit's tip on keyboard focus, with no native title, at one size", async () => {
     const view = render(
       <>
-        <IconButton name="trash" label="Remove north" size={14} box={24} className="" onClick={() => {}} />
+        <GlyphPress glyph="trash" words="Remove north" keys={null} look="row" current={false} disabled={false} onPress={() => {}} />
         <NumberField label="Tendies running at once" value={2} least={1} most={8} digits={1} unit={null} onCommit={() => {}} />
       </>,
       { wrapper: Timed },

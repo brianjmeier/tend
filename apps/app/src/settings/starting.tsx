@@ -4,13 +4,13 @@ import { type ListedSetting, type RoleId, type RolesStarted } from "../../../../
 import { startPicked, startRemoved, startsOf, type OwnPair, type StartLine, type StartNote, type StartRow, type StartsReading, type StartsView } from "../../../../packages/view/src/starting"
 import { cx, Icon } from "../kit/icons"
 import { menuGroups, PressMenu, type MenuItem } from "../kit/menu"
-import { IconButton } from "../kit/primitives"
 import type { GardenRowAt } from "./row-at"
 import { isHere, shownItems } from "./edits"
 import { readingKey, useGardenReading, usePendingFocus, type GardenReading, type ReadGarden } from "./garden-reading"
 import { Note } from "./note"
 import { ROW } from "./row"
 import type { DeclaredState } from "./use-declared"
+import { GlyphPress } from "../kit/glyph-press"
 
 export type ReadStarts = ReadGarden<RolesStarted>
 
@@ -44,7 +44,7 @@ function RemovePress({ line, role, onRemove }: { readonly line: StartLine; reado
   const removes = line.removes
   if (removes === null) return null
   return (
-    <IconButton name="trash" label={`Remove ${line.label} from ${role}`} size={14} box={24} className="" onClick={() => onRemove(removes)} />
+    <GlyphPress glyph="trash" words={`Remove ${line.label} from ${role}`} keys={null} look="row" current={false} disabled={false} onPress={() => onRemove(removes)} />
   )
 }
 

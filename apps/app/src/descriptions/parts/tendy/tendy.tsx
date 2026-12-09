@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import { faceOf, shownNameOf } from "../../../../../../packages/view/src/index"
-import { GlyphPress, withKey } from "../../../composer/glyph-press"
 import { printedFor } from "../../../shell/keys"
 import { Sprite } from "../../../face/sprite"
 import { cx } from "../../../kit/icons"
@@ -18,6 +17,7 @@ import { useSeats } from "../../seats"
 import { useWindowPorts } from "../../window"
 import { useKeeping } from "../keeping"
 import { bubbleKey, bubbleStyleOf, CLOSED, coversPane, draggedTo, firstBubbleIn, GAP_PX, grippedAt, INSET_PX, keptBubbleOf, modeOf, onPhone, readingOf, shownIn, stepOf, type Grip, type Gripped, type Kept } from "./sizes"
+import { GlyphPress } from "../../../kit/glyph-press"
 
 const NOT_HERE = { words: "The garden in view is not here." }
 
@@ -171,8 +171,9 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
   const fullTurn = coversPane(kept, pane) && onPhone(pane)
   const grips = mode === "side" ? WIDE_GRIPS : mode === "split" ? PHONE_GRIPS : []
   const named = shownNameOf(live.data, planted)
-  const foldWords = escapeStops ? `Fold ${named}'s bubble` : withKey(`Fold ${named}'s bubble`, printedFor("out", "none"))
-  const words = kept.open ? foldWords : withKey(`Say something to ${named}`, printedFor("talk", "none"))
+  const foldKeys = escapeStops ? null : printedFor("out", "none")
+  const words = kept.open ? `Fold ${named}'s bubble` : `Say something to ${named}`
+  const keys = kept.open ? foldKeys : printedFor("talk", "none")
   return (
     <div data-tendy-corner="" className="pointer-events-none absolute inset-0 z-[2]">
       <div className={cx("absolute flex flex-col items-end justify-end", fullTurn && "keyboard:inset-0! keyboard:gap-0!")} style={{ top: INSET_PX, right: INSET_PX, bottom: INSET_PX, left: INSET_PX, gap: GAP_PX }}>
@@ -197,8 +198,8 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
                 </span>
               ) : null}
               <Standing tendy={tendy} />
-              <GlyphPress glyph={step.grows ? "grow" : "shrink"} words={step.words} hint={null} look="quiet" current={false} disabled={false} onPress={() => keep(step.to)} />
-              <GlyphPress glyph="fold" words={`Fold ${named}'s bubble`} hint={escapeStops ? null : printedFor("out", "none")} look="quiet" current={false} disabled={false} onPress={fold} />
+              <GlyphPress glyph={step.grows ? "grow" : "shrink"} words={step.words} keys={null} look="quiet" current={false} disabled={false} onPress={() => keep(step.to)} />
+              <GlyphPress glyph="fold" words={`Fold ${named}'s bubble`} keys={foldKeys} look="quiet" current={false} disabled={false} onPress={fold} />
             </div>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{talk(tendy, shownIn(kept, pane))}</div>
             {grips.map((grip) => (
@@ -208,7 +209,7 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
             ))}
           </div>
         ) : null}
-        <Tip text={words}>
+        <Tip text={words} keys={keys}>
           <button ref={press} type="button" data-tendy-press="" aria-label={words} aria-expanded={kept.open} className={cx("pointer-events-auto relative flex-none cursor-pointer rounded-full border-0 bg-transparent p-0", fullTurn && "keyboard:hidden", FOCUS_RING)} onClick={toggle}>
             <Sprite palette={who.palette} size="seated" pose={faceOf(planted.state).pose} ahead={null} />
             {waitsOnYou(live, tendy) ? <span data-waits-dot="" aria-hidden="true" className="absolute top-0 right-0 size-2.5 rounded-full bg-waits ring-2 ring-paper" /> : null}

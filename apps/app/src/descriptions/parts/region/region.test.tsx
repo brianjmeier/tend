@@ -26,7 +26,7 @@ test("Region shows each change proposed to it in its card as the board would sta
   const card = proposalCard(view)
   fireEvent.click(card)
   const bar = within(view.getByRole("toolbar", { name: "What you can do with Page" }))
-  expect([proposal.textContent, bar.getAllByRole("button").map((press) => press.getAttribute("aria-label"))]).toEqual(['Proposed by Fern · removes "Page"', ["Comment on Page (M)"]])
+  expect([proposal.textContent, bar.getAllByRole("button").map((press) => press.getAttribute("aria-label"))]).toEqual(['Proposed by Fern · removes "Page"', ["Comment on Page"]])
 })
 
 test("Region's bar on a region drawn in deletes what is drawn: Delete sends the erase of the drawing in that region, the same erase an agent's board.erase makes", () => {

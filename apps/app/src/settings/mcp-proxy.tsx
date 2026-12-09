@@ -5,7 +5,7 @@ import { isRecord, mcpProxyServersRead, SettingId, valueAt, type Answer, type Js
 import type { ToolsRead } from "../../../../packages/view/src/item-fields"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
-import { IconButton, Press, pressClass, StateDot } from "../kit/primitives"
+import { Press, pressClass, StateDot } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { noticeOf, outcomeOf } from "../outcome"
 import type { DeclaredState } from "./use-declared"

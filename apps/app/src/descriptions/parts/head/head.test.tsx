@@ -9,7 +9,7 @@ import type { Data } from "../../../../../../packages/view/src/index"
 import { EVERY_CALL, offeredBy } from "../../../../../../packages/view/src/offered"
 import { Surface } from "../../description"
 import { GARDEN_IN_VIEW } from "../../live"
-import { frame, openMenu } from "../../../../test-support/dom"
+import { frame, openMenu, tipSaid } from "../../../../test-support/dom"
 import { portsFor, windowFactsOn, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
 import { windowOf } from "../../window"
 import { fakeScroll } from "../../../../test-support/scroll"
@@ -296,10 +296,11 @@ test("a stored description that names Strips and Details beside the head still d
   expect([view.container.querySelectorAll("[data-repository-line]").length, view.getAllByRole("button", { name: "Open terminal" }).length, view.container.querySelector("[data-problems]")]).toEqual([1, 1, null])
 })
 
-test("back in the strip is the ‹ glyph alone, with no border and no word, named Out and titled with its key", () => {
+test("back in the strip is the ‹ glyph alone, with no border and no word, named Out, with Esc as a key in its tip", async () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Head([])])', fixture(), LINDEN)
   const back = within(stripIn(view.container)).getByRole("button", { name: "Out" })
-  expect([back.textContent, back.getAttribute("title"), [...back.querySelectorAll("svg")].map((glyph) => glyph.dataset.glyph), back.className.split(" ").includes("border")]).toEqual(["", "Out (Esc)", ["chevron_l"], false])
+  fireEvent.focus(back)
+  expect([back.textContent, tipSaid(await view.findByRole("tooltip")), [...back.querySelectorAll("svg")].map((glyph) => glyph.dataset.glyph), back.className.split(" ").includes("border")]).toEqual(["", ["Out", "Esc"], ["chevron_l"], false])
 })
 
 test("the path in the strip is each garden's name followed by ›, as quiet words with no border and no other glyph", () => {
@@ -318,7 +319,7 @@ test("the machine in the strip is its bare name", () => {
 })
 
 const heightOf = (press: HTMLElement): number | null => {
-  const sized = press.className.split(" ").flatMap((one) => /^(?:h|leading)-(\d+(?:\.\d+)?)$/.exec(one)?.slice(1) ?? [])
+  const sized = press.className.split(" ").flatMap((one) => /^(?:h|size|leading)-(\d+(?:\.\d+)?)$/.exec(one)?.slice(1) ?? [])
   if (sized.length > 0) return Number(sized[0]) * 4
   return press.style.height === "" ? null : Number.parseFloat(press.style.height)
 }
@@ -326,7 +327,7 @@ const heightOf = (press: HTMLElement): number | null => {
 test("every press in the strip is at most 28px tall on a pointer screen and 44px on touch", () => {
   const { view } = drawnLiveAt(GARDEN_HEAD, fixture(), LINDEN)
   const presses = [...stripIn(view.container).querySelectorAll<HTMLElement>("button")]
-  const sized = presses.map((press) => [press.getAttribute("aria-label") ?? press.textContent!.trim(), (heightOf(press) ?? 99) <= 28, press.className.split(" ").includes("touch:min-h-11")] as const)
+  const sized = presses.map((press) => [press.getAttribute("aria-label") ?? press.textContent!.trim(), (heightOf(press) ?? 99) <= 28, press.className.split(" ").some((one) => one === "touch:min-h-11" || one === "touch:size-11")] as const)
   expect([presses.length > 6, sized.filter(([, low, touch]) => !low || !touch)]).toEqual([true, []])
 })
 

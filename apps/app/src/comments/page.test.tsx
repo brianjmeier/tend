@@ -166,7 +166,7 @@ describe("selecting the page", () => {
     const onPage = within(cardBarOf(region())).getByText("On the page as a whole") !== null
     fireEvent.keyDown(composer(cardBarOf(region()))!, { key: "Escape" })
     fireEvent.keyDown(cardOf(region()), { key: "Escape" })
-    expect([before, shown, afterN, onPage, cardOf(region()).hasAttribute("data-selected"), within(cardOf(region())).queryAllByRole("button", { name: /^Comment on/ }).length]).toEqual([[0, null], ["Comment on Handoff (M)", "", true], null, true, false, 0])
+    expect([before, shown, afterN, onPage, cardOf(region()).hasAttribute("data-selected"), within(cardOf(region())).queryAllByRole("button", { name: /^Comment on/ }).length]).toEqual([[0, null], ["Comment on Handoff", "", true], null, true, false, 0])
   })
 
   test("M typed into a text field, or with ⌘ held, opens nothing", async () => {
@@ -190,7 +190,7 @@ describe("selecting the page", () => {
     fireEvent.click(target(region(), "p:nth-of-type(1)"))
     const before = composer(region())
     fireEvent.click(commentPress(region()))
-    expect([before, commentPress(region()).getAttribute("aria-label"), within(region()).getByText('On the words “half to even”') !== null]).toEqual([null, "Comment on the words “half to even” in Handoff (M)", true])
+    expect([before, commentPress(region()).getAttribute("aria-label"), within(region()).getByText('On the words “half to even”') !== null]).toEqual([null, "Comment on the words “half to even” in Handoff", true])
   })
 
   test("a press on one list item picks that item, not its list: the bar comments on the item's words, the item alone is washed while its composer is open, and the comment is on the item", async () => {
@@ -201,7 +201,7 @@ describe("selecting the page", () => {
     const label = commentPress(region()).getAttribute("aria-label")
     fireEvent.click(commentPress(region()))
     const washed = [...region().querySelectorAll("[data-comment-wash]")].map((one) => one.tagName.toLowerCase())
-    expect([label, washed, within(region()).getByText("On the words “Credits use the same rule.”") !== null]).toEqual(["Comment on the words “Credits use the same rule.” in Handoff (M)", ["li"], true])
+    expect([label, washed, within(region()).getByText("On the words “Credits use the same rule.”") !== null]).toEqual(["Comment on the words “Credits use the same rule.” in Handoff", ["li"], true])
   })
 
   test("a drag across words of a card that is not selected selects it, and its bar offers Comment on those words", async () => {
@@ -210,7 +210,7 @@ describe("selecting the page", () => {
     fireEvent.pointerDown(words, { pointerId: 1, button: 0, pointerType: "mouse" })
     selectIn(words as HTMLElement, "now round")
     fireEvent.click(words)
-    expect([cardOf(region()).hasAttribute("data-selected"), commentPress(region()).getAttribute("aria-label")]).toEqual([true, "Comment on the words “now round” in Handoff (M)"])
+    expect([cardOf(region()).hasAttribute("data-selected"), commentPress(region()).getAttribute("aria-label")]).toEqual([true, "Comment on the words “now round” in Handoff"])
     fireEvent.click(commentPress(region()))
     expect(within(region()).getByText("On the words “now round”")).toBeDefined()
   })
@@ -221,7 +221,7 @@ describe("selecting the page", () => {
       selectIn(region().querySelector<HTMLElement>('[data-block="p:nth-of-type(1)"] p')!, "now round")
       document.dispatchEvent(new (document.defaultView!.Event)("selectionchange"))
     })
-    expect([cardOf(region()).hasAttribute("data-selected"), commentPress(region()).getAttribute("aria-label")]).toEqual([true, "Comment on the words “now round” in Handoff (M)"])
+    expect([cardOf(region()).hasAttribute("data-selected"), commentPress(region()).getAttribute("aria-label")]).toEqual([true, "Comment on the words “now round” in Handoff"])
   })
 
   test("Esc with nothing selected is left to the page", async () => {
@@ -434,7 +434,7 @@ describe("a comment on the page as a whole", () => {
     const { region } = await mounted(markdown, [], DONE)
     fireEvent.click(cardOf(region()))
     onWhole(region())
-    expect([within(cardBarOf(region())).queryByText("On the page as a whole") !== null, composer(region()), within(cardBarOf(region())).queryAllByRole("button").map((press) => press.getAttribute("aria-label")).filter((name) => name !== null && /^(Comment on|Copy)/.test(name))]).toEqual([true, null, ["Comment on Handoff (M)", "Copy the words of Handoff"]])
+    expect([within(cardBarOf(region())).queryByText("On the page as a whole") !== null, composer(region()), within(cardBarOf(region())).queryAllByRole("button").map((press) => press.getAttribute("aria-label")).filter((name) => name !== null && /^(Comment on|Copy)/.test(name))]).toEqual([true, null, ["Comment on Handoff", "Copy the words of Handoff"]])
     type(composer(cardBarOf(region()))!, "Good handoff.")
     commit(composer(cardBarOf(region()))!)
     expect(sentenceOf(region().querySelector<HTMLElement>('[data-comments-on="page"]')!)).toBe("On Rounding handed to review, on the page as a whole: Good handoff.")

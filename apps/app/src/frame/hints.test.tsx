@@ -1,4 +1,4 @@
-import "../../test-support/dom"
+import { tipSaid } from "../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
@@ -18,14 +18,17 @@ afterEach(cleanup)
 
 const hintOf = (press: HTMLElement): string | null => press.querySelector("kbd")?.textContent ?? null
 
-test("each of the frame's presses shows its key as the keys' one table prints it, and Out in a garden's strip says it in its title: Jump and Out", () => {
+test("each of the frame's presses shows its key as the keys' one table prints it, and Out in a garden's strip shows it as a key in its tip, never a browser title: Jump and Out", async () => {
   const { view } = drawnLiveAt(FRAME, fixture(), TendyId.spelled("t-moss"))
   const frameHints = [hintOf(within(view.getByRole("navigation", { name: "Gardens" })).getByRole("button", { name: /^Jump/ }))]
   cleanup()
   const line = drawnLiveAt(GARDEN_STRIP, fixture(), TendyId.spelled("t-moss")).view
-  expect([...frameHints, within(line.container).getByRole("button", { name: "Out" }).getAttribute("title")]).toEqual([
+  const out = within(line.container).getByRole("button", { name: "Out" })
+  fireEvent.focus(out)
+  expect([...frameHints, tipSaid(await line.findByRole("tooltip")), out.hasAttribute("title")]).toEqual([
     printedFor("palette", "⌘"),
-    `Out (${printedFor("out", "none")})`,
+    ["Out", printedFor("out", "none")],
+    false,
   ])
   expect([printedFor("talk", "none"), printedFor("next", "none")]).toEqual(["S", "T"])
 })
@@ -42,11 +45,11 @@ test("the sidebar's foot draws Settings and Archive as glyphs alone, each named 
   const foot = view.container.querySelector<HTMLElement>("[data-side-foot]")!
   const presses = within(foot).getAllByRole("button").map((one) => [one.getAttribute("aria-label"), one.textContent, one.querySelector("svg") !== null])
   await act(async () => void fireEvent.focus(within(foot).getByRole("button", { name: "Settings" })))
-  expect([presses, (await view.findByRole("tooltip")).textContent]).toEqual([
+  expect([presses, tipSaid(await view.findByRole("tooltip"))]).toEqual([
     [
       ["Settings", "", true],
       ["Archive", "", true],
     ],
-    `Settings (${printedFor("settings", "⌘")})`,
+    ["Settings", printedFor("settings", "⌘")],
   ])
 })

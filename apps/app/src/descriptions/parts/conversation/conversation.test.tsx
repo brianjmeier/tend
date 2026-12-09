@@ -62,7 +62,7 @@ const opened = (view: View) => {
 test("a description holding a Conversation draws one canvas: what it holds in its order on the dotted ground with no rule beside it, and its garden's Tendy folded in its bottom-right corner", () => {
   const { view, drawnBeside } = drawnAt(1000, fixture())
   const canvas = canvasOf(view)
-  expect([canvas.querySelector("[data-board-column]")!.textContent, view.container.querySelector("[role='separator']"), canvas.contains(tendyOf(view)), tendyOf(view).getAttribute("aria-label"), view.container.querySelector("[data-bubble]"), view.container.querySelector("[data-talk-seat]"), drawnBeside]).toEqual(["The planThe beds", null, true, "Say something to Moss (S)", null, null, [MOSS_GARDEN]])
+  expect([canvas.querySelector("[data-board-column]")!.textContent, view.container.querySelector("[role='separator']"), canvas.contains(tendyOf(view)), tendyOf(view).getAttribute("aria-label"), view.container.querySelector("[data-bubble]"), view.container.querySelector("[data-talk-seat]"), drawnBeside]).toEqual(["The planThe beds", null, true, "Say something to Moss", null, null, [MOSS_GARDEN]])
 })
 
 test("at any width the Tendy stands in the canvas's corner, and its bubble holds the conversation", () => {

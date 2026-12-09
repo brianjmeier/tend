@@ -4,7 +4,7 @@ import { onWords, type Hand, type Thread, type ThreadId } from "../../../../pack
 import { isAboutKept, isWaiting, procedureWords, waitsWords } from "../../../../packages/view/src/waiting"
 import { cx, Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
-import { COMMENT_FIELD, iconButtonClass, pressClass, Press } from "../kit/primitives"
+import { COMMENT_FIELD, pressClass, Press } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 import { usePresses } from "../descriptions/presses"
 import { Markdown } from "../transcript/markdown"
@@ -12,6 +12,7 @@ import { instantWords } from "../transcript/turn-time"
 import { BoxedContext, TitledContext, useCommenting, useFramed, type Commenting } from "./context"
 import { BoardCommentsContext } from "./context"
 import { isCommit } from "./composer"
+import { glyphPressClass } from "../kit/glyph-press"
 
 type Attempt = { readonly kind: "reply"; readonly body: string } | { readonly kind: "resolve"; readonly resolved: boolean } | { readonly kind: "delete" }
 
@@ -135,8 +136,8 @@ function ThreadWhole({ thread, named, headed, changed }: { readonly thread: Thre
   const resolving = useAttempt(thread.id, () => {})
   const deleting = useAttempt(thread.id, () => {})
   const remove = (
-    <Tip text={DELETE_WORDS}>
-      <button type="button" aria-label={DELETE_WORDS} aria-busy={deleting.going || undefined} disabled={deleting.going} className={iconButtonClass(false, "size-6 touch:size-11")} onClick={() => deleting.run({ kind: "delete" })}>
+    <Tip keys={null} text={DELETE_WORDS}>
+      <button type="button" aria-label={DELETE_WORDS} aria-busy={deleting.going || undefined} disabled={deleting.going} className={glyphPressClass("row")} onClick={() => deleting.run({ kind: "delete" })}>
         {deleting.going ? <Loader /> : <Icon name="trash" size={14} />}
       </button>
     </Tip>

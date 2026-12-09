@@ -41,7 +41,7 @@ const escapeKey = (): string => {
 
 const WHOLE_WORDS = "Comment on the page as a whole"
 
-const WHOLE_TIP = `${WHOLE_WORDS} (${escapeKey()})`
+const WHOLE_KEY = escapeKey()
 
 type Composing = { readonly spot: string; readonly on: On; readonly editing: Draft | null }
 
@@ -195,7 +195,7 @@ function Asking({ onWhole }: { readonly onWhole: () => void }) {
       <p role="status" className="m-0 text-meta text-muted">
         {AIMING}
       </p>
-      <Tip text={WHOLE_TIP}>
+      <Tip text={WHOLE_WORDS} keys={WHOLE_KEY}>
         <button type="button" className={pressClass("quiet")} onClick={onWhole}>
           <Icon name="comment" size={14} />
           {WHOLE_WORDS}

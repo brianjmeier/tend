@@ -6,7 +6,7 @@ import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
 import type { Measure } from "../kit/measure"
 import type { MenuEntry } from "../kit/menu"
-import { IconButton, Press, pressClass, TYPED } from "../kit/primitives"
+import { Press, pressClass, TYPED } from "../kit/primitives"
 import { kindIn, listedShown, ProgramMark, READING_NAME } from "../kit/program-mark"
 import type { Notice } from "../kit/refusal"
 import { BANNED_FOR_TENDIES, entriesOf, FROM_OPENER, fromPress, NOT_STARTED, OPENS_ON_ROUTE, PickerPress, RoutePicker, type PickerAnchor, type PickerHost, type Picks } from "../kit/route-picker"
@@ -51,6 +51,7 @@ import { Opener, useFocusBack } from "./focus-back"
 import { allPicks, type MachinePicks } from "./machine-picks"
 import { MapDrawing, type CanvasCard, type CanvasLine, type DrawActs, type Drawing } from "./map-canvas"
 import { Note } from "./note"
+import { GlyphPress } from "../kit/glyph-press"
 
 export const MODELS_LADDERS = SettingId.spelled("models.ladders")
 
@@ -620,7 +621,7 @@ const useChainGutters = (): { readonly gutterOf: (chain: string, id: CardId) => 
 
 function RemoveMap({ name, empty, onRemove }: { readonly name: LadderName; readonly empty: boolean; readonly onRemove: () => void }) {
   const [asking, setAsking] = useState(false)
-  if (!asking) return <IconButton name="trash" label={`Remove ${name}`} size={14} box={24} className="" onClick={() => (empty ? onRemove() : setAsking(true))} />
+  if (!asking) return <GlyphPress glyph="trash" words={`Remove ${name}`} keys={null} look="row" current={false} disabled={false} onPress={() => (empty ? onRemove() : setAsking(true))} />
   return (
     <span role="group" aria-label={`Remove ${name}?`} className="flex flex-wrap items-center gap-1">
       <Press kind="danger" icon="trash" onClick={onRemove}>
@@ -846,7 +847,7 @@ function Unread({ why, onRemove }: { readonly why: string; readonly onRemove: ((
   return (
     <li data-fallback-unread="" className="flex min-h-7 items-center gap-3 border-b border-line py-2 pl-3 text-meta text-red">
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">This fallback map does not read: {why}</span>
-      {onRemove === null ? null : <IconButton name="trash" label="Remove the fallback map that does not read" size={14} box={24} className="" onClick={onRemove} />}
+      {onRemove === null ? null : <GlyphPress glyph="trash" words="Remove the fallback map that does not read" keys={null} look="row" current={false} disabled={false} onPress={onRemove} />}
     </li>
   )
 }

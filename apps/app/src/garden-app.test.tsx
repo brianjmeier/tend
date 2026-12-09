@@ -709,7 +709,7 @@ describe("the garden shell on the daemon's data", () => {
     await waitFor(() => expect(strip()?.textContent).toContain("Moss is archived."))
 
     await act(async () => {
-      openMenu(within(gardenLine(MOSS)).getByRole("button", { name: "More" }))
+      openMenu(within(gardenLine(MOSS)).getByRole("button", { name: /^More: / }))
       await frame()
     })
     await act(async () => {
@@ -971,7 +971,7 @@ describe("the garden shell on the daemon's data", () => {
   const grownIn = async (garden: string, why: string) => {
     await waitFor(() => gardenLine(MOSS))
     await act(async () => {
-      openMenu(within(gardenLine(MOSS)).getByRole("button", { name: "More" }))
+      openMenu(within(gardenLine(MOSS)).getByRole("button", { name: /^More: / }))
       await frame()
     })
     await act(async () => {
@@ -2125,7 +2125,7 @@ describe("a machine out of reach, on the page", () => {
 
   test("a conversation with a Tendy on a machine away past two minutes says so, with Retry, in place of its own line's banner", async () => {
     const { client } = mountedOn({ stream: [outOf(linkDownFixture(), false)], script: { ...NO_TRANSCRIPT, "machines.press": () => answered({ kind: "done", done: { redialled: "devbox" } }) } }, openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), { runs: [] })
-    fireEvent.click(await body().findByRole("button", { name: "Say something to Poppy (S)" }))
+    fireEvent.click(await body().findByRole("button", { name: "Say something to Poppy" }))
     const conversation = await body().findByRole("region", { name: "Conversation with Poppy" })
     await waitFor(() => expect(within(conversation).getByRole("alert").textContent).toBe("devbox is unreachable. This chat stopped updating.Retry"))
     await act(async () => void fireEvent.click(within(conversation).getByRole("button", { name: "Retry" })))

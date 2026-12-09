@@ -4,10 +4,11 @@ import type { Call, Client, Refused, Waits } from "../../../../packages/client/s
 import { folderPathOf, type FolderListing, type FoldersAsked, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { folderAimOf, folderPickerView, NOTHING_CHOSEN, type FolderAnswer, type FolderGroup, type FolderRead, type FolderRow, type FolderTakes } from "../../../../packages/view/src/folder-picker"
 import { cx, Icon } from "./icons"
-import { Breakable, BREAKABLE_WORDS, UNDERLINE_FOCUS_RING, IconButton, Kbd, Press } from "./primitives"
+import { Breakable, BREAKABLE_WORDS, UNDERLINE_FOCUS_RING, Kbd, Press } from "./primitives"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "./use-overlay-focus"
 import { asked, FAILED } from "../asked"
 import { outcomeOf } from "../outcome"
+import { GlyphPress } from "./glyph-press"
 
 export type Browse = (at: string | null) => Promise<FolderAnswer>
 
@@ -131,7 +132,7 @@ export function FolderPicker({ title, value, takes, place, onTake, onClose }: Pi
       <div ref={root} role="dialog" aria-modal="true" aria-label={title} className="flex max-h-[min(520px,calc(100dvh-140px))] w-[440px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-palette bg-surface shadow-pop" onKeyDown={onKeyDown} data-folder-picker="">
         <div className="flex h-9 flex-none items-center gap-2 border-b border-line pl-3 pr-1 text-meta font-semibold text-muted">
           <span className="min-w-0 flex-1 truncate">{title}</span>
-          <IconButton name="x" label="Close" size={14} box={28} className="" onClick={onClose} />
+          <GlyphPress glyph="x" words="Close" keys={null} look="square" current={false} disabled={false} onPress={onClose} />
         </div>
         <div className={cx("flex h-10 flex-none items-center gap-2 border-b border-line px-3 text-muted touch:h-auto touch:min-h-11", UNDERLINE_FOCUS_RING)}>
           <Icon name="search" size={14} />

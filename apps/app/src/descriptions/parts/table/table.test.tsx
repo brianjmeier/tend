@@ -69,7 +69,7 @@ test("each group takes a comment of its own, named by the group and its Table; a
   cleanup()
   const view = drawnFrom(PLAIN)
   fireEvent.click(view.getByRole("heading", { name: "Machines" }))
-  expect(view.getByRole("button", { name: "Comment on Machines (M)" })).toBeTruthy()
+  expect(view.getByRole("button", { name: "Comment on Machines" })).toBeTruthy()
 })
 
 test("a cell, a heading and a group's name wrap anywhere, so no column grows with one long word", () => {

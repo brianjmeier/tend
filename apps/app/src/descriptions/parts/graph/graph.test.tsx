@@ -121,7 +121,7 @@ test("each node takes a comment of its own, named by its title, its id and its G
   const view = drawnFrom(WORK)
   expect([...view.container.querySelectorAll("[data-card]")].map((card) => card.getAttribute("data-card"))).toEqual(["Cut the branch (cut) in Work", "Write the tests (tests) in Work", "Wire the page (page) in Work"])
   fireEvent.click(view.getByRole("heading", { name: "Wire the page" }))
-  expect(view.getByRole("button", { name: "Comment on Wire the page (page) in Work (M)" })).toBeTruthy()
+  expect(view.getByRole("button", { name: "Comment on Wire the page (page) in Work" })).toBeTruthy()
   cleanup()
   const twins = drawnFrom('root = Stack("stack", [Graph("Work", [["a", "Review", "", "", "Alder"], ["b", "Review", "", "", "Birch"]], [["a", "b", ""]])])')
   expect([...twins.container.querySelectorAll("[data-card]")].map((card) => card.getAttribute("data-card"))).toEqual(["Review (a) in Work", "Review (b) in Work"])

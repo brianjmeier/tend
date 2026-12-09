@@ -147,7 +147,7 @@ describe("the garden through the phone's door", () => {
     const ask = fixture().asks[0]!
     fireEvent.click(gardenLine(WREN)!)
     await settled()
-    fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: "Say something to Linden (S)" }))
+    fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: "Say something to Linden" }))
     const card = await waitFor(() => document.querySelector(`[data-shell-body] [data-ask="${ask.id}"]`) as HTMLElement)
     await act(async () => {
       fireEvent.click(within(card).getByRole("radio", { name: /^B Per plan/ }))
@@ -292,7 +292,7 @@ const presses = (): readonly string[] => [...document.querySelectorAll("button")
 const opened = async (tendy: TendyId, name: string): Promise<HTMLElement> => {
   fireEvent.click(gardenLine(tendy)!)
   await settled()
-  fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: `Say something to ${name} (S)` }))
+  fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: `Say something to ${name}` }))
   const talk = await waitFor(() => body().getByRole("region", { name: `Conversation with ${name}` }))
   await settled()
   return talk
@@ -363,7 +363,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     const ask = fixture().asks[0]!
     fireEvent.click(gardenLine(WREN)!)
     await settled()
-    fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: "Say something to Linden (S)" }))
+    fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: "Say something to Linden" }))
     const card = await waitFor(() => {
       const shown = document.querySelector<HTMLElement>(`[data-bubble] [data-ask="${ask.id}"]`)
       expect(shown).not.toBeNull()
@@ -455,7 +455,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
 
   test("a machine out of reach is said on the list and over its Tendy, without a press to reconnect it", async () => {
     const client = mountedAs({ ...ON_A_PHONE, data: devboxAway(fixture()), opening: openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), screens: heldScreens("tablet", "beside"), script: PHONE_SCRIPT, scroll: fakeScroll })
-    fireEvent.click(await waitFor(() => within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: "Say something to Poppy (S)" })))
+    fireEvent.click(await waitFor(() => within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: "Say something to Poppy" })))
     const talk = await waitFor(() => body().getByRole("region", { name: "Conversation with Poppy" }))
     await settled()
     const listed = document.querySelector("[data-out-of-reach=devbox]")?.textContent ?? ""

@@ -5,7 +5,7 @@ import { Gardens } from "../../../../../../packages/kit/src/parts/gardens/garden
 import { gardenTreeOf, placedBefore, type GardenTree } from "../../../../../../packages/view/src/fill"
 import { listedAt, type Choice, type MoveAsked, type Palette, type TendyRowView } from "../../../../../../packages/view/src/index"
 import { cx, Icon } from "../../../kit/icons"
-import { IconButton, NAV_GLYPH, navGround, navRowClass } from "../../../kit/primitives"
+import { NAV_GLYPH, navGround, navRowClass } from "../../../kit/primitives"
 import { usePointerDrag, type Point, type PointerDrag } from "../../../kit/pointer-drag"
 import { WordsDialog, type WordsAsked } from "../../../kit/words-dialog"
 import { stepOf, treeLines, type ListedLine } from "../../region-kinds/lines"
@@ -14,6 +14,8 @@ import { movingWhy, RowMenu } from "../../region-kinds/tendy-menu"
 import { gardenInView, pathTo, Reading, waitsOnYou, type Live } from "../../live"
 import { drawn } from "../drawing"
 import { NameInPlace, sideSpot } from "../../name-in-place"
+import { GlyphPress, glyphPressClass } from "../../../kit/glyph-press"
+import { Tip } from "../../../kit/tip"
 
 const NO_HOME = { words: "No garden is here yet." }
 
@@ -110,8 +112,8 @@ function AskedOf({ head, depth, asked, seen, onRefuse }: { readonly head: TendyI
           </span>
         ))}
       </span>
-      <IconButton name="check" label={`Agree to move ${moving}`} size={13} box={20} className="" onClick={() => void seen.live.act({ kind: "answerMove", tendy: asked.tendy, head, answer: "agree", words: "" })} />
-      <IconButton name="x" label={`Refuse moving ${moving}…`} size={13} box={20} className="" onClick={() => onRefuse({ kind: "refuse", head, asked })} />
+      <GlyphPress glyph="check" words={`Agree to move ${moving}`} keys={null} look="row" current={false} disabled={false} onPress={() => void seen.live.act({ kind: "answerMove", tendy: asked.tendy, head, answer: "agree", words: "" })} />
+      <GlyphPress glyph="x" words={`Refuse moving ${moving}…`} keys={null} look="row" current={false} disabled={false} onPress={() => onRefuse({ kind: "refuse", head, asked })} />
     </div>
   )
 }
@@ -163,18 +165,20 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
           <Icon name={said.glyph} size={NAV_GLYPH} />
         </span>
       ) : (
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-label={fold === "folded" ? `Unfold ${name}` : `Fold ${name}`}
-          className={cx("relative flex flex-none cursor-pointer items-center justify-center border-0 bg-transparent p-0 touch:before:absolute touch:before:-inset-[15px]", MARK[row.palette])}
-          onClick={(event) => {
-            keep(event)
-            onFold(row.id, fold === "open")
-          }}
-        >
-          <Icon name={fold === "folded" ? "chevron_r" : "chevron_d"} size={NAV_GLYPH} />
-        </button>
+        <Tip text={fold === "folded" ? `Unfold ${name}` : `Fold ${name}`} keys={null}>
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={fold === "folded" ? `Unfold ${name}` : `Fold ${name}`}
+            className={cx(glyphPressClass("tree"), MARK[row.palette])}
+            onClick={(event) => {
+              keep(event)
+              onFold(row.id, fold === "open")
+            }}
+          >
+            <Icon name={fold === "folded" ? "chevron_r" : "chevron_d"} size={NAV_GLYPH} />
+          </button>
+        </Tip>
       )}
       <span className="flex min-w-0 flex-1 flex-col [overflow-wrap:anywhere]">
         {said.subject.kind === "home" ? (
@@ -190,7 +194,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
       {waits ? <span aria-hidden="true" className="size-2 flex-none rounded-full bg-waits" /> : null}
       {said.subject.kind === "home" ? null : (
         <span className={cx("flex flex-none", REACHED)} onClick={keep} onKeyDown={keep}>
-          <RowMenu row={row} box={20} spot={sideSpot(row.id)} />
+          <RowMenu row={row} spot={sideSpot(row.id)} />
         </span>
       )}
     </div>

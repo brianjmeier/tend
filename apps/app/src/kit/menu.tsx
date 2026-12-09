@@ -3,7 +3,9 @@ import { Menu as BaseMenu } from "@base-ui/react/menu"
 import { useState, type ReactElement, type ReactNode } from "react"
 
 import { cx, Icon, type IconName } from "./icons"
-import { iconButtonClass, Kbd, pressClass, type PressKind } from "./primitives"
+import { Kbd, NAV_GLYPH, pressClass, type PressKind } from "./primitives"
+import { glyphPressClass } from "./glyph-press"
+import { Tip } from "./tip"
 
 export type MenuOption = { readonly value: string; readonly label: string; readonly onChoose: () => void }
 
@@ -148,13 +150,15 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
   )
 }
 
-export function MenuButton({ items, label, size, box, width, disabled }: { readonly items: readonly MenuEntry[]; readonly label: string; readonly size: number; readonly box: number; readonly width: number; readonly disabled: boolean }) {
+export function MenuButton({ items, label, width, disabled }: { readonly items: readonly MenuEntry[]; readonly label: string; readonly width: number; readonly disabled: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <BaseMenu.Root open={open} onOpenChange={setOpen} modal={false} disabled={disabled}>
-      <BaseMenu.Trigger type="button" aria-label={label} title={label} disabled={disabled} className={iconButtonClass(open, "")} style={{ width: box, height: box }}>
-        <Icon name="dots" size={size} />
-      </BaseMenu.Trigger>
+      <Tip text={label} keys={null}>
+        <BaseMenu.Trigger type="button" aria-label={label} disabled={disabled} className={glyphPressClass("row")}>
+          <Icon name="dots" size={NAV_GLYPH} />
+        </BaseMenu.Trigger>
+      </Tip>
       <BaseMenu.Portal>
         <BaseMenu.Positioner side="bottom" align="end" sideOffset={0} collisionPadding={8} collisionAvoidance={{ side: "shift", align: "shift" }} className="z-[var(--z-menu)]">
           <BaseMenu.Popup aria-label={label} aria-labelledby={undefined} className={cx(POPUP, "bg-surface")} style={{ width }}>

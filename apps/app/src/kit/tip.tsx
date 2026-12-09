@@ -1,6 +1,7 @@
 import { Tooltip } from "@base-ui/react/tooltip"
 import { useEffect, useRef, useState, type MouseEvent, type ReactElement } from "react"
 
+import { Kbd } from "./primitives"
 import { useTimers } from "./timers"
 
 export { TimersContext } from "./timers"
@@ -11,15 +12,15 @@ const HOVER = "trigger-hover"
 
 export type TipSide = "top" | "right"
 
-export function Tip({ text, children }: { readonly text: string; readonly children: ReactElement }) {
+export function Tip({ text, keys, children }: { readonly text: string; readonly keys: string | null; readonly children: ReactElement }) {
   return (
-    <TipAt text={text} side="top">
+    <TipAt text={text} keys={keys} side="top">
       {children}
     </TipAt>
   )
 }
 
-export function TipAt({ text, side, children }: { readonly text: string; readonly side: TipSide; readonly children: ReactElement }) {
+export function TipAt({ text, keys, side, children }: { readonly text: string; readonly keys: string | null; readonly side: TipSide; readonly children: ReactElement }) {
   const timers = useTimers()
   const [open, setOpen] = useState(false)
   const armed = useRef<unknown>(null)
@@ -60,6 +61,11 @@ export function TipAt({ text, side, children }: { readonly text: string; readonl
         <Tooltip.Positioner side={side} sideOffset={6} collisionPadding={8} className="z-[var(--z-menu)]">
           <Tooltip.Popup role="tooltip" className="max-w-[min(320px,calc(100vw-16px))] whitespace-normal rounded-chip bg-ink px-2 py-1 text-fact text-paper shadow-pop [overflow-wrap:anywhere]">
             {text}
+            {keys === null ? null : (
+              <span data-tip-keys="" className="ml-1.5 inline-flex align-middle">
+                <Kbd>{keys}</Kbd>
+              </span>
+            )}
           </Tooltip.Popup>
         </Tooltip.Positioner>
       </Tooltip.Portal>

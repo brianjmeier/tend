@@ -7,7 +7,7 @@ import { usePresses } from "../descriptions/presses"
 import { Confirm } from "./confirm"
 import { FIELD } from "./field"
 import { cx, Icon, type IconName } from "./icons"
-import { Breakable, BREAKABLE_WORDS, FOCUS_RING, IconButton, LABELLED_PRESS, labelledPress, Press } from "./primitives"
+import { Breakable, BREAKABLE_WORDS, FOCUS_RING, LABELLED_PRESS, labelledPress, Press } from "./primitives"
 import { useTimers } from "./timers"
 
 export const RAN_MS = 2_500

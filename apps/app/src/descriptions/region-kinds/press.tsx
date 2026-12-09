@@ -3,8 +3,8 @@ import { useState } from "react"
 import type { GridLine, Piece, PressedOn, PressShown } from "../../../../../packages/view/src/index"
 import { cx } from "../../kit/icons"
 import { PressCard, PressRow } from "../../kit/press-card"
-import { IconButton } from "../../kit/primitives"
 import { DrawnLeaf } from "./drawn"
+import { GlyphPress } from "../../kit/glyph-press"
 
 function Line({ line, on, depth }: { readonly line: GridLine; readonly on: PressedOn; readonly depth: number }) {
   const [menu, setMenu] = useState(false)
@@ -21,7 +21,7 @@ function Line({ line, on, depth }: { readonly line: GridLine; readonly on: Press
               </div>
             ))}
         </div>
-        {line.menu.length === 0 ? null : <IconButton name="dots" label={menu ? `Hide what else ${line.header} can do` : `What else ${line.header} can do`} size={14} box={24} className="" onClick={() => setMenu(!menu)} />}
+        {line.menu.length === 0 ? null : <GlyphPress glyph="dots" words={menu ? `Hide what else ${line.header} can do` : `What else ${line.header} can do`} keys={null} look="row" current={false} disabled={false} onPress={() => setMenu(!menu)} />}
       </div>
       <LinePresses presses={[...(line.press === null ? [] : [line.press]), ...(menu ? line.menu : [])]} on={on} />
     </div>

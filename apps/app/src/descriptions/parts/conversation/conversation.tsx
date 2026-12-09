@@ -10,7 +10,7 @@ import { cx, Icon } from "../../../kit/icons"
 import type { Size } from "../../../kit/measure"
 import { capture } from "../../../kit/pointer"
 import { useOffered } from "../../../kit/offered"
-import { CARRY_SLOP, FOCUS_RING, iconButtonClass, pressClass } from "../../../kit/primitives"
+import { CARRY_SLOP, FOCUS_RING, pressClass } from "../../../kit/primitives"
 import { Tip } from "../../../kit/tip"
 import { CardsContext, type CardsBeside } from "../../../transcript/cards"
 import { useScroll, useSizeOf, type Box } from "../../../transcript/scroll"
@@ -36,6 +36,7 @@ import type { BoardView } from "../../../../../../packages/protocol/src/index"
 import { usePresses } from "../../presses"
 import { askView } from "../../shows"
 import { bounded, CANVAS_IN_PX, reachOf, zoomed, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, columnOf, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Point, type ZoomStep, type ZoomWay } from "./camera"
+import { glyphPressClass } from "../../../kit/glyph-press"
 
 const scrollsAside = (target: EventTarget | null, toward: number, until: Element): boolean => {
   if (!(target instanceof HTMLElement) || target === until) return false
@@ -157,7 +158,7 @@ function Chip({ aimed, open, pane, covers, onGo }: { readonly aimed: Aimed; read
   const size = useSizeOf(chip, scroll.size)
   const { pointer, words, look, beside } = aimed
   return (
-    <Tip text={words}>
+    <Tip keys={null} text={words}>
       <button
         ref={setChip}
         type="button"
@@ -219,12 +220,12 @@ function ZoomPress({ way, camera, onView }: { readonly way: ZoomWay; readonly ca
   const step = zoomStepOf(camera, way)
   const words = zoomWords(way, step)
   return (
-    <Tip text={words}>
+    <Tip keys={null} text={words}>
       <button
         type="button"
         aria-label={words}
         aria-disabled={step.kind === "end"}
-        className={iconButtonClass(false, "size-6 touch:size-11 aria-disabled:cursor-default aria-disabled:hover:bg-transparent")}
+        className={glyphPressClass("row")}
         onClick={() => {
           if (step.kind === "to") onView({ kind: "zoom", percent: step.percent })
         }}
@@ -241,8 +242,8 @@ export const COMMENT_MODE_WORDS = "Comment mode (N)"
 
 function CommentMode({ on, onTurn }: { readonly on: boolean; readonly onTurn: (on: boolean) => void }) {
   return (
-    <Tip text={COMMENT_MODE_WORDS}>
-      <button type="button" aria-label={COMMENT_MODE_WORDS} aria-pressed={on} className={iconButtonClass(on, "size-6 touch:size-11")} onClick={() => onTurn(!on)}>
+    <Tip keys={null} text={COMMENT_MODE_WORDS}>
+      <button type="button" aria-label={COMMENT_MODE_WORDS} aria-pressed={on} className={glyphPressClass("row")} onClick={() => onTurn(!on)}>
         <Icon name="comment" size={14} />
       </button>
     </Tip>
@@ -254,15 +255,15 @@ function Zoom({ camera, onView, pane, mode }: { readonly camera: Camera; readonl
   return (
     <div data-zoom="" className="absolute bottom-3 left-canvas-in z-[1] flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
       {showSteps ? <ZoomPress way="out" camera={camera} onView={onView} /> : null}
-      <Tip text="Back to 100 %">
+      <Tip keys={null} text="Back to 100 %">
         <button type="button" aria-label="Back to 100 %" className={cx(pressClass("ghost"), "tabular-nums")} onClick={() => onView({ kind: "zoom", percent: 100 })}>
           {`${percentOf(camera)} %`}
         </button>
       </Tip>
       {showSteps ? <ZoomPress way="in" camera={camera} onView={onView} /> : null}
-      <Tip text={FIT_WORDS}>
+      <Tip keys={null} text={FIT_WORDS}>
         {pane.width < ZOOM_WORDED_PX ? (
-          <button type="button" aria-label={FIT_WORDS} className={iconButtonClass(false, "size-6 touch:size-11")} onClick={() => onView({ kind: "fit" })}>
+          <button type="button" aria-label={FIT_WORDS} className={glyphPressClass("row")} onClick={() => onView({ kind: "fit" })}>
             <Icon name="fit" size={14} />
           </button>
         ) : (

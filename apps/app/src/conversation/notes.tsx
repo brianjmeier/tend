@@ -1,7 +1,8 @@
 import { isLongMessage } from "../../../../packages/protocol/src/index"
 import { Icon, type IconName } from "../kit/icons"
-import { IconButton, pressClass, type PressKind } from "../kit/primitives"
+import { pressClass, type PressKind } from "../kit/primitives"
 import { noteText, type DiffNote } from "../transcript/diff"
+import { GlyphPress } from "../kit/glyph-press"
 
 export const NOTES_OVER_BOUND = "These notes exceed the 16 KiB draft limit. Shorten the draft or remove a note; nothing was added."
 
@@ -40,7 +41,7 @@ export function ReviewNotes({ notes, waits, onRemove, onDiscard, onDraft }: { re
         {notes.map((note, index) => (
           <li key={`${index}-${noteText(note)}`} className="flex min-w-0 items-start gap-2">
             <pre className="m-0 min-w-0 flex-1 whitespace-pre-wrap font-mono text-fact text-ink [overflow-wrap:anywhere]">{noteText(note)}</pre>
-            <IconButton name="x" label={`Remove note ${index + 1}`} size={13} box={24} className="flex-none" onClick={() => onRemove(index)} />
+            <GlyphPress glyph="x" words={`Remove note ${index + 1}`} keys={null} look="row" current={false} disabled={false} onPress={() => onRemove(index)} />
           </li>
         ))}
       </ol>

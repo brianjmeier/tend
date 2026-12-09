@@ -1,4 +1,4 @@
-import "../../test-support/dom"
+import { tipSaid } from "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
@@ -121,10 +121,10 @@ describe("the composer box", () => {
     expect(presses.some((button) => button.hasAttribute("title") && button.getAttribute("data-route-press") === null)).toBe(false)
   })
 
-  test("a glyph press is named by its plain action, and its tooltip on keyboard focus adds the key", async () => {
+  test("a glyph press is named by its plain action, and its tooltip on keyboard focus shows the key as a key after the words", async () => {
     const { view } = composing(false)
     fireEvent.focus(view.getByRole("button", { name: "Start a Tendy" }))
-    expect((await view.findByRole("tooltip")).textContent).toBe("Start a Tendy (⌘N)")
+    expect(tipSaid(await view.findByRole("tooltip"))).toEqual(["Start a Tendy", "⌘N"])
   })
 
   test("Tend goes to what waits on you and Start a Tendy starts one, from the row", () => {

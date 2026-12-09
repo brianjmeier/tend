@@ -7,7 +7,6 @@ import { ProgramMark } from "../kit/program-mark"
 import { Tip } from "../kit/tip"
 import { PaletteRow } from "../kit/palette"
 import { BOX_FOCUS_RING, FOCUS_RING } from "../kit/primitives"
-import { GlyphPress } from "./glyph-press"
 import { printedFor, printedForBox, type Platform } from "../shell/keys"
 import { UsageLimitMark } from "../kit/usage-limit"
 import { attachmentLabel, pastedFiles, type Slot } from "./attachments"
@@ -15,6 +14,7 @@ import { commandRowsOf, completeCommand, slashQueryOf, type CommandRow } from ".
 import { composerCommandOf, type ComposerCommand } from "./keys"
 import { completeMention, mentionQueryOf, mentionRowsOf, type Mentionable } from "./mentions"
 import type { PrintLine } from "./print-line"
+import { GlyphPress } from "../kit/glyph-press"
 
 export type BoxCommand = Extract<ComposerCommand, { readonly kind: "stash" | "history" | "effort" }>
 
@@ -231,7 +231,7 @@ function RouteUnread({ route }: { readonly route: RouteShown }) {
 function RoutePress({ route, open, press, onPress }: { readonly route: RouteShown; readonly open: boolean; readonly press: RefObject<HTMLButtonElement | null>; readonly onPress: () => void }) {
   const { words, kind, drawn } = pressedOf(route)
   return (
-    <Tip text={words}>
+    <Tip keys={null} text={words}>
       <button
         ref={press}
         type="button"
@@ -272,7 +272,7 @@ function RoutePress({ route, open, press, onPress }: { readonly route: RouteShow
 function ContinuePress({ carryOn }: { readonly carryOn: CarryOn }) {
   const going = carryOn.kind !== "offered"
   return (
-    <Tip text={CONTINUE_TITLE}>
+    <Tip keys={null} text={CONTINUE_TITLE}>
       <button
         type="button"
         aria-label={CONTINUE_TITLE}
@@ -396,13 +396,13 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
           className="block max-h-[40vh] w-full resize-none border-0 bg-transparent px-3 pb-[2px] pt-[10px] font-sans text-prose leading-[1.4] text-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11"
         />
         <div className="@container/presses flex items-center gap-[2px] px-[6px] pb-[6px] pt-1">
-          {onAttach === null ? null : <GlyphPress glyph="paperclip" words={ATTACH} hint={null} look="quiet" current={false} disabled={false} onPress={onAttach} />}
+          {onAttach === null ? null : <GlyphPress glyph="paperclip" words={ATTACH} keys={null} look="quiet" current={false} disabled={false} onPress={onAttach} />}
           {onRoute === null ? null : <RoutePress route={route} open={picker !== null} press={routePress} onPress={onRoute} />}
           <span className="flex-1" />
-          <GlyphPress glyph="inbox" words={TEND} hint={printedFor("next", "none")} look="quiet" current={false} disabled={false} onPress={garden.tend} />
-          {garden.start === null ? null : <GlyphPress glyph="sprout" words={START} hint={printedFor("start", "⌘")} look="quiet" current={false} disabled={false} onPress={garden.start} />}
-          {onStop !== null ? <GlyphPress glyph="square" words={`Stop ${garden.name}`} hint={garden.escStops ? printedFor("out", "none") : null} look="quiet" current={false} disabled={stop.kind !== "none"} onPress={onStop} /> : null}
-          {continues ? <ContinuePress carryOn={carryOn} /> : <GlyphPress glyph="send" words={SEND} hint={printedForBox("send")} look="filled" current={false} disabled={false} onPress={() => onSend("now")} />}
+          <GlyphPress glyph="inbox" words={TEND} keys={printedFor("next", "none")} look="quiet" current={false} disabled={false} onPress={garden.tend} />
+          {garden.start === null ? null : <GlyphPress glyph="sprout" words={START} keys={printedFor("start", "⌘")} look="quiet" current={false} disabled={false} onPress={garden.start} />}
+          {onStop !== null ? <GlyphPress glyph="square" words={`Stop ${garden.name}`} keys={garden.escStops ? printedFor("out", "none") : null} look="quiet" current={false} disabled={stop.kind !== "none"} onPress={onStop} /> : null}
+          {continues ? <ContinuePress carryOn={carryOn} /> : <GlyphPress glyph="send" words={SEND} keys={printedForBox("send")} look="filled" current={false} disabled={false} onPress={() => onSend("now")} />}
         </div>
       </div>
       {isLongMessage(draft.trim()) ? (

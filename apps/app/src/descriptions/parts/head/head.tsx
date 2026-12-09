@@ -5,7 +5,6 @@ import { More } from "../../../../../../packages/kit/src/parts/more/more"
 import type { Glyph } from "../../../../../../packages/kit/src/parts/press/press"
 import { isListed, type Tendy as Planted, type TendyRowHead } from "../../../../../../packages/view/src/index"
 import { menuGroups, MenuPress, type MenuItem } from "../../../kit/menu"
-import { IconButton, iconButtonClass } from "../../../kit/primitives"
 import { usePaneMore } from "../../../shell/pane-more"
 import { usePresses } from "../../presses"
 import { useRepositoryPress } from "../../region-kinds/repository-line"
@@ -25,6 +24,7 @@ import { gardenLineOf, tendyRowOf } from "../../../../../../packages/view/src/fi
 import { terminalOf, useTendyMenu } from "../../region-kinds/tendy-menu"
 import { drawn, Nothing } from "../drawing"
 import { HEAD_SPOT, NamePress } from "../../name-in-place"
+import { GlyphPress, glyphPressClass } from "../../../kit/glyph-press"
 
 const NOT_HERE = { words: "The garden in view is not here." }
 
@@ -54,7 +54,7 @@ function MoreFor({ row, name, home, opens, answered, overflow }: { readonly row:
   return (
     <>
       <span title={label} className="flex flex-none">
-        <MenuPress items={items} label={label} menuLabel={`More for ${name}`} describedBy={null} width={240} className={iconButtonClass(false, "h-6 min-w-6 gap-1 px-1")}>
+        <MenuPress items={items} label={label} menuLabel={`More for ${name}`} describedBy={null} width={240} className={cx(glyphPressClass("row"), "w-auto min-w-6 gap-1 px-1")}>
           <Icon name="dots" size={14} />
           <WaitsCount waits={waits} />
         </MenuPress>
@@ -86,11 +86,11 @@ function Strip({ live, tendy, row, name, home, opens, answered, beside, children
   const narrow = width > 0 && width < NARROW_PX
   const repository = useRepositoryPress(offered.readSettings ? repositoryLineOf(live.data, tendy) : null, usePresses())
   const opensTerminal = () => void live.act(terminalOf(tendy))
-  const terminal = offered.openTerminals ? <IconButton name="terminal" label={OPEN_TERMINAL} size={14} box={24} className="" onClick={opensTerminal} /> : null
+  const terminal = offered.openTerminals ? <GlyphPress glyph="terminal" words={OPEN_TERMINAL} keys={null} look="row" current={false} disabled={false} onPress={opensTerminal} /> : null
   const opensSettings = () => void live.act({ kind: "settings", garden: tendy })
   const gear = `${name}'s settings`
   const settings: Shown | null = offered.readSettings
-    ? { press: <IconButton name="settings" label={gear} size={14} box={24} className="" onClick={opensSettings} />, item: { kind: "glyph", label: gear, icon: "settings", onSelect: opensSettings } }
+    ? { press: <GlyphPress glyph="settings" words={gear} keys={null} look="row" current={false} disabled={false} onPress={opensSettings} />, item: { kind: "glyph", label: gear, icon: "settings", onSelect: opensSettings } }
     : null
   const overflow = [repository, settings].flatMap((one) => (one === null ? [] : [one.item]))
   const more = <MoreFor row={row} name={name} home={home} opens={opens} answered={answered} overflow={narrow ? overflow : []} />

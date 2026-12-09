@@ -35,3 +35,5 @@ export const openMenu = (trigger: Element): void => {
 export const frame = (): Promise<void> => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 
 export const ringOf = (field: Element): readonly [readonly string[], boolean] => [FOCUS_RING.split(" ").filter((one) => !field.classList.contains(one)), field.classList.contains("outline-none")]
+
+export const tipSaid = (tip: Element): readonly [string, string | null] => [[...tip.childNodes].filter((one) => one.nodeType === 3).map((one) => one.textContent).join(""), tip.querySelector("kbd")?.textContent ?? null]

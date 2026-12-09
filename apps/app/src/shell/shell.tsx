@@ -11,7 +11,6 @@ import { PaneTab } from "../kit/tab"
 import { ListingKept, useListing, type Listing } from "../descriptions/listing"
 import { dropWords, washRectOf, type Washed } from "./drag-target"
 import { printedFor, type ShellCommand } from "./keys"
-import { GlyphPress } from "../composer/glyph-press"
 import { PaneMoreContext, type PaneMore } from "./pane-more"
 import {
   activated,
@@ -46,6 +45,7 @@ import { usePaneDrag, type DragDrop, type PaneDrag } from "./use-pane-drag"
 import { GROUND_UNDER_HOME_BAR, SAFE_BOTTOM } from "../screen/ground"
 import { useScroll } from "../transcript/scroll"
 import { DRAGS } from "../window-room"
+import { GlyphPress } from "../kit/glyph-press"
 
 const ARCHIVE: Subject = { kind: "archive" }
 
@@ -167,7 +167,7 @@ export function PaneSteps({ stepTo, labelOf, onStep, printed }: StepsProps) {
       {STEPS.map((words) => {
         const step = stepTo(words.delta)
         const said = step === null ? words.none : `${words.toward} ${labelOf(step)}`
-        return <GlyphPress key={words.delta} glyph={words.icon} words={said} hint={printed(words.delta)} look="square" current={false} disabled={step === null} onPress={() => onStep(words.delta)} />
+        return <GlyphPress key={words.delta} glyph={words.icon} words={said} keys={printed(words.delta)} look="square" current={false} disabled={step === null} onPress={() => onStep(words.delta)} />
       })}
     </span>
   )
@@ -399,7 +399,7 @@ function Pane(props: PaneProps) {
             )}
             {narrow && claimed === 0 && paneItems.length > 0 ? (
               <span data-pane-more="" className={cx("flex flex-none", ON_THE_TABS_LINE)}>
-                <MenuButton items={paneItems} label="More for this pane" size={14} box={24} width={240} disabled={false} />
+                <MenuButton items={paneItems} label="More for this pane" width={240} disabled={false} />
               </span>
             ) : null}
           </div>

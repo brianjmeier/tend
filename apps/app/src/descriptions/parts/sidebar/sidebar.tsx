@@ -7,7 +7,6 @@ import { Jump } from "../../../../../../packages/kit/src/parts/jump/jump"
 import { Steps } from "../../../../../../packages/kit/src/parts/steps/steps"
 import { Sidebar } from "../../../../../../packages/kit/src/parts/sidebar/sidebar"
 import { Wordmark } from "../../../../../../packages/kit/src/parts/wordmark/wordmark"
-import { GlyphPress } from "../../../composer/glyph-press"
 import { cx } from "../../../kit/icons"
 import { focusablesIn, trapTabKey } from "../../../kit/use-overlay-focus"
 import { useTimers } from "../../../kit/timers"
@@ -18,6 +17,7 @@ import { drawn, Nothing } from "../drawing"
 import { PressButton, PressShapeContext } from "../press/press"
 import { useShellRoom } from "../shell/shell"
 import { PeekingSteps } from "../steps/steps"
+import { GlyphPress } from "../../../kit/glyph-press"
 
 const HIDE = "Hide"
 
@@ -236,7 +236,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
         <div data-side-head="" data-tauri-drag-region={DRAGS} className={cx("flex min-w-0 flex-none items-center justify-between gap-2 pr-2", HEAD_DOWN[screen], ROOM_START_IN_SIDE)}>
           <div className="min-w-0">{held(props.children.filter(isMark))}</div>
           <div data-side-hide="" className="flex flex-none items-center gap-3">
-            {screen === "window" ? <GlyphPress glyph="tree" words={peek === "in" ? PIN : COLLAPSE} hint={SIDEBAR_KEY} look="square" current={false} disabled={false} onPress={collapse} /> : <PressButton look="ghost" glyph="tree" word={HIDE} onPress={() => turnSide("press")} />}
+            {screen === "window" ? <GlyphPress glyph="tree" words={peek === "in" ? PIN : COLLAPSE} keys={SIDEBAR_KEY} look="square" current={false} disabled={false} onPress={collapse} /> : <PressButton look="ghost" glyph="tree" word={HIDE} onPress={() => turnSide("press")} />}
             {peek === "in" && props.children.some(isSteps) ? <PeekingSteps /> : null}
           </div>
         </div>

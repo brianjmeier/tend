@@ -4,7 +4,6 @@ import { createPortal } from "react-dom"
 import type { Thread, ThreadId } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "../kit/icons"
 import type { Size } from "../kit/measure"
-import { iconButtonClass } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 import { useCanvasSeat } from "../descriptions/selection"
 import { readKept, writeKept } from "../composer/stash"
@@ -14,6 +13,7 @@ import type { Draft } from "./book"
 import { NumbersContext } from "./numbered"
 import { BoardCommentsContext, BoxedContext, focusKept, TitledContext, type BoardKept, type Commented } from "./context"
 import { onLine } from "./thread"
+import { glyphPressClass } from "../kit/glyph-press"
 
 const DOT_SEEN_PX = 24
 
@@ -91,8 +91,8 @@ function CloseRow({ title, onClose }: { readonly title: string; readonly onClose
   return (
     <div data-dot-head="" className="sticky top-0 z-[1] flex flex-none items-center gap-2 bg-paper py-1">
       <span className="min-w-0 flex-1 text-meta font-medium text-muted [overflow-wrap:anywhere]">{title}</span>
-      <Tip text={CLOSE_WORDS}>
-        <button type="button" aria-label={CLOSE_WORDS} className={iconButtonClass(false, "size-6 touch:size-11")} onClick={onClose}>
+      <Tip keys={null} text={CLOSE_WORDS}>
+        <button type="button" aria-label={CLOSE_WORDS} className={glyphPressClass("row")} onClick={onClose}>
           <Icon name="x" size={14} />
         </button>
       </Tip>
@@ -238,7 +238,7 @@ export function Dotted({ spot, place, bar, where, marks, threads, open, onToggle
           const unread = unreadOf(mark)
           const words = mark === NEW_MARK ? `New comment ${on}` : `Comment ${number ?? ""} (${factsOf(mark, unread)}) ${on}`
           return (
-            <Tip key={mark.id} text={words}>
+            <Tip keys={null} key={mark.id} text={words}>
               <button
                 ref={index === 0 ? setDot : undefined}
                 type="button"

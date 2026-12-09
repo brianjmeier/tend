@@ -1,4 +1,4 @@
-import "../../../../test-support/dom"
+import { tipSaid } from "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
@@ -84,13 +84,13 @@ const step = (view: View) => fireEvent.click(view.getByRole("button", { name: /^
 test("folded, only the garden's Tendy stands in the corner: its picture, as a press that says the whole action and its key", () => {
   const { view } = drawnAt(1000, 600, NOTHING_WAITS())
   const tendy = tendyOf(view)
-  expect([tendy.getAttribute("aria-label"), tendy.getAttribute("aria-expanded"), tendy.querySelector("[data-sprite]") !== null, bubbleOf(view) === null, view.container.querySelector("[data-waits-dot]") === null]).toEqual(["Say something to Moss (S)", "false", true, true, true])
+  expect([tendy.getAttribute("aria-label"), tendy.getAttribute("aria-expanded"), tendy.querySelector("[data-sprite]") !== null, bubbleOf(view) === null, view.container.querySelector("[data-waits-dot]") === null]).toEqual(["Say something to Moss", "false", true, true, true])
 })
 
 test("the Tendy's words show as a tooltip when it takes the keyboard's focus", async () => {
   const { view } = drawnAt(1000, 600, NOTHING_WAITS())
   fireEvent.focus(tendyOf(view))
-  expect((await view.findByRole("tooltip")).textContent).toBe("Say something to Moss (S)")
+  expect(tipSaid(await view.findByRole("tooltip"))).toEqual(["Say something to Moss", "S"])
 })
 
 test("something in the garden waiting on the person puts the one dot on its Tendy", () => {
@@ -104,7 +104,7 @@ test("pressing the Tendy opens its bubble: where it stands first, then the conve
   const bubble = bubbleOf(view)!
   expect([tendyOf(view).getAttribute("aria-label"), tendyOf(view).getAttribute("aria-expanded"), bubble.firstElementChild!.querySelector("[data-standing]") !== null, bubble.textContent!.includes("Talk with t-moss")]).toEqual(["Fold Moss's bubble", "true", true, true])
   fireEvent.click(tendyOf(view))
-  expect([bubbleOf(view) === null, tendyOf(view).getAttribute("aria-label")]).toEqual([true, "Say something to Moss (S)"])
+  expect([bubbleOf(view) === null, tendyOf(view).getAttribute("aria-label")]).toEqual([true, "Say something to Moss"])
 })
 
 const RESTING = (): Data => {
@@ -116,14 +116,14 @@ test("while Moss's run is live Esc stops the run, so the open Tendy's tooltip an
   const { view } = drawnAt(1000, 600, NOTHING_WAITS())
   fireEvent.click(tendyOf(view))
   fireEvent.focus(tendyOf(view))
-  expect([tendyOf(view).getAttribute("aria-label"), (await view.findByRole("tooltip")).textContent]).toEqual(["Fold Moss's bubble", "Fold Moss's bubble"])
+  expect([tendyOf(view).getAttribute("aria-label"), tipSaid(await view.findByRole("tooltip"))]).toEqual(["Fold Moss's bubble", ["Fold Moss's bubble", null]])
 })
 
-test("with no run live Esc folds the bubble, so the open Tendy's tooltip and name say its key", async () => {
+test("with no run live Esc folds the bubble, so the open Tendy's tooltip shows Esc as a key after its words, and its name stays the plain action", async () => {
   const { view } = drawnAt(1000, 600, RESTING())
   fireEvent.click(tendyOf(view))
   fireEvent.focus(tendyOf(view))
-  expect([tendyOf(view).getAttribute("aria-label"), (await view.findByRole("tooltip")).textContent]).toEqual(["Fold Moss's bubble (Esc)", "Fold Moss's bubble (Esc)"])
+  expect([tendyOf(view).getAttribute("aria-label"), tipSaid(await view.findByRole("tooltip"))]).toEqual(["Fold Moss's bubble", ["Fold Moss's bubble", "Esc"]])
 })
 
 test("the bubble first opens at reading size, the whole height of its room and a third of its width, never narrower than the composer", () => {
@@ -486,12 +486,12 @@ test("the bubble's head holds two glyph presses, the step and a fold, each named
   const { view, head, seen } = presses(RESTING())
   const fold = within(head).getByRole("button", { name: "Fold Moss's bubble" })
   fireEvent.focus(fold)
-  const tip = (await view.findByRole("tooltip")).textContent
+  const tip = tipSaid(await view.findByRole("tooltip"))
   fireEvent.click(fold)
   expect([working, seen, tip, bubbleOf(view) === null, document.activeElement === tendyOf(view)]).toEqual([
     [["Make it bigger", "grow", ""], ["Fold Moss's bubble", "fold", ""]],
     [["Make it bigger", "grow", ""], ["Fold Moss's bubble", "fold", ""]],
-    "Fold Moss's bubble (Esc)",
+    ["Fold Moss's bubble", "Esc"],
     true,
     true,
   ])

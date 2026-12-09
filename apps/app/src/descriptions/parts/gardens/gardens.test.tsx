@@ -81,17 +81,17 @@ test("the tree's keys: one stop, arrows walk it, left folds a garden and right u
 test("a garden's ⋯ menu offers what the app's tree offers, and acts through the page", async () => {
   const { view, seen } = drawnLive(GARDENS, fixture())
   const moss = tree(view).getByRole("treeitem", { name: "Moss" })
-  await act(async () => openMenu(within(moss).getByRole("button", { name: "More" })))
+  await act(async () => openMenu(within(moss).getByRole("button", { name: "More: Moss" })))
   expect(view.getAllByRole("menuitem").map((one) => one.textContent)).toEqual(["Open terminal", "RenameR", expect.stringMatching(/^Role/), expect.stringMatching(/^Grows in/), "Move down", "Start over", "Archive"])
   await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Rename" })))
   expect(seen.acts).toEqual([{ kind: "rename", tendy: at("t-moss"), spot: "side:t-moss" }])
-  expect(within(tree(view).getByRole("treeitem", { name: "Home" })).queryByRole("button", { name: "More" })).toBeNull()
+  expect(within(tree(view).getByRole("treeitem", { name: "Home" })).queryByRole("button", { name: /^More: / })).toBeNull()
 })
 
 test("Grows in opens a picker of the gardens in the tree's order and depth, the current one checked and not pickable; typing narrows it and Enter asks why before the move", async () => {
   const { view, seen } = drawnLive(GARDENS, fixture())
   const linden = tree(view).getByRole("treeitem", { name: /^Linden/ })
-  await act(async () => openMenu(within(linden).getByRole("button", { name: "More" })))
+  await act(async () => openMenu(within(linden).getByRole("button", { name: /^More: / })))
   await act(async () => fireEvent.click(view.getByRole("menuitem", { name: /^Grows in/ })))
   const picker = view.getByRole("dialog", { name: "Move Linden into…" })
   const options = () => within(picker).getAllByRole("option")
@@ -265,7 +265,7 @@ test("a drag is never a press: the row dropped is not opened", async () => {
 test("Move up and Move down in a row's menu place it among the rows beside it, and the first offers no Move up", async () => {
   const { view, seen } = drawnLive(GARDENS, fixture())
   const menu = async (name: RegExp | string) => {
-    await act(async () => openMenu(within(tree(view).getByRole("treeitem", { name })).getByRole("button", { name: "More" })))
+    await act(async () => openMenu(within(tree(view).getByRole("treeitem", { name })).getByRole("button", { name: /^More: / })))
     return view.getAllByRole("menuitem").map((one) => one.textContent)
   }
   expect(await menu("Moss")).not.toContain("Move up")
@@ -323,4 +323,18 @@ test("a pointer drawn across a name being typed selects its words and drags no g
   await act(async () => void fireEvent.pointerMove(window, { pointerId: 1, clientX: 40, clientY: 7 * ROW_HEIGHT + 16 }))
   await act(async () => void fireEvent.pointerUp(window, { pointerId: 1, clientX: 40, clientY: 7 * ROW_HEIGHT + 16 }))
   expect([seen.filter((one) => "kind" in one && (one.kind === "order" || one.kind === "move")), view.queryByRole("alertdialog"), document.querySelector("[data-drop-line]")]).toEqual([[], null, null])
+})
+
+test("a garden row's fold arrow and its More press each say their whole name in the app's tip on keyboard focus, with no browser title, and More names its garden", async () => {
+  const { view } = drawnLive(GARDENS, fixture())
+  const moss = tree(view).getByRole("treeitem", { name: "Moss" })
+  const fold = within(moss).getByRole("button", { name: /^(Fold|Unfold) Moss$/ })
+  const more = within(moss).getByRole("button", { name: "More: Moss" })
+  const tips: (string | null)[] = []
+  for (const press of [fold, more]) {
+    await act(async () => void fireEvent.focus(press))
+    tips.push((await view.findByRole("tooltip")).textContent)
+    await act(async () => void fireEvent.blur(press))
+  }
+  expect([tips, [fold, more].map((press) => press.hasAttribute("title")), more.querySelector("svg")?.getAttribute("width")]).toEqual([[fold.getAttribute("aria-label"), "More: Moss"], [false, false], "14"])
 })

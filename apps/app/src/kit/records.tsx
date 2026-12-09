@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 
 import { cx } from "./icons"
 import { Marked } from "./source-mark"
-import { IconButton } from "./primitives"
+import { GlyphPress } from "./glyph-press"
 
 export type RecordMarks = { readonly [attribute: `data-${string}`]: string }
 
@@ -62,6 +62,6 @@ export function Records({ name, mark, head, rows, empty }: { readonly name: stri
 
 export function RemovePress({ name, onRemove }: { readonly name: string; readonly onRemove: () => void }) {
   return (
-    <IconButton name="trash" label={`Remove ${name}`} size={14} box={24} className="" onClick={onRemove} />
+    <GlyphPress glyph="trash" words={`Remove ${name}`} keys={null} look="row" current={false} disabled={false} onPress={onRemove} />
   )
 }

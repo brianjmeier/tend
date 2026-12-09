@@ -30,7 +30,7 @@ export const DrawnCompare = drawn(Compare, ({ props, kept }) => {
     <section data-compare="" data-wide="" className="@container/compare flex w-full min-w-0 flex-col gap-2.5">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <h3 className="m-0 text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">{props.name}</h3>
-        <Tip text={toggleLabel}>
+        <Tip keys={null} text={toggleLabel}>
           <button
             type="button"
             aria-label={toggleLabel}

@@ -1,4 +1,4 @@
-import "../../test-support/dom"
+import { tipSaid } from "../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
@@ -118,7 +118,7 @@ const boxOf = (shown: Mounted) => shown.view.container.querySelector<HTMLElement
 
 const commentOn = (shown: Mounted) => {
   fireEvent.click(shown.card)
-  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview" }), { detail: 1 })
 }
 
 const pressAt = (shown: Mounted, offsetX: number, offsetY: number) => fireEvent.click(layerOf(shown)!, { offsetX, offsetY })
@@ -205,7 +205,7 @@ test("two pins that meet at 50 % step apart there, and come back to their spots 
 })
 
 const placeAt = (shown: Mounted, offsetX: number, offsetY: number, words: string) => {
-  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview" }), { detail: 1 })
   pressAt(shown, offsetX, offsetY)
   typed(boxOf(shown)!, words)
 }
@@ -271,7 +271,7 @@ test("Esc leaves the comment on the page as a whole, and a press on the card off
   fireEvent.keyDown(layerOf(shown)!, { key: "Escape" })
   const escaped = [layerOf(shown), within(barOf(shown)).getByText("On the page as a whole") !== null, shown.card.hasAttribute("data-selected")]
   fireEvent.keyDown(within(barOf(shown)).getByRole("textbox", { name: "Comment" }), { key: "Escape" })
-  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview" }), { detail: 1 })
   fireEvent.click(within(shown.card).getByRole("heading", { name: "Invoice preview" }))
   expect([escaped, layerOf(shown), within(shown.view.container).queryByText("On the page as a whole") !== null, shown.card.hasAttribute("data-selected"), pinsOf(shown)]).toEqual([[null, true, true], null, false, true, []])
 })
@@ -304,7 +304,7 @@ for (const key of ["Enter", " "]) {
   test(`${key === " " ? "Space" : key} on the bar's Comment never asks for a spot`, async () => {
     const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
     fireEvent.click(shown.card)
-    const press = within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" })
+    const press = within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview" })
     press.focus()
     fireEvent.keyDown(press, { key })
     fireEvent.click(press, { detail: 0 })
@@ -510,9 +510,9 @@ test("while a spot is asked for, the line and its press stand in the bar's place
   const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
   fireEvent.click(shown.card)
   const before = aboveTheDrawing(shown)
-  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview" }), { detail: 1 })
   const during = aboveTheDrawing(shown)
-  const bar = [within(barOf(shown)).queryByRole("status")?.textContent, within(barOf(shown)).queryByRole("button", { name: "Comment on Invoice preview (M)" }) !== null]
+  const bar = [within(barOf(shown)).queryByRole("status")?.textContent, within(barOf(shown)).queryByRole("button", { name: "Comment on Invoice preview" }) !== null]
   pressAt(shown, 150, 450)
   expect([during === before, aboveTheDrawing(shown) === before, bar]).toEqual([true, true, ["Press the spot on the drawing you want to comment on.", false]])
 })
@@ -542,19 +542,19 @@ test("while a spot is asked for, the line asks for the spot once and names no ke
   commentOn(shown)
   const press = wholePressOf(shown)
   fireEvent.focus(press)
-  const tip = (await shown.view.findByRole("tooltip")).textContent
-  expect([within(barOf(shown)).getByRole("status").textContent, press.textContent, press.querySelector("[data-glyph]")?.getAttribute("data-glyph"), tip]).toEqual(["Press the spot on the drawing you want to comment on.", "Comment on the page as a whole", "comment", "Comment on the page as a whole (Esc)"])
+  const tip = tipSaid(await shown.view.findByRole("tooltip"))
+  expect([within(barOf(shown)).getByRole("status").textContent, press.textContent, press.querySelector("[data-glyph]")?.getAttribute("data-glyph"), tip]).toEqual(["Press the spot on the drawing you want to comment on.", "Comment on the page as a whole", "comment", ["Comment on the page as a whole", "Esc"]])
 })
 
 test("Esc while a spot is asked for opens the comment on the page as a whole floating in the bar's place, and nothing in the card above its drawing moves", async () => {
   const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
   fireEvent.click(shown.card)
   const before = aboveTheDrawing(shown)
-  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview" }), { detail: 1 })
   fireEvent.keyDown(layerOf(shown)!, { key: "Escape" })
   const composing = [aboveTheDrawing(shown) === before, within(barOf(shown)).queryByText("On the page as a whole") !== null, document.activeElement === within(barOf(shown)).queryByRole("textbox", { name: "Comment" })]
   fireEvent.keyDown(within(barOf(shown)).getByRole("textbox", { name: "Comment" }), { key: "Escape" })
-  expect([composing, within(barOf(shown)).queryByRole("textbox", { name: "Comment" }), within(barOf(shown)).queryByRole("button", { name: "Comment on Invoice preview (M)" }) !== null]).toEqual([[true, true, true], null, true])
+  expect([composing, within(barOf(shown)).queryByRole("textbox", { name: "Comment" }), within(barOf(shown)).queryByRole("button", { name: "Comment on Invoice preview" }) !== null]).toEqual([[true, true, true], null, true])
 })
 
 test("a spot's box has one frame: the comment, the draft and the thread inside it draw none of their own", async () => {
@@ -640,7 +640,7 @@ test("on the phone the line asking for a spot is one row at the top of the open 
   const shown = await onThePhone(withThreads([]))
   fireEvent.click(shown.card)
   const before = cameraOn(shown).y
-  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview" }), { detail: 1 })
   act(() => shown.scroll.resize())
   const asking = shown.view.container.querySelector<HTMLElement>("[data-asking]")
   expect([asking?.closest<HTMLElement>("[data-canvas-send]")?.style.top, asking?.closest("[data-card-bar]") === null, cameraOn(shown).y - before]).toEqual(["12px", true, 90])
@@ -683,7 +683,7 @@ test("on the phone with the bubble at half, asking for a spot on a drawing talle
   }
   const half = atHalf(shown)
   fireEvent.click(shown.card)
-  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview" }), { detail: 1 })
   act(() => shown.scroll.resize())
   expect([half !== "", bubbleOn(shown).style.height, layerOf(shown) !== null]).toEqual([true, "", true])
 })
@@ -722,7 +722,7 @@ test("on the phone with the bubble at half, a pin's box the open part holds leav
 test("on the phone, a pin placed after asking stays under the finger: what is in view does not step back up when the asking line goes", async () => {
   const shown = await onThePhone(withThreads([]))
   fireEvent.click(shown.card)
-  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview" }), { detail: 1 })
   act(() => shown.scroll.resize())
   const asking = cameraOn(shown).y
   pressAt(shown, 150, 100)
@@ -740,7 +740,7 @@ test("on the phone with the bubble at half, a drawing that fits until the asking
   }
   const half = atHalf(shown)
   fireEvent.click(shown.card)
-  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview" }), { detail: 1 })
   act(() => shown.scroll.resize())
   expect([half !== "", bubbleOn(shown).style.height]).toEqual([true, ""])
 })
@@ -755,7 +755,7 @@ test("on the phone, asking for a spot on a drawing that lies wholly under the bu
   }
   atHalf(shown)
   fireEvent.click(shown.card)
-  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview" }), { detail: 1 })
   act(() => shown.scroll.resize())
   const camera = cameraOn(shown)
   const top = camera.y + 520 * camera.scale
@@ -880,7 +880,7 @@ test("with the comment on a proposed drawing as a whole open after Esc, its bar 
   commentOn(shown)
   fireEvent.keyDown(layerOf(shown)!, { key: "Escape" })
   const bar = within(barOf(shown))
-  expect([bar.queryByRole("textbox", { name: "Comment" }) !== null, bar.queryAllByRole("button").map((press) => press.getAttribute("aria-label")).filter((name) => name !== null && /^(Comment on|Copy|Keep|Drop)/.test(name))]).toEqual([true, ["Comment on Invoice preview (M)", "Copy the words of Invoice preview"]])
+  expect([bar.queryByRole("textbox", { name: "Comment" }) !== null, bar.queryAllByRole("button").map((press) => press.getAttribute("aria-label")).filter((name) => name !== null && /^(Comment on|Copy|Keep|Drop)/.test(name))]).toEqual([true, ["Comment on Invoice preview", "Copy the words of Invoice preview"]])
 })
 
 test("at 50 % a pin whose box would stand right of it on its card's bar opens the box where it does not cover the bar", async () => {

@@ -6,7 +6,6 @@ import { useOffered } from "../kit/offered"
 import { FOCUS_RING, TYPED } from "../kit/primitives"
 import { cx } from "../kit/icons"
 import { Tip } from "../kit/tip"
-import { withKey } from "../composer/glyph-press"
 import { printedFor } from "../shell/keys"
 
 const LEAVING_KEEPS = true
@@ -128,7 +127,7 @@ export function NamePress({ tendy, name, spot, act, children }: { readonly tendy
   }
   const words = `Rename ${name}`
   return (
-    <Tip text={withKey(words, printedFor("rename", "none"))}>
+    <Tip text={words} keys={printedFor("rename", "none")}>
       <button
         ref={press}
         type="button"

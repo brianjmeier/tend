@@ -1,4 +1,4 @@
-import "../../../../test-support/dom"
+import { tipSaid } from "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent } from "@testing-library/react"
@@ -21,10 +21,11 @@ test("Out steps from the garden in view to the garden around it", () => {
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-moss") } }])
 })
 
-test("Out drawn alone looks as the strip at a garden's head draws it: the ‹ glyph alone, named Out, with its key in its hover title", () => {
+test("Out drawn alone looks as the strip at a garden's head draws it: the ‹ glyph alone, named Out, with its key in the app's tip and no browser title", async () => {
   const { view } = drawnLiveAt('root = Stack("row", [Out("Out")])', fixture(), TendyId.spelled("t-quiet-heron"))
   const out = view.getByRole("button", { name: "Out" })
-  expect([out.textContent, [...out.querySelectorAll("svg")].map((glyph) => glyph.dataset.glyph), out.getAttribute("title")]).toEqual(["", ["chevron_l"], `Out (${printedFor("out", "none")})`])
+  fireEvent.focus(out)
+  expect([out.textContent, [...out.querySelectorAll("svg")].map((glyph) => glyph.dataset.glyph), out.hasAttribute("title"), tipSaid(await view.findByRole("tooltip"))]).toEqual(["", ["chevron_l"], false, ["Out", printedFor("out", "none")]])
 })
 
 test("at Home there is nowhere out to go, so Out is not drawn at all, for the eye or a screen reader", () => {

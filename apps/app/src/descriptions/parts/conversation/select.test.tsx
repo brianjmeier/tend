@@ -98,7 +98,7 @@ test("nothing on the canvas is selected at first and no Comment press stands any
 test("a press on a card selects it, and its bar holds Comment: a glyph alone, named with its whole action and its key", () => {
   const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
   fireEvent.click(within(cardNamed(view, "Working here")).getByRole("heading", { name: "Working here" }))
-  expect([selectedCards(view), barPresses(view)]).toEqual([["Working here"], [["Comment on Working here (M)", "", true]]])
+  expect([selectedCards(view), barPresses(view)]).toEqual([["Working here"], [["Comment on Working here", "", true]]])
 })
 
 test("a press on one of a card's own presses does that press and does not select the card", () => {
@@ -164,7 +164,7 @@ test("a drag that selects a card's words selects the card and keeps the words se
   const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
   const words = within(cardNamed(view, "plan")).getByText("2 of 6 slices shipped.")
   selectedByDrag(words, "6 slices", words)
-  expect([selectedCards(view), document.getSelection()!.toString(), cameraOf(view), barPresses(view)[0]![0]]).toEqual([["plan"], "6 slices", { x: 24, y: 24, scale: 1 }, 'Comment on the words “6 slices” in Plan (M)'])
+  expect([selectedCards(view), document.getSelection()!.toString(), cameraOf(view), barPresses(view)[0]![0]]).toEqual([["plan"], "6 slices", { x: 24, y: 24, scale: 1 }, 'Comment on the words “6 slices” in Plan'])
 })
 
 test("a comment on words selected in a card is on the element that holds them and quotes them, the element is washed while its composer is open, and its dot stands beside that element", () => {
@@ -172,7 +172,7 @@ test("a comment on words selected in a card is on the element that holds them an
   const card = cardNamed(view, "plan")
   const words = within(card).getByText("2 of 6 slices shipped.")
   selectedByDrag(words, "6 slices", words)
-  fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Comment on the words “6 slices” in Plan (M)' }))
+  fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Comment on the words “6 slices” in Plan' }))
   const box = within(barOf(view)!).getByRole("textbox", { name: "Comment" })
   const heading = within(barOf(view)!).getByText("On the words “6 slices” in Plan") !== null
   const washed = words.hasAttribute("data-comment-wash")
@@ -200,7 +200,7 @@ test("a plain press on a card's words selects the card, and its bar comments on 
   const heading = within(cardNamed(view, "Working here")).getByRole("heading", { name: "Working here" })
   document.getSelection()!.removeAllRanges()
   fireEvent.click(heading)
-  expect([selectedCards(view), barPresses(view)[0]![0]]).toEqual([["Working here"], "Comment on Working here (M)"])
+  expect([selectedCards(view), barPresses(view)[0]![0]]).toEqual([["Working here"], "Comment on Working here"])
 })
 
 test("words left selected in a card do not keep a later press on its frame from selecting it", () => {
@@ -269,7 +269,7 @@ test("a comment on Working here shows the sentence Moss reads, and one Send send
   const { view, sent } = drawnIn(MOSS_GARDEN, fixture(), {})
   const card = cardNamed(view, "Working here")
   fireEvent.click(within(card).getByRole("heading", { name: "Working here" }))
-  fireEvent.click(within(barOf(view)!).getByRole("button", { name: "Comment on Working here (M)" }))
+  fireEvent.click(within(barOf(view)!).getByRole("button", { name: "Comment on Working here" }))
   const box = within(barOf(view)!).getByRole("textbox", { name: "Comment" })
   fireEvent.change(box, { target: { value: "Is fern still needed?" } })
   fireEvent.keyDown(box, { key: "Enter", metaKey: true })
@@ -284,7 +284,7 @@ test("a region's card comments on the region, and the draft names it by its titl
   const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
   const card = cardNamed(view, "plan")
   fireEvent.click(card)
-  fireEvent.click(within(barOf(view)!).getByRole("button", { name: "Comment on Plan (M)" }))
+  fireEvent.click(within(barOf(view)!).getByRole("button", { name: "Comment on Plan" }))
   const box = within(barOf(view)!).getByRole("textbox", { name: "Comment" })
   fireEvent.change(box, { target: { value: "Drop the second one." } })
   fireEvent.keyDown(box, { key: "Enter", metaKey: true })
@@ -296,7 +296,7 @@ test("a proposed card says once what the change does, holds no empty-canvas word
   const card = cardNamed(view, "canvas")
   const unselected = card.textContent
   fireEvent.click(card)
-  expect([unselected, barPresses(view), acts]).toEqual(['Proposed by Fern · removes "Page"', [["Comment on Page (M)", "", true]], []])
+  expect([unselected, barPresses(view), acts]).toEqual(['Proposed by Fern · removes "Page"', [["Comment on Page", "", true]], []])
 })
 
 test("the bar stands beside its card inside the open part, and never under the Tendy's bubble", () => {
@@ -480,7 +480,7 @@ test("with the comment on a proposed card as a whole open, its bar still holds C
   const card = cardNamed(view, "canvas")
   fireEvent.click(card)
   fireEvent.keyDown(card, { key: "m" })
-  expect([within(barOf(view)!).queryByRole("textbox", { name: "Comment" }) !== null, within(barOf(view)!).queryAllByRole("button").map((press) => press.getAttribute("aria-label")).filter((name) => name !== null && /^(Comment on|Keep|Drop)/.test(name))]).toEqual([true, ["Comment on Page (M)"]])
+  expect([within(barOf(view)!).queryByRole("textbox", { name: "Comment" }) !== null, within(barOf(view)!).queryAllByRole("button").map((press) => press.getAttribute("aria-label")).filter((name) => name !== null && /^(Comment on|Keep|Drop)/.test(name))]).toEqual([true, ["Comment on Page"]])
 })
 
 const PLAN = { kind: "region", region: RegionId.spelled("plan") } as const

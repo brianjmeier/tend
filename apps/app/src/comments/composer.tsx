@@ -3,12 +3,13 @@ import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "rea
 import { commentPlace, type CommentAbout, type TendyId } from "../../../../packages/protocol/src/index"
 import { Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
-import { COMMENT_FIELD, iconButtonClass, Press, pressClass } from "../kit/primitives"
+import { COMMENT_FIELD, Press, pressClass } from "../kit/primitives"
 import { heldIn, sendsAbout, type Draft } from "./book"
 import { BoxedContext, focusKept, useCommenting, useFramed } from "./context"
 import { BoardCommentsContext } from "./context"
 import { useNamedCard } from "./naming"
 import { NumberChip, NumbersContext } from "./numbered"
+import { glyphPressClass } from "../kit/glyph-press"
 
 export const counted = (count: number, one: string): string => (count === 1 ? `1 ${one}` : `${count} ${one}s`)
 
@@ -63,7 +64,7 @@ export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: 
       <div data-composer-head="" className="flex items-start gap-2">
         <NumberChip number={number} state="draft" />
         <p className="m-0 min-w-0 flex-1 text-meta text-muted [overflow-wrap:anywhere]">{heading}</p>
-        <button type="button" aria-label="Close" className={iconButtonClass(false, "size-6 touch:size-11")} onClick={close}>
+        <button type="button" aria-label="Close" className={glyphPressClass("row")} onClick={close}>
           <Icon name="x" size={14} />
         </button>
       </div>
@@ -95,7 +96,7 @@ export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: 
             <button
                 type="button"
                 aria-label="Delete draft"
-                className={iconButtonClass(false, "size-6 touch:size-11")}
+                className={glyphPressClass("row")}
                 onClick={() => {
                   drafting.remove(editing.id)
                   onClose()

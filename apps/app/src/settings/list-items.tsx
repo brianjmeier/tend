@@ -2,7 +2,7 @@ import { Fragment, useState, type ReactNode } from "react"
 
 import { isRecord, valueAt, type From, type ItemField, type Json, type ListControl, type ListedSetting, type ListItem } from "../../../../packages/protocol/src/index"
 import { cx } from "../kit/icons"
-import { FOCUS_RING, IconButton, Press } from "../kit/primitives"
+import { FOCUS_RING, Press } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import type { RowAt } from "./row-at"
 import type { DeclaredState } from "./use-declared"
@@ -12,6 +12,7 @@ import { Opener, useFocusBack } from "./focus-back"
 import { ItemEntry, NO_EXTRA, NOTHING_FIXED, type ItemOffers } from "./item-entry"
 import { Note } from "./note"
 import { RecordLine, RecordOpen, Records } from "../kit/records"
+import { GlyphPress } from "../kit/glyph-press"
 
 export const titleOf = (item: Json, field: string): string => {
   const titled = isRecord(item) ? item[field] : undefined
@@ -116,7 +117,7 @@ export function ListRows({ label, titledBy, shows, starts, fields, offers, items
               facts={null}
               ends={
                 isOwn(item.from) ? (
-                  <IconButton name="trash" label={`Remove ${titleOf(item.value, titledBy)}`} size={14} box={24} className="" onClick={() => removed(own.filter((_, index) => index !== at))} />
+                  <GlyphPress glyph="trash" words={`Remove ${titleOf(item.value, titledBy)}`} keys={null} look="row" current={false} disabled={false} onPress={() => removed(own.filter((_, index) => index !== at))} />
                 ) : null
               }
               under={<Shown words={shownWords(item.value, shows, fields, offers.timeZone)} />}

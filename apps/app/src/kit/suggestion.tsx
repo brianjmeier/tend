@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { cx, type IconName } from "./icons"
-import { FOCUS_RING, IconButton, Press } from "./primitives"
+import { FOCUS_RING, Press } from "./primitives"
 import { TimeLeft } from "./time-left"
 import { useTimers } from "./timers"
+import { GlyphPress } from "./glyph-press"
 
 export const SUGGESTION_MS = 8_000
 
@@ -83,7 +84,7 @@ export function Suggestion({
       <Press kind="primary" icon={action.icon} onClick={action.onPress}>
         {action.label}
       </Press>
-      <IconButton name="x" label={dismissLabel} size={13} box={28} className="" onClick={leave} />
+      <GlyphPress glyph="x" words={dismissLabel} keys={null} look="square" current={false} disabled={false} onPress={leave} />
       {drainMs === null ? null : <TimeLeft stand={{ startedAt, ms: drainMs }} paused={hovered} still={still} />}
     </div>
   )

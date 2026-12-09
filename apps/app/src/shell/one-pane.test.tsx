@@ -56,7 +56,7 @@ const growingLine = (name: string): HTMLElement | null => {
 
 const talkedTo = async (name: string) => {
   await act(async () => frame())
-  fireEvent.click(await waitFor(() => within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: `Say something to ${name} (S)` })))
+  fireEvent.click(await waitFor(() => within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: `Say something to ${name}` })))
   await act(async () => frame())
 }
 
@@ -145,14 +145,14 @@ describe("one pane at a time", () => {
 
   test("a row's More holds what can be done to that Tendy, none of it a pane or a window; on touch it is centred on the whole row, so it stays inside it, and each of its rows is a finger's height", async () => {
     const { view } = await shell("one")
-    const more = within(line(MOSS)).getByRole("button", { name: "More" })
+    const more = within(line(MOSS)).getByRole("button", { name: /^More: / })
     expect((more.parentElement as HTMLElement).parentElement!.classList.contains("touch:static")).toBe(true)
 
     await act(async () => {
       openMenu(more)
       await frame()
     })
-    const rows = within(view.getByRole("menu", { name: "More" })).getAllByRole("menuitem")
+    const rows = within(view.getByRole("menu", { name: /^More: / })).getAllByRole("menuitem")
     expect(rows.every((row) => row.classList.contains("touch:min-h-11"))).toBe(true)
     const items = rows.map((item) => item.textContent)
     expect(items.length).toBeGreaterThan(0)
@@ -161,7 +161,7 @@ describe("one pane at a time", () => {
 
   test("on touch, a garden's row keeps the More's width clear at its end, so neither of its lines runs under it", async () => {
     await shell("one")
-    const more = within(line(MOSS)).getByRole("button", { name: "More" })
+    const more = within(line(MOSS)).getByRole("button", { name: /^More: / })
     const slot = (more.parentElement as HTMLElement).parentElement as HTMLElement
 
     expect(line(MOSS).classList.contains("touch:pr-11")).toBe(true)

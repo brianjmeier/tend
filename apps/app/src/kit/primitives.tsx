@@ -1,7 +1,6 @@
-import { Fragment, type MouseEvent, type ReactNode } from "react"
+import { Fragment, type ReactNode } from "react"
 
 import { cx, Icon, type IconName } from "./icons"
-import { Tip } from "./tip"
 
 export const TYPED = { autoCapitalize: "off", autoCorrect: "off", spellCheck: false } as const
 
@@ -97,39 +96,6 @@ export const NAV_GLYPH = 14
 export const navRowClass = (level: NavLevel): string => cx("flex min-h-8 w-full min-w-0 cursor-pointer select-none items-center gap-x-2 rounded-row py-1 text-left text-ui aria-[current]:text-ink touch:min-h-11", NAV_LEVEL[level], FOCUS_RING)
 
 export const navGround = (current: boolean): string => (current ? "bg-selected font-semibold" : "hover:bg-hover hover:text-ink")
-
-export const iconButtonClass = (active: boolean, className: string): string =>
-  cx(
-    "inline-flex flex-none cursor-pointer items-center justify-center rounded-press border-0 p-0 text-muted touch:min-h-11 touch:min-w-11",
-    active ? "bg-selected" : "bg-transparent enabled:hover:bg-hover",
-    DISABLED,
-    FOCUS_RING,
-    className,
-  )
-
-export function IconButton({
-  name,
-  label,
-  size,
-  box,
-  className,
-  onClick,
-}: {
-  readonly name: IconName
-  readonly label: string
-  readonly size: number
-  readonly box: number
-  readonly className: string
-  readonly onClick: (event: MouseEvent<HTMLButtonElement>) => void
-}) {
-  return (
-    <Tip text={label}>
-      <button type="button" aria-label={label} className={iconButtonClass(false, className)} style={{ width: box, height: box }} onClick={onClick}>
-        <Icon name={name} size={size} />
-      </button>
-    </Tip>
-  )
-}
 
 export const BREAKABLE_WORDS = "break-words"
 

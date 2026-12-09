@@ -149,7 +149,7 @@ export const sideTree = (): HTMLElement => within(body().getByRole("navigation",
 export const canvas = (): HTMLElement => document.querySelector('[data-page-part="canvas"]') as HTMLElement
 export const askIn = (id: string): HTMLElement => document.querySelector(`[data-conversation-asks] [data-ask="${id}"]`) as HTMLElement
 export const talkedTo = async (id: TendyId) => {
-  fireEvent.click(await waitFor(() => body().getByRole("button", { name: `Say something to ${nameOf(id)} (S)` })))
+  fireEvent.click(await waitFor(() => body().getByRole("button", { name: `Say something to ${nameOf(id)}` })))
 }
 export const cardSaid = (id: TendyId): readonly string[] => (body().queryByRole("heading", { name: nameOf(id), level: 3 })?.closest("article")?.querySelector(":scope > p:last-of-type")?.textContent ?? "").split(" · ")
 export const ageOn = (id: TendyId): string => cardSaid(id).find((one) => /^\d+[smhdw]$/.test(one))!
@@ -175,7 +175,7 @@ export const waited = (clock: ReturnType<typeof manualClock>, ms: number) => act
 export const callsTo = (client: ReturnType<typeof fakeClient>, name: string): readonly unknown[] => client.calls.filter((call) => call.name === name).map((call) => call.input)
 export const menuOf = async (line: HTMLElement, verb: string) => {
   await act(async () => {
-    openMenu(within(line).getByRole("button", { name: "More" }))
+    openMenu(within(line).getByRole("button", { name: /^More: / }))
     await frame()
   })
   await act(async () => {

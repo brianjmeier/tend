@@ -34,7 +34,7 @@ import { RoleChip } from "../../kit/role-chip"
 import { LastHeard } from "../../kit/heard"
 import { cx, Icon } from "../../kit/icons"
 import { Loader } from "../../kit/loader"
-import { FOCUS_RING, IconButton, pressClass, StateDot } from "../../kit/primitives"
+import { FOCUS_RING, pressClass, StateDot } from "../../kit/primitives"
 import { useOffered } from "../../kit/offered"
 import { boardIn, useLive } from "../live"
 import { Tip } from "../../kit/tip"
@@ -57,6 +57,7 @@ import { CARD, FRAMES, type Width } from "./frames"
 import { RowMenu, terminalOf } from "./tendy-menu"
 import { lineSpot, NameInPlace } from "../name-in-place"
 import { Card, regionAbout, regionErased } from "../card"
+import { GlyphPress } from "../../kit/glyph-press"
 
 const TONE_TEXT: Readonly<Record<LineTone, string>> = { plain: "text-muted", ok: "text-green", warn: "text-amber", waits: "text-waits-text" }
 
@@ -106,7 +107,9 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
       {view.role === null ? <span className="text-meta text-muted">Tendy</span> : <RoleChip role={view.role} palette={view.palette} />}
       {view.facts.length === 0 ? null : <span className="flex-none whitespace-nowrap text-meta text-muted">{view.facts.join(" · ")}</span>}
       <LastHeard words={view.heard} className="" />
-      {offers.openTerminals ? <IconButton name="terminal" label="Open terminal" size={14} box={28} className="ml-auto" onClick={() => void act(terminalOf(view.tendy))} /> : null}
+      {offers.openTerminals ? <span className="ml-auto flex">
+          <GlyphPress glyph="terminal" words="Open terminal" keys={null} look="square" current={false} disabled={false} onPress={() => void act(terminalOf(view.tendy))} />
+        </span> : null}
     </div>
   )
 }
@@ -344,7 +347,7 @@ function TendyLine({ line, placed, stop, onStop }: { readonly line: ListedLine; 
       <NeedsCount count={shown.waiting} />
       <span className={cx(FACT, "flex-none")}>{row.age}</span>
       <span className="flex flex-none" onClick={keep} onKeyDown={keep}>
-        <RowMenu row={row} box={24} spot={lineSpot(row.id)} />
+        <RowMenu row={row} spot={lineSpot(row.id)} />
       </span>
     </div>
   )
@@ -379,7 +382,7 @@ function TendyMark({ row, order }: { readonly row: TendyRowView; readonly order:
   const act = usePresses().send
   const state = row.state
   return (
-    <Tip text={saidOf(row)}>
+    <Tip keys={null} text={saidOf(row)}>
       <button
         type="button"
         data-tendy-mark={row.id}
@@ -510,7 +513,7 @@ function LineEnd({ row, waits }: { readonly row: TendyRowView; readonly waits: b
         {row.age}
       </span>
       <span className={cx("absolute inset-y-0 right-0 flex items-center opacity-0", REACHED)} onClick={keep} onKeyDown={keep}>
-        <RowMenu row={row} box={20} spot={lineSpot(row.id)} />
+        <RowMenu row={row} spot={lineSpot(row.id)} />
       </span>
     </span>
   )

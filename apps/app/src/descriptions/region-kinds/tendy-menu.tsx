@@ -77,12 +77,12 @@ export function useTendyMenu(row: TendyRowHead | null, home: boolean, spot: stri
   return { groups, held }
 }
 
-export function RowMenu({ row, box, spot }: { readonly row: TendyRowHead; readonly box: number; readonly spot: string }) {
+export function RowMenu({ row, spot }: { readonly row: TendyRowHead; readonly spot: string }) {
   const menu = useTendyMenu(row, false, spot)
   const items = menuGroups(...menu.groups)
   return (
     <>
-      {items.length === 0 ? null : <MenuButton items={items} label="More" size={13} box={box} width={280} disabled={false} />}
+      {items.length === 0 ? null : <MenuButton items={items} label={`More: ${row.name}`} width={280} disabled={false} />}
       {menu.held}
     </>
   )

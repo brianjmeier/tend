@@ -135,9 +135,9 @@ const BAR_INSIDE_PX = 6
 
 const barSizeOf = (presses: number): Size => ({ width: presses * BAR_PRESS_PX + (presses - 1) * BAR_STEP_PX + BAR_FRAME_PX, height: BAR_PRESS_PX + BAR_FRAME_PX })
 
-function BarPress({ glyph, words, going, off, onPress }: { readonly glyph: IconName; readonly words: string; readonly going: boolean; readonly off: boolean; readonly onPress: (how: How) => void }) {
+function BarPress({ glyph, words, keys, going, off, onPress }: { readonly glyph: IconName; readonly words: string; readonly keys: string | null; readonly going: boolean; readonly off: boolean; readonly onPress: (how: How) => void }) {
   return (
-    <Tip text={words}>
+    <Tip text={words} keys={keys}>
       <button type="button" aria-label={words} aria-busy={going || undefined} disabled={off} className={cx("flex size-7 cursor-pointer items-center justify-center rounded-press text-ink hover:bg-hover disabled:cursor-default touch:size-11", FOCUS_RING)} onClick={(event) => onPress(event.detail === 0 ? "keyboard" : "pointer")}>
         {going ? <Loader /> : <Icon name={glyph} size={14} />}
       </button>
@@ -157,7 +157,7 @@ function CopyWords({ name, words }: { readonly name: string; readonly words: str
       () => notice({ words: `Copied the words of ${name}`, tone: "info" }),
       (why: unknown) => notice({ words: notCopied(name, why), tone: "error" }),
     )
-  return <BarPress glyph="copy" going={false} off={false} words={`Copy the words of ${name}`} onPress={copied} />
+  return <BarPress keys={null} glyph="copy" going={false} off={false} words={`Copy the words of ${name}`} onPress={copied} />
 }
 
 function Erase({ shape, card, erases, onRefused }: { readonly shape: CardShape; readonly card: HTMLElement | null; readonly erases: Erased; readonly onRefused: (words: string | null) => void }) {
@@ -171,7 +171,7 @@ function Erase({ shape, card, erases, onRefused }: { readonly shape: CardShape; 
       .catch((why: unknown) => onRefused(why instanceof Error ? why.message : String(why)))
       .finally(() => setGoing(false))
   }
-  return <BarPress glyph="trash" words={`Delete "${shape.name}"`} going={going} off={going} onPress={erased} />
+  return <BarPress keys={null} glyph="trash" words={`Delete "${shape.name}"`} going={going} off={going} onPress={erased} />
 }
 
 type Carried = { readonly pointer: number; readonly from: Point; readonly at: Point; readonly moved: boolean }
@@ -231,7 +231,7 @@ function Move({ shape, card, seat, placing, onRefused }: { readonly shape: CardS
   }
   const words = `Move "${shape.name}"`
   return (
-    <Tip text={words}>
+    <Tip keys={null} text={words}>
       <button
         type="button"
         aria-label={words}
@@ -277,7 +277,7 @@ function Bar({ shape, commentWords, card, seat, commentable, commenting, words, 
   }
   const toolbar = commenting ? null : (
     <div role="toolbar" aria-label={`What you can do with ${shape.name}`} className="flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
-      {commentable ? <BarPress glyph="comment" going={false} off={false} words={`${commentWords} (${COMMENT_KEY})`} onPress={onComment} /> : null}
+      {commentable ? <BarPress glyph="comment" going={false} off={false} words={commentWords} keys={COMMENT_KEY} onPress={onComment} /> : null}
       {words === null ? null : <CopyWords name={shape.name} words={words} />}
       {placing === null || seat === null ? null : <Move shape={shape} card={card} seat={seat} placing={placing} onRefused={setRefused} />}
       {erasing === null ? null : <Erase shape={shape} card={card} erases={erasing} onRefused={setRefused} />}

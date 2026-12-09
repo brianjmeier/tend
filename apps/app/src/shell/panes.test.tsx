@@ -1,4 +1,4 @@
-import { frame, openMenu } from "../../test-support/dom"
+import { frame, openMenu, tipSaid } from "../../test-support/dom"
 import { WINDOW_REACH } from "../kit/offered"
 
 import { afterEach, describe, expect, test } from "bun:test"
@@ -886,7 +886,7 @@ describe("narrow pane presses in More", () => {
       expect(strip.className.split(" ")).toContain("flex-nowrap")
       expect(within(strip).queryByRole("button", { name: "Close pane" })).toBeNull()
       const more = within(strip).getByRole("button", { name: "More for this pane" })
-      expect(more.getAttribute("title")).toBe("More for this pane")
+      expect(more.hasAttribute("title")).toBe(false)
       await openMore(more)
       expect(body().getByRole("menuitem", { name: /^Close pane/ }).querySelector("svg")).not.toBeNull()
       await chooseItem(/^Close pane/)
@@ -1124,7 +1124,7 @@ describe("the back and forward arrows", () => {
     fireEvent.click(gardenLine(MOSS))
     const back = arrowsOf(panes()[0]!)[0]!
     fireEvent.focus(back)
-    expect([(await body().findByRole("tooltip")).textContent, back.hasAttribute("title")]).toEqual(["Back to Home (⌘[)", false])
+    expect([tipSaid(await body().findByRole("tooltip")), back.hasAttribute("title")]).toEqual([["Back to Home", "⌘["], false])
   })
 
   test("two panes each walk their own trail, and an arrow in the pane not focused walks that pane", async () => {

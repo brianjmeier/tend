@@ -4,7 +4,7 @@ import type { Call, Refused, Waits } from "../../../../../../packages/client/src
 import { CREDENTIAL_WORDS, limitKindWords, OWN_SIGN_IN_WORDS, type AccountRow, type AccountSpent, type Answer, type DailyReset, type ProgramAccounts, type ProgramName, type SignInAccount, type SignInStanding, type SignInStarted, type SignInUnderWay, type SignsIn } from "../../../../../../packages/protocol/src/index"
 import { TimeOfDay } from "../../../kit/time-field"
 import { cx, Icon } from "../../../kit/icons"
-import { FOCUS_RING, IconButton, Press, pressClass, TYPED } from "../../../kit/primitives"
+import { FOCUS_RING, Press, pressClass, TYPED } from "../../../kit/primitives"
 import { ComboboxFace, type HeldPress } from "../combobox/combobox"
 import { IN_THE_WINDOW, OverlaysIn } from "../../place"
 import { noticeOf } from "../../../outcome"
@@ -15,6 +15,7 @@ import { ProgramMark } from "../../../kit/program-mark"
 import { RecordLine, Records, RemovePress, UNDER_MARK } from "../../../kit/records"
 import { useAccounts } from "./use-accounts"
 import { SignInPanel, SignInPress, useSignIn, type SignInWhere } from "../../../settings/sign-in"
+import { GlyphPress } from "../../../kit/glyph-press"
 
 export type AccountCalls = {
   readonly list: () => Promise<readonly ProgramAccounts[] | Refused | Waits>
@@ -115,7 +116,7 @@ function Schedule({ name, reset, onSave, onCancel }: { readonly name: string; re
           No daily reset
         </Press>
       )}
-      <IconButton name="x" label={`Cancel the daily reset of ${name}`} size={13} box={24} className="" onClick={onCancel} />
+      <GlyphPress glyph="x" words={`Cancel the daily reset of ${name}`} keys={null} look="row" current={false} disabled={false} onPress={onCancel} />
     </div>
   )
 }
@@ -154,7 +155,7 @@ function AddForm({ program, kind, onAdd, onClose }: { readonly program: string; 
         <Press kind="quiet" icon="check" onClick={() => void add()}>
           Add
         </Press>
-        <IconButton name="x" label={`Cancel the new ${program} ${kind}`} size={13} box={24} className="" onClick={close} />
+        <GlyphPress glyph="x" words={`Cancel the new ${program} ${kind}`} keys={null} look="row" current={false} disabled={false} onPress={close} />
       </div>
       <Note notice={why === null ? null : { words: why, tone: "error" }} />
     </div>

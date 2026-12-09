@@ -1,10 +1,9 @@
 import { Out } from "../../../../../../packages/kit/src/parts/out/out"
 import { gardenPathOf, type GardenLine } from "../../../../../../packages/view/src/fill"
-import { Icon } from "../../../kit/icons"
-import { iconButtonClass } from "../../../kit/primitives"
 import { printedFor } from "../../../shell/keys"
 import { Reading, stepInto, type Live } from "../../live"
 import { drawn } from "../drawing"
+import { GlyphPress } from "../../../kit/glyph-press"
 
 const NOT_HERE = { words: "The garden in view is not here." }
 
@@ -19,9 +18,7 @@ export function OutPress({ word, live }: { readonly word: string; readonly live:
   const around = aroundIn(live)?.around ?? null
   if (around === null) return null
   return (
-    <button type="button" aria-label={word} title={OUT_KEY === null ? word : `${word} (${OUT_KEY})`} className={iconButtonClass(false, "h-7 w-7")} onClick={() => void stepInto(live, around)}>
-      <Icon name="chevron_l" size={16} />
-    </button>
+    <GlyphPress glyph="chevron_l" words={word} keys={OUT_KEY} look="square" current={false} disabled={false} onPress={() => void stepInto(live, around)} />
   )
 }
 

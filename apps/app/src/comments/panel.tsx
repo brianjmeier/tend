@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { commentPlace, onWords, quotedWords, type AskId, type CommentAbout, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { cx, Icon } from "../kit/icons"
-import { COMMENT_FIELD, FOCUS_RING, iconButtonClass, Press, pressClass } from "../kit/primitives"
+import { COMMENT_FIELD, FOCUS_RING, Press, pressClass } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 import { heldIn, standsIn, type Draft } from "./book"
 import { counted, isCommit, SendTrouble } from "./composer"
@@ -16,6 +16,7 @@ import type { BoardComments, Commented } from "./context"
 import { useNamedCard, type CardFacts } from "./naming"
 import { NumberChip, rowsOf, type Row, type State } from "./numbered"
 import { ThreadShown, whoSaid } from "./thread"
+import { glyphPressClass } from "../kit/glyph-press"
 
 export const PANEL_FLOAT_PX = 360
 
@@ -164,13 +165,13 @@ function DraftRow({ row, data, held, board }: { readonly row: Row; readonly data
         </span>
         {editing ? null : (
           <span className="flex flex-none items-center">
-            <Tip text={`Edit draft ${row.number}`}>
-              <button type="button" aria-label={`Edit draft ${row.number}`} className={iconButtonClass(false, "size-6 touch:size-11")} onClick={edit}>
+            <Tip keys={null} text={`Edit draft ${row.number}`}>
+              <button type="button" aria-label={`Edit draft ${row.number}`} className={glyphPressClass("row")} onClick={edit}>
                 <Icon name="pencil" size={12} />
               </button>
             </Tip>
-            <Tip text={`Remove draft ${row.number}`}>
-              <button type="button" aria-label={`Remove draft ${row.number}`} className={iconButtonClass(false, "size-6 touch:size-11")} onClick={() => drafting.remove(row.key)}>
+            <Tip keys={null} text={`Remove draft ${row.number}`}>
+              <button type="button" aria-label={`Remove draft ${row.number}`} className={glyphPressClass("row")} onClick={() => drafting.remove(row.key)}>
                 <Icon name="x" size={12} />
               </button>
             </Tip>
@@ -352,8 +353,8 @@ export function CommentPanel({ layout, board, data, tendy, drafts, threads, entr
     <aside aria-label="Board comments" data-comment-panel={layout.kind} className={cx("pointer-events-auto flex flex-col overflow-hidden border border-line bg-paper text-ink shadow-card", layout.kind === "sheet" ? "absolute inset-x-0 bottom-0 max-h-[75%] rounded-t-card keyboard:max-h-full keyboard:rounded-none" : "absolute rounded-card")} style={layout.style}>
       <div className="flex flex-none items-center gap-2 px-3 py-2">
         <span className="flex-1 text-ui font-medium">Comments</span>
-        <Tip text="Close comments">
-          <button type="button" aria-label="Close comments" className={iconButtonClass(false, "size-6 touch:size-11")} onClick={onClose}>
+        <Tip keys={null} text="Close comments">
+          <button type="button" aria-label="Close comments" className={glyphPressClass("row")} onClick={onClose}>
             <Icon name="x" size={14} />
           </button>
         </Tip>

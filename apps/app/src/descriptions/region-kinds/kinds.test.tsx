@@ -130,17 +130,17 @@ describe("the region kinds a garden's regions are drawn by", () => {
     const helper = (row: TendyRowView): TendyRowView => (row.id === BILLING ? { ...row, moves: { ...row.moves, roles: [], parents: [] } } : row)
     const { view } = drawn(listing(homeOn(STARTER_HOME), (rows) => rows.map(helper)))
     await act(async () => {
-      openMenu(within(gardenLine("billing")).getByRole("button", { name: "More" }))
+      openMenu(within(gardenLine("billing")).getByRole("button", { name: /^More: / }))
       await frame()
     })
-    expect(within(view.getByRole("menu", { name: "More" })).getAllByRole("menuitem").map((item) => item.querySelector("span")?.textContent)).toEqual(["Open terminal", "Rename", "Start over", "Archive"])
+    expect(within(view.getByRole("menu", { name: /^More: / })).getAllByRole("menuitem").map((item) => item.querySelector("span")?.textContent)).toEqual(["Open terminal", "Rename", "Start over", "Archive"])
   })
 
   test("a line in the gardens list offers what can be done to its Tendy, and using it does not open the garden", async () => {
     const { view, acts } = drawn(homeOn(STARTER_HOME))
     const chosen = async (id: string, verb: string) => {
       await act(async () => {
-        openMenu(within(gardenLine(id)).getByRole("button", { name: "More" }))
+        openMenu(within(gardenLine(id)).getByRole("button", { name: /^More: / }))
         await frame()
       })
       await act(async () => {
@@ -475,7 +475,7 @@ describe("the region kinds a garden's regions are drawn by", () => {
     unfold(region("tendies"))
     const row = () => region("tendies").querySelector('[data-tendy="quiet-heron"]') as HTMLElement
     await act(async () => {
-      openMenu(within(row()).getByRole("button", { name: "More" }))
+      openMenu(within(row()).getByRole("button", { name: /^More: / }))
       await frame()
     })
     const item = view.getByRole("menuitem", { name: "Downloads (2)" })
@@ -496,10 +496,10 @@ describe("the region kinds a garden's regions are drawn by", () => {
     const row = () => region("tendies").querySelector('[data-tendy="quiet-heron"]') as HTMLElement
     const openedMenu = async () => {
       await act(async () => {
-        openMenu(within(row()).getByRole("button", { name: "More" }))
+        openMenu(within(row()).getByRole("button", { name: /^More: / }))
         await frame()
       })
-      return view.getByRole("menu", { name: "More" })
+      return view.getByRole("menu", { name: /^More: / })
     }
     const chosen = async (chooser: RegExp, option: string) => {
       await act(async () => {

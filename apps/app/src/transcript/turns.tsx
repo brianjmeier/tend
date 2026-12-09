@@ -1,7 +1,8 @@
 import type { ReactNode } from "react"
 
 import { cx, Icon } from "../kit/icons"
-import { IconButton, Press } from "../kit/primitives"
+import { Press } from "../kit/primitives"
+import { GlyphPress } from "../kit/glyph-press"
 
 export function TurnTime({ at, words, side }: { readonly at: string; readonly words: string; readonly side: "start" | "end" }) {
   return (
@@ -177,7 +178,11 @@ export const EDIT_MESSAGE = "Edit message"
 export function UserTurn({ caption, edit, children }: { readonly caption: Caption; readonly edit: (() => void) | null; readonly children: ReactNode }) {
   return (
     <div className="group mb-[10px] mt-[6px] flex min-w-0 items-start justify-end gap-1" data-queued={QUEUED_MARK[caption.kind]}>
-      {edit === null ? null : <IconButton name="pencil" label={EDIT_MESSAGE} size={13} box={24} className="mt-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100" onClick={edit} />}
+      {edit === null ? null : (
+        <span className="mt-1 flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+          <GlyphPress glyph="pencil" words={EDIT_MESSAGE} keys={null} look="row" current={false} disabled={false} onPress={edit} />
+        </span>
+      )}
       <div className="flex min-w-0 max-w-[88%] flex-col items-end">
         <div className="max-w-full rounded-pane bg-turn px-3 py-2 text-prose leading-[1.5] text-ink [overflow-wrap:anywhere] phone:text-touch">{children}</div>
         <TurnCaption caption={caption} />

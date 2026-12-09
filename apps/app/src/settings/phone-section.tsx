@@ -9,7 +9,7 @@ import { phoneReachesOf, phoneView, RELAY_HTTPS, relayInstructions, relayRunOf, 
 import { QrCode } from "../kit/qr-code"
 import { CodeLine } from "../kit/code-line"
 import { cx, Icon } from "../kit/icons"
-import { IconButton, Press, TYPED } from "../kit/primitives"
+import { Press, TYPED } from "../kit/primitives"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
 import { useAskedWhileSeen } from "../kit/asked-while-seen"
 import { noticeOf, outcomeOf } from "../outcome"
@@ -19,6 +19,7 @@ import { PairingCode } from "./pairing-code"
 import { LABEL, MARK, ROW, WIDE_FIELD, WRAPPED_LABEL } from "./row"
 import { RecordLine, Records } from "../kit/records"
 import { Switch } from "../kit/switch"
+import { GlyphPress } from "../kit/glyph-press"
 
 export const PHONE_SETTINGS = new Set<string>([PHONE_ON_SETTING, PHONE_RELAY_SETTING])
 
@@ -103,7 +104,7 @@ function Device({ device, act }: { readonly device: Shown; readonly act: (call: 
       }
       ends={
         <>
-          {asking ? null : <IconButton name="trash" label={`Revoke ${device.name}`} size={14} box={24} className="" onClick={() => setAsking(true)} />}
+          {asking ? null : <GlyphPress glyph="trash" words={`Revoke ${device.name}`} keys={null} look="row" current={false} disabled={false} onPress={() => setAsking(true)} />}
         </>
       }
       under={

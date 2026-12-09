@@ -107,7 +107,7 @@ function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPic
 function ShowPress({ shown, asker, onAct }: { readonly shown: ShownPage; readonly asker: string; readonly onAct: (act: Act) => Promise<void> | void }) {
   const { word, sentence } = useShowWords(shown, asker)
   return (
-    <Tip text={sentence}>
+    <Tip keys={null} text={sentence}>
       <button type="button" className={pressClass("quiet")} onClick={() => onAct(shown.show)}>
         <Icon name="file" size={14} />
         {word}

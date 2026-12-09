@@ -3,7 +3,8 @@ import { Fragment, useId, useRef, type KeyboardEvent, type MouseEvent, type Reac
 import type { LabelPart } from "../../../../packages/view/src/search-match"
 import { cx, Icon, type IconName } from "./icons"
 import { useOverlayFocus } from "./use-overlay-focus"
-import { UNDERLINE_FOCUS_RING, iconButtonClass, Kbd } from "./primitives"
+import { UNDERLINE_FOCUS_RING, Kbd } from "./primitives"
+import { glyphPressClass } from "./glyph-press"
 
 export type PaletteRowProps = {
   readonly id: string
@@ -102,7 +103,7 @@ export function Palette({
       <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2 text-meta font-semibold text-muted">
         <span>{title}</span>
         {onClose === undefined ? null : (
-          <button type="button" aria-label="Close" className={iconButtonClass(false, "hidden size-7 touch:inline-flex")} onClick={onClose}>
+          <button type="button" aria-label="Close" className={cx(glyphPressClass("square"), "hidden touch:inline-flex")} onClick={onClose}>
             <Icon name="x" size={16} />
           </button>
         )}
