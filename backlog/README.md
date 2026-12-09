@@ -279,6 +279,9 @@ A garden and its Tendies: how a garden is started, set up, moved, stored and end
 | [GDN-06 — A Tendy loads the person's own set-up as it is, and Tend only adds what it needs to know Tend](gardens/issues/06-what-a-tendy-on-claude-code-loads-from-the-persons-own-folder.md) | bug | in-review |
 | [GDN-18 — The sidebar reorders gardens and moves one into any other by drag, at any depth](gardens/issues/18-the-sidebar-reorders-and-moves-gardens-by-drag.md) | feature | done |
 | [GDN-19 — OpenCode 2 may not read the layer Tend adds, and the layer uses OpenCode 1's keys](gardens/issues/19-opencode-2-may-not-read-the-layer-tend-adds.md) | bug | needs-triage |
+| [GDN-21 — The MCP proxy signs in with a client ID metadata document where a server takes one](gardens/issues/21-the-mcp-proxy-signs-in-with-a-client-id-metadata-document.md) | feature | needs-triage |
+| [GDN-22 — Settings lists the MCP servers your programs already have, and adds one to Tend with a press](gardens/issues/22-settings-lists-the-mcp-servers-your-programs-already-have.md) | feature | needs-triage |
+| [GDN-23 — A call to a signed-out MCP server asks the person to sign in, and the Tendy is told when it can call again](gardens/issues/23-a-call-to-a-signed-out-mcp-server-asks-the-person-to-sign-in.md) | feature | needs-triage |
 
 **Then**
 
