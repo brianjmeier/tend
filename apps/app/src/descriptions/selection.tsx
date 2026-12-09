@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { WHOLE, type CardAbout, type On, type PlacedCard, type Pointed, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Size } from "../kit/measure"
 import type { Box } from "../transcript/scroll"
-import { isEditable, ownerOf } from "../shell/keys"
+import { isEditable, ownerOf, type Platform } from "../shell/keys"
 
 export const SELECTED_RING = "rounded-card outline-[3px] outline-offset-4 data-selected:outline-ink"
 
@@ -40,13 +40,16 @@ export type Selection = {
   readonly add: (cards: readonly string[]) => void
   readonly known: (one: Selected) => () => void
   readonly drop: (card: string) => void
+  readonly adds: (event: PickKeys) => boolean
   readonly commenting: boolean
   readonly comment: (on: boolean) => void
 }
 
 export const cardKeyOf = (tendy: TendyId, about: CardAbout): string => JSON.stringify([tendy, about])
 
-export const addsToPicked = (event: { readonly metaKey: boolean; readonly ctrlKey: boolean }): boolean => event.metaKey || event.ctrlKey
+export type PickKeys = { readonly metaKey: boolean; readonly ctrlKey: boolean }
+
+export const addsToPicked = (platform: Platform, event: PickKeys): boolean => (platform === "mac" ? event.metaKey : event.ctrlKey)
 
 export const pointedOf = (one: Selected): Pointed => ({ tendy: one.tendy, about: { ...one.about, on: one.inner ?? WHOLE } })
 
@@ -65,7 +68,7 @@ const outerOf = (picked: readonly Selected[]): readonly Selected[] => {
 
 const without = (picked: readonly Selected[], card: string): readonly Selected[] => picked.filter((one) => one.card !== card)
 
-export function SelectionIn({ children }: { readonly children: ReactNode }) {
+export function SelectionIn({ platform, children }: { readonly platform: Platform; readonly children: ReactNode }) {
   const [picked, pick] = useState<readonly Selected[]>([])
   const [commenting, comment] = useState(false)
   const cards = useRef(new Map<string, Selected>())
@@ -96,8 +99,9 @@ export function SelectionIn({ children }: { readonly children: ReactNode }) {
       toggle: (one: Selected) => pick((was) => (was.some((kept) => kept.card === one.card) ? without(was, one.card) : [...was, { ...one, inner: null }])),
       add: (keys: readonly string[]) => pick((was) => [...was, ...keys.filter((key) => !was.some((kept) => kept.card === key)).flatMap((key) => cards.current.get(key) ?? [])]),
       drop: (card: string) => pick((was) => (was.some((kept) => kept.card === card) ? without(was, card) : was)),
+      adds: (event: PickKeys) => addsToPicked(platform, event),
     }),
-    [],
+    [platform],
   )
   const selection = useMemo<Selection>(
     () => ({ ...acts, picked, selected: picked.length === 1 ? picked[0]! : null, pointed: picked.map(pointedOf), known, commenting, comment }),

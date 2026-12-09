@@ -472,6 +472,15 @@ describe("the conversation region", () => {
     await waitFor(() => expect(body().getByLabelText("Plan")).not.toBeNull())
   })
 
+  test("a command line goes without the picked cards, so the program still reads it as its command", async () => {
+    const pointing: readonly Pointed[] = [{ tendy: REED, about: { kind: "part", name: "Plan", on: { kind: "page" } } }]
+    const { client } = talkingWith({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, straight, REED, fixture(), [], [], NOWHERE, seqIds(), pointing)
+    const field = await typed("/review the branch")
+    fireEvent.keyDown(field, { key: "Enter" })
+    await waitFor(() => expect(field.value).toBe(""))
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "/review the branch", id: ID_1, goes: "now", files: [], pointed: [] }])
+  })
+
   test("the words stand as the person's own bubble with a clock the moment send is pressed, and the box clears before the call answers", async () => {
     const { client } = talking({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, REED, fixture(), [])
     const field = await typed("put jam on the shelf")

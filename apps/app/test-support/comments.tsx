@@ -36,7 +36,7 @@ export function CommentsGiven({ call, ids, threads, waiting, named, now, childre
       <CommentsContext.Provider value={{ drafting, threads, waiting, whoOf, naming: namingIn(fixture()), now, viewer: VIEWER, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
         <PressesIn presses={pressPort({ sent: () => {}, answers: call })}>
           <PagesGiven call={call} named={named}>
-            <SelectionIn>{children}</SelectionIn>
+            <SelectionIn platform="mac">{children}</SelectionIn>
           </PagesGiven>
         </PressesIn>
       </CommentsContext.Provider>

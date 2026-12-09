@@ -573,7 +573,7 @@ test("⌘-click picks a card beside those already picked and a second ⌘-click 
   const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
   const [first, second] = cardNames(view)
   fireEvent.click(cardNamed(view, first!), { metaKey: true })
-  fireEvent.click(cardNamed(view, second!), { ctrlKey: true })
+  fireEvent.click(cardNamed(view, second!), { metaKey: true })
   const both = selectedCards(view)
   const bar = barOf(view)
   fireEvent.click(cardNamed(view, first!), { metaKey: true })
@@ -596,4 +596,24 @@ test("⌘-drag on the ground draws a box and picks every card it touches, a plai
   const boxed = [selectedCards(view), view.container.querySelector("[data-picking-box]")]
   fireEvent.keyDown(cardNamed(view, first!), { key: "Escape" })
   expect([drawing, ...boxed, selectedCards(view)]).toEqual([true, [first!, second!], null, []])
+})
+
+test("a ⌘-drag the system cancels draws nothing and picks nothing", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
+  const [first] = cardNames(view)
+  placeAt(groundOf(view), { x: 0, y: 0, width: 1000, height: 600 })
+  placeAt(cardNamed(view, first!), { x: 10, y: 10, width: 100, height: 50 })
+  const ground = groundOf(view)
+  fireEvent.pointerDown(ground, { pointerId: 1, button: 0, clientX: 0, clientY: 0, pointerType: "mouse", metaKey: true })
+  fireEvent.pointerMove(ground, { pointerId: 1, clientX: 200, clientY: 120, pointerType: "mouse", metaKey: true })
+  fireEvent.pointerCancel(ground, { pointerId: 1, clientX: 200, clientY: 120, pointerType: "mouse" })
+  expect([selectedCards(view), view.container.querySelector("[data-picking-box]")]).toEqual([[], null])
+})
+
+test("on the Mac a Ctrl-click is no pick: it selects that card alone, as a plain press does", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
+  const [first, second] = cardNames(view)
+  fireEvent.click(cardNamed(view, first!), { metaKey: true })
+  fireEvent.click(cardNamed(view, second!), { ctrlKey: true })
+  expect(selectedCards(view)).toEqual([second!])
 })

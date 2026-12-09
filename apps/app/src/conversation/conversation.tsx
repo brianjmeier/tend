@@ -29,7 +29,7 @@ import {
   type Slot,
   type Uploaded,
 } from "../composer/attachments"
-import { tendCommandsFor } from "../composer/commands"
+import { isCommandLine, tendCommandsFor } from "../composer/commands"
 import { Composer, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Commands, type Forks, type Route, type RouteShown } from "../composer/composer"
 import { skillsLineOf } from "../composer/skills"
 import { historyStep, type HistoryBrowse } from "../composer/history"
@@ -412,9 +412,10 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const go = (words: string, goes: Goes, slots: readonly Slot[]): void => {
     browse.current = null
     setBackRefusal(null)
-    if (backing.current || pending(latest.current.goingBack)) return onHeld((was) => waited(was, { key: ids.mint(), words, goes, pointed: pointing, slots }))
+    const cards = isCommandLine(words) ? [] : pointing
+    if (backing.current || pending(latest.current.goingBack)) return onHeld((was) => waited(was, { key: ids.mint(), words, goes, pointed: cards, slots }))
     onHeld((was) => ({ ...was, draft: "", files: [] }))
-    dispatch(words, goes, pointing, slots)
+    dispatch(words, goes, cards, slots)
   }
 
   const sendLong = async (words: string, goes: Goes): Promise<void> => {

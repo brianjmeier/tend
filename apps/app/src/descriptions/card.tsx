@@ -17,7 +17,7 @@ import type { Size } from "../kit/measure"
 import { useScroll, useSizeOf } from "../transcript/scroll"
 import { useWords } from "../transcript/markdown"
 import { useLive } from "./live"
-import { addsToPicked, CARD_WORDS_SELECT, cardKeyOf, onCardWords, SELECTED_RING, selectsWords, useCanvasSeat, useSelection, wordsSelectedIn, type CanvasSeat, type Selected } from "./selection"
+import { CARD_WORDS_SELECT, cardKeyOf, onCardWords, SELECTED_RING, selectsWords, useCanvasSeat, useSelection, wordsSelectedIn, type CanvasSeat, type Selected } from "./selection"
 
 export type How = "pointer" | "keyboard" | "press"
 
@@ -322,7 +322,7 @@ function Bar({ shape, commentWords, card, seat, commentable, commenting, words, 
 const commentWordsOf = (shape: CardShape, inner: On | null): string => (inner === null ? `Comment on ${shape.name}` : `Comment on ${commentWhere({ ...shape.about, on: inner }, shape.name)}`)
 
 function Selectable({ shape }: { readonly shape: CardShape }) {
-  const { selected, picked, select, toggle, drop, known, commenting } = useSelection()
+  const { selected, picked, select, toggle, drop, known, adds, commenting } = useSelection()
   const seat = useCanvasSeat()
   const key = cardKeyOf(shape.tendy, shape.about)
   const mine = selected !== null && selected.card === key
@@ -398,7 +398,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     fromWordsPress.current = false
     if (commenting && seat !== null) return pressedToComment(event)
     if (pressedOn(event.target, event.currentTarget)) return
-    if (addsToPicked(event)) return toggle(pickOf(null))
+    if (adds(event)) return toggle(pickOf(null))
     if (fromWords && wordsSelectedIn(event.currentTarget)) return inWords(event.currentTarget)
     if (!mine) return selecting(event.currentTarget)
     if (inner !== null) select(pickOf(null))
@@ -454,7 +454,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
         {...shape.marks}
         onFocus={(event) => {
           if (event.target !== event.currentTarget || !event.currentTarget.matches(":focus-visible")) return
-          if (!ringed) select(pickOf(null))
+          if (!picked.some((one) => one.card === key)) select(pickOf(null))
           seat?.bring(event.currentTarget)
         }}
         onClickCapture={pressCommented}

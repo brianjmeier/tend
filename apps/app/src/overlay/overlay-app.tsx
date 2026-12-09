@@ -131,6 +131,7 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
   const drafting = useDrafting(client.call, ids, data, draftsAt)
   const pages = usePageBook(client.call, WINDOW_REACH.pages, data === null ? NO_PAGES : data.pages)
   const windowPorts = windowOf({
+    platform,
     granted: WINDOW_REACH,
     timers: clock,
     outside,

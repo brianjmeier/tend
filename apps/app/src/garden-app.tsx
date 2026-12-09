@@ -180,6 +180,7 @@ const INERT_SEATS: Seats = { beside: NOTHING_BESIDE, outlet: SEATS_NOTHING, them
 type Screen = { readonly reach: GardenReach; readonly data: Data; readonly now: number; readonly drafting: Drafting; readonly pages: PageBook; readonly face: Face; readonly stops: Stops; readonly shows: Shows }
 
 const windowFactsOf = (app: GardenAppProps, screen: Screen, own: Pick<WindowFacts, "notice" | "aims" | "downloads">): WindowFacts => ({
+  platform: app.platform,
   granted: screen.reach,
   timers: app.clock,
   outside: app.outside,

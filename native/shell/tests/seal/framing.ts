@@ -69,6 +69,7 @@ const NO_DRAFTS: Drafting = { book: { drafts: [], unsent: new Map(), sends: new 
 const kept = new Map<string, string>()
 
 const WINDOW = windowOf({
+  platform: "mac",
   granted: WINDOW_REACH,
   timers,
   outside: { open: () => {}, copy: () => Promise.reject(new Error(NO_DAEMON)), file: async () => ({ kind: "refused", why: NO_DAEMON }) },

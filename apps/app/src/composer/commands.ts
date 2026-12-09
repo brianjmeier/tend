@@ -10,6 +10,8 @@ export const TEND_COMMANDS: readonly CommandRow[] = [COMPACT, { id: "model", des
 
 export const tendCommandsFor = (can: ProgramCan): readonly CommandRow[] => (can.compact ? TEND_COMMANDS : TEND_COMMANDS.filter((row) => row !== COMPACT))
 
+export const isCommandLine = (words: string): boolean => words.startsWith("/")
+
 export const slashQueryOf = (draft: string): string | null => {
   if (!draft.startsWith("/")) return null
   const token = draft.slice(1)

@@ -47,6 +47,7 @@ export const windowFactsOn = (call: Call, named: readonly DrawnPage[]): WindowFa
   const pages = pageBook(call, WHOLE_PAGES)
   pages.keep(named)
   return {
+    platform: "mac",
     granted: WINDOW_REACH,
     timers: manualClock(0),
     outside: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) },

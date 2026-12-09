@@ -11,6 +11,7 @@ import { WordsContext, type Outside, type Words } from "../transcript/markdown"
 import { NO_TENDY_REFS } from "../transcript/tendy-refs"
 import { ScrollContext, type Scroll } from "../transcript/scroll"
 import type { Face } from "../settings/appearance"
+import type { Platform } from "../shell/keys"
 import { FaceContext } from "../kit/face"
 import { VisibilityContext, type Visibility } from "../transcript/visibility"
 import { StartNotesContext, type StartNotes } from "./starts"
@@ -22,6 +23,7 @@ import { SelectionIn } from "./selection"
 import type { Shows } from "./shows"
 
 export type WindowPorts = {
+  readonly platform: Platform
   readonly granted: GardenReach
   readonly timers: Timers
   readonly words: Words
@@ -59,6 +61,7 @@ export type WindowFacts = {
   readonly face: Face
   readonly stops: Stops
   readonly shows: Shows
+  readonly platform: Platform
 }
 
 const aimsOf = (aims: Aims): Pick<Commenting, "aim" | "aimAt" | "spend"> => {
@@ -67,6 +70,7 @@ const aimsOf = (aims: Aims): Pick<Commenting, "aim" | "aimAt" | "spend"> => {
 }
 
 export const windowOf = (facts: WindowFacts): WindowPorts => ({
+  platform: facts.platform,
   granted: facts.granted,
   timers: facts.timers,
   words: { ...facts.outside, notice: facts.notice, tendies: NO_TENDY_REFS, machine: null },
@@ -99,7 +103,7 @@ export function WindowGiven({ window, children }: { readonly window: WindowPorts
                     <PagesContext.Provider value={window.pages}>
                       <StartNotesContext.Provider value={window.startNotes}>
                         <FaceContext.Provider value={window.face}>
-                          <SelectionIn>{children}</SelectionIn>
+                          <SelectionIn platform={window.platform}>{children}</SelectionIn>
                         </FaceContext.Provider>
                       </StartNotesContext.Provider>
                     </PagesContext.Provider>

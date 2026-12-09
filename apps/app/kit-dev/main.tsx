@@ -13,6 +13,7 @@ import { NOWHERE } from "../src/shell/tabs"
 import { startNotes, storageKeeps } from "../src/descriptions/starts"
 import { windowOf, WindowGiven } from "../src/descriptions/window"
 import { WINDOW_REACH } from "../src/kit/offered"
+import { platformOf } from "../src/shell/keys"
 import { usePageBook } from "../src/pages/context"
 import { WHOLE_PAGES } from "../src/pages/book"
 import { fakeStored } from "../src/stored/fake"
@@ -38,6 +39,7 @@ function KitWindow({ children }: { readonly children: ReactNode }) {
   return (
     <WindowGiven
       window={windowOf({
+        platform: platformOf(navigator.userAgent),
         granted: WINDOW_REACH,
         timers,
         outside: { open: () => {}, copy: () => Promise.reject(new Error(NOTHING_HANDED_IN)), file: async () => ({ kind: "refused", why: NOTHING_HANDED_IN }) },

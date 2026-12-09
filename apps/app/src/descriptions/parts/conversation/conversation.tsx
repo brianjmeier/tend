@@ -25,7 +25,7 @@ import { useDrawingNamer, type DrawingNamer } from "../../drawing-name"
 import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
-import { addsToPicked, CanvasSeatContext, onCardWords, RING_OUT_PX, selectsWords, useSelection, wordsSelectedIn, type CanvasSeat } from "../../selection"
+import { CanvasSeatContext, onCardWords, RING_OUT_PX, selectsWords, useSelection, wordsSelectedIn, type CanvasSeat } from "../../selection"
 import { CommentBar, CommentPanel, PANEL_FLOAT_PX, useHeldBack, type Layout } from "../../../comments/panel"
 import { NumbersContext, numbersOf, ResolvedShownContext } from "../../../comments/numbered"
 import { useCommenting } from "../../../comments/context"
@@ -348,7 +348,7 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
   const camera = shownBy(viewed, talk)
   const now = useRef({ camera, extent, pane, open: NO_BOX, held: [] as readonly Box[], talk })
   const moving = useRef<Moving>(STILL)
-  const { select, add, commenting, comment } = useSelection()
+  const { select, add, adds, commenting, comment } = useSelection()
   const pointers = useRef(new Map<number, Point>())
   const panned = useRef(false)
   const fromWords = useRef(false)
@@ -421,7 +421,7 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
     panned.current = false
     fromWords.current = selectsWords(event.pointerType) && onCardWords(event.target)
     if (event.button !== 0 || !onCanvas(event.target) || !pannedFrom(event.target) || fromWords.current) return
-    if (addsToPicked(event) && !onCard(event.target)) {
+    if (adds(event) && !onCard(event.target)) {
       const from = pointOf(event)
       pointers.current.set(event.pointerId, from)
       moving.current = { kind: "box", from }
@@ -465,6 +465,12 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
     }
     moving.current = settled("drag")
   }
+  const cancelled = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (moving.current.kind !== "box") return released(event)
+    pointers.current.delete(event.pointerId)
+    moving.current = STILL
+    setBoxed(null)
+  }
   const clicked = (event: ReactMouseEvent<HTMLDivElement>): void => {
     if (!panned.current) return
     panned.current = false
@@ -485,7 +491,7 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
     return () => window.removeEventListener("keydown", keyed)
   }, [comment, mayComment])
   const grounded = (event: ReactMouseEvent<HTMLDivElement>): void => {
-    if (addsToPicked(event) || !onCanvas(event.target) || (event.target instanceof Element && event.target.closest("[data-card]") !== null)) return
+    if (adds(event) || !onCanvas(event.target) || (event.target instanceof Element && event.target.closest("[data-card]") !== null)) return
     if (fromWords.current && wordsSelectedIn(event.currentTarget)) return
     select(null)
   }
@@ -763,9 +769,9 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
       onPointerDown={pressed}
       onPointerMove={moved}
       onPointerUp={released}
-      onPointerCancel={released}
+      onPointerCancel={cancelled}
       onLostPointerCapture={(event) => {
-        if (event.target === event.currentTarget) released(event)
+        if (event.target === event.currentTarget) cancelled(event)
       }}
       onClickCapture={clicked}
       onClick={grounded}

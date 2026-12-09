@@ -395,6 +395,7 @@ export function KitPage() {
   )
   const window = useMemo<WindowPorts>(
     () => ({
+      platform: given.platform,
       granted: given.granted,
       timers: given.timers,
       words,
