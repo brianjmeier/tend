@@ -152,6 +152,18 @@ export const useInColumn = (): boolean => useContext(InAColumn)
 
 export const useDrawnIn = (): "card" | "page" => (useInColumn() ? "card" : "page")
 
+const InAFrame = createContext(false)
+
+export type FrameLook = { readonly framed: string; readonly flat: string }
+
+export const HELD_FRAME: FrameLook = { framed: "flex min-w-0 flex-col gap-2.5 rounded-card border border-line bg-paper p-3", flat: "flex min-w-0 flex-col gap-2.5" }
+
+export function Framed({ children }: { readonly children: ReactNode }) {
+  return <InAFrame.Provider value={true}>{children}</InAFrame.Provider>
+}
+
+export const useFrameLook = (look: FrameLook): string => (useContext(InAFrame) ? look.flat : look.framed)
+
 export const useSizedBy = (): "its room" | "what it holds" => (useCanvasSeat() === null ? "its room" : "what it holds")
 
 export function Named({ name, level, children, className }: { readonly name: string; readonly level: "h3" | "h4"; readonly children: ReactNode; readonly className: string }) {

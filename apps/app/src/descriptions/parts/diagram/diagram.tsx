@@ -15,7 +15,7 @@ import { Trouble } from "../../could-not-draw"
 import { useLive } from "../../live"
 import { useCanvasSeat } from "../../selection"
 import { BadgeChip, TONE_LOOK } from "../badge/badge"
-import { drawn } from "../drawing"
+import { drawn, useFrameLook, type FrameLook } from "../drawing"
 import { useEndedNames, type EndedName } from "../graph/graph"
 import { DrawingRoom } from "../graph/room"
 import { layDiagram, shapeDiagram, type LaidDiagram, type LaidGroup, type Point, type Size } from "../graph/layout"
@@ -42,6 +42,8 @@ const CHANGE_BADGE: Readonly<Record<ChangeKind, { readonly words: string; readon
   removed: { words: "- removed", tone: "warn" },
   changed: { words: "~ changed", tone: "waits" },
 }
+
+const ROOM: FrameLook = { framed: "rounded-card border border-line bg-paper/50 p-1", flat: "" }
 
 const CHANGE_SURFACE: Readonly<Record<ChangeKind, string>> = {
   same: "border-line-strong bg-paper",
@@ -361,7 +363,7 @@ function DiagramCanvas({ name, kind, model }: { readonly name: string; readonly 
         <h3 className="m-0 text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">{name}</h3>
         <span className="font-mono text-fact uppercase text-muted">{kind}</span>
       </div>
-      <DrawingRoom measure={roomRef} marks={{ "data-diagram-room": "", "data-direction": laid.direction }} look="rounded-card border border-line bg-paper/50 p-1" drawing={laid} scale={laid.scale}>
+      <DrawingRoom measure={roomRef} marks={{ "data-diagram-room": "", "data-direction": laid.direction }} look={useFrameLook(ROOM)} drawing={laid} scale={laid.scale}>
         {model.groups.map((group, index) => {
           const placed = laid.groups[index]
           if (placed === undefined) return null

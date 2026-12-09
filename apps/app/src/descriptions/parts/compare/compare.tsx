@@ -7,14 +7,16 @@ import { FOCUS_RING, pressClass } from "../../../kit/primitives"
 import { Tip } from "../../../kit/tip"
 import { ON_TRACK, RAISED_WHEN_ACTIVE, TRACK } from "../../../kit/track"
 import { BadgeChip } from "../badge/badge"
-import { drawn, Nothing, useSizedBy } from "../drawing"
+import { drawn, Framed, HELD_FRAME, Nothing, useFrameLook, useSizedBy } from "../drawing"
 
 export const DrawnSide = drawn(Side, ({ props, held }) => (
-  <div data-side={props.label} className="flex min-w-0 flex-col gap-2.5 rounded-card border border-line bg-paper p-3">
+  <div data-side={props.label} className={useFrameLook(HELD_FRAME)}>
     <div className="flex min-w-0 items-center justify-between gap-2 border-b border-line pb-1.5">
       <BadgeChip words={props.label} tone={props.tone} />
     </div>
-    <div className="flex min-w-0 flex-col gap-2.5">{held(props.children) ?? <Nothing />}</div>
+    <Framed>
+      <div className="flex min-w-0 flex-col gap-2.5">{held(props.children) ?? <Nothing />}</div>
+    </Framed>
   </div>
 ))
 

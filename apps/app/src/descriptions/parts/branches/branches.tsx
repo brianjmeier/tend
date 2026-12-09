@@ -9,7 +9,7 @@ import { Tip } from "../../../kit/tip"
 import { Card } from "../../card"
 import { useLive } from "../../live"
 import { BadgeChip } from "../badge/badge"
-import { drawn, Nothing, useSizedBy } from "../drawing"
+import { drawn, Framed, HELD_FRAME, Nothing, useFrameLook, useSizedBy } from "../drawing"
 
 const stateOf = (branch: { readonly name: string; readonly state: unknown }) => {
   const parsed = diagramStateOf(branch.state, `of ${branch.name}`)
@@ -27,7 +27,7 @@ export const DrawnBranch = drawn(Branch, ({ props, held }) => {
       proposals={[]}
       erases={null}
       as="section"
-      look="flex min-w-0 flex-col gap-2.5 rounded-card border border-line bg-paper p-3"
+      look={useFrameLook(HELD_FRAME)}
       marks={{ "data-branch": props.name }}
     >
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2 border-b border-line pb-2">
@@ -37,7 +37,9 @@ export const DrawnBranch = drawn(Branch, ({ props, held }) => {
         </div>
         {state === null ? null : <BadgeChip words={state.words} tone={state.tone} />}
       </div>
-      <div className="flex min-w-0 flex-col gap-2.5">{held(props.children) ?? <Nothing />}</div>
+      <Framed>
+        <div className="flex min-w-0 flex-col gap-2.5">{held(props.children) ?? <Nothing />}</div>
+      </Framed>
     </Card>
   )
 })
