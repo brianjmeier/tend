@@ -39,6 +39,14 @@ test("the shipped settings draw seven sections under their headings and a rail o
   expect([view.container.querySelector("[data-settings] h1")?.textContent, headingsIn(view.container), rail.map((press) => press.textContent), glyphOf(named("Secrets")), glyphOf(named("Sign-ins"))]).toEqual(["Settings", words, words, "key", "person"])
 })
 
+test("the page's title is read before the list of its sections", async () => {
+  const client = daemonOf({})
+  const { view } = drawnShippedCalling(SETTINGS, fixture(), client.call, await portOn(client.call))
+  const title = view.container.querySelector("[data-settings] h1")!
+  const list = within(view.container).getByRole("navigation", { name: "Settings sections" })
+  expect(title.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+})
+
 test("a SettingsPage holding Secrets, a line of text and Updates draws all three in its column and a rail of the two sections", async () => {
   const client = daemonOf({})
   const text = 'root = Stack("stack", [SettingsPage([secrets, note, updates])])\nsecrets = SecretsSection()\nnote = Text("Ask Home\'s Tendy for the rest.")\nupdates = UpdatesSection()'

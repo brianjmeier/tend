@@ -48,7 +48,7 @@ const shownOf = (section: NamedSection, garden: TendyId, home: TendyId): FirstSe
 
 const sectionAt = (page: HTMLElement, section: NamedSection): HTMLElement | null => page.querySelector<HTMLElement>(`[data-settings-section="${section}"]`)
 
-const HEADING_BAND_PX = 48
+const HEADING_BAND_PX = 96
 
 const namedOf = (section: HTMLElement | undefined): NamedSection | null => SECTION_KINDS.find((kind) => kind === section?.dataset["settingsSection"]) ?? null
 
@@ -59,10 +59,26 @@ const inView = (scroll: Scroll, page: HTMLElement): NamedSection | null => {
   return namedOf(drawn.filter((section) => scroll.box(section, page).y <= at + HEADING_BAND_PX).at(-1))
 }
 
+const LANDS = "scroll-mt-6 @max-[720px]/settings:scroll-mt-16 @max-[720px]/settings:touch:scroll-mt-19"
+
+const RAIL = cx(
+  "sticky -top-6 z-[1] -mx-5 bg-ground px-5 py-2 [grid-area:rail]",
+  "@min-[720px]/settings:top-0 @min-[720px]/settings:mx-0 @min-[720px]/settings:self-start @min-[720px]/settings:bg-transparent @min-[720px]/settings:p-0",
+)
+
+const RAIL_ROWS = "m-0 -mx-2 flex list-none gap-px overflow-x-auto p-0 [scrollbar-width:none] touch:-mx-3 @min-[720px]/settings:mx-0 @min-[720px]/settings:flex-col @min-[720px]/settings:overflow-visible"
+
+const FRAMED = cx(
+  "grid grid-cols-[minmax(0,1fr)] gap-y-4 [grid-template-areas:'head'_'rail'_'body']",
+  "@min-[720px]/settings:grid-cols-[11rem_minmax(0,1fr)] @min-[720px]/settings:grid-rows-[auto_1fr] @min-[720px]/settings:gap-x-8 @min-[720px]/settings:[grid-template-areas:'rail_head'_'rail_body']",
+)
+
+const MEASURE = "min-w-0 @min-[780px]/settings:max-w-[780px]"
+
 export function SettingsSection({ kind, children }: { readonly kind: NamedSection; readonly children: ReactNode }) {
   const heading = useId()
   return (
-    <section aria-labelledby={heading} data-settings-section={kind} className="flex min-w-0 scroll-mt-6 flex-col gap-4">
+    <section aria-labelledby={heading} data-settings-section={kind} className={cx("flex min-w-0 flex-col gap-4", LANDS)}>
       <h2 id={heading} className="m-0 text-eyebrow uppercase text-faint">
         {sectionNamed(kind).words}
       </h2>
@@ -73,10 +89,10 @@ export function SettingsSection({ kind, children }: { readonly kind: NamedSectio
 
 function Rail({ sections, current, onGo }: { readonly sections: readonly NamedSection[]; readonly current: NamedSection; readonly onGo: (kind: NamedSection) => void }) {
   return (
-    <nav aria-label="Settings sections" className="min-w-0 @min-[720px]/settings:sticky @min-[720px]/settings:top-0 @min-[720px]/settings:w-44 @min-[720px]/settings:flex-none">
-      <ul className="m-0 -ml-2 touch:-ml-3 grid list-none grid-cols-2 gap-px p-0 @min-[720px]/settings:ml-0 @min-[720px]/settings:flex @min-[720px]/settings:flex-col">
+    <nav aria-label="Settings sections" className={RAIL}>
+      <ul className={RAIL_ROWS}>
         {sections.map((kind) => (
-          <li key={kind} className="min-w-0">
+          <li key={kind} className="flex-none">
             <button type="button" aria-current={kind === current ? "location" : undefined} className={cx(navRowClass("page"), navGround(kind === current))} onClick={() => onGo(kind)}>
               <Icon name={sectionNamed(kind).icon} size={NAV_GLYPH} />
               {sectionNamed(kind).words}
@@ -94,10 +110,12 @@ function SettingsFrame({ title, rail, watch, children }: { readonly title: strin
   const touched = watch?.onTouched
   return (
     <div ref={watch?.page} data-settings="" className="relative min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings" onScroll={watch?.onScroll} onWheel={touched} onTouchStart={touched} onPointerDown={touched} onKeyDown={touched}>
-      <div className="flex w-full flex-col gap-4 @min-[720px]/settings:flex-row @min-[720px]/settings:items-start @min-[720px]/settings:gap-8">
-        {rail}
-        <div data-settings-measure="" className="flex min-w-0 flex-1 flex-col gap-4 @min-[780px]/settings:max-w-[780px]">
+      <div data-settings-top="" className={cx("scroll-mt-6", rail === null ? "flex flex-col gap-4" : FRAMED)}>
+        <div className={cx(MEASURE, "[grid-area:head]")}>
           <PageHead title={title} />
+        </div>
+        {rail}
+        <div data-settings-measure="" className={cx(MEASURE, "flex flex-col gap-4 [grid-area:body]")}>
           {children}
         </div>
       </div>
@@ -137,14 +155,15 @@ function SectionedPage({ title, kinds, first, home, onShown, children }: {
     onShown(shown)
   }
   const held = useRef<NamedSection | null>(heldAtOpen(first))
+  const top = kinds[0]
   const [current, setCurrent] = useState<NamedSection>(() => sectionOf(first))
   const reveal = useCallback(
     (way: RevealWay): void => {
       const page = pageRef.current
-      const section = page === null || held.current === null ? null : sectionAt(page, held.current)
+      const section = page === null || held.current === null ? null : held.current === top ? page.querySelector<HTMLElement>("[data-settings-top]") : sectionAt(page, held.current)
       if (section !== null) scroll.reveal(section, way)
     },
-    [scroll],
+    [scroll, top],
   )
   useLayoutEffect(() => {
     const measure = pageRef.current?.querySelector<HTMLElement>("[data-settings-measure]") ?? null
