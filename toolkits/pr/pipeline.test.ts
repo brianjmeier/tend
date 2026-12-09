@@ -3,15 +3,18 @@ import type { Json } from "tend"
 import type { Garden } from "tend/testing"
 
 import { answer, detailOf, handFacts, head, HEAD, ok, person, pull, reviewed, startOf, TEND, type Pull } from "../github/fixtures"
+import type { Names } from "./blocks"
 import { PIPELINE, pipelineOf } from "./pipeline"
 import { standOf } from "./stand"
 import { planted } from "./fixtures"
 import pr from "./index"
-import { EMPTY, NO_RULES } from "./record"
+import { EMPTY, NOT_BLOCKED, type Block, type PrRecord } from "./record"
 import { DEFAULT_RULINGS } from "./rulings"
 import { NONE as ASKED_NONE } from "./asking"
 import { READY, waitsOf } from "./waits"
 import { WATCH_LOOK_MS } from "./watch"
+
+const NAMES: Names = (hand) => (hand === "person" ? "the person" : hand)
 
 const LINK = "https://github.com/o/r/pull/1"
 
@@ -94,20 +97,21 @@ describe("the held pull requests stand in a pipeline, by code", () => {
 
 describe("what the bar is", () => {
   const facts = handFacts({})
-  const atBar = (read: typeof facts, record: typeof EMPTY): boolean => waitsOf(read, record, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null).includes(READY)
+  const atBar = (read: typeof facts, record: typeof EMPTY): boolean => waitsOf(read, record, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null, NAMES).includes(READY)
 
   test("every gate GitHub judges holds for the person's own merge, no merge rule is unmet, no named gate stands and the person does not hold it", () => {
     expect(atBar(facts, EMPTY)).toBe(true)
   })
 
   test("an ADR waits on nothing but the person, who approves and merges it", () => {
-    expect(waitsOf(handFacts({ labels: ["adr"] }), EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null).map((one) => [one.who, one.short])).toEqual([["person", "ADR: the person's"]])
+    expect(waitsOf(handFacts({ labels: ["adr"] }), EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null, NAMES).map((one) => [one.who, one.short])).toEqual([["person", "ADR: the person's"]])
   })
 
-  test("each alone keeps it below: CI not green, no approval at the head, a named gate, an unmet merge rule, the person's hold, and not being open", () => {
-    const gated = { ...EMPTY, gates: [{ name: "preview", check: "deploy", by: "person", at: 1 }] }
-    const ruled = { ...EMPTY, rules: { ...NO_RULES, rules: [{ rule: { kind: "preview" as const }, by: "person", at: 1 }], unmet: ["a preview at the head"] } }
-    const held = { ...EMPTY, held: 5 }
+  test("each alone keeps it below: CI not green, no approval at the head, a check, a preview, an action for the person, and not being open", () => {
+    const blockedBy = (block: Block): PrRecord => ({ ...EMPTY, blocked: { ...NOT_BLOCKED, blocks: [{ block, by: "person", at: 1 }], unmet: [block] } })
+    const gated = blockedBy({ kind: "check", check: "deploy" })
+    const ruled = blockedBy({ kind: "preview" })
+    const held = blockedBy({ kind: "action", doer: "person", what: "release the Draft press hold", startedBy: null })
     expect([
       atBar(handFacts({ ci: "running" }), EMPTY),
       atBar(handFacts({ reviews: [reviewed("R1", person("ana"), "APPROVED", "b".repeat(40))] }), EMPTY),
@@ -123,7 +127,7 @@ describe("what the bar is", () => {
 describe("where a pull request stands", () => {
   const stood = (changes: Parameters<typeof handFacts>[0]) => {
     const facts = handFacts(changes)
-    const stand = standOf("t-fern", 0, facts, DEFAULT_RULINGS, waitsOf(facts, EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null))
+    const stand = standOf("t-fern", 0, facts, DEFAULT_RULINGS, waitsOf(facts, EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null, NAMES))
     return stand === null ? null : [stand.stage, stand.short, stand.yours]
   }
 
@@ -155,7 +159,7 @@ describe("where a pull request stands", () => {
 
   test("an ADR waits on the person even when a reviewer or the bot comes first in what it waits on", () => {
     const facts = handFacts({ labels: ["adr"], requestedReviewers: ["marco"] })
-    const waits = waitsOf(facts, EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null)
+    const waits = waitsOf(facts, EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null, NAMES)
     const stand = standOf("t-fern", 0, facts, DEFAULT_RULINGS, waits)
     expect([waits[0]?.short, stand?.yours]).toEqual(["marco requested", true])
   })

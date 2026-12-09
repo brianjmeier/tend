@@ -37,7 +37,7 @@ const role = (id: string, tools: readonly string[]) => defineRole({ id, tools, l
 
 const LEAD = role("lead", [])
 
-const FIXER = role("fixer", ["pr.take", "pr.held", "pr.view", "pr.leave", "push.push"])
+const FIXER = role("fixer", ["pr.take", "pr.tended", "pr.view", "pr.leave", "push.push"])
 
 const PUSHER = role("pusher", ["push.push"])
 

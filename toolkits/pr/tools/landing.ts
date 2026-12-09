@@ -1,75 +1,71 @@
 import { defineTool, refused, text, type Tend } from "tend"
 
-import { autoMerge, BOT_NUDGE, draft, keepRules, liftGate, merge, MERGE_HOWS, mergeRules, ready, resolveBot, ruleMet, setGate } from "../landing"
+import { BLOCK_FORMS } from "../blocks"
+import { autoMerge, blockBy, BOT_NUDGE, draft, keepBlocks, merge, MERGE_HOWS, proved, ready, resolveBot, unblock } from "../landing"
 import { askBot } from "../nudge"
 import type { Refused } from "../reads"
-import { RULE_KINDS } from "../rules"
-import { edgesFollowRules } from "../train"
+import { edgesFollowBlocks } from "../train"
 import { answered, PR, refOf } from "./answers"
 
-const edgeLeft = (left: Refused): Refused => ({ kind: "refused", refusing: "unreachable", why: `the rules are written, but the train's edge for a removed after rule is still drawn: ${left.why}` })
+const edgeLeft = (left: Refused): Refused => ({ kind: "refused", refusing: "unreachable", why: `the block is removed, but the train's edge for it is still drawn: ${left.why}` })
 
 const nudgeOf = (tend: Tend): string | null => {
   const read = tend.setting(BOT_NUDGE, text)
   return read.kind === "value" ? read.value : null
 }
 
+const BY = { type: "string", description: `What blocks it: ${BLOCK_FORMS}.` } as const
+
 export const landingTools = {
-  mergeRules: defineTool({
-    says: `Set every rule a pull request must meet before it merges, beyond its gates, replacing the ones it has (an empty list clears them): any of ${RULE_KINDS}. preview, testRecord and approvals count only at the current head, and approvals never count Tend's own. While one is unmet Tend keeps it a draft with auto-merge off and refuses to merge it or mark it ready; once every rule holds it marks it ready and turns auto-merge on again. Only the person or whoever set a rule removes it; only the person clears a note.`,
-    input: { ...PR, rules: { type: "array", items: "string" } },
+  block: defineTool({
+    says: `Block a pull request by one thing, written in by as ${BLOCK_FORMS}. While anything blocks it Tend takes it out of the merge queue, turns auto-merge off and keeps it a draft, and no one merges, closes or readies it, the person included; once nothing blocks it Tend marks the draft it made ready and turns auto-merge on again. A pull request blocks until it merges, a ticket until it closes, a check until it passes at the head, an action until its doer or the person marks it done with pr.unblock. A ticket already closed or unknown is refused.`,
+    input: { ...PR, by: BY },
+    onlyReads: false,
+    call: async (tend, input) => answered(await blockBy(tend, refOf(input), input.by)),
+  }),
+  unblock: defineTool({
+    says: "Remove one thing a pull request is blocked by, written as pr.view lists it. An action is removed by its doer or the person; a check by the person, or by itself when it passes; anything else by the person, whoever set it or the Tendy that started its setter.",
+    input: { ...PR, by: BY },
     onlyReads: false,
     call: async (tend, input) => {
       const ref = refOf(input)
-      const moved = await mergeRules(tend, ref, input.rules)
-      const edges = await edgesFollowRules(tend, ref)
-      return answered(edges === null || moved.kind === "refused" ? moved : edgeLeft(edges))
+      const removed = await unblock(tend, ref, input.by)
+      const edges = await edgesFollowBlocks(tend, ref)
+      return answered(edges === null || removed.kind === "refused" ? removed : edgeLeft(edges))
     },
   }),
-  ruleMet: defineTool({
-    says: "Record that a pull request's preview or testRecord rule is met at its head as GitHub shows it now, with the link to the comment on that pull request that shows it; a new head unmeets it.",
-    input: { ...PR, rule: { type: "string", enum: ["preview", "testRecord"] }, link: "string" },
+  proved: defineTool({
+    says: "Record that a pull request's preview or testRecord block ended at its head as GitHub shows it now, with the link to the comment on that pull request that shows it; a new head blocks it again.",
+    input: { ...PR, block: { type: "string", enum: ["preview", "testRecord"] }, link: "string" },
     onlyReads: false,
-    call: async (tend, input) => answered(await ruleMet(tend, refOf(input), input.rule, input.link)),
+    call: async (tend, input) => answered(await proved(tend, refOf(input), input.block, input.link)),
   }),
-  keepRules: defineTool({
-    says: "Judge a pull request's merge rules and gates at its head now and write what they ask: draft or ready, auto-merge off or on, one comment saying why; a gate whose check passed lifts and its setter is told. facts (github.pulls' facts as JSON) and open (its repository's open pull request numbers) are read again by no one only when Tend's own code passes them; from a Tendy they are ignored and GitHub is read.",
+  keepBlocks: defineTool({
+    says: "Judge what blocks a pull request at its head now and write what that asks: out of the merge queue, draft or ready, auto-merge off or on, one comment saying why; a check that passed or a ticket that closed stops blocking it and its setter is told. facts (github.pulls' facts as JSON) and open (its repository's open pull request numbers) are read again by no one only when Tend's own code passes them; from a Tendy they are ignored and GitHub is read.",
     input: { ...PR, facts: { type: "string", optional: true }, open: { type: "array", items: "number", optional: true } },
     onlyReads: false,
-    call: async (tend, input) => answered(await keepRules(tend, refOf(input), { facts: input.facts ?? null, open: input.open ?? [] })),
-  }),
-  setGate: defineTool({
-    says: "Gate a pull request by name until a check named in until.check passes at its head: until then Tend keeps it a draft with auto-merge off, no one marks it ready, and only the person merges it. Tend tells you when it lifts. You replace only a gate you set.",
-    input: { ...PR, name: "string", until: { type: "object", properties: { check: "string" } } },
-    onlyReads: false,
-    call: async (tend, input) => answered(await setGate(tend, refOf(input), input.name, input.until)),
-  }),
-  liftGate: defineTool({
-    says: "Lift a pull request's gate by name. A gate lifts by itself when its check passes at the head; lifting one by hand is the person's, never a Tendy's.",
-    input: { ...PR, name: "string" },
-    onlyReads: false,
-    call: async (tend, input) => answered(await liftGate(tend, refOf(input), input.name)),
+    call: async (tend, input) => answered(await keepBlocks(tend, refOf(input), { facts: input.facts ?? null, open: input.open ?? [] })),
   }),
   merge: defineTool({
-    says: "Merge a pull request at the head GitHub shows now, by squash, merge or rebase. Only its holder (pr.held) or the person's own press merges it. Refused while a gate GitHub judges is unmet, a merge rule is unmet at that head, the person's Draft press holds it, or a named gate holds it (only the person merges past one). Where its base branch takes a merge queue, it joins the queue at that head instead and answers queued with its position: the queue lands it with its own method, so that is done.",
+    says: "Merge a pull request at the head GitHub shows now, by squash, merge or rebase. Only its tender (pr.tended) or the person's own press merges it. Refused while a gate GitHub judges is unmet or anything blocks it at that head, the person included. Where its base branch takes a merge queue, it joins the queue at that head instead and answers queued with its position: the queue lands it with its own method, so that is done.",
     input: { ...PR, how: { type: "string", enum: MERGE_HOWS } },
     onlyReads: false,
     call: async (tend, input) => answered(await merge(tend, refOf(input), input.how)),
   }),
   ready: defineTool({
-    says: "Mark a draft pull request ready for review. Refused while CI is not green, it is stacked, it is an ADR (only the person readies one), a gate holds it, a merge rule is unmet at its head, or the person's Draft press holds it.",
+    says: "Mark a draft pull request ready for review. Refused while CI is not green, it is stacked, it is an ADR (only the person readies one), or anything blocks it at its head, the person included.",
     input: PR,
     onlyReads: false,
     call: async (tend, input) => answered(await ready(tend, refOf(input))),
   }),
   draft: defineTool({
-    says: "Put a pull request back to draft. The person's own press also holds it: no one else merges it or marks it ready, and no keep readies it, until their own pr.merge.",
-    input: PR,
+    says: `Put a pull request back to draft, out of the merge queue first. With blockedBy blank that is all. Otherwise it is blocked by what blockedBy says, written as ${BLOCK_FORMS}; any other words become an action for you, and it stays blocked until you mark it done with pr.unblock.`,
+    input: { ...PR, blockedBy: "string" },
     onlyReads: false,
-    call: async (tend, input) => answered(await draft(tend, refOf(input))),
+    call: async (tend, input) => answered(await draft(tend, refOf(input), input.blockedBy)),
   }),
   autoMerge: defineTool({
-    says: "The person's Auto merge press: GitHub merges the pull request once it may, or no longer does. Refused to anyone but the person, and turning on is refused to a draft, a gated pull request or one with unmet merge rules.",
+    says: "The person's Auto merge press: GitHub merges the pull request once it may, or no longer does. Refused to anyone but the person, and turning on is refused to a draft or one anything blocks.",
     input: { ...PR, on: "boolean" },
     onlyReads: false,
     call: async (tend, input) => answered(await autoMerge(tend, refOf(input), input.on)),

@@ -3,7 +3,7 @@ import { decodeWith, flag, list, nullable, outcomeOf, refusal, refusesNothing, s
 import { client, type Client } from "../github/client"
 import { loginKey, sameLogin, tends, type Author, type CheckSeen, type PrFacts, type Review } from "../github/facts"
 import { reviewsBy } from "../github/pulls"
-import type { Held } from "./holder"
+import type { Tended } from "./tender"
 import { askedSince, BOT_NUDGE, short } from "./landing"
 import { fresh, readRefusal, type PrRef, type Refused } from "./reads"
 import { change, readRecord, type PrRecord } from "./record"
@@ -76,22 +76,22 @@ export const afterMsOf = (tend: Tend): number | null => {
   return read.kind === "value" ? Number(read.value) * MINUTE_MS : null
 }
 
-export const refusedLetter = (held: Held, head: string, why: string): string => `The review bot was not asked again on ${held.link} at ${short(head)}: ${why}`
+export const refusedLetter = (tended: Tended, head: string, why: string): string => `The review bot was not asked again on ${tended.link} at ${short(head)}: ${why}`
 
-const callOnClock = async (tend: Tend, held: Held, head: string, call: string, letter: (why: string) => string): Promise<Outcome> => {
-  const asked = await tend.call(call, { owner: held.owner, repo: held.repo, number: held.number })
+const callOnClock = async (tend: Tend, tended: Tended, head: string, call: string, letter: (why: string) => string): Promise<Outcome> => {
+  const asked = await tend.call(call, { owner: tended.owner, repo: tended.repo, number: tended.number })
   if (asked.kind !== "refused") return outcomeOf(asked)
   if (tend.caller.who.kind !== "tendy") return SETTLED
   const told = await tend.mail(tend.caller.who.tendy, letter(asked.refusal.why))
   if (told.kind !== "done") return outcomeOf(told)
-  await change(tend, held, (now) => ({ record: { ...now, nudgeRefused: head }, value: null }))
+  await change(tend, tended, (now) => ({ record: { ...now, nudgeRefused: head }, value: null }))
   return SETTLED
 }
 
-export const nudgeOnClock = async (tend: Tend, held: Held, facts: PrFacts, record: PrRecord, nudge: string): Promise<Outcome> => {
+export const nudgeOnClock = async (tend: Tend, tended: Tended, facts: PrFacts, record: PrRecord, nudge: string): Promise<Outcome> => {
   const afterMs = afterMsOf(tend)
   if (afterMs === null || nudgeStop(facts, record, nudge, tend.world.clock.now(), afterMs) !== null) return SETTLED
-  return callOnClock(tend, held, facts.head, RESOLVE_BOT, (why) => refusedLetter(held, facts.head, why))
+  return callOnClock(tend, tended, facts.head, RESOLVE_BOT, (why) => refusedLetter(tended, facts.head, why))
 }
 
 export const botOf = (ask: string): string | null => {
@@ -275,7 +275,7 @@ export const askBot = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   return given.kind === "refused" ? given : wroteRefusal(sent.fault, ref, ASK_WHAT)
 }
 
-export const askedLetter = (held: Held, head: string, why: string): string => `The review bot was not asked for a review on ${held.link} at ${short(head)}: ${why}`
+export const askedLetter = (tended: Tended, head: string, why: string): string => `The review bot was not asked for a review on ${tended.link} at ${short(head)}: ${why}`
 
 type Looked = { readonly kind: "looked"; readonly seen: BotSeen; readonly asks: Asks | null } | Refused
 
@@ -291,26 +291,26 @@ const resolveOn = (facts: PrFacts, record: PrRecord, looked: Exclude<Looked, Ref
 
 const failed = (refused: Refused): Outcome => ({ kind: "failed", refusal: refusal(refused.refusing, refused.why) })
 
-const resolveOnClock = async (tend: Tend, held: Held, bot: string, resolve: string): Promise<Outcome> => {
-  const again = await fresh(client(tend), held)
+const resolveOnClock = async (tend: Tend, tended: Tended, bot: string, resolve: string): Promise<Outcome> => {
+  const again = await fresh(client(tend), tended)
   if (again.kind !== "found") return failed(again)
-  const kept = await readRecord(tend, held)
+  const kept = await readRecord(tend, tended)
   if (kept.kind === "refused") return failed(kept)
-  const looked = await lookOf(tend, held, again.facts, bot)
+  const looked = await lookOf(tend, tended, again.facts, bot)
   if (looked.kind === "refused") return failed(looked)
   if (!resolveOn(again.facts, kept.record, looked, bot, resolve, tend.world.clock.now())) return SETTLED
-  return callOnClock(tend, held, again.facts.head, RESOLVE_BOT, (why) => refusedLetter(held, again.facts.head, why))
+  return callOnClock(tend, tended, again.facts.head, RESOLVE_BOT, (why) => refusedLetter(tended, again.facts.head, why))
 }
 
-export const askOnClock = async (tend: Tend, held: Held, facts: PrFacts, record: PrRecord, ask: string, resolve: string): Promise<Outcome> => {
+export const askOnClock = async (tend: Tend, tended: Tended, facts: PrFacts, record: PrRecord, ask: string, resolve: string): Promise<Outcome> => {
   const afterMs = afterMsOf(tend)
   if (afterMs === null || record.nudgeRefused === facts.head) return SETTLED
-  const letter = (why: string): string => askedLetter(held, facts.head, why)
+  const letter = (why: string): string => askedLetter(tended, facts.head, why)
   const bot = botOf(ask)
-  if (bot === null) return callOnClock(tend, held, facts.head, ASK_BOT, letter)
-  const looked = await lookOf(tend, held, facts, bot)
+  if (bot === null) return callOnClock(tend, tended, facts.head, ASK_BOT, letter)
+  const looked = await lookOf(tend, tended, facts, bot)
   if (looked.kind === "refused") return failed(looked)
   const next = botNext(facts, looked.seen, looked.asks, bot, tend.world.clock.now(), afterMs, resolvingOf(facts, record, resolve))
-  if (next.kind === "resolves") return resolveOnClock(tend, held, bot, resolve)
-  return next.kind === "asks" && next.stop === null ? callOnClock(tend, held, facts.head, ASK_BOT, letter) : SETTLED
+  if (next.kind === "resolves") return resolveOnClock(tend, tended, bot, resolve)
+  return next.kind === "asks" && next.stop === null ? callOnClock(tend, tended, facts.head, ASK_BOT, letter) : SETTLED
 }

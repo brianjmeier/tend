@@ -1,7 +1,7 @@
 import { decodeWith, isRecord, list, refusal, struct, text, type Answer, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
 import type { PrFacts } from "../github/facts"
-import { callerOf, linkOf, type Held } from "./holder"
+import { callerOf, linkOf, type Tended } from "./tender"
 import { afterMsOf } from "./nudge"
 import { tellOnceIn } from "./orphans"
 import type { PrRef } from "./reads"
@@ -70,7 +70,7 @@ const tellOnce = (tend: Tend, me: TendyId, entry: string, words: string): Promis
 
 const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "the request waits to be let through")
 
-const keepAsked = async (tend: Tend, pull: Held, facts: PrFacts, now: readonly string[], refused: readonly string[]): Promise<string | null> => {
+const keepAsked = async (tend: Tend, pull: Tended, facts: PrFacts, now: readonly string[], refused: readonly string[]): Promise<string | null> => {
   const kept = await tend.store.update(askedKey(pull), (was) => {
     const before = askedOf(was)
     const asking = before.asked.filter((one) => !among(now, one.login))
@@ -79,32 +79,32 @@ const keepAsked = async (tend: Tend, pull: Held, facts: PrFacts, now: readonly s
   return kept.kind === "written" ? null : `${linkOf(pull)}: Tend asked ${together([...now, ...refused])} and could not keep that it did`
 }
 
-const requestOf = (tend: Tend, pull: Held, reviewers: readonly string[]): Promise<Answer> =>
+const requestOf = (tend: Tend, pull: Tended, reviewers: readonly string[]): Promise<Answer> =>
   tend.call("pr.requestReview", { owner: pull.owner, repo: pull.repo, number: pull.number, reviewers: [...reviewers] })
 
 const refusedByGitHub = (answer: Answer): boolean => answer.kind === "refused" && answer.refusal.kind.kind === "invalid" && answer.refusal.why.startsWith(REFUSED_BY_GITHUB)
 
-const eachAlone = async (tend: Tend, pull: Held, due: readonly string[], first: Answer): Promise<readonly Answer[]> => {
+const eachAlone = async (tend: Tend, pull: Tended, due: readonly string[], first: Answer): Promise<readonly Answer[]> => {
   if (due.length === 1) return [first]
   const answers: Answer[] = []
   for (const login of due) answers.push(await requestOf(tend, pull, [login]))
   return answers
 }
 
-const refusedWords = (pull: Held, login: string): string =>
+const refusedWords = (pull: Tended, login: string): string =>
   `GitHub refused to ask ${login} to review ${linkOf(pull)}, so Tend will not ask ${login} there again, and there is nothing for you to do.`
 
 const reasonOf = (answer: Answer): string => (answer.kind === "refused" && answer.refusal.kind.kind === "unreachable" ? "GitHub did not take the request" : "the request was not let through")
 
-const notAskedWords = (pull: Held, due: readonly string[], answer: Answer): string =>
+const notAskedWords = (pull: Tended, due: readonly string[], answer: Answer): string =>
   `Tend could not ask ${together(due)} to review ${linkOf(pull)} again this time: ${reasonOf(answer)}. Tend tries again on its next look, and there is nothing for you to do.`
 
-const notAsked = async (tend: Tend, me: TendyId, pull: Held, due: readonly string[], answer: Answer): Promise<string | null> => {
+const notAsked = async (tend: Tend, me: TendyId, pull: Tended, due: readonly string[], answer: Answer): Promise<string | null> => {
   if (answer.kind === "refused" && answer.refusal.kind.kind === "unreachable") return notAskedWords(pull, due, answer)
   return tellOnce(tend, me, `${keyOf(pull)}: ${whyOf(answer)}`, notAskedWords(pull, due, answer))
 }
 
-const askOn = async (tend: Tend, me: TendyId, pull: Held, facts: PrFacts): Promise<string | null> => {
+const askOn = async (tend: Tend, me: TendyId, pull: Tended, facts: PrFacts): Promise<string | null> => {
   if (!ready(tend, facts)) return null
   const due = dueOf(facts, askedOf(await tend.store.get(askedKey(pull))))
   if (due.length === 0) return null
@@ -122,7 +122,7 @@ const askOn = async (tend: Tend, me: TendyId, pull: Held, facts: PrFacts): Promi
   return troubles.find((trouble) => trouble !== null) ?? null
 }
 
-export const askAgain = async (tend: Tend, pull: Held, facts: PrFacts): Promise<Outcome> => {
+export const askAgain = async (tend: Tend, pull: Tended, facts: PrFacts): Promise<Outcome> => {
   const me = callerOf(tend)
   if (me === null) return SETTLED
   const trouble = await askOn(tend, me, pull, facts)

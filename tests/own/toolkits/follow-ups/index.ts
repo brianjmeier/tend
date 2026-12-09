@@ -107,8 +107,8 @@ const startOn = async (tend: Tend, claim: Claim): Promise<Outcome> => {
 
 const looking = async (tend: Tend): Promise<readonly Pull[] | null> => {
   if (whoOf(tend) === null) return null
-  const held = valueOf(await tend.call("pr.held", {}), "held", list(pull))
-  const pulls = held.kind === "value" ? held.value : []
+  const tended = valueOf(await tend.call("pr.tended", {}), "tended", list(pull))
+  const pulls = tended.kind === "value" ? tended.value : []
   const kept = await queueOf(tend)
   return pulls.length > 0 || kept.open.length > 0 || kept.starting !== null ? pulls : null
 }

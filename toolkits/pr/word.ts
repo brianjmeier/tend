@@ -1,6 +1,6 @@
 import { gardenHolds, type LiveWord, type Tend } from "tend"
 
-import { allHeld, sameRef } from "./holder"
+import { allTended, sameRef } from "./tender"
 import { short } from "./landing"
 import type { PrRef } from "./reads"
 import { readStand, STAGES, type Stage, type Stand } from "./stand"
@@ -47,12 +47,12 @@ const refIn = (said: string, held: readonly PrRef[]): PrRef | null => {
 export const pullWord = async (tend: Tend, said: string): Promise<LiveWord | null> => {
   const garden = tend.caller.garden
   const roster = tend.roster()
-  const holds = (await allHeld(tend)).filter((one) => one.tendy === garden || gardenHolds(roster, garden, one.tendy))
-  const ref = refIn(said, holds.map((one) => one.held))
-  const holder = ref === null ? undefined : holds.find((one) => sameRef(one.held, ref))
-  if (ref === null || holder === undefined) return null
+  const tends = (await allTended(tend)).filter((one) => one.tendy === garden || gardenHolds(roster, garden, one.tendy))
+  const ref = refIn(said, tends.map((one) => one.tended))
+  const tender = ref === null ? undefined : tends.find((one) => sameRef(one.tended, ref))
+  if (ref === null || tender === undefined) return null
   const stand = await readStand(tend, ref)
-  if (stand === null || stand.by !== holder.tendy) return null
+  if (stand === null || stand.by !== tender.tendy) return null
   return { chip: { words: stand.short, tone: stand.tone }, card: cardOf(ref, stand, tend.world.clock.now()) }
 }
 

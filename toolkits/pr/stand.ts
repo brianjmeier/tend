@@ -43,7 +43,7 @@ export const markStand = async (tend: Tend, ref: PrRef, stand: Stand | null): Pr
 const stageOf = (facts: PrFacts, rulings: Rulings, waits: readonly Wait[]): Stage => {
   if (facts.draft) return "draft"
   if (facts.queuePosition !== null || waits.includes(READY)) return "queue"
-  return gates(facts, rulings).gates.some((one) => !one.holds && CHECKING.has(one.gate)) ? "checks" : "reviews"
+  return gates(facts, rulings).gates.some((one) => !one.passes && CHECKING.has(one.gate)) ? "checks" : "reviews"
 }
 
 export const standOf = (by: string, at: number, facts: PrFacts, rulings: Rulings, waits: readonly Wait[]): Stand | null => {

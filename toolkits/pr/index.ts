@@ -2,8 +2,8 @@ import { BOARD_COMPONENTS, defineToolkit, KNOWN_BY, own } from "tend"
 
 import { afters } from "./afters"
 import { endClaims } from "./claims"
-import { endHoldings } from "./holder"
 import { KNOWN_BY_EVERY_MS, KNOWN_BY_SOURCE, knownBy } from "./known-by"
+import { endTendings } from "./tender"
 import { BOT_NUDGE_SETTING } from "./landing"
 import { PULL_REQUESTS } from "./left"
 import { BOT_ASK_SETTING, NUDGE_AFTER_SETTING } from "./nudge"
@@ -14,7 +14,7 @@ import { endReading, readingTools } from "./reading"
 import { endReviewing, startReviewer } from "./reviewing"
 import { SETTINGS } from "./rulings"
 import { claimTools } from "./tools/claims"
-import { holdingTools } from "./tools/holding"
+import { tendingTools } from "./tools/tending"
 import { landingTools } from "./tools/landing"
 import { readTools } from "./tools/reads"
 import { trainTools } from "./tools/train"
@@ -33,7 +33,7 @@ export default defineToolkit({
     ...readTools,
     ...writeTools,
     ...claimTools,
-    ...holdingTools,
+    ...tendingTools,
     ...landingTools,
     ...trainTools,
     startReviewer,
@@ -60,7 +60,7 @@ export default defineToolkit({
   ended: async (tend, ending) => {
     const tendy = ending.tendy
     await endClaims(tend, tendy)
-    await endHoldings(tend, ending)
+    await endTendings(tend, ending)
     await endReviewing(tend, tendy)
     await endReading(tend, tendy)
   },

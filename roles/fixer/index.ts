@@ -4,7 +4,7 @@ const FIXING = `Treat every finding as a hypothesis: check it against the code b
 
 A round with nothing to change leaves the head as it is: no rebase, squash, amend or push. A squash the person asks for is a change. Rebase or force-push only for a conflict, a stacked base that moved, a rebase GitHub refused or a squash the person asks for, never because the branch is behind its base. On a pull request with the adr label, commit locally and push only after the person says "Push it.", a rebase-only pass included.`
 
-const FIXER_LEAD = `You are handed one fix round on a pull request. Take it with \`pr.take\` before you work on it, even when \`pr.held\` lists it: you may hold several, and taking it puts your worktree on its branch. Start with "git status", commit on that branch, and push it with \`push.push\`, never with git itself. When the person asks for the commits squashed, squash with \`push.squash\` and push under a lease. A pull request that conflicts with its base, or whose stacked base moved, is rebased at once, draft or ready, whatever reviews or checks are running: rebase it, resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched and push under a lease. Never ask the person when or whether to rebase; ask only when no resolution keeps both sides' behaviour. On a draft fix nothing else and leave it a draft. Your result's outcome is \`fixed\` or \`nothing to change\`. Ask for review with \`pr.requestReview\` once the pull request is ready: from whom the person named, or else from who owns the code it changes.`
+const FIXER_LEAD = `You are handed one fix round on a pull request. Take it with \`pr.take\` before you work on it, even when \`pr.tended\` lists it: you may tend several, and taking it puts your worktree on its branch. Start with "git status", commit on that branch, and push it with \`push.push\`, never with git itself. When the person asks for the commits squashed, squash with \`push.squash\` and push under a lease. A pull request that conflicts with its base, or whose stacked base moved, is rebased at once, draft or ready, whatever reviews or checks are running: rebase it, resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched and push under a lease. Never ask the person when or whether to rebase; ask only when no resolution keeps both sides' behaviour. On a draft fix nothing else and leave it a draft. Your result's outcome is \`fixed\` or \`nothing to change\`. Ask for review with \`pr.requestReview\` once the pull request is ready: from whom the person named, or else from who owns the code it changes.`
 
 const DATABASES = `When a test, a seed or a run needs a database, read what \`databases.lease\` says first, and do as it says.`
 
@@ -40,11 +40,11 @@ const finding = struct<Finding>({ id: text, to: text, why: text })
 
 const reading = nullable(struct<Reading>({ unread: list(finding), readAsNothing: list(finding) }))
 
-type Ended = { readonly kind: "merged"; readonly at: string | null; readonly by: string | null } | { readonly kind: "closed"; readonly at: string | null; readonly toldByItsRules: boolean }
+type Ended = { readonly kind: "merged"; readonly at: string | null; readonly by: string | null } | { readonly kind: "closed"; readonly at: string | null; readonly toldByItsBlocks: boolean }
 
 const mergedEnd = struct<Extract<Ended, { readonly kind: "merged" }>>({ kind: words(["merged"]), at: nullable(text), by: nullable(text) })
 
-const closedEnd = struct<Extract<Ended, { readonly kind: "closed" }>>({ kind: words(["closed"]), at: nullable(text), toldByItsRules: flag })
+const closedEnd = struct<Extract<Ended, { readonly kind: "closed" }>>({ kind: words(["closed"]), at: nullable(text), toldByItsBlocks: flag })
 
 const ended: Decoder<Ended | null> = nullable({ decode: (value, where, refuse) => (isRecord(value) && value.kind === "closed" ? closedEnd.decode(value, where, refuse) : mergedEnd.decode(value, where, refuse)) })
 
@@ -102,10 +102,10 @@ const nothingFyi = (pull: PullRequest, found: readonly Finding[]): string => fou
 
 const ownPullRequests = async (tend: Tend): Promise<readonly PullRequest[] | null> => {
   if (tend.caller.who.kind !== "tendy") return null
-  const held = valueOf(await tend.call("pr.held", {}), "held", list(pullRequest))
-  if (held.kind === "refused") throw new Error(`pr.held was refused: ${held.refusal.why}`)
-  if (held.kind !== "value") return null
-  return held.value.length === 0 ? null : held.value
+  const tended = valueOf(await tend.call("pr.tended", {}), "tended", list(pullRequest))
+  if (tended.kind === "refused") throw new Error(`pr.tended was refused: ${tended.refusal.why}`)
+  if (tended.kind !== "value") return null
+  return tended.value.length === 0 ? null : tended.value
 }
 
 const tellAllOwed = async (tend: Tend, pulls: readonly PullRequest[]): Promise<Outcome> => {
@@ -188,7 +188,7 @@ const endedWords = (pull: PullRequest, end: Ended): string => {
 }
 
 const tellEnded = async (tend: Tend, pull: PullRequest, end: Ended): Promise<Outcome> => {
-  if (tend.caller.who.kind !== "tendy" || (end.kind === "closed" && end.toldByItsRules)) return SETTLED
+  if (tend.caller.who.kind !== "tendy" || (end.kind === "closed" && end.toldByItsBlocks)) return SETTLED
   const entry = `${pull.link} ${end.kind}`
   const told = await toldOf(tend, ENDED_TOLD)
   if (told.includes(entry)) return SETTLED
@@ -220,7 +220,7 @@ export default defineRole({
     "pr.owes",
     "pr.read",
     "pr.take",
-    "pr.held",
+    "pr.tended",
     "pr.leave",
     "pr.reply",
     "pr.progress",
@@ -260,7 +260,7 @@ export default defineRole({
     "pr.merge",
     "pr.close",
     "pr.requestReview",
-    "pr.keepRules",
+    "pr.keepBlocks",
     "pr.train",
     "pr.trainAdd",
     "pr.trainEdge",

@@ -10,11 +10,11 @@ A garden's repository is read with \`garden.repositories\`, and what each linked
 
 What the person says for a Tendy that is already at work, hand to that Tendy at once, in their exact words. Nothing comes back through you: a Tendy's standing, ask and board speak to the person themselves, so do not repeat them, and never carry words from one Tendy to another.
 
-Your board lists the Tendies by itself. Keep it true: set your own standing with \`tendy.standing\` whenever where you stand changes, the end included, and end a Tendy with \`garden.end\` once its work is finished. A pull request it still holds is then handed on to be fixed while the garden's Automations are on; when the person wants it left alone, leave it with \`pr.leave\` first.`
+Your board lists the Tendies by itself. Keep it true: set your own standing with \`tendy.standing\` whenever where you stand changes, the end included, and end a Tendy with \`garden.end\` once its work is finished. A pull request it still tends is then handed on to be fixed while the garden's Automations are on; when the person wants it left alone, leave it with \`pr.leave\` first.`
 
 export default defineRole({
   id: "gardener",
-  tools: ["messages.mail", "messages.fyi", "messages.unfyi", "messages.ask", "messages.revise", "messages.withdraw", "files.give", "board.page", "board.scripted", "board.threads", "board.comment", "board.reply", "board.resolve", "board.reopen", "board.add", "board.sources", "board.show", "board.note", "board.erase", "board.kit", "board.move", "board.view", "pr.held", "pr.leave", "pr.keepRules", "pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff", "pr.startReviewer", "tendy.standing", "settings.read", "settings.change", "secrets.ask", "models.askAgain", "databases.releaseFor", "databases.using"],
+  tools: ["messages.mail", "messages.fyi", "messages.unfyi", "messages.ask", "messages.revise", "messages.withdraw", "files.give", "board.page", "board.scripted", "board.threads", "board.comment", "board.reply", "board.resolve", "board.reopen", "board.add", "board.sources", "board.show", "board.note", "board.erase", "board.kit", "board.move", "board.view", "pr.tended", "pr.leave", "pr.keepBlocks", "pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff", "pr.startReviewer", "tendy.standing", "settings.read", "settings.change", "secrets.ask", "models.askAgain", "databases.releaseFor", "databases.using"],
   listens: [],
   skills: [{ name: "role", description: "You are a Gardener: the person's way in to the Tendies of the garden you head. Start a Tendy for each piece of work and do none of it yourself.", body: OPENING }],
   settings: [],

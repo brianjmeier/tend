@@ -19,23 +19,23 @@ export const OWES_NOT_READ = "what it owes is read at the next look"
 export const OWES_NOTHING = "it owes nothing"
 
 export const LEAVE_SAYS =
-  "Leave a pull request alone, with why: no Fixer is started for it until it is taken again. You may leave one you hold, one a Tendy one level down in your garden holds (it is told), or one nobody holds in your garden. Leaving one whose branch its holder's worktree stands on puts that worktree back on the holder's own branch; the others it holds stay held. Ending the Tendy that holds one hands it on to be fixed while the garden's Automations are on: leave it first only when it should not be fixed."
+  "Leave a pull request alone, with why: no Fixer is started for it until it is taken again. You may leave one you tend, one a Tendy one level down in your garden tends (it is told), or one nobody tends in your garden. Leaving one whose branch its tender's worktree stands on puts that worktree back on the tender's own branch; the others it tends stay tended. Ending the Tendy that tends one hands it on to be fixed while the garden's Automations are on: leave it first only when it should not be fixed."
 
-export const byPersonWords = (holder: string): string => `you ended ${holder}, which held it`
+export const byPersonWords = (tender: string): string => `you ended ${tender}, which tended it`
 
-export const byHolderWords = (holder: string, why: string): string => `${holder} left it: ${why}`
+export const byTenderWords = (tender: string, why: string): string => `${tender} left it: ${why}`
 
-export const byHeadWords = (head: string, holder: string, why: string): string => `${head} left it, which ${holder} held: ${why}`
+export const byHeadWords = (head: string, tender: string, why: string): string => `${head} left it, which ${tender} tended: ${why}`
 
-export const unheldLeftWords = (head: string, why: string): string => `${head} left it, which nobody held: ${why}`
+export const untendedLeftWords = (head: string, why: string): string => `${head} left it, which nobody tended: ${why}`
 
 export const atBoundWords = `${FIXERS_IN_A_ROW} Fixers in a row were started for it and it still owes what it owed when the first was`
 
-export const toldHolderWords = (head: string, link: string, why: string): string => `${head} left ${link} alone, which you held: ${why}. You no longer hold it, and nothing it owes is told to you.`
+export const toldTenderWords = (head: string, link: string, why: string): string => `${head} left ${link} alone, which you tended: ${why}. You no longer tend it, and nothing it owes is told to you.`
 
-export const leftByYouWords = (ref: PrRef, why: string): string => `${named(ref)} was left alone while you held it (${why}), so you do not take it back: the person picks it up again with "${PICK_UP}" where it is listed`
+export const leftByYouWords = (ref: PrRef, why: string): string => `${named(ref)} was left alone while you tended it (${why}), so you do not take it back: the person picks it up again with "${PICK_UP}" where it is listed`
 
-export const pickedUpWords = (ref: PrRef): string => `${named(ref)} is held by nobody again: the next look that finds it owing starts a Fixer for it`
+export const pickedUpWords = (ref: PrRef): string => `nobody tends ${named(ref)} again: the next look that finds it owing starts a Fixer for it`
 
 export const nextFixers = (was: Fixers | null, owing: string): Fixers => (was !== null && was.owing === owing ? { owing, count: was.count + 1 } : { owing, count: 1 })
 

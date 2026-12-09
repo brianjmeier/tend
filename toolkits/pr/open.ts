@@ -2,7 +2,7 @@ import { decodeWith, flag, list, text, whole, type Tend } from "tend"
 
 import { client, faultWords, type Client, type Fault } from "../github/client"
 import { absentOr, shape } from "../github/facts"
-import { callerOf, hold } from "./holder"
+import { callerOf, startTending } from "./tender"
 import { faultRefusal, isMissingRepository, repoPath, unseenRepository, type Refused } from "./reads"
 import { blank, BODY_LIMIT, clipped, invalid, lost, sentOnce, TITLE_LIMIT, wrote, type Wrote } from "./send"
 
@@ -88,7 +88,7 @@ export const open = async (tend: Tend, asked: Opening): Promise<Wrote> => {
   const opened = decodeWith(openedShape, sent.value)
   if (opened.kind === "refused") return mayHaveLanded({ kind: "decode", why: opened.why }, asked)
   const { number, html_url: url, head: { sha: head } } = opened.value
-  const unkept = await hold(tend, { owner: asked.owner, repo: asked.repo, number }, tend.caller.garden, callerOf(tend))
+  const unkept = await startTending(tend, { owner: asked.owner, repo: asked.repo, number }, tend.caller.garden, callerOf(tend))
   if (unkept !== null) return { kind: "refused", refusing: "unreachable", why: `#${number} ${url} is open, and pr could not keep that you hold it (${unkept.why}): take it with pr.take` }
   return wrote({ number, url, head })
 }

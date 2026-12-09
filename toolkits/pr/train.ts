@@ -1,8 +1,8 @@
 import { decodeWith, json, list, struct, text, whole, words, type Decoder, type Json, type Tend } from "tend"
 
 import { client } from "../github/client"
-import { callerOf, holderOf, linkOf, nameOf } from "./holder"
-import { moveRules, namesOf, startedBy, thePerson, type Moved } from "./landing"
+import { callerOf, tenderOf, linkOf, nameOf } from "./tender"
+import { actingHand, moveBlocks, namesOf, startedBy, thePerson, type Moved } from "./landing"
 import { handOf } from "./progress"
 import { fresh, type PrRef, type Refused } from "./reads"
 import { decodeRecord, keyOf, readRecord, RECORD_PREFIX, refOfKey } from "./record"
@@ -16,7 +16,7 @@ export const MOST_EDGES = 80
 
 export const MOST_STEPS = 4
 
-export const RELEASING = ["pr.merge", "pr.autoMerge", "pr.ready", "pr.liftGate", "pr.mergeRules", "pr.keepRules", "pr.ruleMet", "pr.trainUnedge", "pr.trainOff", "pr.dismiss", "pr.resolve"] as const
+export const RELEASING = ["pr.merge", "pr.autoMerge", "pr.ready", "pr.unblock", "pr.keepBlocks", "pr.proved", "pr.trainUnedge", "pr.trainOff", "pr.dismiss", "pr.resolve"] as const
 
 export const MOST_INPUT_CHARS = 2_000
 
@@ -109,33 +109,33 @@ const answer = async (tend: Tend): Promise<Wrote> => {
 
 const actorRefusal = (tend: Tend): Refused | null => (tend.caller.kind === "person" || tend.caller.kind === "tendy" ? null : denied("only the person or a Tendy changes the train"))
 
-const speaksFor = (tend: Tend, by: string): boolean => thePerson(tend) || by === handOf(tend.caller) || startedBy(tend).includes(by)
+const speaksFor = (tend: Tend, by: string): boolean => thePerson(tend) || by === actingHand(tend) || startedBy(tend).includes(by)
 
 export const trainRead = (tend: Tend): Promise<Wrote> => answer(tend)
 
 const gardenName = (tend: Tend, garden: string): string => tend.roster().entries.find((entry) => entry.id === garden)?.name ?? garden
 
-const heldRefusal = async (tend: Tend, ref: PrRef): Promise<string | null> => {
+const tendedRefusal = async (tend: Tend, ref: PrRef): Promise<string | null> => {
   const kept = await readRecord(tend, ref)
   if (kept.kind === "refused") return kept.why
-  const holder = holderOf(tend, kept.record.holding)
-  if (holder === null) return `${named(ref)} is held by nobody: a Tendy of this garden takes it with pr.take first`
-  if (holder === callerOf(tend) || kept.record.holding?.garden === trainGarden(tend)) return null
-  return `${named(ref)} is held by ${nameOf(tend, holder)}, in another garden: a train takes only pull requests held in its own garden`
+  const tender = tenderOf(tend, kept.record.tending)
+  if (tender === null) return `nobody tends ${named(ref)}: a Tendy of this garden takes it with pr.take first`
+  if (tender === callerOf(tend) || kept.record.tending?.garden === trainGarden(tend)) return null
+  return `${nameOf(tend, tender)} tends ${named(ref)}, in another garden: a train takes only pull requests tended in its own garden`
 }
 
-const trainsHolding = async (tend: Tend, ref: PrRef): Promise<readonly string[]> => {
+const trainsCarrying = async (tend: Tend, ref: PrRef): Promise<readonly string[]> => {
   const keys = (await tend.store.keys()).filter((key) => key.startsWith(TRAIN_PREFIX)).sort()
-  const holding: string[] = []
+  const carrying: string[] = []
   for (const key of keys) {
     const read = decodeWith(train, await tend.store.get(key))
-    if (read.kind === "decoded" && isMember(read.value, ref)) holding.push(key)
+    if (read.kind === "decoded" && isMember(read.value, ref)) carrying.push(key)
   }
-  return holding
+  return carrying
 }
 
 const elsewhereRefusal = async (tend: Tend, ref: PrRef): Promise<string | null> => {
-  const other = (await trainsHolding(tend, ref)).find((key) => key !== trainKey(tend))
+  const other = (await trainsCarrying(tend, ref)).find((key) => key !== trainKey(tend))
   return other === undefined ? null : `${named(ref)} is on the train of ${gardenName(tend, other.slice(TRAIN_PREFIX.length))}'s garden: a pull request rides one train`
 }
 
@@ -146,7 +146,7 @@ export const trainAdd = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   if (read.kind === "refused") return read
   if (isMember(read.train, ref)) return refusedWith(`${named(ref)} is on this garden's train already`)
   if (read.train.members.length >= MOST_MEMBERS) return refusedWith(`the train holds ${MOST_MEMBERS} pull requests, the most a graph draws`)
-  const placing = (await heldRefusal(tend, ref)) ?? (await elsewhereRefusal(tend, ref))
+  const placing = (await tendedRefusal(tend, ref)) ?? (await elsewhereRefusal(tend, ref))
   if (placing !== null) return refusedWith(placing)
   const found = await fresh(client(tend), ref)
   if (found.kind === "refused") return found
@@ -188,13 +188,13 @@ const stepsRefusal = (steps: readonly Step[]): string | null => {
 
 type Wait = { readonly from: PrRef; readonly to: PrRef }
 
-const drawRefusal = (now: Train, edge: Wait, ruled: readonly Wait[]): string | null => {
+const drawRefusal = (now: Train, edge: Wait, blocked: readonly Wait[]): string | null => {
   if (same(edge.from, edge.to)) return `an edge from ${named(edge.from)} to ${named(edge.to)} waits on itself`
   const missingOne = [edge.from, edge.to].find((one) => !isMember(now, one))
   if (missingOne !== undefined) return `${named(missingOne)} is not on this garden's train: add it with pr.trainAdd first`
   if (!sameRepository(edge.from, edge.to)) return `an edge joins pull requests of one repository: ${named(edge.from)} and ${named(edge.to)} are not`
   if (now.edges.some((one) => same(one.from, edge.from) && same(one.to, edge.to))) return `${arrow(edge)} is drawn already`
-  const loop = pathFrom([...now.edges, ...ruled], edge.to, edge.from, [])
+  const loop = pathFrom([...now.edges, ...blocked], edge.to, edge.from, [])
   if (loop !== null) return loopWords(edge, loop)
   if (now.edges.length >= MOST_EDGES) return `the train holds ${MOST_EDGES} edges, the most a graph draws`
   return null
@@ -212,17 +212,17 @@ const githubRefusal = async (tend: Tend, from: PrRef, to: PrRef, kind: EdgeKind,
   return waiting.facts.baseRef === source.facts.headRef ? null : refusedWith(`stacked: ${named(to)}'s base is not ${named(from)}'s branch`)
 }
 
-const withAfter = (tend: Tend, from: PrRef, to: PrRef): Promise<Moved> => moveRules(tend, to, (book) => [...book.rules.map((set) => set.rule), { kind: "after", pr: from.number }])
+const withAfter = (tend: Tend, from: PrRef, to: PrRef): Promise<Moved> => moveBlocks(tend, to, (book) => [...book.blocks.map((set) => set.block), { kind: "pr", pr: from.number }])
 
 const withoutAfter = (tend: Tend, from: PrRef, to: PrRef): Promise<Moved> =>
-  moveRules(tend, to, (book) => book.rules.map((set) => set.rule).filter((rule) => !(rule.kind === "after" && rule.pr === from.number)))
+  moveBlocks(tend, to, (book) => book.blocks.map((set) => set.block).filter((block) => !(block.kind === "pr" && block.pr === from.number)))
 
 const aftersIn = (key: string, value: Json | null): readonly number[] => {
   const kept = decodeRecord(key, value)
-  return kept.kind === "kept" ? (kept.record.rules?.rules ?? []).flatMap((set) => (set.rule.kind === "after" ? [set.rule.pr] : [])) : []
+  return kept.kind === "kept" ? (kept.record.blocked?.blocks ?? []).flatMap((set) => (set.block.kind === "pr" ? [set.block.pr] : [])) : []
 }
 
-const ruledWaits = async (tend: Tend): Promise<readonly Wait[]> => {
+const blockedWaits = async (tend: Tend): Promise<readonly Wait[]> => {
   const waits: Wait[] = []
   for (const key of (await tend.store.keys()).filter((one) => one.startsWith(RECORD_PREFIX)).sort()) {
     const pull = refOfKey(key)
@@ -231,11 +231,11 @@ const ruledWaits = async (tend: Tend): Promise<readonly Wait[]> => {
   return waits
 }
 
-export const edgesFollowRules = async (tend: Tend, to: PrRef): Promise<Refused | null> => {
+export const edgesFollowBlocks = async (tend: Tend, to: PrRef): Promise<Refused | null> => {
   const afters = aftersIn(keyOf(to), await tend.store.get(keyOf(to)))
-  const unruled = (one: Edge): boolean => one.kind === "after" && same(one.to, to) && !afters.includes(one.from.number)
-  for (const key of await trainsHolding(tend, to)) {
-    const changed = await changeTrainAt(tend, key, (now) => ({ ...now, edges: now.edges.filter((one) => !unruled(one)) }))
+  const unblocked = (one: Edge): boolean => one.kind === "after" && same(one.to, to) && !afters.includes(one.from.number)
+  for (const key of await trainsCarrying(tend, to)) {
+    const changed = await changeTrainAt(tend, key, (now) => ({ ...now, edges: now.edges.filter((one) => !unblocked(one)) }))
     if (changed !== null) return changed
   }
   return null
@@ -254,13 +254,13 @@ export const trainEdge = async (tend: Tend, from: PrRef, to: PrRef, kind: EdgeKi
   if (stepping !== null) return denied(stepping)
   const read = await readTrain(tend)
   if (read.kind === "refused") return read
-  const ruled = await ruledWaits(tend)
-  const drawing = drawRefusal(read.train, { from, to }, ruled)
+  const blocked = await blockedWaits(tend)
+  const drawing = drawRefusal(read.train, { from, to }, blocked)
   if (drawing !== null) return refusedWith(drawing)
   const seen = await githubRefusal(tend, from, to, kind, steps)
   if (seen !== null) return seen
   const edge: Edge = { from, to, kind, steps, by: handOf(tend.caller), at: tend.world.clock.now() }
-  const claimed = await changeTrain(tend, (now) => drawRefusal(now, edge, ruled) ?? { ...now, edges: [...now.edges, edge] })
+  const claimed = await changeTrain(tend, (now) => drawRefusal(now, edge, blocked) ?? { ...now, edges: [...now.edges, edge] })
   if (claimed !== null) return claimed
   if (kind === "stacked") return answer(tend)
   const moved = await withAfter(tend, from, to)

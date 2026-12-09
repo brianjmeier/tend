@@ -401,7 +401,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     await askLook(g, RIPE)
     const record = (await read("pr:o/r#1")) as { readonly [field: string]: Json }
     expect([Object.keys(record).sort(), await read("bot-asks:o/r#1")]).toEqual([
-      ["claim", "gates", "held", "holding", "nudgeRefused", "nudged", "progress", "rules", "verdicts", "waits"],
+      ["blocked", "claim", "nudgeRefused", "nudged", "progress", "tending", "verdicts", "waits"],
       { head: head(1, 1), slots: [{ at: START + 15 * MINUTE, sent: true }] },
     ])
   })
@@ -423,7 +423,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     expect(postsSeen(g).slice(before)).toEqual([])
   })
 
-  test("nothing is mailed to the Tendy when an ask goes out, and a refused ask tells the holder once for that head", async () => {
+  test("nothing is mailed to the Tendy when an ask goes out, and a refused ask tells the tender once for that head", async () => {
     const quiet = await watched(ASK, RESOLVE)
     posting(quiet.g, 1)
     await look(quiet.g, RIPE)

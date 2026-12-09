@@ -1404,7 +1404,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const role = (await linesOf(daemon)).find((one) => one.id === builder)?.role
     await daemon.stop()
     expect([approved.kind, approvedLetters.length, gone, role]).toEqual(["done", 1, [], "fixer"] as never)
-    expect(checked).toEqual(["review-loop.start", "pr.open", "review-loop.handIn", "pr.held", "pr.startReviewer", "pr.review"])
+    expect(checked).toEqual(["review-loop.start", "pr.open", "review-loop.handIn", "pr.tended", "pr.startReviewer", "pr.review"])
   })
 
   const CHECK_ID = /The check's id:\n````\n(\S+)\n/
@@ -1580,7 +1580,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const own = await act(daemon, AS_FIXER, "push.push", { branch: fixer })
     await daemon.stop()
     expect([took, pushed, own.kind === "refused" ? own.refusal.kind.kind : own.kind]).toEqual([
-      { kind: "done", done: { holds: PR_LINK, branch: HEAD_BRANCH } },
+      { kind: "done", done: { tends: PR_LINK, branch: HEAD_BRANCH } },
       { kind: "done", done: { pushed: `refs/heads/${HEAD_BRANCH}` } },
       "denied",
     ] as never)

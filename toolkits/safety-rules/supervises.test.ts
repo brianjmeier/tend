@@ -244,7 +244,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     expect([await tend.call("pr.requestReview", { reviewers: ["someone"] }), g.record().mails.length - before, g.record().starts.length]).toEqual([done("checked", false), 0, 0])
   })
 
-  test("pr.keepRules made by a toolkit's listener and left open by the shared rules goes to a reviewer, while another call it leaves open from the same listener runs as a repeat (PULL-10)", async () => {
+  test("pr.keepBlocks made by a toolkit's listener and left open by the shared rules goes to a reviewer, while another call it leaves open from the same listener runs as a repeat (PULL-10)", async () => {
     const outcomes: string[] = []
     const keeps = defineToolkit({
       id: "pr",
@@ -254,7 +254,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
       tools: {
         view: { says: "Reads a pull request.", input: {}, onlyReads: true, call: async () => done("viewed", null) },
         tidy: { says: "Tidies a pull request's labels.", input: {}, onlyReads: false, call: async () => done("tidied", null) },
-        keepRules: { says: "Keeps a pull request's merge rules.", input: {}, onlyReads: false, call: async () => done("kept", null) },
+        keepBlocks: { says: "Keeps what blocks a pull request.", input: {}, onlyReads: false, call: async () => done("kept", null) },
       },
       listens: [
         {
@@ -262,7 +262,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
           every: 60_000,
           when: async () => true,
           then: async (own: Tend) => {
-            for (const call of ["pr.tidy", "pr.keepRules"]) {
+            for (const call of ["pr.tidy", "pr.keepBlocks"]) {
               const answer = await own.call(call, {})
               outcomes.push(`${call}: ${answer.kind === "refused" ? answer.refusal.why : answer.kind}`)
             }
@@ -277,7 +277,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
       components: {},
       ended: async () => {},
     })
-    const keeper = defineRole({ id: "builder", tools: [VIEW, "pr.tidy", "pr.keepRules"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+    const keeper = defineRole({ id: "builder", tools: [VIEW, "pr.tidy", "pr.keepBlocks"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
     const g = garden({ toolkits: [safetyRulesToolkit, gardenToolkit, tendyToolkit, keeps], roles: [reviewer, keeper] })
     const tend = g.wear("builder")
     await ruled(g, tend, LEFT_OPEN)
@@ -293,11 +293,11 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
       await settle(() => outcomes.length > 1)
     }
     await looking
-    expect([String(g.roster.roster().entries.find((one) => one.id === mail.to)?.role), mail.body.includes("pr.keepRules"), heldWhile, outcomes]).toEqual([
+    expect([String(g.roster.roster().entries.find((one) => one.id === mail.to)?.role), mail.body.includes("pr.keepBlocks"), heldWhile, outcomes]).toEqual([
       "safety-reviewer",
       true,
       ["pr.tidy: done"],
-      ["pr.tidy: done", "pr.keepRules: safety-rules refused pr.keepRules: nothing waits on it"],
+      ["pr.tidy: done", "pr.keepBlocks: safety-rules refused pr.keepBlocks: nothing waits on it"],
     ])
   })
 })

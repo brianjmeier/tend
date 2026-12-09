@@ -122,7 +122,7 @@ const listsItLeft = (listed: Json | null): boolean => {
   return Array.isArray(items) && items.some((one) => typeof one === "object" && one !== null && !Array.isArray(one) && one.title === LEFT_TITLE && one.id === "o/r#1")
 }
 
-const listsTheOneThatOwes = (held: Answer): boolean => held.kind === "done" && Array.isArray(held.done.held) && held.done.held.some((one) => typeof one === "object" && one !== null && !Array.isArray(one) && one.link === ONE_LINK)
+const listsTheOneThatOwes = (tended: Answer): boolean => tended.kind === "done" && Array.isArray(tended.done.tended) && tended.done.tended.some((one) => typeof one === "object" && one !== null && !Array.isArray(one) && one.link === ONE_LINK)
 
 export const HOLDING: contract.HoldingGiven = {
   toolkits: [github, pr],
@@ -135,7 +135,7 @@ export const HOLDING: contract.HoldingGiven = {
   fixer: "fixer",
   open: { call: "pr.open", input: opening(1), script: (http) => scriptOpenOn(http, 1) },
   take: { call: "pr.take", input: ONE, another: { owner: "o", repo: "r", number: 2 } },
-  held: "pr.held",
+  held: "pr.tended",
   holds: listsTheOneThatOwes,
   github: (http, says) => answer(http, SAYS[says]),
   unstarted: `No Fixer was started for ${ONE_LINK}`,

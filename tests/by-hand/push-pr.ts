@@ -340,7 +340,7 @@ const check = async (given: Given): Promise<number> => {
     const retitled = await viewed()
     if (!step("10. pr.view shows the new title", renamed, String(retitled.title), retitled.title === renamed)) return
 
-    const drafted = await prCall("draft", pr.tools.draft, ref())
+    const drafted = await prCall("draft", pr.tools.draft, { ...ref(), blockedBy: "" })
     if (!step("11. pr.draft on a draft", "done sent false", answerWords(drafted), field(drafted, "sent") === false)) return
 
     const closing = await prCall("close", pr.tools.close, { ...ref(), comment: "Scratch: closed by the proof run." })

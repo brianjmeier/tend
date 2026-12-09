@@ -172,7 +172,7 @@ const countOf = (kept: readonly Kept[], one: Pull): readonly Work[] => {
 const looking = async (tend: Tend): Promise<readonly Work[] | null> => {
   const me = whoOf(tend)
   if (me === null) return null
-  const read = valueOf(await tend.call("pr.held", {}), "held", list(pull))
+  const read = valueOf(await tend.call("pr.tended", {}), "tended", list(pull))
   const held = read.kind === "value" ? read.value : null
   const kept = await keptFor(tend, me)
   const links = held === null ? null : new Set(held.map((one) => one.link))

@@ -1,10 +1,10 @@
 import { actsFor, decodeWith, defineToolkit, own, dict, done, flag, getTendy, list, nullable, outcomeOf, refused, struct, text, valueOf, whole, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId, words as oneOf, ComponentId, type Region } from "tend"
 
-import { FLOW_NAME, FLOW_PROPOSED, START_SAYS, FLOW_SAYS, NOTHING_STARTED, PLAN_TO_BUILDERS, PLAN_TO_BUILDERS_BODY, PLAN_TO_BUILDERS_WHEN, APPROVED_ALREADY, NOT_A_PULL_REQUEST, NOT_IN_A_LOOP, notHeldWords, reviewerGoneTrouble, draftLetter, handedInWords, NO_MORE_ROUNDS, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
+import { FLOW_NAME, FLOW_PROPOSED, START_SAYS, FLOW_SAYS, NOTHING_STARTED, PLAN_TO_BUILDERS, PLAN_TO_BUILDERS_BODY, PLAN_TO_BUILDERS_WHEN, APPROVED_ALREADY, NOT_A_PULL_REQUEST, NOT_IN_A_LOOP, notTendedWords, reviewerGoneTrouble, draftLetter, handedInWords, NO_MORE_ROUNDS, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
 
 export { FLOW_NAME, NOTHING_STARTED, PLAN_TO_BUILDERS } from "./words"
 
-export { APPROVED_ALREADY, NOT_A_PULL_REQUEST, NOT_IN_A_LOOP, notHeldWords, draftLetter, handedInWords, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
+export { APPROVED_ALREADY, NOT_A_PULL_REQUEST, NOT_IN_A_LOOP, notTendedWords, draftLetter, handedInWords, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
 
 export const READY_LOOK_MS = 120_000
 
@@ -44,9 +44,9 @@ const loop = struct<Loop>({ reviewer: nullable(text), rounds: whole, asked: flag
 
 const FRESH: Loop = { reviewer: null, rounds: 0, asked: false, pull: null, approved: null, posted: null, warned: null, pullEnded: "open", drafts: {} }
 
-type Gate = { readonly gate: string; readonly holds: boolean; readonly why: string }
+type Gate = { readonly gate: string; readonly passes: boolean; readonly why: string }
 
-const gate = struct<Gate>({ gate: text, holds: flag, why: text })
+const gate = struct<Gate>({ gate: text, passes: flag, why: text })
 
 const PULL_LINK = /^https:\/\/[^\s/]+\/([^\s/]+)\/([^\s/]+)\/pull\/(\d+)\/?$/
 
@@ -123,10 +123,10 @@ const heldPull = struct<PullRequest>({ link: text, owner: text, repo: text, numb
 
 const samePull = (one: PullRequest, other: PullRequest): boolean => one.owner.toLowerCase() === other.owner.toLowerCase() && one.repo.toLowerCase() === other.repo.toLowerCase() && one.number === other.number
 
-const unheld = async (tend: Tend, pull: PullRequest): Promise<Answer | null> => {
-  const held = valueOf(await tend.call("pr.held", {}), "held", list(heldPull))
-  if (held.kind !== "value") return held
-  return held.value.some((one) => samePull(one, pull)) ? null : refused("denied", notHeldWords(pull.link, held.value.map((one) => one.link)))
+const untended = async (tend: Tend, pull: PullRequest): Promise<Answer | null> => {
+  const tended = valueOf(await tend.call("pr.tended", {}), "tended", list(heldPull))
+  if (tended.kind !== "value") return tended
+  return tended.value.some((one) => samePull(one, pull)) ? null : refused("denied", notTendedWords(pull.link, tended.value.map((one) => one.link)))
 }
 
 const alive = (tend: Tend, tendy: string | null): tendy is TendyId => tendy !== null && getTendy(tend.roster(), tendy as TendyId) !== null
@@ -162,7 +162,7 @@ const handIn = async (tend: Tend, said: string): Promise<Answer> => {
   if (read.kind === "unreadable") return refused("invalid", UNREADABLE_LOOP)
   const pull = pullOf(said)
   if (pull === null) return refused("invalid", NOT_A_PULL_REQUEST)
-  const notYours = await unheld(tend, pull)
+  const notYours = await untended(tend, pull)
   if (notYours !== null) return notYours
   if (read.loop.approved !== null) return refused("invalid", APPROVED_ALREADY)
   if (read.loop.rounds >= ROUNDS_AT_MOST) return askOnce(tend, mine, read.loop)
@@ -224,7 +224,7 @@ const tellDraft = async (tend: Tend, seen: Approved, why: string): Promise<Outco
   return SETTLED
 }
 
-const holds = (gates: readonly Gate[], name: string): boolean => gates.some((one) => one.gate === name && one.holds)
+const passes = (gates: readonly Gate[], name: string): boolean => gates.some((one) => one.gate === name && one.passes)
 
 const gone = (answer: Answer): boolean => answer.kind === "refused" && answer.refusal.kind.kind === "gone"
 
@@ -233,8 +233,8 @@ const readyThen = async (tend: Tend, seen: Approved): Promise<Outcome> => {
   const read = valueOf(await tend.call("pr.gates", ref), "gates", list(gate))
   if (read.kind === "refused" && read.refusal.kind.kind === "gone") return settle(tend, seen, "gone")
   if (read.kind !== "value") return outcomeOf(read)
-  if (holds(read.value, "ready")) return settle(tend, seen, "ready")
-  if (!holds(read.value, "ciGreen")) return SETTLED
+  if (passes(read.value, "ready")) return settle(tend, seen, "ready")
+  if (!passes(read.value, "ciGreen")) return SETTLED
   const readied = await tend.call("pr.ready", ref)
   if (readied.kind === "done") return settle(tend, seen, "ready")
   if (gone(readied)) return settle(tend, seen, "gone")

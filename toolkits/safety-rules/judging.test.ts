@@ -124,9 +124,9 @@ describe("what each rule rules", () => {
     expect([byListener.kind === "ruled" && byListener.ruling.kind, sharedRuling(left, CALLER, VIEW)]).toEqual(["allow", { kind: "review", reason: left.reason, needsWords: false }])
   })
 
-  test("pr.keepRules left to judgment goes to the reviewer when a listener makes it, as a Tendy's own call does: the clock's keep is judged like a Tendy's (PULL-10)", () => {
+  test("pr.keepBlocks left to judgment goes to the reviewer when a listener makes it, as a Tendy's own call does: the clock's keep is judged like a Tendy's (PULL-10)", () => {
     const left = { kind: "review", reason: "No allow, deny or check rule matched." } as const
-    const keeps = toolCall("pr.keepRules", { owner: "o", repo: "r", number: 1 }).gated
+    const keeps = toolCall("pr.keepBlocks", { owner: "o", repo: "r", number: 1 }).gated
     expect([sharedRuling(left, LISTENER, keeps), sharedRuling(left, CALLER, keeps)]).toEqual([
       { kind: "review", reason: left.reason, needsWords: false },
       { kind: "review", reason: left.reason, needsWords: false },
@@ -148,8 +148,8 @@ describe("what each rule rules", () => {
 
   test("a call left to judgment that a toolkit's own code makes is allowed, since no Tendy made it for a reviewer to judge, and a ruled deny of it stays a deny", () => {
     const left = { kind: "review", reason: "No allow, deny or check rule matched." } as const
-    const refused: Settle = { kind: "refuse", reason: "denied by pr.keepRules *" }
-    const keeps = toolCall("pr.keepRules", { owner: "o", repo: "r", number: 1 }).gated
+    const refused: Settle = { kind: "refuse", reason: "denied by pr.keepBlocks *" }
+    const keeps = toolCall("pr.keepBlocks", { owner: "o", repo: "r", number: 1 }).gated
     expect([sharedRuling(left, TOOLKIT, keeps), sharedRuling({ kind: "ruled", ruling: refused }, TOOLKIT, keeps)]).toEqual([
       { kind: "ruled", ruling: { kind: "allow", reason: `A toolkit's own code makes a call the shared rules leave to judgment (${left.reason}); no Tendy made it for a reviewer to judge, and the rules do not deny it.`, words: null } },
       { kind: "ruled", ruling: refused },

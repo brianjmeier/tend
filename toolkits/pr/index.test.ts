@@ -75,8 +75,8 @@ describe("the pr toolkit", () => {
     expect(Object.keys(pr.tools)).toEqual([
       "find", "view", "diff", "logs", "owes", "gates",
       "open", "edit", "reply", "resolve", "review", "close", "requestReview", "dismiss", "attach", "progress",
-      "claim", "release", "take", "leave", "held", "leaveFor", "offHere",
-      "mergeRules", "ruleMet", "keepRules", "setGate", "liftGate", "merge", "ready", "draft", "autoMerge", "askBot", "resolveBot",
+      "claim", "release", "take", "leave", "tended", "leaveFor", "offHere",
+      "block", "unblock", "proved", "keepBlocks", "merge", "ready", "draft", "autoMerge", "askBot", "resolveBot",
       "train", "trainAdd", "trainEdge", "trainUnedge", "trainOff",
       "startReviewer", "read", "unread", "judge",
     ])
@@ -245,7 +245,7 @@ describe("pr.logs", () => {
   test("a pull request that does not exist is refused gone", () => gone("pr.logs", ONE, (g) => answer(g.world.http, missingPull)))
 })
 
-const gates = list(struct<{ readonly gate: string; readonly holds: boolean; readonly why: string }>({ gate: text, holds: flag, why: text }))
+const gates = list(struct<{ readonly gate: string; readonly passes: boolean; readonly why: string }>({ gate: text, passes: flag, why: text }))
 
 const unapproved = (version: number): Answered => detailOf({ ...pull(1, version), reviews: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] } }, { login: TEND })
 
@@ -261,7 +261,7 @@ describe("pr.gates", () => {
 
     expect(judged.head).toBe(head(1, 2))
     expect(judged.lands).toBe(false)
-    expect(decoded(gates, judged.gates).filter((one) => !one.holds).map((one) => [one.gate, one.why])).toEqual([["approved", "no one but its author and Tend has approved it"]])
+    expect(decoded(gates, judged.gates).filter((one) => !one.passes).map((one) => [one.gate, one.why])).toEqual([["approved", "no one but its author and Tend has approved it"]])
   })
 
   test("an approved, green pull request lands", async () => {
@@ -383,10 +383,10 @@ describe("pr.read", () => {
     expect([kindOf(answered), why(answered).includes("pr.readFirst")]).toEqual(["invalid", true])
   })
 
-  test("a Tendy hands to be read only the findings of a pull request it holds, and reads nothing from GitHub to do it", async () => {
+  test("a Tendy hands to be read only the findings of a pull request it tends, and reads nothing from GitHub to do it", async () => {
     const { g, tend } = await holding(2)
     const answered = await tend.call("pr.read", reading)
-    expect([kindOf(answered), why(answered), g.world.http.sent().length]).toEqual(["denied", "pr.read reads only the findings of a pull request you hold, and you do not hold o/r#1", 0])
+    expect([kindOf(answered), why(answered), g.world.http.sent().length]).toEqual(["denied", "pr.read reads only the findings of a pull request you tend, and you do not tend o/r#1", 0])
   })
 
   test("a finding not named as pr.owes names it is refused, saying at most 60 characters of it", async () => {
@@ -412,7 +412,7 @@ describe("the words of the reads an agent compares against", () => {
     expect([saysOf(pr.tools, "owes").includes("owed.kind is nothing or owed"), saysOf(pr.tools, "owes").includes("each debt's owes is fix, answer or rebase")]).toEqual([true, true])
   })
 
-  test("pr.gates says lands and holds are true or false", () => {
-    expect(saysOf(pr.tools, "gates")).toContain("lands and each gate's holds are true or false")
+  test("pr.gates says lands and passes are true or false", () => {
+    expect(saysOf(pr.tools, "gates")).toContain("lands and each gate's passes are true or false")
   })
 })

@@ -70,7 +70,7 @@ describe("a verdict on a finding, kept on its pull request's record", () => {
     const held = memory()
     await held.store.put(keyOf(ONE), { claim: null, progress: [], rules: null, gates: [], held: 7, nudged: null, verdicts: [{ finding: "thread:T1", head: "a".repeat(40), verdict: "nothing", why: "thanks", by: "tendy:t-reader", at: 1 }], waits: [{ finding: "thread:T1", head: "a".repeat(40), owedAt: 9 }] })
     const read = await readRecord(held, ONE)
-    expect(read.kind === "kept" ? [read.record.held, read.record.verdicts, read.record.waits] : read.why).toEqual([7, [], [{ finding: "thread:T1", head: "a".repeat(40), owedAt: 9, why: null }]])
+    expect(read.kind === "kept" ? [read.record.blocked?.blocks.map((one) => one.block), read.record.verdicts, read.record.waits] : read.why).toEqual([[{ kind: "action", doer: "person", what: "release the Draft press hold", startedBy: null }], [], [{ finding: "thread:T1", head: "a".repeat(40), owedAt: 9, why: null }]])
   })
 
   test("a verdict outside needs-change, needs-answer and nothing, words that are blank or run over a line, a finding pr.owes does not name and a blank head are refused, and nothing is kept", async () => {

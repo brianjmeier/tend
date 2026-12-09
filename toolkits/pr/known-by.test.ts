@@ -14,7 +14,7 @@ describe("a Tendy is known by the pull requests it holds", () => {
     await fixer.call("pr.take", { owner: "o", repo: "r", number: 1 })
     if (fixer.caller.who.kind !== "tendy") throw new Error("the Fixer is not a Tendy")
     await g.advance(KNOWN_BY_EVERY_MS)
-    expect(g.published(SOURCE)).toEqual([{ tendy: fixer.caller.who.tendy, knownBy: ["Holds o/r #1", LINK] }])
+    expect(g.published(SOURCE)).toEqual([{ tendy: fixer.caller.who.tendy, knownBy: ["Tends o/r #1", LINK] }])
   })
 
   test("once its holder ends, nobody is known by it", async () => {

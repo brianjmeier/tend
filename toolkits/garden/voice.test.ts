@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
 
-import { CATCHES, CLOSING_VERBS, commented, ownWords, SPEAKING, goodbyeOf, LOADING_PHRASES, movedToDraft, movedToReady, progressOf, replied, reviewOpening, rulesChanged, SIGN_OFFS, SPROUT } from "./voice"
+import { CATCHES, CLOSING_VERBS, commented, ownWords, SPEAKING, goodbyeOf, LOADING_PHRASES, movedToDraft, movedToReady, progressOf, replied, reviewOpening, blocksChanged, SIGN_OFFS, SPROUT } from "./voice"
 
 const SHA = "abc1234def5678abc1234def5678abc1234def5"
 
@@ -120,10 +120,10 @@ describe("Tendy's voice in a comment, a review and a progress comment", () => {
 describe("Tendy's voice in the merge notes", () => {
   test("moving to draft, back to ready and a change of rules each speak as Tendy, saying the state in words", () => {
     expect(movedToDraft(["- 1 approval at this head, set by the person at 2026-12-02 10:00"], "it has 1 approval")).toBe(
-      "🌱 Tendy here. I moved this pull request to draft: its merge rules are not all met, and a draft is what keeps GitHub from merging it.\n- 1 approval at this head, set by the person at 2026-12-02 10:00\nIt goes back to ready once it has 1 approval.",
+      "🌱 Tendy here. I moved this pull request to draft: it is blocked, and a draft is what keeps GitHub from merging it.\n- 1 approval at this head, set by the person at 2026-12-02 10:00\nIt goes back to ready once it has 1 approval.",
     )
-    expect(movedToReady).toBe("🌱 Tendy here. Every merge rule holds now, so I moved this pull request back to ready.")
-    expect(rulesChanged("Fern", "added #4 merges", "It now waits on: #4 merges.")).toBe("🌱 Tendy here. Fern changed this pull request's merge rules: added #4 merges. It now waits on: #4 merges.")
+    expect(movedToReady).toBe("🌱 Tendy here. Nothing blocks this pull request now, so I moved it back to ready.")
+    expect(blocksChanged("Fern", "added #4", "It is blocked by #4.")).toBe("🌱 Tendy here. Fern changed what blocks this pull request: added #4. It is blocked by #4.")
   })
 
   test("the sprout is the only leaf an opening carries", () => {

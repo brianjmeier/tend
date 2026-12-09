@@ -61,7 +61,7 @@ export const writeTools = {
     call: async (tend, input) => answered(await reviewOnGitHub(tend, refOf(input), input.verdict, input.body, input.comments, input.commit)),
   }),
   close: defineTool({
-    says: "Close a pull request without merging it, posting a comment as it closes when one is given; Tend opens that comment as Tendy. Only its holder (pr.held) or the person's own press closes it, never while the person's Draft press holds it or a named gate stands; a close forgets its merge rules, gates and holder.",
+    says: "Close a pull request without merging it, posting a comment as it closes when one is given; Tend opens that comment as Tendy. Only its tender (pr.tended) or the person's own press closes it, never while anything blocks it, the person included; a close forgets what blocked it, and its tender when the tender closes it.",
     input: { ...PR, comment: { type: "string", optional: true } },
     onlyReads: false,
     call: async (tend, input) => answered(await close(tend, refOf(input), input.comment ?? null)),

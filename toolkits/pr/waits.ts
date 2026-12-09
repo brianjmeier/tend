@@ -2,15 +2,15 @@ import type { Tend } from "tend"
 
 import type { PrFacts } from "../github/facts"
 import { among, askedFor, dueOf, requestsNow, staleOf, type Asked } from "./asking"
+import { blockedShort, byWords, endsWords, openAt, type Names } from "./blocks"
 import { gates, type GateName } from "./gates"
-import { callerOf, holderOf } from "./holder"
-import { short } from "./landing"
+import { namesOf, short } from "./landing"
 import { afterMsOf, botLookOf, MOST_ASKS, type BotLook } from "./nudge"
 import type { PrRef } from "./reads"
-import type { PrRecord } from "./record"
+import type { PrRecord, SetBlock } from "./record"
 import { sameReviewer } from "./reviewers"
-import { rulesRefusal } from "./rules"
 import type { Rulings } from "./rulings"
+import { callerOf, tenderOf } from "./tender"
 
 export type WaitTone = "plain" | "ok" | "warn" | "waits"
 
@@ -71,45 +71,41 @@ const GATE_WAIT: { readonly [G in Exclude<GateName, "ready">]: (facts: PrFacts, 
   readWhole: (_facts, why) => wait("tend", "plain", "reviews partly read", why, null),
   approved: (_facts, why) => wait("reviewer", "plain", "needs approval", why, null),
   changesAnswered: (_facts, why) => wait("reviewer", "warn", "changes asked", why, null),
-  ciGreen: (facts, why) => (facts.ci === "red" ? wait("ci", "warn", "CI red", why, "Its holder is told what failed.") : wait("ci", "plain", facts.ci === "running" ? "CI running" : "no CI yet", why, null)),
-  noConflict: (facts, why) => (facts.mergeable === "CONFLICTING" ? wait("tend", "warn", `conflicts with ${facts.baseRef}`, why, "Its holder owes a rebase.") : wait("tend", "plain", "checking conflicts", why, null)),
+  ciGreen: (facts, why) => (facts.ci === "red" ? wait("ci", "warn", "CI red", why, "Its tender is told what failed.") : wait("ci", "plain", facts.ci === "running" ? "CI running" : "no CI yet", why, null)),
+  noConflict: (facts, why) => (facts.mergeable === "CONFLICTING" ? wait("tend", "warn", `conflicts with ${facts.baseRef}`, why, "Its tender owes a rebase.") : wait("tend", "plain", "checking conflicts", why, null)),
   unstacked: (_facts, why) => wait("tend", "plain", "stacked", why, null),
   notAdr: (_facts, why) => wait("person", "waits", "ADR: the person's", why, "The person approves and merges it."),
 }
 
 const gateWaits = (facts: PrFacts, rulings: Rulings, people: boolean): readonly Wait[] =>
-  gates(facts, rulings).gates.flatMap((one) => (one.holds || one.gate === "ready" || (people && one.gate === "approved") ? [] : [GATE_WAIT[one.gate](facts, one.why)]))
+  gates(facts, rulings).gates.flatMap((one) => (one.passes || one.gate === "ready" || (people && one.gate === "approved") ? [] : [GATE_WAIT[one.gate](facts, one.why)]))
 
 export const CHECKING: ReadonlySet<GateName> = new Set(["ciGreen", "noConflict"])
 
 const draftWaits = (facts: PrFacts, rulings: Rulings): readonly Wait[] => [
   wait("draft", "plain", "draft", "It is a draft.", "Nothing is asked of anyone until it is marked ready."),
-  ...gates(facts, rulings).gates.flatMap((one) => (!one.holds && one.gate !== "ready" && CHECKING.has(one.gate) ? [GATE_WAIT[one.gate](facts, one.why)] : [])),
+  ...gates(facts, rulings).gates.flatMap((one) => (!one.passes && one.gate !== "ready" && CHECKING.has(one.gate) ? [GATE_WAIT[one.gate](facts, one.why)] : [])),
 ]
 
 export const READY: Wait = wait("you", "waits", "ready to merge", "Nothing it waits on is left.", "Merge it.")
 
-const lastWaits = (facts: PrFacts, record: PrRecord): readonly Wait[] => {
-  const rules = rulesRefusal(facts.number, record.rules, facts.head)
-  return [rules === null ? READY : wait("tend", "plain", "merge rules unmet", rules, null)]
+const blockWait = (set: SetBlock, names: Names): Wait => {
+  const line = `It is blocked by ${byWords(set.block, names)}, set by ${names(set.by)}.`
+  const then = `It is no longer blocked once ${endsWords(set.block, names)}.`
+  return set.block.kind === "action" && set.block.doer === "person" ? wait("person", "waits", blockedShort(set.block), line, then) : wait("tend", "plain", blockedShort(set.block), line, then)
 }
 
-const recordWaits = (record: PrRecord): readonly Wait[] => [
-  ...(record.held === null ? [] : [wait("person", "waits", "the person's hold", "The person holds it.", "It does not merge until the person releases it.")]),
-  ...(record.gates.length === 0 ? [] : [wait("tend", "plain", "gated", `Its own gates wait: ${record.gates.map((one) => one.name).join(", ")}.`, null)]),
-]
-
-export const waitsOf = (facts: PrFacts, record: PrRecord, rulings: Rulings, looks: Looks, now: number, afterMs: number | null): readonly Wait[] => {
+export const waitsOf = (facts: PrFacts, record: PrRecord, rulings: Rulings, looks: Looks, now: number, afterMs: number | null, names: Names): readonly Wait[] => {
   if (facts.state !== "open") return []
-  const held = recordWaits(record)
-  if (facts.draft) return [...held, ...draftWaits(facts, rulings)]
-  if (facts.queuePosition !== null) return [...held, wait("queue", "ok", `${ordinal(facts.queuePosition)} in queue`, `It is ${ordinal(facts.queuePosition)} in the merge queue.`, "It merges by itself.")]
+  const blocked = openAt(record.blocked, facts.head).map((set) => blockWait(set, names))
+  if (facts.draft) return [...blocked, ...draftWaits(facts, rulings)]
+  if (facts.queuePosition !== null) return [...blocked, wait("queue", "ok", `${ordinal(facts.queuePosition)} in queue`, `It is ${ordinal(facts.queuePosition)} in the merge queue.`, "It merges by itself.")]
   const bot = looks.bot === null ? [] : botWait(facts, looks.bot, record.nudged)
   const people = personWaits(facts, looks.asked, now, afterMs)
   const gated = gateWaits(facts, rulings, people.length > 0)
   const broken = (one: Wait): boolean => one.tone === "warn" && one.who !== "reviewer"
-  const waits = [...held, ...gated.filter(broken), ...bot, ...people, ...gated.filter((one) => !broken(one))]
-  return waits.length === 0 ? lastWaits(facts, record) : waits
+  const waits = [...blocked, ...gated.filter(broken), ...bot, ...people, ...gated.filter((one) => !broken(one))]
+  return waits.length === 0 ? [READY] : waits
 }
 
 const looksOf = async (tend: Tend, ref: PrRef, facts: PrFacts, record: PrRecord): Promise<Looks> => {
@@ -118,9 +114,9 @@ const looksOf = async (tend: Tend, ref: PrRef, facts: PrFacts, record: PrRecord)
 }
 
 export const waitsShownTo = (tend: Tend, record: PrRecord, waits: readonly Wait[]): readonly Wait[] => {
-  const holder = holderOf(tend, record.holding)
-  return holder !== null && holder === callerOf(tend) ? waits : waits.filter((one) => one.who !== "you")
+  const tender = tenderOf(tend, record.tending)
+  return tender !== null && tender === callerOf(tend) ? waits : waits.filter((one) => one.who !== "you")
 }
 
 export const waitsNow = async (tend: Tend, ref: PrRef, facts: PrFacts, record: PrRecord, rulings: Rulings): Promise<readonly Wait[]> =>
-  waitsOf(facts, record, rulings, await looksOf(tend, ref, facts, record), tend.world.clock.now(), afterMsOf(tend))
+  waitsOf(facts, record, rulings, await looksOf(tend, ref, facts, record), tend.world.clock.now(), afterMsOf(tend), namesOf(tend))

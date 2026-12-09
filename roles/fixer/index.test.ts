@@ -40,7 +40,7 @@ const PICKS = [
   "pr.owes",
   "pr.read",
   "pr.take",
-  "pr.held",
+  "pr.tended",
   "pr.leave",
   "pr.reply",
   "pr.progress",
@@ -80,7 +80,7 @@ const PICKS = [
   "board.note",
   "board.erase",
   "board.kit",
-  "pr.keepRules",
+  "pr.keepBlocks",
   "pr.train",
   "pr.trainAdd",
   "pr.trainEdge",
@@ -90,10 +90,9 @@ const PICKS = [
 
 const NOT_PICKED = [
   "pr.resolve",
-  "pr.mergeRules",
-  "pr.ruleMet",
-  "pr.setGate",
-  "pr.liftGate",
+  "pr.block",
+  "pr.unblock",
+  "pr.proved",
   "pr.review",
   "pr.draft",
   "pr.autoMerge",
@@ -317,16 +316,16 @@ describe("which pull requests are a Fixer's own: those pr keeps it as holding, n
     expect([asked(), letters()]).toEqual([[{ owner: "o", name: "r", number: 1 }, { owner: "o", name: "r", number: 1 }], [CI_LETTER]])
   })
 
-  test("a Fixer started after pr first kept a holder, whose result only names a pull request, asks nothing", async () => {
+  test("a Fixer started after pr first kept a tender, whose result only names a pull request, asks nothing", async () => {
     const { g, tend, look, asked } = owedGarden("fixer")
-    await tend.call("pr.held", {})
+    await tend.call("pr.tended", {})
     const late = g.wear("fixer")
     await late.leaveResult("fixed", `Pushed abc1234 to ${LINK}; tests ran.`)
     await look([failing(), failing()])
     expect([asked(), g.record().mails]).toEqual([[], []])
   })
 
-  test("a Fixer alive when pr first kept a holder holds what its result names, until it holds one by record", async () => {
+  test("a Fixer alive when pr first kept a tender tends what its result names, until it tends one by record", async () => {
     const { tend, look, letters, asked } = owedGarden("fixer")
     await tend.leaveResult("fixed", `Pushed abc1234 to ${LINK}, stacked on https://github.com/o/r/pull/2; tests ran.`)
     await look([failing()])
@@ -810,7 +809,7 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     expect(ended(readerOf())).toEqual(["pr.readFirst is off, so no finding waits to be read"])
   })
 
-  test("a second Fixer cannot take the pull request the first holds, nor hand its findings to be read; once the first has ended, the second takes it and its own reader starts", async () => {
+  test("a second Fixer cannot take the pull request the first tends, nor hand its findings to be read; once the first has ended, the second takes it and its own reader starts", async () => {
     const owed = owedGarden("fixer")
     owed.g.choose("pr.readFirst", true)
     await owed.tend.call("pr.take", ONE_PR)
@@ -826,7 +825,7 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     const secondId = second.caller.who.kind === "tendy" ? second.caller.who.tendy : null
     expect([taken.kind, refused.kind === "refused" ? refused.refusal.why : refused.kind, retaken.kind, readers().length, parentOf(readers()[1]?.tendy) === secondId]).toEqual([
       "refused",
-      "pr.read reads only the findings of a pull request you hold, and you do not hold o/r#1",
+      "pr.read reads only the findings of a pull request you tend, and you do not tend o/r#1",
       "done",
       2,
       true,
@@ -940,7 +939,7 @@ const ended = (state: "MERGED" | "CLOSED", changes: Json): Answered => detailOf(
 
 const MERGED_BY_OLIVE = ended("MERGED", { mergedAt: "2026-01-06T10:00:00Z", mergedBy: { login: "olive" }, closedAt: "2026-01-06T10:00:00Z" })
 
-describe("a Fixer is told when a pull request it holds is merged or closed", () => {
+describe("a Fixer is told when a pull request it tends is merged or closed", () => {
   test("merged: one letter says when and by whom, with its link, and no debt it still had is mailed; the next looks say nothing", async () => {
     const { tend, look, letters } = owedGarden("fixer")
     await tend.call("pr.take", ONE_PR)

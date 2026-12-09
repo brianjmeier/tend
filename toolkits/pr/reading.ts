@@ -2,7 +2,7 @@ import { decodeWith, defineTool, doneAll, getTendy, isRecord, list, nullable, re
 
 import { client } from "../github/client"
 import { THREAD_WORDS_AT_MOST, type PrFacts } from "../github/facts"
-import { alive, callerOf, heldByCaller, holdersOf, linkOf, sameRef, type Held } from "./holder"
+import { alive, callerOf, tendedByCaller, tendersOf, linkOf, sameRef, type Tended } from "./tender"
 import { short } from "./landing"
 import { mention } from "./hands"
 import { READ_WITHIN_MS, readKey } from "./owes"
@@ -37,7 +37,7 @@ const NOT_A_TENDY = refused("denied", "a pull request's findings are read by the
 
 const READ_FIRST_OFF = "pr.readFirst is off, so no finding waits to be read"
 
-const HOLDING_GONE = "the Tendy you read for no longer holds the pull request you read"
+const TENDING_GONE = "the Tendy you read for no longer tends the pull request you read"
 
 const CUT = `only part of it is shown, at most ${THREAD_WORDS_AT_MOST.toLocaleString("en")} characters: the start of its opening, then how many replies are not shown, then its latest replies whole; the whole thread is on GitHub`
 
@@ -65,7 +65,7 @@ const readingKey = (ref: PrRef): string => `${READING_PREFIX}${ref.owner.toLower
 
 const READING_KEY = /^reading:([^/]+)\/([^#]+)#(\d+)$/
 
-const heldOfKey = (key: string): Held | null => {
+const tendedOfKey = (key: string): Tended | null => {
   const found = READING_KEY.exec(key)
   if (found === null) return null
   const ref = { owner: found[1]!, repo: found[2]!, number: Number(found[3]) }
@@ -103,17 +103,17 @@ const keptAt = async (tend: Tend, key: string, move: (now: Reading) => Reading |
 
 type Waiting = { readonly id: string; readonly to: string; readonly shown: Json }
 
-type Read = { readonly kind: "read"; readonly held: Held; readonly facts: PrFacts; readonly unread: readonly Waiting[] }
+type Read = { readonly kind: "read"; readonly tended: Tended; readonly facts: PrFacts; readonly unread: readonly Waiting[] }
 
-type Kept = { readonly key: string; readonly held: Held; readonly kept: Reading }
+type Kept = { readonly key: string; readonly tended: Tended; readonly kept: Reading }
 
 const readings = async (tend: Tend): Promise<readonly Kept[]> => {
   const keys = (await tend.store.keys()).filter((key) => key.startsWith(READING_PREFIX))
   const all = await Promise.all(
     keys.map(async (key): Promise<readonly Kept[]> => {
-      const held = heldOfKey(key)
+      const tended = tendedOfKey(key)
       const kept = readingIn(await tend.store.get(key))
-      return held === null || kept === null ? [] : [{ key, held, kept }]
+      return tended === null || kept === null ? [] : [{ key, tended, kept }]
     }),
   )
   return all.flat()
@@ -130,12 +130,12 @@ const waitingIn = (record: PrRecord, facts: PrFacts, now: number): readonly Wait
     return found === null ? [] : [{ id: wait.finding, to: found.to, shown: found.shown }]
   })
 
-const unreadHeld = async (tend: Tend, held: Held): Promise<Read | Answer> => {
-  const kept = await readRecord(tend, held)
+const unreadTended = async (tend: Tend, tended: Tended): Promise<Read | Answer> => {
+  const kept = await readRecord(tend, tended)
   if (kept.kind === "refused") return refusing(kept)
-  const found = await fresh(client(tend), held)
+  const found = await fresh(client(tend), tended)
   if (found.kind !== "found") return refusing(found)
-  return { kind: "read", held, facts: found.facts, unread: waitingIn(kept.record, found.facts, tend.world.clock.now()) }
+  return { kind: "read", tended, facts: found.facts, unread: waitingIn(kept.record, found.facts, tend.world.clock.now()) }
 }
 
 type Place = { readonly where: string; readonly words: string; readonly cut: boolean; readonly to: string }
@@ -163,7 +163,7 @@ type Found = { readonly kind: "found"; readonly read: Read; readonly key: string
 const readBy = async (tend: Tend, me: TendyId): Promise<Found | Answer> => {
   const mine = await readingOf(tend, me)
   if (mine === null) return refused("gone", NOTHING_YOURS)
-  const read = await unreadHeld(tend, mine.held)
+  const read = await unreadTended(tend, mine.tended)
   if (read.kind !== "read") return read
   return { kind: "found", read, key: mine.key, kept: mine.kept }
 }
@@ -178,7 +178,7 @@ const unreadOf = async (tend: Tend): Promise<Answer> => {
   const words = next === null ? null : readKey(read.facts, next.id)
   const kept = await keptAt(tend, key, (now) => ({ ...now, shown: next === null || words === null ? null : { finding: next.id, read: words } }))
   if (kept.kind !== "done") return kept
-  return doneAll({ pull: read.held.link, head: read.facts.head, finding: next === null ? null : next.shown, waiting: read.unread.length })
+  return doneAll({ pull: read.tended.link, head: read.facts.head, finding: next === null ? null : next.shown, waiting: read.unread.length })
 }
 
 type Judging = { readonly finding: string; readonly verdict: string; readonly why: string }
@@ -192,9 +192,9 @@ const judgeOf = async (tend: Tend, input: Judging): Promise<Answer> => {
   const head = read.facts.head
   if (kept.shown === null || kept.shown.finding !== input.finding) return refused("invalid", notShown(input.finding, kept.shown))
   const waiting = read.unread.find((one) => one.id === input.finding) ?? null
-  if (waiting === null) return refused("gone", notWaiting(input.finding, read.held.link, head))
+  if (waiting === null) return refused("gone", notWaiting(input.finding, read.tended.link, head))
   if (kept.shown.read !== readKey(read.facts, input.finding)) return refused("gone", wordsMoved(kept.shown))
-  const judged = await keepVerdict(tend, read.held, { finding: input.finding, read: kept.shown.read, verdict: input.verdict, why: input.why, to: waiting.to, by: me, at: tend.world.clock.now() })
+  const judged = await keepVerdict(tend, read.tended, { finding: input.finding, read: kept.shown.read, verdict: input.verdict, why: input.why, to: waiting.to, by: me, at: tend.world.clock.now() })
   if (judged.kind !== "done") return answered(judged)
   const cleared = await keptAt(tend, key, (now) => ({ ...now, shown: null }))
   return cleared.kind === "done" ? answered(judged) : cleared
@@ -228,33 +228,33 @@ const waitsWith = (waits: readonly Wait[], head: string, ids: readonly string[],
   return [...atHead, ...ids.filter((id) => !atHead.some((one) => one.finding === id)).map((finding) => ({ finding, head, owedAt, why: null }))].slice(-READ_ASKED_AT_MOST)
 }
 
-const stillNamed = async (tend: Tend, held: Held, named: readonly string[]): Promise<Answer> => {
+const stillNamed = async (tend: Tend, tended: Tended, named: readonly string[]): Promise<Answer> => {
   const unnamed = (one: Judged): boolean => one.verdict === "nothing" && !named.includes(one.finding)
-  const now = await readRecord(tend, held)
+  const now = await readRecord(tend, tended)
   if (now.kind === "refused") return refusing(now)
   if (!now.record.verdicts.some(unnamed)) return KEPT
-  const changed = await change(tend, held, (record) => ({ record: { ...record, verdicts: record.verdicts.filter((one) => !unnamed(one)) }, value: null }))
+  const changed = await change(tend, tended, (record) => ({ record: { ...record, verdicts: record.verdicts.filter((one) => !unnamed(one)) }, value: null }))
   return changed.kind === "refused" ? refusing(changed) : KEPT
 }
 
-const keptWaits = async (tend: Tend, held: Held, move: (waits: readonly Wait[]) => readonly Wait[]): Promise<Answer> => {
-  const changed = await change(tend, held, (record) => ({ record: { ...record, waits: move(record.waits) }, value: null }))
+const keptWaits = async (tend: Tend, tended: Tended, move: (waits: readonly Wait[]) => readonly Wait[]): Promise<Answer> => {
+  const changed = await change(tend, tended, (record) => ({ record: { ...record, waits: move(record.waits) }, value: null }))
   return changed.kind === "refused" ? refusing(changed) : KEPT
 }
 
 type Claim = "start" | "tell" | "wait"
 
-const claimed = (tend: Tend, me: TendyId, holders: ReadonlySet<TendyId>, was: Reading | null, now: number): { readonly claim: Claim; readonly next: Reading } => {
-  if (was !== null && was.holder !== me && holders.has(was.holder as TendyId)) return { claim: "wait", next: was }
+const claimed = (tend: Tend, me: TendyId, tenders: ReadonlySet<TendyId>, was: Reading | null, now: number): { readonly claim: Claim; readonly next: Reading } => {
+  if (was !== null && was.holder !== me && tenders.has(was.holder as TendyId)) return { claim: "wait", next: was }
   const mine = was !== null && was.holder === me ? was : freshReading(me)
   if (readerUnder(tend, mine) !== null) return { claim: "tell", next: mine }
   if (mine.starting !== null && now - mine.starting < READ_CLAIM_MS) return { claim: "wait", next: mine }
   return { claim: "start", next: { ...mine, reader: null, starting: now, told: [], shown: null } }
 }
 
-const orphanOf = async (tend: Tend, holder: TendyId): Promise<TendyId | null> => {
+const orphanOf = async (tend: Tend, tender: TendyId): Promise<TendyId | null> => {
   const named = new Set((await readings(tend)).map((one) => one.kept.reader))
-  return tend.roster().entries.find((one) => one.parent === holder && one.helping === null && one.role === READER_ROLE && !named.has(one.id))?.id ?? null
+  return tend.roster().entries.find((one) => one.parent === tender && one.helping === null && one.role === READER_ROLE && !named.has(one.id))?.id ?? null
 }
 
 const told = async (tend: Tend, key: string, reader: TendyId, head: string, ids: readonly string[], kept: Reading): Promise<Answer> => {
@@ -266,9 +266,9 @@ const told = async (tend: Tend, key: string, reader: TendyId, head: string, ids:
   return marked.kind === "done" ? doneAll({ waiting: ids.length }) : marked
 }
 
-const owedNow = (tend: Tend, held: Held, head: string, findings: readonly string[], why: string): Promise<Answer> => {
+const owedNow = (tend: Tend, tended: Tended, head: string, findings: readonly string[], why: string): Promise<Answer> => {
   const now = tend.world.clock.now()
-  return keptWaits(tend, held, (waits) => waits.map((one) => (one.head === head && findings.includes(one.finding) ? { ...one, owedAt: Math.min(one.owedAt, now), why } : one)))
+  return keptWaits(tend, tended, (waits) => waits.map((one) => (one.head === head && findings.includes(one.finding) ? { ...one, owedAt: Math.min(one.owedAt, now), why } : one)))
 }
 
 const failedWhy = (state: WorkState, turns: number): string | null => {
@@ -277,23 +277,23 @@ const failedWhy = (state: WorkState, turns: number): string | null => {
   return state.kind === "idle" && turns > 0 ? "its reader ended its turn without judging it" : null
 }
 
-const toldOrOwed = async (tend: Tend, held: Held, key: string, reader: TendyId, asked: Asked, kept: Reading): Promise<Answer> => {
+const toldOrOwed = async (tend: Tend, tended: Tended, key: string, reader: TendyId, asked: Asked, kept: Reading): Promise<Answer> => {
   const entry = getTendy(tend.roster(), reader)
   const why = entry === null ? null : failedWhy(entry.state, entry.turns)
   const waited = asked.unread.filter((id) => kept.told.includes(toldEntry(asked.head, id)))
   if (why === null || waited.length === 0) return told(tend, key, reader, asked.head, asked.unread, kept)
-  const owed = await owedNow(tend, held, asked.head, waited, why)
+  const owed = await owedNow(tend, tended, asked.head, waited, why)
   return owed.kind === "done" ? told(tend, key, reader, asked.head, asked.unread, kept) : owed
 }
 
-const unstarted = async (tend: Tend, held: Held, key: string, asked: Asked, why: string): Promise<Answer> => {
+const unstarted = async (tend: Tend, tended: Tended, key: string, asked: Asked, why: string): Promise<Answer> => {
   await keptAt(tend, key, (kept) => ({ ...kept, starting: null }))
-  const owed = await owedNow(tend, held, asked.head, asked.unread, `its reader could not start (${why})`)
+  const owed = await owedNow(tend, tended, asked.head, asked.unread, `its reader could not start (${why})`)
   if (owed.kind !== "done") return owed
-  return refused("unreachable", `no reader could start for the findings on ${held.link} (${why}), so the ${asked.unread.length} that wait are owed to you unread from now`)
+  return refused("unreachable", `no reader could start for the findings on ${tended.link} (${why}), so the ${asked.unread.length} that wait are owed to you unread from now`)
 }
 
-const started = async (tend: Tend, held: Held, key: string, me: TendyId, asked: Asked): Promise<Answer> => {
+const started = async (tend: Tend, tended: Tended, key: string, me: TendyId, asked: Asked): Promise<Answer> => {
   const orphan = await orphanOf(tend, me)
   if (orphan !== null) {
     const adopted = await keptAt(tend, key, (now) => ({ ...now, reader: orphan, starting: null, told: [] }))
@@ -301,9 +301,9 @@ const started = async (tend: Tend, held: Held, key: string, me: TendyId, asked: 
   }
   const start = await tend.start({ role: READER_ROLE, parent: me, name: null, brief: READER_BRIEF, machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
   const reader = valueOf(start, "started", text)
-  if (reader.kind !== "value") return unstarted(tend, held, key, asked, start.kind === "refused" ? start.refusal.why : "the start answered no Tendy")
+  if (reader.kind !== "value") return unstarted(tend, tended, key, asked, start.kind === "refused" ? start.refusal.why : "the start answered no Tendy")
   const kept = await keptAt(tend, key, (now) => ({ ...now, reader: reader.value, starting: null, told: toldWith([], asked.head, asked.unread) }))
-  return kept.kind === "done" ? doneAll({ waiting: asked.unread.length }) : refused("unreachable", `a reader of ${held.link} started, and pr could not keep that it did: pr.read takes it up again ${READ_CLAIM_MS / 1000} seconds after it started`)
+  return kept.kind === "done" ? doneAll({ waiting: asked.unread.length }) : refused("unreachable", `a reader of ${tended.link} started, and pr could not keep that it did: pr.read takes it up again ${READ_CLAIM_MS / 1000} seconds after it started`)
 }
 
 const readOf = async (tend: Tend, asked: Asked): Promise<Answer> => {
@@ -311,30 +311,30 @@ const readOf = async (tend: Tend, asked: Asked): Promise<Answer> => {
   if (me === null) return NOT_A_TENDY
   const ruled = rulingsOf(tend)
   if (ruled.kind === "refused") return { kind: "refused", refusal: ruled.refusal }
-  const held = (await heldByCaller(tend)).find((one) => sameRef(one, asked)) ?? null
-  if (held === null) return refused("denied", `pr.read reads only the findings of a pull request you hold, and you do not hold ${named(asked)}`)
+  const tended = (await tendedByCaller(tend)).find((one) => sameRef(one, asked)) ?? null
+  if (tended === null) return refused("denied", `pr.read reads only the findings of a pull request you tend, and you do not tend ${named(asked)}`)
   const wrong = askedRefusal(asked)
   if (wrong !== null) return refused("invalid", wrong)
-  const key = readingKey(held)
-  const pruned = await stillNamed(tend, held, asked.readAsNothing)
+  const key = readingKey(tended)
+  const pruned = await stillNamed(tend, tended, asked.readAsNothing)
   if (pruned.kind !== "done") return pruned
   if (!ruled.rulings.readFirst) return endedReader(tend, key, me, READ_FIRST_OFF)
-  if (asked.unread.length === 0) return endedReader(tend, key, me, `nothing waits to be read on ${held.link} at ${short(asked.head)}`)
+  if (asked.unread.length === 0) return endedReader(tend, key, me, `nothing waits to be read on ${tended.link} at ${short(asked.head)}`)
   const now = tend.world.clock.now()
-  const waited = await keptWaits(tend, held, (waits) => waitsWith(waits, asked.head, asked.unread, now + READ_WITHIN_MS))
+  const waited = await keptWaits(tend, tended, (waits) => waitsWith(waits, asked.head, asked.unread, now + READ_WITHIN_MS))
   if (waited.kind !== "done") return waited
-  const holders = await holdersOf(tend, held)
+  const tenders = await tendersOf(tend, tended)
   const claim: { taken: Claim; kept: Reading } = { taken: "wait", kept: freshReading(me) }
   const written = await tend.store.update(key, (raw) => {
-    const was = claimed(tend, me, holders, readingIn(raw), now)
+    const was = claimed(tend, me, tenders, readingIn(raw), now)
     claim.taken = was.claim
     claim.kept = was.next
     return was.next
   })
-  if (written.kind !== "written") return refused("unreachable", `the call ended before pr could keep who reads ${held.link}; call it again`)
+  if (written.kind !== "written") return refused("unreachable", `the call ended before pr could keep who reads ${tended.link}; call it again`)
   if (claim.taken === "wait") return doneAll({ waiting: asked.unread.length })
-  if (claim.taken === "tell") return toldOrOwed(tend, held, key, claim.kept.reader as TendyId, asked, claim.kept)
-  return started(tend, held, key, me, asked)
+  if (claim.taken === "tell") return toldOrOwed(tend, tended, key, claim.kept.reader as TendyId, asked, claim.kept)
+  return started(tend, tended, key, me, asked)
 }
 
 export type Stale = { readonly key: string; readonly why: string }
@@ -346,8 +346,8 @@ export const staleReadings = async (tend: Tend): Promise<readonly Stale[]> => {
   if (mine.length === 0) return []
   const ruled = rulingsOf(tend)
   if (ruled.kind === "rulings" && !ruled.rulings.readFirst) return mine.map((one) => ({ key: one.key, why: READ_FIRST_OFF }))
-  const held = await heldByCaller(tend)
-  return mine.filter((one) => !held.some((pull) => sameRef(pull, one.held))).map((one) => ({ key: one.key, why: HOLDING_GONE }))
+  const tended = await tendedByCaller(tend)
+  return mine.filter((one) => !tended.some((pull) => sameRef(pull, one.tended))).map((one) => ({ key: one.key, why: TENDING_GONE }))
 }
 
 export const endStale = async (tend: Tend, stale: readonly Stale[]): Promise<Outcome> => {

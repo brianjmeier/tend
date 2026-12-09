@@ -5,7 +5,7 @@ import type { Author, Dismissal, PrFacts } from "../github/facts"
 import { gates, type GateName } from "./gates"
 import { DEFAULT_RULINGS } from "./rulings"
 
-const shut = (facts: PrFacts): readonly GateName[] => gates(facts, DEFAULT_RULINGS).gates.filter((one) => !one.holds).map((one) => one.gate)
+const shut = (facts: PrFacts): readonly GateName[] => gates(facts, DEFAULT_RULINGS).gates.filter((one) => !one.passes).map((one) => one.gate)
 
 const whyOf = (facts: PrFacts, name: GateName): string => gates(facts, DEFAULT_RULINGS).gates.find((one) => one.gate === name)?.why ?? "no such gate"
 

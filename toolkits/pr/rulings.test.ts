@@ -28,7 +28,7 @@ const outcomes = (rulings: Rulings): ReadonlyMap<string, string> =>
         [`${scene}: owes`, JSON.stringify(owed.kind === "owed" ? owed.debts.map((debt) => debt.id) : [])] as const,
         [`${scene}: follow-ups`, JSON.stringify(owed.followUps.map((debt) => debt.id))] as const,
         [`${scene}: unread`, JSON.stringify(unread(facts, rulings, [], []).map((finding) => finding.id))] as const,
-        ...gates(facts, rulings).gates.map((one) => [`${scene}: ${one.gate}`, String(one.holds)] as const),
+        ...gates(facts, rulings).gates.map((one) => [`${scene}: ${one.gate}`, String(one.passes)] as const),
       ]
     }),
   )

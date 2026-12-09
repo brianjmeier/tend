@@ -2,12 +2,12 @@ import { decodeWith, flag, list, refusal, text, type Answer, type ListenerDeclar
 
 import { client, type Client } from "../github/client"
 import { shape } from "../github/facts"
-import { callerOf, lookerOf } from "./holder"
-import { namesOf, planned } from "./landing"
+import { callerOf, lookerOf } from "./tender"
+import { hasTickets, namesOf, passedChecks, planned } from "./landing"
 import { tellOnceIn } from "./orphans"
 import { faultRefusal, fresh, isMissing, repoPath, type PrRef } from "./reads"
-import { decodeRecord, keyOf, NO_RULES, RECORD_PREFIX, refOfKey, type PrRecord, type Rules, type SetRule } from "./record"
-import { NOTHING_DONE, ruleWords, UNKEPT_METHOD } from "./rules"
+import { NOTHING_DONE, UNKEPT_METHOD } from "./owed"
+import { decodeRecord, keyOf, NOT_BLOCKED, RECORD_PREFIX, refOfKey, type Blocked, type PrRecord, type SetBlock } from "./record"
 import { rulingsOf } from "./rulings"
 import { named } from "./send"
 
@@ -17,13 +17,13 @@ export const AFTERS_TOLD = "afters:told"
 
 const SETTLED: Outcome = { kind: "settled" }
 
-type Looked = { readonly pull: PrRef; readonly record: PrRecord; readonly book: Rules }
+type Looked = { readonly pull: PrRef; readonly record: PrRecord; readonly book: Blocked }
 
-const aftersOf = (book: Rules): readonly SetRule[] => book.rules.filter((set) => set.rule.kind === "after")
+const aftersOf = (book: Blocked): readonly SetBlock[] => book.blocks.filter((set) => set.block.kind === "pr")
 
-const numberOf = (set: SetRule): number => (set.rule.kind === "after" ? set.rule.pr : 0)
+const numberOf = (set: SetBlock): number => (set.block.kind === "pr" ? set.block.pr : 0)
 
-const kept = (record: PrRecord): boolean => record.rules !== null || record.gates.length > 0
+const kept = (record: PrRecord): boolean => record.blocked !== null
 
 const waitingFor = async (tend: Tend): Promise<readonly Looked[] | null> => {
   const me = callerOf(tend)
@@ -33,7 +33,7 @@ const waitingFor = async (tend: Tend): Promise<readonly Looked[] | null> => {
   for (const key of keys) {
     const pull = refOfKey(key)
     const read = decodeRecord(key, await tend.store.get(key))
-    if (pull !== null && read.kind === "kept" && kept(read.record) && lookerOf(tend, read.record) === me) looked.push({ pull, record: read.record, book: read.record.rules ?? NO_RULES })
+    if (pull !== null && read.kind === "kept" && kept(read.record) && lookerOf(tend, read.record) === me) looked.push({ pull, record: read.record, book: read.record.blocked ?? NOT_BLOCKED })
   }
   return looked.length === 0 ? null : looked
 }
@@ -52,11 +52,11 @@ const standsOf = async (github: Client, pull: PrRef, number: number): Promise<St
   return decoded.value.state === "open" ? { kind: "open" } : { kind: "closed" }
 }
 
-const removersOf = (tend: Tend, set: SetRule): string => (set.by === "person" ? "the person" : `the person or ${namesOf(tend)(set.by)}`)
+const removersOf = (tend: Tend, set: SetBlock): string => (set.by === "person" ? "the person" : `the person or ${namesOf(tend)(set.by)}`)
 
-const leftWords = (tend: Tend, pull: PrRef, set: SetRule, number: number, stands: "closed" | "missing"): string => {
-  const what = stands === "closed" ? `#${number} closed without merging, so ${named(pull)} still waits on it` : `#${number} cannot be seen: closed, never existed, or out of reach, so ${named(pull)} may wait on it for good`
-  return `${what}, and Tend leaves it as it is: ${removersOf(tend, set)} removes "${ruleWords(set.rule)}" with pr.mergeRules.`
+const leftWords = (tend: Tend, pull: PrRef, set: SetBlock, number: number, stands: "closed" | "missing"): string => {
+  const what = stands === "closed" ? `#${number} closed without merging, so ${named(pull)} is still blocked by it` : `#${number} cannot be seen: closed, never existed, or out of reach, so ${named(pull)} may be blocked by it for good`
+  return `${what}, and Tend leaves it as it is: ${removersOf(tend, set)} removes it with pr.unblock #${number}.`
 }
 
 type Read = { readonly merged: readonly number[]; readonly troubles: readonly string[] }
@@ -77,8 +77,8 @@ const readAfters = async (tend: Tend, me: TendyId, github: Client, one: Looked):
   return { merged, troubles }
 }
 
-const recordOwed = (book: Rules, next: Rules | null): boolean => {
-  const now = next ?? NO_RULES
+const recordOwed = (book: Blocked, next: Blocked | null): boolean => {
+  const now = next ?? NOT_BLOCKED
   return now.drafted !== book.drafted || now.requeue !== book.requeue || now.requeueMethod !== book.requeueMethod || now.answeredNo.length !== book.answeredNo.length
 }
 
@@ -89,13 +89,13 @@ const owes = async (tend: Tend, me: TendyId, github: Client, one: Looked, merged
   if (found.kind === "refused") return { kind: "stops", troubles: [`${named(one.pull)} could not be read: ${found.why}`] }
   if (found.facts.state === "merged") return { kind: "owes" }
   if (found.facts.state === "closed") {
-    const told = await tellOnceIn(tend, AFTERS_TOLD, me, `${keyOf(one.pull)}: closed`, `${named(one.pull)} is closed while it still has merge rules: Tend writes nothing to it, and its rules, gates and hold stay for a reopen.`)
+    const told = await tellOnceIn(tend, AFTERS_TOLD, me, `${keyOf(one.pull)}: closed`, `${named(one.pull)} is closed while something still blocks it: Tend writes nothing to it, and its blocks stay for a reopen.`)
     return { kind: "stops", troubles: told === null ? [] : [told] }
   }
   const ruled = rulingsOf(tend)
   if (ruled.kind === "refused") return { kind: "stops", troubles: [`${named(one.pull)}: the pr rulings could not be read: ${ruled.refusal.why}`] }
-  const plan = planned(one.record, found.facts, merged, ruled.rulings)
-  const owesSome = plan.owed.writes.length > 0 || plan.lifting.length > 0 || recordOwed(one.book, plan.owed.next(one.book, NOTHING_DONE)) || merged.length > one.book.merged.length
+  const plan = planned(one.record, found.facts, merged, ruled.rulings, namesOf(tend))
+  const owesSome = plan.owed.writes.length > 0 || passedChecks(one.book, found.facts).length > 0 || hasTickets(one.book) || recordOwed(one.book, plan.owed.next(one.book, NOTHING_DONE)) || merged.length > one.book.merged.length
   return owesSome ? { kind: "owes" } : { kind: "owesNothing" }
 }
 
@@ -122,8 +122,8 @@ const answeredNoOf = async (tend: Tend, me: TendyId, pull: PrRef, kept: Answer):
 const keptOf = async (tend: Tend, me: TendyId, pull: PrRef, kept: Answer): Promise<readonly string[]> => {
   if (kept.kind === "done") return [...(await givenUp(tend, me, pull, kept)), ...(await answeredNoOf(tend, me, pull, kept))]
   if (kept.kind === "refused" && kept.refusal.kind.kind === "unreachable") return [`${named(pull)}: ${kept.refusal.why}`]
-  const why = kept.kind === "refused" ? kept.refusal.why : "the call to pr.keepRules waits to be let through"
-  const told = await tellOnceIn(tend, AFTERS_TOLD, me, `${keyOf(pull)}: keep refused`, `${named(pull)} was not kept by the clock: ${why}. Tend leaves it as it is until pr.keepRules goes through.`)
+  const why = kept.kind === "refused" ? kept.refusal.why : "the call to pr.keepBlocks waits to be let through"
+  const told = await tellOnceIn(tend, AFTERS_TOLD, me, `${keyOf(pull)}: keep refused`, `${named(pull)} was not kept by the clock: ${why}. Tend leaves it as it is until pr.keepBlocks goes through.`)
   return told === null ? [] : [told]
 }
 
@@ -132,7 +132,7 @@ const lookAt = async (tend: Tend, me: TendyId, github: Client, one: Looked): Pro
   const owed = await owes(tend, me, github, one, read.merged)
   if (owed.kind === "stops") return [...read.troubles, ...owed.troubles]
   if (owed.kind === "owesNothing") return read.troubles
-  const kept = await tend.call("pr.keepRules", { owner: one.pull.owner, repo: one.pull.repo, number: one.pull.number })
+  const kept = await tend.call("pr.keepBlocks", { owner: one.pull.owner, repo: one.pull.repo, number: one.pull.number })
   return [...read.troubles, ...(await keptOf(tend, me, one.pull, kept))]
 }
 

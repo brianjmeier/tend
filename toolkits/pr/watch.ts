@@ -3,7 +3,7 @@ import { refusal, type ListenerDeclaration, type Outcome, type Tend } from "tend
 import { client } from "../github/client"
 import type { PrFacts } from "../github/facts"
 import { askAgain } from "./asking"
-import { callerOf, heldByCaller, type Held } from "./holder"
+import { callerOf, tendedByCaller, type Tended } from "./tender"
 import { BOT_NUDGE } from "./landing"
 import { askOnClock, BOT_ASK, nudgeOnClock, settingOf } from "./nudge"
 import { fresh } from "./reads"
@@ -17,43 +17,43 @@ export const WATCH_LOOK_MS = 15 * 60_000
 
 const SETTLED: Outcome = { kind: "settled" }
 
-const asksOnClock = (tend: Tend, held: Held, facts: PrFacts, record: PrRecord): Promise<Outcome> => {
+const asksOnClock = (tend: Tend, tended: Tended, facts: PrFacts, record: PrRecord): Promise<Outcome> => {
   const ask = settingOf(tend, BOT_ASK)
   const resolve = settingOf(tend, BOT_NUDGE)
-  if (ask !== "") return askOnClock(tend, held, facts, record, ask, resolve)
-  return resolve === "" ? Promise.resolve(SETTLED) : nudgeOnClock(tend, held, facts, record, resolve)
+  if (ask !== "") return askOnClock(tend, tended, facts, record, ask, resolve)
+  return resolve === "" ? Promise.resolve(SETTLED) : nudgeOnClock(tend, tended, facts, record, resolve)
 }
 
-const watch = async (tend: Tend, held: Held): Promise<Outcome> => {
-  const found = await fresh(client(tend), held)
+const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
+  const found = await fresh(client(tend), tended)
   if (found.kind !== "found") return { kind: "failed", refusal: refusal(found.refusing, found.why) }
-  const kept = await readRecord(tend, held)
+  const kept = await readRecord(tend, tended)
   if (kept.kind === "refused") return { kind: "failed", refusal: refusal(kept.refusing, kept.why) }
   const ruled = rulingsOf(tend)
   if (ruled.kind === "refused") return { kind: "failed", refusal: ruled.refusal }
-  const outcomes = [await asksOnClock(tend, held, found.facts, kept.record), await askAgain(tend, held, found.facts)]
-  const now = await readRecord(tend, held)
+  const outcomes = [await asksOnClock(tend, tended, found.facts, kept.record), await askAgain(tend, tended, found.facts)]
+  const now = await readRecord(tend, tended)
   const me = callerOf(tend)
-  if (now.kind === "kept" && me !== null) await markStand(tend, held, standOf(me, tend.world.clock.now(), found.facts, ruled.rulings, await waitsNow(tend, held, found.facts, now.record, ruled.rulings)))
+  if (now.kind === "kept" && me !== null) await markStand(tend, tended, standOf(me, tend.world.clock.now(), found.facts, ruled.rulings, await waitsNow(tend, tended, found.facts, now.record, ruled.rulings)))
   return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED
 }
 
-const watchAll = async (tend: Tend, held: readonly Held[]): Promise<Outcome> => {
+const watchAll = async (tend: Tend, tended: readonly Tended[]): Promise<Outcome> => {
   const outcomes: Outcome[] = []
-  for (const one of held) outcomes.push(await watch(tend, one))
+  for (const one of tended) outcomes.push(await watch(tend, one))
   return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED
 }
 
-type Watched = { readonly held: readonly Held[]; readonly stale: readonly Stale[] }
+type Watched = { readonly tended: readonly Tended[]; readonly stale: readonly Stale[] }
 
 const watchedNow = async (tend: Tend): Promise<Watched | null> => {
-  const held = await heldByCaller(tend)
+  const tended = await tendedByCaller(tend)
   const stale = await staleReadings(tend)
-  return held.length === 0 && stale.length === 0 ? null : { held, stale }
+  return tended.length === 0 && stale.length === 0 ? null : { tended, stale }
 }
 
 const watchThen = async (tend: Tend, watched: Watched): Promise<Outcome> => {
-  const outcomes = [await endStale(tend, watched.stale), await watchAll(tend, watched.held)]
+  const outcomes = [await endStale(tend, watched.stale), await watchAll(tend, watched.tended)]
   return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED
 }
 

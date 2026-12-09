@@ -36,9 +36,9 @@ const shownOf = (shown: Shown, number: number, author: string): Pull => ({
   },
 })
 
-type Held = { readonly g: Garden; readonly me: TendyId }
+type Tended = { readonly g: Garden; readonly me: TendyId }
 
-const held = async (): Promise<Held> => {
+const held = async (): Promise<Tended> => {
   const g = garden({ toolkits: [github, pr], roles: [role("fixer")] })
   signedIn(g.world.processes, "t0ken")
   g.choose("automations", "on")

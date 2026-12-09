@@ -1,6 +1,6 @@
 import type { Json, Tend } from "tend"
 
-import { allHeld } from "./holder"
+import { allTended } from "./tender"
 import { short } from "./landing"
 import { leftLine, PULL_REQUESTS, WAITS_ON_YOU } from "./left"
 import type { PrRef } from "./reads"
@@ -17,18 +17,18 @@ export const STAGE_NAMES: { readonly [S in Stage]: string } = { draft: "Draft", 
 const leftOf = async (tend: Tend, key: string): Promise<readonly Json[]> => {
   const read = decodeRecord(key, await tend.store.get(key))
   if (read.kind === "refused") return []
-  const holding = read.record.holding
-  return holding !== null && holding.left !== null ? [leftLine(holding.pull, holding.left.why, holding.left.owes)] : []
+  const tending = read.record.tending
+  return tending !== null && tending.left !== null ? [leftLine(tending.pull, tending.left.why, tending.left.owes)] : []
 }
 
-const standingOf = async (tend: Tend, ref: PrRef, holder: string): Promise<readonly Json[]> => {
+const standingOf = async (tend: Tend, ref: PrRef, tender: string): Promise<readonly Json[]> => {
   const stand = await readStand(tend, ref)
-  if (stand === null || stand.by !== holder) return []
+  if (stand === null || stand.by !== tender) return []
   return [{ id: keyOf(ref).slice(RECORD_PREFIX.length), title: stand.title, end: short(stand.head), word: stand.short, tone: stand.tone, group: stand.yours ? WAITS_ON_YOU : STAGE_NAMES[stand.stage], tags: [], progress: null }]
 }
 
-const nothingOf = async (tend: Tend, key: string, held: ReadonlySet<string>): Promise<readonly Json[]> => {
-  if (!held.has(key)) return []
+const nothingOf = async (tend: Tend, key: string, tended: ReadonlySet<string>): Promise<readonly Json[]> => {
+  if (!tended.has(key)) return []
   const read = decodeRecord(key, await tend.store.get(key))
   if (read.kind === "refused") return []
   const pull = key.slice(RECORD_PREFIX.length)
@@ -46,13 +46,13 @@ export const pipelineOf = (lines: readonly Json[], nothing: readonly Json[]): Js
 })
 
 export const pipeline = async (tend: Tend): Promise<Json> => {
-  const holds = [...(await allHeld(tend))].sort((one, other) => keyOf(one.held).localeCompare(keyOf(other.held)))
-  const held = new Set(holds.map((one) => keyOf(one.held)))
+  const tends = [...(await allTended(tend))].sort((one, other) => keyOf(one.tended).localeCompare(keyOf(other.tended)))
+  const tended = new Set(tends.map((one) => keyOf(one.tended)))
   const keys = (await tend.store.keys()).filter((key) => key.startsWith(RECORD_PREFIX)).sort()
   const left = (await Promise.all(keys.map((key) => leftOf(tend, key)))).flat()
-  const standing = (await Promise.all(holds.map((one) => standingOf(tend, one.held, one.tendy)))).flat()
+  const standing = (await Promise.all(tends.map((one) => standingOf(tend, one.tended, one.tendy)))).flat()
   const ruled = rulingsOf(tend)
   const reading = ruled.kind === "rulings" && ruled.rulings.readFirst
-  const nothing = reading ? (await Promise.all(keys.map((key) => nothingOf(tend, key, held)))).flat() : []
+  const nothing = reading ? (await Promise.all(keys.map((key) => nothingOf(tend, key, tended)))).flat() : []
   return pipelineOf([...left, ...standing], nothing)
 }

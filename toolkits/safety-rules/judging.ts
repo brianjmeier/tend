@@ -59,7 +59,7 @@ export const nativeAskRuling = (): Settle => ({ kind: "allow", reason: NATIVE_AS
 export const reviewerRuling = (gated: Gated): Settle =>
   gated.kind === "tool" && gated.call === VERDICT ? { kind: "allow", reason: "The reviewer answers its check.", words: null } : { kind: "refuse", reason: REVIEWER_RUNS_NOTHING }
 
-export const REVIEWED_FROM_LISTENERS: readonly string[] = ["pr.keepRules"]
+export const REVIEWED_FROM_LISTENERS: readonly string[] = ["pr.keepBlocks"]
 
 const repeatedByListeners = (gated: Gated): boolean => gated.kind === "tool" && !REVIEWED_FROM_LISTENERS.includes(gated.call)
 

@@ -7,14 +7,16 @@ export type Claim = { readonly tendy: string; readonly until: number }
 
 export type Progress = { readonly by: string; readonly comment: number; readonly seed: number; readonly edits: number; readonly lines: readonly string[] }
 
-export type Rule =
-  | { readonly kind: "after"; readonly pr: number }
+export type Block =
+  | { readonly kind: "pr"; readonly pr: number }
+  | { readonly kind: "ticket"; readonly ticket: string }
+  | { readonly kind: "action"; readonly doer: string; readonly what: string; readonly startedBy: string | null }
+  | { readonly kind: "check"; readonly check: string }
   | { readonly kind: "preview" }
   | { readonly kind: "testRecord" }
   | { readonly kind: "approvals"; readonly count: number }
-  | { readonly kind: "note"; readonly text: string }
 
-export type SetRule = { readonly rule: Rule; readonly by: string; readonly at: number }
+export type SetBlock = { readonly block: Block; readonly by: string; readonly at: number }
 
 export type ProofKind = "preview" | "testRecord"
 
@@ -26,10 +28,10 @@ export type Write = (typeof WRITES)[number]
 
 export type AnsweredNo = { readonly write: Write; readonly head: string; readonly why: string }
 
-export type Rules = {
-  readonly rules: readonly SetRule[]
+export type Blocked = {
+  readonly blocks: readonly SetBlock[]
   readonly proofs: readonly Proof[]
-  readonly unmet: readonly string[]
+  readonly unmet: readonly Block[]
   readonly judgedAt: string | null
   readonly drafted: boolean
   readonly requeue: boolean
@@ -38,8 +40,6 @@ export type Rules = {
   readonly noted: string | null
   readonly answeredNo: readonly AnsweredNo[]
 }
-
-export type NamedGate = { readonly name: string; readonly check: string; readonly by: string; readonly at: number }
 
 export const FINDING_VERDICTS = ["needs-change", "needs-answer", "nothing"] as const
 
@@ -53,24 +53,22 @@ export type Left = { readonly why: string; readonly owes: string | null }
 
 export type Fixers = { readonly owing: string; readonly count: number }
 
-export type Holding = { readonly pull: PrRef; readonly garden: string; readonly tendy: string | null; readonly was: string | null; readonly left: Left | null; readonly fixers: Fixers | null; readonly branch: string | null }
+export type Tending = { readonly pull: PrRef; readonly garden: string; readonly tendy: string | null; readonly was: string | null; readonly left: Left | null; readonly fixers: Fixers | null; readonly branch: string | null }
 
 export type PrRecord = {
   readonly claim: Claim | null
   readonly progress: readonly Progress[]
-  readonly rules: Rules | null
-  readonly gates: readonly NamedGate[]
-  readonly held: number | null
+  readonly blocked: Blocked | null
   readonly nudged: string | null
   readonly nudgeRefused: string | null
   readonly verdicts: readonly Judged[]
   readonly waits: readonly Wait[]
-  readonly holding: Holding | null
+  readonly tending: Tending | null
 }
 
-export const EMPTY: PrRecord = { claim: null, progress: [], rules: null, gates: [], held: null, nudged: null, nudgeRefused: null, verdicts: [], waits: [], holding: null }
+export const EMPTY: PrRecord = { claim: null, progress: [], blocked: null, nudged: null, nudgeRefused: null, verdicts: [], waits: [], tending: null }
 
-export const NO_RULES: Rules = { rules: [], proofs: [], unmet: [], judgedAt: null, drafted: false, requeue: false, requeueMethod: null, merged: [], noted: null, answeredNo: [] }
+export const NOT_BLOCKED: Blocked = { blocks: [], proofs: [], unmet: [], judgedAt: null, drafted: false, requeue: false, requeueMethod: null, merged: [], noted: null, answeredNo: [] }
 
 export const RECORD_PREFIX = "pr:"
 
@@ -83,28 +81,34 @@ export const refOfKey = (key: string): PrRef | null => {
 
 export const keyOf = (ref: PrRef): string => `${RECORD_PREFIX}${ref.owner.toLowerCase()}/${ref.repo.toLowerCase()}#${ref.number}`
 
-const RULE: { readonly [K in Rule["kind"]]: Decoder<Rule> } = {
-  after: struct<Extract<Rule, { readonly kind: "after" }>>({ kind: words(["after"]), pr: whole }),
-  preview: struct<Extract<Rule, { readonly kind: "preview" }>>({ kind: words(["preview"]) }),
-  testRecord: struct<Extract<Rule, { readonly kind: "testRecord" }>>({ kind: words(["testRecord"]) }),
-  approvals: struct<Extract<Rule, { readonly kind: "approvals" }>>({ kind: words(["approvals"]), count: whole }),
-  note: struct<Extract<Rule, { readonly kind: "note" }>>({ kind: words(["note"]), text }),
+const actionWhole = struct<Extract<Block, { readonly kind: "action" }>>({ kind: words(["action"]), doer: text, what: text, startedBy: nullable(text) })
+
+const BLOCK: { readonly [K in Block["kind"]]: Decoder<Block> } = {
+  pr: struct<Extract<Block, { readonly kind: "pr" }>>({ kind: words(["pr"]), pr: whole }),
+  ticket: struct<Extract<Block, { readonly kind: "ticket" }>>({ kind: words(["ticket"]), ticket: text }),
+  action: {
+    decode: (value, where, refuse) => actionWhole.decode(isRecord(value) ? { startedBy: null, ...value } : value, where, refuse),
+  },
+  check: struct<Extract<Block, { readonly kind: "check" }>>({ kind: words(["check"]), check: text }),
+  preview: struct<Extract<Block, { readonly kind: "preview" }>>({ kind: words(["preview"]) }),
+  testRecord: struct<Extract<Block, { readonly kind: "testRecord" }>>({ kind: words(["testRecord"]) }),
+  approvals: struct<Extract<Block, { readonly kind: "approvals" }>>({ kind: words(["approvals"]), count: whole }),
 }
 
-const rule: Decoder<Rule> = {
+const block: Decoder<Block> = {
   decode: (value, where, refuse) => {
     const tagged = isRecord(value) ? value.kind : undefined
-    if (typeof tagged !== "string" || !Object.hasOwn(RULE, tagged)) return refuse(`${where}.kind is not a merge rule this version knows`)
-    return RULE[tagged as Rule["kind"]].decode(value, where, refuse)
+    if (typeof tagged !== "string" || !Object.hasOwn(BLOCK, tagged)) return refuse(`${where}.kind is not a block this version knows`)
+    return BLOCK[tagged as Block["kind"]].decode(value, where, refuse)
   },
 }
 
 const proofKind = words<ProofKind>(["preview", "testRecord"])
 
-const rulesWhole: Decoder<Rules> = struct<Rules>({
-  rules: list(struct<SetRule>({ rule, by: text, at: whole })),
+const blockedWhole: Decoder<Blocked> = struct<Blocked>({
+  blocks: list(struct<SetBlock>({ block, by: text, at: whole })),
   proofs: list(struct<Proof>({ kind: proofKind, head: text, link: text, by: text, at: whole })),
-  unmet: list(text),
+  unmet: list(block),
   judgedAt: nullable(text),
   drafted: flag,
   requeue: flag,
@@ -114,24 +118,22 @@ const rulesWhole: Decoder<Rules> = struct<Rules>({
   answeredNo: list(struct<AnsweredNo>({ write: words<Write>(WRITES), head: text, why: text })),
 })
 
-const RULES_ADDED: Pick<Rules, "requeueMethod" | "answeredNo"> = { requeueMethod: null, answeredNo: [] }
+const BLOCKED_ADDED: Pick<Blocked, "requeueMethod" | "answeredNo"> = { requeueMethod: null, answeredNo: [] }
 
-const rules: Decoder<Rules> = {
-  decode: (value, where, refuse) => rulesWhole.decode(isRecord(value) ? { ...RULES_ADDED, ...value } : value, where, refuse),
+const blocked: Decoder<Blocked> = {
+  decode: (value, where, refuse) => blockedWhole.decode(isRecord(value) ? { ...BLOCKED_ADDED, ...value } : value, where, refuse),
 }
 
 const record: Decoder<PrRecord> = struct<PrRecord>({
   claim: nullable(struct<Claim>({ tendy: text, until: whole })),
   progress: list(struct<Progress>({ by: text, comment: whole, seed: whole, edits: whole, lines: list(text) })),
-  rules: nullable(rules),
-  gates: list(struct<NamedGate>({ name: text, check: text, by: text, at: whole })),
-  held: nullable(whole),
+  blocked: nullable(blocked),
   nudged: nullable(text),
   nudgeRefused: nullable(text),
   verdicts: list(struct<Judged>({ finding: text, read: text, verdict: words(FINDING_VERDICTS), why: text, to: text, by: text, at: whole })),
   waits: list(struct<Wait>({ finding: text, head: text, owedAt: whole, why: nullable(text) })),
-  holding: nullable(
-    struct<Holding>({
+  tending: nullable(
+    struct<Tending>({
       pull: struct<PrRef>({ owner: text, repo: text, number: whole }),
       garden: text,
       tendy: nullable(text),
@@ -151,27 +153,64 @@ const unreadable = (key: string, why: string): Refused => ({
   why: `what pr keeps under ${key} does not read as this version's record (${why}), so it is left as it is: a newer pr wrote it, or it was changed by hand`,
 })
 
-const ADDED_SINCE_FIRST: Pick<PrRecord, "nudgeRefused" | "verdicts" | "waits" | "holding"> = { nudgeRefused: null, verdicts: [], waits: [], holding: null }
+const ADDED_SINCE_FIRST: Pick<PrRecord, "nudgeRefused" | "verdicts" | "waits"> = { nudgeRefused: null, verdicts: [], waits: [] }
 
-const HOLDING_ADDED: Pick<Holding, "left" | "fixers" | "branch"> = { left: null, fixers: null, branch: null }
+const TENDING_ADDED: Pick<Tending, "left" | "fixers" | "branch"> = { left: null, fixers: null, branch: null }
 
-const isObject = (value: Json | undefined): value is { readonly [key: string]: Json } => typeof value === "object" && value !== null && !Array.isArray(value)
+type Fields = { readonly [key: string]: Json }
 
-const withHoldingFields = (value: { readonly [key: string]: Json }): Json => (isObject(value.holding) ? { ...value, holding: { ...HOLDING_ADDED, ...value.holding } } : value)
+const isObject = (value: Json | undefined): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value)
+
+const withTendingFields = (value: Fields): Json => (isObject(value.tending) ? { ...value, tending: { ...TENDING_ADDED, ...value.tending } } : value)
 
 const readingWords = (value: Json): boolean => isObject(value) && typeof value.read === "string"
 
 const withWaitWhy = (value: Json): Json => (isObject(value) ? { why: null, ...value } : value)
 
-const withReadKeyed = (value: { readonly [key: string]: Json }): { readonly [key: string]: Json } => ({
+const withReadKeyed = (value: Fields): Fields => ({
   ...value,
   verdicts: Array.isArray(value.verdicts) ? value.verdicts.filter(readingWords) : (value.verdicts ?? null),
   waits: Array.isArray(value.waits) ? value.waits.map(withWaitWhy) : (value.waits ?? null),
 })
 
-const withoutBar = ({ bar: _bar, ...value }: { readonly [key: string]: Json }): { readonly [key: string]: Json } => value
+const withoutBar = ({ bar: _bar, ...value }: Fields): Fields => value
 
-const withAddedFields = (value: Json): Json => (isObject(value) ? withHoldingFields(withReadKeyed(withoutBar({ ...ADDED_SINCE_FIRST, ...value }))) : value)
+const withTending = ({ holding, ...value }: Fields): Fields => ("tending" in value ? value : { ...value, tending: holding ?? null })
+
+export const RELEASE_THE_HOLD = "release the Draft press hold"
+
+const ruleBlock = (rule: Json): Json => {
+  if (!isObject(rule)) return rule
+  if (rule.kind === "after") return { kind: "pr", pr: rule.pr ?? null }
+  if (rule.kind === "note") return { kind: "action", doer: "person", what: rule.text ?? null }
+  return rule
+}
+
+const setRuleBlock = (set: Json): Json => (isObject(set) ? { block: ruleBlock(set.rule ?? null), by: set.by ?? null, at: set.at ?? null } : set)
+
+const gateBlock = (gate: Json): Json => (isObject(gate) ? { block: { kind: "check", check: gate.check ?? null }, by: gate.by ?? null, at: gate.at ?? null } : gate)
+
+const heldBlock = (held: Json | undefined): readonly Json[] => (typeof held === "number" ? [{ block: { kind: "action", doer: "person", what: RELEASE_THE_HOLD }, by: "person", at: held }] : [])
+
+const listOf = (value: Json | undefined): readonly Json[] => (Array.isArray(value) ? value : [])
+
+const isMergedPr = (set: Json, merged: readonly Json[]): boolean => isObject(set) && isObject(set.block) && set.block.kind === "pr" && merged.includes(set.block.pr ?? null)
+
+const withoutRules = ({ rules: _rules, ...rest }: Fields): Fields => rest
+
+const blockedFrom = (rules: Json | undefined, gates: Json | undefined, held: Json | undefined): Json => {
+  const book = isObject(rules) ? rules : null
+  const blocks = [...listOf(book?.rules).map(setRuleBlock), ...listOf(gates).map(gateBlock), ...heldBlock(held)]
+  if (book === null && blocks.length === 0) return null
+  const base: Fields = book === null ? NOT_BLOCKED : withoutRules(book)
+  const merged = listOf(base.merged)
+  const unmet = blocks.filter((set) => !isMergedPr(set, merged)).map((set) => (isObject(set) ? (set.block ?? null) : set))
+  return { ...base, blocks, unmet, judgedAt: null }
+}
+
+const withBlocked = ({ rules, gates, held, ...value }: Fields): Fields => ("blocked" in value ? value : { ...value, blocked: blockedFrom(rules, gates, held) })
+
+const withAddedFields = (value: Json): Json => (isObject(value) ? withTendingFields(withTending(withBlocked(withReadKeyed(withoutBar({ ...ADDED_SINCE_FIRST, ...value }))))) : value)
 
 export const decodeRecord = (key: string, value: Json | null): Kept => {
   if (value === null) return { kind: "kept", record: EMPTY }
@@ -182,7 +221,7 @@ export const decodeRecord = (key: string, value: Json | null): Kept => {
 export const readRecord = async (tend: Pick<Tend, "store">, ref: PrRef): Promise<Kept> => decodeRecord(keyOf(ref), await tend.store.get(keyOf(ref)))
 
 const isEmpty = (kept: PrRecord): boolean =>
-  kept.claim === null && kept.progress.length === 0 && kept.rules === null && kept.gates.length === 0 && kept.held === null && kept.nudged === null && kept.nudgeRefused === null && kept.verdicts.length === 0 && kept.waits.length === 0 && kept.holding === null
+  kept.claim === null && kept.progress.length === 0 && kept.blocked === null && kept.nudged === null && kept.nudgeRefused === null && kept.verdicts.length === 0 && kept.waits.length === 0 && kept.tending === null
 
 export type Changed<T> = { readonly kind: "changed"; readonly record: PrRecord; readonly value: T } | Refused
 

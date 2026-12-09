@@ -15,7 +15,7 @@ import pr from "../../../../toolkits/pr/index"
 import { graphqlOk, missingPull } from "../../../../toolkits/pr/fixtures"
 import tendyToolkit from "../../../../toolkits/tendy/index"
 import loopBuilder from "../../roles/loop-builder"
-import reviewLoop, { notHeldWords, APPROVED_ALREADY, BUILDER_ROLE, FLOW_EVERY_MS, FLOW_NAME, NOTHING_STARTED, PLAN_TO_BUILDERS, NOT_A_PULL_REQUEST, NOT_IN_A_LOOP, draftLetter, FIXER_ROLE, handedInWords, LOOK_MS, READY_LOOK_MS, reviewerGoneTrouble, REVIEWER_ROLE, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./index"
+import reviewLoop, { notTendedWords, APPROVED_ALREADY, BUILDER_ROLE, FLOW_EVERY_MS, FLOW_NAME, NOTHING_STARTED, PLAN_TO_BUILDERS, NOT_A_PULL_REQUEST, NOT_IN_A_LOOP, draftLetter, FIXER_ROLE, handedInWords, LOOK_MS, READY_LOOK_MS, reviewerGoneTrouble, REVIEWER_ROLE, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./index"
 
 const LEAD = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "review-loop.head", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
@@ -190,7 +190,7 @@ describe("review-loop.handIn, the Builder's pull request handed to a Reviewer", 
     ] as never)
   })
 
-  test("a pull request the Builder does not hold is refused in words naming the ones it holds, and nothing starts; its own goes through", async () => {
+  test("a pull request the Builder does not tend is refused in words naming the ones it tends, and nothing starts; its own goes through", async () => {
     const { g, start, reviewers, opens, handIn } = loopGarden()
     const built = await start("Build the shelf.")
     const other = await start("Build the lamp.")
@@ -199,7 +199,7 @@ describe("review-loop.handIn, the Builder's pull request handed to a Reviewer", 
     const theirs = await g.tendOf(built).call("review-loop.handIn", { pullRequest: linkOf(2) })
     const startedBefore = reviewers().length
     const own = await handIn(built)
-    expect([kindOf(theirs), startedBefore, own]).toEqual([`denied: ${notHeldWords(linkOf(2), [linkOf(1)])}`, 0, done("handedIn", handedInWords)] as never)
+    expect([kindOf(theirs), startedBefore, own]).toEqual([`denied: ${notTendedWords(linkOf(2), [linkOf(1)])}`, 0, done("handedIn", handedInWords)] as never)
   })
 
   test("a pullRequest that is not a pull request's link is refused in words, and nothing starts", async () => {

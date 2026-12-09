@@ -48,9 +48,9 @@ const unedge = (g: Garden, tend: Tend, from: number, to: number): Promise<Answer
   return tend.call("pr.trainUnedge", { from: { owner: "o", repo: "r", number: from }, to: { owner: "o", repo: "r", number: to } })
 }
 
-const rulesOf = async (g: Garden, tend: Tend, ref: typeof A): Promise<readonly Json[]> => {
+const blocksOf = async (g: Garden, tend: Tend, ref: typeof A): Promise<readonly Json[]> => {
   shows(g, ref.number, DRAFT)
-  return (doneOf(await tend.call("pr.gates", ref)).held as { readonly rules: readonly Json[] }).rules
+  return (doneOf(await tend.call("pr.gates", ref)).blocked as readonly { readonly by: Json }[]).map((one) => one.by)
 }
 
 const refusal = (answered: Answer): readonly string[] => [answered.kind, why(answered)]
@@ -67,16 +67,17 @@ const twoOn = async (): Promise<{ readonly g: Garden; readonly fern: Tend; reado
 }
 
 describe("the train holds pull requests and edges (PULL-10)", () => {
-  test("Fern adds A and B and draws A→B: B's record has after: #A set by Fern; Moss's removal is refused in words; the person's removal goes through; a Tendy's add waits for the person", async () => {
+  test("Fern adds A and B and draws A→B: B is blocked by #A, set by Fern; Moss's removal is refused in words; the person's removal goes through; a Tendy's add waits for the person", async () => {
     const { g, fern, moss } = await twoOn()
     doneOf(await after(g, fern, 1, 2))
-    const rules = await rulesOf(g, fern, B)
+    shows(g, 2, DRAFT)
+    const blocked = doneOf(await fern.call("pr.gates", B)).blocked
     const train = await trainOf(moss)
     const refused = await unedge(g, moss, 1, 2)
     const person = g.press(g.home)
     const removed = await unedge(g, person, 1, 2)
-    expect([rules, train, refusal(refused), removed.kind, await rulesOf(g, fern, B), (await trainOf(moss)).edges]).toEqual([
-      [expect.objectContaining({ rule: "merges after #1", setBy: nameOf(g, fern) })],
+    expect([blocked, train, refusal(refused), removed.kind, await blocksOf(g, fern, B), (await trainOf(moss)).edges]).toEqual([
+      [expect.objectContaining({ by: "#1", setBy: nameOf(g, fern) })],
       {
         members: [
           { pull: "o/r#1", link: "https://github.com/o/r/pull/1", addedBy: nameOf(g, fern), merges: "waits for you" },
@@ -91,7 +92,7 @@ describe("the train holds pull requests and edges (PULL-10)", () => {
     ] as never)
   })
 
-  test("the person's add waits for the person too, and the drawer itself removes its edge with the rule", async () => {
+  test("the person's add waits for the person too, and the drawer itself removes its edge with the block", async () => {
     const g = planted("t0ken")
     const person = g.press(g.home)
     const fern = g.wear("fixer")
@@ -100,7 +101,7 @@ describe("the train holds pull requests and edges (PULL-10)", () => {
     doneOf(await add(g, fern, 2))
     doneOf(await after(g, fern, 1, 2))
     const removed = await unedge(g, fern, 1, 2)
-    expect([(await trainOf(fern)).members.map((one) => (one as { readonly merges: string }).merges), removed.kind, await rulesOf(g, fern, B)]).toEqual([["waits for you", "waits for you"], "done", []] as never)
+    expect([(await trainOf(fern)).members.map((one) => (one as { readonly merges: string }).merges), removed.kind, await blocksOf(g, fern, B)]).toEqual([["waits for you", "waits for you"], "done", []] as never)
   })
 
   test("a pull request already on the train is refused, saying so", async () => {
@@ -143,21 +144,21 @@ describe("the train holds pull requests and edges (PULL-10)", () => {
     expect(refusal(await edge(fern, 1, 2, "stacked", []))).toEqual(["refused", "stacked: o/r#2's base is not o/r#1's branch"])
   })
 
-  test("a stacked edge whose waiting pull request is based on the other's branch is drawn, and writes no rule", async () => {
+  test("a stacked edge whose waiting pull request is based on the other's branch is drawn, and writes no block", async () => {
     const { g, fern } = await twoOn()
     shows(g, 1)
     shows(g, 2, { baseRefName: "robin/pr-1" })
     g.world.http.respond("GET", `${REST}/commits/${head(2, 1)}/check-runs?per_page=100&page=1`, ok({ total_count: 0, check_runs: [] }))
     doneOf(await edge(fern, 1, 2, "stacked", []))
-    expect([(await trainOf(fern)).edges, await rulesOf(g, fern, B)]).toEqual([[{ from: "o/r#1", to: "o/r#2", kind: "stacked", steps: [], drawnBy: nameOf(g, fern) }], []] as never)
+    expect([(await trainOf(fern)).edges, await blocksOf(g, fern, B)]).toEqual([[{ from: "o/r#1", to: "o/r#2", kind: "stacked", steps: [], drawnBy: nameOf(g, fern) }], []] as never)
   })
 
   test("a step that merges or releases a merge is refused at drawing (ruling 6)", async () => {
     const { fern } = await twoOn()
-    const calls = ["pr.merge", "pr.autoMerge", "pr.ready", "pr.liftGate", "pr.mergeRules", "pr.keepRules", "pr.ruleMet", "pr.trainUnedge", "pr.trainOff", "pr.dismiss", "pr.resolve", "pr.Merge", "PR.keeprules"]
+    const calls = ["pr.merge", "pr.autoMerge", "pr.ready", "pr.unblock", "pr.keepBlocks", "pr.proved", "pr.trainUnedge", "pr.trainOff", "pr.dismiss", "pr.resolve", "pr.Merge", "PR.keepblocks"]
     const refused = await Promise.all(calls.map((call) => edge(fern, 1, 2, "after", [{ call, input: { owner: "o", repo: "r", number: 2 } }])))
     expect(refused.map(refusal)).toEqual(
-      calls.map(() => ["refused", "a step merges or releases a merge: pr.merge, pr.autoMerge, pr.ready, pr.liftGate, pr.mergeRules, pr.keepRules, pr.ruleMet, pr.trainUnedge, pr.trainOff, pr.dismiss and pr.resolve are not steps"]),
+      calls.map(() => ["refused", "a step merges or releases a merge: pr.merge, pr.autoMerge, pr.ready, pr.unblock, pr.keepBlocks, pr.proved, pr.trainUnedge, pr.trainOff, pr.dismiss and pr.resolve are not steps"]),
     )
   })
 
@@ -190,7 +191,7 @@ describe("the train holds pull requests and edges (PULL-10)", () => {
     ] as never)
   })
 
-  test("a draw whose GitHub writes fail keeps the edge and its rule and says what failed and when a look tries again", async () => {
+  test("a draw whose GitHub writes fail keeps the edge and its block and says what failed and when a look tries again", async () => {
     const { g, fern } = await twoOn()
     answer(g.world.http, detailOf({ ...pull(2, 1), id: "PR_tray_2", autoMergeRequest: { enabledAt: "2026-01-04T00:00:00Z", mergeMethod: "SQUASH" } }, { login: TEND }))
     stands(g, 1, false)
@@ -198,10 +199,10 @@ describe("the train holds pull requests and edges (PULL-10)", () => {
     answer(g.world.http, status(502, [], ""))
     comments(g, 2, 1)
     const drawn = await edge(fern, 1, 2, "after", [])
-    expect([drawn.kind, why(drawn).startsWith("o/r#1→o/r#2 is drawn and o/r#2 waits on o/r#1, but"), why(drawn).endsWith("a look tries again while automations are on in the looker's garden and Safety lets the call through; otherwise call pr.keepRules once the trouble clears"), (await trainOf(fern)).edges.length, (await rulesOf(g, fern, B)).length]).toEqual(["refused", true, true, 1, 1])
+    expect([drawn.kind, why(drawn).startsWith("o/r#1→o/r#2 is drawn and o/r#2 waits on o/r#1, but"), why(drawn).endsWith("a look tries again while automations are on in the looker's garden and Safety lets the call through; otherwise call pr.keepBlocks once the trouble clears"), (await trainOf(fern)).edges.length, (await blocksOf(g, fern, B)).length]).toEqual(["refused", true, true, 1, 1])
   })
 
-  test("two Tendies drawing A→B and B→A at once: one is drawn with its rule, the other is refused as a loop and writes no rule", async () => {
+  test("two Tendies drawing A→B and B→A at once: one is drawn with its block, the other is refused as a loop and writes no block", async () => {
     const { g, fern, moss } = await twoOn()
     shows(g, 2, DRAFT)
     shows(g, 1, DRAFT)
@@ -211,15 +212,16 @@ describe("the train holds pull requests and edges (PULL-10)", () => {
     comments(g, 1, 1)
     const both = await Promise.all([edge(fern, 1, 2, "after", []), edge(moss, 2, 1, "after", [])])
     const kinds = both.map((one) => one.kind).sort()
-    expect([kinds, (await trainOf(fern)).edges.length, (await rulesOf(g, fern, A)).length + (await rulesOf(g, fern, B)).length]).toEqual([["done", "refused"], 1, 1])
+    expect([kinds, (await trainOf(fern)).edges.length, (await blocksOf(g, fern, A)).length + (await blocksOf(g, fern, B)).length]).toEqual([["done", "refused"], 1, 1])
   })
 
-  test("a wait written outside the train counts toward a loop: B already waiting on A by pr.mergeRules refuses A waiting on B", async () => {
+  test("a wait written outside the train counts toward a loop: B already waiting on A by pr.block refuses A waiting on B", async () => {
     const { g, fern } = await twoOn()
     shows(g, 2, DRAFT)
     stands(g, 1, false)
+    stands(g, 1, false)
     comments(g, 2, 1)
-    doneOf(await g.press(g.home).call("pr.mergeRules", { ...B, rules: ["after: #1"] }))
+    doneOf(await g.press(g.home).call("pr.block", { ...B, by: "#1" }))
     expect(refusal(await edge(fern, 2, 1, "after", []))).toEqual(["refused", "o/r#2→o/r#1 would close a loop: o/r#2 already waits on o/r#1"])
   })
 
@@ -243,14 +245,14 @@ describe("the train holds pull requests and edges (PULL-10)", () => {
     expect(refusal(await edge(fern, 1, 2, "after", []))).toEqual(["refused", "o/r#1→o/r#2 is drawn already"])
   })
 
-  test("taking a pull request off removes its edges and their rules; one whose edge another drew is refused", async () => {
+  test("taking a pull request off removes its edges and their blocks; one whose edge another drew is refused", async () => {
     const { g, fern, moss } = await twoOn()
     doneOf(await after(g, fern, 1, 2))
     const refused = await moss.call("pr.trainOff", A)
     shows(g, 2, DRAFT)
     comments(g, 2, 1)
     const off = await fern.call("pr.trainOff", A)
-    expect([refusal(refused), off.kind, (await trainOf(fern)).members.length, (await trainOf(fern)).edges, await rulesOf(g, fern, B)]).toEqual([
+    expect([refusal(refused), off.kind, (await trainOf(fern)).members.length, (await trainOf(fern)).edges, await blocksOf(g, fern, B)]).toEqual([
       ["refused", `taking o/r#1 off removes o/r#1→o/r#2, which ${nameOf(g, fern)} drew: ask the person`],
       "done",
       1,
@@ -271,7 +273,7 @@ describe("the train holds pull requests and edges (PULL-10)", () => {
     expect([await pulls(fern), await pulls(g.tendOf("t-sprout" as TendyId)), await pulls(moss)]).toEqual([["o/r#2"], ["o/r#2"], ["o/r#1"]])
   })
 
-  test("a pull request held by nobody, or by a Tendy of another garden, is refused in words that say who takes it; one held by a Tendy of this garden is added", async () => {
+  test("a pull request tended by nobody, or by a Tendy of another garden, is refused in words that say who takes it; one tended by a Tendy of this garden is added", async () => {
     const g = planted("t0ken")
     const fern = g.wear("fixer")
     const moss = g.wear("fixer")
@@ -284,9 +286,9 @@ describe("the train holds pull requests and edges (PULL-10)", () => {
     await g.tendOf("t-sprout" as TendyId).call("pr.take", { owner: "o", repo: "r", number: 3 })
     const outside = await fern.call("pr.trainAdd", { owner: "o", repo: "r", number: 3 })
     expect([refusal(nobody), sibling.kind, refusal(outside)]).toEqual([
-      ["refused", "o/r#1 is held by nobody: a Tendy of this garden takes it with pr.take first"],
+      ["refused", "nobody tends o/r#1: a Tendy of this garden takes it with pr.take first"],
       "done",
-      ["refused", "o/r#3 is held by Sprout, in another garden: a train takes only pull requests held in its own garden"],
+      ["refused", "Sprout tends o/r#3, in another garden: a train takes only pull requests tended in its own garden"],
     ])
   })
 
@@ -301,26 +303,28 @@ describe("the train holds pull requests and edges (PULL-10)", () => {
     expect(refusal(await fern.call("pr.trainAdd", A))).toEqual(["refused", `o/r#1 is on the train of ${home}'s garden: a pull request rides one train`])
   })
 
-  test("a loop through a pull request that is not on the train is refused: A waits on C and C on B by rules, so B waiting on A is refused", async () => {
+  test("a loop through a pull request that is not on the train is refused: A waits on C and C on B by blocks, so B waiting on A is refused", async () => {
     const { g, fern } = await twoOn()
     await fern.call("pr.take", { owner: "o", repo: "r", number: 3 })
     shows(g, 1, DRAFT)
     stands(g, 3, false)
+    stands(g, 3, false)
     comments(g, 1, 1)
-    doneOf(await fern.call("pr.mergeRules", { ...A, rules: ["after: #3"] }))
+    doneOf(await fern.call("pr.block", { ...A, by: "#3" }))
     shows(g, 3, DRAFT)
     stands(g, 2, false)
+    stands(g, 2, false)
     comments(g, 3, 1)
-    doneOf(await fern.call("pr.mergeRules", { owner: "o", repo: "r", number: 3, rules: ["after: #2"] }))
+    doneOf(await fern.call("pr.block", { owner: "o", repo: "r", number: 3, by: "#2" }))
     expect(refusal(await edge(fern, 1, 2, "after", []))).toEqual(["refused", "o/r#1→o/r#2 would close a loop through o/r#3"])
   })
 
-  test("an after rule taken away with pr.mergeRules takes its edge off the train too", async () => {
+  test("a pull request block removed with pr.unblock takes its edge off the train too", async () => {
     const { g, fern } = await twoOn()
     doneOf(await after(g, fern, 1, 2))
     shows(g, 2, DRAFT)
     comments(g, 2, 1)
-    doneOf(await g.press(g.home).call("pr.mergeRules", { ...B, rules: [] }))
+    doneOf(await g.press(g.home).call("pr.unblock", { ...B, by: "#1" }))
     expect((await trainOf(fern)).edges).toEqual([])
   })
 })

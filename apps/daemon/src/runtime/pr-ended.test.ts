@@ -82,27 +82,27 @@ describe("on the daemon, a Fixer is told when a pull request it holds is merged 
     expect((await b.letters(me)).slice(owedBefore)).toEqual([MERGED_WORDS])
   })
 
-  test("a held pull request with lands-after rules is told of its own merge once, by its Fixer's look, and the rules' look tells nothing more", async () => {
+  test("a tended pull request blocked by another is told of its own merge once, by its Fixer's look, and the blocks' look tells nothing more", async () => {
     const { b, me, look } = await holding(readingDaemon)
     answer(b.http, detailOf({ ...pull(1, 1), autoMergeRequest: { enabledAt: "2026-01-04T00:00:00Z", mergeMethod: "SQUASH" } }, { login: TEND }))
     Array.from({ length: 10 }).forEach(() => b.http.respond("GET", `${REST}/pulls/2`, ok({ number: 2, merged: false, state: "open" })))
     Array.from({ length: 2 }).forEach(() => answer(b.http, ok({ data: { done: { pullRequest: { number: 1 } } } })))
     Array.from({ length: 2 }).forEach((_, n) => b.http.respond("POST", `${REST}/issues/1/comments`, ok({ id: n + 1, html_url: `${LINK}#issuecomment-${n + 1}` })))
-    const set = await b.press("pr.mergeRules", { owner: "o", repo: "r", number: 1, rules: ["after: #2"] })
+    const set = await b.press("pr.block", { owner: "o", repo: "r", number: 1, by: "#2" })
     Array.from({ length: 10 }).forEach(() => answer(b.http, MERGED))
     for (let at = 0; at < AFTERS_LOOK_MS / OWED_LOOK_MS + 1; at += 1) await look(MERGED)
     expect([set.kind, await b.letters(me)]).toEqual(["done", [MERGED_WORDS]])
   })
-  test("a held pull request with merge rules closed without a merge is told once, in the rules' own words, and its Fixer's look tells nothing more", async () => {
+  test("a tended pull request with blocks closed without a merge is told once, in the blocks' own words, and its Fixer's look tells nothing more", async () => {
     const { b, me, look } = await holding(readingDaemon)
     answer(b.http, detailOf({ ...pull(1, 1), autoMergeRequest: { enabledAt: "2026-01-04T00:00:00Z", mergeMethod: "SQUASH" } }, { login: TEND }))
     Array.from({ length: 10 }).forEach(() => b.http.respond("GET", `${REST}/pulls/2`, ok({ number: 2, merged: false, state: "open" })))
     Array.from({ length: 2 }).forEach(() => answer(b.http, ok({ data: { done: { pullRequest: { number: 1 } } } })))
     Array.from({ length: 2 }).forEach((_, n) => b.http.respond("POST", `${REST}/issues/1/comments`, ok({ id: n + 1, html_url: `${LINK}#issuecomment-${n + 1}` })))
-    const set = await b.press("pr.mergeRules", { owner: "o", repo: "r", number: 1, rules: ["after: #2"] })
+    const set = await b.press("pr.block", { owner: "o", repo: "r", number: 1, by: "#2" })
     const closed = shown({ state: "CLOSED", mergedAt: null, mergedBy: null, closedAt: "2026-01-07T09:00:00Z" })
     Array.from({ length: 10 }).forEach(() => answer(b.http, closed))
     for (let at = 0; at < AFTERS_LOOK_MS / OWED_LOOK_MS + 1; at += 1) await look(closed)
-    expect([set.kind, await b.letters(me)]).toEqual(["done", ["o/r#1 is closed while it still has merge rules: Tend writes nothing to it, and its rules, gates and hold stay for a reopen."]])
+    expect([set.kind, await b.letters(me)]).toEqual(["done", ["o/r#1 is closed while something still blocks it: Tend writes nothing to it, and its blocks stay for a reopen."]])
   })
 })

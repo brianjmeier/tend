@@ -4,11 +4,11 @@ import type { Rulings } from "./rulings"
 
 export type GateName = "readWhole" | "approved" | "changesAnswered" | "ciGreen" | "noConflict" | "ready" | "unstacked" | "notAdr"
 
-export type Gate = { readonly gate: GateName; readonly holds: boolean; readonly why: string }
+export type Gate = { readonly gate: GateName; readonly passes: boolean; readonly why: string }
 
 export type GateReport = { readonly lands: boolean; readonly gates: readonly Gate[] }
 
-const gate = (name: GateName, holds: boolean, why: string): Gate => ({ gate: name, holds, why })
+const gate = (name: GateName, passes: boolean, why: string): Gate => ({ gate: name, passes, why })
 
 const readWhole = (facts: PrFacts): Gate => {
   if (facts.tend === null) return gate("readWhole", false, "GitHub did not say which login the sign-in of the machine this runs on is, so no approval or dismissal can be told apart from Tend's own")
@@ -70,10 +70,10 @@ const notAdr = (facts: PrFacts, rulings: Rulings): Gate => {
 
 export const gates = (facts: PrFacts, rulings: Rulings): GateReport => {
   const all = [readWhole(facts), approved(facts, rulings), changesAnswered(facts), ciGreen(facts), noConflict(facts), ready(facts), unstacked(facts, rulings), notAdr(facts, rulings)]
-  return { lands: all.every((one) => one.holds), gates: all }
+  return { lands: all.every((one) => one.passes), gates: all }
 }
 
 export const draftBlocks = (facts: PrFacts, rulings: Rulings, person: boolean): readonly Gate[] =>
-  [ciGreen(facts), unstacked(facts, rulings), notAdr(facts, rulings)].filter((one) => !one.holds && !(person && one.gate === "notAdr"))
+  [ciGreen(facts), unstacked(facts, rulings), notAdr(facts, rulings)].filter((one) => !one.passes && !(person && one.gate === "notAdr"))
 
-export const landBlocks = (facts: PrFacts, rulings: Rulings, person: boolean): readonly Gate[] => gates(facts, rulings).gates.filter((one) => !one.holds && !(person && one.gate === "notAdr"))
+export const landBlocks = (facts: PrFacts, rulings: Rulings, person: boolean): readonly Gate[] => gates(facts, rulings).gates.filter((one) => !one.passes && !(person && one.gate === "notAdr"))

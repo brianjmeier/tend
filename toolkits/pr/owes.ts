@@ -123,7 +123,7 @@ const nothingWhy = (facts: PrFacts, followUps: readonly Debt[], unread: readonly
   if (followUps.length > 0) return `it is approved, so its ${followUps.length} comments and threads are follow-ups`
   if (facts.draft) return "it is a draft, which owes only a conflict with its base, and it has none"
   if (unread.length > 0) return `its ${unread.length} comments and threads wait to be read before they are owed`
-  return "its holder owes nothing; what it waits on is in waits"
+  return "the Tendy that tends it owes nothing; what it waits on is in waits"
 }
 
 type Sorted = { readonly owed: Owed; readonly unread: readonly Finding[]; readonly readAsNothing: readonly Finding[]; readonly standing: readonly string[] }

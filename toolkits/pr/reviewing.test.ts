@@ -270,7 +270,6 @@ describe("a Reviewer started on a pull request reads it in its own checkout and 
   })
 })
 
-test("pr.review and pr.liftGate name only a way a Tendy can reach: no press that is never drawn", () => {
-  const says = pr.tools as { readonly review: { readonly says: string }; readonly liftGate: { readonly says: string } }
-  expect([says.review.says.includes("press"), says.liftGate.says]).toEqual([false, "Lift a pull request's gate by name. A gate lifts by itself when its check passes at the head; lifting one by hand is the person's, never a Tendy's."])
+test("pr.review and pr.unblock name only a way a Tendy can reach: no press that is never drawn", () => {
+  expect([pr.tools.review.says.includes("press"), pr.tools.unblock.says.includes("press")]).toEqual([false, false])
 })

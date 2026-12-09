@@ -68,10 +68,10 @@ const readerGarden = async (threadWords: string) => {
   const g = garden({ toolkits: [github, pr, tendyToolkit, messagesToolkit], roles: [gardener, fixer, reader] })
   signedIn(g.world.processes, "t0ken")
   g.choose("pr.readFirst", true)
-  const holder = g.wear("fixer")
-  const fixing = (holder.caller.who.kind === "tendy" ? holder.caller.who.tendy : g.home) as TendyId
-  await holder.call("pr.take", { owner: "o", repo: "r", number: 1 })
-  const handed = await holder.call("pr.read", { owner: "o", repo: "r", number: 1, head: AT, unread: EVERY, readAsNothing: [] })
+  const tender = g.wear("fixer")
+  const fixing = (tender.caller.who.kind === "tendy" ? tender.caller.who.tendy : g.home) as TendyId
+  await tender.call("pr.take", { owner: "o", repo: "r", number: 1 })
+  const handed = await tender.call("pr.read", { owner: "o", repo: "r", number: 1, head: AT, unread: EVERY, readAsNothing: [] })
   const started = g.record().starts.filter((one) => one.role === "reader")
   const read = started[0]!.tendy
   const unread = async (): Promise<Answer> => {
@@ -82,7 +82,7 @@ const readerGarden = async (threadWords: string) => {
     answer(g.world.http, everyKind(threadWords))
     return g.tendOf(read).call("pr.judge", { finding, verdict, why })
   }
-  return { g, holder, fixing, handed, started, read, unread, judge }
+  return { g, tender, fixing, handed, started, read, unread, judge }
 }
 
 describe("the reader, the role a Tendy wears to read the findings left on a pull request", () => {
@@ -110,12 +110,12 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
     expect(said).toEqual(["gone: no pull request's findings are yours to read", "gone: no pull request's findings are yours to read"])
   })
 
-  test("when the Tendy it reads for no longer holds the pull request, pr's next look ends the reader, saying why", async () => {
-    const { g, holder, read } = await readerGarden(INJECTED)
-    await holder.call("pr.leave", { owner: "o", repo: "r", number: 1, why: "done with it" })
+  test("when the Tendy it reads for no longer tends the pull request, pr's next look ends the reader, saying why", async () => {
+    const { g, tender, read } = await readerGarden(INJECTED)
+    await tender.call("pr.leave", { owner: "o", repo: "r", number: 1, why: "done with it" })
     await g.advance(WATCH_LOOK_MS)
     await g.acted()
-    expect([g.record().ends, g.roster.roster().entries.some((one) => one.id === read)]).toEqual([[{ tendy: read, why: "the Tendy you read for no longer holds the pull request you read" }], false])
+    expect([g.record().ends, g.roster.roster().entries.some((one) => one.id === read)]).toEqual([[{ tendy: read, why: "the Tendy you read for no longer tends the pull request you read" }], false])
   })
 
   test("when pr.readFirst is turned off, pr's next look ends the reader, saying why", async () => {
@@ -128,9 +128,9 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
   })
 
   test("a reader of one pull request is never taken up for another the same Tendy holds: pr.read starts a second, and each reads its own", async () => {
-    const { g, holder, read } = await readerGarden(INJECTED)
-    await holder.call("pr.take", { owner: "o", repo: "r", number: 2 })
-    const second = await holder.call("pr.read", { owner: "o", repo: "r", number: 2, head: head(2, 1), unread: ["comment:C9"], readAsNothing: [] })
+    const { g, tender, read } = await readerGarden(INJECTED)
+    await tender.call("pr.take", { owner: "o", repo: "r", number: 2 })
+    const second = await tender.call("pr.read", { owner: "o", repo: "r", number: 2, head: head(2, 1), unread: ["comment:C9"], readAsNothing: [] })
     const readers = g.record().starts.filter((one) => one.role === "reader").map((one) => one.tendy)
     answer(g.world.http, everyKind(INJECTED))
     const first = doneOf(await g.tendOf(read).call("pr.unread", {}))
@@ -218,14 +218,14 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
     expect(why.length < 250).toBe(true)
   })
 
-  test("once the last finding is judged, pr.unread says nothing waits, and the holder's next pr.read, with nothing unread, ends the reader saying why", async () => {
-    const { g, holder, read, unread, judge } = await readerGarden(INJECTED)
+  test("once the last finding is judged, pr.unread says nothing waits, and the tender's next pr.read, with nothing unread, ends the reader saying why", async () => {
+    const { g, tender, read, unread, judge } = await readerGarden(INJECTED)
     for (const id of EVERY) {
       await unread()
       await judge(id, "nothing", "Thanks.")
     }
     const last = doneOf(await unread())
-    await holder.call("pr.read", { owner: "o", repo: "r", number: 1, head: AT, unread: [], readAsNothing: EVERY })
+    await tender.call("pr.read", { owner: "o", repo: "r", number: 1, head: AT, unread: [], readAsNothing: EVERY })
     expect([[last.finding, last.waiting], g.record().ends, g.roster.roster().entries.some((one) => one.id === read)]).toEqual([[null, 0], [{ tendy: read, why: `nothing waits to be read on ${LINK} at ${AT.slice(0, 7)}` }], false] as never)
   })
 })

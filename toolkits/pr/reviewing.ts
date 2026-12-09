@@ -3,7 +3,7 @@ import { actsFor, branchRef, decodeWith, defineTool, getTendy, nullable, parseBr
 import { client } from "../github/client"
 import { handedToChildren } from "../github/sign-in"
 import { sameLogin, type PrFacts } from "../github/facts"
-import { callerOf, sameRef } from "./holder"
+import { callerOf, sameRef } from "./tender"
 import { short } from "./landing"
 import { fresh, repositoryIn, type PrRef } from "./reads"
 import { inputRefusal, review, type LineComment, type Verdict } from "./review"

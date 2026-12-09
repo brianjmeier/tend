@@ -76,11 +76,11 @@ export const progressOf = (seed: number, edit: number, lines: readonly string[],
 }
 
 export const movedToDraft = (unmet: readonly string[], release: string): string =>
-  [`${HERE} I moved this pull request to draft: its merge rules are not all met, and a draft is what keeps GitHub from merging it.`, ...unmet, `It goes back to ready once ${release}.`].join("\n")
+  [`${HERE} I moved this pull request to draft: it is blocked, and a draft is what keeps GitHub from merging it.`, ...unmet, `It goes back to ready once ${release}.`].join("\n")
 
-export const movedToReady = `${HERE} Every merge rule holds now, so I moved this pull request back to ready.`
+export const movedToReady = `${HERE} Nothing blocks this pull request now, so I moved it back to ready.`
 
-export const rulesChanged = (by: string, changed: string, waits: string): string => `${HERE} ${by} changed this pull request's merge rules: ${changed}. ${waits}`
+export const blocksChanged = (by: string, changed: string, waits: string): string => `${HERE} ${by} changed what blocks this pull request: ${changed}. ${waits}`
 
 const SPEAKING_BODY = `When you write on GitHub or in Slack yourself, with no tool of Tend's framing your words (a comment through your program's own tools, a Slack message), you speak as ${NAME}. Tend's own tools write the opening themselves, so through them write only what follows it.
 

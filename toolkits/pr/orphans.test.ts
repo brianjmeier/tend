@@ -58,20 +58,20 @@ const fixers = (g: Garden): readonly { readonly tendy: TendyId; readonly brief: 
 
 const toHome = (g: Garden): readonly string[] => g.record().mails.filter((one) => one.to === g.home).map((one) => one.body)
 
-const heldBy = async (g: Garden, tendy: TendyId): Promise<Json> => {
-  const held = await g.tendOf(tendy).call("pr.held", {})
-  return held.kind === "done" ? (held.done.held ?? null) : null
+const tendedBy = async (g: Garden, tendy: TendyId): Promise<Json> => {
+  const held = await g.tendOf(tendy).call("pr.tended", {})
+  return held.kind === "done" ? (held.done.tended ?? null) : null
 }
 
 const reads = (g: Garden): number => g.world.http.sent().length
 
-describe("the look for an open pull request nobody holds", () => {
-  test("a pull request whose holder ended, and which owes something, gets one Fixer inside the garden, recorded as its holder, and the garden's conversation is not woken for it", async () => {
+describe("the look for an open pull request nobody tends", () => {
+  test("a pull request whose tender ended, and which owes something, gets one Fixer inside the garden, recorded as its tender, and the garden's conversation is not woken for it", async () => {
     const g = planted(true, true)
     await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     await look(g, [owing()])
     const [fixer] = fixers(g)
-    expect([fixers(g).map((one) => one.brief), g.roster.roster().entries.find((one) => one.id === fixer!.tendy)?.parent, await heldBy(g, fixer!.tendy), toHome(g)]).toEqual([
+    expect([fixers(g).map((one) => one.brief), g.roster.roster().entries.find((one) => one.id === fixer!.tendy)?.parent, await tendedBy(g, fixer!.tendy), toHome(g)]).toEqual([
       [fixerBrief(ONE)],
       g.home,
       [{ ...ONE, link: "https://github.com/o/r/pull/1" }],
@@ -96,7 +96,7 @@ describe("the look for an open pull request nobody holds", () => {
     expect([reads(g) - before, fixers(g).length]).toEqual([2, 1])
   })
 
-  test("a live holder is left alone, and GitHub is not asked", async () => {
+  test("a live tender is left alone, and GitHub is not asked", async () => {
     const g = planted(true, true)
     await openedBy(g, "builder")
     const before = reads(g)
@@ -112,7 +112,7 @@ describe("the look for an open pull request nobody holds", () => {
     await look(g, [owing()])
     await look(g, [owing()])
     const second = fixers(g)[1]?.tendy ?? null
-    expect([fixers(g).length, second === null ? null : await heldBy(g, second)]).toEqual([2, [{ ...ONE, link: "https://github.com/o/r/pull/1" }]])
+    expect([fixers(g).length, second === null ? null : await tendedBy(g, second)]).toEqual([2, [{ ...ONE, link: "https://github.com/o/r/pull/1" }]])
   })
 
   test("a pull request GitHub says is merged is dropped: no Fixer, and the next look asks nothing", async () => {
@@ -149,14 +149,14 @@ describe("the look for an open pull request nobody holds", () => {
     expect([fixers(g), toHome(g)]).toEqual([[], [unstartedWords(ONE, CI_OWED, "no role is called fixer: you can start these roles:\n- builder\n- gardener")]])
   })
 
-  test("a pull request opened by the person is held by nobody from the start: one Fixer, and no more on later looks", async () => {
+  test("a pull request opened by the person is tended by nobody from the start: one Fixer, and no more on later looks", async () => {
     const g = planted(true, true)
     scriptOpen(g, 1)
     await g.press(g.home).call("pr.open", opening(1))
     await look(g, [owing()])
     await look(g, [owing()])
     const first = fixers(g)[0]?.tendy ?? null
-    expect([fixers(g).length, first === null ? null : await heldBy(g, first)]).toEqual([1, [{ ...ONE, link: "https://github.com/o/r/pull/1" }]])
+    expect([fixers(g).length, first === null ? null : await tendedBy(g, first)]).toEqual([1, [{ ...ONE, link: "https://github.com/o/r/pull/1" }]])
   })
 
   test("a pull request opened outside pr is not known, and nothing asks GitHub about it", async () => {
@@ -165,7 +165,7 @@ describe("the look for an open pull request nobody holds", () => {
     expect([await look(g, [owing()]), reads(g), fixers(g)]).toEqual([["nothing"], 0, []])
   })
 
-  test("a garden whose own Tendy holds no pr has no look", async () => {
+  test("a garden whose own Tendy tends no pr has no look", async () => {
     const g = planted(false, true)
     await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     const before = reads(g)
@@ -183,7 +183,7 @@ describe("the look for an open pull request nobody holds", () => {
 })
 
 describe("a take that lands between the look's read of GitHub and its start of a Fixer", () => {
-  test("the Fixer the look started is ended, naming who took the pull request, and the taker holds it alone", async () => {
+  test("the Fixer the look started is ended, naming who took the pull request, and the taker tends it alone", async () => {
     const taker: { tend: Tend | null } = { tend: null }
     const racing: Toolkit = {
       ...pr,
@@ -205,7 +205,7 @@ describe("a take that lands between the look's read of GitHub and its start of a
     await look(g, [owing()])
     const fixer = fixers(g)[0]?.tendy ?? null
     const takerName = g.roster.roster().entries.find((one) => one.id === idOf(takes))?.name ?? ""
-    expect([fixers(g).length, g.roster.roster().entries.some((one) => one.id === fixer), g.record().ends.find((one) => one.tendy === fixer)?.why ?? null, await heldBy(g, idOf(takes))]).toEqual([
+    expect([fixers(g).length, g.roster.roster().entries.some((one) => one.id === fixer), g.record().ends.find((one) => one.tendy === fixer)?.why ?? null, await tendedBy(g, idOf(takes))]).toEqual([
       1,
       false,
       `${takerName} took https://github.com/o/r/pull/1 before you started`,
@@ -214,14 +214,14 @@ describe("a take that lands between the look's read of GitHub and its start of a
   })
 })
 
-describe("a Fixer started for a pull request that ends before its holding is kept", () => {
-  test("its start hands it back on the next look, which records it as the holder though it has ended; the look after counts its end as an orphaning and starts one more, and no more", async () => {
+describe("a Fixer started for a pull request that ends before its tending is kept", () => {
+  test("its start hands it back on the next look, which records it as the tender though it has ended; the look after counts its end as an orphaning and starts one more, and no more", async () => {
     const g = planted(true, true)
     await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     g.breakOnce({ keep: "pr" }, 1)
     await look(g, [owing()])
     const first = fixers(g)[0]?.tendy ?? null
-    const unkept = first === null ? null : await heldBy(g, first)
+    const unkept = first === null ? null : await tendedBy(g, first)
     if (first !== null) await g.leave(first, { kind: "tendy", tendy: g.home })
     const counted: number[] = []
     for (const _ of [1, 2, 3]) {
@@ -229,14 +229,14 @@ describe("a Fixer started for a pull request that ends before its holding is kep
       counted.push(fixers(g).length)
     }
     const last = fixers(g)[1]?.tendy ?? null
-    expect([unkept, counted, last === null ? null : await heldBy(g, last)]).toEqual([[], [1, 2, 2], [{ ...ONE, link: "https://github.com/o/r/pull/1" }]])
+    expect([unkept, counted, last === null ? null : await tendedBy(g, last)]).toEqual([[], [1, 2, 2], [{ ...ONE, link: "https://github.com/o/r/pull/1" }]])
   })
 })
 
 describe("takes one Tendy makes at once", () => {
   const TWO = { owner: "o", repo: "r", number: 2 }
 
-  test("a Tendy that takes two pull requests at once holds both, one of them the person opened: no look starts a Fixer for either", async () => {
+  test("a Tendy that takes two pull requests at once tends both, one of them the person opened: no look starts a Fixer for either", async () => {
     const g = planted(true, true)
     scriptOpen(g, 1)
     await g.press(g.home).call("pr.open", opening(1))
@@ -246,7 +246,7 @@ describe("takes one Tendy makes at once", () => {
     expect([answers.map((one) => one.kind), fixers(g).length]).toEqual([["done", "done"], 0])
   })
 
-  test("a take that loses over a dead holder's orphaning, its move refused on a worktree with changes, leaves the orphan's holding as it was: the Fixer starts in home", async () => {
+  test("a take that loses over a dead tender's orphaning, its move refused on a worktree with changes, leaves the orphan's tending as it was: the Fixer starts in home", async () => {
     const g = planted(true, true)
     await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     const lead = g.wear("builder")
@@ -258,12 +258,12 @@ describe("takes one Tendy makes at once", () => {
     const taken = await g.tendOf(innerId).call("pr.take", ONE)
     await look(g, [owing()])
     const fixer = fixers(g)[0]?.tendy ?? null
-    expect([taken.kind, await heldBy(g, innerId), fixers(g).length, g.roster.roster().entries.find((one) => one.id === fixer)?.parent]).toEqual(["refused", [], 1, g.home])
+    expect([taken.kind, await tendedBy(g, innerId), fixers(g).length, g.roster.roster().entries.find((one) => one.id === fixer)?.parent]).toEqual(["refused", [], 1, g.home])
   })
 })
 
-describe("a Tendy that holds several pull requests ends", () => {
-  test("each pull request it held that owes something gets its own Fixer, and each Fixer holds the one it was started for", async () => {
+describe("a Tendy that tends several pull requests ends", () => {
+  test("each pull request it tended that owes something gets its own Fixer, and each Fixer tends the one it was started for", async () => {
     const g = planted(true, true)
     const builder = await openedBy(g, "builder")
     const TWO = { owner: "o", repo: "r", number: 2 }
@@ -271,7 +271,7 @@ describe("a Tendy that holds several pull requests ends", () => {
     await g.leave(idOf(builder), { kind: "tendy", tendy: g.home })
     await look(g, [owing(), detailOf({ ...pull(2, 1), commits: RED }, { login: TEND })])
     const started = fixers(g)
-    const holds = await Promise.all(started.map((one) => heldBy(g, one.tendy)))
+    const holds = await Promise.all(started.map((one) => tendedBy(g, one.tendy)))
     expect([started.map((one) => one.brief), holds]).toEqual([
       [fixerBrief(ONE), fixerBrief(TWO)],
       [[{ ...ONE, link: "https://github.com/o/r/pull/1" }], [{ ...TWO, link: "https://github.com/o/r/pull/2" }]],
@@ -279,18 +279,18 @@ describe("a Tendy that holds several pull requests ends", () => {
   })
 })
 
-describe("a Fixer the look started holds the pull request it was started for", () => {
-  test("pr.held says what holding a pull request means and names no tool, so it is true for every role that picks it", () => {
-    expect([pr.tools.held.says, /pr\.[a-z]/i.test(pr.tools.held.says)]).toEqual(["The pull requests you hold, any number of them, and in worktreeOn the one your worktree stands on: what each owes is told to you, and nobody else may take it while you live.", false])
+describe("a Fixer the look started tends the pull request it was started for", () => {
+  test("pr.tended says what tending a pull request means and names no tool, so it is true for every role that picks it", () => {
+    expect([pr.tools.tended.says, /pr\.[a-z]/i.test(pr.tools.tended.says)]).toEqual(["The pull requests you tend, any number of them, and in worktreeOn the one your worktree stands on: what each owes is told to you, and nobody else may take it while you live.", false])
   })
 
-  test("it holds the pull request it was started for, and takes another beside it", async () => {
+  test("it tends the pull request it was started for, and takes another beside it", async () => {
     const g = planted(true, true)
     await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     await look(g, [owing()])
     const fixer = g.tendOf(fixers(g)[0]!.tendy)
     const took = await fixer.call("pr.take", { owner: "o", repo: "r", number: 2 })
-    expect([took.kind, await heldBy(g, fixers(g)[0]!.tendy)]).toEqual(["done", [{ ...ONE, link: "https://github.com/o/r/pull/1" }, { owner: "o", repo: "r", number: 2, link: "https://github.com/o/r/pull/2" }]])
+    expect([took.kind, await tendedBy(g, fixers(g)[0]!.tendy)]).toEqual(["done", [{ ...ONE, link: "https://github.com/o/r/pull/1" }, { owner: "o", repo: "r", number: 2, link: "https://github.com/o/r/pull/2" }]])
   })
 })
 

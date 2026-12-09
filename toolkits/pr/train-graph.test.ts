@@ -8,7 +8,8 @@ import { answer, detailOf, handFacts, pull, signedIn, TEND } from "../github/fix
 import type { PrFacts } from "../github/facts"
 import pr from "./index"
 import { NONE } from "./asking"
-import { EMPTY, NO_RULES, type PrRecord } from "./record"
+import type { Names } from "./blocks"
+import { EMPTY, NOT_BLOCKED, type Block, type PrRecord } from "./record"
 import { DEFAULT_RULINGS } from "./rulings"
 import type { Train } from "./train"
 import { drawTrain, TRAIN_NAME, TRAIN_NONE, type Seen } from "./train-graph"
@@ -20,13 +21,17 @@ const member = (number: number): Train["members"][number] => ({ pull: ref(number
 
 const edge = (from: number, to: number, kind: "after" | "stacked"): Train["edges"][number] => ({ from: ref(from), to: ref(to), kind, steps: [], by: "tendy:t-fern", at: 0 })
 
-const after = (...numbers: readonly number[]): PrRecord => ({ ...EMPTY, rules: { ...NO_RULES, rules: numbers.map((pr) => ({ rule: { kind: "after" as const, pr }, by: "tendy:t-fern", at: 0 })) } })
+const NAMES: Names = (hand) => (hand === "person" ? "the person" : "Fern")
+
+const blockedBy = (...blocks: readonly Block[]): PrRecord => ({ ...EMPTY, blocked: { ...NOT_BLOCKED, blocks: blocks.map((block) => ({ block, by: "tendy:t-fern", at: 0 })), unmet: blocks } })
+
+const after = (...numbers: readonly number[]): PrRecord => blockedBy(...numbers.map((pr): Block => ({ kind: "pr", pr })))
 
 const facts = (number: number, title: string, changes: Partial<PrFacts>): PrFacts => handFacts({ number, title, url: `https://github.com/o/r/pull/${number}`, headRef: `robin/pr-${number}`, ...changes })
 
-const seen = (number: number, title: string, holder: string, changes: Partial<PrFacts>, record: PrRecord): Seen => {
+const seen = (number: number, title: string, tender: string, changes: Partial<PrFacts>, record: PrRecord): Seen => {
   const read = facts(number, title, changes)
-  return { pull: ref(number), facts: read, record, holder, waits: waitsOf(read, record, DEFAULT_RULINGS, { bot: null, asked: NONE }, 0, null) }
+  return { pull: ref(number), facts: read, record, tender, waits: waitsOf(read, record, DEFAULT_RULINGS, { bot: null, asked: NONE }, 0, null, NAMES) }
 }
 
 const FIVE: Train = {
@@ -43,17 +48,17 @@ const FIVE_SEEN: readonly Seen[] = [
 ]
 
 describe("the train is drawn (PULL-10)", () => {
-  test("the five pull requests of the map are drawn as a graph: each node says where it stands in a few words with its tone, under a line naming its holder only; only what waits on the person takes the waits tone, and only a stacked edge is named", () => {
-    const drawn = drawTrain(FIVE, FIVE_SEEN)
+  test("the five pull requests of the map are drawn as a graph: each node says where it stands in a few words with its tone, under a line naming its tender and what blocks it; only what waits on the person takes the waits tone, and only a stacked edge is named", () => {
+    const drawn = drawTrain(FIVE, FIVE_SEEN, NAMES)
     expect(drawn).toEqual({
       name: TRAIN_NAME,
       none: TRAIN_NONE,
       nodes: [
-        ["pr-1", "#1 Add the tray API", "Fern holds", ["merged", "good"], ""],
-        ["pr-2", "#2 Rename the soil table", "Moss holds", ["ready to merge", "waits"], ""],
-        ["pr-3", "#3 Water on a timer", "Sage holds", ["waits on #2", "plain"], ""],
-        ["pr-4", "#4 Timer settings page", "Sage holds", ["stacked on #3", "plain"], ""],
-        ["pr-5", "#5 Tray API docs", "Fern holds", ["1st in queue", "good"], ""],
+        ["pr-1", "#1 Add the tray API", "Fern tends", ["merged", "good"], ""],
+        ["pr-2", "#2 Rename the soil table", "Moss tends", ["ready to merge", "waits"], ""],
+        ["pr-3", "#3 Water on a timer", "Sage tends · blocked by #2", ["blocked by #2", "plain"], ""],
+        ["pr-4", "#4 Timer settings page", "Sage tends", ["stacked on #3", "plain"], ""],
+        ["pr-5", "#5 Tray API docs", "Fern tends", ["1st in queue", "good"], ""],
       ],
       edges: [
         ["pr-1", "pr-3", ""],
@@ -66,30 +71,36 @@ describe("the train is drawn (PULL-10)", () => {
   })
 
   test("where a pull request stands, in the words its node says", () => {
-    const one = (changes: Partial<PrFacts>, record: PrRecord): Json => (drawTrain({ members: [member(1)], edges: [] }, [seen(1, "Add the tray API", "Fern", changes, record)]) as { readonly nodes: readonly (readonly Json[])[] }).nodes[0]![3]!
-    const unread: Seen = { pull: ref(1), facts: null, record: EMPTY, holder: null, waits: [] }
+    const one = (changes: Partial<PrFacts>, record: PrRecord): Json => (drawTrain({ members: [member(1)], edges: [] }, [seen(1, "Add the tray API", "Fern", changes, record)], NAMES) as { readonly nodes: readonly (readonly Json[])[] }).nodes[0]![3]!
+    const unread: Seen = { pull: ref(1), facts: null, record: EMPTY, tender: null, waits: [] }
     expect([
       one({ state: "closed" }, EMPTY),
-      one({}, { ...EMPTY, held: 1 }),
-      one({}, { ...EMPTY, gates: [{ name: "preview", check: "deploy", by: "tendy:t-fern", at: 0 }] }),
+      one({}, blockedBy({ kind: "action", doer: "person", what: "release the Draft press hold", startedBy: null })),
+      one({}, blockedBy({ kind: "check", check: "deploy" }, { kind: "pr", pr: 9 })),
       one({ ci: "red" }, EMPTY),
       one({ ci: "running" }, EMPTY),
       one({ reviews: [] }, EMPTY),
       one({ mergeable: "CONFLICTING" }, EMPTY),
       one({ baseRef: "robin/elsewhere" }, EMPTY),
       one({}, after(9)),
-      (drawTrain({ members: [member(1)], edges: [] }, [unread]) as { readonly nodes: readonly (readonly Json[])[] }).nodes[0],
+      one({}, blockedBy({ kind: "check", check: "deploy" })),
+      one({}, blockedBy({ kind: "approvals", count: 2 })),
+      one({}, blockedBy({ kind: "action", doer: "tendy:t-fern", what: "rebase it", startedBy: null }, { kind: "pr", pr: 9 })),
+      (drawTrain({ members: [member(1)], edges: [] }, [unread], NAMES) as { readonly nodes: readonly (readonly Json[])[] }).nodes[0],
     ]).toEqual([
       ["closed unmerged", "warn"],
-      ["the person's hold", "waits"],
-      ["gated", "plain"],
+      ["blocked: the person's", "waits"],
+      ["blocked", "plain"],
       ["CI red", "warn"],
       ["CI running", "plain"],
       ["needs approval", "plain"],
       ["conflicts with main", "warn"],
       ["stacked", "plain"],
-      ["waits on #9", "plain"],
-      ["pr-1", "o/r#1", "nobody holds", ["cannot be read", "warn"], ""],
+      ["blocked by #9", "plain"],
+      ["waits on check", "plain"],
+      ["needs 2 approvals", "plain"],
+      ["blocked", "plain"],
+      ["pr-1", "o/r#1", "nobody tends", ["cannot be read", "warn"], ""],
     ])
   })
 
@@ -99,14 +110,14 @@ describe("the train is drawn (PULL-10)", () => {
     const long = "Teach the greenhouse irrigation controller to water every tray on a timer the person sets each spring"
     const train: Train = { members: numbers.map(member), edges }
     const all = numbers.map((n) => seen(n, `${long} ${"x".repeat(60)}`, "Fernwood the gardener of the north beds", {}, after(...edges.filter((one) => one.to.number === n).map((one) => one.from.number))))
-    const drawn = drawTrain(train, all)
+    const drawn = drawTrain(train, all, NAMES)
     const read = graphedOf(drawn)
     const shown = drawn as { readonly nodes: readonly Json[]; readonly edges: readonly Json[] }
     expect([shown.nodes.length, shown.edges.length, read.kind === "wrong" ? read.why : read.kind]).toEqual([40, 80, "graph"])
   })
 
   test("an empty train draws nothing and says so in one line", () => {
-    const drawn = drawTrain({ members: [], edges: [] }, [])
+    const drawn = drawTrain({ members: [], edges: [] }, [], NAMES)
     expect([drawn, graphedOf(drawn).kind]).toEqual([{ name: TRAIN_NAME, none: TRAIN_NONE, nodes: [], edges: [] }, "graph"])
   })
 })
