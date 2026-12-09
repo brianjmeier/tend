@@ -17,7 +17,7 @@ effort=none
 before=""
 for one in "$@"; do
   if [ "$before" = "--model" ]; then model="$one"; fi
-  if [ "$before" = "--effort" ]; then effort="$one"; fi
+  if [ "$before" = "--effort" ] || [ "$before" = "--thinking" ]; then effort="$one"; fi
   before="$one"
 done
 if [ "$1" != "--version" ]; then printf '%s %s %s %s\\n' "${kind}" "$model" "$effort" "$PWD" >> "${root}/launched"; fi
@@ -32,6 +32,9 @@ type Seen = {
   readonly pinned: Answer
   readonly moved: TendyHosting
   readonly rows: readonly TranscriptRow[]
+  readonly repinned: Answer
+  readonly tuned: TendyHosting
+  readonly tunedRows: readonly TranscriptRow[]
   readonly launched: readonly string[]
 }
 
@@ -78,8 +81,13 @@ const ran = async (): Promise<Seen> => {
     await rpc("tendies.say", { tendy: builder, words: "again", id: "say-86", goes: "now", files: [] })
     const rows = await until("pi did not answer again", rowsNow, answeredTo("again"))
     const moved = (await rpc("tendies.hosting", { tendy: builder })) as TendyHosting
+    const repinned = (await rpc("tendies.pin", { tendy: builder, on: { kind: "route", route: { program: "pi", credential: { kind: "own" }, model: "stand-in/deep", effort: "high" } } })) as Answer
+    await until("the builder was not moved to another model of pi at the pick", rowsNow, (rows) => rows.filter((row) => row.kind === "switched").length === 2)
+    await rpc("tendies.say", { tendy: builder, words: "once more", id: "say-87", goes: "now", files: [] })
+    const tunedRows = await until("pi did not answer once more", rowsNow, answeredTo("once more"))
+    const tuned = (await rpc("tendies.hosting", { tendy: builder })) as TendyHosting
     const launched = (await readFile(`${root}/launched`, "utf8")).trim().split("\n").filter((line) => line.includes(builder))
-    return { started, picks, startPicks, first: firstHosting, pinned, moved, rows, launched }
+    return { started, picks, startPicks, first: firstHosting, pinned, moved, rows, repinned, tuned, tunedRows, launched }
   } finally {
     daemon.kill("SIGTERM")
     await daemon.exited
@@ -120,7 +128,15 @@ describe("a route picked from what the programs offer, on one real daemon with b
   test("a pick onto the other stand-in moves the Tendy there at once, the hand-off note shows, and its next words are answered by pi", () => {
     const { pinned, moved, rows, launched } = seen!
     expect([pinned.kind, moved.pinned, moved.runsOn]).toEqual(["done", { kind: "route", route: { program: "pi", credential: { kind: "own" }, model: "stand-in/thinker", effort: null } } as never, { program: "pi" as never, credential: { kind: "own" }, model: "stand-in/thinker", effort: null }])
-    expect(rows.filter((row) => row.kind !== "tool" && row.kind !== "thinking").map(spoken)).toEqual(["person", "agent", MOVED, "Tend moved this conversation from Claude Code on its own sign-in (Stand-in Large) to Pi on its own sign-in (Stand-in Thinker): its pin changed.", "person", "agent"])
-    expect(launched.map((line) => line.split(" ").slice(0, 2))).toEqual([["claude-code", "stand-in-large"], ["pi", "stand-in/thinker"]])
+    expect(rows.filter((row) => row.kind !== "tool" && row.kind !== "thinking").map(spoken)).toEqual(["person", "agent", MOVED, "Tend moved this conversation from Claude Code on its own sign-in (Stand-in Large · high) to Pi on its own sign-in (Stand-in Thinker): its pin changed.", "person", "agent"])
+    expect(launched.slice(0, 2).map((line) => line.split(" ").slice(0, 2))).toEqual([["claude-code", "stand-in-large"], ["pi", "stand-in/thinker"]])
+  })
+
+  test("a pick of another model and effort of the program it runs on moves it there at once: pi starts again on that model and level with the conversation kept", () => {
+    const { repinned, tuned, tunedRows, launched } = seen!
+    expect([repinned.kind, tuned.runsOn]).toEqual(["done", { program: "pi" as never, credential: { kind: "own" }, model: "stand-in/deep", effort: "high" }])
+    expect(tunedRows.filter((row) => row.kind === "switched").map(spoken).at(-1)).toBe("Tend moved this conversation from Pi on its own sign-in (Stand-in Thinker) to Pi on its own sign-in (Stand-in Deep · high): its pin changed.")
+    expect(tunedRows.filter((row) => row.kind === "person").map((row) => (row.kind === "person" ? row.words : ""))).toEqual(["hello", "again", "once more"])
+    expect(launched.at(-1)?.split(" ").slice(0, 3)).toEqual(["pi", "stand-in/deep", "high"])
   })
 })

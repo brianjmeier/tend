@@ -411,7 +411,10 @@ export const routeNamesOf = (shown: (program: ProgramName) => string, kept: (pro
   model: (program, model) => shownModel(kept(program)?.listed?.models ?? [], model),
 })
 
-export const routeWords = (route: Route, names: RouteNames): string => `${names.program(route.program)} on ${credentialWords(route.credential)}${route.model === null ? "" : ` (${names.model(route.program, route.model)})`}`
+export const routeWords = (route: Route, names: RouteNames): string => {
+  const tuned = [...(route.model === null ? [] : [names.model(route.program, route.model)]), ...(route.effort === null ? [] : [route.effort])]
+  return `${names.program(route.program)} on ${credentialWords(route.credential)}${tuned.length === 0 ? "" : ` (${tuned.join(" · ")})`}`
+}
 
 const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, end, report, names, timed }: Parts): Owned => {
   const { clock, files } = world

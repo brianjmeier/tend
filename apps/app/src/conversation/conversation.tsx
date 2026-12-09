@@ -585,12 +585,21 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const programOf: ProgramOf = (program) => kept.find((one) => one.name === program) ?? null
   const route = shownRoute(runsOn, runsOn === null ? null : programOf(runsOn.program), stepped)
 
+  const lastPicks = useRef<Picks>({ kind: "reading" })
+  const picksRead = useRef(0)
+  const readLatest = async (): Promise<Picks> => {
+    picksRead.current += 1
+    const reading = picksRead.current
+    const read = await readPicks(client.call, { kind: "tendy", tendy: tendy.id })
+    if (reading === picksRead.current && (read.kind === "read" || lastPicks.current.kind !== "read")) lastPicks.current = read
+    return read
+  }
   const openPicker = (): void => {
     if (picking !== null) return setPicking(null)
     setOpens(OPENS_ON_ROUTE)
-    setPicking({ kind: "reading" })
+    setPicking(lastPicks.current)
     setRouteRefusal(null)
-    void readPicks(client.call, { kind: "tendy", tendy: tendy.id }).then((read) => setPicking((was) => (was === null ? null : read)))
+    void readLatest().then(() => setPicking((was) => (was === null ? null : lastPicks.current)))
   }
 
   const pinned = async (call: Promise<Answer | Refused | Waits>, what: string): Promise<void> => {
@@ -603,9 +612,9 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const stepEffort = async (delta: 1 | -1): Promise<void> => {
     if (hosting.kind === "stale") return refused(NO_EFFORT)
     if (runsOn === null || route === null || route.model === null) return
-    const picks = outcomeOf(await client.call("tendies.picks", { kind: "tendy", tendy: tendy.id }))
-    if (picks.kind !== "answer") return
-    const offer = offerIn(picks.answer.entries, runsOn, route.model)
+    const picks = await readLatest()
+    if (picks.kind !== "read") return
+    const offer = offerIn(picks.pickable.entries, runsOn, route.model)
     if (offer === null) return
     const next = effortStep(offer.efforts, offer.efforts.find((level) => level === route.effort) ?? offer.defaultEffort, delta)
     if (next === null) return
@@ -622,7 +631,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
 
   const openEffort = async (): Promise<void> => {
     if (runsOn === null || route === null || route.model === null) return refused(NO_EFFORT)
-    const picks = await readPicks(client.call, { kind: "tendy", tendy: tendy.id })
+    const picks = await readLatest()
     const offer = picks.kind === "read" ? offerIn(picks.pickable.entries, runsOn, route.model) : null
     if (offer === null || offer.efforts.length === 0) return refused(NO_EFFORT)
     setRouteRefusal(null)

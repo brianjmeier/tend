@@ -5,7 +5,7 @@ import { attached } from "../attached/index"
 import { ModelId, ProgramName, RoleId, TendyId, type Hand, type Until } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, fakeTurnEvents, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
 import { localMachine } from "../../../../packages/world/src/index"
-import { CONVERSATION_HANDED, CredentialName, NONE, sameRoute, WindowName, type Capabilities, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
+import { CredentialName, Effort, NONE, sameRoute, WindowName, type Capabilities, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { accountOf, ANYTHING, LadderName, itemsOf, models, RETRIES_PER_TURN, stampOf, type CredentialSetup, type FallbackItem, type Ladder, type Models } from "../models/index"
 import { runs, type RunRecord, type Runs } from "../runs/index"
@@ -876,6 +876,70 @@ describe("a person's pick of a marked account is tried", () => {
     b.program.play([refusedBy(limited)])
     await b.say("and the tests")
     expect([routes(b.program), b.held()]).toEqual([[ONE, TWO], { kind: "at", at: stampOf(FAKE_START + HOUR_MS) }])
+    await b.stop()
+  })
+})
+
+describe("a person's pick of another model on the account a Tendy runs on", () => {
+  test("moves it there for its next turn: the program starts again on that model and level, and the note names both", async () => {
+    const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE))
+    b.program.play([{ kind: "say", text: "on one" }])
+    await b.say("build it")
+    const tuned: Route = { ...ONE, model: ModelId.spelled("careful"), effort: Effort.spelled("high") }
+    await b.choices.pin(TENDY, BUILDER, { kind: "route", route: tuned }, PERSON)
+    await b.repinned()
+    b.program.play([{ kind: "say", text: "carefully" }])
+    await b.say("and the tests")
+    expect([routes(b.program), b.ran.live(TENDY)?.plan.route]).toEqual([[ONE, tuned], tuned])
+    expect((await b.rows()).filter((row) => row.kind === "switched").map(said)).toEqual(["stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account one (careful · high): its pin changed."])
+    await b.stop()
+  })
+
+  test("a pick of the route it runs on already starts nothing again", async () => {
+    const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE))
+    b.program.play([{ kind: "say", text: "on one" }])
+    await b.say("build it")
+    await b.choices.pin(TENDY, BUILDER, { kind: "route", route: ONE }, PERSON)
+    await b.repinned()
+    expect(routes(b.program)).toEqual([ONE])
+    await b.stop()
+  })
+
+  test("of three picks made while the first move waits on a live turn, the newest is where the Tendy ends, and no account is marked", async () => {
+    const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE))
+    const high: Route = { ...ONE, effort: Effort.spelled("high") }
+    const max: Route = { ...ONE, effort: Effort.spelled("max") }
+    const low: Route = { ...ONE, effort: Effort.spelled("low") }
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }, { kind: "say", text: "done" }])
+    await b.say("build it")
+    for (const route of [high, max, low]) {
+      await b.choices.pin(TENDY, BUILDER, { kind: "route", route }, PERSON)
+      await b.repinned()
+    }
+    b.program.carryOn()
+    await settle()
+    expect([routes(b.program), b.ran.live(TENDY)?.plan.route, b.choices.marksOf(accountOf(ONE)), b.reported]).toEqual([[ONE, high, low], low, [], []])
+    await b.stop()
+  })
+
+  test("a second pick while the first move waits on a live turn starts once the first lands, from there, marks no account, and the newest pick wins", async () => {
+    const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE))
+    const high: Route = { ...ONE, effort: Effort.spelled("high") }
+    const max: Route = { ...ONE, effort: Effort.spelled("max") }
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }, { kind: "say", text: "done" }])
+    await b.say("build it")
+    await b.choices.pin(TENDY, BUILDER, { kind: "route", route: high }, PERSON)
+    await b.repinned()
+    await b.choices.pin(TENDY, BUILDER, { kind: "route", route: max }, PERSON)
+    await b.repinned()
+    const whileLive = [routes(b.program), b.choices.marksOf(accountOf(ONE))]
+    b.program.carryOn()
+    await settle()
+    expect([whileLive, routes(b.program), b.ran.live(TENDY)?.plan.route, b.choices.marksOf(accountOf(ONE)), b.reported]).toEqual([[[ONE], []], [ONE, high, max], max, [], []])
+    expect((await b.rows()).filter((row) => row.kind === "switched").map(said)).toEqual([
+      "stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account one (high): its pin changed.",
+      "stand-in → stand-in: Tend moved this conversation from stand-in on the account one (high) to stand-in on the account one (max): its pin changed.",
+    ])
     await b.stop()
   })
 })

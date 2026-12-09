@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { ModelId, ProgramName, type KeptModels } from "../../../../packages/protocol/src/index"
 import { ADAPTERS, shownNamesOf } from "../../../../packages/programs/src/adapters"
-import { CredentialName } from "../../../../packages/programs/src/index"
+import { CredentialName, Effort } from "../../../../packages/programs/src/index"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import { routeNamesOf, routeWords } from "./index"
@@ -28,5 +28,11 @@ describe("the words Tend says about a route", () => {
   test("name a model by the short name the composer shows when its program lists no label for it", () => {
     const route = { program: ProgramName.spelled("pi"), credential: { kind: "own" }, model: ModelId.spelled("lab/deep"), effort: null } as const
     expect(routeWords(route, names)).toBe("Pi on its own sign-in (deep)")
+  })
+
+  test("name the effort beside the model, so a pick that changes only the level reads as a change", () => {
+    const route = { program: ProgramName.spelled("claude-code-box"), credential: { kind: "own" }, model: ModelId.spelled("opus-x"), effort: Effort.spelled("high") } as const
+    expect(routeWords(route, names)).toBe("Claude Code on its own sign-in (Opus X · high)")
+    expect(routeWords({ ...route, model: null }, names)).toBe("Claude Code on its own sign-in (high)")
   })
 })

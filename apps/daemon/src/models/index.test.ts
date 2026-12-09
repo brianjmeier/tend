@@ -678,6 +678,16 @@ describe("pins", () => {
     expect(models().decide(builder, BUILDER, { route: own(PI, "sonnet"), startedHere: true }, { kind: "pinned" })).toEqual({ kind: "hold", until: { at: "2026-01-05T10:00:00.000Z", end: "known" } })
   })
 
+  test("a pin on another model or effort of the account a Tendy runs on moves it there at once, and a pin on the route it runs on keeps it", async () => {
+    const { models } = await bench(pinned())
+    const builder = tendy("builder-1")
+    await models().pin(builder, BUILDER, picked(PI, "sonnet"), PERSON)
+    expect(models().decide(builder, BUILDER, { route: own(PI, "opus"), startedHere: true }, { kind: "pinned" })).toMatchObject({ kind: "move", to: own(PI, "sonnet"), why: { kind: "pinned" } })
+    await models().pin(builder, BUILDER, { kind: "route", route: { program: PI, credential: { kind: "own" }, model: ModelId.spelled("sonnet"), effort: Effort.spelled("high") } }, PERSON)
+    expect(models().decide(builder, BUILDER, { route: own(PI, "sonnet"), startedHere: true }, { kind: "pinned" })).toMatchObject({ kind: "move", to: { ...own(PI, "sonnet"), effort: "high" }, why: { kind: "pinned" } })
+    expect(models().decide(builder, BUILDER, { route: { ...own(PI, "sonnet"), effort: Effort.spelled("high") }, startedHere: true }, { kind: "pinned" })).toEqual({ kind: "stay" })
+  })
+
   test("pinnable lists only the ladders the role's fence lets a pin name", async () => {
     const setup = pinned()
     setup.fences.set(BUILDER, { ...ANYTHING, programs: [PI] })

@@ -774,6 +774,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-516 — A trouble reported again after its ticket was done reaches the keeper](upkeep/issues/516-a-trouble-reported-again-after-its-ticket-was-done-reaches-the-keeper.md) | feature | done |
 | [UPK-517 — Facts of troubles that no machine reports any more are pruned](upkeep/issues/517-facts-of-troubles-no-machine-reports-any-more-are-pruned.md) | task | wontfix |
 | [UPK-518 — A build whose release commit was rebased can be checked](upkeep/issues/518-a-build-whose-release-commit-was-rebased-can-be-checked.md) | bug | needs-triage |
+| [UPK-519 — The model picker follows the pointer, and a pick on the account a Tendy runs on applies](upkeep/issues/519-the-model-picker-follows-the-pointer-and-a-pick-on-the-same-account-applies.md) | bug | in-review |
 | [UPK-01 — The prs loop retries a read a moving pull request interrupted](upkeep/issues/01-pr-loop-retries-when-a-pull-request-changes.md) | bug | done |
 | [UPK-02 — Upkeep's keeper and builders receive their station actions](upkeep/issues/02-grant-upkeep-actions-to-its-workers.md) | bug | done |
 | [UPK-03 — A Safety verdict that arrives after the reviewer prompt failed is kept, not dropped](upkeep/issues/03-safety-keeps-verdict-after-failed-prompt.md) | bug | done |

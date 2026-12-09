@@ -1060,7 +1060,7 @@ describe("the conversation region", () => {
 
   const follow = async (open: Awaited<ReturnType<typeof picker>>, press: string): Promise<void> => {
     fireEvent.click(await open.findByRole("option", { name: "Fallbacks" }))
-    fireEvent.click(open.getByRole("button", { name: press }))
+    fireEvent.click(open.getByRole("option", { name: press }))
   }
 
   test("the route press opens the picker on what the Tendy may pick; a level picked pins that route through tendies.pin and the press names it", async () => {
@@ -1075,6 +1075,53 @@ describe("the conversation region", () => {
     expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · the machine's own sign-in · opus-x · low." })).toBeDefined()
     expect(body().queryByRole("dialog", { name: "What Thistle runs on" })).toBeNull()
     expect(client.calls.filter((call) => call.name === "tendies.pin").map((call) => call.input)).toEqual([{ tendy: REED, on: { kind: "route", route: { program: "claude-code", credential: { kind: "own" }, model: "opus-x", effort: "low" } } }])
+  })
+
+  test("opened again, the picker draws the list it read last while it reads the list again", async () => {
+    const reads = { count: 0 }
+    talkingThrough(
+      pinning({ current: HOSTING }),
+      (call) => (name, input) => {
+        if (name !== "tendies.picks") return call(name, input)
+        reads.count += 1
+        return reads.count === 1 ? call(name, input) : (new Promise(() => {}) as ReturnType<typeof call>)
+      },
+      REED,
+      fixture(),
+      [],
+      [],
+      NOWHERE,
+    )
+    const first = await picker()
+    await first.findByRole("option", { name: "Claude Code" })
+    fireEvent.keyDown(body().getByRole("dialog", { name: "What Thistle runs on" }), { key: "Escape" })
+    await waitFor(() => expect(body().queryByRole("dialog", { name: "What Thistle runs on" })).toBeNull())
+    const again = await picker()
+    expect([again.getByRole("option", { name: "Claude Code" }) !== null, reads.count]).toEqual([true, 2])
+  })
+
+  test("of two reads of what may be picked, the later one is drawn, whichever answers first", async () => {
+    const answers: ((pickable: Pickable) => void)[] = []
+    const ON_NOTHING: Pickable = { entries: [], ladders: [], maps: [], banned: [] }
+    talkingThrough(
+      pinning({ current: HOSTING }),
+      (call) => (name, input) => (name === "tendies.picks" ? (new Promise((resolve) => answers.push(resolve)) as ReturnType<typeof call>) : call(name, input)),
+      REED,
+      fixture(),
+      [],
+      [],
+      NOWHERE,
+    )
+    const press = await body().findByRole("button", { name: /^Choose the program and model\./ })
+    fireEvent.click(press)
+    await waitFor(() => expect(answers.length).toBe(1))
+    fireEvent.click(press)
+    fireEvent.click(press)
+    await waitFor(() => expect(answers.length).toBe(2))
+    await act(async () => answers[1]!(PICKS))
+    await act(async () => answers[0]!(ON_NOTHING))
+    const open = within(body().getByRole("dialog", { name: "What Thistle runs on" }))
+    expect(open.getByRole("option", { name: "Claude Code" })).toBeDefined()
   })
 
   test("a model picked is recorded as recent through models.recent, beside the pin; the recents are read when the picker opens", async () => {
@@ -1137,12 +1184,12 @@ describe("the conversation region", () => {
   test("a ladder picked pins it through tendies.pin; following the garden's ladder unpins through tendies.unpin", async () => {
     const hosted: { current: TendyHosting } = { current: HOSTING }
     const { client } = talking(pinning(hosted), REED, fixture(), [])
-    await follow(await picker(), "Follow us-only")
+    await follow(await picker(), "us-only")
     await waitFor(() => expect(hosted.current.pinned).toEqual({ kind: "ladder", ladder: LadderName.spelled("us-only") }))
     const again = await picker()
     expect((await again.findByRole("option", { name: "Fallbacks" })).getAttribute("data-chosen")).toBe("")
-    expect(again.queryByRole("button", { name: "Follow us-only" })).toBeNull()
-    await follow(again, "Follow the garden's fallbacks")
+    expect(again.getByRole("option", { name: "us-only" }).getAttribute("data-chosen")).toBe("")
+    await follow(again, "The garden's fallbacks")
     await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.unpin").map((call) => call.input)).toEqual([{ tendy: REED }]))
     expect(client.calls.filter((call) => call.name === "tendies.pin").map((call) => call.input)).toEqual([{ tendy: REED, on: { kind: "ladder", ladder: "us-only" } }])
   })
@@ -1151,7 +1198,7 @@ describe("the conversation region", () => {
     const { client, notices } = talking({ ...pinning({ current: HOSTING }), "tendies.pin": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "us-only is not a ladder of this role" } }) }, REED, fixture(), [])
     const open = await picker()
     const hostingReads = callsOf(client.calls, "tendies.hosting")
-    await follow(open, "Follow us-only")
+    await follow(open, "us-only")
     const alert = await body().findByRole("alert")
     expect([alert.textContent, alert.getAttribute("data-route-refusal"), notices]).toEqual(["us-only is not a ladder of this role", "", []])
     expect(callsOf(client.calls, "tendies.hosting")).toBe(hostingReads)
@@ -1160,7 +1207,7 @@ describe("the conversation region", () => {
 
   test("a pin that waits for a link informs on the strip with what waits, not as an error", async () => {
     const { notices } = talking({ ...pinning({ current: HOSTING }), "tendies.pin": () => waiting("call-7", "devbox") }, REED, fixture(), [])
-    await follow(await picker(), "Follow us-only")
+    await follow(await picker(), "us-only")
     await waitFor(() => expect(notices).toEqual([{ words: "Pin Thistle to an Accounts map waits for the link to devbox.", tone: "info" }]))
   })
 

@@ -7,6 +7,7 @@ import type { Layout } from "../screen/screen"
 import type { IconName } from "../kit/icons"
 import { Palette } from "../kit/palette"
 import { Kbd } from "../kit/primitives"
+import { usePointerMoves } from "../kit/use-pointer-moves"
 import { printedFor, shortcutOf, SHORTCUTS, type Platform, type ShellCommand } from "../shell/keys"
 
 export type CommandRow = { readonly id: string; readonly label: string; readonly parts: readonly LabelPart[]; readonly keys: string; readonly command: ShellCommand }
@@ -118,7 +119,7 @@ export function JumpPalette({
   const [cursor, setCursor] = useState<string | null>(null)
   const ran = useRef(false)
   const pointerArmed = useRef(false)
-  const pointerAt = useRef<{ readonly x: number; readonly y: number } | null>(null)
+  const pointer = usePointerMoves()
   const reveal = useRef<string | null>(null)
   const revealedQuery = useRef(query)
   const ordered = useOrderWhileOpen(view.sections, query)
@@ -205,9 +206,7 @@ export function JumpPalette({
         if (event.target === event.currentTarget) onClose()
       }}
       onPointerMoveCapture={(event) => {
-        const last = pointerAt.current
-        pointerAt.current = { x: event.clientX, y: event.clientY }
-        pointerArmed.current = last !== null && (last.x !== event.clientX || last.y !== event.clientY)
+        pointerArmed.current = pointer.moved(event) !== null
       }}
     >
       <div className="absolute left-1/2 top-[120px] -translate-x-1/2 touch:top-[max(env(safe-area-inset-top),20px)]">

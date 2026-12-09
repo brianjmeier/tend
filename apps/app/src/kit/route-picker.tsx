@@ -8,7 +8,9 @@ import { useOpener, useOverlayFocus } from "./use-overlay-focus"
 import { labelledPress, NAV_GLYPH, UNDERLINE_FOCUS_RING, Press, type PressKind } from "./primitives"
 import { GlyphPress, glyphPressClass } from "./glyph-press"
 import { Tip } from "./tip"
+import { useTimers } from "./timers"
 import { RAISED_WHEN_CHECKED } from "./track"
+import { usePointerMoves, type Point, type PointedAt } from "./use-pointer-moves"
 import { useRecentModels } from "./use-recent-models"
 
 export type RouteChoice = { readonly kind: "picked"; readonly picked: Picked } | { readonly kind: "ladder"; readonly ladder: LadderName } | { readonly kind: "garden" }
@@ -60,8 +62,6 @@ export type RoutePickerProps = {
 }
 
 export const MODELS_OWN = "the model's own"
-
-export const FOLLOW_GARDEN = "Follow the garden's fallbacks"
 
 const GARDENS_LADDER = "The garden's fallbacks"
 
@@ -278,9 +278,32 @@ const listNameOf = (searching: boolean, entry: PickEntry | null): string => {
   return entry === null ? "" : `Models of ${entry.shown}`
 }
 
-const underOf = (active: Column, item: RailItem | null, row: ListRow | null, level: LevelRow | null): string | null => {
+const underOf = (active: Column, item: RailItem | null, listed: string | null, level: LevelRow | null): string | null => {
   if (active === "rail") return item?.key ?? null
-  return active === "list" ? (row?.key ?? null) : (level?.key ?? null)
+  return active === "list" ? listed : (level?.key ?? null)
+}
+
+const side = (p: Point, a: Point, b: Point): number => (p.x - b.x) * (a.y - b.y) - (a.x - b.x) * (p.y - b.y)
+
+const inTriangle = (p: Point, a: Point, b: Point, c: Point): boolean => {
+  const one = side(p, a, b)
+  const two = side(p, b, c)
+  const three = side(p, c, a)
+  return !((one < 0 || two < 0 || three < 0) && (one > 0 || two > 0 || three > 0))
+}
+
+const AIM_SLACK = 24
+
+const AIM_DWELL_MS = 200
+
+export const headsFor = (from: Point, to: Point, box: DOMRect | null): boolean => {
+  if (box === null || box.width === 0 || to.x >= box.left || to.x <= from.x) return false
+  return inTriangle(to, from, { x: box.left, y: box.top - AIM_SLACK }, { x: box.left, y: box.bottom + AIM_SLACK })
+}
+
+const levelsNote = (row: ListRow | null): string => {
+  if (row === null) return "Point at a model to see its levels"
+  return row.offer === null ? "The program picks its own effort" : `${row.offer.name} has no effort setting`
 }
 
 const startLook = (rail: readonly RailItem[], truth: Truth | null): Look | null => {
@@ -300,11 +323,12 @@ const startOf = (rail: readonly RailItem[], truth: Truth | null, opens: PickerOp
     return { look: lookKey({ kind: "program", program: opens.program }), row: rowKey(path, opens.model), level: levelKey(opens.effort), column: "levels" }
   }
   const look = startLook(rail, truth)
+  if (look !== null && look.kind === "follow" && rail.some((item) => item.chosen && item.look.kind === "follow")) return { look: lookKey(look), row: null, level: null, column: "list" }
   if (look === null || look.kind === "follow" || truth === null || truth.path.program !== look.program) return { look: look === null ? null : lookKey(look), row: null, level: null, column: "rail" }
   return { look: lookKey(look), row: rowKey(truth.path, truth.model), level: levelKey(truth.effort), column: truth.effort === null ? "list" : "levels" }
 }
 
-type MapSection = { readonly name: LadderName; readonly cards: readonly MapCard[]; readonly followed: boolean; readonly stands: number; readonly follow: Follow | null }
+type FollowRow = { readonly key: string; readonly label: string; readonly about: string | null; readonly cards: readonly MapCard[]; readonly stands: number; readonly chosen: boolean; readonly follow: Follow | null }
 
 const standsOnCard = (now: RunsNow, card: MapCard): boolean => now.kind === "runs" && now.program === card.program && sameCredential(now.credential ?? card.credential, card.credential)
 
@@ -316,28 +340,28 @@ const followedMap = (names: readonly LadderName[], chosen: RouteChoice | null): 
 
 const GARDEN: Follow = { kind: "garden" }
 
-const mapsOf = (pickable: Pickable, ladders: LaddersOffered, chosen: RouteChoice | null, now: RunsNow): readonly MapSection[] => {
+export const NO_CARDS = "No accounts on this map yet"
+
+const followRowsOf = (pickable: Pickable, ladders: LaddersOffered, chosen: RouteChoice | null, now: RunsNow): readonly FollowRow[] => {
   const offered = followsOf(pickable, ladders)
-  const names = offered.length === 0 ? [] : pickable.ladders
+  if (offered.length === 0) return []
+  const names = pickable.ladders
   const cardsOf = (name: LadderName): readonly MapCard[] => pickable.maps.find((map) => map.name === name)?.cards ?? []
   const followed = followedMap(names, chosen)
   const ownFollow = (name: LadderName): Follow | null => {
     if (names.length === 1) return GARDEN
     return offered.find((follow) => follow.kind === "ladder" && follow.ladder === name) ?? null
   }
-  return names.map((name) => {
+  const garden: readonly FollowRow[] = names.length < 2 ? [] : [{ key: "follow-garden", label: GARDENS_LADDER, about: null, cards: [], stands: -1, chosen: sameChoice(chosen, GARDEN), follow: GARDEN }]
+  const maps = names.map((name): FollowRow => {
     const cards = cardsOf(name)
-    const follow = ownFollow(name)
-    return { name, cards, followed: name === followed, stands: name === followed ? cards.findIndex((card) => standsOnCard(now, card)) : -1, follow: follow === null || sameChoice(chosen, follow) ? null : follow }
+    const isFollowed = name === followed
+    return { key: `follow-map-${name}`, label: name, about: cards.length === 0 ? NO_CARDS : null, cards, stands: isFollowed ? cards.findIndex((card) => standsOnCard(now, card)) : -1, chosen: isFollowed, follow: ownFollow(name) }
   })
+  return [...garden, ...maps]
 }
 
-type GardenLine = "follow press" | "followed" | "none"
-
-const gardenLineOf = (pickable: Pickable, ladders: LaddersOffered, chosen: RouteChoice | null): GardenLine => {
-  if (followsOf(pickable, ladders).length === 0 || pickable.ladders.length < 2) return "none"
-  return sameChoice(chosen, GARDEN) ? "followed" : "follow press"
-}
+const isFollowable = (row: FollowRow): boolean => row.follow !== null
 
 const recorded = (choice: RouteChoice): RecentModel | null => (choice.kind === "picked" && choice.picked.model !== null ? { program: choice.picked.program, model: choice.picked.model } : null)
 
@@ -353,8 +377,6 @@ const stepped = <T extends { readonly key: string }>(items: readonly T[], key: s
 const OPTION = "flex cursor-pointer items-center gap-2 rounded-tab text-ink phone:min-h-10"
 
 const fill = (cursor: boolean): string => (cursor ? "bg-hover" : "bg-transparent")
-
-const pointKey = (where: Column, key: string): string => `${where}:${key}`
 
 const RAIL_MARK = cx("relative flex size-10 flex-none cursor-pointer phone:min-h-10 items-center justify-center rounded-card text-muted hover:text-ink", RAISED_WHEN_CHECKED)
 
@@ -395,54 +417,22 @@ function AskAgainPress({ shown, asking, onAsk }: { readonly shown: string; reado
 
 const HEAD = "m-0 break-words px-3 pb-1 pt-2 text-meta font-semibold text-muted"
 
-const followWords = (follow: Follow): string => (follow.kind === "garden" ? FOLLOW_GARDEN : `Follow ${follow.ladder}`)
+const THEN = "before:text-faint before:content-['→']"
 
-function FollowPress({ follow, onFollow }: { readonly follow: Follow; readonly onFollow: (follow: Follow) => void }) {
+function CardChain({ row, pickable }: { readonly row: FollowRow; readonly pickable: Pickable }) {
+  if (row.cards.length === 0) return row.about === null ? null : <span className="block text-meta text-faint">{row.about}</span>
   return (
-    <div className="px-3 pt-1">
-      <Press kind="quiet" icon={follow.kind === "garden" ? "sprout" : "retry"} onClick={() => onFollow(follow)}>
-        {followWords(follow)}
-      </Press>
-    </div>
-  )
-}
-
-const FOLLOWED_HEAD = cx(HEAD, "flex items-center justify-between gap-2")
-
-function Maps({ maps, gardenLine, pickable, onFollow }: { readonly maps: readonly MapSection[]; readonly gardenLine: GardenLine; readonly pickable: Pickable; readonly onFollow: (follow: Follow) => void }) {
-  const ids = useId()
-  return (
-    <div className="flex flex-col gap-2">
-      {gardenLine === "follow press" ? <FollowPress follow={GARDEN} onFollow={onFollow} /> : null}
-      {gardenLine === "followed" ? (
-        <p data-followed="" className={FOLLOWED_HEAD}>
-          {GARDENS_LADDER}
-          <Check />
-        </p>
-      ) : null}
-      {maps.map((map, place) => (
-        <section key={map.name} className="flex flex-col">
-          <h3 id={`${ids}-${String(place)}`} data-followed={map.followed ? "" : undefined} className={FOLLOWED_HEAD}>
-            {map.name}
-            {map.followed ? <Check /> : null}
-          </h3>
-          {map.cards.length === 0 ? null : (
-            <ol aria-labelledby={`${ids}-${String(place)}`} className="m-0 flex list-none flex-col gap-1 p-0">
-              {map.cards.map((card, at) => (
-                <li key={`${card.program}/${credentialKey(card.credential)}`} data-stands={at === map.stands ? "" : undefined} className="flex items-center gap-2 rounded-tab px-3 py-[6px] text-ui text-ink">
-                  <ProgramMark kind={kindIn(pickable.entries, card.program)} size={14} />
-                  <span className="min-w-0 break-words">
-                    {`${shownIn(pickable.entries, card.program)} · ${standsOnWords(card.credential)}`}
-                    {at === map.stands ? <span className="text-muted"> · now</span> : null}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          )}
-          {map.follow === null ? null : <FollowPress follow={map.follow} onFollow={onFollow} />}
-        </section>
+    <ol aria-label={row.label} className="m-0 flex list-none flex-wrap items-center gap-x-1 gap-y-[2px] p-0 text-meta text-faint">
+      {row.cards.map((card, place) => (
+        <li key={`${card.program}/${credentialKey(card.credential)}`} data-stands={place === row.stands ? "" : undefined} className={cx("flex min-w-0 items-center gap-1", place > 0 && THEN, place === row.stands && "text-ink")}>
+          <ProgramMark kind={kindIn(pickable.entries, card.program)} size={12} />
+          <span className="min-w-0 break-words">
+            {`${shownIn(pickable.entries, card.program)} · ${standsOnWords(card.credential)}`}
+            {place === row.stands ? " · now" : ""}
+          </span>
+        </li>
       ))}
-    </div>
+    </ol>
   )
 }
 
@@ -528,7 +518,7 @@ const onARowsEdge = (list: HTMLElement, ticked: HTMLElement): void => {
   if (ticked.getBoundingClientRect().bottom > list.getBoundingClientRect().bottom) list.scrollTop = was
 }
 
-function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, host, onModel, onChoose, onSettings, settled }: RoutePickerProps & { readonly settled: boolean }) {
+function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, host, onModel, onChoose, onSettings, onClose, settled }: RoutePickerProps & { readonly settled: boolean }) {
   const [answers, setAnswers] = useState<ReadonlyMap<ProgramName, Answered>>(new Map())
   const [asking, setAsking] = useState<ReadonlySet<ProgramName>>(new Set())
   const picks = withAnswers(given, answers)
@@ -536,40 +526,60 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
   const rail = pickable === null ? [] : railOf(pickable, ladders, chosen)
   const truth = truthOf(pickedOf(chosen), now)
   const [start] = useState(() => startOf(rail, truth, opens))
+  const [begun, setBegun] = useState(pickable !== null)
   const [lookAt, setLook] = useState<string | null>(start.look)
   const [rowAt, setRow] = useState<string | null>(start.row)
   const [levelAt, setLevel] = useState<string | null>(start.level)
   const [column, setColumn] = useState<Column>(start.column)
   const [query, setQuery] = useState("")
-  const [pointed, setPointed] = useState<string | null>(null)
+  if (!begun && pickable !== null) {
+    const late = startOf(rail, truth, opens)
+    setBegun(true)
+    setLook(late.look)
+    setRow(late.row)
+    setLevel(late.level)
+    setColumn(late.column)
+  }
   const recent = useRecentModels(host.recents)
   const root = useRef<HTMLDivElement | null>(null)
   const search = useRef<HTMLInputElement | null>(null)
   const list = useRef<HTMLDivElement | null>(null)
+  const levelsBox = useRef<HTMLDivElement | null>(null)
+  const pointer = usePointerMoves()
+  const timers = useTimers()
+  const dwell = useRef<{ readonly handle: unknown } | null>(null)
+  const movedBy = useRef<"keys" | "pointer">("keys")
   useOverlayFocus(root, SEARCH_FIRST, RETURNED_BY_THE_PRESS)
   const ids = useId()
   const searching = query.trim() !== ""
   const item = rail[at(rail, lookAt)] ?? null
   const look = item?.look ?? null
+  const following = look !== null && look.kind === "follow" && !searching
   const entry = pickable !== null && look !== null && look.kind === "program" ? (pickable.entries.find((one) => one.name === look.program) ?? null) : null
   const sections = sectionsOf(pickable, entry, { query, recent, truth, banned: pickable === null ? [] : pickable.banned })
   const rows = sections.flatMap((section) => section.rows)
+  const follows = following && pickable !== null ? followRowsOf(pickable, ladders, chosen, now) : []
+  const followable = follows.filter(isFollowable)
+  const followRow = followable.find((one) => one.key === rowAt) ?? followable.find((one) => one.chosen) ?? null
   const row = rows.find((one) => one.key === rowAt) ?? rows.find((one) => one.chosen) ?? (searching ? (rows[0] ?? null) : null)
   const levels = levelsOf(row, truth)
+  const levelled = rows.some((one) => one.offer !== null && one.offer.efforts.length > 0)
   const shownColumn = levels.length === 0 && column === "levels" ? "list" : column
   const active = searching && shownColumn === "rail" ? "list" : shownColumn
-  const underKey = underOf(active, item, row, levels[at(levels, levelAt)] ?? null)
+  const listed = following ? (followRow?.key ?? null) : (row?.key ?? null)
+  const underKey = underOf(active, item, listed, levels[at(levels, levelAt)] ?? null)
   const optionId = (key: string): string => `${ids}-${active}-${key}`
   const underId = underKey === null ? null : optionId(underKey)
   const lookedAt = item?.key ?? null
-  const cursorOn = (where: Column, key: string): boolean => (pointed === null ? active === where && key === underKey : pointed === pointKey(where, key))
+  const onAny = pickable !== null && pickable.entries.some((one) => one.on)
   useEffect(() => {
     const ticked = list.current?.querySelector<HTMLElement>("[role=option][data-chosen]") ?? null
     if (ticked === null || list.current === null) return
     intoView(ticked, "start")
     onARowsEdge(list.current, ticked)
-  }, [lookedAt, settled])
+  }, [lookedAt, settled, begun])
   useEffect(() => {
+    if (movedBy.current !== "keys") return
     const shown = underId === null ? null : document.getElementById(underId)
     if (shown !== null) intoView(shown, "nearest")
   }, [underId])
@@ -588,39 +598,90 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
     )
   }
   const notice = entry === null ? null : (answers.get(entry.name)?.notice ?? null)
+  const settle = (): void => {
+    if (dwell.current !== null) timers.clearTimeout(dwell.current.handle)
+    dwell.current = null
+  }
+  useEffect(() => settle, [])
+  useEffect(() => {
+    const element = root.current
+    if (!onAny || element === null || document.activeElement !== element) return
+    element.querySelector<HTMLElement>(SEARCH_FIRST)?.focus()
+  }, [onAny])
   const choose = (choice: RouteChoice): void => {
     const model = recorded(choice)
     if (model !== null) host.recents.note(model)
     onChoose(choice)
   }
   const lookInto = (next: RailItem): void => {
+    settle()
     setLook(next.key)
     setRow(null)
     setColumn("rail")
   }
   const markedLevel = (next: ListRow): string => levelsOf(next, truth).find((one) => one.chosen)?.key ?? levelKey(null)
   const pressRow = (next: ListRow): void => {
+    settle()
     setRow(next.key)
-    setColumn("list")
     if (next.offer === null || next.offer.efforts.length === 0) return choose({ kind: "picked", picked: { ...next.path, model: next.offer?.id ?? null, effort: null } })
     setLevel(markedLevel(next))
+    setColumn("levels")
     if (onModel !== null) onModel({ ...next.path, model: next.offer.id, effort: null })
   }
   const pressLevel = (level: LevelRow): void => {
     if (row === null || row.offer === null) return
     choose({ kind: "picked", picked: { ...row.path, model: row.offer.id, effort: level.effort } })
   }
-  const enter = (): void => {
-    if (active === "levels") return pressLevel(levels[at(levels, levelAt)]!)
-    if (active === "list" && row !== null) return pressRow(row)
-    if (look !== null && look.kind === "program") intoList()
+  const pressFollow = (next: FollowRow): void => {
+    if (next.follow === null) return
+    if (next.chosen) return onClose()
+    choose(next.follow)
   }
-  const intoList = (): void => {
-    setRow(row?.key ?? rows[0]?.key ?? null)
+  const pointed = (event: PointedAt, apply: (from: Point, to: Point) => void): void => {
+    const step = pointer.moved(event)
+    if (step === null) return
+    settle()
+    movedBy.current = "pointer"
+    apply(step.from, step.to)
+  }
+  const showRow = (key: string): void => {
+    setRow(key)
     setColumn("list")
   }
+  const pointAt = (next: ListRow, event: PointedAt): void =>
+    pointed(event, (from, to) => {
+      if (row === null || next.key === row.key || levels.length === 0 || !headsFor(from, to, levelsBox.current?.getBoundingClientRect() ?? null)) return showRow(next.key)
+      const handle = timers.setTimeout(() => {
+        dwell.current = null
+        showRow(next.key)
+      }, AIM_DWELL_MS)
+      dwell.current = { handle }
+    })
+  const pointFollow = (next: FollowRow, event: PointedAt): void =>
+    pointed(event, () => {
+      if (next.follow !== null) showRow(next.key)
+    })
+  const pointLevel = (level: LevelRow, event: PointedAt): void =>
+    pointed(event, () => {
+      setLevel(level.key)
+      setColumn("levels")
+    })
+  const pointerLeft = (): void => {
+    pointer.forget()
+    settle()
+  }
+  const intoList = (): void => {
+    setRow(following ? (followRow?.key ?? followable[0]?.key ?? null) : (row?.key ?? rows[0]?.key ?? null))
+    setColumn("list")
+  }
+  const enter = (): void => {
+    if (active === "levels") return pressLevel(levels[at(levels, levelAt)]!)
+    if (active === "list" && following && followRow !== null) return pressFollow(followRow)
+    if (active === "list" && row !== null) return pressRow(row)
+    if (look !== null) intoList()
+  }
   const across = (key: string): void => {
-    if (key === "ArrowRight" && active === "rail" && look !== null && look.kind === "program") return intoList()
+    if (key === "ArrowRight" && active === "rail" && look !== null) return intoList()
     if (key === "ArrowRight" && active === "list" && row !== null && levels.length > 0) {
       setLevel(markedLevel(row))
       return setColumn("levels")
@@ -634,7 +695,7 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
       return next === undefined ? undefined : lookInto(next)
     }
     if (active === "list") {
-      const next = stepped(rows, row?.key ?? null, key)
+      const next = following ? stepped(followable, followRow?.key ?? null, key) : stepped(rows, row?.key ?? null, key)
       if (next !== null) setRow(next)
       return setColumn("list")
     }
@@ -642,7 +703,8 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     const typing = event.target instanceof HTMLInputElement
-    setPointed(null)
+    settle()
+    movedBy.current = "keys"
     if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) && !(typing && ["Home", "End"].includes(event.key) && searching)) {
       event.preventDefault()
       event.stopPropagation()
@@ -660,10 +722,10 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
     }
     if (event.key.length === 1 && !typing && !event.metaKey && !event.ctrlKey) search.current?.focus()
   }
-  const onAny = pickable !== null && pickable.entries.some((one) => one.on)
   const held = heldOf(now)
-  const following = look !== null && look.kind === "follow" && !searching
-  const listName = listNameOf(searching, entry)
+  const listName = following ? FALLBACKS : listNameOf(searching, entry)
+  const drawsList = following ? follows.length > 0 : listName !== "" && !(searching && rows.length === 0)
+  const cursorOn = (where: Column, key: string): boolean => active === where && key === underKey
   const drawRow = (one: ListRow) => (
     <div
       key={one.key}
@@ -674,8 +736,8 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
       data-chosen={one.chosen ? "" : undefined}
       {...described(one)}
       className={cx(OPTION, "min-h-8 px-3 py-1", fill(cursorOn("list", one.key)))}
-      onMouseEnter={() => setPointed(pointKey("list", one.key))}
-      onMouseLeave={() => setPointed(null)}
+      onMouseEnter={(event) => pointAt(one, event)}
+      onMouseMove={(event) => pointAt(one, event)}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => pressRow(one)}
     >
@@ -698,6 +760,28 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
           <Icon name="chevron_r" size={12} />
         </span>
       ) : null}
+    </div>
+  )
+  const drawFollow = (one: FollowRow) => (
+    <div
+      key={one.key}
+      role="option"
+      id={optionId(one.key)}
+      aria-label={one.label}
+      aria-selected={active === "list" && one.key === underKey}
+      aria-disabled={one.follow === null ? true : undefined}
+      data-chosen={one.chosen ? "" : undefined}
+      className={cx(OPTION, "min-h-8 px-3 py-[6px]", one.follow === null && "cursor-default", fill(cursorOn("list", one.key)))}
+      onMouseEnter={(event) => pointFollow(one, event)}
+      onMouseMove={(event) => pointFollow(one, event)}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => pressFollow(one)}
+    >
+      <div className="min-w-0 flex-1 whitespace-normal break-words text-ui text-ink">
+        {one.label}
+        {pickable === null ? null : <CardChain row={one} pickable={pickable} />}
+      </div>
+      {one.chosen ? <Check /> : null}
     </div>
   )
   return (
@@ -751,7 +835,7 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
               <SettingsPress onSettings={onSettings} />
             </label>
           ) : null}
-          <div ref={list} data-picker-list="" className="min-h-0 flex-1 overflow-y-auto">
+          <div ref={list} data-picker-list="" className="min-h-0 flex-1 overflow-y-auto" onMouseLeave={pointerLeft}>
             <div className="p-[6px]">
               {picks.kind === "reading" ? <p className="m-0 px-3 py-2 text-meta text-muted">Reading what may be picked…</p> : null}
               {picks.kind === "refused" ? (
@@ -760,13 +844,12 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
                 </p>
               ) : null}
               {pickable !== null && !onAny ? <NoteLine note={{ words: "No program is on for this machine.", tone: "plain" }} /> : null}
-              {!following || pickable === null ? null : <Maps maps={mapsOf(pickable, ladders, chosen, now)} gardenLine={gardenLineOf(pickable, ladders, chosen)} pickable={pickable} onFollow={choose} />}
               {entry === null || searching ? null : programNotes(entry).map((note) => <NoteLine key={note.words} note={note} />)}
               {notice === null || searching ? null : <NoteLine note={{ words: notice, tone: "failed" }} />}
               {searching && rows.length === 0 ? <NoteLine note={{ words: NO_MATCH, tone: "plain" }} /> : null}
-              {listName === "" || (searching && rows.length === 0) ? null : (
-                <div role="listbox" aria-label={listName} aria-activedescendant={active === "list" && underId !== null ? underId : undefined} className="flex flex-col">
-                  {sections.map((section, place) => {
+              {drawsList ? (
+                <div role="listbox" aria-label={listName} aria-activedescendant={active === "list" && underId !== null ? underId : undefined} className={cx("flex flex-col", following && "gap-[2px]")}>
+                  {following ? follows.map(drawFollow) : sections.map((section, place) => {
                     const drawn = section.rows.map(drawRow)
                     if (section.program === null && section.account === null) return <Fragment key={section.key}>{drawn}</Fragment>
                     return (
@@ -785,36 +868,42 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
                     )
                   })}
                 </div>
-              )}
+              ) : null}
             </div>
           </div>
         </div>
-        {levels.length === 0 || row === null || row.offer === null ? null : (
-          <div className="flex w-[168px] flex-none flex-col border-l border-line phone:w-auto phone:border-l-0 phone:border-t">
+        {following || !levelled ? null : (
+          <div ref={levelsBox} data-levels="" className="flex w-[168px] flex-none flex-col border-l border-line phone:w-auto phone:border-l-0 phone:border-t">
             <div className="flex-none px-3 pt-2">
               <div className="text-eyebrow uppercase text-faint">Effort</div>
-              <div className="break-words text-meta text-muted">{row.offer.name}</div>
+              {row === null || row.offer === null ? null : <div className="break-words text-meta text-muted">{row.offer.name}</div>}
             </div>
-            <div role="listbox" aria-label={`Effort of ${row.offer.name}`} aria-activedescendant={active === "levels" && underId !== null ? underId : undefined} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-[6px] phone:flex-row phone:flex-wrap phone:gap-1">
-              {levels.map((one) => (
-                <div
-                  key={one.key}
-                  role="option"
-                  id={optionId(one.key)}
-                  aria-label={one.label}
-                  aria-selected={active === "levels" && one.key === underKey}
-                  data-chosen={one.chosen ? "" : undefined}
-                  className={cx(OPTION, "min-h-8 px-3 py-1", fill(cursorOn("levels", one.key)))}
-                  onMouseEnter={() => setPointed(pointKey("levels", one.key))}
-                  onMouseLeave={() => setPointed(null)}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => pressLevel(one)}
-                >
-                  <span className="min-w-0 flex-1 whitespace-normal break-words text-ui text-ink">{one.label}</span>
-                  {one.chosen ? <Check /> : null}
-                </div>
-              ))}
-            </div>
+            {levels.length === 0 || row === null || row.offer === null ? (
+              <p data-no-levels="" className="m-0 px-3 py-2 text-meta text-faint">
+                {levelsNote(row)}
+              </p>
+            ) : (
+              <div role="listbox" aria-label={`Effort of ${row.offer.name}`} aria-activedescendant={active === "levels" && underId !== null ? underId : undefined} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-[6px] phone:flex-row phone:flex-wrap phone:gap-1">
+                {levels.map((one) => (
+                  <div
+                    key={one.key}
+                    role="option"
+                    id={optionId(one.key)}
+                    aria-label={one.label}
+                    aria-selected={active === "levels" && one.key === underKey}
+                    data-chosen={one.chosen ? "" : undefined}
+                    className={cx(OPTION, "min-h-8 px-3 py-1", fill(cursorOn("levels", one.key)))}
+                    onMouseEnter={(event) => pointLevel(one, event)}
+                    onMouseMove={(event) => pointLevel(one, event)}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => pressLevel(one)}
+                  >
+                    <span className="min-w-0 flex-1 whitespace-normal break-words text-ui text-ink">{one.label}</span>
+                    {one.chosen ? <Check /> : null}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>

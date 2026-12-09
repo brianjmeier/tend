@@ -45,7 +45,7 @@ import {
   type TendyId,
   type Until,
 } from "../../../../packages/protocol/src/index"
-import { CredentialName, WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
+import { CredentialName, sameRoute, WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { doneAll, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { World } from "../../../../packages/world/src/index"
 import type { Listing } from "../catalogs/index"
@@ -437,7 +437,7 @@ export const models = (options: ModelsOptions): Models => {
     if (event.kind !== "pinned" || pin === null || pin.on.kind !== "route" || decided.kind === "move") return decided
     const picked = pickedRoute(pin.on.route)
     const usable = walk.accounts.cards.some((card) => card.usable && sameAccount({ program: card.program, credential: card.credential }, accountOf(picked)))
-    if (!usable || sameAccount(accountOf(standing.route), accountOf(picked))) return decided
+    if (!usable || sameRoute(standing.route, picked)) return decided
     return { kind: "move", to: picked, wanted: null, why: { kind: "pinned" } }
   }
 

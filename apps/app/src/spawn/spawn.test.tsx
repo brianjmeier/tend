@@ -273,6 +273,7 @@ describe("the roles offered by the machine the new Tendy runs on", () => {
         }}
         onCancel={() => {}}
       />,
+      { wrapper: Timed },
     )
     return { view, started, dialog: () => view.getByRole("dialog", { name: "Start a Tendy in Home" }) }
   }

@@ -2,15 +2,22 @@ import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
-import { useRef, useState } from "react"
+import { useRef, useState, type ReactNode } from "react"
 
 import { PROGRAMS_OWN_CHOICE, Effort, LadderName, ModelId, ProgramName, TendyId, type ModelOffer, type Pickable, OWN_SIGN_IN, type PickAccount, type PickedCredential, type PickEntry, type RecentModel } from "../../../../packages/protocol/src/index"
 import { heldRecents, NEVER_ASKED, pickerHost, UNSAID } from "../../test-support/picker"
 import { markBeside, markOf, PLAIN, THREE_KINDS } from "../../test-support/program-marks"
+import { manualClock, type ManualClock } from "../../../../packages/world/src/fake"
 import { Timed } from "../../test-support/descriptions/seen"
-import { FROM_OPENER, fromPress, modelMatches, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type AskAgain, type LaddersOffered, type PickerOpens, type Picks, type RouteChoice, type RunsNow } from "./route-picker"
+import { FROM_OPENER, fromPress, headsFor, modelMatches, NO_CARDS, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type AskAgain, type LaddersOffered, type PickerOpens, type Picks, type RouteChoice, type RunsNow } from "./route-picker"
+import { TimersContext } from "./timers"
 
 afterEach(cleanup)
+
+const timed = (clock: ManualClock) =>
+  function Clocked({ children }: { readonly children: ReactNode }) {
+    return <TimersContext.Provider value={clock}>{children}</TimersContext.Provider>
+  }
 
 const AT = "2026-11-18T09:00:00.000Z"
 
@@ -44,6 +51,7 @@ const shownOn = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffer
   const settings: string[] = []
   const closed: string[] = []
   const noted: RecentModel[] = []
+  const clock = manualClock(0)
   const view = render(
     <RoutePicker
       title="Runs on"
@@ -60,7 +68,7 @@ const shownOn = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffer
       onSettings={() => settings.push("settings")}
       onClose={() => closed.push("close")}
     />,
-    { wrapper: Timed },
+    { wrapper: timed(clock) },
   )
   const dialog = view.getByRole("dialog", { name: "Runs on" })
   const named = (one: Element): string => one.getAttribute("aria-label") ?? one.textContent ?? ""
@@ -72,7 +80,7 @@ const shownOn = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffer
   const columns = () => within(dialog).getAllByRole("listbox").map(named)
   const press = (name: string | RegExp) => fireEvent.click(within(dialog).getByRole("option", { name }))
   const key = (name: string) => fireEvent.keyDown(dialog, { key: name })
-  return { view, dialog, column, options, rail, marked, under, columns, press, key, chose, settings, closed, noted }
+  return { view, dialog, column, options, rail, marked, under, columns, press, key, chose, settings, closed, noted, clock }
 }
 
 const shown = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffered) => shownOn(picks, chosen, ladders, OPENS_ON_ROUTE, QUIET)
@@ -97,6 +105,11 @@ const pressWithMouse = (target: Element): void => {
   fireEvent.pointerUp(target, { pointerType: "mouse" })
   fireEvent.mouseUp(target)
   fireEvent.click(target, { detail: 1 })
+}
+
+const pointerOnto = (row: Element, x: number, y: number): void => {
+  fireEvent.mouseEnter(row, { clientX: x - 4, clientY: y })
+  fireEvent.mouseMove(row, { clientX: x, clientY: y })
 }
 
 const groups = (list: HTMLElement): readonly string[] => within(list).queryAllByRole("group").map((one) => one.getAttribute("aria-label") ?? "")
@@ -158,6 +171,107 @@ describe("the route picker's three columns", () => {
     expect(columns()).toEqual(["Programs", "Models of work-pi"])
     press("the program's own choice")
     expect(chose).toEqual([picked("work-pi", "haiku-x", null), picked("work-pi", null, null)])
+  })
+
+  test("pointing at a model shows its levels at once, with no press, and a level pressed then picks that model", () => {
+    const { dialog, columns, chose, press } = shown(READ(PICKS), picked("work-pi", "haiku-x", null), "none")
+    expect(columns()).toEqual(["Programs", "Models of work-pi"])
+    expect(dialog.querySelector("[data-no-levels]")?.textContent).toBe("Haiku X has no effort setting")
+    pointerOnto(within(dialog).getByRole("option", { name: "Opus X" }), 200, 100)
+    expect(columns()).toEqual(["Programs", "Models of work-pi", "Effort of Opus X"])
+    press("high")
+    expect(chose).toEqual([picked("work-pi", "opus-x", "high")])
+  })
+
+  test("pointing at another model while one with levels is shown moves the levels to it, never the check", () => {
+    const { dialog, options, marked } = shown(READ({ ...PICKS, entries: [entry("work-pi", true, listed([OPUS, offer("sonnet-x", "Sonnet X", ["min", "max"])]))] }), picked("work-pi", "opus-x", "high"), "none")
+    expect(options("Effort of Opus X")).toEqual(["the model's own", "low", "high"])
+    pointerOnto(within(dialog).getByRole("option", { name: "Sonnet X" }), 200, 120)
+    expect([options("Effort of Sonnet X"), marked()]).toEqual([["the model's own", "min", "max"], ["work-pi", "Opus X"]])
+  })
+
+  test("the levels column keeps its place while models without levels are pointed at, so the rows never move under the pointer", () => {
+    const { dialog } = shown(READ(PICKS), picked("work-pi", "opus-x", "high"), "none")
+    fireEvent.mouseEnter(within(dialog).getByRole("option", { name: "Haiku X" }), { clientX: 200, clientY: 120 })
+    expect(dialog.querySelectorAll("[data-levels]")).toHaveLength(1)
+    fireEvent.mouseEnter(within(dialog).getByRole("option", { name: "the program's own choice" }), { clientX: 200, clientY: 60 })
+    expect([dialog.querySelectorAll("[data-levels]").length, dialog.querySelector("[data-no-levels]")?.textContent]).toEqual([1, "The program picks its own effort"])
+  })
+
+  test("a pointer heading for the levels across other rows is aiming: only a move into the column's left edge counts, and never one going left or down the list", () => {
+    const box = { left: 400, top: 40, bottom: 440, width: 168 } as DOMRect
+    expect(headsFor({ x: 200, y: 100 }, { x: 240, y: 110 }, box)).toBe(true)
+    expect(headsFor({ x: 200, y: 100 }, { x: 205, y: 160 }, box)).toBe(false)
+    expect(headsFor({ x: 240, y: 110 }, { x: 200, y: 100 }, box)).toBe(false)
+    expect(headsFor({ x: 200, y: 100 }, { x: 240, y: 110 }, { ...box, width: 0 } as DOMRect)).toBe(false)
+  })
+
+  const SONNET_LEVELS = offer("sonnet-x", "Sonnet X", ["min", "max"])
+  const TWO_LEVELLED: Pickable = { ...PICKS, entries: [entry("work-pi", true, listed([OPUS, SONNET_LEVELS]))] }
+  const LEVELS_BOX = { left: 400, right: 568, top: 40, bottom: 440, width: 168, height: 400, x: 400, y: 40 }
+
+  const aimingFrom = (dialog: HTMLElement) => {
+    const levels = dialog.querySelector<HTMLElement>("[data-levels]")!
+    levels.getBoundingClientRect = () => ({ ...LEVELS_BOX, toJSON: () => LEVELS_BOX }) as DOMRect
+    fireEvent.mouseEnter(within(dialog).getByRole("option", { name: "Opus X" }), { clientX: 196, clientY: 100 })
+    fireEvent.mouseMove(within(dialog).getByRole("option", { name: "Opus X" }), { clientX: 200, clientY: 100 })
+    fireEvent.mouseEnter(within(dialog).getByRole("option", { name: "Sonnet X" }), { clientX: 240, clientY: 110 })
+  }
+
+  test("a pointer crossing a model on its way to the levels keeps the model it left; resting there a moment shows that model's levels", () => {
+    const { dialog, columns, clock } = shown(READ(TWO_LEVELLED), picked("work-pi", "opus-x", "high"), "none")
+    aimingFrom(dialog)
+    expect(columns()).toEqual(["Programs", "Models of work-pi", "Effort of Opus X"])
+    act(() => clock.advance(199))
+    expect(columns()).toEqual(["Programs", "Models of work-pi", "Effort of Opus X"])
+    act(() => clock.advance(1))
+    expect(columns()).toEqual(["Programs", "Models of work-pi", "Effort of Sonnet X"])
+  })
+
+  test("a level reached before that moment passes is a level of the model the pointer left", () => {
+    const { dialog, columns, clock, chose } = shown(READ(TWO_LEVELLED), picked("work-pi", "opus-x", "high"), "none")
+    aimingFrom(dialog)
+    fireEvent.mouseEnter(within(dialog).getByRole("option", { name: "low" }), { clientX: 410, clientY: 120 })
+    act(() => clock.advance(500))
+    expect(columns()).toEqual(["Programs", "Models of work-pi", "Effort of Opus X"])
+    fireEvent.click(within(dialog).getByRole("option", { name: "low" }))
+    expect(chose).toEqual([picked("work-pi", "opus-x", "low")])
+  })
+
+  test("a model pressed while the pointer still aims keeps the cursor on that model's levels once the moment passes", () => {
+    const { dialog, clock, under } = shown(READ(TWO_LEVELLED), picked("work-pi", "opus-x", "high"), "none")
+    aimingFrom(dialog)
+    fireEvent.click(within(dialog).getByRole("option", { name: "Sonnet X" }))
+    const pressed = under()
+    act(() => clock.advance(500))
+    expect(under()).toEqual(pressed)
+  })
+
+  test("a pointer that leaves the list drops the model it was crossing, and its next point only marks where it is", () => {
+    const { dialog, columns, clock, under } = shown(READ(TWO_LEVELLED), picked("work-pi", "opus-x", "high"), "none")
+    aimingFrom(dialog)
+    fireEvent.mouseLeave(dialog.querySelector("[data-picker-list]")!)
+    act(() => clock.advance(500))
+    expect(columns()).toEqual(["Programs", "Models of work-pi", "Effort of Opus X"])
+    fireEvent.mouseEnter(within(dialog).getByRole("option", { name: "the program's own choice" }), { clientX: 200, clientY: 100 })
+    expect(under()).toEqual(["Opus X"])
+  })
+
+  test("a key pressed while the pointer aims keeps the cursor where the keys put it, and the model the pointer crossed is not shown later", () => {
+    const { dialog, columns, clock, under, key } = shown(READ(TWO_LEVELLED), picked("work-pi", "opus-x", "high"), "none")
+    aimingFrom(dialog)
+    key("ArrowUp")
+    act(() => clock.advance(500))
+    expect([columns(), under()]).toEqual([["Programs", "Models of work-pi"], ["the program's own choice"]])
+  })
+
+  test("opened before what may be picked is read, it opens on what the Tendy runs on once the list arrives", () => {
+    const props = { title: "Runs on", titleRow: "drawn", anchor: FROM_OPENER, chosen: picked("spare", null, null), now: NOT_STARTED, ladders: "each", opens: OPENS_ON_ROUTE, host: pickerHost(heldRecents([], []), NEVER_ASKED), onModel: null, onChoose: () => {}, onSettings: () => {}, onClose: () => {} } as const
+    const view = render(<RoutePicker {...props} picks={{ kind: "reading" }} />, { wrapper: Timed })
+    view.rerender(<RoutePicker {...props} picks={READ(PICKS)} />)
+    const dialog = view.getByRole("dialog", { name: "Runs on" })
+    const raised = within(within(dialog).getByRole("listbox", { name: "Programs" })).getAllByRole("option").filter((one) => one.hasAttribute("data-checked")).map((one) => one.getAttribute("aria-label"))
+    expect([raised, within(dialog).getByRole("listbox", { name: "Models of spare" }) !== null]).toEqual([["spare"], true])
   })
 
   test("a program never asked says so and still offers its own choice", () => {
@@ -307,65 +421,98 @@ describe("following the fallbacks", () => {
 
   const ONE_MAP: Pickable = { ...PICKS, ladders: [LadderName.spelled("agents")] }
   const SEAT_ONE: PickedCredential = { kind: "home", name: "seat one" }
-  const heads = (dialog: HTMLElement): readonly string[] => within(dialog).queryAllByRole("heading").map((one) => one.textContent ?? "")
-  const follows = (dialog: HTMLElement): readonly string[] => within(dialog).queryAllByRole("button", { name: /^Follow/ }).map((one) => one.textContent ?? "")
-  const followed = (dialog: HTMLElement): readonly string[] => [...dialog.querySelectorAll("[data-followed]")].map((one) => one.textContent ?? "")
-  const checked = (dialog: HTMLElement): number => [...dialog.querySelectorAll("[data-followed]")].filter((one) => one.querySelector("[data-check]") !== null).length
 
-  test("following, the mark is on the fallbacks alone, they are what the picker opens on, and the map is headed by its name with its cards in order and the one the Tendy stands on marked", () => {
-    const now = runs("work-pi", SEAT_ONE,null)
-    const { dialog, marked, columns } = shownOn(READ(ONE_MAP), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
-    expect([marked(), columns(), followed(dialog), checked(dialog)]).toEqual([["Fallbacks"], ["Programs"], ["agents"], 1])
-    expect([heads(dialog), cardsIn(dialog, "agents")]).toEqual([["agents"], ["work-pi · seat one · now", "spare · the machine's own sign-in"]])
+  test("following, the mark is on the fallbacks and the map followed, the picker opens with the cursor on that map, and its row lists its cards in order with the one the Tendy stands on marked now", () => {
+    const now = runs("work-pi", SEAT_ONE, null)
+    const { dialog, marked, columns, options, under } = shownOn(READ(ONE_MAP), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
+    expect([marked(), columns(), options("Fallbacks"), under()]).toEqual([["Fallbacks", "agents"], ["Programs", "Fallbacks"], ["agents"], ["agents"]])
+    expect(cardsIn(dialog, "agents")).toEqual(["work-pi · seat one · now", "spare · the machine's own sign-in"])
     expect(within(within(dialog).getByRole("list", { name: "agents" })).getAllByRole("listitem").map((one) => one.getAttribute("data-stands"))).toEqual(["", null])
-    expect(follows(dialog)).toEqual([])
   })
 
   test("held by a limit, the card it stands on says now and nothing more, for the footer says the limit", () => {
-    const now = runs("work-pi", SEAT_ONE,"seat one reached its 5h limit and is free again at 15:00.")
+    const now = runs("work-pi", SEAT_ONE, "seat one reached its 5h limit and is free again at 15:00.")
     const { dialog } = shownOn(READ(ONE_MAP), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
     expect(cardsIn(dialog, "agents")).toEqual(["work-pi · seat one · now", "spare · the machine's own sign-in"])
     expect(within(dialog).getAllByText("seat one reached its 5h limit and is free again at 15:00.")).toHaveLength(1)
   })
 
-  test("every map the garden offers is its own headed section in order, the followed one marking where the Tendy stands, and each map not followed offers following it under it", () => {
-    const now = runs("spare", OWN_SIGN_IN,null)
-    const { dialog, chose } = shownOn(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("solo") }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
-    expect(heads(dialog)).toEqual(["agents", "solo"])
-    expect([followed(dialog), checked(dialog)]).toEqual([["solo"], 1])
+  test("among several maps, the garden's fallbacks lead as one row, then every map in order as a row of its own; a row pressed follows it", () => {
+    const now = runs("spare", OWN_SIGN_IN, null)
+    const { dialog, chose, options, marked, press } = shownOn(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("solo") }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
+    expect([options("Fallbacks"), marked()]).toEqual([["The garden's fallbacks", "agents", "solo"], ["Fallbacks", "solo"]])
     expect([cardsIn(dialog, "agents"), cardsIn(dialog, "solo")]).toEqual([["work-pi · seat one", "spare · the machine's own sign-in"], ["spare · the machine's own sign-in · now"]])
-    expect(follows(dialog)).toEqual(["Follow the garden's fallbacks", "Follow agents"])
-    fireEvent.click(within(dialog).getByRole("button", { name: "Follow agents" }))
-    expect(chose).toEqual([{ kind: "ladder", ladder: LadderName.spelled("agents") }])
+    press("agents")
+    press("The garden's fallbacks")
+    expect(chose).toEqual([{ kind: "ladder", ladder: LadderName.spelled("agents") }, { kind: "garden" }])
+  })
+
+  test("the row followed, pressed again, closes the picker and changes nothing", () => {
+    const { press, chose, closed } = shown(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("solo") }, "each")
+    press("solo")
+    expect([chose, closed]).toEqual([[], ["close"]])
   })
 
   test("the second map followed is the one checked, and now goes on its card, never on the first map that also holds the account", () => {
-    const now = runs("spare", OWN_SIGN_IN,null)
-    const { dialog } = shownOn(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("solo") }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
-    expect([followed(dialog), cardsIn(dialog, "agents").filter((one) => one.endsWith(" · now"))]).toEqual([["solo"], []])
+    const now = runs("spare", OWN_SIGN_IN, null)
+    const { dialog, marked } = shownOn(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("solo") }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
+    expect([marked(), cardsIn(dialog, "agents").filter((one) => one.endsWith(" · now"))]).toEqual([["Fallbacks", "solo"], []])
   })
 
-  test("following the garden among several maps, the window is not told which map serves, so the garden's line is checked and no card says now", () => {
-    const now = runs("spare", OWN_SIGN_IN,null)
-    const { dialog } = shownOn(READ(PICKS), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
-    expect([followed(dialog), checked(dialog)]).toEqual([["The garden's fallbacks"], 1])
+  test("following the garden among several maps, the window is not told which map serves, so the garden's row is checked and no card says now", () => {
+    const now = runs("spare", OWN_SIGN_IN, null)
+    const { dialog, marked } = shownOn(READ(PICKS), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now })
+    expect(marked()).toEqual(["Fallbacks", "The garden's fallbacks"])
     expect([...cardsIn(dialog, "agents"), ...cardsIn(dialog, "solo")].filter((one) => one.endsWith(" · now"))).toEqual([])
   })
 
-  test("on a pick, a garden's one map offers following the garden's fallbacks under its cards, and nothing is marked as stood on", () => {
-    const now = runs("work-pi", SEAT_ONE,null)
-    const { dialog, press, chose, marked } = shownOn(READ(ONE_MAP), picked("work-pi", "opus-x", "high"), "each", OPENS_ON_ROUTE, { ...QUIET, now })
+  test("offered the garden's fallbacks alone, its maps are shown and cannot be pressed", () => {
+    const { dialog, chose, options } = shown(READ(PICKS), null, "garden")
+    expect(options("Fallbacks")).toEqual(["The garden's fallbacks", "agents", "solo"])
+    const agents = within(dialog).getByRole("option", { name: "agents" })
+    expect(agents.getAttribute("aria-disabled")).toBe("true")
+    fireEvent.click(agents)
+    expect(chose).toEqual([])
+  })
+
+  test("on a pick, a garden's one map is a row that follows the garden's fallbacks, and nothing is marked as stood on", () => {
+    const now = runs("work-pi", SEAT_ONE, null)
+    const { dialog, press, chose, marked, options } = shownOn(READ(ONE_MAP), picked("work-pi", "opus-x", "high"), "each", OPENS_ON_ROUTE, { ...QUIET, now })
     press("Fallbacks")
-    expect([marked(), heads(dialog), cardsIn(dialog, "agents"), follows(dialog), followed(dialog)]).toEqual([["work-pi"], ["agents"], ["work-pi · seat one", "spare · the machine's own sign-in"], ["Follow the garden's fallbacks"], []])
-    fireEvent.click(within(dialog).getByRole("button", { name: "Follow the garden's fallbacks" }))
+    expect([marked(), options("Fallbacks"), cardsIn(dialog, "agents")]).toEqual([["work-pi"], ["agents"], ["work-pi · seat one", "spare · the machine's own sign-in"]])
+    press("agents")
     expect(chose).toEqual([{ kind: "garden" }])
   })
 
-  test("with the fallbacks looked at, the search field stays drawn above the first map's head, and typing still searches every model", () => {
+  test("a map with no cards says so in its row", () => {
+    const { dialog } = shown(READ({ ...PICKS, maps: [] }), { kind: "garden" }, "each")
+    expect(within(within(dialog).getByRole("option", { name: "agents" })).getByText(NO_CARDS)).toBeDefined()
+  })
+
+  test("the fallbacks are walked by keys like any list: right goes in, up and down move, Enter follows", () => {
+    const { key, under, chose } = shown(READ(PICKS), null, "each")
+    expect(under()).toEqual(["Fallbacks"])
+    key("ArrowRight")
+    expect(under()).toEqual(["The garden's fallbacks"])
+    key("ArrowDown")
+    key("ArrowDown")
+    expect(under()).toEqual(["solo"])
+    key("Enter")
+    expect(chose).toEqual([{ kind: "ladder", ladder: LadderName.spelled("solo") }])
+  })
+
+  test("a pointer moving across the fallbacks takes the cursor, as it does across models", () => {
+    const { dialog, under } = shown(READ(PICKS), null, "each")
+    fireEvent.mouseMove(within(dialog).getByRole("option", { name: "agents" }), { clientX: 200, clientY: 100 })
+    fireEvent.mouseMove(within(dialog).getByRole("option", { name: "agents" }), { clientX: 204, clientY: 104 })
+    expect(under()).toEqual(["agents"])
+  })
+
+  test("with the fallbacks looked at, the search field stays drawn above the first map's row, and typing still searches every model", () => {
     const { dialog } = shown(READ(ONE_MAP), { kind: "garden" }, "each")
     const field = within(dialog).getByRole("searchbox", { name: "Search models" })
-    const head = within(dialog).getByRole("heading", { name: "agents" })
-    expect(field.compareDocumentPosition(head) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    const row = within(dialog).getByRole("option", { name: "agents" })
+    expect(field.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     fireEvent.change(field, { target: { value: "haiku" } })
     expect(within(dialog).getByRole("listbox", { name: "Models found" })).toBeDefined()
   })
@@ -531,25 +678,44 @@ describe("from the keyboard", () => {
     expect(closed).toEqual(["close"])
   })
 
-  test("the cursor opens on what is marked: the level picked, or the fallbacks followed", () => {
+  test("the cursor opens on what is marked: the level picked, or the map followed", () => {
     expect(shown(READ(PICKS), picked("work-pi", "opus-x", "high"), "each").under()).toEqual(["high"])
     cleanup()
-    expect(shown(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("solo") }, "each").under()).toEqual(["Fallbacks"])
+    expect(shown(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("solo") }, "each").under()).toEqual(["solo"])
   })
 
   test("the fill is the cursor only and the check the choice only: one fill in the whole dropdown, by keys or by pointer", () => {
-    const { dialog, key, marked } = shown(READ(PICKS), picked("work-pi", "opus-x", "high"), "none")
+    const { dialog, key } = shown(READ(PICKS), picked("work-pi", "opus-x", "high"), "none")
     const filled = () => within(dialog).getAllByRole("option").filter((one) => one.classList.contains("bg-hover") || one.classList.contains("bg-selected")).map((one) => one.getAttribute("aria-label"))
     const checked = () => within(dialog).getAllByRole("option").filter((one) => one.querySelector("[data-check]") !== null).map((one) => one.getAttribute("aria-label"))
-    expect([filled(), checked(), marked()]).toEqual([["high"], ["Opus X", "high"], ["work-pi", "Opus X", "high"]])
+    expect([filled(), checked()]).toEqual([["high"], ["Opus X", "high"]])
     key("ArrowUp")
     expect([filled(), checked()]).toEqual([["low"], ["Opus X", "high"]])
-    fireEvent.mouseEnter(within(dialog).getByRole("option", { name: "Haiku X" }))
-    expect([filled(), checked()]).toEqual([["Haiku X"], ["Opus X", "high"]])
-    fireEvent.mouseLeave(within(dialog).getByRole("option", { name: "Haiku X" }))
-    fireEvent.mouseEnter(within(dialog).getByRole("option", { name: "the model's own" }))
-    key("ArrowDown")
-    expect(filled()).toEqual(["high"])
+    pointerOnto(within(dialog).getByRole("option", { name: "the model's own" }), 500, 60)
+    expect(filled()).toEqual(["the model's own"])
+    fireEvent.mouseEnter(within(dialog).getByRole("option", { name: "Haiku X" }), { clientX: 200, clientY: 120 })
+    expect([filled(), checked()]).toEqual([["Haiku X"], ["Opus X"]])
+    key("ArrowUp")
+    expect(filled()).toEqual(["Opus X"])
+  })
+  test("a pointer that has not moved never takes the cursor from the keys, as when the list scrolls under it", () => {
+    const { dialog, key } = shown(READ(PICKS), picked("work-pi", "opus-x", "high"), "none")
+    const filled = () => within(dialog).getAllByRole("option").filter((one) => one.classList.contains("bg-hover")).map((one) => one.getAttribute("aria-label"))
+    pointerOnto(within(dialog).getByRole("option", { name: "Haiku X" }), 200, 120)
+    key("ArrowUp")
+    expect(filled()).toEqual(["Opus X"])
+    fireEvent.mouseEnter(within(dialog).getByRole("option", { name: "the program's own choice" }), { clientX: 200, clientY: 120 })
+    expect(filled()).toEqual(["Opus X"])
+  })
+
+  test("a row that comes to rest under a pointer as the list opens never takes the cursor; the pointer moving does", () => {
+    const { dialog, key } = shown(READ(PICKS), picked("work-pi", "opus-x", "high"), "none")
+    const filled = () => within(dialog).getAllByRole("option").filter((one) => one.classList.contains("bg-hover")).map((one) => one.getAttribute("aria-label"))
+    key("ArrowUp")
+    fireEvent.mouseEnter(within(dialog).getByRole("option", { name: "Haiku X" }), { clientX: 200, clientY: 120 })
+    expect(filled()).toEqual(["low"])
+    fireEvent.mouseMove(within(dialog).getByRole("option", { name: "Haiku X" }), { clientX: 204, clientY: 122 })
+    expect(filled()).toEqual(["Haiku X"])
   })
 
   test("the rail shows which program's list is open as the kit's segment, raised, never with the cursor's fill", () => {
@@ -601,11 +767,11 @@ describe("the models picked lately lead (from SessionSurface.tsx)", () => {
   })
 
   test("a pick of a model is recorded with its program, whether chosen at once or through its level; the program's own choice and following the fallbacks record nothing", () => {
-    const { dialog, noted, chose, press } = shownOn(READ(THREE), picked("work-pi", null, null), "each", OPENS_ON_ROUTE, QUIET)
+    const { noted, chose, press } = shownOn(READ(THREE), picked("work-pi", null, null), "each", OPENS_ON_ROUTE, QUIET)
     press("Haiku X")
     press("the program's own choice")
     press("Fallbacks")
-    fireEvent.click(within(dialog).getByRole("button", { name: "Follow the garden's fallbacks" }))
+    press("agents")
     press("work-pi")
     press("Opus X")
     press("high")

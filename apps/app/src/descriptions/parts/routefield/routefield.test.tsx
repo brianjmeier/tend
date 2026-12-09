@@ -36,7 +36,7 @@ test("a RouteField shows what is chosen, opens the route picker on the picks the
   })
   const picker = view.getByRole("dialog", { name: "Runs on" })
   expect(view.getByRole("button", { name: "Choose" }).getAttribute("aria-expanded")).toBe("true")
-  fireEvent.click(within(picker).getByRole("button", { name: "Follow strong" }))
+  fireEvent.click(within(picker).getByRole("option", { name: "strong" }))
   expect(heard).toEqual([["Run this Tendy on what the person chose.", { kind: "set", value: "strong" }]])
   expect([view.queryByRole("dialog"), view.getByText("strong") !== null]).toEqual([null, true])
 })

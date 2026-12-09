@@ -64,12 +64,15 @@ const WARNED: RoutingEvent = { kind: "warned" }
 
 const WAKE: RoutingEvent = { kind: "wake" }
 
+const PINNED: RoutingEvent = { kind: "pinned" }
+
 export const routing = (options: RoutingOptions): Routing => {
   const { world, models, turns, runs, conversations, roleOf, touched, report, names } = options
   const pending = new Set<TendyId>()
   const refusedTurn = new Set<TendyId>()
   const handingOff = new Set<TendyId>()
   const moving = new Set<TendyId>()
+  const redecide = new Set<TendyId>()
   const waiting = new Map<TendyId, Move>()
   const streaks = new Map<TendyId, number>()
   const holds = new Map<TendyId, Until>()
@@ -138,6 +141,10 @@ export const routing = (options: RoutingOptions): Routing => {
     await route(tendy, why.kind === "left" ? { kind: "refused", refusal: why.refusal } : IDLE)
   }
 
+  const redecided = async (tendy: TendyId): Promise<void> => {
+    if (redecide.delete(tendy)) await route(tendy, PINNED)
+  }
+
   const switchTo = (tendy: TendyId, from: Route, move: Move, handover: Handover): void => {
     const { to, why } = move
     ticking.clear(tendy, "retry")
@@ -152,13 +159,16 @@ export const routing = (options: RoutingOptions): Routing => {
       .then((refusal) =>
         inOrder(async () => {
           if (refusal === DROPPED) return
+          if (refusal !== null && refusal.kind.kind === "invalid") return void redecide.add(tendy)
           moving.delete(tendy)
           if (refusal === null) await landed(tendy, from, move)
-          else if (refusal.kind.kind !== "gone") await unmoved(tendy, to, why)
+          else if (refusal.kind.kind === "unreachable") await unmoved(tendy, to, why)
+          await redecided(tendy)
         }),
       )
       .catch((error: unknown) => {
         moving.delete(tendy)
+        redecide.delete(tendy)
         report(`moving ${tendy}`, error)
       })
   }
@@ -285,6 +295,7 @@ export const routing = (options: RoutingOptions): Routing => {
       refusedTurn.delete(tendy)
       handingOff.delete(tendy)
       moving.delete(tendy)
+      redecide.delete(tendy)
       waiting.delete(tendy)
       holds.delete(tendy)
       lastRefusal.delete(tendy)
