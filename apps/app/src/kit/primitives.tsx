@@ -89,13 +89,13 @@ export function Press({ kind, icon, children, onClick }: { readonly kind: PressK
 
 export type NavLevel = "window" | "page"
 
-const NAV_LEVEL: Readonly<Record<NavLevel, string>> = { window: "min-h-8 text-ink", page: "min-h-7 px-2 text-muted touch:px-3" }
+const NAV_LEVEL: Readonly<Record<NavLevel, string>> = { window: "text-ink", page: "px-2 text-muted touch:px-3" }
 
 export const NAV_GLYPH = 14
 
-export const navRowClass = (level: NavLevel): string => cx("flex w-full min-w-0 cursor-pointer select-none items-center gap-x-2 rounded-row py-1 text-left text-ui touch:min-h-11", NAV_LEVEL[level], FOCUS_RING)
+export const navRowClass = (level: NavLevel): string => cx("flex min-h-8 w-full min-w-0 cursor-pointer select-none items-center gap-x-2 rounded-row py-1 text-left text-ui aria-[current]:text-ink touch:min-h-11", NAV_LEVEL[level], FOCUS_RING)
 
-export const navGround = (current: boolean): string => (current ? "bg-selected font-semibold text-ink" : "hover:bg-hover hover:text-ink")
+export const navGround = (current: boolean): string => (current ? "bg-selected font-semibold" : "hover:bg-hover hover:text-ink")
 
 export const iconButtonClass = (active: boolean, className: string): string =>
   cx(
