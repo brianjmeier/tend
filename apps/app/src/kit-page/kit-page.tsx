@@ -230,12 +230,16 @@ const withReference = (value: Json): Json => {
   return { ...listed, items: listed.items.map((item, at) => (at === 0 ? { ...item, reference: "#482", opens: null } : item)) } as Json
 }
 
+const UNREVIVED = TendyId.spelled("t-ember")
+
 const holdingMore = (data: Data): Data => ({
   ...data,
+  automations: data.automations.map((one) => (one.garden === UNREVIVED ? { ...one, automations: "on" } : one)),
   moves: [KIT_MOVE],
   asks: [...data.asks, KIT_PROPOSES, KIT_LANDS],
   tendies: data.tendies.map((tendy) => {
     const read = { ...tendy, readings: tendy.readings?.map((reading) => (reading.read.kind === "read" && reading.source.name === "databases.leases" ? { ...reading, read: { ...reading.read, value: withReference(reading.read.value) } } : reading)) ?? null }
+    if (tendy.id === UNREVIVED) return { ...read, state: { kind: "stoppedByDaemon", revival: { kind: "refused", why: `${standInName(UNREVIVED)} could not be launched again: the program pi is not listed: list it under Programs in the garden's settings` } } }
     return tendy.id === HOLDING ? { ...read, holds: { toolkits: [{ toolkit: ToolkitId.spelled("follow-ups"), name: "Follow-ups", from: [{ kind: "garden", at: KIT_HERE }] }], listeners: [], looking: { kind: "looks" } } } : read
   }),
 })
