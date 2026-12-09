@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
+import { cx } from "./kit/icons"
+
 export const DRAGS = "deep"
 
 export const ROOM_DOWN = "min-h-[max(var(--spacing-head),var(--lights-down,0px))]"
@@ -11,7 +13,11 @@ export const ROOM_START_IN_SIDE = "ps-[max(0px,calc(var(--lights-across,0px)-var
 
 const PAGE_STRIP = "min-h-[var(--lights-down,0px)] flex-none"
 
-const FRAME_STRIP = `flex min-h-[var(--lights-down,0px)] flex-none flex-col justify-center gap-1.5 bg-chrome py-1.5 pe-1.5 ${ROOM_START} empty:hidden`
+const FRAME_STRIP = `flex min-h-[var(--lights-down,0px)] flex-none flex-col justify-center gap-1.5 bg-chrome py-3 pe-1.5 ${ROOM_START} empty:hidden`
+
+const UNDER_A_NOTICE = "[[data-window-strip]:not(:empty)+&]:[--lights-across:0px] [[data-window-strip]:not(:empty)+&]:[--lights-down:0px]"
+
+const IN_THE_PAGE = "flex flex-col gap-1.5 p-3 empty:hidden"
 
 type Top = { readonly into: HTMLElement | null; readonly take: () => () => void }
 
@@ -27,8 +33,8 @@ export function WindowRoom({ children }: { readonly children: ReactNode }) {
   const top = useMemo(() => ({ into, take }), [into, take])
   return (
     <div data-window="" className="flex h-dvh flex-col bg-paper touch:h-full">
-      <div ref={setInto} data-window-strip="" data-ground="chrome" data-tauri-drag-region={DRAGS} className={takers > 0 ? FRAME_STRIP : PAGE_STRIP} />
-      <div data-window-page="" className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div ref={setInto} data-window-strip="" data-notices="" data-ground="chrome" data-tauri-drag-region={DRAGS} className={takers > 0 ? FRAME_STRIP : PAGE_STRIP} />
+      <div data-window-page="" className={cx("relative flex min-h-0 flex-1 flex-col overflow-y-auto", UNDER_A_NOTICE)}>
         <TopOfTheWindow.Provider value={top}>{children}</TopOfTheWindow.Provider>
       </div>
     </div>
@@ -46,5 +52,10 @@ function InTheStrip({ children }: { readonly children: ReactNode }) {
 }
 
 export function AboveTheFrame({ at, children }: { readonly at: Above; readonly children: ReactNode }) {
-  return at === "in the strip" ? <InTheStrip>{children}</InTheStrip> : children
+  if (at === "in the strip") return <InTheStrip>{children}</InTheStrip>
+  return (
+    <div data-notices="" className={IN_THE_PAGE}>
+      {children}
+    </div>
+  )
 }
