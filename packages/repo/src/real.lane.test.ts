@@ -579,15 +579,15 @@ describe("a landing on a folder with a checkout of its own", () => {
     await benchGit(["clone", "--quiet", "--", served.bare, folder], served.folder)
     await benchGit(["switch", "--quiet", "-c", "feature"], folder)
     const repo = gitRepo(world, served.under, () => REACH, GITHUB, "the bench machine")
-    const landed = async (named: string, on: string): Promise<{ readonly answer: unknown; readonly remote: Remote; readonly before: string; readonly after: string }> => {
+    const before = await pictureOf(folder)
+    const landed = async (named: string, on: string): Promise<{ readonly answer: unknown; readonly remote: Remote; readonly after: string }> => {
       const remote = parseRemote(named)
       if (typeof remote !== "string") throw new Error(`${named} is no remote`)
       const at = join(served.bench.base, on)
       answered(await repo.addWorktree(await ensured(repo, remote), branch(on), at, "kept-or-default"), "added")
       await served.bench.commit(at)
-      const before = await pictureOf(folder)
       const answer = await repo.landHead(at, null)
-      return { answer, remote, before, after: await pictureOf(folder) }
+      return { answer, remote, after: await pictureOf(folder) }
     }
 
     const plain = await landed(folder, "plain")
@@ -595,7 +595,7 @@ describe("a landing on a folder with a checkout of its own", () => {
     const instead = await landed(folder, "instead")
     const localhost = await landed(`file://localhost${folder}`, "localhost")
 
-    for (const one of [plain, instead, localhost]) expect([one.answer, one.after]).toEqual([{ kind: "refused", why: checkoutWords(one.remote) }, one.before])
+    for (const one of [plain, instead, localhost]) expect([one.answer, one.after]).toEqual([{ kind: "refused", why: checkoutWords(one.remote) }, before])
   })
 })
 

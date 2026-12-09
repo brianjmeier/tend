@@ -131,8 +131,10 @@ const tipOf = (bare: string, on: string): Promise<string> => benchGit(["--git-di
 const commitIn = async (at: string, name: string): Promise<string> => {
   await writeFile(join(at, name), `${name}\n`)
   await benchGit(["add", "-A"], at)
-  await benchGit(["commit", "--quiet", "-m", name], at)
-  return benchGit(["rev-parse", "HEAD"], at)
+  const said = await benchGit(["-c", "core.abbrev=no", "commit", "-m", name], at)
+  const id = /^\[[^\]]* ([0-9a-f]{40,64})\]/.exec(said)?.[1]
+  if (id === undefined) throw new Error(`git commit said no commit: ${said}`)
+  return id
 }
 
 const TEMPLATE_BARE = join(ROOT, "template", "shed.git")
@@ -335,7 +337,7 @@ describe("a folder that is a checkout of a GitHub repository", () => {
     const made = await shed((address) => address)
     const others = [join(made.base, "..", "work", "shed-two"), join(made.base, "..", "work", "shed-three")]
     for (const other of others) {
-      await benchGit(["clone", "--quiet", "--", made.bare, other], "/")
+      await cp(TEMPLATE_WORK, other, { recursive: true })
       await benchGit(["remote", "set-url", "origin", made.address], other)
     }
     const commands: Command[] = []
