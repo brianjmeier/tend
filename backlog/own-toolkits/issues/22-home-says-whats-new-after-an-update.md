@@ -29,7 +29,7 @@ Spec: [Your own toolkits](../spec.md)
 3. **What the page lists**:
    - new toolkits, from the registry's difference, Tend's and the person's folder's (fully code);
    - one line per landing in plain words, from a source he picks (open below);
-   - toolkits of his folder that this build refuses or that fell behind (OWN-21).
+   - toolkits of his folder that this build refuses or that fell behind (PLUG-11's "Your folder keeps up with Tend", which OWN-21 folded into).
 4. **"Set it up" on a new toolkit's line** runs its choices and setUp from the page itself, with no agent: the choices are drawn as a picker, and his pick calls setUp. It ends on the same one settings card. "Ask Home" stays beside it for when he wants to talk it through.
 5. Seen once is seen: the card goes when the page is opened or dismissed, and is kept across restarts.
 
@@ -51,3 +51,4 @@ Spec: [Your own toolkits](../spec.md)
 - 2026-12-09: ruled, where the words come from: "A line per landing". Each landing writes one line in plain words, or "none", kept in a file the build packs; new toolkits and the build number are listed by code beside them. Still open: how the page finds a toolkit's setUp (tool names or a declared field).
 - 2026-12-09: ruled, how the page finds a toolkit's setUp: "Declared field". `defineToolkit` takes a `setUp` field (its choices and its run), and the page and Home read it from the registry; Reviewers' three tools move onto it (OWN-20, option B). The SDK change waits for PLUG-30's `results` field to land on main, as both change `defineToolkit`.
 - 2026-12-09: ruled: "Wait for PLUG-30". Built once PLUG-30's `results` field is on main.
+- 2026-12-09: the declared `setUp` field is the `setup` a toolkit declares in [flows-spec.md](../../toolkit-plugins/flows-spec.md) ("The toolkit declares its needs and setup"). Built here first for one toolkit; the spec's per-role carries and board are the same data `reviewers.setUp` writes today.

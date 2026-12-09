@@ -2022,7 +2022,7 @@ Keeping a way of working that worked, as toolkits and roles a person owns. Why: 
 | [OWN-18 — A toolkit declares components, and a role, a garden or another component picks one by name](own-toolkits/issues/18-a-layout-is-kept-in-a-toolkit.md) | task | needs-triage |
 | [OWN-19 — Settings are picked, not typed](own-toolkits/issues/19-settings-are-picked-not-typed.md) | task | needs-triage |
 | [OWN-20 — A toolkit sets itself up and takes itself down, when Home is asked](own-toolkits/issues/20-a-toolkit-sets-itself-up-and-takes-itself-down.md) | feature | in-review |
-| [OWN-21 — Tend brings your folder's toolkits up to its SDK, and you hear about it](own-toolkits/issues/21-tend-brings-your-folders-toolkits-up-to-its-sdk.md) | feature | needs-triage |
+| [OWN-21 — Tend brings your folder's toolkits up to its SDK, and you hear about it](own-toolkits/issues/21-tend-brings-your-folders-toolkits-up-to-its-sdk.md) | feature | wontfix |
 | [OWN-22 — Home says what is new after an update, and offers to set up a new toolkit](own-toolkits/issues/22-home-says-whats-new-after-an-update.md) | feature | needs-triage |
 
 ## Home's Tendy over your other windows

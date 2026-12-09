@@ -161,6 +161,8 @@ system of upgrade + share later."
    - one lock line per toolkit, "plugin" leaves, toolkits.*
    - install and update from an address, dependents checked on update
    - Brian's folder adopted; finding toolkits in Settings (answer 4)
+   - your folder keeps up with Tend: refused is Needs you, behind is
+     one line, Update is code (below)
 ```
 
 The sections below describe the whole move; the v1 parts wait.
@@ -301,6 +303,9 @@ one off is a setting, not an uninstall.
 - The `tests/own` examples become toolkits installed from Tend's own
   address (finding them in Settings is later, answer 4). They stay loaded in
   the tree's tests as now.
+- 9 Dec: gap answer 12 retires his copies of the shipped five, so after
+  v0 only Upkeep and what he adopts later stay; see "Your folder keeps up
+  with Tend".
 - Brian's folder (`~/dev/ai-sharing/brian-setup/tend-gardens`) has no lock;
   its source commits are in README prose. Each toolkit there is adopted (a
   lock line written for the copy as it stands) or installed again from its
@@ -608,6 +613,95 @@ one-time allows, no refused-until-the-person-speaks memory,
 with 128 calls and 60 s for each `when` and `then`
 (`apps/daemon/src/isolate/index.ts:16-26`). Work that needs judgment, such as
 resolving a rebase's conflicts, still wakes the agent.
+
+## Your folder keeps up with Tend
+
+Folded in from OWN-21, 9 Dec. Brian, after a side session hand-fixed his
+folder: "we should have a process for tend to update toolkits to new
+versions. Doing this outside tend and without me even knowing if i need to
+is bad ux". The same day `defineToolkit` began to require `words`
+(`d7c4f2b63e`), and his Tend refused all four of his folder's toolkits at
+load without anyone being told. Asked whether this is a separate thing:
+"plugins and toolkits should be the same, didn't we unify alreadY?"
+
+### What exists
+
+- A lock line records where a copy came from, at which revision, and a hash
+  of its files (PLUG-05, `plugins.lock`). At load, a line whose `writtenFor`
+  is newer than this Tend's `SDK_INTERFACE` refuses its toolkits in words
+  (`lockedIn`, `apps/daemon/src/registry/index.ts:190`).
+- That check cannot see the case that started this: a new required field
+  leaves `SDK_INTERFACE` as it is (AFTER-189), so a folder written for an
+  older Tend passes it and is refused only when its declaration is read.
+- One refused toolkit no longer refuses the rest of the folder (PLUG-01),
+  and a toolkit missing a required field is refused by name in the SDK's
+  words (AFTER-189). The refusals show in Settings under the folder and to
+  a Tendy that calls `saving.where`. Nothing draws attention to them: no
+  item on Home, nothing on Needs you.
+- Update fetches the source when asked, shows what changed, and replaces
+  the files on a press. A copy changed by hand is said to be, and never
+  overwritten (PLUG-07, FD-R35).
+- A compiled build knows the commit it was made from (`builtFromOf`,
+  `apps/daemon/src/itself.ts:42`); a build run from source does not.
+- PLUG-21 already asks that a toolkit written for an older Tend be refused
+  in words when the folder is read, and that an install say beforehand
+  which toolkits the new version refuses.
+
+### What v0 already takes off the table
+
+Gap answer 12 moves review loop, Reviewers, Step back, follow-ups and
+approval into Tend's `toolkits/`, and retires Brian's copies with the same
+ids. A shipped toolkit is built with the app, so it is never behind the app.
+After v0, his folder holds only what is his own (Upkeep) and anything he
+adopts later. What follows is for those.
+
+### What is added, in v1
+
+Ruled 9 Dec: behind shows, quietly (3); updating is code (4); an agent who
+knows the changes sits beside it (5). The rest is lean and waits for his
+word.
+
+1. **Every copy from an address has a lock line** (lean). Adopting a copy
+   writes one with the revision it was last brought up to and the hash of
+   the copy as it stands, so a copy fixed by hand before adoption is not
+   called changed. A toolkit with no line is his own: it is never called
+   behind, and a refusal of it offers only Ask Home.
+2. **Refused at load is Needs you** (lean). A toolkit the SDK refuses
+   becomes one item on Home's Needs you: its name and the SDK's words
+   (PLUG-21's refusal), with Update when its source has a newer revision
+   and the copy is unchanged, and Ask Home (5) always.
+3. **Behind is one quiet line, not an alarm.** Ruled 9 Dec: "yes, but with a
+   smaller msg, dont oversell it". When a lock line's source has a newer
+   revision of the toolkit, its row in Settings › Toolkits says so in one
+   short line, with Update or Ask Home beside it. It does not appear on
+   Needs you. Lean, how it is known: for a copy from Tend's own repository
+   (a lock source naming it, with the toolkit's path inside it), the build
+   packs each of its toolkits' last-changed commits, so no network is
+   needed; a build that does not know its commit says nothing. Any other
+   address is looked at only when the person asks for an update.
+4. **Updating is code.** Ruled 9 Dec ("what Builder?"): Update is
+   PLUG-07's update: fetch, show what changed, replace, move the lock line.
+   No Tendy is started for it.
+5. **Ask Home beside every row.** Ruled 9 Dec: Brian wants "an agent
+   that's aware of the changes … a new button there on the board component
+   so you can ask an agent to explain more and guide you through decisions",
+   and asked whether that is Home or a Builder. Lean: Home. Ask Home is on
+   every row, refused or behind. Home is told the toolkit, what changed and
+   any refusal, explains, and decides with him. A copy edited by hand is
+   never offered Update, behind or refused, since PLUG-07 will not replace
+   it: Ask Home is its only press, and Home brings the edit across with him
+   (answer 1), starting a Builder in his folder when that is real work. He
+   talks only to Home.
+6. **What's new names them** (lean). After an update, OWN-22's page lists
+   the toolkits this build refuses, and those known to be behind without a
+   fetch, in the same words.
+
+**How it is proved**: a scratch daemon and folder. A toolkit missing a
+required field shows on Needs you in the SDK's words while its neighbour
+serves. A copy from Tend's repository whose source moved shows one line in
+Settings, not a Needs you item, and its Update replaces the files and moves
+the line. An edited copy offers only Ask Home. Ask Home on any row starts a
+turn of Home's that names the toolkit, what changed and the refusal.
 
 ## Still open
 

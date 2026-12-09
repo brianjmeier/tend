@@ -1,5 +1,6 @@
 ID: OWN-21
-Status: needs-triage
+Status: wontfix
+Status was: needs-triage
 Type: feature
 Created: 2026-12-09
 Project: own-toolkits
@@ -39,3 +40,4 @@ Spec: [Your own toolkits](../spec.md)
 
 - 2026-12-09: the folder's own `.tend/sdk` was already SDK 30 and required `words`, so his Tend was refusing all four toolkits at load and nobody saw it. Brought up by hand in ai-sharing `4e87f8cacb`; the folder now type-checks against its SDK.
 - 2026-12-09: ruled: a toolkit that is only behind shows, "with a smaller msg, dont oversell it". On the Builder: "what Builder?". On plugins: "plugins and toolkits should be the same, didn't we unify alreadY?" Not yet: PLUG-11 (toolkits and plugins are one thing) is a spec still to write. What exists already does most of this ticket: a plugin's line in `plugins.lock` records where its files came from, which revision and their hash (PLUG-05), and PLUG-07's update fetches the source, shows what changed, and replaces the files on his press, never overwriting a copy changed by hand ("Keep the edit, stop updating that one", FD-R35). So the record in (1) is a lock line and the Builder in (4) goes: an update is code, and an agent is needed only for a copy he changed by hand that the SDK now refuses. Lean: fold this ticket into PLUG-11, with his folder's copies of Tend's toolkits taking lock lines.
+- 2026-12-09: folded into PLUG-11, as Brian ruled ("Yes, fold it"): the section "Your folder keeps up with Tend" in [flows-spec.md](../../toolkit-plugins/flows-spec.md) carries this ticket's rulings, without its own record file or a Builder. Its tickets follow from that spec.
