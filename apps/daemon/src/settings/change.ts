@@ -65,6 +65,8 @@ const HELD = "settings-proposed/"
 
 const heldKey = (tendy: TendyId): PartKey => parsePartKey(`${HELD}${tendy}`) as PartKey
 
+type Nothing = "read" | "changed" | "asked"
+
 type Checked = { readonly kind: "checked"; readonly chosen: readonly Chosen[]; readonly runs: readonly Worded[] } | { readonly kind: "refused"; readonly answer: Answer }
 
 type Shown = { readonly kind: "shown"; readonly changes: readonly ProposedChange[] } | { readonly kind: "refused"; readonly answer: Answer }
@@ -179,10 +181,10 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return why === null ? null : refused("invalid", handleWords(change.secret, why, shown.label))
   }
 
-  const reachRefusal = (changer: Changer, garden: TendyId): Answer | null => {
+  const reachRefusal = (changer: Changer, garden: TendyId, nothing: Nothing): Answer | null => {
     if (changer.kind !== "tendy") return null
-    if (changer.tendy !== garden && !options.above(garden).includes(changer.tendy)) return refused("denied", `${nameOf(garden)} is not your garden nor one inside it: its settings are changed by the Tendy heading it or one above, so nothing was changed`)
-    return options.hosts(garden) ? null : refused("unreachable", `${nameOf(garden)} is hosted on another machine, and a Tendy changes the settings only of a garden hosted on its own machine for now, so nothing was changed`)
+    if (changer.tendy !== garden && !options.above(garden).includes(changer.tendy)) return refused("denied", `${nameOf(garden)} is not your garden nor one inside it: its settings are changed by the Tendy heading it or one above, so nothing was ${nothing}`)
+    return options.hosts(garden) ? null : refused("unreachable", `${nameOf(garden)} is hosted on another machine, and a Tendy here reaches the settings only of a garden hosted on its own machine for now, so nothing was ${nothing}: mail the Tendy heading it, which proposes on its own card`)
   }
 
   const changeRefusal = (changer: Changer, garden: TendyId, change: SettingChange): Answer | null => {
@@ -214,7 +216,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (input.changes.length === 0) return refusing(refused("invalid", "a set names at least one change, so nothing was changed"))
     const doubled = twice(input.changes)
     if (doubled !== null) return refusing(refused("invalid", `${doubled} is named twice in the set: name each setting once, with its whole value, so nothing was changed`))
-    const unreached = reachRefusal(changer, input.garden)
+    const unreached = reachRefusal(changer, input.garden, "changed")
     if (unreached !== null) return refusing(unreached)
     const secret = secretsOf(input.changes).map((change) => secretRefusal(changer, input.garden, change)).find((one) => one !== null)
     if (secret !== undefined) return refusing(secret)
@@ -244,7 +246,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   }
 
   const read = async (changer: Changer, garden: TendyId): Promise<Answer> => {
-    const unreached = reachRefusal(changer, garden)
+    const unreached = reachRefusal(changer, garden, "read")
     if (unreached !== null) return unreached
     const offered = options.offered()
     const shown = settings.listed(garden).flatMap((one) => {
@@ -457,7 +459,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (input.ids.length === 0) return refused("invalid", "name at least one secret to ask for, so nothing was asked")
     const doubled = twice(input.ids.map((id) => ({ id })))
     if (doubled !== null) return refused("invalid", `${doubled} is named twice: name each secret once, so nothing was asked`)
-    const unreached = reachRefusal(changer, input.garden) ?? homeAway()
+    const unreached = reachRefusal(changer, input.garden, "asked") ?? homeAway()
     if (unreached !== null) return unreached
     const secrets = input.ids.map((id) => ({ id, shown: settings.declared(id) }))
     const unknown = secrets.find((one) => one.shown === null || one.shown.control.kind !== "secret")

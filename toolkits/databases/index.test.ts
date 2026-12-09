@@ -259,7 +259,7 @@ describe("databases.lease", () => {
     const { g, tend } = await withBuilder(PROJECT)
     g.choose("automations", "off")
     const answer = await tend.call("databases.lease", { needs: "db" })
-    expect([kindOf(answer), why(answer)]).toEqual(["invalid", "automations are off in this garden, so nothing would build a database: the person turns them on in the garden's settings"])
+    expect([kindOf(answer), why(answer)]).toEqual(["invalid", "automations are off in this garden, so nothing would build a database: the Tendy heading it proposes Automations on with settings.change, so mail it if it is not you"])
     expect([leaseOf(await tend.call("databases.held", {})), g.world.processes.ran()]).toEqual([{ kind: "none" }, []])
   })
 

@@ -93,6 +93,11 @@ describe("a Tendy's set with a setting the question says as code or not in words
   }
   const tendy: Changer = { kind: "tendy", tendy: HOME }
 
+  test("a Tendy reading a garden that is neither its own nor one inside it is refused in words that say nothing was read", async () => {
+    const read = await changingOf(new Map()).read({ kind: "tendy", tendy: MOSS }, HOME)
+    expect(read).toEqual(refused("denied", "Home is not your garden nor one inside it: its settings are changed by the Tendy heading it or one above, so nothing was read") as never)
+  })
+
   test("waits when a value has no words: its line says only the settings page shows the value, and its row is drawn live with what it is now", async () => {
     const changing = changingOf(new Map())
     const asked = await changing.change(tendy, { garden: HOME, changes: [{ id: SettingId.spelled("hours.limits"), value: "six hours", was: null }, { id: SettingId.spelled("agents.sound"), value: true, was: null }] })

@@ -25,7 +25,7 @@ const NOT_A_TENDY = "a database is built for a Tendy, from the worktree it works
 
 const CLOSED = "the call ended before the lease was kept"
 
-const AUTOMATIONS_OFF = "automations are off in this garden, so nothing would build a database: the person turns them on in the garden's settings"
+const AUTOMATIONS_OFF = "automations are off in this garden, so nothing would build a database: the Tendy heading it proposes Automations on with settings.change, so mail it if it is not you"
 
 type Changed<T> = { readonly kind: "written"; readonly value: T } | { readonly kind: "closed" }
 

@@ -742,7 +742,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     const whileOn = await tool(daemon, token, "tendy.listen", LISTENER)
     await daemon.stop()
     expect([whileOff, listed, whileOn]).toEqual([
-      doneAll({ kept: "ci-green", looks: "not until the person turns automations on in this garden's settings" }),
+      doneAll({ kept: "ci-green", looks: "not until Automations is on in this garden: the Tendy heading it proposes that with settings.change, so mail it if it is not you" }),
       done("listeners", [{ ...LISTENER, looks: 0, last: null, next: null }]),
       doneAll({ listening: "ci-green", firstLook: expect.any(String) }),
     ])

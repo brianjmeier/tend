@@ -1544,7 +1544,7 @@ describe("a listener while automations are off", () => {
       return null
     })
     const hand = openTend(d.calls.tendyHand(fern, { kind: "written" }, { kind: "caller" })).tend
-    expect(await hand.listen({ id: "ci", every: MINUTE, when: "async (tend) => true", then: "async () => null" })).toEqual(doneAll({ kept: "ci", looks: "not until the person turns automations on in this garden's settings" }))
+    expect(await hand.listen({ id: "ci", every: MINUTE, when: "async (tend) => true", then: "async () => null" })).toEqual(doneAll({ kept: "ci", looks: "not until Automations is on in this garden: the Tendy heading it proposes that with settings.change, so mail it if it is not you" }))
     await stepped(d, 3 * MINUTE)
     expect(looks).toEqual([])
     automations = "on"
@@ -1558,7 +1558,7 @@ describe("a listener while automations are off", () => {
     const d = await wearing(registryOf([tally("v1", tallied(), "look")], [picking(GARDENER, []), picking(WATCHER, [])]), [fern, oak], { ...YOLO, automations: (tendy) => (tendy === OAK ? "on" : "off") })
     const as = (wearer: RosterEntry) => openTend(d.calls.tendyHand(wearer, { kind: "written" }, { kind: "caller" })).tend
     const source = { id: "ci", every: MINUTE, when: "async (tend) => true", then: "async () => null" }
-    expect([await as(fern).listen(source), await as(oak).listen(source)]).toEqual([doneAll({ kept: "ci", looks: "not until the person turns automations on in this garden's settings" }), doneAll({ listening: "ci", firstLook: expect.any(String) })])
+    expect([await as(fern).listen(source), await as(oak).listen(source)]).toEqual([doneAll({ kept: "ci", looks: "not until Automations is on in this garden: the Tendy heading it proposes that with settings.change, so mail it if it is not you" }), doneAll({ listening: "ci", firstLook: expect.any(String) })])
     await d.stop()
   })
 })

@@ -349,7 +349,7 @@ export const notPinnedWords = (name: string): string => `${name} is not you nor 
 
 export const noWorktreeWords = (kind: Caller["kind"]): string => `a ${kind} has no worktree of its own; only a Tendy pushes or squashes, from its worktree`
 
-export const AUTOMATIONS_OFF = "not until the person turns automations on in this garden's settings"
+export const AUTOMATIONS_OFF = "not until Automations is on in this garden: the Tendy heading it proposes that with settings.change, so mail it if it is not you"
 
 export const ROLE_TAKEN_BY_ITS_TENDY = "a role is taken by a Tendy for itself, or changed by the Tendy one level above it: the person changes a Tendy's role from the list, and a supervisor and a toolkit's own hand change none"
 
