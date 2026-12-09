@@ -574,9 +574,23 @@ describe("a program's own call", () => {
       { glyph: "search", words: "SearchTODOdone", gist: "TODO" },
       { glyph: "external", words: "Fetchhttps://example.comdone", gist: "https://example.com" },
       { glyph: "read", words: "Use skilltdddone", gist: "tdd" },
-      { glyph: "wrench", words: "mcp__linear__get_issueABC-1done", gist: "ABC-1" },
+      { glyph: "wrench", words: "linear · get_issueABC-1done", gist: "ABC-1" },
       { glyph: "program", words: "Run codereturn 1done", gist: "return 1" },
       { glyph: "wrench", words: "Teapotdone", gist: null },
+    ])
+  })
+
+  test("an MCP call from Claude Code or pi heads with its server, its tool and the first words it was given, and Tend's own and code runs keep their names", () => {
+    expect([
+      headingOf(ran("mcp__github__get_issue", { kind: "program", does: "mcp", gist: "acme/web · 42" }, { repo: "acme/web", number: "42" })),
+      headingOf(ran("mcp__slack__send_message", { kind: "program", does: "mcp", gist: "C123 · hello" }, { channel: "C123", text: "hello" })),
+      headingOf(ran("mcp__codemode__run", { kind: "program", does: "mcp", gist: "return 1" }, { code: "return 1" })),
+      headingOf(ran("mcp__tend_00112233445566ff__shelf_put", { kind: "program", does: "mcp", gist: "" }, {})),
+    ]).toEqual([
+      { glyph: "wrench", words: "github · get_issueacme/web · 42done", gist: "acme/web · 42" },
+      { glyph: "wrench", words: "slack · send_messageC123 · hellodone", gist: "C123 · hello" },
+      { glyph: "wrench", words: "mcp__codemode__runreturn 1done", gist: "return 1" },
+      { glyph: "wrench", words: "mcp__tend_00112233445566ff__shelf_putdone", gist: null },
     ])
   })
 

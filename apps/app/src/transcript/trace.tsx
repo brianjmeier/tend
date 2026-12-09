@@ -41,6 +41,14 @@ type Heading = { readonly icon: IconName; readonly verb: (tool: string) => strin
 
 const named = (tool: string): string => tool
 
+const SERVED = /^mcp__(.+?)__(.+)$/
+
+const served = (tool: string): string => {
+  const [, server, name] = SERVED.exec(tool) ?? []
+  if (server === undefined || name === undefined || server === "codemode" || server.startsWith("tend_")) return tool
+  return `${server} · ${name}`
+}
+
 const HEADINGS: Readonly<Record<ToolKind, Heading>> = {
   shell: { icon: "terminal", verb: () => "Run" },
   read: { icon: "file", verb: () => "Read" },
@@ -49,7 +57,7 @@ const HEADINGS: Readonly<Record<ToolKind, Heading>> = {
   search: { icon: "search", verb: () => "Search" },
   web: { icon: "external", verb: () => "Fetch" },
   skill: { icon: "read", verb: () => "Use skill" },
-  mcp: { icon: "wrench", verb: named },
+  mcp: { icon: "wrench", verb: served },
   codemode: { icon: "program", verb: () => "Run code" },
   other: { icon: "wrench", verb: named },
 }

@@ -128,6 +128,7 @@ describe("a Pi rpc line becomes the program's events", () => {
       { kind: "tool-input", item: call, input: { command: "true" } },
     ])
     expect(translate(start("read", { path: "a.ts" }, false))[0]).toEqual({ kind: "item-opened", item: call, what: { kind: "call", does: "read", name: "read", gist: "a.ts" } })
+    expect(translate(start("mcp__github__get_issue", { repo: "acme/web", number: 42, title: "Bug" }, false))[0]).toEqual({ kind: "item-opened", item: call, what: { kind: "call", does: "mcp", name: "mcp__github__get_issue", gist: "acme/web · Bug" } })
     expect(translate(start("mcp__tend_00112233445566ff__shelf_put", { item: "jam" }, false))[0]).toEqual({ kind: "item-opened", item: call, what: { kind: "tool", tool: "shelf_put" } })
     expect(translate(start("bash", { command: "true" }, true))).toEqual([])
   })
