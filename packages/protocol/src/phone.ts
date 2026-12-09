@@ -1,5 +1,6 @@
 import { at, decodeWith, flag, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder } from "./decode"
 import { isRouteId, isRouteNonce, ROUTE_PIPE_BACKLOG_BOUND } from "./relay"
+import { relayHere, type RelayHere } from "./relay-here"
 import { encodePlainChunk, encodePlainControl, SEAL_FINGERPRINT, SEAL_FRAME_BOUND, SEAL_MARK_BYTES } from "./seal"
 import type { ProcedureName } from "./procedures"
 
@@ -214,8 +215,8 @@ export const pairing = struct<Pairing>({ code: text, link: text, ends: at })
 export type CodeEnded = { readonly kind: "used"; readonly device: string } | { readonly kind: "spent"; readonly tries: number } | { readonly kind: "expired" }
 export const codeEnded = union<CodeEnded>({ used: { device: text }, spent: { tries: whole }, expired: {} })
 
-export type PhoneShown = { readonly on: boolean; readonly relay: string; readonly line: PhoneLine; readonly devices: readonly PhoneDevice[]; readonly pairing: Pairing | null; readonly ended: CodeEnded | null; readonly runsRelay: string }
-export const phoneShown = struct<PhoneShown>({ on: flag, relay: text, line: phoneLine, devices: list(phoneDevice), pairing: nullable(pairing), ended: nullable(codeEnded), runsRelay: text })
+export type PhoneShown = { readonly on: boolean; readonly relay: string; readonly line: PhoneLine; readonly devices: readonly PhoneDevice[]; readonly pairing: Pairing | null; readonly ended: CodeEnded | null; readonly relayHere: RelayHere }
+export const phoneShown = struct<PhoneShown>({ on: flag, relay: text, line: phoneLine, devices: list(phoneDevice), pairing: nullable(pairing), ended: nullable(codeEnded), relayHere })
 
 const readJson = (said: string): unknown => {
   try {

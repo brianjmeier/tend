@@ -155,10 +155,10 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect([picked.filter((call) => call.startsWith("board.")), picked.filter((call) => /lock|discard|drop/.test(call))]).toEqual([["board.page", "board.scripted", "board.threads", "board.comment", "board.reply", "board.resolve", "board.reopen", "board.add", "board.sources", "board.show", "board.note", "board.erase", "board.kit", "board.move", "board.view", "board.component"], []])
   })
 
-  test("it has four skills, and each names only calls the role picks or holds from the garden toolkit", () => {
+  test("it has five skills, and each names only calls the role picks or holds from the garden toolkit", () => {
     const picked: readonly string[] = [...builder.tools, ...Object.keys(gardenToolkit.tools).map((tool) => `garden.${tool}`)]
     const unpicked = builder.skills.map((skill): readonly [string, readonly string[]] => [skill.name, [...skill.body.matchAll(CALLS_NAMED)].map((found) => found[1]!).filter((call) => !picked.includes(call))])
-    expect(unpicked).toEqual([["role", []], ["pull-requests", []], ["fixing", []], ["saving", []]])
+    expect(unpicked).toEqual([["role", []], ["pull-requests", []], ["fixing", []], ["saving", []], ["relay-on-cloudflare", []]])
   })
 
   test("it asks the person through Tend, and withdraws its own ask", () => {
@@ -223,4 +223,24 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     const known = { calls: builder.tools as readonly string[], fields: await answeredFields(), examples: await carriedExamples() }
     expect(unknownIn("Read `toolkits/notes/index.ts`, then `index.test.ts`, `toolkits/approval/index.test.ts`, `examplesFolder` and `pr.merge`.", known)).toEqual(["toolkits/approval/index.test.ts", "examplesFolder", "pr.merge"])
   }, 60_000)
+})
+
+test("its relay-on-cloudflare skill names the Worker, its migration and its Durable Object as wrangler.toml declares them, the health the Worker answers, and the settings' words Tend shows", async () => {
+  const { PHONE_SETTINGS } = await import("../../apps/daemon/src/phone/index")
+  const { RELAY_HERE_SETTING } = await import("../../apps/daemon/src/phone/relay-here")
+  const { phoneReachesOf, phoneView, relayHereOf } = await import("../../packages/view/src/phone")
+  const worker = (await import("../../apps/relay/src/worker")).default
+  const body = builder.skills.find((skill) => skill.name === "relay-on-cloudflare")?.body ?? ""
+  const toml = await Bun.file(resolve(import.meta.dir, "../../apps/relay/wrangler.toml")).text()
+  const declared = (key: string): string => new RegExp(`^${key} = "([^"]+)"`, "m").exec(toml)?.[1] ?? `no ${key}`
+  const unreached = { get: () => Promise.reject(new Error("health reaches no route")), idFromName: () => Promise.reject(new Error("health reaches no route")) } as never
+  const health = await (await worker.fetch(new Request("https://relay.test/health"), { ROUTES: unreached })).text()
+  const waiting = phoneView({ kind: "read", shown: { on: true, relay: "https://relay.example.com", line: { kind: "up" }, devices: [], pairing: null, ended: null, relayHere: { kind: "off" } } }, 0).words
+  const labels = [PHONE_SETTINGS[0]!.label, PHONE_SETTINGS[1]!.label, phoneReachesOf("<computer>"), relayHereOf("<computer>")]
+  expect([
+    [declared("name"), declared("tag"), declared("class_name"), `https://${declared("name")}.<their-subdomain>.workers.dev`, health].filter((word) => !body.includes(`\`${word}\``)),
+    labels.filter((label) => !body.includes(`**${label}**`)),
+    body.includes(`"${waiting}"`),
+    RELAY_HERE_SETTING.label.startsWith(relayHereOf("").trim()),
+  ]).toEqual([[], [], true, true])
 })

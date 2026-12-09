@@ -5,12 +5,10 @@ import { resolve } from "node:path"
 import { ROUTE_FRAME_BOUND, ROUTE_PIPES_PER_ROUTE, ROUTE_UNADMITTED_PIPES, type RouteControl } from "../../../packages/protocol/src/relay"
 import { SEAL_STEP_ABOVE, SEAL_STEPS, SEAL_TAG_BYTES } from "../../../packages/protocol/src/seal"
 import { realWorld } from "../../../packages/world/src/real"
-import { phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, relayRunOf, RELAY_SHOWN, relayInstructions } from "../../../packages/view/src/phone"
-import { installForHome } from "../../../packages/world/src/install"
-import { daemonArguments } from "../../install/src/index"
+import { phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, relayHereOf, RELAY_SHOWN, relayInstructions, relayUnsetOf } from "../../../packages/view/src/phone"
 import { RELAY_MAIN } from "../../pack/src/relay"
-import { RELAY_PORT, relayLine } from "../../daemon/src/phone/index"
-import type { PhoneLine } from "../../../packages/protocol/src/phone"
+import { localRelayOf, RELAY_HERE_PORT } from "../../daemon/src/phone/relay-here"
+import type { PhoneLine, PhoneShown } from "../../../packages/protocol/src/phone"
 import { LINK_LADDER_MS, LINK_PING_MS } from "../../daemon/src/phone/link"
 import { TOLD } from "../../daemon/src/phone/told"
 import { startRelay } from "./program"
@@ -72,7 +70,7 @@ test("the settings' words the README quotes are the ones Tend shows", async () =
   const text = await readme()
   const shown = (line: PhoneLine, paired: number): string => {
     const devices = Array.from({ length: paired }, (_, at) => ({ id: `d-${at}`, name: "a phone", paired: "2026-11-24T09:00:00.000Z", seen: "2026-11-24T09:00:00.000Z" }))
-    return phoneView({ kind: "read", shown: { on: true, relay: "https://relay.example.com", line, devices, pairing: null, ended: null, runsRelay: "" } }, Date.parse("2026-11-24T09:00:00.000Z")).words
+    return phoneView({ kind: "read", shown: { on: true, relay: "https://relay.example.com", line, devices, pairing: null, ended: null, relayHere: { kind: "off" } } }, Date.parse("2026-11-24T09:00:00.000Z")).words
   }
   const words = [
     shown({ kind: "up" }, 0),
@@ -110,22 +108,36 @@ test("each host answers its health as the README says", async () => {
   ])
 })
 
-test("what the phone's settings say is here: no relay run for you, https only, and the two ways to put it in front", async () => {
+test("what the phone's settings say is here: no relay run for you unless you turn one on, https only, and the two ways to put it in front", async () => {
   const own = sectionOf(await readme(), "Run your own")
   const https = own.slice(own.indexOf("### Put https in front"))
-  const run = relayRunOf("devbox")
-  const quoted = [run.slice(0, run.indexOf(".") + 1), RELAY_HTTPS.slice(0, RELAY_HTTPS.indexOf(","))]
+  const unset = relayUnsetOf("devbox")
+  const quoted = [unset.slice(0, unset.indexOf(":")), RELAY_HTTPS.slice(0, RELAY_HTTPS.indexOf(":"))]
   expect([quoted.filter((said) => !own.includes(said)), ["Tailscale", "Caddy"].filter((way) => !RELAY_HTTPS.includes(way) || !https.includes(way))]).toEqual([[], []])
 })
 
-test("a computer of your own leads with the line the app gives, the installed Mac app's own, and keeps the line from a copy of the repository, which runs the same main file", async () => {
-  const own = (await Bun.file(README).text()).split("### A computer of your own")[1] ?? ""
-  const placed = installForHome("/Users/you", "macos")
-  const mac = placed.kind === "placed" ? daemonArguments("/Applications/Tend.app", placed.install) : []
-  const app = relayLine(mac[0]!, mac[4]!, RELAY_PORT)
+test("a computer of your own leads with the switch Tend shows and the words under it, then keeps the line from a copy of the repository, which runs the same main file", async () => {
+  const own = (await readme()).split("### A computer of your own")[1]?.split("### Put https in front")[0] ?? ""
+  const local = localRelayOf(RELAY_HERE_PORT)
+  const here = (relayHere: PhoneShown["relayHere"]): string => phoneView({ kind: "read", shown: { on: true, relay: local, line: { kind: "up" }, devices: [], pairing: null, ended: null, relayHere } }, 0).relayHere?.words ?? ""
+  const stopped = here({ kind: "stopped", why: "…" })
+  const switched = `**${relayHereOf("<computer>").replace(" <computer>", "")}`
   const scripts = ((await Bun.file(resolve(REPOSITORY, "package.json")).json()) as { readonly scripts: Readonly<Record<string, string>> }).scripts
-  const fromRepository = `bun run relay --port ${RELAY_PORT}`
-  expect([own.indexOf(`\n${app}\n`) > 0, own.indexOf(`\n${app}\n`) < own.indexOf(`\n${fromRepository}\n`), scripts.relay]).toEqual([true, true, `bun ${RELAY_MAIN}`])
+  const fromRepository = `bun run relay --port ${RELAY_HERE_PORT}`
+  expect([
+    own.indexOf(switched) >= 0 && own.indexOf(switched) < own.indexOf(fromRepository),
+    [here({ kind: "starting" }), here({ kind: "listening", url: local }), stopped.slice(0, stopped.indexOf("…") + 1)].filter((said) => !own.includes(`"${said}"`)),
+    own.includes(`port ${RELAY_HERE_PORT}`),
+    scripts.relay,
+  ]).toEqual([true, [], true, `bun ${RELAY_MAIN}`])
+})
+
+test("the Cloudflare guide names the Worker, its binding, its Durable Object class and its migration as wrangler.toml declares them", async () => {
+  const guide = sectionOf((await readme()).replace(/ ### /g, " ## "), "Cloudflare")
+  const toml = await Bun.file(resolve(import.meta.dir, "../wrangler.toml")).text()
+  const declared = (key: string): string => new RegExp(`^${key} = "([^"]+)"`, "m").exec(toml)?.[1] ?? `no ${key}`
+  const named = [declared("name"), declared("main"), declared("class_name"), declared("tag"), "ROUTES", `https://${declared("name")}.<your-subdomain>.workers.dev`]
+  expect([named.filter((word) => !guide.includes(`\`${word}\``)), toml.includes('name = "ROUTES"'), toml.includes(`new_sqlite_classes = ["${declared("class_name")}"]`), guide.includes(relayHereOf("<computer>"))]).toEqual([[], true, true, true])
 })
 
 test("the instructions the app shows are this file's: each section it names is here and says something, and the routes it leaves out are here under the names it gives", async () => {

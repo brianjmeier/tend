@@ -1,4 +1,5 @@
 import { PAIRING_MINUTES, type CodeEnded, type PhoneDevice, type PhoneLine, type PhoneShown } from "../../protocol/src/phone"
+import type { RelayHere } from "../../protocol/src/relay-here"
 import { ageOf } from "./age"
 
 export type PhoneReading = { readonly kind: "reading" } | { readonly kind: "read"; readonly shown: PhoneShown } | { readonly kind: "refused"; readonly why: string }
@@ -12,13 +13,19 @@ export type PhoneDeviceView = { readonly id: string; readonly name: string; read
 
 export type PhoneSwitch = { readonly on: boolean; readonly relay: string }
 
-export type RelayAdvice = { readonly kind: "unset"; readonly runs: string } | { readonly kind: "refused"; readonly why: string }
+export type RelayAdvice = { readonly kind: "unset" } | { readonly kind: "this-computer-only" } | { readonly kind: "refused"; readonly why: string }
+
+export type RelayHereView = { readonly on: boolean; readonly tone: PhoneTone; readonly words: string | null }
 
 export const phoneReachesOf = (machine: string): string => `A phone reaches ${machine}`
 
-export const relayRunOf = (machine: string): string => `Tend runs no relay for you. This line runs one on ${machine}:`
+export const relayHereOf = (machine: string): string => `Run a relay on ${machine}`
 
-export const RELAY_HTTPS = "A phone reaches a relay only over https, so put Tailscale or Caddy in front of it."
+export const relayUnsetOf = (machine: string): string => `Tend runs no relay for you: run one on ${machine}, or write the address of one you run elsewhere.`
+
+export const RELAY_THIS_COMPUTER = "This address reaches the relay from this computer only: a phone cannot use it."
+
+export const RELAY_HTTPS = "A phone reaches a relay only over https: put Tailscale or Caddy in front of the relay, and write its https address here."
 
 export const RELAY_SHOWN = ["Put https in front", "What a relay can see, and what it cannot", "Point Tend at it"] as const
 
@@ -59,6 +66,7 @@ export type PhoneView = {
   readonly words: string
   readonly setting: PhoneSwitch | null
   readonly relay: RelayAdvice | null
+  readonly relayHere: RelayHereView | null
   readonly canPair: boolean
   readonly pairing: PhonePairingView | null
   readonly ended: string | null
@@ -86,8 +94,16 @@ const lineWords = (line: PhoneLine, paired: number): { readonly tone: PhoneTone;
 }
 
 const relayAdvice = (shown: PhoneShown, words: string): RelayAdvice | null => {
-  if (shown.relay === "") return { kind: "unset", runs: shown.runsRelay }
-  return shown.line.kind === "unusable-relay" ? { kind: "refused", why: words } : null
+  if (shown.relay === "") return { kind: "unset" }
+  if (shown.line.kind === "unusable-relay") return { kind: "refused", why: words }
+  return URL.parse(shown.relay)?.protocol === "http:" ? { kind: "this-computer-only" } : null
+}
+
+const relayHereView = (here: RelayHere): RelayHereView => {
+  if (here.kind === "off") return { on: false, tone: "off", words: null }
+  if (here.kind === "starting") return { on: true, tone: "working", words: "Starting the relay." }
+  if (here.kind === "listening") return { on: true, tone: "quiet", words: `The relay listens at ${here.url}.` }
+  return { on: true, tone: "refused", words: `The relay stopped: ${here.why}${/[.!?]$/.test(here.why) ? "" : "."} Turn it off and on again to start it.` }
 }
 
 const minutesLeft = (ends: string, now: number): number => {
@@ -112,14 +128,15 @@ const endedWords = (ended: CodeEnded): string => {
 const deviceView = (device: PhoneDevice, now: number): PhoneDeviceView => ({ id: device.id, name: device.name, seen: `Last seen ${ago(device.seen, now)}`, paired: `Paired ${ago(device.paired, now)}` })
 
 export const phoneView = (reading: PhoneReading, now: number): PhoneView => {
-  if (reading.kind === "reading") return { tone: "working", words: "Asking about the phone.", setting: null, relay: null, canPair: false, pairing: null, ended: null, devices: [] }
-  if (reading.kind === "refused") return { tone: "refused", words: reading.why, setting: null, relay: null, canPair: false, pairing: null, ended: null, devices: [] }
+  if (reading.kind === "reading") return { tone: "working", words: "Asking about the phone.", setting: null, relay: null, relayHere: null, canPair: false, pairing: null, ended: null, devices: [] }
+  if (reading.kind === "refused") return { tone: "refused", words: reading.why, setting: null, relay: null, relayHere: null, canPair: false, pairing: null, ended: null, devices: [] }
   const { shown } = reading
   const said = lineWords(shown.line, shown.devices.length)
   return {
     ...said,
     setting: { on: shown.on, relay: shown.relay },
     relay: relayAdvice(shown, said.words),
+    relayHere: relayHereView(shown.relayHere),
     canPair: shown.line.kind === "up",
     pairing: pairingView(shown, now),
     ended: shown.line.kind === "up" && shown.ended !== null ? endedWords(shown.ended) : null,

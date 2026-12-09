@@ -31,7 +31,7 @@ import { createDaemonRuntime } from "./scope/daemon-runtime"
 import { fakeSecretStore } from "./settings/fake"
 import { relayInProcess } from "../../relay/test-support/recording"
 import { sealedClient } from "./phone/test-support/phone"
-import { RELAY_PORT, relayLine, UNPAIRS_ITSELF } from "./phone/index"
+import { UNPAIRS_ITSELF } from "./phone/index"
 import { fetchOver } from "./mcp-proxy/index"
 import { NO_SECRET_CARRIED } from "./mcp-proxy/fake-server"
 import { worktrees } from "./worktrees/index"
@@ -217,7 +217,7 @@ describe("the composed daemon, over its socket", () => {
     expect([asked.map((answer) => answer.status), shown.status, shown.body, unpaired.body]).toEqual([
       [401, 401, 401, 401, 401, 401],
       200,
-      { on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null, runsRelay: relayLine(realWorld().program, ROOT, RELAY_PORT) },
+      { on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null, relayHere: { kind: "off" } },
       { kind: "refused", refusal: { kind: { kind: "invalid" }, why: UNPAIRS_ITSELF } },
     ])
   })

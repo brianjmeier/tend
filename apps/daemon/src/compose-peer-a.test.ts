@@ -302,7 +302,7 @@ test("a fresh dialing daemon is rootless: its data holds no Tendy and it lists n
     const again = await socketOf(await composedAs(UNTOLD, under, []), under)
     const after = await linesOf(again)
     await again.stop()
-    expect([data.tendies, data.machines, homeSettings, kindOfBody(written.body), kindOfBody(inHome.body), here, after]).toEqual([[], [{ kind: "here", machine: "local", newHome: { kind: "offered" }, unreached: null }], [], "done", "refused unknown", [["machines.linked", {}, true], ["appearance", "system", false], ["mcpProxy.servers", [], false], ["code.own", "", false], ["phone.on", "off", false], ["phone.relay", "", false], ["overlay.on", "off", false], ["overlay.keys", "Control+Option+Space", false]], []])
+    expect([data.tendies, data.machines, homeSettings, kindOfBody(written.body), kindOfBody(inHome.body), here, after]).toEqual([[], [{ kind: "here", machine: "local", newHome: { kind: "offered" }, unreached: null }], [], "done", "refused unknown", [["machines.linked", {}, true], ["appearance", "system", false], ["mcpProxy.servers", [], false], ["code.own", "", false], ["phone.on", "off", false], ["phone.relay", "", false], ["phone.relay-here", "off", false], ["overlay.on", "off", false], ["overlay.keys", "Control+Option+Space", false]], []])
   })
 
 test("Home started on devbox from the dialing daemon's socket runs there, and the dialing daemon's data shows the tree; asked again on either socket for either machine it is refused naming devbox", async () => {

@@ -111,7 +111,7 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
     pulse: pulse(),
     closing: new AbortController().signal,
   })
-  const owner = phone({ world: fake.world, folder: FOLDER, code: "/opt/tend/code", serve: front, app: APP, changed: () => {}, report: () => {} })
+  const owner = phone({ world: fake.world, folder: FOLDER, serve: front, app: APP, changed: () => {}, report: () => {} })
   await owner.turn(phoneTurnOf("on", RELAY))
   await until(() => owner.state().kind === "up")
   const keys = await phoneKeys(fake.world, FOLDER)

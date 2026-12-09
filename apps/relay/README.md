@@ -138,39 +138,28 @@ Where you host it needs what that host needs of yours:
 ## Run your own
 
 Tend runs no relay for you. A daemon dials the one written in its settings,
-and with none written a phone cannot reach it. A phone reaches a relay only
-over https, so a relay on a computer of your own needs Tailscale or Caddy in
-front of it, both below.
+or the one it runs itself, and with neither a phone cannot reach it. A phone
+reaches a relay only over https, so a relay on a computer of your own needs
+Tailscale or Caddy in front of it, both below.
 
 ### A computer of your own
 
-Tend carries the relay, so on any computer where Tend runs, the relay runs
-with nothing else installed. In Tend's settings, under the computer that
-should run it, **The phone** shows the line that does, to copy: Tend's own
-program in Bun's mode, the relay it carries, and a port. On a Mac with Tend in
-`/Applications` it is:
+Tend carries the relay, so on any computer where Tend runs, Tend runs the
+relay itself, with nothing else installed. In Tend's settings, under the
+computer that should run it, **The phone** has a switch, **Run a relay on
+<computer>**. Turned on, that computer's daemon starts the relay it carries on
+port 8080 and stops it when the switch is turned off or the daemon stops.
+Under the switch it says what the relay is doing:
 
-```sh
-BUN_BE_BUN=1 '/Applications/Tend.app/Contents/MacOS/tend-daemon' '/Applications/Tend.app/Contents/Resources/code/apps/relay/src/main.ts' --port 8080
-```
+- "Starting the relay.", then "The relay listens at http://127.0.0.1:8080."
+- "The relay stopped: …" with why, such as another program holding port 8080.
+  It is not started again on its own: turn the switch off and on again.
 
-On a computer Tend links, the line names the build of Tend it runs, so copy it
-again after an update.
-
-With a copy of Tend's repository and Bun 1.4.2 or newer, the same relay runs
-from the repository's root:
-
-```sh
-bun run relay --port 8080
-```
-
-Either way it says `tend relay: listening on http://127.0.0.1:8080`, and it listens on
-this computer only. In Tend, write the address it printed, exactly:
-`http://127.0.0.1:8080`. The relay checks a daemon's claim against that
-address, so `http://localhost:8080` is refused with "the claim does not own
-this route". A daemon on the same computer can use the printed address, and so
-can the iOS simulator on a Mac. A phone cannot. It reaches a relay only over
-`https`, for three reasons in the code:
+With no relay's address written, the daemon dials the relay it runs, and
+**The relay's address** shows `http://127.0.0.1:8080`. That relay listens on
+this computer only. A daemon on the same computer can use it, and so can the
+iOS simulator on a Mac. A phone cannot. It reaches a relay only over `https`,
+for three reasons in the code:
 
 - The daemon takes a plain `http` relay only on its own computer (`127.0.0.1`,
   `::1` or `localhost`) and refuses any other: plain `http` would carry the
@@ -185,26 +174,43 @@ can the iOS simulator on a Mac. A phone cannot. It reaches a relay only over
 The relay's address is a host with no path, such as
 `https://relay.example.com`, so the relay sits at the root of its host.
 
+Without the app, with a copy of Tend's repository and Bun 1.4.2 or newer, the
+same relay runs from the repository's root:
+
+```sh
+bun run relay --port 8080
+```
+
+It says `tend relay: listening on http://127.0.0.1:8080`, and it listens on
+this computer only. In Tend, write the address it printed, exactly:
+`http://127.0.0.1:8080`. The relay checks a daemon's claim against that
+address, so `http://localhost:8080` is refused with "the claim does not own
+this route".
+
 ### Put https in front
 
-**`--public-url`** is the address that phones and daemons use to reach the
-relay. A daemon signs its claim of a route for the address it dialled, and the
-relay checks the claim against its own address: the `--public-url` when one is
-given, else the address it listens on. It never takes that address from a
-request, so a relay in the middle cannot pass a daemon's signature on to this
-one. Behind anything that puts `https` in front, give the `https` address as
-`--public-url`, and write the same address in Tend. A `--public-url` that
-starts with `http` is right only for a relay on this computer that a daemon on
-this computer dials, such as a container published on `127.0.0.1`. A relay
-told to listen beyond this computer (`--host 0.0.0.0`) refuses to start
-without one.
+A daemon signs its claim of a route for the address it dialled, and the relay
+checks the claim against its own public address. It never takes that address
+from a request, so a relay in the middle cannot pass a daemon's signature on to
+this one. Behind anything that puts `https` in front, the public address is
+the `https` one:
+
+- **The relay Tend runs** answers to the relay's address written in the same
+  settings. Write the `https` address there, and Tend starts the relay again
+  answering to it.
+- **A relay you run by hand** is told it with `--public-url`, and you write
+  the same address in Tend. Without it, the relay's public address is the one
+  it listens on. A `--public-url` that starts with `http` is right only for a
+  relay on this computer that a daemon on this computer dials, such as a
+  container published on `127.0.0.1`. A relay told to listen beyond this
+  computer (`--host 0.0.0.0`) refuses to start without one.
 
 There are two ways to put `https` in front.
 
 **A private network that hands out certificates.** With Tailscale, on a
 computer of your tailnet, with HTTPS certificates turned on for the tailnet,
-run the relay's line with `--public-url https://<computer>.<tailnet>.ts.net`
-at its end, then:
+turn on **Run a relay on <computer>**, write
+`https://<computer>.<tailnet>.ts.net` as the relay's address, then:
 
 ```sh
 tailscale serve --bg 8080
@@ -224,8 +230,8 @@ relay.example.com
 reverse_proxy 127.0.0.1:8080
 ```
 
-Run the relay's line with `--public-url https://relay.example.com` at its end,
-then, in the folder of the `Caddyfile`:
+Turn on **Run a relay on <computer>**, write `https://relay.example.com` as
+the relay's address, then, in the folder of the `Caddyfile`:
 
 ```sh
 caddy run
@@ -258,20 +264,75 @@ daemon on this computer pointed at it came up.
 
 ### Cloudflare
 
-The Worker in `apps/relay/src/worker.ts` runs the same relay, with one Durable
-Object per route:
+The Worker in `apps/relay/src/worker.ts` runs the same relay on Cloudflare,
+with one Durable Object per route, so no computer of yours has to stay on for
+it. It is a relay for you: deploy it to your own Cloudflare account, and write
+its address only in your own Tend. Anyone who reaches it can hold a route on
+it, as "Accounts" says, and what they use counts against your account.
+
+You need a Cloudflare account, a copy of Tend's repository, and Bun 1.4.2 or
+newer. Wrangler, Cloudflare's command line, runs through `bunx` with nothing
+installed. Not run here; written from Cloudflare's documentation and checked
+against `wrangler.toml` and `worker.ts`.
+
+**1. Sign in.** From the repository's root:
 
 ```sh
 cd apps/relay
 bunx wrangler login
+```
+
+It opens a browser to let Wrangler act for your account.
+`bunx wrangler whoami` says which account that is.
+
+**2. Deploy.** In `apps/relay`:
+
+```sh
 bunx wrangler deploy
 ```
 
-It prints the address, `https://tend-phone-relay.<your-subdomain>.workers.dev`,
-with a certificate already. Its free plan holds the Durable Objects
-`wrangler.toml` declares. The Worker takes its address from Cloudflare, so it
-needs no `--public-url`. Not run here; written from Cloudflare's
-documentation.
+Wrangler reads `wrangler.toml`: the Worker is named `tend-phone-relay`, its
+code is `src/worker.ts` with what it imports from `packages/`, and the
+binding `ROUTES` holds the Durable Object class `RouteDoor`. On the first
+deploy it applies the migration tagged `v1`, which makes `RouteDoor` a
+Durable Object kept in SQLite, the only kind the Workers Free plan has. If
+your account has no `workers.dev` subdomain yet, Wrangler asks you to choose
+one. It prints the Worker's address,
+`https://tend-phone-relay.<your-subdomain>.workers.dev`, with a certificate
+already.
+
+To give it another name, deploy with `--name`, such as
+`bunx wrangler deploy --name my-tend-relay`, and use that name each time.
+Never edit the `v1` migration after it is deployed: renaming or removing
+`RouteDoor` is a change of its own, in Cloudflare's Durable Object
+migrations.
+
+**3. Check it.** It answers its health, as "What each host answers" says:
+
+```sh
+curl https://tend-phone-relay.<your-subdomain>.workers.dev/health
+```
+
+says `{"relay":"tend"}`.
+
+**4. A name of your own, if you want one.** With a domain whose zone is on
+Cloudflare, add it to the Worker in Cloudflare's dashboard: **Workers &
+Pages**, the Worker, **Settings**, **Domains & Routes**, **Add**, **Custom
+Domain**. Cloudflare makes the DNS record and the certificate. The Worker
+checks a daemon's claim against the address the daemon dialled, so the
+`workers.dev` address and your own name both work: write one of them in Tend,
+and pair phones with that one.
+
+**5. Point Tend at it.** In Tend's settings, under the computer whose daemon
+should answer, **The phone**: turn on **A phone reaches <computer>**, leave
+**Run a relay on <computer>** off, and write the Worker's `https` address as
+**The relay's address**. It says "Waiting for a phone.", as "Point Tend at
+it" says.
+
+**Afterwards.** `bunx wrangler tail` shows the Worker's error lines as they
+come. When an update of Tend changes `apps/relay` or a file it imports, deploy
+again from the same copy of the repository the daemon was built from.
+`bunx wrangler delete` removes the Worker.
 
 ## What each host answers
 
@@ -287,8 +348,11 @@ documentation.
 ## Point Tend at it
 
 In Tend's settings, under the computer whose daemon should answer, **The
-phone** has two settings: turn it on, and write **The relay's address**, the
-same address as `--public-url`, or the one the relay printed. Then it says:
+phone** has three settings: turn it on, turn on **Run a relay on
+<computer>** if that computer runs the relay, and write **The relay's
+address**: the `https` address in front of the relay, the same as its
+`--public-url`, or the one a relay run by hand printed. Left empty, the daemon
+dials the relay its computer runs. Then it says:
 
 - **Reached:** "Waiting for a phone.", with the pairing code, its QR code and
   its link; once a phone pairs, "Paired with 1 phone."

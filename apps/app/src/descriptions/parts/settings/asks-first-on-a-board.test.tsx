@@ -61,7 +61,7 @@ const daemon = () =>
       "accounts.add": () => answered({ kind: "done", done: {} }),
       "accounts.schedule": () => answered({ kind: "done", done: {} }),
       "code.yours": () => answered({ kind: "unnamed", from: "here" }),
-      "phone.state": () => answered({ on: true, relay: "https://relay.example", line: { kind: "up" }, devices: [], pairing: null, ended: null, runsRelay: "bun relay" }),
+      "phone.state": () => answered({ on: true, relay: "https://relay.example", line: { kind: "up" }, devices: [], pairing: null, ended: null, relayHere: { kind: "off" } }),
       "phone.pair": () => answered({ code: "ABCD2345", link: "tend://pair?code=ABCD2345", ends: "2026-11-23T10:10:00.000Z" }),
     },
   })

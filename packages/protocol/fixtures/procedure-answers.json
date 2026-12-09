@@ -1437,7 +1437,10 @@
       "ends": "2026-11-23T09:10:00.000Z"
     },
     "ended": null,
-    "runsRelay": "BUN_BE_BUN=1 '/Applications/Tend.app/Contents/MacOS/tend-daemon' '/Applications/Tend.app/Contents/Resources/code/apps/relay/src/main.ts' --port 8080"
+    "relayHere": {
+      "kind": "listening",
+      "url": "http://127.0.0.1:8080"
+    }
   },
   "phone.pair": {
     "code": "ABCDEFGH",

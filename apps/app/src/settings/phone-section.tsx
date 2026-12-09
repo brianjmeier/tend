@@ -5,7 +5,8 @@ import README from "../../../relay/README.md?raw"
 import type { Call, Refused, Waits } from "../../../../packages/client/src/index"
 import { SettingId, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { PHONE_ON_SETTING, PHONE_RELAY_SETTING, type Pairing, type PhoneShown } from "../../../../packages/protocol/src/phone"
-import { phoneReachesOf, phoneView, RELAY_HTTPS, relayInstructions, relayRunOf, type PhoneDeviceView, type PhonePairingView, type PhoneReading, type PhoneView, type RelayAdvice } from "../../../../packages/view/src/phone"
+import { PHONE_RELAY_HERE_SETTING } from "../../../../packages/protocol/src/relay-here"
+import { phoneReachesOf, phoneView, RELAY_HTTPS, RELAY_THIS_COMPUTER, relayHereOf, relayInstructions, relayUnsetOf, type PhoneDeviceView, type PhonePairingView, type PhoneReading, type PhoneView, type RelayAdvice, type RelayHereView } from "../../../../packages/view/src/phone"
 import { QrCode } from "../kit/qr-code"
 import { CodeLine } from "../kit/code-line"
 import { cx, Icon } from "../kit/icons"
@@ -21,7 +22,7 @@ import { RecordLine, Records } from "../kit/records"
 import { Switch } from "../kit/switch"
 import { GlyphPress } from "../kit/glyph-press"
 
-export const PHONE_SETTINGS = new Set<string>([PHONE_ON_SETTING, PHONE_RELAY_SETTING])
+export const PHONE_SETTINGS = new Set<string>([PHONE_ON_SETTING, PHONE_RELAY_SETTING, PHONE_RELAY_HERE_SETTING])
 
 export const PHONE_EVERY_MS = 1_000
 
@@ -201,25 +202,13 @@ function HowTo() {
   )
 }
 
-function RunsRelay({ runs, copy }: { readonly runs: string; readonly copy: Copy }) {
-  return (
-    <div data-phone-runs="" className="w-full">
-      <CodeLine code={runs} word="Copy the line" copy={copy} />
-    </div>
-  )
-}
-
-function Advice({ advice, refused, name, copy }: { readonly advice: RelayAdvice | null; readonly refused: string | null; readonly name: string; readonly copy: Copy }) {
+function Advice({ advice, refused, name }: { readonly advice: RelayAdvice | null; readonly refused: string | null; readonly name: string }) {
   const why = refused ?? (advice?.kind === "refused" ? advice.why : null)
   if (why === null && advice === null) return null
   return (
     <div className="flex flex-col items-start gap-2 py-2">
-      {why === null && advice?.kind === "unset" ? (
-        <>
-          <p className={ADVICE}>{relayRunOf(name)}</p>
-          <RunsRelay runs={advice.runs} copy={copy} />
-        </>
-      ) : null}
+      {why === null && advice?.kind === "unset" ? <p className={ADVICE}>{relayUnsetOf(name)}</p> : null}
+      {why === null && advice?.kind === "this-computer-only" ? <p className={ADVICE}>{RELAY_THIS_COMPUTER}</p> : null}
       {why === null ? null : <Note notice={{ words: why, tone: "error" }} />}
       <p className={ADVICE}>{RELAY_HTTPS}</p>
       <HowTo />
@@ -227,7 +216,7 @@ function Advice({ advice, refused, name, copy }: { readonly advice: RelayAdvice 
   )
 }
 
-function Relay({ written, advice, name, copy, onSave }: { readonly written: string; readonly advice: RelayAdvice | null; readonly name: string; readonly copy: Copy; readonly onSave: (relay: string) => Promise<string | null> }) {
+function Relay({ written, advice, name, onSave }: { readonly written: string; readonly advice: RelayAdvice | null; readonly name: string; readonly onSave: (relay: string) => Promise<string | null> }) {
   const [draft, setDraft] = useState(written)
   const [refused, setRefused] = useState<string | null>(null)
   useEffect(() => setDraft(written), [written])
@@ -258,12 +247,25 @@ function Relay({ written, advice, name, copy, onSave }: { readonly written: stri
           </span>
         )}
       </div>
-      <Advice advice={advice} refused={refused} name={name} copy={copy} />
+      <Advice advice={advice} refused={refused} name={name} />
     </div>
   )
 }
 
 const NOTE_TONE: Readonly<Record<PhoneView["tone"], "error" | "info" | "quiet" | null>> = { off: null, quiet: "quiet", working: "info", refused: "error" }
+
+function RelayHereRow({ here, name, onFlip }: { readonly here: RelayHereView; readonly name: string; readonly onFlip: (on: boolean) => void }) {
+  const tone = NOTE_TONE[here.tone]
+  return (
+    <div data-phone-relay-here="">
+      <div className={cx(ROW, "flex-wrap")}>
+        <span className={LABEL}>{relayHereOf(name)}</span>
+        <Switch label={relayHereOf(name)} on={here.on} onFlip={onFlip} />
+      </div>
+      {here.words === null || tone === null ? null : <LeadLine words={here.words} tone={tone} />}
+    </div>
+  )
+}
 
 function Said({ view }: { readonly view: PhoneView }) {
   const tone = NOTE_TONE[view.tone]
@@ -303,9 +305,9 @@ export function PhoneSection({ calls, machine, name, now }: { readonly calls: Ph
     await reread()
     return refused
   }
-  const flip = async (on: boolean): Promise<void> => {
+  const flip = async (id: string, on: boolean): Promise<void> => {
     const value = on ? "on" : "off"
-    await act(() => calls.write(PHONE_ON_SETTING, value))
+    await act(() => calls.write(id, value))
   }
   const devices: readonly Shown[] = view.devices.map((device) => ({ ...device, revoke: () => calls.revoke(device.id) }))
   return (
@@ -315,9 +317,10 @@ export function PhoneSection({ calls, machine, name, now }: { readonly calls: Ph
         <>
           <div className={cx(ROW, "flex-wrap")}>
             <span className={LABEL}>{phoneReachesOf(name)}</span>
-            <Switch label={phoneReachesOf(name)} on={view.setting.on} onFlip={(on) => void flip(on)} />
+            <Switch label={phoneReachesOf(name)} on={view.setting.on} onFlip={(on) => void flip(PHONE_ON_SETTING, on)} />
           </div>
-          <Relay written={view.setting.relay} advice={view.relay} name={name} copy={calls.copy} onSave={saveRelay} />
+          {view.relayHere === null ? null : <RelayHereRow here={view.relayHere} name={name} onFlip={(on) => void flip(PHONE_RELAY_HERE_SETTING, on)} />}
+          <Relay written={view.setting.relay} advice={view.relay} name={name} onSave={saveRelay} />
         </>
       )}
       {view.canPair || devices.length > 0 ? (

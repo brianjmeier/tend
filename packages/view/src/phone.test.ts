@@ -1,15 +1,13 @@
 import { describe, expect, test } from "bun:test"
 
 import type { CodeEnded, PhoneDevice, PhoneLine, PhoneShown } from "../../protocol/src/phone"
-import { phoneReachesOf, phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, relayRunOf, RELAY_SHOWN, relayInstructions } from "./phone"
+import { phoneReachesOf, phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, relayHereOf, RELAY_SHOWN, relayInstructions, relayUnsetOf } from "./phone"
 
 const NOW = Date.parse("2026-11-23T10:00:00.000Z")
 const RELAY = "http://127.0.0.1:8787"
 const LINK = "tend://pair?relay=http%3A%2F%2F127.0.0.1%3A8787&route=abcdefghijklmnopqrstuvwxyz&code=ABCD2345&seal=abcdefghijklmnopqrstuvwxyz234567"
 
-const RUNS = "BUN_BE_BUN=1 '/opt/tend/tend-daemon' '/opt/tend/code/apps/relay/src/main.ts' --port 8080"
-
-const shown = (line: PhoneLine, devices: readonly PhoneDevice[] = [], on = true): PhoneShown => ({ on, relay: RELAY, line, devices, pairing: null, ended: null, runsRelay: RUNS })
+const shown = (line: PhoneLine, devices: readonly PhoneDevice[] = [], on = true): PhoneShown => ({ on, relay: RELAY, line, devices, pairing: null, ended: null, relayHere: { kind: "off" } })
 
 const DEVICE: PhoneDevice = { id: "devicefingerprintabcdefghijklmno", name: "Brian's phone", paired: "2026-11-21T10:00:00.000Z", seen: "2026-11-23T09:57:00.000Z" }
 
@@ -47,29 +45,42 @@ describe("the phone, as a machine's settings say it", () => {
     ])
   })
 
-  test("with no relay written, on or off, it says how a phone reaches the machine, that Tend runs no relay, the line the machine answers that runs one there, and https only", () => {
+  test("with no relay written, on or off, it says how a phone reaches the machine, that Tend runs no relay but can run one there, and https only", () => {
     const unset = (on: boolean) => phoneView({ kind: "read", shown: { ...shown(on ? { kind: "no-relay" } : { kind: "off" }, [], on), relay: "" } }, NOW).relay
-    expect([unset(true), unset(false), relayRunOf("devbox"), RELAY_HTTPS]).toEqual([
-      { kind: "unset", runs: RUNS },
-      { kind: "unset", runs: RUNS },
-      "Tend runs no relay for you. This line runs one on devbox:",
-      "A phone reaches a relay only over https, so put Tailscale or Caddy in front of it.",
+    expect([unset(true), unset(false), relayUnsetOf("devbox"), relayHereOf("devbox"), RELAY_HTTPS]).toEqual([
+      { kind: "unset" },
+      { kind: "unset" },
+      "Tend runs no relay for you: run one on devbox, or write the address of one you run elsewhere.",
+      "Run a relay on devbox",
+      "A phone reaches a relay only over https: put Tailscale or Caddy in front of the relay, and write its https address here.",
+    ])
+  })
+
+  test("the relay on the machine is off, starting, listening at its address, or stopped with why and how to start it again", () => {
+    const hereOf = (relayHere: PhoneShown["relayHere"]) => phoneView({ kind: "read", shown: { ...shown({ kind: "no-relay" }), relayHere } }, NOW).relayHere
+    expect([hereOf({ kind: "off" }), hereOf({ kind: "starting" }), hereOf({ kind: "listening", url: "http://127.0.0.1:8080" }), hereOf({ kind: "stopped", why: "it ended with code 1" }), hereOf({ kind: "stopped", why: "Is port 8080 in use?" })]).toEqual([
+      { on: false, tone: "off", words: null },
+      { on: true, tone: "working", words: "Starting the relay." },
+      { on: true, tone: "quiet", words: "The relay listens at http://127.0.0.1:8080." },
+      { on: true, tone: "refused", words: "The relay stopped: it ended with code 1. Turn it off and on again to start it." },
+      { on: true, tone: "refused", words: "The relay stopped: Is port 8080 in use? Turn it off and on again to start it." },
     ])
   })
 
   test("a relay's address the machine keeps but will not dial is said beside the address; one it dials needs no advice", () => {
-    const relayOf = (line: PhoneLine) => phoneView({ kind: "read", shown: shown(line) }, NOW).relay
-    expect([relayOf({ kind: "unusable-relay", why: "plain http would carry the line in the clear" }), relayOf({ kind: "up" }), relayOf({ kind: "refused", why: "the claim does not own this route" })]).toEqual([
+    const relayOf = (line: PhoneLine, relay = "https://relay.example") => phoneView({ kind: "read", shown: { ...shown(line), relay } }, NOW).relay
+    expect([relayOf({ kind: "unusable-relay", why: "plain http would carry the line in the clear" }), relayOf({ kind: "up" }), relayOf({ kind: "refused", why: "the claim does not own this route" }), relayOf({ kind: "up" }, RELAY)]).toEqual([
       { kind: "refused", why: "The relay's address is kept but not dialled: plain http would carry the line in the clear" },
       null,
       null,
+      { kind: "this-computer-only" },
     ])
   })
 
   test("before the machine answers it says it is asking, a refusal is said in the machine's words, and neither offers the switch", () => {
     expect([phoneView({ kind: "reading" }, NOW), phoneView({ kind: "refused", why: "this read waits for the link to devbox" }, NOW)]).toEqual([
-      { tone: "working", words: "Asking about the phone.", setting: null, relay: null, canPair: false, pairing: null, ended: null, devices: [] },
-      { tone: "refused", words: "this read waits for the link to devbox", setting: null, relay: null, canPair: false, pairing: null, ended: null, devices: [] },
+      { tone: "working", words: "Asking about the phone.", setting: null, relay: null, relayHere: null, canPair: false, pairing: null, ended: null, devices: [] },
+      { tone: "refused", words: "this read waits for the link to devbox", setting: null, relay: null, relayHere: null, canPair: false, pairing: null, ended: null, devices: [] },
     ])
   })
 
@@ -169,6 +180,6 @@ describe("the instructions for running a relay, as the app shows them", () => {
 
 describe("the phone's words under a machine's group", () => {
   test("name that group's machine, so under devbox they never read as the machine the window runs on", () => {
-    expect([phoneReachesOf("devbox"), phoneReachesOf("this machine"), relayRunOf("devbox")]).toEqual(["A phone reaches devbox", "A phone reaches this machine", "Tend runs no relay for you. This line runs one on devbox:"])
+    expect([phoneReachesOf("devbox"), phoneReachesOf("this machine"), relayHereOf("this machine")]).toEqual(["A phone reaches devbox", "A phone reaches this machine", "Run a relay on this machine"])
   })
 })

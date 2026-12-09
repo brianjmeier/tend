@@ -87,7 +87,7 @@ const daemon = () => {
       "accounts.list": () => answered([]),
       "mcpProxy.list": () => answered([]),
       "code.yours": () => answered({ kind: "unnamed", from: "here" }),
-      "phone.state": () => answered({ on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null, runsRelay: "bun relay" }),
+      "phone.state": () => answered({ on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null, relayHere: { kind: "off" } }),
     },
   })
   return { client, writes: () => changedChoices(client.calls) }

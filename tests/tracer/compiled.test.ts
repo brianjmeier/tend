@@ -9,7 +9,6 @@ import { startedBy, type Answer, type RoleInfo, type TendyLine, type TranscriptP
 import { installUnder } from "../../packages/world/src/install"
 import { realWorld } from "../../packages/world/src/real"
 import { programmed, sender, standingIn, type Sent, waiting, type Waiting } from "./daemon"
-import { RELAY_PORT, relayLine } from "../../apps/daemon/src/phone/index"
 import { freePort, relayRun, type RelayRun } from "./relay-run"
 
 const REPO = resolve(import.meta.dir, "../..")
@@ -35,7 +34,7 @@ type Seen = {
   readonly left: readonly string[]
   readonly linux: { readonly bytes: number; readonly sha256: string; readonly machine: number }
   readonly linuxArm64: { readonly bytes: number; readonly sha256: string; readonly machine: number }
-  readonly runsRelay: string
+  readonly relayHere: unknown
   readonly relay: RelayRun
   readonly relayPort: number
 }
@@ -142,9 +141,9 @@ const ran = async (root: string): Promise<Seen> => {
     const letters = async (): Promise<readonly string[]> => (await rowsOf(builder)).flatMap((row) => (row.kind === "mail" && row.words.includes(HEARD) ? [row.words] : []))
     const heard = await waits.until("the isolate's letter", letters, (seen) => seen.length > 0)
 
-    const runsRelay = ((await rpc("phone.state", app, { machine: "local" })).body as { readonly runsRelay: string }).runsRelay
+    const relayHere = ((await rpc("phone.state", app, { machine: "local" })).body as { readonly relayHere: unknown }).relayHere
     const relayPort = freePort()
-    const relay = await relayRun(relayLine(`${work}/${PROGRAM}`, `${work}/code`, relayPort), relayPort, home)
+    const relay = await relayRun(`${work}/${PROGRAM}`, `${work}/code`, relayPort)
 
     daemon.kill("SIGTERM")
     const exit = await daemon.exited
@@ -165,7 +164,7 @@ const ran = async (root: string): Promise<Seen> => {
       left: await settledProcesses(root),
       linux: { bytes: linux.length, sha256: sha256Of(linux), machine: elfMachine(linux) },
       linuxArm64: { bytes: linuxArm64.length, sha256: sha256Of(linuxArm64), machine: elfMachine(linuxArm64) },
-      runsRelay,
+      relayHere,
       relay,
       relayPort,
     }
@@ -212,9 +211,8 @@ describe("the tracer: the one compiled file, copied away from the checkout, runs
     expect(seen.letters.length >= 1).toBe(true)
   })
 
-  test("the relay's line it answers is its own file in Bun's mode and the relay its code folder carries, and that line, with only /usr/bin and /bin on the PATH, runs the relay", () => {
-    expect(seen.runsRelay).toBe(relayLine(`${seen.work}/${PROGRAM}`, `${seen.work}/code`, RELAY_PORT))
-    expect([seen.relay.said, seen.relay.health, seen.relay.exit, seen.relay.after]).toEqual([`tend relay: listening on http://127.0.0.1:${seen.relayPort}`, '{"relay":"tend","routes":0}', 0, "no answer"])
+  test("its relay is off until turned on, and turned on it is its own file in Bun's mode running the relay its code folder carries, which listens, answers its health, and stops when turned off", () => {
+    expect([seen.relayHere, seen.relay.shown, seen.relay.health, seen.relay.stopped, seen.relay.after]).toEqual([{ kind: "off" }, { kind: "listening", url: `http://127.0.0.1:${seen.relayPort}` }, '{"relay":"tend","routes":0}', { kind: "off" }, "no answer"])
   })
 
   test("it stops on SIGTERM with nothing of it left running", () => {

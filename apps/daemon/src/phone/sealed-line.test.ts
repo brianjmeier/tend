@@ -65,7 +65,7 @@ const answering = async (health: DaemonHealth): Promise<Answering> => {
   const { crypto } = fake.world
   relayInProcess(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto })
   const calls: string[] = []
-  const owner = phone({ world: fake.world, folder: FOLDER, code: "/opt/tend/code", serve: frontDoor(health, calls), app: APP, changed: () => {}, report: () => {} })
+  const owner = phone({ world: fake.world, folder: FOLDER, serve: frontDoor(health, calls), app: APP, changed: () => {}, report: () => {} })
   await owner.turn(phoneTurnOf("on", RELAY))
   await eventually(() => owner.state().kind, "up")
   const pipes = (): string => {

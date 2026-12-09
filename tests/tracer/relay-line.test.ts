@@ -4,7 +4,6 @@ import { tmpdir } from "node:os"
 import { dirname, resolve } from "node:path"
 
 import { codeFilesIn } from "../../apps/pack/src/index"
-import { relayLine } from "../../apps/daemon/src/phone/index"
 import { realWorld } from "../../packages/world/src/real"
 import { relayRun, freePort, type RelayRun } from "./relay-run"
 
@@ -23,13 +22,13 @@ beforeAll(async () => {
     await cp(`${REPO}/${path}`, `${root}/code/${path}`)
   }
   port = freePort()
-  run = await relayRun(relayLine(process.execPath, `${root}/code`, port), port, root)
+  run = await relayRun(process.execPath, `${root}/code`, port)
 }, 60_000)
 
 afterAll(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
-test("the line the daemon answers, run through the shell with only /usr/bin and /bin on the PATH, starts the relay the code folder carries: it says it listens, answers its health, and stops on SIGTERM", () => {
-  expect([run.said, run.health, run.exit, run.after, run.errors]).toEqual([`tend relay: listening on http://127.0.0.1:${port}`, '{"relay":"tend","routes":0}', 0, "no answer", ""])
+test("the daemon's relay, turned on, runs the relay a copied code folder carries with nothing but Bun's mode in its environment: it says where it listens, answers its health, and turned off it stops", () => {
+  expect([run.shown, run.health, run.stopped, run.after, run.reported]).toEqual([{ kind: "listening", url: `http://127.0.0.1:${port}` }, '{"relay":"tend","routes":0}', { kind: "off" }, "no answer", []])
 })

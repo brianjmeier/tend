@@ -1,10 +1,12 @@
-import { lines } from "../../packages/programs/src/lines"
-
-export const BARE_PATH = "/usr/bin:/bin"
+import { relayRunner } from "../../apps/daemon/src/phone/relay-here"
+import type { RelayHere } from "../../packages/protocol/src/relay-here"
+import { realWorld } from "../../packages/world/src/real"
 
 const SAYS_MS = 20_000
 
-export type RelayRun = { readonly said: string; readonly health: string; readonly exit: number | null; readonly after: string; readonly errors: string }
+const LOOK_MS = 25
+
+export type RelayRun = { readonly shown: RelayHere; readonly health: string; readonly stopped: RelayHere; readonly after: string; readonly reported: readonly string[] }
 
 export const freePort = (): number => {
   const held = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data: () => {} } })
@@ -19,21 +21,21 @@ const answerOf = (port: number): Promise<string> =>
     () => "no answer",
   )
 
-const firstLine = async (stream: ReadableStream<Uint8Array>): Promise<string> => {
-  const first = await lines(stream).next()
-  return first.done === true ? "it ended" : first.value
+const settledFrom = async (read: () => RelayHere): Promise<RelayHere> => {
+  for (let waited = 0; waited < SAYS_MS && read().kind === "starting"; waited += LOOK_MS) await Bun.sleep(LOOK_MS)
+  return read()
 }
 
-export const relayRun = async (line: string, port: number, cwd: string): Promise<RelayRun> => {
-  const shell = Bun.spawn(["/bin/sh", "-c", `exec /usr/bin/env ${line}`], { cwd, env: { PATH: BARE_PATH, HOME: cwd }, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
-  const errors = new Response(shell.stderr).text()
+export const relayRun = async (program: string, code: string, port: number): Promise<RelayRun> => {
+  const reported: string[] = []
+  const runner = relayRunner({ processes: realWorld().processes, program, code, port, changed: () => {}, report: (what, error) => void reported.push(`${what}: ${String(error)}`) })
   try {
-    const said = await Promise.race([firstLine(shell.stdout), Bun.sleep(SAYS_MS).then(() => "it said nothing in time")])
+    await runner.turn({ on: true, publicUrl: null })
+    const shown = await settledFrom(() => runner.shown())
     const health = await answerOf(port)
-    shell.kill("SIGTERM")
-    const exit = await shell.exited
-    return { said, health, exit, after: await answerOf(port), errors: await errors }
+    await runner.turn({ on: false })
+    return { shown, health, stopped: runner.shown(), after: await answerOf(port), reported }
   } finally {
-    shell.kill("SIGKILL")
+    await runner.stop()
   }
 }

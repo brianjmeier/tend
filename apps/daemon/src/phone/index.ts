@@ -5,8 +5,7 @@ import { routeIdOf } from "../../../../packages/protocol/src/relay"
 import { sealFingerprint } from "../../../../packages/protocol/src/seal"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { SettingDecl } from "../../../../packages/tend/src/declare"
-import { FileError, shellWord, stampOf, type KeyPair, type Serve, type World } from "../../../../packages/world/src/index"
-import { RELAY_MAIN } from "../../../pack/src/relay"
+import { FileError, stampOf, type KeyPair, type Serve, type World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 import type { Read } from "../serve/index"
 import { devices as openDevices, type Devices } from "./devices"
@@ -25,10 +24,6 @@ export const PHONE_SETTINGS: readonly SettingDecl[] = [
   { id: PHONE_RELAY, label: "The relay's address", default: "", control: { kind: "text", trims: true }, refuses: relayRefusal, critical: { why: "it decides where the phone's messages pass" } },
 ]
 
-export const RELAY_PORT = 8080
-
-export const relayLine = (program: string, code: string, port: number): string => `BUN_BE_BUN=1 ${shellWord(program)} ${shellWord(`${code}/${RELAY_MAIN}`)} --port ${port}`
-
 export type PhoneTurn = { readonly on: boolean; readonly relay: string }
 
 export const phoneTurnOf = (on: Json, relay: Json): PhoneTurn => ({ on: on === "on", relay: typeof relay === "string" ? relay : "" })
@@ -42,7 +37,7 @@ export type PhoneKeys = { readonly signing: KeyPair; readonly agreement: KeyPair
 export type Phone = {
   turn(turned: PhoneTurn): Promise<void>
   state(): PhoneState
-  shown(): Promise<PhoneShown>
+  shown(): Promise<Omit<PhoneShown, "relayHere">>
   pair(): Promise<Read<Pairing>>
   devices(): Promise<readonly PhoneDevice[]>
   revoke(device: string): Promise<Answer>
@@ -52,9 +47,8 @@ export type Phone = {
 }
 
 export type PhoneOptions = {
-  readonly world: Pick<World, "program" | "clock" | "crypto" | "files" | "lines" | "random">
+  readonly world: Pick<World, "clock" | "crypto" | "files" | "lines" | "random">
   readonly folder: string
-  readonly code: string
   readonly serve: Serve
   readonly app: string
   readonly changed: () => void
@@ -239,7 +233,7 @@ export const phone = (options: PhoneOptions): Phone => {
     state,
     shown: async () => {
       const store = await deviceStore()
-      return { on: turned.on, relay: turned.relay, line: lineOf(state()), devices: store.list().map(shownDevice), pairing: await pairingNow(store), ended: store.ended(), runsRelay: relayLine(world.program, options.code, RELAY_PORT) }
+      return { on: turned.on, relay: turned.relay, line: lineOf(state()), devices: store.list().map(shownDevice), pairing: await pairingNow(store), ended: store.ended() }
     },
     pair: async () => {
       const store = await deviceStore()

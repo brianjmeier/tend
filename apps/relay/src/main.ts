@@ -1,3 +1,4 @@
+import { thrownWords } from "../../../packages/world/src/index"
 import { realWorld } from "../../../packages/world/src/real"
 import { relayArgsOf, startRelay } from "./program"
 
@@ -10,17 +11,25 @@ if (args.kind === "refused") {
 }
 
 const world = realWorld()
-const relay = startRelay({
-  hostname: args.hostname,
-  port: args.port,
-  publicUrl: args.publicUrl,
-  clock: world.clock,
-  random: world.random,
-  crypto: world.crypto,
-  report: (line) => {
-    process.stderr.write(`tend relay: ${line}\n`)
-  },
-})
+const started = (): ReturnType<typeof startRelay> => {
+  try {
+    return startRelay({
+      hostname: args.hostname,
+      port: args.port,
+      publicUrl: args.publicUrl,
+      clock: world.clock,
+      random: world.random,
+      crypto: world.crypto,
+      report: (line) => {
+        process.stderr.write(`tend relay: ${line}\n`)
+      },
+    })
+  } catch (error) {
+    process.stderr.write(`tend relay: could not listen on ${args.hostname}:${args.port}: ${thrownWords(error)}\n`)
+    process.exit(1)
+  }
+}
+const relay = started()
 process.stdout.write(`tend relay: listening on ${relay.url}\n`)
 
 const stop = (): void => {

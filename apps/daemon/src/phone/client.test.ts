@@ -118,7 +118,7 @@ const sideOf = async (): Promise<Side> => {
     pulse: beat,
     closing: new AbortController().signal,
   })
-  const owner = phone({ world: { ...fake.world, crypto: signs }, folder: FOLDER, code: "/opt/tend/code", serve: front, app: APP, changed: () => {}, report: () => {} })
+  const owner = phone({ world: { ...fake.world, crypto: signs }, folder: FOLDER, serve: front, app: APP, changed: () => {}, report: () => {} })
   await owner.turn(phoneTurnOf("on", RELAY))
   await until(() => owner.state().kind === "up")
   return {

@@ -4,19 +4,18 @@ import { BuildId, type DaemonHealth } from "../../../../packages/protocol/src/in
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { FileError, type Files, type Serve } from "../../../../packages/world/src/index"
 import { RELAY_IN_THE_CLEAR, RELAY_WORDS } from "../../../../packages/protocol/src/phone"
-import { fingerprintOf, phone, phoneKeys, phoneTurnOf, relayLine, relayRefusal, type Phone } from "./index"
+import { fingerprintOf, phone, phoneKeys, phoneTurnOf, relayRefusal, type Phone } from "./index"
 import { relayInProcess } from "../../../relay/test-support/recording"
 import { sealedClient } from "./test-support/phone"
 import { eventually } from "./test-support/waits"
 
 const RELAY = "https://relay.test"
-const RUNS = `BUN_BE_BUN=1 '/opt/tend/tend-daemon' '/opt/tend/code/apps/relay/src/main.ts' --port 8080`
 const FOLDER = "/daemon/state/phone"
 const HEALTH: DaemonHealth = { status: "ready", instance: "instance-1", build: BuildId.spelled("phone-test.1"), startedAt: "2026-11-23T09:00:00.000Z" }
 
 const healthOnly: Serve = async () => ({ kind: "whole", status: 200, headers: [], body: new TextEncoder().encode(JSON.stringify(HEALTH)) })
 
-const phoneOn = (fake: FakeWorld): Phone => phone({ world: fake.world, folder: FOLDER, code: "/opt/tend/code", serve: healthOnly, app: "the-app-credential", changed: () => {}, report: () => {} })
+const phoneOn = (fake: FakeWorld): Phone => phone({ world: fake.world, folder: FOLDER, serve: healthOnly, app: "the-app-credential", changed: () => {}, report: () => {} })
 
 test("off, the phone dials nothing and makes no key", async () => {
   const fake = fakeWorld(FAKE_START)
@@ -54,26 +53,16 @@ test("on with a relay, the phone makes its keys once, claims its route and answe
 test("what the phone shows keeps the setting as written, and a change of words alone tells the window without redialling", async () => {
   const fake = fakeWorld(FAKE_START)
   let told = 0
-  const one = phone({ world: fake.world, folder: FOLDER, code: "/opt/tend/code", serve: healthOnly, app: "the-app-credential", changed: () => (told += 1), report: () => {} })
+  const one = phone({ world: fake.world, folder: FOLDER, serve: healthOnly, app: "the-app-credential", changed: () => (told += 1), report: () => {} })
   await one.turn(phoneTurnOf("off", "https://relay.example/path"))
   const off = await one.shown()
   await one.turn(phoneTurnOf("on", "https://relay.example/path"))
   const wrong = await one.shown()
   expect([off, wrong, told, fake.lines.dialed()]).toEqual([
-    { on: false, relay: "https://relay.example/path", line: { kind: "off" }, devices: [], pairing: null, ended: null, runsRelay: RUNS },
-    { on: true, relay: "https://relay.example/path", line: { kind: "unusable-relay", why: RELAY_WORDS }, devices: [], pairing: null, ended: null, runsRelay: RUNS },
+    { on: false, relay: "https://relay.example/path", line: { kind: "off" }, devices: [], pairing: null, ended: null },
+    { on: true, relay: "https://relay.example/path", line: { kind: "unusable-relay", why: RELAY_WORDS }, devices: [], pairing: null, ended: null },
     2,
     [],
-  ])
-})
-
-test("the phone shows the line that runs a relay on this machine with nothing else installed: this daemon's own program in Bun's mode, the relay its code folder carries, and a port, each path quoted for the shell", async () => {
-  const fake = fakeWorld(FAKE_START)
-  const one = phone({ world: fake.world, folder: FOLDER, code: "/opt/tend/it's code", serve: healthOnly, app: "the-app-credential", changed: () => {}, report: () => {} })
-  const shown = await one.shown()
-  expect([shown.runsRelay, relayLine("/Applications/Tend.app/Contents/MacOS/tend-daemon", "/Applications/Tend.app/Contents/Resources/code", 9090)]).toEqual([
-    `BUN_BE_BUN=1 '/opt/tend/tend-daemon' '/opt/tend/it'"'"'s code/apps/relay/src/main.ts' --port 8080`,
-    `BUN_BE_BUN=1 '/Applications/Tend.app/Contents/MacOS/tend-daemon' '/Applications/Tend.app/Contents/Resources/code/apps/relay/src/main.ts' --port 9090`,
   ])
 })
 
@@ -123,7 +112,7 @@ test("a write of the phone's keys that fails leaves the phone saying so, and a l
       await fake.files.writePrivate(path, bytes)
     },
   }
-  const one = phone({ world: { ...fake.world, files }, folder: FOLDER, code: "/opt/tend/code", serve: healthOnly, app: "the-app-credential", changed: () => {}, report: () => {} })
+  const one = phone({ world: { ...fake.world, files }, folder: FOLDER, serve: healthOnly, app: "the-app-credential", changed: () => {}, report: () => {} })
   await one.turn(phoneTurnOf("on", RELAY))
   const failed = one.state()
   failing = false

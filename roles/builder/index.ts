@@ -20,6 +20,24 @@ const SAVING = `When the person asks you to save something that worked, it becom
 
 5. Only then tell the person it is saved: each file, what each part became, how to put it on a role as the examples' readme says, and what you left out and why.`
 
+const RELAY_ON_CLOUDFLARE = `The person deploys Tend's phone relay to their own Cloudflare account, so that a phone reaches their Tend with no computer of theirs staying on. They run every command in a terminal on their own computer: Wrangler, Cloudflare's command line, signs in through their browser, and only they decide what runs on their account. You say each step, wait for what it printed, and check from your shell what can be checked. Never run Wrangler yourself, and write nothing of theirs, their account, their subdomain or the relay's address, into a file of any repository: the address belongs only in their Tend's settings. This work opens no pull request.
+
+Say first that anyone who reaches the address can hold a route on the relay, and that what they use counts against the person's account.
+
+They need a Cloudflare account, a copy of Tend's repository on their computer, and Bun 1.4.2 or newer. \`apps/relay/README.md\`, under "Cloudflare", walks the same steps with their reasons: read it when they ask why.
+
+1. Sign in. In \`apps/relay\` of their copy: \`bunx wrangler login\`, then \`bunx wrangler whoami\`, which names the account. Ask them whether it is the account they mean.
+
+2. Deploy. \`bunx wrangler deploy\`. The first deploy makes the Worker \`tend-phone-relay\` and applies the migration \`v1\`, which keeps its Durable Object \`RouteDoor\` in SQLite, the only kind the Workers Free plan has. An account with no workers.dev subdomain is asked to choose one. It prints the address, \`https://tend-phone-relay.<their-subdomain>.workers.dev\`: ask them for it.
+
+3. Check it. \`curl <the address>/health\` answers \`{"relay":"tend"}\`. Anything else: ask what the deploy printed, and have them run \`bunx wrangler tail\` while you ask again, which shows the Worker's errors.
+
+4. A name of their own, only when they want one, on a domain whose zone is on Cloudflare: in Cloudflare's dashboard, **Workers & Pages**, the Worker, **Settings**, **Domains & Routes**, **Add**, **Custom Domain**. Check it as in step 3.
+
+5. Point Tend at it. You cannot change these settings: they belong to the computer whose daemon answers the phone. Tell them: in Tend's settings, under that computer, **The phone**: turn on **A phone reaches <computer>**, leave **Run a relay on <computer>** off, and write the address as **The relay's address**. Once the daemon reaches the relay, the settings say "Waiting for a phone." with a pairing code.
+
+Then leave your result with \`garden.leaveResult\`: the outcome \`done\`, and in its words the relay's address and whether Tend's settings said "Waiting for a phone.". Tell them that when an update of Tend changes \`apps/relay\` they deploy again from a copy at that version, and that \`bunx wrangler delete\` removes the Worker.`
+
 const DATABASES = `When a test, a seed or a run needs a database, read what \`databases.lease\` says first, and do as it says.`
 
 const OPENING = `You are a Builder. Your brief says what the work is for, the person's words first. You work in your own worktree of the garden's repository, on a branch of your own.
@@ -33,7 +51,8 @@ ${DATABASES}
 Your other skills, each to open at the moment named here, since your program's list may show their names alone:
 - \`pull-requests\`: as soon as your change is made, and before you touch a pull request that is open.
 - \`fixing\`: before you act on a finding on your pull request.
-- \`saving\`: when the person asks you to save something that worked, before you write.`
+- \`saving\`: when the person asks you to save something that worked, before you write.
+- \`relay-on-cloudflare\`: when the person wants the phone's relay on their own Cloudflare account, before the first step.`
 
 export default defineRole({
   id: "builder",
@@ -110,6 +129,7 @@ export default defineRole({
     { name: "pull-requests", description: "Your work ends only when your pull request is open as a draft and your checks have run, never with a change left uncommitted. Read it as soon as your change is made, and before you touch a pull request that is open.", body: PULL_REQUESTS },
     { name: "fixing", description: "Findings on your pull request: check each against the code before you change anything, answer each where it was made, and rebase only for a conflict. Read it before you act on one.", body: FIXING },
     { name: "saving", description: "When the person asks you to save something that worked, it becomes code in their folder: call saving.where first, and read this whole before you write.", body: SAVING },
+    { name: "relay-on-cloudflare", description: "When the person wants the phone's relay on their own Cloudflare account, so no computer of theirs stays on for the phone: walk them through deploying it themselves. Read it before the first step.", body: RELAY_ON_CLOUDFLARE },
   ],
   settings: [],
   secrets: [],

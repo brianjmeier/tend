@@ -55,7 +55,7 @@ export const answering = async (meddle: Meddle, door: FrontDoor): Promise<Answer
   const { crypto } = fake.world
   const relay = meddlingRelay(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto }, meddle)
   const served: string[] = []
-  const owner = phone({ world: fake.world, folder: FOLDER, code: "/opt/tend/code", serve: frontDoor(door, served), app: door.app, changed: () => {}, report: () => {} })
+  const owner = phone({ world: fake.world, folder: FOLDER, serve: frontDoor(door, served), app: door.app, changed: () => {}, report: () => {} })
   await owner.turn(phoneTurnOf("on", RELAY))
   await eventually(() => owner.state().kind, "up")
   const keys = await phoneKeys(fake.world, FOLDER)

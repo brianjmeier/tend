@@ -35,6 +35,7 @@ const BUILDER = [
     "- `pull-requests`: as soon as your change is made, and before you touch a pull request that is open.",
     "- `fixing`: before you act on a finding on your pull request.",
     "- `saving`: when the person asks you to save something that worked, before you write.",
+    "- `relay-on-cloudflare`: when the person wants the phone's relay on their own Cloudflare account, before the first step.",
   ].join("\n"),
 ].join("\n\n")
 
@@ -47,10 +48,10 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
     ])
   })
 
-  test("the Builder's comes first, beside its three other skills, and says when to open each of them, leaving where its work ends to pull-requests' description alone", () => {
+  test("the Builder's comes first, beside its four other skills, and says when to open each of them, leaving where its work ends to pull-requests' description alone", () => {
     const ends = "Your work ends only when your pull request is open as a draft"
     expect([builder.skills.map((skill) => String(skill.name)), opening(builder), builder.skills.filter((skill) => skill.body.includes(ends)).map((skill) => String(skill.name))]).toEqual([
-      ["role", "pull-requests", "fixing", "saving"],
+      ["role", "pull-requests", "fixing", "saving", "relay-on-cloudflare"],
       { description: "You are a Builder: one piece of work in your own worktree, finished as a draft pull request.", body: BUILDER },
       ["pull-requests"],
     ])
