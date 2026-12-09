@@ -441,6 +441,15 @@ export const takeDown = async (driver: Driver, project: string): Promise<void> =
   if (networks.length > 0) await docker(driver, ["network", "rm", ...networks])
 }
 
+const HOST_PORT = /:(\d+)->/g
+
+export const blocksHeldIn = (ports: string): readonly number[] => {
+  const blocks = [...ports.matchAll(HOST_PORT)].map((match) => Math.floor((Number(match[1]) - portBase(0)) / 100))
+  return [...new Set(blocks.filter((block) => block >= 0 && block < BLOCKS))]
+}
+
+export const heldBlocks = async (driver: Driver): Promise<readonly number[]> => blocksHeldIn(await docker(driver, ["ps", "--format", "{{.Ports}}"]))
+
 export const remove = async (driver: Driver, workdir: string, project: string): Promise<void> => {
   await takeDown(driver, project)
   await driver.world.files.remove(workdir)

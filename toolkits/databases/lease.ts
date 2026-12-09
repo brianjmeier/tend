@@ -1,4 +1,4 @@
-import { decodedOr, dict, filledSince, flag, isRecord, list, nullable, struct, text, whole, words, type Decoder, type Json } from "tend"
+import { decodedOr, decodeWith, filledSince, flag, isRecord, list, nullable, struct, text, whole, words, type Decoder, type Json } from "tend"
 
 import { BLOCKS, NEEDS, type Connect, type Missing, type Needs } from "./supabase"
 
@@ -75,11 +75,13 @@ const state = kinded<State>({
   leaving: filledSince({ tried: 0, nextAt: 0, why: null }, struct({ kind: words(["leaving"]), tried: whole, nextAt: whole, why: nullable(text) })),
 })
 
+const builtCodec = struct<Built>({ digest: text, needs, seeded: nullable(list(text)) })
+
 const leaseStruct = struct<Lease>({
   tendy: text,
   needs,
   wanted: text,
-  built: nullable(struct<Built>({ digest: text, needs, seeded: nullable(list(text)) })),
+  built: nullable(builtCodec),
   block: nullable(whole),
   workdir: text,
   envFile: nullable(text),
@@ -94,7 +96,49 @@ const leaseStruct = struct<Lease>({
 
 const lease: Decoder<Lease> = filledSince({ kept: false, touchedAt: 0, asking: null, askedTimes: 0, sparedUntil: 0 }, leaseStruct)
 
-export const leasesOf = (kept: Json | null): Leases => decodedOr(dict(text, lease), kept, {})
+const UNREAD = "its record was written by another version of Tend and could not be read, so its database is left as it is until it is released"
+
+const UNKNOWN_DIGEST = ""
+
+const unreadOf = (value: unknown): Lease | null => {
+  if (!isRecord(value)) return null
+  const tendy = decodedOr(nullable(text), value.tendy ?? null, null)
+  const kind = decodedOr(nullable(needs), value.needs ?? null, null)
+  const workdir = decodedOr(nullable(text), value.workdir ?? null, null)
+  if (tendy === null || kind === null || workdir === null) return null
+  const built = value.built === null || value.built === undefined ? null : decodedOr(builtCodec, value.built, { digest: UNKNOWN_DIGEST, needs: kind, seeded: null })
+  return {
+    tendy,
+    needs: kind,
+    wanted: UNKNOWN_DIGEST,
+    built,
+    block: decodedOr(nullable(whole), value.block ?? null, null),
+    workdir,
+    envFile: decodedOr(nullable(text), value.envFile ?? null, null),
+    usedAt: 0,
+    touchedAt: 0,
+    kept: false,
+    asking: null,
+    askedTimes: 0,
+    sparedUntil: 0,
+    state: { kind: "failed", why: UNREAD },
+  }
+}
+
+const readLease = (value: unknown): Lease | null => {
+  const read = decodeWith(lease, value)
+  return read.kind === "decoded" ? read.value : unreadOf(value)
+}
+
+export const leasesOf = (kept: Json | null): Leases =>
+  isRecord(kept)
+    ? Object.fromEntries(
+        Object.entries(kept).flatMap(([tendy, value]) => {
+          const one = readLease(value)
+          return one === null ? [] : [[tendy, one] as const]
+        }),
+      )
+    : {}
 
 export const asJson = (leases: Leases): Json => JSON.parse(JSON.stringify(leases)) as Json
 

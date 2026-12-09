@@ -3,7 +3,7 @@ import { asItsTendy, defineToolkit, done, doneAll, getTendy, placeWordsOf, refus
 import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, seedNeedsRefusal, withBlock, withoutBlock, type Recipe } from "./checkout"
 import { aheadOf, asJson, asked, claimedToLeave, dueToLeave, failedLetter, freeBlock, hasRoom, heldOf, heldWords, isWaiting, leasesOf, MINUTE, missingWords, needsWords, readyLetter, released, sameBuild, unremoved, withLease, type Built, type EnvWrite, type Held, type Lease, type Leases, type Mend } from "./lease"
 import { ASK_AFTER_MS, askedOfThePerson, decided, gardenerLetter, holderLetter, keptWords, personQuestion, releasedWords, sparedFor } from "./room"
-import { activity, BLOCKS, bringUp, inspect, LINKED, NEEDS, prepare, projectOf, reblock, remove, seed, stopKeeping, takeDown, throughLink, type Connect, type Driver, type Needs, type Up } from "./supabase"
+import { activity, BLOCKS, bringUp, heldBlocks, inspect, LINKED, NEEDS, prepare, projectOf, reblock, remove, seed, stopKeeping, takeDown, throughLink, type Connect, type Driver, type Needs, type Up } from "./supabase"
 
 const LEASES = "leases"
 
@@ -266,7 +266,7 @@ const upWithin = async (tend: Tend, driver: Driver, held: Lease, block: number, 
   if (up.kind !== "port-taken") return up
   if (tried.length + 1 >= PORT_TRIES) return { kind: "failed", why: `its ports were taken in ${PORT_TRIES} blocks in a row: ${up.why}` }
   await takeDown(driver, project)
-  const moved = await change(tend, moveBlock(held.tendy, [...tried, block]))
+  const moved = await change(tend, moveBlock(held.tendy, [...tried, block, ...(await heldBlocks(driver))]))
   if (moved.kind !== "written" || moved.value === null) return { kind: "failed", why: `its ports were taken and no other block is free: ${up.why}` }
   await reblock(driver.world, held.workdir, project, moved.value)
   return upWithin(tend, driver, held, moved.value, [...tried, block])

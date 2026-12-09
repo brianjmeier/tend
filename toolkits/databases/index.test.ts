@@ -1695,3 +1695,99 @@ describe("what a Tendy that is gone still holds", () => {
     expect(tendy === idOf(gone)).toBe(true)
   })
 })
+
+describe("a lease another Tend wrote", () => {
+  const SEVENTH_DEC = (tendy: string): Json => ({
+    tendy,
+    needs: "db",
+    wanted: "older",
+    built: { digest: "older", needs: "db", seeded: null },
+    block: 0,
+    workdir: workdirOf(tendy),
+    envFile: null,
+    usedAt: 0,
+    touchedAt: 0,
+    kept: false,
+    asking: { who: "holder", at: 0 },
+    askedTimes: 1,
+    sparedUntil: 0,
+    state: { kind: "ready", connect: { needs: "db", dbUrl: DB_URL }, counted: null },
+  })
+
+  const olderWrote = async (shape: (tendy: string) => Json) => {
+    const writer = defineToolkit({
+      id: "databases",
+      name: "Databases",
+      needs: "Needs nothing beside it.",
+      settings: [],
+      secrets: [],
+      tools: {
+        lease: {
+          says: "Keeps a lease as another Tend kept it.",
+          input: { needs: "string" },
+          onlyReads: false,
+          call: async (tend) => {
+            const tendy = idOf(tend)
+            await tend.store.update("leases", () => ({ [tendy]: shape(tendy) }))
+            return done("kept", true)
+          },
+        },
+      },
+      listens: [],
+      words: {},
+      publishes: {},
+      base: false,
+      supervises: null,
+      skills: [],
+      components: {},
+      ended: async () => {},
+    })
+    const g = garden({ toolkits: [writer, board, PR_BOARD], roles: [roleWith("builder", ["databases.lease"])] })
+    scriptUp(g)
+    const older = g.wear("builder")
+    const other = g.wear("builder")
+    const tendy = await placed(g, older, PROJECT)
+    await older.call("databases.lease", { needs: "db" })
+    g.swap({ kind: "toolkit", toolkit: databases })
+    g.swap({ kind: "role", role: role("builder") })
+    return { g, tendy, other }
+  }
+
+  test("a lease the 7 Dec Tend wrote is kept when another Tendy leases, and its block stays its own", async () => {
+    const { g, tendy, other } = await olderWrote(SEVENTH_DEC)
+    const next = await placed(g, other, PROJECT)
+    notUpOnce(g, next)
+    await g.tendOf(next).call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect(await read(g, `${workdirOf(next)}/supabase/config.toml`)).toContain("port = 55122")
+    expect((rowsOn(g, g.home) ?? []).map(rowId).sort()).toEqual([tendy, next].sort())
+  })
+
+  test("a lease that cannot be read says so on its row, and the person's Release takes its stack down", async () => {
+    const { g, tendy } = await olderWrote(SEVENTH_DEC)
+    await look(g, IDLE_LOOK_MS)
+    const row = (rowsOn(g, g.home) ?? []).find((one) => rowId(one) === tendy) as { readonly word: string; readonly tone: string } | undefined
+    expect([row?.tone, row?.word.startsWith("its record was written by another version of Tend")]).toEqual(["warn", true])
+    const answer = await g.press(g.home).call("databases.releaseFor", { tendy })
+    expect(stateOf(answer)).toBe("leaving")
+    const before = ranCount(g)
+    await look(g, BUILD_LOOK_MS)
+    expect(argsSince(g, before)).toEqual(takenDown(tendy))
+    await look(g, IDLE_LOOK_MS)
+    expect(rowsOn(g, g.home)).toEqual([])
+  })
+})
+
+describe("a stack no lease names", () => {
+  test("a port clash moves past every block a running stack holds, so orphans never stall a lease", async () => {
+    const { g, tend, tendy } = await withBuilder(PROJECT)
+    notUpOnce(g, tendy)
+    notUpOnce(g, tendy)
+    g.world.processes.scriptOnce("supabase", ["start"], ends(1, "", "failed to start docker container: Bind for 0.0.0.0:55022 failed: port is already allocated\n"))
+    g.world.processes.scriptArgs("docker", ["ps", "--format"], ends(0, "0.0.0.0:55022->5432/tcp, 0.0.0.0:55021->8000/tcp\n0.0.0.0:55122->5432/tcp\n\n127.0.0.1:55222->5432/tcp\n0.0.0.0:54322->5432/tcp\n", ""))
+    await tend.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
+    expect(await read(g, `${workdirOf(tendy)}/supabase/config.toml`)).toContain("port = 55322")
+  })
+})
