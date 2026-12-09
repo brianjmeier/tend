@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { NO_SIGNS } from "./spent"
 
 import { ProgramName } from "../../protocol/src/index"
 import { FAKE_START, fakeWorld, memFiles } from "../../world/src/fake"
@@ -31,7 +32,7 @@ describe("the accounts each adapter's program takes", () => {
 
 describe("a role that holds none of its program's own tools", () => {
   test("runs on Claude Code and Pi, whose every own call waits on Tend's gate and whose built-in tools a launch leaves out, and not on OpenCode, which runs some of its own without asking the gate", () => {
-    const made = { world: fakeWorld(FAKE_START).world, homes: "/homes" }
+    const made = { world: fakeWorld(FAKE_START).world, homes: "/homes", spent: NO_SIGNS }
     expect(KINDS.map((kind) => [kind, ADAPTERS[kind].make(made, { kind, name: ProgramName.spelled(kind), machine: localMachine(), executable: `/bin/${kind}`, on: true }).can().holdsNone])).toEqual([
       ["claude-code", true],
       ["pi", true],

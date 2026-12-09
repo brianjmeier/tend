@@ -1,11 +1,12 @@
 import { afterAll, describe, expect, test } from "bun:test"
+import { NO_SIGNS } from "../spent"
 
 import { realWorld } from "../../../world/src/real"
 import { itemRef, type Hook } from "../index"
 import { hookAnswer, hookBlocked } from "./hook"
 import { addOn } from "./launch"
 import { LAST_REPLY_KEY } from "./pace"
-import { translate } from "./translate"
+import { translating } from "./translate"
 
 const SERVER = "tend_00112233445566ff"
 const MCP = { command: "/tend/bin/bun", args: ["mcp"], env: {} }
@@ -42,7 +43,7 @@ const bash = (command: string) => ({ type: "tool_call", toolCallId: "call_1", to
 
 const asked = async (hook: Hook, event: object = bash("true")): Promise<Judged> => (await held(hook))(event, { cwd: "/work/tendy" })
 
-const blockedRow = (reason: string) => translate(JSON.stringify({ type: "tool_execution_end", toolCallId: "call_1", toolName: "bash", result: { content: [{ type: "text", text: reason }] }, isError: true })).filter((event) => event.kind === "item-closed")
+const blockedRow = (reason: string) => translating(NO_SIGNS)(JSON.stringify({ type: "tool_execution_end", toolCallId: "call_1", toolName: "bash", result: { content: [{ type: "text", text: reason }] }, isError: true })).filter((event) => event.kind === "item-closed")
 
 describe("Tend's add-on holds every one of Pi's tool calls on the plan's hook", () => {
   test("sends the hook the call's tool, input and folder, and lets it run when the hook allows it", async () => {

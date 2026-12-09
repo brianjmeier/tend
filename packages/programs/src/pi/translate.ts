@@ -2,13 +2,12 @@ import type { Fact, Json } from "../../../protocol/src/index"
 import { costFact, tokensOf, wholePercent } from "../facts"
 import { countOf, fieldsOf, isFields, listOf, numberOf, parsed, textOf, type Fields } from "../fields"
 import { LAST_REPLY_KEY, pacedBy } from "./pace"
-import { WindowName, itemOf, itemRef, providerReason, usageIn, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
+import { itemOf, itemRef, usageIn, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
 import { tendTool } from "../server"
+import { spentBy, type SpentSign, type SpentSigns } from "../spent"
 import { pairOf, pairsIn, unnumbered } from "../edits"
 
 export const GATE_SAYS = "Tend's gate"
-
-const BUDGET = WindowName.spelled("budget")
 
 const DROPPED = ["econnreset", "etimedout", "fetch failed", "socket hang up"]
 
@@ -19,19 +18,12 @@ const statusOf = (error: string): number | null => {
   return /^\d{3}$/.test(digits) && startsWithStatus(error, digits) ? Number(digits) : null
 }
 
-const budgetMessage = (said: string): string | null => {
-  const body = parsed(said)
-  return body === null ? null : textOf(fieldsOf(body.error).message)
-}
-
-export const refusalOf = (error: string): ModelRefusal | null => {
+export const refusalOf = (signs: readonly SpentSign[], error: string): ModelRefusal | null => {
+  const spent = spentBy(signs, error)
+  if (spent !== null) return spent
   const lower = error.toLowerCase()
   if (startsWithStatus(error, "401") || lower.startsWith("your authentication token has expired")) return { kind: "signed-out" }
-  if (startsWithStatus(error, "429")) {
-    if (!error.includes("ExceededBudget") && !error.includes("Budget has been exceeded")) return { kind: "rate-limited", resets: null }
-    const said = error.replace(/^(429)+/, "").trimStart()
-    return { kind: "spent", window: BUDGET, resets: null, reason: providerReason(budgetMessage(said) ?? said) }
-  }
+  if (startsWithStatus(error, "429")) return { kind: "rate-limited", resets: null }
   const status = statusOf(error)
   const modelGroup = lower.includes("no fallback model group") || (status === 404 && lower.includes("model group"))
   const dropped = status === null && DROPPED.some((said) => lower.includes(said))
@@ -53,12 +45,12 @@ const spokenIn = (said: Fields, item: ItemRef | null, words: readonly string[], 
   return said.stopReason === "error" && refusal === null ? [opened, closed] : []
 }
 
-const message = (said: Fields): readonly ProgramEvent[] => {
+const message = (signs: readonly SpentSign[], said: Fields): readonly ProgramEvent[] => {
   if (said.role !== "assistant") return []
   const words = listOf(said.content).flatMap((block) => (fieldsOf(block).type === "text" ? (textOf(fieldsOf(block).text) ?? []) : []))
   const at = countOf(said.timestamp)
   const name = textOf(said.responseId) ?? (at === null ? null : String(at))
-  const refusal = said.stopReason === "error" ? refusalOf(textOf(said.errorMessage) ?? "") : null
+  const refusal = said.stopReason === "error" ? refusalOf(signs, textOf(said.errorMessage) ?? "") : null
   const spoken = spokenIn(said, name === null ? null : itemRef(name), words, refusal)
   const counted = usageIn(fieldsOf(said.usage), "input", "output")
   return [...spoken, ...counted, ...(refusal === null ? [] : [{ kind: "model-refused", refusal } as const])]
@@ -131,7 +123,7 @@ const widget = (frame: Fields): readonly ProgramEvent[] => {
   return [{ kind: "widget", key, placement, lines: frame.widgetLines.map((one) => one.replace(TERMINAL_ESCAPES, "")) }]
 }
 
-export const translate = (line: string): readonly ProgramEvent[] => {
+export const translating = (spent: SpentSigns) => (line: string): readonly ProgramEvent[] => {
   const frame = parsed(line)
   if (frame === null) return []
   if (frame.type === "extension_ui_request" && frame.method === "setWidget") return widget(frame)
@@ -139,7 +131,7 @@ export const translate = (line: string): readonly ProgramEvent[] => {
   if (frame.type === "agent_settled") return [{ kind: "turn-ended" }]
   if (frame.type === "compaction_start") return [{ kind: "compacting" }]
   if (frame.type === "compaction_end") return [isFields(frame.result) ? { kind: "context-reset", summary: textOf(frame.result.summary) } : { kind: "compaction-failed" }]
-  if (frame.type === "message_end") return message(fieldsOf(frame.message))
+  if (frame.type === "message_end") return message(spent(), fieldsOf(frame.message))
   if (frame.type === "tool_execution_start" && !nested(frame)) return opened(frame)
   if (frame.type === "tool_execution_update" && !nested(frame)) return progressed(frame)
   if (frame.type === "tool_execution_end" && !nested(frame)) return closed(frame)
@@ -196,7 +188,8 @@ export const STATS_COMMAND = "get_session_stats"
 
 export type Follow = (line: string) => readonly ProgramEvent[]
 
-export const following = (): Follow => {
+export const following = (spent: SpentSigns): Follow => {
+  const translate = translating(spent)
   let stats = NO_STATS
   let pace: number | null = null
   const statuses = new Map<string, string>()

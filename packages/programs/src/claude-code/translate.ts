@@ -1,4 +1,5 @@
 import { tendTool } from "../server"
+import { spentBy, type SpentSigns } from "../spent"
 import type { At, Fact, Json } from "../../../protocol/src/index"
 import { stampOf } from "../../../world/src/index"
 import { listedCommands } from "../commands"
@@ -212,7 +213,7 @@ const isSummary = (frame: Fields): boolean => {
 
 export type Follow = (line: string) => readonly ProgramEvent[]
 
-export const following = (): Follow => {
+export const following = (spent: SpentSigns): Follow => {
   let message: string | null = null
   const streamed = new Set<string>()
   const parts = new Map<number, ItemRef>()
@@ -243,6 +244,11 @@ export const following = (): Follow => {
 
   const erred = (frame: Fields): void => {
     const text = errorText(frame)
+    const signed = spentBy(spent(), text)
+    if (signed !== null) {
+      refusal = signed
+      return
+    }
     if (frame.error === "rate_limit") {
       const reason = providerReason(text)
       refusal = refusal?.kind === "spent" ? { ...refusal, reason } : { kind: "spent", window: UNNAMED, resets: null, reason }

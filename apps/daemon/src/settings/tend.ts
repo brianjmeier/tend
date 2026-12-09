@@ -1,6 +1,7 @@
 import { APPEARANCE_CHOICES, ComponentId, isRecord, ModelId, REPOSITORY, RoleId, SettingId, writeAt, type Answer, type Appearance, type Automations, type From, type GardenRepository, type ProgramName, type Json, type ListControl, type ListedSetting, type ListItem, type MovedSetting, type CarryRole, type RolesCarried, type RolesStarted, type TendyId, type ToolkitFrom } from "../../../../packages/protocol/src/index"
 import { keysRefusal, OVERLAY_KEYS_DEFAULT, OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING, overlayOnRefusal, spelledKeys } from "../../../../packages/protocol/src/overlay"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
+import type { SpentSign } from "../../../../packages/programs/src/spent"
 import { gardenCalled, getTendy, type Roster } from "../../../../packages/tend/src/ports"
 import { parseRemote } from "../../../../packages/repo/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
@@ -86,6 +87,37 @@ const BANNED_LIST: ListControl = { kind: "list", titledBy: "model", shows: [], s
 export const MODELS_BANNED_SETTING: SettingDecl = { id: MODELS_BANNED, label: BANNED_MODELS_TITLE, default: [], control: BANNED_LIST, refuses: bannedRefusal, critical: { why: "it decides which models a Tendy may pick" } }
 
 export const bannedIn = (value: Json): readonly ModelId[] => (Array.isArray(value) ? value.flatMap((item) => bannedOf(item) ?? []) : [])
+
+export const MODELS_SPENT = SettingId.spelled("models.spent")
+
+const SPENT_WORDS = "each item names the HTTP status of a provider's error and words that error holds, as { status, says }, for an error that means the key or account behind a model is spent"
+
+const spentSignOf = (item: Json): SpentSign | null => {
+  if (!isRecord(item) || Object.keys(item).length !== 2 || typeof item.status !== "string" || typeof item.says !== "string") return null
+  const status = Number(item.status)
+  return /^[1-5]\d\d$/.test(item.status) && item.says.trim() !== "" ? { status, says: item.says.trim() } : null
+}
+
+const spentRefusal = (value: Json): string | null => {
+  if (!Array.isArray(value)) return `${MODELS_SPENT} is a list of errors: ${SPENT_WORDS}`
+  const bad = value.findIndex((item) => spentSignOf(item) === null)
+  return bad === -1 ? null : `item ${bad + 1} is not one: ${SPENT_WORDS}`
+}
+
+const SPENT_LIST: ListControl = {
+  kind: "list",
+  titledBy: "says",
+  shows: [["status"]],
+  starts: { status: "", says: "" },
+  fields: [
+    { path: ["status"], label: "Status", control: { kind: "text", trims: true }, when: null },
+    { path: ["says"], label: "The error holds", control: { kind: "text", trims: true }, when: null },
+  ],
+}
+
+export const MODELS_SPENT_SETTING: SettingDecl = { id: MODELS_SPENT, label: "Errors that mean a key is spent", default: [], control: SPENT_LIST, refuses: spentRefusal, critical: { why: "it decides when a Tendy leaves its model for the next one on its Fallbacks" } }
+
+export const spentSignsIn = (value: Json): readonly SpentSign[] => (Array.isArray(value) ? value.flatMap((item) => spentSignOf(item) ?? []) : [])
 
 export const APPEARANCE = SettingId.spelled("appearance")
 

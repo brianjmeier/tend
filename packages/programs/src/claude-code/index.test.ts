@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
+import { NO_SIGNS } from "../spent"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
@@ -48,7 +49,7 @@ const launched = async (): Promise<Bench & { readonly env: Readonly<Record<strin
   for (const [name, value] of [["PATH", "/usr/bin"], ["HOME", "/Users/person"], ["ANTHROPIC_API_KEY", "sk-ant-daemon"], ["NAMED_BY_NO_CODE", "kept"], ["TEND_TENDY_TOKEN", "daemon's"]] as const) w.env.set(name, value)
   w.processes.script(EXECUTABLE, { kind: "runs" })
   printing(w, "2.1.300")
-  const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes" }).launch(plan(), new AbortController().signal)
+  const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes", spent: NO_SIGNS }).launch(plan(), new AbortController().signal)
   if (launch.kind !== "running") throw new Error(`refused: ${JSON.stringify(launch)}`)
   const program = await w.processes.piped()
   const ran = w.processes.ran().find((one) => one.args[0] === "-p")
@@ -125,7 +126,7 @@ describe("files given to Claude Code", () => {
   })
 
   test("says a turn takes at most eight files and four images", () => {
-    expect(claudeCode(fakeWorld(FAKE_START).world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes" }).limits()).toEqual({ attachments: 8, images: 4 })
+    expect(claudeCode(fakeWorld(FAKE_START).world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes", spent: NO_SIGNS }).limits()).toEqual({ attachments: 8, images: 4 })
   })
 })
 
@@ -143,7 +144,7 @@ describe("Claude Code launched through the world", () => {
     w.processes.script(EXECUTABLE, { kind: "runs" })
     printing(w, "2.1.300")
     const onHome = { ...plan(), route: { ...route("claude-haiku-5-5"), credential: { kind: "home" as const, name: CredentialName.spelled("work") } } }
-    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/tend/homes" }).launch(onHome, new AbortController().signal)
+    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/tend/homes", spent: NO_SIGNS }).launch(onHome, new AbortController().signal)
     expect(launch.kind).toBe("running")
     const ran = w.processes.ran().map((one) => Object.fromEntries(one.env).CLAUDE_CONFIG_DIR)
     expect(ran).toEqual(["/tend/homes/claude-code/work", "/tend/homes/claude-code/work"])
@@ -161,7 +162,7 @@ describe("Claude Code launched through the world", () => {
     w.processes.script(EXECUTABLE, { kind: "runs" })
     printing(w, "2.1.300")
     const onHome = { ...plan(), route: { ...route("claude-haiku-5-5"), credential: { kind: "home" as const, name: CredentialName.spelled("work") } } }
-    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/tend/homes" }).launch(onHome, new AbortController().signal)
+    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/tend/homes", spent: NO_SIGNS }).launch(onHome, new AbortController().signal)
     expect(launch.kind).toBe("running")
     expect(JSON.parse(new TextDecoder().decode(await w.files.read("/tend/homes/claude-code/work/.claude.json")))).toEqual({
       oauthAccount: { emailAddress: "work@example.test" },
@@ -193,7 +194,7 @@ describe("Claude Code launched through the world", () => {
 
   test("turns off each server of the checkout's .mcp.json that the person's own setup has not approved for the project, over the checkout's own settings, and leaves the person's own servers be, those of a .mcp.json above the checkout among them", async () => {
     const w = await checkout()
-    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/tend/homes" }).launch(plan(), new AbortController().signal)
+    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/tend/homes", spent: NO_SIGNS }).launch(plan(), new AbortController().signal)
     expect(launch.kind).toBe("running")
     const launchedWith = settingsLaunched(w)
     expect(launchedWith.disabledMcpjsonServers).toEqual(["probe"])
@@ -205,7 +206,7 @@ describe("Claude Code launched through the world", () => {
     await w.files.writeAtomic("/Users/person/.claude.json", new TextEncoder().encode(JSON.stringify({ projects: { "/work/elsewhere": { enableAllProjectMcpServers: true } } })))
     await w.files.writeAtomic("/tend/homes/claude-code/work/.claude.json", new TextEncoder().encode(JSON.stringify({ projects: { "/work/tendy": { enableAllProjectMcpServers: true } } })))
     const onHome = { ...plan(), route: { ...route("claude-haiku-5-5"), credential: { kind: "home" as const, name: CredentialName.spelled("work") } } }
-    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/tend/homes" }).launch(onHome, new AbortController().signal)
+    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/tend/homes", spent: NO_SIGNS }).launch(onHome, new AbortController().signal)
     expect(launch.kind).toBe("running")
     expect(settingsLaunched(w).disabledMcpjsonServers).toEqual(["probe", "shared-db"])
   })
@@ -213,7 +214,7 @@ describe("Claude Code launched through the world", () => {
   test("refuses in words, and starts nothing, when the checkout's .mcp.json is not JSON it can read", async () => {
     const w = await checkout()
     await w.files.writeAtomic("/work/tendy/.mcp.json", new TextEncoder().encode("{ mcpServers: {} }"))
-    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/tend/homes" }).launch(plan(), new AbortController().signal)
+    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/tend/homes", spent: NO_SIGNS }).launch(plan(), new AbortController().signal)
     expect(launch).toEqual({ kind: "invalid", why: "/work/tendy/.mcp.json is not JSON Tend can read, so Tend cannot keep its MCP servers off until the person approves them" })
     expect(w.processes.ran().filter((one) => one.args[0] === "-p")).toEqual([])
   })
@@ -222,7 +223,7 @@ describe("Claude Code launched through the world", () => {
     const w = fakeWorld(FAKE_START)
     w.processes.script(EXECUTABLE, { kind: "runs" })
     const tagged = { ...plan(), route: { ...route("claude-haiku-5-5"), credential: { kind: "tag" as const, name: CredentialName.spelled("spare") } } }
-    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes" }).launch(tagged, new AbortController().signal)
+    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes", spent: NO_SIGNS }).launch(tagged, new AbortController().signal)
     expect(launch).toEqual({ kind: "invalid", why: "Claude Code runs on an account home or its own sign-in, not on the key tag spare" })
     expect(w.processes.ran()).toEqual([])
   })
@@ -240,7 +241,7 @@ describe("Claude Code launched through the world", () => {
   })
 
   test("says it steers", () => {
-    expect(claudeCode(fakeWorld(FAKE_START).world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes" }).can().steer).toBe(true)
+    expect(claudeCode(fakeWorld(FAKE_START).world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes", spent: NO_SIGNS }).can().steer).toBe(true)
   })
 
   test("once Claude Code has said its turn ended, before anyone has taken that, a prompt is taken and a stop finds nothing running", async () => {
@@ -293,7 +294,7 @@ describe("Claude Code launched through the world", () => {
     const w = fakeWorld(FAKE_START)
     w.processes.script(EXECUTABLE, { kind: "runs" })
     printing(w, "2.1.294")
-    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes" }).launch(plan(), new AbortController().signal)
+    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes", spent: NO_SIGNS }).launch(plan(), new AbortController().signal)
     expect(launch.kind).toBe("missing")
     expect(launch.kind === "missing" && launch.why).toContain("2.1.295")
     expect(w.processes.ran().map((one) => one.args)).toEqual([["--version"]])
@@ -305,7 +306,7 @@ describe("Claude Code launched through the world", () => {
     printing(w, "2.1.300")
     w.env.set("HOME", "/Users/person")
     for (const folder of ["/work/tendy", "/runs/run-1", "/Users/person/.claude"]) await w.files.createDirAll(folder)
-    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes" }).launch(plan(), new AbortController().signal)
+    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes", spent: NO_SIGNS }).launch(plan(), new AbortController().signal)
     expect(launch.kind).toBe("running")
     const listed = await Promise.all(["/work/tendy", "/Users/person/.claude"].map((folder) => w.files.list(folder)))
     expect(listed).toEqual([[], []])
@@ -316,7 +317,7 @@ describe("Claude Code launched through the world", () => {
     w.processes.script(EXECUTABLE, { kind: "runs" })
     printing(w, "2.1.300")
     const skills = [{ name: SkillName.spelled("gardening"), body: "Tend the garden." }, { name: SkillName.spelled("a.b_c-2"), body: "Second." }]
-    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes" }).launch({ ...plan(), skills }, new AbortController().signal)
+    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes", spent: NO_SIGNS }).launch({ ...plan(), skills }, new AbortController().signal)
     expect(launch.kind).toBe("running")
     const read = async (path: string): Promise<string> => new TextDecoder().decode(await w.files.read(`/runs/run-1/claude-code/${path}`))
     expect([await read(".claude-plugin/plugin.json"), await read("skills/gardening/SKILL.md"), await read("skills/a.b_c-2/SKILL.md")]).toEqual(['{"name":"tend"}', "Tend the garden.", "Second."])
@@ -329,7 +330,7 @@ describe("Claude Code launched through the world", () => {
     w.processes.script(EXECUTABLE, { kind: "runs" })
     printing(w, "2.1.300")
     await w.files.createDirAll("/runs/run-1")
-    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes" }).launch(plan(), new AbortController().signal)
+    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes", spent: NO_SIGNS }).launch(plan(), new AbortController().signal)
     expect(launch.kind).toBe("running")
     expect([await w.files.list("/runs/run-1"), w.processes.ran().find((one) => one.args[0] === "-p")!.args.includes("--plugin-dir")]).toEqual([[], false])
   })
@@ -339,13 +340,13 @@ describe("Claude Code launched through the world", () => {
     w.processes.script(EXECUTABLE, { kind: "runs" })
     printing(w, "2.1.300")
     await w.files.writeAtomic("/runs/run-1/claude-code", new TextEncoder().encode("in the way"))
-    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes" }).launch({ ...plan(), skills: [{ name: SkillName.spelled("gardening"), body: "Tend the garden." }] }, new AbortController().signal)
+    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes", spent: NO_SIGNS }).launch({ ...plan(), skills: [{ name: SkillName.spelled("gardening"), body: "Tend the garden." }] }, new AbortController().signal)
     expect([launch.kind, launch.kind === "missing" && launch.why.includes("/runs/run-1/claude-code/")]).toEqual(["missing", true])
     expect(w.processes.ran().some((one) => one.args[0] === "-p")).toBe(false)
   })
 
   test("reads each of Claude Code's own calls for the gate", () => {
-    const program = claudeCode(fakeWorld(FAKE_START).world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes" })
+    const program = claudeCode(fakeWorld(FAKE_START).world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes", spent: NO_SIGNS })
     expect([
       program.ownCall("Bash", { command: "bun test" }),
       program.ownCall("Grep", { pattern: "x" }),
@@ -361,7 +362,7 @@ describe("Claude Code launched through the world", () => {
 
   test("is missing when the program is not there", async () => {
     const w = fakeWorld(FAKE_START)
-    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes" }).launch(plan(), new AbortController().signal)
+    const launch = await claudeCode(w.world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes", spent: NO_SIGNS }).launch(plan(), new AbortController().signal)
     expect(launch.kind).toBe("missing")
   })
 })
@@ -845,7 +846,7 @@ const onStandIn = async (): Promise<{ readonly running: Running; readonly events
   await writeFile(`${root}/hook.ts`, ALLOWING_HOOK)
   const end = new AbortController()
   const live: LaunchPlan = { ...plan(), cwd: root, folder: `${root}-run`, mcp: { command: "/nonexistent/tend-asks-mcp", args: [], env: { TEND_TENDY_TOKEN: SECRET } }, hook: { command: process.execPath, args: [`${root}/hook.ts`], env: { TEND_TENDY_TOKEN: SECRET } } }
-  const launch = await claudeCode(realWorld(), { name: CLAUDE_CODE, executable: STAND_IN, homes: "/homes" }).launch(live, end.signal)
+  const launch = await claudeCode(realWorld(), { name: CLAUDE_CODE, executable: STAND_IN, homes: "/homes", spent: NO_SIGNS }).launch(live, end.signal)
   if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
   return { running: launch.running, events: launch.running.events()[Symbol.asyncIterator](), end }
 }
@@ -891,7 +892,7 @@ describe("Claude Code's question beside the gate's hook, on the stand-in", () =>
 const world = realWorld()
 
 programContract("Claude Code on the stand-in", () => ({
-  program: claudeCode(world, { name: CLAUDE_CODE, executable: STAND_IN, homes: "/homes" }),
+  program: claudeCode(world, { name: CLAUDE_CODE, executable: STAND_IN, homes: "/homes", spent: NO_SIGNS }),
   routes: [route("claude-haiku-5-5"), { ...route("claude-sonnet-5-5"), effort: null }],
   world,
   base: (world.env.var("TMPDIR") ?? "/tmp").replace(/\/+$/, ""),

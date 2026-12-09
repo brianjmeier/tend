@@ -1,4 +1,5 @@
 import { ProgramName } from "../../../protocol/src/index"
+import type { SpentSigns } from "../spent"
 import { FileError, thrownWords, type World } from "../../../world/src/index"
 import { NONE, renderGuidance, type Capabilities, type Launch, type LaunchPlan, type LaunchRefusal, type Program } from "../index"
 import { FOUR_IMAGES } from "../attachments"
@@ -16,7 +17,7 @@ export const CLAUDE_CODE = ProgramName.spelled("claude-code")
 
 const CAN: Capabilities = { ...NONE, steer: true, fork: true, blockingHook: true, compact: true, holdsNone: true }
 
-export type ClaudeCodeOptions = { readonly name: ProgramName; readonly executable: string; readonly homes: string }
+export type ClaudeCodeOptions = { readonly name: ProgramName; readonly executable: string; readonly homes: string; readonly spent: SpentSigns }
 
 const printedVersion = async (world: World, options: ClaudeCodeOptions, plan: LaunchPlan, home: Home | null, signal: AbortSignal): Promise<LaunchRefusal | null> => {
   const env = launchEnv(plan, world.env.vars(), home)
@@ -73,7 +74,7 @@ export const claudeCode = (world: World, options: ClaudeCodeOptions): Program =>
     if (started.kind === "other") return { kind: "missing", why: started.why }
     const at = toolsAt(server)
     const launched = { guidance: renderGuidance(plan.guidance, at), toolsAt: at, mcp: plan.mcp, hook: plan.hook }
-    return { kind: "running", running: runningOver(started.piped, launched, signal) }
+    return { kind: "running", running: runningOver(started.piped, launched, options.spent, signal) }
   },
   translate,
   ownCall,

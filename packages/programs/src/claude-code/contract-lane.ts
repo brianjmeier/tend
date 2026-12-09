@@ -1,4 +1,5 @@
 import { ModelId } from "../../../protocol/src/index"
+import { NO_SIGNS } from "../spent"
 import type { Env, World } from "../../../world/src/index"
 import { realWorld } from "../../../world/src/real"
 import { programClauses, type ProgramSubject } from "../contract"
@@ -48,7 +49,7 @@ const lane = async (executable: string): Promise<number> => {
   const made = `/tmp/tend-steer-lane-${real.ids.mint()}`
   await real.files.createDirAll(`${made}/work`)
   const root = await real.files.canonicalize(made)
-  const program = claudeCode(world, { name: CLAUDE_CODE, executable, homes: `${root}/homes` })
+  const program = claudeCode(world, { name: CLAUDE_CODE, executable, homes: `${root}/homes`, spent: NO_SIGNS })
   const route = { program: CLAUDE_CODE, credential: { kind: "own" } as const, model: ModelId.spelled("haiku"), effort: null }
   const plan: LaunchPlan = {
     cwd: `${root}/work`,

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { NO_SIGNS } from "./spent"
 import { resolve } from "node:path"
 
 import { ProgramName } from "../../protocol/src/index"
@@ -35,7 +36,7 @@ const SUBJECTS: readonly Subject[] = [
   {
     who: "Claude Code",
     executable: CLAUDE,
-    make: (w) => ADAPTERS["claude-code"].make({ world: w.world, homes: "/homes" }, { kind: "claude-code", name: ProgramName.spelled("claude-code"), machine: localMachine(), executable: CLAUDE, on: true }),
+    make: (w) => ADAPTERS["claude-code"].make({ world: w.world, homes: "/homes", spent: NO_SIGNS }, { kind: "claude-code", name: ProgramName.spelled("claude-code"), machine: localMachine(), executable: CLAUDE, on: true }),
     args: ["-p", "--safe-mode", "--no-session-persistence", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"],
     answer: ([asked], models) => [
       { type: "system", subtype: "status" },
@@ -48,7 +49,7 @@ const SUBJECTS: readonly Subject[] = [
   {
     who: "Pi",
     executable: PI,
-    make: (w) => ADAPTERS.pi.make({ world: w.world, homes: "/homes" }, { kind: "pi", name: ProgramName.spelled("pi"), machine: localMachine(), executable: PI, on: true }),
+    make: (w) => ADAPTERS.pi.make({ world: w.world, homes: "/homes", spent: NO_SIGNS }, { kind: "pi", name: ProgramName.spelled("pi"), machine: localMachine(), executable: PI, on: true }),
     args: ["--mode", "rpc", "--no-session", "--no-context-files", "--no-skills"],
     answer: ([state, list], models) => [
       { id: state!.id, type: "response", command: "get_state", success: true, data: { model: null, thinkingLevel: "off" } },
@@ -282,7 +283,7 @@ describe("each adapter on its stand-in", () => {
   const world = realWorld()
 
   test("Claude Code's stand-in lists three models whose levels differ", async () => {
-    const program = ADAPTERS["claude-code"].make({ world, homes: "/nonexistent/tend-homes" }, { kind: "claude-code", name: ProgramName.spelled("claude-code"), machine: localMachine(), executable: resolve(import.meta.dir, "../../../tests/tracer/stand-in.ts"), on: true })
+    const program = ADAPTERS["claude-code"].make({ world, homes: "/nonexistent/tend-homes", spent: NO_SIGNS }, { kind: "claude-code", name: ProgramName.spelled("claude-code"), machine: localMachine(), executable: resolve(import.meta.dir, "../../../tests/tracer/stand-in.ts"), on: true })
     expect(seen(await program.models(new AbortController().signal))).toEqual({
       kind: "listed",
       models: [
@@ -294,7 +295,7 @@ describe("each adapter on its stand-in", () => {
   })
 
   test("Pi's stand-in lists three models whose levels differ", async () => {
-    const program = ADAPTERS.pi.make({ world, homes: "/nonexistent/tend-homes" }, { kind: "pi", name: ProgramName.spelled("pi"), machine: localMachine(), executable: resolve(import.meta.dir, "pi/stand-in.ts"), on: true })
+    const program = ADAPTERS.pi.make({ world, homes: "/nonexistent/tend-homes", spent: NO_SIGNS }, { kind: "pi", name: ProgramName.spelled("pi"), machine: localMachine(), executable: resolve(import.meta.dir, "pi/stand-in.ts"), on: true })
     expect(seen(await program.models(new AbortController().signal))).toEqual({
       kind: "listed",
       models: [

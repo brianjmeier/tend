@@ -1,5 +1,6 @@
 import type { Hand, ProgramName, ProgramTools, Skill, TendyId } from "../../../../packages/protocol/src/index"
 import { programOf, type Adapters } from "../../../../packages/programs/src/adapters"
+import type { SpentSign } from "../../../../packages/programs/src/spent"
 import { chosenEntry, type Here, type ProgramEntry } from "../../../../packages/programs/src/entries"
 import { gated, programToolsRefusal, sameRoute, tendGuidance, type Capabilities, type Handover, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits, type Opening, type Guidance } from "../../../../packages/programs/src/index"
 import { liveRun, RunId, type Run, type RunEnd } from "../../../../packages/programs/src/run"
@@ -16,6 +17,7 @@ export type RunsOptions = {
   readonly adapters: Adapters
   readonly here: Here
   readonly entries: (tendy: TendyId) => readonly ProgramEntry[]
+  readonly spent: (tendy: TendyId) => readonly SpentSign[]
   readonly scope: DaemonScope
   readonly report: Report
   readonly under: string
@@ -142,7 +144,7 @@ export const runs = (options: RunsOptions): Runs => {
 
   const programFor = (tendy: TendyId, route: Route): Program | string => {
     const chosen = chosenEntry(entries(tendy), here, route.program)
-    return chosen.kind === "chosen" ? programOf(adapters, { world, homes: `${under}/homes` }, chosen.entry) : chosen.why
+    return chosen.kind === "chosen" ? programOf(adapters, { world, homes: `${under}/homes`, spent: () => options.spent(tendy) }, chosen.entry) : chosen.why
   }
 
   const forks = (tendy: TendyId, route: Route): boolean => {

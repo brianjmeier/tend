@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { NO_SIGNS } from "../../../../packages/programs/src/spent"
 import { FOUR_IMAGES } from "../../../../packages/programs/src/attachments"
 import { attached } from "../attached/index"
 
@@ -25,7 +26,7 @@ const STEERS: Capabilities = { ...NONE, steer: true }
 const COMPACTS: Capabilities = { ...NONE, compact: true }
 const QUEUES: Capabilities = { ...NONE, queue: true }
 const ON_FAKE: Route = { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: null, effort: null }
-const CLAUDE_CODE = ADAPTERS["claude-code"].make({ world: fakeWorld(FAKE_START).world, homes: "/homes" }, { kind: "claude-code", name: ProgramName.spelled("claude-code"), machine: localMachine(), executable: "/bin/claude", on: true }).can()
+const CLAUDE_CODE = ADAPTERS["claude-code"].make({ world: fakeWorld(FAKE_START).world, homes: "/homes", spent: NO_SIGNS }, { kind: "claude-code", name: ProgramName.spelled("claude-code"), machine: localMachine(), executable: "/bin/claude", on: true }).can()
 
 const callOf = (tool: string): string => (tool === "mcp__tend_00__shelf_put" ? "shelf.put" : tool)
 

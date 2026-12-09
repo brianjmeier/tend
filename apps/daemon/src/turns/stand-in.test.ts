@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
+import { NO_SIGNS } from "../../../../packages/programs/src/spent"
 import { attached } from "../attached/index"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -58,7 +59,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
       programTools: "all",
     }
     await world.files.createDirAll(plan.cwd)
-    const program = ADAPTERS["claude-code"].make({ world, homes: `${folder}/homes` }, { kind: "claude-code", name: CLAUDE_CODE, machine: localMachine(), executable: STAND_IN, on: true })
+    const program = ADAPTERS["claude-code"].make({ world, homes: `${folder}/homes`, spent: NO_SIGNS }, { kind: "claude-code", name: CLAUDE_CODE, machine: localMachine(), executable: STAND_IN, on: true })
     const launch = await program.launch(plan, life.signal)
     if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
     const kept = conversations(world, `${folder}/turns`, attached(world, `${folder}/turns`).prepare, async () => null, { forking: () => false, signedOut: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async () => "no move in this test", async () => {}, () => {}, () => routeNamesOf((program) => program, () => null), (_name, work) => work())

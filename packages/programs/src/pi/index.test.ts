@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { NO_SIGNS } from "../spent"
 import { resolve } from "node:path"
 
 import { SkillName, type Skill } from "../../../protocol/src/index"
@@ -57,7 +58,7 @@ const fake = (): FakeWorld => {
 }
 
 const launchedOn = async (w: FakeWorld, launching: LaunchPlan): Promise<Bench> => {
-  const launch = await pi(w.world, { name: PI, executable: EXECUTABLE, homes: "/homes" }).launch(launching, new AbortController().signal)
+  const launch = await pi(w.world, { name: PI, executable: EXECUTABLE, homes: "/homes", spent: NO_SIGNS }).launch(launching, new AbortController().signal)
   if (launch.kind !== "running") throw new Error(`refused: ${JSON.stringify(launch)}`)
   const program = await w.processes.piped()
   const ran = w.processes.ran().at(-1)
@@ -328,7 +329,7 @@ describe("Pi launched through the world", () => {
   })
 
   test("is missing when the program is not there", async () => {
-    const launch = await pi(fakeWorld(FAKE_START).world, { name: PI, executable: EXECUTABLE, homes: "/homes" }).launch(plan({}), new AbortController().signal)
+    const launch = await pi(fakeWorld(FAKE_START).world, { name: PI, executable: EXECUTABLE, homes: "/homes", spent: NO_SIGNS }).launch(plan({}), new AbortController().signal)
     expect(launch.kind).toBe("missing")
   })
 })
@@ -372,7 +373,7 @@ describe("what a launch writes", () => {
     ]
     for (const change of refused) {
       const w = fake()
-      const launch = await pi(w.world, { name: PI, executable: EXECUTABLE, homes: "/homes" }).launch(plan(change), new AbortController().signal)
+      const launch = await pi(w.world, { name: PI, executable: EXECUTABLE, homes: "/homes", spent: NO_SIGNS }).launch(plan(change), new AbortController().signal)
       expect([change, launch.kind]).toEqual([change, "invalid"])
       expect(w.processes.ran()).toEqual([])
       expect(await w.files.list("/").catch(() => [])).toEqual([])
@@ -515,7 +516,7 @@ describe("words delivered to a running Pi", () => {
     const file = { name: "a", mimeType: "text/plain", sizeBytes: 1, path: "/a", base64: null }
     expect(await bench.running.deliver({ text: "x", mode: "prompt", pointed: [], attachments: Array.from({ length: 9 }, () => file) })).toEqual({ kind: "refused", why: "A prompt can carry at most 8 attachments." })
     expect(await bench.running.deliver({ text: "x", mode: "prompt", pointed: [], attachments: [{ name: "big.png", mimeType: "image/png", sizeBytes: 9 * 1024 * 1024, path: "/b", base64: "AAAA" }] })).toEqual({ kind: "refused", why: "A prompt can carry at most four images of at most 8 MiB each." })
-    expect(pi(fake().world, { name: PI, executable: EXECUTABLE, homes: "/homes" }).limits()).toEqual({ attachments: 8, images: 4 })
+    expect(pi(fake().world, { name: PI, executable: EXECUTABLE, homes: "/homes", spent: NO_SIGNS }).limits()).toEqual({ attachments: 8, images: 4 })
   })
 })
 
@@ -694,7 +695,7 @@ describe("Pi's dialogs are its own questions (from pi-transport.test.ts)", () =>
 })
 
 programContract("Pi on the stand-in", () => ({
-  program: pi(world, { name: PI, executable: STAND_IN, homes: "/nonexistent/tend-homes" }),
+  program: pi(world, { name: PI, executable: STAND_IN, homes: "/nonexistent/tend-homes", spent: NO_SIGNS }),
   routes: [route("low"), route("high")],
   world,
   base: (world.env.var("TMPDIR") ?? "/tmp").replace(/\/+$/, ""),

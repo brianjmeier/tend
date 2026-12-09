@@ -9,13 +9,14 @@ import { exchanged, MODELS_CWD } from "../models"
 import { hearing, MODELS_ARGS, modelsAsked } from "./models"
 import { ownCall } from "./hook"
 import { runningOver } from "./running"
-import { translate } from "./translate"
+import type { SpentSigns } from "../spent"
+import { translating } from "./translate"
 
 export const PI = ProgramName.spelled("pi")
 
 const CAN: Capabilities = { ...NONE, steer: true, followUp: true, fork: true, blockingHook: true, toolsListChanged: true, compact: true, holdsNone: true }
 
-export type PiOptions = { readonly name: ProgramName; readonly executable: string; readonly homes: string }
+export type PiOptions = { readonly name: ProgramName; readonly executable: string; readonly homes: string; readonly spent: SpentSigns }
 
 export const pi = (world: World, options: PiOptions): Program => ({
   name: options.name,
@@ -40,9 +41,9 @@ export const pi = (world: World, options: PiOptions): Program => ({
     if (started.kind === "other") return { kind: "missing", why: started.why }
     const launched = { guidance: prepared.guidance, toolsAt: toolsAt(server), mcp: plan.mcp, hook: admission.hook }
     const opening = [{ kind: "launched", launched } as const, { kind: "resumable", token: resumeToken(prepared.conversation) } as const]
-    return { kind: "running", running: runningOver(started.piped, opening, prepared.skills, signal) }
+    return { kind: "running", running: runningOver(started.piped, opening, prepared.skills, options.spent, signal) }
   },
-  translate,
+  translate: translating(options.spent),
   ownCall,
   models: (signal) =>
     exchanged(

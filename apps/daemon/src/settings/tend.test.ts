@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { fieldsRefusal, kindRefusal, listOf, ONE_WORD, TendyId, type From } from "../../../../packages/protocol/src/index"
-import { CODE_OWN, CODE_OWN_SETTING, gatingOf, ownFoldersOf, ROLES_CARRY_SETTING } from "./tend"
+import { CODE_OWN, CODE_OWN_SETTING, gatingOf, MODELS_SPENT, MODELS_SPENT_SETTING, ownFoldersOf, ROLES_CARRY_SETTING, spentSignsIn } from "./tend"
 
 describe("your folder, code.own", () => {
   test("is a folder named code.own, never a repository's address, whose default is empty", () => {
@@ -60,5 +60,19 @@ describe("Safety for a garden, from what its settings answer", () => {
 
   test("a garden that chose to let every call through is off whatever its reviewer", () => {
     expect([gating(HOME_HEARD, true, "yolo").safety(GARDEN), gating(HOME_UNHEARD, false, "yolo").safety(GARDEN)]).toEqual(["yolo", "yolo"])
+  })
+})
+
+describe("errors that mean a key is spent, models.spent", () => {
+  test("starts empty, so Tend reads no provider's error as a spent key until the person names one", () => {
+    expect([MODELS_SPENT_SETTING.id, MODELS_SPENT_SETTING.default]).toEqual([MODELS_SPENT, []])
+  })
+
+  test("each item is a three-digit status and the words the error holds, both required, and reads as a sign", () => {
+    const signs = [{ status: "422", says: "budget_exceeded" }, { status: "429", says: " ExceededBudget " }]
+    expect([MODELS_SPENT_SETTING.refuses(signs), spentSignsIn(signs)]).toEqual([null, [{ status: 422, says: "budget_exceeded" }, { status: 429, says: "ExceededBudget" }]])
+    const notOne = "item 1 is not one: each item names the HTTP status of a provider's error and words that error holds, as { status, says }, for an error that means the key or account behind a model is spent"
+    expect([[{ status: "42", says: "x" }], [{ status: "422", says: " " }], [{ status: "422" }]].map((items) => MODELS_SPENT_SETTING.refuses(items))).toEqual([notOne, notOne, notOne])
+    expect(spentSignsIn(null)).toEqual([])
   })
 })

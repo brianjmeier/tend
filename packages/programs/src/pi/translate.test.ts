@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
 import { WindowName, itemRef, type ItemOutcome, type ModelRefusal, type ProgramEvent } from "../index"
-import { answerOf, following, refusalOf, translate } from "./translate"
+import { NO_SIGNS, type SpentSign } from "../spent"
+import { answerOf, following, refusalOf, translating } from "./translate"
+
+const translate = translating(NO_SIGNS)
 
 const line = (frame: object): string => JSON.stringify(frame)
 
@@ -13,15 +16,29 @@ const failed = (errorMessage: string): string =>
   ended({ role: "assistant", content: [], responseId: "chatcmpl-1", usage: { input: 3, output: 0 }, stopReason: "error", errorMessage })
 
 describe("how Pi's failures decode", () => {
-  test("LiteLLM's budget 429 spends the budget window keeping its message, any other 429 is rate limited, a 401 or an expired key is signed out", () => {
-    const budget = `429 ${JSON.stringify({ error: { message: "ExceededBudget: User=ana over budget", type: "budget_exceeded" } })}`
-    expect(refusalOf(budget)).toEqual(spent("ExceededBudget: User=ana over budget"))
-    expect(refusalOf("429 Budget has been exceeded! Current cost: 51.2, Max budget: 50.0")).toEqual(spent("Budget has been exceeded"))
-    expect(refusalOf("429 Too many requests, slow down")).toEqual({ kind: "rate-limited", resets: null })
-    expect(refusalOf("401 Invalid proxy server token passed")).toEqual({ kind: "signed-out" })
-    expect(refusalOf("Your authentication token has expired. Please sign in again.")).toEqual({ kind: "signed-out" })
-    expect(refusalOf("401: invalid api key, fetch failed")).toEqual({ kind: "signed-out" })
-    expect(refusalOf("4290 is not a status")).toBeNull()
+  test("an error a spent sign names spends the budget window keeping the provider's message; with no sign a 429 is rate limited, a 401 or an expired key is signed out", () => {
+    const litellm = '422: {"message":"Budget has been exceeded! Key=brian-personal-key (sk-...X5Zw) Current cost: 400.0, Max budget: 400.0","type":"budget_exceeded","param":null,"code":"422"}'
+    const nested = `429 ${JSON.stringify({ error: { message: "ExceededBudget: User=ana over budget", type: "budget_exceeded" } })}`
+    const signs = [{ status: 422, says: "budget_exceeded" }, { status: 429, says: "ExceededBudget" }]
+    expect(refusalOf(signs, litellm)).toEqual(spent("Budget has been exceeded"))
+    expect(refusalOf(signs, nested)).toEqual(spent("ExceededBudget: User=ana over budget"))
+    expect([refusalOf([], litellm), refusalOf([{ status: 429, says: "budget_exceeded" }], litellm), refusalOf([{ status: 422, says: "over quota" }], litellm)]).toEqual([null, null, null])
+    expect(refusalOf([], "429 Budget has been exceeded! Current cost: 51.2, Max budget: 50.0")).toEqual({ kind: "rate-limited", resets: null })
+    expect(refusalOf([], "429 Too many requests, slow down")).toEqual({ kind: "rate-limited", resets: null })
+    expect(refusalOf([], "401 Invalid proxy server token passed")).toEqual({ kind: "signed-out" })
+    expect(refusalOf([], "Your authentication token has expired. Please sign in again.")).toEqual({ kind: "signed-out" })
+    expect(refusalOf([], "401: invalid api key, fetch failed")).toEqual({ kind: "signed-out" })
+    expect(refusalOf([], "4290 is not a status")).toBeNull()
+  })
+
+  test("a reply that failed on a spent key, read live from the signs, is refused as spent and shows no failed reply", () => {
+    const litellm = '422: {"message":"Budget has been exceeded! Key=brian-personal-key (sk-...X5Zw) Current cost: 400.0, Max budget: 400.0","type":"budget_exceeded","param":null,"code":"422"}'
+    const said = ended({ role: "assistant", content: [], usage: { input: 0, output: 0 }, stopReason: "error", errorMessage: litellm, timestamp: 1793355134821 })
+    let signs: readonly SpentSign[] = []
+    const follow = following(() => signs)
+    expect(follow(STARTED).concat(follow(said)).some((event) => event.kind === "model-refused")).toBe(false)
+    signs = [{ status: 422, says: "budget_exceeded" }]
+    expect(follow(STARTED).concat(follow(said))).toEqual([{ kind: "usage", inputTokens: 0, outputTokens: 0 }, { kind: "model-refused", refusal: spent("Budget has been exceeded") }])
   })
 
   test("a 5xx, a dropped connection and a gateway's missing model-group 404 are server errors, asked again", () => {
@@ -36,15 +53,15 @@ describe("how Pi's failures decode", () => {
       modelGroup,
       "404: Received Model Group=fireworks/global/deepseek-v4-1-flash",
     ]
-    for (const error of errors) expect([error, refusalOf(error)]).toEqual([error, { kind: "server-error" }])
+    for (const error of errors) expect([error, refusalOf([], error)]).toEqual([error, { kind: "server-error" }])
   })
 
   test("a plain missing model, a bad request, a forbidden call and a content filter are not asked again", () => {
-    expect(refusalOf("404: model not found")).toBeNull()
-    expect(refusalOf("400: bad request")).toBeNull()
-    expect(refusalOf("403 forbidden, fetch failed")).toBeNull()
-    expect(refusalOf("5000 is not a status")).toBeNull()
-    expect(refusalOf("upstream said: finish_reason: content_filter")).toEqual({ kind: "content-refused" })
+    expect(refusalOf([], "404: model not found")).toBeNull()
+    expect(refusalOf([], "400: bad request")).toBeNull()
+    expect(refusalOf([], "403 forbidden, fetch failed")).toBeNull()
+    expect(refusalOf([], "5000 is not a status")).toBeNull()
+    expect(refusalOf([], "upstream said: finish_reason: content_filter")).toEqual({ kind: "content-refused" })
   })
 
   test("an assistant message that stopped on an error says why the model would not answer, after its usage", () => {
@@ -66,7 +83,7 @@ describe("how Pi's failures decode", () => {
       { kind: "usage", inputTokens: 0, outputTokens: 0 },
     ]
     expect(translate(unsaid)).toEqual(heard)
-    expect([STARTED, unsaid].flatMap(following())).toEqual(heard)
+    expect([STARTED, unsaid].flatMap(following(NO_SIGNS))).toEqual(heard)
   })
 
   test("words cut short by a stop close stopped, and words a failure cut short close failed with Pi's message", () => {
@@ -154,7 +171,7 @@ const STARTED = line({ type: "message_start", message: { role: "assistant", cont
 
 describe("Pi's stream, read along one run", () => {
   test("thinking and words open as they start, grow with each delta and close at their end, and the message's end says its words no second time", () => {
-    const follow = following()
+    const follow = following(NO_SIGNS)
     const thinking = itemRef("1793355134821.0")
     const words = itemRef("1793355134821.1")
     const heard = [
@@ -183,7 +200,7 @@ describe("Pi's stream, read along one run", () => {
   })
 
   test("a delta whose part never said it started opens it, and a message stopped mid-part closes what is open stopped", () => {
-    const follow = following()
+    const follow = following(NO_SIGNS)
     const words = itemRef("1793355134821.0")
     const heard = [
       STARTED,
@@ -201,19 +218,19 @@ describe("Pi's stream, read along one run", () => {
     const said = { role: "assistant", content: [{ type: "text", text: "Count: one" }], usage: { input: 4, output: 2 }, stopReason: "error", errorMessage: "connection reset by peer", timestamp: 1793355134821 }
     const failed: ItemOutcome = { kind: "failed", why: "connection reset by peer" }
     const words = itemRef("1793355134821.0")
-    const after = [STARTED, update({ type: "text_delta", contentIndex: 0, delta: "Count: one" }), update({ type: "text_end", contentIndex: 0 }), ended(said)].flatMap(following())
+    const after = [STARTED, update({ type: "text_delta", contentIndex: 0, delta: "Count: one" }), update({ type: "text_end", contentIndex: 0 }), ended(said)].flatMap(following(NO_SIGNS))
     expect(after.slice(2)).toEqual([
       { kind: "item-closed", item: words, outcome: { kind: "done" } },
       { kind: "item-opened", item: itemRef("1793355134821.failed"), what: { kind: "message" } },
       { kind: "item-closed", item: itemRef("1793355134821.failed"), outcome: failed },
       { kind: "usage", inputTokens: 4, outputTokens: 2 },
     ])
-    const during = [STARTED, update({ type: "text_delta", contentIndex: 0, delta: "Count: one" }), ended(said)].flatMap(following())
+    const during = [STARTED, update({ type: "text_delta", contentIndex: 0, delta: "Count: one" }), ended(said)].flatMap(following(NO_SIGNS))
     expect(during.slice(2)).toEqual([{ kind: "item-closed", item: words, outcome: failed }, { kind: "usage", inputTokens: 4, outputTokens: 2 }])
   })
 
   test("a message that streamed nothing is read whole at its end, and the next message's parts are named apart", () => {
-    const follow = following()
+    const follow = following(NO_SIGNS)
     const whole = ended({ role: "assistant", content: [{ type: "text", text: "hi" }], responseId: "chatcmpl-3", stopReason: "stop", timestamp: 1 })
     expect([line({ type: "message_start", message: { role: "assistant", content: [], timestamp: 1 } }), whole].flatMap(follow)).toEqual([...translate(whole)])
     const next = line({ type: "message_start", message: { role: "assistant", content: [], timestamp: 2 } })
@@ -238,7 +255,7 @@ const reply = (outputTokens: number, responseStartedAt: number, endedAt: number)
 
 const RECORDED_STATS = { tokens: { input: 100, output: 20, cacheRead: 80, cacheWrite: 10, total: 210 }, cost: 0.01, contextUsage: { tokens: 210, contextWindow: 100000, percent: 1 } }
 
-const lastFacts = (lines: readonly string[]) => lines.flatMap(following()).filter((event) => event.kind === "facts").at(-1) ?? null
+const lastFacts = (lines: readonly string[]) => lines.flatMap(following(NO_SIGNS)).filter((event) => event.kind === "facts").at(-1) ?? null
 
 const widget = (fields: object): string => line({ type: "extension_ui_request", id: "ui-9", method: "setWidget", ...fields })
 
@@ -265,13 +282,13 @@ describe("Pi's widgets (from pi-transport.ts)", () => {
   })
 
   test("the run's reader reads a widget as the plain reader does", () => {
-    expect(following()(widget({ widgetKey: "plan", widgetPlacement: "belowEditor", widgetLines: ["one"] }))).toEqual([{ kind: "widget", key: "plan", placement: "below", lines: ["one"] }])
+    expect(following(NO_SIGNS)(widget({ widgetKey: "plan", widgetPlacement: "belowEditor", widgetLines: ["one"] }))).toEqual([{ kind: "widget", key: "plan", placement: "below", lines: ["one"] }])
   })
 })
 
 describe("Pi's facts under the box", () => {
   test("its session stats are the context against the window with Pi's own share, the cost, and the cache's share of what was read, in that order", () => {
-    expect(following()(stats(RECORDED_STATS))).toEqual([
+    expect(following(NO_SIGNS)(stats(RECORDED_STATS))).toEqual([
       { kind: "facts", facts: [{ id: "context", label: "context", value: "210 / 100k (1%)" }, { id: "cost", label: "cost", value: "$0.01" }, { id: "cache", label: "cache", value: "44%" }] },
     ])
   })
@@ -284,7 +301,7 @@ describe("Pi's facts under the box", () => {
   })
 
   test("each other status an extension sets is a fact of its own, in the order first set, without terminal colour; one cleared goes; the hand and the model listing are not facts", () => {
-    const follow = following()
+    const follow = following(NO_SIGNS)
     expect(follow(status("lsp", "\u001b[32m2 servers\u001b[0m"))).toEqual([{ kind: "facts", facts: [{ id: "lsp", label: "lsp", value: "2 servers" }] }])
     expect(follow(stats(RECORDED_STATS))).toEqual([
       { kind: "facts", facts: [{ id: "context", label: "context", value: "210 / 100k (1%)" }, { id: "cost", label: "cost", value: "$0.01" }, { id: "cache", label: "cache", value: "44%" }, { id: "lsp", label: "lsp", value: "2 servers" }] },

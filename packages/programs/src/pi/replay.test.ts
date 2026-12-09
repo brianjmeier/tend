@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { NO_SIGNS } from "../spent"
 import { resolve } from "node:path"
 
 import { realWorld } from "../../../world/src/real"
@@ -30,7 +31,7 @@ const recordings = async (): Promise<readonly Recording[]> => {
   }))
 }
 
-const program = pi(fakeWorld(FAKE_START).world, { name: PI, executable: "/opt/pi/bin/pi", homes: "/homes" })
+const program = pi(fakeWorld(FAKE_START).world, { name: PI, executable: "/opt/pi/bin/pi", homes: "/homes", spent: NO_SIGNS })
 
 describe("Pi's recorded runs", () => {
   test("every recorded scenario of Pi 1.4.0 replays into its expected events, each message read on its own", async () => {

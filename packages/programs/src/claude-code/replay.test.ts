@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { NO_SIGNS } from "../spent"
 import { resolve } from "node:path"
 
 import { FileError } from "../../../world/src/index"
@@ -31,7 +32,7 @@ const fileFor = (scenario: Scenario): string | null => {
   return files.find((file) => file.endsWith(name)) ?? null
 }
 
-const program = claudeCode(world, { name: CLAUDE_CODE, executable: "/opt/claude/bin/claude", homes: "/homes" })
+const program = claudeCode(world, { name: CLAUDE_CODE, executable: "/opt/claude/bin/claude", homes: "/homes", spent: NO_SIGNS })
 
 describe("Claude Code's recorded runs", () => {
   for (const scenario of SCENARIOS) {

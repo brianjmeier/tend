@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
+import { NO_SIGNS } from "../../packages/programs/src/spent"
 import { mkdtemp, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
@@ -33,7 +34,7 @@ const planIn = (folder: string, server: string): LaunchPlan => ({
   programTools: "all",
 })
 
-const standIn = (folder: string): Program => ADAPTERS["claude-code"].make({ world: realWorld(), homes: `${folder}/homes` }, { name: CLAUDE_CODE, kind: "claude-code", machine: localMachine(), executable: STAND_IN, on: true })
+const standIn = (folder: string): Program => ADAPTERS["claude-code"].make({ world: realWorld(), homes: `${folder}/homes`, spent: NO_SIGNS }, { name: CLAUDE_CODE, kind: "claude-code", machine: localMachine(), executable: STAND_IN, on: true })
 
 const helped = (plan: LaunchPlan, socket: string): LaunchPlan => ({
   ...plan,

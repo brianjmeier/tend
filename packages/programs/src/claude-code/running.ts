@@ -5,13 +5,14 @@ import { controlOf, spelled, type Spelling } from "./asks"
 import { compactFrame, interruptFrame, promptFrame } from "./frames"
 import { lines, lineWriter } from "../lines"
 import { eventQueue } from "../queue"
+import type { SpentSigns } from "../spent"
 import { beginsAnswer, commandsAnswer, commandsAsked, following, isInit, messagesReplayed, stopAnswer } from "./translate"
 
 const STOP_PREFIX = "tend-stop-"
 
 const STEERED_IN: ProgramEvent = { kind: "steered-in" }
 
-export const runningOver = (piped: Piped, launched: Launched, signal: AbortSignal): Running => {
+export const runningOver = (piped: Piped, launched: Launched, spent: SpentSigns, signal: AbortSignal): Running => {
   const queue = eventQueue([{ kind: "launched", launched }])
   const stops = new Map<string, (interrupt: Interrupt) => void>()
   const asks = book<Spelling>()
@@ -35,7 +36,7 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
 
   const send = lineWriter(piped.input)
 
-  const follow = following()
+  const follow = following(spent)
 
   const takenBack = (because: TakenBack): void => {
     for (const event of asks.backAll(because)) push(event)

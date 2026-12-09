@@ -8,6 +8,7 @@ import { askerOf, dialogOf, spelled, toolMark, wordsFrame, type Spelling } from 
 import { commandsOf } from "../commands"
 import { fieldsOf } from "../fields"
 import { skillKind } from "./skills"
+import type { SpentSigns } from "../spent"
 import { answerOf, following, STATS_COMMAND, userStarted, type Answer } from "./translate"
 
 const PROCESSING = "Agent is already processing"
@@ -53,7 +54,7 @@ const runs = (answer: Answer): boolean => {
   return fieldsOf(answer.data).disposition !== "handled"
 }
 
-export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], handed: readonly string[], signal: AbortSignal): Running => {
+export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], handed: readonly string[], spent: SpentSigns, signal: AbortSignal): Running => {
   const queue = eventQueue(opening)
   const waiting = new Map<string, (answer: Answer | null) => void>()
   const prompts = new Set<string>()
@@ -138,7 +139,7 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
     for (const held of closing) for (const event of asks.back(held.asked.id, "program")) push(event)
   }
 
-  const follow = following()
+  const follow = following(spent)
 
   const commandKind = skillKind(handed)
 

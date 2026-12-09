@@ -13,9 +13,10 @@ import type { AdapterKind, HookDoor, Program, Takes } from "./index"
 import { opencode } from "./opencode/index"
 import * as opencodeHook from "./opencode/hook"
 import { pi } from "./pi/index"
+import type { SpentSigns } from "./spent"
 import * as piHook from "./pi/hook"
 
-export type Made = { readonly world: World; readonly homes: string }
+export type Made = { readonly world: World; readonly homes: string; readonly spent: SpentSigns }
 
 export type Adapter = {
   make(made: Made, entry: ProgramEntry): Program
@@ -29,14 +30,14 @@ export type Adapters = Readonly<Record<AdapterKind, Adapter>>
 
 export const ADAPTERS: Adapters = {
   "claude-code": {
-    make: ({ world, homes }, entry) => claudeCode(world, { name: entry.name, executable: entry.executable, homes }),
+    make: ({ world, homes, spent }, entry) => claudeCode(world, { name: entry.name, executable: entry.executable, homes, spent }),
     door: { call: claudeCodeHook.hookCall, answer: claudeCodeHook.hookAnswer, blocked: claudeCodeHook.hookBlocked },
     command: "claude",
     called: CLAUDE_CODE,
     takes: CLAUDE_CODE_TAKES,
   },
   pi: {
-    make: ({ world, homes }, entry) => pi(world, { name: entry.name, executable: entry.executable, homes }),
+    make: ({ world, homes, spent }, entry) => pi(world, { name: entry.name, executable: entry.executable, homes, spent }),
     door: { call: piHook.hookCall, answer: piHook.hookAnswer, blocked: piHook.hookBlocked },
     command: "pi",
     called: PI,

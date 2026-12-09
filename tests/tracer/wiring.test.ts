@@ -187,6 +187,6 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
         { setting: { id: "automations", path: [], label: "Automations", value: "off", control: { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] } }, heading: "Tend", chosen: false, from: { kind: "default" }, above: { kind: "default" }, critical: "it starts work on a clock and hands pull requests on to be fixed", aboveValue: "off", default: "off", items: null },
       ],
     ])
-    expect(body.map((one) => one.setting.id)).toEqual(["gate.safety", "automations", "repository", "programs", "models.ladders", "models.banned", "models.release", "roles.carry", "roles.board", "first-run"])
+    expect(body.map((one) => one.setting.id)).toEqual(["gate.safety", "automations", "repository", "programs", "models.ladders", "models.banned", "models.spent", "models.release", "roles.carry", "roles.board", "first-run"])
   })
 })
