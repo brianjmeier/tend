@@ -1,4 +1,4 @@
-import { durationWords, isBuilding, isWaiting, MINUTE, nextToAsk, type Asking, type Lease, type Leases } from "./lease"
+import { durationWords, isBuilding, isWaiting, MINUTE, nextToAsk, withLease, type Asking, type Lease, type Leases } from "./lease"
 
 export const ASK_AFTER_MS = 10 * MINUTE
 
@@ -10,7 +10,7 @@ export const sparedFor = (times: number, idleLimit: number): number => Math.min(
 
 export type Step =
   | { readonly kind: "wait" }
-  | { readonly kind: "ask-holder"; readonly holder: Lease }
+  | { readonly kind: "ask-holder"; readonly holder: Lease; readonly gardener: string | null }
   | { readonly kind: "ask-gardener"; readonly holder: Lease; readonly gardener: string }
   | { readonly kind: "spare"; readonly holder: Lease }
   | { readonly kind: "stuck" }
@@ -34,7 +34,7 @@ export const stepFor = (leases: Leases, waiter: Lease, now: number, gardenerOf: 
   const others = Object.values(leases).filter((one) => one.tendy !== waiter.tendy)
   const askable = others.filter((one) => one.state.kind === "ready" && !one.kept && one.sparedUntil <= now)
   const holder = nextToAsk(askable)
-  if (holder !== null) return { kind: "ask-holder", holder }
+  if (holder !== null) return { kind: "ask-holder", holder, gardener: gardenerOf(holder.tendy) }
   if (others.some(isBuilding)) return WAIT
   return waiter.state.kind === "asked" && !waiter.state.toldStuck ? { kind: "stuck" } : WAIT
 }
@@ -77,3 +77,25 @@ export const personQuestion = (named: Named, waiter: Lease, holder: Lease): stri
 export const releasedWords = (named: Named, waiter: Lease, holder: Lease): string => `${named(holder.tendy)}'s database and its data are taken down, and ${named(waiter.tendy)} gets the room`
 
 export const keptWords = (named: Named, holder: Lease, spared: number): string => (holder.kept ? `${named(holder.tendy)} keeps it` : `${named(holder.tendy)} keeps it, and is not asked again for ${durationWords(spared)}`)
+
+export type Decided = { readonly step: Step; readonly waiter: Lease }
+
+const withHolder = (leases: Leases, holder: Lease, change: Partial<Lease>): Leases => withLease(leases, holder.tendy, { ...holder, ...change })
+
+export const decided = (tendy: string, now: number, idle: number, gardenerOf: (tendy: string) => string | null) => (leases: Leases): readonly [Leases, Decided | null] => {
+  const waiter = leases[tendy] ?? null
+  if (waiter === null || !isWaiting(waiter)) return [leases, null]
+  const step = stepFor(leases, waiter, now, gardenerOf)
+  const seen = { step, waiter }
+  if (step.kind === "wait") return [leases, seen]
+  if (step.kind === "stuck") {
+    const asking: Asking = { who: "person", for: tendy, at: now }
+    const held = Object.values(leases).filter((one) => one.tendy !== tendy && one.state.kind === "ready")
+    const asked = held.reduce((all, holder) => withHolder(all, holder, { asking }), leases)
+    return [withLease(asked, tendy, { ...waiter, state: { ...waiter.state, toldStuck: true } }), seen]
+  }
+  if (step.kind === "spare") return [withHolder(leases, step.holder, { asking: null, sparedUntil: now + sparedFor(step.holder.askedTimes, idle) }), seen]
+  if (step.kind === "ask-gardener") return [withHolder(leases, step.holder, { asking: { who: "gardener", for: tendy, at: now } }), seen]
+  const holder: Lease = { ...step.holder, asking: { who: "holder", for: tendy, at: now }, askedTimes: step.holder.askedTimes + 1 }
+  return [withLease(withLease(leases, holder.tendy, holder), tendy, { ...waiter, state: { ...waiter.state, toldStuck: false } }), { step: { ...step, holder }, waiter }]
+}

@@ -1,8 +1,8 @@
 import { asItsTendy, defineToolkit, done, doneAll, getTendy, placeWordsOf, refusal, refused, refusesNothing, text, ToolkitId, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Hand, type ItsTendyWords, type Json, type Offered, type Outcome, type Refuses, type RosterEntry, type RowTone, type Tend, type TendyId } from "tend"
 
 import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, seedNeedsRefusal, withBlock, withoutBlock, type Recipe } from "./checkout"
-import { aheadOf, asJson, asked, failedLetter, freeBlock, hasRoom, heldOf, heldWords, isWaiting, leasesOf, MINUTE, missingWords, needsWords, readyLetter, sameBuild, type Asking, type Built, type EnvWrite, type Held, type Lease, type Leases, type Mend } from "./lease"
-import { ASK_AFTER_MS, askedOfThePerson, gardenerLetter, holderLetter, keptWords, personQuestion, releasedWords, sparedFor, stepFor, type Step } from "./room"
+import { aheadOf, asJson, asked, failedLetter, freeBlock, hasRoom, heldOf, heldWords, isWaiting, leasesOf, MINUTE, missingWords, needsWords, readyLetter, sameBuild, withLease, type Built, type EnvWrite, type Held, type Lease, type Leases, type Mend } from "./lease"
+import { ASK_AFTER_MS, askedOfThePerson, decided, gardenerLetter, holderLetter, keptWords, personQuestion, releasedWords, sparedFor } from "./room"
 import { activity, BLOCKS, bringUp, inspect, LINKED, NEEDS, prepare, projectOf, reblock, remove, seed, stopKeeping, takeDown, throughLink, type Connect, type Driver, type Needs, type Up } from "./supabase"
 
 const LEASES = "leases"
@@ -41,11 +41,6 @@ const change = async <T>(tend: Tend, step: (leases: Leases) => readonly [Leases,
     return asJson(next)
   })
   return written.kind === "written" ? { kind: "written", value: seen[0] as T } : { kind: "closed" }
-}
-
-const withLease = (leases: Leases, tendy: string, lease: Lease | null): Leases => {
-  const { [tendy]: _gone, ...others } = leases
-  return lease === null ? others : { ...others, [tendy]: lease }
 }
 
 const read = <T>(tend: Tend, id: string, as: Decoder<T>): Read<T> => {
@@ -430,28 +425,6 @@ const toFree = async (tend: Tend): Promise<Lease | null> => {
 
 const gardenerIn = (tend: Tend, tendy: string): string | null => entryOf(tend, tendy)?.parent ?? null
 
-type Decided = { readonly step: Step; readonly waiter: Lease }
-
-const withHolder = (leases: Leases, holder: Lease, change: Partial<Lease>): Leases => withLease(leases, holder.tendy, { ...holder, ...change })
-
-const decided = (tendy: string, now: number, idle: number, gardenerOf: (tendy: string) => string | null) => (leases: Leases): readonly [Leases, Decided | null] => {
-  const waiter = leases[tendy] ?? null
-  if (waiter === null || !isWaiting(waiter)) return [leases, null]
-  const step = stepFor(leases, waiter, now, gardenerOf)
-  const seen = { step, waiter }
-  if (step.kind === "wait") return [leases, seen]
-  if (step.kind === "stuck") {
-    const asking: Asking = { who: "person", for: tendy, at: now }
-    const held = Object.values(leases).filter((one) => one.tendy !== tendy && one.state.kind === "ready")
-    const asked = held.reduce((all, holder) => withHolder(all, holder, { asking }), leases)
-    return [withLease(asked, tendy, { ...waiter, state: { ...waiter.state, toldStuck: true } }), seen]
-  }
-  if (step.kind === "spare") return [withHolder(leases, step.holder, { asking: null, sparedUntil: now + sparedFor(step.holder.askedTimes, idle) }), seen]
-  if (step.kind === "ask-gardener") return [withHolder(leases, step.holder, { asking: { who: "gardener", for: tendy, at: now } }), seen]
-  const asked = withHolder(leases, step.holder, { asking: { who: "holder", for: tendy, at: now }, askedTimes: step.holder.askedTimes + 1 })
-  return [withLease(asked, tendy, { ...waiter, state: { ...waiter.state, toldStuck: false } }), seen]
-}
-
 const mailed = async (tend: Tend, to: string, letter: string): Promise<Outcome> => {
   const told = await tend.mail(to as TendyId, letter)
   return told.kind === "refused" ? { kind: "failed", refusal: told.refusal } : SETTLED
@@ -466,7 +439,7 @@ const askForRoom = async (tend: Tend, seen: Lease): Promise<Outcome> => {
   const named = (tendy: string): string => nameIn(tend, tendy)
   if (step.kind === "ask-gardener") return mailed(tend, step.gardener, gardenerLetter(named, waiter, step.holder, now))
   if (step.kind !== "ask-holder") return SETTLED
-  return mailed(tend, step.holder.tendy, holderLetter(named, waiter, step.holder, gardenerIn(tend, step.holder.tendy), now, sparedFor(step.holder.askedTimes + 1, idle)))
+  return mailed(tend, step.holder.tendy, holderLetter(named, waiter, step.holder, step.gardener, now, sparedFor(step.holder.askedTimes, idle)))
 }
 
 const offeredFor = async (tend: Tend): Promise<readonly Offered[]> => {

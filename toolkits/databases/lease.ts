@@ -211,3 +211,8 @@ const mendWords = (mend: Mend): string =>
 
 export const failedLetter = (why: string, cleared: string | null, mend: Mend): string =>
   [`Your database could not be built: ${why}`, cleared === null ? "" : cleared, mendWords(mend)].filter((part) => part !== "").join("\n\n")
+
+export const withLease = (leases: Leases, tendy: string, lease: Lease | null): Leases => {
+  const { [tendy]: _gone, ...others } = leases
+  return lease === null ? others : { ...others, [tendy]: lease }
+}
