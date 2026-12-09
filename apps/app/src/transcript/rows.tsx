@@ -366,10 +366,14 @@ const useRest = <T,>(shown: T, cut: Cut, kept: Kept, readWhole: (text: string) =
   }
 }
 
+const blank = (words: string): boolean => words.trim() === ""
+
+export const drawsNothing = (row: TranscriptRow): boolean => row.kind === "thinking" && blank(row.words)
+
 export function Thinking({ words, cut, kept }: { readonly words: string; readonly cut: Cut; readonly kept: Kept }) {
   const [open, setOpen] = useState(false)
   const rest = useRest(words, cut, kept, asText)
-  if (words.trim() === "") return null
+  if (blank(words)) return null
   const body = (
     <>
       <div className="my-1 whitespace-pre-wrap text-meta leading-[1.5] text-muted">{rest.shown.trim()}</div>
@@ -701,7 +705,7 @@ export const WENT_BACK = "Went back to an earlier point in the conversation"
 
 const askedRightAbove = (above: TranscriptRow | null, question: string): boolean => above !== null && above.kind === "tool" && above.outcome.kind === "done" && askedOf(above.tool, above.input) === question
 
-export const plainCall = (row: TranscriptRow): row is Extract<TranscriptRow, { readonly kind: "tool" }> =>
+export const plainCall = (row: TranscriptRow): boolean =>
   row.kind === "tool" && row.outcome.kind === "done" && sentMailOf(row.tool, row.input) === null && givenOf(row.tool, row.outcome, row.output) === null && drewOn(row.tool, row.input, row.outcome) === null && askedOf(row.tool, row.input) === null
 
 export function Entry({ n, row, above, nameOf, programOf, edit }: { readonly n: number; readonly row: TranscriptRow; readonly above: TranscriptRow | null; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly edit: (() => void) | null }) {

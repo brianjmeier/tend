@@ -12,7 +12,7 @@ import { ConversationDetail, type Detailed } from "./detail"
 import { DetailContext } from "./detail-context"
 import { CallGroup } from "./call-group"
 import { drawnOf } from "./calls"
-import { DividerPress, Entry, Letter, PersonWords, plainCall, Writing, type Carried, type LetterWaits, type ProgramOf, type NameOf } from "./rows"
+import { DividerPress, Entry, Letter, PersonWords, Writing, type Carried, type LetterWaits, type ProgramOf, type NameOf } from "./rows"
 import { Quoting } from "./quote"
 import { useScroll, type Anchor } from "./scroll"
 import { useFollowedWhenShown } from "./visibility"
@@ -63,7 +63,7 @@ function Rows({ rows, gaps, loading, onGap, nameOf, programOf, now, viewer, back
   const aboveOf = new Map(rows.map((one, index) => [one.n, rows[index - 1]]))
   return (
     <>
-      {drawnOf(rows, (one) => plainCall(one.row), gaps).map((drawn) => {
+      {drawnOf(rows, gaps).map((drawn) => {
         const one = drawn.kind === "row" ? drawn.row : drawn.first
         const last = drawn.kind === "row" ? drawn.row : drawn.last
         const at = times.get(one.n)
@@ -72,11 +72,11 @@ function Rows({ rows, gaps, loading, onGap, nameOf, programOf, now, viewer, back
           <div key={one.n}>
             <div data-entry-key={one.n} data-turn={one.row.kind === "agent" ? "agent" : undefined}>
               {at === undefined ? null : <TurnTime at={at} words={turnTimeWords(at, now, viewer)} side={one.row.kind === "person" || one.row.kind === "answer" ? "end" : "start"} />}
-              <Guard name="This row" given={drawn.kind === "row" ? [one.row] : drawn.rows.map((call) => call.row)} failing={IN_PLACE}>
+              <Guard name="This row" given={drawn.kind === "row" ? [one.row] : drawn.calls.map((call) => call.row)} failing={IN_PLACE}>
                 {drawn.kind === "row" ? (
                   <Entry n={one.n} row={one.row} above={before !== undefined && before.n === one.n - 1 ? before.row : null} nameOf={nameOf} programOf={programOf} edit={editOf(back, one)} />
                 ) : (
-                  <CallGroup rows={drawn.rows} nameOf={nameOf} programOf={programOf} />
+                  <CallGroup calls={drawn.calls} nameOf={nameOf} programOf={programOf} />
                 )}
               </Guard>
             </div>

@@ -4,13 +4,14 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
 import type { ReactNode } from "react"
 
-import { NO_EDITS, TendyId, type OpenItem, type Row, type ToolOutcome, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { GIVE_CALL, NO_EDITS, TendyId, type OpenItem, type Row, type ToolOutcome, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { NO_ABOVE } from "../conversation/above"
 import { TimersContext } from "../kit/timers"
 import { NOWHERE } from "../shell/tabs"
 import { fakeScroll } from "../../test-support/scroll"
 import { fakeVisibility } from "../../test-support/visibility"
+import { groupWords } from "./calls"
 import { DetailContext } from "./detail-context"
 import { WordsContext, type Words } from "./markdown"
 import type { NameOf, ProgramOf } from "./rows"
@@ -78,31 +79,32 @@ const headings = (container: HTMLElement): readonly string[] => [...container.qu
 
 const groupOf = (container: HTMLElement, at: number): HTMLElement => container.querySelectorAll<HTMLElement>("[data-calls]")[at]!
 
+const command = (line: string): TranscriptRow => call("command", line, DONE)
+
 describe("a run of ended calls", () => {
   const RUN: readonly TranscriptRow[] = [
     { kind: "agent", words: "Looking at the shelf.", ended: { kind: "whole" } },
-    call("Read", "shelf.md", DONE),
-    call("Read", "jars.md", DONE),
-    call("command", "ls jars", DONE),
-    call("Grep", "jam", DONE),
+    command("ls jars"),
+    command("cat shelf.md"),
+    call("garden.about", "Tendy", DONE),
     call("command", "bun build", { kind: "failed", why: "the build broke" }),
-    call("command", "bun build", DONE),
-    call("command", "bun test", DONE),
-    call("command", "git status", DONE),
+    command("bun build"),
+    command("bun test"),
+    command("git status"),
     mail,
-    call("Read", "lid.md", DONE),
-    call("Read", "label.md", DONE),
+    command("cat lid.md"),
+    command("cat label.md"),
   ]
 
   test("folds into one closed row saying what ran, while a failed call, a message, a short run and the running call each stay their own row", () => {
     const view = render(page(RUN, [RUNNING]))
     expect(headings(view.container)).toEqual([
-      "Read 2 files, ran 1 command, searched oncedone",
+      "Ran 2 commands, used 1 tooldone",
       "commandfailed",
       "Ran 3 commandsdone",
       "Message toFernThe shelf is up.",
-      "Readdone",
-      "Readdone",
+      "commanddone",
+      "commanddone",
       "commandrunning",
     ])
     expect([...view.container.querySelectorAll("[data-calls]")].map((group) => within(group as HTMLElement).getAllByRole("button")[0]!.getAttribute("aria-expanded"))).toEqual(["false", "false"])
@@ -112,24 +114,53 @@ describe("a run of ended calls", () => {
   test("opens to each call, every one still folded on its own", () => {
     const view = render(page(RUN, []))
     const group = groupOf(view.container, 0)
-    fireEvent.keyDown(within(group).getByRole("button", { name: /Read 2 files/ }), { key: "Enter" })
+    fireEvent.keyDown(within(group).getByRole("button", { name: /Ran 2 commands/ }), { key: "Enter" })
     const calls = within(group.querySelector<HTMLElement>("[data-calls-body]")!).getAllByRole("button")
-    expect(calls.map((one) => [one.textContent, one.getAttribute("aria-expanded")])).toEqual([
-      ["Readdone", "false"],
-      ["Readdone", "false"],
-      ["commanddone", "false"],
-      ["Grepdone", "false"],
-    ])
-    fireEvent.click(calls[0]!)
-    expect(group.textContent).toContain("shelf.md: ok")
+    expect(calls.map((one) => one.getAttribute("aria-expanded"))).toEqual(["false", "false", "false"])
+    fireEvent.click(calls[1]!)
+    expect(group.textContent).toContain("cat shelf.md: ok")
+  })
+
+  test("folds the two calls above when the running one ends as the third", () => {
+    const two = [command("ls"), command("pwd")]
+    const view = render(page(two, [RUNNING]))
+    expect([view.container.querySelectorAll("[data-calls]").length, headings(view.container)]).toEqual([0, ["commanddone", "commanddone", "commandrunning"]])
+    view.rerender(page([...two, command("bun test")], []))
+    expect(headings(view.container)).toEqual(["Ran 3 commandsdone"])
   })
 
   test("grows in place as the next call ends, staying open when it was opened", () => {
-    const three = [call("command", "ls", DONE), call("command", "pwd", DONE), call("command", "whoami", DONE)]
+    const three = [command("ls"), command("pwd"), command("whoami")]
     const view = render(page(three, [RUNNING]))
     fireEvent.click(within(groupOf(view.container, 0)).getByRole("button", { name: /Ran 3 commands/ }))
-    view.rerender(page([...three, call("command", "bun test", DONE)], []))
+    view.rerender(page([...three, command("bun test")], []))
     const group = groupOf(view.container, 0)
     expect([view.container.querySelectorAll("[data-calls]").length, within(group).getAllByRole("button")[0]!.textContent, within(group.querySelector<HTMLElement>("[data-calls-body]")!).getAllByRole("button").length]).toEqual([1, "Ran 4 commandsdone", 4])
+  })
+
+  test("runs on past thinking that has no words to show", () => {
+    const view = render(page([command("ls"), command("pwd"), { kind: "thinking", words: "", cut: { kind: "whole" } }, command("whoami")], []))
+    expect(headings(view.container)).toEqual(["Ran 3 commandsdone"])
+  })
+
+  const BREAKERS: readonly (readonly [string, TranscriptRow])[] = [
+    ["a failed call", call("command", "bun build", { kind: "failed", why: "the build broke" })],
+    ["a blocked call", call("command", "rm -r jars", { kind: "blocked", why: "Safety said no" })],
+    ["a message", mail],
+    ["thinking", { kind: "thinking", words: "The lids come next.", cut: { kind: "whole" } }],
+    ["a drawing", { kind: "tool", tool: "board.draw", input: { kind: "said", input: { region: "shelf" } }, output: "", outcome: DONE, cut: { kind: "whole" }, edits: NO_EDITS }],
+    ["a question", { kind: "tool", tool: "messages.ask", input: { kind: "said", input: { questions: [{ question: "Which shelf?" }] } }, output: "", outcome: DONE, cut: { kind: "whole" }, edits: NO_EDITS }],
+    ["a given file", { kind: "tool", tool: GIVE_CALL, input: { kind: "said", input: { path: "/work/sheet.csv" } }, output: JSON.stringify({ kind: "done", done: { id: "0a13cbcf", name: "sheet.csv", bytes: 2048 } }), outcome: DONE, cut: { kind: "whole" }, edits: NO_EDITS }],
+  ]
+
+  test.each(BREAKERS)("ends at %s", (_, breaker) => {
+    const view = render(page([command("ls"), command("pwd"), breaker, command("whoami")], []))
+    expect(view.container.querySelectorAll("[data-calls]").length).toBe(0)
+  })
+})
+
+describe("the words for a run", () => {
+  test("count each kind in the order it first ran", () => {
+    expect([groupWords(["other", "command", "command"]), groupWords(["command"]), groupWords(["other", "other"])]).toEqual(["Used 1 tool, ran 2 commands", "Ran 1 command", "Used 2 tools"])
   })
 })
