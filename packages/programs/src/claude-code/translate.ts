@@ -109,6 +109,10 @@ const EDITS: Readonly<Record<string, (input: Fields) => readonly Pair[] | null>>
     return pair === null ? null : [pair]
   },
   MultiEdit: (input) => pairsIn(input.edits, "old_string", "new_string"),
+  Write: (input) => {
+    const pair = pairOf(input, "", "content")
+    return pair === null ? null : [pair]
+  },
 }
 
 const editsOf = (item: ItemRef, name: string, input: Fields): readonly ProgramEvent[] => {

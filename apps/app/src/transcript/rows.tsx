@@ -9,7 +9,7 @@ import { GivenFileCard } from "../files/downloads"
 import { FOCUS_RING, Press } from "../kit/primitives"
 import { useCardsBeside, type CardsBeside } from "./cards"
 import { useDetail } from "./detail-context"
-import { FileEdits } from "./diff"
+import { FileEdits, linesChanged } from "./diff"
 import { Markdown, ProseLinks } from "./markdown"
 import { PlacesContext } from "./places"
 import { DONE_FOLD, RUNNING_FOLD, ToolOutput } from "./tool-output-view"
@@ -390,8 +390,12 @@ const whyOf = (state: ToolState): string | null => {
   return state.outcome.kind === "failed" || state.outcome.kind === "blocked" ? state.outcome.why : null
 }
 
-const wordOf = (state: ToolState): TraceWord => {
+const wordOf = (state: ToolState, files: readonly FileEdit[]): TraceWord => {
   if (state.kind === "running") return { words: "running", tone: "faint" }
+  if (state.outcome.kind === "done" && files.length > 0) {
+    const counted = linesChanged(files)
+    return { words: `+${counted.added} −${counted.removed}`, tone: "faint" }
+  }
   if (state.outcome.kind === "done" || state.outcome.kind === "stopped") return { words: state.outcome.kind, tone: "faint" }
   return { words: state.outcome.kind, tone: "error" }
 }
@@ -415,7 +419,7 @@ export function ToolTrace({ tool, called, input, output, state, cut, edits, kept
     <div data-tool-body="">
       {edited ? <FileEdits files={diffs.shown} /> : null}
       {diffs.line}
-      {input.kind === "said" ? (
+      {input.kind === "said" && !edited ? (
         <>
           <Label>Arguments</Label>
           <ToolOutput text={JSON.stringify(input.input, null, 2)} tone="plain" fold={DONE_FOLD} />
@@ -436,7 +440,7 @@ export function ToolTrace({ tool, called, input, output, state, cut, edits, kept
     </div>
   )
   const folds = edited || input.kind === "said" || said || owned || cut.kind === "cut"
-  return <Trace kind="tool" heading={<ToolHeading tool={tool} called={called} />} word={wordOf(state)} fold={folds ? { open, onToggle: () => setChoice(!open), body } : null} />
+  return <Trace kind="tool" heading={<ToolHeading tool={tool} called={called} />} word={wordOf(state, edits.files)} fold={folds ? { open, onToggle: () => setChoice(!open), body } : null} />
 }
 
 function EndedLine({ ended }: { readonly ended: Ended }) {
@@ -559,7 +563,7 @@ function MessageTo({ mail, outcome, nameOf }: { readonly mail: SentMail; readonl
   const [open, setOpen] = useState(false)
   const state: ToolState = { kind: "ended", outcome }
   const why = whyOf(state)
-  const word = why === null ? null : wordOf(state)
+  const word = why === null ? null : wordOf(state, [])
   const party = <MailedTo to={mail.to} nameOf={nameOf} />
   const body = (
     <div className="min-w-0 py-1 text-prose leading-[1.5] text-ink [overflow-wrap:anywhere] phone:text-touch" data-folded-body="">

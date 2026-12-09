@@ -42,6 +42,11 @@ describe("a file edit's diff, from Pi's edit", () => {
     expect(editsIn([line({ type: "tool_execution_start", toolCallId: "call_2", toolName: "bash", args: { command: "ls" } })].flatMap(following(NO_SIGNS)))).toEqual([])
   })
 
+  test("Pi's write is its content as added lines", () => {
+    const events = following(NO_SIGNS)(line({ type: "tool_execution_start", toolCallId: "call_w", toolName: "write", args: { path: PATH, content: "a\nb" } }))
+    expect(editsIn(events)).toEqual([[{ kind: "unnumbered", path: PATH, diff: "+a\n+b" }]])
+  })
+
   test("an edit's ref is its call's", () => {
     expect(following(NO_SIGNS)(started(ARGS)).find((event) => event.kind === "tool-edits")).toMatchObject({ item: itemRef("call_fake_1") })
   })

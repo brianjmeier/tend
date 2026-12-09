@@ -1,5 +1,6 @@
 import type { Json } from "../../../protocol/src/index"
 import { listedCommands } from "../commands"
+import { pairOf, unnumbered } from "../edits"
 import { fieldsOf, isFields, numberOf, parsed, textOf, type Fields } from "../fields"
 import { amountOf, contextFact } from "../facts"
 import { givenWords, itemRef, usageIn, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
@@ -128,17 +129,30 @@ const closed = (update: Fields, line: string): readonly ProgramEvent[] => {
   return outcome === null ? [] : [{ kind: "item-closed", item: itemRef(String(update.toolCallId)), outcome }]
 }
 
+const editsOf = (update: Fields): readonly ProgramEvent[] => {
+  if (update.status !== "completed") return []
+  const input = fieldsOf(update.rawInput)
+  const meta = fieldsOf(fieldsOf(update.rawOutput).metadata)
+  const path = textOf(input.filePath) ?? textOf(meta.filepath)
+  if (path === null) return []
+  const item = itemRef(String(update.toolCallId))
+  const diff = textOf(meta.diff)
+  if (diff !== null) return [{ kind: "tool-edits", item, edits: [{ kind: "numbered", path, diff }] }]
+  const pair = pairOf(input, "", "content")
+  return pair === null ? [] : [{ kind: "tool-edits", item, edits: [unnumbered(path, [pair])] }]
+}
+
 const toolCall = (update: Fields): readonly ProgramEvent[] => {
   if (typeof update.toolCallId !== "string" || update.toolCallId === "") return []
   const what = whatOf(update)
-  return [{ kind: "item-opened", item: itemRef(update.toolCallId), what }, ...inputOf(update), ...outputOf(update), ...closed(update, lineOf(what))]
+  return [{ kind: "item-opened", item: itemRef(update.toolCallId), what }, ...inputOf(update), ...outputOf(update), ...editsOf(update), ...closed(update, lineOf(what))]
 }
 
 const toolCallUpdate = (update: Fields, knownLine: string | null): readonly ProgramEvent[] => {
   if (typeof update.toolCallId !== "string" || update.toolCallId === "") return []
   const command = update.kind === "execute" ? commandOf(update) : null
   const reopened: readonly ProgramEvent[] = isShown(update) ? [{ kind: "item-opened", item: itemRef(update.toolCallId), what: shownBy(update, textOf(update.title) ?? textOf(update.kind) ?? "tool") }] : []
-  return [...reopened, ...inputOf(update), ...outputOf(update), ...closed(update, command ?? textOf(update.title) ?? knownLine ?? "tool")]
+  return [...reopened, ...inputOf(update), ...outputOf(update), ...editsOf(update), ...closed(update, command ?? textOf(update.title) ?? knownLine ?? "tool")]
 }
 
 const DOLLARS = "USD"

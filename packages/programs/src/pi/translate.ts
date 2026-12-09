@@ -72,14 +72,14 @@ const called = (name: string, args: unknown): ItemKind => {
   return shownCall(CALLS, name, (args ?? null) as Json)
 }
 
-const EDIT = "edit"
+const EDITED = new Set(["edit", "write"])
 
-const editPath = (frame: Fields): string | null => (frame.toolName === EDIT ? textOf(fieldsOf(frame.args).path) : null)
+const editPath = (frame: Fields): string | null => (typeof frame.toolName === "string" && EDITED.has(frame.toolName) ? textOf(fieldsOf(frame.args).path) : null)
 
 const pairEdits = (item: ItemRef, frame: Fields): readonly ProgramEvent[] => {
   const path = editPath(frame)
   const args = fieldsOf(frame.args)
-  const pairs = Array.isArray(args.edits) ? pairsIn(args.edits, "oldText", "newText") : [pairOf(args, "oldText", "newText")].flatMap((pair) => (pair === null ? [] : [pair]))
+  const pairs = frame.toolName === "write" ? [pairOf(args, "", "content")].flatMap((pair) => (pair === null ? [] : [pair])) : Array.isArray(args.edits) ? pairsIn(args.edits, "oldText", "newText") : [pairOf(args, "oldText", "newText")].flatMap((pair) => (pair === null ? [] : [pair]))
   if (path === null || pairs === null || pairs.length === 0) return []
   return [{ kind: "tool-edits", item, edits: [unnumbered(path, pairs)] }]
 }

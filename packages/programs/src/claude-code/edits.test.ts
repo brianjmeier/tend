@@ -18,4 +18,8 @@ describe("a file edit's diff, from Claude Code's edit", () => {
     expect(editsIn(multi)).toEqual([[{ kind: "unnumbered", path: "/work/b.ts", diff: "-x\n+y\n+z" }]])
     expect(editsIn(following(NO_SIGNS)(toolUse("toolu_3", "Bash", { command: "ls" })))).toEqual([])
   })
+
+  test("Claude Code's Write is its content as added lines", () => {
+    expect(editsIn(following(NO_SIGNS)(toolUse("toolu_4", "Write", { file_path: "/work/c.ts", content: "a\nb" })))).toEqual([[{ kind: "unnumbered", path: "/work/c.ts", diff: "+a\n+b" }]])
+  })
 })

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render } from "@testing-library/react"
 import type { ReactNode } from "react"
 
-import { TendyId, type Called, type Json, type Row, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { TendyId, type Called, type FileEdit, type Json, type Row, type ToolOutcome, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { WordsContext, type Words } from "./markdown"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
@@ -500,6 +500,35 @@ describe("a tool row", () => {
     expect([shown.length, shown[0], shown[59]]).toEqual([60, "line 0", "line 59"])
     fireEvent.click(view.getByRole("button", { name: "Show all 80 lines" }))
     expect(shownLines(view.container)).toHaveLength(80)
+  })
+})
+
+describe("an edit row", () => {
+  const edited = (tool: string, files: readonly FileEdit[], outcome: ToolOutcome): TranscriptRow => ({ kind: "tool", tool, called: { kind: "program", does: "edit", gist: "/work/a.ts" }, input: { kind: "said", input: { file_path: "/work/a.ts" } }, output: "", outcome, cut: WHOLE, edits: { files, cut: { kind: "whole" } } })
+
+  const EDITS: readonly (readonly [string, FileEdit])[] = [
+    ["Edit", { kind: "unnumbered", path: "/work/a.ts", diff: "-let a = 1\n+let a = 2\n+let b = 3\n+let c = 4" }],
+    ["edit", { kind: "numbered", path: "/work/a.ts", diff: "@@ -1,1 +1,3 @@\n-let a = 1\n+let a = 2\n+let b = 3\n+let c = 4" }],
+    ["edit", { kind: "numbered", path: "/work/a.ts", diff: "Index: /work/a.ts\n===\n--- /work/a.ts\n+++ /work/a.ts\n@@ -1,1 +1,3 @@\n-let a = 1\n+let a = 2\n+let b = 3\n+let c = 4" }],
+  ]
+
+  test("from Claude Code, pi or OpenCode, heads with the lines it added and removed and opens on its diff, with no arguments", () => {
+    for (const [tool, edit] of EDITS) {
+      const view = wrapped(<Entry above={null} n={0} row={edited(tool, [edit], { kind: "done" })} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+      const heading = view.container.querySelector("[data-trace='tool'] [aria-expanded]")!
+      expect(heading.textContent).toEndWith("+3 −1")
+      fireEvent.click(heading)
+      const body = view.container.querySelector("[data-tool-body]")!
+      expect(body.textContent).toContain("+let c = 4")
+      expect(body.textContent).toContain("-let a = 1")
+      expect([...body.querySelectorAll("p.text-faint")].map((label) => label.textContent)).not.toContain("Arguments")
+      cleanup()
+    }
+  })
+
+  test("that failed still says failed", () => {
+    const view = wrapped(<Entry above={null} n={0} row={edited("Edit", [EDITS[0]![1]], { kind: "failed", why: "no match" })} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    expect(view.getByText("failed").className).toContain("text-red")
   })
 })
 
