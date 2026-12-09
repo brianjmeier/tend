@@ -886,7 +886,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     }`
     const turning = { id: "turn-fixer", every: MINUTE_MS, when: `async (tend) => { const looks = ((await tend.store.get("looks")) ?? 0) + 1; await tend.store.put("looks", looks); return looks }`, then }
     const added = await tool(daemon, tendyToken(daemon, 0), "tendy.listen", turning)
-    const letters = await clock.until(4 * MINUTE_MS, async () => (await mailRows(daemon, tendy)).flatMap((row) => (row.kind === "mail" ? [row.words] : [])), (seen) => seen.some((words) => words.includes("Look 2 counted")))
+    const letters = await clock.until(4 * MINUTE_MS, async () => (await mailRows(daemon, tendy)).flatMap((row) => (row.kind === "mail" ? [row.words] : [])), (seen) => ["changed your role", "Look 2 counted"].every((words) => seen.some((one) => one.includes(words))))
     const role = await roleOn(daemon, tendy)
     await daemon.stop()
     expect([added.kind, role]).toEqual(["done", "fixer"])
