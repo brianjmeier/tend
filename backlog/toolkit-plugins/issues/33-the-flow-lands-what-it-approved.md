@@ -1,0 +1,76 @@
+ID: PLUG-33
+Status: ready-for-agent
+Type: feature
+Created: 2026-12-09
+Project: toolkit-plugins
+Blocked by: PLUG-32, PLUG-36
+Spec: [Toolkits, roles and flows](../flows-spec.md), "Units: one way in, one typed result out"
+
+# The flow lands what it approved
+
+**Why**: The review loop stops at ready for review. Its `ready` listener marks an approved pull request ready once CI is green, then settles (`tests/own/toolkits/review-loop/index.ts:207-243`). Nothing after that merges. In Brian's gardens on 8 and 9 Dec, Gardeners, and listeners they wrote themselves, did the merging, auto-merge, approvals and the next ticket. `pr.ready` refused a pull request with the adr label (`toolkits/pr/gates.ts:66-69`, `draftBlocks` at `:76-77`). The Builder was mailed the refusal (`index.ts:219-225`), and nothing told the person it now waited on them. The `pr` toolkit already holds most of what landing needs. What is missing is the code that uses it.
+
+**What**: Once its Reviewer approves and the pull request is ready, the flow carries it to main by code.
+
+- The flow merges when it may. When `pr.gates` answers `lands` and every merge rule the person set holds at the head, the flow merges with `pr.merge`, by squash, from the head's listener. The head started the holder, so `pr.merge` admits it. No agent calls it. If GitHub answers no, the holder is told in GitHub's words, once a head.
+- What the holder owes stays the holder's. A red check, a conflict or changes a person asked for are `pr.owes` debts. They wake the Fixer as now. `pr`'s own clock asks the review bot to review and to resolve its threads, as now. The flow adds no second way to do either.
+- What only the person can do raises one ask: merge an ADR, clear a note rule, or release their Draft press. The ask names each reason in the words `pr.gates` gives. Its one option is "I do it". No second ask is raised at that head. The flow never merges past one of these.
+- Some things are waits, not asks: a person's approval, CI, a conflict being worked out, or a named gate whose check has not passed. The flow merges once they clear.
+- The flow follows a merge queue. Where `pr.merge` answers `queued` (PLUG-36), the record's `pull.state` reads `queued`. If GitHub refuses, the holder is told in GitHub's words, and the one ask is raised for that head.
+- Auto-merge stays the person's press (`pr.autoMerge`). The flow never turns it on.
+- A pull request on the garden's train waits for the person, as the train says. The flow does not merge it and raises no ask for it.
+- The plan says what waits on what. At the start, a ticket names, by key, the tickets it waits on: a required list, empty when it waits on none. A waiting ticket starts no Builder. When the last ticket it waits on lands, its Builder starts, once. If a ticket it waits on closes without landing, the flow raises one ask and starts nothing.
+- Every Fixer hearing of approvals is PLUG-35's. How the board draws each change, the waiting ones included, is PLUG-34's. This ticket writes the record it reads.
+- **Waits on Brian's word (ruling 5):** the flow takes the name "Build and land". It arrives with this landing step, never before it. Four things change together: the toolkit's name, the name Settings shows for it, the board region (`FLOW_NAME`) and the skill (`from-a-plan-to-builders`). The id `review-loop` stays, because its tools and kept loops are found by it. The ruling still marks the name a lean, so this step is built only once Brian says yes; the rest of the ticket does not wait for it.
+
+Upkeep lands on main without a pull request, with `upkeep.land`, and is not touched here. Whether the Fixer collapses into a Builder (spec ruling 3) is looked at after this lands.
+
+**How**: The work is in the flow's toolkit, `toolkits/review-loop/index.ts`, as PLUG-32 leaves it. The land listener is an extension of PLUG-32's head listener over its records, not a new listener on the Builder.
+
+The listener runs as the head, as every listener of the loop does after PLUG-32. Its calls are admitted through the listener (PLUG-27), so the head picks none of them. `pr.ready` checks no holder. `pr.merge` does: `actRefusal` (`toolkits/pr/holder.ts:272-279`) admits only the person or the recorded holder, and the holder is the Builder, now a Fixer. So `actRefusal` also admits toolkit code acting for the Tendy that started the holder, the rule `tend.changeRole` already uses (`packages/tend/src/tend.ts:536`) and the rule `pr.leave` already keeps for the Tendy whose garden the holder grows in (`holder.ts:255`). An agent's own call that is not the holder's is still refused.
+
+Safety allows a listener's tool call the rules leave to judgment without a reviewer. The only exception is `pr.keepRules` (`toolkits/safety-rules/judging.ts:62-70`), and `pr.merge` stays off that list. The guard is the `approved` gate, which needs a person's approval at the head by default (`landNeedsApproval: true`, `toolkits/pr/rulings.ts:11`). That approval counts only people with a say in the repository, never Tend's own login (`gates.ts:19-25`, `approvedByPerson` at `hands.ts:17`).
+
+The ready look becomes a land look. PLUG-32's listener writes `pull.state` from `pr.view`'s `facts.state` and is its one writer of `merged` and `closed`. To `pull.state` this ticket adds only `queued`, written from `pr.merge`'s enqueue answer. The listener keeps looking while the pull request is ready or queued. It reads `pr.gates` (`reads.ts:75-86`): `lands`, each gate's `why` (`gates.ts:71-74`), and `held`, which holds rules, unmet rules, gates and the person's hold (`standing`, `landing.ts:107-115`).
+
+To merge, it calls `pr.merge` with `how: "squash"` (`tools/landing.ts:53-58`, `landing.ts:432-451`). `pr.merge` already refuses in four cases:
+- a gate is unmet;
+- a named gate holds it;
+- the person's Draft press holds it;
+- a merge rule is unmet at the head (`rulesRefusal`, rules judged in `rules.ts:109-118`).
+
+The merge rules are the person's: `after`, `preview`, `testRecord`, `approvals` and `note` (`rules.ts:22-46`), met with `pr.ruleMet`. The flow sets none.
+
+The ask is one `tend.trouble`, keyed by the pull request and its head, shaped like `roundsTrouble` in the loop's `words.ts`. Its reasons are:
+- the `notAdr` gate's `why` (`gates.ts:68`);
+- `held.held`, the person's Draft press;
+- each unmet `note` rule in `held.unmet`.
+
+A named gate, an unmet approval or CI raises none. Raised from the head's listener, the ask stands on the head. The record keeps the head it was raised at as `asked: CommitId | null`, which PLUG-34 reads as `waits on you`.
+
+The merge queue is PLUG-36's: where the base has one, `pr.merge` enqueues at the head and answers `queued`. `pr.autoMerge` stays the person's alone (`landing.ts:508-509`).
+
+The bot and the debts are reused. `pr`'s `watch` listener asks the bot on its clock for every held pull request (`toolkits/pr/watch.ts:16,20-25,34`; `pr.askBot` and `pr.resolveBot` at `tools/landing.ts:77-91`). The Fixer's `owed` listener mails debts and endings (`roles/fixer/index.ts:271`, `tellEnded` at `:190-199`). Neither is copied.
+
+The train is left as it is. A member waits for the person (`Merges = { kind: "waitsForPerson" }`, `toolkits/pr/train.ts:23,154`), so the land listener skips a pull request that `pr.train` lists. Plan waits do not use train edges. A waiting ticket has no pull request until the one it waits on has landed, and the train takes only open pull requests (`train.ts:153`).
+
+Waits between tickets: `review-loop.start` also takes `waitsOn`, a required list of other keys in the same plan, `{ type: "array", items: "string" }` as `pr.mergeRules` takes its rules. An unknown key, or a loop of waits, is refused in words. The flow's store keeps a waiting ticket with its brief and keys. When the land listener sees a pull request merged, it starts each ticket whose last wait that was, through the same `build.assign` call `start` makes (PLUG-32), so name, telling and once are the same and a second look starts none. When one closes unmerged, it raises one ask and starts nothing.
+
+**How it is proved**: Plain bun tests on the fake garden (`tend/testing`), with the GitHub fixtures answering HTTP and GraphQL as `toolkits/pr/landing.test.ts` does. The clock comes from the garden's world. Each test takes under 2 s. The flow's tests are in `toolkits/review-loop/index.test.ts`.
+
+1. The gates land and the rules hold. Exactly one `PUT .../merge` goes out, from the head's listener, with `merge_method: squash` and the head's sha. The look after the merge sends nothing, and the record's `pull.state` reads `merged`.
+2. Not yet: an unmet `approvals: 2` rule, CI still running, a conflict, or a named gate whose check has not passed. No merge is sent and no ask is raised. Once the gate's check passes, the next look merges.
+3. Only the person: an adr label, a note rule, or the person's Draft press. No merge is sent, and one ask names the reason. A second look at the same head raises none, and a new head raises one. Once the person clears the note, the next look merges.
+4. A base that merges through a queue: `pr.merge` answers `queued`, `pull.state` reads `queued`, and `merged` once GitHub merges it. When GitHub refuses the queue, the holder is told once in GitHub's words and one ask is raised.
+5. GitHub answers no to a plain merge: the holder is told once per head, in GitHub's words.
+6. A pull request on the garden's train: no merge is sent and no ask is raised.
+7. Ticket B waits on A. B's Builder is not started. When A's pull request merges, B's Builder starts through `build.assign`, and a second look starts none. At start, these are refused in words: an unknown key, A and B waiting on each other, and a start with no `waitsOn`. When A closes unmerged, one ask is raised and B is not started.
+8. In `toolkits/pr/landing.test.ts`: the listener of the Tendy that started the holder merges. A Tendy other than the holder, calling on its own, is still refused `pr.merge`.
+9. Once Brian says yes to the name: the toolkit, the board region and the skill all read "Build and land".
+
+## Comments
+
+- 2026-12-09: filed from the flows spec's units section (Brian: "Take the leans").
+- 2026-12-09: rebuilt on PLUG-32's shape: paths under `toolkits/review-loop/`, the land listener runs as the head and `pr.merge` admits the holder's starter, `pull.state` gains only `queued`, waiting tickets start through `build.assign`, the board's steps move to PLUG-34, and the name waits on Brian's word (ruling 5).
+- 2026-12-09: PLUG-35 (a Fixer told of approvals) and PLUG-36 (`pr.merge` and the merge queue) split out so each slice lands on its own.
+- 2026-12-09: PLUG-35 taken off Blocked by: landing reads no Fixer's mail, so this lands without it.

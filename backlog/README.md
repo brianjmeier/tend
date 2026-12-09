@@ -451,6 +451,21 @@ Asked on 27 November 2026, to be built after the redesign is installed and on Br
 | [PLUG-28 — Nested calls off the Tendy path reach Safety](toolkit-plugins/issues/28-nested-calls-off-the-tendy-path-reach-safety.md) | feature | done |
 | [PLUG-29 — A train edge's steps are admitted against its drawer's picks](toolkit-plugins/issues/29-a-train-edges-steps-are-admitted-against-its-drawers-picks.md) | feature | needs-triage |
 
+**Units and the build-and-land seam** (9 Dec, from the review loop's field test; [flows-spec.md](toolkit-plugins/flows-spec.md), "Units: one way in, one typed result out")
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [PLUG-30 — A Builder takes its work by assign and leaves a typed hand-in](toolkit-plugins/issues/30-a-builder-takes-its-work-by-assign-and-leaves-a-typed-hand-in.md) | feature | ready-for-agent |
+| [PLUG-31 — A Reviewer takes a change by assign and leaves a typed review](toolkit-plugins/issues/31-a-reviewer-takes-a-change-by-assign-and-leaves-a-typed-review.md) | feature | ready-for-agent |
+| [PLUG-32 — The review loop is listeners on the units' results, and takes work already in progress](toolkit-plugins/issues/32-the-review-loop-is-listeners-on-the-units-results.md) | feature | ready-for-agent |
+| [PLUG-33 — The flow lands what it approved](toolkit-plugins/issues/33-the-flow-lands-what-it-approved.md) | feature | ready-for-agent |
+| [PLUG-34 — The flow's board shows each change from assigned to landed](toolkit-plugins/issues/34-the-flows-board-shows-each-change-from-assignment-to-landed.md) | feature | ready-for-agent |
+| [PLUG-35 — A Fixer is told when a person approves or dismisses at its head](toolkit-plugins/issues/35-a-fixer-is-told-when-a-person-approves-or-dismisses-at-its-head.md) | feature | ready-for-agent |
+| [PLUG-36 — pr.merge adds to the merge queue where the base has one](toolkit-plugins/issues/36-pr-merge-adds-to-the-merge-queue-where-the-base-has-one.md) | feature | ready-for-agent |
+| [PLUG-37 — A graph work node may open a web address](toolkit-plugins/issues/37-a-graph-work-node-may-open-a-web-address.md) | feature | ready-for-agent |
+| [PLUG-38 — The Lookout's Reviewers take changes by review.assign](toolkit-plugins/issues/38-the-lookouts-reviewers-take-changes-by-review-assign.md) | feature | ready-for-agent |
+| [PLUG-39 — Upkeep's Reviewer takes hand-ins by review.assign](toolkit-plugins/issues/39-upkeeps-reviewer-takes-hand-ins-by-review-assign.md) | feature | ready-for-agent |
+
 **Waits on you, and first**
 
 | Ticket | Type | Status |

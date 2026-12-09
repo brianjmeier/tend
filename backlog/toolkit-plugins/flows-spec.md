@@ -57,7 +57,7 @@ So:
 ```
 units: each works alone and knows nothing of any flow
 
-  [Builder]   result: work handed in   (pull request, head, words)
+  [Builder]   result: work handed in   (branch, head, words)
   [Reviewer]  result: a review         (verdict, words)   ← same code everywhere
   [Fixer]     result: fixed | nothing to change
 
@@ -313,11 +313,16 @@ Ruled 6 Dec: every result an agent writes as free text, or routes itself,
 becomes a typed result its toolkit enforces, acted on by a listener. Mapped
 from the code that day.
 
-### The pattern already shipped
+### The pattern that shipped, and left
 
-`review.post` (`toolkits/review/index.ts:3,14-19`): a verdict from a closed
-set, then words. The same unit is filled by four flows, each with its own
-listener, and the Reviewer's code never changes:
+**Gone since 6 Dec.** The `review` toolkit went with handing (`7f6db89306`).
+Since then the Reviewer is started only by `pr.startReviewer` and posts only
+with `pr.review`, so GitHub is its one way out. The section "Units: one way
+in, one typed result out" below brings it back as a unit.
+
+What it was: `review.post` (`toolkits/review/index.ts:3,14-19`), a verdict
+from a closed set, then words. The same unit was filled by four flows, each
+with its own listener, and the Reviewer's code never changed:
 
 ```
  Reviewer ─ review.post {verdict, words} ─┬─▶ pr: post to GitHub        pr/reviewing.ts:85-97
@@ -337,14 +342,14 @@ typed input, and the daemon holds it to that.
 | Result today | Where | Becomes |
 |---|---|---|
 | `tendy.leaveResult`: a free label of 1 to 40 characters "the reader branches on", and free words | `toolkits/tendy/index.ts:15-19` | gone; each toolkit declares its unit's own result |
-| Builder: outcome `done` set by its skill text, link and head in prose | `roles/builder/index.ts:3` | `{ pullRequest, head, summary }`, owed by the Builder's part |
-| Fixer: `fixed` or `nothing to change` set only by its skill text | `roles/fixer/index.ts:7` | a closed set with `{ pullRequest, head }`; a listener acts on it (none reads it today) |
-| a pull request link read out of a result's words by a regex | `toolkits/pr/holder.ts:56-60` | read from the Builder's typed result |
+| Builder: outcome `done` set by its skill text, link and head in prose | `roles/builder/index.ts:3` | `{ branch, head, summary }`, owed by the Builder's part; the seam opens the pull request (ruling 1, 9 Dec) |
+| Fixer: `fixed` or `nothing to change` set only by its skill text | `roles/fixer/index.ts:7` | deferred with ruling 3 (9 Dec); when it comes, it names no pull request |
+| a pull request link read out of a result's words by a regex | `toolkits/pr/holder.ts:56-60` | gone; the holder record `pr.open` keeps is the one way a pull request is held (9 Dec) |
 | the Fixer asks for review, choosing whom | `roles/fixer/index.ts:7` | stays the agent's first ask (gap answer 21); code re-asks stale reviewers, as `pr/asking.ts` does |
-| the Reviewer posts to GitHub itself with `pr.review` | `roles/reviewer/index.ts:3,7` | only `review.post`; a listener posts |
-| the Gardener ends a Tendy once it judges the work finished | `roles/gardener/index.ts:13` | a listener ends it when its typed result lands |
+| the Reviewer posts to GitHub itself with `pr.review` | `roles/reviewer/index.ts:3,7` | only `review.post`; a listener posts (the default action when the change has a pull request) |
+| the Gardener ends a Tendy once it judges the work finished | `roles/gardener/index.ts:13` | stays the Gardener's or the person's; a result only marks it finished (gap answer 19) |
 | follow-ups branch on `outcome === "done"` | `tests/own/toolkits/follow-ups/index.ts:128` | read the Builder's typed result |
-| review loop's hand-in: head asked for in the words | `tests/own/toolkits/review-loop/index.ts:478-482`, `words.ts:11` | `head` is a field |
+| review loop's hand-in: head asked for in the words | `tests/own/toolkits/review-loop/index.ts:478-482`, `words.ts:11` | goes with `review-loop.handIn` (ruling 4); `head` is a field of `build.handIn` |
 | the Builder in the review loop also leaves `done`: two channels | `roles/builder/index.ts:3` with `review-loop/words.ts:11` | one typed hand-in |
 | Reviewers' findings parsed from the review's words, a line each | `tests/own/toolkits/reviewers/findings.ts:88-96` | `findings: [{ path, line, body }]` |
 | Upkeep's ticket status: an agent edits a `Status:` line, code parses the file | `tests/own/toolkits/upkeep/keeper.ts:159` | a tool sets the status from the closed set |
@@ -368,6 +373,106 @@ free:
 - conversation between Tendies while they work (`messages.mail` and
   `messages.fyi` on the Builder and the Fixer), and the Gardener passing on
   the person's own words (`roles/gardener/index.ts:9,11`).
+
+## Units: one way in, one typed result out
+
+Ruled 9 Dec, after Brian ran the review loop in three of his gardens on 8
+and 9 Dec and it did not work. Brian: "If you have a builder, then you
+should have a way to tell it what to build … And the same for the reviewer.
+The reviewer should know what to review from and how to post a review.
+Again, generically. It doesn't matter if it's to our builder, to another
+different role or to GitHub … keep the roles generic so they can fit in many
+workflows and many situations, and only the seam that connects them changes
+per situation, per flow."
+
+### What the field test showed
+
+The loop's units were not generic, so its own code broke at each edge:
+
+- **The verdict was a free word.** The loop compared a Reviewer's
+  `garden.leaveResult` outcome to `"approve"`. The Reviewers wrote
+  `"approved"`, so no approval moved a Builder to Fixer.
+- **The Reviewer only knew GitHub.** The loop started it through
+  `pr.startReviewer`. When `pr.review` then refused it ("not yours to
+  review"), it had no other way to leave its review.
+- **Hand-in was not idempotent.** `review-loop.handIn` started a Reviewer
+  inside a 60 s call with no `once`. Each retry after a timeout started
+  another Reviewer, and those rounds went unrecorded.
+- **The Builder had to know its flow.** `loop-builder` is a second Builder
+  that exists only to call `review-loop.handIn`. The shipped Builder's skill
+  says the opposite of what the loop needs. The copy then drifted: it lacked
+  `pr.attach`, so a start whose brief named it was refused.
+- **The head was woken by every result** (`tells: "starter"`), so the
+  Gardener routed by hand. The skill said it should not.
+- **The loop started only new work.** It could not take a pull request that
+  already existed, so one garden rebuilt it by hand from Fixers and
+  `pr.startReviewer`.
+- **It stopped at ready for review.** Merging, auto-merge, approvals and the
+  next ticket fell to Gardeners and listeners they wrote themselves.
+
+### The contract
+
+```
+             in: assign (what to work on)              out: a typed result
+ Builder     { key, role, then,                        handIn  { branch, head, summary }
+               work: { brief, repository, base }       stopped { why }
+                   | { findings on your change } }
+ Reviewer    { key, role, then, round,                 review  { head, verdict: approve | changes,
+               change: { repository, base,                       summary,
+                         head, from },                           findings: [{ path, line, body }] }
+               against: what it was for }
+```
+
+- One verb in, one typed result out, per unit. The result is the unit's last
+  act, owed by its part and refused in another shape. An agent never sends
+  its result onward.
+- `then` names the tool that receives the result inside the unit's own call
+  (gap answer 17). With `then: null` the unit's default acts: a Builder's
+  hand-in goes to `pr.handedIn`, which opens a draft pull request; a review
+  is only kept. A typed read answers the kept result after the unit ends
+  (`build.handedIn`, `review.reviewed`). (9 Dec, PLUG-30 and PLUG-31.)
+- `assign` is called by a seam or by the person, never by an agent routing
+  work.
+- No unit knows GitHub. A pull request is something a seam may make. It is
+  not part of a unit's result.
+
+### The seams, per flow
+
+```
+ build and land:   plan agreed ─assign─▶ Builder ─handIn─▶ open draft PR ─assign─▶ Reviewer
+                   Reviewer ─changes─▶ assign the findings to the Builder (at most 3 rounds, then ask)
+                   Reviewer ─approve─▶ Builder becomes Fixer ─▶ ready ─▶ land
+ Reviewers garden: someone else's PR ─assign─▶ Reviewer ─review─▶ post on GitHub, or hold for a press
+ Upkeep:           ticket ready ─assign─▶ Builder ─handIn─▶ Reviewer ─approve─▶ land on main, no PR
+ a friend:         friend asks ─assign─▶ Reviewer ─review─▶ the friend's mail
+```
+
+With no flow enabled, each result has a default action that keeps the unit
+working alone (gap answer 17). A handed-in Builder's default opens a draft
+pull request. A review's default posts on GitHub when the change has a pull
+request.
+
+### Rulings, 9 Dec
+
+1. **The seam opens the pull request.** The Builder hands in a branch and a
+   head. Whether a pull request exists is the flow's choice: Upkeep lands
+   without one, a repository reviewed on GitHub needs one.
+2. **One Reviewer per change, kept across rounds.** Each new head is
+   assigned to the same Reviewer, which checks its earlier findings first.
+   Assigning the same head again starts nothing and answers the same
+   Reviewer. Brian had asked for this in a garden ("keep the reviewer for
+   the next cycles").
+3. **The Fixer stays a role for now.** The `pr` toolkit's orphan pull
+   requests use it on their own. Whether it collapses into a Builder
+   assigned "carry this change until it lands" is looked at once landing is
+   built.
+4. **The loop has no role of its own.** `loop-builder` and
+   `review-loop.handIn` go: the flow is listeners on the units' results.
+5. **Lean, waits for Brian's word: the flow is named "Build and land".** It
+   plans, builds, reviews and lands. Review is one step inside it. One name
+   for toolkit, settings label, board region and skill, given together with
+   the landing step and never before it, so the name never promises more
+   than the code does.
 
 ## Gap answers, 6 December
 
@@ -421,8 +526,9 @@ agreed the lean.
     filled today), so a refusal reaches the agent and it tries again. A
     default action keeps a unit working with no flow enabled; other
     listeners may react to the stored result afterwards.
-18. The Builder's result is a closed set: `handed in { pullRequest, head,
-    summary }` or `stopped { why }`.
+18. The Builder's result is a closed set: `handed in { branch, head,
+    summary }` or `stopped { why }`. (9 Dec: the seam opens the pull
+    request, so the Builder hands in a branch, not a pull request.)
 19. The Gardener or the person ends a Tendy, as now; a result only marks it
     finished.
 20. **Automations goes; one Pause stays.** Enabling a toolkit or flow is the
@@ -439,7 +545,12 @@ agreed the lean.
     GitHub. The "a listener asks when the pull request is ready" row in
     "What changes" is replaced by this. (Brian rejected a `reviewers` field on
     the result as coupling the review to GitHub, then chose this over noting
-    names on a pull request.)
+    names on a pull request.) (9 Dec: the Builder unit knows no GitHub, and
+    its typed result still names no pull request. The receiver of its
+    hand-in answers inside the Builder's call, and under the default,
+    `pr.handedIn`, that answer names the pull request it opened, so the
+    Builder's role can still make this first ask. The answer is talk to the
+    agent, not part of the result.)
 22. **A garden's head follows the garden it heads** (GDN-16, lean taken):
     what a garden enables, with its skills, words and settings, holds for
     its head as well as the Tendies inside it, nearest wins. Today the head
@@ -452,7 +563,7 @@ agreed the lean.
 
 **Engineering, taken as leaned:** several listeners may react to one stored
 result; each unit's result is declared by a small unit toolkit
-(`build.handIn`, `fix.done`), as `review` owns `review.post`; core keeps a
+(`build.handIn`, `fix.done`), as `review` owned `review.post` and will again; core keeps a
 last-result slot per Tendy for display (`garden.peers`, the board, the
 archive); `owes` counts only turns that end with nothing pending; Reviewers'
 findings become a required typed list on `review.post`.
