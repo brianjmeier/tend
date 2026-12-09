@@ -293,6 +293,8 @@ function DiagramCanvas({ name, kind, model }: { readonly name: string; readonly 
   const [measured, setMeasured] = useState<Measured>({ nodes: [], groups: [], edges: [], pinNotes: [] })
   const [roomWidth, setRoomWidth] = useState(0)
   const [focused, setFocused] = useState<string | null>(null)
+  const seat = useCanvasSeat()
+  const onCanvas = seat !== null
 
   useLayoutEffect(() => {
     const sizeOf = (el: HTMLElement | null | undefined): Size => (el === null || el === undefined ? NONE : scroll.place(el))
@@ -304,11 +306,11 @@ function DiagramCanvas({ name, kind, model }: { readonly name: string; readonly 
         pinNotes: model.pins.map((_, i) => sizeOf(pinNoteRefs.current.get(i))),
       }
       setMeasured((was) => (sameMeasured(was, next) ? was : next))
-      setRoomWidth(sizeOf(roomRef.current).width)
+      if (!onCanvas) setRoomWidth(sizeOf(roomRef.current).width)
     }
     read()
     const elements = [
-      roomRef.current,
+      onCanvas ? null : roomRef.current,
       ...nodeRefs.current.values(),
       ...groupLabelRefs.current.values(),
       ...edgeLabelRefs.current.values(),
@@ -316,7 +318,7 @@ function DiagramCanvas({ name, kind, model }: { readonly name: string; readonly 
     ].filter((el): el is HTMLElement => el !== null && el !== undefined)
     const stops = elements.map((el) => scroll.resized(el, read))
     return () => stops.forEach((stop) => stop())
-  }, [model, scroll])
+  }, [model, scroll, onCanvas])
 
   const shaped = useMemo(
     () =>
@@ -333,7 +335,6 @@ function DiagramCanvas({ name, kind, model }: { readonly name: string; readonly 
     [kind, model, measured],
   )
 
-  const seat = useCanvasSeat()
   const room = seat === null ? roomWidth : seat.room.width
   const laid = useMemo(() => layDiagram(shaped, room), [shaped, room])
 
@@ -354,12 +355,12 @@ function DiagramCanvas({ name, kind, model }: { readonly name: string; readonly 
     .filter(({ placed }) => placed.callout === null)
 
   return (
-    <section data-diagram={kind} data-wide={seat === null ? undefined : ""} className="flex w-full min-w-0 flex-col gap-2.5">
+    <section data-diagram={kind} data-wide={onCanvas ? "" : undefined} className="flex w-full min-w-0 flex-col gap-2.5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="m-0 text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">{name}</h3>
         <span className="font-mono text-fact uppercase text-muted">{kind}</span>
       </div>
-      <div ref={roomRef} data-diagram-room="" data-direction={laid.direction} data-scale={laid.scale} className="w-full min-w-0 overflow-x-auto rounded-card border border-line bg-paper/50 p-1">
+      <div ref={roomRef} data-diagram-room="" data-direction={laid.direction} data-scale={laid.scale} className={cx("rounded-card border border-line bg-paper/50 p-1", onCanvas ? "w-max" : "w-full min-w-0 overflow-x-auto")}>
         <div className="relative" style={{ width: laid.width * laid.scale, height: laid.height * laid.scale }}>
           <div className="absolute left-0 top-0 origin-top-left" style={{ width: laid.width, height: laid.height, transform: `scale(${laid.scale})` }}>
             {model.groups.map((group, index) => {

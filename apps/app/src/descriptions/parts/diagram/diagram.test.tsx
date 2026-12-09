@@ -1,6 +1,6 @@
 import "../../../../test-support/dom"
 
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { cleanup, fireEvent } from "@testing-library/react"
 import { afterEach, describe, expect, test } from "bun:test"
 
 import { Branches } from "../../../../../../packages/kit/src/parts/branches/branches"
@@ -9,13 +9,7 @@ import { Compare } from "../../../../../../packages/kit/src/parts/compare/compar
 import { Diagram } from "../../../../../../packages/kit/src/parts/diagram/diagram"
 import { Split } from "../../../../../../packages/kit/src/parts/split/split"
 import { fixture } from "../../../../../../packages/view/src/fake"
-import { Surface } from "../../description"
-import { CanvasSeatContext } from "../../selection"
-import { windowOf } from "../../window"
-import { windowFactsOn, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
-import { seatWith } from "../../../../test-support/descriptions/seat"
-import { pressingPorts, problemsOf } from "../../../../test-support/descriptions/seen"
-import { fakeScroll } from "../../../../test-support/scroll"
+import { drawnOnCanvas, problemsOf } from "../../../../test-support/descriptions/seen"
 import { drawnLive } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
@@ -84,15 +78,9 @@ describe("composable visual kit parts render cleanly", () => {
   })
 })
 
-test("on a canvas, a Diagram lays out for the room beside the conversation, never for its own room, which its card sizes to the drawing", () => {
+test("on a canvas, a Diagram lays out for the room beside the conversation, never for its own room", () => {
   const laidIn = (roomWidth: number) => {
-    const scroll = fakeScroll()
-    scroll.placeOf = (element) => (element.hasAttribute("data-diagram-room") ? { width: roomWidth, height: 0 } : { width: 360, height: 80 })
-    const view = render(
-      <CanvasSeatContext.Provider value={seatWith({ layer: document.createElement("div"), room: { width: 1400, height: 800 }, scale: 1 })}>
-        <Surface text={Diagram.sample.text} ports={{ ...pressingPorts(() => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }) }} />
-      </CanvasSeatContext.Provider>,
-    )
+    const view = drawnOnCanvas(Diagram.sample.text, { width: 1400, height: 800 }, (element) => (element.hasAttribute("data-diagram-room") ? { width: roomWidth, height: 0 } : { width: 360, height: 80 }))
     const room = view.container.querySelector("[data-diagram-room]")!
     const laid = [room.getAttribute("data-direction"), room.getAttribute("data-scale")]
     cleanup()

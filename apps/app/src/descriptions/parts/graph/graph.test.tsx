@@ -10,12 +10,10 @@ import { startingBoard } from "../../../../../../packages/protocol/test-support/
 import { archivedFixture, fixture, FLOW } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { Surface } from "../../description"
-import { CanvasSeatContext } from "../../selection"
 import { windowOf } from "../../window"
 import { windowFactsOn, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
-import { drawnFrom, pressingPorts, problemsOf } from "../../../../test-support/descriptions/seen"
+import { drawnFrom, drawnOnCanvas, pressingPorts, problemsOf } from "../../../../test-support/descriptions/seen"
 import { fakeScroll } from "../../../../test-support/scroll"
-import { seatWith } from "../../../../test-support/descriptions/seat"
 import { drawnLive, drawnLiveAt, drawnLiveCalling } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
@@ -36,24 +34,17 @@ const drawnWide = (text: string) => {
   return render(<Surface text={text} ports={{ ...pressingPorts(() => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }) }} />)
 }
 
-const drawnOnCanvas = (text: string, room: { readonly width: number; readonly height: number }) => {
-  const scroll = fakeScroll()
-  scroll.placeOf = (element) => {
+const drawnOnCanvasOf = (text: string, room: { readonly width: number; readonly height: number }) =>
+  drawnOnCanvas(text, room, (element) => {
     if (element.hasAttribute("data-graph-room")) return { width: 300, height: 0 }
     return element.hasAttribute("data-node") ? { width: 150, height: 48 } : null
-  }
-  return render(
-    <CanvasSeatContext.Provider value={seatWith({ layer: document.createElement("div"), room, scale: 1 })}>
-      <Surface text={text} ports={{ ...pressingPorts(() => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }) }} />
-    </CanvasSeatContext.Provider>,
-  )
-}
+  })
 
 test("on a canvas, a Graph is drawn whole at its own size however narrow its card, marked wide so its card grows and Fit reaches it, in the shape the room beside the conversation shows biggest, lanes across the way the work flows", () => {
   const roomOf = (view: ReturnType<typeof render>) => view.container.querySelector("[data-graph-room]")!
   const offCanvas = drawnWide(WORK).container.querySelector("[data-graph]")!.hasAttribute("data-wide")
   cleanup()
-  const wide = drawnOnCanvas(WORK, { width: 1400, height: 800 })
+  const wide = drawnOnCanvasOf(WORK, { width: 1400, height: 800 })
   const acrossPane = [roomOf(wide).getAttribute("data-direction"), roomOf(wide).getAttribute("data-scale"), offCanvas, wide.container.querySelector("[data-graph]")!.hasAttribute("data-wide")]
   cleanup()
   const chain = [
@@ -64,7 +55,7 @@ test("on a canvas, a Graph is drawn whole at its own size however narrow its car
     'review = ["review", "Review it", "", "", "Alder"]',
     'page = ["page", "Wire the page", "", "", "Birch"]',
   ].join("\n")
-  const tall = drawnOnCanvas(chain, { width: 400, height: 1600 })
+  const tall = drawnOnCanvasOf(chain, { width: 400, height: 1600 })
   const bands = [...tall.container.querySelectorAll<HTMLElement>("[data-band]")].map((band) => band.style.top)
   expect([acrossPane, [roomOf(tall).getAttribute("data-direction"), roomOf(tall).getAttribute("data-scale")], bands]).toEqual([
     ["across", "1", false, true],
@@ -74,7 +65,7 @@ test("on a canvas, a Graph is drawn whole at its own size however narrow its car
 })
 
 test("on a canvas, a card holding a Graph is as wide as its drawing, not the board's column", () => {
-  const view = drawnOnCanvas(WORK.replace('[work]', '[Card([work])]'), { width: 1400, height: 800 })
+  const view = drawnOnCanvasOf(WORK.replace('[work]', '[Card([work])]'), { width: 1400, height: 800 })
   const card = view.container.querySelector<HTMLElement>("[data-kit-card]")!
   expect([card.querySelector("[data-graph]")!.hasAttribute("data-wide"), card.className.split(" ").filter((one) => /(^|:)(min-|max-)?w-/.test(one))]).toEqual([true, ["min-w-0", "has-[[data-wide]]:w-max"]])
 })
