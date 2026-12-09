@@ -1377,13 +1377,22 @@ export const IDLE_LABEL = "Stop a database, keeping its data, once it and its Te
 export const THREE_HOURS = 10_800_000
 export const NINETY_MINUTES = 5_400_000
 export const homeTendyIn = (): Promise<Shed> => homeTendyWith(fakeSecretStore())
-export const homeTendyWith = async (secrets: SecretStore): Promise<Shed> => {
-  const daemon = await buildersWith(await scratch(), NONE, await shedCode(), secrets)
+export type HomeCaller = { readonly daemon: Builders; readonly call: (name: string, input: Json) => Promise<Answer> }
+export const homeCallerOn = async (code: string, secrets: SecretStore): Promise<HomeCaller> => {
+  const daemon = await buildersWith(await scratch(), NONE, code, secrets)
   daemon.program.play([{ kind: "say", text: "hello" }])
   await rpc(daemon, "tendies.say", daemon.app, { tendy: daemon.home, words: "hello", id: sayOf("hello"), goes: "now", files: [], pointed: [] })
   await until(() => rowsOf(daemon, daemon.home), (rows) => rows.some((row) => row.kind === "agent"))
   const token = tendyToken(daemon, daemon.program.launches().length - 1)
-  const call = (name: string, input: Json): Promise<Answer> => rpcAnswer(daemon, "tools.call", token, { call: name, input })
+  return { daemon, call: (name, input) => rpcAnswer(daemon, "tools.call", token, { call: name, input }) }
+}
+export const ownReviewers = async (): Promise<string> => {
+  const own = await scratch()
+  await cp(resolve(ROOT, "tests/own/toolkits/reviewers"), `${own}/toolkits/reviewers`, { recursive: true, filter: (path) => !path.endsWith(".test.ts") && !path.endsWith("fixtures.ts") })
+  return own
+}
+export const homeTendyWith = async (secrets: SecretStore): Promise<Shed> => {
+  const { daemon, call } = await homeCallerOn(await shedCode(), secrets)
   const shed = startedBy(await call("garden.start", { role: "gardener", parent: daemon.home, name: SHED, brief: "Review the pull requests of o/shed.", machine: null, route: null, once: null }))
   if (shed === null) throw new Error("Shed reviews was not started")
   return { daemon, call, shed }

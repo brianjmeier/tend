@@ -46,7 +46,7 @@ const unofferedIn = (declared: Control, value: Json, names: Names): string | nul
 }
 
 export type ChangeOptions = {
-  readonly settings: Pick<Settings, "declared" | "own" | "read" | "listed" | "refusal" | "writeAll" | "written" | "keepSecret">
+  readonly settings: Pick<Settings, "declared" | "own" | "read" | "listed" | "listedHere" | "refusal" | "writeAll" | "written" | "keepSecret">
   readonly gardenRefusal: GardenRefusal
   readonly banned: (garden: TendyId) => readonly ModelId[]
   readonly root: () => TendyId | null
@@ -59,6 +59,9 @@ export type ChangeOptions = {
   readonly proposed: (tendy: TendyId) => Promise<void>
   readonly handles: Handles
   readonly ask: (tendy: TendyId, asking: SecretsAsking) => Promise<Answer>
+  readonly machine: string
+  readonly writeHere: (id: SettingId, value: Json | null) => Promise<Answer>
+  readonly hereRefusal: (id: SettingId, value: Json) => Promise<string | null>
 }
 
 const HELD = "settings-proposed/"
@@ -187,13 +190,21 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return options.hosts(garden) ? null : refused("unreachable", `${nameOf(garden)} is hosted on another machine, and a Tendy here reaches the settings only of a garden hosted on its own machine for now, so nothing was ${nothing}: mail the Tendy heading it, which proposes on its own card`)
   }
 
+  const headsHere = (changer: Changer, garden: TendyId): boolean => changer.kind === "proposed" || (changer.kind === "tendy" && changer.tendy === garden && options.hosts(garden))
+
+  const hereWords = (changer: Changer, id: SettingId): string => (changer.kind === "tendy" ? `${id} is this machine's own: the Tendy heading a garden hosted on this machine proposes it, given its own garden, so nothing was changed` : thisMachineWords(id))
+
   const changeRefusal = (changer: Changer, garden: TendyId, change: SettingChange): Answer | null => {
     const shown = settings.declared(change.id)
     if (shown === null) return refused("invalid", `nothing declares the setting ${change.id}: settings.read lists the settings of ${nameOf(garden)}`)
     if (shown.control.kind === "secret") return refused("invalid", secretWords(changer, shown.label))
     if (changer.kind === "tendy" && change.id === REPOSITORY) return refused("invalid", "a garden's repository is chosen with garden.chooseRepository, which checks that the machine holds it: leave it out of the set")
-    return shown.here ? refused("invalid", thisMachineWords(change.id)) : null
+    return shown.here && !headsHere(changer, garden) ? refused("invalid", hereWords(changer, change.id)) : null
   }
+
+  const isHere = (change: ProposedChange): boolean => !isSecretChange(change) && settings.declared(change.id)?.here === true
+
+  const onMachine = (input: SettingsChange): boolean => input.changes.some(isHere)
 
   const chosenOf = (change: SettingChange): Chosen => ({ id: change.id, value: change.id === REPOSITORY && change.value === "" ? null : change.value, was: change.was })
 
@@ -218,6 +229,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (doubled !== null) return refusing(refused("invalid", `${doubled} is named twice in the set: name each setting once, with its whole value, so nothing was changed`))
     const unreached = reachRefusal(changer, input.garden, "changed")
     if (unreached !== null) return refusing(unreached)
+    const here = onMachine(input)
+    if (here && !input.changes.every(isHere)) return refusing(refused("invalid", "a set changes this machine's settings or a garden's, not both, so nothing was changed"))
     const secret = secretsOf(input.changes).map((change) => secretRefusal(changer, input.garden, change)).find((one) => one !== null)
     if (secret !== undefined) return refusing(secret)
     const values = valuesOf(input.changes)
@@ -232,8 +245,10 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const laddersRefused = ladders.map((one) => options.gardenRefusal(input.garden, one.id, one.value)).find((one) => one !== null)
     if (laddersRefused !== undefined) return refusing(laddersRefused)
     const chosen = [...plain.map(chosenOf), ...ladders]
-    const whole = chosen.length === 0 ? null : settings.refusal(scopeOf(input.garden), chosen, (label) => movedWords(changer, label))
+    const whole = chosen.length === 0 ? null : settings.refusal(here ? { kind: "machine" } : scopeOf(input.garden), chosen, (label) => movedWords(changer, label))
     if (whole !== null) return refusing(whole)
+    const unfit = here ? (await Promise.all(chosen.map(async (one) => (one.value === null ? null : options.hereRefusal(one.id, one.value))))).find((one) => one !== null) : undefined
+    if (unfit !== undefined && unfit !== null) return refusing(refused("invalid", `${unfit}, so nothing was changed`))
     const banned = changer.kind === "tendy" ? bannedChanged(input.garden, chosen) : null
     if (banned !== null) return refusing(refused("denied", `${MODELS_LADDERS_SETTING.label} cannot take that change from a Tendy: the map ${banned.map} names ${banned.model}, which is listed under ${MODELS_BANNED_SETTING.label}, so only the person changes that map. Nothing was changed.`))
     return { kind: "checked", chosen, runs: composed === null ? [] : composed.lines }
@@ -245,17 +260,19 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return settings.listed(root).flatMap((one) => (one.setting.control.kind === "secret" ? [{ id: one.setting.id, label: one.setting.label, kept: one.from.kind === "chosen" }] : []))
   }
 
+  const rowOf = (garden: TendyId, id: SettingId, now: Json): Json => {
+    const declared = settings.declared(id)
+    return { id, label: declared?.label ?? String(id), now, here: settings.own(garden, id), takes: declared === null ? "text" : takesOf(declared.control), critical: declared?.critical?.why ?? null }
+  }
+
   const read = async (changer: Changer, garden: TendyId): Promise<Answer> => {
     const unreached = reachRefusal(changer, garden, "read")
     if (unreached !== null) return unreached
     const offered = options.offered()
-    const shown = settings.listed(garden).flatMap((one) => {
-      const declared = settings.declared(one.setting.id)
-      if (declared === null || declared.control.kind === "secret") return []
-      return [{ id: one.setting.id, label: declared.label, now: one.setting.value, here: settings.own(garden, one.setting.id), takes: takesOf(declared.control), critical: declared.critical === null ? null : declared.critical.why }]
-    })
+    const shown = settings.listed(garden).flatMap((one) => (settings.declared(one.setting.id)?.control.kind === "secret" ? [] : [rowOf(garden, one.setting.id, one.setting.value)]))
     const runs = await options.runs.read(garden)
-    return doneAll({ garden: nameOf(garden), settings: shown, secrets: keptSecrets(), roles: offered.roles, toolkits: offered.toolkits, boards: offered.boards, runs: runs.runs, machines: runs.machines })
+    const thisMachine = headsHere(changer, garden) && changer.kind === "tendy" ? { machine: options.machine, settings: settings.listedHere().flatMap((one) => (one.setting.control.kind === "secret" ? [] : [rowOf(garden, one.setting.id, one.setting.value)])) } : null
+    return doneAll({ garden: nameOf(garden), settings: shown, secrets: keptSecrets(), roles: offered.roles, toolkits: offered.toolkits, boards: offered.boards, runs: runs.runs, machines: runs.machines, thisMachine })
   }
 
   const nowOf = (garden: TendyId, shown: SettingShown, names: Names): string => {
@@ -280,7 +297,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const shown = settings.declared(change.id)
     if (shown === null) return `${change.id}: ${UNSAID_NEXT}`
     if (shown.control.kind === "fallbacks") return mapsLine(input.garden, shown, change.value)
-    return lineOf(shown, change.value === null ? null : settings.written(change.id, change.value), nowOf(input.garden, shown, names), names) ?? `${shown.label}: ${UNSAID_NEXT}`
+    const line = lineOf(shown, change.value === null ? null : settings.written(change.id, change.value), nowOf(input.garden, shown, names), names) ?? `${shown.label}: ${UNSAID_NEXT}`
+    return shown.here && shown.critical !== null ? `${line}; ${shown.critical.why}` : line
   }
 
   const labelOf = (id: SettingId): string => settings.declared(id)?.label ?? String(id)
@@ -302,10 +320,18 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return unoffered === null ? null : refused("invalid", `${shown.label} names ${unoffered}, which is not offered here: settings.read lists the roles, toolkits and boards it offers, so nothing was changed`)
   }
 
+  const writtenHere = async (chosen: readonly Chosen[]): Promise<Answer> => {
+    for (const one of chosen) {
+      const written = await options.writeHere(one.id, one.value)
+      if (written.kind !== "done") return written
+    }
+    return done("changed", chosen.map((one) => String(one.id)))
+  }
+
   const changed = async (changer: Changer, input: SettingsChange): Promise<Answer> => {
     const checked = await check(changer, input)
     if (checked.kind === "refused") return checked.answer
-    if (changer.kind !== "tendy") return settings.writeAll(scopeOf(input.garden), checked.chosen, (label) => movedWords(changer, label))
+    if (changer.kind !== "tendy") return onMachine(input) ? writtenHere(checked.chosen) : settings.writeAll(scopeOf(input.garden), checked.chosen, (label) => movedWords(changer, label))
     const names = namesOf(options.offered())
     const unoffered = valuesOf(input.changes).flatMap((change) => (runOf(change) !== null ? [] : (unofferedRefusal(change, names) ?? []))).at(0)
     if (unoffered !== undefined) return unoffered
@@ -442,13 +468,14 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (input === null) return []
     const [lines, shown] = await Promise.all([shownLines(input), shownOf(input)])
     const many = settingsCounted(input.changes.length)
+    const here = onMachine(input)
     return [
       {
-        question: [`Change ${many} in ${nameOf(input.garden)}?`, ...lines].join("\n"),
+        question: [here ? `Change ${many} on this machine (${options.machine})?` : `Change ${many} in ${nameOf(input.garden)}?`, ...lines].join("\n"),
         yes: { label: `Change ${many}`, consequence: "Each is written as its row stands." },
         no: { label: "Drop", consequence: "Nothing is written." },
         tells: true,
-        settings: shown.kind === "shown" ? { garden: input.garden, rows: rowsOf(input.garden, shown.changes) } : null,
+        settings: shown.kind === "shown" && !here ? { garden: input.garden, rows: rowsOf(input.garden, shown.changes) } : null,
         decide: (yes, edits) => decided(tendy, input, yes, edits),
       },
     ]

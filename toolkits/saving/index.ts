@@ -5,7 +5,7 @@ export const EXAMPLES = "tests/own"
 export const TYPESCRIPT = "node_modules/typescript/lib/tsc.js"
 
 export const NO_FOLDER =
-  'no folder of yours is named on this machine, so nothing can be saved here: ask the person to choose one in Settings, under This machine, "Your folder of toolkits/ and roles/", then call saving.where again'
+  "no folder of yours is named on this machine, so nothing can be saved here: ask Home's Tendy to name your folder, then call saving.where again"
 
 export const HANDED =
   "this machine runs a copy of the person's folder that the machine they sit at hands it, and the next hand-off replaces what is written here: nothing can be saved here, so tell the person to ask a Tendy on the machine they sit at"

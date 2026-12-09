@@ -82,7 +82,7 @@ export type Plugins = {
   press(pressing: PluginPressing, signal: AbortSignal): Promise<Answer>
 }
 
-export const NO_FOLDER_FOR_PLUGINS = 'no folder of yours is named on this machine, so a plugin has nowhere to go: choose one in Settings, under This machine, "Your folder of toolkits/ and roles/", first'
+export const NO_FOLDER_FOR_PLUGINS = "no folder of yours is named on this machine, so a plugin has nowhere to go: ask Home's Tendy to name your folder first"
 
 export const PLUGINS_WHERE_YOU_SIT = "this machine runs a copy of your folder that the machine you sit at hands it, and the next hand-off replaces what is written here: install, update and remove plugins on the machine you sit at"
 

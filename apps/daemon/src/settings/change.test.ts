@@ -63,16 +63,19 @@ describe("what settings.read says to a Tendy", () => {
 })
 
 describe("a Tendy's set with a setting the question says as code or not in words", () => {
-  const shownOf = (id: string, label: string, control: Control, critical: string | null): SettingShown => ({ id: SettingId.spelled(id), label, heading: "Tend", control, critical: critical === null ? null : { why: critical }, here: false })
-  const DECLARED = [shownOf("models.ladders", "Fallbacks", { kind: "fallbacks", list: LADDERS_LIST }, "it spends your seats and names your accounts"), shownOf("hours.limits", "Limits", { kind: "duration", least: 0 }, null), shownOf("databases.checkout", "How a checkout is seeded", { kind: "json" }, "it names the command run to seed each database"), shownOf("agents.sound", "Sound", { kind: "toggle" }, null)]
+  const shownOf = (id: string, label: string, control: Control, critical: string | null, here = false): SettingShown => ({ id: SettingId.spelled(id), label, heading: "Tend", control, critical: critical === null ? null : { why: critical }, here })
+  const DECLARED = [shownOf("code.own", "Your folder of toolkits/ and roles/", { kind: "folder" }, "it decides what code Tend loads and runs", true), shownOf("models.ladders", "Fallbacks", { kind: "fallbacks", list: LADDERS_LIST }, "it spends your seats and names your accounts"), shownOf("hours.limits", "Limits", { kind: "duration", least: 0 }, null), shownOf("databases.checkout", "How a checkout is seeded", { kind: "json" }, "it names the command run to seed each database"), shownOf("agents.sound", "Sound", { kind: "toggle" }, null)]
+  const writtenHere: (readonly [string, Json])[] = []
   const changingOf = (kept: ReadonlyMap<string, Json>): Changing => {
     const parts = new Map<string, unknown>()
+    writtenHere.length = 0
     const options = {
       settings: {
         declared: (id: SettingId) => DECLARED.find((one) => one.id === id) ?? null,
         own: (_garden: TendyId, id: SettingId) => kept.get(id) ?? null,
         read: (_garden: TendyId, id: SettingId) => (kept.has(id) ? { chosen: kept.get(id), default: [] } : null),
         listed: () => [],
+        listedHere: () => [{ setting: { id: SettingId.spelled("code.own"), path: [], label: "Your folder of toolkits/ and roles/", control: { kind: "folder" }, value: kept.get("code.own") ?? "" } }],
         refusal: () => null,
         writeAll: async () => done("changed", []),
         written: (_id: SettingId, value: unknown) => value,
@@ -81,8 +84,14 @@ describe("a Tendy's set with a setting the question says as code or not in words
       banned: () => bannedIn(kept.get("models.banned") ?? []),
       root: () => HOME,
       hosts: () => true,
-      above: () => [],
+      above: (garden: TendyId) => (garden === MOSS ? [HOME] : []),
       named: () => "Moss",
+      machine: "local",
+      writeHere: async (id: SettingId, value: Json) => {
+        writtenHere.push([String(id), value])
+        return done("written", id)
+      },
+      hereRefusal: async (_id: SettingId, value: Json) => (value === "/own/notes.md" ? "/own/notes.md is not a folder on local" : null),
       offered: () => ({ roles: [], toolkits: [], boards: [] }),
       runs: { compose: async () => null, read: async () => ({ runs: [], machines: [] }), worded: async () => [] },
       writer: { doc: () => ({ part: (key: string) => parts.get(key) ?? null }), commit: async (change: () => ReadonlyMap<string, unknown>) => change().forEach((value, key) => void parts.set(key, value)) },
@@ -96,6 +105,44 @@ describe("a Tendy's set with a setting the question says as code or not in words
   test("a Tendy reading a garden that is neither its own nor one inside it is refused in words that say nothing was read", async () => {
     const read = await changingOf(new Map()).read({ kind: "tendy", tendy: MOSS }, HOME)
     expect(read).toEqual(refused("denied", "Home is not your garden nor one inside it: its settings are changed by the Tendy heading it or one above, so nothing was read") as never)
+  })
+
+  test("the Tendy heading a garden hosted here reads this machine's own settings beside its garden's, and a read of a garden inside it holds none", async () => {
+    const changing = changingOf(new Map())
+    const own = await changing.read(tendy, HOME)
+    const inside = await changing.read(tendy, MOSS)
+    const machineOf = (answer: unknown): unknown => (answer as { readonly done: { readonly thisMachine: unknown } }).done.thisMachine
+    expect([machineOf(own), machineOf(inside)]).toEqual([{ machine: "local", settings: [{ id: "code.own", label: "Your folder of toolkits/ and roles/", now: "", here: null, takes: "a folder's whole path", critical: "it decides what code Tend loads and runs" }] }, null] as never)
+  })
+
+  test("the folder proposed by the Tendy heading a garden here waits as a question on this machine, its line says why it is critical, nothing is written before Change, and Change writes it on this machine", async () => {
+    const changing = changingOf(new Map())
+    const asked = await changing.change(tendy, { garden: HOME, changes: [{ id: SettingId.spelled("code.own"), value: "/own", was: null }] })
+    const [choice] = await changing.choices(HOME)
+    const before = [...writtenHere]
+    const decided = await choice?.decide(true, [])
+    expect([asked, choice?.question, choice?.settings, before, decided?.kind, writtenHere]).toEqual([
+      done("proposed", SETTINGS_PROPOSED),
+      "Change 1 setting on this machine (local)?\nYour folder of toolkits/ and roles/: none → `/own`; it decides what code Tend loads and runs",
+      null,
+      [],
+      "decided",
+      [["code.own", "/own"]],
+    ] as never)
+  })
+
+  test("this machine's settings are proposed only given the proposer's own garden, never beside a garden's, and never a path that is not a folder", async () => {
+    const changing = changingOf(new Map())
+    const own = (value: Json) => ({ id: SettingId.spelled("code.own"), value, was: null })
+    const forInside = await changing.change(tendy, { garden: MOSS, changes: [own("/own")] })
+    const mixed = await changing.change(tendy, { garden: HOME, changes: [own("/own"), { id: SettingId.spelled("agents.sound"), value: true, was: null }] })
+    const file = await changing.change(tendy, { garden: HOME, changes: [own("/own/notes.md")] })
+    expect([forInside, mixed, file, (await changing.choices(HOME)).length]).toEqual([
+      refused("invalid", "code.own is this machine's own: the Tendy heading a garden hosted on this machine proposes it, given its own garden, so nothing was changed"),
+      refused("invalid", "a set changes this machine's settings or a garden's, not both, so nothing was changed"),
+      refused("invalid", "/own/notes.md is not a folder on local, so nothing was changed"),
+      0,
+    ] as never)
   })
 
   test("waits when a value has no words: its line says only the settings page shows the value, and its row is drawn live with what it is now", async () => {

@@ -14,6 +14,7 @@ import { FAKE_START, manualClock, type ManualClock } from "../../../packages/wor
 import { parseBranch, parseCommitId } from "../../../packages/world/src/index"
 import { realWorld } from "../../../packages/world/src/real"
 import { compose, NO_MODEL_SETTINGS } from "./compose"
+import { BEAT_MS } from "./loader/index"
 import { link, mintLinkCredential } from "./link/index"
 import type { ThisMachine } from "./machines/here"
 import { partKey } from "./runtime/stores"
@@ -25,9 +26,31 @@ import type { SecretStore } from "./settings/index"
 import { fetchOver } from "./mcp-proxy/index"
 import { NO_SECRET_CARRIED } from "./mcp-proxy/fake-server"
 import { worktrees } from "./worktrees/index"
-import { answerEdited, IDLE, IDLE_LABEL, idleOf, NINETY_MINUTES, SHED_ROWS, THREE_HOURS, ACCEPTANCE, ANSWERS, BUILD, BUILT_FROM, BUILT_THREE, FAKE_REPO, FAR_COMMAND, GITHUB_SHED, GIT_REPOS, HELPER, HOLDER, ISOLATE, KEEPER, KEEP_TOOL, LAMP_LADDERS, LAMP_LARGE, LAMP_SMALL, LAMP_TINY, LANDER, LARGE_NOW, LARGE_TARGET, ONE_OFF, OWN, POST_TOOL, REACH_TOOL, ROOT, SAT_AT, SDK, SETTINGS_PROPOSED, SHED, SHED_CARD, SMALL_NOW, SMALL_SET, SMALL_TARGET, STAND_IN_LADDERS, STAND_IN_PROGRAMS, THREE_ACCOUNTS, UNTOLD, WORK, answerCard, asking, automationsOn, bareRemote, boardBeside, chosen, cleanupScratch, clonesIn, composedAs, composedWith, daemonOf, diagnosed, doneWith, ended, errorOf, farBuilder, farGardenCode, firstData, folders, framed, git, helperStandIn, holding, homeOf, filesUnder, homeTendyIn, homeTendyOn, homeTendyWith, imported, keeperCode, keeperDaemon, keeperDaemonOver, keeperPair, keptOn, kindOfBody, LEAP_BUDGET, LEAP_MS, lampCard, lampShed, lampShedOn, launched, leaping, linesOf, linkedAs, linkedPair, linkedPairOn, listedAsks, listedOf, listedOn, mailRows, missing, movedAgreed, nameOn, oneOffStart, partsOf, plainRole, postCode, pressCard, proposalsOf, raiseAsk, readRoles, realBuild, realRolesCode, restatedCard, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, settingsCard, settleFor, shedChosen, shedSet, socketPipe, startBuilder, startKeeper, startOn, startUnder, started, startedOnceRead, tendyToken, threeAccounts, toldOf, until, whyOfBody, yolo, type Daemon, type Kept, type Pair, type RolesRead, type Severable, type Shed } from "./test-support/compose-harness"
+import { answerEdited, IDLE, IDLE_LABEL, idleOf, NINETY_MINUTES, SHED_ROWS, THREE_HOURS, ACCEPTANCE, ANSWERS, BUILD, BUILT_FROM, BUILT_THREE, FAKE_REPO, FAR_COMMAND, GITHUB_SHED, GIT_REPOS, HELPER, HOLDER, ISOLATE, KEEPER, KEEP_TOOL, LAMP_LADDERS, LAMP_LARGE, LAMP_SMALL, LAMP_TINY, LANDER, LARGE_NOW, LARGE_TARGET, ONE_OFF, OWN, POST_TOOL, REACH_TOOL, ROOT, SAT_AT, SDK, SETTINGS_PROPOSED, SHED, SHED_CARD, SMALL_NOW, SMALL_SET, SMALL_TARGET, STAND_IN_LADDERS, STAND_IN_PROGRAMS, THREE_ACCOUNTS, UNTOLD, WORK, answerCard, asking, automationsOn, bareRemote, boardBeside, chosen, cleanupScratch, clonesIn, composedAs, composedWith, daemonOf, diagnosed, doneWith, ended, errorOf, farBuilder, farGardenCode, firstData, folders, framed, git, helperStandIn, holding, homeOf, filesUnder, homeTendyIn, homeTendyOn, homeTendyWith, homeCallerOn, ownReviewers, imported, keeperCode, keeperDaemon, keeperDaemonOver, keeperPair, keptOn, kindOfBody, LEAP_BUDGET, LEAP_MS, lampCard, lampShed, lampShedOn, launched, leaping, linesOf, linkedAs, linkedPair, linkedPairOn, listedAsks, listedOf, listedOn, mailRows, missing, movedAgreed, nameOn, oneOffStart, partsOf, plainRole, postCode, pressCard, proposalsOf, raiseAsk, readRoles, realBuild, realRolesCode, restatedCard, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, settingsCard, settleFor, shedChosen, shedSet, socketPipe, startBuilder, startKeeper, startOn, startUnder, started, startedOnceRead, tendyToken, threeAccounts, toldOf, until, whyOfBody, yolo, type Daemon, type Kept, type Pair, type RolesRead, type Severable, type Shed } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
+
+describe("the person's folder is named by asking Home's Tendy", () => {
+  test("Home's Tendy reads this machine's settings beside Home's, proposes the folder, the question waits on its card with nothing written, and after Change the folder's code loads and the next read offers its toolkit and board", async () => {
+    const own = await ownReviewers()
+    const { daemon, call } = await homeCallerOn(await realRolesCode(), fakeSecretStore())
+    const read = await call("settings.read", { garden: daemon.home })
+    const machine = read.kind === "done" ? (read.done.thisMachine as { readonly settings: readonly { readonly id: string; readonly here: Json }[] }) : null
+    const proposed = await call("settings.change", { garden: daemon.home, changes: [{ id: "code.own", value: own, was: null }] })
+    const card = await settingsCard(daemon, daemon.home)
+    const before = (await rpcAnswer(daemon, "settings.listHere", daemon.app, {})).find((one) => one.setting.id === "code.own")?.chosen
+    const pressed = await pressCard(daemon, daemon.home, card.presses[0]!)
+    const after = (await rpcAnswer(daemon, "settings.listHere", daemon.app, {})).find((one) => one.setting.id === "code.own")?.chosen
+    const offered = JSON.stringify(await until(() => {
+      daemon.clock.advance(BEAT_MS)
+      return call("settings.read", { garden: daemon.home })
+    }, (seen) => JSON.stringify(seen).includes('"reviewers.desk"')))
+    await daemon.stop()
+    expect([machine?.settings.find((one) => one.id === "code.own")?.here, proposed]).toEqual([null, done("proposed", SETTINGS_PROPOSED)] as never)
+    expect([card.words, card.presses.map((one) => one.label), before, pressed.kind, after]).toEqual([["Change 1 setting on this machine (local)?", `Your folder of toolkits/ and roles/: none → \`${own}\`; it decides what code Tend loads and runs`], ["Change 1 setting", "Drop"], false, "done", true] as never)
+    expect([offered.includes('{"id":"reviewers","name":"Reviewers"'), offered.includes('{"id":"reviewers.desk"')]).toEqual([true, true])
+  })
+})
 
 describe("a garden is set up by asking its Tendy: one settings.change, one question on its proposals card, the person's answer", () => {
   test("Home's Tendy starts a garden for o/shed and changes its settings in one set: nothing is written until the person answers Change on its own proposals card, whose question carries each setting as a row of the garden it changes, then everything is, and the Tendy is told by the answer", async () => {

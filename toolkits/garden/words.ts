@@ -76,7 +76,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "settings",
-    says: "What a garden or a machine is set to. Any setting is set by asking a Tendy: the head of the garden, a Tendy above it, or Home's Tendy for every garden and for the machine Home runs on. That Tendy proposes with `settings.change`, and the person's Change on its proposals card writes the set. A secret is typed by the person into `secrets.ask`. When a setting stands in your way and you cannot propose it, mail the Tendy heading that garden, or Home's Tendy, with what to set and why. Never tell the person to set it by hand.",
+    says: "What a garden or a machine is set to. Any setting is set by asking the Tendy that may propose it, which is the head of the garden or a Tendy above it, Home's Tendy for every garden, and for a machine's own settings, such as the person's folder, the head of any garden hosted on that machine. That Tendy proposes with `settings.change`, and the person's Change on its proposals card writes the set. A secret is typed by the person into `secrets.ask`. When a setting stands in your way and you cannot propose it, mail the Tendy heading that garden, or Home's Tendy, with what to set and why. Never tell the person to set it by hand.",
   },
   {
     word: "program",
@@ -104,6 +104,6 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "person's folder",
-    says: "The one folder, named by the person in Settings, from which Tend loads the person's own roles and toolkits beside the ones it ships. What is the person's own is saved there, never into Tend's. A role that holds `saving.where` learns from it where the folder is on this machine and how to check what it saves.",
+    says: "The one folder, named in this machine's settings, from which Tend loads the person's own roles and toolkits beside the ones it ships. What is the person's own is saved there, never into Tend's. A role that holds `saving.where` learns from it where the folder is on this machine and how to check what it saves. A Tendy heading a garden on this machine, such as Home's, proposes the folder with `settings.change`, and the person's Change writes it.",
   },
 ]

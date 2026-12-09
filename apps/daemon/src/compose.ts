@@ -553,7 +553,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       repositoryOf: (garden) => repositoryOf(garden, settings.one(garden, REPOSITORY)),
     }, own)
   }
-  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => showing.above(garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS, CODE_OWN, PHONE_ON, PHONE_RELAY, PHONE_RELAY_HERE, OVERLAY_ON, OVERLAY_KEYS], chosenElsewhere: here.kind === "linked" ? new Map([[CODE_OWN, `your folder is named on the machine you sit at, and handed to ${here.machine}`]]) : new Map(), gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
+  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => showing.above(garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS, CODE_OWN, PHONE_ON, PHONE_RELAY, PHONE_RELAY_HERE, OVERLAY_ON, OVERLAY_KEYS], chosenElsewhere: here.kind === "linked" ? new Map([[CODE_OWN, `your folder is named on the machine you sit at, and handed to ${here.machine}: ask a Tendy there, such as Home's, to propose it`]]) : new Map(), gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
     changes.touch()
     catalogued?.heard()
   }, report })
@@ -800,6 +800,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     proposed: (tendy) => proposals.changed(tendy),
     handles: typedSecrets,
     ask: (tendy, asking) => asks.raiseSecrets(tendy, asking),
+    machine: String(machine),
+    writeHere: (id, value) => writeHere(id, [], value),
+    hereRefusal: async (id, value) => (id === CODE_OWN && typeof value === "string" && value !== "" ? folderRefusal(value) : null),
     runs: roleRuns({
       roles: () => offeredIn(registry()).roles,
       served: (garden, role, items) => choices.served(garden, role, items),
@@ -900,6 +903,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     for (const server of forgotten) await proxying.forget(server.name)
     for (const server of moved) await proxying.signOut(server.name)
     return written
+  }
+
+  const folderRefusal = async (path: string): Promise<string | null> => {
+    const kind = await world.files.canonicalize(path).then((real) => world.files.kind(real), () => ({ kind: "missing" }) as const)
+    return kind.kind === "folder" ? null : `${path} is not a folder on ${machine}`
   }
 
   const writeHere = async (id: SettingId, path: readonly string[], value: Json | null): Promise<Answer> => {

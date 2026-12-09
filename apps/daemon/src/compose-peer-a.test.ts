@@ -285,7 +285,7 @@ test("a linked daemon loads what Home handed to the place --own names and says i
       await daemon.stop()
       return { written: written.body, listed: listed.includes("code.own"), lighter: words.status, folder }
     }
-    const refusal = { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "your folder is named on the machine you sit at, and handed to devbox" } }
+    const refusal = { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "your folder is named on the machine you sit at, and handed to devbox: ask a Tendy there, such as Home's, to propose it" } }
     const alone = { written: refusal, listed: false, lighter: 404, folder: { kind: "unnamed", from: "handed" } }
     expect([await seenOn(null), await seenOn(nothing), await seenOn(`${nothing}/not-there`), await seenOn(yours)]).toEqual([alone, alone, alone, { written: refusal, listed: false, lighter: 200, folder: { kind: "current", plugins: [], from: "handed", notes: [], refused: [], folder: "/named at home", roles: ["lighter"], toolkits: [] } }] as never)
   })
