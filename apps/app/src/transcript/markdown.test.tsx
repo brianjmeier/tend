@@ -682,3 +682,16 @@ describe("a fold in markdown", () => {
     expect([closed, summary.textContent, summary.querySelector("[data-glyph='chevron_r']") !== null, [...fold.querySelectorAll("li")].map((item) => item.textContent), view.container.querySelectorAll("p").length]).toEqual([false, "What Birch waits on", true, ["Cedar", "The second lane"], 2])
   })
 })
+
+describe("inline code in the person's own words", () => {
+  test("sits on the deep paper chip, which stands apart from the bubble in both themes, while a row keeps its hover chip", () => {
+    const said = render(
+      <WordsContext.Provider value={held(writes).words}>
+        <Markdown text="run `jam`" drawnIn="said" />
+      </WordsContext.Provider>,
+    )
+    const row = md("run `jam`").view
+    const lookOf = (view: { container: HTMLElement }) => (view.container.firstElementChild as HTMLElement).className.includes("[&_[data-inline-code]]:bg-paper-deep")
+    expect([said.container.querySelector("[data-inline-code]")?.textContent, lookOf(said), lookOf(row)]).toEqual(["jam", true, false])
+  })
+})

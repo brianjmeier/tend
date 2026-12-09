@@ -111,7 +111,7 @@ const markOf = (token: string, key: string, links: Links): ReactNode => {
   if (named !== null) return <TendyChip key={key} tendy={named} open={links.tendies.open} stands="in words" />
   if (token.startsWith("`"))
     return (
-      <code key={key} className="rounded-chip bg-hover px-1 py-px font-mono text-[0.9em]">
+      <code key={key} className="rounded-chip bg-hover px-1 py-px font-mono text-[0.9em]" data-inline-code="">
         {token.slice(1, -1)}
       </code>
     )

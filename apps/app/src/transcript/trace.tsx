@@ -1,10 +1,16 @@
-import type { ReactNode, SyntheticEvent } from "react"
+import { Fragment, type ReactNode, type SyntheticEvent } from "react"
 
 import { isRecord, type Called, type InnerCall, type ProgramKind, type ToolInput, type Took } from "../../../../packages/protocol/src/index"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
 
-export type TraceWord = { readonly words: string; readonly tone: "faint" | "error" }
+export type WordTone = "faint" | "error" | "added" | "removed"
+
+export type TraceWord = readonly { readonly words: string; readonly tone: WordTone }[]
+
+const WORD_TONE: Readonly<Record<WordTone, string>> = { faint: "text-faint", error: "text-red", added: "text-green", removed: "text-red" }
+
+const LINE_HIGH = "flex h-[1lh] shrink-0 items-center"
 
 export type Fold = { readonly open: boolean; readonly onToggle: () => void; readonly body: ReactNode }
 
@@ -16,7 +22,7 @@ export function Trace({ kind, heading, word, fold }: { readonly kind: "tool" | "
         role={fold === null ? undefined : "button"}
         aria-expanded={fold === null ? undefined : fold.open}
         tabIndex={fold === null ? undefined : 0}
-        className={cx("flex min-h-6 min-w-0 items-center gap-x-2 rounded-chip text-meta text-muted", kind !== "tool" && "flex-wrap", fold !== null && "cursor-pointer touch:min-h-11", FOCUS_RING)}
+        className={cx("flex min-h-6 min-w-0 gap-x-2 rounded-chip text-meta text-muted", kind === "tool" ? "items-center" : "flex-wrap items-start py-[3px]", fold !== null && "cursor-pointer touch:min-h-11", FOCUS_RING)}
         onClick={toggle}
         onKeyDown={(event) => {
           if (toggle === undefined || event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return
@@ -25,12 +31,21 @@ export function Trace({ kind, heading, word, fold }: { readonly kind: "tool" | "
         }}
       >
         {fold === null ? null : (
-          <span className="shrink-0 text-faint">
+          <span className={cx(LINE_HIGH, "text-faint")}>
             <Icon name={fold.open ? "chevron_d" : "chevron_r"} size={11} />
           </span>
         )}
         {heading}
-        {word === null ? null : <span className={cx("flex-none font-mono text-fact", word.tone === "error" ? "text-red" : "text-faint")}>{word.words}</span>}
+        {word === null ? null : (
+          <span className={cx(LINE_HIGH, "ml-auto")} data-trace-word="">
+            {word.map((part, at) => (
+              <Fragment key={at}>
+                {at === 0 ? null : <span className="font-mono text-fact"> </span>}
+                <span className={cx("font-mono text-fact", WORD_TONE[part.tone])}>{part.words}</span>
+              </Fragment>
+            ))}
+          </span>
+        )}
       </div>
       {fold !== null && fold.open ? <div className="ml-[5px] border-l-2 border-line-strong pl-3">{fold.body}</div> : null}
     </div>
@@ -131,18 +146,24 @@ const keepToParty = (event: SyntheticEvent): void => {
   if (event.target instanceof Element && event.target.closest("a, button") !== null) event.stopPropagation()
 }
 
-export function FoldedHeading({ icon, verb, party, gist }: { readonly icon: IconName; readonly verb: string; readonly party: ReactNode; readonly gist: string }) {
+export function FoldedHeading({ icon, verb, party, gist, open }: { readonly icon: IconName; readonly verb: string; readonly party: ReactNode; readonly gist: string; readonly open: boolean }) {
   return (
     <>
-      <span className="shrink-0">
+      <span className={LINE_HIGH}>
         <Icon name={icon} size={12} />
       </span>
-      <span className="shrink-0 whitespace-nowrap font-medium">{verb}</span>
-      <span className="flex min-w-0 items-center [overflow-wrap:anywhere] [&>*]:max-w-full" onClick={keepToParty} onKeyDown={keepToParty}>
-        {party}
-      </span>
-      <span className="min-w-0 text-faint [overflow-wrap:anywhere]" data-folded-gist="">
-        {gist}
+      <span className="min-w-0 flex-1 basis-0 [overflow-wrap:anywhere]" data-folded-line="">
+        <span className="mr-1 font-medium">{verb}</span>
+        <wbr />
+        <span className="mr-1 [&>*]:max-w-full" onClick={keepToParty} onKeyDown={keepToParty}>
+          {party}
+        </span>
+        <wbr />
+        {open ? null : (
+          <span className="text-faint" data-folded-gist="">
+            {gist}
+          </span>
+        )}
       </span>
     </>
   )
@@ -175,7 +196,7 @@ export function FoldedTurn({
   return (
     <div className="my-1 flex min-w-0 items-start gap-1" data-turn="said">
       <div className="min-w-0 flex-1">
-        <Trace kind="message" heading={<FoldedHeading icon={icon} verb={verb} party={party} gist={gist} />} word={null} fold={{ open, onToggle, body }} />
+        <Trace kind="message" heading={<FoldedHeading icon={icon} verb={verb} party={party} gist={gist} open={open} />} word={null} fold={{ open, onToggle, body }} />
         {action === null ? null : (
           <div className="flex items-center pl-[22px] text-meta" data-folded-action="">
             {action}

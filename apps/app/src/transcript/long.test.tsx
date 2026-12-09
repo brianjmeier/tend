@@ -209,6 +209,22 @@ describe("mail a Tendy sent", () => {
     expect([heading?.textContent, shown.container.querySelector("[data-trace='tool']")]).toEqual(["Message toFernThe shelf is full.running", null])
   })
 
+  test("its folded line wraps beside the chevron and icon, with the running word at the right edge of the first line", () => {
+    const shown = render(given(<Writing open={{ kind: "tool", item: "item-3", tool: MAIL_CALL, called: { kind: "tend" }, input: { kind: "said", input: { to: FERN, body: "The shelf is full." } }, output: "" }} nameOf={nameOf} />, fakeScroll(), NOTHING))
+    const heading = shown.container.querySelector("[data-turn='sent'] [aria-expanded]")!
+    const line = heading.querySelector("[data-folded-line]")!
+    const word = heading.querySelector("[data-trace-word]")!
+    expect([line.parentElement === heading, line.textContent, line.className.includes("flex-1"), word.parentElement === heading, word.className.includes("ml-auto"), heading.className.includes("items-start")]).toEqual([true, "Message toFernThe shelf is full.", true, true, true, true])
+  })
+
+  test("its folded line reads the first line's words without their markdown marks, and is gone once the whole message shows", () => {
+    const shown = drawnRow(2, sent(MAIL_CALL, { to: FERN, body: "## **Check** the `jam` on [the shelf](https://tend.dev/shelf) _now_, snake_case kept\nMore." }))
+    const heading = shown.container.querySelector("[data-turn='sent'] [aria-expanded]")!
+    const folded = heading.querySelector("[data-folded-gist]")?.textContent
+    fireEvent.click(heading)
+    expect([folded, heading.querySelector("[data-folded-gist]"), shown.container.querySelector("[data-folded-body] strong")?.textContent]).toEqual(["Check the jam on the shelf now, snake_case kept", null, "Check"])
+  })
+
   const pressedParty = (row: TranscriptRow) => {
     const tendies: TendyId[] = []
     const words: Words = { ...WORDS, tendies: { ...NO_TENDY_REFS, open: (tendy) => void tendies.push(tendy) } }

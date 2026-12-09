@@ -716,7 +716,7 @@
 @layer base {
   :root {
     color-scheme: light;
-    font-synthesis: weight;
+    font-synthesis: weight style;
   }
   :root[data-appearance="dark"] {
     color-scheme: dark;

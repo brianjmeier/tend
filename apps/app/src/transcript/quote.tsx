@@ -14,20 +14,22 @@ export type Size = { readonly width: number; readonly height: number }
 
 export type At = { readonly left: number; readonly top: number }
 
-type Placing = (over: Box, own: Size, view: Size) => At
+type Placing = (over: Box, own: Size, room: Box) => At
 
 const GAP = 6
 
 const EDGE = 8
 
-const inside = (want: number, own: number, room: number): number => Math.max(EDGE, Math.min(want, room - own - EDGE))
+const inside = (want: number, own: number, from: number, to: number): number => Math.max(from + EDGE, Math.min(want, to - own - EDGE))
 
-export const pressAt: Placing = (over, own, view) => ({ left: inside(over.right + GAP, own.width, view.width), top: inside(over.top - own.height - GAP, own.height, view.height) })
+export const roomOf = (pane: Box, view: Size): Box => ({ left: Math.max(0, pane.left), top: Math.max(0, pane.top), right: Math.min(view.width, pane.right), bottom: Math.min(view.height, pane.bottom) })
 
-export const noteAt: Placing = (over, own, view) => {
+export const pressAt: Placing = (over, own, room) => ({ left: inside(over.right + GAP, own.width, room.left, room.right), top: inside(over.top - own.height - GAP, own.height, room.top, room.bottom) })
+
+export const noteAt: Placing = (over, own, room) => {
   const below = over.bottom + GAP
-  const fits = below + own.height <= view.height - EDGE
-  return { left: inside(over.right - own.width, own.width, view.width), top: inside(fits ? below : over.top - GAP - own.height, own.height, view.height) }
+  const fits = below + own.height <= room.bottom - EDGE
+  return { left: inside(over.right - own.width, own.width, room.left, room.right), top: inside(fits ? below : over.top - GAP - own.height, own.height, room.top, room.bottom) }
 }
 
 const pickedIn = (log: HTMLElement): Picked | null => {
@@ -39,7 +41,7 @@ const pickedIn = (log: HTMLElement): Picked | null => {
   return { quote, range: selection.getRangeAt(0).cloneRange() }
 }
 
-function Floating({ over, place, look, children }: { readonly over: Range; readonly place: Placing; readonly look: string; readonly children: ReactNode }) {
+function Floating({ over, pane, place, look, children }: { readonly over: Range; readonly pane: HTMLElement; readonly place: Placing; readonly look: string; readonly children: ReactNode }) {
   const own = useRef<HTMLDivElement | null>(null)
   const [at, setAt] = useState<At | null>(null)
   useLayoutEffect(() => {
@@ -48,7 +50,7 @@ function Floating({ over, place, look, children }: { readonly over: Range; reado
     if (node === null || view === null) return
     const measure = (): void => {
       const size = node.getBoundingClientRect()
-      setAt(place(over.getBoundingClientRect(), { width: size.width, height: size.height }, { width: view.innerWidth, height: view.innerHeight }))
+      setAt(place(over.getBoundingClientRect(), { width: size.width, height: size.height }, roomOf(pane.getBoundingClientRect(), { width: view.innerWidth, height: view.innerHeight })))
     }
     measure()
     view.addEventListener("resize", measure)
@@ -57,7 +59,7 @@ function Floating({ over, place, look, children }: { readonly over: Range; reado
       view.removeEventListener("resize", measure)
       node.ownerDocument.removeEventListener("scroll", measure, true)
     }
-  }, [over, place])
+  }, [over, pane, place])
   return (
     <div ref={own} className={`fixed z-[var(--z-menu)] ${look}`} style={at === null ? { left: 0, top: 0, visibility: "hidden" } : at}>
       {children}
@@ -98,7 +100,7 @@ export function Quoting({ log }: { readonly log: RefObject<HTMLElement | null> }
   }
   if (noting !== null)
     return createPortal(
-      <Floating over={noting.range} place={noteAt} look="w-[min(360px,90vw)] [&>form]:m-0 [&>form]:shadow-pop">
+      <Floating over={noting.range} pane={element} place={noteAt} look="w-[min(360px,90vw)] [&>form]:m-0 [&>form]:shadow-pop">
         <NoteForm
           empty="quotes"
           quote={noting.quote}
@@ -116,7 +118,7 @@ export function Quoting({ log }: { readonly log: RefObject<HTMLElement | null> }
     )
   if (picked === null) return null
   return createPortal(
-    <Floating over={picked.range} place={pressAt} look="">
+    <Floating over={picked.range} pane={element} place={pressAt} look="">
       <button
         type="button"
         aria-label="Comment on the selection"

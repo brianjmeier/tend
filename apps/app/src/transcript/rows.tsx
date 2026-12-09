@@ -24,7 +24,18 @@ export type NameOf = (hand: Extract<Hand, { kind: "tendy" }>) => string
 
 export type ProgramOf = (program: string) => KeptProgram | null
 
-const gistOf = (body: string): string => body.split("\n").find((line) => line.trim() !== "")?.trim() ?? ""
+const PLAIN_MARKS: readonly (readonly [RegExp, string])[] = [
+  [/^(?:#{1,6}\s+|>\s?)+/, ""],
+  [/!?\[([^\]]*)\]\([^)]*\)/g, "$1"],
+  [/`+([^`]*)`+/g, "$1"],
+  [/(\*\*|__)(.+?)\1/g, "$2"],
+  [/(^|[^\w*])\*(?!\s)([^*]+?)\*(?!\w)/g, "$1$2"],
+  [/(^|[^\w_])_(?!\s)([^_]+?)_(?!\w)/g, "$1$2"],
+]
+
+const plainOf = (line: string): string => PLAIN_MARKS.reduce((text, [mark, kept]) => text.replace(mark, kept), line).trim()
+
+const gistOf = (body: string): string => plainOf(body.split("\n").find((line) => line.trim() !== "")?.trim() ?? "")
 
 function Party({ from, nameOf }: { readonly from: Hand; readonly nameOf: NameOf }) {
   const { tendies } = useWords()
@@ -391,17 +402,20 @@ const whyOf = (state: ToolState): string | null => {
 }
 
 const wordOf = (state: ToolState, edits: Edits): TraceWord => {
-  if (state.kind === "running") return { words: "running", tone: "faint" }
-  if (state.outcome.kind === "done" && edits.files.length > 0) return { words: `+${edits.added} −${edits.removed}`, tone: "faint" }
-  if (state.outcome.kind === "done" || state.outcome.kind === "stopped") return { words: state.outcome.kind, tone: "faint" }
-  return { words: state.outcome.kind, tone: "error" }
+  if (state.kind === "running") return [{ words: "running", tone: "faint" }]
+  if (state.outcome.kind === "done" && edits.files.length > 0) return [{ words: `+${edits.added}`, tone: "added" }, { words: `−${edits.removed}`, tone: "removed" }]
+  if (state.outcome.kind === "done" || state.outcome.kind === "stopped") return [{ words: state.outcome.kind, tone: "faint" }]
+  return [{ words: state.outcome.kind, tone: "error" }]
 }
 
 const timedWord = (word: TraceWord, state: ToolState, called: Called): TraceWord => {
   const took = called.kind === "code" ? tookWords(called.took) : null
   if (took === null) return word
   const done = state.kind === "ended" && state.outcome.kind === "done"
-  return { ...word, words: `${word.words} ${done ? "in" : "after"} ${took}` }
+  const said = `${done ? "in" : "after"} ${took}`
+  const last = word.at(-1)
+  if (last === undefined || last.tone === "added" || last.tone === "removed") return [...word, { words: said, tone: "faint" }]
+  return [...word.slice(0, -1), { ...last, words: `${last.words} ${said}` }]
 }
 
 function Label({ children }: { readonly children: string }) {
@@ -625,7 +639,7 @@ function MessageTo({ mail, state, nameOf }: { readonly mail: SentMail; readonly 
   return (
     <div className="my-1 flex min-w-0 items-start gap-1" data-turn="sent">
       <div className="min-w-0 flex-1">
-        <Trace kind="message" heading={<FoldedHeading icon="send" verb="Message to" party={party} gist={gistOf(mail.body)} />} word={word} fold={{ open, onToggle: () => setOpen((held) => !held), body }} />
+        <Trace kind="message" heading={<FoldedHeading icon="send" verb="Message to" party={party} gist={gistOf(mail.body)} open={open} />} word={word} fold={{ open, onToggle: () => setOpen((held) => !held), body }} />
       </div>
     </div>
   )

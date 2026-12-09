@@ -228,7 +228,7 @@ const TRIMMED = "[&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
 
 const LOOK: Readonly<Record<DrawnIn, string>> = {
   row: MARKDOWN_LOOK,
-  said: cx("min-w-0 max-w-full [overflow-wrap:anywhere] [&_p]:whitespace-pre-wrap", TRIMMED),
+  said: cx("min-w-0 max-w-full [overflow-wrap:anywhere] [&_p]:whitespace-pre-wrap [&_[data-inline-code]]:bg-paper-deep", TRIMMED),
   page: cx(MARKDOWN_LOOK, "self-stretch", TRIMMED),
   card: cx("min-w-0 self-stretch max-w-full text-ui leading-[1.5] text-muted [overflow-wrap:anywhere] [&_a]:font-normal", TRIMMED),
 }

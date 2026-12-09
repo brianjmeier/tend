@@ -541,6 +541,12 @@ describe("an edit row", () => {
     expect(view.container.querySelector("[data-trace='tool'] [aria-expanded]")!.textContent).toEndWith("+600 −200")
   })
 
+  test("heads with the lines it added in green and the lines it removed in red, at the row's right edge", () => {
+    const view = wrapped(<Entry above={null} n={0} row={edited("Edit", [EDITS[0]![1]], { kind: "done" })} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    const word = view.container.querySelector("[data-trace-word]")!
+    expect([word.className.includes("ml-auto"), view.getByText(/^\+\d+$/).className.includes("text-green"), view.getByText(/^−\d+$/).className.includes("text-red")]).toEqual([true, true, true])
+  })
+
   test("that failed still says failed", () => {
     const view = wrapped(<Entry above={null} n={0} row={edited("Edit", [EDITS[0]![1]], { kind: "failed", why: "no match" })} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
     expect(view.getByText("failed").className).toContain("text-red")

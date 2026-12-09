@@ -26,12 +26,14 @@ const toneOf = (text: string): DiffLineTone => {
   return "context"
 }
 
+const linesIn = (diff: string): readonly string[] => (diff.endsWith("\n") ? diff.slice(0, -1) : diff).split("\n")
+
 const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/
 
 export const numberDiffLines = (diff: string): readonly DiffLine[] => {
   let oldLine: number | null = null
   let newLine: number | null = null
-  return diff.split("\n").map((text): DiffLine => {
+  return linesIn(diff).map((text): DiffLine => {
     const tone = toneOf(text)
     if (tone === "hunk") {
       const header = HUNK.exec(text)
@@ -59,7 +61,7 @@ export const numberDiffLines = (diff: string): readonly DiffLine[] => {
 
 const SIDE_TONE: Readonly<Record<string, DiffLineTone>> = { "+": "added", "-": "removed" }
 
-const sideLines = (diff: string): readonly DiffLine[] => diff.split("\n").map((text) => ({ text, tone: SIDE_TONE[text.slice(0, 1)] ?? "context", anchor: null }))
+const sideLines = (diff: string): readonly DiffLine[] => linesIn(diff).map((text) => ({ text, tone: SIDE_TONE[text.slice(0, 1)] ?? "context", anchor: null }))
 
 export const linesOf = (edit: FileEdit): readonly DiffLine[] => (edit.kind === "numbered" ? numberDiffLines(edit.diff) : sideLines(edit.diff))
 

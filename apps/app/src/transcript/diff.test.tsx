@@ -40,6 +40,10 @@ describe("the numbering rule", () => {
     ])
   })
 
+  test("a diff ending in a newline draws no empty line after its last", () => {
+    expect([numberDiffLines(`${DIFF}\n`).length, linesOf({ kind: "unnumbered", path: "a.ts", diff: "-a\n+b\n" }).map((line) => line.text)]).toEqual([5, ["-a", "+b"]])
+  })
+
   test("an unnumbered diff's lines have no anchor and are toned by their first mark, a line of old text starting with dashes still removed", () => {
     expect(linesOf({ kind: "unnumbered", path: "a.ts", diff: "--- x\n+y" }).map((line) => [line.tone, line.anchor])).toEqual([
       ["removed", null],

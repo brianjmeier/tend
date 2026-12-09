@@ -3,9 +3,9 @@ import { useState } from "react"
 import { Icon } from "../kit/icons"
 import { groupWords, kindOf, type Call } from "./calls"
 import { Entry, type NameOf, type ProgramOf } from "./rows"
-import { Trace } from "./trace"
+import { Trace, type TraceWord } from "./trace"
 
-const DONE = { words: "done", tone: "faint" } as const
+const DONE: TraceWord = [{ words: "done", tone: "faint" }]
 
 export function CallGroup({ calls, nameOf, programOf }: { readonly calls: readonly Call[]; readonly nameOf: NameOf; readonly programOf: ProgramOf }) {
   const [open, setOpen] = useState(false)
