@@ -40,7 +40,8 @@ Branch `claude/daemon-state-sqlite-927547`.
 | Commits asked in one turn of the event loop land in one transaction, and the revision counts landings. | One transaction per commit; a writer thread. | `bun:sqlite` is synchronous, so a landing runs on the main thread from start to end; nothing can queue *during* it, and a turn's worth of commits is the batch that exists. A thread would add a second copy of the document and a message hop for about 2% of the main thread. |
 | Each commit resolves with its landing's document; watchers hear once per landing. | A revision per commit inside a batch. | No code outside `state/` reads `doc.revision`; one revision per transaction is what is on disk. |
 | A part is written only when its JSON text differs from what is held. | Hashing parts, as before. | The text comparison needs no second copy of each part, and SQLite makes an unchanged write cheap anyway; the hash only served file names. |
-| A change that throws refuses its own commit; a transaction that fails refuses every commit in its landing and leaves the last revision, in memory and on disk. | Refusing the whole batch for one bad change. | Matches what each caller could see before: its commit alone was refused. |
+| A change that throws refuses its own commit and leaves none of its parts, even when it throws part way through its entries; a transaction that fails refuses every commit in its landing and leaves the last revision, in memory and on disk. | Refusing the whole batch for one bad change; letting a half-read change land what it read. | Matches what each caller could see before: its commit alone was refused, whole. |
+| A watcher that throws refuses the commits of the landing it heard, after every watcher has heard it; the landing stays and the writer goes on. | Resolving the commits and losing the throw; letting the throw escape the batch. | The old writer refused the commit whose write woke a throwing watcher. Escaping the batch left every commit in it unanswered and stopped the daemon. |
 | Kysely, as a compile-only builder with its own small dialect. | `bun:sqlite` generics; Kysely's `SqliteDialect`. | `bun:sqlite`'s row type is an unchecked generic. Kysely's dialect expects the better-sqlite3 driver shape; compiling to `{ sql, parameters }` and running it through the seam needs no driver. |
 | `journal_mode = wal`, `synchronous = full`, `fullfsync = 1`. | `normal`; `full` alone. | The owner chose it on 2026-12-09: a commit resolved is on the drive itself, which the old store never promised on the Mac (see below). |
 | The `Databases` adapter makes every database file it opens or copies 0600 in a 0700 folder, so `-wal` and `-shm` take the same mode; a copy goes only where nothing is. | Callers writing an empty private file before each open or copy. | The old store was private; the new one stays private, and the rule has one owner instead of five call sites. |
@@ -50,7 +51,7 @@ Branch `claude/daemon-state-sqlite-927547`.
 | The state tests assert what a caller sees (revisions, watchers, what reopens), not which SQL ran; a failing landing is injected at the database edge. | Counting statements and landings. | Write volume is the benchmark's claim, below; a test that counts statements breaks for no change a caller could see. |
 | `document` is a one-row table with no key, made once with the schema; a database without its row is unreadable. The import is one ordinary landing into a new file. | A checked `only = 1` key; reading a missing row as revision 0; a separate replace-all for the import. | Only `made` inserts the row, so the key guarded nothing, and a default turned a damaged file into a fresh one. The import's file is new, so a replace-all had nothing to replace. |
 | The start-up read is ordered by key, as the old index listed its parts. | The table's own order. | Whatever lists parts keeps the order it had; the key is the primary key, so the order costs nothing. |
-| Tests that named a window the old store's slow write opened ("words that arrive while the state document is still writing", "words sent while the move is decided", "placed while another starts") now hold commits at the `Writer` seam for that window. Tests that read the revision while a Tendy's own turn was still landing wait for it to rest, or start it with no brief. | Slowing every commit in those benches. | A landing now ends in the turn it was asked in, so those windows no longer open at the store in a running daemon; a hold at the seam keeps what each test checks without making every other test in the file slower. A uniform delay broke tests that leaned on the old timing the other way. |
+| Tests that named a window the old store's slow write opened ("words that arrive while the state document is still writing", "a start over while the conversation its program named is still being written", "words sent while the move is decided", "placed while another starts") now hold commits at the `Writer` seam for that window. Tests that read the revision while a Tendy's own turn was still landing wait for it to rest, or start it with no brief. | Slowing every commit in those benches. | A landing now ends in the turn it was asked in, so those windows no longer open at the store in a running daemon; a hold at the seam keeps what each test checks without making every other test in the file slower. A uniform delay broke tests that leaned on the old timing the other way. |
 | A peer test that asserted the far machine still showed Home on the near one now asserts only that the far machine took no Home. | Keeping the old assertion. | The far machine forgets Home once the near daemon stops; on the old code too that view is gone within 100 ms, and the test passed only because its request came first. |
 
 ## The old behaviours, one by one
@@ -63,7 +64,9 @@ Branch `claude/daemon-state-sqlite-927547`.
 | Set-aside of what does not read | Kept | `state.db`, `-wal`, `-shm` go into `aside-<stamp>/`, made private. |
 | The before-slot a newer build keeps | Kept | `before-<build>/state.db`, made by `VACUUM INTO` into a landing folder then renamed; one slot stands. |
 | Falling back to a kept slot | Kept | An unreadable or missing database falls back to the newest slot that reads, else empty. |
-| "Missing" (no state, though a slot shows there was) | Kept | Same words. |
+| "Missing" (no state, though a slot shows there was) | Kept | Same words. A missing `state.db` falls back to a SQLite before-slot ahead of importing the document before SQLite, as the slot is the newer of the two; a pre-SQLite slot (`before-<build>/state.json`) is no SQLite slot. |
+| A `-wal` or `-shm` without its `state.db` | New | Set aside with the folder's other leftovers before the start goes on, so SQLite never replays a dead journal onto a database made new. |
+| The folder entry of a database made new or copied in | New | The start flushes the state folder before it answers, so a power cut cannot lose a database whose commits had resolved. |
 | Content-addressed part files and the rewritten index | Replaced | By transactions. The orphan sweep goes with them. |
 | Three kept generations (`state.json.1`–`.3`) | Dropped | SQLite's commit is atomic; see the owner's choice on a second copy. |
 | `generations()` and `restore()` | Dropped | Neither had a production caller. |
@@ -92,8 +95,11 @@ until the next upgrade keeps a SQLite one.
 `rollback:local` refuses it. By hand: quit Tend; move `state.db`, `state.db-wal`
 and `state.db-shm` out of the state folder; put the previous app back. That app
 reads `state.json` as it was when the database was made: everything done since
-is not in it. Deleting `state.db` alone and starting the new build again makes
-it import that same old `state.json`, and its log line says so.
+is not in it. Moving the three `state.db` files out and starting the new build
+again makes it import that same old `state.json`, and its log line says so,
+unless a SQLite before-slot stands: then that slot boots instead. A `-wal` or
+`-shm` left without its `state.db` is set aside before anything else, so a dead
+database's journal is never replayed onto a new one.
 
 ## For the owner to choose
 

@@ -101,26 +101,28 @@ const writerOn = (database: Database, dir: string, lock: Lock, first: State, bui
     const answered: Pending[] = []
     working = viewOf(held.doc.revision, values)
     for (const one of batch) {
+      let staged: readonly (readonly [PartKey, Json | null, string | null])[]
       try {
-        for (const [key, value] of one.change(working)) {
-          if (value === null) {
-            values.delete(key)
-            upserts.delete(key)
-            if (held.values.has(key)) deletes.add(key)
-          } else {
-            const was = values.get(key)
-            const text = JSON.stringify(value)
-            if (was === undefined || JSON.stringify(was) !== text) {
-              values.set(key, value)
-              upserts.set(key, text)
-              deletes.delete(key)
-            }
-          }
-        }
-        answered.push(one)
+        staged = [...one.change(working)].map(([key, value]) => [key, value, value === null ? null : JSON.stringify(value)] as const)
       } catch (error) {
         one.reject(error)
+        continue
       }
+      for (const [key, value, text] of staged) {
+        if (value === null || text === null) {
+          values.delete(key)
+          upserts.delete(key)
+          if (held.values.has(key)) deletes.add(key)
+        } else {
+          const was = values.get(key)
+          if (was === undefined || JSON.stringify(was) !== text) {
+            values.set(key, value)
+            upserts.set(key, text)
+            deletes.delete(key)
+          }
+        }
+      }
+      answered.push(one)
     }
     working = null
     if (upserts.size === 0 && deletes.size === 0) {
@@ -135,8 +137,18 @@ const writerOn = (database: Database, dir: string, lock: Lock, first: State, bui
       return
     }
     held = { doc: docOf(revision, values), values }
-    for (const heard of [...watchers]) heard(held.doc)
-    for (const one of answered) one.resolve(held.doc)
+    const broken: unknown[] = []
+    for (const heard of [...watchers]) {
+      try {
+        heard(held.doc)
+      } catch (error) {
+        broken.push(error)
+      }
+    }
+    for (const one of answered) {
+      if (broken.length === 0) one.resolve(held.doc)
+      else one.reject(broken[0])
+    }
   }
 
   const letGo = async (): Promise<void> => {
@@ -283,7 +295,19 @@ const keptBefore = async (files: Files, dir: string, writing: Writing, live: Liv
 
 type Begun = { readonly kind: "begun"; readonly live: Live | null; readonly fellBack: FellBack | null; readonly imported: Imported | null } | { readonly kind: "newer"; readonly version: number }
 
-const fromOld = async (place: Place, dir: string, writing: Writing): Promise<Begun> => {
+const hasJournal = async (files: Files, dir: string): Promise<boolean> => {
+  for (const name of DATABASE_FILES) if (name !== DATABASE && (await files.kind(`${dir}/${name}`)).kind !== "missing") return true
+  return false
+}
+
+const withoutDatabase = async (place: Place, dir: string, writing: Writing): Promise<Begun> => {
+  if (await hasJournal(place.files, dir)) await setAside(place, dir)
+  const kept = await keptCopies(place.files, dir)
+  if (kept.length > 0) {
+    const fallen = fallenBack(place, dir, kept)
+    if (fallen.kind === "newer") return fallen
+    return { kind: "begun", live: fallen.live, fellBack: { lost: { kind: "missing", folder: dir }, started: fallen.started }, imported: null }
+  }
   const old = await readOld(place.files, dir)
   if (old.kind === "unreadable") return { kind: "begun", live: null, fellBack: null, imported: { kind: "unreadable", documents: old.documents } }
   if (old.kind === "read") {
@@ -299,16 +323,12 @@ const fromOld = async (place: Place, dir: string, writing: Writing): Promise<Beg
     if (found.kind !== "loaded") throw new Error(`${databasePath(dir)} does not read after the import`)
     return { kind: "begun", live: found.live, fellBack: null, imported: { kind: "imported", document: old.old.document, revision: found.live.state.revision, parts: found.live.state.values.size } }
   }
-  const kept = await keptCopies(place.files, dir)
-  if (kept.length === 0) return { kind: "begun", live: null, fellBack: null, imported: null }
-  const fallen = fallenBack(place, dir, kept)
-  if (fallen.kind === "newer") return fallen
-  return { kind: "begun", live: fallen.live, fellBack: { lost: { kind: "missing", folder: dir }, started: fallen.started }, imported: null }
+  return { kind: "begun", live: null, fellBack: null, imported: null }
 }
 
 const begun = async (place: Place, dir: string, writing: Writing): Promise<Begun> => {
   const path = databasePath(dir)
-  if (!(await isFile(place.files, path))) return fromOld(place, dir, writing)
+  if (!(await isFile(place.files, path))) return withoutDatabase(place, dir, writing)
   const found = loaded(place.databases, path, readied)
   if (found.kind === "newer") return found
   if (found.kind === "loaded") return { kind: "begun", live: found.live, fellBack: null, imported: null }
@@ -327,6 +347,7 @@ const opening = async (place: Place, dir: string, lock: Lock, writing: Writing):
     if (found.kind !== "loaded") throw new Error(`${databasePath(dir)} was made new and still does not read`)
     live = found.live
   }
+  await place.files.flushFolder(dir)
   const kept = await keptBefore(place.files, dir, writing, live)
   return { kind: "opened", writer: writerOn(live.database, dir, lock, live.state, writtenAs(writing)), fellBack: start.fellBack, kept, imported: start.imported }
 }

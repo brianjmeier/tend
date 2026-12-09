@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { realWorld } from "../../../../packages/world/src/real"
 import { BuildId } from "../../../../packages/protocol/src/index"
 import { beforeSlotOf, openBuildWriter, openWriter, parsePartKey, readState, type PartKey } from "./index"
+import { oldDocument } from "../test-support/old-state"
 
 const folders: string[] = []
 
@@ -134,5 +135,22 @@ describe("the state writer on real files", () => {
     if (slot.kind !== "opened") throw new Error("the slot did not open")
     expect(slot.writer.doc().part(key("notes/a"))).toBe(1)
     await slot.writer.close()
+  })
+
+  test("a database lost beside a journal it never folded in starts from what is there, and the journal is set aside, never replayed onto it", async () => {
+    const dir = await temporary()
+    const world = realWorld()
+    const child = run(DIES_BETWEEN, dir)
+    expect(await child.exited).not.toBe(0)
+    expect((await stat(join(dir, "state.db-wal"))).size).toBeGreaterThan(0)
+    await rm(join(dir, "state.db"))
+    await oldDocument(world.files, dir, "state.json", 9, null, [["notes/b", 2]])
+
+    const answer = await openWriter(world, dir, "the test")
+    if (answer.kind !== "opened") throw new Error("the state folder did not open")
+    expect(Object.fromEntries(answer.writer.doc().keys().map((at) => [at, answer.writer.doc().part(at)]))).toEqual({ "notes/b": 2 })
+    await answer.writer.close()
+    const aside = (await readdir(dir)).filter((name) => name.startsWith("aside-"))
+    expect([aside.length, (await readdir(join(dir, aside[0]!))).includes("state.db-wal")]).toEqual([1, true])
   })
 })

@@ -222,6 +222,43 @@ describe("the state writer", () => {
     expect([read.revision, partsOf(read)]).toEqual([2, { "notes/a": 1, "notes/b": 1, "notes/c": 3 }])
   })
 
+  test("a change that throws part way leaves none of its parts, and the others in its landing land", async () => {
+    const { place } = bench()
+    const { writer } = await opened(place, "daemon 1")
+    const first = writer.commit(() => put([["notes/a", 1]]))
+    const half = writer.commit(() => put([["notes/b", 1], ["notes/c", 10n as never]]))
+    const settled = await Promise.allSettled([first, half])
+    expect([settled.map((one) => one.status), partsOf(writer.doc())]).toEqual([["fulfilled", "rejected"], { "notes/a": 1 }])
+    await writer.close()
+    expect(partsOf(await reopened(place))).toEqual({ "notes/a": 1 })
+  })
+
+  test("a watcher that throws refuses the commits of the landing it heard; every watcher still hears it, and the writer goes on", async () => {
+    const { place } = bench()
+    const { writer } = await opened(place, "daemon 1")
+    const life = new AbortController()
+    const heard: number[] = []
+    writer.watch(() => {
+      throw new Error("the watcher broke")
+    }, life.signal)
+    writer.watch((doc) => { heard.push(doc.revision) }, life.signal)
+    const landing = await Promise.allSettled([writer.commit(() => put([["notes/a", 1]]))])
+    life.abort()
+    await writer.commit(() => put([["notes/b", 2]]))
+    expect([landing.map((one) => one.status), heard]).toEqual([["rejected"], [1]])
+    await writer.close()
+    expect(partsOf(await reopened(place))).toEqual({ "notes/a": 1, "notes/b": 2 })
+  })
+
+  test("a database made new is in its folder's listing before the writer answers, so a power cut keeps what landed", async () => {
+    const { place, fake } = bench()
+    const { writer } = await opened(place, "daemon 1")
+    await writer.commit(() => put([["notes/a", 1]]))
+    await writer.close()
+    fake.files.cut()
+    expect(partsOf(await reopened(place))).toEqual({ "notes/a": 1 })
+  })
+
   test("a writer that let go refuses later commits", async () => {
     const { place } = bench()
     const { writer } = await opened(place, "daemon 1")
@@ -349,6 +386,28 @@ describe("a database the writer cannot read", () => {
     await answer.writer.commit(() => put([["notes/a", value]]))
     await answer.writer.close()
   }
+
+  test("with the database missing, a kept copy is newer than the document before SQLite, so the copy boots and nothing is imported", async () => {
+    const { place, fake } = bench()
+    await keptAs(place, A, 1)
+    await oldDocument(fake.files, DIR, "state.json", 7, null, [["notes/old", 1]])
+
+    const answer = await asBuild(place, B)
+    expect([answer.fellBack?.started, answer.imported, partsOf(answer.writer.doc())]).toEqual([{ kind: "before", build: A, slot: beforeSlotOf(DIR, A) }, null, { "notes/a": 1 }])
+    await answer.writer.close()
+  })
+
+  test("a database copied in from a kept copy is in its folder's listing before the writer answers, so a power cut keeps it", async () => {
+    const { place, fake } = bench()
+    await keptAs(place, A, 1)
+    const first = await asBuild(place, B)
+    await first.writer.close()
+    fake.files.cut()
+
+    const again = await asBuild(place, B)
+    expect([again.fellBack, partsOf(again.writer.doc())]).toEqual([null, { "notes/a": 1 }])
+    await again.writer.close()
+  })
 
   test("with two kept copies whole, the copy of the newest build boots, though its name sorts last", async () => {
     const { place, fake } = bench()

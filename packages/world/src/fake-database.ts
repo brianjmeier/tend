@@ -19,6 +19,7 @@ export const memDatabases = (held: HeldBytes): Databases => ({
       landed: (landed) => held.place(path, landed.serialize()),
       copy: (copied, to) => {
         if (held.peek(to) !== null) throw new DatabaseError("other", to, "a copy goes where nothing is, and something is there")
+        copied.query("select count(*) from sqlite_master").get()
         held.place(to, copied.serialize())
       },
     })

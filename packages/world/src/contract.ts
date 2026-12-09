@@ -1006,6 +1006,15 @@ export const databasesContract = (adapter: string, make: () => Promise<Databases
       expect([answer, new TextDecoder().decode(await files.read(`${root}/kept.db`))]).toEqual(["other", "kept"])
     })
 
+    test("a copy of bytes that are not a database is refused as unreadable, and nothing is made where it would go", async () => {
+      const { databases, files, root } = await make()
+      await files.writePrivate(`${root}/notes.db`, bytes("these bytes were never a database, and no page of them reads"))
+      const database = databases.open(`${root}/notes.db`)
+      const answer = unreadableAs(() => database.copyTo(`${root}/kept/notes.db`))
+      database.close()
+      expect([answer, (await files.kind(`${root}/kept/notes.db`)).kind]).toEqual(["unreadable", "missing"])
+    })
+
     test("bytes that are not a database read as unreadable, not as an empty one", async () => {
       const { databases, files, root } = await make()
       await files.writePrivate(`${root}/notes.db`, bytes("these bytes were never a database, and no page of them reads"))
