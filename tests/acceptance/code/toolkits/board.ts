@@ -10,7 +10,7 @@ export default defineToolkit({
     description: { says: "Answers your garden's description as it is kept now.", input: {}, onlyReads: true, call: async (tend) => tend.description() },
   },
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: null,
   skills: [],

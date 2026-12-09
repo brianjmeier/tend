@@ -83,7 +83,7 @@ export const pluginsToolkit = (plugins: Plugins): Toolkit =>
       },
     },
     listens: [],
-    publishes: {},
+    words: {}, publishes: {},
     base: false,
     supervises: null,
     skills: [],

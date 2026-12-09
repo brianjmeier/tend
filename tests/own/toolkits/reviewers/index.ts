@@ -1317,7 +1317,7 @@ export default defineToolkit({
     { id: "take", every: TAKE_MS, when: async (tend) => watcherOf(tend), then: takeThen },
     { id: "checked", every: CHECKED_MS, when: dutyOf, then: dutyThen },
   ],
-  publishes: { pulls: { shape: "list", every: BOARD_MS, params: [], read: async (tend) => pullsOf(tend) }, authors: { shape: "list", every: BOARD_MS, params: [], read: authorsRead }, held: { shape: "list", every: BOARD_MS, params: [], read: heldRead } },
+  words: {}, publishes: { pulls: { shape: "list", every: BOARD_MS, params: [], read: async (tend) => pullsOf(tend) }, authors: { shape: "list", every: BOARD_MS, params: [], read: authorsRead }, held: { shape: "list", every: BOARD_MS, params: [], read: heldRead } },
   base: false,
   supervises: null,
   skills: [],

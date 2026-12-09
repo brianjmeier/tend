@@ -23,7 +23,7 @@ export default defineToolkit({
   secrets: [],
   tools: { lets: { says: "What the gatekeeper lets in.", input: {}, onlyReads: true, call: async () => done("lets", "everything") } },
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: { covers: "owner", supervisors: [{ id: "own-calls", when: own, then: judge }], helpers: [] },
   skills: [],

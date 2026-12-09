@@ -24,7 +24,7 @@ const allowing = (id: string, on: string, rule: (call: GatedCall) => Ruling): To
     secrets: [],
     tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => done("rules", "reviewer requests") } },
     listens: [],
-    publishes: {},
+    words: {}, publishes: {},
     base: false,
     supervises: { covers: "owner", supervisors: [{ id: "reviewer-requests", when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" && call.gated.call === on ? call : null), then: async (_tend: Tend, call: GatedCall) => rule(call) }], helpers: [] },
     skills: [],

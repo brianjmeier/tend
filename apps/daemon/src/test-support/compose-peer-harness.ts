@@ -122,7 +122,7 @@ export default defineToolkit({
   secrets: [{ id: "vault.key", label: "Vault key" }],
   tools: { peek: { says: "Says whether the vault's key is given.", input: {}, onlyReads: true, call: async () => done("peeked", null) } },
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: null,
   skills: [],

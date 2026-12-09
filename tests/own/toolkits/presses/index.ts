@@ -89,7 +89,7 @@ export default defineToolkit({
     handoff: { says: "Puts up the hand-over page of pull request #42 in a region of your board, as this toolkit keeps it.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.page(input.region, "handoff", { kind: "markdown", markdown: HANDOFF }) },
   },
   listens: [{ id: "draw", every: 1_000, when: drawnAlready, then: drawOnce }],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: null,
   skills: [],

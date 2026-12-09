@@ -104,6 +104,7 @@ import {
   type ThreadToAct,
   type View,
   pressesOf,
+  type WordsFound,
 } from "../../../protocol/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../../world/src/fake"
 import { branchRef, FROM_UNKNOWN, parseBranch, parseCommitId, parseMachineId, stampOf, TIP, type Branch, type BuiltFrom, type CommitId, type MachineId, type Push, type ReadingAt, type RefName } from "../../../world/src/index"
@@ -160,6 +161,7 @@ import {
   type RosterEntry,
   type Ruled,
 } from "../ports"
+import { findWords } from "../live-words"
 import { AUTOMATIONS_OFF, awayCallsWords, hear, notHeldWords, nobodyRuled, notItsOwnWords, notPinnedWords, notReadWords, openTend, pinnedByWords, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { runTool, settleTool, UNWATCHED } from "../run"
 import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../own-acts"
@@ -269,6 +271,7 @@ export type Garden = RoleBook & Holding & {
   comment(letter: Letter, key: string): Promise<Answer>
   published(name: string): Json | null
   reading(garden: TendyId, source: string, params: Params): SourceRead | null
+  liveWords(garden: TendyId, texts: readonly string[]): Promise<WordsFound>
   again(garden: TendyId, source: string, params: Params): Promise<AgainAnswer>
   sources(): SourceCatalogue
   choose(id: string, value: Json): void
@@ -304,7 +307,7 @@ const ENDED_BY_TEND: Hand = { kind: "tend" }
 
 export const FAKE_SDK = "/opt/tend/code"
 
-const BOARD_TOOLKIT = defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, skills: [], components: BOARD_COMPONENTS, ended: async () => {} })
+const BOARD_TOOLKIT = defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: BOARD_COMPONENTS, ended: async () => {} })
 
 export const withBoards = (toolkits: readonly Toolkit[]): readonly Toolkit[] => (toolkits.some((toolkit) => toolkit.id === BOARD_TOOLKIT.id) ? toolkits : [...toolkits, BOARD_TOOLKIT])
 
@@ -1871,6 +1874,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (units().some((unit) => unit.key === key)) return readings.get(key)?.read ?? null
       return everyone.get(source)?.read ?? null
     },
+    liveWords: (garden, texts) => findWords({ timers: fake.clock, toolkits: () => [...toolkits.values()], hand: (toolkit) => toolkitOpening(garden, toolkit, machineOf(garden)), report: (what, error) => { throw new Error(`${what}: ${String(error)}`) } }, texts),
     again: againFor,
     sources: toolSources,
     choose,

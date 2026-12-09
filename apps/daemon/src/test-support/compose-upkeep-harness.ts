@@ -82,7 +82,7 @@ export default defineToolkit({
     light: { says: "Lights the lamp on a shelf.", input: { shelf: "number" }, onlyReads: true, call: async (tend, input) => refused("denied", \`the shelf o/shed#\${input.shelf} is held by t-\${input.shelf * 7}x since \${new Date(tend.world.clock.now()).toISOString()}\`) },
   },
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: null,
   skills: [],

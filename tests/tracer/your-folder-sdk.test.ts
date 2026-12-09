@@ -23,7 +23,7 @@ export default defineToolkit({
   secrets: [],
   tools: { lit: { says: "Says whether the lamp is lit.", input: {}, onlyReads: ${onlyReads}, call: async () => done("lit", true) } },
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: null,
   skills: [],

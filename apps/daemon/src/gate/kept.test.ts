@@ -20,7 +20,7 @@ const SHELF = defineToolkit({
   secrets: [],
   tools: { put: { says: "Puts one item on the shelf.", input: { item: "string" }, onlyReads: false, call: async (_tend, input) => doneAll({ put: input.item }) } },
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: null,
   skills: [],
@@ -102,7 +102,7 @@ describe("a call a toolkit's own code makes is judged by Safety's rules as that 
     secrets: [],
     tools: { look: { says: "Looks at the stock.", input: {}, onlyReads: true, call: async () => doneAll({ looked: true }) } },
     listens: [],
-    publishes: {
+    words: {}, publishes: {
       stock: {
         shape: "list",
         every: 60_000,
@@ -145,7 +145,7 @@ describe("a call a pressed tool makes is judged as the person's", () => {
     secrets: [],
     tools: { knock: { says: "Puts a knock on the shelf.", input: {}, onlyReads: false, call: async (tend) => tend.call("shelf.put", { item: "knock" }) } },
     listens: [],
-    publishes: {},
+    words: {}, publishes: {},
     base: false,
     supervises: null,
     skills: [],

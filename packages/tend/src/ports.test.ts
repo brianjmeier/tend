@@ -68,7 +68,7 @@ const supervising = (id: string, covers: Covers | null): Toolkit =>
     secrets: [],
     tools: { kept: { says: "Reads its store.", input: {}, onlyReads: true, call: async (tend) => done("kept", await tend.store.get("kept")) } },
     listens: [],
-    publishes: {},
+    words: {}, publishes: {},
     base: false,
     supervises: covers === null ? null : { covers, supervisors: [{ id: "all", when: async () => true, then: async () => ({ kind: "allow", reason: "seen", words: null }) }], helpers: [] },
     skills: [],

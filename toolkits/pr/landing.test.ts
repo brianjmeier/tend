@@ -29,7 +29,7 @@ const onWords = defineToolkit({
   secrets: [],
   tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => doneAll({ rules: "lifting gates" }) } },
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: {
     covers: "owner",
@@ -59,7 +59,7 @@ const lander = (heard: Heard) =>
     listens: [],
     base: false,
     supervises: null,
-    publishes: {
+    words: {}, publishes: {
       kept: {
         shape: "list",
         every: 60_000,

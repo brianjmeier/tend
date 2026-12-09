@@ -35,7 +35,7 @@ const handOff = async (files: Files, handing: Handing): Promise<void> => {
   await write(files, `${PLACE}/handed`, `${handing.name}\n${"a".repeat(64)}\n/Users/you/tend-code\n`)
 }
 
-const BOARD_KIT = defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, skills: [], components: { garden: [] }, ended: async () => {} })
+const BOARD_KIT = defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: { garden: [] }, ended: async () => {} })
 
 type Gate = { readonly build: Build; hold(): () => void }
 

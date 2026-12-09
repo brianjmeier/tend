@@ -29,7 +29,7 @@ const SHELF = defineToolkit({
     take: { says: "Takes one item off the shelf.", input: { item: "string" }, onlyReads: false, call: async (_tend, input) => doneAll({ taken: input.item }) },
   },
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: null,
   skills: [],

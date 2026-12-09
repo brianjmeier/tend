@@ -65,7 +65,7 @@ const guarding = (supervisors: readonly Supervisor[]): Toolkit =>
     secrets: [],
     tools: { rules: { says: "What the guard rules on.", input: {}, onlyReads: true, call: async () => done("rules", "counting") } },
     listens: [],
-    publishes: {},
+    words: {}, publishes: {},
     base: false,
     supervises: { covers: "owner", supervisors, helpers: [] },
     skills: [],
@@ -112,7 +112,7 @@ const tally = (version: string, t: Tally, listener: string): Toolkit =>
         },
       },
     ],
-    publishes: { count: { shape: "list", every: MINUTE, read: (tend) => t.read(tend) } },
+    words: {}, publishes: { count: { shape: "list", every: MINUTE, read: (tend) => t.read(tend) } },
     base: false,
     supervises: null,
     skills: [],
@@ -806,7 +806,7 @@ const notes = (shelf: Shelf): Toolkit =>
     secrets: [],
     tools: {},
     listens: [],
-    publishes: { kept: { shape: "list", every: MINUTE, params: ["kind"], read: (tend, params) => shelf.read(tend, params) }, count: { shape: "list", every: MINUTE, read: async () => ({ from: "everyone", items: [] }) } },
+    words: {}, publishes: { kept: { shape: "list", every: MINUTE, params: ["kind"], read: (tend, params) => shelf.read(tend, params) }, count: { shape: "list", every: MINUTE, read: async () => ({ from: "everyone", items: [] }) } },
     base: false,
     supervises: null,
     skills: [],
@@ -820,9 +820,9 @@ const stockedWith = (toolkit: Toolkit): Registry => registryOf([toolkit], [picki
 
 const notesCode = (shelf: Shelf): Registry => stockedWith(notes(shelf))
 
-const countOnly = defineToolkit({ id: "notes", name: "Notes", settings: [], secrets: [], tools: {}, listens: [], publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "everyone", items: [] }) } }, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
+const countOnly = defineToolkit({ id: "notes", name: "Notes", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "everyone", items: [] }) } }, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
 
-const jars = defineToolkit({ id: "jars", name: "Jars", settings: [], secrets: [], tools: {}, listens: [], publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "jars", items: [] }) } }, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
+const jars = defineToolkit({ id: "jars", name: "Jars", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "jars", items: [] }) } }, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
 
 const kept = (kind: string): SourceBinding => ({ name: "notes.kept", params: { kind } })
 
@@ -1475,7 +1475,7 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
   })
 
   test("a call queued on anything but Safety, as a delivery, is an ordinary answer and the listener's run has worked", async () => {
-    const post = defineToolkit({ id: "post", name: "Post", settings: [], secrets: [], tools: { send: { says: "Send a note.", input: {}, onlyReads: true, call: async () => queued("Moss to wake", "delivery") } }, listens: [], publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
+    const post = defineToolkit({ id: "post", name: "Post", settings: [], secrets: [], tools: { send: { says: "Send a note.", input: {}, onlyReads: true, call: async () => queued("Moss to wake", "delivery") } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
     const w = watched()
     const outcomes: string[] = []
     w.then = async (tend) => {
@@ -1495,7 +1495,7 @@ const bell = defineToolkit({
   secrets: [],
   tools: { ring: { says: "Rings the bell.", input: {}, onlyReads: false, call: async () => done("rung", true) } },
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: null,
   skills: [],

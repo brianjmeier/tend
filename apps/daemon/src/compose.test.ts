@@ -560,7 +560,7 @@ describe("the composed daemon, while its code changes", () => {
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
     const kit = (id: string, tool: string): string =>
-      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { ${tool}: { says: "Does it.", input: {}, onlyReads: true, call: async () => done("${tool}", true) } }, listens: [], publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })\n`
+      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { ${tool}: { says: "Does it.", input: {}, onlyReads: true, call: async () => done("${tool}", true) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })\n`
     await writeFile(`${code}/toolkits/lamp.ts`, kit("lamp", "light"))
     await writeFile(`${code}/toolkits/dusk.ts`, kit("dusk", "fall"))
     const role = `${code}/roles/fixer.ts`
@@ -599,7 +599,7 @@ describe("the composed daemon, while its code changes", () => {
     const own = await scratch()
     const source = await scratch()
     const kit = (id: string): string =>
-      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { shine: { says: "Shines.", input: {}, onlyReads: true, call: async () => done("shine", true) } }, listens: [], publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })\n`
+      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { shine: { says: "Shines.", input: {}, onlyReads: true, call: async () => done("shine", true) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })\n`
     await mkdir(`${own}/toolkits`, { recursive: true })
     await writeFile(`${own}/toolkits/lamp.ts`, kit("lamp"))
     await mkdir(`${source}/toolkits`, { recursive: true })
@@ -634,7 +634,7 @@ describe("the composed daemon, while its code changes", () => {
     const own = await scratch()
     const source = await scratch()
     const kit = (id: string): string =>
-      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { shine: { says: "Shines.", input: {}, onlyReads: true, call: async () => done("shine", true) } }, listens: [], publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })\n`
+      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { shine: { says: "Shines.", input: {}, onlyReads: true, call: async () => done("shine", true) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })\n`
     await mkdir(`${own}/toolkits`, { recursive: true })
     await writeFile(`${own}/toolkits/lamp.ts`, kit("lamp"))
     await mkdir(`${source}/toolkits`, { recursive: true })

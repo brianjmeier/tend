@@ -156,7 +156,7 @@ export default defineToolkit({
     },
   },
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: {
     covers: "owner",

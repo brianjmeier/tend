@@ -52,7 +52,7 @@ export default defineToolkit({
     },
   },
   listens: [],
-  publishes: {
+  words: {}, publishes: {
     waiting: { shape: "list", every: MINUTE, params: ["which"], read: async (_tend, params) => ({ from: MADE_UP, groups: [{ name: MADE_UP, waits: false }], items: waitingOn(params.which ?? "").map(rowOf) }) },
   },
   base: false,

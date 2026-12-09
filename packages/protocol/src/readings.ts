@@ -91,7 +91,7 @@ export type Listed = ListedRows | { readonly from: string; readonly kind: "not h
 
 const rowAsks = struct<RowAsks>({ question: text, says: text })
 
-const ROW_TONES: readonly RowTone[] = ["plain", "ok", "warn", "waits"]
+export const ROW_TONES: readonly RowTone[] = ["plain", "ok", "warn", "waits"]
 
 const rowTag = struct<RowTag>({ word: text, tone: words(ROW_TONES) })
 

@@ -20,7 +20,7 @@ const add = defineTool({
 
 const count = defineTool({ says: "The count.", input: {}, onlyReads: true, call: async () => done("count", 3) })
 
-const REST = { id: "tally", name: "Tally", settings: [], secrets: [], listens: [], publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} } as const
+const REST = { id: "tally", name: "Tally", settings: [], secrets: [], listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} } as const
 
 describe("defineTool checks one tool where it is declared", () => {
   test("a tool declared on its own has its input typed by its schema, and keeps its words, its schema and whether it only reads", () => {

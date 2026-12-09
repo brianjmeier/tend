@@ -471,6 +471,7 @@ const toolkitWith = (id: string, publishes: Readonly<Record<string, string>>) =>
     secrets: [],
     tools: { look: { says: "Looks.", input: {}, onlyReads: true, call: noop } },
     listens: [],
+    words: {},
     publishes: Object.fromEntries(Object.entries(publishes).map(([name, shape]) => [name, { shape, every: 60_000, read: async () => null }])),
     base: false,
     supervises: null,
@@ -479,7 +480,7 @@ const toolkitWith = (id: string, publishes: Readonly<Record<string, string>>) =>
     ended: async () => {},
   })
 
-const BOARD_KIT = defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, skills: [], components: { garden: [] }, ended: async () => {} })
+const BOARD_KIT = defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: { garden: [] }, ended: async () => {} })
 
 const roleWith = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
@@ -534,7 +535,7 @@ describe("a region of a source or a component that takes parameters", () => {
     secrets: [],
     tools: { look: { says: "Looks.", input: {}, onlyReads: true, call: async () => done("looked", 0) } },
     listens: [],
-    publishes: { kept: { shape: "list", every: 60_000, params: ["kind"], read: async () => null } },
+    words: {}, publishes: { kept: { shape: "list", every: 60_000, params: ["kind"], read: async () => null } },
     base: false,
     supervises: null,
     skills: [],
@@ -581,7 +582,7 @@ describe("the stock board a Fixer gets", () => {
 
 describe("what each Tendy holds, as a garden's board reads it", () => {
   const kit = (id: string, name: string, base: boolean): Toolkit =>
-    defineToolkit({ id, name, settings: [], secrets: [], tools: { look: { says: "Looks.", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], publishes: {}, base, supervises: null, skills: [], components: {}, ended: async () => {} })
+    defineToolkit({ id, name, settings: [], secrets: [], tools: { look: { says: "Looks.", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], words: {}, publishes: {}, base, supervises: null, skills: [], components: {}, ended: async () => {} })
   const toolkits = [kit("hours", "Hours", false), kit("lamp", "Lamp", false), kit("bell", "Bell", false), kit("garden", "Garden", true)]
   const keeper = defineRole({ id: "keeper", tools: ["garden.look", "lamp.look", "ghost.haunt"], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: ["hours"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
   const code: Code = { role: (id) => (id === keeper.id ? keeper : null), toolkit: (id) => toolkits.find((one) => one.id === id) ?? null }

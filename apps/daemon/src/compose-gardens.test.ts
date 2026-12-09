@@ -2259,6 +2259,18 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     expect([soon.status, (soon.body as { readonly kind: string }).kind, unshown.body, byTendy.status]).toEqual([200, "soon", { kind: "refused", words: `pantry.other is on no region of ${name}'s board, so there is nothing to read again` }, 401])
   })
 
+  test("words a garden's toolkits say more about are found in what the app shows: a jar the pantry knows is a chip, one it does not stays plain, a garden no longer listed finds none, and a Tendy's credential is refused", async () => {
+    const daemon = await openedOn(await scratch())
+    const home = await homeOf(daemon)
+    await startBuilder(daemon)
+    const texts = ["take jar-1 and jar-9", "jar-1 again"]
+    const found = await rpc(daemon, "words.find", daemon.app, { garden: home, texts })
+    const gone = await rpc(daemon, "words.find", daemon.app, { garden: "t-gone", texts })
+    const byTendy = await rpc(daemon, "words.find", tendyToken(daemon, 0), { garden: home, texts })
+    await daemon.stop()
+    expect([found.body, gone.body, byTendy.status]).toEqual([{ found: [{ said: "jar-1", chip: { words: "on the shelf", tone: "ok" }, card: 'root = Stack("stack", [Title("jar-1")])' }] }, { found: [] }, 401])
+  })
+
   test("a Tendy's credential is refused each of the four, and the board is left as it was", async () => {
     const daemon = await openedOn(await scratch())
     const home = await homeOf(daemon)

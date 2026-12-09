@@ -123,7 +123,7 @@ describe("what the bar is", () => {
 describe("where a pull request stands", () => {
   const stood = (changes: Parameters<typeof handFacts>[0]) => {
     const facts = handFacts(changes)
-    const stand = standOf("t-fern", facts, DEFAULT_RULINGS, waitsOf(facts, EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null))
+    const stand = standOf("t-fern", 0, facts, DEFAULT_RULINGS, waitsOf(facts, EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null))
     return stand === null ? null : [stand.stage, stand.short, stand.yours]
   }
 
@@ -149,14 +149,14 @@ describe("where a pull request stands", () => {
 
   test("its words are the first thing it waits on, and it is the person's when that wait is", () => {
     const facts = handFacts({ ci: "red" })
-    const stand = standOf("t-fern", facts, DEFAULT_RULINGS, [{ who: "person", tone: "waits", short: "the person's hold", line: "The person holds it.", then: null }])
+    const stand = standOf("t-fern", 0, facts, DEFAULT_RULINGS, [{ who: "person", tone: "waits", short: "the person's hold", line: "The person holds it.", then: null }])
     expect([stand?.stage, stand?.short, stand?.tone, stand?.yours]).toEqual(["checks", "the person's hold", "waits", true])
   })
 
   test("an ADR waits on the person even when a reviewer or the bot comes first in what it waits on", () => {
     const facts = handFacts({ labels: ["adr"], requestedReviewers: ["marco"] })
     const waits = waitsOf(facts, EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null)
-    const stand = standOf("t-fern", facts, DEFAULT_RULINGS, waits)
+    const stand = standOf("t-fern", 0, facts, DEFAULT_RULINGS, waits)
     expect([waits[0]?.short, stand?.yours]).toEqual(["marco requested", true])
   })
 })

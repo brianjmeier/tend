@@ -132,7 +132,7 @@ export default defineToolkit({
     },
   },
   listens: [{ id: "fill", every: FILL_EVERY_MS, when: fillWhen, then: fillThen }],
-  publishes: {
+  words: {}, publishes: {
     reports: { shape: "list", every: MINUTE, read: reportsOf },
     backlog: { shape: "list", every: MINUTE, params: [], read: backlogOf },
   },

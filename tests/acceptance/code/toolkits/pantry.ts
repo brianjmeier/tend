@@ -39,6 +39,12 @@ export default defineToolkit({
     },
   },
   listens: [{ id: "restock", every: 3_600_000, when: short, then: restock }],
+  words: {
+    jar: {
+      pattern: String.raw`\bjar-\d+\b`,
+      read: async (_tend, said) => (Number(said.slice(4)) <= JARS ? { chip: { words: "on the shelf", tone: "ok" }, card: `root = Stack("stack", [Title(${JSON.stringify(said)})])` } : null),
+    },
+  },
   publishes: {
     stocked: {
       shape: "list",

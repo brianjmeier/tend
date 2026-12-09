@@ -1,4 +1,4 @@
-import { TEND_HAND, type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
+import { TEND_HAND, type WordsFound, type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, shownNamesOf, type Adapters, type Made } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type Chosen, type Here as ProgramsHere, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { onDaemon } from "../../../packages/programs/src/environment"
@@ -61,6 +61,7 @@ import { accountOf, ANYTHING, cardsInOrder, isAccounts, laddersIn, models, type 
 import { accounts } from "./models/accounts"
 import { signIns } from "./models/sign-in"
 import { recents } from "./models/recents"
+import { findWords } from "../../../packages/tend/src/live-words"
 import { listedOf, loadedCatalogue, mcpName, toolkitsInUse, type Listed, type Registry } from "./registry/index"
 import { runs, workFolder, type Helper } from "./runs/index"
 import { runtime as callRuntime, type Runtime } from "./runtime/index"
@@ -763,6 +764,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const healthGroups = (): readonly LogGroup[] => [...outageGroups(running.outages(), { garden: (garden) => getTendy(roster.roster(), garden)?.name ?? "a garden no longer listed", program: reviewerProgram, machine: machineWords(machine) }), ...diagnostics.groups()]
   const troubleGroups = () => [...reportedGroupsOf(healthGroups()), ...strayGroups(unowned.shown())]
   calls = running
+  const wordsFor = (garden: TendyId, texts: readonly string[]): Promise<WordsFound> =>
+    getTendy(roster.roster(), garden) === null
+      ? Promise.resolve({ found: [] })
+      : findWords({ timers: world.clock, toolkits: () => toolkitsInUse(registry(), held, roster.roster().entries).flatMap((id) => registry().toolkit(id) ?? []), hand: (toolkit) => running.toolkitHand(garden, toolkit), report }, texts)
   const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => roster.placedOf(tendy).kind === "live", moving: (tendy) => roster.homeStill(tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand }, writer, report, tell: toldByTend, touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor, shows: () => boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry().toolkits())) })
   schedule = looking
   ownTask(runtime.scope("runs"), "reading the sources the boards show", report, (signal) => eachChange(changes, async () => looking.boardsChanged(), signal))
@@ -1134,6 +1139,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("boards.press", "app", (input, _as, signal) => running.pressOn(input.board, input, signal)),
       procedure("boards.tell", "app", (input) => running.tellOn(input.board, input.region, input.words)),
       procedure("boards.again", "app", (input) => againOn(input.board, input.source)),
+      procedure("words.find", "app", (input) => wordsFor(input.garden, input.texts)),
       procedure("gardens.press", "app", (input) => describing.press(input)),
       procedure("boards.view", "app", async (input) => viewing.ask(input.garden, input.view, PERSON)),
       procedure("boards.fields", "app", async (input) => running.fields(input.tool)),

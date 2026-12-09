@@ -414,7 +414,7 @@ export default defineToolkit({
     },
   },
   listens: [],
-  publishes: { near: { shape: "list", every: SHOWN_EVERY_MS, params: [], read: near } },
+  words: {}, publishes: { near: { shape: "list", every: SHOWN_EVERY_MS, params: [], read: near } },
   base: true,
   supervises: null,
   skills: [],

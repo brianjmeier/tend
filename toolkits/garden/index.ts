@@ -178,7 +178,7 @@ export default defineToolkit({
     },
   },
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: true,
   supervises: null,
   skills: [SPEAKING],

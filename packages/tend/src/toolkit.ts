@@ -1,4 +1,4 @@
-import { ComponentId, decodeWith, isRecord, KNOWN_BY, knownByLines, paramsRefusal, writtenRegionFaults, RoleId, SHAPES, type Hand, type Json, type BoundRegion, type DeclaredComponent, type DeclaredRegion, type Params, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
+import { ComponentId, decodeWith, isRecord, KNOWN_BY, type LiveWord, knownByLines, paramsRefusal, writtenRegionFaults, RoleId, SHAPES, type Hand, type Json, type BoundRegion, type DeclaredComponent, type DeclaredRegion, type Params, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
 import { declared, fn, listed, listensOf, often, once, oneLine, ownedBy, spelledAs, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
 import { callName, type CallName, ListenerId, PublishedName, ToolkitId, ToolName } from "./ids"
 import type { GatedCall, Ruling } from "./ports"
@@ -30,6 +30,12 @@ export type Published = {
   read(tend: Tend, params: Params): Promise<Json>
 }
 
+export type WordRead = (tend: Tend, said: string) => Promise<LiveWord | null>
+
+export type LiveWords = { readonly name: PublishedName; readonly pattern: RegExp; read: WordRead }
+
+export type WordsDeclaration = { readonly pattern: string; readonly read: WordRead }
+
 export type Components = { readonly [name: string]: DeclaredComponent }
 
 export type WrittenRegion = BoundRegion | { readonly id: string; readonly title: string | null; readonly component: string } | { readonly id: string; readonly title: string | null; readonly component: string; readonly params: Params }
@@ -59,6 +65,7 @@ export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly tools: { readonly [Name in keyof A]: Tool<A[Name]> }
   readonly listens: readonly Listener[]
   readonly publishes: readonly Published[]
+  readonly words: readonly LiveWords[]
   readonly base: Base
   readonly supervises: Supervising | null
   readonly skills: readonly Skill[]
@@ -90,6 +97,7 @@ export type ToolkitDeclaration<A extends ToolInputs, Ls extends readonly unknown
   readonly tools: { readonly [Name in keyof A]: ToolDeclaration<A[Name]> }
   readonly listens: Listening<Ls>
   readonly publishes: { readonly [name: string]: PublishDeclaration }
+  readonly words: { readonly [name: string]: WordsDeclaration }
   readonly base: Base
   readonly supervises: SupervisingDeclaration<Ss> | null
   readonly skills: readonly ToolkitSkillDeclaration[]
@@ -106,6 +114,7 @@ export const defineToolkit = <const A extends ToolInputs, const Ls extends reado
     const tools = Object.fromEntries(names.map((name) => [name, declaredTool(name, declaration.tools[name as keyof A] as unknown as ToolDeclaration<ToolInputs[string]>, fault)]))
     const listens = listensOf(declaration.listens, fault)
     const publishes = publishesOf(declaration.publishes, fault)
+    const words = liveWordsOf(declaration.words, fault)
     const base = typeof declaration.base === "boolean" || declaration.base === "withProgramTools" ? declaration.base : fault("base", "must be true, for a toolkit every role holds; \"withProgramTools\", for one every role that holds its program's own tools holds; or false, for one a role picks")
     const supervises = supervisingOf(declaration.supervises, fault)
     const declaredSkills = Array.isArray(declaration.skills) ? declaration.skills : fault("skills", SKILLS_WORDS)
@@ -119,15 +128,15 @@ export const defineToolkit = <const A extends ToolInputs, const Ls extends reado
     const components = componentsOf(declaration.components, id, fault)
     const templates = templatesOf(declaration.components, fault)
     const name = namedOf(declaration.name, fault)
-    if (names.length === 0 && listens.length === 0 && publishes.length === 0 && supervises === null && skills.length === 0 && Object.keys(components).length === 0) fault("tools", HOLDS_NOTHING)
-    return { id, name, settings, secrets, tools: tools as Toolkit<A>["tools"], listens, publishes, base, supervises, skills, toolSkills, components, templates, ended: fn(declaration.ended, "ended", fault) }
+    if (names.length === 0 && listens.length === 0 && publishes.length === 0 && words.length === 0 && supervises === null && skills.length === 0 && Object.keys(components).length === 0) fault("tools", HOLDS_NOTHING)
+    return { id, name, settings, secrets, tools: tools as Toolkit<A>["tools"], listens, publishes, words, base, supervises, skills, toolSkills, components, templates, ended: fn(declaration.ended, "ended", fault) }
   })
 
 const NAME_WORDS = 'must be the toolkit\'s name in the words a person reads, as name: "Pull requests" for a toolkit with the id pr'
 
 const namedOf = (declared: unknown, fault: Fault): string => (typeof declared === "string" && declared.trim() !== "" ? oneLine(declared, "name", fault) : fault("name", NAME_WORDS))
 
-const HOLDS_NOTHING = "is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a supervisor, a skill or a component"
+const HOLDS_NOTHING = "is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a word it says more about, a supervisor, a skill or a component"
 
 const SKILLS_WORDS = "must be a list of the skills every Tendy that carries this toolkit, or holds it as a base toolkit, holds, each { name, description, body }: [] when the toolkit gives none"
 
@@ -254,5 +263,26 @@ const publishesOf = (declared: { readonly [name: string]: PublishDeclaration }, 
       read,
     }
   })
+
+const PATTERN_WORDS = "must be a regular expression, written as a string, that matches the words in a message this toolkit can say more about, and never matches nothing"
+
+const patternOf = (pattern: unknown, field: string, fault: Fault): RegExp => {
+  if (typeof pattern !== "string" || pattern === "") return fault(field, PATTERN_WORDS)
+  try {
+    const compiled = new RegExp(pattern, "gu")
+    return compiled.test("") ? fault(field, PATTERN_WORDS) : compiled
+  } catch {
+    return fault(field, PATTERN_WORDS)
+  }
+}
+
+const liveWordsOf = (declared: { readonly [name: string]: WordsDeclaration }, fault: Fault): readonly LiveWords[] =>
+  isRecord(declared)
+    ? Object.keys(declared).map((name) => {
+        const field = `words.${name}`
+        const one = declared[name]!
+        return { name: spelledAs(PublishedName, name, field, fault), pattern: patternOf(one.pattern, `${field}.pattern`, fault), read: fn(one.read, `${field}.read`, fault) }
+      })
+    : fault("words", "must name each kind of word this toolkit can say more about, as words: {} for none")
 
 export const statements = (...said: readonly string[]): string => said.join("\n")

@@ -44,7 +44,7 @@ const planted = () => {
       count: { says: "How many items the shelf holds.", input: {}, onlyReads: true, call: async () => done("count", 0) },
     },
     listens: [],
-    publishes: {},
+    words: {}, publishes: {},
     base: false,
     supervises: null,
     skills: [],
@@ -68,7 +68,7 @@ const planted = () => {
     secrets: [],
     tools: { seen: { says: "What the watch has seen.", input: {}, onlyReads: true, call: async () => done("seen", []) } },
     listens: [],
-    publishes: {},
+    words: {}, publishes: {},
     base: false,
     supervises: { covers: "owner", supervisors: [look], helpers: [] },
     skills: [],
@@ -175,7 +175,7 @@ describe("admit, beside the fake garden", () => {
   test("a supervisor is admitted to a read of a toolkit every role holds, and refused that toolkit's write and another toolkit's read, as the garden admits it", async () => {
     const heard: Made[] = []
     const toolkitOf = (id: string, tools: Parameters<typeof defineToolkit>[0]["tools"], base: boolean, supervises: Parameters<typeof defineToolkit>[0]["supervises"]) =>
-      defineToolkit({ id, name: id, settings: [], secrets: [], tools, listens: [], publishes: {}, base, supervises, skills: [], components: {}, ended: async () => {} })
+      defineToolkit({ id, name: id, settings: [], secrets: [], tools, listens: [], words: {}, publishes: {}, base, supervises, skills: [], components: {}, ended: async () => {} })
     const ledger = toolkitOf(
       "ledger",
       {

@@ -317,7 +317,7 @@ export default defineToolkit({
     { id: "unreviewed", every: LOOK_MS, when: unreviewed, then: warnThen },
     { id: "ready", every: READY_LOOK_MS, when: approvedPullRequest, then: readyThen },
   ],
-  publishes: { flow: { shape: "graph", every: FLOW_EVERY_MS, params: [], read: async (tend) => flowOf(tend, tend.caller.garden) } },
+  words: {}, publishes: { flow: { shape: "graph", every: FLOW_EVERY_MS, params: [], read: async (tend) => flowOf(tend, tend.caller.garden) } },
   base: false,
   supervises: null,
   skills: [{ name: PLAN_TO_BUILDERS, description: PLAN_TO_BUILDERS_WHEN, body: PLAN_TO_BUILDERS_BODY }],

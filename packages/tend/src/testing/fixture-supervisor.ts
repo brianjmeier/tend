@@ -16,7 +16,7 @@ export default defineToolkit({
   secrets: [],
   tools: { rules: { says: "What safety rules on.", input: {}, onlyReads: true, call: async () => done("rules", "it lets reads through and refuses writes") } },
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: { covers: "owner", supervisors: [{ id: "refuses-writes-allows-reads", when: toolCall, then: judge }], helpers: [] },
   skills: [],

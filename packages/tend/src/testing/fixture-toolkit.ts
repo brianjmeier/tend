@@ -69,7 +69,7 @@ export default defineToolkit({
     },
   },
   listens: [{ id: "take-back-idle", every: 3_600_000, when: idleLeases, then: takeBack }],
-  publishes: {
+  words: {}, publishes: {
     leases: {
       shape: "list",
       every: 60_000,

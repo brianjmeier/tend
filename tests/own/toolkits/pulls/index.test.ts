@@ -83,7 +83,7 @@ describe("pulls, one list of pull requests that two roles show", () => {
       secrets: [],
       tools: {},
       listens: [],
-      publishes: {},
+      words: {}, publishes: {},
       base: false,
       supervises: null,
       skills: [],

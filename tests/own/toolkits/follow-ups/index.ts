@@ -158,7 +158,7 @@ export default defineToolkit({
   secrets: [],
   tools: {},
   listens: [{ id: "file", every: LOOK_MS, when: looking, then: fileThen }],
-  publishes: { open: { shape: "list", every: SHOWN_EVERY_MS, params: [], read: openList } },
+  words: {}, publishes: { open: { shape: "list", every: SHOWN_EVERY_MS, params: [], read: openList } },
   base: false,
   supervises: null,
   skills: [],

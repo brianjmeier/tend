@@ -334,7 +334,7 @@ export default defineToolkit({
     },
   },
   listens: [{ id: "look", every: LOOK_MS, when: looking, then: lookThen }],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: {
     covers: "owner",

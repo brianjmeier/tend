@@ -626,7 +626,7 @@ export default defineToolkit({
     { id: "ask-for-room", every: IDLE_LOOK_MS, when: toFree, then: askForRoom },
     { id: "offer-room", every: IDLE_LOOK_MS, when: toOffer, then: offerRoom },
   ],
-  publishes: {
+  words: {}, publishes: {
     leases: { shape: "list", every: MINUTE, params: [], read: published },
   },
   base: false,

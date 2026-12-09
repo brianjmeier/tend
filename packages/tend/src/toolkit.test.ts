@@ -22,7 +22,7 @@ const toolkit = (change: Partial<ToolkitDeclaration<ToolInputs>>): ToolkitDeclar
   secrets: [],
   tools: { now: { says: "The time on the person's clock.", input: {}, onlyReads: true, call: async () => done("working", true) } },
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: null,
   skills: [],
@@ -247,13 +247,23 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(() => defineToolkit(toolkit({ settings: [week, week] }))).toThrow('toolkit "hours": settings and secrets names hours.week twice')
     const dated = { now: { says: "Now.", input: { when: { type: "date" } } as never, onlyReads: true, call: async () => done("working", true) } }
     expect(() => defineToolkit(toolkit({ tools: dated }))).toThrow('toolkit "hours": tools.now.input')
-    expect(() => defineToolkit(toolkit({ tools: {} }))).toThrow('toolkit "hours": tools is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a supervisor, a skill or a component')
+    expect(() => defineToolkit(toolkit({ tools: {} }))).toThrow('toolkit "hours": tools is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a word it says more about, a supervisor, a skill or a component')
   })
 
   test("a toolkit that holds a listener, a published value or a supervisor and no tool loads, for a role to carry", () => {
     expect(Object.keys(defineToolkit(toolkit({ tools: {}, listens: [greet] })).tools)).toEqual([])
-    expect(defineToolkit(toolkit({ tools: {}, publishes: { hours: { shape: "list", every: 60_000, read: async () => [] } } })).publishes).toHaveLength(1)
+    expect(defineToolkit(toolkit({ tools: {}, words: {}, publishes: { hours: { shape: "list", every: 60_000, read: async () => [] } } })).publishes).toHaveLength(1)
     expect(defineToolkit(toolkit({ tools: {}, supervises: { covers: "owner", supervisors: [judge], helpers: [] } })).supervises?.covers).toBe("owner")
+  })
+
+  test("a toolkit says more about the words its pattern matches; a toolkit of words alone loads; a pattern that is no regular expression, is empty or matches nothing is told what to write", () => {
+    const read = async () => null
+    const loaded = defineToolkit(toolkit({ tools: {}, words: { pull: { pattern: String.raw`#\d+`, read } } }))
+    expect(loaded.words.map((one) => [String(one.name), [..."see #12 and #3".matchAll(one.pattern)].map((found) => found[0])])).toEqual([["pull", ["#12", "#3"]]])
+    const told = "toolkit \"hours\": words.pull.pattern must be a regular expression, written as a string, that matches the words in a message this toolkit can say more about, and never matches nothing"
+    expect(() => defineToolkit(toolkit({ words: { pull: { pattern: "(", read } } }))).toThrow(told)
+    expect(() => defineToolkit(toolkit({ words: { pull: { pattern: "", read } } }))).toThrow(told)
+    expect(() => defineToolkit(toolkit({ words: { pull: { pattern: "#?", read } } }))).toThrow(told)
   })
 
   test("a toolkit declares components, each a list of regions; a toolkit of one component alone loads; a name that is no word, a component that is no list, or a toolkit written before components is told what to write", () => {
@@ -369,7 +379,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
         },
       },
       listens: [],
-      publishes: {},
+      words: {}, publishes: {},
       base: false,
       supervises: null,
       skills: [],
@@ -400,7 +410,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
           },
         },
       ],
-      publishes: {},
+      words: {}, publishes: {},
       base: false,
       supervises: null,
       skills: [],
@@ -411,19 +421,19 @@ describe("defineToolkit checks the declaration when the file loads", () => {
 
   test("a published value names one of the board shapes and is read at most once a minute, every whole number of milliseconds from 60 s", () => {
     const read = async () => []
-    expect(defineToolkit(toolkit({ publishes: { leases: { shape: "list", every: 60_000, read } } })).publishes.map((one) => [one.name, one.shape])).toEqual([["leases", "list"]] as never)
-    expect(() => defineToolkit(toolkit({ publishes: { leases: { shape: "chart", every: 60_000, read } } }))).toThrow('toolkit "hours": publishes.leases.shape "chart" is none of tendy, asks')
-    expect(() => defineToolkit(toolkit({ publishes: { "lea.ses": { shape: "list", every: 60_000, read } } }))).toThrow('toolkit "hours": publishes.lea.ses not a PublishedName')
-    expect(() => defineToolkit(toolkit({ publishes: { leases: { shape: "list", every: -1, read } } }))).toThrow("publishes.leases.every")
-    expect(() => defineToolkit(toolkit({ publishes: { leases: { shape: "list", every: 59_999, read } } }))).toThrow('toolkit "hours": publishes.leases.every is 59999 ms, under the floor of 60000 ms (60 s) a published value is read at most once in')
-    expect(defineToolkit(toolkit({ publishes: { leases: { shape: "list", every: 60_000, params: ["kind"], read } } })).publishes.map((one) => one.every)).toEqual([60_000])
+    expect(defineToolkit(toolkit({ words: {}, publishes: { leases: { shape: "list", every: 60_000, read } } })).publishes.map((one) => [one.name, one.shape])).toEqual([["leases", "list"]] as never)
+    expect(() => defineToolkit(toolkit({ words: {}, publishes: { leases: { shape: "chart", every: 60_000, read } } }))).toThrow('toolkit "hours": publishes.leases.shape "chart" is none of tendy, asks')
+    expect(() => defineToolkit(toolkit({ words: {}, publishes: { "lea.ses": { shape: "list", every: 60_000, read } } }))).toThrow('toolkit "hours": publishes.lea.ses not a PublishedName')
+    expect(() => defineToolkit(toolkit({ words: {}, publishes: { leases: { shape: "list", every: -1, read } } }))).toThrow("publishes.leases.every")
+    expect(() => defineToolkit(toolkit({ words: {}, publishes: { leases: { shape: "list", every: 59_999, read } } }))).toThrow('toolkit "hours": publishes.leases.every is 59999 ms, under the floor of 60000 ms (60 s) a published value is read at most once in')
+    expect(defineToolkit(toolkit({ words: {}, publishes: { leases: { shape: "list", every: 60_000, params: ["kind"], read } } })).publishes.map((one) => one.every)).toEqual([60_000])
   })
 
   test("a published value that names parameters is read for each garden whose board shows it, with what the region gave; one that names none is read once for everyone, as before", async () => {
-    const kept = defineToolkit(toolkit({ publishes: { leases: { shape: "list", every: 60_000, read: async () => ["once"] }, kept: { shape: "list", every: 60_000, params: ["kind"], read: async (_tend, params) => [params.kind ?? "none"] } } }))
+    const kept = defineToolkit(toolkit({ words: {}, publishes: { leases: { shape: "list", every: 60_000, read: async () => ["once"] }, kept: { shape: "list", every: 60_000, params: ["kind"], read: async (_tend, params) => [params.kind ?? "none"] } } }))
     const [leases, byKind] = kept.publishes
     expect([leases?.readsFor, byKind?.readsFor, await byKind?.read({} as never, { kind: "todo" })]).toEqual([{ kind: "everyone" }, { kind: "garden", params: ["kind"] }, ["todo"]])
-    expect(() => defineToolkit(toolkit({ publishes: { kept: { shape: "list", every: 60_000, params: ["kind", "kind"], read: async () => [] } } }))).toThrow('toolkit "hours": publishes.kept.params names the parameter "kind" twice')
+    expect(() => defineToolkit(toolkit({ words: {}, publishes: { kept: { shape: "list", every: 60_000, params: ["kind", "kind"], read: async () => [] } } }))).toThrow('toolkit "hours": publishes.kept.params names the parameter "kind" twice')
   })
 
   test("a known-by value is read once for everyone, never offered to a board, and a value not shaped as one fails its read", async () => {

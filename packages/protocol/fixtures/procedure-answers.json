@@ -279,6 +279,18 @@
     "kind": "resting",
     "until": "2026-11-11T11:40:00.000Z"
   },
+  "words.find": {
+    "found": [
+      {
+        "said": "#12",
+        "chip": {
+          "words": "waits on CI",
+          "tone": "warn"
+        },
+        "card": "root = Stack(\"stack\", [Title(\"Fern\")])"
+      }
+    ]
+  },
   "boards.tell": {
     "kind": "refused",
     "refusal": {

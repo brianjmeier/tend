@@ -9,7 +9,7 @@ export { COVERS, defineToolkit, statements } from "./toolkit"
 export type { Critical, Listener, ListenerDeclaration, Refuses, SecretDecl, SecretDeclaration, SettingDecl, SettingDeclaration } from "./declare"
 export type { Role, RoleDeclaration, SkillDeclaration, Startable, WorksIn, WorksInDeclaration } from "./role"
 export type { Tool, ToolDeclaration, ToolInputs } from "./tool"
-export type { Components, ComponentsDeclaration, Covers, Ending, PublishDeclaration, Published, Supervisor, SupervisorDeclaration, Supervising, SupervisingDeclaration, Toolkit, ToolkitDeclaration } from "./toolkit"
+export type { Components, ComponentsDeclaration, Covers, Ending, LiveWords, PublishDeclaration, Published, Supervisor, SupervisorDeclaration, Supervising, SupervisingDeclaration, Toolkit, ToolkitDeclaration, WordRead, WordsDeclaration } from "./toolkit"
 export { done, doneAll, outcomeOf, queued, refusal, refused, valueOf } from "./answers"
 export type { Got, Outcome, Refusing, Waiting } from "./answers"
 export type { ToolInputSchema, InferToolInput, SchemaNode, ToolJsonSchema } from "./tool-schema"
@@ -74,6 +74,8 @@ export { BOARD_COMPONENTS, CANVAS_REGION, closest, ComponentId, COMPONENTS, CORE
 export type {
   Answer,
   Answered,
+  Chip,
+  LiveWord,
   Ask,
   AskId,
   Raising,

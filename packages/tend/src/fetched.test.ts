@@ -170,7 +170,7 @@ describe("a call that has ended", () => {
       secrets: [],
       tools: { hold: { says: "Holds on past its call's end.", input: {}, onlyReads: true, call: async (tend) => { kept.push(tend); return new Promise<never>(() => {}) } } },
       listens: [],
-      publishes: {},
+      words: {}, publishes: {},
       base: false,
       supervises: null,
       skills: [],

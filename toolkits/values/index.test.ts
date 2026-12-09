@@ -16,7 +16,7 @@ const deck = defineToolkit({
   secrets: [],
   tools: {},
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: null,
   skills: [],
@@ -481,7 +481,7 @@ describe("code that runs on one machine for a garden hosted on another", () => {
     secrets: [],
     tools: { merge: { says: "Merges a pull request, made up for the test.", input: { pr: "number" }, onlyReads: false, call: async (_tend, input) => done("merged", input.pr) } },
     listens: [],
-    publishes: {},
+    words: {}, publishes: {},
     base: false,
     supervises: {
       covers: "garden",

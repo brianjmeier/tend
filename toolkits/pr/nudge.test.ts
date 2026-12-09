@@ -51,7 +51,7 @@ const NOT_NOW: Toolkit = defineToolkit({
   secrets: [],
   tools: {},
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: { covers: "owner", supervisors: [{ id: "not-now", when: async (_tend, call) => (call.gated.kind === "tool" && call.gated.call === "pr.resolveBot" ? true : null), then: async () => ({ kind: "refuse", reason: "not now", stands: "until the person speaks" }) }], helpers: [] },
   skills: [],

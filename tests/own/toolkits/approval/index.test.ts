@@ -32,7 +32,7 @@ const holding = defineToolkit({
   secrets: [],
   tools: {},
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: {
     covers: "owner",
@@ -67,7 +67,7 @@ const lookalike = defineToolkit({
     },
   },
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: null,
   skills: [],

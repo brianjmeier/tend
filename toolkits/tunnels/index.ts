@@ -182,7 +182,7 @@ export default defineToolkit({
     },
   },
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: null,
   skills: [],

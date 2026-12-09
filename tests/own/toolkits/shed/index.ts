@@ -53,7 +53,7 @@ export default defineToolkit({
     },
   },
   listens: [],
-  publishes: {
+  words: {}, publishes: {
     tickets: {
       shape: "list",
       every: MINUTE,

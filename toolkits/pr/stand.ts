@@ -1,21 +1,34 @@
-import { decodeWith, flag, nullable, struct, text, words, type Tend } from "tend"
+import { decodeWith, flag, list, nullable, struct, text, whole, words, type Tend } from "tend"
 
 import type { PrFacts } from "../github/facts"
 import { gates } from "./gates"
 import type { PrRef } from "./reads"
 import { keyOf } from "./record"
 import type { Rulings } from "./rulings"
-import { CHECKING, READY, WAIT_TONES, type Wait, type WaitTone } from "./waits"
+import { CHECKING, READY, WAIT_TONES, WHOS, type Wait, type WaitTone } from "./waits"
 
 export type Stage = "draft" | "checks" | "reviews" | "queue"
 
 export const STAGES: readonly Stage[] = ["draft", "checks", "reviews", "queue"]
 
-export type Stand = { readonly by: string; readonly head: string; readonly title: string; readonly stage: Stage; readonly short: string; readonly tone: WaitTone; readonly yours: boolean }
+export type Stand = {
+  readonly by: string
+  readonly head: string
+  readonly branch: string
+  readonly title: string
+  readonly at: number
+  readonly stage: Stage
+  readonly short: string
+  readonly tone: WaitTone
+  readonly yours: boolean
+  readonly waits: readonly Wait[]
+}
 
 const standKey = (ref: PrRef): string => `stand:${keyOf(ref)}`
 
-const kept = nullable(struct<Stand>({ by: text, head: text, title: text, stage: words(STAGES), short: text, tone: words(WAIT_TONES), yours: flag }))
+const waitKept = struct<Wait>({ who: words(WHOS), tone: words(WAIT_TONES), short: text, line: text, then: nullable(text) })
+
+const kept = nullable(struct<Stand>({ by: text, head: text, branch: text, title: text, at: whole, stage: words(STAGES), short: text, tone: words(WAIT_TONES), yours: flag, waits: list(waitKept) }))
 
 export const readStand = async (tend: Pick<Tend, "store">, ref: PrRef): Promise<Stand | null> => {
   const read = decodeWith(kept, await tend.store.get(standKey(ref)))
@@ -33,8 +46,8 @@ const stageOf = (facts: PrFacts, rulings: Rulings, waits: readonly Wait[]): Stag
   return gates(facts, rulings).gates.some((one) => !one.holds && CHECKING.has(one.gate)) ? "checks" : "reviews"
 }
 
-export const standOf = (by: string, facts: PrFacts, rulings: Rulings, waits: readonly Wait[]): Stand | null => {
+export const standOf = (by: string, at: number, facts: PrFacts, rulings: Rulings, waits: readonly Wait[]): Stand | null => {
   const first = waits[0]
   if (facts.state !== "open" || first === undefined) return null
-  return { by, head: facts.head, title: facts.title, stage: stageOf(facts, rulings, waits), short: first.short, tone: first.tone, yours: waits.some((one) => one.who === "you" || one.who === "person") }
+  return { by, head: facts.head, branch: facts.headRef, title: facts.title, at, stage: stageOf(facts, rulings, waits), short: first.short, tone: first.tone, waits, yours: waits.some((one) => one.who === "you" || one.who === "person") }
 }

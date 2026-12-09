@@ -17,6 +17,7 @@ import { daemonReport, GIVE_UP_SAYS, reportAsked, worktreeGiveUp } from "./healt
 import { boardViewing, VIEW_SAYS, type BoardViewing } from "./board-view"
 import { landing } from "./landing"
 import { againAnswer, boardAgain } from "./readings"
+import { wordsAsked, wordsFound } from "./live-words"
 import { fact, limitShown, type Fact, type LimitShown } from "./facts"
 import { machineLink, machinePress, machineReports, memoryFloor, programFound, programsOf, sshHosts, storageLine } from "./machines"
 import { listedSetting, rolesCarried, rolesStarted, secretGiving, settingAdded, settingChoice, settingHere } from "./settings"
@@ -430,6 +431,7 @@ export const PROCEDURES = {
   "boards.press": procedure(boardPress, answer, itsBoard, unkept),
   "boards.tell": procedure(boardTell, answer, itsBoard, unkept),
   "boards.again": procedure(boardAgain, againAnswer, itsBoard, unkept),
+  "words.find": procedure(wordsAsked, wordsFound, (input: { readonly garden: TendyId }): Address => ({ kind: "tendy", tendy: input.garden }), unkept),
   "gardens.press": procedure(gardenPress, answer, itsTendy, unkept),
   "boards.fields": procedure(fieldsAsked, nullable(list(inputField)), itsBoard, unkept),
   "boards.view": withTool(boardViewing, answer, (input: BoardViewing): Address => ({ kind: "tendy", tendy: input.garden }), unkept, { calls: ["board.view"], says: VIEW_SAYS, onlyReads: false }),

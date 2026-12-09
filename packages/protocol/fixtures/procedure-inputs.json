@@ -139,6 +139,12 @@
       "database": "db-3"
     }
   },
+  "words.find": {
+    "garden": "home",
+    "texts": [
+      "#12 waits on CI"
+    ]
+  },
   "boards.again": {
     "board": {
       "kind": "home"

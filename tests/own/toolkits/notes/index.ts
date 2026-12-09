@@ -9,7 +9,7 @@ export default defineToolkit({
   secrets: [],
   tools: {},
   listens: [],
-  publishes: {
+  words: {}, publishes: {
     kept: {
       shape: "list",
       every: MINUTE,

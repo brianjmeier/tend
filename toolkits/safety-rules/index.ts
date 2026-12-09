@@ -218,7 +218,7 @@ export default defineToolkit({
     },
   },
   listens: [],
-  publishes: {
+  words: {}, publishes: {
     refused: { shape: "list", every: MINUTE, params: [], read: refusedList },
   },
   base: false,

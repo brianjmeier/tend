@@ -11,7 +11,7 @@ export default defineToolkit({
     greet: { says: "Greets someone by name.", input: { name: "string" }, onlyReads: true, call: async (_tend, input) => done("greeting", greetingFor(input.name)) },
   },
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: null,
   skills: [],

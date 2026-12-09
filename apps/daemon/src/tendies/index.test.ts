@@ -734,7 +734,7 @@ describe("the roster", () => {
   test("a component a toolkit declared is shown by name: two Tendies' kept boards show it, and when its toolkit changes both list its new regions with nothing written to either board", async () => {
     const asksAt = (row: number): Region => ({ id: `asks-${row}`, title: null, component: "needs-you", source: { name: "garden.asks", params: {} } })
     const shelfWith = (small: readonly Region[]) =>
-      defineToolkit({ id: "shelf", name: "Shelf", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, skills: [], components: { small, desk: [{ id: "small", title: null, component: "shelf.small" }] }, ended: async () => {} })
+      defineToolkit({ id: "shelf", name: "Shelf", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: { small, desk: [{ id: "small", title: null, component: "shelf.small" }] }, ended: async () => {} })
     const withShelf = (small: readonly Region[]): Registry => {
       const shelf = shelfWith(small)
       return { ...REGISTRY, toolkit: (id) => (id === shelf.id ? shelf : REGISTRY.toolkit(id)), toolkits: () => [...REGISTRY.toolkits(), shelf] }
@@ -767,7 +767,7 @@ describe("the roster", () => {
 
   test("a Tendy whose board cannot be read is listed with its board in trouble, saying why, and every other Tendy is listed as it is", async () => {
     const desk = { id: "desk", title: null, component: "canvas", source: { name: "garden.canvas", params: {} } }
-    const defined = defineToolkit({ id: "broken", name: "Broken", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, skills: [], components: { desk: [desk] }, ended: async () => {} })
+    const defined = defineToolkit({ id: "broken", name: "Broken", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: { desk: [desk] }, ended: async () => {} })
     const broken = { ...defined, components: { desk: { params: [], regions: [{ ...desk, source: { name: "garden.canvas", params: { read: (() => "not a value") as never } } }] } } }
     const registry: Registry = { ...REGISTRY, toolkit: (id) => (id === broken.id ? broken : REGISTRY.toolkit(id)), role: (id) => (id === BUILDER ? { ...REGISTRY.role(BUILDER)!, board: ComponentId.spelled("broken.desk") } : REGISTRY.role(id)) }
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry })
@@ -1107,7 +1107,7 @@ describe("what a Tendy holds is kept with it", () => {
   })
 
   test("a toolkit's own skills are launched with every Tendy whose role carries it, after its role's own", async () => {
-    const lamp = defineToolkit({ id: "lamp", name: "Lamp", settings: [], secrets: [], tools: { look: { says: "Looks at the lamp.", input: {}, onlyReads: true, call: async (): Promise<Answer> => ({ kind: "done", done: { lit: true } as never }) } }, listens: [], publishes: {}, base: false, supervises: null, skills: [{ name: "lighting", description: "How the lamp is lit.", body: "Look at it first." }], components: {}, ended: async () => {} })
+    const lamp = defineToolkit({ id: "lamp", name: "Lamp", settings: [], secrets: [], tools: { look: { says: "Looks at the lamp.", input: {}, onlyReads: true, call: async (): Promise<Answer> => ({ kind: "done", done: { lit: true } as never }) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [{ name: "lighting", description: "How the lamp is lit.", body: "Look at it first." }], components: {}, ended: async () => {} })
     const carrying: Setup = { ...OWN, registry: { ...OWN.registry, toolkit: (id) => (id === lamp.id ? lamp : OWN.registry.toolkit(id)), role: (id) => (id === BUILDER ? { ...REGISTRY.role(id)!, carries: [lamp.id] } : REGISTRY.role(id)) } }
     const b = await bench(fakeWorld(FAKE_START), carrying)
     const lead = await builderUnder(b, b.roster.root()!)
@@ -1117,7 +1117,7 @@ describe("what a Tendy holds is kept with it", () => {
   })
 
   test("a head whose own garden carries a toolkit by its setting is launched again with that toolkit's skills, as it holds its tools", async () => {
-    const lamp = defineToolkit({ id: "lamp", name: "Lamp", settings: [], secrets: [], tools: { look: { says: "Looks at the lamp.", input: {}, onlyReads: true, call: async (): Promise<Answer> => ({ kind: "done", done: { lit: true } as never }) } }, listens: [], publishes: {}, base: false, supervises: null, skills: [{ name: "lighting", description: "How the lamp is lit.", body: "Look at it first." }], components: {}, ended: async () => {} })
+    const lamp = defineToolkit({ id: "lamp", name: "Lamp", settings: [], secrets: [], tools: { look: { says: "Looks at the lamp.", input: {}, onlyReads: true, call: async (): Promise<Answer> => ({ kind: "done", done: { lit: true } as never }) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [{ name: "lighting", description: "How the lamp is lit.", body: "Look at it first." }], components: {}, ended: async () => {} })
     const loaded: Setup = { ...OWN, registry: { ...OWN.registry, toolkit: (id) => (id === lamp.id ? lamp : OWN.registry.toolkit(id)) } }
     const fake = fakeWorld(FAKE_START)
     const first = await bench(fake, loaded)

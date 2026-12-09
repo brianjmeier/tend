@@ -34,7 +34,7 @@ export const derivedAsking = <N extends ToolProcedureName, A>(name: N, toolkitNa
     secrets: [],
     tools: Object.fromEntries(tool.calls.map((call) => [call.slice(call.indexOf(".") + 1), derived])),
     listens: [],
-    publishes: {},
+    words: {}, publishes: {},
     base: false,
     supervises: null,
     skills: [],

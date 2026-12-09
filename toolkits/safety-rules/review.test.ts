@@ -57,7 +57,7 @@ const shelf = defineToolkit({
     jam: { says: "Refuses every plan: the shelf is jammed.", input: { plan: "string" }, onlyReads: false, call: async () => refused("invalid", "the shelf is jammed") },
   },
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: null,
   skills: [],

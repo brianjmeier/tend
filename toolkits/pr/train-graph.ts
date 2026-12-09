@@ -7,7 +7,7 @@ import { fresh, type PrRef } from "./reads"
 import { EMPTY, keyOf, readRecord, type PrRecord } from "./record"
 import { rulingsOf, type Rulings } from "./rulings"
 import { named } from "./send"
-import { READY, waitsNow, type Wait, type WaitTone } from "./waits"
+import { BADGE_TONES, READY, waitsNow, type BadgeTone, type Wait } from "./waits"
 import { readTrain, sameRepository, trainGarden, type Train } from "./train"
 
 export const TRAIN = "train"
@@ -32,7 +32,7 @@ const WORD_CHARS = 40
 
 export type Seen = { readonly pull: PrRef; readonly facts: PrFacts | null; readonly record: PrRecord; readonly holder: string | null; readonly waits: readonly Wait[] }
 
-type Tone = "good" | "warn" | "waits" | "plain"
+type Tone = BadgeTone
 
 type Stands = readonly [string, Tone]
 
@@ -47,8 +47,6 @@ const clipped = (said: string, most: number): string => {
 }
 
 const idOf = (train: Train, pull: PrRef): string => `pr-${train.members.findIndex((one) => keyOf(one.pull) === keyOf(pull)) + 1}`
-
-const TONES: { readonly [T in WaitTone]: Tone } = { plain: "plain", ok: "good", warn: "warn", waits: "waits" }
 
 const mergedIn = (seen: readonly Seen[], one: Seen): readonly number[] => [
   ...(one.record.rules?.merged ?? []),
@@ -68,11 +66,11 @@ const stackedOn = (seen: readonly Seen[], one: Seen, facts: PrFacts): Stands => 
 const openStands = (seen: readonly Seen[], one: Seen, facts: PrFacts): Stands => {
   const waiting = afterOn(seen, one)
   const first = one.waits[0]
-  if (first !== undefined && (one.record.held !== null || one.record.gates.length > 0)) return [first.short, TONES[first.tone]]
+  if (first !== undefined && (one.record.held !== null || one.record.gates.length > 0)) return [first.short, BADGE_TONES[first.tone]]
   if (waiting !== null) return [`waits on #${waiting}`, "plain"]
   if (facts.defaultBranch !== null && facts.baseRef !== facts.defaultBranch) return stackedOn(seen, one, facts)
   const said = first ?? READY
-  return [said.short, TONES[said.tone]]
+  return [said.short, BADGE_TONES[said.tone]]
 }
 
 const standsOf = (seen: readonly Seen[], one: Seen): Stands => {

@@ -28,7 +28,7 @@ const echo = defineToolkit({
   secrets: [],
   tools: { say: { says: "Says its words back.", input: { words: "string" }, onlyReads: true, call: async (_tend, input) => done("echoed", input.words) } },
   listens: [],
-  publishes: {},
+  words: {}, publishes: {},
   base: false,
   supervises: null,
   skills: [],
@@ -102,7 +102,7 @@ describe("the isolate runs a listener's source apart from the daemon", () => {
   })
 
   test("a source runs its Tendy's command and fetches a web address across the bridge, and a non-text line rejects inside the source", async () => {
-    const allowing = defineToolkit({ id: "notes", name: "Notes", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: { covers: "owner", supervisors: [{ id: "all", when: async () => true, then: async () => ({ kind: "allow", reason: "fine", words: null }) }], helpers: [] }, skills: [], components: {}, ended: async () => {} })
+    const allowing = defineToolkit({ id: "notes", name: "Notes", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: { covers: "owner", supervisors: [{ id: "all", when: async () => true, then: async () => ({ kind: "allow", reason: "fine", words: null }) }], helpers: [] }, skills: [], components: {}, ended: async () => {} })
     const g = garden({ toolkits: [echo, allowing], roles: [role("speaker", ["echo.say"])] })
     const on = { g, tend: g.wear("speaker") }
     g.world.processes.scriptArgs("/bin/sh", ["-c", "git log"], { kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: new TextEncoder().encode("abc\n"), stderr: new Uint8Array() } })
