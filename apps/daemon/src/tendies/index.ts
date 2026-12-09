@@ -94,6 +94,7 @@ import {
 import type { KnownByOf } from "./known-by"
 import { CredentialName, Effort, resumeToken, type Credential, type Route } from "../../../../packages/programs/src/index"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
+import { chooserRefusal } from "../../../../packages/tend/src/repository"
 import { noRoleWords, startableOf, type Role, type Startable } from "../../../../packages/tend/src/role"
 import { helperStartWords, startersOf } from "../../../../packages/tend/src/helpers"
 import type { ListenerId } from "../../../../packages/tend/src/ids"
@@ -868,6 +869,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (fence !== null) return refused("invalid", fence)
     const refusing = startRefusal(start, by, asked)
     if (refusing !== null) return { kind: "refused", refusal: refusing }
+    const chooser = chooserOf(by, asked.pressed)
+    const choosing = start.repository === null || chooser.kind !== "tendy" ? null : chooserRefusal(rosterNow(), chooser.tendy, start.parent)
+    if (choosing !== null) return refused("denied", choosing)
     const given = start.name === null ? null : tidiedName(start.name)
     const misnamed = given === null ? null : refusedName(given, "the new Tendy", null)
     if (misnamed !== null) return refused("invalid", misnamed)
