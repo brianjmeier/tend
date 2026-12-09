@@ -133,6 +133,11 @@ describe("a Pi rpc line becomes the program's events", () => {
     expect(translate(start("bash", { command: "true" }, true))).toEqual([])
   })
 
+  test("Pi's read of a skill's SKILL.md opens a skill call named by the skill", () => {
+    const opened = translate(line({ type: "tool_execution_start", toolCallId: "call_1", toolName: "read", args: { path: "/home/me/.pi/agent/skills/tdd/SKILL.md" } }))[0]
+    expect(opened).toEqual({ kind: "item-opened", item: itemRef("call_1"), what: { kind: "call", does: "skill", name: "read", gist: "tdd" } })
+  })
+
   test("a running tool's update is its whole output so far, and one another tool made says nothing", () => {
     const update = (text: string, nested: boolean): string =>
       line({ type: "tool_execution_update", toolCallId: "call_1", toolName: "bash", args: { command: "ls" }, partialResult: { content: [{ type: "text", text }] }, ...(nested ? { parentToolCallId: "call_0" } : {}) })

@@ -341,11 +341,19 @@ export const givenWords = (input: Json): string =>
     ? Object.values(input).filter((value): value is string => typeof value === "string" && value !== "").slice(0, GIST_WORDS).join(" · ")
     : ""
 
+const SKILL_FILE = /(?:^|[\\/])([^\\/]+)[\\/]SKILL\.md$/
+
+export const readCall = (name: string, path: string): ItemKind => {
+  const skill = SKILL_FILE.exec(path)?.[1]
+  return skill === undefined || skill === "." || skill === ".." ? { kind: "call", does: "read", name, gist: path } : { kind: "call", does: "skill", name, gist: skill }
+}
+
 export const shownCall = (table: CallTable, tool: string, input: Json): ItemKind => {
   const reading = readingOf(table, tool)
   if (reading !== null) {
     const named = fieldOf(input, reading.gist)
-    return { kind: "call", does: reading.does, name: tool, gist: typeof named === "string" ? named : "" }
+    const gist = typeof named === "string" ? named : ""
+    return reading.does === "read" ? readCall(tool, gist) : { kind: "call", does: reading.does, name: tool, gist }
   }
   return { kind: "call", does: tool.startsWith("mcp__") ? "mcp" : "other", name: tool, gist: givenWords(input) }
 }

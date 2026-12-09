@@ -573,7 +573,7 @@ describe("a program's own call", () => {
       { glyph: "pencil", words: "Editsrc/c.tsdone", gist: "src/c.ts" },
       { glyph: "search", words: "SearchTODOdone", gist: "TODO" },
       { glyph: "external", words: "Fetchhttps://example.comdone", gist: "https://example.com" },
-      { glyph: "read", words: "Use skilltdddone", gist: "tdd" },
+      { glyph: "package", words: "Reading skilltdddone", gist: "tdd" },
       { glyph: "wrench", words: "linear · get_issueABC-1done", gist: "ABC-1" },
       { glyph: "program", words: "Run codereturn 1done", gist: "return 1" },
       { glyph: "wrench", words: "Teapotdone", gist: null },
@@ -591,6 +591,18 @@ describe("a program's own call", () => {
       { glyph: "wrench", words: "slack · send_messageC123 · hellodone", gist: "C123 · hello" },
       { glyph: "wrench", words: "mcp__codemode__runreturn 1done", gist: "return 1" },
       { glyph: "wrench", words: "mcp__tend_00112233445566ff__shelf_putdone", gist: null },
+    ])
+  })
+
+  test("a skill read from Claude Code, pi or OpenCode heads with a package, Reading skill, and the skill's name", () => {
+    expect([
+      headingOf(ran("Skill", { kind: "program", does: "skill", gist: "tdd" }, { skill: "tdd" })),
+      headingOf(ran("read", { kind: "program", does: "skill", gist: "diagnose" }, { path: "/s/diagnose/SKILL.md" })),
+      headingOf(ran("skill", { kind: "program", does: "skill", gist: "review" }, { name: "review" })),
+    ]).toEqual([
+      { glyph: "package", words: "Reading skilltdddone", gist: "tdd" },
+      { glyph: "package", words: "Reading skilldiagnosedone", gist: "diagnose" },
+      { glyph: "package", words: "Reading skillreviewdone", gist: "review" },
     ])
   })
 

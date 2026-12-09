@@ -3,7 +3,7 @@ import { listedCommands } from "../commands"
 import { pairOf, unnumbered } from "../edits"
 import { fieldsOf, isFields, numberOf, parsed, textOf, type Fields } from "../fields"
 import { amountOf, contextFact } from "../facts"
-import { givenWords, itemRef, usageIn, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
+import { givenWords, itemRef, readCall, usageIn, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
 import { CALLS, type Reading } from "./hook"
 
 export const DECLINED = "Tend's gate declined OpenCode's ask for it"
@@ -51,8 +51,12 @@ const readingOf = (update: Fields): Reading | null => {
 
 const gistOf = (reading: Reading, update: Fields): string | null => reading.shows.map((field) => textOf(fieldsOf(update.rawInput)[field])).find((value) => value !== null) ?? null
 
+const SKILL = "skill"
+
 const shownBy = (update: Fields, name: string): ItemKind => {
+  if (name === SKILL) return { kind: "call", does: "skill", name, gist: textOf(fieldsOf(update.rawInput).name) ?? "" }
   const reading = readingOf(update)
+  if (reading !== null && reading.does === "read") return readCall(name, gistOf(reading, update) ?? "")
   if (reading === null) return { kind: "call", does: "other", name, gist: givenWords(fieldsOf(update.rawInput) as Json) }
   return { kind: "call", does: reading.does, name, gist: gistOf(reading, update) ?? "" }
 }

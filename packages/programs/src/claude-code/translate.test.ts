@@ -140,6 +140,14 @@ describe("a Claude Code line becomes the program's events", () => {
     ])
   })
 
+  test("Claude Code's Skill tool, or its read of a skill's SKILL.md, opens a skill call named by the skill", () => {
+    const used = (name: string, input: object) => translate(line({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id: "toolu_skill", name, input }] }, uuid: "5d76c39c-a71e-4c7e-9d3f-0d1f2a3b4c00" }))[0]
+    expect([used("Skill", { skill: "tdd" }), used("Read", { file_path: "/home/me/.claude/skills/diagnose/SKILL.md" })]).toEqual([
+      { kind: "item-opened", item: itemRef("toolu_skill"), what: { kind: "call", does: "skill", name: "Skill", gist: "tdd" } },
+      { kind: "item-opened", item: itemRef("toolu_skill"), what: { kind: "call", does: "skill", name: "Read", gist: "diagnose" } },
+    ])
+  })
+
   test("Claude Code's own tool opens a call item under its name, showing it runs a shell command and its line, with its arguments, and a refused one closes blocked with why", () => {
     const bash = itemRef("toolu_01Hi8BoyLfkBA2XWAsdXQU9y")
     expect(translate(BASH)).toEqual([

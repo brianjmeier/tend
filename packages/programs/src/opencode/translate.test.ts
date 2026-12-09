@@ -82,6 +82,15 @@ describe("each line OpenCode writes, read alone", () => {
     expect(translate(update({ sessionUpdate: "tool_call", title: "bash", kind: "execute" }))).toEqual([])
   })
 
+  test("OpenCode's skill tool, or its read of a skill's SKILL.md, opens a skill call named by the skill (hand-written: the tape loads no skill)", () => {
+    const skill = translate(update({ sessionUpdate: "tool_call", toolCallId: "call_s", title: "skill", kind: "other", status: "pending", rawInput: { name: "tdd" } }))[0]
+    const read = translate(update({ sessionUpdate: "tool_call", toolCallId: "call_r", title: "read", kind: "read", status: "pending", rawInput: { filePath: "/w/skills/diagnose/SKILL.md" } }))[0]
+    expect([skill, read]).toEqual([
+      { kind: "item-opened", item: itemRef("call_s"), what: { kind: "call", does: "skill", name: "skill", gist: "tdd" } },
+      { kind: "item-opened", item: itemRef("call_r"), what: { kind: "call", does: "skill", name: "read", gist: "diagnose" } },
+    ])
+  })
+
   test("the turn's answer is its usage and its end; a refusal is the model refusing the content", () => {
     expect(translate(TAPE.answered)).toEqual([{ kind: "usage", inputTokens: 120, outputTokens: 12 }, { kind: "turn-ended" }])
     expect(translate(TAPE.cancelled)).toEqual([{ kind: "usage", inputTokens: 0, outputTokens: 0 }, { kind: "turn-ended" }])

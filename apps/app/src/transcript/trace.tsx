@@ -56,7 +56,7 @@ const HEADINGS: Readonly<Record<ToolKind, Heading>> = {
   edit: { icon: "pencil", verb: () => "Edit" },
   search: { icon: "search", verb: () => "Search" },
   web: { icon: "external", verb: () => "Fetch" },
-  skill: { icon: "read", verb: () => "Use skill" },
+  skill: { icon: "package", verb: () => "Reading skill" },
   mcp: { icon: "wrench", verb: served },
   codemode: { icon: "program", verb: () => "Run code" },
   other: { icon: "wrench", verb: named },
