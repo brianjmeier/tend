@@ -73,6 +73,16 @@ describe("a list's item is drawn from the fields the list declares", () => {
     expect([within(document.body).getByText("Does not end") !== null, within(document.body).getByText("Ends at a set time") !== null]).toEqual([true, true])
   })
 
+  test("a row prints each text its list shows after the field's label, and nothing for an empty one", () => {
+    const signs: readonly ItemField[] = [
+      { path: ["status"], label: "Status", control: { kind: "text", trims: true }, when: null },
+      { path: ["says"], label: "The error holds", control: { kind: "text", trims: true }, when: null },
+    ]
+    const listed: readonly ListItem[] = ([{ status: "422", says: "budget_exceeded" }, { status: "", says: "ExceededBudget" }] as readonly Json[]).map((value) => ({ value, from: { kind: "chosen", at: HOME } }))
+    render(<ListRows label="Errors" titledBy="says" shows={[["status"]]} starts={{ status: "", says: "" }} fields={signs} offers={offers([])} items={listed} isOwn={() => true} words={() => "set here"} write={() => {}} save={async () => null} />, { wrapper: Timed })
+    expect([within(document.body).queryAllByText(/^Status/).map((one) => one.textContent)]).toEqual([["Status 422"]])
+  })
+
   test("a row prints the time of each moment its list shows, on the viewer's clock, after the choice's words", () => {
     const ends: readonly ItemField[] = [
       { path: ["name"], label: "Name", control: { kind: "text", trims: false }, when: null },

@@ -30,9 +30,11 @@ const momentWords = (value: Json | undefined, timeZone: string): readonly string
 
 const shownWords = (item: Json, shows: readonly (readonly string[])[], fields: readonly ItemField[], timeZone: string): readonly string[] =>
   shows.flatMap((path) => {
-    const control = fields.find((field) => field.path.join(".") === path.join("."))?.control
+    const field = fields.find((one) => one.path.join(".") === path.join("."))
+    const control = field?.control
     const value = valueAt(item, path)
     if (control?.kind === "moment") return momentWords(value, timeZone)
+    if (field?.control.kind === "text") return typeof value === "string" && value !== "" ? [`${field.label} ${value}`] : []
     const option = control?.kind === "select" ? control.options.find((one) => one.value === value) : undefined
     return option === undefined ? [] : [option.words]
   })
