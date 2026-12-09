@@ -53,7 +53,7 @@ const nearestOf = (answer: Answer, field: string): Json => fieldOf(listedOf(answ
 const drawnOn = (g: Garden, tendy: TendyId, region: string): View | null => g.record().draws.filter((one) => one.on === tendy && one.region === region).at(-1)?.view ?? null
 
 const below = async (g: Garden, parent: Tend): Promise<Tend> => {
-  const started = await parent.start({ role: "fixer", parent: actsFor(parent.caller), name: null, brief: "fix what the lead asks", machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+  const started = await parent.start({ role: "fixer", parent: actsFor(parent.caller), name: null, brief: "fix what the lead asks", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
   const id = startedBy(started)
   if (id === null) throw new Error(whyOf(started))
   return g.tendOf(id)
@@ -526,14 +526,14 @@ describe("code that runs on one machine for a garden hosted on another", () => {
   test("a supervisor over a Tendy on devbox, opened for the lead's garden on the Mac, reads the lead's hold on the Mac and never as absent", async () => {
     const g = kept()
     const lead = g.wear("lead")
-    const fixer = moved(g, startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "merge what the lead says", machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))!)
+    const fixer = moved(g, startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "merge what the lead says", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))!)
     expect(await heldThenRun(g, lead, fixer)).toEqual([HELD, done("merged", 7)])
   })
 
   test("the same in a chain from the Mac to devbox and back: the supervisor on the Mac, opened for the lead's garden on devbox, reads the lead's hold on devbox", async () => {
     const g = kept()
     const lead = moved(g, tendyOf(g.wear("lead")))
-    const fixer = g.tendOf(startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "merge what the lead says", machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))!)
+    const fixer = g.tendOf(startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "merge what the lead says", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))!)
     expect(await heldThenRun(g, lead, fixer)).toEqual([HELD, done("merged", 7)])
   })
 })

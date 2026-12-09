@@ -227,9 +227,9 @@ describe("a start under a key", () => {
     const { runner, starts, stopsAfterKeeping } = await composed("yolo", [], [], asOpened)
     const asBuilder = <T>(work: (tend: Tend) => Promise<T>): Promise<T> => withTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" }), work)
     stopsAfterKeeping.add("Look it over.")
-    const lost = await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: null, brief: "Look it over.", machine: null, route: null, once: "week", reads: { kind: "tip" }, tells: "nobody" })).catch((error: unknown) => String(error))
+    const lost = await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: null, brief: "Look it over.", machine: null, route: null, repository: null, once: "week", reads: { kind: "tip" }, tells: "nobody" })).catch((error: unknown) => String(error))
     stopsAfterKeeping.clear()
-    const again = await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: null, brief: "Look it over.", machine: null, route: null, once: "week", reads: { kind: "tip" }, tells: "nobody" }))
+    const again = await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: null, brief: "Look it over.", machine: null, route: null, repository: null, once: "week", reads: { kind: "tip" }, tells: "nobody" }))
     expect([lost, again, starts]).toEqual(["Error: the daemon stopped once the start was kept", done("started", "t-new-1"), ["t-builder started reviewer under t-builder: Look it over."]] as never)
   })
 
@@ -240,14 +240,14 @@ describe("a start under a key", () => {
       return writer
     })
     const asBuilder = <T>(work: (tend: Tend) => Promise<T>): Promise<T> => withTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" }), work)
-    await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: "Week one", brief: "Look it over.", machine: null, route: null, once: "week", reads: { kind: "tip" }, tells: "nobody" }))
+    await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: "Week one", brief: "Look it over.", machine: null, route: null, repository: null, once: "week", reads: { kind: "tip" }, tells: "nobody" }))
     const writer = writers[0]!
     const key = writer.doc().keys().find((one) => isRecord(writer.doc().part(one)) && (writer.doc().part(one) as { readonly tendy: string }).tendy === "t-new-1")!
     const { tendy, role, brief } = writer.doc().part(key) as { readonly [field: string]: Json }
     await writer.commit(() => new Map([[key, { tendy, role, brief, place: "inside" } as Json]]))
-    const again = await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: "Week one", brief: "Look it over.", machine: null, route: null, once: "week", reads: { kind: "tip" }, tells: "nobody" }))
-    const renamed = await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: "Week two", brief: "Look it over.", machine: null, route: null, once: "week", reads: { kind: "tip" }, tells: "nobody" }))
-    const otherBrief = await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: "Week one", brief: "Look it all over.", machine: null, route: null, once: "week", reads: { kind: "tip" }, tells: "nobody" }))
+    const again = await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: "Week one", brief: "Look it over.", machine: null, route: null, repository: null, once: "week", reads: { kind: "tip" }, tells: "nobody" }))
+    const renamed = await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: "Week two", brief: "Look it over.", machine: null, route: null, repository: null, once: "week", reads: { kind: "tip" }, tells: "nobody" }))
+    const otherBrief = await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: "Week one", brief: "Look it all over.", machine: null, route: null, repository: null, once: "week", reads: { kind: "tip" }, tells: "nobody" }))
     expect([again, renamed, otherBrief.kind, starts.length]).toEqual([done("started", "t-new-1"), done("started", "t-new-1"), "refused", 1] as never)
   })
 
@@ -258,7 +258,7 @@ describe("a start under a key", () => {
       return writer
     })
     const asBuilder = <T>(work: (tend: Tend) => Promise<T>): Promise<T> => withTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" }), work)
-    const week = (tend: Tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: "Week one", brief: "Look it over.", machine: null, route: null, once: "week", reads: { kind: "tip" }, tells: "nobody" })
+    const week = (tend: Tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: "Week one", brief: "Look it over.", machine: null, route: null, repository: null, once: "week", reads: { kind: "tip" }, tells: "nobody" })
     await asBuilder(week)
     const writer = writers[0]!
     const key = writer.doc().keys().find((one) => isRecord(writer.doc().part(one)) && (writer.doc().part(one) as { readonly tendy: string }).tendy === "t-new-1")!
@@ -272,7 +272,7 @@ describe("a start under a key", () => {
 
   test("a key too long to keep is refused in words that say the bound, and nothing starts", async () => {
     const { runner, starts } = await composed("yolo", [], [], asOpened)
-    const answer = await withTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" }), (tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: null, brief: "Look it over.", machine: null, route: null, once: "k".repeat(PART_KEY_LONGEST), reads: { kind: "tip" }, tells: "nobody" })).catch((error: unknown) => String(error))
+    const answer = await withTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" }), (tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: null, brief: "Look it over.", machine: null, route: null, repository: null, once: "k".repeat(PART_KEY_LONGEST), reads: { kind: "tip" }, tells: "nobody" })).catch((error: unknown) => String(error))
     expect([answer, starts]).toEqual([refused("invalid", START_KEY_TOO_LONG), []] as never)
   })
 })
@@ -283,7 +283,7 @@ describe("a start while this machine has never heard Home's settings", () => {
   test("one that names no route is refused in the same words whoever asks, and one that names its route starts, for the person and a Tendy alike", async () => {
     const { runner, starts, unheard } = await composed("yolo", [], [], asOpened)
     unheard.add(BUILDER)
-    const asked = (route: Picked | null): Promise<readonly Answer[]> => Promise.all([runner.start({ kind: "person" }, { kind: "asked" }, null, { role: RoleId.spelled("reviewer"), parent: BUILDER, name: null, brief: "Look it over.", machine: null, route, once: null, reads: { kind: "tip" }, tells: "nobody" }), runner.start({ kind: "tendy", tendy: BUILDER }, { kind: "asked" }, null, { role: RoleId.spelled("reviewer"), parent: BUILDER, name: null, brief: "Look it over.", machine: null, route, once: null, reads: { kind: "tip" }, tells: "nobody" })])
+    const asked = (route: Picked | null): Promise<readonly Answer[]> => Promise.all([runner.start({ kind: "person" }, { kind: "asked" }, null, { role: RoleId.spelled("reviewer"), parent: BUILDER, name: null, brief: "Look it over.", machine: null, route, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }), runner.start({ kind: "tendy", tendy: BUILDER }, { kind: "asked" }, null, { role: RoleId.spelled("reviewer"), parent: BUILDER, name: null, brief: "Look it over.", machine: null, route, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })])
     const unrouted = await asked(null)
     const routed = await asked({ program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: null, effort: null })
     expect([unrouted, routed.map(kindOf), starts.length]).toEqual([[refused("unreachable", HOME_UNHEARD_WORDS), refused("unreachable", HOME_UNHEARD_WORDS)], ["done", "done"], 2])

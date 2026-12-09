@@ -130,6 +130,8 @@ type Seen = { readonly value: Json; readonly from: From; readonly items: readonl
 type Choices = { readonly [id: string]: Json }
 
 export const HOME_PART = partKey(["settings", "home"])
+
+export const gardenPart = (garden: TendyId): PartKey => partKey(["settings", "gardens", garden])
 const MACHINE_PART = partKey(["settings", "machine"])
 const GIVEN_PART = partKey(["settings", "secrets"])
 
@@ -184,7 +186,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
   if (opening.kind === "refused") return opening
   const { held } = opening
 
-  const partOf = (garden: TendyId): Part => ({ key: garden === root() ? HOME_PART : partKey(["settings", "gardens", garden]), at: garden })
+  const partOf = (garden: TendyId): Part => ({ key: garden === root() ? HOME_PART : gardenPart(garden), at: garden })
 
   const scopePart = (scope: Scope): Part | null => {
     if (scope.kind === "garden") return partOf(scope.garden)

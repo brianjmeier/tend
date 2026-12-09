@@ -58,7 +58,7 @@ const ran = async (): Promise<Seen> => {
     const home = ((await rpc("tendies.list", {})) as readonly TendyLine[]).find((one) => one.parent === null)!
     await rpc("settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
     const start = async (role: string): Promise<string> => {
-      const answer = (await rpc("tendies.start", { name: null, role, parent: home.id, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })) as Answer
+      const answer = (await rpc("tendies.start", { name: null, role, parent: home.id, brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })) as Answer
       const id = startedBy(answer)
       if (id === null) throw new Error(`tendies.start did not start a ${role}: ${JSON.stringify(answer)}`)
       return id

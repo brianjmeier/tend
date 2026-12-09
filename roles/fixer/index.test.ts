@@ -878,7 +878,7 @@ const CRASH = defineToolkit({
       onlyReads: false,
       call: async (tend, input) => {
         const me = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null
-        if (input.started) await tend.start({ role: "reader", parent: actsFor(tend.caller), name: null, brief: READER_BRIEF, machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+        if (input.started) await tend.start({ role: "reader", parent: actsFor(tend.caller), name: null, brief: READER_BRIEF, machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
         await tend.store.put(KEY, { holder: me, reader: null, starting: tend.world.clock.now(), told: [] })
         return done("crashed", KEY)
       },

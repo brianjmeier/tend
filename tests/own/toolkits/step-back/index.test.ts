@@ -94,7 +94,7 @@ const plantedWith = async (fixer: typeof FIXER, kit: Toolkit, carried: boolean, 
   signedIn(g.world.processes, "t0ken")
   const lead = g.wear("lead")
   if (carried) expect(g.carry(idOf(lead), "fixer", "step-back").kind).toBe("done")
-  const started = startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix what the shelf's pull request owes.", machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))
+  const started = startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix what the shelf's pull request owes.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))
   if (started === null) throw new Error("the lead started no fixer")
   expect((await g.tendOf(started).call("pr.take", ONE)).kind).toBe("done")
   const queued = (shown: ReturnType<typeof detailOf>): void => {
@@ -358,7 +358,7 @@ describe("step-back, carried by the Fixers of a garden", () => {
 
   test("the Fixer's own agent taking the advisor's key first leaves the push held, and the step back and each look after it answer in words that say the key is taken", async () => {
     const { g, started, look, considered, pushed, advisors, asks, proposeAs } = await planted(true)
-    const taken = await g.tendOf(started).call("garden.startOnce", { role: "advisor", parent: started, name: "Propose nothing", brief: "Propose nothing.", machine: null, route: null, once: `advisor for ${LINK}` })
+    const taken = await g.tendOf(started).call("garden.startOnce", { role: "advisor", parent: started, name: "Propose nothing", brief: "Propose nothing.", machine: null, route: null, repository: null, once: `advisor for ${LINK}` })
     await look(3)
     const stepping = await considered("step back", ONE_CAUSE)
     const next = await look(3)

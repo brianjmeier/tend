@@ -250,6 +250,7 @@
       "model": "sonnet",
       "effort": null
     },
+    "repository": null,
     "once": null,
     "reads": {
       "kind": "tip"

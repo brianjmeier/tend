@@ -25,7 +25,7 @@ describe("a start's place", () => {
   test("a start names every field of the form's input: one without its parent, or in the old role, brief and place, does not compile", () => {
     const unplaced = (tend: Tend) => [
       // @ts-expect-error
-      tend.start({ role: "planner", name: null, brief: "Plan the week.", machine: null, route: null, once: null }),
+      tend.start({ role: "planner", name: null, brief: "Plan the week.", machine: null, route: null, repository: null, once: null }),
       // @ts-expect-error
       tend.start("planner", "Plan the week.", "inside"),
     ]

@@ -73,6 +73,7 @@ import {
   type SayOf,
   type TakenBack,
   type SettingId,
+  REPOSITORY,
   type Stopping,
   type TendyHolds,
   type TendyHosting,
@@ -120,7 +121,8 @@ import { parsePartKey, type Claim, type Doc, type PartKey, type Writer } from ".
 import { ranOn, UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Delivery, type HeldWhy, type Offers } from "../turns/index"
 import { faultWords, givenOf, type Fate, type GaveUp, type GivenUp, type Reading as FolderRead, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
-import { placeOf, type Place, type Placing, type Reader } from "./place"
+import { givenPlace, placeOf, type HeldRepositories, type Place, type Placing, type Reader } from "./place"
+import { gardenPart } from "../settings/index"
 import { readsIn, readsKey, readsPart } from "./reads"
 import { finishingIn, finishingKey, finishingPart, firstRound, type Finishing } from "./finishing"
 
@@ -146,6 +148,7 @@ export type TendiesOptions = {
   readonly setAside: (tendy: TendyId, by: Stamp) => Promise<void>
   readonly worktrees: Pick<Worktrees, "checkout" | "release" | "giveUp" | "read" | "unread" | "standing">
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
+  readonly repositoriesHeld: () => Promise<HeldRepositories>
   readonly starts: (tendy: TendyId) => readonly KeptStart[]
   readonly touched: () => void
   readonly waiting: (tendy: TendyId) => { readonly ask: AskId; readonly since: At; readonly program: boolean } | null
@@ -869,7 +872,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const misnamed = given === null ? null : refusedName(given, "the new Tendy", null)
     if (misnamed !== null) return refused("invalid", misnamed)
     const role = registry().role(start.role)!
-    const place = placeIn(role, start.parent, readerOf(by, start.parent))
+    const place = start.repository === null ? placeIn(role, start.parent, readerOf(by, start.parent)) : givenPlace(role, start.repository, await options.repositoriesHeld())
     if (place.kind === "refused") return place
     const picked: PinnedOn | null = start.route === null ? null : { kind: "route", route: start.route }
     const spawn = models.resolveSpawn(start.parent, start.role, picked === null ? null : { on: picked, by: chooserOf(by, asked.pressed) })
@@ -916,7 +919,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     const listed = await inTurn(async () => {
       const written = launching.get(entry.id)!
-      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...order, entry.id] }], [keyOf(entry.id), written], readsPart(entry.id, start.reads), ...(start.tells === "starter" && by.kind === "tendy" ? [finishingPart(entry.id, firstRound(by.tendy))] : []), ...(asked.claim === null ? [] : [asked.claim(entry.id)]), ...(asked.fork === null ? [] : [[forkKey(entry.id), { of: asked.fork.starter }] as const])]))
+      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...order, entry.id] }], [keyOf(entry.id), written], readsPart(entry.id, start.reads), ...(start.repository === null ? [] : [[gardenPart(entry.id), { [REPOSITORY]: start.repository }] as const]), ...(start.tells === "starter" && by.kind === "tendy" ? [finishingPart(entry.id, firstRound(by.tendy))] : []), ...(asked.claim === null ? [] : [asked.claim(entry.id)]), ...(asked.fork === null ? [] : [[forkKey(entry.id), { of: asked.fork.starter }] as const])]))
       const latest = launching.get(entry.id)!
       records.set(entry.id, latest)
       order.push(entry.id)

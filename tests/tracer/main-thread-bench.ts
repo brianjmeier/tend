@@ -67,7 +67,7 @@ const scene = async (daemon: Bun.Subprocess<"ignore", "pipe", "pipe">, root: str
   void drained(await fetch(`${ORIGIN}/v1/data/stream`, { unix: socket, headers: { authorization: `Bearer ${app}` }, signal: window.signal }), stream).catch(() => {})
   const tendies: TendyId[] = []
   for (let at = 0; at < TENDIES; at += 1) {
-    const answer = (await rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })) as Answer
+    const answer = (await rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })) as Answer
     const id = startedBy(answer)
     if (id === null) throw new Error(`tendies.start refused: ${JSON.stringify(answer)}`)
     tendies.push(id)

@@ -711,7 +711,7 @@ function Shell(props: ShellProps) {
     if (kept !== null && isWaits(kept)) return { words: `${waitsWords("The repository", kept.machine)}, so nothing was started: start it again once ${kept.machine} is linked.`, tone: "info" }
     const unkept = kept === null ? null : noticeOf(kept)
     if (unkept !== null) return { words: unkept, tone: "error" }
-    const outcome = outcomeOf(await client.call("tendies.start", { role, parent: parent.id, name, brief, machine, route, once: null, reads: { kind: "tip" }, tells: "nobody" }))
+    const outcome = outcomeOf(await client.call("tendies.start", { role, parent: parent.id, name, brief, machine, route, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))
     if (outcome.kind === "refused") return { words: outcome.why, tone: "error" }
     if (outcome.kind === "answer" && outcome.answer.kind === "refused") return { words: outcome.answer.refusal.why, tone: "error" }
     const waitsFor = waitsForOf(outcome)

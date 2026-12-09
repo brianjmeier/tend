@@ -1,7 +1,7 @@
 import { orJoined, REPOSITORY, type Answer, type SettingId, type TendyId } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { Role } from "../../../../packages/tend/src/role"
-import { repositoryOf } from "../../../../packages/tend/src/repository"
+import { heldRefusal, HERE, repositoryOf } from "../../../../packages/tend/src/repository"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 
@@ -40,5 +40,17 @@ export const placeOf = (
   if (value === "") return { kind: "refused", refusal: refusal("invalid", `${name} has no repository chosen${above}, and a ${role.id} works in a worktree of one: ${unchosenWords(name, own === null, reader)}`) }
   const parsed = typeof value === "string" ? parseRemote(value) : null
   if (typeof parsed !== "string") return { kind: "refused", refusal: refusal("invalid", `The repository ${name} works in is ${JSON.stringify(value)}, which is not a repository git can fetch: choose another on ${name}'s board`) }
+  return role.worksIn.kind === "reading" ? { kind: "reading", remote: parsed } : { kind: "worktree", remote: parsed }
+}
+
+export type HeldRepositories = { readonly kind: "held"; readonly held: readonly string[] } | { readonly kind: "refused"; readonly why: string }
+
+export const givenPlace = (role: Pick<Role, "worksIn">, repository: string, held: HeldRepositories): Placing => {
+  const parsed = parseRemote(repository)
+  if (typeof parsed !== "string") return { kind: "refused", refusal: refusal("invalid", `${JSON.stringify(repository)} is not a repository git can fetch: name one garden.machines lists as held`) }
+  if (held.kind === "refused") return { kind: "refused", refusal: refusal("unreachable", held.why) }
+  const unheld = heldRefusal(repository, held.held, HERE)
+  if (unheld !== null) return { kind: "refused", refusal: refusal("invalid", unheld) }
+  if (role.worksIn.kind === "folder") return { kind: "folder" }
   return role.worksIn.kind === "reading" ? { kind: "reading", remote: parsed } : { kind: "worktree", remote: parsed }
 }

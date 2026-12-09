@@ -123,10 +123,10 @@ const ran = async (root: string): Promise<Seen> => {
     await rpc("asks.answer", app, { ask: raised?.id ?? "ask-none", version: 1, replies: [{ kind: "picked", labels: ["Yes"], words: "" }] })
     const asked = lastWords(await waits.until("the answer after the ask", rows, (seen) => seen.filter((row) => row.kind === "agent").length !== before))
     const token = await readFile(`${work}/token`, "utf8")
-    const safety = await rpc("tools.call", token, { call: "garden.start", input: { role: "safety-reviewer", parent: home.id, name: "Judge the garden", brief: "judge the garden", machine: null, route: null, once: null } })
+    const safety = await rpc("tools.call", token, { call: "garden.start", input: { role: "safety-reviewer", parent: home.id, name: "Judge the garden", brief: "judge the garden", machine: null, route: null, repository: null, once: null } })
     const args = (await readFile(`${work}/args`, "utf8")).split("\n")
     const plugin = args[args.indexOf("--plugin-dir") + 1]!
-    const builderStart = { name: null, role: "builder", parent: home.id, brief: "add the missing test on the shelf", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }
+    const builderStart = { name: null, role: "builder", parent: home.id, brief: "add the missing test on the shelf", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }
     const unchosen = await rpc("tendies.start", app, builderStart)
     const remote = await madeRemote(root)
     await rpc("settings.write", app, { tendy: home.id, id: "repository", path: [], value: remote })
@@ -136,7 +136,7 @@ const ran = async (root: string): Promise<Seen> => {
     const builderToken = launched ? await readFile(`${builderWork}/token`, "utf8") : ""
     const builderRows = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", app, { tendy: builderId, at: null })).body as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
     await waits.until("the Builder's first words", builderRows, (seen) => lastWords(seen) !== "")
-    const fixerId = startedBy((await rpc("tendies.start", app, { name: null, role: "fixer", parent: home.id, brief: "answer the review on the shelf pull request", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)
+    const fixerId = startedBy((await rpc("tendies.start", app, { name: null, role: "fixer", parent: home.id, brief: "answer the review on the shelf pull request", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)
     const fixerWork = `${under}/worktrees/${fixerId}`
     const fixerLaunched = fixerId !== null && (await appeared(waits, `${fixerWork}/conversations`))
     const seen: Seen = {

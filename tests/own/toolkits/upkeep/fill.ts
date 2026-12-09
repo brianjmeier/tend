@@ -106,7 +106,7 @@ export const briefedStart = async (tend: Tend, ticket: Briefed, n: number, keepe
   const brief = await briefFor(tend, ticket)
   if (brief.kind === "unread") return brief
   if (brief.kind === "too long") return { kind: "refused", by: "upkeep", why: brief.why }
-  const answer = await tend.start({ role: BUILDER_ROLE, parent: keeper, name: null, brief: brief.brief, machine: null, route: null, once: onceOf(ticket.path, ticket.blob, n), reads: { kind: "tip" }, tells: "nobody" })
+  const answer = await tend.start({ role: BUILDER_ROLE, parent: keeper, name: null, brief: brief.brief, machine: null, route: null, repository: null, once: onceOf(ticket.path, ticket.blob, n), reads: { kind: "tip" }, tells: "nobody" })
   const started = valueOf(answer, "started", text)
   if (started.kind === "value") return { kind: "started", tendy: started.value }
   return { kind: "refused", by: "tend", why: answer.kind === "refused" ? answer.refusal.why : TEND_GAVE_NOTHING }
@@ -188,7 +188,7 @@ export const reviewBriefFor = (tend: Tend, handIn: HandIn): Promise<string | nul
 export const askReviewer = (tend: Tend, handIn: HandIn, brief: string, n: number, keeper: TendyId): Promise<Answer> => {
   const commit = parseCommitId(handIn.commit)
   if (typeof commit !== "string") return Promise.resolve(refused("invalid", noCommitWords(commit.text)))
-  return tend.start({ role: REVIEWER_ROLE, parent: keeper, name: null, brief, machine: null, route: null, once: reviewOnce(handIn.builder, handIn.round, n), reads: { kind: "commit", commit, from: { kind: "clone" } }, tells: "nobody" })
+  return tend.start({ role: REVIEWER_ROLE, parent: keeper, name: null, brief, machine: null, route: null, repository: null, once: reviewOnce(handIn.builder, handIn.round, n), reads: { kind: "commit", commit, from: { kind: "clone" } }, tells: "nobody" })
 }
 
 const reviewerStarted = async (tend: Tend, handIn: HandIn, n: number, keeper: TendyId, at: number): Promise<Step> => {

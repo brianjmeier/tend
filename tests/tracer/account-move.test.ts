@@ -45,7 +45,7 @@ const ran = async (): Promise<readonly TranscriptRow[]> => {
     const ladders = pairOfLadder({ name: LadderName.spelled("builders"), rungs: [onAccount("a")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [RoleId.spelled("builder")] }, samePicked).maps
     await done("the ladder was not written", "settings.write", { tendy: home.id, id: "models.ladders", path: [], value: ladders })
     await done("safety was not set", "settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
-    const builder = startedBy((await rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })) as Answer)
+    const builder = startedBy((await rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })) as Answer)
     if (builder === null) throw new Error("tendies.start did not start a builder")
     const rowsNow = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
     const heard = await waiting(socket, app, AbortSignal.timeout(50_000))

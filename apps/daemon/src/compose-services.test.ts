@@ -152,7 +152,7 @@ export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listen
   }
 
   const startedAs = async (pair: Severable, role: string, parent: TendyId, machine: string): Promise<TendyId> => {
-    const started = startedBy(await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role, parent, brief: "", machine, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))
+    const started = startedBy(await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role, parent, brief: "", machine, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))
     if (started === null) throw new Error(`no ${role} was started on ${machine}`)
     await listedOn(pair.home, started)
     return started
@@ -1420,7 +1420,7 @@ describe("the update hold on the real daemon (from apps/daemon/src/transport/dae
       return stateOf(daemon, tendy)
     }, (state) => state === "idle")
     const ready = await readying
-    const fenced = [await sayTo(daemon, tendy, "one more shelf"), whyOfBody((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: await homeOf(daemon), brief: "", machine: "local", route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body)]
+    const fenced = [await sayTo(daemon, tendy, "one more shelf"), whyOfBody((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: await homeOf(daemon), brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body)]
     hold.close()
     const after = await until(() => sayTo(daemon, tendy, "after the hold"), (said) => said === "done")
     const swapped = await Promise.race([daemon.swapped.then(() => "stopping"), Bun.sleep(50).then(() => "standing")])
@@ -1569,7 +1569,7 @@ describe("starting a Tendy is one procedure: the form calls it as the person, an
     const inside = startedBy(await mcpCalled(daemon, own, "garden_start", oneStart(daemon.builder, NAMED.third, null, null)))
     const line = (await linesOf(daemon)).find((one) => one.id === inside)
     await daemon.stop()
-    expect([Object.keys(tool?.inputSchema.properties ?? {}).sort(), [...(tool?.inputSchema.required ?? [])].sort()]).toEqual([["brief", "machine", "name", "once", "parent", "role", "route"], ["brief", "machine", "name", "once", "parent", "role", "route"]])
+    expect([Object.keys(tool?.inputSchema.properties ?? {}).sort(), [...(tool?.inputSchema.required ?? [])].sort()]).toEqual([["brief", "machine", "name", "once", "parent", "repository", "role", "route"], ["brief", "machine", "name", "once", "parent", "repository", "role", "route"]])
     expect(tool?.inputSchema.properties.name).toEqual({ anyOf: [{ type: "string" }, { type: "null" }] })
     expect([line?.parent, line?.machine, line?.name]).toEqual([daemon.builder, "local", NAMED.third])
   })
@@ -1712,7 +1712,7 @@ describe("a board press of garden.start is the person's press of the tool", () =
     const token = tendyToken(daemon, 0)
     const pressOf = async (label: string, brief: string): Promise<Answer> => {
       await rpcAnswer(daemon, "tools.call", token, { call: "drawer.draw", input: { label, parent: daemon.builder, brief } })
-      const drawn = { role: "builder", parent: daemon.builder, name: label, brief, machine: null, route: null, once: null }
+      const drawn = { role: "builder", parent: daemon.builder, name: label, brief, machine: null, route: null, repository: null, once: null }
       return await rpcAnswer(daemon, "boards.press", daemon.app, { board: { kind: "tendy", tendy: daemon.builder }, region: "canvas", at: 0, label, tool: "garden.start", input: drawn })
     }
     const started = startedBy(await pressOf("Start a shelf check", SHELF_BRIEF))
@@ -1735,7 +1735,7 @@ describe("a board press of garden.start is the person's press of the tool", () =
     const own = pair.home.program.launches()[0]!.mcp.env[TOKEN_VARIABLE]!
     const pressOf = async (label: string, machine: string): Promise<Answer> => {
       await rpcAnswer(pair.home, "tools.call", own, { call: "drawer.away", input: { label, parent: starter, brief: SHELF_BRIEF, machine } })
-      const drawn = { role: "builder", parent: starter, name: label, brief: SHELF_BRIEF, machine, route: null, once: null }
+      const drawn = { role: "builder", parent: starter, name: label, brief: SHELF_BRIEF, machine, route: null, repository: null, once: null }
       return await rpcAnswer(pair.home, "boards.press", pair.home.app, { board: { kind: "tendy", tendy: starter }, region: "canvas", at: 0, label, tool: "garden.start", input: drawn })
     }
     const away = await pressOf(NAMED.third, "devbox")

@@ -78,7 +78,7 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
   test("its own picks only read, yet it starts, renames and ends a Tendy of its own and proposes deleting it, holding the garden toolkit as every role does", async () => {
     const g = garden({ toolkits: [gardenToolkit], roles: [reviewer, builder] })
     const own = g.wear("reviewer")
-    const started = await own.call("garden.start", { role: "builder", parent: actsFor(own.caller), name: "Write the missing test", brief: "write the missing test", machine: null, route: null, once: null })
+    const started = await own.call("garden.start", { role: "builder", parent: actsFor(own.caller), name: "Write the missing test", brief: "write the missing test", machine: null, route: null, repository: null, once: null })
     const id = started.kind === "done" ? String(started.done.started) : ""
     const renamed = await own.call("garden.rename", { of: id, name: "missing test" })
     const ended = await own.call("garden.end", { of: "missing test", why: "the test is written" })

@@ -107,7 +107,7 @@ export const startReviewer = defineTool({
     if (found.facts.fork) return refused("denied", FORKED_PULL)
     const reads = readingAtHead(ref, found.facts)
     if (typeof reads === "string") return refused("invalid", `${named(ref)} cannot be read: ${reads}`)
-    const started = await tend.start({ role: input.role, parent: lead, name: null, brief: reviewBrief(ref, found.facts, tend.startable().find((one) => one.role === input.role)?.picks ?? [], input.more), machine: null, route: null, once: once.value, reads, tells: "starter" })
+    const started = await tend.start({ role: input.role, parent: lead, name: null, brief: reviewBrief(ref, found.facts, tend.startable().find((one) => one.role === input.role)?.picks ?? [], input.more), machine: null, route: null, repository: null, once: once.value, reads, tells: "starter" })
     const reviewer = valueOf(started, "started", text)
     if (reviewer.kind !== "value") return started
     const kept = await tend.store.put(jobKey(reviewer.value as TendyId), ref)

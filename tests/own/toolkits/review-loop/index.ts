@@ -275,7 +275,7 @@ const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
 
 const start = async (tend: Tend, brief: string, key: string): Promise<Answer> => {
   const head = actsFor(tend.caller)
-  const started = await tend.start({ role: BUILDER_ROLE, parent: head, name: null, brief, machine: null, route: null, once: key, reads: { kind: "tip" }, tells: "starter" })
+  const started = await tend.start({ role: BUILDER_ROLE, parent: head, name: null, brief, machine: null, route: null, repository: null, once: key, reads: { kind: "tip" }, tells: "starter" })
   const builder = valueOf(started, "started", text)
   if (builder.kind !== "value" || (started.kind === "done" && started.done["ended"] !== undefined)) return started
   const kept = await tend.store.update(keyOf(head, builder.value as TendyId), (now) => now ?? FRESH)

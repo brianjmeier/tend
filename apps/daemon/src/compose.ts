@@ -90,6 +90,7 @@ import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
 import { gitReach } from "./git-reach"
 import { carriersIn } from "./plugins/carriers"
 import { gitFetch, GIT_TRANSPORTS } from "./plugins/git"
+import type { HeldRepositories } from "./tendies/place"
 import { linesKept, NO_FOLDER_FOR_PLUGINS, pluginsOf, PLUGINS_WHERE_YOU_SIT, type HeldId, type Serving, type YourPlace } from "./plugins/index"
 import { pluginsToolkit } from "./plugins/toolkit"
 import { derivedToolkit } from "../../../packages/tend/src/derived"
@@ -513,6 +514,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     holds: (entry) => heldShown(registry(), held.holds(entry), schedule === null ? [] : schedule.ran(entry.id), lookingFor(entry.id)),
     readings: readingsFor,
     knownBy: knownByNow,
+    repositoriesHeld: () => heldHere(),
     keptPrograms: (garden) => {
       const entries = programsIn(garden)
       const shown = shownNamesOf(adapters, entries)
@@ -699,7 +701,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     start: (by, begun, helping, pressed, claim, fork) => roster.startWith(begun, by, helping, pressed, claim, fork),
     homeUnheard: (garden) => gating.started(garden),
     startIn: async (by, made, input, signal) => linkWaited(outcomeIn(await askedAs("tendies.start", input, callerOf(by, made, null), signal))),
-    fork: async (starter, parent, role, name, brief) => gating.started(parent) ?? roster.startForked({ name, role, parent, brief, machine, route: null, once: null, reads: { kind: "tip" }, tells: "starter" }, starter),
+    fork: async (starter, parent, role, name, brief) => gating.started(parent) ?? roster.startForked({ name, role, parent, brief, machine, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "starter" }, starter),
     end: async (by, tendy, why) => linkWaited(outcomeIn(await asked("tendies.end", { tendy, why }, by))),
     moveReading: (tendy, at, signal) => roster.moveReading(tendy, at, signal),
     readingOf: (tendy) => roster.readingOf(tendy),
@@ -827,12 +829,16 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       picks: async (garden, on) => picksRead(on, await asked("tendies.picks", { kind: "garden", garden, machine: on }, PERSON)),
     }),
   })
-  const withHeld = async (work: (held: readonly string[]) => Answer | Promise<Answer>): Promise<Answer> => {
+  const heldHere = async (): Promise<HeldRepositories> => {
     const cloned = await repo.clones()
-    if (cloned.kind !== "clones") return refused("unreachable", `the repositories this machine holds cannot be listed: ${faultWords(cloned)}`)
+    if (cloned.kind !== "clones") return { kind: "refused", why: `the repositories this machine holds cannot be listed: ${faultWords(cloned)}` }
     const gardens = [roster.root(), ...roster.roster().entries.filter((entry) => entry.machine === machine).map((entry) => entry.id)].flatMap((one) => (one === null ? [] : [one]))
     const chosen = gardens.map((garden) => repositoryOf(garden, settings.one(garden, REPOSITORY)).repository).filter((one) => one !== "")
-    return work([...new Set([...cloned.clones.map((one) => String(one.remote)), ...chosen])])
+    return { kind: "held", held: [...new Set([...cloned.clones.map((one) => String(one.remote)), ...chosen])] }
+  }
+  const withHeld = async (work: (held: readonly string[]) => Answer | Promise<Answer>): Promise<Answer> => {
+    const held = await heldHere()
+    return held.kind === "held" ? work(held.held) : refused("unreachable", held.why)
   }
   const worksOf = (garden: TendyId): Works => {
     const seen = repositoryOf(garden, settings.one(garden, REPOSITORY))

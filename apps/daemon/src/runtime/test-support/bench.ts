@@ -284,6 +284,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     skills: { starting: (role, under) => held.starting(role, under).skills, held: (entry) => held.holds(entry).skills },
     readings: () => [],
     knownBy: () => () => [],
+    repositoriesHeld: async () => ({ kind: "held", held: [] }),
     keptPrograms: () => [{ name: program.name, kind: program.kind, shown: shownNamesOf(fakeAdapters(() => program), [fakeEntry(program, machine)])(program.name) }],
     fenced: () => null,
     proposed: () => {},
@@ -385,7 +386,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     start: (by, begun, helping, pressed, claim, fork) => roster.startWith(begun, by, helping, pressed, claim, fork),
     homeUnheard: () => null,
     startIn: async (by, made, input) => calls.startKeyed(by, made, input, (bare, claim) => calls.start(by, made, claim, bare)),
-    fork: (starter, parent, role, name, brief) => roster.startForked({ name, role, parent, brief, machine, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, starter),
+    fork: (starter, parent, role, name, brief) => roster.startForked({ name, role, parent, brief, machine, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, starter),
     end: (by, tendy, why) => roster.end(tendy, by, why),
     moveReading: (tendy, at, signal) => roster.moveReading(tendy, at, signal),
     readingOf: (tendy) => roster.readingOf(tendy),
@@ -559,7 +560,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     return looksIn(from, target)
   }
   const wear = async (role: string): Promise<Tend> => {
-    const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent: up.home, brief: "", machine, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null), `a Tendy wearing ${role}`)
+    const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent: up.home, brief: "", machine, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null), `a Tendy wearing ${role}`)
     await seated()
     return tendOf(tendy)
   }
@@ -610,7 +611,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
       if (made.kind !== "committed") throw new Error(`the fake repository did not commit: ${made.kind}`)
     },
     wearUnder: async (parent, role) => {
-      const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent, brief: "", machine, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null), `a Tendy wearing ${role}`)
+      const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent, brief: "", machine, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null), `a Tendy wearing ${role}`)
       await seated()
       return tendOf(tendy)
     },

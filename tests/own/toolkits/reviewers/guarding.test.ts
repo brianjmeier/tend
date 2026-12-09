@@ -51,7 +51,7 @@ const plantedAs = async (guarding: Guarding, role: GuardianRole) => {
   g.choose(GUARDIANS, guarding)
   const keeper = g.wear("lead")
   expect((await keeper.chooseRepository("own", REPOSITORY)).kind).toBe("done")
-  const lookout = startedBy(await keeper.start({ role: "lead", parent: actsFor(keeper.caller), name: "Watch", brief: "Watch the pull requests.", machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
+  const lookout = startedBy(await keeper.start({ role: "lead", parent: actsFor(keeper.caller), name: "Watch", brief: "Watch the pull requests.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
   for (const toolkit of ["reviewers", "pr", "github"]) expect(g.carry(lookout, "lead", toolkit).kind).toBe("done")
   const fern = idOf(g.wear(role))
   g.roster.put({ ...getTendy(g.roster.roster(), fern)!, name: "Fern", worktree: "/w/fern" })
