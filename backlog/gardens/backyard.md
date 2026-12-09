@@ -1,6 +1,6 @@
 # The Backyard: where snoozed gardens wait, working slowly
 
-Design for [GDN-01](issues/01-a-backyard-garden-keeps-gardens-for-later.md). Written 9 Dec 2026 from Brian's words of that day, and ruled by him the same evening. Sections 1 to 8 are the design that realises those rulings, rewritten the same day and revised after a cold review; the earlier draft is in the history at 46071b3531. Where a section disagrees with a ruling, the ruling wins. Where the design departs from a ruling's words, the departure is listed under "Still open for Brian" and waits for his yes.
+Design for [GDN-01](issues/01-a-backyard-garden-keeps-gardens-for-later.md). Written 9 Dec 2026 from Brian's words of that day, and ruled by him the same evening. Sections 1 to 8 are the design that realises those rulings, rewritten the same day and revised after a cold review; the earlier draft is in the history at 46071b3531. Where a section disagrees with a ruling, the ruling wins. R15 and R16 settle the two places where the design departed from a ruling's words.
 
 ## 0. Rulings, 9 Dec
 
@@ -34,15 +34,8 @@ garden goes back to its place ──► one summary notice; its asks call on you
 | R12 | Moving into the Backyard is the snooze itself, so code does it and no Gardener agrees. Moving out is the wake (Q12). `stands` is dropped: the Backyard is last by construction (Q13). |
 | R13 | Order of work: snooze, the Backyard, pace and the wake notice first. The Gardener's organizing (shelves, duplicates, dependencies) is the next slice. |
 | R14 | It is built in one workflow, slice by slice. Each slice gets tests, a cold review and a design look, and he sees screenshots before any UI lands. |
-
-### Still open for Brian
-
-Two places where the design departs from a ruling's words. Each needs his yes before slice 1 lands. The design below is written with the lean.
-
-| # | Departure | Options | Lean |
-|---|---|---|---|
-| B1 | **Who tells each Tendy "snoozed until".** The picture above gives it to the Backyard Gardener: "Backyard Gardener (special): tells each Tendy \"snoozed until <time>\"", and he said snoozed gardens "are aware until when they are snoozed". | (a) Tend tells them: one fyi to each Tendy in the garden at the snooze, at a change of its end and at the wake, and `garden.about` says it after. The Gardener organizes only. (b) The Backyard Gardener tells them, as an agent, when it hears of a snooze. | (a). Code can decide it, so code decides it: the fyi lands at the moment the snooze does and cannot be forgotten or delayed by a busy Gardener. The Gardener still reads every wake time for its organizing (4.6). |
-| B2 | **R1 calls snooze a setting.** A setting that only one tool may write, that a move never changes, and whose `critical` has no effect, is a second surface for one fact. | (a) A real setting: a Tendy changes it through `settings.change`, whose proposal card already serves R9 (it needs a `why`), and the snooze module moves the garden when it sees the write. That is two writes for one fact, so "snoozed" and "in the Backyard" can disagree after a crash. (b) One tool, `garden.snooze`, and one record on the roster. He sees and changes it on the sidebar row (its wake time and its menu) and in the proposal card. It is not in the garden's settings list. (c) As (b), plus a read-only `Snooze: until Fri 9:00` line in the settings list, through a new read port. | (b). One writer and one commit keep R0 true across a crash. The sidebar row is where he looks at a garden's state; (c) adds a port for a line he can already read on the row. |
+| R15 | Tend's own code tells each Tendy "snoozed until": one fyi at the snooze, at a change of its end and at the wake, and `garden.about` says it after. The Gardener organizes only (B1, ruled 9 Dec). |
+| R16 | Snooze is one record on the roster, written in one commit with the move, through the one tool `garden.snooze`. He sees and changes it on the sidebar row and the proposal card. It is not in the settings list (B2, ruled 9 Dec). |
 
 ## 1. What the rulings subtract from the draft
 
@@ -98,7 +91,7 @@ Line numbers were read for this design at 46071b3531. "Core" is Tend; "his" is h
 | R | Seam | File:line | Exists | Where |
 |---|---|---|---|---|
 | R0 | Snoozed ⇔ under a Backyard: one record written with the move | roster parts, `apps/daemon/src/tendies/index.ts:427` (INDEX), `:2042-2063` (move) | move yes; `roster/snoozes` new | core |
-| R1 | Snooze is the roster record, changed by one tool (B2) | `toolkits/garden/index.ts` | record and tool new | core |
+| R1 | Snooze is the roster record, changed by one tool (R16) | `toolkits/garden/index.ts` | record and tool new | core |
 | R2 | Presets and a picked moment; one function turns a preset into an instant | the `moment` control, `packages/protocol/src/settings.ts:20, 75, 250`; drawn by `MomentField` in the person's zone, `apps/app/src/settings/kind-fields.tsx:84, 99`; `momentOf`, `packages/view/src/item-fields.ts:198` | moment yes; presets new | core |
 | R3 | One Backyard per machine; the exact place kept and restored; settings read through where it grew | `packages/protocol/src/garden-tree.ts:53-66` (`orderRefusal`, `orderedAfter`); Home's record made without a launch, `tendies/index.ts:1068-1094`; `above` passed to settings, models, repository and the change reach, `apps/daemon/src/compose.ts:412, 556, 796, 812`, from `apps/daemon/src/machines/shown.ts:89` | order yes; Backyard and `grownAbove` new | core |
 | R4 | A `paced` hold, counted per Backyard over running turns; the count is a setting | `apps/daemon/src/turns/index.ts:50` (HeldWhy), `:52` (Holding), `:477-485` (holdNow), `:906-951` (delivered); the roster's `state`, `tendies/index.ts:742-757` | hold yes; `paced` new | core mechanism, his value |
@@ -211,7 +204,7 @@ type Until =
 
 | When | What it reads | Rung |
 |---|---|---|
-| Snoozed, given a new end, or woken | An fyi from Tend to each Tendy in the garden (B1): "Your garden Theo PRs is snoozed until Fri 9:00 in this machine's Backyard: you keep working, a few turns at a time, and what you ask the person reaches them when it wakes." An fyi wakes no one (`toolkits/messages/index.ts:154`). | Tend's word, at the moment it holds |
+| Snoozed, given a new end, or woken | An fyi from Tend to each Tendy in the garden (R15): "Your garden Theo PRs is snoozed until Fri 9:00 in this machine's Backyard: you keep working, a few turns at a time, and what you ask the person reaches them when it wakes." An fyi wakes no one (`toolkits/messages/index.ts:154`). | Tend's word, at the moment it holds |
 | Asking | The ask's own answer (4.7) | 2 |
 | Asking where it stands | `garden.about you`: one line added to `standsWords` (`toolkits/garden/index.ts:60-68`) | 2 |
 | Proposing from inside | The refusal of 4.4 | 2 |
@@ -328,7 +321,7 @@ Each slice lands alone with tests (none over 2 s, on a controlled clock), a cold
 
 ## 7. Decisions the rulings left open, taken with a lean
 
-Each one is written into a slice above, and Brian may overrule any of them. The two departures from a ruling's words are not here: they are B1 and B2 in section 0.
+Each one is written into a slice above, and Brian may overrule any of them. The two departures from a ruling's words were ruled as R15 and R16 in section 0.
 
 | # | Question | Taken |
 |---|---|---|
