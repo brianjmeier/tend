@@ -306,6 +306,7 @@ export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number
       await quietened()
       const before = stirs
       await loopTurned()
+      await loopTurned()
       still = stirs === before && idle()
     }
   }
