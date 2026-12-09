@@ -1,3 +1,5 @@
+import { shownKey } from "tend"
+
 import { sameLogin, tends, type PrFacts, type Review, type Thread } from "../github/facts"
 import { approvedByPerson, byAuthor, byPerson, latestOpinions, mention } from "./hands"
 import type { FindingVerdict, Judged, Wait } from "./record"
@@ -94,7 +96,7 @@ const keyedOf = (facts: PrFacts, finding: string): string | null => {
 
 export const readKey = (facts: PrFacts, finding: string): string | null => {
   const words = keyedOf(facts, finding)
-  return words === null ? null : new Bun.CryptoHasher("sha256").update(words).digest("hex").slice(0, 16)
+  return words === null ? null : shownKey(words)
 }
 
 type Owning = Exclude<FindingVerdict, "nothing">

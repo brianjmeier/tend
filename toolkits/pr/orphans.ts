@@ -1,4 +1,4 @@
-import { actsFor, decodeWith, list, text, valueOf, type ArchivedEntry, type ListenerDeclaration, type Outcome, type Tend, type TendyId } from "tend"
+import { actsFor, tellOnce, text, valueOf, type ArchivedEntry, type ListenerDeclaration, type Outcome, type Tend, type TendyId } from "tend"
 
 import { client } from "../github/client"
 import type { PrFacts } from "../github/facts"
@@ -16,7 +16,6 @@ export const NEVER_TENDED = "never tended"
 
 export const ORPHANS_TOLD = "orphans:told"
 
-const TOLD_AT_MOST = 200
 
 const FIXER = "fixer"
 
@@ -98,20 +97,10 @@ const orphansIn = async (tend: Tend): Promise<Orphans | null> => {
   return orphans.length === 0 && tells.length === 0 && faults.length === 0 ? null : { orphans, tells, faults }
 }
 
-const toldOf = async (tend: Tend, book: string): Promise<readonly string[]> => {
-  const kept = decodeWith(list(text), await tend.store.get(book))
-  return kept.kind === "decoded" ? kept.value : []
-}
-
 export const tellOnceIn = async (tend: Tend, book: string, me: TendyId, entry: string, words: string): Promise<string | null> => {
-  if ((await toldOf(tend, book)).includes(entry)) return null
-  const mailed = await tend.mail(me, words)
-  if (mailed.kind !== "done") return `${words} was not said in the conversation: ${mailed.kind === "refused" ? mailed.refusal.why : "the letter waits to be let through"}`
-  const kept = await tend.store.update(book, (now) => {
-    const was = decodeWith(list(text), now)
-    return [...(was.kind === "decoded" ? was.value : []), entry].slice(-TOLD_AT_MOST)
-  })
-  return kept.kind === "written" ? null : `${words} was said, and pr could not keep that it was`
+  const told = await tellOnce(tend, book, me, entry, words)
+  if (told.kind === "unsaid") return `${words} was not said in the conversation: ${told.why}`
+  return told.kind === "unkept" ? `${words} was said, and pr could not keep that it was` : null
 }
 
 const unkept = (pull: PrRef, changed: Changed<null>): string | null => (changed.kind === "refused" ? `${linkOf(pull)}: ${changed.why}` : null)

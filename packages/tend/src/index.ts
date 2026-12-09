@@ -1,5 +1,7 @@
 export { SDK_INTERFACE } from "./version"
 export { resting } from "./source-reads"
+export { shownKey } from "./shown"
+export { tellOnce, type ToldOnce } from "./told"
 export { askedOn, FAR_READ_MS, type AskedFar } from "./far"
 export { refusesNothing } from "./declare"
 export { defineRole, startableLines } from "./role"

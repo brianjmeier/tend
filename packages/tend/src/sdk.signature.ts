@@ -149,6 +149,8 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["aboutOnWords", 21],
   ["asItsTendy", 22],
   ["KNOWN_BY", 26],
+  ["shownKey", 31],
+  ["tellOnce", 31],
 ]
 
 export const GONE: readonly (readonly [name: string, since: number, goneAt: number])[] = [
@@ -311,6 +313,7 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["Thread", 23, "f85296953986772d"],
   ["ThreadId", 23, "b008b4a097ab57d4"],
   ["Told", 23, "38e3dbe79f2cec4c"],
+  ["ToldOnce", 31, "c9395c9ab13b1d7e"],
   ["Tool", 23, "6e2ebc9d6e3e70b7"],
   ["ToolDeclaration", 23, "b8c91feab46e4bd2"],
   ["ToolInputSchema", 23, "9f62be7afefcb3b3"],
