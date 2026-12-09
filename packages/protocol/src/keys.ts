@@ -1,5 +1,5 @@
 import { AGREE_PUBLIC_BYTES, KEY_SECRET_BYTES, SIGN_PUBLIC_BYTES, type KeyPair, type KeyUse } from "../../world/src/index"
-import { isRecord } from "./decode"
+import { isRecord, type Decoder } from "./decode"
 
 const BASE32 = "abcdefghijklmnopqrstuvwxyz234567"
 const BASE64_URL = /^[A-Za-z0-9_-]*$/
@@ -48,15 +48,27 @@ export const fromBase64Url = (text: string): Uint8Array | null => {
   return Uint8Array.from(binary, (letter) => letter.charCodeAt(0))
 }
 
-export const isBase64UrlOf = (value: unknown, bytes: number): value is string => typeof value === "string" && value.length === Math.ceil((bytes * 4) / 3) && fromBase64Url(value)?.length === bytes
+export const bytesOf = (value: unknown, bytes: number): Uint8Array | null => {
+  if (typeof value !== "string" || value.length !== Math.ceil((bytes * 4) / 3)) return null
+  const decoded = fromBase64Url(value)
+  return decoded?.length === bytes ? decoded : null
+}
+
+export const isBase64UrlOf = (value: unknown, bytes: number): value is string => bytesOf(value, bytes) !== null
 
 export type KeptKeyPair = { readonly secret: string; readonly public: string }
 
 export const keptKeyPair = (key: KeyPair): KeptKeyPair => ({ secret: base64UrlOf(key.secret), public: base64UrlOf(key.public) })
 
-export const PUBLIC_KEY_BYTES: Readonly<Record<KeyUse, number>> = { agree: AGREE_PUBLIC_BYTES, sign: SIGN_PUBLIC_BYTES }
+const PUBLIC_KEY_BYTES: Readonly<Record<KeyUse, number>> = { agree: AGREE_PUBLIC_BYTES, sign: SIGN_PUBLIC_BYTES }
 
 export const decodeKeyPair = (value: unknown, use: KeyUse): KeyPair | null => {
-  if (!isRecord(value) || !isBase64UrlOf(value.secret, KEY_SECRET_BYTES) || !isBase64UrlOf(value.public, PUBLIC_KEY_BYTES[use])) return null
-  return { secret: fromBase64Url(value.secret)!, public: fromBase64Url(value.public)! }
+  if (!isRecord(value)) return null
+  const secret = bytesOf(value.secret, KEY_SECRET_BYTES)
+  const publicKey = bytesOf(value.public, PUBLIC_KEY_BYTES[use])
+  return secret === null || publicKey === null ? null : { secret, public: publicKey }
 }
+
+export const keptKeyPairOf = (use: KeyUse): Decoder<KeyPair> => ({
+  decode: (value, _where, refuse) => decodeKeyPair(value, use) ?? refuse(`a kept ${use} key pair`),
+})

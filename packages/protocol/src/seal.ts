@@ -162,6 +162,8 @@ export type DaemonWelcome =
   | { readonly kind: "welcomed"; readonly welcome: Uint8Array; finish(finished: Uint8Array): Promise<DaemonSealed> }
   | { readonly kind: "refused"; readonly why: SealRefusal }
 
+export type Welcomed = Extract<DaemonWelcome, { readonly kind: "welcomed" }>
+
 export const daemonSeal = async (crypto: Cryptography, key: KeyPair, hello: Uint8Array): Promise<DaemonWelcome> => {
   if (hello.length !== SEAL_HELLO_BYTES || hello[0] !== SEAL_VERSION) return { kind: "refused", why: "not a hello this seal knows" }
   if (!sameBytes(await fingerprintBytes(crypto, key.public), hello.subarray(1 + AGREE_PUBLIC_BYTES))) return { kind: "refused", why: "the phone expects another daemon" }

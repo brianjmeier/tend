@@ -3,7 +3,8 @@ import { expect, test } from "bun:test"
 import { BuildId, type DaemonHealth } from "../../../../packages/protocol/src/index"
 import { base64UrlOf } from "../../../../packages/protocol/src/keys"
 import { proveMessage } from "../../../../packages/protocol/src/phone"
-import { daemonSeal, phoneHello, sealFingerprint } from "../../../../packages/protocol/src/seal"
+import { phoneHello, sealFingerprint } from "../../../../packages/protocol/src/seal"
+import { welcomed } from "../../../../packages/protocol/test-support/handshake"
 import { WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import type { Data } from "../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -246,8 +247,7 @@ test("a proof signed for one sealed session is refused on another, even passed o
   const fingerprint = await side.fingerprint()
   const stolen = await phoneKeys(side.fake.world, FOLDER)
   const phoneSide = await phoneHello(crypto, fingerprint)
-  const middleToPhone = await daemonSeal(crypto, stolen.agreement, phoneSide.hello)
-  if (middleToPhone.kind !== "welcomed") throw new Error("the middle could not welcome with the stolen key")
+  const middleToPhone = await welcomed(crypto, stolen.agreement, phoneSide.hello)
   const phoneSeal = (await phoneSide.finish(middleToPhone.welcome)).seal
   const middle = await side.phone(fingerprint)
   const nonce = await middle.challenge()

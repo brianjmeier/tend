@@ -2,7 +2,7 @@ import { HEALTH_PATH } from "../../../../packages/protocol/src/health"
 import { base64UrlOf, fromBase64Url } from "../../../../packages/protocol/src/keys"
 import { DOOR_REQUESTS, LINE_REQUEST_BYTES_BOUND, lineControl, linePieces, mayNotCall, pairMessage, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_UNPAIRED, proveMessage, PROVE_MS, readLineAsk, type LineAsk, type LineTold } from "../../../../packages/protocol/src/phone"
 import { ROUTE_NONCE_BYTES } from "../../../../packages/protocol/src/relay"
-import { daemonSeal, readSealed, type DaemonWelcome, type Seal } from "../../../../packages/protocol/src/seal"
+import { daemonSeal, readSealed, type Seal, type Welcomed } from "../../../../packages/protocol/src/seal"
 import { done } from "../../../../packages/tend/src/answers"
 import type { Cryptography, KeyPair, Random, Serve, Served, Timers } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
@@ -81,12 +81,11 @@ const joined = (pieces: readonly Uint8Array[], length: number): Uint8Array => {
   return whole
 }
 
-type Welcomed = Extract<DaemonWelcome, { readonly kind: "welcomed" }>
+type Shake = { readonly kind: "hello" } | { readonly kind: "welcomed"; readonly welcomed: Welcomed } | { readonly kind: "sealed"; readonly seal: Seal }
 
 export const sealedDoor = (options: DoorOptions): PipeDoor => {
   const { carrier, clock, report, devices } = options
-  let welcomed: Welcomed | null = null
-  let seal: Seal | null = null
+  let shake: Shake = { kind: "hello" }
   let gone = false
   let who: Who = { kind: "stranger" }
   let challenge: string | null = null
@@ -119,7 +118,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
   }
 
   const opening = clock.setTimeout(() => {
-    if (seal === null) finish(SILENT_CODE, TOLD.sealLate)
+    if (shake.kind !== "sealed") finish(SILENT_CODE, TOLD.sealLate)
   }, SEAL_OPEN_MS)
 
   const queued = (send: () => Promise<boolean>): Promise<boolean> => {
@@ -134,8 +133,8 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
 
   const sendPlain = (plain: Uint8Array): Promise<boolean> =>
     queued(async () => {
-      if (seal === null) return false
-      return carrier.send(await seal.seal(plain))
+      if (shake.kind !== "sealed") return false
+      return carrier.send(await shake.seal.seal(plain))
     })
 
   const tell = (told: LineTold): Promise<boolean> => sendPlain(lineControl(told))
@@ -251,7 +250,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     dispatch(waiting.asked, joined(waiting.pieces, waiting.have))
   }
 
-  const sessionOf = (): string => seal?.session ?? ""
+  const sessionOf = (): string => (shake.kind === "sealed" ? shake.seal.session : "")
 
   const signedBy = async (key: Pair["key"], message: Uint8Array, signature: string): Promise<boolean> => {
     const publicKey = fromBase64Url(key)
@@ -318,18 +317,18 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
       finish(REFUSED_CODE, outcome.why)
       return
     }
-    welcomed = outcome
+    shake = { kind: "welcomed", welcomed: outcome }
     await queued(() => carrier.send(outcome.welcome))
   }
 
-  const opened = async (finished: Welcomed, bytes: Uint8Array): Promise<void> => {
-    const outcome = await finished.finish(bytes)
+  const opened = async (welcomed: Welcomed, bytes: Uint8Array): Promise<void> => {
+    const outcome = await welcomed.finish(bytes)
     if (gone) return
     if (outcome.kind === "refused") {
       finish(REFUSED_CODE, outcome.why)
       return
     }
-    seal = outcome.seal
+    shake = { kind: "sealed", seal: outcome.seal }
     clock.clearTimeout(opening)
     proving = clock.setTimeout(() => {
       proving = null
@@ -343,15 +342,15 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
 
   const hear = async (bytes: Uint8Array): Promise<void> => {
     if (gone) return
-    if (welcomed === null) {
+    if (shake.kind === "hello") {
       await welcome(bytes)
       return
     }
-    if (seal === null) {
-      await opened(welcomed, bytes)
+    if (shake.kind === "welcomed") {
+      await opened(shake.welcomed, bytes)
       return
     }
-    const read = await readSealed(seal, bytes)
+    const read = await readSealed(shake.seal, bytes)
     if (gone) return
     if (read.kind === "broken") finish(BROKEN_CODE, read.why)
     else if (read.frame.kind === "control") await control(read.frame.text)

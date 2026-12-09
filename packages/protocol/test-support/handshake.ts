@@ -1,7 +1,5 @@
 import type { Cryptography, KeyPair } from "../../world/src/index"
-import { daemonSeal, phoneHello, sealFingerprint, type DaemonWelcome, type Seal } from "../src/seal"
-
-export type Welcomed = Extract<DaemonWelcome, { readonly kind: "welcomed" }>
+import { daemonSeal, phoneHello, sealFingerprint, type Seal, type Welcomed } from "../src/seal"
 
 export const welcomed = async (crypto: Cryptography, key: KeyPair, hello: Uint8Array): Promise<Welcomed> => {
   const daemon = await daemonSeal(crypto, key, hello)

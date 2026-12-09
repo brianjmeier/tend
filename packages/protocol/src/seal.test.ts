@@ -33,8 +33,6 @@ const read = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
 
 const cryptoOf = (): Cryptography => fakeWorld(FAKE_START).world.crypto
 
-const fingerprintOf = (crypto: Cryptography, publicKey: Uint8Array): Promise<string> => sealFingerprint(crypto, publicKey)
-
 const sealedLengths = async (lengths: readonly number[]): Promise<number[]> => {
   const { phone } = await opened(cryptoOf())
   const sealed: number[] = []
@@ -60,7 +58,7 @@ describe("the daemon's key", () => {
     const crypto = cryptoOf()
     const one = await crypto.mint("agree")
     const two = await crypto.mint("agree")
-    const first = await fingerprintOf(crypto, one.public)
+    const first = await sealFingerprint(crypto, one.public)
     expect(first).toMatch(SEAL_FINGERPRINT)
     expect(await sealFingerprint(crypto, one.public)).toBe(first)
     expect(await sealFingerprint(crypto, two.public)).not.toBe(first)
@@ -184,11 +182,11 @@ describe("the handshake", () => {
     const crypto = cryptoOf()
     const key = await crypto.mint("agree")
     const before = (bytes: Uint8Array): Uint8Array => Uint8Array.of(2, ...bytes.subarray(1))
-    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.public))
+    const phone = await phoneHello(crypto, await sealFingerprint(crypto, key.public))
     expect(await daemonSeal(crypto, key, before(phone.hello))).toEqual({ kind: "refused", why: "not a hello this seal knows" })
     const daemon = await welcomed(crypto, key, phone.hello)
     await expect(phone.finish(before(daemon.welcome))).rejects.toThrow("not a welcome this seal knows")
-    const again = await phoneHello(crypto, await fingerprintOf(crypto, key.public))
+    const again = await phoneHello(crypto, await sealFingerprint(crypto, key.public))
     const answered = await welcomed(crypto, key, again.hello)
     const { finished } = await again.finish(answered.welcome)
     expect(await answered.finish(before(finished))).toEqual({ kind: "refused", why: "not a finish this seal knows" })
@@ -198,7 +196,7 @@ describe("the handshake", () => {
     const crypto = cryptoOf()
     const key = await crypto.mint("agree")
     const other = await crypto.mint("agree")
-    const phone = await phoneHello(crypto, await fingerprintOf(crypto, other.public))
+    const phone = await phoneHello(crypto, await sealFingerprint(crypto, other.public))
     expect(await daemonSeal(crypto, key, phone.hello)).toEqual({ kind: "refused", why: "the phone expects another daemon" })
   })
 
@@ -206,8 +204,8 @@ describe("the handshake", () => {
     const crypto = cryptoOf()
     const key = await crypto.mint("agree")
     const impostor = await crypto.mint("agree")
-    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.public))
-    const forged = await phoneHello(crypto, await fingerprintOf(crypto, impostor.public))
+    const phone = await phoneHello(crypto, await sealFingerprint(crypto, key.public))
+    const forged = await phoneHello(crypto, await sealFingerprint(crypto, impostor.public))
     const answer = await welcomed(crypto, impostor, forged.hello)
     await expect(phone.finish(answer.welcome)).rejects.toThrow("the welcome is another daemon's")
   })
@@ -215,7 +213,7 @@ describe("the handshake", () => {
   test("a relay that changes one bit of the hello's key, the welcome's secret or the finish's secret leaves two ends that cannot read each other", async () => {
     const crypto = cryptoOf()
     const key = await crypto.mint("agree")
-    const fingerprint = await fingerprintOf(crypto, key.public)
+    const fingerprint = await sealFingerprint(crypto, key.public)
     const meddled = async (at: "hello" | "welcome" | "finish") => {
       const hello = await phoneHello(crypto, fingerprint)
       const daemon = await welcomed(crypto, key, at === "hello" ? changed(hello.hello, 1 + 600) : hello.hello)
@@ -233,7 +231,7 @@ describe("the handshake", () => {
     const crypto = cryptoOf()
     const key = await crypto.mint("agree")
     const relayKey = await crypto.mint("agree")
-    const hello = await phoneHello(crypto, await fingerprintOf(crypto, key.public))
+    const hello = await phoneHello(crypto, await sealFingerprint(crypto, key.public))
     const toRelay = await welcomed(crypto, key, concatOf(hello.hello.subarray(0, 1), relayKey.public, hello.hello.subarray(1 + AGREE_PUBLIC_BYTES)))
     const toPhone = await crypto.encapsulate(hello.hello.subarray(1, 1 + AGREE_PUBLIC_BYTES))
     if (toPhone === null) throw new Error("the phone's key takes no secret")
@@ -259,7 +257,7 @@ describe("the handshake", () => {
     const crypto = cryptoOf()
     const key = await crypto.mint("agree")
     expect(await daemonSeal(crypto, key, new Uint8Array([3, 3, 4]))).toEqual({ kind: "refused", why: "not a hello this seal knows" })
-    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.public))
+    const phone = await phoneHello(crypto, await sealFingerprint(crypto, key.public))
     const noKey = phone.hello.slice()
     noKey.fill(0, 1, 1 + AGREE_PUBLIC_BYTES)
     expect(await daemonSeal(crypto, key, noKey)).toEqual({ kind: "refused", why: "the hello's key is not one" })
@@ -268,7 +266,7 @@ describe("the handshake", () => {
   test("a finish that is not one is refused in words, and the line does not open", async () => {
     const crypto = cryptoOf()
     const key = await crypto.mint("agree")
-    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.public))
+    const phone = await phoneHello(crypto, await sealFingerprint(crypto, key.public))
     const daemon = await welcomed(crypto, key, phone.hello)
     const { finished } = await phone.finish(daemon.welcome)
     expect([await daemon.finish(finished.subarray(1)), await daemon.finish(new Uint8Array(SEAL_FINISH_BYTES).fill(0, 1).fill(3, 0, 1))]).toEqual([
@@ -282,7 +280,7 @@ describe("the handshake", () => {
     await expect(phoneHello(crypto, "short")).rejects.toThrow("that is not a daemon's fingerprint")
     await expect(phoneHello(crypto, "a".repeat(31) + "1")).rejects.toThrow("that is not a daemon's fingerprint")
     const key = await crypto.mint("agree")
-    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.public))
+    const phone = await phoneHello(crypto, await sealFingerprint(crypto, key.public))
     const daemon = await welcomed(crypto, key, phone.hello)
     await phone.finish(daemon.welcome)
     await expect(phone.finish(daemon.welcome)).rejects.toThrow("this hello was already finished")
@@ -292,7 +290,7 @@ describe("the handshake", () => {
   test("a welcome that is not one is refused", async () => {
     const crypto = cryptoOf()
     const key = await crypto.mint("agree")
-    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.public))
+    const phone = await phoneHello(crypto, await sealFingerprint(crypto, key.public))
     await expect(phone.finish(new Uint8Array(3))).rejects.toThrow("not a welcome this seal knows")
   })
 })
@@ -359,7 +357,7 @@ describe("a line under attack", () => {
   test("a welcome recorded from one handshake gives another hello to the same daemon a line it cannot read", async () => {
     const crypto = cryptoOf()
     const { key, welcome } = await opened(crypto)
-    const later = await phoneHello(crypto, await fingerprintOf(crypto, key.public))
+    const later = await phoneHello(crypto, await sealFingerprint(crypto, key.public))
     const daemon = await welcomed(crypto, key, later.hello)
     const phone = await later.finish(welcome)
     expect(await brokenBetween(phone.seal, await finishedOn(daemon, phone.finished))).toEqual([true, true])

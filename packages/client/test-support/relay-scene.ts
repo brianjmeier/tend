@@ -1,12 +1,13 @@
 import { base64UrlOf, fromBase64Url } from "../../protocol/src/keys"
 import { lineControl, linePieces, pairingLinkOf, pairMessage, PHONE_NOT_PAIRED, proveMessage, readLineAsk, type LineAsk, type LineTold } from "../../protocol/src/phone"
-import { daemonSeal, readSealed, sealFingerprint, type DaemonWelcome, type Seal } from "../../protocol/src/seal"
+import { daemonSeal, readSealed, sealFingerprint, type Seal, type Welcomed } from "../../protocol/src/seal"
 import { WIRE_MARK } from "../../protocol/src/wire"
 import type { FakeWorld, FarEnd } from "../../world/src/fake"
 import type { KeyPair } from "../../world/src/index"
 import { wireLines, type Frame, type Scene } from "../src/fake"
 import { WAITS_STATUS } from "../src/index"
 import type { Sealed } from "../src/relay"
+import { deviceKeyOf } from "../src/sealed"
 
 export const RELAY = "https://relay.test"
 export const ROUTE = "abcdefghijklmnopqrstuvwxyz"
@@ -51,7 +52,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
   const finishers = new Set<() => void>()
   let pipes = 0
   let mark: string | null = WIRE_MARK
-  const known = new Set<string>([base64UrlOf(device.public)])
+  const known = new Set<string>([deviceKeyOf(device)])
   let spent = false
   let silent: Quiet = null
   const heldBack: Array<() => Promise<void>> = []
@@ -61,7 +62,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
   const answer = (_url: string, far: FarEnd) => {
     pipes += 1
     ends.add(far)
-    let welcomed: Extract<DaemonWelcome, { readonly kind: "welcomed" }> | null = null
+    let welcomed: Welcomed | null = null
     let seal: Seal | null = null
     let challenge = ""
     let sending: Promise<void> = Promise.resolve()

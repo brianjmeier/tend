@@ -1,6 +1,6 @@
 import { SIGNATURE_BYTES, SIGN_PUBLIC_BYTES, type Cryptography, type KeyPair, type Verifying } from "../../world/src/index"
 import { hasExactKeys, isRecord } from "./decode"
-import { base32Of, base64UrlOf, fromBase64Url, isBase64UrlOf } from "./keys"
+import { base32Of, base64UrlOf, bytesOf, isBase64UrlOf } from "./keys"
 
 export const ROUTE_FRAME_BOUND = 4 * 1024 * 1024
 export const ROUTE_CHUNK_HEADER_BYTES = 4
@@ -95,10 +95,11 @@ export const signClaim = async (crypto: Cryptography, key: KeyPair, host: string
 }
 
 export const verifyClaim = async (crypto: Verifying, host: string, route: string, nonce: string, claim: RouteClaim): Promise<boolean> => {
-  if (!isClaimHost(host) || !isRouteNonce(nonce) || !isBase64UrlOf(claim.publicKey, SIGN_PUBLIC_BYTES) || !isBase64UrlOf(claim.signature, SIGNATURE_BYTES)) return false
-  const publicKey = fromBase64Url(claim.publicKey)!
+  const publicKey = bytesOf(claim.publicKey, SIGN_PUBLIC_BYTES)
+  const signature = bytesOf(claim.signature, SIGNATURE_BYTES)
+  if (!isClaimHost(host) || !isRouteNonce(nonce) || publicKey === null || signature === null) return false
   if ((await routeIdOf(crypto, publicKey)) !== route) return false
-  return crypto.verify(publicKey, new TextEncoder().encode(claimMessage(host, nonce, route)), fromBase64Url(claim.signature)!)
+  return crypto.verify(publicKey, new TextEncoder().encode(claimMessage(host, nonce, route)), signature)
 }
 
 export const encodeRouteControl = (control: RouteControl): string => JSON.stringify(control)
