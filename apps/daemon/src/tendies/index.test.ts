@@ -2928,6 +2928,29 @@ describe("the person starts a Tendy over", () => {
     await b.stop()
   })
 
+  test("a start over while the conversation its program named is still being written sets that conversation aside, and the write never lands on the started-over Tendy", async () => {
+    const state = heldState(fakeWorld(FAKE_START))
+    const b = await bench(state.fake)
+    const tendy = await builderUnder(b, b.roster.root()!)
+    await named(b, tendy)
+    await rested(b, tendy)
+    await b.roster.startOver(tendy, PERSON)
+    state.hold()
+    b.program.play([{ kind: "say", text: "fresh" }])
+    await b.roster.say({ tendy, words: "hello again", id: sayOf("hello again"), goes: "now", files: [] }, [])
+    const token = await named(b, tendy)
+    const over = b.roster.startOver(tendy, PERSON)
+    for (let waits = 0; waits < 5; waits += 1) await settle()
+    const unwritten = recordOf(b, tendy).conversation
+    state.release()
+    const answer = await over
+    for (let waits = 0; waits < 5; waits += 1) await settle()
+    const after = recordOf(b, tendy).conversation
+    const back = await b.roster.bringBack(tendy, PERSON)
+    expect([unwritten, answer, after, back.kind, (recordOf(b, tendy).conversation as { token: string } | null)?.token]).toEqual([null, { kind: "done", done: { startedOver: tendy, setAside: true } as never }, null, "done", token])
+    await b.stop()
+  })
+
   test("mail after a start over launches a fresh program too", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.root()!)

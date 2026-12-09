@@ -656,6 +656,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const startingOver = new Map<TendyId, Promise<Answer>>()
   const goingBack = new Map<TendyId, Promise<Answer>>()
   const setAside = new Map<TendyId, Held>()
+  const startedOverFrom = new Map<TendyId, RunRecord["id"]>()
   const changing = new Map<TendyId, Promise<void>>()
   const owed = new Set<TendyId>()
   let hostedRoot = first.find((record) => record.kind === "live" && record.parent === null)?.id ?? null
@@ -1517,6 +1518,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       ending.delete(tendy)
     }
     setAside.delete(tendy)
+    startedOverFrom.delete(tendy)
     takeForks(tendy)
     return endedAnswer(tendy, entry.name, gave)
   }
@@ -1793,13 +1795,18 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const overNow = async (entry: Live, by: Hand): Promise<Answer> => {
     await relaunched(entry.id)
     await conversations.of(entry.id)?.rest(by)
+    const run = runs.live(entry.id)
     await runs.end(entry.id, by)
+    await following
+    if (run !== null) startedOverFrom.set(entry.id, run.id)
+    const now = find(entry.id)
+    const had = (run === null ? null : heldBy(run)) ?? (now?.kind === "live" ? now.conversation : null)
     try {
       await keep(entry.id, (was) => ({ ...was, conversation: null }))
     } catch (error) {
       return refused("unreachable", `${entry.name} was not started over: its run is stopped, but its record could not be kept (${thrownWords(error)})`)
     }
-    if (entry.conversation !== null) setAside.set(entry.id, entry.conversation)
+    if (had !== null) setAside.set(entry.id, had)
     await conversations.startedOver(entry.id)
     await models.startedAnew(entry.id)
     return doneAll({ startedOver: entry.id, setAside: setAside.has(entry.id) })
@@ -2228,8 +2235,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     inOrder(async () => new Set(kept.map(([of]) => of)).forEach(waitForForks))
     for await (const { tendy, event } of conversations.events.subscribe(signal)) {
       if (event.kind === "resumable") {
-        const program = runs.all().filter((run) => run.tendy === tendy && run.token === event.token).at(-1)?.plan.route.program ?? null
-        if (program !== null) inOrder(() => keep(tendy, (was) => ({ ...was, conversation: { token: event.token, program } })))
+        const run = runs.all().filter((one) => one.tendy === tendy && one.token === event.token).at(-1) ?? null
+        if (run !== null) inOrder(async () => { if (startedOverFrom.get(tendy) !== run.id) await keep(tendy, (was) => ({ ...was, conversation: { token: event.token, program: run.plan.route.program } })) })
       }
       if (event.kind === "switched") {
         inOrder(() => keep(tendy, (was) => ({ ...was, routes: was.routes === null ? null : { ...was.routes, on: event.route } })))
