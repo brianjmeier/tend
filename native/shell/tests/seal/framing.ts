@@ -33,7 +33,7 @@ import { CanvasShown, RENDERS } from "../../../../apps/app/src/descriptions/regi
 import { PressesIn } from "../../../../apps/app/src/descriptions/presses"
 import { AskId, PageId, ProgramName as Program, RegionId, RoleId, TendyId, type LiveLine, type Subject, type ProgramWidget, type TendyHosting, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
-import { seqIds } from "../../../../packages/world/src/fake"
+import { seqIds } from "../../../../packages/world/src/seq-ids"
 import { split, steppedFrom, type Leaf } from "../../../../apps/app/src/shell/layout"
 import { Composer, FORKS_CLOSED, NO_CARRY_ON, type Route } from "../../../../apps/app/src/composer/composer"
 import { NO_PRINT_LINE } from "../../../../apps/app/src/composer/print-line"
