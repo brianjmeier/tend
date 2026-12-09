@@ -7,6 +7,7 @@ import { linesOf, splitReview, VERDICTS, type Patch, type Split, type Verdict } 
 import { claimOf, eligibleOf, guard, guardianOf, hereOf, isSameRepository, refusedOf, repositoryIn, seen, takenOf, waitedOn, type At, type Guard, type Head, type Known, type Pick, type Repository, type Seen, type Waiting } from "./guardians"
 import { CLEARED, draftCard, heldCard, hold, isHeld, REASONS, reviewBoard, type HeldDraft, type HeldStanding, type Hold, type Settled } from "./hold"
 import { asksOf, facts, intakeOf, isBot, roundAt, shape, type Facts, type Intake } from "./intake"
+import { choicesOf, setUpOf, tearDownOf } from "./setup"
 import { HELD_FOR_THE_PERSON, lostWords, refusedStartWords, reviewedAbout, unlistedWords, unseenWords, LOOKOUT_ENDS, ADR_WHY, ALREADY_POSTED, BEING_POSTED, RECORD_GONE, APPROVAL_KEPT, ASKED_AGAIN_LETTER, ONLY_ITS_OWN_PRESS, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER, POSTED_ENDS, AUTO_OFF, briefOf, CLEAR_LETTER, conflictWhy, DRAFT_WHY, failingWhy, UNKNOWN_WHY, waitLetter, waitsWords, changedLetter, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, unmovedWords, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, notAnAuthor, NOT_SEEN, NOT_WANTED, ONLY_HERE, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, TAKEN_OFF_BY_THE_PERSON, UNKEPT, allDroppedLetter, BEING_CHECKED, CHECKED_BEFORE, CHECKED_FIRST, CHECKING_OVER, CHECKER_FIRST, checkerBrief, DRAFT_HELD, draftHeldWords, NO_FINDING, NOTHING_DRAFTED, NOTHING_TO_CHECK, notPostedLetter, notShownWords, ONE_SENTENCE, ONLY_THE_PERSON_POSTS, unchangedLineWords, unchangedPathWords, uncitedWords, unstartedWhy } from "./words"
 
 export { ALREADY_POSTED, BEING_POSTED, ADR_WHY, NOTHING_HELD, ONLY_ITS_OWN_PRESS, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER, APPROVAL_KEPT, ASK_INSTEAD, POST_ASKS, ASKED_AGAIN_LETTER, AUTO_OFF, NOT_WANTED, briefOf, CLEAR_LETTER, waitLetter, waitsWords, changedLetter, CLOSER_LOOK, notAnAuthor, ONLY_HERE, TAKEN_OFF_BY_THE_PERSON, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, heldLine, HOLD_TAKEN, NO_REASON, NOT_OPEN, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
@@ -1257,6 +1258,28 @@ export default defineToolkit({
   ],
   secrets: [],
   tools: {
+    setUpChoices: {
+      says: "What reviewers.setUp needs the person to choose: each repository a linked machine holds, with the garden that would review it, and the ways Guardians may take a review. Ask the person once with these choices, then call reviewers.setUp with what they picked.",
+      input: {},
+      onlyReads: true,
+      call: async (tend) => choicesOf(tend, GUARDING.map((value) => ({ value, words: GUARDING_WORDS[value] }))),
+    },
+    setUp: {
+      says: "Sets up a garden in yours that reviews the pull requests other people open in one repository, from the person's choices in reviewers.setUpChoices: it starts the garden once, chooses its repository, and proposes its settings as one card for the person's Change. Asked again it does only what is still missing. Auto Review stays off: only the person turns it on.",
+      input: {
+        machine: { type: "string", description: "The machine, as reviewers.setUpChoices names it." },
+        repository: { type: "string", description: "The repository on that machine, as reviewers.setUpChoices lists it." },
+        guardians: { type: "string", enum: [...GUARDING], description: "How Guardians may take a review, as the person picked." },
+      },
+      onlyReads: false,
+      call: async (tend, input) => setUpOf(tend, input),
+    },
+    tearDown: {
+      says: "Ends the garden reviewers.setUp made for a repository, and keeps why. What its Reviewers posted on GitHub stays. Asked when there is none, it ends nothing.",
+      input: { repository: { type: "string", description: "The repository whose reviews should stop, as it was set up." } },
+      onlyReads: false,
+      call: async (tend, input) => tearDownOf(tend, input.repository),
+    },
     addAuthor: {
       says: "Gives an author the closer look in this garden: every approval of their pull requests waits for the person, and their Reviewers read each against its ticket and for security more strictly. Pick among the authors whose pull requests this garden has seen. The person and this garden's Lookout add.",
       input: { author: { type: "string", description: "The login of an author this garden has seen." } },

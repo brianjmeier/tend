@@ -1,5 +1,6 @@
 ID: OWN-20
-Status: ready-for-agent
+Status: in-review
+Status was: ready-for-agent
 Type: feature
 Created: 2026-12-09
 Project: own-toolkits
@@ -38,3 +39,4 @@ Spec: [Your own toolkits](../spec.md)
 **Ref**: `tests/own/toolkits/reviewers/index.ts`, `packages/protocol/src/settings-change.ts`, `packages/protocol/src/procedures.ts` (`tendies.start`, `settings.change`), `apps/daemon/src/settings/tend.ts` (`ROLES_CARRY`, `AUTOMATIONS`). Option B, a `setup` declared to `defineToolkit` that Home and the settings page draw for any toolkit, waits for a second toolkit (review-loop or Upkeep) to need the same shape.
 
 ## Comments
+- 2026-12-09: built on `claude/reviewers-toolkit-status-db5384` and copied to the person's folder (ai-sharing `4c9cd4b06d`). Three tools, not two calls of one: `reviewers.setUpChoices` (each repository a linked machine holds, its garden's name, the Guardians options), `reviewers.setUp` (machine, repository, guardians, all required) and `reviewers.tearDown` (repository). The garden is found by name under Home, so a garden started by hand is finished, not doubled. Settings already as wanted are left out of the card; a garden already working in another repository is refused. `tearDown` is `garden.end` on that garden: nothing else to undo. Left out: step 4, offering Reviewers to the project gardens' heads for Guardians on hand, since `settings.change` keeps one waiting set per proposer and a second garden's set would replace the first. Home must carry Reviewers once to call these; its look stays off there because Watch is off. Proved by `apps/daemon/src/compose-reviewers-setup.test.ts` on a real daemon: six tests, under 1 s.

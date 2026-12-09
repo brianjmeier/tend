@@ -226,3 +226,17 @@ export const POST_DRAFT_ASKS = { question: "Post this review?", says: "It is pos
 export const NOTHING_DRAFTED = "no review is held for you at that commit of this pull request any more, so nothing was posted"
 
 export const ONLY_THE_PERSON_POSTS = "only the person posts a held review, with its press on the board of the Reviewer that wrote it"
+
+export const NOT_FROM_A_TENDY = "a garden is set up and taken down by the Tendy of the garden it grows in: ask Home's Tendy"
+
+export const setUpBrief = (repository: string): string => `Review the pull requests other people open in ${repository}. Your board lists them; the person starts each review there.`
+
+export const setUpWords = (garden: string): string => `${garden} is set up: nothing was started or proposed. Auto Review is the person's to turn on, on its board.`
+
+export const waitsOnCardWords = (garden: string): string => `${garden} is started and works in its repository. Its settings wait as one card for the person's Change. Auto Review stays off: it is the person's to turn on, on the garden's board.`
+
+export const alreadyWorksWords = (garden: string, works: string, asked: string): string => `${garden} already works in ${works}, not ${asked}: nothing was proposed. Changing its repository is the person's, on its board.`
+
+export const nothingToTakeDownWords = (garden: string): string => `No garden called ${garden} grows in yours: nothing was ended.`
+
+export const endedWhy = (repository: string): string => `the person asked for the reviews of ${repository} to stop`
