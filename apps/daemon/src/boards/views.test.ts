@@ -138,4 +138,24 @@ describe("board.view, the one tool for what the person sees of a board", () => {
       [{ kind: "element", region: PLAN, element: "risks" }],
     ])
   })
+
+  test("element in a region with no page, a scripted page or a page with no ids is refused, each in words saying what to bring instead", () => {
+    const [empty, game, plain] = [RegionId.spelled("empty"), RegionId.spelled("game"), RegionId.spelled("plain")]
+    const regions = [{ id: empty }, { id: game }, { id: plain }] as unknown as readonly Region[]
+    const pages = new Map<RegionId, PageBody>([
+      [game, { kind: "scripted", html: '<canvas id="field"></canvas>', presses: [], tells: false }],
+      [plain, { kind: "html", html: "<p>Seed may be late</p>" }],
+    ])
+    const shown = views(seqIds(), () => {}, { ...ON, board: () => ({ kind: "board", kept: regions, shown: regions }), page: (_garden, region) => pages.get(region) ?? null })
+    const why = (region: RegionId): string => {
+      const answer = shown.ask(fern, { kind: "element", region, element: "field" }, PERSON)
+      return answer.kind === "refused" ? answer.refusal.why : answer.kind
+    }
+    expect([why(empty), why(game), why(plain), shown.asked()]).toEqual([
+      'empty holds no page, so it has no element "field": bring the region itself',
+      "the page in game runs its own scripts, so Tend cannot find an element inside it: bring the region itself",
+      "the page in plain has no element with an id: bring the region itself, or give the element an id",
+      [],
+    ])
+  })
 })

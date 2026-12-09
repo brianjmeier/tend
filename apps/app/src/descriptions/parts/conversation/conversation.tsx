@@ -155,10 +155,17 @@ type Target = { readonly region: string; readonly element: HTMLElement; readonly
 
 type Brought = Extract<BoardView, { readonly kind: "bring" | "note" | "element" }>
 
+const unfolded = (element: HTMLElement): HTMLElement => {
+  const fold = element.closest<HTMLDetailsElement>("details:not([open])")
+  if (fold === null) return element
+  fold.open = true
+  return unfolded(element)
+}
+
 const elementIn = (card: HTMLElement, element: string, world: HTMLElement, scroll: Scroll): Box | null => {
   const frame = card.querySelector("iframe")
   const inner = frame?.contentDocument?.getElementById(element) ?? null
-  return frame === null || inner === null ? null : boxInFrame(frame, inner, world, scroll)
+  return frame === null || inner === null ? null : boxInFrame(frame, unfolded(inner), world, scroll)
 }
 
 const cardTarget = (world: HTMLElement, region: string, measured: Measured): Target | null => {
@@ -760,7 +767,7 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
         covers={[...(measured.selected === null ? [] : [ringAround(onScreen(measured.selected, camera), camera.scale)]), ...measured.cards.map((card) => onScreen(card.box, camera))]}
         onGo={(box) => moveTo(broughtIn(box, camera, open))}
       />
-      <CardsContext.Provider value={covering ? null : beside}>{<Corner tendy={tendy} pane={pane} bubble={bubble} />}</CardsContext.Provider>
+      <CardsContext.Provider value={covering ? null : beside}><Corner tendy={tendy} pane={pane} bubble={bubble} /></CardsContext.Provider>
       {panelLayout === null || panelLayout.kind === "sheet" ? null : panel(panelLayout, () => setListed(false))}
       <div ref={setSheet} data-canvas-sheet="" className="pointer-events-none absolute inset-0 z-[3]" />
       {panelLayout !== null && panelLayout.kind === "sheet" && sheet !== null ? createPortal(

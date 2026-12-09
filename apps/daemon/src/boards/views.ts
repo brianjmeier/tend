@@ -25,10 +25,10 @@ const AN_ID = /^[^\s#"'\\]+$/
 
 const unseenElement = (body: PageBody | null, region: RegionId, element: string): string | null => {
   if (!AN_ID.test(element)) return `element ${JSON.stringify(element)} is not an id: name one element by its id, without # and without spaces or quotes`
-  if (body === null) return `${region} holds no page, so it has no element ${element}: bring the region itself`
+  if (body === null) return `${region} holds no page, so it has no element ${JSON.stringify(element)}: bring the region itself`
   if (body.kind === "scripted") return `the page in ${region} runs its own scripts, so Tend cannot find an element inside it: bring the region itself`
   if (body.kind === "markdown") return `the page in ${region} is markdown, whose elements have no ids: bring the region itself, or write the page as html with an id on the element`
-  const ids = pageIdsOf(body.html)
+  const ids = [...new Set(pageIdsOf(body.html))]
   if (ids.includes(element)) return null
   return ids.length === 0 ? `the page in ${region} has no element with an id: bring the region itself, or give the element an id` : `the page in ${region} has no element with id ${JSON.stringify(element)}: its ids are ${ids.join(", ")}`
 }

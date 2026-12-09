@@ -1,8 +1,10 @@
 import type { Scroll } from "./transcript/scroll"
 import type { Visibility } from "./transcript/visibility"
 
+const placed = (element: Element | null): element is HTMLElement => element !== null && "offsetParent" in element
+
 const offsetIn = (element: Element | null, within: HTMLElement): { readonly x: number; readonly y: number } => {
-  if (!(element instanceof HTMLElement) || element === within) return { x: 0, y: 0 }
+  if (!placed(element) || element === within) return { x: 0, y: 0 }
   const above = offsetIn(element.offsetParent, within)
   return { x: above.x + element.offsetLeft, y: above.y + element.offsetTop }
 }

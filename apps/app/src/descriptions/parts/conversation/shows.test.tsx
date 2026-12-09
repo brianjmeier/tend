@@ -255,15 +255,14 @@ test("a wish for a note brings that note wholly into the open part and focuses i
   expect([camera.y < before.y, top >= 0 && top + 120 * camera.scale <= DESK.tall, focused, shows.wanted(MOSS_GARDEN)]).toEqual([true, true, "beds", null])
 })
 
-test("a Tendy's wish for a garden out of view waits until that garden is shown, and one for the garden in view is wanted at once", () => {
+test("a wish for a garden out of view moves it only if that garden is opened next: another garden opened first drops it", () => {
   const shows = showsOf()
   const fern = TendyId.spelled("t-fern")
-  shows.keepOnly([MOSS_GARDEN])
-  shows.later({ tendy: fern, view: BRING_CANVAS })
-  shows.later({ tendy: MOSS_GARDEN, view: { kind: "fit" } })
-  const waiting = [shows.wanted(fern), shows.wanted(MOSS_GARDEN)]
+  const sorrel = TendyId.spelled("t-sorrel")
+  shows.want({ tendy: fern, view: BRING_CANVAS })
+  shows.want({ tendy: sorrel, view: BRING_CANVAS })
   shows.keepOnly([fern])
-  expect([waiting, shows.wanted(fern), shows.wanted(MOSS_GARDEN)]).toEqual([[null, { kind: "fit" }], BRING_CANVAS, null])
+  expect([shows.wanted(fern), shows.wanted(sorrel)]).toEqual([BRING_CANVAS, null])
 })
 
 test("a wish for an element of a region's page brings that element, not the whole card, into the open part and focuses its card", async () => {
@@ -275,7 +274,7 @@ test("a wish for an element of a region's page brings that element, not the whol
   frame.setAttribute("srcdoc", "<p>Rounding</p>")
   card.append(frame)
   await act(async () => {})
-  frame.contentDocument!.body.innerHTML = '<p>Rounding</p><section id="risks">Seed may be late</section>'
+  frame.contentDocument!.body.innerHTML = '<p>Rounding</p><details><summary>Reference</summary><details><summary>Risks</summary><section id="risks">Seed may be late</section></details></details>'
   const drawnBox = scroll.boxOf
   scroll.boxOf = (element) => {
     if (element === frame) return tall
@@ -285,5 +284,6 @@ test("a wish for an element of a region's page brings that element, not the whol
   act(() => shows.want({ tendy: MOSS_GARDEN, view: { kind: "element", region: CANVAS, element: "risks" } }))
   const camera = cameraOf(view)
   const top = camera.y + 1600 * camera.scale
-  expect([top >= 0 && top + 40 * camera.scale <= DESK.tall, camera.y + 700 * camera.scale < 0, focusedCard(), shows.wanted(MOSS_GARDEN)]).toEqual([true, true, "canvas", null])
+  const folds = [...frame.contentDocument!.querySelectorAll("details")].map((fold) => fold.open)
+  expect([top >= 0 && top + 40 * camera.scale <= DESK.tall, camera.y + 700 * camera.scale < 0, focusedCard(), shows.wanted(MOSS_GARDEN), folds]).toEqual([true, true, "canvas", null, [true, true]])
 })
