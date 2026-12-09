@@ -91,7 +91,7 @@ function PointedCards({ pointed }: { readonly pointed: readonly string[] }) {
   return (
     <span className="mt-1 flex flex-wrap justify-end gap-1" data-pointed="">
       {pointed.map((line, index) => (
-        <FileChip key={`${index}-${line}`} icon="shapes" tone="plain" label={line}>
+        <FileChip key={`${index}-${line}`} icon="square" tone="plain" label={line}>
           {line}
         </FileChip>
       ))}

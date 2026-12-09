@@ -9,6 +9,7 @@ export function FileChip({ icon, tone, label, children }: { readonly icon: IconN
     <span
       data-file-chip={tone}
       aria-label={label}
+      title={label}
       className={cx("inline-flex h-[22px] min-w-0 max-w-full items-center gap-1 rounded-chip border bg-card px-[6px] text-meta", tone === "failed" ? "border-red text-red" : "border-line text-muted")}
     >
       <Icon name={icon} size={11} />

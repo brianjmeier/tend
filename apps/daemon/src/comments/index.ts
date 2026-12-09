@@ -304,10 +304,7 @@ export const comments = ({ world, writer, place, pages, regionName, regions, ask
     clear,
     threads: (tendy) => allKept().filter((one) => inThread(one, { kind: "tendy", tendy })),
     belongsTo: (id) => allKept().find((one) => one.id === id)?.tendy ?? null,
-    pointedLines: (to, pointed) => pointed.map((one) => {
-      const line = pointedLine(one, namingOf(one.tendy, regions(one.tendy)))
-      return one.tendy === to ? line : `${line}, drawn by ${nameOf(one.tendy)}`
-    }),
+    pointedLines: (to, pointed) => pointed.map((one) => pointedLine(one, namingOf(one.tendy, regions(one.tendy)), one.tendy === to ? { kind: "own" } : { kind: "other", name: nameOf(one.tendy) })),
     shown: () => {
       const doc = writer.doc()
       return tendiesKept(doc).flatMap((tendy) => (place(tendy).kind === "here" ? keptOf(doc, tendy) : []))

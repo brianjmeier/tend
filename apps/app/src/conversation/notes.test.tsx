@@ -16,7 +16,7 @@ import { NOWHERE } from "../shell/tabs"
 import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
 import { pickingNothing } from "../../test-support/files"
-import { NOTHING_HELD, Talk, type Boxes, type Held } from "./conversation"
+import { NOT_POINTING, NOTHING_HELD, Talk, type Boxes, type Held } from "./conversation"
 import { ANSWER_FIRST, NOTES_OVER_BOUND } from "./notes"
 import { VisibilityContext } from "../transcript/visibility"
 import { fakeVisibility } from "../../test-support/visibility"
@@ -79,7 +79,7 @@ const noting = (first: Data, seeded: Held) => {
     return (
       <TimersContext.Provider value={manualClock(0)}>
         <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
-          <OnTheMac><Talk platform="other" pointing={[]} asked="shown" transcript="shown" stops={stops}
+          <OnTheMac><Talk platform="other" pointing={NOT_POINTING} asked="shown" transcript="shown" stops={stops}
             key={tendy}
             client={client}
             ids={seqIds()}

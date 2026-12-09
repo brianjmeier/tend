@@ -74,6 +74,8 @@ export type ComposerProps = {
   readonly onAttach: (() => void) | null
   readonly onFiles: ((files: readonly File[]) => void) | null
   readonly onRemove: (key: string) => void
+  readonly cards: readonly string[]
+  readonly onPutBack: (at: number) => void
   readonly printLine: PrintLine
   readonly forks: Forks
   readonly garden: Garden
@@ -146,7 +148,7 @@ function StashChips({ stash, onRestore, onDiscard }: { readonly stash: readonly 
 
 const REMOVE_PRESS = cx("flex size-[18px] flex-none cursor-pointer items-center justify-center rounded-chip border-0 bg-transparent p-0 text-faint hover:text-ink touch:size-11", FOCUS_RING)
 
-function BoxFiles({ files, onRemove }: { readonly files: readonly Slot[]; readonly onRemove: (key: string) => void }) {
+function BoxFiles({ files, onRemove, cards, onPutBack }: { readonly files: readonly Slot[]; readonly onRemove: (key: string) => void; readonly cards: readonly string[]; readonly onPutBack: (at: number) => void }) {
   const attaching = files.some((slot) => slot.kind === "attaching")
   return (
     <div className="flex flex-wrap gap-1 px-3 pt-2" data-box-files="">
@@ -164,6 +166,16 @@ function BoxFiles({ files, onRemove }: { readonly files: readonly Slot[]; readon
             ]
           : [],
       )}
+      {cards.map((line, at) => (
+        <span key={`${at}-${line}`} className="inline-flex min-w-0 max-w-full items-center" data-box-card="">
+          <FileChip icon="square" tone="plain" label={line}>
+            {line}
+          </FileChip>
+          <button type="button" title="Put back" aria-label={`Put back ${line}`} className={REMOVE_PRESS} onClick={() => onPutBack(at)}>
+            <Icon name="x" size={10} />
+          </button>
+        </span>
+      ))}
       {attaching ? (
         <FileChip icon="clock" tone="plain" label="attaching…">
           attaching…
@@ -284,7 +296,7 @@ function ContinuePress({ carryOn }: { readonly carryOn: CarryOn }) {
   )
 }
 
-export function Composer({ placeholder, draft, onDraft, working, route, routing, routeRefusal, stop, carryOn, commands, tendies, own, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove, printLine, forks, garden, platform }: ComposerProps) {
+export function Composer({ placeholder, draft, onDraft, working, route, routing, routeRefusal, stop, carryOn, commands, tendies, own, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove, cards, onPutBack, printLine, forks, garden, platform }: ComposerProps) {
   const continues = continueShows(carryOn, draft, files)
   const field = useRef<HTMLTextAreaElement>(null)
   const caret = useRef<Caret | null>(null)
@@ -370,7 +382,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, routing,
       {menu === null ? null : <BoxMenu menu={menu} selected={chosen} onHover={setSelected} />}
       <div className={cx("rounded-press border border-line-strong", BOX_FOCUS_RING)}>
         {stash.length === 0 ? null : <StashChips stash={stash} onRestore={onRestore} onDiscard={onDiscard} />}
-        {files.length === 0 ? null : <BoxFiles files={files} onRemove={onRemove} />}
+        {files.length === 0 && cards.length === 0 ? null : <BoxFiles files={files} onRemove={onRemove} cards={cards} onPutBack={onPutBack} />}
         <textarea
           ref={field}
           aria-label="Message"

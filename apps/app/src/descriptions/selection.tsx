@@ -40,6 +40,7 @@ export type Selection = {
   readonly add: (cards: readonly string[]) => void
   readonly known: (one: Selected) => () => void
   readonly drop: (card: string) => void
+  readonly putBack: (at: number) => void
   readonly adds: (event: PickKeys) => boolean
   readonly commenting: boolean
   readonly comment: (on: boolean) => void
@@ -99,6 +100,7 @@ export function SelectionIn({ platform, children }: { readonly platform: Platfor
       toggle: (one: Selected) => pick((was) => (was.some((kept) => kept.card === one.card) ? without(was, one.card) : [...was, { ...one, inner: null }])),
       add: (keys: readonly string[]) => pick((was) => [...was, ...keys.filter((key) => !was.some((kept) => kept.card === key)).flatMap((key) => cards.current.get(key) ?? [])]),
       drop: (card: string) => pick((was) => (was.some((kept) => kept.card === card) ? without(was, card) : was)),
+      putBack: (at: number) => pick((was) => was.filter((_one, index) => index !== at)),
       adds: (event: PickKeys) => addsToPicked(platform, event),
     }),
     [platform],

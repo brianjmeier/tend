@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, heldLimitWords, isLongMessage, longMessageFile, SayId, type Pointed, type Answer, type AskId, type KeptFile, type KeptProgram, type ModelOffer, type PickEntry, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
+import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, heldLimitWords, isLongMessage, longMessageFile, pointedLine, SayId, type Pointed, type Answer, type AskId, type KeptFile, type KeptProgram, type ModelOffer, type PickEntry, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
 import { boxAnswerOf, clearAllsOf, tendyAsks, turnOpen } from "../../../../packages/view/src/asks"
 import { machineWords } from "../../../../packages/view/src/machines"
 import { isListed, type Acts, type BoxAnswer, type Data, type Tendy } from "../../../../packages/view/src/index"
@@ -30,6 +30,7 @@ import {
   type Uploaded,
 } from "../composer/attachments"
 import { isCommandLine, tendCommandsFor } from "../composer/commands"
+import { namingIn } from "../comments/naming"
 import { Composer, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Commands, type Forks, type Route, type RouteShown } from "../composer/composer"
 import { skillsLineOf } from "../composer/skills"
 import { historyStep, type HistoryBrowse } from "../composer/history"
@@ -298,7 +299,7 @@ export type TalkProps = {
   readonly onAct: Acts
   readonly files: FilePorts
   readonly platform: Platform
-  readonly pointing: readonly Pointed[]
+  readonly pointing: Pointing
 }
 
 export function Talk({ asked, transcript: drawsTranscript, client, ids, data, tendy, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, sendsAt, readingAt, boxes, stops, onAct, files, platform, pointing }: TalkProps) {
@@ -412,7 +413,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const go = (words: string, goes: Goes, slots: readonly Slot[]): void => {
     browse.current = null
     setBackRefusal(null)
-    const cards = isCommandLine(words) ? [] : pointing
+    const cards = isCommandLine(words) ? [] : pointing.cards
     if (backing.current || pending(latest.current.goingBack)) return onHeld((was) => waited(was, { key: ids.mint(), words, goes, pointed: cards, slots }))
     onHeld((was) => ({ ...was, draft: "", files: [] }))
     dispatch(words, goes, cards, slots)
@@ -934,6 +935,8 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               onDiscard={(index) => setStash(stashDiscard(stash, index))}
               onStop={offers.stopTurns && stoppable ? stopper.press : null}
               files={held.files}
+              cards={cardLinesOf(pointing.cards, data, tendy.id)}
+              onPutBack={pointing.putBack}
               onAttach={offers.attachFiles ? () => void files.pick().then(attach) : null}
               onFiles={offers.attachFiles ? attach : null}
               onRemove={remove}
@@ -949,6 +952,16 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   )
 }
 
+const cardLinesOf = (cards: readonly Pointed[], data: Data, here: TendyId): readonly string[] => {
+  const naming = namingIn(data)
+  return cards.map((one) => pointedLine(one, naming(one.tendy), one.tendy === here ? { kind: "own" } : { kind: "other", name: data.tendies.find((each) => each.id === one.tendy)?.name ?? one.tendy }))
+}
+
+export type Pointing = { readonly cards: readonly Pointed[]; readonly putBack: (at: number) => void }
+
+export const NOT_POINTING: Pointing = { cards: [], putBack: () => {} }
+
 export function PointingTalk(props: Omit<TalkProps, "pointing">) {
-  return <Talk {...props} pointing={useSelection().pointed} />
+  const { pointed, putBack } = useSelection()
+  return <Talk {...props} pointing={{ cards: pointed, putBack }} />
 }

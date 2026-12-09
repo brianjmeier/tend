@@ -18,7 +18,7 @@ import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
 import { pickingNothing } from "../../test-support/files"
 import { UNSAID } from "../../test-support/picker"
-import { NOTHING_HELD, Talk, type Boxes, type Held } from "./conversation"
+import { NOT_POINTING, NOTHING_HELD, Talk, type Boxes, type Held } from "./conversation"
 import { DRAFT_SAVE_MS } from "./draft"
 import { UNSAVED } from "./use-draft"
 import { VisibilityContext } from "../transcript/visibility"
@@ -125,7 +125,7 @@ const boxed = (daemon: Daemon, given: { readonly client?: FakeClient; readonly t
     return (
       <TimersContext.Provider value={clock}>
         <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={seen}>
-          <OnTheMac><Talk platform="other" pointing={[]} asked="shown" transcript="shown" stops={stops}
+          <OnTheMac><Talk platform="other" pointing={NOT_POINTING} asked="shown" transcript="shown" stops={stops}
             client={client}
             ids={seqIds()}
             data={data}

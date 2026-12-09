@@ -37,7 +37,7 @@ import { seqIds } from "../../../../packages/world/src/fake"
 import { split, steppedFrom, type Leaf } from "../../../../apps/app/src/shell/layout"
 import { Composer, FORKS_CLOSED, NO_CARRY_ON, type Route } from "../../../../apps/app/src/composer/composer"
 import { NO_PRINT_LINE } from "../../../../apps/app/src/composer/print-line"
-import { NOTHING_HELD, Talk } from "../../../../apps/app/src/conversation/conversation"
+import { NOT_POINTING, NOTHING_HELD, Talk } from "../../../../apps/app/src/conversation/conversation"
 import { stopsOf } from "../../../../apps/app/src/conversation/stop"
 import { showsOf } from "../../../../apps/app/src/descriptions/shows"
 import { ReachContext } from "../../../../apps/app/src/kit/offered"
@@ -230,7 +230,7 @@ const spilled = (box: HTMLElement, where: string): readonly string[] =>
 const LONGEST_ROUTE: Route = { program: "claude-code", credential: null, model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high", kind: "claude-code" }
 
 const composing = (route: Route) =>
-  createElement(ScrollContext.Provider, { value: browserScroll }, createElement(TimersContext.Provider, { value: timers }, createElement(Composer, { platform: "mac", placeholder: "Message…", draft: "", onDraft: () => {}, working: false, route: { kind: "chosen", route }, routing: { open: false, drops: (press) => press }, routeRefusal: null, stop: { kind: "none" }, carryOn: NO_CARRY_ON, commands: { tend: [], program: [], foot: null }, tendies: [], own: "t-own", onSend: () => {}, onBox: () => false, stash: [], onRestore: () => {}, onDiscard: () => {}, onStop: null, files: [], onAttach: () => {}, onFiles: () => {}, onRemove: () => {}, printLine: NO_PRINT_LINE, forks: FORKS_CLOSED, garden: { name: "Moss", tend: () => {}, start: () => {}, escStops: true } })))
+  createElement(ScrollContext.Provider, { value: browserScroll }, createElement(TimersContext.Provider, { value: timers }, createElement(Composer, { platform: "mac", placeholder: "Message…", draft: "", onDraft: () => {}, working: false, route: { kind: "chosen", route }, routing: { open: false, drops: (press) => press }, routeRefusal: null, stop: { kind: "none" }, carryOn: NO_CARRY_ON, commands: { tend: [], program: [], foot: null }, tendies: [], own: "t-own", onSend: () => {}, onBox: () => false, stash: [], onRestore: () => {}, onDiscard: () => {}, onStop: null, files: [], onAttach: () => {}, onFiles: () => {}, onRemove: () => {}, cards: [], onPutBack: () => {}, printLine: NO_PRINT_LINE, forks: FORKS_CLOSED, garden: { name: "Moss", tend: () => {}, start: () => {}, escStops: true } })))
 
 const STAND_IN_ROUTE: Route = { program: "pi-stand-in", credential: null, model: "plain", effort: null, kind: "pi" }
 
@@ -266,7 +266,7 @@ const talking = (key: string, above: Crowd, transcript: "shown" | "hidden") => {
   const stand: LiveLine = { kind: "stand", epoch: "e-seal", n: TALKED.length, page: { rows: TALKED.map((row, n) => ({ n, at: "2026-11-11T11:30:00.000Z", row })), older: null, newer: null }, open: [], queued: [] }
   const hosting: TendyHosting = { displayName: tendy.name, alive: true, role: RoleId.spelled("builder"), pinned: null, ladders: [], worktree: false, facts: [], limit: null, runsOn: { program: Program.spelled(LONGEST_ROUTE.program), credential: null, model: LONGEST_ROUTE.model, effort: LONGEST_ROUTE.effort }, programs: [{ name: Program.spelled(LONGEST_ROUTE.program), kind: "claude-code", shown: "Claude Code" }], can: { steer: false, compact: true }, commands: [], widgets: crowded ? WIDGETED : [], continues: false }
   const client = fakeClient({ live: [stand], reachable: true, script: { "tendies.hosting": () => answered(hosting) }, stream: [] })
-  const talk = createElement(Talk, { key, pointing: [], platform: "mac", asked: "shown", transcript, client, ids: seqIds(), data, tendy, now: FIXTURE_NOW, viewer: { timeZone: "UTC", locale: "en-US" }, outside: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }) }, leaves: { random: () => 0, still: () => true }, notice: () => {}, held: crowded ? { ...NOTHING_HELD, notes: NOTED } : NOTHING_HELD, onHeld: () => {}, onSettings: () => {}, stashAt: NOWHERE, sendsAt: NOWHERE, readingAt: NOWHERE, boxes: { hold: () => () => {} }, stops: stopsOf(), onAct: () => {}, files: { pick: async () => [], read: async (file: File) => new Uint8Array(await file.arrayBuffer()) } })
+  const talk = createElement(Talk, { key, pointing: NOT_POINTING, platform: "mac", asked: "shown", transcript, client, ids: seqIds(), data, tendy, now: FIXTURE_NOW, viewer: { timeZone: "UTC", locale: "en-US" }, outside: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }) }, leaves: { random: () => 0, still: () => true }, notice: () => {}, held: crowded ? { ...NOTHING_HELD, notes: NOTED } : NOTHING_HELD, onHeld: () => {}, onSettings: () => {}, stashAt: NOWHERE, sendsAt: NOWHERE, readingAt: NOWHERE, boxes: { hold: () => () => {} }, stops: stopsOf(), onAct: () => {}, files: { pick: async () => [], read: async (file: File) => new Uint8Array(await file.arrayBuffer()) } })
   return createElement(
     WordsContext.Provider,
     { value: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null } },

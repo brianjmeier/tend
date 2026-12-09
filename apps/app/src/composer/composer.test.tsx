@@ -66,6 +66,8 @@ const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = 
         onAttach={() => attaches.push("attach")}
         onFiles={(chosen) => given.push(...chosen.map((file) => file.name))}
         onRemove={(key) => removed.push(key)}
+        cards={[]}
+        onPutBack={() => {}}
         printLine={printLine}
         forks={FORKS_CLOSED}
         garden={{ name: "Moss", tend: () => gardened.push("tend"), start: () => gardened.push("start"), escStops: true }}
@@ -380,6 +382,8 @@ const menuing = (working: boolean, first: string) => {
         onAttach={() => {}}
         onFiles={() => {}}
         onRemove={() => {}}
+        cards={[]}
+        onPutBack={() => {}}
         printLine={NO_PRINT_LINE}
         forks={FORKS_CLOSED}
         garden={{ name: "Moss", tend: () => {}, start: null, escStops: true }}
@@ -558,6 +562,8 @@ describe("the list of earlier messages /fork opens over the box (from SessionSur
           onAttach={() => {}}
           onFiles={() => {}}
           onRemove={() => {}}
+          cards={[]}
+          onPutBack={() => {}}
           printLine={NO_PRINT_LINE}
           forks={forks}
           garden={{ name: "Moss", tend: () => {}, start: null, escStops: true }}
@@ -632,6 +638,8 @@ describe("the composer drawn with no window around it, as the seal bed draws it"
           onAttach={() => {}}
           onFiles={() => {}}
           onRemove={() => {}}
+          cards={[]}
+          onPutBack={() => {}}
           printLine={NO_PRINT_LINE}
           forks={FORKS_CLOSED}
           garden={{ name: "Moss", tend: () => {}, start: null, escStops: true }}

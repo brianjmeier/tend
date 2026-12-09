@@ -38,7 +38,12 @@ export type Pointed = { readonly tendy: TendyId; readonly about: CommentAbout }
 
 export const pointed = struct<Pointed>({ tendy: TendyId, about: commentAbout })
 
-export const pointedLine = (one: Pointed, naming: CardNaming): string => commentWhere(one.about, cardWords(one.about, naming))
+export type Drawer = { readonly kind: "own" } | { readonly kind: "other"; readonly name: string }
+
+export const pointedLine = (one: Pointed, naming: CardNaming, drawer: Drawer): string => {
+  const line = commentWhere(one.about, cardWords(one.about, naming))
+  return drawer.kind === "own" ? line : `${line}, drawn by ${drawer.name}`
+}
 
 const cardKey = (card: CardAbout): string => {
   if (card.kind === "page") return card.page

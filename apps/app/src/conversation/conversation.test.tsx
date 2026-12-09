@@ -15,7 +15,7 @@ import type { Ids } from "../../../../packages/world/src/index"
 import type { Notice } from "../kit/refusal"
 import { TimersContext } from "../kit/tip"
 import { NOWHERE, type Place } from "../shell/tabs"
-import { LOST_WORDS, NOTHING_HELD, Talk, type Boxes, type Held, ANSWER_TAKES_WORDS } from "./conversation"
+import { LOST_WORDS, NOT_POINTING, NOTHING_HELD, Talk, type Boxes, type Pointing, type Held, ANSWER_TAKES_WORDS } from "./conversation"
 import { LOST_AFTER_MS } from "./live"
 import { stopsOf } from "./stop"
 import { ScrollContext } from "../transcript/scroll"
@@ -85,9 +85,9 @@ const straight: Through = (call) => call
 const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[] = []) => talkingThrough(script, straight, tendy, first, rows, queued, NOWHERE)
 
 const talkingThrough = (script: Script, through: Through, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[], sendsAt: Place) =>
-  talkingWith(script, through, tendy, first, rows, queued, sendsAt, seqIds(), [])
+  talkingWith(script, through, tendy, first, rows, queued, sendsAt, seqIds(), NOT_POINTING)
 
-const talkingWith = (script: Script, through: Through, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[], sendsAt: Place, ids: Ids, pointing: readonly Pointed[]) => {
+const talkingWith = (script: Script, through: Through, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[], sendsAt: Place, ids: Ids, pointing: Pointing) => {
   const client = fakeClient({ live: [standOf(rows, queued)], reachable: true, script, stream: [] })
   const reached = { ...client, call: through(client.call) }
   const clock = manualClock(0)
@@ -292,7 +292,7 @@ describe("a program's question in the conversation", () => {
             <div role="tabpanel">
               <div data-ask={GO_ON.id} />
               <Talk
-                pointing={[]}
+                pointing={NOT_POINTING}
                 platform="other"
                 asked="left to the garden"
                 transcript="shown"
@@ -387,7 +387,7 @@ describe("a program's question in the conversation", () => {
         <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
           <OnTheMac>
             <Talk
-              pointing={[]}
+              pointing={NOT_POINTING}
               platform="other"
               asked="left to the garden"
               transcript="hidden"
@@ -463,18 +463,28 @@ describe("the conversation region", () => {
 
   test("cards picked on the board go with the words as their own field, the words left as typed, and the row shows each card the agent was given", async () => {
     const pointing: readonly Pointed[] = [{ tendy: REED, about: { kind: "part", name: "Plan", on: { kind: "page" } } }]
-    const { client } = talkingWith({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, straight, REED, fixture(), [], [], NOWHERE, seqIds(), pointing)
+    const { client } = talkingWith({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, straight, REED, fixture(), [], [], NOWHERE, seqIds(), { cards: pointing, putBack: () => {} })
     const field = await typed("what is this?")
     fireEvent.keyDown(field, { key: "Enter" })
     await waitFor(() => expect(field.value).toBe(""))
     act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "what is this?", id: ID_1, files: [], pointed: ["Plan"], how: { kind: "typed" } } } } }))
     expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "what is this?", id: ID_1, goes: "now", files: [], pointed: pointing }])
-    await waitFor(() => expect(body().getByLabelText("Plan")).not.toBeNull())
+    await waitFor(() => expect(document.querySelector('[data-pointed] [aria-label="Plan"]')).not.toBeNull())
+  })
+
+  test("the box shows each picked card before the send, and its × puts the card back", async () => {
+    const pointing: readonly Pointed[] = [{ tendy: REED, about: { kind: "part", name: "Plan", on: { kind: "page" } } }, { tendy: REED, about: { kind: "part", name: "Notes", on: { kind: "page" } } }]
+    const putBack: number[] = []
+    talkingWith({}, straight, REED, fixture(), [], [], NOWHERE, seqIds(), { cards: pointing, putBack: (at) => void putBack.push(at) })
+    await typed("")
+    const shown = [...document.querySelectorAll("[data-box-card] [data-file-chip]")].map((chip) => chip.getAttribute("aria-label"))
+    fireEvent.click(body().getByRole("button", { name: "Put back Notes" }))
+    expect([shown, putBack]).toEqual([["Plan", "Notes"], [1]])
   })
 
   test("a command line goes without the picked cards, so the program still reads it as its command", async () => {
     const pointing: readonly Pointed[] = [{ tendy: REED, about: { kind: "part", name: "Plan", on: { kind: "page" } } }]
-    const { client } = talkingWith({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, straight, REED, fixture(), [], [], NOWHERE, seqIds(), pointing)
+    const { client } = talkingWith({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, straight, REED, fixture(), [], [], NOWHERE, seqIds(), { cards: pointing, putBack: () => {} })
     const field = await typed("/review the branch")
     fireEvent.keyDown(field, { key: "Enter" })
     await waitFor(() => expect(field.value).toBe(""))
@@ -632,8 +642,8 @@ describe("the conversation region", () => {
 
   test("two windows on one Tendy keep each other's unlanded lines: the second's save keeps the first's line", async () => {
     const kept = new Map<string, string>()
-    const first = talkingWith({}, hangingSays, REED, fixture(), [], [], sharedPlace(kept), pageIds("a"), [])
-    const second = talkingWith({}, hangingSays, REED, fixture(), [], [], sharedPlace(kept), pageIds("b"), [])
+    const first = talkingWith({}, hangingSays, REED, fixture(), [], [], sharedPlace(kept), pageIds("a"), NOT_POINTING)
+    const second = talkingWith({}, hangingSays, REED, fixture(), [], [], sharedPlace(kept), pageIds("b"), NOT_POINTING)
     await within(second.view.container).findByRole("textbox", { name: "Message" })
     fireEvent.keyDown(await typedIn(first.view, "put jam on the shelf"), { key: "Enter" })
     await within(first.view.container).findByRole("status", { name: "Sending" })
@@ -641,16 +651,16 @@ describe("the conversation region", () => {
     await within(second.view.container).findByRole("status", { name: "Sending" })
     expect(keptWords(kept)).toEqual(["put jam on the shelf", "fetch the bread"])
     cleanup()
-    talkingWith({}, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("c"), [])
+    talkingWith({}, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("c"), NOT_POINTING)
     await waitFor(() => expect(body().getAllByText("Not delivered").length).toBe(2))
   })
 
   test("a line deleted in one window is gone from what is kept and does not come back on a reload of either", async () => {
     const kept = new Map<string, string>()
-    const first = talkingWith(REFUSING_SAYS, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("a"), [])
+    const first = talkingWith(REFUSING_SAYS, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("a"), NOT_POINTING)
     fireEvent.keyDown(await typedIn(first.view, "put jam on the shelf"), { key: "Enter" })
     await within(first.view.container).findByText("Not delivered")
-    const second = talkingWith(REFUSING_SAYS, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("b"), [])
+    const second = talkingWith(REFUSING_SAYS, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("b"), NOT_POINTING)
     await within(second.view.container).findByText("Not delivered")
     fireEvent.keyDown(await typedIn(second.view, "fetch the bread"), { key: "Enter" })
     await waitFor(() => expect(within(second.view.container).getAllByText("Not delivered").length).toBe(2))
@@ -659,7 +669,7 @@ describe("the conversation region", () => {
     await waitFor(() => expect(within(first.view.container).queryByText("Not delivered")).toBeNull())
     expect(keptWords(kept)).toEqual(["fetch the bread"])
     cleanup()
-    talkingWith({}, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("c"), [])
+    talkingWith({}, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("c"), NOT_POINTING)
     await waitFor(() => expect(body().getAllByText("Not delivered").length).toBe(1))
     expect(body().queryByText("put jam on the shelf")).toBeNull()
   })
@@ -1409,7 +1419,7 @@ describe("the conversation region", () => {
     render(
       <TimersContext.Provider value={manualClock(0)}>
         <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
-          <OnTheMac><Talk platform="other" pointing={[]} asked="shown" transcript="shown" stops={stopsOf()} client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} sendsAt={NOWHERE} readingAt={NOWHERE} boxes={NO_BOXES} onAct={() => {}} files={pickingNothing} /></OnTheMac>
+          <OnTheMac><Talk platform="other" pointing={NOT_POINTING} asked="shown" transcript="shown" stops={stopsOf()} client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} sendsAt={NOWHERE} readingAt={NOWHERE} boxes={NO_BOXES} onAct={() => {}} files={pickingNothing} /></OnTheMac>
         </VisibilityContext.Provider></ScrollContext.Provider>
       </TimersContext.Provider>,
     )
