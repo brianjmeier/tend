@@ -614,6 +614,38 @@ describe("runs", () => {
     await runtime.dispose()
   })
 
+  test("a run asked to continue is being launched again from the moment its program refuses words as gone before its first turn, though its exit is not yet seen", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const inner = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
+    const exiting = Promise.withResolvers<void>()
+    const dying = (plan: LaunchPlan): Running => ({
+      deliver: async () => ({ kind: "gone" }),
+      stop: async () => ({ kind: "nothing-running" }),
+      answer: async () => ({ kind: "not-waiting", why: "stand-in asks nothing" }),
+      compact: async () => ({ kind: "gone" }),
+      events: async function* () {
+        yield { kind: "launched", launched: { guidance: "", toolsAt: "", mcp: plan.mcp, hook: plan.hook } }
+        await exiting.promise
+        yield { kind: "exited", code: 1 }
+      },
+    })
+    const program: Program = { ...inner, launch: async (plan, signal) => (plan.resume !== null ? { kind: "running", running: dying(plan) } : inner.launch(plan, signal)) }
+    const { runtime, kept, handed } = composed(fake.world, program, false)
+    const first = await kept.launch({ tendy: BUILDER, tools: ["files.give"], worktree: null, skills: [], brief: "", route: ONE, home: ONE, resume: HELD_ON_STAND_IN("lost"), history: "kept" })
+    if (first.kind !== "launched") throw new Error(first.why)
+    const events = handed[0]!.events()[Symbol.asyncIterator]()
+    const seen = [(await events.next()).value?.kind]
+    const before = kept.launching(BUILDER)
+    const refused = await handed[0]!.deliver({ text: "on b", mode: "prompt", attachments: [] })
+    const launching = kept.launching(BUILDER)
+    exiting.resolve()
+    await events.next()
+    await events.next()
+    if (launching !== null) await launching
+    expect([seen, before, refused, launching !== null, kept.live(BUILDER)?.id !== first.run, kept.live(BUILDER)?.plan.resume]).toEqual([["launched"], null, { kind: "gone" }, true, true, null])
+    await runtime.dispose()
+  })
+
   test("a program in its own process group is ended with the daemon (R-637)", async () => {
     const world = realWorld()
     const under = await mkdtemp(join(tmpdir(), "tend-runs-"))

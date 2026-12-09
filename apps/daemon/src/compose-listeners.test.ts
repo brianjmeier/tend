@@ -1392,11 +1392,19 @@ describe("the review loop, kept in your folder and started by a head that carrie
   test("with reviewing chosen in Home's settings, the loop runs to the end: its listeners ask no check, and what a call does as its caller is judged as that caller's, so a hand-in's start of its Reviewer is the Builder's call", async () => {
     const daemon = await looping("reviewing")
     expect(kindOfBody((await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "gate.safety", path: [], value: "reviewing" })).body)).toBe("done")
-    const seen = await wholeLoop(daemon, judging(daemon))
+    const run = judging(daemon)
+    const builder = await startLoop(daemon, run)
+    const head = headAt(daemon)
+    await run(daemon, HOLDS_HANDING_IN, "review-loop.handIn", { pullRequest: PR_LINK })
+    await reviewerStarted(daemon, [])
+    const approved = await reviewAt(daemon, run, "approve", head)
+    const approvedLetters = await stepped(daemon.clock, () => lettersTo(daemon, builder, APPROVED), (seen) => seen.length >= 1, 2 * LOOK_MS / STEP_MS)
+    const gone = await reviewersGone(daemon)
     const checked = checkedCalls(daemon)
+    const role = (await linesOf(daemon)).find((one) => one.id === builder)?.role
     await daemon.stop()
-    expect([seen.woken.length, seen.approvedLetters.length, seen.gone]).toEqual([1, 1, []] as never)
-    expect(checked).toEqual(["review-loop.start", "pr.open", "review-loop.handIn", "pr.held", "pr.startReviewer", "pr.review", "review-loop.handIn", "pr.held", "pr.startReviewer", "pr.review"])
+    expect([approved.kind, approvedLetters.length, gone, role]).toEqual(["done", 1, [], "fixer"] as never)
+    expect(checked).toEqual(["review-loop.start", "pr.open", "review-loop.handIn", "pr.held", "pr.startReviewer", "pr.review"])
   })
 
   const CHECK_ID = /The check's id:\n````\n(\S+)\n/

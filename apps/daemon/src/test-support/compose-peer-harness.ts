@@ -183,10 +183,15 @@ export const keptCopyOn = async (daemon: Daemon): Promise<Copy | null> => {
 
 export const sentOf = (pair: Severable, procedure: string): number => pair.sent().filter((line) => line.includes(`"procedure":"${procedure}"`)).length
 
+const PING_LINE = JSON.stringify({ kind: "ping" })
+const PONG_LINE = JSON.stringify({ kind: "pong" })
+
+const framesIn = (lines: readonly string[], frame: string): number => lines.filter((line) => line.trim() === frame).length
+
 export const cycled = async (pair: Severable): Promise<void> => {
     const hellos = sentOf(pair, FAR_HOME_BACK)
     pair.clock.leap(MOVE_AGAIN_MS)
-    await until(async () => sentOf(pair, FAR_HOME_BACK), (seen) => seen > hellos)
+    await until(async () => [sentOf(pair, FAR_HOME_BACK), framesIn(pair.sent(), PING_LINE), framesIn(pair.heard(), PONG_LINE)] as const, ([sent, pings, pongs]) => sent > hellos && pongs >= pings)
   }
 
 export const textUnder = async (folder: string): Promise<string> => {

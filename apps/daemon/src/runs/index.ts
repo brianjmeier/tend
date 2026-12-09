@@ -285,7 +285,11 @@ export const runs = (options: RunsOptions): Runs => {
       }
       const inner = launched.running
       const watched: Running = {
-        deliver: (delivery) => inner.deliver(delivery),
+        deliver: async (delivery) => {
+          const answer = await inner.deliver(delivery)
+          if (answer.kind === "gone" && reopens()) starting.set(tendy, reopening.promise)
+          return answer
+        },
         stop: () => inner.stop(),
         answer: (asked, answer) => inner.answer(asked, answer),
         compact: (keep) => inner.compact(keep),
