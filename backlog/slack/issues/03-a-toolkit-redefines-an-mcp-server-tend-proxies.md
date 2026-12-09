@@ -27,7 +27,7 @@ Spec: [Slack](../spec.md)
 - The machine's settings still list what the server itself has, so a hidden tool can be pinned there and nothing comes of it.
 - A real call the toolkit makes is not judged at the gate again. The Tendy's call was judged twice already: as `mcp_proxy.call`, and as the toolkit's tool.
 
-**Not covered**: a program that holds its own connection to the same server (Claude Code's Slack plugin, for one) still reaches it beside Tend's. Refusing those at the gate on Claude Code and Pi, or taking them out of the program's setup, belongs to the Slack ticket. OpenCode's own MCP calls are not judged at all today.
+**Not covered**: a program that holds its own connection to the same server (Claude Code's Slack plugin, for one) still reaches it beside Tend's. Brian ruled on 9 Dec that Tend leaves the person's setup as it is and such a conflict is the person's to resolve, so Tend neither refuses those calls nor takes the connection out ([SLACK-04](04-a-tendy-reads-the-thread-and-the-channel-before-it-sends.md)).
 
 **How it is proved**: `apps/daemon/src/mcp-proxy/toolkit.test.ts` runs a test toolkit over the fake MCP server: search, describe, the pinned list and the call each show the changed tool and never the hidden one; the changed call runs the toolkit's tool and reaches the server with what the tool sent; the settings listing stays the server's own; a toolkit that redefines nothing is refused the real tools; no server and two servers each say what to do. `packages/tend/src/toolkit.test.ts` covers the declaration and its refusals, `packages/tend/src/tend.test.ts` whose hand may call a real tool, `apps/daemon/src/registry/index.test.ts` two toolkits on one host.
 

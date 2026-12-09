@@ -31,7 +31,7 @@ Spec: [Slack](../spec.md)
 
 **Not covered**:
 
-- A program's own connection to Slack still sends unread. Claude Code's Slack plugin is the one that matters: a Tendy on Claude Code holds both, and nothing makes it pick Tend's. This needs a ruling: refuse the program's own Slack send at the gate on Claude Code and Pi, in words that name Tend's, or leave it. OpenCode's own MCP calls are not judged at all.
+- A program's own connection to Slack still sends unread: a Tendy on Claude Code with the Slack plugin holds both sends, and nothing makes it pick Tend's. Brian ruled on 9 Dec that this stays: "we leave the users's setup as it is, if there are conflicts is up to the user." Tend neither removes the program's connection nor refuses it at the gate. A person who wants every send read first takes Slack out of the program's own setup and keeps the one on Tend's proxy.
 - Slack's scheduled send and its draft are left as the server has them. A scheduled message goes out later, unread.
 - A thread longer than one page of Slack's read is looked at by that page only.
 - Nothing here ran against the real Slack. The shape of its read answers was taken from one real read on 9 Dec. The answer of a real send is expected to carry the message's link or ts; when it carries neither, a top-level ask waits on the channel alone, and the first new message there ends it.
