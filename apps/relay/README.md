@@ -157,9 +157,9 @@ Under the switch it says what the relay is doing:
 
 With no relay's address written, the daemon dials the relay it runs, and
 the settings say "No phone reaches the relay on <computer> yet: it answers
-<computer> only." That relay listens on that computer only. A daemon on the same computer can use it, and so can the
-iOS simulator on a Mac. A phone cannot. It reaches a relay only over `https`,
-for three reasons in the code:
+<computer> only." That relay listens on that computer only, so **Pair a
+phone** is held, saying "Pairing waits for the relay's https address." A phone reaches a relay only over `https`, for three reasons
+in the code:
 
 - The daemon takes a plain `http` relay only on its own computer (`127.0.0.1`,
   `::1` or `localhost`) and refuses any other: plain `http` would carry the

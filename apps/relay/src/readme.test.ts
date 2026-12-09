@@ -5,7 +5,7 @@ import { resolve } from "node:path"
 import { ROUTE_FRAME_BOUND, ROUTE_PIPES_PER_ROUTE, ROUTE_UNADMITTED_PIPES, type RouteControl } from "../../../packages/protocol/src/relay"
 import { SEAL_STEP_ABOVE, SEAL_STEPS, SEAL_TAG_BYTES } from "../../../packages/protocol/src/seal"
 import { realWorld } from "../../../packages/world/src/real"
-import { phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, relayHereOf, relayHereView, RELAY_SHOWN, relayInstructions, relayOnlyHereOf } from "../../../packages/view/src/phone"
+import { PAIR_HELD, phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, relayHereOf, relayHereView, RELAY_SHOWN, relayInstructions, relayOnlyHereOf } from "../../../packages/view/src/phone"
 import { RELAY_MAIN } from "../../pack/src/relay"
 import { localRelayOf, RELAY_HERE_PORT } from "../../daemon/src/phone/relay-here"
 import type { PhoneLine, PhoneShown } from "../../../packages/protocol/src/phone"
@@ -127,7 +127,7 @@ test("a computer of your own leads with the switch Tend shows and the words unde
   const fromRepository = `bun run relay --port ${RELAY_HERE_PORT}`
   expect([
     own.indexOf(switched) >= 0 && own.indexOf(switched) < own.indexOf(fromRepository),
-    [here({ kind: "starting" }), here({ kind: "listening", url: local }), stopped.slice(0, stopped.indexOf("…") + 1), relayOnlyHereOf("<computer>")].filter((said) => !own.includes(`"${said}"`)),
+    [here({ kind: "starting" }), here({ kind: "listening", url: local }), stopped.slice(0, stopped.indexOf("…") + 1), relayOnlyHereOf("<computer>"), PAIR_HELD].filter((said) => !own.includes(`"${said}"`)),
     own.includes(`port ${RELAY_HERE_PORT}`),
     scripts.relay,
   ]).toEqual([true, [], true, `bun ${RELAY_MAIN}`])

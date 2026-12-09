@@ -11,7 +11,7 @@ import { TimersContext } from "../kit/timers"
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
 import { PhoneSection, phoneCalls, type Copy, type PhoneCalls } from "./phone-section"
 import { RELAY_IN_THE_CLEAR } from "../../../../packages/protocol/src/phone"
-import { RELAY_ELSEWHERE, RELAY_HTTPS, RELAY_SHOWN, relayOnlyHereOf, RELAY_UNSET } from "../../../../packages/view/src/phone"
+import { PAIR_HELD, RELAY_ELSEWHERE, RELAY_HTTPS, RELAY_SHOWN, relayOnlyHereOf, RELAY_UNSET } from "../../../../packages/view/src/phone"
 import { WordsContext, type Words } from "../transcript/markdown"
 import { NO_TENDY_REFS } from "../transcript/tendy-refs"
 import { VisibilityContext } from "../transcript/visibility"
@@ -231,8 +231,20 @@ describe("the phone under a machine in settings", () => {
     expect([relay.getByRole("alert").textContent, relay.getByText(RELAY_HTTPS).textContent, view.getAllByText(words).length]).toEqual([words, RELAY_HTTPS, 1])
   })
 
+  test("while the relay dialled is one only this machine reaches, Pair a phone is there but held, saying why, and writing the relay's https address frees it", async () => {
+    const { calls } = keptPhone({ kind: "up" }, [], CLIPBOARD, "")
+    const view = await shownWith({ ...calls, state: async () => ({ ...((await calls.state()) as PhoneShown), relayHere: { kind: "listening", url: LOCAL_RELAY } }) })
+    const held = view.getByRole("button", { name: "Pair a phone" })
+    const why = [held.hasAttribute("disabled"), held.getAttribute("aria-describedby") === null ? null : document.getElementById(held.getAttribute("aria-describedby")!)?.textContent]
+    const field = view.getByLabelText("The relay's address") as HTMLInputElement
+    await act(async () => void fireEvent.change(field, { target: { value: "https://relay.example" } }))
+    await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
+    const freed = view.getByRole("button", { name: "Pair a phone" })
+    expect([why, freed.hasAttribute("disabled"), view.queryByText(PAIR_HELD)]).toEqual([[true, PAIR_HELD], false, null])
+  })
+
   test("pairing shows a code to scan, the code, the link, how long it works, and copies the link", async () => {
-    const { calls, sent } = keptPhone({ kind: "up" }, [], CLIPBOARD)
+    const { calls, sent } = keptPhone({ kind: "up" }, [], CLIPBOARD, "https://relay.example")
     const view = await shownWith(calls)
     await press(view.getByRole("button", { name: "Pair a phone" }))
     const pairing = view.container.querySelector("[data-phone-pairing]") as HTMLElement
@@ -250,7 +262,7 @@ describe("the phone under a machine in settings", () => {
   })
 
   test("a code that ended says how where the code was, and the press beside it makes a new one", async () => {
-    const { calls, sent } = keptPhone({ kind: "up" }, [], CLIPBOARD)
+    const { calls, sent } = keptPhone({ kind: "up" }, [], CLIPBOARD, "https://relay.example")
     let ended: CodeEnded | null = { kind: "spent", tries: 5 }
     const endedCalls: PhoneCalls = {
       ...calls,

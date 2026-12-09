@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react"
 
 import README from "../../../relay/README.md?raw"
 
@@ -6,11 +6,11 @@ import type { Call, Refused, Waits } from "../../../../packages/client/src/index
 import { SettingId, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { PHONE_ON_SETTING, PHONE_RELAY_SETTING, type Pairing, type PhoneShown } from "../../../../packages/protocol/src/phone"
 import { PHONE_RELAY_HERE_SETTING } from "../../../../packages/protocol/src/relay-here"
-import { phoneReachesOf, phoneView, RELAY_HTTPS, relayHereOf, relayInstructions, relayOnlyHereOf, RELAY_UNSET, type PhoneDeviceView, type PhonePairingView, type PhoneReading, type PhoneView, type RelayAdvice, type RelayHereView } from "../../../../packages/view/src/phone"
+import { phoneReachesOf, phoneView, RELAY_HTTPS, relayHereOf, relayInstructions, relayOnlyHereOf, RELAY_UNSET, type PhoneDeviceView, type PhonePairingView, type PhoneReading, type PairPress, type PhoneView, type RelayAdvice, type RelayHereView } from "../../../../packages/view/src/phone"
 import { QrCode } from "../kit/qr-code"
 import { CodeLine } from "../kit/code-line"
 import { cx, Icon } from "../kit/icons"
-import { Press, TYPED } from "../kit/primitives"
+import { Press, pressClass, TYPED } from "../kit/primitives"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
 import { useAskedWhileSeen } from "../kit/asked-while-seen"
 import { noticeOf, outcomeOf } from "../outcome"
@@ -279,14 +279,28 @@ function Said({ view }: { readonly view: PhoneView }) {
   return <LeadLine words={view.words} tone={tone} />
 }
 
+function PairButton({ press, words, onPair }: { readonly press: PairPress; readonly words: string; readonly onPair: () => void }) {
+  const held = useId()
+  const why = press.kind === "held" ? press.why : null
+  return (
+    <>
+      <button type="button" className={pressClass("primary")} disabled={why !== null} aria-describedby={why === null ? undefined : held} onClick={onPair}>
+        <Icon name="plus" size={14} />
+        {words}
+      </button>
+      {why === null ? null : (
+        <span id={held} className={cx(MARK, "order-last basis-full break-words")}>
+          {why}
+        </span>
+      )}
+    </>
+  )
+}
+
 function PairPresses({ view, onPair, rekey }: { readonly view: PhoneView; readonly onPair: () => void; readonly rekey: ReactNode }) {
   return (
     <>
-      {view.ended === null ? (
-        <Press kind="primary" icon="plus" onClick={onPair}>
-          {view.pairing === null ? "Pair a phone" : "A new pairing code"}
-        </Press>
-      ) : null}
+      {view.ended === null ? <PairButton press={view.pair} words={view.pairing === null ? "Pair a phone" : "A new pairing code"} onPair={onPair} /> : null}
       {rekey}
     </>
   )
@@ -326,11 +340,11 @@ export function PhoneSection({ calls, machine, name, now }: { readonly calls: Ph
           <Relay written={view.setting.relay} advice={view.relay} name={name} onSave={saveRelay} />
         </>
       )}
-      {view.canPair || devices.length > 0 ? (
+      {view.pair.kind !== "none" || devices.length > 0 ? (
         <Records
           name="Paired phones"
           mark={null}
-          head={view.canPair ? <PairPresses view={view} onPair={() => void pair()} rekey={view.devices.length === 0 ? null : <Rekey act={act} rekey={calls.rekey} />} /> : null}
+          head={view.pair.kind !== "none" ? <PairPresses view={view} onPair={() => void pair()} rekey={view.devices.length === 0 ? null : <Rekey act={act} rekey={calls.rekey} />} /> : null}
           rows={devices.map((device) => (
             <Device key={device.id} device={device} act={act} />
           ))}
@@ -342,9 +356,7 @@ export function PhoneSection({ calls, machine, name, now }: { readonly calls: Ph
       {view.pairing === null && view.ended !== null ? (
         <div data-phone-ended="" className="flex flex-col items-start gap-2 py-2">
           <p className="m-0 break-words text-meta text-ink">{view.ended}</p>
-          <Press kind="primary" icon="plus" onClick={() => void pair()}>
-            A new pairing code
-          </Press>
+          <PairButton press={view.pair} words="A new pairing code" onPair={() => void pair()} />
         </div>
       ) : null}
     </section>

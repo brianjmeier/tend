@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { CodeEnded, PhoneDevice, PhoneLine, PhoneShown } from "../../protocol/src/phone"
-import { phoneReachesOf, phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, relayHereOf, RELAY_SHOWN, relayInstructions, relayOnlyHereOf, RELAY_UNSET } from "./phone"
+import { PAIR_HELD, phoneReachesOf, phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, relayHereOf, RELAY_SHOWN, relayInstructions, relayOnlyHereOf, RELAY_UNSET } from "./phone"
 
 const NOW = Date.parse("2026-11-23T10:00:00.000Z")
 const RELAY = "http://127.0.0.1:8787"
@@ -82,16 +82,23 @@ describe("the phone, as a machine's settings say it", () => {
 
   test("before the machine answers it says it is asking, a refusal is said in the machine's words, and neither offers the switch", () => {
     expect([phoneView({ kind: "reading" }, NOW), phoneView({ kind: "refused", why: "this read waits for the link to devbox" }, NOW)]).toEqual([
-      { tone: "working", words: "Asking about the phone.", setting: null, relay: null, relayHere: null, canPair: false, pairing: null, ended: null, devices: [] },
-      { tone: "refused", words: "this read waits for the link to devbox", setting: null, relay: null, relayHere: null, canPair: false, pairing: null, ended: null, devices: [] },
+      { tone: "working", words: "Asking about the phone.", setting: null, relay: null, relayHere: null, pair: { kind: "none" }, pairing: null, ended: null, devices: [] },
+      { tone: "refused", words: "this read waits for the link to devbox", setting: null, relay: null, relayHere: null, pair: { kind: "none" }, pairing: null, ended: null, devices: [] },
     ])
   })
 
-  test("the switch and the address are the setting as written, and pairing is offered only while the line is up", () => {
+  test("the switch and the address are the setting as written, and pairing is offered only while the line is up, held with why while the relay dialled is one only this computer reaches", () => {
     const off = phoneView({ kind: "read", shown: { ...shown({ kind: "off" }, [], false), relay: "https://relay.example/path" } }, NOW)
     const dialling = phoneView({ kind: "read", shown: shown({ kind: "dialling", attempt: 1, why: null }) }, NOW)
-    const up = phoneView({ kind: "read", shown: shown({ kind: "up" }) }, NOW)
-    expect([off.setting, off.canPair, dialling.canPair, up.canPair]).toEqual([{ on: false, relay: "https://relay.example/path" }, false, false, true])
+    const up = (relay: string) => phoneView({ kind: "read", shown: { ...shown({ kind: "up" }), relay, relayHere: { kind: "listening", url: "http://127.0.0.1:8080" } } }, NOW).pair
+    expect([off.setting, off.pair, dialling.pair, up("https://relay.example"), up(""), up("http://127.0.0.1:8080")]).toEqual([
+      { on: false, relay: "https://relay.example/path" },
+      { kind: "none" },
+      { kind: "none" },
+      { kind: "open" },
+      { kind: "held", why: PAIR_HELD },
+      { kind: "held", why: PAIR_HELD },
+    ])
   })
 
   test("each device says its name, when it was paired and when it was last seen", () => {
