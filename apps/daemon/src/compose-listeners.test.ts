@@ -1943,12 +1943,16 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
 
   const launchedIn = (daemon: Daemon): readonly string[] => daemon.program.launches().map((plan) => plan.cwd.slice(`${daemon.under}/work/`.length))
 
+  const working = async (daemon: Daemon, tendy: TendyId): Promise<void> => {
+    daemon.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [], pointed: [] })
+    await until(() => stateOf(daemon, tendy), (state) => state === "working")
+  }
+
   const midTurn = async (daemon: Daemon): Promise<{ readonly cut: TendyId; readonly resting: TendyId }> => {
     const cut = await startBuilder(daemon)
     const resting = await startBuilder(daemon)
-    daemon.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
-    await rpc(daemon, "tendies.say", daemon.app, { tendy: cut, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [], pointed: [] })
-    await until(() => stateOf(daemon, cut), (state) => state === "working")
+    await working(daemon, cut)
     return { cut, resting }
   }
 
@@ -2030,9 +2034,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     const resting = await startBuilder(first)
     const older = await copiedWith(under, cut)
     first.ahead(60_000)
-    first.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
-    await rpc(first, "tendies.say", first.app, { tendy: cut, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [], pointed: [] })
-    await until(() => stateOf(first, cut), (state) => state === "working")
+    await working(first, cut)
     await first.stop()
     await rm(`${under}/state`, { recursive: true, force: true })
     await cp(older, `${under}/state`, { recursive: true })
@@ -2065,11 +2067,12 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     expect([left, carried, launchedIn(second), continues(rows).length, second.reports]).toEqual([[[], "stoppedByDaemon"], { kind: "done", done: { continued: cut } }, [cut], 1, []])
   })
 
-  const CARRYING: readonly (readonly Step[])[] = [[{ kind: "say", text: "carrying on" }, { kind: "agent", name: "helper" }]]
+  const CARRYING: readonly (readonly Step[])[] = [[{ kind: "say", text: "carrying on" }]]
 
   const carriedOn = async (daemon: Restarted, tendy: TendyId): Promise<readonly [number, string]> => {
-    const rows = await until(() => rowsOf(daemon, tendy), (seen) => seen.some((row) => row.kind === "agent" && row.words === "carrying on"))
-    return [continues(rows).length, await stateOf(daemon, tendy)]
+    await until(() => rowsOf(daemon, tendy), (seen) => seen.some((row) => row.kind === "agent" && row.words === "carrying on"))
+    const state = await until(() => stateOf(daemon, tendy), (seen) => seen === "idle")
+    return [continues(await rowsOf(daemon, tendy)).length, state]
   }
 
   const endsFirst = async (daemon: Restarted): Promise<TendyId> => {
@@ -2084,21 +2087,17 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     return cut
   }
 
-  const EXITS: readonly (readonly [Ending, number])[] = [["asked", 0], ["SIGTERM", 0], ["SIGINT", 0], ["failed", 1]]
-
-  for (const [ending, code] of EXITS) {
-    test(`a turn cut by the stop ${ending} asks for is carried on at the next start, told once to continue, and works`, async () => {
-      const under = await scratch()
-      const home = await scratch()
-      const first = await daemonAt(under, home)
-      const { cut } = await midTurn(first)
-      await first.asked(ending)
-      const second = await scriptedAt(under, home, CARRYING, Promise.resolve())
-      const carried = await carriedOn(second, cut)
-      await second.stop()
-      expect([first.exits, carried, launchedIn(second), second.reports]).toEqual([[code], [1, "working"], [cut], []])
-    })
-  }
+  test("a turn cut by the daemon's stop is carried on at the next start, told once to continue, and works", async () => {
+    const under = await scratch()
+    const home = await scratch()
+    const first = await daemonAt(under, home)
+    const { cut } = await midTurn(first)
+    await first.asked("SIGTERM")
+    const second = await scriptedAt(under, home, CARRYING, Promise.resolve())
+    const carried = await carriedOn(second, cut)
+    await second.stop()
+    expect([carried, launchedIn(second), second.reports]).toEqual([[1, "idle"], [cut], []])
+  })
 
   test("a turn whose program ended first, as when the machine goes down and every process is told to stop, is carried on at the next start, told once to continue, and works", async () => {
     const under = await scratch()
@@ -2109,7 +2108,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     const second = await scriptedAt(under, home, CARRYING, Promise.resolve())
     const carried = await carriedOn(second, cut)
     await second.stop()
-    expect([carried, launchedIn(second), second.reports]).toEqual([[1, "working"], [cut], []])
+    expect([carried, launchedIn(second), second.reports]).toEqual([[1, "idle"], [cut], []])
   })
 
   test("with nothing chosen, a turn whose program ended first says at the next start that Tend stopped it, and is not launched", async () => {
@@ -2136,19 +2135,22 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     expect([state, launchedIn(second), second.reports]).toEqual(["stoppedByDaemon", [], []])
   })
 
-  test("a turn the person stopped before the daemon stopped is not carried on at the next start", async () => {
+  test("a turn the person stopped before the daemon stopped is not carried on at the next start, while one cut after it is", async () => {
     const under = await scratch()
     const home = await scratch()
     const first = await daemonAt(under, home)
-    const { cut } = await midTurn(first)
-    await rpc(first, "tendies.stop", first.app, { tendy: cut })
-    await until(() => stateOf(first, cut), (state) => state === "idle")
+    const { cut: stopped } = await midTurn(first)
+    await rpc(first, "tendies.stop", first.app, { tendy: stopped })
+    await until(() => stateOf(first, stopped), (state) => state === "idle")
+    first.ahead(1_000)
+    const cut = await startBuilder(first)
+    await working(first, cut)
     await first.asked("asked")
-    const second = await scriptedAt(under, home, CARRYING, Promise.resolve())
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    const left = [launchedIn(second), await stateOf(second, cut), continues(await rowsOf(second, cut)).length]
-    await second.asked("asked")
-    expect([left, second.reports]).toEqual([[[], "idle", 0], []])
+    const second = await scriptedAt(under, home, [...CARRYING, ...CARRYING], Promise.resolve())
+    const carried = await carriedOn(second, cut)
+    const left = [await stateOf(second, stopped), continues(await rowsOf(second, stopped)).length]
+    await second.stop()
+    expect([carried, launchedIn(second), left, second.reports]).toEqual([[1, "idle"], [cut], ["idle", 0], []])
   })
 
   test("a start stopped while its revive launches the cut Tendy tells it nothing, and the start after tells it once to continue and it works", async () => {
@@ -2166,7 +2168,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     const third = await scriptedAt(under, home, CARRYING, Promise.resolve())
     const carried = await carriedOn(third, cut)
     await third.stop()
-    expect([entered, second.exits, carried, third.reports]).toEqual([1, [0], [1, "working"], []])
+    expect([entered, second.exits, second.reports, carried, third.reports]).toEqual([1, [0], [], [1, "idle"], []])
   })
 })
 

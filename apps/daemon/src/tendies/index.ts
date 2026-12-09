@@ -1398,7 +1398,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const delivered = conversation === null ? null : await conversation.deliver({ by: TEND_HAND, words: CONTINUE_WORDS, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
     if (delivered !== null && delivered.kind !== "refused") return
     owed.add(entry.id)
-    report(`telling ${entry.name} to continue its interrupted work`, new Error(delivered === null ? "its program ended before it heard" : delivered.refusal.why))
+    if (runs.accepting()) report(`telling ${entry.name} to continue its interrupted work`, new Error(delivered === null ? "its program ended before it heard" : delivered.refusal.why))
   }
 
   const relaunch = (entry: Live, history: History): Promise<Woken> => {

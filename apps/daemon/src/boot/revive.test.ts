@@ -86,7 +86,7 @@ describe("the revive after a restart", () => {
     await settle()
     b.answer("t-a", { kind: "refused", why: "the daemon is stopping" })
     await b.done
-    expect([b.asked, b.clock.pending()]).toEqual([["t-a"], []])
+    expect([b.asked, b.reports, b.clock.pending()]).toEqual([["t-a"], [], []])
   })
 
   test("a Tendy whose garden has automations off is not revived and nothing is armed for it; one in a garden with them on is", async () => {
