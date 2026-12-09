@@ -97,6 +97,16 @@ describe("a garden's repository is proposed by asking its Tendy", () => {
       [],
     ] as never)
   })
+
+  test("a garden two levels down is not Home's to give a repository, as garden.chooseRepository says: the set is refused in the same words and nothing waits", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    const inner = startedBy((await rpc(daemon, "tendies.start", daemon.app, { name: "Inner", role: "gardener", parent: shed, brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)
+    const proposed = await call("settings.change", { garden: inner, changes: [{ id: "repository", value: ORCHARD, was: null }] })
+    const chose = await call("garden.chooseRepository", { garden: inner, repository: ORCHARD })
+    const card = await settingsCard(daemon, daemon.home)
+    await daemon.stop()
+    expect([proposed, chose.kind === "refused" ? chose.refusal.why : chose.kind, card.presses]).toEqual([refused("denied", "Inner is neither your own garden nor one inside it: choose for your own garden or one inside it, so nothing was changed"), expect.stringContaining("names none of the Tendies one level down in your garden"), []] as never)
+  })
 })
 
 describe("a garden started on a repository of its own", () => {

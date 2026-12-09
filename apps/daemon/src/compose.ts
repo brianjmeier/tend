@@ -9,7 +9,7 @@ import type { Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
 import { knownBySources, publishedSources } from "../../../packages/tend/src/starts"
 import { done, doneAll, refusal as refusalWith, refused } from "../../../packages/tend/src/answers"
-import { choiceRefusal, HERE, heldRefusal, repositoriesAnswer, type Works } from "../../../packages/tend/src/repository"
+import { choiceRefusal, chooserRefusal, HERE, heldRefusal, repositoriesAnswer, type Works } from "../../../packages/tend/src/repository"
 import { pressElsewhereWords } from "../../../packages/tend/src/press"
 import { fetchedIn } from "../../../packages/tend/src/fetched"
 import { keptText, notesIn } from "../../../packages/tend/src/describe"
@@ -806,7 +806,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     ask: (tendy, asking) => asks.raiseSecrets(tendy, asking),
     machine: String(machine),
     writeAllHere: (chosen, moved) => writeAllHere(chosen, moved),
-    repositoryRefusal: (garden) => choiceRefusal(getTendy(showing.roster(), garden)?.name ?? garden, worksOf(garden), garden === roster.root()),
+    repositoryRefusal: (chooser, garden) => chooserRefusal(showing.roster(), chooser, garden) ?? choiceRefusal(getTendy(showing.roster(), garden)?.name ?? garden, worksOf(garden), garden === roster.root()),
     hereRefusal: (id, value) => hereRefusal(id, value),
     runs: roleRuns({
       roles: () => offeredIn(registry()).roles,

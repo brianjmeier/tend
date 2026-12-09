@@ -69,7 +69,7 @@ export type ChangeOptions = {
   readonly machine: string
   readonly writeAllHere: (chosen: readonly Chosen[], moved: (label: string) => string) => Promise<Answer>
   readonly hereRefusal: (id: SettingId, value: Json) => Promise<string | null>
-  readonly repositoryRefusal: (garden: TendyId) => string | null
+  readonly repositoryRefusal: (chooser: TendyId, garden: TendyId) => string | null
 }
 
 const HELD = "settings-proposed/"
@@ -263,7 +263,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const shown = settings.declared(change.id)
     if (shown === null) return refused("invalid", `nothing declares the setting ${change.id}: settings.read lists the settings of ${nameOf(garden)}`)
     if (shown.control.kind === "secret") return refused("invalid", secretWords(changer, shown.label))
-    const chosenAlready = changer.kind === "tendy" && change.id === REPOSITORY ? options.repositoryRefusal(garden) : null
+    const chosenAlready = changer.kind === "tendy" && change.id === REPOSITORY ? options.repositoryRefusal(changer.tendy, garden) : null
     if (chosenAlready !== null) return refused("denied", `${chosenAlready}, so nothing was changed`)
     return shown.here && !headsHere(changer, garden) ? refused("invalid", hereWords(changer, change.id)) : null
   }
