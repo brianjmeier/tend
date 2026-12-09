@@ -25,7 +25,7 @@ import type { SecretStore } from "./settings/index"
 import { fetchOver } from "./mcp-proxy/index"
 import { NO_SECRET_CARRIED } from "./mcp-proxy/fake-server"
 import { worktrees } from "./worktrees/index"
-import { answerEdited, IDLE, IDLE_LABEL, idleOf, NINETY_MINUTES, SHED_ROWS, THREE_HOURS, ACCEPTANCE, ANSWERS, BUILD, BUILT_FROM, BUILT_THREE, FAKE_REPO, FAR_COMMAND, GITHUB_SHED, GIT_REPOS, HELPER, HOLDER, ISOLATE, KEEPER, KEEP_TOOL, LAMP_LADDERS, LAMP_LARGE, LAMP_SMALL, LAMP_TINY, LANDER, LARGE_NOW, LARGE_TARGET, ONE_OFF, OWN, POST_TOOL, REACH_TOOL, ROOT, SAT_AT, SDK, SETTINGS_PROPOSED, SHED, SHED_CARD, SMALL_NOW, SMALL_SET, SMALL_TARGET, STAND_IN_LADDERS, STAND_IN_PROGRAMS, THREE_ACCOUNTS, UNTOLD, WORK, answerCard, asking, automationsOn, bareRemote, boardBeside, chosen, cleanupScratch, clonesIn, composedAs, composedWith, daemonOf, diagnosed, doneWith, ended, errorOf, farBuilder, farGardenCode, firstData, folders, framed, git, helperStandIn, holding, homeOf, filesUnder, homeTendyIn, homeTendyOn, homeTendyWith, imported, keeperCode, keeperDaemon, keeperDaemonOver, keeperPair, keptOn, kindOfBody, lampCard, lampShed, lampShedOn, launched, leaping, linesOf, linkedAs, linkedPair, linkedPairOn, listedAsks, listedOf, listedOn, mailRows, missing, movedAgreed, nameOn, oneOffStart, partsOf, plainRole, postCode, pressCard, proposalsOf, raiseAsk, readRoles, realBuild, realRolesCode, restatedCard, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, settingsCard, settleFor, shedChosen, shedSet, socketPipe, startBuilder, startKeeper, startOn, startUnder, started, startedOnceRead, tendyToken, threeAccounts, toldOf, until, whyOfBody, yolo, type Daemon, type Kept, type Pair, type RolesRead, type Severable, type Shed } from "./test-support/compose-harness"
+import { answerEdited, IDLE, IDLE_LABEL, idleOf, NINETY_MINUTES, SHED_ROWS, THREE_HOURS, ACCEPTANCE, ANSWERS, BUILD, BUILT_FROM, BUILT_THREE, FAKE_REPO, FAR_COMMAND, GITHUB_SHED, GIT_REPOS, HELPER, HOLDER, ISOLATE, KEEPER, KEEP_TOOL, LAMP_LADDERS, LAMP_LARGE, LAMP_SMALL, LAMP_TINY, LANDER, LARGE_NOW, LARGE_TARGET, ONE_OFF, OWN, POST_TOOL, REACH_TOOL, ROOT, SAT_AT, SDK, SETTINGS_PROPOSED, SHED, SHED_CARD, SMALL_NOW, SMALL_SET, SMALL_TARGET, STAND_IN_LADDERS, STAND_IN_PROGRAMS, THREE_ACCOUNTS, UNTOLD, WORK, answerCard, asking, automationsOn, bareRemote, boardBeside, chosen, cleanupScratch, clonesIn, composedAs, composedWith, daemonOf, diagnosed, doneWith, ended, errorOf, farBuilder, farGardenCode, firstData, folders, framed, git, helperStandIn, holding, homeOf, filesUnder, homeTendyIn, homeTendyOn, homeTendyWith, imported, keeperCode, keeperDaemon, keeperDaemonOver, keeperPair, keptOn, kindOfBody, LEAP_BUDGET, LEAP_MS, lampCard, lampShed, lampShedOn, launched, leaping, linesOf, linkedAs, linkedPair, linkedPairOn, listedAsks, listedOf, listedOn, mailRows, missing, movedAgreed, nameOn, oneOffStart, partsOf, plainRole, postCode, pressCard, proposalsOf, raiseAsk, readRoles, realBuild, realRolesCode, restatedCard, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, settingsCard, settleFor, shedChosen, shedSet, socketPipe, startBuilder, startKeeper, startOn, startUnder, started, startedOnceRead, tendyToken, threeAccounts, toldOf, until, whyOfBody, yolo, type Daemon, type Kept, type Pair, type RolesRead, type Severable, type Shed } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
@@ -1432,14 +1432,15 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
     const lead = await startOn(pair.home, root, "local", "yolo")
     const far = await startOn(pair.home, lead, "devbox", "yolo")
     await listedOn(pair.far(), lead)
+    const rested = <T>(look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => pair.clock.until(LEAP_BUDGET * LEAP_MS, look, holds)
     const endedAndRestoredFrom = async (daemon: Daemon): Promise<readonly (string | null)[]> => {
       const end = (await rpc(pair.home, "tendies.end", pair.home.app, { tendy: far, why: "done" })).body as Json
       const ended = kindOfBody(end) === "done" ? "done" : JSON.stringify(end)
-      await until(() => archivedOn(daemon), (lines) => lines.some((one) => one.id === far))
+      await rested(async () => [await archivedOn(daemon), await archivedOn(pair.home)], (seen) => seen.every((lines) => lines.some((one) => one.id === far)))
       const answer = (await rpc(daemon, "tendies.restore", daemon.app, { tendy: far })).body as Json
       const restored = kindOfBody(answer) === "done" ? "done" : JSON.stringify(answer)
-      await until(() => archivedOn(pair.home), (lines) => !lines.some((one) => one.id === far))
-      const line = (await until(() => linesOf(pair.home), (lines) => lines.some((one) => one.id === far))).find((one) => one.id === far)!
+      const [, lines] = await rested(async () => [await archivedOn(pair.home), await linesOf(pair.home)] as const, ([archived, lines]) => !archived.some((one) => one.id === far) && lines.some((one) => one.id === far))
+      const line = lines.find((one) => one.id === far)!
       return [ended, restored, line.parent, line.machine]
     }
     const fromDevbox = await endedAndRestoredFrom(pair.far())
