@@ -2,7 +2,7 @@ import { HEALTH_PATH } from "../../../../packages/protocol/src/health"
 import { base64UrlOf, fromBase64Url } from "../../../../packages/protocol/src/keys"
 import { DOOR_REQUESTS, LINE_REQUEST_BYTES_BOUND, lineControl, linePieces, mayNotCall, pairMessage, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_UNPAIRED, proveMessage, PROVE_MS, readLineAsk, type LineAsk, type LineTold } from "../../../../packages/protocol/src/phone"
 import { ROUTE_NONCE_BYTES } from "../../../../packages/protocol/src/relay"
-import { daemonSeal, readSealed, type Seal } from "../../../../packages/protocol/src/seal"
+import { daemonSeal, readSealed, type DaemonWelcome, type Seal } from "../../../../packages/protocol/src/seal"
 import { done } from "../../../../packages/tend/src/answers"
 import type { Cryptography, KeyPair, Random, Serve, Served, Timers } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
@@ -81,8 +81,11 @@ const joined = (pieces: readonly Uint8Array[], length: number): Uint8Array => {
   return whole
 }
 
+type Welcomed = Extract<DaemonWelcome, { readonly kind: "welcomed" }>
+
 export const sealedDoor = (options: DoorOptions): PipeDoor => {
   const { carrier, clock, report, devices } = options
+  let welcomed: Welcomed | null = null
   let seal: Seal | null = null
   let gone = false
   let who: Who = { kind: "stranger" }
@@ -251,8 +254,9 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
   const sessionOf = (): string => seal?.session ?? ""
 
   const signedBy = async (key: Pair["key"], message: Uint8Array, signature: string): Promise<boolean> => {
+    const publicKey = fromBase64Url(key)
     const bytes = fromBase64Url(signature)
-    return bytes !== null && options.crypto.verify(key, message, bytes)
+    return publicKey !== null && bytes !== null && options.crypto.verify(publicKey, message, bytes)
   }
 
   const admit = async (device: Device): Promise<void> => {
@@ -307,8 +311,19 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     }
   }
 
-  const opened = async (bytes: Uint8Array): Promise<void> => {
+  const welcome = async (bytes: Uint8Array): Promise<void> => {
     const outcome = await daemonSeal(options.crypto, options.key, bytes)
+    if (gone) return
+    if (outcome.kind === "refused") {
+      finish(REFUSED_CODE, outcome.why)
+      return
+    }
+    welcomed = outcome
+    await queued(() => carrier.send(outcome.welcome))
+  }
+
+  const opened = async (finished: Welcomed, bytes: Uint8Array): Promise<void> => {
+    const outcome = await finished.finish(bytes)
     if (gone) return
     if (outcome.kind === "refused") {
       finish(REFUSED_CODE, outcome.why)
@@ -323,14 +338,17 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     const drawn = new Uint8Array(ROUTE_NONCE_BYTES)
     options.random.fill(drawn)
     challenge = base64UrlOf(drawn)
-    await queued(() => carrier.send(outcome.welcome))
     await tell({ kind: "challenge", nonce: challenge })
   }
 
   const hear = async (bytes: Uint8Array): Promise<void> => {
     if (gone) return
+    if (welcomed === null) {
+      await welcome(bytes)
+      return
+    }
     if (seal === null) {
-      await opened(bytes)
+      await opened(welcomed, bytes)
       return
     }
     const read = await readSealed(seal, bytes)

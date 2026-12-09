@@ -91,7 +91,7 @@ const challengedFactOf = (remembered: readonly Remembered[]) => {
 }
 
 const routeOf = async (key: KeyPair): Promise<string> => {
-  const route = await routeIdOf(crypto, key.publicJwk)
+  const route = await routeIdOf(crypto, key.public)
   if (route === null) throw new Error("a minted key has no route")
   return route
 }
@@ -186,10 +186,10 @@ test("a claim showing the owner's public key but signed by another key is refuse
   const stranger = await crypto.mint("sign")
   const attacker = beginEndpoint(core, owner.route)
   const nonce = challengeNonce(attacker.socket)
-  const signature = await crypto.sign(stranger.privateJwk, new TextEncoder().encode(claimMessage(RELAY_HOST, nonce, owner.route)))
+  const signature = await crypto.sign(stranger.secret, new TextEncoder().encode(claimMessage(RELAY_HOST, nonce, owner.route)))
   const claim: RouteClaim = {
     t: "claim",
-    publicKey: { kty: "EC", crv: "P-256", x: owner.key.publicJwk.x!, y: owner.key.publicJwk.y! },
+    publicKey: base64UrlOf(owner.key.public),
     signature: base64UrlOf(signature),
   }
   await attacker.session.text(encodeRouteControl(claim))

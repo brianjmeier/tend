@@ -1,6 +1,7 @@
 import { ENDS_WITH_PARENT, RELAY_SAYS, relayListeningLine } from "../../../packages/protocol/src/relay-here"
+import { systemRandom, systemVerifying } from "../../../packages/world/src/crypto"
 import { thrownWords } from "../../../packages/world/src/index"
-import { realWorld } from "../../../packages/world/src/real"
+import { realClock } from "../../../packages/world/src/real-clock"
 import { relayArgsOf, startRelay } from "./program"
 
 const USAGE = `usage: bun apps/relay/src/main.ts --port <port> [--host <address>] [--public-url <url>] [${ENDS_WITH_PARENT}]`
@@ -13,16 +14,15 @@ if (args.kind === "refused") {
   process.exit(2)
 }
 
-const world = realWorld()
 const started = (): ReturnType<typeof startRelay> => {
   try {
     return startRelay({
       hostname: args.hostname,
       port: args.port,
       publicUrl: args.publicUrl,
-      clock: world.clock,
-      random: world.random,
-      crypto: world.crypto,
+      clock: realClock,
+      random: systemRandom,
+      crypto: systemVerifying,
       report: (line) => {
         process.stderr.write(`${RELAY_SAYS}${line}\n`)
       },

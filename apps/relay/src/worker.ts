@@ -1,5 +1,6 @@
 import { ROUTE_CHUNK_HEADER_BYTES, ROUTE_FRAME_BOUND, parseRoutePath } from "../../../packages/protocol/src/relay"
-import { systemCryptography, systemRandom } from "../../../packages/world/src/crypto"
+import { systemRandom } from "../../../packages/world/src/crypto"
+import { systemCryptography } from "../../../packages/world/src/post-quantum"
 import { thrownWords } from "../../../packages/world/src/index"
 import { alarmTimers, type AlarmStorage, type AlarmTimers } from "./alarm"
 import {

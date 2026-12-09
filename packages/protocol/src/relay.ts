@@ -1,6 +1,6 @@
-import type { Cryptography, KeyPair } from "../../world/src/index"
+import { SIGNATURE_BYTES, SIGN_PUBLIC_BYTES, type Cryptography, type KeyPair, type Verifying } from "../../world/src/index"
 import { hasExactKeys, isRecord } from "./decode"
-import { base32Of, base64UrlOf, fromBase64Url } from "./keys"
+import { base32Of, base64UrlOf, fromBase64Url, isBase64UrlOf } from "./keys"
 
 export const ROUTE_FRAME_BOUND = 4 * 1024 * 1024
 export const ROUTE_CHUNK_HEADER_BYTES = 4
@@ -52,9 +52,7 @@ export const parseRoutePath = (pathname: string): RoutePlace | null => {
   return page === null ? null : { route: page[1]!, door: "page" }
 }
 
-export type RoutePublicKey = { readonly kty: "EC"; readonly crv: "P-256"; readonly x: string; readonly y: string }
-
-export type RouteClaim = { readonly t: "claim"; readonly publicKey: RoutePublicKey; readonly signature: string }
+export type RouteClaim = { readonly t: "claim"; readonly publicKey: string; readonly signature: string }
 
 export type RouteControl =
   | { readonly t: "challenge"; readonly nonce: string }
@@ -78,37 +76,29 @@ const isAckBytes = (value: unknown): value is number => isSafeInteger(value) && 
 
 const isCloseCode = (value: unknown): value is number => isSafeInteger(value) && value >= 1000 && value <= 4999
 
-const isRoutePublicKey = (value: unknown): value is RoutePublicKey =>
-  isRecord(value) && hasExactKeys(value, ["kty", "crv", "x", "y"]) && value.kty === "EC" && value.crv === "P-256" && isBoundedString(value.x) && isBoundedString(value.y)
-
-export const routeIdOf = async (crypto: Cryptography, publicJwk: JsonWebKey): Promise<string | null> => {
-  const point = await crypto.point(publicJwk)
-  if (point === null) return null
+export const routeIdOf = async (crypto: Verifying, publicKey: Uint8Array): Promise<string> => {
   const domain = new TextEncoder().encode(ROUTE_DOMAIN)
-  const material = new Uint8Array(domain.length + point.length)
+  const material = new Uint8Array(domain.length + publicKey.length)
   material.set(domain)
-  material.set(point, domain.length)
+  material.set(publicKey, domain.length)
   return base32Of(await crypto.digest(material)).slice(0, ROUTE_ID_LENGTH)
 }
 
 const isClaimHost = (host: string): boolean => host.length > 0 && !host.includes("/")
 
-export const claimMessage = (host: string, nonce: string, route: string): string => `tend-route-claim/2.${host}.${nonce}.${route}`
+export const claimMessage = (host: string, nonce: string, route: string): string => `tend-route-claim/3.${host}.${nonce}.${route}`
 
 export const signClaim = async (crypto: Cryptography, key: KeyPair, host: string, nonce: string, route: string): Promise<RouteClaim> => {
   if (!isRouteNonce(nonce)) throw new Error("A route claim needs a nonce of the relay's shape.")
-  const { x, y } = key.publicJwk
-  if (x === undefined || y === undefined) throw new Error("A route key needs its public x and y.")
-  const signature = await crypto.sign(key.privateJwk, new TextEncoder().encode(claimMessage(host, nonce, route)))
-  return { t: "claim", publicKey: { kty: "EC", crv: "P-256", x, y }, signature: base64UrlOf(signature) }
+  const signature = await crypto.sign(key.secret, new TextEncoder().encode(claimMessage(host, nonce, route)))
+  return { t: "claim", publicKey: base64UrlOf(key.public), signature: base64UrlOf(signature) }
 }
 
-export const verifyClaim = async (crypto: Cryptography, host: string, route: string, nonce: string, claim: RouteClaim): Promise<boolean> => {
-  if (!isClaimHost(host) || !isRouteNonce(nonce) || !isRoutePublicKey(claim.publicKey)) return false
-  const signature = fromBase64Url(claim.signature)
-  if (signature === null) return false
-  if ((await routeIdOf(crypto, claim.publicKey)) !== route) return false
-  return crypto.verify(claim.publicKey, new TextEncoder().encode(claimMessage(host, nonce, route)), signature)
+export const verifyClaim = async (crypto: Verifying, host: string, route: string, nonce: string, claim: RouteClaim): Promise<boolean> => {
+  if (!isClaimHost(host) || !isRouteNonce(nonce) || !isBase64UrlOf(claim.publicKey, SIGN_PUBLIC_BYTES) || !isBase64UrlOf(claim.signature, SIGNATURE_BYTES)) return false
+  const publicKey = fromBase64Url(claim.publicKey)!
+  if ((await routeIdOf(crypto, publicKey)) !== route) return false
+  return crypto.verify(publicKey, new TextEncoder().encode(claimMessage(host, nonce, route)), fromBase64Url(claim.signature)!)
 }
 
 export const encodeRouteControl = (control: RouteControl): string => JSON.stringify(control)
@@ -128,7 +118,7 @@ const controlOf = (control: Record<string, unknown>): RouteControl | null => {
     case "challenge":
       return hasExactKeys(control, ["t", "nonce"]) && isRouteNonce(control.nonce) ? { t: "challenge", nonce: control.nonce } : null
     case "claim":
-      return hasExactKeys(control, ["t", "publicKey", "signature"]) && isRoutePublicKey(control.publicKey) && isBoundedString(control.signature)
+      return hasExactKeys(control, ["t", "publicKey", "signature"]) && isBase64UrlOf(control.publicKey, SIGN_PUBLIC_BYTES) && isBase64UrlOf(control.signature, SIGNATURE_BYTES)
         ? { t: "claim", publicKey: control.publicKey, signature: control.signature }
         : null
     case "hello":

@@ -37,28 +37,11 @@ import {
   type SpawnFault,
   type World,
 } from "./index"
-import { systemCryptography, systemRandom } from "./crypto"
+import { systemRandom } from "./crypto"
+import { systemCryptography } from "./post-quantum"
+import { realClock } from "./real-clock"
 import { realLines } from "./real-line"
 import { realSockets } from "./real-socket"
-
-const LONGEST_TIMER_MS = 2 ** 31 - 1
-
-type LongTimer = { handle: ReturnType<typeof setTimeout> | null }
-
-const armed = (timer: LongTimer, callback: () => void, leftMs: number): LongTimer => {
-  timer.handle = setTimeout(() => {
-    if (leftMs > LONGEST_TIMER_MS) armed(timer, callback, leftMs - LONGEST_TIMER_MS)
-    else callback()
-  }, Math.min(leftMs, LONGEST_TIMER_MS))
-  return timer
-}
-
-const realClock: Clock = {
-  now: () => Date.now(),
-  monotonic: () => performance.now(),
-  setTimeout: (callback, delayMs) => armed({ handle: null }, callback, delayMs),
-  clearTimeout: (handle) => clearTimeout((handle as LongTimer | undefined)?.handle ?? undefined),
-}
 
 type CpuUsage = { readonly user: number; readonly system: number }
 

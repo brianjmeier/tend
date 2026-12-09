@@ -34,7 +34,7 @@ export const stallingLines = (): StallingLines => {
 
 export const stalledLink = async (fake: FakeWorld, lines: Lines, relay: string): Promise<RelayLink> => {
   const key = await fake.world.crypto.mint("sign")
-  const route = await routeIdOf(fake.world.crypto, key.publicJwk)
+  const route = await routeIdOf(fake.world.crypto, key.public)
   if (route === null) throw new Error("a minted key has no route")
   return relayLink({
     relay,

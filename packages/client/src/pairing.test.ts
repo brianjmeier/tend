@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 
+import { keptKeyPair } from "../../protocol/src/keys"
 import { DEVICE_NAME_WORDS, pairingLinkOf, PHONE_REVOKED, PHONE_UNPAIRED } from "../../protocol/src/phone"
 import { WIRE_MARK } from "../../protocol/src/wire"
 import { FAKE_START, fakeWorld } from "../../world/src/fake"
@@ -29,19 +30,21 @@ test("a pairing is kept and read back whole, and forgetting it is one call", asy
 test("what is kept and does not read as a pairing, or names a place no pairing link could, is a spoiled pairing", async () => {
   const keep = memoryKeep()
   const pairing = await pairingOf()
+  const kept = { ...pairing, key: keptKeyPair(pairing.key) }
   const spoiledBy = [
     "not json",
     JSON.stringify({ relay: 1 }),
-    JSON.stringify({ ...pairing, relay: "https://relay.test/a/path" }),
-    JSON.stringify({ ...pairing, route: "short" }),
-    JSON.stringify({ ...pairing, seal: "x" }),
-    JSON.stringify({ ...pairing, key: { ...pairing.key, publicJwk: { ...pairing.key.publicJwk, x: "" } } }),
-    JSON.stringify({ ...pairing, key: { ...pairing.key, privateJwk: { ...pairing.key.privateJwk, d: "!" } } }),
+    JSON.stringify({ ...kept, relay: "https://relay.test/a/path" }),
+    JSON.stringify({ ...kept, route: "short" }),
+    JSON.stringify({ ...kept, seal: "x" }),
+    JSON.stringify({ ...kept, key: { ...kept.key, public: "" } }),
+    JSON.stringify({ ...kept, key: { ...kept.key, secret: "!" } }),
+    JSON.stringify({ ...kept, key: { ...kept.key, public: kept.key.secret } }),
   ].map((said) => {
     keep.write(said)
     return keptPairing(keep).kind
   })
-  expect(spoiledBy).toEqual(Array.from({ length: 7 }, () => "spoiled"))
+  expect(spoiledBy).toEqual(Array.from({ length: 8 }, () => "spoiled"))
 })
 
 test("a pairing that cannot be written is said in words", async () => {
@@ -94,7 +97,7 @@ test("a link or a kept pairing may name plain http only for a relay on this mach
   const keep = memoryKeep()
   const seal = "abcdefghijklmnopqrstuvwxyz234567"
   const read = ["http://relay.example", "http://10.0.0.5:8787", "http://127.0.0.1:8787", "http://localhost:8787", "https://relay.example"].map((relay) => {
-    keep.write(JSON.stringify({ ...pairing, relay }))
+    keepPairing(keep, { ...pairing, relay })
     return [linkRead(pairingLinkOf({ relay, route: ROUTE, code: "ABCD2345", seal })).kind, keptPairing(keep).kind]
   })
   expect(read).toEqual([

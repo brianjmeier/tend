@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 
+import { base64UrlOf } from "../../../../packages/protocol/src/keys"
 import { routeIdOf } from "../../../../packages/protocol/src/relay"
 import { sealFingerprint } from "../../../../packages/protocol/src/seal"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
@@ -22,9 +23,9 @@ test("a device that stops being held is refused its next call in words, even whi
   relayInProcess(fake.lines, RELAY, { clock: fake.clock, random, crypto })
   const signing = await crypto.mint("sign")
   const agreement = await crypto.mint("agree")
-  const fingerprint = (await sealFingerprint(crypto, agreement.publicJwk))!
+  const fingerprint = await sealFingerprint(crypto, agreement.public)
   const phoneKey = await crypto.mint("sign")
-  const device: Device = { id: "the-phone", name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: { kty: "EC", crv: "P-256", x: phoneKey.publicJwk.x!, y: phoneKey.publicJwk.y! } }
+  const device: Device = { id: "the-phone", name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: base64UrlOf(phoneKey.public) }
   let holding = true
   const kept: DoorDevices = { pair: async () => ({ kind: "paired", device }), known: async () => device, holds: () => holding, seen: async () => {}, opened: () => () => {}, unpair: async () => false }
   const served: string[] = []
@@ -35,7 +36,7 @@ test("a device that stops being held is refused its next call in words, even whi
   const link = relayLink({
     relay: RELAY,
     key: signing,
-    route: (await routeIdOf(crypto, signing.publicJwk))!,
+    route: await routeIdOf(crypto, signing.public),
     lines: fake.lines,
     clock: fake.clock,
     crypto,
@@ -61,9 +62,9 @@ test("an ask refused because the door is busy has its body dropped, and the line
   relayInProcess(fake.lines, RELAY, { clock: fake.clock, random, crypto })
   const signing = await crypto.mint("sign")
   const agreement = await crypto.mint("agree")
-  const fingerprint = (await sealFingerprint(crypto, agreement.publicJwk))!
+  const fingerprint = await sealFingerprint(crypto, agreement.public)
   const phoneKey = await crypto.mint("sign")
-  const device: Device = { id: "the-phone", name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: { kty: "EC", crv: "P-256", x: phoneKey.publicJwk.x!, y: phoneKey.publicJwk.y! } }
+  const device: Device = { id: "the-phone", name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: base64UrlOf(phoneKey.public) }
   const kept: DoorDevices = { pair: async () => ({ kind: "paired", device }), known: async () => device, holds: () => true, seen: async () => {}, opened: () => () => {}, unpair: async () => false }
   const held = Promise.withResolvers<void>()
   const serve: Serve = async (asked) => {
@@ -73,7 +74,7 @@ test("an ask refused because the door is busy has its body dropped, and the line
   const link = relayLink({
     relay: RELAY,
     key: signing,
-    route: (await routeIdOf(crypto, signing.publicJwk))!,
+    route: await routeIdOf(crypto, signing.public),
     lines: fake.lines,
     clock: fake.clock,
     crypto,
@@ -101,9 +102,9 @@ test("an answer the machine cannot make is cut in words that name no daemon", as
   relayInProcess(fake.lines, RELAY, { clock: fake.clock, random, crypto })
   const signing = await crypto.mint("sign")
   const agreement = await crypto.mint("agree")
-  const fingerprint = (await sealFingerprint(crypto, agreement.publicJwk))!
+  const fingerprint = await sealFingerprint(crypto, agreement.public)
   const phoneKey = await crypto.mint("sign")
-  const device: Device = { id: "the-phone", name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: { kty: "EC", crv: "P-256", x: phoneKey.publicJwk.x!, y: phoneKey.publicJwk.y! } }
+  const device: Device = { id: "the-phone", name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: base64UrlOf(phoneKey.public) }
   const kept: DoorDevices = { pair: async () => ({ kind: "paired", device }), known: async () => device, holds: () => true, seen: async () => {}, opened: () => () => {}, unpair: async () => false }
   const serve: Serve = async () => {
     throw new Error("the disk is full")
@@ -111,7 +112,7 @@ test("an answer the machine cannot make is cut in words that name no daemon", as
   const link = relayLink({
     relay: RELAY,
     key: signing,
-    route: (await routeIdOf(crypto, signing.publicJwk))!,
+    route: await routeIdOf(crypto, signing.public),
     lines: fake.lines,
     clock: fake.clock,
     crypto,
@@ -137,9 +138,9 @@ const unpairing = async (): Promise<Unpairing> => {
   relayInProcess(fake.lines, RELAY, { clock: fake.clock, random, crypto })
   const signing = await crypto.mint("sign")
   const agreement = await crypto.mint("agree")
-  const fingerprint = (await sealFingerprint(crypto, agreement.publicJwk))!
+  const fingerprint = await sealFingerprint(crypto, agreement.public)
   const phoneKey = await crypto.mint("sign")
-  const device: Device = { id: "the-phone", name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: { kty: "EC", crv: "P-256", x: phoneKey.publicJwk.x!, y: phoneKey.publicJwk.y! } }
+  const device: Device = { id: "the-phone", name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: base64UrlOf(phoneKey.public) }
   const ends = new Set<() => void>()
   const removal = Promise.withResolvers<boolean>()
   let holding = true
@@ -177,7 +178,7 @@ const unpairing = async (): Promise<Unpairing> => {
   const link = relayLink({
     relay: RELAY,
     key: signing,
-    route: (await routeIdOf(crypto, signing.publicJwk))!,
+    route: await routeIdOf(crypto, signing.public),
     lines: fake.lines,
     clock: fake.clock,
     crypto,

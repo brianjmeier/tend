@@ -1,5 +1,5 @@
 import { SettingId, type Answer, type Json } from "../../../../packages/protocol/src/index"
-import { decodeKeyPair } from "../../../../packages/protocol/src/keys"
+import { decodeKeyPair, keptKeyPair } from "../../../../packages/protocol/src/keys"
 import { PHONE_ON_SETTING, PHONE_RELAY_SETTING, pairingLinkOf, relayOriginRefusal, type Pairing, type PhoneDevice, type PhoneLine, type PhoneShown } from "../../../../packages/protocol/src/phone"
 import { routeIdOf } from "../../../../packages/protocol/src/relay"
 import { sealFingerprint } from "../../../../packages/protocol/src/seal"
@@ -80,8 +80,8 @@ const readKeys = async (files: World["files"], folder: string): Promise<PhoneKey
   }
   const value = jsonOf(new TextDecoder().decode(bytes))
   const record = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {}
-  const signing = decodeKeyPair(record.signing)
-  const agreement = decodeKeyPair(record.agreement)
+  const signing = decodeKeyPair(record.signing, "sign")
+  const agreement = decodeKeyPair(record.agreement, "agree")
   if (signing === null || agreement === null) throw new Error(`${keysAt(folder)} does not hold the phone's two keys`)
   return { signing, agreement }
 }
@@ -89,23 +89,15 @@ const readKeys = async (files: World["files"], folder: string): Promise<PhoneKey
 const mintKeys = async (world: Pick<World, "crypto" | "files">, folder: string): Promise<PhoneKeys> => {
   const minted: PhoneKeys = { signing: await world.crypto.mint("sign"), agreement: await world.crypto.mint("agree") }
   await world.files.createDirAll(folder)
-  await world.files.writePrivate(keysAt(folder), encoder.encode(JSON.stringify(minted)))
+  await world.files.writePrivate(keysAt(folder), encoder.encode(JSON.stringify({ signing: keptKeyPair(minted.signing), agreement: keptKeyPair(minted.agreement) })))
   return minted
 }
 
 export const phoneKeys = async (world: Pick<World, "crypto" | "files">, folder: string): Promise<PhoneKeys> => (await readKeys(world.files, folder)) ?? mintKeys(world, folder)
 
-export const fingerprintOf = async (world: Pick<World, "crypto">, keys: PhoneKeys): Promise<string> => {
-  const fingerprint = await sealFingerprint(world.crypto, keys.agreement.publicJwk)
-  if (fingerprint === null) throw new Error("the phone's agreement key has no point")
-  return fingerprint
-}
+export const fingerprintOf = (world: Pick<World, "crypto">, keys: PhoneKeys): Promise<string> => sealFingerprint(world.crypto, keys.agreement.public)
 
-const routeOf = async (world: Pick<World, "crypto">, keys: PhoneKeys): Promise<string> => {
-  const route = await routeIdOf(world.crypto, keys.signing.publicJwk)
-  if (route === null) throw new Error("the phone's signing key has no point")
-  return route
-}
+const routeOf = (world: Pick<World, "crypto">, keys: PhoneKeys): Promise<string> => routeIdOf(world.crypto, keys.signing.public)
 
 const lineOf = (state: PhoneState): PhoneLine => {
   if (state.kind === "up") return { kind: "up" }

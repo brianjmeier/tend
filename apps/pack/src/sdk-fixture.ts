@@ -13,6 +13,7 @@ export const SDK_FIXTURE: readonly string[] = [
   "node_modules/@types/node/index.d.ts",
   "node_modules/undici-types/package.json",
   "node_modules/undici-types/index.d.ts",
+  ...["post-quantum", "curves", "hashes"].flatMap((name) => ["package.json", "index.d.ts", "index.js"].map((file) => `node_modules/@noble/${name}/${file}`)),
   "node_modules/typescript/package.json",
   "node_modules/typescript/LICENSE.txt",
   "node_modules/typescript/lib/tsc.js",

@@ -1,5 +1,6 @@
-import { decodeWith, struct, text, words } from "../../protocol/src/decode"
-import { deviceNameRefusal, isPairingPlace, keyPart, notPairedHere, readPairingLink, type PairingLink } from "../../protocol/src/phone"
+import { decodeWith, struct, text, type Decoder } from "../../protocol/src/decode"
+import { decodeKeyPair, keptKeyPair } from "../../protocol/src/keys"
+import { deviceNameRefusal, isPairingPlace, notPairedHere, readPairingLink, type PairingLink } from "../../protocol/src/phone"
 import type { WireOurs } from "../../protocol/src/wire"
 import type { KeyPair, Timers } from "../../world/src/index"
 import { isRefused, isWaits, parsedJson, type Called } from "./index"
@@ -33,14 +34,13 @@ export const memoryKeep = (): MemoryKeep => {
   }
 }
 
-type PublicJwk = { readonly kty: "EC"; readonly crv: "P-256"; readonly x: string; readonly y: string }
-type PrivateJwk = PublicJwk & { readonly d: string }
+type KeptPairing = Omit<Pairing, "key"> & { readonly key: unknown }
 
-const ec = { kty: words<"EC">(["EC"]), crv: words<"P-256">(["P-256"]), x: keyPart, y: keyPart }
+const keptOf = (pairing: Pairing): KeptPairing => ({ ...pairing, key: keptKeyPair(pairing.key) })
 
-const keyPair = struct<{ readonly privateJwk: PrivateJwk; readonly publicJwk: PublicJwk }>({ privateJwk: struct<PrivateJwk>({ ...ec, d: keyPart }), publicJwk: struct<PublicJwk>(ec) })
+const anything: Decoder<unknown> = { decode: (value) => value }
 
-const pairing = struct<Pairing>({ relay: text, route: text, seal: text, key: keyPair, device: text, name: text })
+const pairing = struct<KeptPairing>({ relay: text, route: text, seal: text, key: anything, device: text, name: text })
 
 export type KeptRead = { readonly kind: "none" } | { readonly kind: "kept"; readonly pairing: Pairing } | { readonly kind: "spoiled" }
 
@@ -52,10 +52,12 @@ export const keptPairing = (keep: Keep): KeptRead => {
   const parsed = parsedJson(said)
   if (parsed.kind === "broken") return SPOILED
   const read = decodeWith(pairing, parsed.value)
-  return read.kind === "decoded" && isPairingPlace(read.value) ? { kind: "kept", pairing: read.value } : SPOILED
+  if (read.kind !== "decoded" || !isPairingPlace(read.value)) return SPOILED
+  const key = decodeKeyPair(read.value.key, "sign")
+  return key === null ? SPOILED : { kind: "kept", pairing: { ...read.value, key } }
 }
 
-export const keepPairing = (keep: Keep, kept: Pairing): Written => keep.write(JSON.stringify(kept))
+export const keepPairing = (keep: Keep, kept: Pairing): Written => keep.write(JSON.stringify(keptOf(kept)))
 
 export const forgetPairing = (keep: Keep): void => keep.clear()
 

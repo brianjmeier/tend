@@ -2,7 +2,7 @@
 
 Written 23 November 2026. The why, what comes over from the old app, and the
 decisions that are Brian's are in [`spec.md`](spec.md). Built so far:
-PHONE-1 to PHONE-7, RELAY-1 to RELAY-3, and PHONE-8 for iOS. PHONE-9 is
+PHONE-1 to PHONE-7, RELAY-1 to RELAY-4, and PHONE-8 for iOS. PHONE-9 is
 written and was run in part: what it could not see is under it.
 
 A block is one piece that can be built, checked and merged alone. Each says
@@ -233,6 +233,44 @@ Brian's ruling of 24 November: "this is worth it, let's add it."
   - **The bytes are pinned:** a test holds what goes under the cipher and
     the label the keys are drawn under.
 - **Needs:** RELAY-1. **Ticket:** PHN-01.
+
+### RELAY-4. The seal holds against a quantum computer
+
+Brian's rulings of 9 December: X-Wing, noble on both ends, ML-DSA-65 for
+every signature, and no pairing need survive: the phone is in alpha and has
+no users.
+
+- **Changes:** the seal is version 3, a three-message handshake. The phone
+  says hello with a one-time X-Wing key (X25519 with ML-KEM-768) and the
+  daemon's fingerprint (1237 bytes). The daemon welcomes it with its own
+  X-Wing key and a secret sealed to the phone's key (2337 bytes). The phone
+  finishes with a secret sealed to the daemon's key (1121 bytes). Both
+  secrets and the whole handshake draw the keys each way and the session,
+  under "tend seal v3"; the daemon's first sealed frame, the challenge, is
+  its proof that it holds its key. The route claim, a pairing and a proof
+  are signed with ML-DSA-65 (`/3.` in each message). Keys are 32-byte
+  seeds; `@noble/post-quantum` makes them, because WebKit has no ML-KEM or
+  ML-DSA. It sits in `packages/world/src/post-quantum.ts`.
+- **Proves:** every attack test of RELAY-3 and of the hostile relay holds on
+  the new seal. The session is a secret: no digest of what a relay carried
+  names it, where before it was the SHA-256 of the handshake, which a relay
+  could work out. Pairing and proving are one size, 16 KiB.
+- **Keeps:** AES-256-GCM, the counters and the sizes; the relay carries
+  bytes as before.
+- **Not kept:** every pairing and the daemon's keys from before. The daemon
+  keeps its phone files under `phone/seal-3`, named for the seal, so a daemon
+  that ran an older seal starts with fresh keys and no paired phones, and
+  its old files are left where they were.
+- **The relay installs nothing:** the program checks claims with Bun's own
+  ML-DSA-65 (`systemVerifying` in `packages/world/src/crypto.ts`) and takes
+  its clock from `real-clock.ts`, so its image still holds no
+  `node_modules`. The Worker bundles noble.
+- **Check:** `packages/protocol/src/seal.test.ts`;
+  `packages/protocol/src/phone.test.ts`; `packages/world/src/crypto.test.ts`;
+  `apps/daemon/src/phone/hostile-relay.test.ts`;
+  `apps/daemon/src/phone/relay-reads-nothing.test.ts`;
+  `apps/relay/src/image.test.ts`; `apps/relay/src/readme.test.ts`.
+- **Needs:** RELAY-3.
 
 ## The daemon
 

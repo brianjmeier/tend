@@ -16,7 +16,7 @@ const started = (publicUrl: string | null): RunningRelay =>
 
 const keyed = async (): Promise<{ readonly key: KeyPair; readonly route: string }> => {
   const key = await crypto.mint("sign")
-  const route = await routeIdOf(crypto, key.publicJwk)
+  const route = await routeIdOf(crypto, key.public)
   if (route === null) throw new Error("a minted key has no route")
   return { key, route }
 }

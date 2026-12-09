@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 
+import { AGREE_PUBLIC_BYTES } from "../../../../packages/world/src/index"
 import { LINE_REQUEST_BYTES_BOUND, PROVE_MS } from "../../../../packages/protocol/src/phone"
 import { ROUTE_FRAME_BOUND, ROUTE_PIPE_BACKLOG_CODE, ROUTE_PIPES_FULL_CODE, ROUTE_PIPES_PER_ROUTE, ROUTE_REFUSED_CODE } from "../../../../packages/protocol/src/relay"
 import { encodePlainControl, phoneHello, sealFingerprint } from "../../../../packages/protocol/src/seal"
@@ -63,9 +64,9 @@ const pairedSays = async (side: Answering, say: (client: SealedClient) => void):
   await client.closed
 }
 
-const offCurve = (hello: Uint8Array): Uint8Array<ArrayBuffer> => {
+const keyless = (hello: Uint8Array): Uint8Array<ArrayBuffer> => {
   const changed = hello.slice()
-  changed[65] = (changed[65] ?? 0) ^ 1
+  changed.fill(0, 1, 1 + AGREE_PUBLIC_BYTES)
   return changed
 }
 
@@ -93,19 +94,28 @@ const byPhone: readonly (readonly [Reason, number, (side: Answering) => Promise<
     REFUSED_CODE,
     async (side) => {
       const { crypto } = side.fake.world
-      const other = await sealFingerprint(crypto, (await crypto.mint("agree")).publicJwk)
-      if (other === null) throw new Error("a minted key has no fingerprint")
+      const other = await sealFingerprint(crypto, (await crypto.mint("agree")).public)
       const raw = await rawPipe(side)
       raw.send((await phoneHello(crypto, other)).hello)
       await raw.closed
     },
   ],
   [
-    "offCurve",
+    "notAKey",
     REFUSED_CODE,
     async (side) => {
       const raw = await rawPipe(side)
-      raw.send(offCurve((await phoneHello(side.fake.world.crypto, side.fingerprint)).hello))
+      raw.send(keyless((await phoneHello(side.fake.world.crypto, side.fingerprint)).hello))
+      await raw.closed
+    },
+  ],
+  [
+    "notAFinish",
+    REFUSED_CODE,
+    async (side) => {
+      const raw = await rawPipe(side)
+      raw.send((await phoneHello(side.fake.world.crypto, side.fingerprint)).hello)
+      raw.send(Uint8Array.from([3, 1, 2]))
       await raw.closed
     },
   ],

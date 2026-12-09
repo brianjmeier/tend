@@ -1,9 +1,14 @@
 import { describe, expect, test } from "bun:test"
 
 import {
+  AGREE_CIPHER_BYTES,
+  AGREE_PUBLIC_BYTES,
   ERRORS_KEPT,
   FileError,
+  KEY_SECRET_BYTES,
   KILLED,
+  SIGNATURE_BYTES,
+  SIGN_PUBLIC_BYTES,
   command,
   groupIdText,
   hexOf,
@@ -160,33 +165,31 @@ const unhex = (text: string): Uint8Array => Uint8Array.from(text.match(/../g) ??
 
 export const cryptographyContract = (adapter: string, make: () => Cryptography): void => {
   describe(`${adapter} cryptography`, () => {
-    test("two keys minted to agree reach the same secret from either side, and are two keys", async () => {
+    test("a secret encapsulated to a key minted to agree opens only under that key, and each encapsulation is another secret", async () => {
       const crypto = make()
       const one = await crypto.mint("agree")
       const other = await crypto.mint("agree")
-      const onePoint = await crypto.point(one.publicJwk)
-      const otherPoint = await crypto.point(other.publicJwk)
-      if (onePoint === null || otherPoint === null) throw new Error("a minted key has no point")
-      expect([onePoint.length, onePoint[0]]).toEqual([65, 4])
-      expect(hex(onePoint)).not.toBe(hex(otherPoint))
-      const mine = await crypto.agree(one.privateJwk, otherPoint)
-      expect(mine?.length).toBe(32)
-      expect(hex(mine)).toBe(hex(await crypto.agree(other.privateJwk, onePoint)))
-      expect(Object.keys(one.publicJwk).sort()).toEqual(["crv", "kty", "x", "y"])
-      expect(Object.keys(one.privateJwk).sort()).toEqual(["crv", "d", "kty", "x", "y"])
+      expect([one.secret.length, one.public.length, hex(one.public) === hex(other.public)]).toEqual([KEY_SECRET_BYTES, AGREE_PUBLIC_BYTES, false])
+      const sent = await crypto.encapsulate(one.public)
+      if (sent === null) throw new Error("a minted key takes no secret")
+      expect([sent.cipherText.length, sent.secret.length]).toEqual([AGREE_CIPHER_BYTES, 32])
+      expect(hex(await crypto.decapsulate(one.secret, sent.cipherText))).toBe(hex(sent.secret))
+      expect(hex(await crypto.decapsulate(other.secret, sent.cipherText))).not.toBe(hex(sent.secret))
+      expect(hex((await crypto.encapsulate(one.public))?.secret ?? null)).not.toBe(hex(sent.secret))
     })
 
-    test("a point off the curve does not agree, and only a public key has a point", async () => {
+    test("a key or a cipher text that is not one takes and gives no secret", async () => {
       const crypto = make()
       const key = await crypto.mint("agree")
-      const point = await crypto.point(key.publicJwk)
-      if (point === null) throw new Error("a minted key has no point")
-      const off = point.slice()
-      off[64] = (off[64] ?? 0) ^ 1
-      expect(await crypto.agree(key.privateJwk, off)).toBeNull()
-      expect(await crypto.agree(key.privateJwk, new Uint8Array([4, 1, 2]))).toBeNull()
-      expect(await crypto.point(key.privateJwk)).toBeNull()
-      expect(await crypto.point({ kty: "EC", crv: "P-256", x: "AA", y: "AA" })).toBeNull()
+      const sent = await crypto.encapsulate(key.public)
+      if (sent === null) throw new Error("a minted key takes no secret")
+      expect(await crypto.encapsulate(key.public.subarray(1))).toBeNull()
+      expect(await crypto.encapsulate(new Uint8Array(AGREE_PUBLIC_BYTES))).toBeNull()
+      expect(await crypto.decapsulate(key.secret, sent.cipherText.subarray(1))).toBeNull()
+      expect(await crypto.decapsulate(key.secret.subarray(1), sent.cipherText)).toBeNull()
+      const changed = sent.cipherText.slice()
+      changed[0] = (changed[0] ?? 0) ^ 1
+      expect(hex(await crypto.decapsulate(key.secret, changed))).not.toBe(hex(sent.secret))
     })
 
     test("a signature checks only against its own key and its own words", async () => {
@@ -194,13 +197,13 @@ export const cryptographyContract = (adapter: string, make: () => Cryptography):
       const key = await crypto.mint("sign")
       const other = await crypto.mint("sign")
       const words = bytes("these words")
-      const signature = await crypto.sign(key.privateJwk, words)
-      expect(signature.length).toBe(64)
-      expect(await crypto.verify(key.publicJwk, words, signature)).toBe(true)
-      expect(await crypto.verify(other.publicJwk, words, signature)).toBe(false)
-      expect(await crypto.verify(key.publicJwk, bytes("other words"), signature)).toBe(false)
-      expect(await crypto.verify(key.publicJwk, words, signature.subarray(1))).toBe(false)
-      expect(await crypto.verify({ kty: "EC", crv: "P-256", x: "AA", y: "AA" }, words, signature)).toBe(false)
+      const signature = await crypto.sign(key.secret, words)
+      expect([key.secret.length, key.public.length, signature.length]).toEqual([KEY_SECRET_BYTES, SIGN_PUBLIC_BYTES, SIGNATURE_BYTES])
+      expect(await crypto.verify(key.public, words, signature)).toBe(true)
+      expect(await crypto.verify(other.public, words, signature)).toBe(false)
+      expect(await crypto.verify(key.public, bytes("other words"), signature)).toBe(false)
+      expect(await crypto.verify(key.public, words, signature.subarray(1))).toBe(false)
+      expect(await crypto.verify(key.public.subarray(1), words, signature)).toBe(false)
     })
 
     test("a digest and a derived key are the published answers", async () => {

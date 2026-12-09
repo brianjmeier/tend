@@ -27,7 +27,7 @@ import {
   type RouteControl,
 } from "../../../packages/protocol/src/relay"
 import { base64UrlOf } from "../../../packages/protocol/src/keys"
-import { thrownWords, type Clock, type Cryptography, type Random, type Timers } from "../../../packages/world/src/index"
+import { thrownWords, type Clock, type Verifying, type Random, type Timers } from "../../../packages/world/src/index"
 
 export type RelayClock = Timers & Pick<Clock, "now">
 
@@ -71,7 +71,7 @@ export type RouteSocketFacts = RouteEndpointFacts | RoutePipeFacts | { readonly 
 export type RelayCoreOptions = {
   readonly clock: RelayClock
   readonly random: Random
-  readonly crypto: Cryptography
+  readonly crypto: Verifying
   readonly remember: (socket: RouteSocket, facts: RouteSocketFacts) => void
   readonly report: (line: string) => void
 }

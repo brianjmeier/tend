@@ -53,10 +53,7 @@ export type Stage = "sealing" | "proving"
 
 export const pipeOf = (place: Place): string => `${place.relay.replace(/^http/, "ws")}${routePath(place.route, "pipe")}`
 
-export const deviceKeyOf = (device: KeyPair): DeviceKey | null => {
-  const { x, y } = device.publicJwk
-  return x === undefined || y === undefined ? null : { kty: "EC", crv: "P-256", x, y }
-}
+export const deviceKeyOf = (device: KeyPair): DeviceKey => base64UrlOf(device.public)
 
 const closedDown = (code: number, sealed: boolean): Down => {
   if (code === ROUTE_ENDPOINT_AWAY_CODE) return { kind: "away" }
@@ -151,7 +148,9 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
   const heardSealed = async (bytes: Uint8Array): Promise<void> => {
     if (gone) return
     if (seal === null) {
-      seal = await hello.finish(bytes)
+      const finished = await hello.finish(bytes)
+      line?.send(finished.finished)
+      seal = finished.seal
       return
     }
     const opened = seal
@@ -233,9 +232,8 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
     if (met.kind === "differs") return { kind: "down", down: close(1000, { kind: "outdated", met }) }
     staged("proving")
     const message = admit.kind === "pair" ? pairMessage(place.seal, session, admit.code, nonce) : proveMessage(place.seal, session, nonce)
-    const signature = base64UrlOf(await crypto.sign(device.privateJwk, message))
+    const signature = base64UrlOf(await crypto.sign(device.secret, message))
     const key = deviceKeyOf(device)
-    if (key === null) return failed()
     const verdict = await new Promise<Verdict | Down>((resolve) => {
       verdicts.push(resolve)
       void ended.promise.then(resolve)

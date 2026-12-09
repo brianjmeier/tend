@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
 
 import { FAKE_START, fakeWorld } from "../../world/src/fake"
-import type { KeyPair } from "../../world/src/index"
-import { fromBase64Url } from "./keys"
+import { SIGNATURE_BYTES, SIGN_PUBLIC_BYTES, type KeyPair } from "../../world/src/index"
+import { base64UrlOf, fromBase64Url } from "./keys"
 import {
   ROUTE_CONTROL_FRAME_BOUND,
   ROUTE_PIPE_ACK_BYTES,
@@ -33,11 +33,7 @@ const OTHER_NONCE = "b".repeat(43)
 
 const world = () => fakeWorld(FAKE_START).world
 
-const routeOf = async (crypto: ReturnType<typeof world>["crypto"], key: KeyPair): Promise<string> => {
-  const route = await routeIdOf(crypto, key.publicJwk)
-  if (route === null) throw new Error("a minted key has no route")
-  return route
-}
+const routeOf = (crypto: ReturnType<typeof world>["crypto"], key: KeyPair): Promise<string> => routeIdOf(crypto, key.public)
 
 test("a route id is 26 base32 letters, the same for a key and another for another key", async () => {
   const { crypto } = world()
@@ -51,21 +47,15 @@ test("a route id is 26 base32 letters, the same for a key and another for anothe
   expect(isRouteId("A".repeat(26))).toBe(false)
   expect(isRouteId("a".repeat(25))).toBe(false)
   expect(isRouteId(26)).toBe(false)
-  expect(await routeIdOf(crypto, first.privateJwk)).toBeNull()
 })
 
-test("a fixed public point hashes to its known route id", async () => {
-  const publicJwk: JsonWebKey = {
-    kty: "EC",
-    crv: "P-256",
-    x: "2KHUwJeiQzvCXvkDY6pu1weHaBZiVJnbuLJWCCIzBCY",
-    y: "lYE5FpTpIDJlz6zRNONfPysAT7N7DOKTYQnVLNRoGpw",
-  }
-  expect(await routeIdOf(world().crypto, publicJwk)).toBe("aujn3t7wcvk7zz5nk6u2tg4svk")
+test("a fixed public key hashes to its known route id", async () => {
+  const publicKey = Uint8Array.from({ length: SIGN_PUBLIC_BYTES }, (_, at) => at % 251)
+  expect(await routeIdOf(world().crypto, publicKey)).toBe("asrysykxulf4c4h2eoj2twdjnw")
 })
 
 test("a claim message names the relay's host", () => {
-  expect(claimMessage("relay.example", NONCE, "a".repeat(26))).toBe(`tend-route-claim/2.relay.example.${NONCE}.${"a".repeat(26)}`)
+  expect(claimMessage("relay.example", NONCE, "a".repeat(26))).toBe(`tend-route-claim/3.relay.example.${NONCE}.${"a".repeat(26)}`)
 })
 
 test("a claim is signed and checked only over a 43-character base64url nonce", async () => {
@@ -82,13 +72,14 @@ test("a claim is signed and checked only over a 43-character base64url nonce", a
   expect(await verifyClaim(crypto, HOST, route, dotted, claim)).toBe(false)
 })
 
-test("a claim signed by the route's own key holds, carries only the public half, and its signature is 64 bytes", async () => {
+test("a claim signed by the route's own key holds, carries only the public half, and its signature is an ML-DSA-65 one", async () => {
   const { crypto } = world()
   const key = await crypto.mint("sign")
   const route = await routeOf(crypto, key)
   const claim = await signClaim(crypto, key, HOST, NONCE, route)
-  expect(claim.publicKey).toEqual({ kty: "EC", crv: "P-256", x: key.publicJwk.x!, y: key.publicJwk.y! })
-  expect(fromBase64Url(claim.signature)?.length).toBe(64)
+  expect(claim.publicKey).toBe(base64UrlOf(key.public))
+  expect(fromBase64Url(claim.signature)?.length).toBe(SIGNATURE_BYTES)
+  expect(encodeRouteControl(claim).length).toBeLessThan(ROUTE_CONTROL_FRAME_BOUND)
   expect(await verifyClaim(crypto, HOST, route, NONCE, claim)).toBe(true)
 })
 
@@ -101,7 +92,7 @@ test("a claim signed for one relay is refused by another", async () => {
   expect(await verifyClaim(crypto, "relay-b.example", route, NONCE, claim)).toBe(false)
 })
 
-test("a claim is refused for another route, another nonce, a key that does not hash to the route, a public key carrying d, a bad signature, and a host that is not one", async () => {
+test("a claim is refused for another route, another nonce, a key that does not hash to the route, a key that is not one, a bad signature, and a host that is not one", async () => {
   const { crypto } = world()
   const key = await crypto.mint("sign")
   const other = await crypto.mint("sign")
@@ -111,10 +102,9 @@ test("a claim is refused for another route, another nonce, a key that does not h
   expect(await verifyClaim(crypto, HOST, otherRoute, NONCE, claim)).toBe(false)
   expect(await verifyClaim(crypto, HOST, route, OTHER_NONCE, claim)).toBe(false)
   expect(await verifyClaim(crypto, HOST, route, NONCE, await signClaim(crypto, other, HOST, NONCE, otherRoute))).toBe(false)
-  const swapped: RouteClaim = { ...claim, publicKey: { kty: "EC", crv: "P-256", x: other.publicJwk.x!, y: other.publicJwk.y! } }
+  const swapped: RouteClaim = { ...claim, publicKey: base64UrlOf(other.public) }
   expect(await verifyClaim(crypto, HOST, route, NONCE, swapped)).toBe(false)
-  const carrying = { ...claim, publicKey: { ...claim.publicKey, d: "AA" } } as unknown as RouteClaim
-  expect(await verifyClaim(crypto, HOST, route, NONCE, carrying)).toBe(false)
+  for (const publicKey of [claim.publicKey.slice(0, -2), `${claim.publicKey}A`, base64UrlOf(key.secret)]) expect(await verifyClaim(crypto, HOST, route, NONCE, { ...claim, publicKey })).toBe(false)
   for (const signature of ["not base64!!", "", "AAAA", "=", `${claim.signature}=`, claim.signature.slice(0, -2)]) {
     expect(await verifyClaim(crypto, HOST, route, NONCE, { ...claim, signature })).toBe(false)
   }
@@ -175,7 +165,8 @@ test("route controls parse only in their exact shapes", async () => {
     { t: "challenge", nonce: "n".repeat(4097) },
     { t: "refused", reason: "r".repeat(4097) },
     { t: "claim", publicKey: claim.publicKey, signature: "s", extra: 1 },
-    { t: "claim", publicKey: { ...claim.publicKey, d: "AA" }, signature: "s" },
+    { t: "claim", publicKey: claim.publicKey.slice(1), signature: claim.signature },
+    { t: "claim", publicKey: claim.publicKey, signature: claim.signature.slice(1) },
     { t: "unknown" },
   ]
   for (const control of refused) expect(parseRouteControl(JSON.stringify(control))).toBeNull()

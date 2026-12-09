@@ -41,7 +41,7 @@ import {
   keptErrors,
   nameOf,
 } from "./index"
-import { seededCryptography } from "./crypto"
+import { cryptographyOf } from "./post-quantum"
 
 export const FAKE_START = 1_767_603_600_000
 
@@ -241,10 +241,10 @@ export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number
   })
   const cryptoOf = (crypto: Cryptography): Cryptography => ({
     mint: (use) => count("crypto.mint", () => crypto.mint(use)),
-    point: (publicJwk) => count("crypto.point", () => crypto.point(publicJwk)),
-    agree: (privateJwk, point) => count("crypto.agree", () => crypto.agree(privateJwk, point)),
-    sign: (privateJwk, message) => count("crypto.sign", () => crypto.sign(privateJwk, message)),
-    verify: (publicJwk, message, signature) => count("crypto.verify", () => crypto.verify(publicJwk, message, signature)),
+    encapsulate: (publicKey) => count("crypto.encapsulate", () => crypto.encapsulate(publicKey)),
+    decapsulate: (secret, cipherText) => count("crypto.decapsulate", () => crypto.decapsulate(secret, cipherText)),
+    sign: (secret, message) => count("crypto.sign", () => crypto.sign(secret, message)),
+    verify: (publicKey, message, signature) => count("crypto.verify", () => crypto.verify(publicKey, message, signature)),
     digest: (bytes) => count("crypto.digest", () => crypto.digest(bytes)),
     derive: (secret, salt, info, length) => count("crypto.derive", () => crypto.derive(secret, salt, info, length)),
     sealer: (key) => count("crypto.sealer", () => crypto.sealer(key)),
@@ -1215,7 +1215,7 @@ export const fakeWorld = (startsAt: number): FakeWorld => {
   const lines = fakeLines()
   const http: FakeHttp = { ...scripted, send: (request, signal) => (request.socket === null ? scripted.send(request, signal) : sockets.send(request, signal)) }
   return {
-    world: { program: FAKE_PROGRAM, clock, gauges, ids: seqIds(), random: seededRandom(0n), crypto: seededCryptography(seededRandom(1n)), env, processes, files, http, sockets, lines },
+    world: { program: FAKE_PROGRAM, clock, gauges, ids: seqIds(), random: seededRandom(0n), crypto: cryptographyOf(seededRandom(1n)), env, processes, files, http, sockets, lines },
     clock,
     gauges,
     env,

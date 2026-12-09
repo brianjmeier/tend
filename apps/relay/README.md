@@ -10,9 +10,13 @@ keeps".
 
 ## What a relay can see, and what it cannot
 
-The seal is a P-256 agreement against the daemon's own key and a one-time key,
-and AES-256-GCM each way. The phone learns the daemon's fingerprint from the
-pairing link, so it talks to that daemon and no other.
+The seal is an X-Wing agreement, X25519 joined with ML-KEM-768, so a recording
+of it stays sealed against a quantum computer as well as against today's. It
+agrees one secret with the daemon's own key and one with a key the phone makes
+for that line, and then seals with AES-256-GCM each way. Every signature, the
+daemon's claim to its route and a phone's pairing and proof, is ML-DSA-65. The
+phone learns the daemon's fingerprint from the pairing link, so it talks to
+that daemon and no other.
 
 A relay sees all of this, and nothing more:
 
@@ -22,11 +26,12 @@ A relay sees all of this, and nothing more:
   daemon's route public key. On each line the relay sends a `challenge`, and
   the daemon's `claim` holds that public key and its signature of the
   challenge. The relay answers with a `hello` that holds its own address.
-- **Each phone's handshake.** From the phone, 86 bytes: a one-time public key
-  and the daemon's fingerprint. From the daemon, 147 bytes: the daemon's seal
-  public key, a one-time public key and a 16-byte proof. With the claim's key
-  and the welcome's key, a relay can tie a route to a fingerprint, and so to
-  every phone that pairs with that daemon.
+- **Each phone's handshake.** From the phone, 1237 bytes: a one-time public
+  key and the daemon's fingerprint. From the daemon, 2337 bytes: the daemon's
+  seal public key and a secret sealed to the phone's one-time key. From the
+  phone again, 1121 bytes: a secret sealed to the daemon's key. With the
+  claim's key and the welcome's key, a relay can tie a route to a fingerprint,
+  and so to every phone that pairs with that daemon.
 - **The sealed frames' outside:** how long each one is, when it passed, which
   way, and on which phone's line. Each new phone line is a `pipe-open`, and
   how many bytes each end has read is a `pipe-ack` from the daemon and an
@@ -42,9 +47,9 @@ A relay sees all of this, and nothing more:
   a busy stream from a small one, to the nearest size. So it knows that a
   phone is in use and roughly how much moved, and from that it can sometimes
   guess what kind of call was made. By size alone it cannot tell one short
-  call from another. Pairing a new phone is a longer frame than proving a
-  paired one, so a relay can tell those two apart, and a phone whose name
-  takes more than about 180 bytes is admitted in a longer frame than others.
+  call from another, nor pairing a new phone from proving a paired one: both
+  are 16 KiB, whatever the phone's name. A phone whose name takes more than
+  about 180 bytes is admitted in a longer frame than others.
 - **Whether a phone on a line has proved itself:** the daemon sends
   `pipe-admitted` when it has, so the relay stops holding that line to a
   stranger's bound.
@@ -90,6 +95,12 @@ stay up, not one you trust to keep secrets.
   daemon's own keys", holds the proof to its line.
 - `packages/protocol/src/seal.test.ts`, "a welcome from another daemon, even a
   well-formed one, does not finish", holds the phone to its daemon.
+- `packages/protocol/src/seal.test.ts`, "both ends name their session alike,
+  another handshake with the same daemon is another session, and nothing a
+  relay carried names it", holds the session to the two ends.
+- `packages/protocol/src/phone.test.ts`, "to a relay, pairing a phone under any
+  name it may have and proving a paired one are frames of one size", holds
+  the two to one size.
 
 ## What each host keeps
 

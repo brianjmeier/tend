@@ -1,4 +1,5 @@
 import { TEND_HAND, type WordsFound, type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
+import { SEAL_VERSION } from "../../../packages/protocol/src/seal"
 import { programOf, programsFound, shownNamesOf, type Adapters, type Made } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type Chosen, type Here as ProgramsHere, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { onDaemon } from "../../../packages/programs/src/environment"
@@ -1058,7 +1059,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return why === null ? start() : refused("invalid", why)
   }
   const relayHere = relayRunner({ processes: world.processes, program: world.program, code: sdk, port: RELAY_HERE_PORT, changed: () => changes.touch(), report })
-  const phoneHere = phone({ world, folder: `${under}/phone`, serve: (arrived) => door(arrived), app, relayHere, changed: () => changes.touch(), report })
+  const phoneHere = phone({ world, folder: `${under}/phone/seal-${SEAL_VERSION}`, serve: (arrived) => door(arrived), app, relayHere, changed: () => changes.touch(), report })
   const table: readonly Handler[] = [
     procedure("roles.list", "app", async () => registry().roles()),
       reading("roles.words", "app", async (input) => {

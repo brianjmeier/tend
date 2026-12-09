@@ -4,7 +4,8 @@ import { FAKE_START, fakeWorld, seededRandom } from "../../world/src/fake"
 import type { Random } from "../../world/src/index"
 import { LINE_PIECE_BYTES, linePieces } from "./phone"
 import { ROUTE_FRAME_BOUND } from "./relay"
-import { SEAL_FRAME_BOUND, SEAL_STEP_ABOVE, SEAL_STEPS, SEAL_TAG_BYTES, daemonSeal, decodePlain, phoneHello, sealFingerprint, type Seal } from "./seal"
+import { SEAL_FRAME_BOUND, SEAL_STEP_ABOVE, SEAL_STEPS, SEAL_TAG_BYTES, decodePlain, type Seal } from "./seal"
+import { shaken } from "../test-support/handshake"
 
 const SEED = 20261204n
 
@@ -48,13 +49,7 @@ const plainDrawn = (draw: Draw, length: number): Uint8Array => {
 
 const opened = async (): Promise<{ readonly phone: Seal; readonly daemon: Seal }> => {
   const crypto = fakeWorld(FAKE_START).world.crypto
-  const key = await crypto.mint("agree")
-  const fingerprint = await sealFingerprint(crypto, key.publicJwk)
-  if (fingerprint === null) throw new Error("a minted key has no fingerprint")
-  const hello = await phoneHello(crypto, fingerprint)
-  const daemon = await daemonSeal(crypto, key, hello.hello)
-  if (daemon.kind !== "opened") throw new Error(`refused: ${daemon.why}`)
-  return { phone: await hello.finish(daemon.welcome), daemon: daemon.seal }
+  return shaken(crypto, await crypto.mint("agree"))
 }
 
 const sameBytes = (one: Uint8Array, other: Uint8Array): boolean => one.length === other.length && one.every((byte, at) => byte === other[at])

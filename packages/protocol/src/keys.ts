@@ -1,4 +1,4 @@
-import type { KeyPair } from "../../world/src/index"
+import { AGREE_PUBLIC_BYTES, KEY_SECRET_BYTES, SIGN_PUBLIC_BYTES, type KeyPair, type KeyUse } from "../../world/src/index"
 import { isRecord } from "./decode"
 
 const BASE32 = "abcdefghijklmnopqrstuvwxyz234567"
@@ -48,18 +48,15 @@ export const fromBase64Url = (text: string): Uint8Array | null => {
   return Uint8Array.from(binary, (letter) => letter.charCodeAt(0))
 }
 
-const isP256Jwk = (value: unknown, isPrivate: boolean): value is JsonWebKey =>
-  isRecord(value)
-  && value.kty === "EC"
-  && value.crv === "P-256"
-  && typeof value.x === "string"
-  && typeof value.y === "string"
-  && (isPrivate ? typeof value.d === "string" : !("d" in value))
+export const isBase64UrlOf = (value: unknown, bytes: number): value is string => typeof value === "string" && value.length === Math.ceil((bytes * 4) / 3) && fromBase64Url(value)?.length === bytes
 
-export const decodeKeyPair = (value: unknown): KeyPair | null => {
-  if (!isRecord(value)) return null
-  const { privateJwk, publicJwk } = value
-  if (!isP256Jwk(privateJwk, true) || !isP256Jwk(publicJwk, false)) return null
-  if (privateJwk.x !== publicJwk.x || privateJwk.y !== publicJwk.y) return null
-  return { privateJwk, publicJwk }
+export type KeptKeyPair = { readonly secret: string; readonly public: string }
+
+export const keptKeyPair = (key: KeyPair): KeptKeyPair => ({ secret: base64UrlOf(key.secret), public: base64UrlOf(key.public) })
+
+export const PUBLIC_KEY_BYTES: Readonly<Record<KeyUse, number>> = { agree: AGREE_PUBLIC_BYTES, sign: SIGN_PUBLIC_BYTES }
+
+export const decodeKeyPair = (value: unknown, use: KeyUse): KeyPair | null => {
+  if (!isRecord(value) || !isBase64UrlOf(value.secret, KEY_SECRET_BYTES) || !isBase64UrlOf(value.public, PUBLIC_KEY_BYTES[use])) return null
+  return { secret: fromBase64Url(value.secret)!, public: fromBase64Url(value.public)! }
 }

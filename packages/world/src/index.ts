@@ -61,9 +61,20 @@ export type Random = {
 
 export type KeyUse = "agree" | "sign"
 
+export const KEY_SECRET_BYTES = 32
+export const AGREE_PUBLIC_BYTES = 1216
+export const AGREE_CIPHER_BYTES = 1120
+export const SIGN_PUBLIC_BYTES = 1952
+export const SIGNATURE_BYTES = 3309
+
 export type KeyPair = {
-  readonly privateJwk: JsonWebKey
-  readonly publicJwk: JsonWebKey
+  readonly secret: Uint8Array
+  readonly public: Uint8Array
+}
+
+export type Encapsulated = {
+  readonly cipherText: Uint8Array
+  readonly secret: Uint8Array
 }
 
 export type Sealer = {
@@ -73,14 +84,16 @@ export type Sealer = {
 
 export type Cryptography = {
   mint(use: KeyUse): Promise<KeyPair>
-  point(publicJwk: JsonWebKey): Promise<Uint8Array | null>
-  agree(privateJwk: JsonWebKey, point: Uint8Array): Promise<Uint8Array | null>
-  sign(privateJwk: JsonWebKey, message: Uint8Array): Promise<Uint8Array>
-  verify(publicJwk: JsonWebKey, message: Uint8Array, signature: Uint8Array): Promise<boolean>
+  encapsulate(publicKey: Uint8Array): Promise<Encapsulated | null>
+  decapsulate(secret: Uint8Array, cipherText: Uint8Array): Promise<Uint8Array | null>
+  sign(secret: Uint8Array, message: Uint8Array): Promise<Uint8Array>
+  verify(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array): Promise<boolean>
   digest(bytes: Uint8Array): Promise<Uint8Array>
   derive(secret: Uint8Array, salt: Uint8Array, info: Uint8Array, length: number): Promise<Uint8Array>
   sealer(key: Uint8Array): Promise<Sealer>
 }
+
+export type Verifying = Pick<Cryptography, "digest" | "verify">
 
 export const hexOf = (bytes: Uint8Array): string => [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")
 

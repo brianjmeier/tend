@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 
+import { base64UrlOf } from "../../../../packages/protocol/src/keys"
 import { DEVICE_NAME_WORDS, type DeviceKey } from "../../../../packages/protocol/src/phone"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { Files, World } from "../../../../packages/world/src/index"
@@ -27,7 +28,7 @@ const worldOf = (fake: FakeWorld, files: Files): Pick<World, "clock" | "crypto" 
 
 const keyOf = async (fake: FakeWorld): Promise<DeviceKey> => {
   const minted = await fake.world.crypto.mint("sign")
-  return { kty: "EC", crv: "P-256", x: minted.publicJwk.x!, y: minted.publicJwk.y! }
+  return base64UrlOf(minted.public)
 }
 
 test("a revoke written while a phone's last seen is still being written stays revoked when the daemon reads its phones again", async () => {

@@ -65,7 +65,9 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
 
   const heardSealed = async (bytes: Uint8Array): Promise<void> => {
     if (seal === null) {
-      seal = await hello.finish(bytes)
+      const finished = await hello.finish(bytes)
+      line?.send(finished.finished)
+      seal = finished.seal
       welcomed.resolve(seal)
       return
     }
@@ -139,7 +141,7 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
     return one
   }
 
-  const keyOf = (device: KeyPair): DeviceKey => ({ kty: "EC", crv: "P-256", x: device.publicJwk.x!, y: device.publicJwk.y! })
+  const keyOf = (device: KeyPair): DeviceKey => base64UrlOf(device.public)
 
   const orClosed = <T>(waiting: Promise<T>): Promise<T> =>
     Promise.race([waiting, closed.promise.then(({ code, reason }) => Promise.reject(new Error(`the line closed ${code}: ${reason}`)))])
@@ -149,14 +151,14 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
   return {
     pair: async (code, device, name, signedFor) => {
       const nonce = await orClosed(challenged.promise)
-      const signature = base64UrlOf(await crypto.sign(device.privateJwk, pairMessage(signedFor, opened?.session ?? "", code, nonce)))
+      const signature = base64UrlOf(await crypto.sign(device.secret, pairMessage(signedFor, opened?.session ?? "", code, nonce)))
       const heard = verdict()
       sendSealed(lineControl({ kind: "pair", code, key: keyOf(device), name, signature }))
       return heard
     },
     prove: async (device, signedFor) => {
       const nonce = await orClosed(challenged.promise)
-      const signature = base64UrlOf(await crypto.sign(device.privateJwk, proveMessage(signedFor, opened?.session ?? "", nonce)))
+      const signature = base64UrlOf(await crypto.sign(device.secret, proveMessage(signedFor, opened?.session ?? "", nonce)))
       const heard = verdict()
       sendSealed(lineControl({ kind: "prove", key: keyOf(device), signature }))
       return heard

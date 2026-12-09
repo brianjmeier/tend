@@ -1,5 +1,5 @@
 import { ROUTE_CHUNK_HEADER_BYTES, ROUTE_FRAME_BOUND, ROUTE_MALFORMED_CODE, parseRoutePath } from "../../../packages/protocol/src/relay"
-import { sleep, thrownWords, within, type Cryptography, type Random } from "../../../packages/world/src/index"
+import { sleep, thrownWords, within, type Verifying, type Random } from "../../../packages/world/src/index"
 import { answerRelayHttp, createRelayCore, type EndpointAddress, type EndpointSession, type PipeSession, type RelayClock, type RouteSocket } from "./core"
 import { ENDS_WITH_PARENT } from "../../../packages/protocol/src/relay-here"
 
@@ -12,7 +12,7 @@ export type RelayProgramOptions = {
   readonly port: number
   readonly clock: RelayClock
   readonly random: Random
-  readonly crypto: Cryptography
+  readonly crypto: Verifying
   readonly publicUrl: string | null
   readonly report: (line: string) => void
 }

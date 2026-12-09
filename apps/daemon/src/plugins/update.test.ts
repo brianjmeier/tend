@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { PluginSheet } from "../../../../packages/protocol/src/index"
-import { systemCryptography } from "../../../../packages/world/src/crypto"
+import { systemCryptography } from "../../../../packages/world/src/post-quantum"
 import { servedIn } from "./test-support/served"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import type { Files } from "../../../../packages/world/src/index"

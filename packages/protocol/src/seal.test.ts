@@ -1,17 +1,21 @@
 import { describe, expect, test } from "bun:test"
 
 import { FAKE_START, fakeWorld } from "../../world/src/fake"
-import type { Cryptography } from "../../world/src/index"
+import { AGREE_PUBLIC_BYTES, type Cryptography, type KeyPair } from "../../world/src/index"
+import { finishedOn, shaken, welcomed } from "../test-support/handshake"
 import { unmarking } from "../test-support/unmarking"
-import { decodeKeyPair } from "./keys"
+import { base64UrlOf, decodeKeyPair, keptKeyPair } from "./keys"
 import { LINE_PIECE_BYTES, LINE_REQUEST_BYTES_BOUND, lineControl, linePieces } from "./phone"
 import { ROUTE_FRAME_BOUND, ROUTE_PIPE_BACKLOG_BOUND } from "./relay"
 import {
   SEAL_FINGERPRINT,
+  SEAL_FINISH_BYTES,
   SEAL_FRAME_BOUND,
+  SEAL_HELLO_BYTES,
   SEAL_STEP_ABOVE,
   SEAL_STEPS,
   SEAL_TAG_BYTES,
+  SEAL_WELCOME_BYTES,
   SealBroken,
   daemonSeal,
   encodePlainChunk,
@@ -19,28 +23,17 @@ import {
   phoneHello,
   readSealed,
   sealFingerprint,
+  type Seal,
 } from "./seal"
+
+const concatOf = (...parts: readonly Uint8Array[]): Uint8Array => Uint8Array.from(parts.flatMap((part) => [...part]))
 
 const text = (value: string): Uint8Array => new TextEncoder().encode(value)
 const read = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
 
 const cryptoOf = (): Cryptography => fakeWorld(FAKE_START).world.crypto
 
-const fingerprintOf = async (crypto: Cryptography, publicJwk: JsonWebKey): Promise<string> => {
-  const fingerprint = await sealFingerprint(crypto, publicJwk)
-  if (fingerprint === null) throw new Error("a minted key has no fingerprint")
-  return fingerprint
-}
-
-const P256_PRIME = 2n ** 256n - 2n ** 224n + 2n ** 192n + 2n ** 96n - 1n
-
-const mirrored = (bytes: Uint8Array, point: number): Uint8Array => {
-  const out = bytes.slice()
-  const y = out.subarray(point + 33, point + 65)
-  const negated = (P256_PRIME - BigInt(`0x${[...y].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`)).toString(16).padStart(64, "0")
-  y.set(Uint8Array.from(negated.match(/../g) ?? [], (pair) => parseInt(pair, 16)))
-  return out
-}
+const fingerprintOf = (crypto: Cryptography, publicKey: Uint8Array): Promise<string> => sealFingerprint(crypto, publicKey)
 
 const sealedLengths = async (lengths: readonly number[]): Promise<number[]> => {
   const { phone } = await opened(cryptoOf())
@@ -49,29 +42,33 @@ const sealedLengths = async (lengths: readonly number[]): Promise<number[]> => {
   return sealed
 }
 
-const opened = async (crypto: Cryptography) => {
-  const key = await crypto.mint("agree")
-  const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.publicJwk))
-  const daemon = await daemonSeal(crypto, key, phone.hello)
-  if (daemon.kind !== "opened") throw new Error(`refused: ${daemon.why}`)
-  return { key, hello: phone.hello, welcome: daemon.welcome, phone: await phone.finish(daemon.welcome), daemon: daemon.seal }
+const opened = async (crypto: Cryptography) => shaken(crypto, await crypto.mint("agree"))
+
+const changed = (bytes: Uint8Array, at: number): Uint8Array => {
+  const out = bytes.slice()
+  out[at] = (out[at] ?? 0) ^ 1
+  return out
 }
+
+const brokenBetween = async (phone: Seal, daemon: Seal): Promise<readonly [boolean, boolean]> => [
+  await daemon.open(await phone.seal(text("up"))).then(() => false, (error: unknown) => error instanceof SealBroken),
+  await phone.open(await daemon.seal(text("down"))).then(() => false, (error: unknown) => error instanceof SealBroken),
+]
 
 describe("the daemon's key", () => {
   test("a fingerprint is 32 base32 letters, the same for the same key and another for another", async () => {
     const crypto = cryptoOf()
     const one = await crypto.mint("agree")
     const two = await crypto.mint("agree")
-    const first = await fingerprintOf(crypto, one.publicJwk)
+    const first = await fingerprintOf(crypto, one.public)
     expect(first).toMatch(SEAL_FINGERPRINT)
-    expect(await sealFingerprint(crypto, one.publicJwk)).toBe(first)
-    expect(await sealFingerprint(crypto, two.publicJwk)).not.toBe(first)
-    expect(await sealFingerprint(crypto, one.privateJwk)).toBeNull()
+    expect(await sealFingerprint(crypto, one.public)).toBe(first)
+    expect(await sealFingerprint(crypto, two.public)).not.toBe(first)
   })
 
   test("a stored seal key reads back as a key pair", async () => {
     const key = await cryptoOf().mint("agree")
-    expect(decodeKeyPair(JSON.parse(JSON.stringify(key)))).toEqual(key)
+    expect(decodeKeyPair(JSON.parse(JSON.stringify(keptKeyPair(key))), "agree")).toEqual(key)
   })
 })
 
@@ -86,20 +83,18 @@ describe("the handshake", () => {
     }
   })
 
-  test("both ends name their session by the same digest of the handshake, and another handshake with the same daemon is another session", async () => {
+  test("both ends name their session alike, another handshake with the same daemon is another session, and nothing a relay carried names it", async () => {
     const crypto = cryptoOf()
-    const { key, phone, daemon } = await opened(crypto)
-    const again = await phoneHello(crypto, await fingerprintOf(crypto, key.publicJwk))
-    const second = await daemonSeal(crypto, key, again.hello)
-    if (second.kind !== "opened") throw new Error(second.why)
-    const secondPhone = await again.finish(second.welcome)
-    expect([phone.session === daemon.session, secondPhone.session === second.seal.session, phone.session === secondPhone.session, phone.session]).toEqual([true, true, false, expect.stringMatching(/^[A-Za-z0-9_-]{43}$/)])
+    const { key, hello, welcome, finish, phone, daemon } = await opened(crypto)
+    const second = await shaken(crypto, key)
+    const digests = await Promise.all([concatOf(hello, welcome, finish), concatOf(hello, welcome), hello, welcome, finish].map(async (bytes) => base64UrlOf(await crypto.digest(bytes))))
+    expect([phone.session === daemon.session, second.phone.session === second.daemon.session, phone.session === second.phone.session, phone.session, digests.includes(phone.session)]).toEqual([true, true, false, expect.stringMatching(/^[A-Za-z0-9_-]{43}$/), false])
   })
 
   test("a fake world shakes hands in the same bytes every run, so every key and nonce came from the world", async () => {
     const first = await opened(cryptoOf())
     const again = await opened(cryptoOf())
-    expect([again.hello, again.welcome, await again.phone.seal(text("same"))]).toEqual([first.hello, first.welcome, await first.phone.seal(text("same"))])
+    expect([again.hello, again.welcome, again.finish, await again.phone.seal(text("same"))]).toEqual([first.hello, first.welcome, first.finish, await first.phone.seal(text("same"))])
   })
 
   test("what the relay carries is not what was said, and is as long as the seal's smallest size and a tag", async () => {
@@ -109,7 +104,7 @@ describe("the handshake", () => {
     expect(sealed.length).toBe(256 + SEAL_TAG_BYTES)
   })
 
-  test("under the cipher go the words, one byte of 0x80 and zeros, with keys drawn under the label tend seal v2", async () => {
+  test("under the cipher go the words, one byte of 0x80 and zeros, with keys drawn under the label tend seal v3", async () => {
     const crypto = cryptoOf()
     const labels: string[] = []
     const sealedPlain: number[][] = []
@@ -130,13 +125,9 @@ describe("the handshake", () => {
         }
       },
     }
-    const key = await crypto.mint("agree")
-    const hello = await phoneHello(watched, await fingerprintOf(crypto, key.publicJwk))
-    const daemon = await daemonSeal(crypto, key, hello.hello)
-    if (daemon.kind !== "opened") throw new Error("refused")
-    const phone = await hello.finish(daemon.welcome)
+    const { phone } = await shaken(crypto, await crypto.mint("agree"), watched)
     await phone.seal(text("one"))
-    expect(labels).toEqual(["tend seal v2"])
+    expect(labels).toEqual(["tend seal v3"])
     expect(sealedPlain).toEqual([[...text("one"), 0x80, ...new Uint8Array(256 - 4)]])
   })
 
@@ -183,27 +174,31 @@ describe("the handshake", () => {
     await expect(phone.seal(new Uint8Array(SEAL_FRAME_BOUND + 1))).rejects.toThrow("a frame larger than the seal carries")
   })
 
-  test("the hello and the welcome keep their lengths, and say the seal is the padded one", async () => {
-    const { hello, welcome } = await opened(cryptoOf())
-    expect([hello.length, hello[0], welcome.length, welcome[0]]).toEqual([86, 2, 147, 2])
+  test("the hello, the welcome and the finish keep their lengths, and each says the seal is the third", async () => {
+    const { hello, welcome, finish } = await opened(cryptoOf())
+    expect([hello.length, hello[0], welcome.length, welcome[0], finish.length, finish[0]]).toEqual([1237, 3, 2337, 3, 1121, 3])
+    expect([SEAL_HELLO_BYTES, SEAL_WELCOME_BYTES, SEAL_FINISH_BYTES]).toEqual([1237, 2337, 1121])
   })
 
-  test("a hello or a welcome of the seal from before padding is refused", async () => {
+  test("a hello, a welcome or a finish of the seal before is refused", async () => {
     const crypto = cryptoOf()
     const key = await crypto.mint("agree")
-    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.publicJwk))
-    const daemon = await daemonSeal(crypto, key, phone.hello)
-    if (daemon.kind !== "opened") throw new Error("refused")
-    const before = (bytes: Uint8Array): Uint8Array => Uint8Array.of(1, ...bytes.subarray(1))
+    const before = (bytes: Uint8Array): Uint8Array => Uint8Array.of(2, ...bytes.subarray(1))
+    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.public))
     expect(await daemonSeal(crypto, key, before(phone.hello))).toEqual({ kind: "refused", why: "not a hello this seal knows" })
+    const daemon = await welcomed(crypto, key, phone.hello)
     await expect(phone.finish(before(daemon.welcome))).rejects.toThrow("not a welcome this seal knows")
+    const again = await phoneHello(crypto, await fingerprintOf(crypto, key.public))
+    const answered = await welcomed(crypto, key, again.hello)
+    const { finished } = await again.finish(answered.welcome)
+    expect(await answered.finish(before(finished))).toEqual({ kind: "refused", why: "not a finish this seal knows" })
   })
 
-  test("a phone expecting another daemon is refused before any agreement", async () => {
+  test("a phone expecting another daemon is refused before any secret", async () => {
     const crypto = cryptoOf()
     const key = await crypto.mint("agree")
     const other = await crypto.mint("agree")
-    const phone = await phoneHello(crypto, await fingerprintOf(crypto, other.publicJwk))
+    const phone = await phoneHello(crypto, await fingerprintOf(crypto, other.public))
     expect(await daemonSeal(crypto, key, phone.hello)).toEqual({ kind: "refused", why: "the phone expects another daemon" })
   })
 
@@ -211,45 +206,61 @@ describe("the handshake", () => {
     const crypto = cryptoOf()
     const key = await crypto.mint("agree")
     const impostor = await crypto.mint("agree")
-    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.publicJwk))
-    const forged = await phoneHello(crypto, await fingerprintOf(crypto, impostor.publicJwk))
-    const answer = await daemonSeal(crypto, impostor, forged.hello)
-    if (answer.kind !== "opened") throw new Error("the impostor could not open its own line")
+    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.public))
+    const forged = await phoneHello(crypto, await fingerprintOf(crypto, impostor.public))
+    const answer = await welcomed(crypto, impostor, forged.hello)
     await expect(phone.finish(answer.welcome)).rejects.toThrow("the welcome is another daemon's")
   })
 
-  test("a relay that changes the welcome's ephemeral point breaks it", async () => {
+  test("a relay that changes one bit of the hello's key, the welcome's secret or the finish's secret leaves two ends that cannot read each other", async () => {
     const crypto = cryptoOf()
     const key = await crypto.mint("agree")
-    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.publicJwk))
-    const daemon = await daemonSeal(crypto, key, phone.hello)
-    if (daemon.kind !== "opened") throw new Error("refused")
-    const tampered = daemon.welcome.slice()
-    tampered[70] = (tampered[70] ?? 0) ^ 1
-    await expect(phone.finish(tampered)).rejects.toThrow(SealBroken)
+    const fingerprint = await fingerprintOf(crypto, key.public)
+    const meddled = async (at: "hello" | "welcome" | "finish") => {
+      const hello = await phoneHello(crypto, fingerprint)
+      const daemon = await welcomed(crypto, key, at === "hello" ? changed(hello.hello, 1 + 600) : hello.hello)
+      const phone = await hello.finish(at === "welcome" ? changed(daemon.welcome, SEAL_WELCOME_BYTES - 1) : daemon.welcome)
+      return brokenBetween(phone.seal, await finishedOn(daemon, at === "finish" ? changed(phone.finished, SEAL_FINISH_BYTES - 1) : phone.finished))
+    }
+    expect([await meddled("hello"), await meddled("welcome"), await meddled("finish")]).toEqual([
+      [true, true],
+      [true, true],
+      [true, true],
+    ])
   })
 
-  test("a relay that mirrors a point, which leaves every agreement the same, still breaks the handshake", async () => {
+  test("a relay in the middle that answers the phone with a secret of its own, and the daemon with a key of its own, still holds neither end's keys", async () => {
     const crypto = cryptoOf()
     const key = await crypto.mint("agree")
-    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.publicJwk))
-    const daemon = await daemonSeal(crypto, key, mirrored(phone.hello, 1))
-    if (daemon.kind !== "opened") throw new Error(`refused: ${daemon.why}`)
-    await expect(phone.finish(daemon.welcome)).rejects.toThrow("a frame that is not the next one from the other end")
-    const again = await phoneHello(crypto, await fingerprintOf(crypto, key.publicJwk))
-    const honest = await daemonSeal(crypto, key, again.hello)
-    if (honest.kind !== "opened") throw new Error(`refused: ${honest.why}`)
-    await expect(again.finish(mirrored(honest.welcome, 1 + 65))).rejects.toThrow("a frame that is not the next one from the other end")
+    const relayKey = await crypto.mint("agree")
+    const hello = await phoneHello(crypto, await fingerprintOf(crypto, key.public))
+    const toRelay = await welcomed(crypto, key, concatOf(hello.hello.subarray(0, 1), relayKey.public, hello.hello.subarray(1 + AGREE_PUBLIC_BYTES)))
+    const toPhone = await crypto.encapsulate(hello.hello.subarray(1, 1 + AGREE_PUBLIC_BYTES))
+    if (toPhone === null) throw new Error("the phone's key takes no secret")
+    const phone = await hello.finish(concatOf(Uint8Array.of(3), key.public, toPhone.cipherText))
+    expect(await brokenBetween(phone.seal, await finishedOn(toRelay, phone.finished))).toEqual([true, true])
   })
 
-  test("a hello that is not one, or whose point is off the curve, is refused in words", async () => {
+  test("a hello that is not one, or whose key is not one, is refused in words", async () => {
     const crypto = cryptoOf()
     const key = await crypto.mint("agree")
-    expect(await daemonSeal(crypto, key, new Uint8Array([2, 3, 4]))).toEqual({ kind: "refused", why: "not a hello this seal knows" })
-    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.publicJwk))
-    const offCurve = phone.hello.slice()
-    offCurve[5] = (offCurve[5] ?? 0) ^ 0xff
-    expect(await daemonSeal(crypto, key, offCurve)).toEqual({ kind: "refused", why: "the hello's point is not on the curve" })
+    expect(await daemonSeal(crypto, key, new Uint8Array([3, 3, 4]))).toEqual({ kind: "refused", why: "not a hello this seal knows" })
+    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.public))
+    const noKey = phone.hello.slice()
+    noKey.fill(0, 1, 1 + AGREE_PUBLIC_BYTES)
+    expect(await daemonSeal(crypto, key, noKey)).toEqual({ kind: "refused", why: "the hello's key is not one" })
+  })
+
+  test("a finish that is not one is refused in words, and the line does not open", async () => {
+    const crypto = cryptoOf()
+    const key = await crypto.mint("agree")
+    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.public))
+    const daemon = await welcomed(crypto, key, phone.hello)
+    const { finished } = await phone.finish(daemon.welcome)
+    expect([await daemon.finish(finished.subarray(1)), await daemon.finish(new Uint8Array(SEAL_FINISH_BYTES).fill(0, 1).fill(3, 0, 1))]).toEqual([
+      { kind: "refused", why: "not a finish this seal knows" },
+      { kind: "refused", why: "not a finish this seal knows" },
+    ])
   })
 
   test("a fingerprint that is not one says no hello, and a finished hello cannot finish twice", async () => {
@@ -257,9 +268,8 @@ describe("the handshake", () => {
     await expect(phoneHello(crypto, "short")).rejects.toThrow("that is not a daemon's fingerprint")
     await expect(phoneHello(crypto, "a".repeat(31) + "1")).rejects.toThrow("that is not a daemon's fingerprint")
     const key = await crypto.mint("agree")
-    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.publicJwk))
-    const daemon = await daemonSeal(crypto, key, phone.hello)
-    if (daemon.kind !== "opened") throw new Error("refused")
+    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.public))
+    const daemon = await welcomed(crypto, key, phone.hello)
     await phone.finish(daemon.welcome)
     await expect(phone.finish(daemon.welcome)).rejects.toThrow("this hello was already finished")
     await expect(phone.finish(new Uint8Array(3))).rejects.toThrow("this hello was already finished")
@@ -268,7 +278,7 @@ describe("the handshake", () => {
   test("a welcome that is not one is refused", async () => {
     const crypto = cryptoOf()
     const key = await crypto.mint("agree")
-    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.publicJwk))
+    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.public))
     await expect(phone.finish(new Uint8Array(3))).rejects.toThrow("not a welcome this seal knows")
   })
 })
@@ -299,6 +309,48 @@ describe("a line under attack", () => {
     expect(read(await phone.open(down))).toBe("down")
   })
 
+  test("a frame cut short by one byte breaks the seal, and the frame whole still opens after it", async () => {
+    const { phone, daemon } = await opened(cryptoOf())
+    const frame = await phone.seal(text("one"))
+    await expect(daemon.open(frame.subarray(0, frame.length - 1))).rejects.toThrow("a frame that is not the next one from the other end")
+    expect(read(await daemon.open(frame))).toBe("one")
+  })
+
+  test("the first frame each way is sealed at the same count under another key, so the same words are two frames", async () => {
+    const { phone, daemon } = await opened(cryptoOf())
+    const up = await phone.seal(text("same"))
+    const down = await daemon.seal(text("same"))
+    expect(up.length).toBe(down.length)
+    expect(Buffer.from(up).equals(Buffer.from(down))).toBe(false)
+  })
+
+  test("two lines to one daemon share no key: a frame sealed on one opens on neither end of the other", async () => {
+    const crypto = cryptoOf()
+    const key = await crypto.mint("agree")
+    const one = await shaken(crypto, key)
+    const other = await shaken(crypto, key)
+    await expect(other.daemon.open(await one.phone.seal(text("up")))).rejects.toThrow(SealBroken)
+    await expect(other.phone.open(await one.daemon.seal(text("down")))).rejects.toThrow(SealBroken)
+  })
+
+  test("a recorded hello and finish sent again get a fresh welcome, and what the phone sealed on the first line does not open on the second", async () => {
+    const crypto = cryptoOf()
+    const { key, hello, welcome, finish, phone } = await opened(crypto)
+    const replayed = await welcomed(crypto, key, hello)
+    const seal = await finishedOn(replayed, finish)
+    expect(Buffer.from(replayed.welcome).equals(Buffer.from(welcome))).toBe(false)
+    await expect(seal.open(await phone.seal(text("up")))).rejects.toThrow(SealBroken)
+  })
+
+  test("a welcome recorded from one handshake gives another hello to the same daemon a line it cannot read", async () => {
+    const crypto = cryptoOf()
+    const { key, welcome } = await opened(crypto)
+    const later = await phoneHello(crypto, await fingerprintOf(crypto, key.public))
+    const daemon = await welcomed(crypto, key, later.hello)
+    const phone = await later.finish(welcome)
+    expect(await brokenBetween(phone.seal, await finishedOn(daemon, phone.finished))).toEqual([true, true])
+  })
+
   test("a frame too short to carry a tag, or longer than the seal carries, is refused without opening", async () => {
     const { daemon } = await opened(cryptoOf())
     await expect(daemon.open(new Uint8Array(3))).rejects.toThrow("a frame too short to be sealed")
@@ -307,13 +359,9 @@ describe("a line under attack", () => {
 
   test("a frame the other end sealed with no end mark breaks the seal, in words", async () => {
     const crypto = cryptoOf()
-    const key = await crypto.mint("agree")
-    const hello = await phoneHello(unmarking(crypto), await fingerprintOf(crypto, key.publicJwk))
-    const daemon = await daemonSeal(crypto, key, hello.hello)
-    if (daemon.kind !== "opened") throw new Error("refused")
-    const phone = await hello.finish(daemon.welcome)
-    await expect(daemon.seal.open(await phone.seal(text("one")))).rejects.toThrow("a frame with no end mark")
-    expect(await readSealed(daemon.seal, await phone.seal(text("two")))).toEqual({ kind: "broken", why: "The seal is broken: a frame with no end mark." })
+    const { phone, daemon } = await shaken(crypto, await crypto.mint("agree"), unmarking(crypto))
+    await expect(daemon.open(await phone.seal(text("one")))).rejects.toThrow("a frame with no end mark")
+    expect(await readSealed(daemon, await phone.seal(text("two")))).toEqual({ kind: "broken", why: "The seal is broken: a frame with no end mark." })
   })
 
   test("a sealed read is a frame, or a sentence saying why the seal broke", async () => {

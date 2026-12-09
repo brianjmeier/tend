@@ -1,5 +1,6 @@
 import { at, decodeWith, list, struct, text, type At } from "../../../../packages/protocol/src/decode"
 import { deviceKey, deviceNameRefusal, PAIRING_CODE_LETTERS, PAIRING_MINUTES, type CodeEnded, type DeviceKey, type PhoneDevice } from "../../../../packages/protocol/src/phone"
+import { fromBase64Url } from "../../../../packages/protocol/src/keys"
 import { sealFingerprint } from "../../../../packages/protocol/src/seal"
 import { FileError, nowAt, type World } from "../../../../packages/world/src/index"
 
@@ -53,7 +54,10 @@ const readDevices = async (files: World["files"], folder: string): Promise<reado
   return read.value
 }
 
-const deviceIdOf = async (world: Pick<World, "crypto">, key: DeviceKey): Promise<string | null> => sealFingerprint(world.crypto, key)
+const deviceIdOf = async (world: Pick<World, "crypto">, key: DeviceKey): Promise<string | null> => {
+  const publicKey = fromBase64Url(key)
+  return publicKey === null ? null : sealFingerprint(world.crypto, publicKey)
+}
 
 export const devices = async (world: Pick<World, "clock" | "crypto" | "files" | "random">, folder: string): Promise<Devices> => {
   let kept = [...(await readDevices(world.files, folder))]
@@ -128,7 +132,7 @@ export const devices = async (world: Pick<World, "clock" | "crypto" | "files" | 
       const unnamed = deviceNameRefusal(name)
       if (unnamed !== null) return { kind: "refused", why: unnamed }
       const id = await deviceIdOf(world, key)
-      if (id === null) return { kind: "refused", why: "the phone's key is not a P-256 key" }
+      if (id === null) return { kind: "refused", why: "the phone's key is not one" }
       const why = tried(code)
       if (why !== null) return { kind: "refused", why }
       const at = stamp()

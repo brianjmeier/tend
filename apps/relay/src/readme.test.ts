@@ -3,7 +3,7 @@ import { existsSync } from "node:fs"
 import { resolve } from "node:path"
 
 import { ROUTE_FRAME_BOUND, ROUTE_PIPES_PER_ROUTE, ROUTE_UNADMITTED_PIPES, type RouteControl } from "../../../packages/protocol/src/relay"
-import { SEAL_STEP_ABOVE, SEAL_STEPS, SEAL_TAG_BYTES } from "../../../packages/protocol/src/seal"
+import { SEAL_FINISH_BYTES, SEAL_HELLO_BYTES, SEAL_STEP_ABOVE, SEAL_STEPS, SEAL_TAG_BYTES, SEAL_WELCOME_BYTES } from "../../../packages/protocol/src/seal"
 import { realWorld } from "../../../packages/world/src/real"
 import { PAIR_HELD, phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, relayHereOf, relayHereView, RELAY_SHOWN, relayInstructions, relayOnlyHereOf } from "../../../packages/view/src/phone"
 import { RELAY_MAIN } from "../../pack/src/relay"
@@ -44,7 +44,7 @@ test("what the README says a relay sees names every control a relay carries, and
     CONTROLS.filter((control) => !sees.includes(`\`${control}\``)),
     sees.includes("an `ack` from the phone"),
     sees.includes(`a \`ping\` every ${LINK_PING_MS / 1000} seconds`),
-    sees.includes("86 bytes") && sees.includes("147 bytes") && sees.includes(`plus ${SEAL_TAG_BYTES} bytes`),
+    [SEAL_HELLO_BYTES, SEAL_WELCOME_BYTES, SEAL_FINISH_BYTES].every((bytes) => sees.includes(`${bytes} bytes`)) && sees.includes(`plus ${SEAL_TAG_BYTES} bytes`),
     flat.includes(`${SEAL_STEPS[0]} bytes, ${SEAL_STEPS[1] / 1024} KiB, ${SEAL_STEPS[2] / 1024} KiB, and above that the next multiple of ${SEAL_STEP_ABOVE / 1024} KiB`),
     flat.includes(`Anything under ${SEAL_STEPS[0]} bytes is one size`) && flat.includes(`${SEAL_STEPS[0] + SEAL_TAG_BYTES} bytes`),
   ]).toEqual([[], true, true, true, true, true])
@@ -52,7 +52,7 @@ test("what the README says a relay sees names every control a relay carries, and
 
 test("the words the README quotes as a daemon's are on the daemon's closed list, the relay's are the relay's, and the tests it names are there by those names", async () => {
   const text = await readme()
-  const said = await Promise.all(["apps/relay/src/core.ts", "apps/daemon/src/phone/sealed-line.test.ts", "packages/protocol/src/seal.test.ts"].map((path) => Bun.file(resolve(REPOSITORY, path)).text()))
+  const said = await Promise.all(["apps/relay/src/core.ts", "apps/daemon/src/phone/sealed-line.test.ts", "packages/protocol/src/seal.test.ts", "packages/protocol/src/phone.test.ts"].map((path) => Bun.file(resolve(REPOSITORY, path)).text()))
   const quoted = [...sectionOf(text, "What a relay can see").matchAll(/"([^"]+)"/g)].map((match) => match[1] ?? "")
   const told: readonly string[] = Object.values(TOLD)
   expect([quoted.filter((words) => !told.includes(words) && !said.some((source) => source.includes(`"${words}"`))), quoted.length > 5]).toEqual([[], true])

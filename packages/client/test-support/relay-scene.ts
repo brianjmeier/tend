@@ -1,6 +1,6 @@
 import { base64UrlOf, fromBase64Url } from "../../protocol/src/keys"
 import { lineControl, linePieces, pairingLinkOf, pairMessage, PHONE_NOT_PAIRED, proveMessage, readLineAsk, type LineAsk, type LineTold } from "../../protocol/src/phone"
-import { daemonSeal, readSealed, sealFingerprint, type Seal } from "../../protocol/src/seal"
+import { daemonSeal, readSealed, sealFingerprint, type DaemonWelcome, type Seal } from "../../protocol/src/seal"
 import { WIRE_MARK } from "../../protocol/src/wire"
 import type { FakeWorld, FarEnd } from "../../world/src/fake"
 import type { KeyPair } from "../../world/src/index"
@@ -44,14 +44,14 @@ type Filling = { readonly asked: Extract<LineAsk, { readonly kind: "request" }>;
 export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly string[]): Promise<SceneDaemon> => {
   const { crypto, random } = fake.world
   const key = await crypto.mint("agree")
-  const fingerprint = (await sealFingerprint(crypto, key.publicJwk))!
+  const fingerprint = await sealFingerprint(crypto, key.public)
   const device: KeyPair = await crypto.mint("sign")
   const asked: Asked[] = []
   const streams = new Set<(line: string) => void>()
   const finishers = new Set<() => void>()
   let pipes = 0
   let mark: string | null = WIRE_MARK
-  const known = new Set<string>([device.publicJwk.x!])
+  const known = new Set<string>([base64UrlOf(device.public)])
   let spent = false
   let silent: Quiet = null
   const heldBack: Array<() => Promise<void>> = []
@@ -61,6 +61,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
   const answer = (_url: string, far: FarEnd) => {
     pipes += 1
     ends.add(far)
+    let welcomed: Extract<DaemonWelcome, { readonly kind: "welcomed" }> | null = null
     let seal: Seal | null = null
     let challenge = ""
     let sending: Promise<void> = Promise.resolve()
@@ -99,26 +100,32 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
       if (said?.kind === "request") return void filling.set(said.id, { asked: said, pieces: [], have: 0 })
       if (said?.kind === "pair") {
         const signature = fromBase64Url(said.signature)
-        const signed = signature !== null && (await crypto.verify(said.key, pairMessage(fingerprint, seal!.session, said.code, challenge), signature))
+        const signed = signature !== null && (await crypto.verify(fromBase64Url(said.key)!, pairMessage(fingerprint, seal!.session, said.code, challenge), signature))
         if (!signed || spent || said.code !== CODE) return tell({ kind: "denied", why: SPENT })
         spent = true
-        known.add(said.key.x)
+        known.add(said.key)
         return tell({ kind: "admitted", device: "d-2", name: said.name })
       }
       if (said?.kind !== "prove") return
       const signature = fromBase64Url(said.signature)
-      const signed = signature !== null && (await crypto.verify(said.key, proveMessage(fingerprint, seal!.session, challenge), signature))
-      tell(signed && known.has(said.key.x) ? { kind: "admitted", device: "d-1", name: "iPhone" } : { kind: "denied", why: PHONE_NOT_PAIRED })
+      const signed = signature !== null && (await crypto.verify(fromBase64Url(said.key)!, proveMessage(fingerprint, seal!.session, challenge), signature))
+      tell(signed && known.has(said.key) ? { kind: "admitted", device: "d-1", name: "iPhone" } : { kind: "denied", why: PHONE_NOT_PAIRED })
     }
     const heard = async (bytes: Uint8Array): Promise<void> => {
+      if (welcomed === null) {
+        const welcome = await daemonSeal(crypto, key, bytes)
+        if (welcome.kind === "refused") return far.close(4403, welcome.why)
+        welcomed = welcome
+        sending = sending.then(() => far.send(welcome.welcome))
+        return
+      }
       if (seal === null) {
-        const opened = await daemonSeal(crypto, key, bytes)
+        const opened = await welcomed.finish(bytes)
         if (opened.kind === "refused") return far.close(4403, opened.why)
         seal = opened.seal
         const drawn = new Uint8Array(32)
         random.fill(drawn)
         challenge = base64UrlOf(drawn)
-        sending = sending.then(() => far.send(opened.welcome))
         return tell({ kind: "challenge", nonce: challenge })
       }
       const read = await readSealed(seal, bytes)

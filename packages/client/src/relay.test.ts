@@ -252,14 +252,4 @@ describe("the client over the relay", () => {
     expect(await side.client.call("tendies.list", {})).toEqual(expect.objectContaining({ kind: "unreachable", why: "the computer ended an answer before it said how it went" }))
     side.client.stop()
   })
-
-  test("a key that lacks a part is not sent; the line is refused on the phone", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const daemon = await sceneDaemon(fake, sceneOf({}), [])
-    const { x: _x, ...lacking } = daemon.sealed.key.publicJwk
-    const client = relayClient({ ...daemon.sealed, key: { ...daemon.sealed.key, publicJwk: lacking } }, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS, "too big")
-    await until(() => client.state().kind === "waiting")
-    expect(client.state()).toEqual(expect.objectContaining({ down: { kind: "refused", refusal: "failed" } }))
-    client.stop()
-  })
 })

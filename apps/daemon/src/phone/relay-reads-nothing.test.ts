@@ -2,12 +2,12 @@ import { expect, test } from "bun:test"
 
 import { done } from "../../../../packages/protocol/src/answer"
 import { RoleId, TendyId } from "../../../../packages/protocol/src/ids"
-import { base32Of, fromBase64Url } from "../../../../packages/protocol/src/keys"
+import { base32Of, base64UrlOf, fromBase64Url } from "../../../../packages/protocol/src/keys"
 import { readLineAsk, readLineTold } from "../../../../packages/protocol/src/phone"
 import { ackBatcher, routeIdOf, verifyClaim, type RouteControl } from "../../../../packages/protocol/src/relay"
 import { decodePlain } from "../../../../packages/protocol/src/seal"
 import type { Data } from "../../../../packages/view/src/index"
-import type { KeyPair } from "../../../../packages/world/src/index"
+import { AGREE_PUBLIC_BYTES } from "../../../../packages/world/src/index"
 import { procedure } from "../serve/index"
 import { BROKEN_CODE, DONE_CODE } from "./door"
 import { LINK_PING_MS } from "./link"
@@ -99,30 +99,30 @@ const valuesOf = <T extends RouteControl["t"]>(placed: readonly Placed[], t: T):
 
 type Shown = { readonly bytes: number; readonly version: number; readonly parts: readonly (readonly [string, number])[] }
 
-const helloShown = (hello: Uint8Array, fingerprint: string): Shown => ({
+const KEY_ENDS = 1 + AGREE_PUBLIC_BYTES
+
+const helloShown = (hello: Uint8Array, fingerprint: string, daemonKey: Uint8Array): Shown => ({
   bytes: hello.length,
   version: hello[0] ?? -1,
   parts: [
-    ["a one-time public key", hello[1] === 4 ? hello.subarray(1, 66).length : 0],
-    ["the daemon's fingerprint", base32Of(hello.subarray(66)) === fingerprint ? hello.subarray(66).length : 0],
+    ["a one-time public key", Bun.deepEquals(hello.subarray(1, KEY_ENDS), daemonKey) ? 0 : hello.subarray(1, KEY_ENDS).length],
+    ["the daemon's fingerprint", base32Of(hello.subarray(KEY_ENDS)) === fingerprint ? hello.subarray(KEY_ENDS).length : 0],
   ],
 })
 
-const welcomeShown = (welcome: Uint8Array, daemonPoint: Uint8Array): Shown => ({
+const welcomeShown = (welcome: Uint8Array, daemonKey: Uint8Array): Shown => ({
   bytes: welcome.length,
   version: welcome[0] ?? -1,
   parts: [
-    ["the daemon's static public key", Bun.deepEquals(welcome.subarray(1, 66), daemonPoint) ? 65 : 0],
-    ["the daemon's one-time public key", welcome[66] === 4 && !Bun.deepEquals(welcome.subarray(66, 131), daemonPoint) ? 65 : 0],
-    ["a proof", welcome.subarray(131).length],
+    ["the daemon's static public key", Bun.deepEquals(welcome.subarray(1, KEY_ENDS), daemonKey) ? AGREE_PUBLIC_BYTES : 0],
+    ["a secret sealed to the phone's one-time key", welcome.subarray(KEY_ENDS).length],
   ],
 })
 
-const routeKeyOf = (key: KeyPair): { readonly kty: "EC"; readonly crv: "P-256"; readonly x: string; readonly y: string } => ({
-  kty: "EC",
-  crv: "P-256",
-  x: present("the route key's x", key.publicJwk.x),
-  y: present("the route key's y", key.publicJwk.y),
+const finishShown = (finish: Uint8Array): Shown => ({
+  bytes: finish.length,
+  version: finish[0] ?? -1,
+  parts: [["a secret sealed to the daemon's static key", finish.subarray(1).length]],
 })
 
 test("a relay that records every dial and every frame it carries, on both doors, learns nothing of pairing, proving, calls, answers, the data stream or a refusal", async () => {
@@ -165,16 +165,16 @@ test("a relay that records every dial and every frame it carries, on both doors,
   ])
 
   const carried = side.relay.carried()
-  const route = present("the route", await routeIdOf(crypto, side.keys.signing.publicJwk))
+  const route = present("the route", await routeIdOf(crypto, side.keys.signing.public))
   const deviceId = paired.kind === "admitted" ? paired.device : ""
   const markers: readonly Marker[] = [
     textMarker("the pairing code", code),
     textMarker("the device's name", NAME),
     textMarker("the paired device's id", present("the device's id", deviceId)),
-    ...keyMarkers("the device's public key, x", device.publicJwk.x),
-    ...keyMarkers("the device's public key, y", device.publicJwk.y),
-    ...keyMarkers("the daemon's route key, private", side.keys.signing.privateJwk.d),
-    ...keyMarkers("the daemon's seal key, private", side.keys.agreement.privateJwk.d),
+    ...keyMarkers("the device's public key", base64UrlOf(device.public)),
+    ...keyMarkers("the device's private key", base64UrlOf(device.secret)),
+    ...keyMarkers("the daemon's route key, private", base64UrlOf(side.keys.signing.secret)),
+    ...keyMarkers("the daemon's seal key, private", base64UrlOf(side.keys.agreement.secret)),
     ...keyMarkers("the first line's session", first.session() ?? undefined),
     ...keyMarkers("the second line's session", second.session() ?? undefined),
     textMarker("the first line's challenge", challengeOne),
@@ -241,7 +241,7 @@ test("a relay that records every dial and every frame it carries, on both doors,
     phoneClosed: phoneClosed(carried),
   }).toEqual({
     claims: 1,
-    claimKey: routeKeyOf(side.keys.signing),
+    claimKey: base64UrlOf(side.keys.signing.public),
     claimSigned: true,
     hello: [{ t: "hello", origin: RELAY, base: `/r/${route}` }],
     pings: [1, 2],
@@ -262,29 +262,31 @@ test("a relay that records every dial and every frame it carries, on both doors,
   })
   expect(perPipe.map((one) => [one.daemonAcks.length > 0, one.phoneAcks.length > 0])).toEqual([[false, false], [true, true]])
 
-  const daemonPoint = await crypto.point(side.keys.agreement.publicJwk)
-  if (daemonPoint === null) throw new Error("the daemon's seal key has no point")
+  const daemonKey = side.keys.agreement.public
   const ids = new Set(Array.from({ length: 32 }, (_, at) => at))
   const pipes = opened.map((id, at) => {
     const line = lines[at] ?? -1
     const fromPhone = pipeBytes(carried, line, "heard")
     const toPhone = pipeBytes(carried, line, "sent")
     return {
-      hello: helloShown(fromPhone[0] ?? new Uint8Array(), side.fingerprint),
-      welcome: welcomeShown(toPhone[0] ?? new Uint8Array(), daemonPoint),
-      fromPhone: fromPhone.slice(1).map((frame) => frame.length),
+      hello: helloShown(fromPhone[0] ?? new Uint8Array(), side.fingerprint, daemonKey),
+      welcome: welcomeShown(toPhone[0] ?? new Uint8Array(), daemonKey),
+      finish: finishShown(fromPhone[1] ?? new Uint8Array()),
+      fromPhone: fromPhone.slice(2).map((frame) => frame.length),
       toPhone: toPhone.slice(1).map((frame) => frame.length),
       toDaemonIsWhatThePhoneSent: Bun.deepEquals(endpointChunks(carried, "sent", id), fromPhone),
       fromDaemonIsWhatThePhoneHeard: Bun.deepEquals(endpointChunks(carried, "heard", id), toPhone),
-      read: [...fromPhone.slice(1), ...toPhone.slice(1)].filter((frame) => readable(frame, ids)).length,
+      read: [...fromPhone.slice(2), ...toPhone.slice(1)].filter((frame) => readable(frame, ids)).length,
     }
   })
-  const hello: Shown = { bytes: 86, version: 2, parts: [["a one-time public key", 65], ["the daemon's fingerprint", 20]] }
-  const welcome: Shown = { bytes: 147, version: 2, parts: [["the daemon's static public key", 65], ["the daemon's one-time public key", 65], ["a proof", TAG_BYTES]] }
+  const hello: Shown = { bytes: 1237, version: 3, parts: [["a one-time public key", 1216], ["the daemon's fingerprint", 20]] }
+  const welcome: Shown = { bytes: 2337, version: 3, parts: [["the daemon's static public key", 1216], ["a secret sealed to the phone's one-time key", 1120]] }
+  const finish: Shown = { bytes: 1121, version: 3, parts: [["a secret sealed to the daemon's static key", 1120]] }
   expect(pipes).toEqual(
     [0, 1].map((at) => ({
       hello,
       welcome,
+      finish,
       fromPhone: (sentPlain[at] ?? []).map(carriedBytes),
       toPhone: (heardPlain[at] ?? []).map(carriedBytes),
       toDaemonIsWhatThePhoneSent: true,
@@ -376,13 +378,15 @@ const swapping = (first: number): Meddle => {
   }
 }
 
-const atFirstRequest = (change: (frame: Uint8Array) => readonly Uint8Array[]): Meddle => (way, frame, at) => (way === "to-daemon" && at === 1 ? change(frame) : [frame])
+const FIRST_SEALED_TO_DAEMON = 2
+
+const atFirstRequest = (change: (frame: Uint8Array) => readonly Uint8Array[]): Meddle => (way, frame, at) => (way === "to-daemon" && at === FIRST_SEALED_TO_DAEMON ? change(frame) : [frame])
 
 const meddled: readonly (readonly [string, () => Meddle, readonly string[]])[] = [
   ["changes one bit of a sealed frame", () => atFirstRequest((frame) => [flipped(frame)]), []],
   ["drops a sealed frame", () => atFirstRequest(() => []), []],
   ["sends a sealed frame twice", () => atFirstRequest((frame) => [frame, frame]), ["/v1/health"]],
-  ["swaps two sealed frames", () => swapping(1), []],
+  ["swaps two sealed frames", () => swapping(FIRST_SEALED_TO_DAEMON), []],
 ]
 
 for (const [does, meddle, served] of meddled) {

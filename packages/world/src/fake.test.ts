@@ -215,9 +215,9 @@ describe("seeded random bytes and ids", () => {
   })
 
   test("a fake world mints the same keys in every run", async () => {
-    const minted = async (): Promise<readonly JsonWebKey[]> => {
+    const minted = async (): Promise<readonly Uint8Array[]> => {
       const { crypto } = fakeWorld(FAKE_START).world
-      return [(await crypto.mint("agree")).privateJwk, (await crypto.mint("sign")).privateJwk]
+      return [(await crypto.mint("agree")).public, (await crypto.mint("sign")).public]
     }
     const first = await minted()
     expect(await minted()).toEqual(first)

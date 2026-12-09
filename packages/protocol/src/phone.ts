@@ -1,5 +1,7 @@
 import { at, decodeWith, flag, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder } from "./decode"
 import { isRouteId, isRouteNonce, ROUTE_PIPE_BACKLOG_BOUND } from "./relay"
+import { isBase64UrlOf } from "./keys"
+import { SIGNATURE_BYTES, SIGN_PUBLIC_BYTES } from "../../world/src/index"
 import { relayHere, type RelayHere } from "./relay-here"
 import { encodePlainChunk, encodePlainControl, SEAL_FINGERPRINT, SEAL_FRAME_BOUND, SEAL_MARK_BYTES } from "./seal"
 import type { ProcedureName } from "./procedures"
@@ -63,7 +65,7 @@ export const PHONE_STREAMS: readonly (readonly [LineMethod, string])[] = [
   ["POST", "/v1/live"],
 ]
 
-export type DeviceKey = { readonly kty: "EC"; readonly crv: "P-256"; readonly x: string; readonly y: string }
+export type DeviceKey = string
 
 export type LineAsk =
   | { readonly kind: "request"; readonly id: number; readonly method: LineMethod; readonly path: string; readonly bytes: number }
@@ -87,13 +89,9 @@ const requestBytes: Decoder<number> = refined(whole, (bytes) => (bytes <= LINE_R
 
 const status: Decoder<number> = refined(whole, (code) => (code >= 100 && code <= 599 ? null : "a status is between 100 and 599"))
 
-const KEY_PART = /^[A-Za-z0-9_-]{43}$/
+export const deviceKey: Decoder<DeviceKey> = refined(text, (said) => (isBase64UrlOf(said, SIGN_PUBLIC_BYTES) ? null : `a phone's key is ${SIGN_PUBLIC_BYTES} bytes in base64url`))
 
-export const keyPart: Decoder<string> = refined(text, (said) => (KEY_PART.test(said) ? null : "a part of a P-256 key is 43 base64url letters"))
-
-export const deviceKey = struct<DeviceKey>({ kty: words<"EC">(["EC"]), crv: words<"P-256">(["P-256"]), x: keyPart, y: keyPart })
-
-const signature: Decoder<string> = refined(text, (said) => (/^[A-Za-z0-9_-]{1,200}$/.test(said) ? null : "a signature is base64url"))
+const signature: Decoder<string> = refined(text, (said) => (isBase64UrlOf(said, SIGNATURE_BYTES) ? null : `a signature is ${SIGNATURE_BYTES} bytes in base64url`))
 
 const deviceName: Decoder<string> = refined(text, (said) => (said.trim() !== "" && said.length <= DEVICE_NAME_BOUND ? null : `a phone's name is 1 to ${DEVICE_NAME_BOUND} characters`))
 
@@ -119,9 +117,9 @@ export const lineTold = union<LineTold>({
   denied: { why: text },
 })
 
-export const pairMessage = (fingerprint: string, session: string, code: string, challenge: string): Uint8Array => new TextEncoder().encode(`tend-phone-pair/2.${fingerprint}.${session}.${code}.${challenge}`)
+export const pairMessage = (fingerprint: string, session: string, code: string, challenge: string): Uint8Array => new TextEncoder().encode(`tend-phone-pair/3.${fingerprint}.${session}.${code}.${challenge}`)
 
-export const proveMessage = (fingerprint: string, session: string, challenge: string): Uint8Array => new TextEncoder().encode(`tend-phone-line/2.${fingerprint}.${session}.${challenge}`)
+export const proveMessage = (fingerprint: string, session: string, challenge: string): Uint8Array => new TextEncoder().encode(`tend-phone-line/3.${fingerprint}.${session}.${challenge}`)
 
 export const PAIR_SCHEME = "tend:"
 

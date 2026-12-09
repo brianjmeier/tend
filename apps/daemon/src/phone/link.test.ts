@@ -48,7 +48,7 @@ const linked = async (): Promise<Linked> => {
   const fake = fakeWorld(FAKE_START)
   const relay = relayInProcess(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto: fake.world.crypto })
   const key = await fake.world.crypto.mint("sign")
-  const route = (await routeIdOf(fake.world.crypto, key.publicJwk))!
+  const route = await routeIdOf(fake.world.crypto, key.public)
   const states: LinkState[] = []
   const link = linkOn(fake, key, route, states)
   await eventually(() => link.state().kind, "up")
@@ -119,7 +119,7 @@ test("over real lines to the relay program on 127.0.0.1, the link hears the rela
   const real = realWorld()
   const relay = startRelay({ hostname: "127.0.0.1", port: 0, clock: real.clock, random: real.random, crypto: real.crypto, publicUrl: null, report: () => {} })
   const key = await real.crypto.mint("sign")
-  const route = (await routeIdOf(real.crypto, key.publicJwk))!
+  const route = await routeIdOf(real.crypto, key.public)
   const link = relayLink({
     relay: relay.url,
     key,
@@ -142,7 +142,7 @@ const hostileLinked = async (): Promise<{ readonly fake: FakeWorld; readonly rel
   const fake = fakeWorld(FAKE_START)
   const relay = hostileRelay(fake.lines, RELAY)
   const key = await fake.world.crypto.mint("sign")
-  const route = (await routeIdOf(fake.world.crypto, key.publicJwk))!
+  const route = await routeIdOf(fake.world.crypto, key.public)
   const link = linkOn(fake, key, route, [])
   await eventually(() => relay.dialled(), true)
   return { fake, relay, link }

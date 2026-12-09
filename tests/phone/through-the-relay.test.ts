@@ -3,7 +3,8 @@ import { expect, test } from "bun:test"
 import { phone, phoneKeys, phoneTurnOf } from "../../apps/daemon/src/phone/index"
 import { procedure, serve } from "../../apps/daemon/src/serve/index"
 import { pulse } from "../../apps/daemon/src/serve/pulse"
-import { fromBase64Url } from "../../packages/protocol/src/keys"
+import { base64UrlOf, fromBase64Url } from "../../packages/protocol/src/keys"
+import { SEAL_FINISH_BYTES, SEAL_HELLO_BYTES, SEAL_WELCOME_BYTES } from "../../packages/protocol/src/seal"
 import { BuildId, RoleId, TendyId, type DaemonHealth, type LiveLine } from "../../packages/protocol/src/index"
 import { readPairingLink } from "../../packages/protocol/src/phone"
 import { ackBatcher, routeIdOf } from "../../packages/protocol/src/relay"
@@ -36,8 +37,6 @@ const REFUSED_CALL = "settings.list"
 const REFUSED_WORDS = "is not one a phone may call"
 const PAST_ONE_ACK = 70_000
 const TAG_BYTES = 16
-const HELLO_BYTES = 86
-const WELCOME_BYTES = 147
 
 const turn = (): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
@@ -70,12 +69,12 @@ const isSealedSize = (bytes: number): boolean => {
   return [256, 1024, 4096].includes(filled) || (filled > 0 && filled % 16_384 === 0)
 }
 
-type Sizes = { readonly opening: number; readonly unsized: readonly number[]; readonly frames: number }
+type Sizes = { readonly opening: readonly number[]; readonly unsized: readonly number[]; readonly frames: number }
 
-const sizesOf = (frames: readonly Uint8Array[]): Sizes => ({
-  opening: frames[0]?.length ?? -1,
-  unsized: frames.slice(1).map((frame) => frame.length).filter((bytes) => !isSealedSize(bytes)),
-  frames: frames.length,
+const sizesOf = (frames: readonly Uint8Array[], opening: number): Sizes => ({
+  opening: frames.slice(0, opening).map((frame) => frame.length),
+  unsized: frames.slice(opening).map((frame) => frame.length).filter((bytes) => !isSealedSize(bytes)),
+  frames: frames.length - opening,
 })
 
 test("the relay the real phone talks through learns nothing: it is dialled only at the route's two doors, every control the phone sends holds the value it must, every sealed frame is one of the seal's sizes, and a phone that unpairs itself shows only as a line ending", async () => {
@@ -116,7 +115,7 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
   await owner.turn(phoneTurnOf("on", RELAY, "off"))
   await until(() => owner.state().kind === "up")
   const keys = await phoneKeys(fake.world, FOLDER)
-  const route = present("the route", await routeIdOf(crypto, keys.signing.publicJwk))
+  const route = present("the route", await routeIdOf(crypto, keys.signing.public))
   const started = await owner.pair()
   if (started.kind !== "read") throw new Error("pairing did not start")
   const link = readPairingLink(started.answer.link)
@@ -149,11 +148,10 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
     textMarker("the pairing code", link.code),
     textMarker("the device's name", NAME),
     textMarker("the paired device's id", paired.pairing.device),
-    ...keyMarkers("the device's public key, x", paired.pairing.key.publicJwk.x),
-    ...keyMarkers("the device's public key, y", paired.pairing.key.publicJwk.y),
-    ...keyMarkers("the device's private key", paired.pairing.key.privateJwk.d),
-    ...keyMarkers("the daemon's route key, private", keys.signing.privateJwk.d),
-    ...keyMarkers("the daemon's seal key, private", keys.agreement.privateJwk.d),
+    ...keyMarkers("the device's public key", base64UrlOf(paired.pairing.key.public)),
+    ...keyMarkers("the device's private key", base64UrlOf(paired.pairing.key.secret)),
+    ...keyMarkers("the daemon's route key, private", base64UrlOf(keys.signing.secret)),
+    ...keyMarkers("the daemon's seal key, private", base64UrlOf(keys.agreement.secret)),
     textMarker("the call's name", CALLED),
     textMarker("a request's path", "/v1/rpc/"),
     textMarker("the data stream's path", "/v1/data/stream"),
@@ -177,7 +175,9 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
   expect(acks).toEqual(lines.map((line) => batched(pipeBytes(carried, line, "sent").map((frame) => frame.length))))
   expect(acks.map((one) => one.length > 0)).toEqual([false, true])
 
-  const sizes = lines.map((line) => ({ fromPhone: sizesOf(pipeBytes(carried, line, "heard")), toPhone: sizesOf(pipeBytes(carried, line, "sent")) }))
-  expect(sizes.map((one) => ({ hello: one.fromPhone.opening, welcome: one.toPhone.opening, unsized: [...one.fromPhone.unsized, ...one.toPhone.unsized] }))).toEqual(lines.map(() => ({ hello: HELLO_BYTES, welcome: WELCOME_BYTES, unsized: [] })))
-  expect(sizes.map((one) => one.fromPhone.frames > 1 && one.toPhone.frames > 1)).toEqual([true, true])
+  const sizes = lines.map((line) => ({ fromPhone: sizesOf(pipeBytes(carried, line, "heard"), 2), toPhone: sizesOf(pipeBytes(carried, line, "sent"), 1) }))
+  expect(sizes.map((one) => ({ fromPhone: one.fromPhone.opening, toPhone: one.toPhone.opening, unsized: [...one.fromPhone.unsized, ...one.toPhone.unsized] }))).toEqual(
+    lines.map(() => ({ fromPhone: [SEAL_HELLO_BYTES, SEAL_FINISH_BYTES], toPhone: [SEAL_WELCOME_BYTES], unsized: [] })),
+  )
+  expect(sizes.map((one) => one.fromPhone.frames > 0 && one.toPhone.frames > 0)).toEqual([true, true])
 })

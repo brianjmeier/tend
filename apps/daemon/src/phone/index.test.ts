@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
 import { BuildId, type DaemonHealth } from "../../../../packages/protocol/src/index"
+import { keptKeyPair } from "../../../../packages/protocol/src/keys"
 import { FAKE_PROGRAM, FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { FileError, type Files, type Serve } from "../../../../packages/world/src/index"
 import { RELAY_IN_THE_CLEAR, RELAY_WORDS } from "../../../../packages/protocol/src/phone"
@@ -113,7 +114,7 @@ test("keys it cannot read leave the phone saying why it could not start, and onc
   const one = phoneOn(fake)
   await one.turn(phoneTurnOf("on", RELAY, "off"))
   const failed = [one.state(), (await one.shown()).line, fake.lines.dialed().length]
-  await fake.files.writePrivate(`${FOLDER}/keys.json`, new TextEncoder().encode(JSON.stringify({ signing: await fake.world.crypto.mint("sign"), agreement: await fake.world.crypto.mint("agree") })))
+  await fake.files.writePrivate(`${FOLDER}/keys.json`, new TextEncoder().encode(JSON.stringify({ signing: keptKeyPair(await fake.world.crypto.mint("sign")), agreement: keptKeyPair(await fake.world.crypto.mint("agree")) })))
   await one.turn(phoneTurnOf("off", RELAY, "off"))
   await one.turn(phoneTurnOf("on", RELAY, "off"))
   await eventually(() => one.state().kind, "up")

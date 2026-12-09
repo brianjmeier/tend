@@ -17,14 +17,32 @@ import {
   type RouteControl,
 } from "../../../packages/protocol/src/relay"
 import { FAKE_START, fakeWorld, manualClock, seededRandom, type ManualClock } from "../../../packages/world/src/fake"
-import type { KeyPair, Random } from "../../../packages/world/src/index"
+import { SIGNATURE_BYTES, type Cryptography, type KeyPair, type Random } from "../../../packages/world/src/index"
 import { createRelayCore, type EndpointSession, type PipeSession, type RelayClock, type RelayCore, type RouteSocket, type RouteSocketFacts } from "./core"
 
 const SEEDS = 300
 const STEPS = 60
 const FIRST_SEED = 20261204n
 
-const { crypto } = fakeWorld(FAKE_START).world
+const minting = fakeWorld(FAKE_START).world.crypto
+
+const publicOf = new Map<Uint8Array, Uint8Array>()
+
+const digestSignature = async (publicKey: Uint8Array, message: Uint8Array): Promise<Uint8Array> => {
+  const digest = await minting.digest(Buffer.concat([publicKey, message]))
+  return Uint8Array.from({ length: SIGNATURE_BYTES }, (_, at) => digest[at % digest.length]!)
+}
+
+const crypto: Cryptography = {
+  ...minting,
+  mint: async (use) => {
+    const key = await minting.mint(use)
+    publicOf.set(key.secret, key.public)
+    return key
+  },
+  sign: (secret, message) => digestSignature(publicOf.get(secret)!, message),
+  verify: async (publicKey, message, signature) => Bun.deepEquals(signature, await digestSignature(publicKey, message)),
+}
 const HOST = "relay.test"
 const ORIGIN = "https://relay.test"
 const SIZES = [1, 1_000, 64 * 1024, 1024 * 1024, 3 * 1024 * 1024]
@@ -66,7 +84,7 @@ type Keyed = { readonly key: KeyPair; readonly route: string }
 
 const keyedRoute = async (): Promise<Keyed> => {
   const key = await crypto.mint("sign")
-  const route = await routeIdOf(crypto, key.publicJwk)
+  const route = await routeIdOf(crypto, key.public)
   if (route === null) throw new Error("a minted key has no route")
   return { key, route }
 }

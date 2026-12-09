@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
-import { systemCryptography } from "../../../../packages/world/src/crypto"
+import { systemCryptography } from "../../../../packages/world/src/post-quantum"
 import type { Files } from "../../../../packages/world/src/index"
 import { linesKept, placedSha256 } from "./index"
 

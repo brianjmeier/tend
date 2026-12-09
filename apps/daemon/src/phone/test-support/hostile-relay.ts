@@ -101,8 +101,8 @@ export const dialledBy = async (door: "sealed" | "admitting"): Promise<Hostile> 
   const relay = hostileRelay(fake.lines, HOSTILE_RELAY)
   const signing = await crypto.mint("sign")
   const agreement = await crypto.mint("agree")
-  const route = present("the route", await routeIdOf(crypto, signing.publicJwk))
-  const fingerprint = present("the fingerprint", await sealFingerprint(crypto, agreement.publicJwk))
+  const route = await routeIdOf(crypto, signing.public)
+  const fingerprint = await sealFingerprint(crypto, agreement.public)
   const store = await devices(fake.world, FOLDER)
   const served: string[] = []
   const serve: Serve = async (asked) => {
@@ -140,6 +140,9 @@ export const greeted = async (hostile: Hostile): Promise<void> => {
 export const sealedOn = async (hostile: Hostile, id: number): Promise<Seal> => {
   const hello = await phoneHello(hostile.fake.world.crypto, hostile.fingerprint)
   hostile.relay.chunk(id, hello.hello)
-  const welcomed = await waitFor(() => hostile.relay.toPipe(id), (sent) => sent.length >= 2)
-  return hello.finish(present("the welcome", welcomed[0] ?? null))
+  const welcomed = await waitFor(() => hostile.relay.toPipe(id), (sent) => sent.length >= 1)
+  const finished = await hello.finish(present("the welcome", welcomed[0] ?? null))
+  hostile.relay.chunk(id, finished.finished)
+  await waitFor(() => hostile.relay.toPipe(id), (sent) => sent.length >= 2)
+  return finished.seal
 }

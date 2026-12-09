@@ -82,11 +82,16 @@ const DECLARED = /^(package\.json|LICENSE|.*\.d\.ts)$/
 
 const declared = (folder: string): Part => ({ folder, keep: DECLARED, needs: [MANIFESTED, DECLARATIONS] })
 
+const SCRIPTED = /^(package\.json|LICENSE|(?!src\/).*\.(js|d\.ts))$/
+
+const scripted = (folder: string): Part => ({ folder, keep: SCRIPTED, needs: [MANIFESTED, DECLARATIONS, { found: /\.js$/, named: ".js" }] })
+
 export const SDK_SOURCES: readonly string[] = ["packages/tend/src", "packages/protocol/src", "packages/world/src"]
 
 const SDK_PARTS: readonly Part[] = [
   ...SDK_SOURCES.map((folder) => ({ folder, keep: /^(?!.*\.test\.ts$)/, needs: [SOURCE] })),
   ...["node_modules/@types/bun", "node_modules/bun-types", "node_modules/@types/node", "node_modules/undici-types"].map(declared),
+  ...["node_modules/@noble/post-quantum", "node_modules/@noble/curves", "node_modules/@noble/hashes"].map(scripted),
   {
     folder: "node_modules/typescript",
     keep: /^(package\.json|LICENSE\.txt|ThirdPartyNoticeText\.txt|lib\/_?tsc\.js|lib\/lib(\.[^/]+)?\.d\.ts)$/,

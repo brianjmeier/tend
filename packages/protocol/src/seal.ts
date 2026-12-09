@@ -1,9 +1,9 @@
-import type { Cryptography, KeyPair, Sealer } from "../../world/src/index"
+import { AGREE_CIPHER_BYTES, AGREE_PUBLIC_BYTES, type Cryptography, type KeyPair, type Sealer } from "../../world/src/index"
 import { isRecord } from "./decode"
 import { base32Of, base64UrlOf, fromBase32 } from "./keys"
 import { ROUTE_FRAME_BOUND } from "./relay"
 
-export const SEAL_VERSION = 2
+export const SEAL_VERSION = 3
 export const SEAL_TAG_BYTES = 16
 export const SEAL_STEPS = [256, 1024, 4096] as const
 export const SEAL_STEP_ABOVE = 16 * 1024
@@ -13,9 +13,9 @@ export const SEAL_FRAME_BOUND = PADDED_BOUND - SEAL_MARK_BYTES
 export const SEAL_FINGERPRINT_BYTES = 20
 export const SEAL_FINGERPRINT = /^[a-z2-7]{32}$/
 
-const POINT_BYTES = 65
-const HELLO_BYTES = 1 + POINT_BYTES + SEAL_FINGERPRINT_BYTES
-const WELCOME_BYTES = 1 + POINT_BYTES + POINT_BYTES + SEAL_TAG_BYTES
+export const SEAL_HELLO_BYTES = 1 + AGREE_PUBLIC_BYTES + SEAL_FINGERPRINT_BYTES
+export const SEAL_WELCOME_BYTES = 1 + AGREE_PUBLIC_BYTES + AGREE_CIPHER_BYTES
+export const SEAL_FINISH_BYTES = 1 + AGREE_CIPHER_BYTES
 const NONCE_BYTES = 12
 const KEY_BYTES = 32
 const INFO = new TextEncoder().encode(`tend seal v${SEAL_VERSION}`)
@@ -38,19 +38,17 @@ type SealOpenBreak =
 
 export type SealBreak =
   | SealOpenBreak
-  | "a key of this end's own has no point"
   | "that is not a daemon's fingerprint"
   | "this hello was already finished"
   | "not a welcome this seal knows"
   | "the welcome is another daemon's"
-  | "the welcome's points are not on the curve"
-  | "the welcome's proof is not empty"
+  | "the welcome's key or secret is not one"
 
 const NOT_A_FRAME = "a frame that is not one"
 
 export type SealReadBroken = `The seal is broken: ${SealOpenBreak}.` | typeof NOT_A_FRAME
 
-export type SealRefusal = "not a hello this seal knows" | "the phone expects another daemon" | "the hello's point is not on the curve"
+export type SealRefusal = "not a hello this seal knows" | "the phone expects another daemon" | "the hello's key is not one" | "not a finish this seal knows"
 
 export class SealBroken extends Error {
   constructor(why: SealBreak) {
@@ -84,18 +82,9 @@ const sameBytes = (one: Uint8Array, other: Uint8Array): boolean => {
   return differ === 0
 }
 
-const ownPoint = async (crypto: Cryptography, publicJwk: JsonWebKey): Promise<Uint8Array> => {
-  const point = await crypto.point(publicJwk)
-  if (point === null) throw new SealBroken("a key of this end's own has no point")
-  return point
-}
+const fingerprintBytes = async (crypto: Cryptography, publicKey: Uint8Array): Promise<Uint8Array> => (await crypto.digest(publicKey)).subarray(0, SEAL_FINGERPRINT_BYTES)
 
-const fingerprintBytes = async (crypto: Cryptography, point: Uint8Array): Promise<Uint8Array> => (await crypto.digest(point)).subarray(0, SEAL_FINGERPRINT_BYTES)
-
-export const sealFingerprint = async (crypto: Cryptography, publicJwk: JsonWebKey): Promise<string | null> => {
-  const point = await crypto.point(publicJwk)
-  return point === null ? null : base32Of(await fingerprintBytes(crypto, point))
-}
+export const sealFingerprint = async (crypto: Cryptography, publicKey: Uint8Array): Promise<string> => base32Of(await fingerprintBytes(crypto, publicKey))
 
 const nonceFor = (counter: bigint): Uint8Array => {
   const nonce = new Uint8Array(NONCE_BYTES)
@@ -107,12 +96,13 @@ type Side = "daemon" | "phone"
 
 type Sealers = { readonly send: Sealer; readonly hear: Sealer; readonly session: string }
 
-const sealersFor = async (crypto: Cryptography, side: Side, agreements: readonly Uint8Array[], transcript: Uint8Array): Promise<Sealers> => {
-  const digest = await crypto.digest(transcript)
-  const keys = await crypto.derive(concat(...agreements), digest, INFO, 2 * KEY_BYTES)
+type Secrets = { readonly toPhone: Uint8Array; readonly toDaemon: Uint8Array }
+
+const sealersFor = async (crypto: Cryptography, side: Side, secrets: Secrets, transcript: Uint8Array): Promise<Sealers> => {
+  const keys = await crypto.derive(concat(secrets.toPhone, secrets.toDaemon), await crypto.digest(transcript), INFO, 3 * KEY_BYTES)
   const phoneToDaemon = await crypto.sealer(keys.subarray(0, KEY_BYTES))
-  const daemonToPhone = await crypto.sealer(keys.subarray(KEY_BYTES))
-  const session = base64UrlOf(digest)
+  const daemonToPhone = await crypto.sealer(keys.subarray(KEY_BYTES, 2 * KEY_BYTES))
+  const session = base64UrlOf(keys.subarray(2 * KEY_BYTES))
   return side === "daemon" ? { send: daemonToPhone, hear: phoneToDaemon, session } : { send: phoneToDaemon, hear: daemonToPhone, session }
 }
 
@@ -166,54 +156,57 @@ const sealOf = (session: string, counted: Counted): Seal => ({
   },
 })
 
-export type DaemonSealOutcome =
-  | { readonly kind: "opened"; readonly welcome: Uint8Array; readonly seal: Seal }
+export type DaemonSealed = { readonly kind: "opened"; readonly seal: Seal } | { readonly kind: "refused"; readonly why: SealRefusal }
+
+export type DaemonWelcome =
+  | { readonly kind: "welcomed"; readonly welcome: Uint8Array; finish(finished: Uint8Array): Promise<DaemonSealed> }
   | { readonly kind: "refused"; readonly why: SealRefusal }
 
-export const daemonSeal = async (crypto: Cryptography, key: KeyPair, hello: Uint8Array): Promise<DaemonSealOutcome> => {
-  if (hello.length !== HELLO_BYTES || hello[0] !== SEAL_VERSION) return { kind: "refused", why: "not a hello this seal knows" }
-  const phonePoint = hello.subarray(1, 1 + POINT_BYTES)
-  const staticPoint = await ownPoint(crypto, key.publicJwk)
-  if (!sameBytes(await fingerprintBytes(crypto, staticPoint), hello.subarray(1 + POINT_BYTES))) return { kind: "refused", why: "the phone expects another daemon" }
-  const fromStatic = await crypto.agree(key.privateJwk, phonePoint)
-  if (fromStatic === null) return { kind: "refused", why: "the hello's point is not on the curve" }
-  const ephemeral = await crypto.mint("agree")
-  const ephemeralPoint = await ownPoint(crypto, ephemeral.publicJwk)
-  const fromEphemeral = await crypto.agree(ephemeral.privateJwk, phonePoint)
-  if (fromEphemeral === null) return { kind: "refused", why: "the hello's point is not on the curve" }
-  const sealers = await sealersFor(crypto, "daemon", [fromStatic, fromEphemeral], concat(hello, staticPoint, ephemeralPoint))
-  const counted = countedOf(sealers)
-  const proof = await counted.seal(new Uint8Array(0))
-  return { kind: "opened", welcome: concat(Uint8Array.of(SEAL_VERSION), staticPoint, ephemeralPoint, proof), seal: sealOf(sealers.session, counted) }
+export const daemonSeal = async (crypto: Cryptography, key: KeyPair, hello: Uint8Array): Promise<DaemonWelcome> => {
+  if (hello.length !== SEAL_HELLO_BYTES || hello[0] !== SEAL_VERSION) return { kind: "refused", why: "not a hello this seal knows" }
+  if (!sameBytes(await fingerprintBytes(crypto, key.public), hello.subarray(1 + AGREE_PUBLIC_BYTES))) return { kind: "refused", why: "the phone expects another daemon" }
+  const toPhone = await crypto.encapsulate(hello.subarray(1, 1 + AGREE_PUBLIC_BYTES))
+  if (toPhone === null) return { kind: "refused", why: "the hello's key is not one" }
+  const welcome = concat(Uint8Array.of(SEAL_VERSION), key.public, toPhone.cipherText)
+  return {
+    kind: "welcomed",
+    welcome,
+    finish: async (finished) => {
+      const toDaemon = finished.length === SEAL_FINISH_BYTES && finished[0] === SEAL_VERSION ? await crypto.decapsulate(key.secret, finished.subarray(1)) : null
+      if (toDaemon === null) return { kind: "refused", why: "not a finish this seal knows" }
+      const sealers = await sealersFor(crypto, "daemon", { toPhone: toPhone.secret, toDaemon }, concat(hello, welcome, finished))
+      return { kind: "opened", seal: sealOf(sealers.session, countedOf(sealers)) }
+    },
+  }
 }
+
+export type PhoneFinished = { readonly finished: Uint8Array<ArrayBuffer>; readonly seal: Seal }
 
 export type PhoneHello = {
   readonly hello: Uint8Array<ArrayBuffer>
-  finish(welcome: Uint8Array): Promise<Seal>
+  finish(welcome: Uint8Array): Promise<PhoneFinished>
 }
 
 export const phoneHello = async (crypto: Cryptography, fingerprint: string): Promise<PhoneHello> => {
   const expected = SEAL_FINGERPRINT.test(fingerprint) ? fromBase32(fingerprint) : null
   if (expected === null || expected.length !== SEAL_FINGERPRINT_BYTES) throw new SealBroken("that is not a daemon's fingerprint")
-  const ephemeral = await crypto.mint("agree")
-  const hello = concat(Uint8Array.of(SEAL_VERSION), await ownPoint(crypto, ephemeral.publicJwk), expected)
-  let finished = false
+  const oneTime = await crypto.mint("agree")
+  const hello = concat(Uint8Array.of(SEAL_VERSION), oneTime.public, expected)
+  let spent = false
   return {
     hello,
     finish: async (welcome) => {
-      if (finished) throw new SealBroken("this hello was already finished")
-      finished = true
-      if (welcome.length !== WELCOME_BYTES || welcome[0] !== SEAL_VERSION) throw new SealBroken("not a welcome this seal knows")
-      const staticPoint = welcome.subarray(1, 1 + POINT_BYTES)
-      const ephemeralPoint = welcome.subarray(1 + POINT_BYTES, 1 + 2 * POINT_BYTES)
-      if (!sameBytes(await fingerprintBytes(crypto, staticPoint), expected)) throw new SealBroken("the welcome is another daemon's")
-      const fromStatic = await crypto.agree(ephemeral.privateJwk, staticPoint)
-      const fromEphemeral = await crypto.agree(ephemeral.privateJwk, ephemeralPoint)
-      if (fromStatic === null || fromEphemeral === null) throw new SealBroken("the welcome's points are not on the curve")
-      const sealers = await sealersFor(crypto, "phone", [fromStatic, fromEphemeral], concat(hello, staticPoint, ephemeralPoint))
-      const counted = countedOf(sealers)
-      if ((await counted.open(welcome.subarray(1 + 2 * POINT_BYTES))).length !== 0) throw new SealBroken("the welcome's proof is not empty")
-      return sealOf(sealers.session, counted)
+      if (spent) throw new SealBroken("this hello was already finished")
+      spent = true
+      if (welcome.length !== SEAL_WELCOME_BYTES || welcome[0] !== SEAL_VERSION) throw new SealBroken("not a welcome this seal knows")
+      const daemonKey = welcome.subarray(1, 1 + AGREE_PUBLIC_BYTES)
+      if (!sameBytes(await fingerprintBytes(crypto, daemonKey), expected)) throw new SealBroken("the welcome is another daemon's")
+      const toPhone = await crypto.decapsulate(oneTime.secret, welcome.subarray(1 + AGREE_PUBLIC_BYTES))
+      const toDaemon = await crypto.encapsulate(daemonKey)
+      if (toPhone === null || toDaemon === null) throw new SealBroken("the welcome's key or secret is not one")
+      const finish = concat(Uint8Array.of(SEAL_VERSION), toDaemon.cipherText)
+      const sealers = await sealersFor(crypto, "phone", { toPhone, toDaemon: toDaemon.secret }, concat(hello, welcome, finish))
+      return { finished: finish, seal: sealOf(sealers.session, countedOf(sealers)) }
     },
   }
 }
