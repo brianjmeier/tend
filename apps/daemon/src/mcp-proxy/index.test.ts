@@ -8,8 +8,11 @@ import type { FetchLike } from "@modelcontextprotocol/client"
 import { fakeOAuthMcpServer, NO_SECRET_CARRIED, type FakeOAuthMcpServer, type FakeTool } from "./fake-server"
 import { CallName } from "../../../../packages/tend/src/ids"
 import { fetchOver, MCP_PROXY_CALL, MCP_PROXY_LIST_PAGES_AT_MOST, MCP_PROXY_REDIRECT_URL, mcpProxy, mcpProxyPress } from "./index"
+import { redefining } from "./redefined"
 
 const MACHINE = "mac"
+
+const SHOWN = redefining(() => [], () => []).shown
 
 const REGISTERS = MCP_PROXY_REGISTERS
 
@@ -55,7 +58,7 @@ const world = (tools: readonly FakeTool[] = [runQuery, listBoards]) => {
   const secrets = keptSecrets()
   let servers: readonly McpProxyServer[] = [{ name: "notes", url: remote.mcpUrl, pinned: [], signIn: REGISTERS }]
   let keys = 0
-  const proxying = mcpProxy({ machine: MACHINE, servers: () => servers, secrets: secrets.store, fetch: remote.fetch, secretCarrier: NO_SECRET_CARRIED, randomKey: () => `key-${String(++keys)}`, redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test" })
+  const proxying = mcpProxy({ machine: MACHINE, servers: () => servers, secrets: secrets.store, fetch: remote.fetch, secretCarrier: NO_SECRET_CARRIED, randomKey: () => `key-${String(++keys)}`, redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test", shown: SHOWN })
   const signIn = async () => {
     const started = answered(await proxying.beginSignIn("notes"))
     return answered(await proxying.completeSignIn(started.key, remote.approve(started.url)))
@@ -147,7 +150,7 @@ test("an unreachable server answers a refusal naming the settings press", async 
   http.respond("POST", "https://notes.example/mcp", { kind: "unreachable", why: "connection refused" })
   const held = JSON.stringify({ url: "https://notes.example/mcp", client: null, tokens: { access_token: "a", token_type: "Bearer" }, discovery: null })
   const secrets: SecretStore = { read: async () => held, keep: async () => {}, remove: async () => {} }
-  const unreachable = mcpProxy({ machine: MACHINE, servers: () => [{ name: "notes", url: "https://notes.example/mcp", pinned: [], signIn: REGISTERS }], secrets, fetch: fetchOver(http), secretCarrier: NO_SECRET_CARRIED, randomKey: () => "k", redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test" })
+  const unreachable = mcpProxy({ machine: MACHINE, servers: () => [{ name: "notes", url: "https://notes.example/mcp", pinned: [], signIn: REGISTERS }], secrets, fetch: fetchOver(http), secretCarrier: NO_SECRET_CARRIED, randomKey: () => "k", redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test", shown: SHOWN })
   expect(why(await unreachable.call("notes.run_query", {}))).toBe(`The MCP server "notes" at https://notes.example/mcp did not answer (connection refused); check it under ${PRESS}.`)
   setServers([])
   expect(why(await proxying.call("notes.run_query", {}))).toBe(`"notes.run_query" names no MCP tool: name it <server>.<tool>, with a server from ${PRESS}.`)
@@ -166,7 +169,7 @@ test("a refresh that finishes after sign-out does not put the tokens back", asyn
 
 test("a server whose tool pages never end is read up to the page limit and listed as unavailable", async () => {
   const remote = fakeOAuthMcpServer({ origin: "https://looping.example", tools: [runQuery], paging: { kind: "never ends" }, clients: { kind: "registered" } })
-  const proxying = mcpProxy({ machine: MACHINE, servers: () => [{ name: "looping", url: remote.mcpUrl, pinned: [], signIn: REGISTERS }], secrets: keptSecrets().store, fetch: remote.fetch, secretCarrier: NO_SECRET_CARRIED, randomKey: () => "k", redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test" })
+  const proxying = mcpProxy({ machine: MACHINE, servers: () => [{ name: "looping", url: remote.mcpUrl, pinned: [], signIn: REGISTERS }], secrets: keptSecrets().store, fetch: remote.fetch, secretCarrier: NO_SECRET_CARRIED, randomKey: () => "k", redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test", shown: SHOWN })
   const started = answered(await proxying.beginSignIn("looping"))
   await proxying.completeSignIn(started.key, remote.approve(started.url))
   const searched = answered(await proxying.search(""))
@@ -219,7 +222,7 @@ const chatWorld = async (kept: string | null) => {
   const secrets = keptSecrets()
   let servers: readonly McpProxyServer[] = [{ name: "chat", url: remote.mcpUrl, pinned: [], signIn: CHAT_SIGNS_IN }]
   let keys = 0
-  const proxying = mcpProxy({ machine: MACHINE, servers: () => servers, secrets: secrets.store, fetch: recorded([remote, elsewhere], sent, "world"), secretCarrier: recorded([remote, elsewhere], sent, "carrier"), randomKey: () => `key-${String(++keys)}`, redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test" })
+  const proxying = mcpProxy({ machine: MACHINE, servers: () => servers, secrets: secrets.store, fetch: recorded([remote, elsewhere], sent, "world"), secretCarrier: recorded([remote, elsewhere], sent, "carrier"), randomKey: () => `key-${String(++keys)}`, redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test", shown: SHOWN })
   if (kept !== null) answered(await proxying.keepSecret("chat", kept))
   return { remote, elsewhere, sent, secrets, proxying, setServers: (next: readonly McpProxyServer[]) => (servers = next) }
 }
@@ -402,7 +405,7 @@ test("a token request whose kept secret is removed while it is under way is refu
   const sent: Sent[] = []
   const fading = fadingAfter(keptSecrets().store, CHAT_KEPT)
   let keys = 0
-  const proxying = mcpProxy({ machine: MACHINE, servers: () => [{ name: "chat", url: remote.mcpUrl, pinned: [], signIn: CHAT_SIGNS_IN }], secrets: fading.store, fetch: recorded([remote], sent, "world"), secretCarrier: recorded([remote], sent, "carrier"), randomKey: () => `key-${String(++keys)}`, redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test" })
+  const proxying = mcpProxy({ machine: MACHINE, servers: () => [{ name: "chat", url: remote.mcpUrl, pinned: [], signIn: CHAT_SIGNS_IN }], secrets: fading.store, fetch: recorded([remote], sent, "world"), secretCarrier: recorded([remote], sent, "carrier"), randomKey: () => `key-${String(++keys)}`, redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test", shown: SHOWN })
   answered(await proxying.keepSecret("chat", CHAT_SECRET))
   const started = answered(await proxying.beginSignIn("chat"))
   fading.foundOnly(2)

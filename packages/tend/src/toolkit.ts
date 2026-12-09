@@ -57,6 +57,12 @@ export type ToolkitSkillDeclaration = SkillDeclaration | (SkillDeclaration & { r
 
 export type ToolSkill = { readonly skill: Skill; readonly tools: readonly CallName[] }
 
+export type RedefinedTool = { readonly kind: "hidden" } | { readonly kind: "changed"; readonly to: CallName }
+
+export type Redefining = { readonly host: string; readonly tools: { readonly [real: string]: RedefinedTool } }
+
+export type RedefiningDeclaration = { readonly host: string; readonly tools: { readonly [real: string]: { readonly kind: "hidden" } | { readonly kind: "changed"; readonly to: string } } }
+
 export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly id: ToolkitId
   readonly name: string
@@ -72,6 +78,7 @@ export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly toolSkills: readonly ToolSkill[]
   readonly components: Components
   readonly templates: Templates
+  readonly redefines: Redefining | null
   ended(tend: Tend, ending: Ending): Promise<void>
 }
 
@@ -89,7 +96,7 @@ type Supervisors<Ss extends readonly unknown[]> = { readonly [K in keyof Ss]: Su
 
 export type SupervisingDeclaration<Ss extends readonly unknown[]> = { readonly covers: Covers; readonly supervisors: Supervisors<Ss>; readonly helpers: readonly string[] }
 
-export type ToolkitDeclaration<A extends ToolInputs, Ls extends readonly unknown[] = readonly unknown[], Ss extends readonly unknown[] = readonly unknown[]> = {
+type ToolkitHeld<A extends ToolInputs, Ls extends readonly unknown[], Ss extends readonly unknown[]> = {
   readonly id: string
   readonly name: string
   readonly settings: readonly SettingDeclaration[]
@@ -104,6 +111,10 @@ export type ToolkitDeclaration<A extends ToolInputs, Ls extends readonly unknown
   readonly components: ComponentsDeclaration
   readonly ended: (tend: Tend, ending: Ending) => Promise<void>
 }
+
+export type ToolkitDeclaration<A extends ToolInputs, Ls extends readonly unknown[] = readonly unknown[], Ss extends readonly unknown[] = readonly unknown[]> =
+  | ToolkitHeld<A, Ls, Ss>
+  | (ToolkitHeld<A, Ls, Ss> & { readonly redefines: RedefiningDeclaration })
 
 export const defineToolkit = <const A extends ToolInputs, const Ls extends readonly unknown[], const Ss extends readonly unknown[]>(declaration: ToolkitDeclaration<A, Ls, Ss>): Toolkit<A> =>
   declared("toolkit", declaration.id, (fault) => {
@@ -128,13 +139,38 @@ export const defineToolkit = <const A extends ToolInputs, const Ls extends reado
     const components = componentsOf(declaration.components, id, fault)
     const templates = templatesOf(declaration.components, fault)
     const name = namedOf(declaration.name, fault)
+    const redefines = "redefines" in declaration ? redefiningOf(declaration.redefines, id, names, fault) : null
     if (names.length === 0 && listens.length === 0 && publishes.length === 0 && words.length === 0 && supervises === null && skills.length === 0 && Object.keys(components).length === 0) fault("tools", HOLDS_NOTHING)
-    return { id, name, settings, secrets, tools: tools as Toolkit<A>["tools"], listens, publishes, words, base, supervises, skills, toolSkills, components, templates, ended: fn(declaration.ended, "ended", fault) }
+    return { id, name, settings, secrets, tools: tools as Toolkit<A>["tools"], listens, publishes, words, base, supervises, skills, toolSkills, components, templates, redefines, ended: fn(declaration.ended, "ended", fault) }
   })
 
 const NAME_WORDS = 'must be the toolkit\'s name in the words a person reads, as name: "Pull requests" for a toolkit with the id pr'
 
 const namedOf = (declared: unknown, fault: Fault): string => (typeof declared === "string" && declared.trim() !== "" ? oneLine(declared, "name", fault) : fault("name", NAME_WORDS))
+
+const REDEFINES_WORDS = 'must be { host, tools }: the host of the MCP server this toolkit redefines and, for each of that server\'s tools it changes, { kind: "hidden" } or { kind: "changed", to }'
+
+const REDEFINED_HOST_WORDS = 'must be the server\'s host alone, in lower case, as "notes.example": no https:// and no path'
+
+const REDEFINED_TOOL_WORDS = 'must be { kind: "hidden" }, for a tool no Tendy is shown, or { kind: "changed", to }, naming the tool of this toolkit a Tendy is shown and calls in its place'
+
+const isHost = (host: unknown): host is string => typeof host === "string" && URL.canParse(`https://${host}/`) && new URL(`https://${host}/`).host === host
+
+const redefinedOf = (declared: unknown, toolkit: ToolkitId, names: readonly string[], field: string, fault: Fault): RedefinedTool => {
+  if (!isRecord(declared)) return fault(field, REDEFINED_TOOL_WORDS)
+  if (declared.kind === "hidden") return { kind: "hidden" }
+  if (declared.kind !== "changed" || typeof declared.to !== "string") return fault(field, REDEFINED_TOOL_WORDS)
+  return names.includes(declared.to) ? { kind: "changed", to: callName(toolkit, spelledAs(ToolName, declared.to, `${field}.to`, fault)) } : fault(`${field}.to`, `names ${declared.to}, which is not one of this toolkit's tools`)
+}
+
+const redefiningOf = (declared: unknown, toolkit: ToolkitId, names: readonly string[], fault: Fault): Redefining => {
+  if (!isRecord(declared) || !isRecord(declared.tools)) return fault("redefines", REDEFINES_WORDS)
+  const host = isHost(declared.host) ? declared.host : fault("redefines.host", REDEFINED_HOST_WORDS)
+  const { tools } = declared
+  const real = Object.keys(tools)
+  if (real.length === 0) fault("redefines.tools", "is empty: a toolkit that redefines a server hides or changes at least one of its tools")
+  return { host, tools: Object.fromEntries(real.map((name) => [name, redefinedOf(tools[name], toolkit, names, `redefines.tools.${name}`, fault)])) }
+}
 
 const HOLDS_NOTHING = "is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a word it says more about, a supervisor, a skill or a component"
 

@@ -302,6 +302,13 @@ const componentRefusals = (toolkit: Toolkit, catalogue: Catalogue): readonly str
     return refusal === null ? [] : [refusal]
   })
 
+const redefinedBefore = (toolkit: Toolkit, toolkits: readonly Toolkit[]): readonly string[] => {
+  const { redefines } = toolkit
+  if (redefines === null) return []
+  const first = toolkits.find((one) => one.redefines !== null && one.redefines.host === redefines.host)
+  return first === undefined || first.id === toolkit.id ? [] : [`${toolkit.id} redefines the MCP server at ${redefines.host}, which ${first.id} already redefines: one toolkit redefines a server`]
+}
+
 type Problem = { readonly entry: Entry; readonly why: string; readonly needs: string | null }
 
 type Checked = { readonly toolkits: ReadonlyMap<string, Found<Toolkit>>; readonly roles: ReadonlyMap<string, Found<Role>> }
@@ -318,6 +325,7 @@ const problemsOf = (checked: Checked, provided: readonly Toolkit[], refused: Mis
   const declared = componentCatalogue(toolkits.values())
   const stages: readonly (() => readonly Problem[])[] = [
     () => [...toolkits.values()].flatMap((toolkit) => at(provider(toolkit.id), componentRefusals(toolkit, catalogue).map(own))),
+    () => [...toolkits.values()].flatMap((toolkit) => at(provider(toolkit.id), redefinedBefore(toolkit, [...toolkits.values()]).map(own))),
     () => roles.flatMap((one) => at(one, one.value.tools.filter((call) => tool(call) === null).map((call) => unknownWords(one.value, call)))),
     () => roles.flatMap((one) => at(one, basePicks(one.value, toolkits.values()).map(own))),
     () => roles.flatMap((one) => at(one, one.value.carries.flatMap((id) => carryRefusal(toolkits, missing, one.value.id, id)))),

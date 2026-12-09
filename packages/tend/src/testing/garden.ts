@@ -291,7 +291,12 @@ export type Garden = RoleBook & Holding & {
   record(): Recorded
   keys(toolkit: string): Promise<readonly string[]>
   trouble(group: ReportedGroup): void
+  proxying(real: Proxied): void
 }
+
+export type Proxied = (toolkit: ToolkitId, tool: string, input: Json) => Promise<Answer>
+
+const NOTHING_PROXIED: Proxied = async (toolkit) => refused("unreachable", `${toolkit} asked for a real tool of an MCP server, and this garden has none: give it one with proxying`)
 
 export type Planted = { readonly toolkits: readonly Toolkit[]; readonly roles: readonly Role[] }
 
@@ -1129,6 +1134,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   }
   const fetches = fetchesOf(fake.world.clock, fetchOnly)
 
+  let proxied = NOTHING_PROXIED
   const host: Host = {
     call: async (tend, within, call, input) => {
       const admission = admit({ caller: tend.caller, within, call, input }, roster.roster(), held)
@@ -1138,6 +1144,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const outcome = await supervised(admission.admitted.caller, tend.madeBy, call, found, input, tend.machine)
       return recordedCall(admission.admitted.caller, call, outcome)
     },
+    proxied: (_tend, toolkit, tool, input) => proxied(toolkit, tool, input),
     onMachine: async (tend, within, machine, call, input) => {
       if (brokeOnce("onMachine")) return BROKE
       const tool = toolAt(call)
@@ -1942,6 +1949,9 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     holds: held.holds,
     starting: held.starting,
     everyRoleReads: held.everyRoleReads,
+    proxying: (real) => {
+      proxied = real
+    },
     carry: carryNow,
     startFrom: startFromNow,
   }

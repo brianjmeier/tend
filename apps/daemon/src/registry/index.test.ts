@@ -163,6 +163,14 @@ describe("the registry", () => {
     expect(await loadRegistry(files, load, ["/code"], [])).toEqual({ kind: "refused", why: "/code/roles/gardener.ts: gardener picks lamp.light, and lamp is a base toolkit: every role holds all of it without picking it" })
   })
 
+  test("refuses a second toolkit that redefines an MCP server another already redefines, naming both, and loads two that redefine different servers", async () => {
+    const over = (id: string, host: string) => defineToolkit({ id, name: id, settings: [], secrets: [], tools: { ask: { says: "Asks.", input: {}, onlyReads: true, call: async () => done("asked", true) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {}, redefines: { host, tools: { run_query: { kind: "changed", to: "ask" } } } })
+    const twice = await planted({ "/code/toolkits/kettle.ts": { default: over("kettle", "notes.example") }, "/code/toolkits/urn.ts": { default: over("urn", "notes.example") }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
+    const apart = await planted({ "/code/toolkits/kettle.ts": { default: over("kettle", "notes.example") }, "/code/toolkits/urn.ts": { default: over("urn", "tea.example") }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
+    expect(await loadRegistry(twice.files, twice.load, ["/code"], [])).toEqual({ kind: "refused", why: "/code/toolkits/urn.ts: urn redefines the MCP server at notes.example, which kettle already redefines: one toolkit redefines a server" })
+    expect(registryOf(await loadRegistry(apart.files, apart.load, ["/code"], [])).toolkits().flatMap((toolkit) => toolkit.redefines?.host ?? [])).toEqual(["notes.example", "tea.example"])
+  })
+
   test("a role that carries a toolkit lists every tool of it after its own picks, and the toolkit is picked", async () => {
     const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/toolkits/watch.ts": { default: supervisingToolkit("watch", []) }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: carrying("keeper", ["watch.rules"], ["shelf"]) } })
     const registry = registryOf(await loadRegistry(files, load, ["/code"], []))

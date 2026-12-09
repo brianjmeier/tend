@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
-import { BuildId, RegionId, RoleId, TendyId, type Answer, type Pressed, type ReportedGroup } from "../../protocol/src/index"
+import { BuildId, RegionId, RoleId, TendyId, type Answer, type Json, type Pressed, type ReportedGroup } from "../../protocol/src/index"
 import { fakeWorld } from "../../world/src/fake"
 import { FROM_UNKNOWN, localMachine } from "../../world/src/index"
-import { doneAll, refused } from "./answers"
+import { done, doneAll, refused } from "./answers"
 import { LANDED_BY_ITS_TENDY, PERSON_LANDS_NOTHING } from "./land"
 import { ListenerId, ToolkitId } from "./ids"
 import { personCaller, toolkitCaller, type Caller, type MadeBy } from "./ports"
@@ -11,7 +11,7 @@ import { REPOSITORY_BY_A_TENDY } from "./repository"
 import { COMPACTED_BY_ITS_TENDY, FORKED_BY_ITS_TENDY, NAME_PROPOSED_BY_ITS_TENDY, noWorktreeWords, PERSON_HOLDS_NO_WORKTREE, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "./tend"
 import { DESCRIBED_BY_ITS_TENDY, ERASED_BY_ITS_TENDY, PLACED_BY_ITS_TENDY } from "./tend"
 import { BLANK_COMMAND, fetchAddressWords, FETCHED_BY_ITS_TENDY, RUN_BY_ITS_TENDY } from "./tend"
-import { GIVEN_BY_A_TENDY, openTend, parsePlace, PLACES, placeWords, TROUBLES_BY_A_TOOLKIT, type Host, type Store, type Tend } from "./tend"
+import { GIVEN_BY_A_TENDY, openTend, parsePlace, PLACES, placeWords, PROXIED_BY_A_TOOLKIT, TROUBLES_BY_A_TOOLKIT, type Host, type Store, type Tend } from "./tend"
 
 describe("a start's place", () => {
   test("reads inside and beside, and nothing else", () => {
@@ -267,5 +267,30 @@ describe("troubles", () => {
     expect(opened(personCaller(TENDY), null).troubles()).toEqual({ kind: "refused", why: TROUBLES_BY_A_TOOLKIT })
     expect(opened(toolkitCaller(TENDY), TOOLKIT).troubles()).toEqual({ kind: "troubles", groups: [GROUP] })
     expect(opened(tendy, TOOLKIT).troubles()).toEqual({ kind: "troubles", groups: [GROUP] })
+  })
+})
+
+describe("the real tools of the MCP server a toolkit redefines", () => {
+  const TENDY = TendyId.spelled("t-quiet-heron")
+  const TOOLKIT = ToolkitId.spelled("kettle")
+  const asked: unknown[] = []
+  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }) }
+  const host = { proxied: async (_tend: Tend, toolkit: ToolkitId, tool: string, input: Json) => (asked.push([toolkit, tool, input]), done("mcpProxyResult", "rows")) } as unknown as Host
+  const tendy: Caller = { kind: "tendy", who: { kind: "tendy", tendy: TENDY }, role: RoleId.spelled("builder"), garden: TENDY }
+  const opened = (caller: Caller, toolkit: ToolkitId | null) => openTend({ host, caller, madeBy: { kind: "caller" }, machine: localMachine(), build: BuildId.spelled("test.1"), builtFrom: FROM_UNKNOWN, world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit })
+
+  test("are called by a toolkit's own code, in that toolkit's name, whoever's call it runs in: a Tendy's own hand is refused in words, and so is a call that has ended", async () => {
+    const inATool = await opened(tendy, TOOLKIT).tend.proxied("run_query", { dataset: "tea" })
+    const inAListener = await opened(toolkitCaller(TENDY), TOOLKIT).tend.proxied("list_tables", {})
+    const own = await opened(tendy, null).tend.proxied("run_query", {})
+    const ended = opened(tendy, TOOLKIT)
+    ended.end()
+    expect([inATool, inAListener, own, await ended.tend.proxied("run_query", {}), asked]).toEqual([
+      done("mcpProxyResult", "rows"),
+      done("mcpProxyResult", "rows"),
+      refused("denied", PROXIED_BY_A_TOOLKIT),
+      refused("gone", "the call this was handed to has ended"),
+      [["kettle", "run_query", { dataset: "tea" }], ["kettle", "list_tables", {}]],
+    ] as never)
   })
 })

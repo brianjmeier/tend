@@ -450,6 +450,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     automations: lit,
     root: roster.root,
     onMachine: (_machine, within, call, input, signal) => calls.run(within, call, input, signal),
+    proxied: async () => refused("unreachable", "no MCP server is proxied on this bench"),
     give: async () => refused("unreachable", "no file is given in this test"),
     raiseOn: (owner, trouble) => asks.raiseAs(owner, trouble, "tendy"),
     offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),

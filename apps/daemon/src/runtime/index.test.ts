@@ -139,6 +139,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     automations: () => "on",
     root: () => HOME,
     onMachine: async () => refused("unreachable", "no tool runs on another machine in this test"),
+    proxied: async () => refused("unreachable", "no MCP server is proxied in this test"),
     give: async () => refused("unreachable", "no file is given in this test"),
     raiseOn: async () => refused("unreachable", "no trouble is shown in this test"),
     offer: async () => refused("unreachable", "no choice is offered in this test"),

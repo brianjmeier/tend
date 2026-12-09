@@ -157,6 +157,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
       who: { says: "Who called, and in which garden.", input: {}, onlyReads: false, call: async (tend) => done("who", { kind: tend.caller.kind, garden: tend.caller.garden }) },
       relay: { says: "Calls probe.who.", input: {}, onlyReads: false, call: async (tend) => tend.call("probe.who", {}) },
       far: { says: "Runs probe.who on devbox.", input: {}, onlyReads: false, call: async (tend) => tend.onMachine("devbox", "probe.who", { from: "far" }) },
+      real: { says: "Calls a real tool of the server probe redefines.", input: {}, onlyReads: true, call: async (tend) => tend.proxied("run_query", { dataset: "tea" }) },
       start: { says: "Starts once.", input: { key: "string", role: "string", brief: "string" }, onlyReads: false, call: async (tend, input) => tend.start({ role: input.role, parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: input.key, reads: { kind: "tip" }, tells: "nobody" }) },
       end: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.end(TendyId.spelled(input.tendy), "done with it") },
       setting: {
@@ -241,7 +242,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     components: {},
     ended: async () => {},
   })
-  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.stall", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.reply", "probe.resolve", "probe.threads", "probe.far", "git.push", "git.squash", "git.land", "git.move", "git.where"]
+  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.stall", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.reply", "probe.resolve", "probe.threads", "probe.far", "probe.real", "git.push", "git.squash", "git.land", "git.move", "git.where"]
   return {
     toolkits: [shelf, probe, git, { ...safetyRulesToolkit, supervises: null }, watch],
     roles: [role(GARDENER, []), role("builder", builds), role("fixer", ["shelf.count", "probe.hold", "safety-rules.verdict", "git.move"])],
@@ -464,6 +465,10 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       c.events.push(`on ${machine} ${call} ${JSON.stringify(input)}`)
       return done("ranOn", machine)
     },
+    proxied: async (toolkit, tool, input) => {
+      c.events.push(`proxied ${toolkit} ${tool} ${JSON.stringify(input)}`)
+      return done("mcpProxyResult", tool)
+    },
     give: async (tendy, path, label) => {
       c.events.push(`give ${tendy} ${path} ${String(label)}`)
       return done("given", path)
@@ -554,6 +559,14 @@ describe("the order of a call", () => {
     const b = await bench(recording)
     const put = await call(b, "shelf.put", { item: "jam" })
     expect([put, b.c.events]).toEqual([done("items", ["jam"]), ["admit shelf.put", "tool shelf.put"]])
+  })
+})
+
+describe("a real tool of the MCP server a toolkit redefines", () => {
+  test("is asked for in the name of the toolkit whose tool is running, not of the Tendy that called it", async () => {
+    const b = await bench(recording)
+    const answer = await call(b, "probe.real", {})
+    expect([answer, b.c.events]).toEqual([done("mcpProxyResult", "run_query"), ["admit probe.real", 'proxied probe run_query {"dataset":"tea"}']])
   })
 })
 

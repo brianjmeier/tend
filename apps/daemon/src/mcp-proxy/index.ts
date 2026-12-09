@@ -11,8 +11,9 @@ import {
   type StoredOAuthTokens,
 } from "@modelcontextprotocol/client"
 
-import { isRecord, MCP_PROXY_REGISTERS, pinnedToolsOf, sameMcpProxySignIn, SettingId, type Json, type McpProxySecret, type McpProxyServer, type McpProxyServerRow, type McpProxySignIn, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
+import { isRecord, MCP_PROXY_REGISTERS, pinnedToolsOf, sameMcpProxySignIn, SettingId, type Answer, type Json, type McpProxySecret, type McpProxyServer, type McpProxyServerRow, type McpProxySignIn, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
 import type { ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
+import { done, refused } from "../../../../packages/tend/src/answers"
 import { CallName } from "../../../../packages/tend/src/ids"
 import type { Listed } from "../registry/index"
 import { thrownWords, type Http, type Method } from "../../../../packages/world/src/index"
@@ -24,6 +25,8 @@ export const MCP_PROXY_LIST_PAGES_AT_MOST = 20
 
 export const MCP_PROXY_REDIRECT_URL = "http://127.0.0.1:7253/tend/mcp-proxy/signed-in"
 
+export const noToolWords = (server: string, name: string): string => `The MCP server "${server}" has no tool "${name}": find one with mcp_proxy.search.`
+
 export const mcpProxyPress = (machine: string): string => `MCP servers in ${machine}'s settings`
 
 export type McpProxyTool = { readonly name: string; readonly description: string; readonly input: Json }
@@ -33,6 +36,8 @@ export type McpProxyFound = { readonly name: string; readonly description: strin
 export type McpProxySearch = { readonly tools: readonly McpProxyFound[]; readonly unavailable: readonly { readonly server: string; readonly reason: string }[] }
 
 export type Proxying<T> = { readonly kind: "answered"; readonly value: T } | { readonly kind: "refused"; readonly why: string }
+
+export const proxiedAnswer = (read: Proxying<Json>, field: string): Answer => (read.kind === "refused" ? refused("unreachable", read.why) : done(field, read.value))
 
 export type McpProxy = {
   readonly machine: string
@@ -55,6 +60,7 @@ export type SecretCarrier = FetchLike
 export type McpProxyOptions = {
   readonly machine: string
   readonly servers: () => readonly McpProxyServer[]
+  readonly shown: (server: McpProxyServer, tools: readonly McpProxyTool[]) => readonly McpProxyTool[]
   readonly secrets: SecretStore
   readonly fetch: FetchLike
   readonly secretCarrier: SecretCarrier
@@ -135,7 +141,7 @@ const caught = async <T>(work: () => Promise<T>): Promise<Proxying<T>> => {
   }
 }
 
-const splitName = (name: string): { readonly server: string; readonly tool: string } | null => {
+export const splitName = (name: string): { readonly server: string; readonly tool: string } | null => {
   const dot = name.indexOf(".")
   return dot <= 0 || dot === name.length - 1 ? null : { server: name.slice(0, dot), tool: name.slice(dot + 1) }
 }
@@ -357,7 +363,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
   const listed = async (client: Client): Promise<readonly McpProxyTool[]> =>
     (await client.listTools()).tools.map((tool) => ({ name: tool.name, description: tool.description ?? "", input: tool.inputSchema as Json }))
 
-  const serverTools = (server: string): Promise<readonly McpProxyTool[]> => withClient(server, async (client) => (await listed(client)).map((tool) => ({ ...tool, name: `${server}.${tool.name}` })))
+  const serverTools = (server: string): Promise<readonly McpProxyTool[]> => withClient(server, async (client) => options.shown(serverOf(server), await listed(client)).map((tool) => ({ ...tool, name: `${server}.${tool.name}` })))
 
   const secretOfRow = async (server: McpProxyServer): Promise<McpProxySecret> => {
     if (server.signIn.kind === "registers") return { kind: "unasked" }
@@ -452,7 +458,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
 
   const describe = async (name: string): Promise<McpProxyTool> => {
     const { server } = toolOf(name)
-    return (await serverTools(server)).find((tool) => tool.name === name) ?? refuse(`The MCP server "${server}" has no tool "${name}": find one with mcp_proxy.search.`)
+    return (await serverTools(server)).find((tool) => tool.name === name) ?? refuse(noToolWords(server, name))
   }
 
   const tools = async (names: readonly string[]): Promise<readonly McpProxyTool[]> => {

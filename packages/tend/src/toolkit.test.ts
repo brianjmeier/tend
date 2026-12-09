@@ -445,6 +445,22 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(() => defineToolkit(toolkit({ publishes: { knownBy: { shape: "known-by", every: 60_000, params: ["kind"], read: async () => [] } } }))).toThrow('toolkit "hours": publishes.knownBy.params is read once for everyone')
   })
 
+  test("a toolkit that redefines an MCP server names its host and, for each of that server's tools it changes, hidden or the tool of its own shown in its place; one that redefines none says nothing", () => {
+    const redefining = defineToolkit({ ...toolkit({}), redefines: { host: "notes.example", tools: { run_query: { kind: "changed", to: "now" }, drop_table: { kind: "hidden" } } } })
+    expect([defineToolkit(toolkit({})).redefines, redefining.redefines]).toEqual([null, { host: "notes.example", tools: { run_query: { kind: "changed", to: "hours.now" }, drop_table: { kind: "hidden" } } }] as never)
+  })
+
+  test("a redefined server is named by its host alone, it has at least one tool hidden or changed, and a changed tool names one of this toolkit's own", () => {
+    const redefining = (redefines: unknown) => () => defineToolkit({ ...toolkit({}), redefines: redefines as never })
+    const hidden = { drop_table: { kind: "hidden" } }
+    expect(redefining("notes.example")).toThrow('toolkit "hours": redefines must be { host, tools }: the host of the MCP server this toolkit redefines and, for each of that server\'s tools it changes, { kind: "hidden" } or { kind: "changed", to }')
+    expect(redefining({ host: "https://notes.example/mcp", tools: hidden })).toThrow('toolkit "hours": redefines.host must be the server\'s host alone, in lower case, as "notes.example": no https:// and no path')
+    expect(redefining({ host: "Notes.Example", tools: hidden })).toThrow('toolkit "hours": redefines.host must be the server\'s host alone')
+    expect(redefining({ host: "notes.example", tools: {} })).toThrow('toolkit "hours": redefines.tools is empty: a toolkit that redefines a server hides or changes at least one of its tools')
+    expect(redefining({ host: "notes.example", tools: { run_query: { kind: "changed", to: "nwo" } } })).toThrow("toolkit \"hours\": redefines.tools.run_query.to names nwo, which is not one of this toolkit's tools")
+    expect(redefining({ host: "notes.example", tools: { run_query: { kind: "renamed", to: "now" } } })).toThrow('toolkit "hours": redefines.tools.run_query must be { kind: "hidden" }, for a tool no Tendy is shown, or { kind: "changed", to }, naming the tool of this toolkit a Tendy is shown and calls in its place')
+  })
+
   test("the declaration comes back deeply frozen", () => {
     const loaded = defineToolkit(toolkit({}))
     expect(Object.isFrozen(loaded)).toBe(true)

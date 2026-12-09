@@ -84,6 +84,7 @@ import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from
 import { chosenHere, declarationsOf, settingsOn, type Declarations, type SecretStore } from "./settings/index"
 import { APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying, type SecretCarrier } from "./mcp-proxy/index"
+import { redefining } from "./mcp-proxy/redefined"
 import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
 import { gitReach } from "./git-reach"
 import { carriersIn } from "./plugins/carriers"
@@ -307,7 +308,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   runtime.scope("serve").own(() => loading.abort())
   await steps.next("the code")
   const mcpProxyServersHere = (): readonly McpProxyServer[] => mcpProxyServersIn(valueOf(settings.here(MCP_PROXY_SERVERS)))
-  const proxying = mcpProxy({ machine, servers: mcpProxyServersHere, secrets, fetch: fetchOver(world.http), secretCarrier: composition.mcpSecretCarrier, randomKey: () => unguessable(world), redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: buildId })
+  const redefined = redefining(() => registry().toolkits(), mcpProxyServersHere)
+  const proxying = mcpProxy({ machine, servers: mcpProxyServersHere, shown: redefined.shown, secrets, fetch: fetchOver(world.http), secretCarrier: composition.mcpSecretCarrier, randomKey: () => unguessable(world), redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: buildId })
   const named = (): readonly string[] => ownFoldersOf(chosenHere(writer.doc(), CODE_OWN))
   const codeAsked = async (): Promise<readonly string[]> => [code, ...(here.kind === "linked" ? handedFolders(await handedAt(world.files, here.own)) : named())]
   const hashing = { files: world.files, digest: world.crypto.digest }
@@ -330,7 +332,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return line.kind === "refused" ? { kind: "refused", why: line.why } : { kind: "served", toolkits: line.toolkits, roles: line.holds.roles, refused: line.refused }
   }
   const plugins = pluginsOf({ hashing, files: world.files, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env), GIT_TRANSPORTS), place: pluginPlace, held: pluginIdsHeld, carriers: (line) => carriersIn(registry(), roster.roster().entries.map((entry) => ({ entry, kept: keptIn(settings.items(entry.id, ROLES_CARRY)) })), line), served: pluginServed })
-  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins), startsByTheTool((tend, input) => running.startBy(tend, input)), derivedToolkit("tendies.order", "Garden", "anyRole", (_tend, input) => roster.order(input)), ...moveToolkits(() => agreed), derivedToolkit("machines.held", "Garden", "anyRole", () => machinesListed(unrouting.signal)), ...settingsToolkits(() => changing), worktreesToolkit(() => unowned, machine), modelsToolkit(async (input) => linkWaited(outcomeIn(await asked("models.askAgain", input, PERSON)))), viewsToolkit(() => viewing)], loading.signal)
+  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying, redefined.route), pluginsToolkit(plugins), startsByTheTool((tend, input) => running.startBy(tend, input)), derivedToolkit("tendies.order", "Garden", "anyRole", (_tend, input) => roster.order(input)), ...moveToolkits(() => agreed), derivedToolkit("machines.held", "Garden", "anyRole", () => machinesListed(unrouting.signal)), ...settingsToolkits(() => changing), worktreesToolkit(() => unowned, machine), modelsToolkit(async (input) => linkWaited(outcomeIn(await asked("models.askAgain", input, PERSON)))), viewsToolkit(() => viewing)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const pluginLines = linesKept(hashing)
   const pluginsIn = async (folders: readonly string[]): Promise<readonly PluginLine[]> => (folders[0] === undefined ? [] : pluginLines(folders[0]))
@@ -754,6 +756,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     automations: automationsFor,
     root: roster.root,
     onMachine: async (on, within, call, input, signal) => ranIn(outcomeIn(await askedIn("tools.run", { machine: on, within, call, input }, TEND_HAND, signal))),
+    proxied: (toolkit, tool, input) => redefined.real(proxying, toolkit, tool, input),
     give: async (tendy, path, label) => {
       const entry = getTendy(roster.roster(), tendy)
       return entry === null ? refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept on ${machine}, so it gives nothing from here`) : given.give(tendy, entry.name, path, label)

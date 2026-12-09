@@ -135,6 +135,7 @@ export type RuntimeOptions = {
   readonly startable: () => readonly Startable[]
   readonly opensRole: (tendy: TendyId) => boolean
   readonly onMachine: (machine: string, within: ToolkitId, call: CallName, input: Json, signal: AbortSignal) => Promise<Answer>
+  readonly proxied: (toolkit: ToolkitId, tool: string, input: Json) => Promise<Answer>
   readonly give: (tendy: TendyId, path: string, label: string | null) => Promise<Answer>
   readonly raiseOn: (owner: TendyId, trouble: Trouble) => Promise<Answer>
   readonly offer: (toolkit: ToolkitId, by: TendyId, choices: readonly Offered[]) => Promise<Answer>
@@ -470,6 +471,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const host: Host = {
     call: (tend, within, call, input) => called(tend.caller, within, call, input, tend.madeBy, tend.signal),
     onMachine: ruledOnMachine,
+    proxied: (_tend, toolkit, tool, input) => options.proxied(toolkit, tool, input),
     start: startBy,
     fork: async (tend, by, role, brief, place, name) => {
       const refusing = briefed(role, brief, place === "beside" ? tend.caller.garden : by)

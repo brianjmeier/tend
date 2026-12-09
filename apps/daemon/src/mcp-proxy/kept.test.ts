@@ -7,6 +7,7 @@ import { realWorld } from "../../../../packages/world/src/real"
 import { fileSecretStore } from "../settings/real"
 import { fakeOAuthMcpServer } from "./fake-server"
 import { MCP_PROXY_REDIRECT_URL, mcpProxy, mcpProxyPress } from "./index"
+import { redefining } from "./redefined"
 
 const folders: string[] = []
 
@@ -39,6 +40,7 @@ const kept = async () => {
     randomKey: () => "k",
     redirectUrl: MCP_PROXY_REDIRECT_URL,
     clientVersion: "test",
+    shown: redefining(() => [], () => []).shown,
   })
   return { folder, proxying, remote }
 }

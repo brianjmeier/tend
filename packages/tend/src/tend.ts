@@ -170,6 +170,7 @@ export type Tend = {
   readonly signal: AbortSignal
   call(call: string, input: Json): Promise<Answer>
   onMachine(machine: string, call: string, input: Json): Promise<Answer>
+  proxied(tool: string, input: Json): Promise<Answer>
   start(input: StartAsked): Promise<Answer>
   startForked(role: string, brief: string, place: Place, name: string | null): Promise<Answer>
   end(tendy: TendyId, why: string): Promise<Answer>
@@ -243,6 +244,7 @@ export type Tend = {
 export type Host = {
   call(tend: Tend, within: ToolkitId | null, call: CallName, input: Json): Promise<Answer>
   onMachine(tend: Tend, within: ToolkitId, machine: string, call: CallName, input: Json): Promise<Answer>
+  proxied(tend: Tend, toolkit: ToolkitId, tool: string, input: Json): Promise<Answer>
   start(tend: Tend, input: TendyStart): Promise<Answer>
   fork(tend: Tend, by: TendyId, role: RoleId, brief: string, place: Place, name: string | null): Promise<Answer>
   end(tend: Tend, tendy: TendyId, why: string): Promise<Answer>
@@ -389,6 +391,8 @@ const unseenWords = (ref: TendyRef): string => `you see no Tendy called ${ref}: 
 
 const FOLDER_KEPT_BY_A_TOOLKIT = "only a toolkit's own code keeps a folder on a machine: a Tendy, a role and the person keep none of their own"
 
+export const PROXIED_BY_A_TOOLKIT = "only the code of a toolkit that redefines an MCP server calls that server's real tools: a Tendy, a role and the person call the tools they are shown"
+
 export const RUN_BY_A_TOOLKIT = "only a toolkit's own code runs one of its tools on a machine: a Tendy, a role and the person call a tool instead"
 
 export const REFUSALS_FOR_A_SUPERVISOR = "only a supervising toolkit's own code reads the calls refused at the gate: a Tendy, the person and a toolkit that supervises nothing do not"
@@ -517,6 +521,7 @@ export const openTend = (opening: Opening): Opened => {
         if (toolkit === null) return Promise.resolve(refused("denied", RUN_BY_A_TOOLKIT))
         return host.onMachine(tend, toolkit, machine, name, input)
       }),
+    proxied: (tool, input) => act(() => (toolkit === null ? Promise.resolve(refused("denied", PROXIED_BY_A_TOOLKIT)) : host.proxied(tend, toolkit, tool, input))),
     start: (input) => act(() => startDecoded(input, (asked) => host.start(tend, asked))),
     startForked: (role, brief, place, name) => (ownGarden === null ? Promise.resolve(refused("denied", FORKED_BY_ITS_TENDY)) : named(name, () => spelled(RoleId, role, (id) => placed(place, () => host.fork(tend, ownGarden, id, brief, place, name))))),
     end: (tendy, why) => act(() => host.end(tend, tendy, why)),

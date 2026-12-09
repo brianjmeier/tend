@@ -11,6 +11,7 @@ export type {
   Breakable,
   Paged,
   Planted,
+  Proxied,
   PressedOn,
   Pushed,
   RanOn,
