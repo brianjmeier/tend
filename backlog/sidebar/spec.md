@@ -112,7 +112,7 @@ State lives in the leaf. The role colour stays the hue, and state uses separate 
 
 - Parents keep their sprout. The leaf itself is the fold press (tip: "Fold Moss"). The chevron becomes a small caret that shows on hover or focus beside it, or disappears entirely.
 - An open parent shows only its own state. A folded parent shows `pressingAmong([row, ...hides])`. Never aggregate over visible children, or every ancestor looks busy.
-- Motion turns on immediately when work starts and settles after a few seconds of dwell after work stops, using the injected clock. That covers the gaps between turn edges.
+- Motion turns on immediately when work starts and settles after a few seconds of dwell after work stops, placed on the page's own animation timeline. That covers the gaps between turn edges.
 - Per-row phase comes from a hash of the TendyId, written as a negative `animation-delay` so rows never sway in lockstep.
 - Reduced motion: a slow opacity breathe that stays well above the idle level.
 - The sway pauses when `data-peek="out"`, when the sheet is closed, and when the document is hidden.
