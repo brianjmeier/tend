@@ -21,7 +21,7 @@ import { parsePartKey, type PartKey, type Writer } from "../state/index"
 export const SETTINGS_PROPOSED =
   "Nothing is written yet: the set waits as one question on your proposals card, drawn as the settings' own rows, where the person may change any of them and then picks Change to write the set as they left it, or Drop. Their answer reaches you as a letter that says, for each setting they changed, what you proposed and what they set, and nothing is written when a value moved since."
 
-export type Changer = { readonly kind: "page" } | { readonly kind: "proposed" } | { readonly kind: "tendy"; readonly tendy: TendyId }
+export type Changer = { readonly kind: "page" } | { readonly kind: "proposed"; readonly by: TendyId } | { readonly kind: "tendy"; readonly tendy: TendyId }
 
 export type Offer = { readonly id: string; readonly name: string }
 
@@ -255,9 +255,15 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return one.items === null ? one.setting.value : one.items.flatMap((item) => (item.from.kind === "chosen" && item.from.at === garden ? [item.value] : []))
   }
 
-  const headsHere = (changer: Changer, garden: TendyId): boolean => changer.kind === "proposed" || (changer.kind === "tendy" && changer.tendy === garden && options.hosting(garden, "settings.read").kind === "here")
+  const proposerOf = (changer: Changer): TendyId | null => (changer.kind === "proposed" ? changer.by : changer.kind === "tendy" ? changer.tendy : null)
 
-  const hereWords = (changer: Changer, id: SettingId): string => (changer.kind === "tendy" ? `${id} is this machine's own: the Tendy heading a garden hosted on this machine proposes it, given its own garden, so nothing was changed` : thisMachineWords(id))
+  const headsHere = (changer: Changer, garden: TendyId): boolean => proposerOf(changer) === garden && options.hosting(garden, "settings.read").kind === "here"
+
+  const hereWords = (changer: Changer, id: SettingId): string => {
+    if (changer.kind === "tendy") return `${id} is this machine's own: the Tendy heading a garden hosted on this machine proposes it, given its own garden, so nothing was changed`
+    if (changer.kind === "proposed") return `${id} is this machine's own: the Tendy that proposed it no longer heads a garden hosted on this machine, so nothing was changed: pick Drop for it`
+    return thisMachineWords(id)
+  }
 
   const changeRefusal = (changer: Changer, garden: TendyId, change: SettingChange): Answer | null => {
     const shown = settings.declared(change.id)
@@ -476,10 +482,10 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
 
   const notKept = new Map<string, string>()
 
-  const shownOf = async (input: SettingsChange): Promise<Shown> => {
+  const shownOf = async (tendy: TendyId, input: SettingsChange): Promise<Shown> => {
     const runs = valuesOf(input.changes).flatMap((change) => runOf(input.garden, change) ?? [])
     if (runs.length === 0) return { kind: "shown", changes: input.changes }
-    const composed = await options.runs.compose(input.garden, runs, (label) => movedWords({ kind: "proposed" }, label))
+    const composed = await options.runs.compose(input.garden, runs, (label) => movedWords({ kind: "proposed", by: tendy }, label))
     if (composed.kind === "refused") return { kind: "refused", answer: refused("invalid", composed.why) }
     const fallbacks: SettingChange = { id: MODELS_LADDERS, value: composed.own, was: settings.own(input.garden, MODELS_LADDERS) }
     const first = input.changes.findIndex((change) => !isSecretChange(change) && runOf(input.garden, change) !== null)
@@ -553,12 +559,12 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       forgotten(secrets, "dropped")
       return { kind: "decided", said: [] }
     }
-    const shown = await shownOf(input)
+    const shown = await shownOf(tendy, input)
     if (shown.kind === "refused") return decidedBy(shown.answer)
     const values = valuesOf(shown.changes)
     const valueEdits = edits.filter((edit) => values.some((change) => change.id === edit.id))
     if (values.length > 0) {
-      const written = await change({ kind: "proposed" }, editedSet({ ...input, changes: values }, valueEdits))
+      const written = await change({ kind: "proposed", by: tendy }, editedSet({ ...input, changes: values }, valueEdits))
       if (written.kind === "refused") return decidedBy(written)
     }
     const leftOut = secrets.filter((change) => edits.some((edit) => edit.id === change.id))
@@ -577,7 +583,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   const choices = async (tendy: TendyId): Promise<readonly Choice[]> => {
     const input = heldOf(tendy)
     if (input === null) return []
-    const [lines, shown] = await Promise.all([shownLines(input), shownOf(input)])
+    const [lines, shown] = await Promise.all([shownLines(input), shownOf(tendy, input)])
     const many = settingsCounted(input.changes.length)
     const here = onMachine(input)
     return [

@@ -197,6 +197,16 @@ describe("a Tendy's set with a setting the question says as code or not in words
     ] as never)
   })
 
+  test("the folder proposed by a Tendy whose garden has moved to another machine since is refused at Change, and nothing is written on this machine", async () => {
+    const changing = changingOf(new Map())
+    await changing.change(tendy, { garden: HOME, changes: [{ id: SettingId.spelled("code.own"), value: "/own", was: null }] })
+    const [choice] = await changing.choices(HOME)
+    hostings.set(String(HOME), { kind: "away", machine: "devbox" as MachineId })
+    const decided = await choice?.decide(true, [])
+    hostings.delete(String(HOME))
+    expect([decided, writtenHere]).toEqual([{ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "code.own is this machine's own: the Tendy that proposed it no longer heads a garden hosted on this machine, so nothing was changed: pick Drop for it" } }, []] as never)
+  })
+
   test("this machine's settings are proposed only given the proposer's own garden, never beside a garden's, and never a path that is not a folder", async () => {
     const changing = changingOf(new Map())
     const own = (value: Json) => ({ id: SettingId.spelled("code.own"), value, was: null })
