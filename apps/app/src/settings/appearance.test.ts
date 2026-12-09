@@ -128,6 +128,36 @@ describe("the appearance the daemon keeps for this machine (from packages/render
     expect([appearance.chosen(), edge.painted()]).toEqual(["light", ["light", "dark", "light"]])
   })
 
+  test("the first paint is at once, and every later change of face is painted inside one turn: a choice, the machine turning, another window's choice", async () => {
+    const edge = fakeAppearanceEdge({ kind: "daemon", holds: "system", refuses: null }, false)
+    const appearance = await keptAppearance(edge)
+    await appearance.choose("dark")
+    await appearance.choose("system")
+    edge.machineTurns(true)
+    appearance.heard(saying([{ machine: "local", appearance: "light" }]))
+    expect([edge.painted(), edge.turned()]).toEqual([
+      ["light", "dark", "light", "dark", "light"],
+      ["dark", "light", "dark", "light"],
+    ])
+  })
+
+  test("those watching hear a change inside its turn, so what they draw changes with the paint", async () => {
+    const edge = holding("light")
+    const turning = { now: false }
+    const appearance = await keptAppearance({
+      ...edge,
+      turn: (change) => {
+        turning.now = true
+        change()
+        turning.now = false
+      },
+    })
+    const heard: boolean[] = []
+    appearance.watch(() => heard.push(turning.now))
+    await appearance.choose("dark")
+    expect(heard).toEqual([true])
+  })
+
   test("with the daemon unreachable it is System and the page works; a choice says it was not kept", async () => {
     const edge = fakeAppearanceEdge({ kind: "unreachable" }, false)
     const appearance = await keptAppearance(edge)

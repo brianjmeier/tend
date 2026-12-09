@@ -32,9 +32,12 @@
   --duration-leave: 160ms;
   --duration-sheet: 300ms;
   --duration-fade: 150ms;
+  --duration-theme: 250ms;
   --press-scale: 0.97;
   --pop-scale: 0.97;
   --sheet-from: -100%;
+  --turn-from: -90deg;
+  --turn-scale: 0.5;
 }
 
 @utility press-feedback {
@@ -110,6 +113,17 @@
   }
   &:is([data-more-before], [data-more-after]) {
     mask-image: linear-gradient(to right, transparent, black var(--more-before), black calc(100% - var(--more-after)), transparent);
+  }
+}
+
+@utility turns-in {
+  transition-property: opacity, rotate, scale;
+  transition-duration: var(--duration-theme);
+  transition-timing-function: var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    rotate: var(--turn-from);
+    scale: var(--turn-scale);
   }
 }
 
@@ -588,6 +602,7 @@
     --duration-leave: 0ms;
     --duration-sheet: 0ms;
     --duration-fade: 0ms;
+    --duration-theme: 0ms;
   }
   @media (prefers-reduced-motion: reduce) {
     :root {
@@ -597,10 +612,18 @@
       --duration-glide: 0ms;
     --duration-leave: 0ms;
       --duration-sheet: 0ms;
+      --duration-theme: 0ms;
       --press-scale: 1;
       --pop-scale: 1;
       --sheet-from: 0px;
+      --turn-from: 0deg;
+      --turn-scale: 1;
     }
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: var(--duration-theme);
+    animation-timing-function: var(--ease-out);
   }
   [data-comment-wash] {
     @apply rounded-press bg-selection;

@@ -3,6 +3,7 @@ import type { Appearance, AppearanceEdge, Appearances, Face } from "../src/setti
 export type FakeAppearanceEdge = AppearanceEdge & {
   readonly stored: () => Appearance | null
   readonly painted: () => readonly Face[]
+  readonly turned: () => readonly Face[]
   readonly machineTurns: (dark: boolean) => void
 }
 
@@ -12,6 +13,8 @@ export const fakeAppearanceEdge = (kept: KeptBy, machineDark: boolean): FakeAppe
   let stored = kept.kind === "daemon" ? kept.holds : null
   let dark = machineDark
   const painted: Face[] = []
+  const turned: Face[] = []
+  let turning = false
   const machine: (() => void)[] = []
   return {
     read: async () => (kept.kind === "daemon" ? stored : null),
@@ -23,9 +26,18 @@ export const fakeAppearanceEdge = (kept: KeptBy, machineDark: boolean): FakeAppe
     },
     machineDark: () => dark,
     onMachine: (changed) => void machine.push(changed),
-    paint: (face) => void painted.push(face),
+    paint: (face) => {
+      painted.push(face)
+      if (turning) turned.push(face)
+    },
+    turn: (change) => {
+      turning = true
+      change()
+      turning = false
+    },
     stored: () => stored,
     painted: () => painted,
+    turned: () => turned,
     machineTurns: (next) => {
       dark = next
       machine.forEach((changed) => changed())

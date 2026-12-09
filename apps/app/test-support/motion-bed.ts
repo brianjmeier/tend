@@ -7,7 +7,7 @@ import { millisecondsOf } from "../src/browser-window"
 
 const SHEET = new URL("../src/design-system.css", import.meta.url)
 
-export const MOVES = ["press-feedback", "pops-in", "covers-in", "dims-in", "slides-in"] as const
+export const MOVES = ["press-feedback", "pops-in", "covers-in", "dims-in", "slides-in", "turns-in"] as const
 
 export type Move = (typeof MOVES)[number]
 

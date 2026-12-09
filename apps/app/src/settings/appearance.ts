@@ -18,6 +18,7 @@ export type AppearanceEdge = AppearanceKept & {
   readonly machineDark: () => boolean
   readonly onMachine: (changed: () => void) => void
   readonly paint: (face: Face) => void
+  readonly turn: (change: () => void) => void
 }
 
 export type Appearances = {
@@ -48,10 +49,11 @@ export const keptAppearance = async (edge: AppearanceEdge): Promise<KeptAppearan
   const machine = (): Face => (edge.machineDark() ? "dark" : "light")
   const face = (): Face => (chosen === "system" ? machine() : chosen)
   const paint = (): void => edge.paint(face())
-  const repaint = (): void => {
-    paint()
-    watchers.forEach((changed) => changed())
-  }
+  const repaint = (): void =>
+    edge.turn(() => {
+      paint()
+      watchers.forEach((changed) => changed())
+    })
   const become = (appearance: Appearance): void => {
     chosen = appearance
     repaint()

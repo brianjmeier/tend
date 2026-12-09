@@ -48,3 +48,19 @@ test("where presses are glyphs alone, as in the sidebar's foot, it is its glyph 
   await act(async () => void fireEvent.click(press))
   expect([drawn, edge.stored()]).toEqual([["", true], "dark"])
 })
+
+test("in the sidebar's foot the press turns the window in one turn, and only a glyph it brings in turns in: the one first drawn stands still", async () => {
+  const edge = fakeAppearanceEdge({ kind: "daemon", holds: "light", refuses: null }, false)
+  const appearance = await keptAppearance(edge)
+  const view = render(
+    <TimersContext.Provider value={manualClock(0)}>
+      <PressShapeContext.Provider value="glyph">
+        <ThemePress appearance={appearance} onRefused={() => {}} />
+      </PressShapeContext.Provider>
+    </TimersContext.Provider>,
+  )
+  const turning = (name: string): boolean => view.getByRole("button", { name }).parentElement!.className.includes("turns-in")
+  const first = turning("Dark")
+  await act(async () => void fireEvent.click(view.getByRole("button", { name: "Dark" })))
+  expect([first, turning("Light"), edge.turned()]).toEqual([false, true, ["dark"]])
+})

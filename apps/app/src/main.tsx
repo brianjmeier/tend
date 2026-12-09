@@ -2,6 +2,7 @@ import "./design-system.css"
 import "@xterm/xterm/css/xterm.css"
 
 import { StrictMode, type ReactElement } from "react"
+import { flushSync } from "react-dom"
 import { createRoot } from "react-dom/client"
 
 import type { Client } from "../../../packages/client/src/index"
@@ -34,6 +35,7 @@ import { platformOf } from "./shell/keys"
 import type { Appearances } from "./settings/appearance"
 import type { UpdatesPort } from "./updates/updates"
 import { appearanceKept, hearing, keptAppearance } from "./settings/appearance"
+import { faceTurnOn } from "./settings/face-turn"
 import { boardOfQuery, boardWindowAddress, ownWindowOpening, OWN_WINDOW_SIZE } from "./shell/own-window"
 import { revealInBrowser } from "./files/downloads"
 import type { BoardWindows, Place } from "./shell/tabs"
@@ -141,11 +143,16 @@ const paintedOn = {
   },
 }
 
+const faceTurn = faceTurnOn(document, () => reducedMotion.matches, flushSync)
+
 const paintedWhile = (signal: AbortSignal) => ({
   machineDark: paintedOn.machineDark,
   onMachine: (changed: () => void) => dark.addEventListener("change", changed, { signal }),
   paint: (face: string) => {
     if (!signal.aborted) paintedOn.paint(face)
+  },
+  turn: (change: () => void) => {
+    if (!signal.aborted) faceTurn(change)
   },
 })
 
