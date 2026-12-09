@@ -21,6 +21,7 @@ import { CALLS_WRITTEN_EVERY_MS, RECENT_CALLS } from "./calls"
 import { runtime, START_KEY_TOO_LONG } from "./index"
 import { holding } from "../../../../packages/tend/src/holding"
 import type { Safety } from "../gate/index"
+import { DERIVED_PROVIDED } from "../settings/test-support/provided"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
 const HOME = TendyId.spelled("t-home")
@@ -34,7 +35,7 @@ const asOpened = (writer: Writer): Writer => writer
 const stalled = (writer: Writer): Writer => ({ ...writer, commit: (change) => (change(writer.doc()).has(RECENT_CALLS) ? new Promise(() => {}) : writer.commit(change)) })
 
 const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: readonly ReportedGroup[], writing: (writer: Writer) => Writer) => {
-  const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ACCEPTANCE], [])
+  const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ACCEPTANCE], DERIVED_PROVIDED)
   if (loaded.kind === "refused") throw new Error(loaded.why)
   const CRASH = CallName.spelled("shelf.crash")
   const WHERE = CallName.spelled("shelf.where")

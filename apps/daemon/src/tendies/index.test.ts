@@ -46,6 +46,7 @@ import { boards, catalogueOf } from "../boards/index"
 import realBuilder from "../../../../roles/builder/index"
 import realGardener from "../../../../roles/gardener/index"
 import realSafetyReviewer from "../../../../roles/safety-reviewer/index"
+import { DERIVED_PROVIDED } from "../settings/test-support/provided"
 
 const sayOf = (words: string): SayId => SayId.spelled(`say-${words.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}`)
 
@@ -59,7 +60,7 @@ const PERSON: Hand = { kind: "person" }
 const CALLER: MadeBy = { kind: "caller" }
 const ENDS = { kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: new Uint8Array(), stderr: new Uint8Array() } } as const
 
-const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ACCEPTANCE], [])
+const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ACCEPTANCE], DERIVED_PROVIDED)
 if (loaded.kind === "refused") throw new Error(loaded.why)
 const REGISTRY: Registry = loaded.registry
 

@@ -12,6 +12,7 @@ import { realWorld } from "../../../../packages/world/src/real"
 import { loadRegistry, type Registry } from "../registry/index"
 import { BEAT_MS, loadCode, type Build, type BuiltEntry, type Code, type CodeState } from "./index"
 import { pointsAt } from "./sdk"
+import { DERIVED_PROVIDED } from "../settings/test-support/provided"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
 
@@ -119,9 +120,9 @@ describe("the loader", () => {
   test("starts with the registry loadRegistry answers for the same code", async () => {
     const stop = new AbortController()
     const world = realWorld()
-    const loaded = await loadCode(world, async (_code, entries) => ({ kind: "built", entries: new Map(await Promise.all(entries.map(async (entry) => [entry, { kind: "built", module: await import(entry), needs: [] }] as const))), notes: [] }), async () => [ACCEPTANCE], [], stop.signal)
+    const loaded = await loadCode(world, async (_code, entries) => ({ kind: "built", entries: new Map(await Promise.all(entries.map(async (entry) => [entry, { kind: "built", module: await import(entry), needs: [] }] as const))), notes: [] }), async () => [ACCEPTANCE], DERIVED_PROVIDED, stop.signal)
     stop.abort()
-    const direct = await loadRegistry(world.files, (path) => import(path), [ACCEPTANCE], [])
+    const direct = await loadRegistry(world.files, (path) => import(path), [ACCEPTANCE], DERIVED_PROVIDED)
     if (loaded.kind === "refused" || direct.kind === "refused") throw new Error("the acceptance code did not load")
     expect([loaded.code.now().roles(), loaded.code.state().kind]).toEqual([direct.registry.roles(), "current"])
     expect(loaded.code.now().listing(RoleId.spelled("builder"))).toEqual(direct.registry.listing(RoleId.spelled("builder")))

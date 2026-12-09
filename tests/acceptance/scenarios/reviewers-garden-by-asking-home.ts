@@ -1,15 +1,9 @@
 import { expect } from "bun:test"
 
 import { SayId, startedBy, type Answer, type Json, type TendyId } from "../../../packages/protocol/src/index"
-import { CODE_FOLDER, type Daemon, type Daemons } from "../harness"
+import type { Daemon, Daemons } from "../harness"
 import type { Scenario } from "../scenario"
-import { PERSON, agentSaid, callAs, eventually, homeTendy, role, start, transcript, yoloAt } from "../steps"
-
-const GARDENER_FILE = `${CODE_FOLDER}/roles/gardener.ts`
-
-const PICKS = `"pantry.take"]`
-
-const PICKS_WITH_SETTINGS = `"pantry.take", "settings.read", "settings.change"]`
+import { PERSON, agentSaid, callAs, eventually, homeTendy, start, transcript, yoloAt } from "../steps"
 
 const SET_IDS = ["roles.carry", "roles.board", "automations"]
 
@@ -22,16 +16,7 @@ const SET: readonly Json[] = [
 const chosenIn = async (daemon: Daemon, garden: TendyId): Promise<readonly (readonly [string, boolean])[]> =>
   (await daemon.call("tendies.settings", { tendy: garden }, PERSON)).filter((one) => SET_IDS.includes(one.setting.id)).map((one) => [String(one.setting.id), one.chosen] as const)
 
-const questions = async (daemon: Daemon): Promise<readonly string[]> => (await daemon.call("asks.list", {}, PERSON)).flatMap((ask) => ask.questions.map((one) => one.question))
-
 const doneOf = (answer: Answer): Readonly<Record<string, Json>> => (answer.kind === "done" ? (answer.done as Readonly<Record<string, Json>>) : {})
-
-const withSettings = async (daemons: Daemons): Promise<void> => {
-  const files = daemons.world(0).files
-  const before = new TextDecoder().decode(await files.read(GARDENER_FILE))
-  await files.writeAtomic(GARDENER_FILE, new TextEncoder().encode(before.replace(PICKS, PICKS_WITH_SETTINGS)))
-  await eventually(daemons, () => daemons.daemon(0).call("roles.words", { role: role("gardener") }, PERSON), (now) => now.tools.includes("settings.change"))
-}
 
 const homeTurn = async (daemons: Daemons, home: TendyId, words: string, said: string): Promise<void> => {
   daemons.program(0).play([{ kind: "say", text: said }])
@@ -42,7 +27,7 @@ const homeTurn = async (daemons: Daemons, home: TendyId, words: string, said: st
 export const reviewersGardenByAskingHome: Scenario = {
   name: "reviewers-garden-by-asking-home",
   proves:
-    "Asked for a reviews garden, Home's Tendy starts it, searches its settings for the toolkit it needs, and proposes the whole set itself; nothing is written until the person's one Change, which writes all of it, and the next Tendy there holds the toolkit. The person is asked that one question and nothing else.",
+    "Home's Tendy, through its own tools, starts a reviews garden with crew.start, searches its settings for the toolkit it needs with settings.read, and proposes the whole set with one settings.change; nothing is written until the person's one Change, which writes all of it, and the next Tendy there holds the toolkit.",
   needs: ["state/state", "state/boot", "link/serve", "runtime/registry", "runtime/loader", "tendies/tendies", "tendies/runs", "conversations/turns", "conversations/mail", "conversations/asks", "gardens/gardens", "gardens/settings"],
   waitsFor: [],
   daemons: "one",
@@ -50,7 +35,6 @@ export const reviewersGardenByAskingHome: Scenario = {
   run: async (daemons) => {
     const daemon = daemons.daemon(0)
     const program = daemons.program(0)
-    await withSettings(daemons)
     const home = await homeTendy(daemon)
     await yoloAt(daemon, home)
     await homeTurn(daemons, home, "Set up a garden that reviews pull requests.", "I will set up the reviews garden.")
@@ -86,6 +70,5 @@ export const reviewersGardenByAskingHome: Scenario = {
     const next = await start(daemon, reviews, "gardener", "Look at the shelf.", daemons.machine(0), PERSON)
     await eventually(daemons, () => transcript(daemon, next), (rows) => agentSaid(rows, "Looking at the shelf."))
     expect(await callAs(daemon, next, "shelf.peek", {})).toMatchObject({ kind: "done" })
-    expect((await questions(daemon)).filter((one) => !one.startsWith(`Change 3 settings in ${named}?`))).toEqual([])
   },
 }

@@ -97,7 +97,7 @@ const planted = async (modules: Readonly<Record<string, unknown>>) => {
 
 describe("the registry", () => {
   test("reads the code folder's roles and tools once, each by its id, each wearing the colours it says, the Gardener Home's, pickable as any role is", async () => {
-    const registry = registryOf(await loadRegistry(realWorld().files, (path) => import(path), [ACCEPTANCE], []))
+    const registry = registryOf(await loadRegistry(realWorld().files, (path) => import(path), [ACCEPTANCE], DERIVED_PROVIDED))
     expect(registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.palette, role.pickable])).toEqual([
       ["builder", "role-1", true],
       ["fixer", "role-2", true],
@@ -140,7 +140,7 @@ describe("the registry", () => {
   })
 
   test("lists a role's calls under the names a program sees, each with what it says and its input", async () => {
-    const registry = registryOf(await loadRegistry(realWorld().files, (path) => import(path), [ACCEPTANCE], []))
+    const registry = registryOf(await loadRegistry(realWorld().files, (path) => import(path), [ACCEPTANCE], DERIVED_PROVIDED))
     const listed = registry.listing(RoleId.spelled("builder"))
     expect(listed.map((one): readonly string[] => [one.call, one.mcp])).toEqual([
       ["crew.start", "crew_start"],
