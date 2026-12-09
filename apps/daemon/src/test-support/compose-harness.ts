@@ -1597,7 +1597,7 @@ export const PR_HEAD = "a".repeat(40)
 export const GITHUB_PULLS = "https://api.github.com/repos/acme/shelf/pulls"
 export const PUSHED = ["robin/shelf", "main"]
 export type Opened = { readonly authorization: string | null; readonly sent: { readonly head: string; readonly [field: string]: Json } }
-export type GitHubStandIn = { shown: Json; readonly asked: Json[]; readonly opened: Opened[]; readonly tips: Map<string, string> }
+export type GitHubStandIn = { shown: Json; readonly asked: Json[]; readonly opened: Opened[]; readonly tips: Map<string, string>; readonly merged: Json[] }
 export const githubAnswer = (body: Json): Awaited<ReturnType<World["http"]["send"]>> => ({ kind: "response", status: 200, headers: [], body: new TextEncoder().encode(JSON.stringify(body)) })
 export const RATE = { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" }
 const openOn = (github: GitHubStandIn, head: string): Json => github.opened.filter((one) => one.sent.head === head).map(() => ({ number: 7, url: PR_LINK, isCrossRepository: false }))
@@ -1628,6 +1628,10 @@ export const githubStandIn = (world: World, github: GitHubStandIn): World => ({
         return githubAnswer({ number: 7, html_url: PR_LINK, head: { sha: PR_HEAD } })
       }
       if (request.method === "POST" && request.url === `${GITHUB_PULLS}/7/reviews`) return githubAnswer({ id: 40, html_url: `${PR_LINK}#pullrequestreview-40` })
+      if (request.method === "PUT" && request.url === `${GITHUB_PULLS}/7/merge`) {
+        github.merged.push(JSON.parse(new TextDecoder().decode(request.body)) as Json)
+        return githubAnswer({ sha: "d".repeat(40), merged: true, message: "Pull Request successfully merged" })
+      }
       if (request.url !== GITHUB_GRAPHQL) throw new Error(`the composed tests reach no network: ${request.method} ${request.url} has no stand-in`)
       const asked = JSON.parse(new TextDecoder().decode(request.body)) as { readonly query: string; readonly variables: Json }
       if (asked.query.includes("search(query:")) return githubAnswer({ data: searched(github) })
