@@ -1,4 +1,4 @@
-import { APPEARANCE_CHOICES, ComponentId, isRecord, REPOSITORY, RoleId, SettingId, writeAt, type Answer, type Appearance, type Automations, type From, type GardenRepository, type ProgramName, type Json, type ListControl, type ListedSetting, type ListItem, type MovedSetting, type CarryRole, type RolesCarried, type RolesStarted, type TendyId, type ToolkitFrom } from "../../../../packages/protocol/src/index"
+import { APPEARANCE_CHOICES, ComponentId, isRecord, ModelId, REPOSITORY, RoleId, SettingId, writeAt, type Answer, type Appearance, type Automations, type From, type GardenRepository, type ProgramName, type Json, type ListControl, type ListedSetting, type ListItem, type MovedSetting, type CarryRole, type RolesCarried, type RolesStarted, type TendyId, type ToolkitFrom } from "../../../../packages/protocol/src/index"
 import { keysRefusal, OVERLAY_KEYS_DEFAULT, OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING, overlayOnRefusal, spelledKeys } from "../../../../packages/protocol/src/overlay"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { gardenCalled, getTendy, type Roster } from "../../../../packages/tend/src/ports"
@@ -11,7 +11,7 @@ import { ToolkitId } from "../../../../packages/tend/src/ids"
 import { declaredComponents, ROLES_BOARD_TITLE, startOf, startRefusal, type KeptStart, type Starts } from "../../../../packages/tend/src/starts"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Safety } from "../gate/index"
-import { LADDERS_LIST, laddersIn, laddersRefusal, laddersRefusalIn, unlistedRefusal } from "../models/index"
+import { BANNED_MODELS_TITLE, LADDERS_LIST, laddersIn, laddersRefusal, laddersRefusalIn, unlistedRefusal } from "../models/index"
 import type { Registry } from "../registry/index"
 import type { Offered } from "./change"
 import type { Scope, Settings } from "./index"
@@ -64,6 +64,28 @@ export const PROGRAMS = SettingId.spelled("programs")
 export const MODELS_LADDERS = SettingId.spelled("models.ladders")
 
 export const MODELS_LADDERS_SETTING: SettingDecl = { id: MODELS_LADDERS, label: "Fallbacks", default: [], control: { kind: "fallbacks", list: LADDERS_LIST }, refuses: laddersRefusal, critical: { why: "it spends your seats and names your accounts" } }
+
+export const MODELS_BANNED = SettingId.spelled("models.banned")
+
+const BANNED_WORDS = "each item names one model by the id its program lists it under, as { model }"
+
+const bannedOf = (item: Json): ModelId | null => {
+  if (!isRecord(item) || Object.keys(item).length !== 1 || typeof item.model !== "string") return null
+  const model = ModelId.parse(item.model)
+  return model.kind === "id" ? model.id : null
+}
+
+const bannedRefusal = (value: Json): string | null => {
+  if (!Array.isArray(value)) return `${MODELS_BANNED} is a list of models: ${BANNED_WORDS}`
+  const bad = value.findIndex((item) => bannedOf(item) === null)
+  return bad === -1 ? null : `item ${bad + 1} is not one: ${BANNED_WORDS}`
+}
+
+const BANNED_LIST: ListControl = { kind: "list", titledBy: "model", shows: [], starts: { model: "" }, fields: [{ path: ["model"], label: "Model", control: { kind: "text", trims: true }, when: null }] }
+
+export const MODELS_BANNED_SETTING: SettingDecl = { id: MODELS_BANNED, label: BANNED_MODELS_TITLE, default: [], control: BANNED_LIST, refuses: bannedRefusal, critical: { why: "it decides which models a Tendy may pick" } }
+
+export const bannedIn = (value: Json): readonly ModelId[] => (Array.isArray(value) ? value.flatMap((item) => bannedOf(item) ?? []) : [])
 
 export const APPEARANCE = SettingId.spelled("appearance")
 

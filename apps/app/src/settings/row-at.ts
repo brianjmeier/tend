@@ -2,7 +2,7 @@ import type { RoleId, TendyId } from "../../../../packages/protocol/src/index"
 import type { Choice } from "../../../../packages/view/src/index"
 import type { ProgramsRead } from "../../../../packages/view/src/set-up"
 import type { FolderPlace } from "../kit/folder-picker"
-import type { Recents } from "../kit/route-picker"
+import type { PickerHost } from "../kit/route-picker"
 import type { ViewerClock } from "../transcript/turn-time"
 import type { ReadCarried } from "./carrying"
 import type { FieldPlace } from "./kind-fields"
@@ -23,7 +23,7 @@ export type RowFacts = {
 }
 
 export type RowCalls = {
-  readonly recents: Recents
+  readonly picker: PickerHost
   readonly hosts: ReadHosts
   readonly folders: FolderPlace
   readonly programsOn: (machine: string) => Promise<ProgramsRead>

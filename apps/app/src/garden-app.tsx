@@ -58,7 +58,7 @@ import { cx, Icon } from "./kit/icons"
 import { EmptyState, pressClass } from "./kit/primitives"
 import { RefusalStrip, type Notice, type ToastPress } from "./kit/refusal"
 import { asked, FAILED } from "./asked"
-import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf, waitsForOf } from "./outcome"
+import { noticeOf, outcomeOf, pickerHostOf, readPicks, toldOf, waitsForOf } from "./outcome"
 import { TimersContext } from "./kit/timers"
 import type { Platform } from "./shell/keys"
 import { ReachContext, useReach, type GardenReach } from "./kit/offered"
@@ -695,7 +695,7 @@ function Shell(props: ShellProps) {
   }
 
   const startingId = startingIn?.id ?? null
-  const readPicks = useCallback<ReadPicks>(async (role, machine) => (startingId === null ? { kind: "reading" } : picksOf(await client.call("tendies.picks", { kind: "start", parent: startingId, role, machine }))), [client, startingId])
+  const readStartPicks = useCallback<ReadPicks>(async (role, machine) => (startingId === null ? { kind: "reading" } : readPicks(client.call, { kind: "start", parent: startingId, role, machine })), [client, startingId])
 
   const started = async (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null): Promise<Notice | null> => {
     const kept = repository === null ? null : await client.call("settings.write", { tendy: parent.id, id: REPOSITORY, path: [], value: repository })
@@ -877,8 +877,8 @@ function Shell(props: ShellProps) {
           machines={machineChoices(data, now)}
           machine={startingIn.machine}
           unstarted={starting?.unstarted ?? null}
-          readPicks={readPicks}
-          host={{ recents: recentsOf(client.call) }}
+          readPicks={readStartPicks}
+          host={pickerHostOf(client.call)}
           repositoryOf={(on) => spawnRepositoryOf(data, startingIn.id, on)}
           foldersOn={(machine) => foldersOnMachine(client.call, machine, machineWords(machine))}
           onSettings={() => {

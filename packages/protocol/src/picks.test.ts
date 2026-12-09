@@ -89,7 +89,7 @@ describe("what may be picked is one read for a Tendy and for a start", () => {
     expect([{ kind: "start", parent: "t-home", machine: "devbox" }, { kind: "start", parent: "t-home", role: "builder" }].map((one) => kindOf(decodeWith(picks.input, one)))).toEqual(["refused", "refused"])
   })
 
-  test("it answers each entry with its name, kind, on or off, its kept models or null when never asked, and the accounts it has on the machine that answers, and the ladders the role may take", () => {
+  test("it answers each entry with its name, kind, on or off, its kept models or null when never asked, and the accounts it has on the machine that answers, the ladders the role may take, and the models banned in the garden", () => {
     const answer = {
       entries: [
         { name: "pi", kind: "pi", shown: "Pi", on: true, models: { listed: { models: [offer], at: AT }, failed: null }, accounts: [{ kind: "tag", name: "team" }] },
@@ -98,6 +98,7 @@ describe("what may be picked is one read for a Tendy and for a start", () => {
       ],
       ladders: ["agents"],
       maps: [{ name: "agents", cards: [{ program: "pi", credential: { kind: "tag", name: "team" } }] }],
+      banned: ["lamp-large"],
     }
     expect(decodeWith(picks.answer, answer)).toEqual({ kind: "decoded", value: answer as never })
     expect(kindOf(decodeWith(picks.answer, { ...answer, entries: [{ name: "pi", kind: "pi", shown: "Pi", on: true }] }))).toBe("refused")

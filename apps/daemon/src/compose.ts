@@ -1,4 +1,4 @@
-import { TEND_HAND, type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
+import { TEND_HAND, type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, shownNamesOf, type Adapters, type Made } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type Chosen, type Here as ProgramsHere, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { onDaemon } from "../../../packages/programs/src/environment"
@@ -77,7 +77,7 @@ import { ASKED, claimOf, claimed, doorOf, handOf, madeBy, procedure, reading, se
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
 import { chosenHere, declarationsOf, settingsOn, type Declarations, type SecretStore } from "./settings/index"
-import { APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, gardenRefusal, gardenWrite, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
+import { APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying, type SecretCarrier } from "./mcp-proxy/index"
 import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
 import { gitReach } from "./git-reach"
@@ -113,6 +113,7 @@ import { worktreeActs } from "./worktrees/acts"
 import { fetchedRepo } from "./worktrees/fetched"
 import { faultWords, strays, sweepEvery, worktrees } from "./worktrees/index"
 import { givenAnswer, strayGroups, worktreesToolkit } from "./worktrees/give-up"
+import { askedAgainAnswer, modelsToolkit } from "./catalogs/again"
 import { terminals } from "./terminals/index"
 import { terminalVerbs } from "./terminals/verbs"
 import { terminalFollow } from "./terminals/stream"
@@ -170,6 +171,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   REPOSITORY_SETTING,
   { id: PROGRAMS, label: "Programs", default: [], control: { kind: "programs", list: PROGRAMS_LIST }, refuses: programsRefusal, critical: { why: "it decides which programs Tendies run on, on which of your seats" } },
   MODELS_LADDERS_SETTING,
+  MODELS_BANNED_SETTING,
   { id: MODELS_RELEASE, label: "Stop a rested Tendy's program", default: NEVER_RELEASED, control: { kind: "select", options: RELEASE_OPTIONS }, refuses: refusesNothing, critical: null },
   ROLES_CARRY_SETTING,
   ROLES_BOARD_SETTING,
@@ -321,7 +323,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return line.kind === "refused" ? { kind: "refused", why: line.why } : { kind: "served", toolkits: line.toolkits, roles: line.holds.roles, refused: line.refused }
   }
   const plugins = pluginsOf({ hashing, files: world.files, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env), GIT_TRANSPORTS), place: pluginPlace, held: pluginIdsHeld, carriers: (line) => carriersIn(registry(), roster.roster().entries.map((entry) => ({ entry, kept: keptIn(settings.items(entry.id, ROLES_CARRY)) })), line), served: pluginServed })
-  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins), startsByTheTool((tend, input) => running.startBy(tend, input)), derivedToolkit("tendies.order", "Garden", "anyRole", (_tend, input) => roster.order(input)), ...moveToolkits(() => agreed), derivedToolkit("machines.held", "Garden", "anyRole", () => machinesListed(unrouting.signal)), ...settingsToolkits(() => changing), worktreesToolkit(() => unowned, machine), viewsToolkit(() => viewing)], loading.signal)
+  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins), startsByTheTool((tend, input) => running.startBy(tend, input)), derivedToolkit("tendies.order", "Garden", "anyRole", (_tend, input) => roster.order(input)), ...moveToolkits(() => agreed), derivedToolkit("machines.held", "Garden", "anyRole", () => machinesListed(unrouting.signal)), ...settingsToolkits(() => changing), worktreesToolkit(() => unowned, machine), modelsToolkit(async (input) => linkWaited(outcomeIn(await asked("models.askAgain", input, PERSON)))), viewsToolkit(() => viewing)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const pluginLines = linesKept(hashing)
   const pluginsIn = async (folders: readonly string[]): Promise<readonly PluginLine[]> => (folders[0] === undefined ? [] : pluginLines(folders[0]))
@@ -395,7 +397,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const chosen = chosenIn(garden, program)
     return chosen.kind === "chosen" ? programToolsRefusal(programToolsOf(registry(), role), programOf(adapters, made, chosen.entry)) : null
   }
-  const choices = models({ world, writer, ladders: laddersFor, gardensAround: (garden) => [garden, ...showing.above(garden)], gardenOf: standing, usable, toolsRefusal, listings: keptCatalogs.listings, words: { here: () => machineWords(machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`), program: (garden, program) => shownNamesOf(adapters, programsIn(garden))(program) }, ...modelSettings })
+  const bannedFor = (garden: TendyId): readonly ModelId[] => bannedIn(valueOf(settings.read(garden, MODELS_BANNED)))
+  const choices = models({ world, writer, ladders: laddersFor, banned: bannedFor, gardensAround: (garden) => [garden, ...showing.above(garden)], gardenOf: standing, usable, toolsRefusal, listings: keptCatalogs.listings, words: { here: () => machineWords(machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`), program: (garden, program) => shownNamesOf(adapters, programsIn(garden))(program) }, ...modelSettings })
   const reviewerProgram = (garden: TendyId): string | null => {
     const starts = choices.startsOn(standing(garden), SAFETY_REVIEWER)
     return starts.kind === "runs" ? starts.program : null
@@ -768,6 +771,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   changing = settingsChanging({
     settings,
     gardenRefusal: gardenRefusal(gardenChecks),
+    banned: bannedFor,
     root: roster.root,
     hosts: (garden) => roster.known(garden),
     above: (garden) => showing.above(garden),
@@ -903,8 +907,19 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         .filter((entry) => entry.machine === machine)
         .map((entry) => ({ name: entry.name, kind: entry.kind, shown: shown(entry.name), on: entry.on, models: catalogued?.kept(garden, entry.name) ?? null, accounts: accountsOf(entry.name) })),
       ladders,
+      banned: bannedFor(garden),
       maps: laddersFor(garden).flatMap((map) => (isAccounts(map) && ladders.includes(map.name) ? [{ name: map.name, cards: cardsInOrder(map).map((card) => ({ program: card.program, credential: card.credential })) }] : [])),
     }
+  }
+
+  const farRead = (named: string) => ({ kind: "refused", error: "invalid", why: `this read names ${named}, and it reached ${machine}, which reads only what its own programs offer` }) as const
+
+  const gardenPicked = (of: PicksOf) => {
+    if (of.kind === "tendy") {
+      const read = roster.hosting(of.tendy)
+      return read.kind === "hosting" ? ({ kind: "garden", garden: standing(of.tendy), role: read.hosting.role } as const) : ({ kind: "refused", error: read.refusal.kind.kind === "gone" ? "gone" : "unknown", why: read.refusal.why } as const)
+    }
+    return of.machine === machine ? ({ kind: "garden", garden: of.kind === "garden" ? of.garden : of.parent, role: null } as const) : farRead(of.machine)
   }
 
   const launchOf = loginShell({ env: world.env, files: world.files, hosting: roster.hosting, folderOf: (tendy) => workIn(tendy, getTendy(roster.roster(), tendy)?.worktree ?? null) })
@@ -1149,20 +1164,20 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         return started.kind === "done" ? lettingThrough(started) : started
       })),
       reading("tendies.picks", "app", async (input) => {
-        if (input.kind === "tendy") {
-          const read = roster.hosting(input.tendy)
-          if (read.kind !== "hosting") return { kind: "refused", error: read.refusal.kind.kind === "gone" ? "gone" : "unknown", why: read.refusal.why }
-          const garden = standing(input.tendy)
-          return answered(picksFor(garden, choices.pinnable(garden, read.hosting.role)))
-        }
-        if (input.machine !== machine) return { kind: "refused", error: "invalid", why: `this read names ${input.machine}, and it reached ${machine}, which reads only what its own programs offer` }
-        if (input.kind === "garden") return answered(picksFor(input.garden, laddersFor(input.garden).flatMap((ladder) => (ladder.kind === "accounts" ? [ladder.name] : []))))
+        const at = gardenPicked(input)
+        if (at.kind === "refused") return at
+        if (at.role !== null) return answered(picksFor(at.garden, choices.pinnable(at.garden, at.role)))
+        if (input.kind !== "start") return answered(picksFor(at.garden, laddersFor(at.garden).flatMap((ladder) => (ladder.kind === "accounts" ? [ladder.name] : []))))
         if (registry().role(input.role) === null) return { kind: "refused", error: "unknown", why: `no role is called ${input.role}` }
-        const serving = choices.serving(input.parent, input.role)
-        return answered(picksFor(input.parent, serving === null ? [] : [serving]))
+        const serving = choices.serving(at.garden, input.role)
+        return answered(picksFor(at.garden, serving === null ? [] : [serving]))
+      }),
+      procedure("models.askAgain", "app", async (input) => {
+        const at = gardenPicked(input.of)
+        return at.kind === "garden" ? askedAgainAnswer(await keptCatalogs.again(at.garden, input.program)) : refused(at.error === "unknown" ? { kind: "unknown", closest: [] } : at.error, at.why)
       }),
       reading("models.startsOn", "app", async (input) => {
-        if (input.machine !== machine) return { kind: "refused", error: "invalid", why: `this read names ${input.machine}, and it reached ${machine}, which reads only what its own programs offer` }
+        if (input.machine !== machine) return farRead(input.machine)
         if (registry().role(input.role) === null) return { kind: "refused", error: "unknown", why: `no role is called ${input.role}` }
         return answered(choices.startsOn(input.parent, input.role))
       }),

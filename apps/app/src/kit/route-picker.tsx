@@ -1,7 +1,7 @@
 import { Popover } from "@base-ui/react/popover"
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 
-import { accountNamed, OWN_SIGN_IN, PROGRAMS_OWN_CHOICE, sameCredential, standsOnWords, type Effort, type KeptModels, type LadderName, type MapCard, type ModelId, type ModelOffer, type Pickable, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
+import { accountNamed, bannedPick, OWN_SIGN_IN, PROGRAMS_OWN_CHOICE, sameCredential, standsOnWords, type Effort, type KeptModels, type LadderName, type MapCard, type ModelId, type ModelOffer, type Pickable, type Picked, type PickedCredential, type PickEntry, type PicksOf, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
 import { cx, Icon, type IconName } from "./icons"
 import { kindIn, ProgramMark, shownIn } from "./program-mark"
 import { useOpener, useOverlayFocus } from "./use-overlay-focus"
@@ -13,7 +13,7 @@ export type RouteChoice = { readonly kind: "picked"; readonly picked: Picked } |
 
 export type LaddersOffered = "none" | "garden" | "each"
 
-export type Picks = { readonly kind: "reading" } | { readonly kind: "read"; readonly pickable: Pickable } | { readonly kind: "refused"; readonly why: string }
+export type Picks = { readonly kind: "reading" } | { readonly kind: "read"; readonly pickable: Pickable; readonly readFor: ReadonlyMap<ProgramName, PicksOf> } | { readonly kind: "refused"; readonly why: string }
 
 export type PickerOpens = { readonly kind: "route" } | { readonly kind: "effort"; readonly program: ProgramName; readonly model: ModelId; readonly effort: Effort | null }
 
@@ -27,7 +27,11 @@ export const NOT_STARTED: RunsNow = { kind: "unstarted" }
 
 export type Recents = { readonly read: () => Promise<readonly RecentModel[]>; readonly note: (model: RecentModel) => void }
 
-export type PickerHost = { readonly recents: Recents }
+export type AskedAgain = { readonly picks: Picks; readonly notice: string | null }
+
+export type AskAgain = (of: PicksOf, program: ProgramName) => Promise<AskedAgain>
+
+export type PickerHost = { readonly recents: Recents; readonly askAgain: AskAgain }
 
 export type PickerAnchor = { readonly kind: "press"; readonly press: RefObject<HTMLElement | null> } | { readonly kind: "opener" }
 
@@ -101,6 +105,21 @@ const modelsOf = (entry: PickEntry): readonly ModelOffer[] => entry.models?.list
 
 type Note = { readonly words: string; readonly tone: "plain" | "failed" }
 
+type Answered = { readonly entry: PickEntry | null; readonly notice: string | null }
+
+const stampOf = (entry: PickEntry): string => {
+  const kept = entry.models
+  if (kept === null) return ""
+  const listed = kept.listed === null ? "" : String(kept.listed.at)
+  const failed = kept.failed === null ? "" : String(kept.failed.at)
+  return listed > failed ? listed : failed
+}
+
+const newer = (given: PickEntry, answered: PickEntry | null): PickEntry => (answered !== null && stampOf(answered) > stampOf(given) ? answered : given)
+
+const withAnswers = (picks: Picks, answers: ReadonlyMap<ProgramName, Answered>): Picks =>
+  picks.kind !== "read" || answers.size === 0 ? picks : { ...picks, pickable: { ...picks.pickable, entries: picks.pickable.entries.map((one) => newer(one, answers.get(one.name)?.entry ?? null)) } }
+
 const programNotes = (entry: PickEntry): readonly Note[] => {
   if (entry.models === null) return [{ words: `${entry.shown} has not been asked for its models yet.`, tone: "plain" }]
   const failed = entry.models.failed
@@ -147,7 +166,7 @@ type Column = "rail" | "list" | "levels"
 
 type RailItem = { readonly key: string; readonly label: string; readonly mark: { readonly kind: "program"; readonly of: string } | { readonly kind: "glyph"; readonly icon: IconName }; readonly chosen: boolean; readonly look: Look }
 
-type ListRow = { readonly key: string; readonly label: string; readonly facts: readonly string[]; readonly hover: string | null; readonly chosen: boolean; readonly path: Path; readonly offer: ModelOffer | null }
+type ListRow = { readonly key: string; readonly label: string; readonly facts: readonly string[]; readonly hover: string | null; readonly chosen: boolean; readonly path: Path; readonly offer: ModelOffer | null; readonly banned: boolean }
 
 type Section = { readonly key: string; readonly label: string; readonly program: PickEntry | null; readonly account: string | null; readonly rows: readonly ListRow[] }
 
@@ -199,11 +218,13 @@ const railOf = (pickable: Pickable, ladders: LaddersOffered, chosen: RouteChoice
   return [...follows, ...programs]
 }
 
-type Seen = { readonly query: string; readonly recent: readonly RecentModel[]; readonly truth: Truth | null }
+type Seen = { readonly query: string; readonly recent: readonly RecentModel[]; readonly truth: Truth | null; readonly banned: readonly ModelId[] }
 
 const runsOnRow = (truth: Truth | null, path: Path, model: string | null): boolean => truth !== null && samePath(truth.path, path) && truth.model === model
 
-const modelRow = (path: Path, offer: ModelOffer | null, truth: Truth | null): ListRow => ({
+export const BANNED_FOR_TENDIES = "Banned: no Tendy may pick it"
+
+const modelRow = (path: Path, offer: ModelOffer | null, offers: readonly ModelOffer[], { truth, banned }: Seen): ListRow => ({
   key: rowKey(path, offer?.id ?? null),
   label: offer?.name ?? PROGRAMS_OWN_CHOICE,
   facts: offer === null ? [] : offerFacts(offer),
@@ -211,13 +232,15 @@ const modelRow = (path: Path, offer: ModelOffer | null, truth: Truth | null): Li
   chosen: runsOnRow(truth, path, offer?.id ?? null),
   path,
   offer,
+  banned: bannedPick(banned, offers, offer?.id ?? null) !== null,
 })
 
 const accountsOf = (entry: PickEntry, seen: Seen): readonly Section[] =>
   credentialsOf(entry).map((credential) => {
     const path: Path = { program: entry.name, credential }
     const account = accountOf(entry, credential)
-    return { key: pathKey(path), label: account ?? entry.shown, program: null, account, rows: [modelRow(path, null, seen.truth), ...recentFirst(modelsOf(entry), entry.name, seen.recent).map((offer) => modelRow(path, offer, seen.truth))] }
+    const offers = modelsOf(entry)
+    return { key: pathKey(path), label: account ?? entry.shown, program: null, account, rows: [modelRow(path, null, offers, seen), ...recentFirst(offers, entry.name, seen.recent).map((offer) => modelRow(path, offer, offers, seen))] }
   })
 
 const foundOf = (pickable: Pickable, seen: Seen): readonly Section[] =>
@@ -227,9 +250,10 @@ const foundOf = (pickable: Pickable, seen: Seen): readonly Section[] =>
       credentialsOf(entry).flatMap((credential) => {
         const path: Path = { program: entry.name, credential }
         const account = accountOf(entry, credential)
-        const rows = recentFirst(modelsOf(entry), entry.name, seen.recent)
+        const offers = modelsOf(entry)
+        const rows = recentFirst(offers, entry.name, seen.recent)
           .filter((offer) => modelMatches(offer, entry.name, seen.query))
-          .map((offer) => modelRow(path, offer, seen.truth))
+          .map((offer) => modelRow(path, offer, offers, seen))
         return rows.length === 0 ? [] : [{ key: pathKey(path), label: account === null ? entry.shown : `${entry.shown} · ${account}`, program: entry, account, rows }]
       }),
     )
@@ -345,7 +369,7 @@ function NoteLine({ note }: { readonly note: Note }) {
 }
 
 const described = (row: ListRow): Readonly<Record<string, string>> => {
-  const told = [...row.facts, ...(row.hover === null ? [] : [row.hover])]
+  const told = [...(row.banned ? [BANNED_FOR_TENDIES] : []), ...row.facts, ...(row.hover === null ? [] : [row.hover])]
   if (told.length === 0) return {}
   return { "aria-description": told.join(" · "), ...(row.hover === null ? {} : { title: row.hover }) }
 }
@@ -356,6 +380,15 @@ function SettingsPress({ onSettings }: { readonly onSettings: () => void }) {
   return (
     <button type="button" aria-label={SETTINGS} title={SETTINGS} className="inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-press border-0 bg-transparent text-muted hover:bg-hover phone:size-10" onClick={onSettings}>
       <Icon name="settings" size={14} />
+    </button>
+  )
+}
+
+function AskAgainPress({ shown, asking, onAsk }: { readonly shown: string; readonly asking: boolean; readonly onAsk: () => void }) {
+  const words = `Ask ${shown} for its models again`
+  return (
+    <button type="button" aria-label={words} title={words} aria-busy={asking || undefined} disabled={asking} className="inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-press border-0 bg-transparent text-muted hover:bg-hover disabled:cursor-default disabled:opacity-50 phone:size-10" onClick={onAsk}>
+      <Icon name="retry" size={14} />
     </button>
   )
 }
@@ -495,7 +528,10 @@ const onARowsEdge = (list: HTMLElement, ticked: HTMLElement): void => {
   if (ticked.getBoundingClientRect().bottom > list.getBoundingClientRect().bottom) list.scrollTop = was
 }
 
-function Picker({ title, titleRow, picks, chosen, now, ladders, opens, host, onModel, onChoose, onSettings, settled }: RoutePickerProps & { readonly settled: boolean }) {
+function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, host, onModel, onChoose, onSettings, settled }: RoutePickerProps & { readonly settled: boolean }) {
+  const [answers, setAnswers] = useState<ReadonlyMap<ProgramName, Answered>>(new Map())
+  const [asking, setAsking] = useState<ReadonlySet<ProgramName>>(new Set())
+  const picks = withAnswers(given, answers)
   const pickable = picks.kind === "read" ? picks.pickable : null
   const rail = pickable === null ? [] : railOf(pickable, ladders, chosen)
   const truth = truthOf(pickedOf(chosen), now)
@@ -516,7 +552,7 @@ function Picker({ title, titleRow, picks, chosen, now, ladders, opens, host, onM
   const item = rail[at(rail, lookAt)] ?? null
   const look = item?.look ?? null
   const entry = pickable !== null && look !== null && look.kind === "program" ? (pickable.entries.find((one) => one.name === look.program) ?? null) : null
-  const sections = sectionsOf(pickable, entry, { query, recent, truth })
+  const sections = sectionsOf(pickable, entry, { query, recent, truth, banned: pickable === null ? [] : pickable.banned })
   const rows = sections.flatMap((section) => section.rows)
   const row = rows.find((one) => one.key === rowAt) ?? rows.find((one) => one.chosen) ?? (searching ? (rows[0] ?? null) : null)
   const levels = levelsOf(row, truth)
@@ -537,6 +573,21 @@ function Picker({ title, titleRow, picks, chosen, now, ladders, opens, host, onM
     const shown = underId === null ? null : document.getElementById(underId)
     if (shown !== null) intoView(shown, "nearest")
   }, [underId])
+  const askedFor = entry !== null && picks.kind === "read" ? (picks.readFor.get(entry.name) ?? null) : null
+  const answer = (program: ProgramName, answered: Answered): void => {
+    setAnswers((was) => new Map(was).set(program, answered))
+    setAsking((was) => new Set([...was].filter((one) => one !== program)))
+  }
+  const askAgain = (of: PicksOf, asked: PickEntry): void => {
+    const program = asked.name
+    setAsking((was) => new Set(was).add(program))
+    setAnswers((was) => new Map(was).set(program, { entry: was.get(program)?.entry ?? null, notice: null }))
+    void host.askAgain(of, program).then(
+      (told) => answer(program, { entry: entriesOf(told.picks).find((one) => one.name === program) ?? null, notice: told.notice }),
+      () => answer(program, { entry: null, notice: `Asking ${asked.shown} for its models again got no answer.` }),
+    )
+  }
+  const notice = entry === null ? null : (answers.get(entry.name)?.notice ?? null)
   const choose = (choice: RouteChoice): void => {
     const model = recorded(choice)
     if (model !== null) host.recents.note(model)
@@ -635,6 +686,11 @@ function Picker({ title, titleRow, picks, chosen, now, ladders, opens, host, onM
             {one.facts.join(" · ")}
           </span>
         )}
+        {one.banned ? (
+          <span data-row-banned="" className="block text-meta text-amber">
+            {BANNED_FOR_TENDIES}
+          </span>
+        ) : null}
       </span>
       {one.chosen ? <Check /> : null}
       {one.offer !== null && one.offer.efforts.length > 0 ? (
@@ -691,6 +747,7 @@ function Picker({ title, titleRow, picks, chosen, now, ladders, opens, host, onM
                   setColumn("list")
                 }}
               />
+              {entry === null || askedFor === null ? null : <AskAgainPress shown={entry.shown} asking={asking.has(entry.name)} onAsk={() => askAgain(askedFor, entry)} />}
               <SettingsPress onSettings={onSettings} />
             </label>
           ) : null}
@@ -705,6 +762,7 @@ function Picker({ title, titleRow, picks, chosen, now, ladders, opens, host, onM
               {pickable !== null && !onAny ? <NoteLine note={{ words: "No program is on for this machine.", tone: "plain" }} /> : null}
               {!following || pickable === null ? null : <Maps maps={mapsOf(pickable, ladders, chosen, now)} gardenLine={gardenLineOf(pickable, ladders, chosen)} pickable={pickable} onFollow={choose} />}
               {entry === null || searching ? null : programNotes(entry).map((note) => <NoteLine key={note.words} note={note} />)}
+              {notice === null || searching ? null : <NoteLine note={{ words: notice, tone: "failed" }} />}
               {searching && rows.length === 0 ? <NoteLine note={{ words: NO_MATCH, tone: "plain" }} /> : null}
               {listName === "" || (searching && rows.length === 0) ? null : (
                 <div role="listbox" aria-label={listName} aria-activedescendant={active === "list" && underId !== null ? underId : undefined} className="flex flex-col">

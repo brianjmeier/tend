@@ -3,8 +3,8 @@ import type { Picked, RoleId, TendyId } from "../../../../../../packages/protoco
 import { HOME_NAME, type Choice } from "../../../../../../packages/view/src/index"
 import { REVIEWER_ROLE, reviewerLadders } from "../../../../../../packages/view/src/safety-setup"
 import { foldersOfGarden, FOLDERS_NOWHERE, type FolderPlace } from "../../../kit/folder-picker"
-import type { Picks, Recents } from "../../../kit/route-picker"
-import { outcomeOf, picksOf, recentsOf } from "../../../outcome"
+import type { PickerHost, Picks } from "../../../kit/route-picker"
+import { outcomeOf, pickerHostOf, readPicks } from "../../../outcome"
 import type { ReadCarried } from "../../../settings/carrying"
 import type { Garden } from "../../../settings/gardens"
 import type { GardenRowAt } from "../../../settings/row-at"
@@ -18,7 +18,7 @@ import { hostsOf, programsOn } from "../../../use-set-up"
 import type { ProgramsRead } from "../../../../../../packages/view/src/set-up"
 
 export type PlaceCalls = {
-  readonly recents: Recents
+  readonly picker: PickerHost
   readonly hosts: ReadHosts
   readonly programsOn: (machine: string) => Promise<ProgramsRead>
   readonly readCarried: ReadCarried
@@ -34,17 +34,17 @@ const NOT_HERE: Picks = { kind: "refused", why: "This window is not on a machine
 export const placeCallsOn = (call: Call, here: string | null): PlaceCalls => {
   const picks = new Map<TendyId, ReadMachinePicks>()
   return {
-    recents: recentsOf(call),
+    picker: pickerHostOf(call),
     hosts: () => hostsOf(call),
     programsOn: (machine) => programsOn(call, machine),
     readCarried: (garden) => call("tendies.carried", { tendy: garden }),
     readStarts: (garden) => call("tendies.starts", { tendy: garden }),
     readPicks: (garden) => {
-      const made = picks.get(garden) ?? (async (machine: string) => picksOf(await call("tendies.picks", { kind: "garden", garden, machine })))
+      const made = picks.get(garden) ?? (async (machine: string) => readPicks(call, { kind: "garden", garden, machine }))
       picks.set(garden, made)
       return made
     },
-    served: async (garden) => (here === null ? NOT_HERE : picksOf(await call("tendies.picks", { kind: "start", parent: garden, role: REVIEWER_ROLE, machine: here }))),
+    served: async (garden) => (here === null ? NOT_HERE : readPicks(call, { kind: "start", parent: garden, role: REVIEWER_ROLE, machine: here })),
     startsOn: async (garden, machine) => {
       const outcome = outcomeOf(await call("models.startsOn", { parent: garden, role: REVIEWER_ROLE, machine }))
       if (outcome.kind === "answer") return { kind: "read", starts: outcome.answer }
@@ -61,7 +61,7 @@ const PICKS_NOWHERE: Picks = { kind: "refused", why: NOWHERE }
 const readNowhere: ReadMachinePicks = async () => PICKS_NOWHERE
 
 export const PLACE_CALLS_NONE: PlaceCalls = {
-  recents: { read: async () => [], note: () => {} },
+  picker: { recents: { read: async () => [], note: () => {} }, askAgain: async () => ({ picks: PICKS_NOWHERE, notice: NOWHERE }) },
   hosts: async () => ({ kind: "refused", why: NOWHERE }),
   programsOn: async () => ({ kind: "refused", why: NOWHERE }),
   readCarried: async () => refusal("invalid", NOWHERE),
@@ -108,7 +108,7 @@ export const gardenPlaces = (calls: PlaceCalls, facts: PlaceFacts, readers: Sett
       marks: home ? "home" : "garden",
       nameOf,
       facts: { machines: facts.machines, roles: facts.roles, mapRoles: facts.mapRoles, gardens: choices, secrets: facts.secrets, now: facts.now, viewer: facts.viewer },
-      calls: { recents: calls.recents, hosts: calls.hosts, folders: calls.folders(garden, machine), programsOn: calls.programsOn },
+      calls: { picker: calls.picker, hosts: calls.hosts, folders: calls.folders(garden, machine), programsOn: calls.programsOn },
       garden: { readPicks: calls.readPicks(garden), readCarried: calls.readCarried, readStarts: calls.readStarts, reviewer: { served: calls.served, keep, startsOn: calls.startsOn } },
     }
   }

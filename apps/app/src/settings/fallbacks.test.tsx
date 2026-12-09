@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react
 import { Effort, ModelId, ProgramName, RoleId, TendyId, type Json, type PickEntry, type RoleInfo } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { frame, openMenu } from "../../test-support/dom"
-import { heldRecents, pickerHost, UNSAID } from "../../test-support/picker"
+import { heldRecents, NEVER_ASKED, pickerHost, UNSAID } from "../../test-support/picker"
 import { markBeside, markOf } from "../../test-support/program-marks"
 import { renderOnTheMac } from "../../test-support/reach"
 import { fakeMeasure, type FakeMeasure } from "../../test-support/measure"
@@ -26,7 +26,7 @@ const PI: PickEntry = { name: ProgramName.spelled("pi"), kind: "pi", shown: "pi"
 const roleOf = (id: string, name: string, pickable: boolean): RoleInfo => ({ id: RoleId.spelled(id), name, palette: "role-1", offeredFirst: false, pickable, worksIn: "folder" })
 const ROLES: readonly RoleInfo[] = [roleOf("builder", "Builder", true), roleOf("reviewer", "Reviewer", true), roleOf("safety-reviewer", "Safety reviewer", false)]
 const OFFERS: MapOffers = {
-  picks: new Map([["local", { kind: "read", pickable: { entries: [CLAUDE, PI], ladders: [], maps: [] } }]]),
+  picks: new Map([["local", { kind: "read", readFor: new Map(), pickable: { entries: [CLAUDE, PI], ladders: [], maps: [], banned: [] } }]]),
   machines: [{ value: "local", label: "This Mac" }],
   roles: mapRolesOf(ROLES),
   gardens: [{ value: TendyId.spelled("t-home"), label: "Home" }, { value: TendyId.spelled("t-shop"), label: "Shop" }],
@@ -105,7 +105,7 @@ const hostedBy = (maps: readonly KeptMap[], answer: (writes: Writes) => Promise<
       <FallbackMaps
         maps={maps}
         offers={OFFERS}
-        picker={pickerHost(heldRecents([], []))}
+        picker={pickerHost(heldRecents([], []), NEVER_ASKED)}
         measure={measure}
         write={async (own) => {
           writes.push(own)
@@ -126,7 +126,7 @@ function FedBack({ first, writes }: { readonly first: readonly KeptMap[]; readon
       <FallbackMaps
         maps={maps}
         offers={OFFERS}
-        picker={pickerHost(heldRecents([], []))}
+        picker={pickerHost(heldRecents([], []), NEVER_ASKED)}
         measure={sized(AS_ESTIMATED)}
         write={async (own) => {
           writes.push(own)
@@ -235,10 +235,23 @@ describe("an account card", () => {
     ])
   })
 
+  test("a Models card of a banned model says so in amber, and the cards of other models say nothing", async () => {
+    const banned: MapOffers = { ...OFFERS, picks: new Map([["local", { kind: "read", readFor: new Map(), pickable: { entries: [CLAUDE, PI], ladders: [], maps: [], banned: [ELM.id] } }]]) }
+    renderOnTheMac(
+      <TimersContext.Provider value={manualClock(0)}>
+        <FallbackMaps maps={kept(DAILY, CAREFUL)} offers={banned} picker={pickerHost(heldRecents([], []), NEVER_ASKED)} measure={sized(AS_ESTIMATED)} write={async () => null} />
+      </TimersContext.Provider>,
+    )
+    await waitFor(() => expect(document.querySelector("[data-fallback-map]")).not.toBeNull())
+    const row = mapRow("models", "careful")
+    const flag = card(row, N).querySelector("[data-card-banned]") as HTMLElement
+    expect([flag.textContent, flag.className.includes("text-amber"), row.querySelectorAll("[data-card-banned]").length]).toEqual(["Banned: no Tendy may pick it", true, 1])
+  })
+
   test("while its programs are still being read a card names its program as Programs does, Reading its name…, never by the kept name", async () => {
     renderOnTheMac(
       <TimersContext.Provider value={manualClock(0)}>
-        <FallbackMaps maps={kept(DAILY)} offers={{ ...OFFERS, picks: new Map([["local", { kind: "reading" }]]) }} picker={pickerHost(heldRecents([], []))} measure={sized(AS_ESTIMATED)} write={async () => null} />
+        <FallbackMaps maps={kept(DAILY)} offers={{ ...OFFERS, picks: new Map([["local", { kind: "reading" }]]) }} picker={pickerHost(heldRecents([], []), NEVER_ASKED)} measure={sized(AS_ESTIMATED)} write={async () => null} />
       </TimersContext.Provider>,
     )
     await waitFor(() => expect(document.querySelector("[data-fallback-map]")).not.toBeNull())
@@ -326,7 +339,7 @@ describe("an account card", () => {
     const TWIN_A = { ...ELM, id: ModelId.spelled("twin/a"), name: "Twin", route: "acme" }
     const TWIN_B = { ...ELM, id: ModelId.spelled("twin/b"), name: "Twin", route: "birch" }
     const TWINNED: PickEntry = { ...CLAUDE, models: { listed: { models: [TWIN_A, TWIN_B], at: CHECKED }, failed: null } }
-    const offers: MapOffers = { ...OFFERS, picks: new Map([["local", { kind: "read", pickable: { entries: [TWINNED, PI], ladders: [], maps: [] } }]]) }
+    const offers: MapOffers = { ...OFFERS, picks: new Map([["local", { kind: "read", readFor: new Map(), pickable: { entries: [TWINNED, PI], ladders: [], maps: [], banned: [] } }]]) }
     const SERVING = { ...DAILY, cards: [{ ...DAILY.cards[0], serves: [DEFAULT, model("twin/a")] }, DAILY.cards[1], DAILY.cards[2], DAILY.cards[3]] }
     const writes: Writes = []
     const view = renderOnTheMac(
@@ -334,7 +347,7 @@ describe("an account card", () => {
         <FallbackMaps
           maps={kept(SERVING)}
           offers={offers}
-          picker={pickerHost(heldRecents([], []))}
+          picker={pickerHost(heldRecents([], []), NEVER_ASKED)}
           measure={sized(AS_ESTIMATED)}
           write={async (own) => {
             writes.push(own)
@@ -359,7 +372,7 @@ describe("an account card", () => {
 })
 
 describe("an Accounts map on two machines", () => {
-  const read = (entries: readonly PickEntry[]) => ({ kind: "read", pickable: { entries, ladders: [], maps: [] } }) as const
+  const read = (entries: readonly PickEntry[]) => ({ kind: "read", readFor: new Map(), pickable: { entries, ladders: [], maps: [], banned: [] } }) as const
   const CX: PickEntry = { name: ProgramName.spelled("cx"), kind: "codex", shown: "Codex", on: true, models: { listed: { models: [OAK], at: CHECKED }, failed: null }, accounts: [] }
   const TWO: MapOffers = { ...OFFERS, picks: new Map([["local", read([CLAUDE])], ["box", read([PI])], ["spare", read([CX])]]), machines: [{ value: "local", label: "the machine you sit at" }, { value: "box", label: "box" }, { value: "spare", label: "spare" }] }
   const hostedOnTwo = async (maps: readonly KeptMap[]) => {
@@ -371,7 +384,7 @@ describe("an Accounts map on two machines", () => {
           <FallbackMaps
             maps={shown}
             offers={TWO}
-            picker={pickerHost(heldRecents([], []))}
+            picker={pickerHost(heldRecents([], []), NEVER_ASKED)}
             measure={sized(AS_ESTIMATED)}
             write={async (own) => {
               writes.push(own)

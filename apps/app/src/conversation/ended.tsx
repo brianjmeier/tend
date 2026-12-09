@@ -5,7 +5,7 @@ import type { ArchivedLine, TendyId } from "../../../../packages/protocol/src/in
 import { endedWords, NOT_KEPT } from "../../../../packages/view/src/archive"
 import type { Acts, Data } from "../../../../packages/view/src/index"
 import { Press } from "../kit/primitives"
-import { picksOf } from "../outcome"
+import { readPicks } from "../outcome"
 import { NO_BACK, TranscriptView } from "../transcript/transcript"
 import type { ProgramOf } from "../transcript/rows"
 import type { ViewerClock } from "../transcript/turn-time"
@@ -27,8 +27,8 @@ const useProgramsOf = (client: Client, line: ArchivedLine): Programs => {
   useEffect(() => {
     let current = true
     setPrograms(READING_PROGRAMS)
-    void client.call("tendies.picks", { kind: "garden", garden, machine: line.machine }).then((called) => {
-      const entries = entriesOf(picksOf(called))
+    void readPicks(client.call, { kind: "garden", garden, machine: line.machine }).then((read) => {
+      const entries = entriesOf(read)
       if (current) setPrograms({ kind: "read", programOf: (program) => entries.find((entry) => entry.name === program) ?? null })
     })
     return () => {

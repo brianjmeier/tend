@@ -1,4 +1,4 @@
-import { appliesTo, decodeWith, isSecretChange, plainOf, REPOSITORY, sameJson, valueAt, settingsChange, type Answer, type Control, type FieldControl, type Hand, type Json, type Plain, type ProposedChange, type ProposedRow, type SecretChange, type SecretsAsked, type SettingChange, type SettingEdit, type SettingId, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
+import { appliesTo, decodeWith, isSecretChange, plainOf, modelOfTarget, REPOSITORY, sameJson, valueAt, settingsChange, type Answer, type ModelId, type Control, type FieldControl, type Hand, type Json, type Plain, type ProposedChange, type ProposedRow, type SecretChange, type SecretsAsked, type SettingChange, type SettingEdit, type SettingId, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { derivedToolkit } from "../../../../packages/tend/src/derived"
 import { settingsCounted, valueWords, type Names } from "../../../../packages/view/src/setting-words"
@@ -6,7 +6,9 @@ import { asItsTendy, type ItsTendyWords, type Tend } from "../../../../packages/
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { thisMachineWords, type Chosen, type Scope, type SettingShown, type Settings } from "./index"
 import { runChangeOf, type RoleRuns, type RunChange, type Worded } from "./roles"
-import { MODELS_LADDERS, type GardenRefusal } from "./tend"
+import { MODELS_BANNED_SETTING, MODELS_LADDERS, MODELS_LADDERS_SETTING, valueOf, type GardenRefusal } from "./tend"
+import { laddersIn } from "../models/ladders"
+import type { FallbackItem } from "../models/routing"
 import type { SecretsAsking } from "../asks/index"
 import { decidedBy, type Choice, type Decided } from "../proposals/index"
 import type { HandleRefusal, Handles } from "./handles"
@@ -22,6 +24,8 @@ export type Offer = { readonly id: string; readonly name: string }
 export type Offered = { readonly roles: readonly Offer[]; readonly toolkits: readonly Offer[]; readonly boards: readonly Offer[] }
 
 const namedIn = (offers: readonly Offer[]) => (id: string): string | null => offers.find((one) => one.id === id)?.name ?? null
+
+const modelsOn = (map: FallbackItem): readonly ModelId[] => (map.kind === "models" ? map.cards.map((card) => card.target) : map.cards.flatMap((card) => card.serves)).flatMap((target) => modelOfTarget(target) ?? [])
 
 const namesOf = (offered: Offered): Names => ({ role: namedIn(offered.roles), toolkit: namedIn(offered.toolkits), component: namedIn(offered.boards) })
 
@@ -44,6 +48,7 @@ const unofferedIn = (declared: Control, value: Json, names: Names): string | nul
 export type ChangeOptions = {
   readonly settings: Pick<Settings, "declared" | "own" | "read" | "listed" | "refusal" | "writeAll" | "written" | "keepSecret">
   readonly gardenRefusal: GardenRefusal
+  readonly banned: (garden: TendyId) => readonly ModelId[]
   readonly root: () => TendyId | null
   readonly hosts: (garden: TendyId) => boolean
   readonly above: (garden: TendyId) => readonly TendyId[]
@@ -195,6 +200,15 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return run === null ? null : { ...run, value: change.value, was: change.was }
   }
 
+  const bannedChanged = (garden: TendyId, chosen: readonly Chosen[]): { readonly map: string; readonly model: ModelId } | null => {
+    const maps = chosen.find((one) => one.id === MODELS_LADDERS)
+    const banned = options.banned(garden)
+    if (maps === undefined || banned.length === 0) return null
+    const before = laddersIn(maps.was)
+    const changed = laddersIn(maps.value).filter((map) => !before.some((was) => sameJson(was, map)))
+    return changed.flatMap((map) => modelsOn(map).flatMap((model) => (banned.includes(model) ? [{ map: map.name, model }] : []))).at(0) ?? null
+  }
+
   const check = async (changer: Changer, input: SettingsChange): Promise<Checked> => {
     const refusing = (answer: Answer): Checked => ({ kind: "refused", answer })
     if (input.changes.length === 0) return refusing(refused("invalid", "a set names at least one change, so nothing was changed"))
@@ -218,6 +232,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const chosen = [...plain.map(chosenOf), ...ladders]
     const whole = chosen.length === 0 ? null : settings.refusal(scopeOf(input.garden), chosen, (label) => movedWords(changer, label))
     if (whole !== null) return refusing(whole)
+    const banned = changer.kind === "tendy" ? bannedChanged(input.garden, chosen) : null
+    if (banned !== null) return refusing(refused("denied", `${MODELS_LADDERS_SETTING.label} cannot take that change from a Tendy: the map ${banned.map} names ${banned.model}, which is listed under ${MODELS_BANNED_SETTING.label}, so only the person changes that map. Nothing was changed.`))
     return { kind: "checked", chosen, runs: composed === null ? [] : composed.lines }
   }
 

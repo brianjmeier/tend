@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { LadderName } from "../../../../../../packages/protocol/src/index"
 import { Surface, type Done, type Pressed } from "../../description"
-import { heldRecents, pickerHost } from "../../../../test-support/picker"
+import { heldRecents, NEVER_ASKED, pickerHost } from "../../../../test-support/picker"
 import { drawnFrom, pressingPorts, Timed } from "../../../../test-support/descriptions/seen"
 import type { RoutesOffered } from "./routefield"
 
@@ -14,9 +14,9 @@ afterEach(cleanup)
 const FIELD = 'root = Stack("stack", [RouteField("Runs on", "Follow the garden\'s fallbacks", @Do("Run this Tendy on what the person chose."))])'
 
 const ROUTES: RoutesOffered = {
-  picks: { kind: "read", pickable: { entries: [], ladders: [LadderName.spelled("cheap"), LadderName.spelled("strong")], maps: [] } },
+  picks: { kind: "read", readFor: new Map(), pickable: { entries: [], ladders: [LadderName.spelled("cheap"), LadderName.spelled("strong")], maps: [], banned: [] } },
   ladders: "each",
-  host: pickerHost(heldRecents([], [])),
+  host: pickerHost(heldRecents([], []), NEVER_ASKED),
   onSettings: () => {},
 }
 

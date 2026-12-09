@@ -1,6 +1,7 @@
 import {
   accountCardWords,
   at,
+  bannedPick,
   closest,
   CardId,
   CREDENTIAL_WORDS,
@@ -69,6 +70,7 @@ export type ModelsOptions = {
   readonly usable: (garden: TendyId, program: ProgramName) => Usable
   readonly toolsRefusal: (garden: TendyId, role: RoleId, program: ProgramName) => string | null
   readonly fenceOf: (role: RoleId) => Fence
+  readonly banned: (garden: TendyId) => readonly ModelId[]
   readonly credentials: () => readonly CredentialSetup[]
   readonly listings: (garden: TendyId) => readonly Listing[]
   readonly words: ModelWords
@@ -88,12 +90,19 @@ export type NextStart = { readonly kind: "on"; readonly order: readonly Route[] 
 
 export type Pinned = { readonly on: PinnedOn; readonly by: Hand; readonly at: At }
 
+export type Chosen = Pick<Pinned, "on" | "by">
+
 export type Placed = Omit<Standing, "warnedOff" | "wanted">
 
 export type Crossing = { readonly role: RoleId; readonly ladder: LadderName; readonly why: string }
 
 const crossingWords = (crossing: Crossing): string =>
   `The Accounts map ${crossing.ladder} crosses the fence of the role ${crossing.role}: ${crossing.why}. Take the role off the map or change the card.`
+
+export const BANNED_MODELS_TITLE = "Banned models"
+
+const bannedWords = (model: ModelId, named: boolean): string =>
+  named ? `Picking ${model} was refused: it is listed under ${BANNED_MODELS_TITLE}, so only the person picks it. Pick another model.` : `Picking the program's default was refused: its default is ${model}, which is listed under ${BANNED_MODELS_TITLE}, so only the person picks it. Name another model.`
 
 export const NO_PROGRAM_CHOSEN = "No program is chosen for this garden: pick a program when starting the Tendy, or list one under Programs and put it on an Accounts map under Fallbacks, in the garden's settings."
 
@@ -107,8 +116,8 @@ const missingAccountWords = (program: string, credential: Added): string =>
   `this machine has no ${program} ${CREDENTIAL_WORDS[credential.kind]} named ${credential.name}: add it under Accounts in this machine's settings`
 
 export type Models = {
-  resolveSpawn(garden: TendyId, role: RoleId, pin: PinnedOn | null): Spawn
-  pickRefusal(garden: TendyId, role: RoleId, picked: Picked): Refusal | null
+  resolveSpawn(garden: TendyId, role: RoleId, chosen: Chosen | null): Spawn
+  pickRefusal(garden: TendyId, role: RoleId, picked: Picked, by: Hand): Refusal | null
   held(garden: TendyId, role: RoleId): string | null
   decide(tendy: TendyId, role: RoleId, standing: Placed, event: RoutingEvent): Decision
   mark(account: Account, refusal: ModelRefusal): Promise<void>
@@ -251,7 +260,7 @@ const fenceStep = (step: string, ticked: number, fencedOnly: number): string => 
 }
 
 export const models = (options: ModelsOptions): Models => {
-  const { world, writer, ladders: maps, gardensAround, gardenOf, usable, toolsRefusal, fenceOf, credentials, listings, words } = options
+  const { world, writer, ladders: maps, gardensAround, gardenOf, usable, toolsRefusal, fenceOf, banned, credentials, listings, words } = options
   const held = new Map<string, { readonly why: string; readonly settings: string }>()
   const refusals = new Map<TendyId, { readonly account: Account; readonly refusal: ModelRefusal }>()
   const guessed = new Map<string, number>()
@@ -289,7 +298,15 @@ export const models = (options: ModelsOptions): Models => {
     return { kind: "refused", refusal: refusal("invalid", why) }
   }
 
-  const pickRefusal = (garden: TendyId, role: RoleId, picked: Picked): Refusal | null => {
+  const banRefusal = (garden: TendyId, picked: Picked): Refusal | null => {
+    const list = banned(garden)
+    if (list.length === 0) return null
+    const offers = picked.model === null ? (listings(garden).find((listing) => listing.program === picked.program)?.models ?? []) : []
+    const model = bannedPick(list, offers, picked.model)
+    return model === null ? null : refusal("denied", bannedWords(model, picked.model !== null))
+  }
+
+  const pickRefusal = (garden: TendyId, role: RoleId, picked: Picked, by: Hand): Refusal | null => {
     const shown = words.program(garden, picked.program)
     const use = usable(garden, picked.program)
     if (use.kind !== "here") return refusal("invalid", `Picking ${shown} was refused: ${use.why}.`)
@@ -304,7 +321,8 @@ export const models = (options: ModelsOptions): Models => {
       if (!has({ program: picked.program, credential: added })) return refusal("invalid", `${picking}: ${missingAccountWords(shown, added)}.`)
     }
     const fenced = fenceRefuses(fenceOf(role), pickedRoute(picked), (program) => words.program(garden, program))
-    return fenced === null ? null : refusal("denied", `Picking ${shown} was refused: for ${words.role(role)}, ${fenced}.`)
+    if (fenced !== null) return refusal("denied", `Picking ${shown} was refused: for ${words.role(role)}, ${fenced}.`)
+    return by.kind === "tendy" ? banRefusal(garden, picked) : null
   }
 
   const accountsNamed = (items: readonly FallbackItem[], name: LadderName): AccountsMap | null => items.filter(isAccounts).find((one) => one.name === name) ?? null
@@ -363,12 +381,12 @@ export const models = (options: ModelsOptions): Models => {
     return { kind: "runs", map, route: fits }
   }
 
-  const resolveSpawn = (garden: TendyId, role: RoleId, pin: PinnedOn | null): Spawn => {
-    if (pin !== null && pin.kind === "route") {
-      const refusing = pickRefusal(garden, role, pin.route)
-      return refusing === null ? { kind: "route", route: pickedRoute(pin.route) } : { kind: "refused", refusal: refusing }
+  const resolveSpawn = (garden: TendyId, role: RoleId, chosen: Chosen | null): Spawn => {
+    if (chosen !== null && chosen.on.kind === "route") {
+      const refusing = pickRefusal(garden, role, chosen.on.route, chosen.by)
+      return refusing === null ? { kind: "route", route: pickedRoute(chosen.on.route) } : { kind: "refused", refusal: refusing }
     }
-    const start = startOf(garden, role, pin, maps(garden))
+    const start = startOf(garden, role, chosen !== null && chosen.on.kind === "ladder" ? chosen.on : null, maps(garden))
     if (start.kind === "unserved") return { kind: "refused", refusal: refusal("invalid", NO_PROGRAM_CHOSEN) }
     if (start.kind === "held" || start.kind === "empty") return hold(garden, role, start.why)
     if (start.kind === "none") return { kind: "refused", refusal: refusal("invalid", start.why) }
@@ -441,15 +459,15 @@ export const models = (options: ModelsOptions): Models => {
     return why === null ? null : refused("denied", crossingWords({ role, ladder: name, why }))
   }
 
-  const routeRefusal = (tendy: TendyId, role: RoleId, picked: Picked): Answer | null => {
-    const refusing = pickRefusal(gardenOf(tendy), role, picked)
+  const routeRefusal = (tendy: TendyId, role: RoleId, picked: Picked, by: Hand): Answer | null => {
+    const refusing = pickRefusal(gardenOf(tendy), role, picked, by)
     return refusing === null ? null : { kind: "refused", refusal: refusing }
   }
 
   const pinWords = (on: PinnedOn): Json => (on.kind === "ladder" ? on.ladder : on.route.program)
 
   const pin = async (tendy: TendyId, role: RoleId, on: PinnedOn, by: Hand): Promise<Answer> => {
-    const refusing = on.kind === "ladder" ? ladderRefusal(tendy, role, on.ladder) : routeRefusal(tendy, role, on.route)
+    const refusing = on.kind === "ladder" ? ladderRefusal(tendy, role, on.ladder) : routeRefusal(tendy, role, on.route, by)
     if (refusing !== null) return refusing
     const at = now()
     await keep(tendy, (was) => ({ ...was, pin: { on, by, at }, wanted: null }))

@@ -97,7 +97,7 @@ import { programToolsOf, type Forking } from "../../../../packages/tend/src/hold
 import { pressedIn, pressedKey, pressedWith } from "./pressed"
 import { startedBoard, startedFrom, startsOf, templateOf, type KeptStart } from "../../../../packages/tend/src/starts"
 import { tendiesNamed, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
-import type { SettingValue } from "../../../../packages/tend/src/tend"
+import { tendyDrawer, type SettingValue } from "../../../../packages/tend/src/tend"
 import type { BranchFrom, Remote, Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import type { Cut, Revived } from "../boot/revive"
@@ -106,7 +106,7 @@ import { commentsKey } from "../comments/index"
 import { drawsKey } from "../draws/index"
 import { listenerParts } from "../listeners/index"
 import { FileError, nowAt, parseBranch, parseRefName, sleep, thrownWords, TIP, type Branch, type CommitId, type MachineId, type ReadingAt, type RefName, type World } from "../../../../packages/world/src/index"
-import { accountOf, type Models, type Spawn } from "../models/index"
+import { accountOf, type Chosen, type Models, type Spawn } from "../models/index"
 import { loadedCatalogue, type Registry } from "../registry/index"
 import { opensRole, type History, type Launched, type Launching, type RunRecord, type Runs } from "../runs/index"
 import { cannotCarryWords, cannotForkWords, deletedWords, forkedFromIn, forkedFromKey, forkedWords, openAgainWords, forkIn, forkKey, unreadableWords, type ForkedFrom, freshFailedWords, freshWords, movedWords, otherProgramWords, STARTER_ENDED, STARTER_UNNAMED, turnToEnd, unbegunWords } from "./forks"
@@ -342,6 +342,12 @@ type KeptLife = Extract<Life, { readonly kind: "kept" }>
 type Asked = { readonly helping: ToolkitId | null; readonly beside: boolean; readonly pressed: Pressed | null; readonly claim: Claim | null; readonly fork: Forking }
 
 type Index = { readonly ids: readonly TendyId[] }
+
+const chooserOf = (by: Hand, pressed: Pressed | null): Hand => (pressed === null ? by : (tendyDrawer(pressed) ?? by))
+
+const TEND: Hand = { kind: "tend" }
+
+const keptChoice = (on: PinnedOn | null): Chosen | null => (on === null ? null : { on, by: TEND })
 
 const credential = union<Credential>({ home: { name: CredentialName }, tag: { name: CredentialName }, own: {} })
 
@@ -854,7 +860,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const place = placeIn(role, start.parent, readerOf(by, start.parent))
     if (place.kind === "refused") return place
     const picked: PinnedOn | null = start.route === null ? null : { kind: "route", route: start.route }
-    const spawn = models.resolveSpawn(start.parent, start.role, picked)
+    const spawn = models.resolveSpawn(start.parent, start.role, picked === null ? null : { on: picked, by: chooserOf(by, asked.pressed) })
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
     const forking = asked.fork === null ? null : forkRefusal(asked.fork.starter, spawn.route, start.role)
     if (forking !== null) return forking
@@ -1288,7 +1294,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     await own.commit(() => new Map<PartKey, Json | null>([[HOME, placed]]))
   }
 
-  const spawnOf = (entry: Live): Spawn => models.resolveSpawn(gardenOf(entry), entry.role, models.pinned(entry.id)?.on ?? null)
+  const spawnOf = (entry: Live): Spawn => models.resolveSpawn(gardenOf(entry), entry.role, keptChoice(models.pinned(entry.id)?.on ?? null))
 
   const nextOn = (entry: Live): Route | null => {
     if (entry.routes !== null) return entry.routes.on
@@ -1983,7 +1989,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (refusing !== null) return refusing
     const pinned = models.pinned(entry.id)?.on ?? null
     const dropped = pinned !== null && !takes(entry, taking.role, pinned) ? pinned : null
-    const spawn = models.resolveSpawn(gardenOf(entry), taking.role, dropped === null ? pinned : null)
+    const spawn = models.resolveSpawn(gardenOf(entry), taking.role, dropped === null ? keptChoice(pinned) : null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
     try {
       await keep(entry.id, (was) => ({ ...was, role: taking.role, routes: { home: spawn.route, on: spawn.route } }))
@@ -1999,7 +2005,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const takes = (entry: Live, role: RoleId, on: PinnedOn): boolean =>
-    on.kind === "ladder" ? models.pinnable(gardenOf(entry), role).includes(on.ladder) : models.pickRefusal(gardenOf(entry), role, on.route) === null
+    on.kind === "ladder" ? models.pinnable(gardenOf(entry), role).includes(on.ladder) : models.pickRefusal(gardenOf(entry), role, on.route, TEND) === null
 
   const pinWords = (on: PinnedOn): string => (on.kind === "ladder" ? `the Accounts map ${on.ladder}` : on.route.program)
 

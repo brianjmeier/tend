@@ -919,6 +919,9 @@
     "ladders": [
       "second"
     ],
+    "banned": [
+      "lamp-large"
+    ],
     "maps": [
       {
         "name": "second",
@@ -944,6 +947,12 @@
     "kind": "runs",
     "map": "main",
     "program": "pi"
+  },
+  "models.askAgain": {
+    "kind": "done",
+    "done": {
+      "models": ["lab/sonnet"]
+    }
   },
   "models.recents": [
     {

@@ -4,10 +4,10 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 import { useRef, useState } from "react"
 
-import { Effort, LadderName, ModelId, ProgramName, type ModelOffer, type Pickable, OWN_SIGN_IN, type PickAccount, type PickedCredential, type PickEntry, type RecentModel } from "../../../../packages/protocol/src/index"
-import { heldRecents, pickerHost, UNSAID } from "../../test-support/picker"
+import { PROGRAMS_OWN_CHOICE, Effort, LadderName, ModelId, ProgramName, TendyId, type ModelOffer, type Pickable, OWN_SIGN_IN, type PickAccount, type PickedCredential, type PickEntry, type RecentModel } from "../../../../packages/protocol/src/index"
+import { heldRecents, NEVER_ASKED, pickerHost, UNSAID } from "../../test-support/picker"
 import { markBeside, markOf, PLAIN, THREE_KINDS } from "../../test-support/program-marks"
-import { FROM_OPENER, fromPress, modelMatches, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type LaddersOffered, type PickerOpens, type Picks, type RouteChoice, type RunsNow } from "./route-picker"
+import { FROM_OPENER, fromPress, modelMatches, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type AskAgain, type LaddersOffered, type PickerOpens, type Picks, type RouteChoice, type RunsNow } from "./route-picker"
 
 afterEach(cleanup)
 
@@ -31,11 +31,12 @@ const PICKS: Pickable = {
     { name: LadderName.spelled("agents"), cards: [card("work-pi", { kind: "home", name: "seat one" }), card("spare", OWN_SIGN_IN)] },
     { name: LadderName.spelled("solo"), cards: [card("spare", OWN_SIGN_IN)] },
   ],
+  banned: [],
 }
 
-type Around = { readonly recent: readonly RecentModel[]; readonly now: RunsNow }
+type Around = { readonly recent: readonly RecentModel[]; readonly now: RunsNow; readonly askAgain: AskAgain }
 
-const QUIET: Around = { recent: [], now: NOT_STARTED }
+const QUIET: Around = { recent: [], now: NOT_STARTED, askAgain: NEVER_ASKED }
 
 const shownOn = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffered, opens: PickerOpens, around: Around) => {
   const chose: RouteChoice[] = []
@@ -52,7 +53,7 @@ const shownOn = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffer
       now={around.now}
       ladders={ladders}
       opens={opens}
-      host={pickerHost(heldRecents(around.recent, noted))}
+      host={pickerHost(heldRecents(around.recent, noted), around.askAgain)}
       onModel={null}
       onChoose={(choice) => chose.push(choice)}
       onSettings={() => settings.push("settings")}
@@ -74,7 +75,7 @@ const shownOn = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffer
 
 const shown = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffered) => shownOn(picks, chosen, ladders, OPENS_ON_ROUTE, QUIET)
 
-const READ = (pickable: Pickable): Picks => ({ kind: "read", pickable })
+const READ = (pickable: Pickable): Picks => ({ kind: "read", pickable, readFor: new Map() })
 
 const picked = (program: string, model: string | null, effort: string | null): RouteChoice => ({
   kind: "picked",
@@ -167,7 +168,7 @@ describe("the route picker's three columns", () => {
   })
 
   test("a program whose last ask failed says why in its words, and offers its last list when there is one", () => {
-    const failed = (listing: PickEntry["models"]): Pickable => ({ entries: [entry("work-pi", true, listing)], ladders: [], maps: [] })
+    const failed = (listing: PickEntry["models"]): Pickable => ({ entries: [entry("work-pi", true, listing)], ladders: [], maps: [], banned: [] })
     const without = shown(READ(failed({ listed: null, failed: { why: "signed out of the provider", at: AT } })), null, "none")
     expect(within(without.dialog).getByText("work-pi's last ask for its models failed: signed out of the provider")).toBeDefined()
     expect(without.options("Models of work-pi")).toEqual(["the program's own choice"])
@@ -178,7 +179,7 @@ describe("the route picker's three columns", () => {
   })
 
   test("with no program on it says so; the footer's press opens the garden's settings", () => {
-    const { dialog, settings } = shown(READ({ entries: [entry("old", false, null)], ladders: [], maps: [] }), null, "none")
+    const { dialog, settings } = shown(READ({ entries: [entry("old", false, null)], ladders: [], maps: [], banned: [] }), null, "none")
     expect(within(dialog).getByText("No program is on for this machine.")).toBeDefined()
     const press = within(dialog).getByRole("button", { name: "Open the garden's settings" })
     expect(press.querySelector("svg")).not.toBeNull()
@@ -222,7 +223,7 @@ describe("a dropdown from the press that opened it", () => {
           {`Elsewhere, pressed ${String(pressed)}`}
         </button>
         {open ? (
-          <RoutePicker title="Runs on" titleRow="drawn" picks={READ(PICKS)} chosen={null} now={NOT_STARTED} ladders="each" opens={OPENS_ON_ROUTE} host={pickerHost(heldRecents([], []))} onModel={null} onChoose={() => {}} onSettings={() => {}} onClose={() => setOpen(false)} anchor={fromPress(press)} />
+          <RoutePicker title="Runs on" titleRow="drawn" picks={READ(PICKS)} chosen={null} now={NOT_STARTED} ladders="each" opens={OPENS_ON_ROUTE} host={pickerHost(heldRecents([], []), NEVER_ASKED)} onModel={null} onChoose={() => {}} onSettings={() => {}} onClose={() => setOpen(false)} anchor={fromPress(press)} />
         ) : null}
       </>
     )
@@ -275,7 +276,7 @@ describe("a dropdown from the press that opened it", () => {
           <button type="button" onClick={() => setOpen(true)}>
             Card menu
           </button>
-          {open ? <RoutePicker title="Runs on" titleRow="drawn" picks={READ(PICKS)} chosen={null} now={NOT_STARTED} ladders="none" opens={OPENS_ON_ROUTE} host={pickerHost(heldRecents([], []))} onModel={null} onChoose={() => {}} onSettings={() => {}} onClose={() => setOpen(false)} anchor={FROM_OPENER} /> : null}
+          {open ? <RoutePicker title="Runs on" titleRow="drawn" picks={READ(PICKS)} chosen={null} now={NOT_STARTED} ladders="none" opens={OPENS_ON_ROUTE} host={pickerHost(heldRecents([], []), NEVER_ASKED)} onModel={null} onChoose={() => {}} onSettings={() => {}} onClose={() => setOpen(false)} anchor={FROM_OPENER} /> : null}
         </>
       )
     }
@@ -297,7 +298,7 @@ describe("following the fallbacks", () => {
     cleanup()
     expect(shown(READ(PICKS), null, "garden").rail()).toEqual(["Fallbacks", "work-pi", "spare"])
     cleanup()
-    expect(shown(READ({ ...PICKS, ladders: [], maps: [] }), null, "garden").rail()).toEqual(["work-pi", "spare"])
+    expect(shown(READ({ ...PICKS, ladders: [], maps: [], banned: [] }), null, "garden").rail()).toEqual(["work-pi", "spare"])
     cleanup()
     expect(shown(READ(PICKS), null, "none").rail()).toEqual(["work-pi", "spare"])
   })
@@ -399,7 +400,7 @@ describe("where the Tendy runs now: its press says it, the footer does not repea
 
 describe("searching the models (from combined-model-picker.tsx and model-menu.tsx)", () => {
   const SONNET = offer("lab/sonnet-x", "Sonnet X", [])
-  const SEARCHED: Pickable = { entries: [entry("work-pi", true, listed([OPUS, HAIKU, SONNET])), entry("spare", true, listed([OPUS]))], ladders: [LadderName.spelled("agents")], maps: [] }
+  const SEARCHED: Pickable = { entries: [entry("work-pi", true, listed([OPUS, HAIKU, SONNET])), entry("spare", true, listed([OPUS]))], ladders: [LadderName.spelled("agents")], maps: [], banned: [] }
   const work = ProgramName.spelled("work-pi")
   const typed = (dialog: HTMLElement, words: string) => fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search models" }), { target: { value: words } })
 
@@ -445,6 +446,63 @@ describe("searching the models (from combined-model-picker.tsx and model-menu.ts
     view.unmount()
     const again = shown(READ(SEARCHED), null, "none")
     expect((within(again.dialog).getByRole("searchbox", { name: "Search models" }) as HTMLInputElement).value).toBe("")
+  })
+})
+
+describe("asking a program for its models again", () => {
+  const WORK = ProgramName.spelled("work-pi")
+  const OF = { kind: "garden", garden: TendyId.spelled("t-juniper"), machine: "mac" } as const
+  const ASKABLE: Picks = { kind: "read", pickable: PICKS, readFor: new Map([[WORK, OF]]) }
+  const SONNET = offer("lab/sonnet-x", "Sonnet X", [])
+  const press = (dialog: HTMLElement) => within(dialog).getByRole("button", { name: "Ask work-pi for its models again" })
+
+  test("the press asks the program looked at, on the machine its list came from, and shows the list it answers", async () => {
+    const asked: string[] = []
+    const answered: Picks = { ...ASKABLE, pickable: { ...PICKS, entries: [entry("work-pi", true, { listed: { models: [OPUS, HAIKU, SONNET], at: "2026-11-18T10:00:00.000Z" }, failed: null }), ...PICKS.entries.slice(1)] } }
+    const askAgain: AskAgain = async (of, program) => {
+      asked.push(`${JSON.stringify(of)} ${program}`)
+      return { picks: answered, notice: null }
+    }
+    const { dialog, options } = shownOn(ASKABLE, null, "none", OPENS_ON_ROUTE, { ...QUIET, askAgain })
+    await act(async () => fireEvent.click(press(dialog)))
+    expect([asked, options("Models of work-pi")]).toEqual([[`${JSON.stringify(OF)} work-pi`], ["the program's own choice", "Opus X", "Haiku X", "Sonnet X"]])
+  })
+
+  test("a refused ask says why under the list and keeps the list it had", async () => {
+    const askAgain: AskAgain = async () => ({ picks: ASKABLE, notice: "work-pi is switched off" })
+    const { dialog, options } = shownOn(ASKABLE, null, "none", OPENS_ON_ROUTE, { ...QUIET, askAgain })
+    await act(async () => fireEvent.click(press(dialog)))
+    expect([within(dialog).getByText("work-pi is switched off") !== null, options("Models of work-pi")]).toEqual([true, ["the program's own choice", "Opus X", "Haiku X"]])
+  })
+
+  test("the answer replaces only the program asked: the other programs stay on the rail", async () => {
+    const answered: Picks = { ...ASKABLE, pickable: { ...PICKS, entries: [entry("work-pi", true, { listed: { models: [SONNET], at: "2026-11-18T10:00:00.000Z" }, failed: null })] } }
+    const askAgain: AskAgain = async () => ({ picks: answered, notice: null })
+    const { dialog, options, rail } = shownOn(ASKABLE, null, "none", OPENS_ON_ROUTE, { ...QUIET, askAgain })
+    await act(async () => fireEvent.click(press(dialog)))
+    expect([rail(), options("Models of work-pi")]).toEqual([["work-pi", "spare"], ["the program's own choice", "Sonnet X"]])
+  })
+
+  test("a notice says it under the program asked, not under the next one looked at", async () => {
+    const askAgain: AskAgain = async () => ({ picks: ASKABLE, notice: "work-pi is switched off" })
+    const { dialog, press: pressOption } = shownOn(ASKABLE, null, "none", OPENS_ON_ROUTE, { ...QUIET, askAgain })
+    await act(async () => fireEvent.click(press(dialog)))
+    pressOption("spare")
+    expect(within(dialog).queryByText("work-pi is switched off")).toBeNull()
+  })
+
+  test("an ask that gets no answer says so and frees the press", async () => {
+    const askAgain: AskAgain = async () => {
+      throw new Error("the link dropped")
+    }
+    const { dialog } = shownOn(ASKABLE, null, "none", OPENS_ON_ROUTE, { ...QUIET, askAgain })
+    await act(async () => fireEvent.click(press(dialog)))
+    expect([within(dialog).queryByText("Asking work-pi for its models again got no answer.") !== null, (press(dialog) as HTMLButtonElement).disabled]).toEqual([true, false])
+  })
+
+  test("a program whose list came from no ask it can repeat has no press", () => {
+    const { dialog } = shown(READ(PICKS), null, "none")
+    expect(within(dialog).queryByRole("button", { name: /for its models again/ })).toBeNull()
   })
 })
 
@@ -529,7 +587,7 @@ describe("from the keyboard", () => {
 describe("the models picked lately lead (from SessionSurface.tsx)", () => {
   const recent = (program: string, model: string): RecentModel => ({ program: ProgramName.spelled(program), model: ModelId.spelled(model) })
   const SONNET = offer("lab/sonnet-x", "Sonnet X", [])
-  const THREE: Pickable = { entries: [entry("work-pi", true, listed([OPUS, HAIKU, SONNET])), entry("spare", true, listed([OPUS, HAIKU]))], ladders: [LadderName.spelled("agents")], maps: [] }
+  const THREE: Pickable = { entries: [entry("work-pi", true, listed([OPUS, HAIKU, SONNET])), entry("spare", true, listed([OPUS, HAIKU]))], ladders: [LadderName.spelled("agents")], maps: [], banned: [] }
 
   test("a program's recent models lead its list newest first, after its own choice, then the rest in the list's order; another program's recents and models it no longer lists are passed over", async () => {
     const around: Around = { ...QUIET, recent: [recent("spare", "opus-x"), recent("work-pi", "lab/sonnet-x"), recent("work-pi", "gone-x"), recent("work-pi", "haiku-x")] }
@@ -554,10 +612,27 @@ describe("the models picked lately lead (from SessionSurface.tsx)", () => {
   })
 })
 
+describe("a banned model in the list", () => {
+  test("its row says in amber that no Tendy may pick it, reads it out first, and still takes the person's press; the other rows say nothing", () => {
+    const { dialog, press, chose } = shown(READ({ entries: [entry("work-pi", true, listed([OPUS, HAIKU]))], ladders: [], maps: [], banned: [HAIKU.id] }), null, "none")
+    const banned = within(dialog).getByRole("option", { name: HAIKU.name })
+    const flag = banned.querySelector("[data-row-banned]") as HTMLElement
+    expect([flag.textContent, flag.className.includes("text-amber"), banned.getAttribute("aria-description")?.startsWith("Banned: no Tendy may pick it"), dialog.querySelectorAll("[data-row-banned]").length]).toEqual(["Banned: no Tendy may pick it", true, true, 1])
+    press(HAIKU.name)
+    expect(chose.map((one) => (one.kind === "picked" ? one.picked.model : null))).toEqual([HAIKU.id])
+  })
+
+  test("the program's own choice says the same when the model the program would pick is the banned one", () => {
+    const { dialog } = shown(READ({ entries: [entry("work-pi", true, listed([OPUS, { ...HAIKU, preferred: true }]))], ladders: [], maps: [], banned: [HAIKU.id] }), null, "none")
+    const flagged = [PROGRAMS_OWN_CHOICE, HAIKU.name, OPUS.name].map((name) => within(dialog).getByRole("option", { name }).querySelector("[data-row-banned]")?.textContent ?? null)
+    expect(flagged).toEqual(["Banned: no Tendy may pick it", "Banned: no Tendy may pick it", null])
+  })
+})
+
 describe("what a row says of its model (from model-menu.tsx)", () => {
   const WIDE: ModelOffer = { ...offer("router/lab/wide", "Wide", []), route: "router/lab", price: { input: 3, output: 15 }, context: 200000, output: 64000, reasoning: true, images: true }
   const PRICED: ModelOffer = { ...offer("local/small", "Small", []), price: { input: 0.8, output: 4 }, reasoning: false, images: false }
-  const DETAILED: Pickable = { entries: [entry("work-pi", true, listed([WIDE, PRICED, HAIKU]))], ladders: [], maps: [] }
+  const DETAILED: Pickable = { entries: [entry("work-pi", true, listed([WIDE, PRICED, HAIKU]))], ladders: [], maps: [], banned: [] }
 
   test("beside the name, dim, the route it goes through and its price per million tokens in and out, a part of a dollar in cents; on hover, its context, the most it writes, Reasoning and Images", () => {
     const { dialog } = shown(READ(DETAILED), null, "none")
@@ -597,7 +672,7 @@ describe("which account a pick runs on (from CredentialSettings.tsx and ladder-r
   const ACCOUNTED: Pickable = {
     entries: [{ ...entry("work-pi", true, listed([OPUS, HAIKU])), accounts: [{ kind: "tag", name: "team" }, { kind: "home", name: "night" }] }, entry("spare", true, null)],
     ladders: [],
-    maps: [],
+    maps: [], banned: [],
   }
   const onAccount = (program: string, credential: PickAccount, model: string | null, effort: string | null): RouteChoice => {
     const plain = picked(program, model, effort)
@@ -665,7 +740,7 @@ describe("the rail draws each program's mark", () => {
       { ...entry("my-own", true, null), kind: "my-own-agent" },
     ],
     ladders: [],
-    maps: [],
+    maps: [], banned: [],
   }
 
   test("each program by the mark of its kind, the plain glyph for a kind Tend has no mark for, read and hovered by its name", () => {

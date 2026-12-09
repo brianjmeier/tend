@@ -389,6 +389,14 @@
     "role": "safety-reviewer",
     "machine": "mac"
   },
+  "models.askAgain": {
+    "of": {
+      "kind": "garden",
+      "garden": "t-juniper",
+      "machine": "mac"
+    },
+    "program": "pi"
+  },
   "models.recents": {},
   "models.recent": {
     "program": "pi",

@@ -34,9 +34,9 @@ const OFFERS: Readonly<Record<string, Pickable>> = {
       { name: ProgramName.spelled("claude"), kind: "claude-code", shown: "Claude Code", on: true, models: { listed: { models: [OPUS, HAIKU], at: CHECKED }, failed: null }, accounts: [{ kind: "home", name: "work" }] },
       { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi", on: true, models: { listed: null, failed: { why: "pi is signed out", at: CHECKED } }, accounts: [] },
     ],
-    ladders: [], maps: [],
+    ladders: [], maps: [], banned: [],
   },
-  devbox: { entries: [{ name: ProgramName.spelled("far-pi"), kind: "pi", shown: "Pi", on: true, models: null, accounts: [] }], ladders: [], maps: [] },
+  devbox: { entries: [{ name: ProgramName.spelled("far-pi"), kind: "pi", shown: "Pi", on: true, models: null, accounts: [] }], ladders: [], maps: [], banned: [] },
 }
 
 const FOUND: Readonly<Record<string, Json>> = {

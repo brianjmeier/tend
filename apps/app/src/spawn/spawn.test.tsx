@@ -9,7 +9,7 @@ import { offeredFirstOf, type Choice, type Offered, type RoleOn } from "../../..
 import type { SpawnRepository } from "../../../../packages/view/src/repository"
 import type { FoldersOn } from "../kit/folder-picker"
 import { openMenu, ringOf } from "../../test-support/dom"
-import { heldRecents, pickerHost, UNSAID } from "../../test-support/picker"
+import { heldRecents, NEVER_ASKED, pickerHost, UNSAID } from "../../test-support/picker"
 import { Icon, type IconName } from "../kit/icons"
 import type { Picks } from "../kit/route-picker"
 import { SpawnTendyDialog, type Draft, type Unstarted } from "./spawn"
@@ -30,7 +30,7 @@ const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.s
 
 const SERVED: Pickable = {
   entries: [{ name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi", on: true, models: { listed: { models: [OPUS], at: "2026-11-18T09:00:00.000Z" }, failed: null }, accounts: [] }],
-  ladders: [LadderName.spelled("agents")], maps: [],
+  ladders: [LadderName.spelled("agents")], maps: [], banned: [],
 }
 
 const UNSERVED: Pickable = { ...SERVED, ladders: [] }
@@ -64,7 +64,7 @@ const dialogOn = (offered: readonly Choice<RoleId>[], first: RoleId | null, unst
         asked.push({ role, machine: on })
         return offers({ role, machine: on })
       }}
-      host={pickerHost(heldRecents([], noted))}
+      host={pickerHost(heldRecents([], noted), NEVER_ASKED)}
       repositoryOf={repositoryOf}
       foldersOn={() => NO_FOLDERS}
       onSettings={() => settings.push("settings")}
@@ -82,7 +82,7 @@ const dialogOn = (offered: readonly Choice<RoleId>[], first: RoleId | null, unst
   return { view, started, placed, cancelled, routes, repositories, asked, settings, drafts, rerender: (held: readonly Choice<RoleId>[]) => view.rerender(shown(held)), dialog: () => view.getByRole("dialog", { name: "Start a Tendy in Home" }) }
 }
 
-const SERVING: Offers = () => ({ kind: "read", pickable: SERVED })
+const SERVING: Offers = () => ({ kind: "read", readFor: new Map(), pickable: SERVED })
 
 const OFFERED_FIRST = RoleId.spelled("builder")
 
@@ -262,8 +262,8 @@ describe("the roles offered by the machine the new Tendy runs on", () => {
         machines={TWO_MACHINES}
         machine="local"
         unstarted={null}
-        readPicks={async () => ({ kind: "read", pickable: SERVED })}
-        host={pickerHost(heldRecents([], []))}
+        readPicks={async () => ({ kind: "read", readFor: new Map(), pickable: SERVED })}
+        host={pickerHost(heldRecents([], []), NEVER_ASKED)}
         repositoryOf={IN_FOLDERS}
         foldersOn={() => NO_FOLDERS}
         onSettings={() => {}}
@@ -318,7 +318,7 @@ describe("what the new Tendy runs on", () => {
   })
 
   test("when none does, nothing is chosen, the start is off, and the dialog says a program must be picked; a picked route is sent", async () => {
-    const { dialog, routes, view } = dialogOn(roles("Builder"), OFFERED_FIRST, null, ONE_MACHINE, "local", () => ({ kind: "read", pickable: UNSERVED }), IN_FOLDERS)
+    const { dialog, routes, view } = dialogOn(roles("Builder"), OFFERED_FIRST, null, ONE_MACHINE, "local", () => ({ kind: "read", readFor: new Map(), pickable: UNSERVED }), IN_FOLDERS)
     const press = await within(dialog()).findByRole("button", { name: "Runs on: Choose a program" })
     expect(within(dialog()).getByText("No Accounts map serves this role here: pick a program for it to run on.")).toBeDefined()
     await typed(dialog(), "Tidy the README")
@@ -335,7 +335,7 @@ describe("what the new Tendy runs on", () => {
   })
 
   test("the Runs on press draws the plain glyph until a program is picked, then the mark of the program's kind beside its name", async () => {
-    const { dialog, view } = dialogOn(roles("Builder"), OFFERED_FIRST, null, ONE_MACHINE, "local", () => ({ kind: "read", pickable: UNSERVED }), IN_FOLDERS)
+    const { dialog, view } = dialogOn(roles("Builder"), OFFERED_FIRST, null, ONE_MACHINE, "local", () => ({ kind: "read", readFor: new Map(), pickable: UNSERVED }), IN_FOLDERS)
     const press = await within(dialog()).findByRole("button", { name: "Runs on: Choose a program" })
     expect(markBeside(press)).toBe(PLAIN)
     await act(async () => fireEvent.click(press))
@@ -354,7 +354,7 @@ describe("what the new Tendy runs on", () => {
   })
 
   test("it reads again when the role or the machine changes; a picked route whose program is still on stays chosen", async () => {
-    const offers: Offers = ({ machine }) => ({ kind: "read", pickable: machine === "devbox" ? SERVED : UNSERVED })
+    const offers: Offers = ({ machine }) => ({ kind: "read", readFor: new Map(), pickable: machine === "devbox" ? SERVED : UNSERVED })
     const { dialog, view, asked } = dialogOn(roles("Builder", "Fixer"), OFFERED_FIRST, null, TWO_MACHINES, "local", offers, IN_FOLDERS)
     expect(await within(dialog()).findByRole("button", { name: "Runs on: Choose a program" })).toBeDefined()
     await act(async () => openMenu(within(dialog()).getByRole("button", { name: "Builder" })))
@@ -494,8 +494,8 @@ describe("what a Start that cannot be pressed waits for", () => {
       cleanup()
       return said
     }
-    const off: Pickable = { entries: SERVED.entries.map((entry) => ({ ...entry, on: false })), ladders: [], maps: [] }
-    expect([await saidWith(() => ({ kind: "reading" })), await saidWith(() => ({ kind: "refused", why: "The machine did not answer." })), await saidWith(() => ({ kind: "read", pickable: off }))]).toEqual([
+    const off: Pickable = { entries: SERVED.entries.map((entry) => ({ ...entry, on: false })), ladders: [], maps: [], banned: [] }
+    expect([await saidWith(() => ({ kind: "reading" })), await saidWith(() => ({ kind: "refused", why: "The machine did not answer." })), await saidWith(() => ({ kind: "read", readFor: new Map(), pickable: off }))]).toEqual([
       { waits: true, says: "Start waits while the programs are read." },
       { waits: true, says: "Start waits: the programs could not be read." },
       { waits: true, says: "Start waits: no program is on for this machine." },
@@ -528,13 +528,13 @@ describe("what a Start that cannot be pressed waits for", () => {
     })()
     cleanup()
     const unserved = await (async () => {
-      const { dialog } = dialogOn(roles("Builder"), OFFERED_FIRST, null, ONE_MACHINE, "local", () => ({ kind: "read", pickable: UNSERVED }), IN_FOLDERS)
+      const { dialog } = dialogOn(roles("Builder"), OFFERED_FIRST, null, ONE_MACHINE, "local", () => ({ kind: "read", readFor: new Map(), pickable: UNSERVED }), IN_FOLDERS)
       await typed(dialog(), "Tidy the README")
       return told(dialog())
     })()
     cleanup()
     const everything = await (async () => {
-      const { dialog } = dialogOn(roles("Builder"), OFFERED_FIRST, null, ONE_MACHINE, "local", () => ({ kind: "read", pickable: UNSERVED }), ASKS)
+      const { dialog } = dialogOn(roles("Builder"), OFFERED_FIRST, null, ONE_MACHINE, "local", () => ({ kind: "read", readFor: new Map(), pickable: UNSERVED }), ASKS)
       await act(async () => {})
       return told(dialog())
     })()

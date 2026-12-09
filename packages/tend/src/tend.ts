@@ -40,6 +40,7 @@ import {
   type Hand,
   type CardPlace,
   type PlacedCard,
+  type Pressed,
 } from "../../protocol/src/index"
 import { inReach, reaches, rulingOf, tendiesNamed, type TendyRef } from "./ports"
 import { thrownWords as wordsOf, within, type Branch, type BuiltFrom, type MachineId, type Push, type ReadingAt, type RefName, type Timers, type World } from "../../world/src/index"
@@ -99,14 +100,17 @@ export type ItsTendyWords = { readonly byToolkit: string; readonly undrawn: stri
 
 type ItsHand = { readonly kind: "hand"; readonly hand: Hand } | { readonly kind: "refused"; readonly why: keyof ItsTendyWords }
 
+export const tendyDrawer = (pressed: Pressed): Hand | null => (pressed.drawnBy.kind === "tendy" ? { kind: "tendy", tendy: pressed.drawnBy.tendy } : null)
+
 const itsHand = (caller: Caller, madeBy: MadeBy, personsCard: ToolkitId | null): ItsHand => {
   if (caller.kind === "tendy") return { kind: "hand", hand: caller.who }
   if (caller.kind !== "person") return { kind: "refused", why: "byToolkit" }
   if (madeBy.kind === "caller") return { kind: "hand", hand: caller.who }
   if (madeBy.kind === "offered") return madeBy.toolkit === personsCard ? { kind: "hand", hand: caller.who } : { kind: "refused", why: "undrawn" }
   if (madeBy.kind !== "pressed") return { kind: "refused", why: "byToolkit" }
+  const drawer = tendyDrawer(madeBy.pressed)
+  if (drawer !== null) return { kind: "hand", hand: drawer }
   const drawnBy = madeBy.pressed.drawnBy
-  if (drawnBy.kind === "tendy") return { kind: "hand", hand: { kind: "tendy", tendy: drawnBy.tendy } }
   return drawnBy.kind === "toolkit" && drawnBy.toolkit === personsCard ? { kind: "hand", hand: caller.who } : { kind: "refused", why: "undrawn" }
 }
 

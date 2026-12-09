@@ -27,7 +27,7 @@ import { pluginAsking, pluginPressing } from "./plugins"
 import { folderListing, foldersAsked, type FoldersAsked } from "./folders"
 import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
-import { picked, pickable, picksOf, pinnedOn, recentModel, startsAsked, startsOn, type Picked, type PicksOf, type PinnedOn } from "./picks"
+import { ASK_MODELS_AGAIN_SAYS, modelsAskedAgain, picked, pickable, picksOf, pinnedOn, recentModel, startsAsked, startsOn, type ModelsAskedAgain, type Picked, type PicksOf, type PinnedOn } from "./picks"
 import { inputField, pageBody, pressKept, subject, view, wordsBody, type PageBody, type PressKept, type Subject, type WordsBody } from "./view"
 import { above, aboveRead, howSaid, runsOn, transcriptAt, transcriptPage, typedWhenUnsaid, wholeAt, wholeSegment, type HowSaid, type RunsOn } from "./transcript"
 import { runLine, runOf, workflowRun, workflowShape, type RunOf } from "./workflows"
@@ -481,6 +481,7 @@ export const PROCEDURES = {
   "tendies.hosting": procedure(tendyOf, tendyHosting, itsTendy, unkept),
   "tendies.picks": procedure(picksOf, pickable, picksAddress, unkept),
   "models.startsOn": procedure(startsAsked, startsOn, itsMachine, unkept),
+  "models.askAgain": withTool(modelsAskedAgain, answer, (input: ModelsAskedAgain): Address => picksAddress(input.of), unkept, { calls: ["models.askAgain"], says: ASK_MODELS_AGAIN_SAYS, onlyReads: false }),
   "models.recents": procedure(noInput, list(recentModel), daemon, unkept),
   "models.recent": procedure(recentModel, doneCodec, daemon, unkept),
   "tendies.revealed": procedure(tendyOf, nullable(text), itsTendy, unkept),

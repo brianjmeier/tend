@@ -11,7 +11,7 @@ import type { Every } from "./conversation/transcript"
 import { LastHeard } from "./kit/heard"
 import { cx, Icon } from "./kit/icons"
 import { FOCUS_RING, pressClass } from "./kit/primitives"
-import { noticeOf, outcomeOf, picksOf, recentsOf } from "./outcome"
+import { noticeOf, outcomeOf, pickerHostOf, readPicks } from "./outcome"
 import { FIRST_RUN, GATE_SAFETY, LADDERS, PROGRAMS, useSetUp, valueIn, type LaddersRead } from "./use-set-up"
 import { ProgramMark } from "./kit/program-mark"
 import { ReviewerPick } from "./kit/reviewer-pick"
@@ -248,8 +248,8 @@ const usePicksOn = (client: Client, home: Tendy | null, step: Step): Picks => {
   useEffect(() => {
     if (id === null || machine === null || step !== "safety") return
     let live = true
-    void client.call("tendies.picks", { kind: "garden", garden: id, machine }).then((called) => {
-      if (live) setPicks(picksOf(called))
+    void readPicks(client.call, { kind: "garden", garden: id, machine }).then((read) => {
+      if (live) setPicks(read)
     })
     return () => {
       live = false
@@ -266,7 +266,7 @@ export function FirstPage({ client, data, now, every, onOpen }: { readonly clien
   const home = shown.kind === "programs" ? shown.home : null
   const homeId = home?.id ?? null
   const picks = usePicksOn(client, home, step)
-  const recents = useMemo(() => recentsOf(client.call), [client])
+  const picker = useMemo(() => pickerHostOf(client.call), [client])
   const onSafety = shown.kind === "programs" && step === "safety"
 
   const linkedNow = async (change: (linked: Json) => Json): Promise<string | null> => {
@@ -357,7 +357,7 @@ export function FirstPage({ client, data, now, every, onOpen }: { readonly clien
         {onSafety ? (
           <SafetyStep
             picks={picks}
-            host={{ recents }}
+            host={picker}
             ladders={ladders}
             pressed={pressed}
             onSetUp={(picked, kept) => safetyWritten([[LADDERS, reviewerLadders(kept, picked)], [GATE_SAFETY, "reviewing"], [FIRST_RUN, "answered"]])}

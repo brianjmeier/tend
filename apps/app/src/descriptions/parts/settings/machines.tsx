@@ -141,7 +141,7 @@ export function MachinesSection({ sections, here, machines, daemons, secrets, no
       marks: "machine",
       nameOf: (at) => at,
       facts: { machines, roles: [], mapRoles: [], gardens: [], secrets: words, now, viewer },
-      calls: { recents: places.recents, hosts: places.hosts, folders: asked.folders, programsOn: places.programsOn },
+      calls: { picker: places.picker, hosts: places.hosts, folders: asked.folders, programsOn: places.programsOn },
     },
     asked,
     linking,

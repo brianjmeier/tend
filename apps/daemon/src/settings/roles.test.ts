@@ -30,7 +30,7 @@ const runsOver = (stored: readonly Json[]) => {
     named: () => "Shed",
     programs: () => [{ name: LAMP.name, machine: "local" }],
     here: "local",
-    picks: async () => ({ kind: "read", picks: { entries: [LAMP], ladders: [], maps: [] } }),
+    picks: async () => ({ kind: "read", picks: { entries: [LAMP], ladders: [], maps: [], banned: [] } }),
   })
 }
 

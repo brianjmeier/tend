@@ -47,7 +47,7 @@ import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, Press } from "../kit/primitives"
 import { useTimers } from "../kit/timers"
 import { fromPress, NOT_STARTED, OPENS_ON_ROUTE, RoutePicker, type PickerOpens, type Picks, type RouteChoice, type RunsNow } from "../kit/route-picker"
-import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf } from "../outcome"
+import { noticeOf, outcomeOf, pickerHostOf, readPicks, toldOf } from "../outcome"
 import { fileMachineOf, WordsContext, type Outside } from "../transcript/markdown"
 import { useTendyRefs } from "../transcript/tendy-refs"
 import type { Carried, LetterWaits, ProgramOf, SlotShown } from "../transcript/rows"
@@ -590,7 +590,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     setOpens(OPENS_ON_ROUTE)
     setPicking({ kind: "reading" })
     setRouteRefusal(null)
-    void client.call("tendies.picks", { kind: "tendy", tendy: tendy.id }).then((called) => setPicking((was) => (was === null ? null : picksOf(called))))
+    void readPicks(client.call, { kind: "tendy", tendy: tendy.id }).then((read) => setPicking((was) => (was === null ? null : read)))
   }
 
   const pinned = async (call: Promise<Answer | Refused | Waits>, what: string): Promise<void> => {
@@ -622,7 +622,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
 
   const openEffort = async (): Promise<void> => {
     if (runsOn === null || route === null || route.model === null) return refused(NO_EFFORT)
-    const picks = picksOf(await client.call("tendies.picks", { kind: "tendy", tendy: tendy.id }))
+    const picks = await readPicks(client.call, { kind: "tendy", tendy: tendy.id })
     const offer = picks.kind === "read" ? offerIn(picks.pickable.entries, runsOn, route.model) : null
     if (offer === null || offer.efforts.length === 0) return refused(NO_EFFORT)
     setRouteRefusal(null)
@@ -893,7 +893,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
                     now={runsNowOf(runsOn, route, heldWords(hosting, now, viewer.timeZone))}
                     ladders="each"
                     opens={opens}
-                    host={{ recents: recentsOf(client.call) }}
+                    host={pickerHostOf(client.call)}
                     onModel={null}
                     onChoose={choose}
                     onSettings={() => {

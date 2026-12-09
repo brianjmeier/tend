@@ -143,9 +143,9 @@ const KIT_FOLDERS: FoldersOn = {
 }
 
 const KIT_ROUTES: RoutesOffered = {
-  picks: { kind: "read", pickable: { entries: [{ name: ProgramName.spelled("pi"), kind: "pi", shown: "Pi", on: true, models: null, accounts: [] }], ladders: [LadderName.spelled("cheap"), LadderName.spelled("strong")], maps: [] } },
+  picks: { kind: "read", readFor: new Map(), pickable: { entries: [{ name: ProgramName.spelled("pi"), kind: "pi", shown: "Pi", on: true, models: null, accounts: [] }], ladders: [LadderName.spelled("cheap"), LadderName.spelled("strong")], maps: [], banned: [] } },
   ladders: "each",
-  host: { recents: { read: async () => [], note: () => {} } },
+  host: { recents: { read: async () => [], note: () => {} }, askAgain: async () => ({ picks: { kind: "refused", why: "this page asks no program for its models" }, notice: null }) },
   onSettings: () => {},
 }
 

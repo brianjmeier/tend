@@ -208,7 +208,7 @@ export function FallbackSetting({ listed, state, at, picks }: { readonly listed:
   const maps = shownItems(listed, state.edits.get(setting.id), at.here).map((item) => ({ value: item.value, keptAbove: isHere(item.from, at.here) || item.from.kind === "default" ? null : (markOf(item.from, at) ?? NOT_HEARD) }))
   return (
     <div data-setting={setting.id}>
-      <FallbackMaps maps={maps} offers={{ picks, machines: at.facts.machines, roles: at.facts.mapRoles, gardens: at.facts.gardens }} picker={{ recents: at.calls.recents }} measure={useScroll()} write={(own) => state.save(setting, own)} />
+      <FallbackMaps maps={maps} offers={{ picks, machines: at.facts.machines, roles: at.facts.mapRoles, gardens: at.facts.gardens }} picker={at.calls.picker} measure={useScroll()} write={(own) => state.save(setting, own)} />
       <RowNote setting={setting} state={state} />
     </div>
   )

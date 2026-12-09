@@ -35,5 +35,8 @@ export const useMachineReads = <T>(read: (machine: string) => Promise<T>, machin
 export const allPicks = (held: MachinePicks): Picks => {
   const read = [...held.values()].flatMap(entriesOf)
   if (read.length === 0 && [...held.values()].every((picks) => picks.kind !== "read")) return { kind: "reading" }
-  return { kind: "read", pickable: { entries: read, ladders: [], maps: [] } }
+  const readFor = [...held.values()].flatMap((picks) => (picks.kind === "read" ? [...picks.readFor] : []))
+  const onOneMachine = readFor.filter(([program]) => readFor.filter(([other]) => other === program).length === 1)
+  const banned = [...new Set([...held.values()].flatMap((picks) => (picks.kind === "read" ? picks.pickable.banned : [])))]
+  return { kind: "read", pickable: { entries: read, ladders: [], maps: [], banned }, readFor: new Map(onOneMachine) }
 }

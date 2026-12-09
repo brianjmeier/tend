@@ -239,14 +239,15 @@ describe("the procedures the acceptance run drives", () => {
     expect(runsOnOf({ program: "claude-code", model: "opus", effort: "high" })).toEqual({ program: "claude-code", credential: null, model: "opus", effort: "high" })
   })
 
-  test("what may be picked carries each map's cards in order; one from a build before that sent none reads as no cards told", () => {
+  test("what may be picked carries each map's cards in order; one from a build before that sent none reads as no cards told, and one from a build before bans as none banned", () => {
     const picksOf = (value: unknown): unknown => {
       const read = decodeWith(PROCEDURES["tendies.picks"].answer, value)
       return read.kind === "decoded" ? read.value : read.kind
     }
     const cards = [{ program: "claude-code", credential: { kind: "home", name: "seat one" } }, { program: "pi", credential: { kind: "own" } }]
-    expect(picksOf({ entries: [], ladders: ["agents"], maps: [{ name: "agents", cards }] })).toEqual({ entries: [], ladders: ["agents"], maps: [{ name: "agents", cards }] })
-    expect(picksOf({ entries: [], ladders: ["agents"] })).toEqual({ entries: [], ladders: ["agents"], maps: [] })
+    expect(picksOf({ entries: [], ladders: ["agents"], maps: [{ name: "agents", cards }], banned: ["lamp-large"] })).toEqual({ entries: [], ladders: ["agents"], maps: [{ name: "agents", cards }], banned: ["lamp-large"] })
+    expect(picksOf({ entries: [], ladders: ["agents"], maps: [{ name: "agents", cards }] })).toEqual({ entries: [], ladders: ["agents"], maps: [{ name: "agents", cards }], banned: [] })
+    expect(picksOf({ entries: [], ladders: ["agents"] })).toEqual({ entries: [], ladders: ["agents"], maps: [], banned: [] })
   })
 
   test("a Tendy's hosting lists the garden's programs, each by its name and its kind, and is refused without them", () => {
@@ -459,6 +460,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tendies.hosting": tendy("t-quiet-heron"),
   "tendies.picks": machine("mac"),
   "models.startsOn": machine("mac"),
+  "models.askAgain": machine("mac"),
   "tendies.revealed": tendy("t-quiet-heron"),
   "tendies.holdings": tendy("t-quiet-heron"),
   "tendies.settings": tendy("t-quiet-heron"),

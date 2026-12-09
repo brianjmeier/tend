@@ -294,3 +294,63 @@ describe("the kept models of each listed program", () => {
     expect(b.asks).toHaveLength(2)
   })
 })
+
+describe("a program asked for its models again on request", () => {
+  const CLAUDE = ProgramName.spelled("claude-code")
+  const TEN_MINUTES = 10 * MINUTE
+
+  test("is asked at once, its new list is kept before the request is answered, and the next ask is an hour after that", async () => {
+    const b = await bench([[HOME, [claude("claude-code")]]])
+    b.made().start()
+    await answered(b, 0, LISTED)
+    b.fake.clock.advance(TEN_MINUTES)
+
+    const again = b.made().again(HOME, CLAUDE)
+    expect(b.asks).toHaveLength(2)
+    await answered(b, 1, RELISTED)
+
+    expect(await again).toEqual({ kind: "answered", answer: RELISTED })
+    expect(b.made().kept(HOME, CLAUDE)?.listed?.models).toEqual(RELISTED.kind === "listed" ? RELISTED.models : [])
+    b.fake.clock.advance(HOUR - 1)
+    expect(b.asks).toHaveLength(2)
+    b.fake.clock.advance(1)
+    expect(b.asks).toHaveLength(3)
+  })
+
+  test("joins the ask already under way, and two requests at once share one ask", async () => {
+    const b = await bench([[HOME, [claude("claude-code")]]])
+    b.made().start()
+
+    const first = b.made().again(HOME, CLAUDE)
+    const second = b.made().again(HOME, CLAUDE)
+    expect(b.asks).toHaveLength(1)
+    await answered(b, 0, LISTED)
+
+    expect([await first, await second]).toEqual([{ kind: "answered", answer: LISTED }, { kind: "answered", answer: LISTED }])
+    expect(b.asks).toHaveLength(1)
+  })
+
+  test("answers with the failure when the program cannot list its models, and keeps it beside the last list", async () => {
+    const b = await bench([[HOME, [claude("claude-code")]]])
+    b.made().start()
+    await answered(b, 0, LISTED)
+
+    const again = b.made().again(HOME, CLAUDE)
+    await answered(b, 1, SIGNED_OUT)
+
+    expect(await again).toEqual({ kind: "answered", answer: SIGNED_OUT })
+    expect(b.made().kept(HOME, CLAUDE)?.failed?.why).toBe(SIGNED_OUT.kind === "unavailable" ? SIGNED_OUT.why : "")
+  })
+
+  test("is not asked when it is switched off, when the garden does not list it here, or before the daemon has started", async () => {
+    const b = await bench([[HOME, [claude("claude-code", { on: false }), claude("far-claude", { machine: FAR, executable: "/far/claude" })]]])
+
+    expect((await b.made().again(HOME, CLAUDE)).kind).toBe("unasked")
+    b.made().start()
+
+    expect(await b.made().again(HOME, CLAUDE)).toEqual({ kind: "unasked", why: "claude-code is switched off" })
+    expect(await b.made().again(HOME, ProgramName.spelled("far-claude"))).toEqual({ kind: "unasked", why: "this machine runs no program far-claude for this garden" })
+    expect(await b.made().again(OTHER, CLAUDE)).toEqual({ kind: "unasked", why: "this machine runs no program claude-code for this garden" })
+    expect(b.asks).toHaveLength(0)
+  })
+})

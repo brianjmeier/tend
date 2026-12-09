@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 
-import { accountCardWords, appliesClash, CONDITION_WORDS, credentialWords, duplicateMap, duplicateWords, LadderName, LIMIT_KINDS, MAP_KIND_WORDS, modelOfTarget, modelRunBy, sameTarget, SettingId, sameCredential, securityMoveOf, targetOf, type CardId, type Effort, type Json, type MapApplies, type ModelTarget, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type RoleInfo, type TendyId, roleNameOf, type AppliesNamer } from "../../../../packages/protocol/src/index"
+import { accountCardWords, appliesClash, bannedPick, CONDITION_WORDS, credentialWords, duplicateMap, duplicateWords, LadderName, LIMIT_KINDS, MAP_KIND_WORDS, modelOfTarget, modelRunBy, sameTarget, SettingId, sameCredential, securityMoveOf, targetOf, type CardId, type Effort, type Json, type MapApplies, type ModelTarget, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type RoleInfo, type TendyId, roleNameOf, type AppliesNamer } from "../../../../packages/protocol/src/index"
 import { machineHeadingOf } from "../../../../packages/view/src/machines"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
@@ -9,7 +9,7 @@ import type { MenuEntry } from "../kit/menu"
 import { IconButton, Press, pressClass, TYPED } from "../kit/primitives"
 import { kindIn, listedShown, ProgramMark, READING_NAME } from "../kit/program-mark"
 import type { Notice } from "../kit/refusal"
-import { entriesOf, FROM_OPENER, fromPress, NOT_STARTED, OPENS_ON_ROUTE, PickerPress, RoutePicker, type PickerAnchor, type PickerHost, type Picks } from "../kit/route-picker"
+import { BANNED_FOR_TENDIES, entriesOf, FROM_OPENER, fromPress, NOT_STARTED, OPENS_ON_ROUTE, PickerPress, RoutePicker, type PickerAnchor, type PickerHost, type Picks } from "../kit/route-picker"
 import { Segmented } from "../kit/segmented"
 import { SourceMarkOrNone } from "../kit/source-mark"
 import {
@@ -103,6 +103,8 @@ const listedOf = (entry: PickEntry | undefined): readonly { readonly id: ModelTa
 
 const DEFAULT_WORDS = "The program's default"
 
+const bannedOn = (target: ModelTarget, picks: Picks): boolean => picks.kind === "read" && bannedPick(picks.pickable.banned, [], modelOfTarget(target)) !== null
+
 const modelName = (target: ModelTarget, entries: readonly PickEntry[]): string => {
   if (target.kind === "default") return DEFAULT_WORDS
   return entries.flatMap((entry) => entry.models?.listed?.models ?? []).find((offer) => offer.id === target.model)?.name ?? target.model
@@ -192,6 +194,11 @@ function ModelFace({ card, starts, seen }: { readonly card: ShownModel; readonly
       )}
       {starts ? <StartsHere /> : null}
       <span className="text-meta text-muted [overflow-wrap:anywhere]">{card.effort ?? "default effort"}</span>
+      {bannedOn(card.target, seen.picks) ? (
+        <span data-card-banned="" className="text-meta text-amber [overflow-wrap:anywhere]">
+          {BANNED_FOR_TENDIES}
+        </span>
+      ) : null}
     </span>
   )
 }

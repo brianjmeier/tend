@@ -19,7 +19,7 @@ import { installedTendFolders, installForHome, installUnder, type Install, type 
 import { realWorld } from "../../../packages/world/src/real"
 import { compose, GATE_SAFETY, refusedUnder, NO_MODEL_SETTINGS, safetyOf, START_PHASES, type Composed, type ModelSettings } from "./compose"
 import type { Safety } from "./gate/index"
-import { BEAT_MS } from "./loader/index"
+import { BEAT_MS, type Build } from "./loader/index"
 import { link, mintLinkCredential } from "./link/index"
 import type { ThisMachine } from "./machines/here"
 import { FAR_BUILD } from "./machines/linking"
@@ -1144,19 +1144,29 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
   const picksIn = (seen: { readonly body: Json }): Pickable => decoded(ANSWERS["tendies.picks"].answer, seen.body)
   const modelsOf = (picks: Pickable): readonly (readonly [string, Json])[] => picks.entries.map((one) => [one.name, one.models?.listed?.models ?? null])
 
-  const offered = async (models: ModelSettings): Promise<Daemon> => {
+  type CodeAt = { readonly folder: string; readonly build: (under: string) => Build }
+  const ACCEPTED: CodeAt = { folder: ACCEPTANCE, build: () => imported }
+  const askingCode = async (): Promise<CodeAt> => {
+    const folder = await scratch()
+    await cp(ACCEPTANCE, folder, { recursive: true })
+    const gardener = await readFile(`${folder}/roles/gardener.ts`, "utf8")
+    await writeFile(`${folder}/roles/gardener.ts`, gardener.replace(`"pantry.take"]`, `"pantry.take", "models.askAgain"]`))
+    return { folder, build: (under) => realBuild(`${under}/builds`, SDK) }
+  }
+
+  const offered = async (models: ModelSettings, code: CodeAt): Promise<Daemon> => {
     const under = await scratch()
     const world = helperStandIn(realWorld())
     const runtime = createDaemonRuntime()
     const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
-    const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), models, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: diagnosed(world).diagnostics }))
+    const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: code.build(under), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: code.folder, home: await scratch(), models, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: diagnosed(world).diagnostics }))
     const daemon: Daemon = { under, socket: composed.socket, app: new TextDecoder().decode(await world.files.read(composed.credential)), program, stop: () => runtime.dispose() }
     program.offer(LISTED)
     return yolo(daemon)
   }
 
   test("for a Tendy and for a start in its garden on this machine, it lists the garden's entries for this machine with what each last said it offers, and the ladders the role may take", async () => {
-    const daemon = await offered(NO_MODEL_SETTINGS)
+    const daemon = await offered(NO_MODEL_SETTINGS, ACCEPTED)
     const home = await homeOf(daemon)
     const tendy = await startBuilder(daemon)
     const forTendy = picksIn(await until(() => picksOf(daemon, { kind: "tendy", tendy }), (seen) => modelsOf(picksIn(seen))[0]?.[1] !== null))
@@ -1169,7 +1179,7 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
   })
 
   test("each ladder the role may take comes with its cards in the map's order, each the program and the account it runs on, so the picker can say where following goes", async () => {
-    const daemon = await offered(NO_MODEL_SETTINGS)
+    const daemon = await offered(NO_MODEL_SETTINGS, ACCEPTED)
     const tendy = await startBuilder(daemon)
     const seen = await picksOf(daemon, { kind: "tendy", tendy })
     await daemon.stop()
@@ -1179,7 +1189,7 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
 
   test("for a garden's settings, with no role, it lists the garden's entries for the machine named and every ladder the garden holds, even one no role may take; a garden read for another machine is refused here", async () => {
     const fenced: ModelSettings = { ...NO_MODEL_SETTINGS, fenceOf: () => ({ programs: [], kinds: [], denyProviders: [] }) }
-    const daemon = await offered(fenced)
+    const daemon = await offered(fenced, ACCEPTED)
     const home = await homeOf(daemon)
     const forGarden = picksIn(await until(() => picksOf(daemon, { kind: "garden", garden: home, machine: "local" }), (seen) => modelsOf(picksIn(seen))[0]?.[1] !== null))
     const forStart = picksIn(await picksOf(daemon, { kind: "start", parent: home, role: "builder", machine: "local" }))
@@ -1209,8 +1219,46 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
     expect([forTendy, onDevbox, gardenOnDevbox]).toEqual([after, after, after])
   })
 
+  test("a program is asked for its models again at once, by the page and by a Tendy alike, and the next read lists what it offers now; a program that cannot list them, and one the garden does not run here, are refused with why", async () => {
+    const SMALL = { ...OFFER, id: ModelId.spelled("small-x"), name: "Small X" }
+    const daemon = await offered(NO_MODEL_SETTINGS, await askingCode())
+    const home = await homeOf(daemon)
+    const tendy = await startUnder(daemon, "gardener", home)
+    const forTendy = { kind: "tendy", tendy }
+    const again = async (credential: string, procedure: "models.askAgain" | "tools.call", input: Json) => (await rpc(daemon, procedure, credential, input)).body
+    await until(() => picksOf(daemon, forTendy), (seen) => modelsOf(picksIn(seen))[0]?.[1] !== null)
+    daemon.program.offer({ kind: "listed", models: [SMALL] })
+    const byPage = await again(daemon.app, "models.askAgain", { of: forTendy, program: "stand-in" })
+    const afterPage = modelsOf(picksIn(await picksOf(daemon, forTendy)))
+    daemon.program.offer({ kind: "listed", models: [OFFER, SMALL] })
+    const byTendy = await again(tendyToken(daemon, 0), "tools.call", { call: "models.askAgain", input: { machine: "local", garden: home, program: "stand-in" } })
+    const afterTendy = modelsOf(picksIn(await picksOf(daemon, forTendy)))
+    const silent = await again(daemon.app, "models.askAgain", { of: forTendy, program: "stand-in" })
+    const kept = modelsOf(picksIn(await picksOf(daemon, forTendy)))
+    const unknown = await again(daemon.app, "models.askAgain", { of: { kind: "garden", garden: home, machine: "local" }, program: "nobody" })
+    const elsewhere = await rpc(daemon, "models.askAgain", daemon.app, { of: { kind: "garden", garden: home, machine: "nowhere" }, program: "stand-in" })
+    await daemon.stop()
+    expect([byPage, afterPage]).toEqual([done("models", ["small-x"]), [["stand-in", [SMALL]]]] as never)
+    expect([byTendy, afterTendy]).toEqual([done("models", ["opus-x", "small-x"]), [["stand-in", [OFFER, SMALL]]]] as never)
+    expect([silent, kept]).toEqual([refused("unreachable", "stand-in was given no models to answer"), [["stand-in", [OFFER, SMALL]]]] as never)
+    expect(unknown).toEqual(refused("invalid", "this machine runs no program nobody for this garden") as never)
+    expect(elsewhere.status === 200 && kindOfBody(elsewhere.body) === "done").toBe(false)
+  })
+
+  test("asked through Home for a program on devbox, devbox asks it again at once and Home's next read lists what it offers now", async () => {
+    const pair = await linkedPair("yolo")
+    const home = await homeOf(pair.home)
+    const forStart = { kind: "start", parent: home, role: "builder", machine: "devbox" }
+    const before = picksIn(await until(() => picksOf(pair.home, forStart), (seen) => seen.status !== 200 || picksIn(seen).entries[0]?.models !== null))
+    pair.far().program.offer(LISTED)
+    const again = (await rpc(pair.home, "models.askAgain", pair.home.app, { of: forStart, program: "stand-in-devbox" })).body
+    const after = picksIn(await picksOf(pair.home, forStart))
+    await pair.stop()
+    expect([modelsOf(before), again, modelsOf(after)]).toEqual([[["stand-in-devbox", null]], done("models", ["opus-x"]), [["stand-in-devbox", [OFFER]]]] as never)
+  })
+
   test("a start no card can take names the model as the program on this machine lists it, and says to tick it on the card of that program", async () => {
-    const daemon = await offered(NO_MODEL_SETTINGS)
+    const daemon = await offered(NO_MODEL_SETTINGS, ACCEPTED)
     const home = await homeOf(daemon)
     await until(() => picksOf(daemon, { kind: "garden", garden: home, machine: "local" }), (seen) => modelsOf(picksIn(seen))[0]?.[1] !== null)
     const asksOpus: Json = [
@@ -1560,7 +1608,7 @@ describe("the composed daemon reads and serves settings", () => {
       ["grey", true, { kind: "chosen", at: garden }, { kind: "chosen", at: home }, "grey"],
       ["blue", true, { kind: "chosen", at: home }, { kind: "default" }, "grey"],
     ])
-    expect([ids(there.body), ids(atHome.body)]).toEqual([["gate.safety", "automations", "repository", "programs", "models.ladders", "models.release", "roles.carry", "roles.board", "first-run", "post.colour"], ["gate.safety", "automations", "repository", "programs", "models.ladders", "models.release", "roles.carry", "roles.board", "first-run", "post.colour"]])
+    expect([ids(there.body), ids(atHome.body)]).toEqual([["gate.safety", "automations", "repository", "programs", "models.ladders", "models.banned", "models.release", "roles.carry", "roles.board", "first-run", "post.colour"], ["gate.safety", "automations", "repository", "programs", "models.ladders", "models.banned", "models.release", "roles.carry", "roles.board", "first-run", "post.colour"]])
   })
 
   test("what each role carries in a garden is answered to the app, each pair with the garden it was added in, and a Tendy's own credential is refused it", async () => {
@@ -1622,7 +1670,7 @@ describe("the composed daemon reads and serves settings", () => {
     const reports = await until(async () => daemon.reports, (seen) => seen.length > 0)
     const listed = await rpc(daemon, "settings.list", daemon.app, {})
     await daemon.stop()
-    expect([reports, listedOf(listed.body).map(([id]) => id)]).toEqual([["the reloaded code's settings were refused, so the settings before it are kept"], ["gate.safety", "automations", "repository", "programs", "models.ladders", "models.release", "roles.carry", "roles.board", "first-run", "post.colour"]])
+    expect([reports, listedOf(listed.body).map(([id]) => id)]).toEqual([["the reloaded code's settings were refused, so the settings before it are kept"], ["gate.safety", "automations", "repository", "programs", "models.ladders", "models.banned", "models.release", "roles.carry", "roles.board", "first-run", "post.colour"]])
   })
 })
 
@@ -1770,6 +1818,29 @@ describe("a Tendy starts another inside its own garden or beside itself, through
     expect(mailed.map(kindOfBody)).toEqual(["done", "done"])
     expect(heard).toEqual(expect.arrayContaining([`Mail from ${builderName}, another Tendy in Home; if you will not do what it asks, tell ${builderName} so with \`messages.mail\`:\n\nThe first shelf is stocked.`, `Mail from ${besideName}, another Tendy in Home; if you will not do what it asks, tell ${besideName} so with \`messages.mail\`:\n\nThe second shelf is checked.`]))
     expect([kindOfBody(ended), whyOfBody(ended), left.some((one) => one.id === beside)]).toEqual(["refused denied", `${besideName} may be ended by the person or by ${homeName}, the Tendy whose garden it grows in`, true])
+  })
+
+  test("a model written under Banned models is refused to a Builder whose garden.start names it, nothing starts, and what may be picked names it banned; a value that is no list of models is refused where typed", async () => {
+    const daemon = await buildersAtHome()
+    const home = await homeOf(daemon)
+    const setTo = async (value: Json): Promise<readonly string[]> => {
+      const body = (await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "models.banned", path: [], value })).body
+      return kindOfBody(body) === "done" ? ["done"] : [kindOfBody(body), whyOfBody(body)]
+    }
+    const mistyped = await setTo([{ program: "pi" }])
+    const written = await setTo([{ model: "lamp-large" }])
+    const before = (await linesOf(daemon)).length
+    const answer = await rpcAnswer(daemon, "tools.call", tendyToken(daemon, 0), { call: "garden.start", input: { role: "builder", parent: daemon.builder, name: "Shelf two", brief: "Check the second shelf.", machine: null, route: { program: "stand-in", credential: { kind: "own" }, model: "lamp-large", effort: null }, once: null } })
+    const after = (await linesOf(daemon)).length
+    const picks = decoded(ANSWERS["tendies.picks"].answer, (await rpc(daemon, "tendies.picks", daemon.app, { kind: "garden", garden: home, machine: "local" })).body)
+    await daemon.stop()
+    expect([mistyped, written, answer, after, picks.banned]).toEqual([
+      ["refused invalid", "Banned models cannot take that value: item 1 is not one: each item names one model by the id its program lists it under, as { model }."],
+      ["done"],
+      { kind: "refused", refusal: { kind: { kind: "denied" }, why: "Picking lamp-large was refused: it is listed under Banned models, so only the person picks it. Pick another model." } },
+      before,
+      ["lamp-large"],
+    ] as never)
   })
 
   test("a Builder's garden.start named null is refused in words that say to name it, and nothing starts", async () => {

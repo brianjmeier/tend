@@ -39,7 +39,7 @@ const offerOf = (efforts: readonly Effort[]) => ({ id: ModelId.spelled("opus-x")
 const picksOf = (efforts: readonly Effort[]): Pickable => ({
   entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", shown: "Claude Code", on: true, models: { listed: { models: [offerOf(efforts)], at: "2026-11-18T09:00:00.000Z" }, failed: null }, accounts: [] }],
   ladders: [LadderName.spelled("default")],
-  maps: [],
+  maps: [], banned: [],
 })
 
 const hostingOn = (effort: string | null): TendyHosting => ({

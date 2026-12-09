@@ -90,15 +90,29 @@ export const mapCard = struct<MapCard>({ program: ProgramName, credential: picke
 export type PickMap = { readonly name: LadderName; readonly cards: readonly MapCard[] }
 export const pickMap = struct<PickMap>({ name: LadderName, cards: list(mapCard) })
 
-export type Pickable = { readonly entries: readonly PickEntry[]; readonly ladders: readonly LadderName[]; readonly maps: readonly PickMap[] }
-const BEFORE_MAPS: Pick<Pickable, "maps"> = { maps: [] }
-export const pickable = filledSince(BEFORE_MAPS, struct<Pickable>({ entries: list(pickEntry), ladders: list(LadderName), maps: list(pickMap) }))
+export type Pickable = { readonly entries: readonly PickEntry[]; readonly ladders: readonly LadderName[]; readonly maps: readonly PickMap[]; readonly banned: readonly ModelId[] }
+const BEFORE_BANS: Pick<Pickable, "maps" | "banned"> = { maps: [], banned: [] }
+export const pickable = filledSince(BEFORE_BANS, struct<Pickable>({ entries: list(pickEntry), ladders: list(LadderName), maps: list(pickMap), banned: list(ModelId) }))
+
+export const bannedPick = (banned: readonly ModelId[], offers: readonly ModelOffer[], model: ModelId | null): ModelId | null => {
+  const picked = model ?? offers.find((offer) => offer.preferred)?.id ?? null
+  return picked !== null && banned.includes(picked) ? picked : null
+}
 
 export type PicksOf =
   | { readonly kind: "tendy"; readonly tendy: TendyId }
   | { readonly kind: "start"; readonly parent: TendyId; readonly role: RoleId; readonly machine: string }
   | { readonly kind: "garden"; readonly garden: TendyId; readonly machine: string }
 export const picksOf = union<PicksOf>({ tendy: { tendy: TendyId }, start: { parent: TendyId, role: RoleId, machine: text }, garden: { garden: TendyId, machine: text } })
+
+export type ModelsAskedAgain = { readonly of: PicksOf; readonly program: ProgramName }
+export const modelsAskedAgain = struct<ModelsAskedAgain>({ of: picksOf, program: ProgramName })
+
+export type ModelsAskAgain = { readonly machine: string; readonly garden: TendyId; readonly program: ProgramName }
+export const modelsAskAgain = struct<ModelsAskAgain>({ machine: text, garden: TendyId, program: ProgramName })
+
+export const ASK_MODELS_AGAIN_SAYS =
+  "Asks a program for its models again, now. Tend asks each program by itself once an hour, so call this when a model the person expects is missing from what settings.read lists under machines. machine, garden and program are the ones settings.read gives there. The answer is the ids of the models the program offers now, as models, or why it could not list them. settings.read gives the new list from then on."
 
 export type StartsOn = { readonly kind: "runs"; readonly map: LadderName; readonly program: ProgramName } | { readonly kind: "none"; readonly map: LadderName } | { readonly kind: "refused"; readonly map: LadderName; readonly why: string } | { readonly kind: "unserved" }
 export const startsOn = union<StartsOn>({ runs: { map: LadderName, program: ProgramName }, none: { map: LadderName }, refused: { map: LadderName, why: text }, unserved: {} })

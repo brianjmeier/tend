@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test"
 
-import { SettingId, TendyId, type Control, type SettingsChange } from "../../../../packages/protocol/src/index"
+import { SettingId, TendyId, type Control, type Json, type SettingsChange } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { Tend } from "../../../../packages/tend/src/tend"
+import { bannedIn } from "./tend"
 import { changePort, ONLY_ON_THE_PAGE, readPort, settingsChanging, SETTINGS_PROPOSED, settingsToolkits, type ChangeOptions, type Changer, type Changing } from "./change"
+import { LADDERS_LIST } from "../models/ladders"
 import type { SettingShown } from "./index"
 
 const HOME = TendyId.spelled("t-juniper")
@@ -62,20 +64,21 @@ describe("what settings.read says to a Tendy", () => {
 
 describe("a Tendy's set with a setting the question says as code or not in words", () => {
   const shownOf = (id: string, label: string, control: Control, critical: string | null): SettingShown => ({ id: SettingId.spelled(id), label, heading: "Tend", control, critical: critical === null ? null : { why: critical }, here: false })
-  const DECLARED = [shownOf("hours.limits", "Limits", { kind: "duration", least: 0 }, null), shownOf("databases.checkout", "How a checkout is seeded", { kind: "json" }, "it names the command run to seed each database"), shownOf("agents.sound", "Sound", { kind: "toggle" }, null)]
-  const changingOf = (): Changing => {
+  const DECLARED = [shownOf("models.ladders", "Fallbacks", { kind: "fallbacks", list: LADDERS_LIST }, "it spends your seats and names your accounts"), shownOf("hours.limits", "Limits", { kind: "duration", least: 0 }, null), shownOf("databases.checkout", "How a checkout is seeded", { kind: "json" }, "it names the command run to seed each database"), shownOf("agents.sound", "Sound", { kind: "toggle" }, null)]
+  const changingOf = (kept: ReadonlyMap<string, Json>): Changing => {
     const parts = new Map<string, unknown>()
     const options = {
       settings: {
         declared: (id: SettingId) => DECLARED.find((one) => one.id === id) ?? null,
-        own: () => null,
-        read: () => null,
+        own: (_garden: TendyId, id: SettingId) => kept.get(id) ?? null,
+        read: (_garden: TendyId, id: SettingId) => (kept.has(id) ? { chosen: kept.get(id), default: [] } : null),
         listed: () => [],
         refusal: () => null,
         writeAll: async () => done("changed", []),
         written: (_id: SettingId, value: unknown) => value,
       },
       gardenRefusal: () => null,
+      banned: () => bannedIn(kept.get("models.banned") ?? []),
       root: () => HOME,
       hosts: () => true,
       above: () => [],
@@ -91,7 +94,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
   const tendy: Changer = { kind: "tendy", tendy: HOME }
 
   test("waits when a value has no words: its line says only the settings page shows the value, and its row is drawn live with what it is now", async () => {
-    const changing = changingOf()
+    const changing = changingOf(new Map())
     const asked = await changing.change(tendy, { garden: HOME, changes: [{ id: SettingId.spelled("hours.limits"), value: "six hours", was: null }, { id: SettingId.spelled("agents.sound"), value: true, was: null }] })
     const [choice] = await changing.choices(HOME)
     expect(asked).toEqual(done("proposed", SETTINGS_PROPOSED) as never)
@@ -105,10 +108,24 @@ describe("a Tendy's set with a setting the question says as code or not in words
   })
 
   test("a JSON setting waits though critical, and its line and row say what it is now and what is proposed as its JSON code", async () => {
-    const changing = changingOf()
+    const changing = changingOf(new Map())
     const checkout = { envFile: ".env" }
     const asked = await changing.change(tendy, { garden: HOME, changes: [{ id: SettingId.spelled("databases.checkout"), value: checkout, was: null }] })
     const [choice] = await changing.choices(HOME)
     expect([asked, choice?.question, choice?.settings?.rows]).toEqual([done("proposed", SETTINGS_PROPOSED), `Change 1 setting in Home?\nHow a checkout is seeded: \`null\` → \`${JSON.stringify(checkout)}\``, [{ kind: "setting", id: SettingId.spelled("databases.checkout"), value: checkout, now: "`null`" }]] as never)
+  })
+
+  test("a Tendy's set that adds or changes a Fallbacks map naming a banned model is refused and nothing waits; a map beside one the person left naming it is still changed", async () => {
+    const mapOf = (name: string, model: string): Json => ({ kind: "models", name, applies: { kind: "roles", roles: ["builder"] }, start: "large", cards: [{ id: "large", target: { kind: "model", model }, effort: null, at: { x: 0, y: 0 } }], lines: [] })
+    const fallbacks = (value: Json, was: Json | null): SettingsChange => ({ garden: HOME, changes: [{ id: SettingId.spelled("models.ladders"), value, was }] })
+    const banned = [{ model: "lamp-large" }]
+    const fresh = changingOf(new Map<string, Json>([["models.banned", banned]]))
+    const added = await fresh.change(tendy, fallbacks([mapOf("Builder", "lamp-large")], null))
+    const keptMaps = [mapOf("Builder", "lamp-large")]
+    const standing = changingOf(new Map<string, Json>([["models.banned", banned], ["models.ladders", keptMaps]]))
+    const renamed = await standing.change(tendy, fallbacks([mapOf("Builders", "lamp-large")], keptMaps))
+    const beside = await standing.change(tendy, fallbacks([...keptMaps, mapOf("Fixer", "lamp-small")], keptMaps))
+    const refusal = (map: string) => refused("denied", `Fallbacks cannot take that change from a Tendy: the map ${map} names lamp-large, which is listed under Banned models, so only the person changes that map. Nothing was changed.`)
+    expect([added, (await fresh.choices(HOME)).length, renamed, beside]).toEqual([refusal("Builder"), 0, refusal("Builders"), done("proposed", SETTINGS_PROPOSED)] as never)
   })
 })
