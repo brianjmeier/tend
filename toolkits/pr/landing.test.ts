@@ -105,6 +105,7 @@ const comments = (g: Garden, times: number): void => Array.from({ length: times 
 const mergedState = (g: Garden, number: number, merged: boolean): void => g.world.http.respond("GET", `${REST}/pulls/${number}`, ok({ number, merged }))
 
 const WRITES: readonly (readonly [string, string])[] = [
+  ["dequeuePullRequest", "dequeue"],
   ["convertPullRequestToDraft", "draft"],
   ["markPullRequestReadyForReview", "ready"],
   ["disablePullRequestAutoMerge", "autoMergeOff"],
@@ -167,6 +168,20 @@ describe("merge rules: what a keep does", () => {
     expect(done.wrote).toEqual(["auto-merge off", "draft"])
     expect(said(g)[1]).toContain(`- a preview round passed at this head, set by ${nameOf(fixer)} at 2026-`)
     expect(said(g)[1]).toContain("It goes back to ready once a preview round passes at its head and is recorded with pr.ruleMet.")
+  })
+
+  test("a queued pull request whose rule is unmet is taken out of the merge queue before it goes to draft, so the queue cannot land it", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    shows(g, DRAFT)
+    comments(g, 1)
+    await rulesAs(fixer, ["preview"])
+    shows(g, { isMergeQueueEnabled: true, mergeQueueEntry: { position: 1 } })
+    mutates(g, 2)
+    comments(g, 1)
+    const done = doneOf(await keepAs(fixer))
+    expect(did(g)).toEqual(["comment", "dequeue", "draft", "comment"])
+    expect(done.wrote).toEqual(["out of the merge queue", "draft"])
   })
 
   test("auto-merge turned off alone posts nothing", async () => {
@@ -359,6 +374,15 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     expect(allSent(g).slice(before).some((sent) => sent.method === "PUT" || queryOf(sent.body).includes("enqueuePullRequest"))).toBe(false)
   })
 
+  test("the person's Draft press takes a queued pull request out of the merge queue first, then makes it a draft and holds it", async () => {
+    const { g } = planted()
+    const person = g.press(g.home)
+    shows(g, QUEUED, { mergeQueueEntry: { position: 1 } })
+    mutates(g, 2)
+    expect(doneOf(await call(person, "pr.draft", ONE))).toEqual({ draft: 1, sent: true, dequeued: true, held: true })
+    expect(did(g)).toEqual(["dequeue", "draft"])
+  })
+
   test("when the merge queue refuses it, the press is refused with the queue's own words", async () => {
     const { g, fixer } = await heldAndMet()
     shows(g, QUEUED)
@@ -391,7 +415,7 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     comments(g, 2)
     await rulesAs(person, ["after: #4"])
     shows(g, DRAFT)
-    expect(doneOf(await call(person, "pr.draft", ONE))).toEqual({ draft: 1, sent: false, held: true })
+    expect(doneOf(await call(person, "pr.draft", ONE))).toEqual({ draft: 1, sent: false, dequeued: false, held: true })
     shows(g, DRAFT)
     mergedState(g, 4, true)
     expect(doneOf(await keepAs(fixer)).wrote).toEqual([])

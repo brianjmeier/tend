@@ -20,7 +20,7 @@ export type ProofKind = "preview" | "testRecord"
 
 export type Proof = { readonly kind: ProofKind; readonly head: string; readonly link: string; readonly by: string; readonly at: number }
 
-export const WRITES = ["draft", "ready", "autoMergeOff", "autoMergeOn"] as const
+export const WRITES = ["dequeue", "draft", "ready", "autoMergeOff", "autoMergeOn"] as const
 
 export type Write = (typeof WRITES)[number]
 

@@ -121,9 +121,11 @@ export const unmetOf = (judged: readonly Judged[]): readonly string[] => judged.
 
 export type { Write } from "./record"
 
-export const WRITE_WORDS: { readonly [W in Write]: string } = { draft: "draft", ready: "ready", autoMergeOff: "auto-merge off", autoMergeOn: "auto-merge on" }
+export const WRITE_WORDS: { readonly [W in Write]: string } = { dequeue: "out of the merge queue", draft: "draft", ready: "ready", autoMergeOff: "auto-merge off", autoMergeOn: "auto-merge on" }
 
-export type Shown = { readonly head: string; readonly draft: boolean; readonly autoMerge: boolean; readonly autoMergeMethod: MergeMethod | null }
+export type Shown = { readonly head: string; readonly draft: boolean; readonly queued: boolean; readonly autoMerge: boolean; readonly autoMergeMethod: MergeMethod | null }
+
+const QUEUE_IGNORES_METHOD: MergeMethod = "SQUASH"
 
 export type Stops = { readonly held: boolean; readonly gated: boolean; readonly stacked: boolean; readonly draftBlocks: readonly string[] }
 
@@ -161,25 +163,33 @@ const answeredSince = (now: Rules, head: string, done: Done): readonly AnsweredN
   ...done.answeredNo,
 ]
 
+const outOfQueue = (shown: Shown): readonly Write[] => (shown.queued ? ["dequeue"] : [])
+
 const waitWrites = (book: Rules, shown: Shown): readonly Write[] => [
+  ...outOfQueue(shown),
   ...(shown.autoMerge && !book.requeue ? (["autoMergeOff"] as const) : []),
   ...(shown.draft || book.drafted ? [] : (["draft"] as const)),
 ]
 
+const requeueMethodOf = (shown: Shown, done: Done, kept: MergeMethod | null): MergeMethod | null => {
+  if (done.accepted.includes("autoMergeOff")) return shown.autoMergeMethod
+  return done.accepted.includes("dequeue") ? (kept ?? QUEUE_IGNORES_METHOD) : kept
+}
+
+const takenOut = (done: Done): boolean => done.accepted.includes("autoMergeOff") || done.accepted.includes("dequeue")
+
 const waitOwed = (book: Rules, unmet: readonly string[], shown: Shown, stops: Stops): Owed => {
   const writes = waitWrites(book, shown).filter(allowedAt(book, shown.head))
-  const next = (now: Rules, done: Done): Rules | null => {
-    const off = done.accepted.includes("autoMergeOff")
-    return settledOr({
+  const next = (now: Rules, done: Done): Rules | null =>
+    settledOr({
       ...now,
       unmet,
       judgedAt: shown.head,
       drafted: now.drafted || done.accepted.includes("draft"),
-      requeue: now.requeue || off,
-      requeueMethod: off ? shown.autoMergeMethod : now.requeueMethod,
+      requeue: now.requeue || takenOut(done),
+      requeueMethod: requeueMethodOf(shown, done, now.requeueMethod),
       answeredNo: answeredSince(now, shown.head, done),
     })
-  }
   return { writes, waits: [...unmet, ...holding(stops), ...standingNo(book, shown.head).map(answeredWords)], next }
 }
 
@@ -192,7 +202,7 @@ const releaseOwed = (book: Rules, shown: Shown, stops: Stops): Owed => {
   const readyGoes = readyOwed && !stopped && stops.draftBlocks.length === 0 && allowed("ready")
   const stillDraft = shown.draft && !readyGoes
   const onGoes = onOwed && !stopped && !stops.stacked && !unkept && !stillDraft
-  const drift: readonly Write[] = stops.gated ? waitWrites(book, shown).filter(allowed) : []
+  const drift: readonly Write[] = (stops.gated ? waitWrites(book, shown) : stops.held ? outOfQueue(shown) : []).filter(allowed)
   const writes: readonly Write[] = [...(readyGoes ? (["ready"] as const) : []), ...(onGoes ? (["autoMergeOn"] as const) : []), ...drift]
   const waits = [
     ...holding(stops),
@@ -208,16 +218,14 @@ const releaseOwed = (book: Rules, shown: Shown, stops: Stops): Owed => {
   const next = (now: Rules, done: Done): Rules | null => {
     const took = (write: Write): boolean => done.accepted.includes(write)
     const refusedOn = done.answeredNo.some((one) => one.write === "autoMergeOn")
-    const off = took("autoMergeOff")
-    const requeue = off || (now.requeue && !took("autoMergeOn") && !onByHand && !givesUp && !refusedOn)
-    const kept = requeue ? now.requeueMethod : null
+    const requeue = takenOut(done) || (now.requeue && !took("autoMergeOn") && !onByHand && !givesUp && !refusedOn)
     return settledOr({
       ...now,
       unmet: [],
       judgedAt: shown.head,
       drafted: took("draft") || (now.drafted && !took("ready") && !readiedByHand),
       requeue,
-      requeueMethod: off ? shown.autoMergeMethod : kept,
+      requeueMethod: requeue ? requeueMethodOf(shown, done, now.requeueMethod) : null,
       answeredNo: answeredSince(now, shown.head, done),
     })
   }

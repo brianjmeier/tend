@@ -18,7 +18,7 @@ const book = (sets: readonly SetRule[], changes: Partial<Rules>): Rules => ({ ..
 
 const OPEN: Stops = { held: false, gated: false, stacked: false, draftBlocks: [] }
 
-const shown = (changes: Partial<Shown>): Shown => ({ head: HEAD, draft: false, autoMerge: false, autoMergeMethod: null, ...changes })
+const shown = (changes: Partial<Shown>): Shown => ({ head: HEAD, draft: false, queued: false, autoMerge: false, autoMergeMethod: null, ...changes })
 
 const allMet = (rules: Rules) => judge(rules, handFacts({}), new Set([4]))
 
@@ -155,6 +155,31 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
     const rules = book([set("after: #4", "person")], { requeue: true, requeueMethod: "SQUASH" })
     const owed = owedOf(rules, allMet(rules), shown({}), { ...OPEN, stacked: true })
     expect([owed.writes, owed.waits, owed.next(rules, NOTHING_DONE)?.requeue]).toEqual([[], [STACKED_WORDS], true])
+  })
+
+  test("a queued pull request with an unmet rule is taken out of the merge queue before anything else, and kept to go back in once the rules hold", () => {
+    const owed = owedOf(unmet, judge(unmet, handFacts({}), new Set()), shown({ queued: true }), OPEN)
+    const out = owed.next(unmet, took("dequeue", "draft"))
+    expect([owed.writes, out?.requeue, out?.requeueMethod, owed.next(unmet, took("draft"))?.requeue]).toEqual([["dequeue", "draft"], true, "SQUASH", false])
+  })
+
+  test("taken out of the queue with auto-merge on, the way auto-merge merged is the one kept", () => {
+    const owed = owedOf(unmet, judge(unmet, handFacts({}), new Set()), shown({ queued: true, autoMerge: true, autoMergeMethod: "REBASE" }), OPEN)
+    expect([owed.writes, owed.next(unmet, took("dequeue", "autoMergeOff", "draft"))?.requeueMethod]).toEqual([["dequeue", "autoMergeOff", "draft"], "REBASE"])
+  })
+
+  test("the person's hold or a gate takes a queued pull request out of the merge queue, and it goes back in once nothing holds it", () => {
+    const rules = book([set("after: #4", "person")], { drafted: true })
+    const held = owedOf(rules, allMet(rules), shown({ draft: true, queued: true }), { ...OPEN, held: true })
+    const gated = owedOf(rules, allMet(rules), shown({ draft: true, queued: true }), { ...OPEN, gated: true })
+    const back = held.next(rules, took("dequeue"))
+    const released = owedOf(back, allMet(back), shown({ draft: true }), OPEN)
+    expect([held.writes, gated.writes, back?.requeue, released.writes]).toEqual([["dequeue"], ["dequeue"], true, ["ready", "autoMergeOn"]])
+  })
+
+  test("a dequeue GitHub answered no at this head is not sent again at it", () => {
+    const refused = book([set("preview", "person")], { answeredNo: [{ write: "dequeue", head: HEAD, why: "GitHub answered HTTP 422" }] })
+    expect(owedOf(refused, judge(refused, handFacts({}), new Set()), shown({ queued: true }), OPEN).writes).toEqual(["draft"])
   })
 
   test("auto-merge whose way was never kept is said and given up, not owed for ever", () => {

@@ -39,6 +39,7 @@ import { blank, BODY_LIMIT, clipped, commentsPath, denied, invalid, named, pullP
 const TENDY = "tendy:"
 
 const MUTATION: { readonly [W in Write]: string } = {
+  dequeue: "mutation($id: ID!) { dequeuePullRequest(input: { id: $id }) { mergeQueueEntry { position } } }",
   draft: "mutation($id: ID!) { convertPullRequestToDraft(input: { pullRequestId: $id }) { pullRequest { isDraft } } }",
   ready: "mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } } }",
   autoMergeOff: "mutation($id: ID!) { disablePullRequestAutoMerge(input: { pullRequestId: $id }) { pullRequest { number } } }",
@@ -224,7 +225,7 @@ const notOpenKeep = async (tend: Tend, ref: PrRef, record: PrRecord, facts: PrFa
   return answerOf(tend, record, { ...said, judgedFrom: `${from}: #${ref.number} merged, so nothing is written to it and what held it is forgotten` }, [], failed)
 }
 
-const shownOf = (facts: PrFacts): Shown => ({ head: facts.head, draft: facts.draft, autoMerge: facts.autoMerge, autoMergeMethod: facts.autoMergeMethod })
+const shownOf = (facts: PrFacts): Shown => ({ head: facts.head, draft: facts.draft, queued: facts.queuePosition !== null, autoMerge: facts.autoMerge, autoMergeMethod: facts.autoMergeMethod })
 
 export type Planned = { readonly owed: Owed; readonly judged: readonly Judged[]; readonly book: Rules | null; readonly lifting: readonly NamedGate[] }
 
@@ -511,11 +512,13 @@ export const draft = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   const github = client(tend)
   const found = await fresh(github, ref)
   if (found.kind !== "found") return found
+  const out = found.facts.queuePosition === null ? null : await sendWrite(tend, github, found.facts, "dequeue", PRESS_METHOD)
+  if (out !== null && out.kind === "fault") return wroteRefusal(out.fault, ref, "taking it out of the merge queue")
   const sent = found.facts.draft ? null : await sendWrite(tend, github, found.facts, "draft", PRESS_METHOD)
   if (sent !== null && sent.kind === "fault") return wroteRefusal(sent.fault, ref, "the move to draft")
   const unkept = thePerson(tend) ? await holding(tend, ref, tend.world.clock.now()) : null
   if (unkept !== null) return { kind: "refused", refusing: "unreachable", why: `#${ref.number} is a draft, but the person's hold was not kept: ${unkept}` }
-  return wrote({ draft: ref.number, sent: sent !== null, held: thePerson(tend) })
+  return wrote({ draft: ref.number, sent: sent !== null, dequeued: out !== null, held: thePerson(tend) })
 }
 
 export const autoMerge = async (tend: Tend, ref: PrRef, on: boolean): Promise<Wrote> => {
