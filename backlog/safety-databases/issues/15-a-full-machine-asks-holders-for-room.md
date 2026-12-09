@@ -43,6 +43,7 @@ Spec: [Safety and Databases: what the old app had and the new lacks](../gaps.md)
   - A Tendy that ended drops its offers without running anything.
   - `tend.offered()` reads back what is offered, so the listener acts only when the questions change.
   - The questions keep a steady order (by Tendy). An answer that races a re-offer is matched by its content.
+- 2026-12-09: Brian ruled the person's questions stay withdrawn while a holder is mailed again, kept databases' included: the holders are asked first.
 - Known, accepted:
   - Offers live in the daemon's memory. After a restart the card is shown again within one look (5 s), under a new ask.
   - Answering the card mails the waiting Tendy's agent, as every proposal answer does.
