@@ -20,7 +20,7 @@ export type Supervising = { readonly covers: Covers; readonly supervisors: reado
 
 export type ReadsFor = { readonly kind: "everyone" } | { readonly kind: "garden"; readonly params: readonly string[] }
 
-export type PublishedShape = Shape | typeof KNOWN_BY
+type PublishedShape = Shape | typeof KNOWN_BY
 
 export type Published = {
   readonly name: PublishedName

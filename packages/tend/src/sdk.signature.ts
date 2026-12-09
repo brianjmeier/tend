@@ -241,7 +241,7 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["Press", 23, "da61f556038c6f95"],
   ["PressCited", 23, "707c62370a952199"],
   ["PublishDeclaration", 23, "e38bdf49d51db487"],
-  ["Published", 26, "97647d46adb9afe5"],
+  ["Published", 26, "11a4d5773febf218"],
   ["PublishedName", 23, "62a53b64bae814a2"],
   ["PublishedSource", 23, "c80fbce4fa8c8f1c"],
   ["Push", 23, "dad903b5adc9c01c"],
