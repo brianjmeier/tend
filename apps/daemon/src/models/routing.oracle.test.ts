@@ -9,8 +9,9 @@ import { credential as credentialCodec } from "./ladders"
 import { decideOnLadder, ladderWalkOf } from "./test-support/ladder-oracle"
 
 const NOW_MS = Date.parse("2026-01-05T09:00:00.000Z")
-const CASES = 20_000
+const CASES = 5_000
 const SEED = 20261127n
+const SEEDS = [SEED, SEED + 2n, SEED + 3n, SEED + 4n] as const
 
 const CLAUDE = ProgramName.spelled("claude-code")
 const PI = ProgramName.spelled("pi")
@@ -144,8 +145,8 @@ const READINGS: readonly (readonly [string, (ladder: Ladder) => Pair])[] = [
 ]
 
 describe.each(READINGS)("%s, every standing held, as 0.1.7 read every wake", (_, read) => {
-  test(`decides as 0.1.7's walk did with the fix that holds a Tendy at its reset's wake when the ladder does not return on reset, on ${CASES} seeded cases; set aside, as changed on purpose: a Tendy on no rung's account that is warned, which 0.1.7 moved to the first free rung on a hand-off ladder and the map keeps where it is, or refused for its request, where 0.1.7 invented a route; and one standing on a route its fence or machine no longer allows`, () => {
-    const draw = drawing(seededRandom(SEED))
+  test.each(SEEDS)(`seeded with %p, decides as 0.1.7's walk did with the fix that holds a Tendy at its reset's wake when the ladder does not return on reset, on ${CASES} cases; set aside, as changed on purpose: a Tendy on no rung's account that is warned, which 0.1.7 moved to the first free rung on a hand-off ladder and the map keeps where it is, or refused for its request, where 0.1.7 invented a route; and one standing on a route its fence or machine no longer allows`, (seed) => {
+    const draw = drawing(seededRandom(seed))
     const differ: unknown[] = []
     for (let at = 0; at < CASES && differ.length === 0; at += 1) {
       const ladder = ladderOf(draw)
@@ -170,11 +171,12 @@ describe.each(READINGS)("%s, every standing held, as 0.1.7 read every wake", (_,
 const stillWarnedOff = (off: Account | null, to: Route): Account | null => (off !== null && sameAccount(off, accountOf(to)) ? null : off)
 
 const STEPS = 12
-const WALKS = 3_000
+const WALKS = 750
+const WALK_SEEDS = [SEED + 1n, SEED + 5n, SEED + 6n, SEED + 7n] as const
 
 describe("a ladder walked step by step as a fallback map, every standing held, as 0.1.7 read every wake", () => {
-  test(`decides as 0.1.7's walk did with the reset-wake fix, on each of ${STEPS} events, over ${WALKS} seeded walks from the first rung`, () => {
-    const draw = drawing(seededRandom(SEED + 1n))
+  test.each(WALK_SEEDS)(`seeded with %p, decides as 0.1.7's walk did with the reset-wake fix, on each of ${STEPS} events, over ${WALKS} walks from the first rung`, (seed) => {
+    const draw = drawing(seededRandom(seed))
     const differ: unknown[] = []
     for (let at = 0; at < WALKS && differ.length === 0; at += 1) {
       const ladder = ladderOf(draw)
