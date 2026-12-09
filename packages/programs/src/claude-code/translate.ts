@@ -8,7 +8,7 @@ import { contextFact, costFact } from "../facts"
 import { countOf, fieldsOf, isFields, listOf, numberOf, parsed, textOf, type Fields } from "../fields"
 import { ASK_USER_QUESTION } from "./asks"
 import { CALLS } from "./hook"
-import { WindowName, itemOf, itemRef, shownCall, providerReason, resumeToken, usageIn, type Interrupt, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
+import { WindowName, callsInCode, codeCalls, itemOf, itemRef, shownCall, providerReason, resumeToken, usageIn, type Interrupt, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
 
 const AGENTS: readonly string[] = ["Task", "Agent"]
 
@@ -79,12 +79,30 @@ const outcomeOf = (frame: Fields, id: string, block: Fields): ItemOutcome => {
   return { kind: "done" }
 }
 
+const unchanged = (tool: string): string => tool
+
+const REPORTED_CALLS = /\n\ntool calls: ([^\n]+?)(?:<\/tool_use_error>)?$/
+
+const COUNTED = /^(.+) ×(\d+)$/
+
+const reportedCalls = (item: ItemRef, output: string): readonly ProgramEvent[] => {
+  const listed = REPORTED_CALLS.exec(output)?.[1]
+  if (listed === undefined) return []
+  const calls = listed.split(", ").flatMap((one) => {
+    const counted = COUNTED.exec(one)
+    return counted === null ? [one] : Array.from({ length: Number(counted[2]) }, () => counted[1]!)
+  })
+  return [{ kind: "inner-calls", item, calls }]
+}
+
 const closed = (frame: Fields, block: Fields): readonly ProgramEvent[] => {
   const id = textOf(block.tool_use_id)
   if (block.type !== "tool_result" || id === null) return []
   const item = itemRef(id)
+  const output = said(block.content)
   return [
-    { kind: "tool-output", item, output: { kind: "whole", text: said(block.content) } },
+    ...reportedCalls(item, output),
+    { kind: "tool-output", item, output: { kind: "whole", text: output } },
     { kind: "item-closed", item, outcome: outcomeOf(frame, id, block) },
   ]
 }
@@ -128,7 +146,8 @@ const opened = (block: Fields): readonly ProgramEvent[] => {
   const item = itemRef(id)
   const input = fieldsOf(block.input)
   const asked: readonly ProgramEvent[] = block.input === undefined ? [] : [{ kind: "tool-input", item, input: block.input as Json }]
-  return [{ kind: "item-opened", item, what: what(name, input, block.input) }, ...asked, ...editsOf(item, name, input)]
+  const shown = what(name, input, block.input)
+  return [{ kind: "item-opened", item, what: shown }, ...asked, ...codeCalls(item, shown, block.input, unchanged), ...editsOf(item, name, input)]
 }
 
 const spoken = (item: ItemRef, kind: "message" | "thinking", text: string): readonly ProgramEvent[] => [
@@ -216,12 +235,40 @@ const isSummary = (frame: Fields): boolean => {
   return frame.type === "user" && typeof content === "string" && !LOCAL_ECHO.test(content)
 }
 
+const CODE_BEGINS = /"code"\s*:\s*"/
+
+const escapeWidth = (text: string, at: number): number => (text[at + 1] === "u" ? 6 : 2)
+
+const stringSoFar = (text: string): string => {
+  let end = 0
+  while (end < text.length && text[end] !== '"') {
+    const width = text[end] === "\\" ? escapeWidth(text, end) : 1
+    if (end + width > text.length) break
+    end += width
+  }
+  return text.slice(0, end)
+}
+
+const codeSoFar = (json: string): string | null => {
+  const begins = CODE_BEGINS.exec(json)
+  if (begins === null) return null
+  try {
+    const code: unknown = JSON.parse(`"${stringSoFar(json.slice(begins.index + begins[0].length))}"`)
+    return typeof code === "string" ? code : null
+  } catch {
+    return null
+  }
+}
+
+type Writing = { readonly item: ItemRef; json: string; calls: string }
+
 export type Follow = (line: string) => readonly ProgramEvent[]
 
 export const following = (spent: SpentSigns): Follow => {
   let message: string | null = null
   const streamed = new Set<string>()
   const parts = new Map<number, ItemRef>()
+  const writing = new Map<number, Writing>()
   const windows = new Map<string, number>()
   let tokens: number | null = null
   let model: string | null = null
@@ -276,7 +323,32 @@ export const following = (spent: SpentSigns): Follow => {
     return [...read.filter((event) => event.kind !== "turn-ended"), ...(facts.length === 0 ? [] : [{ kind: "facts", facts } as const]), ...refused, { kind: "turn-ended" }]
   }
 
+  const programStarted = (index: number, block: Fields): readonly ProgramEvent[] => {
+    const id = textOf(block.id)
+    const name = textOf(block.name)
+    if (id === null || name === null) return []
+    const shown = what(name, {}, {})
+    if (shown.kind !== "call" || shown.does !== "codemode") return []
+    const item = itemRef(id)
+    writing.set(index, { item, json: "", calls: "" })
+    return [{ kind: "item-opened", item, what: shown }]
+  }
+
+  const programGrown = (index: number, delta: Fields): readonly ProgramEvent[] => {
+    const written = writing.get(index)
+    const piece = textOf(delta.partial_json)
+    if (written === undefined || piece === null) return []
+    written.json += piece
+    const code = codeSoFar(written.json)
+    if (code === null) return []
+    const calls = callsInCode(code, unchanged)
+    const grew: readonly ProgramEvent[] = calls.join("\n") === written.calls ? [] : [{ kind: "inner-calls", item: written.item, calls }]
+    written.calls = calls.join("\n")
+    return [{ kind: "tool-input", item: written.item, input: { code } }, ...grew]
+  }
+
   const started = (index: number, block: Fields): readonly ProgramEvent[] => {
+    if (block.type === "tool_use") return programStarted(index, block)
     const kind = PART_KINDS[textOf(block.type) ?? ""]
     if (kind === undefined || message === null) return []
     const item = itemRef(`${message}.${index}`)
@@ -286,6 +358,7 @@ export const following = (spent: SpentSigns): Follow => {
   }
 
   const grown = (index: number, delta: Fields): readonly ProgramEvent[] => {
+    if (delta.type === "input_json_delta") return programGrown(index, delta)
     const item = parts.get(index)
     const field = DELTA_FIELDS[textOf(delta.type) ?? ""]
     const text = field === undefined ? null : textOf(delta[field])
@@ -293,6 +366,7 @@ export const following = (spent: SpentSigns): Follow => {
   }
 
   const stopped = (index: number): readonly ProgramEvent[] => {
+    writing.delete(index)
     const item = parts.get(index)
     if (item === undefined) return []
     parts.delete(index)
@@ -309,6 +383,7 @@ export const following = (spent: SpentSigns): Follow => {
       message = textOf(started.id)
       if (message !== null) streamed.add(message)
       parts.clear()
+      writing.clear()
       return []
     }
     if (index === null) return []

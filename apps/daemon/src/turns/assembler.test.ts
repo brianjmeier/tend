@@ -7,6 +7,8 @@ import { KEPT_BYTES } from "./caps"
 
 const callOf = (tool: string): string => (tool === "mcp__tend_00__shelf_put" ? "shelf.put" : tool)
 
+const STILL = { monotonic: (): number => 0 }
+
 const said = (item: string, text: string): ProgramEvent[] => [
   { kind: "item-opened", item: itemRef(item), what: { kind: "message" } },
   { kind: "text-delta", item: itemRef(item), text: text.slice(0, 3) },
@@ -20,7 +22,7 @@ const called = (item: string, tool: string): ProgramEvent[] => [
 ]
 
 const movedBy = (events: readonly ProgramEvent[]) => {
-  const made = assembler(callOf)
+  const made = assembler(callOf, STILL)
   return { made, moved: events.flatMap((event) => made.read(event)) }
 }
 
@@ -141,7 +143,7 @@ describe("the assembler", () => {
 
   test("the whole of a cut output and of cut thinking travels with its row, and a row kept whole carries nothing beside it", () => {
     const long = "o\n".repeat(KEPT_BYTES)
-    const made = assembler((tool) => tool)
+    const made = assembler((tool) => tool, STILL)
     const moved = [
       { kind: "item-opened", item: itemRef("c"), what: { kind: "tool", tool: "read" } },
       { kind: "tool-output", item: itemRef("c"), output: { kind: "whole", text: long } },
@@ -258,7 +260,7 @@ describe("a file edit's diff on its tool row", () => {
     for (const outcome of [{ kind: "failed", why: "no match" }, { kind: "blocked", why: "the gate" }, { kind: "stopped" }] as const) {
       expect(toolRow(edited([DIFF], outcome, null)).row.edits).toEqual({ files: [], cut: { kind: "whole" } })
     }
-    const made = assembler(callOf)
+    const made = assembler(callOf, STILL)
     edited([DIFF], { kind: "done" }, null).slice(0, 3).forEach((event) => made.read(event))
     const rested = made.rest({ kind: "whole" }).flatMap((step) => (step.kind === "row" && step.row.kind === "tool" ? [step.row.edits] : []))
     expect(rested).toEqual([{ files: [], cut: { kind: "whole" } }])
@@ -280,5 +282,36 @@ describe("a file edit's diff on its tool row", () => {
     expect(row.edits.files.map((file) => file.path)).toEqual(["/work/a.ts"])
     expect(files[0]!.diff.startsWith(row.edits.files[0]!.diff)).toBe(true)
     expect(JSON.parse(wholes.find((one) => one.part === "edits")!.text)).toEqual(files)
+  })
+})
+
+describe("a program that calls tools", () => {
+  test("opens running with no calls, grows the calls it makes counted under Tend's names, and its row keeps them with the time it took", () => {
+    let now = 1_000
+    const made = assembler(callOf, { monotonic: () => now })
+    const item = itemRef("cm")
+    const read = (events: readonly ProgramEvent[]) => events.flatMap((event) => made.read(event))
+    const opened = read([
+      { kind: "item-opened", item, what: { kind: "call", does: "codemode", name: "mcp__codemode__run", gist: "" } },
+      { kind: "inner-calls", item, calls: ["mcp__tend_00__shelf_put"] },
+      { kind: "inner-calls", item, calls: ["mcp__tend_00__shelf_put", "Read", "mcp__tend_00__shelf_put"] },
+    ])
+    now = 2_240
+    const closed = read([{ kind: "tool-output", item, output: { kind: "whole", text: "put" } }, { kind: "item-closed", item, outcome: { kind: "done" } }])
+    expect(opened).toEqual([
+      { kind: "opened", open: { kind: "tool", item: "cm", tool: "mcp__codemode__run", called: { kind: "code", calls: [], took: { kind: "running" } }, input: UNSAID, output: "" } },
+      { kind: "grew", item: "cm", grown: { kind: "called", called: { kind: "code", calls: [{ tool: "shelf.put", times: 1 }], took: { kind: "running" } } } },
+      { kind: "grew", item: "cm", grown: { kind: "called", called: { kind: "code", calls: [{ tool: "shelf.put", times: 2 }, { tool: "Read", times: 1 }], took: { kind: "running" } } } },
+    ])
+    expect(rowsOf(closed).map((row) => (row.kind === "tool" ? row.called : null))).toEqual([{ kind: "code", calls: [{ tool: "shelf.put", times: 2 }, { tool: "Read", times: 1 }], took: { kind: "took", ms: 1240 } }])
+  })
+
+  test("another call ignores calls said to be inside it", () => {
+    const { rows } = rowsBy([
+      { kind: "item-opened", item: itemRef("b"), what: { kind: "call", does: "shell", name: "Bash", gist: "ls" } },
+      { kind: "inner-calls", item: itemRef("b"), calls: ["Read"] },
+      { kind: "item-closed", item: itemRef("b"), outcome: { kind: "done" } },
+    ])
+    expect(rows.map((row) => (row.kind === "tool" ? row.called : null))).toEqual([{ kind: "program", does: "shell", gist: "ls" }])
   })
 })

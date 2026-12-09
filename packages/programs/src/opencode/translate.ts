@@ -3,7 +3,7 @@ import { listedCommands } from "../commands"
 import { pairOf, unnumbered } from "../edits"
 import { fieldsOf, isFields, numberOf, parsed, textOf, type Fields } from "../fields"
 import { amountOf, contextFact } from "../facts"
-import { givenWords, itemRef, readCall, usageIn, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
+import { callsInCode, codeCalls, givenWords, itemRef, readCall, usageIn, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
 import { CALLS, type Reading } from "./hook"
 
 export const DECLINED = "Tend's gate declined OpenCode's ask for it"
@@ -11,8 +11,6 @@ export const DECLINED = "Tend's gate declined OpenCode's ask for it"
 export const UNNAMED = "unnamed"
 
 const TENDS = /^tend_[0-9a-f]{16}[._](.+)$/
-
-const CODEMODE_CALL = /\btools\.(tend_[0-9a-f]{16}\.[a-zA-Z0-9_]+)\b/g
 
 export const tendTool = (name: string): string | null => TENDS.exec(name)?.[1] ?? null
 
@@ -76,8 +74,19 @@ const singleCodeCall = (update: Fields): { readonly tool: string; readonly input
   }
   const code = textOf(fieldsOf(update.rawInput).code)
   if (code === null) return null
-  const found = [...new Set([...code.matchAll(CODEMODE_CALL)].map((match) => tendTool(match[1]!)).filter((one): one is string => one !== null))]
+  const found = [...new Set(callsInCode(code, unchanged).map(tendTool).filter((one): one is string => one !== null))]
   return found.length === 1 ? { tool: found[0]!, input: null } : null
+}
+
+const unchanged = (tool: string): string => tool
+
+const ranTool = (tool: string): string => tendTool(tool) ?? tool
+
+const ranCalls = (item: ItemRef, what: ItemKind, update: Fields): readonly ProgramEvent[] => {
+  if (what.kind !== "call" || what.does !== "codemode") return []
+  const reported = fieldsOf(fieldsOf(update.rawOutput).metadata).toolCalls
+  if (!Array.isArray(reported)) return codeCalls(item, what, update.rawInput, ranTool)
+  return [{ kind: "inner-calls", item, calls: reported.flatMap((one) => textOf(fieldsOf(one).tool) ?? []).map(ranTool) }]
 }
 
 const isPendingExecute = (update: Fields): boolean =>
@@ -276,7 +285,7 @@ export const following = (): Follow => {
     const code = singleCodeCall(update)
     const what: ItemKind = code === null ? { kind: "call", does: "codemode", name: "execute", gist: textOf(fieldsOf(update.rawInput).code) ?? "" } : { kind: "tool", tool: code.tool }
     const input: readonly ProgramEvent[] = code !== null && code.input !== null ? [{ kind: "tool-input", item, input: code.input }] : inputOf(update)
-    return [{ kind: "item-opened", item, what }, ...input, ...outputOf(update), ...closed(update, lineOf(what))]
+    return [{ kind: "item-opened", item, what }, ...input, ...ranCalls(item, what, update), ...outputOf(update), ...closed(update, lineOf(what))]
   }
 
   const readUpdate = (frame: Fields): readonly ProgramEvent[] => {
@@ -309,7 +318,7 @@ export const following = (): Follow => {
       const current = open.get(item)
       const known = current === undefined ? null : lineOf(current)
       const code = current?.kind === "tool" ? singleCodeCall(update) : null
-      const base = toolCallUpdate(update, known)
+      const base = [...(current === undefined ? [] : ranCalls(item, current, update)), ...toolCallUpdate(update, known)]
       if (code === null || code.input === null) return base
       return [{ kind: "tool-input", item, input: code.input }, ...base]
     }

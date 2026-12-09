@@ -2,7 +2,7 @@ import type { Fact, Json } from "../../../protocol/src/index"
 import { costFact, tokensOf, wholePercent } from "../facts"
 import { countOf, fieldsOf, isFields, listOf, numberOf, parsed, textOf, type Fields } from "../fields"
 import { LAST_REPLY_KEY, pacedBy } from "./pace"
-import { itemOf, itemRef, shownCall, usageIn, type CallTable, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
+import { codeCalls, itemOf, itemRef, shownCall, usageIn, type CallTable, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
 import { tendTool } from "../server"
 import { spentBy, type SpentSign, type SpentSigns } from "../spent"
 import { pairOf, pairsIn, unnumbered } from "../edits"
@@ -64,6 +64,8 @@ export const CALLS: CallTable = [
   ["grep", { does: "search", gist: "pattern", gated: "path", absent: "." }],
   ["find", { does: "search", gist: "pattern", gated: "path", absent: "." }],
   ["ls", { does: "read", gist: "path", gated: "path", absent: "." }],
+  ["codemode", { does: "codemode", gist: "code", gated: "code", absent: null }],
+  ["tool_code", { does: "codemode", gist: "code", gated: "code", absent: null }],
 ]
 
 const called = (name: string, args: unknown): ItemKind => {
@@ -71,6 +73,8 @@ const called = (name: string, args: unknown): ItemKind => {
   if (tool !== null) return { kind: "tool", tool }
   return shownCall(CALLS, name, (args ?? null) as Json)
 }
+
+const unchanged = (tool: string): string => tool
 
 const EDITED = new Set(["edit", "write"])
 
@@ -90,7 +94,8 @@ const opened = (frame: Fields): readonly ProgramEvent[] => {
   if (id === null || name === null) return []
   const item = itemRef(id)
   const asked: readonly ProgramEvent[] = frame.args === undefined ? [] : [{ kind: "tool-input", item, input: frame.args as Json }]
-  return [{ kind: "item-opened", item, what: called(name, frame.args) }, ...asked, ...pairEdits(item, frame)]
+  const what = called(name, frame.args)
+  return [{ kind: "item-opened", item, what }, ...asked, ...codeCalls(item, what, frame.args, unchanged), ...pairEdits(item, frame)]
 }
 
 const saidIn = (result: unknown): string => listOf(fieldsOf(result).content).flatMap((block) => textOf(fieldsOf(block).text) ?? []).join("\n")
@@ -273,6 +278,17 @@ export const following = (spent: SpentSigns): Follow => {
     if (id !== null && path !== null && !nested(frame)) editing.set(id, path)
   }
 
+  const inner = new Map<string, readonly string[]>()
+
+  const innerCalled = (frame: Fields): readonly ProgramEvent[] => {
+    const parent = textOf(frame.parentToolCallId)
+    const name = textOf(frame.toolName)
+    if (parent === null || name === null) return []
+    const calls = [...(inner.get(parent) ?? []), name]
+    inner.set(parent, calls)
+    return [{ kind: "inner-calls", item: itemRef(parent), calls }]
+  }
+
   const statused = (frame: Fields): readonly ProgramEvent[] => {
     const key = textOf(frame.statusKey) ?? ""
     const text = textOf(frame.statusText)
@@ -301,7 +317,9 @@ export const following = (spent: SpentSigns): Follow => {
     if (frame.type === "message_start" && assistant) begun(said)
     if (frame.type === "message_update") return written(fieldsOf(frame.assistantMessageEvent))
     if (frame.type === "tool_execution_start") toolBegun(frame)
+    if (frame.type === "tool_execution_start" && nested(frame)) return innerCalled(frame)
     const read = translate(line)
+    if (frame.type === "tool_execution_end" && !nested(frame)) inner.delete(textOf(frame.toolCallId) ?? "")
     if (frame.type === "tool_execution_end" && !nested(frame)) return diffed(frame, read)
     return frame.type === "message_end" && assistant ? ended(said, read) : read
   }

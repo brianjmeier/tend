@@ -418,7 +418,7 @@ export const routeWords = (route: Route, names: RouteNames): string => {
 
 const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, end, report, names, timed }: Parts): Owned => {
   const { clock, files } = world
-  const items = assembler(callOf)
+  const items = assembler(callOf, clock)
   let loaded = false
   let queue: Delivery[] = []
   let fyis: Delivery[] = []

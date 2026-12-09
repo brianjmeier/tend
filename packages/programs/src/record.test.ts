@@ -180,6 +180,12 @@ describe("a recorded scenario", () => {
     expect(readEvent(JSON.stringify({ ...edits, edits: [{ kind: "numbered", path: "src/shelf.ts" }] }))).toBeNull()
   })
 
+  test("the calls a program made read back as written, and calls that are not names read as nothing", () => {
+    const inner = { kind: "inner-calls", item: "cm-1", calls: ["Read", "mcp__tend_00__shelf_put"] }
+    expect(readEvent(JSON.stringify(inner))).toEqual({ ...inner, item: itemRef(inner.item) } as never)
+    expect(readEvent(JSON.stringify({ ...inner, calls: ["Read", 2] }))).toBeNull()
+  })
+
   test("replays into the events its run reported", async () => {
     const w = fakeWorld(FAKE_START)
     const { program, events } = await run(w, "What time is it?")

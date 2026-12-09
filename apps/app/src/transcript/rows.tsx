@@ -13,8 +13,8 @@ import { FileEdits, linesChanged } from "./diff"
 import { Markdown, ProseLinks, useWords } from "./markdown"
 import { PlacesContext } from "./places"
 import { TendyChip } from "./tendy-refs"
-import { DONE_FOLD, RUNNING_FOLD, ToolOutput } from "./tool-output-view"
-import { FoldedHeading, FoldedTurn, toolBody, ToolHeading, Trace, type Given, type TraceWord } from "./trace"
+import { DONE_FOLD, ProgramCode, RUNNING_FOLD, ToolOutput } from "./tool-output-view"
+import { FoldedHeading, FoldedTurn, toolBody, ToolHeading, tookWords, Trace, type Given, type TraceWord } from "./trace"
 import { FYI_WAITS_FOR, STEER_NOW, SteeringCaption, UserTurn, WaitingCaption, type Caption } from "./turns"
 import { DETAIL_BYTES, useWholes, wholeOf } from "./wholes"
 
@@ -402,6 +402,12 @@ const wordOf = (state: ToolState, files: readonly FileEdit[]): TraceWord => {
   return { words: state.outcome.kind, tone: "error" }
 }
 
+const timedWord = (word: TraceWord, called: Called): TraceWord => {
+  const took = called.kind === "code" ? tookWords(called.took) : null
+  if (took === null) return word
+  return { ...word, words: `${word.words} ${word.words === "done" ? "in" : "after"} ${took}` }
+}
+
 function Label({ children }: { readonly children: string }) {
   return <p className="m-0 mt-1 text-meta text-faint">{children}</p>
 }
@@ -410,7 +416,9 @@ function GivenPart({ given }: { readonly given: Given }) {
   return (
     <>
       <Label>{given.label}</Label>
-      {given.look === "content" ? (
+      {given.look === "code" ? (
+        <ProgramCode source={given.text} />
+      ) : given.look === "content" ? (
         <ToolOutput text={given.text} tone="plain" fold={DONE_FOLD} />
       ) : (
         <p className="my-2 min-w-0 whitespace-pre-wrap rounded-row border border-line px-3 py-2 font-mono text-meta leading-[1.6] text-ink [overflow-wrap:anywhere]" data-tool-given="">
@@ -460,7 +468,7 @@ export function ToolTrace({ tool, called, input, output, state, cut, edits, kept
     </div>
   )
   const folds = edited || input.kind === "said" || (shown.kind === "own" && shown.given !== null) || said || owned || cut.kind === "cut"
-  return <Trace kind="tool" heading={<ToolHeading tool={tool} called={called} />} word={wordOf(state, edits.files)} fold={folds ? { open, onToggle: () => setChoice(!open), body } : null} />
+  return <Trace kind="tool" heading={<ToolHeading tool={tool} called={called} />} word={timedWord(wordOf(state, edits.files), called)} fold={folds ? { open, onToggle: () => setChoice(!open), body } : null} />
 }
 
 function EndedLine({ ended }: { readonly ended: Ended }) {
@@ -601,7 +609,8 @@ export const mailedInCode = (code: string): readonly SentMail[] =>
     })
 
 const mailedBy = (called: Called, input: ToolInput): readonly SentMail[] => {
-  if (called.kind !== "program" || called.does !== "codemode" || input.kind !== "said") return []
+  const program = called.kind === "code" || (called.kind === "program" && called.does === "codemode")
+  if (!program || input.kind !== "said") return []
   const code = fieldOf(input.input, "code")
   return code === null ? [] : mailedInCode(code)
 }

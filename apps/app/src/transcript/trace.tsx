@@ -1,6 +1,6 @@
 import type { ReactNode, SyntheticEvent } from "react"
 
-import { isRecord, type Called, type ToolInput, type ToolKind } from "../../../../packages/protocol/src/index"
+import { isRecord, type Called, type InnerCall, type ToolInput, type ToolKind, type Took } from "../../../../packages/protocol/src/index"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
 
@@ -37,7 +37,7 @@ export function Trace({ kind, heading, word, fold }: { readonly kind: "tool" | "
   )
 }
 
-export type Given = { readonly label: string; readonly text: string; readonly look: "line" | "content" }
+export type Given = { readonly label: string; readonly text: string; readonly look: "line" | "content" | "code" }
 
 export type ToolBody = { readonly kind: "own"; readonly given: Given | null; readonly result: string } | { readonly kind: "raw" }
 
@@ -57,7 +57,11 @@ const served = (tool: string): string => {
 
 const raw = (): null => null
 
-const contentOf = (input: ToolInput): string | null => (input.kind === "said" && isRecord(input.input) && typeof input.input.content === "string" ? input.input.content : null)
+const textIn = (input: ToolInput, field: "content" | "code"): string | null => {
+  if (input.kind !== "said" || !isRecord(input.input)) return null
+  const text = input.input[field]
+  return typeof text === "string" ? text : null
+}
 
 const WEB_ADDRESS = /^https?:\/\//
 
@@ -68,7 +72,7 @@ const HEADINGS: Readonly<Record<ToolKind, Heading>> = {
     icon: "pencil",
     verb: () => "Write",
     body: (gist, input) => {
-      const content = contentOf(input)
+      const content = textIn(input, "content")
       return content === null ? null : { kind: "own", given: { label: gist, text: content, look: "content" }, result: "Result" }
     },
   },
@@ -77,20 +81,36 @@ const HEADINGS: Readonly<Record<ToolKind, Heading>> = {
   web: { icon: "external", verb: () => "Fetch", body: (gist) => ({ kind: "own", given: { label: WEB_ADDRESS.test(gist) ? "Address" : "Query", text: gist, look: "line" }, result: "Result" }) },
   skill: { icon: "package", verb: () => "Reading skill", body: raw },
   mcp: { icon: "wrench", verb: served, body: raw },
-  codemode: { icon: "program", verb: () => "Run code", body: raw },
+  codemode: { icon: "program", verb: () => "Ran a program", body: raw },
   other: { icon: "wrench", verb: named, body: raw },
 }
 
 const RAW: ToolBody = { kind: "raw" }
 
 export const toolBody = (called: Called, input: ToolInput): ToolBody => {
+  if (called.kind === "code") {
+    const code = textIn(input, "code")
+    return code === null ? RAW : { kind: "own", given: { label: "Code", text: code, look: "code" }, result: "Output" }
+  }
   if (called.kind !== "program" || called.gist === "") return RAW
   return HEADINGS[called.does].body(called.gist, input) ?? RAW
 }
 
 export type ToolHead = { readonly icon: IconName; readonly verb: string; readonly gist: string }
 
+const callWords = (call: InnerCall): string => (call.times === 1 ? call.tool : `${call.tool} ×${call.times}`)
+
+export const innerWords = (calls: readonly InnerCall[]): string => calls.map(callWords).join(", ")
+
+const SECOND = 1000
+
+export const tookWords = (took: Took): string | null => {
+  if (took.kind === "running") return null
+  return took.ms < SECOND ? `${took.ms} ms` : `${(took.ms / SECOND).toFixed(1).replace(/\.0$/, "")} s`
+}
+
 export const toolHead = (tool: string, called: Called): ToolHead => {
+  if (called.kind === "code") return { icon: HEADINGS.codemode.icon, verb: called.took.kind === "running" ? "Running a program" : "Ran a program", gist: innerWords(called.calls) }
   if (called.kind !== "program") return { icon: "wrench", verb: tool, gist: "" }
   const heading = HEADINGS[called.does]
   return { icon: heading.icon, verb: heading.verb(tool), gist: called.gist }

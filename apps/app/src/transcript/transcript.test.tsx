@@ -486,7 +486,7 @@ describe("a tool row", () => {
   })
 
   test("a running call shows only the last 16 lines of its output until asked for all", () => {
-    const view = wrapped(<Writing open={{ kind: "tool", item: "item-1", tool: "read", called: { kind: "program", does: "read", gist: "" }, input: { kind: "unsaid" }, output: linesOf(40) }} />)
+    const view = wrapped(<Writing open={{ kind: "tool", item: "item-1", tool: "read", called: { kind: "program", does: "read", gist: "" }, input: { kind: "unsaid" }, output: linesOf(40) }} nameOf={nameOf} />)
     const shown = shownLines(view.container)
     expect([shown.length, shown[0], shown[15]]).toEqual([16, "line 24", "line 39"])
     fireEvent.click(view.getByRole("button", { name: "Show all 40 lines" }))
@@ -575,7 +575,7 @@ describe("a program's own call", () => {
       { glyph: "external", words: "Fetchhttps://example.comdone", gist: "https://example.com" },
       { glyph: "package", words: "Reading skilltdddone", gist: "tdd" },
       { glyph: "wrench", words: "linear · get_issueABC-1done", gist: "ABC-1" },
-      { glyph: "program", words: "Run codereturn 1done", gist: "return 1" },
+      { glyph: "program", words: "Ran a programreturn 1done", gist: "return 1" },
       { glyph: "wrench", words: "Teapotdone", gist: null },
     ])
   })
@@ -670,6 +670,46 @@ describe("what a program's own call opens to", () => {
       ["Arguments", "Result"],
       ["Arguments", "Result"],
     ])
+  })
+})
+
+describe("a program that calls tools", () => {
+  const CODE = 'const a = await tool("mcp__tend_00__shelf_put", {})\nreturn a.text'
+  const program = (output: string, outcome: ToolOutcome, ms: number): TranscriptRow => ({
+    kind: "tool",
+    tool: "mcp__codemode__run",
+    called: { kind: "code", calls: [{ tool: "shelf.put", times: 3 }, { tool: "tendy.standing", times: 1 }], took: { kind: "took", ms } },
+    input: { kind: "said", input: { code: CODE } },
+    output,
+    outcome,
+    cut: WHOLE,
+    edits: { files: [], cut: { kind: "whole" } },
+  })
+
+  test("heads with Ran a program, the calls it made counted, and how long it took, and opens to its code then its output", () => {
+    const view = wrapped(<Entry above={null} n={0} row={program("jam is on the shelf", { kind: "done" }, 1240)} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    const heading = view.container.querySelector("[data-trace='tool'] [aria-expanded]")!
+    expect([heading.textContent, heading.querySelector("[data-tool-gist]")!.textContent]).toEqual(["Ran a programshelf.put ×3, tendy.standingdone in 1.2 s", "shelf.put ×3, tendy.standing"])
+    fireEvent.click(heading)
+    const body = view.container.querySelector("[data-tool-body]")!
+    expect([...body.querySelectorAll("p")].map((label) => label.textContent).filter((words) => words === "Code" || words === "Output")).toEqual(["Code", "Output"])
+    expect([body.querySelector("[data-program-code]")!.textContent, body.querySelector("[data-program-code]")!.className.includes("font-mono")]).toEqual([CODE.replace("\n", ""), true])
+    expect(body.querySelector("[data-tool-output]")!.textContent).toBe("jam is on the shelf")
+    expect(body.textContent).not.toContain("Arguments")
+  })
+
+  test("a failed program says so in red with the time it ran before failing", () => {
+    const view = wrapped(<Entry above={null} n={0} row={program("Error: no shelf", { kind: "failed", why: "Error: no shelf" }, 85)} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    expect(view.getByText("failed after 85 ms").className).toContain("text-red")
+  })
+
+  test("while it runs it says Running a program, shows the code written so far and its output, and no time yet", () => {
+    const open = { kind: "tool", item: "cm", tool: "mcp__codemode__run", called: { kind: "code", calls: [{ tool: "shelf.put", times: 1 }], took: { kind: "running" } }, input: { kind: "said", input: { code: "const a = await tool(" } }, output: "putting" } as const
+    const view = wrapped(<Writing open={open} nameOf={nameOf} />)
+    const heading = view.container.querySelector("[data-trace='tool'] [aria-expanded]")!
+    expect([heading.textContent, heading.getAttribute("aria-expanded")]).toEqual(["Running a programshelf.putrunning", "true"])
+    expect(view.container.querySelector("[data-program-code]")!.textContent).toBe("const a = await tool(")
+    expect(view.getByText("Output")).toBeTruthy()
   })
 })
 

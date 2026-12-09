@@ -1,6 +1,6 @@
 import { GRAMMAR, idKind, passes, type At, type Fact, type FileEdit, type GateAnswer, type Hand, type Id, type Json, type ModelId, type ProgramCall, type ProgramCommand, type ProgramName, type ProgramTools, type Refusal, type TendyId, type Skill, type ToolKind, type WidgetPlacement } from "../../protocol/src/index"
 import type { KINDS } from "./entries"
-import { countOf, type Fields } from "./fields"
+import { countOf, fieldsOf, textOf, type Fields } from "./fields"
 
 export type CredentialName = Id<"CredentialName">
 export type Effort = Id<"Effort">
@@ -282,6 +282,7 @@ export type ProgramEvent =
   | { readonly kind: "tool-input"; readonly item: ItemRef; readonly input: Json }
   | { readonly kind: "tool-output"; readonly item: ItemRef; readonly output: ToolOutput }
   | { readonly kind: "tool-edits"; readonly item: ItemRef; readonly edits: readonly FileEdit[] }
+  | { readonly kind: "inner-calls"; readonly item: ItemRef; readonly calls: readonly string[] }
   | { readonly kind: "item-closed"; readonly item: ItemRef; readonly outcome: ItemOutcome }
   | { readonly kind: "usage"; readonly inputTokens: number; readonly outputTokens: number }
   | { readonly kind: "facts"; readonly facts: readonly Fact[] }
@@ -299,7 +300,7 @@ export type ProgramEvent =
   | { readonly kind: "ask-taken-back"; readonly id: AskedId; readonly because: TakenBack }
 
 export const itemOf = (event: ProgramEvent): ItemRef | null => {
-  if (event.kind === "item-opened" || event.kind === "text-delta" || event.kind === "tool-input" || event.kind === "tool-output" || event.kind === "tool-edits" || event.kind === "item-closed") return event.item
+  if (event.kind === "item-opened" || event.kind === "text-delta" || event.kind === "tool-input" || event.kind === "tool-output" || event.kind === "tool-edits" || event.kind === "inner-calls" || event.kind === "item-closed") return event.item
   return null
 }
 
@@ -327,7 +328,7 @@ export type Reading = { readonly does: ToolKind; readonly gist: string; readonly
 
 export type CallTable = readonly (readonly [string, Reading])[]
 
-export const GATED_AS: Readonly<Record<ToolKind, CallKind | "command">> = { shell: "command", read: "read", search: "read", write: "edit", edit: "edit", web: "web", mcp: "mcp", codemode: "mcp", skill: "other", other: "other" }
+export const GATED_AS: Readonly<Record<ToolKind, CallKind | "command">> = { shell: "command", read: "read", search: "read", write: "edit", edit: "edit", web: "web", mcp: "mcp", codemode: "other", skill: "other", other: "other" }
 
 const fieldOf = (input: Json, field: string): Json | undefined =>
   typeof input === "object" && input !== null && !Array.isArray(input) && Object.hasOwn(input, field) ? (input as { readonly [key: string]: Json })[field] : undefined
@@ -356,6 +357,16 @@ export const shownCall = (table: CallTable, tool: string, input: Json): ItemKind
     return reading.does === "read" ? readCall(tool, gist) : { kind: "call", does: reading.does, name: tool, gist }
   }
   return { kind: "call", does: tool.startsWith("mcp__") ? "mcp" : "other", name: tool, gist: givenWords(input) }
+}
+
+const CODE_CALL = /\btool\s*\(\s*(["'`])([^"'`\n]+)\1|\btools\.([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*\(|\btools\[\s*(["'`])([^"'`\n]+)\4\s*\]\s*\(/g
+
+export const callsInCode = (code: string, named: (tool: string) => string): readonly string[] =>
+  [...code.matchAll(CODE_CALL)].map((found) => named(found[2] ?? found[3] ?? found[5] ?? ""))
+
+export const codeCalls = (item: ItemRef, what: ItemKind, input: unknown, named: (tool: string) => string): readonly ProgramEvent[] => {
+  const code = what.kind === "call" && what.does === "codemode" ? textOf(fieldsOf(input).code) : null
+  return code === null ? [] : [{ kind: "inner-calls", item, calls: callsInCode(code, named) }]
 }
 
 export const readOwnCall = (table: CallTable, tool: string, input: Json): OwnCall => {

@@ -220,6 +220,23 @@ describe("the lines followed in the order a Running hears them", () => {
     expect(events[0]).toEqual({ kind: "item-opened", item: ref, what: { kind: "call", does: "codemode", name: "execute", gist: "await tools.tend_0123456789abcdef.a(); await tools.tend_0123456789abcdef.b();" } })
   })
 
+  test("2.x Code Mode execute calling multiple tools says the calls its code makes, then the calls OpenCode says it made", () => {
+    const ref = itemRef("call_cm_3")
+    const pending = update({ sessionUpdate: "tool_call", toolCallId: "call_cm_3", title: "execute", kind: "other", status: "pending", rawInput: {} })
+    const running = update({ sessionUpdate: "tool_call_update", toolCallId: "call_cm_3", status: "in_progress", kind: "other", title: "execute", rawInput: { code: "await tools.tend_0123456789abcdef.a(); await tools.tend_0123456789abcdef.b();" } })
+    const done = update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "call_cm_3",
+      status: "completed",
+      rawOutput: { output: "ok", metadata: { toolCalls: [{ tool: "tend_0123456789abcdef.a" }, { tool: "tend_0123456789abcdef.a" }, { tool: "tend_0123456789abcdef.b" }] } },
+    })
+    const inner = heard([pending, running, done]).filter((event) => event.kind === "inner-calls")
+    expect(inner).toEqual([
+      { kind: "inner-calls", item: ref, calls: ["a", "b"] },
+      { kind: "inner-calls", item: ref, calls: ["a", "a", "b"] },
+    ])
+  })
+
   test("2.x completed shell update without title keeps the opened command line when reporting non-zero exit", () => {
     const opened = update({ sessionUpdate: "tool_call", toolCallId: "call_sh", title: "shell", kind: "execute", status: "pending", rawInput: {} })
     const running = update({ sessionUpdate: "tool_call_update", toolCallId: "call_sh", status: "in_progress", kind: "execute", title: "exit 7", rawInput: { command: "exit 7" } })

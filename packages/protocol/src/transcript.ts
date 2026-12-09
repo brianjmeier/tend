@@ -32,9 +32,22 @@ export type ToolKind = "shell" | "read" | "write" | "edit" | "search" | "web" | 
 
 export const TOOL_KINDS: readonly ToolKind[] = ["shell", "read", "write", "edit", "search", "web", "skill", "mcp", "codemode", "other"]
 
-export type Called = { readonly kind: "tend" } | { readonly kind: "agent" } | { readonly kind: "asked" } | { readonly kind: "program"; readonly does: ToolKind; readonly gist: string }
+export type InnerCall = { readonly tool: string; readonly times: number }
 
-export const called = union<Called>({ tend: {}, agent: {}, asked: {}, program: { does: words(TOOL_KINDS), gist: text } })
+export const innerCall = struct<InnerCall>({ tool: text, times: whole })
+
+export type Took = { readonly kind: "running" } | { readonly kind: "took"; readonly ms: number }
+
+export const took = union<Took>({ running: {}, took: { ms: whole } })
+
+export type Called =
+  | { readonly kind: "tend" }
+  | { readonly kind: "agent" }
+  | { readonly kind: "asked" }
+  | { readonly kind: "program"; readonly does: ToolKind; readonly gist: string }
+  | { readonly kind: "code"; readonly calls: readonly InnerCall[]; readonly took: Took }
+
+export const called = union<Called>({ tend: {}, agent: {}, asked: {}, program: { does: words(TOOL_KINDS), gist: text }, code: { calls: list(innerCall), took } })
 
 export const UNNAMED_CALLED: Called = { kind: "program", does: "other", gist: "" }
 

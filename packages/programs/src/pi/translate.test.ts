@@ -138,6 +138,27 @@ describe("a Pi rpc line becomes the program's events", () => {
     expect(opened).toEqual({ kind: "item-opened", item: itemRef("call_1"), what: { kind: "call", does: "skill", name: "read", gist: "tdd" } })
   })
 
+  test("a codemode program opens with its code and the calls its code makes, under either name Pi gives it", () => {
+    const code = 'await tool("bash", { command: "ls" })\nreturn await tools.read({ path: "a.ts" })'
+    for (const toolName of ["codemode", "tool_code"]) {
+      expect(translate(line({ type: "tool_execution_start", toolCallId: "call_1", toolName, args: { code } }))).toEqual([
+        { kind: "item-opened", item: itemRef("call_1"), what: { kind: "call", does: "codemode", name: toolName, gist: code } },
+        { kind: "tool-input", item: itemRef("call_1"), input: { code } },
+        { kind: "inner-calls", item: itemRef("call_1"), calls: ["bash", "read"] },
+      ])
+    }
+  })
+
+  test("followed along, each call a program makes adds to its calls, and a later program starts with none", () => {
+    const follow = following(NO_SIGNS)
+    const nestedStart = (parent: string, toolName: string): string => line({ type: "tool_execution_start", toolCallId: `${parent}-${toolName}`, toolName, args: {}, parentToolCallId: parent })
+    const end = (id: string): string => line({ type: "tool_execution_end", toolCallId: id, toolName: "tool_code", result: { content: [{ type: "text", text: "ok" }] }, isError: false })
+    const inner = [nestedStart("cm", "bash"), nestedStart("cm", "read"), nestedStart("cm", "bash"), end("cm"), nestedStart("cm", "read")]
+      .flatMap(follow)
+      .flatMap((event) => (event.kind === "inner-calls" ? [event.calls] : []))
+    expect(inner).toEqual([["bash"], ["bash", "read"], ["bash", "read", "bash"], ["read"]])
+  })
+
   test("a running tool's update is its whole output so far, and one another tool made says nothing", () => {
     const update = (text: string, nested: boolean): string =>
       line({ type: "tool_execution_update", toolCallId: "call_1", toolName: "bash", args: { command: "ls" }, partialResult: { content: [{ type: "text", text }] }, ...(nested ? { parentToolCallId: "call_0" } : {}) })

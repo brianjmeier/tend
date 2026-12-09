@@ -459,3 +459,49 @@ describe("Claude Code's compaction summary", () => {
     expect(translate(BOUNDARY)).toEqual([{ kind: "context-reset", summary: null }])
   })
 })
+
+describe("a codemode program", () => {
+  const CODE = 'const a = await tool("Read", {})\nawait tools.tend.shelf_put({})\nreturn a.text'
+  const block = { type: "tool_use", id: "toolu_cm", name: "mcp__codemode__run", input: { code: CODE } }
+  const item = itemRef("toolu_cm")
+  const answered = (content: string, isError: boolean): string =>
+    line({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_cm", content, ...(isError ? { is_error: true } : {}) }] }, parent_tool_use_id: null, session_id: CONVERSATION })
+
+  test("opens with its code and the calls its code makes, read from the code", () => {
+    expect(translate(whole(block))).toEqual([
+      { kind: "item-opened", item, what: { kind: "call", does: "codemode", name: "mcp__codemode__run", gist: CODE } },
+      { kind: "tool-input", item, input: { code: CODE } },
+      { kind: "inner-calls", item, calls: ["Read", "tend.shelf_put"] },
+    ])
+  })
+
+  test("its result names the calls it really made, counted, and its output is the whole report", () => {
+    const report = "jam\n\nlog:\nput\n\ntool calls: Read ×2, mcp__tend_00__shelf_put"
+    expect(translate(answered(report, false))).toEqual([
+      { kind: "inner-calls", item, calls: ["Read", "Read", "mcp__tend_00__shelf_put"] },
+      { kind: "tool-output", item, output: { kind: "whole", text: report } },
+      { kind: "item-closed", item, outcome: { kind: "done" } },
+    ])
+    expect(translate(answered("<tool_use_error>The program failed: boom\n\ntool calls: Read</tool_use_error>", true))[0]).toEqual({ kind: "inner-calls", item, calls: ["Read"] })
+    expect(translate(answered("(no value returned)", false)).map((event) => event.kind)).toEqual(["tool-output", "item-closed"])
+  })
+
+  test("streams its code in as it is written, says the calls seen so far when they change, and opens once", () => {
+    const follow = following(NO_SIGNS)
+    const heard = [
+      MESSAGE_START,
+      streamed({ type: "content_block_start", index: 0, content_block: { ...block, input: {} } }),
+      streamed({ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: '{"code": "const a = await tool(\\"Re' } }),
+      streamed({ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: 'ad\\", {})\\u0' } }),
+      streamed({ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: '00a"}' } }),
+      streamed({ type: "content_block_stop", index: 0 }),
+    ].flatMap(follow)
+    expect(heard).toEqual([
+      { kind: "item-opened", item, what: { kind: "call", does: "codemode", name: "mcp__codemode__run", gist: "" } },
+      { kind: "tool-input", item, input: { code: 'const a = await tool("Re' } },
+      { kind: "tool-input", item, input: { code: 'const a = await tool("Read", {})' } },
+      { kind: "inner-calls", item, calls: ["Read"] },
+      { kind: "tool-input", item, input: { code: 'const a = await tool("Read", {})\n' } },
+    ])
+  })
+})

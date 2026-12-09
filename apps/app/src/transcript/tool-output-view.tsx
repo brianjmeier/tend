@@ -108,3 +108,11 @@ export function ToolOutput({ text, tone, fold }: { readonly text: string; readon
     </div>
   )
 }
+
+export function ProgramCode({ source }: { readonly source: string }) {
+  return (
+    <div className={cx("my-2", OUTPUT_BOX)} data-program-code="">
+      <CodeLines source={source} language="javascript" />
+    </div>
+  )
+}

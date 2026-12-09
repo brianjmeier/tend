@@ -168,6 +168,10 @@ export const decodeProgramEvent = (value: unknown): ProgramEvent | null => {
     const edits = listed === null ? null : listed.flatMap((one): readonly FileEdit[] => (one !== null && (one.kind === "numbered" || one.kind === "unnumbered") && isText(one.path) && isText(one.diff) ? [{ kind: one.kind, path: one.path, diff: one.diff }] : []))
     return edits === null || listed === null || edits.length !== listed.length ? null : { kind: "tool-edits", item: itemRef(value.item as string), edits }
   }
+  if (value.kind === "inner-calls") {
+    const fits = exactly(value, ["kind", "item", "calls"]) !== null && isText(value.item) && Array.isArray(value.calls) && value.calls.every(isText)
+    return fits ? { kind: "inner-calls", item: itemRef(value.item as string), calls: value.calls as readonly string[] } : null
+  }
   if (value.kind === "item-closed") {
     const outcome = exactly(value, ["kind", "item", "outcome"]) === null || !isText(value.item) ? null : decodeOutcome(value.outcome)
     return outcome === null ? null : { kind: "item-closed", item: itemRef(value.item as string), outcome }

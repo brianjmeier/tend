@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 
 import { ModelId, ProgramName } from "../../protocol/src/index"
 import {
+  callsInCode,
   CredentialName,
   FILES_GIVE,
   NONE,
@@ -155,6 +156,18 @@ describe("a program's own calls", () => {
     expect(shownCall(TABLE, "Bash", { cwd: "/w" })).toEqual({ kind: "call", does: "shell", name: "Bash", gist: "" })
     expect(shownCall(TABLE, "mcp__linear__get_issue", { id: "ABC-1", team: "core", limit: 3 })).toEqual({ kind: "call", does: "mcp", name: "mcp__linear__get_issue", gist: "ABC-1 · core" })
     expect(shownCall(TABLE, "Teapot", null)).toEqual({ kind: "call", does: "other", name: "Teapot", gist: "" })
+  })
+
+  test("a program's code is read for the calls it makes, in order, by tool(name), tools.name and tools[name], and nothing else", () => {
+    const code = [
+      'const a = await tool("Read", { file_path: "a" })',
+      "await tools.tend_0011.pr_reply({ body: 'x' })",
+      'for (const n of [1, 2]) await tools["mcp__tend_00__pr_reply"]({ n })',
+      "const tools2 = mytool('Write'); log(tools.length)",
+      "await tool(`Bash`, {})",
+    ].join("\n")
+    expect(callsInCode(code, (tool) => tool.toUpperCase())).toEqual(["READ", "TEND_0011.PR_REPLY", "MCP__TEND_00__PR_REPLY", "BASH"])
+    expect(callsInCode("return 1", (tool) => tool)).toEqual([])
   })
 })
 
