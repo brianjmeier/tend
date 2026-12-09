@@ -216,3 +216,64 @@ describe("a Tendy whose message needs a reply", () => {
     expect(mailTo(g, moss)).toEqual([])
   })
 })
+
+describe("a Tendy watching a Slack thread or channel it did not write in", () => {
+  const watched = { channel_id: CHANNEL, thread_ts: ROOT }
+
+  const watching = async () => {
+    const planting = planted()
+    const answer = await planting.moss.call("slack.watch", watched)
+    return { ...planting, answer }
+  }
+
+  test("is answered with what is there now, and is mailed only what comes after", async () => {
+    const { g, moss, answer } = await watching()
+    await look(g, REPLY_LOOK_MS)
+    const since = sinceOf(answer)
+    const shown = JSON.stringify(since)
+    expect([answer.kind === "done" && typeof answer.done["watching"], shown.includes("> Is the release still on for Friday?"), shown.includes("> I think so, checking."), mailTo(g, moss)]).toEqual(["string", true, true, []])
+  })
+
+  test("is mailed each new reply in the thread and goes on watching", async () => {
+    const { g, moss, slack: pretend } = await watching()
+    pretend.say("ana", "Moved to Monday.", ROOT)
+    await look(g, REPLY_LOOK_MS)
+    pretend.say("ben", "Monday works.", ROOT)
+    await look(g, REPLY_LOOK_MS)
+    const mail = mailTo(g, moss)
+    expect([mail.length, mail[0]?.includes("> Moved to Monday."), mail[1]?.includes("> Monday works."), mail[1]?.includes("> Moved to Monday."), mail[1]?.includes("You still watch")]).toEqual([2, true, true, false, true])
+  })
+
+  test("is mailed what is new in the channel of a thread it watches", async () => {
+    const { g, moss, slack: pretend } = await watching()
+    pretend.say("ben", "Heads up: freeze starts today.", null)
+    await look(g, REPLY_LOOK_MS)
+    expect(mailTo(g, moss)[0]?.includes("> Heads up: freeze starts today.")).toBe(true)
+  })
+
+  test("still watches after a day with nothing new", async () => {
+    const { g, moss, slack: pretend } = await watching()
+    await look(g, WAIT_FOR_MS)
+    pretend.say("ana", "Back on Friday after all.", ROOT)
+    await look(g, REPLY_LOOK_MS)
+    const mail = mailTo(g, moss)
+    expect([mail.length, mail[0]?.includes("> Back on Friday after all.")]).toEqual([1, true])
+  })
+
+  test("is mailed nothing once it unwatched, and unwatching a place it does not watch is refused", async () => {
+    const { g, moss, slack: pretend } = await watching()
+    const stopped = await moss.call("slack.unwatch", watched)
+    pretend.say("ana", "Moved to Monday.", ROOT)
+    await look(g, REPLY_LOOK_MS)
+    const again = await moss.call("slack.unwatch", watched)
+    expect([stopped.kind, mailTo(g, moss), whyOf(again)]).toEqual(["done", [], "you do not watch the Slack thread 1700000000.000100 of C0GARDEN01"])
+  })
+
+  test("watches a whole channel when given no thread", async () => {
+    const { g, moss, slack: pretend } = planted()
+    await moss.call("slack.watch", { channel_id: CHANNEL })
+    pretend.say("ben", "Release notes are up.", null)
+    await look(g, REPLY_LOOK_MS)
+    expect(mailTo(g, moss)[0]?.includes("> Release notes are up.")).toBe(true)
+  })
+})

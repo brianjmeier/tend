@@ -1,9 +1,11 @@
 import { defineToolkit, doneAll, refused, type Answer, type Json, type Tend } from "tend"
 
 import { ask, blocksOf, callerOf, countOf, forgetSeen, HOST, look, newsWords, saw, sawNews, whereWords, type Place } from "./conversation"
-import { forgetWaits, replies, waitHere, waitingWords } from "./waits"
+import { forgetWaits, replies, unwatch, waitHere, waitingWords, watches, watchingWords } from "./waits"
 
 const ONLY_A_TENDY_SENDS = "only a Tendy sends to Slack through Tend: the person and a role write in Slack themselves"
+
+const ONLY_A_TENDY_WATCHES = "only a Tendy watches Slack through Tend, since what is new is mailed to it"
 
 const SENT_LINK = /\/archives\/[A-Z0-9]+\/p(\d{10})(\d{6})/
 
@@ -39,8 +41,34 @@ const send = async (tend: Tend, input: Sending): Promise<Answer> => {
   const since = after.kind === "looked" ? [...after.news.thread, ...after.news.channel] : []
   if (after.kind === "looked") await sawNews(tend, me, watched.channel, after.news)
   if (!input.needs_reply) return doneAll({ sent: sent.words, since, waiting: null })
-  const kept = await waitHere(tend, me, watched)
+  const kept = await waitHere(tend, "reply", me, watched)
   return doneAll({ sent: sent.words, since, waiting: kept.kind === "written" ? waitingWords(watched) : unkeptWords(watched) })
+}
+
+type Watching = { readonly channel_id: string; readonly thread_ts?: string | undefined }
+
+const placeOf = (input: Watching): Place => ({ channel: input.channel_id, thread: input.thread_ts ?? null })
+
+const watch = async (tend: Tend, input: Watching): Promise<Answer> => {
+  const me = callerOf(tend)
+  if (me === null) return refused("denied", ONLY_A_TENDY_WATCHES)
+  const place = placeOf(input)
+  const now = await look(tend, me, place)
+  if (now.kind === "refused") return now.answer
+  await sawNews(tend, me, place.channel, now.news)
+  const kept = await waitHere(tend, "watch", me, place)
+  if (kept.kind !== "written") return refused("unreachable", `Tend could not keep that you watch ${whereWords(place)}, so nothing is watched: look there yourself`)
+  return doneAll({ watching: watchingWords(place), since: [...now.news.thread, ...now.news.channel] })
+}
+
+const unwatched = async (tend: Tend, input: Watching): Promise<Answer> => {
+  const me = callerOf(tend)
+  if (me === null) return refused("denied", ONLY_A_TENDY_WATCHES)
+  const place = placeOf(input)
+  if (!(await watches(tend, me, place))) return refused("invalid", `you do not watch ${whereWords(place)}`)
+  const removed = await unwatch(tend, me, place)
+  if (removed.kind !== "written") return refused("unreachable", `Tend could not stop watching ${whereWords(place)}: call slack.unwatch again`)
+  return doneAll({ watching: null })
 }
 
 const read = async (tend: Tend, tool: string, channel: string, input: Json): Promise<Answer> => {
@@ -77,6 +105,18 @@ export default defineToolkit({
       input: { channel_id: "string", message_ts: "string", ...PAGE },
       onlyReads: true,
       call: async (tend, input) => read(tend, "slack_read_thread", input.channel_id, given({ ...input, response_format: "detailed" })),
+    },
+    watch: {
+      says: "Watches a Slack thread, or a whole channel when thread_ts is left out, that you did not write in: Tend looks there and in its channel every minute and mails you what is new until you call slack.unwatch. thread_ts is the ts of the thread's first message, or of a message whose replies you want to hear. The answer's since is what is there now that you were not shown.",
+      input: { channel_id: "string", thread_ts: { type: "string", optional: true } },
+      onlyReads: true,
+      call: async (tend, input) => watch(tend, input),
+    },
+    unwatch: {
+      says: "Stops watching a Slack thread or channel you watch with slack.watch, by the same channel_id and thread_ts.",
+      input: { channel_id: "string", thread_ts: { type: "string", optional: true } },
+      onlyReads: true,
+      call: async (tend, input) => unwatched(tend, input),
     },
   },
   listens: [replies],
