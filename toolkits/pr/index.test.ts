@@ -3,7 +3,7 @@ import { defineRole, flag, list, struct, text, words, type Answer, type Json } f
 import { garden, type Garden } from "tend/testing"
 
 import github from "../github/index"
-import { answer, detail, detailOf, flush, head, kindOf, listPage, ok, pull, signedIn, status, TEND, why, type Answered } from "../github/fixtures"
+import { answer, detail, detailOf, flush, head, kindOf, listPage, ok, pull, signedIn, startOf, status, TEND, why, type Answered } from "../github/fixtures"
 import { decoded } from "../../packages/protocol/test-support/decoded"
 import { missingPull, missingRepository } from "./fixtures"
 import pr from "./index"
@@ -396,7 +396,16 @@ describe("pr.owes", () => {
     const g = planted("t0ken")
     answer(g.world.http, detailOf({ ...pull(1, 1), reviews: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] } }, { login: TEND }))
     const asked = doneOf(await call(g, "pr.owes", ONE))
-    expect([Object.keys(asked), asked.reading, asked.standing, asked.landing, decoded(owing, asked.owed).debts.map((debt) => debt.id)]).toEqual([["number", "head", "owed", "reading", "standing", "landing", "ended", "waits"], null, [], null, ["thread:T1"]])
+    expect([Object.keys(asked), asked.reading, asked.standing, asked.landing, decoded(owing, asked.owed).debts.map((debt) => debt.id)]).toEqual([["number", "head", "owed", "reading", "standing", "landing", "opinions", "ended", "waits"], null, [], null, ["thread:T1"]])
+  })
+
+  test("its opinions are each approval from a person with a say that stands, or that Tend's own push dismissed at an older head, by whom and of which head, never Tend's own login or someone with no say, and each approval or change request a person dismissed", async () => {
+    const g = planted("t0ken")
+    const review = (id: string, login: string, association: string, state: string, at: string): Json => ({ id, author: { __typename: "User", login }, authorAssociation: association, state, body: "", commit: { oid: at } })
+    const reviews = startOf([review("R1", "ana", "MEMBER", "APPROVED", head(1, 1)), review("R2", TEND, "MEMBER", "APPROVED", head(1, 1)), review("R3", "lee", "NONE", "APPROVED", head(1, 1)), review("R4", "kim", "MEMBER", "DISMISSED", head(1, 1)), review("R5", "joe", "MEMBER", "DISMISSED", head(1, 1)), review("R6", "max", "MEMBER", "DISMISSED", head(1, 0))])
+    const timelineItems = startOf([{ actor: { __typename: "User", login: "bob" }, previousReviewState: "CHANGES_REQUESTED", review: { id: "R4" } }, { actor: { __typename: "User", login: TEND }, previousReviewState: "APPROVED", review: { id: "R5" } }, { actor: { __typename: "User", login: TEND }, previousReviewState: "APPROVED", review: { id: "R6" } }])
+    answer(g.world.http, detailOf({ ...pull(1, 1), reviews, timelineItems }, { login: TEND }))
+    expect(doneOf(await call(g, "pr.owes", ONE)).opinions).toEqual({ approvals: [{ by: "@ana", head: head(1, 1) }, { by: "@max", head: head(1, 0) }], dismissals: [{ review: "R4", of: "@kim", by: "@bob", was: "change request" }] })
   })
 
   test("owing nothing, it says whether every gate to land it passes, or the one change request that stands, from the facts it read", async () => {

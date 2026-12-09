@@ -1,5 +1,5 @@
 ID: PLUG-35
-Status: ready-for-agent
+Status: in-review
 Type: feature
 Created: 2026-12-09
 Project: toolkit-plugins
@@ -23,3 +23,4 @@ An approval counts only people with a say in the repository, never Tend's own lo
 ## Comments
 
 - 2026-12-09: split from PLUG-33 so each slice lands on its own.
+- 2026-12-09: built. `pr.owes` answers `opinions` (`toolkits/pr/hands.ts`): each standing approval from a person with a say, of which head, and each approval or change request a person dismissed, whose and by whom. The Fixer tells them with `tellOnce` under `fixer.opinions`, one mail per look. Differs from the ticket: an approval of an older head is keyed by reviewer and approved head, so it is told once when the head moves and not again on later pushes; a dismissal is told when it is the reviewer's latest opinion, at any head, since a dismissed change request of an older head still matters to the Fixer. The shared GitHub fixture approves at the head, so the Fixer's older tests now also expect that one approval mail.

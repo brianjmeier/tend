@@ -13,7 +13,7 @@ import { isOpening, skillDescription } from "../../packages/tend/src/role"
 import { defineToolkit, done } from "../../packages/tend/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import github from "../../toolkits/github/index"
-import { answer, type Answered, compared, compareUrl, detailOf, flush, GRAPHQL, head, ok, pull, signedIn, startOf, status, TEND } from "../../toolkits/github/fixtures"
+import { answer, type Answered, compared, compareUrl, detailOf, flush, GRAPHQL, head, ok, pull, type Pull, signedIn, startOf, status, TEND } from "../../toolkits/github/fixtures"
 import { missingPull, scriptOpen } from "../../toolkits/pr/fixtures"
 import { pipelineOf } from "../../toolkits/pr/pipeline"
 import { WATCH_LOOK_MS } from "../../toolkits/pr/watch"
@@ -280,9 +280,13 @@ const ONE_PR = { owner: "o", repo: "r", number: 1 }
 
 const RED = { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] }
 
+const QUIET: Pull = { reviews: startOf([]), reviewThreads: { nodes: [] } }
+
 const clean = (): Answered => detailOf(pull(1, 1), { login: TEND })
 
-const failing = (): Answered => detailOf({ ...pull(1, 1), commits: RED }, { login: TEND })
+const failing = (): Answered => detailOf({ ...pull(1, 1), ...QUIET, commits: RED }, { login: TEND })
+
+const approvedAndFailing = (): Answered => detailOf({ ...pull(1, 1), commits: RED }, { login: TEND })
 
 const failingAndAsked = (): Answered => detailOf({ ...pull(1, 1), commits: RED, reviews: startOf([]) }, { login: TEND })
 
@@ -295,10 +299,13 @@ const CI_LETTER = `Your pull request ${LINK} at ${AT} owes:\n- fix, owed to CI: 
 const LANDS_LETTER = (at: string): string => `Your pull request ${LINK} at ${at} owes nothing, and every gate to land it passes. Tend merges nothing by itself.`
 
 const THREAD_LINE ="- answer, owed to @ana: @ana's thread is unresolved"
+const APPROVED_LETTER = `@ana approved ${LINK} at ${AT}.`
 
-const conflicting = (): Answered => detailOf({ ...pull(1, 1), mergeable: "CONFLICTING" }, { login: TEND })
+const conflicting = (): Answered => detailOf({ ...pull(1, 1), ...QUIET, mergeable: "CONFLICTING" }, { login: TEND })
 
-const stackedBehind = (): Answered => detailOf({ ...pull(1, 1), baseRefName: "robin/base" }, { login: TEND })
+const conflictingAdr = (): Answered => detailOf({ ...pull(1, 1), ...QUIET, mergeable: "CONFLICTING", labels: { nodes: [{ name: "adr" }] } }, { login: TEND })
+
+const stackedBehind = (): Answered => detailOf({ ...pull(1, 1), ...QUIET, baseRefName: "robin/base" }, { login: TEND })
 
 const STACKED_LETTER = `Your pull request ${LINK} at ${AT} owes:\n- rebase, owed to robin/base: its base robin/base moved 2 commits ahead of it\n  Rebase it onto robin/base now, whatever reviews or checks are running, and do not ask the person when or whether. Resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched, and push with \`push.push\` under a lease, the head it had before the rebase. Ask the person only when no resolution keeps both sides' behaviour.`
 
@@ -392,7 +399,7 @@ describe("which pull requests are a Fixer's own: those pr keeps it as holding, n
     const { tend, look, letters, asked } = owedGarden("fixer")
     await tend.leaveResult("fixed", `Pushed abc1234 to ${LINK}, stacked on https://github.com/o/r/pull/2; tests ran.`)
     await tend.call("pr.take", { owner: "o", repo: "r", number: 2 })
-    await look([detailOf({ ...pull(2, 1), commits: RED }, { login: TEND })])
+    await look([detailOf({ ...pull(2, 1), ...QUIET, commits: RED }, { login: TEND })])
     expect([asked().map((sent) => (sent as { readonly number: number }).number), letters()]).toEqual([[2, 2], [`Your pull request https://github.com/o/r/pull/2 at ${head(2, 1).slice(0, 7)} owes:\n- fix, owed to CI: CI fails at the head\n${UNREAD_LOGS}`]])
   })
 
@@ -446,15 +453,15 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
   test("every debt not yet told goes in the one letter, one per line, and follow-ups are not listed", async () => {
     const { tend, look, letters } = owedGarden("fixer")
     await tend.call("pr.take", ONE_PR)
-    await look([failingAndAsked(), failing()])
-    expect(letters()).toEqual([`${CI_LETTER}\n${THREAD_LINE}`])
+    await look([failingAndAsked(), approvedAndFailing()])
+    expect(letters()).toEqual([`${CI_LETTER}\n${THREAD_LINE}`, APPROVED_LETTER])
   })
 
-  test("a pull request that owes nothing sends no debt, its follow-ups included: only, once, that every gate to land it passes", async () => {
+  test("a pull request that owes nothing sends no debt, its follow-ups included: only its approval and, once, that every gate to land it passes", async () => {
     const { tend, look, letters, asked } = owedGarden("fixer")
     await tend.call("pr.take", ONE_PR)
     await look([clean(), clean()])
-    expect([letters(), asked().length]).toEqual([[LANDS_LETTER(AT)], 2])
+    expect([letters(), asked().length]).toEqual([[APPROVED_LETTER, LANDS_LETTER(AT)], 2])
   })
 
   test("that it can land is told once per head, by a letter alone: nothing is merged, readied or dismissed", async () => {
@@ -563,7 +570,7 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
     const { g, tend, letters } = owedGarden("fixer")
     await tend.call("pr.take", ONE_PR)
     answer(g.world.http, failing())
-    answer(g.world.http, detailOf({ ...pull(1, 2), commits: RED }, { login: TEND }))
+    answer(g.world.http, detailOf({ ...pull(1, 2), ...QUIET, commits: RED }, { login: TEND }))
     g.world.http.respond("GET", `${REST}/commits/${head(1, 2)}/check-runs?per_page=100`, ok({ total_count: 1, check_runs: [checkRun(12, "e2e", "failure")] }))
     g.world.http.respond("GET", `${REST}/actions/jobs/12/logs`, status(200, [], "boom\n"))
     await g.advance(OWED_LOOK_MS)
@@ -598,14 +605,14 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
   test("a debt told and still standing is not mailed again when an approval sets it aside and is then dismissed", async () => {
     const { tend, look, letters } = owedGarden("fixer")
     await tend.call("pr.take", ONE_PR)
-    await look([failingAndAsked(), failing(), failingAndAsked()])
-    expect(letters()).toEqual([`${CI_LETTER}\n${THREAD_LINE}`])
+    await look([failingAndAsked(), approvedAndFailing(), failingAndAsked()])
+    expect(letters()).toEqual([`${CI_LETTER}\n${THREAD_LINE}`, APPROVED_LETTER])
   })
 
   test("a conflict told is not mailed again after one look GitHub answers its mergeability as UNKNOWN", async () => {
     const { tend, look, letters } = owedGarden("fixer")
     await tend.call("pr.take", ONE_PR)
-    const mergeable = (state: string): Answered => detailOf({ ...pull(1, 1), mergeable: state }, { login: TEND })
+    const mergeable = (state: string): Answered => detailOf({ ...pull(1, 1), ...QUIET, mergeable: state }, { login: TEND })
     await look([mergeable("CONFLICTING"), mergeable("UNKNOWN"), mergeable("CONFLICTING")])
     expect(letters().length).toBe(1)
   })
@@ -1092,11 +1099,60 @@ describe("a Fixer is told when a pull request it tends is merged or closed", () 
     await tend.call("pr.take", ONE_PR)
     await tend.call("pr.take", { owner: "o", repo: "r", number: 2 })
     for (const merged of [[1], [1, 2], [1, 2]]) {
-      for (const number of [1, 2]) answer(g.world.http, detailOf({ ...pull(number, 1), ...(merged.includes(number) ? { state: "MERGED", mergedAt: "2026-01-06T10:00:00Z", mergedBy: { login: "moss" } } : {}) }, { login: TEND }))
+      for (const number of [1, 2]) answer(g.world.http, detailOf({ ...pull(number, 1), ...QUIET, ...(merged.includes(number) ? { state: "MERGED", mergedAt: "2026-01-06T10:00:00Z", mergedBy: { login: "moss" } } : {}) }, { login: TEND }))
       await g.advance(OWED_LOOK_MS)
       await g.acted()
     }
     const secondLands = `Your pull request https://github.com/o/r/pull/2 at ${head(2, 1).slice(0, 7)} owes nothing, and every gate to land it passes. Tend merges nothing by itself.`
     expect([...letters()].sort()).toEqual([secondLands, `${LINK} was merged at 2026-01-06T10:00:00Z by @moss.`, "https://github.com/o/r/pull/2 was merged at 2026-01-06T10:00:00Z by @moss."].sort())
+  })
+})
+
+const approvedAt = (version: number, approved: number, by: string): Answered =>
+  detailOf({ ...pull(1, version), ...QUIET, reviews: startOf([{ id: "R1", author: { __typename: "User", login: by }, authorAssociation: "MEMBER", state: "APPROVED", body: "", commit: { oid: head(1, approved) } }]) }, { login: TEND })
+
+const dismissedAt = (version: number, by: string, was: string): Answered =>
+  detailOf({ ...pull(1, version), ...QUIET, reviews: startOf([{ id: "R1", author: { __typename: "User", login: "ana" }, authorAssociation: "MEMBER", state: "DISMISSED", body: "", commit: { oid: head(1, 1) } }]), timelineItems: startOf([{ actor: { __typename: "User", login: by }, previousReviewState: was, review: { id: "R1" } }]) }, { login: TEND })
+
+const dismissedBy = (by: string, was: string): Answered => dismissedAt(1, by, was)
+
+describe("a Fixer is told when a person approves or dismisses at its pull request", () => {
+  test("a person's approval at the head is told once, naming them and the head, and the next looks send none", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    await look([approvedAt(1, 1, "ana"), approvedAt(1, 1, "ana"), approvedAt(1, 1, "ana")])
+    expect(letters()).toEqual([APPROVED_LETTER])
+  })
+
+  test("a new head after an approval is told once, and the head moving again sends none", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    await look([approvedAt(1, 1, "ana"), approvedAt(2, 1, "ana"), approvedAt(2, 1, "ana"), approvedAt(3, 1, "ana")])
+    expect(letters()).toEqual([APPROVED_LETTER, `@ana approved ${LINK} at ${AT}, and its head has moved since.`])
+  })
+
+  test("an approval Tend's own push dismissed as stale is told once as the head having moved past it, and not again once the approval was told so", async () => {
+    const pushedPast = owedGarden("fixer")
+    await pushedPast.tend.call("pr.take", ONE_PR)
+    await pushedPast.look([approvedAt(1, 1, "ana"), dismissedAt(2, TEND, "APPROVED"), dismissedAt(2, TEND, "APPROVED")])
+    const toldMovedFirst = owedGarden("fixer")
+    await toldMovedFirst.tend.call("pr.take", ONE_PR)
+    await toldMovedFirst.look([approvedAt(2, 1, "ana"), dismissedAt(2, TEND, "APPROVED")])
+    const moved = `@ana approved ${LINK} at ${AT}, and its head has moved since.`
+    expect([pushedPast.letters(), toldMovedFirst.letters()]).toEqual([[APPROVED_LETTER, moved], [moved]])
+  })
+
+  test("a person's dismissal is told once, whose review it was and what it was", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    await look([dismissedBy("kim", "APPROVED"), dismissedBy("kim", "APPROVED")])
+    expect(letters()).toEqual([`@kim dismissed @ana's approval on ${LINK}.`])
+  })
+
+  test("an approval by Tend's own login, or a dismissal by it, sends none", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    await look([approvedAt(1, 1, TEND), dismissedBy(TEND, "CHANGES_REQUESTED")])
+    expect(letters()).toEqual([])
   })
 })

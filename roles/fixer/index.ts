@@ -26,6 +26,8 @@ export const LOOK_FROM = "fixer.lookFrom"
 
 export const LOOK_STARTS_WITHIN_MS = 20_000
 
+export const OPINIONS_TOLD = "fixer.opinions"
+
 type PullRequest = { readonly link: string; readonly owner: string; readonly repo: string; readonly number: number }
 
 type Debt = { readonly owes: string; readonly to: string; readonly id: string; readonly why: string }
@@ -61,6 +63,14 @@ const landsNow = struct<Extract<Landing, { readonly kind: "lands" }>>({ kind: wo
 const decisionNow = struct<Extract<Landing, { readonly kind: "decision" }>>({ kind: words(["decision"]), why: text })
 
 const landing: Decoder<Landing | null> = nullable({ decode: (value, where, refuse) => (isRecord(value) && value.kind === "decision" ? decisionNow.decode(value, where, refuse) : landsNow.decode(value, where, refuse)) })
+
+type Approval = { readonly by: string; readonly head: string }
+
+type Dismissed = { readonly review: string; readonly of: string; readonly by: string; readonly was: "approval" | "change request" }
+
+type Opinions = { readonly approvals: readonly Approval[]; readonly dismissals: readonly Dismissed[] }
+
+const opinions = struct<Opinions>({ approvals: list(struct<Approval>({ by: text, head: text })), dismissals: list(struct<Dismissed>({ review: text, of: text, by: text, was: words(["approval", "change request"]) })) })
 
 const pullRequest = struct<PullRequest>({ link: text, owner: text, repo: text, number: whole })
 
@@ -200,15 +210,32 @@ const tellOwed = async (tend: Tend, pull: PullRequest, active: ReadonlySet<strin
   const end = valueOf(asked, "ended", ended)
   const standing = valueOf(asked, "standing", list(text))
   if (standing.kind !== "value") return outcomeOf(standing)
+  const heard = valueOf(asked, "opinions", opinions)
+  if (heard.kind !== "value") return outcomeOf(heard)
   if (end.kind !== "value") return outcomeOf(end)
   if (end.value !== null) return tellEnded(tend, pull, end.value)
   const lands = valueOf(asked, "landing", landing)
   if (lands.kind !== "value") return outcomeOf(lands)
   const letter = await tellDebts(tend, pull, active, head.value, debts.value, standing.value)
+  const said = await tellOpinions(tend, pull, active, head.value, heard.value)
   const quiet = read.value === null ? SETTLED : await tellNothing(tend, pull, active, read.value.readAsNothing, standing.value)
   const landed = debts.value.length === 0 && lands.value !== null ? await tellLanding(tend, pull, head.value, lands.value) : SETTLED
   if (handed !== null && handed.kind !== "done") return outcomeOf(handed)
-  return [letter, quiet, landed].find((outcome) => outcome.kind !== "settled") ?? SETTLED
+  return [letter, said, quiet, landed].find((outcome) => outcome.kind !== "settled") ?? SETTLED
+}
+
+const approvalTold = (pull: PullRequest, head: string, one: Approval): Finding =>
+  one.head === head
+    ? { id: `approved:${one.by}:${one.head}`, to: one.by, why: `${one.by} approved ${pull.link} at ${short(one.head)}.` }
+    : { id: `moved:${one.by}:${one.head}`, to: one.by, why: `${one.by} approved ${pull.link} at ${short(one.head)}, and its head has moved since.` }
+
+const dismissalTold = (pull: PullRequest, one: Dismissed): Finding => ({ id: `dismissed:${one.review}`, to: one.by, why: `${one.by} dismissed ${one.of}'s ${one.was} on ${pull.link}.` })
+
+const tellOpinions = async (tend: Tend, pull: PullRequest, active: ReadonlySet<string>, head: string, now: Opinions): Promise<Outcome> => {
+  if (tend.caller.who.kind !== "tendy") return SETTLED
+  const me = tend.caller.who.tendy
+  const heard = [...now.approvals.map((one) => approvalTold(pull, head, one)), ...now.dismissals.map((one) => dismissalTold(pull, one))]
+  return tellOnce(tend, pull, active, OPINIONS_TOLD, heard, [], (untold) => tend.call("messages.mail", { to: me, body: untold.map((one) => one.why).join("\n") }), "the Fixer was told who approved or dismissed a review on its pull request, and could not keep that it was told")
 }
 
 const atWords = (at: string | null): string => (at === null ? "" : ` at ${at}`)
