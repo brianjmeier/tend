@@ -1,7 +1,9 @@
-import { appliesTo, closest, decodeWith, findableSetting, finds, findsExactly, isRecord, type Findable, type ListedSetting, isSecretChange, plainOf, modelOfTarget, REPOSITORY, sameJson, valueAt, settingsChange, type Answer, type ModelId, type Control, type FieldControl, type Hand, type Json, type Plain, type ProposedChange, type ProposedRow, type SecretChange, type SecretsAsked, type SettingChange, type SettingEdit, type SettingId, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
+import { appliesTo, closest, decodeWith, isRecord, type ListedSetting, isSecretChange, plainOf, modelOfTarget, REPOSITORY, sameJson, valueAt, settingsChange, type Answer, type ModelId, type Control, type FieldControl, type Hand, type Json, type Plain, type ProposedChange, type ProposedRow, type SecretChange, type SecretsAsked, type SettingChange, type SettingEdit, type SettingId, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { derivedToolkit } from "../../../../packages/tend/src/derived"
 import { settingsCounted, valueWords, type Names } from "../../../../packages/view/src/setting-words"
+import { findableSetting, findScorer, findsExactly, type Findable } from "../../../../packages/view/src/settings-find"
+import { compareMatches, type SearchMatch } from "../../../../packages/view/src/search-match"
 import { asItsTendy, type ItsTendyWords, type Tend } from "../../../../packages/tend/src/tend"
 import { tendiesNamed } from "../../../../packages/tend/src/ports"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
@@ -358,10 +360,15 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   }
 
   const foundAnswer = (garden: TendyId, find: string, found: readonly Found[]): Answer => {
-    const chosen = found.filter((one) => finds(find, one.findable))
+    const scored = findScorer(find)
+    const exact = findsExactly(find)
+    const chosen = found.flatMap((one) => {
+      const match = scored(one.findable)
+      return match === null ? [] : [{ one, match }]
+    }).sort((a, b) => compareMatches(a.match, b.match)).map(({ one }: { readonly one: Found; readonly match: SearchMatch }) => one)
     if (chosen.length === 0) return doneAll({ garden: nameOf(garden), find, none: `no setting of ${nameOf(garden)} matches "${find}": nothing here is about it` })
     const at = (place: Place): readonly Found[] => chosen.filter((one) => one.place === place)
-    const shown = (place: Place): readonly Json[] => at(place).map((one) => one.shown(findsExactly(find, one.findable)))
+    const shown = (place: Place): readonly Json[] => at(place).map((one) => one.shown(exact(one.findable)))
     const runs = [...new Set(at("runs").map((one) => one.role))].map((role) => at("runs").find((one) => one.role === role)!.shown(false))
     const lists: readonly (readonly [string, readonly Json[]])[] = [["settings", shown("settings")], ["secrets", shown("secrets")], ["roles", shown("roles")], ["toolkits", shown("toolkits")], ["boards", shown("boards")], ["runs", runs], ["machines", shown("machines")]]
     const here = shown("thisMachine")
