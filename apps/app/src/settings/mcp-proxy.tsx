@@ -5,7 +5,8 @@ import { isRecord, mcpProxyServersRead, SettingId, valueAt, type Answer, type Js
 import type { ToolsRead } from "../../../../packages/view/src/item-fields"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
-import { Press, pressClass, StateDot } from "../kit/primitives"
+import { Press, pressClass } from "../kit/primitives"
+import { Status } from "../kit/status"
 import type { Notice } from "../kit/refusal"
 import { noticeOf, outcomeOf } from "../outcome"
 import type { DeclaredState } from "./use-declared"
@@ -306,14 +307,9 @@ export function McpProxyRows({ listed, state, calls, at }: { readonly listed: Li
             key={row.name}
             marks={{ "data-mcp-proxy-server": row.name, "data-mcp-proxy-signed-in": row.signedIn ? "yes" : "no" }}
             busy={busy === row.name}
-            title={
-              <>
-                <StateDot state={row.signedIn ? "resting" : "needs"} size={6} className="" />
-                <span className="font-mono">{row.name}</span>
-              </>
-            }
+            title={<span className="font-mono">{row.name}</span>}
             from={null}
-            facts={<span className={cx(MARK, "whitespace-nowrap")}>{row.signedIn ? "signed in" : "signed out"}</span>}
+            facts={row.signedIn ? <Status tone="fine" words="signed in" /> : <Status tone="needs" words="signed out" />}
             ends={<ServerEnds row={row} onSignIn={() => void begin(row.name)} onSignOut={() => void signOut(row.name)} onEdit={() => setOpened({ kind: "editing", server: row.name })} onRemove={() => void remove(row.name)} />}
             under={
               <>

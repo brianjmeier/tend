@@ -139,7 +139,7 @@ const shownOn = async (calls: AccountCalls, clock: ManualClock) => {
 
 const program = (name: string): HTMLElement => document.querySelector(`[data-account-program="${name}"]`) as HTMLElement
 
-const rowsOf = (name: string): readonly string[] => [...program(name).querySelectorAll("[data-account-row]")].map((one) => [...one.querySelectorAll("[data-said]")].map((part) => part.textContent).join(" | "))
+const rowsOf = (name: string): readonly string[] => [...program(name).querySelectorAll("[data-account-row]")].map((one) => [...one.querySelectorAll("[data-said], [data-status]")].map((part) => part.textContent).join(" | "))
 
 const press = (element: HTMLElement): Promise<void> => act(async () => void fireEvent.click(element))
 
@@ -222,7 +222,7 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
   test("a home marked signed out says it once, with what it waits for; a home signed out with no mark says signed out once", async () => {
     const start = STARTING.map((one) => (one.program === CLAUDE ? { ...one, accounts: [...one.accounts, { kind: "home" as const, name: "dawn", home: "/tend/homes/claude-code/dawn", state: "signedOut" as const, spent: null }] } : one))
     await shown(kept(start, NO_SIGN_IN).calls)
-    const said = (row: HTMLElement) => [...row.querySelectorAll("[data-said]")].map((part) => part.textContent ?? "").filter((words) => /signed out/i.test(words))
+    const said = (row: HTMLElement) => [...row.querySelectorAll("[data-said], [data-status]")].map((part) => part.textContent ?? "").filter((words) => /signed out/i.test(words))
     expect([said(rowOf("claude-code", "night")), said(rowOf("claude-code", "dawn"))]).toEqual([["Signed out · until you sign in"], ["signed out"]])
   })
 

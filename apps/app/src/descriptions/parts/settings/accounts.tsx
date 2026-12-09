@@ -13,6 +13,7 @@ import { LeadLine, Note } from "../../../settings/note"
 import { MARK, ROW_LINE } from "../../../settings/row"
 import { ProgramMark } from "../../../kit/program-mark"
 import { RecordLine, Records, RemovePress, UNDER_MARK } from "../../../kit/records"
+import { Status, type StatusTone } from "../../../kit/status"
 import { useAccounts } from "./use-accounts"
 import { SignInPanel, SignInPress, useSignIn, type SignInWhere } from "../../../settings/sign-in"
 import { GlyphPress } from "../../../kit/glyph-press"
@@ -42,6 +43,8 @@ export const accountCalls = (call: Call, machine: string): AccountCalls => ({
 const SIGNED_OUT = "signed_out"
 
 const STATE_WORDS = { signedIn: "signed in", signedOut: "signed out", unknown: "unknown" } as const
+
+const STATE_TONES: Readonly<Record<keyof typeof STATE_WORDS, StatusTone>> = { signedIn: "fine", signedOut: "needs", unknown: "off" }
 
 type Clock = { readonly now: number; readonly viewer: ViewerClock }
 
@@ -220,7 +223,7 @@ function SignableAccount({ row, program, signs, underWay, spent, calls, act, rer
         </>
       }
       from={null}
-      facts={signedOutBy(row.spent) ? null : <Said words={STATE_WORDS[row.state]} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} />}
+      facts={signedOutBy(row.spent) ? null : <Status tone={STATE_TONES[row.state]} words={STATE_WORDS[row.state]} />}
       ends={
         <>
           {press}
