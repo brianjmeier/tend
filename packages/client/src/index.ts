@@ -128,6 +128,7 @@ export const tendy = struct<Tendy>({
   components: list(listedComponent),
   holds: nullable(tendyHolds),
   readings: nullable(list(reading)),
+  knownBy: list(text),
 })
 
 export const drawn = drawnFromBefore(struct<Drawn>({ by: TendyId, region: RegionId, view, made: maker, at: nullable(at) }))

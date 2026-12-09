@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { done, refusesNothing, type ListenerDeclaration, type RoleDeclaration, type SupervisorDeclaration, type ToolkitDeclaration } from "tend"
 import { defineRole } from "./role"
 import { type ToolInputs } from "./tool"
+import { toolkitSources } from "./starts"
 import { defineToolkit, TEMPLATE_WORDS } from "./toolkit"
 
 const thrownBy = (declare: () => unknown): string | null => {
@@ -423,6 +424,15 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     const [leases, byKind] = kept.publishes
     expect([leases?.readsFor, byKind?.readsFor, await byKind?.read({} as never, { kind: "todo" })]).toEqual([{ kind: "everyone" }, { kind: "garden", params: ["kind"] }, ["todo"]])
     expect(() => defineToolkit(toolkit({ publishes: { kept: { shape: "list", every: 60_000, params: ["kind", "kind"], read: async () => [] } } }))).toThrow('toolkit "hours": publishes.kept.params names the parameter "kind" twice')
+  })
+
+  test("a known-by value is read once for everyone, never offered to a board, and a value not shaped as one fails its read", async () => {
+    const holder = { tendy: "t-ash", knownBy: ["Holds o/r #1"] }
+    const kept = defineToolkit(toolkit({ publishes: { knownBy: { shape: "known-by", every: 60_000, read: async () => [holder] } } }))
+    const odd = defineToolkit(toolkit({ publishes: { knownBy: { shape: "known-by", every: 60_000, read: async () => [{ tendy: "t-ash", knownBy: "Holds o/r #1" }] } } }))
+    expect([kept.publishes.map((one) => [one.shape, one.readsFor]), await kept.publishes[0]?.read({} as never, {}), toolkitSources([kept])]).toEqual([[["known-by", { kind: "everyone" }]], [holder], {}] as never)
+    await expect(odd.publishes[0]?.read({} as never, {})).rejects.toThrow("a known-by value is a list of { tendy, knownBy }")
+    expect(() => defineToolkit(toolkit({ publishes: { knownBy: { shape: "known-by", every: 60_000, params: ["kind"], read: async () => [] } } }))).toThrow('toolkit "hours": publishes.knownBy.params is read once for everyone')
   })
 
   test("the declaration comes back deeply frozen", () => {

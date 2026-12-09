@@ -78,6 +78,7 @@ export const sprout: Tendy = {
   components: [],
   holds: HOLDS_NOTHING,
   readings: [],
+  knownBy: [],
 }
 export const HOME_PROPOSAL = "p-home-1"
 export const homeProposing = (): Data => {

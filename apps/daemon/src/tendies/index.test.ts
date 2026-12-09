@@ -372,6 +372,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
       held: (entry) => holding(() => setup.registry, (one) => setup.carried.filter((carry) => carry.at === one.id)).holds(entry).skills,
     },
     readings: () => [],
+    knownBy: () => [],
     keptPrograms: () => [setup.name, ...setup.listed].map((name) => ({ name, kind: program.kind, shown: String(name) })),
     fenced: () => null,
     proposed: (tendy) => void proposed.push(tendy),

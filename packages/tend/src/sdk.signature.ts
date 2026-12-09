@@ -148,6 +148,7 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["filledSince", 20],
   ["aboutOnWords", 21],
   ["asItsTendy", 22],
+  ["KNOWN_BY", 26],
 ]
 
 export const GONE: readonly (readonly [name: string, since: number, goneAt: number])[] = [
@@ -209,6 +210,7 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["ItemField", 23, "3e203c826fb7fcab"],
   ["ItsTendyWords", 23, "26ad2333f5fd1585"],
   ["Json", 23, "c772ec2022a0b192"],
+  ["KnownBy", 26, "33cad1996740f8cd"],
   ["LastLook", 23, "201574f9f922b074"],
   ["ListControl", 23, "196787ac84f0d46e"],
   ["ListItem", 23, "77f528296349f296"],
@@ -239,7 +241,7 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["Press", 23, "da61f556038c6f95"],
   ["PressCited", 23, "707c62370a952199"],
   ["PublishDeclaration", 23, "e38bdf49d51db487"],
-  ["Published", 23, "2f6cf9ecb9760798"],
+  ["Published", 26, "97647d46adb9afe5"],
   ["PublishedName", 23, "62a53b64bae814a2"],
   ["PublishedSource", 23, "c80fbce4fa8c8f1c"],
   ["Push", 23, "dad903b5adc9c01c"],

@@ -283,6 +283,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     holds: () => HOLDS_NOTHING,
     skills: { starting: (role, under) => held.starting(role, under).skills, held: (entry) => held.holds(entry).skills },
     readings: () => [],
+    knownBy: () => [],
     keptPrograms: () => [{ name: program.name, kind: program.kind, shown: shownNamesOf(fakeAdapters(() => program), [fakeEntry(program, machine)])(program.name) }],
     fenced: () => null,
     proposed: () => {},

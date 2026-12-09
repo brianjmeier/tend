@@ -188,3 +188,9 @@ export const listenerRan = struct<ListenerRan>({ of: listenerOf, every: whole, l
 const looking = union<Looking>({ looks: {}, stopped: { garden: TendyId } })
 
 export const tendyHolds = struct<TendyHolds>({ toolkits: list(heldToolkit), listeners: list(listenerRan), looking })
+
+export const KNOWN_BY = "known-by"
+
+export type KnownBy = { readonly tendy: TendyId; readonly knownBy: readonly string[] }
+
+export const knownByLines = list(struct<KnownBy>({ tendy: TendyId, knownBy: list(text) }))

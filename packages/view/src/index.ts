@@ -70,6 +70,7 @@ export type Tendy = Omit<TendyLine, "result" | "turns"> & {
   readonly components: readonly ListedComponent[]
   readonly holds: TendyHolds | null
   readonly readings: readonly Reading[] | null
+  readonly knownBy: readonly string[]
 }
 
 export type Drawn = { readonly by: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker; readonly at: At | null }

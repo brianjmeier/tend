@@ -97,9 +97,9 @@ const lineFields = {
   activeAt: at,
 }
 
-const farTendyLine = struct<FarTendy>({ ...lineFields, board: { decode: decodeGardenBoard } as Decoder<GardenBoard>, troubles: list(regionTrouble), components: list(listedComponent), holds: nullable(tendyHolds), readings: nullable(list(reading)) })
+const farTendyLine = struct<FarTendy>({ ...lineFields, board: { decode: decodeGardenBoard } as Decoder<GardenBoard>, troubles: list(regionTrouble), components: list(listedComponent), holds: nullable(tendyHolds), readings: nullable(list(reading)), knownBy: list(text) })
 
-const LISTED_SINCE = { troubles: [], components: [], holds: null, readings: null, standing: NO_STANDING } as const
+const LISTED_SINCE = { troubles: [], components: [], holds: null, readings: null, standing: NO_STANDING, knownBy: [] } as const
 
 const LISTING_SINCE = { descriptions: [], views: [], roles: [], answered: [] } as const
 

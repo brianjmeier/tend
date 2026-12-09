@@ -158,6 +158,7 @@ const plant = (id: TendyId, role: RoleId, parent: TendyId | null, state: WorkSta
   components: [],
   holds: HOLDS_NOTHING,
   readings: [],
+  knownBy: [],
 })
 
 export const HOME_DESCRIPTION = [

@@ -1,8 +1,9 @@
-import { BOARD_COMPONENTS, defineToolkit, own } from "tend"
+import { BOARD_COMPONENTS, defineToolkit, KNOWN_BY, own } from "tend"
 
 import { afters } from "./afters"
 import { endClaims } from "./claims"
 import { endHoldings } from "./holder"
+import { KNOWN_BY_EVERY_MS, KNOWN_BY_SOURCE, knownBy } from "./known-by"
 import { BOT_NUDGE_SETTING } from "./landing"
 import { PULL_REQUESTS } from "./left"
 import { BOT_ASK_SETTING, NUDGE_AFTER_SETTING } from "./nudge"
@@ -38,7 +39,7 @@ export default defineToolkit({
     ...readingTools,
   },
   listens: [watching, orphans, afters, placing],
-  publishes: { [PIPELINE]: { shape: "list", every: PIPELINE_EVERY_MS, read: pipeline }, [TRAIN]: { shape: "graph", every: TRAIN_EVERY_MS, params: [], read: trainGraph } },
+  publishes: { [PIPELINE]: { shape: "list", every: PIPELINE_EVERY_MS, read: pipeline }, [TRAIN]: { shape: "graph", every: TRAIN_EVERY_MS, params: [], read: trainGraph }, [KNOWN_BY_SOURCE]: { shape: KNOWN_BY, every: KNOWN_BY_EVERY_MS, read: knownBy } },
   base: false,
   supervises: null,
   skills: [],

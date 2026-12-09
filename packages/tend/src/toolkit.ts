@@ -1,4 +1,4 @@
-import { ComponentId, isRecord, paramsRefusal, writtenRegionFaults, RoleId, SHAPES, type Hand, type Json, type BoundRegion, type DeclaredComponent, type DeclaredRegion, type Params, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
+import { ComponentId, decodeWith, isRecord, KNOWN_BY, knownByLines, paramsRefusal, writtenRegionFaults, RoleId, SHAPES, type Hand, type Json, type BoundRegion, type DeclaredComponent, type DeclaredRegion, type Params, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
 import { declared, fn, listed, listensOf, often, once, oneLine, ownedBy, spelledAs, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
 import { callName, type CallName, ListenerId, PublishedName, ToolkitId, ToolName } from "./ids"
 import type { GatedCall, Ruling } from "./ports"
@@ -20,9 +20,11 @@ export type Supervising = { readonly covers: Covers; readonly supervisors: reado
 
 export type ReadsFor = { readonly kind: "everyone" } | { readonly kind: "garden"; readonly params: readonly string[] }
 
+export type PublishedShape = Shape | typeof KNOWN_BY
+
 export type Published = {
   readonly name: PublishedName
-  readonly shape: Shape
+  readonly shape: PublishedShape
   readonly every: number
   readonly readsFor: ReadsFor
   read(tend: Tend, params: Params): Promise<Json>
@@ -209,6 +211,26 @@ const supervisingOf = (declared: unknown, fault: Fault): Supervising | null => {
 
 const isShape = (shape: string): shape is Shape => (SHAPES as readonly string[]).includes(shape)
 
+export const isBoardShape = (shape: PublishedShape): shape is Shape => shape !== KNOWN_BY
+
+const KNOWN_BY_WORDS = `is read once for everyone: a ${KNOWN_BY} value names, for each Tendy, the words it is also found by, so it takes no params`
+
+const KNOWN_BY_VALUE = `a ${KNOWN_BY} value is a list of { tendy, knownBy }, each knownBy a list of words a person reads`
+
+const checkedKnownBy =
+  (read: PublishRead): PublishRead =>
+  async (tend, params) => {
+    const value = await read(tend, params)
+    const checked = decodeWith(knownByLines, value)
+    if (checked.kind === "refused") throw new Error(`${KNOWN_BY_VALUE}, and this one is not: ${checked.why}`)
+    return value
+  }
+
+const shapeOf = (published: PublishDeclaration, field: string, fault: Fault): PublishedShape => {
+  if (published.shape === KNOWN_BY) return "params" in published ? fault(`${field}.params`, KNOWN_BY_WORDS) : KNOWN_BY
+  return isShape(published.shape) ? published.shape : fault(`${field}.shape`, `${JSON.stringify(published.shape)} is none of ${[...SHAPES, KNOWN_BY].join(", ")}`)
+}
+
 const SOURCE_PARAMS_WORDS = "must be a list of the parameters a region gives the source, each a word: leave params out for a source read once for everyone"
 
 const readsForOf = (published: PublishDeclaration, field: string, fault: Fault): ReadsFor =>
@@ -223,8 +245,9 @@ const publishesOf = (declared: { readonly [name: string]: PublishDeclaration }, 
   Object.keys(declared).map((name) => {
     const field = `publishes.${name}`
     const published = declared[name]!
-    const shape = isShape(published.shape) ? published.shape : fault(`${field}.shape`, `${JSON.stringify(published.shape)} is none of ${SHAPES.join(", ")}`)
-    const read = fn(published.read, `${field}.read`, fault)
+    const shape = shapeOf(published, field, fault)
+    const declaredRead = fn(published.read, `${field}.read`, fault)
+    const read = shape === KNOWN_BY ? checkedKnownBy(declaredRead) : declaredRead
     return {
       name: spelledAs(PublishedName, name, field, fault),
       shape,

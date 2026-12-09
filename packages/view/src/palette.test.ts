@@ -32,6 +32,7 @@ const tendy = (id: string, name: string, parent: TendyId | null, role: RoleId): 
   components: [],
   holds: HOLDS_NOTHING,
   readings: [],
+  knownBy: [],
 })
 
 const home = tendy("t-juniper", "Juniper", null, GARDENER)
@@ -317,6 +318,29 @@ test("a PR number typed lists the Tendies that name it and never a number one di
     data: { ...world().data, tendies: [home, worker("t-overview", "THE-7411 overview table · PR #4455"), worker("t-holds", "#3455 settle holds"), worker("t-blueprint", "#4459 blueprint covers holds")] },
   }
   expect(drawn("4455", numbered)).toEqual([["Tendies", ["THE-7411 overview table · PR #4455"]]])
+})
+
+describe("a Tendy found by what a toolkit says it is known by", () => {
+  const LINK = "https://github.com/acme/shop/pull/1234"
+  const fixer: Tendy = { ...worker("t-ash", "Ash"), knownBy: ["Holds acme/shop #1234", LINK] }
+  const holding: PaletteWorld = { ...world(), data: { ...world().data, tendies: [home, fixer, worker("t-pairing", "Phone pairing")] } }
+  const found = (query: string) => sectionsOf(query, holding).flatMap((section) => section.rows.map((row) => [row.label, row.sub]))
+
+  test("a PR number, with or without its #, finds the Tendy holding it, and the line under it says why", () => {
+    expect([found("1234"), found("#1234")]).toEqual([[["Ash", "Holds acme/shop #1234"]], [["Ash", "Holds acme/shop #1234"]]])
+  })
+
+  test("a pull request's link pasted in finds the Tendy holding it", () => {
+    expect(found(LINK)).toEqual([["Ash", LINK]])
+  })
+
+  test("a Tendy found by its own name keeps its usual line", () => {
+    expect(found("ash")).toEqual([["Ash", "Workers · in Home"]])
+  })
+
+  test("a number one digit off finds nothing", () => {
+    expect(found("1235")).toEqual([])
+  })
 })
 
 test("through a door that offers no spawning, archive, health or terminal, the palette jumps to gardens and Tendies alone and says so", () => {

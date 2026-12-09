@@ -143,7 +143,8 @@
               }
             }
           }
-        ]
+        ],
+        "knownBy": []
       },
       {
         "id": "t-moss",
@@ -218,7 +219,8 @@
             "kind": "looks"
           }
         },
-        "readings": []
+        "readings": [],
+        "knownBy": []
       },
       {
         "id": "t-tidal-wren",
@@ -283,7 +285,8 @@
             "kind": "looks"
           }
         },
-        "readings": []
+        "readings": [],
+        "knownBy": []
       },
       {
         "id": "t-quiet-heron",
@@ -347,7 +350,8 @@
             "kind": "looks"
           }
         },
-        "readings": []
+        "readings": [],
+        "knownBy": []
       },
       {
         "id": "t-calm-moth",
@@ -412,7 +416,8 @@
             "kind": "looks"
           }
         },
-        "readings": []
+        "readings": [],
+        "knownBy": []
       },
       {
         "id": "t-dusk-otter",
@@ -475,7 +480,8 @@
             "kind": "looks"
           }
         },
-        "readings": []
+        "readings": [],
+        "knownBy": []
       },
       {
         "id": "t-fern",
@@ -552,7 +558,8 @@
             "kind": "looks"
           }
         },
-        "readings": []
+        "readings": [],
+        "knownBy": []
       },
       {
         "id": "t-ember",
@@ -695,7 +702,8 @@
             "garden": "t-fern"
           }
         },
-        "readings": []
+        "readings": [],
+        "knownBy": []
       },
       {
         "id": "t-reed",
@@ -780,7 +788,8 @@
             "kind": "looks"
           }
         },
-        "readings": []
+        "readings": [],
+        "knownBy": []
       },
       {
         "id": "t-still-sedge",
@@ -844,7 +853,8 @@
             "kind": "looks"
           }
         },
-        "readings": []
+        "readings": [],
+        "knownBy": []
       },
       {
         "id": "t-pale-rush",
@@ -907,7 +917,8 @@
             "kind": "looks"
           }
         },
-        "readings": []
+        "readings": [],
+        "knownBy": []
       }
     ],
     "asks": [
@@ -920,7 +931,9 @@
         "version": 1,
         "changes": [],
         "overdue": false,
-        "argument": { "kind": "none" },
+        "argument": {
+          "kind": "none"
+        },
         "context": "The rate limiter takes one cap.",
         "questions": [
           {
@@ -962,7 +975,9 @@
         "version": 1,
         "changes": [],
         "overdue": false,
-        "argument": { "kind": "none" },
+        "argument": {
+          "kind": "none"
+        },
         "context": "Maple wants to install packages in its checkout.",
         "questions": [
           {
@@ -1008,7 +1023,9 @@
           "version": 1,
           "changes": [],
           "overdue": false,
-          "argument": { "kind": "none" },
+          "argument": {
+            "kind": "none"
+          },
           "context": "The rate limiter takes one cap.",
           "questions": [
             {
@@ -1131,7 +1148,9 @@
       {
         "id": "th-rounding-1",
         "tendy": "t-moss",
-        "from": { "kind": "person" },
+        "from": {
+          "kind": "person"
+        },
         "about": {
           "kind": "page",
           "page": "rounding-notes",
@@ -1530,7 +1549,10 @@
     "moves": [
       {
         "id": "move-willow",
-        "by": { "kind": "tendy", "tendy": "t-moss" },
+        "by": {
+          "kind": "tendy",
+          "tendy": "t-moss"
+        },
         "asker": "Moss",
         "tendy": "t-dusk-otter",
         "name": "Willow",
@@ -1539,10 +1561,27 @@
         "about": "from Moss's garden into Fern's garden",
         "why": "the billing work lives in Fern now",
         "at": "2026-11-11T11:30:00.000Z",
-        "changes": [{ "id": "gate.safety", "label": "Safety", "critical": true, "was": "reviewing", "becomes": "yolo" }],
-        "above": { "from": ["t-juniper"], "to": ["t-juniper"] },
+        "changes": [
+          {
+            "id": "gate.safety",
+            "label": "Safety",
+            "critical": true,
+            "was": "reviewing",
+            "becomes": "yolo"
+          }
+        ],
+        "above": {
+          "from": [
+            "t-juniper"
+          ],
+          "to": [
+            "t-juniper"
+          ]
+        },
         "due": "2026-11-12T11:30:00.000Z",
-        "waiting": ["t-fern"]
+        "waiting": [
+          "t-fern"
+        ]
       }
     ]
   }

@@ -41,8 +41,8 @@ const pushed = (version: number, approved: boolean): Pull => ({
 })
 
 describe("the held pull requests stand in a pipeline, by code", () => {
-  test("pr publishes the pipeline as a list, and the train as a graph", () => {
-    expect(pr.publishes.map((one) => [String(one.name), one.shape])).toEqual([[PIPELINE, "list"], ["train", "graph"]])
+  test("pr publishes the pipeline as a list, the train as a graph, and what each holder is known by", () => {
+    expect(pr.publishes.map((one) => [String(one.name), one.shape])).toEqual([[PIPELINE, "list"], ["train", "graph"], ["knownBy", "known-by"]])
   })
 
   test("a pull request whose every gate and merge rule holds at its head waits on the person to merge it, by code: no letter, ask or start", async () => {

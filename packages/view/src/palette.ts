@@ -50,6 +50,7 @@ type Candidate = {
   readonly label: string
   readonly sub: string
   readonly keywords: readonly string[]
+  readonly knownBy: readonly string[]
   readonly identity: readonly string[]
   readonly run: PaletteRun
 }
@@ -91,13 +92,13 @@ const groupsOf = (query: string, { data, home, onScreen, archived, offered, arra
   const shown = onScreen === home.id ? undefined : byId.get(onScreen)
   const here = shown === undefined ? { id: home.id, name: HOME_NAME } : { id: shown.id, name: shown.name }
   const actions: readonly Candidate[] = ([
-    { id: "spawn", icon: "sprout", label: "Start a Tendy", sub: `in ${here.name}`, keywords: ["new", "spawn"], identity: [], run: { kind: "spawn", parent: here.id } },
-    { id: "archive", icon: "archive", label: "Archive", sub: "Restore or delete what was archived", keywords: [], identity: [], run: { kind: "open", subject: { kind: "archive" } } },
-    { id: "health", icon: "health", label: "Health", sub: "Each machine's build, start and what went wrong", keywords: ["daemon", "log"], identity: [], run: { kind: "open", subject: { kind: "health" } } },
+    { id: "spawn", icon: "sprout", label: "Start a Tendy", sub: `in ${here.name}`, keywords: ["new", "spawn"], knownBy: [], identity: [], run: { kind: "spawn", parent: here.id } },
+    { id: "archive", icon: "archive", label: "Archive", sub: "Restore or delete what was archived", keywords: [], knownBy: [], identity: [], run: { kind: "open", subject: { kind: "archive" } } },
+    { id: "health", icon: "health", label: "Health", sub: "Each machine's build, start and what went wrong", keywords: ["daemon", "log"], knownBy: [], identity: [], run: { kind: "open", subject: { kind: "health" } } },
   ] as const satisfies readonly (Candidate & { readonly id: keyof typeof ACTION_OFFERS })[]).filter((action) => offered[ACTION_OFFERS[action.id]])
   const arranging: readonly Candidate[] = [
-    { id: "split", icon: "split_right", label: "Split right", sub: `${here.name} in a second pane`, keywords: ["pane", "beside"], identity: [], run: { kind: "split" } },
-    { id: "window", icon: "window", label: "Open in its own window", sub: `${here.name} in a window of its own`, keywords: [], identity: [], run: { kind: "window" } },
+    { id: "split", icon: "split_right", label: "Split right", sub: `${here.name} in a second pane`, keywords: ["pane", "beside"], knownBy: [], identity: [], run: { kind: "split" } },
+    { id: "window", icon: "window", label: "Open in its own window", sub: `${here.name} in a window of its own`, keywords: [], knownBy: [], identity: [], run: { kind: "window" } },
   ] as const satisfies readonly (Candidate & { readonly id: keyof Arrange })[]
   const arranged = arranging.filter((action) => arrange[action.id as keyof Arrange])
   const listed: readonly Candidate[] = data.tendies
@@ -108,6 +109,7 @@ const groupsOf = (query: string, { data, home, onScreen, archived, offered, arra
       label: tendy.name,
       sub: `${roleName(tendy)} · in ${placeOf(tendy)}`,
       keywords: [tendy.id],
+      knownBy: tendy.knownBy,
       identity: [tendy.name, tendy.id],
       run: { kind: "open", subject: { kind: "tendy", tendy: tendy.id } },
     }))
@@ -117,6 +119,7 @@ const groupsOf = (query: string, { data, home, onScreen, archived, offered, arra
     label: `Terminal: ${name}`,
     sub: `A shell on ${machine}`,
     keywords: ["shell", tendy],
+    knownBy: [],
     identity: [name, tendy],
     run: { kind: "open", subject: { kind: "terminal", tendy } },
   })
@@ -127,6 +130,7 @@ const groupsOf = (query: string, { data, home, onScreen, archived, offered, arra
     label: HOME_NAME,
     sub: tendiesWords(listed.length),
     keywords: [home.name, home.id],
+    knownBy: home.knownBy,
     identity: [HOME_NAME, home.name, home.id],
     run: { kind: "open", subject: { kind: "home" } },
   }
@@ -138,6 +142,7 @@ const groupsOf = (query: string, { data, home, onScreen, archived, offered, arra
       label: line.name,
       sub: `Archived ${roleName(line)} · restore and open`,
       keywords: [line.id, line.why ?? ""],
+      knownBy: [],
       identity: [line.name, line.id],
       run: { kind: "restore", tendy: line.id, name: line.name },
     }))
@@ -174,9 +179,17 @@ const rankerOf = (history: PaletteHistory, now: number, query: string) => {
 
 const plain = (row: Candidate): PaletteRow => ({ id: row.id, icon: row.icon, label: row.label, parts: [{ text: row.label, matched: false }], sub: row.sub, run: row.run })
 
-const shownMatch = (row: Candidate, match: SearchMatch): PaletteRow => ({
+type Scorer = ReturnType<typeof searchScorer>
+
+const foundBy = (row: Candidate, score: Scorer): string => {
+  if (score(row.label, row.sub, row.keywords) !== null) return row.sub
+  return row.knownBy.find((words) => score(row.label, words, row.keywords) !== null) ?? row.sub
+}
+
+const shownMatch = (row: Candidate, match: SearchMatch, score: Scorer): PaletteRow => ({
   ...plain(row),
   parts: match.ranges.length === 0 ? [{ text: row.label, matched: false }] : labelParts(row.label, match.ranges),
+  sub: foundBy(row, score),
 })
 
 const rankedSections = (rawQuery: string, world: PaletteWorld): readonly Section[] => {
@@ -190,8 +203,8 @@ const rankedSections = (rawQuery: string, world: PaletteWorld): readonly Section
     if (query.length === 0) return { label, rows: rows.slice(0, limit).map(plain), best: undefined }
     const scored = rows
       .flatMap((row) => {
-        const match = score(row.label, row.sub, row.keywords)
-        return match === null ? [] : [{ row: shownMatch(row, match), ranked: ranker(row.id, match) }]
+        const match = score(row.label, row.sub, [...row.keywords, ...row.knownBy])
+        return match === null ? [] : [{ row: shownMatch(row, match, score), ranked: ranker(row.id, match) }]
       })
       .sort((a, b) => compareRanked(a.ranked, b.ranked))
     return { label, rows: scored.slice(0, limit).map(({ row }) => row), best: scored[0]?.ranked }
