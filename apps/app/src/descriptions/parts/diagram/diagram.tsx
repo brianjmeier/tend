@@ -13,6 +13,7 @@ import { useScroll } from "../../../transcript/scroll"
 import { Card } from "../../card"
 import { Trouble } from "../../could-not-draw"
 import { useLive } from "../../live"
+import { useCanvasSeat } from "../../selection"
 import { BadgeChip, TONE_LOOK } from "../badge/badge"
 import { drawn } from "../drawing"
 import { useEndedNames, type EndedName } from "../graph/graph"
@@ -332,7 +333,9 @@ function DiagramCanvas({ name, kind, model }: { readonly name: string; readonly 
     [kind, model, measured],
   )
 
-  const laid = useMemo(() => layDiagram(shaped, roomWidth), [shaped, roomWidth])
+  const seat = useCanvasSeat()
+  const room = seat === null ? roomWidth : seat.room.width
+  const laid = useMemo(() => layDiagram(shaped, room), [shaped, room])
 
   const connectedTo = useMemo(() => {
     if (focused === null) return null
@@ -351,7 +354,7 @@ function DiagramCanvas({ name, kind, model }: { readonly name: string; readonly 
     .filter(({ placed }) => placed.callout === null)
 
   return (
-    <section data-diagram={kind} data-wide="" className="flex w-full min-w-0 flex-col gap-2.5">
+    <section data-diagram={kind} data-wide={seat === null ? undefined : ""} className="flex w-full min-w-0 flex-col gap-2.5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="m-0 text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">{name}</h3>
         <span className="font-mono text-fact uppercase text-muted">{kind}</span>
