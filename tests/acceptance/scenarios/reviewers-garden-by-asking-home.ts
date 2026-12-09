@@ -1,9 +1,15 @@
 import { expect } from "bun:test"
 
 import { SayId, startedBy, type Answer, type Json, type TendyId } from "../../../packages/protocol/src/index"
-import type { Daemon, Daemons } from "../harness"
+import { CODE_FOLDER, type Daemon, type Daemons } from "../harness"
 import type { Scenario } from "../scenario"
-import { PERSON, agentSaid, callAs, eventually, homeTendy, start, transcript, yoloAt } from "../steps"
+import { PERSON, agentSaid, callAs, eventually, homeTendy, role, start, transcript, yoloAt } from "../steps"
+
+const GARDENER_FILE = `${CODE_FOLDER}/roles/gardener.ts`
+
+const PICKS = `"pantry.take"]`
+
+const PICKS_WITH_SETTINGS = `"pantry.take", "settings.read", "settings.change"]`
 
 const SET_IDS = ["roles.carry", "roles.board", "automations"]
 
@@ -19,6 +25,13 @@ const chosenIn = async (daemon: Daemon, garden: TendyId): Promise<readonly (read
 const questions = async (daemon: Daemon): Promise<readonly string[]> => (await daemon.call("asks.list", {}, PERSON)).flatMap((ask) => ask.questions.map((one) => one.question))
 
 const doneOf = (answer: Answer): Readonly<Record<string, Json>> => (answer.kind === "done" ? (answer.done as Readonly<Record<string, Json>>) : {})
+
+const withSettings = async (daemons: Daemons): Promise<void> => {
+  const files = daemons.world(0).files
+  const before = new TextDecoder().decode(await files.read(GARDENER_FILE))
+  await files.writeAtomic(GARDENER_FILE, new TextEncoder().encode(before.replace(PICKS, PICKS_WITH_SETTINGS)))
+  await eventually(daemons, () => daemons.daemon(0).call("roles.words", { role: role("gardener") }, PERSON), (now) => now.tools.includes("settings.change"))
+}
 
 const homeTurn = async (daemons: Daemons, home: TendyId, words: string, said: string): Promise<void> => {
   daemons.program(0).play([{ kind: "say", text: said }])
@@ -37,6 +50,7 @@ export const reviewersGardenByAskingHome: Scenario = {
   run: async (daemons) => {
     const daemon = daemons.daemon(0)
     const program = daemons.program(0)
+    await withSettings(daemons)
     const home = await homeTendy(daemon)
     await yoloAt(daemon, home)
     await homeTurn(daemons, home, "Set up a garden that reviews pull requests.", "I will set up the reviews garden.")
