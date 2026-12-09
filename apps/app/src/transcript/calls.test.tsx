@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
 import type { ReactNode } from "react"
 
-import { GIVE_CALL, NO_EDITS, TendyId, type OpenItem, type Row, type ToolOutcome, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { GIVE_CALL, TendyId, type Called, type Edits, type OpenItem, type Row, type ToolOutcome, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { NO_ABOVE } from "../conversation/above"
 import { TimersContext } from "../kit/timers"
@@ -37,13 +37,19 @@ const PAGING: Paging = { history: { earlier: false, gaps: [], loading: false, no
 
 const DONE: ToolOutcome = { kind: "done" }
 
-const call = (tool: string, line: string, outcome: ToolOutcome): TranscriptRow => ({ kind: "tool", tool, input: { kind: "said", input: { line } }, output: `${line}: ok`, outcome, cut: { kind: "whole" }, edits: NO_EDITS })
+const NO_EDITS: Edits = { files: [], cut: { kind: "whole" }, added: 0, removed: 0 }
 
-const mail: TranscriptRow = { kind: "tool", tool: "messages.mail", input: { kind: "said", input: { to: FERN, body: "The shelf is up." } }, output: "", outcome: DONE, cut: { kind: "whole" }, edits: NO_EDITS }
+const TEND: Called = { kind: "tend" }
+
+const shell = (line: string): Called => ({ kind: "program", does: "shell", title: "Bash", gist: line })
+
+const call = (tool: string, called: Called, line: string, outcome: ToolOutcome): TranscriptRow => ({ kind: "tool", tool, called, input: { kind: "said", input: { line } }, output: `${line}: ok`, outcome, cut: { kind: "whole" }, edits: NO_EDITS })
+
+const mail: TranscriptRow = { kind: "tool", tool: "messages.mail", called: TEND, input: { kind: "said", input: { to: FERN, body: "The shelf is up." } }, output: "", outcome: DONE, cut: { kind: "whole" }, edits: NO_EDITS }
 
 const rowsOf = (rows: readonly TranscriptRow[]): readonly Row[] => rows.map((row, n): Row => ({ n, at: "2026-11-11T11:30:00.000Z", row }))
 
-const RUNNING: OpenItem = { kind: "tool", item: "i-running", tool: "command", input: { kind: "said", input: { line: "bun test" } }, output: "" }
+const RUNNING: OpenItem = { kind: "tool", item: "i-running", tool: "Bash", called: shell("bun test"), input: { kind: "said", input: { line: "bun test" } }, output: "" }
 
 const page = (rows: readonly TranscriptRow[], open: readonly OpenItem[]): ReactNode => (
   <TimersContext.Provider value={manualClock(0)}>
@@ -79,15 +85,17 @@ const headings = (container: HTMLElement): readonly string[] => [...container.qu
 
 const groupOf = (container: HTMLElement, at: number): HTMLElement => container.querySelectorAll<HTMLElement>("[data-calls]")[at]!
 
-const command = (line: string): TranscriptRow => call("command", line, DONE)
+const command = (line: string): TranscriptRow => call("Bash", shell(line), line, DONE)
+
+const read = (path: string): TranscriptRow => call("Read", { kind: "program", does: "read", title: "Read", gist: path }, path, DONE)
 
 describe("a run of ended calls", () => {
   const RUN: readonly TranscriptRow[] = [
     { kind: "agent", words: "Looking at the shelf.", ended: { kind: "whole" } },
     command("ls jars"),
-    command("cat shelf.md"),
-    call("garden.about", "Tendy", DONE),
-    call("command", "bun build", { kind: "failed", why: "the build broke" }),
+    read("shelf.md"),
+    call("garden.about", TEND, "Tendy", DONE),
+    call("Bash", shell("bun build"), "bun build", { kind: "failed", why: "the build broke" }),
     command("bun build"),
     command("bun test"),
     command("git status"),
@@ -99,13 +107,13 @@ describe("a run of ended calls", () => {
   test("folds into one closed row saying what ran, while a failed call, a message, a short run and the running call each stay their own row", () => {
     const view = render(page(RUN, [RUNNING]))
     expect(headings(view.container)).toEqual([
-      "Ran 2 commands, used 1 tooldone",
-      "commandfailed",
+      "Ran 1 command, read 1 file, used 1 Tend tooldone",
+      "Runbun buildfailed",
       "Ran 3 commandsdone",
       "Message toFernThe shelf is up.",
-      "commanddone",
-      "commanddone",
-      "commandrunning",
+      "Runcat lid.mddone",
+      "Runcat label.mddone",
+      "Runbun testrunning",
     ])
     expect([...view.container.querySelectorAll("[data-calls]")].map((group) => within(group as HTMLElement).getAllByRole("button")[0]!.getAttribute("aria-expanded"))).toEqual(["false", "false"])
     expect(view.container.querySelector("[data-calls-body]")).toBeNull()
@@ -114,17 +122,17 @@ describe("a run of ended calls", () => {
   test("opens to each call, every one still folded on its own", () => {
     const view = render(page(RUN, []))
     const group = groupOf(view.container, 0)
-    fireEvent.keyDown(within(group).getByRole("button", { name: /Ran 2 commands/ }), { key: "Enter" })
+    fireEvent.keyDown(within(group).getByRole("button", { name: /Ran 1 command, read 1 file/ }), { key: "Enter" })
     const calls = within(group.querySelector<HTMLElement>("[data-calls-body]")!).getAllByRole("button")
     expect(calls.map((one) => one.getAttribute("aria-expanded"))).toEqual(["false", "false", "false"])
     fireEvent.click(calls[1]!)
-    expect(group.textContent).toContain("cat shelf.md: ok")
+    expect(group.textContent).toContain("shelf.md: ok")
   })
 
   test("folds the two calls above when the running one ends as the third", () => {
     const two = [command("ls"), command("pwd")]
     const view = render(page(two, [RUNNING]))
-    expect([view.container.querySelectorAll("[data-calls]").length, headings(view.container)]).toEqual([0, ["commanddone", "commanddone", "commandrunning"]])
+    expect([view.container.querySelectorAll("[data-calls]").length, headings(view.container)]).toEqual([0, ["Runlsdone", "Runpwddone", "Runbun testrunning"]])
     view.rerender(page([...two, command("bun test")], []))
     expect(headings(view.container)).toEqual(["Ran 3 commandsdone"])
   })
@@ -144,13 +152,13 @@ describe("a run of ended calls", () => {
   })
 
   const BREAKERS: readonly (readonly [string, TranscriptRow])[] = [
-    ["a failed call", call("command", "bun build", { kind: "failed", why: "the build broke" })],
-    ["a blocked call", call("command", "rm -r jars", { kind: "blocked", why: "Safety said no" })],
+    ["a failed call", call("Bash", shell("bun build"), "bun build", { kind: "failed", why: "the build broke" })],
+    ["a blocked call", call("Bash", shell("rm -r jars"), "rm -r jars", { kind: "blocked", why: "Safety said no" })],
     ["a message", mail],
     ["thinking", { kind: "thinking", words: "The lids come next.", cut: { kind: "whole" } }],
-    ["a drawing", { kind: "tool", tool: "board.draw", input: { kind: "said", input: { region: "shelf" } }, output: "", outcome: DONE, cut: { kind: "whole" }, edits: NO_EDITS }],
-    ["a question", { kind: "tool", tool: "messages.ask", input: { kind: "said", input: { questions: [{ question: "Which shelf?" }] } }, output: "", outcome: DONE, cut: { kind: "whole" }, edits: NO_EDITS }],
-    ["a given file", { kind: "tool", tool: GIVE_CALL, input: { kind: "said", input: { path: "/work/sheet.csv" } }, output: JSON.stringify({ kind: "done", done: { id: "0a13cbcf", name: "sheet.csv", bytes: 2048 } }), outcome: DONE, cut: { kind: "whole" }, edits: NO_EDITS }],
+    ["a drawing", { kind: "tool", tool: "board.draw", called: TEND, input: { kind: "said", input: { region: "shelf" } }, output: "", outcome: DONE, cut: { kind: "whole" }, edits: NO_EDITS }],
+    ["a question", { kind: "tool", tool: "messages.ask", called: TEND, input: { kind: "said", input: { questions: [{ question: "Which shelf?" }] } }, output: "", outcome: DONE, cut: { kind: "whole" }, edits: NO_EDITS }],
+    ["a given file", { kind: "tool", tool: GIVE_CALL, called: TEND, input: { kind: "said", input: { path: "/work/sheet.csv" } }, output: JSON.stringify({ kind: "done", done: { id: "0a13cbcf", name: "sheet.csv", bytes: 2048 } }), outcome: DONE, cut: { kind: "whole" }, edits: NO_EDITS }],
   ]
 
   test.each(BREAKERS)("ends at %s", (_, breaker) => {
@@ -161,6 +169,6 @@ describe("a run of ended calls", () => {
 
 describe("the words for a run", () => {
   test("count each kind in the order it first ran", () => {
-    expect([groupWords(["other", "command", "command"]), groupWords(["command"]), groupWords(["other", "other"])]).toEqual(["Used 1 tool, ran 2 commands", "Ran 1 command", "Used 2 tools"])
+    expect([groupWords(["read", "shell", "shell", "read", "search", "search", "tend"]), groupWords(["shell"]), groupWords(["codemode", "mcp"])]).toEqual(["Read 2 files, ran 2 commands, searched twice, used 1 Tend tool", "Ran 1 command", "Ran 1 program, made 1 MCP call"])
   })
 })

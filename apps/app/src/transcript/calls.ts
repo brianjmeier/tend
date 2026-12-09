@@ -1,15 +1,30 @@
-import type { Row, TranscriptRow } from "../../../../packages/protocol/src/index"
+import type { Called, Row, ToolKind, TranscriptRow } from "../../../../packages/protocol/src/index"
 import { drawsNothing, plainCall } from "./rows"
 
-export type CallKind = "command" | "other"
+export type CallKind = ToolKind | "tend"
 
-export const kindOf = (tool: string): CallKind => (tool === "command" ? "command" : "other")
+export const kindOf = (called: Called): CallKind => {
+  if (called.kind === "program") return called.does
+  if (called.kind === "code") return "codemode"
+  return "tend"
+}
 
-const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`
+const counted = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`
+
+const times = (count: number): string => (count === 1 ? "once" : count === 2 ? "twice" : `${count} times`)
 
 const SAID: Readonly<Record<CallKind, (count: number) => string>> = {
-  command: (count) => `ran ${counted(count, "command")}`,
-  other: (count) => `used ${counted(count, "tool")}`,
+  shell: (count) => `ran ${counted(count, "command", "commands")}`,
+  read: (count) => `read ${counted(count, "file", "files")}`,
+  write: (count) => `wrote ${counted(count, "file", "files")}`,
+  edit: (count) => `edited ${counted(count, "file", "files")}`,
+  search: (count) => `searched ${times(count)}`,
+  web: (count) => `fetched ${counted(count, "page", "pages")}`,
+  skill: (count) => `read ${counted(count, "skill", "skills")}`,
+  mcp: (count) => `made ${counted(count, "MCP call", "MCP calls")}`,
+  codemode: (count) => `ran ${counted(count, "program", "programs")}`,
+  tend: (count) => `used ${counted(count, "Tend tool", "Tend tools")}`,
+  other: (count) => `used ${counted(count, "tool", "tools")}`,
 }
 
 export const groupWords = (kinds: readonly CallKind[]): string => {

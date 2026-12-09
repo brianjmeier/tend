@@ -9,7 +9,7 @@ const DONE = { words: "done", tone: "faint" } as const
 
 export function CallGroup({ calls, nameOf, programOf }: { readonly calls: readonly Call[]; readonly nameOf: NameOf; readonly programOf: ProgramOf }) {
   const [open, setOpen] = useState(false)
-  const words = groupWords(calls.map((one) => kindOf(one.row.tool)))
+  const words = groupWords(calls.map((one) => kindOf(one.row.called)))
   const heading = (
     <>
       <span className="shrink-0">
