@@ -1315,8 +1315,8 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
 
   test("a head whose garden makes its role carry the loop Tend ships starts a Builder under itself with review-loop.start, and the same key and brief start none", async () => {
     const daemon = await heading("yolo")
-    const first = await act(daemon, AS_GARDENER, "review-loop.start", { brief: "Build the shelf.", key: "shelf" })
-    const again = await act(daemon, AS_GARDENER, "review-loop.start", { brief: "Build the shelf.", key: "shelf" })
+    const first = await act(daemon, AS_GARDENER, "review-loop.start", { brief: "Build the shelf.", key: "shelf", waitsOn: [] })
+    const again = await act(daemon, AS_GARDENER, "review-loop.start", { brief: "Build the shelf.", key: "shelf", waitsOn: [] })
     const builders = (await linesOf(daemon)).filter((one) => one.role === "builder").map((one) => [one.id, one.parent])
     await daemon.stop()
     expect([first.kind, again, builders]).toEqual(["done", first, [[startedBy(first), daemon.head]]] as never)
@@ -1376,7 +1376,7 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
   const refusalOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 
   const handingIn = async (daemon: Heading, run: Act) => {
-    const started = await run(daemon, AS_GARDENER, "review-loop.start", { brief: "Teach the shelf to hold jars.", key: "shelf" })
+    const started = await run(daemon, AS_GARDENER, "review-loop.start", { brief: "Teach the shelf to hold jars.", key: "shelf", waitsOn: [] })
     const builder = startedBy(started)
     if (builder === null) throw new Error(JSON.stringify(started))
     await launchedAs(daemon, AS_BUILDER)

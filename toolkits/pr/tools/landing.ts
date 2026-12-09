@@ -47,7 +47,7 @@ export const landingTools = {
     call: async (tend, input) => answered(await keepBlocks(tend, refOf(input), { facts: input.facts ?? null, open: input.open ?? [] })),
   }),
   merge: defineTool({
-    says: "Merge a pull request at the head GitHub shows now, by squash, merge or rebase. Only its tender (pr.tended) or the person's own press merges it. Refused while a gate GitHub judges is unmet or anything blocks it at that head, the person included. Where its base branch takes a merge queue, it joins the queue at that head instead and answers queued with its position: the queue lands it with its own method, so that is done.",
+    says: "Merge a pull request at the head GitHub shows now, by squash, merge or rebase. Only its tender (pr.tended), a listener of the Tendy that started its tender, or the person's own press merges it. Refused while a gate GitHub judges is unmet or anything blocks it at that head, the person included. Where its base branch takes a merge queue, it joins the queue at that head instead and answers queued with its position: the queue lands it with its own method, so that is done. When GitHub answers no, the refusal is denied in GitHub's words.",
     input: { ...PR, how: { type: "string", enum: MERGE_HOWS } },
     onlyReads: false,
     call: async (tend, input) => answered(await merge(tend, refOf(input), input.how)),

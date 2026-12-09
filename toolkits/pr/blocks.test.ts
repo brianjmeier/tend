@@ -245,7 +245,7 @@ describe("the refusal a merge, close, ready or auto-merge press meets (53bec6d78
   })
 
   test("pr.view's list says each open block, who set it, when and what ends it", () => {
-    expect(blocksView([set("GAR-12", "tendy:t-1")], names)).toEqual([{ by: "GAR-12", setBy: "Fern", at: "2026-01-04T09:00:00.000Z", ends: "GAR-12 closes: done, canceled, a duplicate or gone" }])
+    expect(blocksView([set("GAR-12", "tendy:t-1")], names)).toEqual([{ by: "GAR-12", setBy: "Fern", at: "2026-01-04T09:00:00.000Z", ends: "GAR-12 closes: done, canceled, a duplicate or gone", byThePerson: false }])
   })
 })
 

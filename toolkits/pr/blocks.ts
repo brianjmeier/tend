@@ -243,8 +243,10 @@ export const blockedRefusal = (number: number, book: Blocked | null, head: strin
   return `#${number} is blocked by ${open.map((set) => byWords(set.block, names)).join(", ")}: it does not merge, close, leave draft or turn auto-merge on, for anyone, the person included, until each block ends. pr.view says what ends each; pr.unblock removes one`
 }
 
+const byThePerson = (block: Block): boolean => block.kind === "action" && block.doer === "person"
+
 export const blocksView = (sets: readonly SetBlock[], names: Names) =>
-  sets.map((set) => ({ by: byWords(set.block, names), setBy: names(set.by), at: stamp(set.at), ends: endsWords(set.block, names) }))
+  sets.map((set) => ({ by: byWords(set.block, names), setBy: names(set.by), at: stamp(set.at), ends: endsWords(set.block, names), byThePerson: byThePerson(set.block) }))
 
 export const withoutLifted = (book: Blocked, lifted: readonly SetBlock[]): Blocked => {
   const gone = (block: Block): boolean => lifted.some((one) => sameBlock(one.block, block))

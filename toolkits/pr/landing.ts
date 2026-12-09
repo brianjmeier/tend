@@ -1,6 +1,6 @@
-import { decodeWith, flag, refusesNothing, tendyAbove, type Json, type SettingDeclaration, type Tend } from "tend"
+import { decodeWith, flag, refusesNothing, tendyAbove, type Answer, type Json, type SettingDeclaration, type Tend } from "tend"
 
-import { client, isAnsweredNo, type Client, type Read } from "../github/client"
+import { client, faultWords, isAnsweredNo, type Client, type Fault, type Read } from "../github/client"
 import { absentOr, keptFacts, queueEntry, shape, tends, type MergeMethod, type PrFacts } from "../github/facts"
 import { commented, NAME, ownWords } from "../garden/voice"
 import { actingOf, handOfActing, UNDRAWN_WORDS } from "./acting"
@@ -543,9 +543,26 @@ const forgotten = (now: PrRecord): PrRecord => ({ ...now, blocked: null, nudged:
 
 const enqueuedShape = shape({ enqueuePullRequest: shape({ mergeQueueEntry: absentOr(queueEntry, null) }) })
 
+const GITHUB_SAID_NO = "GitHub answered no: "
+
+const githubWords = (fault: Fault): string => {
+  if (fault.kind === "tried") return githubWords(fault.last)
+  if (fault.kind === "status") return fault.message ?? `HTTP ${fault.status}`
+  if (fault.kind === "graphql") return fault.why
+  return faultWords(fault)
+}
+
+const mergeRefusal = (fault: Fault, ref: PrRef, what: string): Refused => {
+  const refusal = wroteRefusal(fault, ref, what)
+  return refusal.refusing === "unreachable" && isAnsweredNo(fault) ? denied(`${GITHUB_SAID_NO}${githubWords(fault)}`) : refusal
+}
+
+export const githubSaidNo = (answer: Answer): string | null =>
+  answer.kind === "refused" && answer.refusal.kind.kind === "denied" && answer.refusal.why.startsWith(GITHUB_SAID_NO) ? answer.refusal.why.slice(GITHUB_SAID_NO.length) : null
+
 const enqueued = async (tend: Tend, github: Client, ref: PrRef, facts: PrFacts): Promise<Wrote> => {
   const sent = await sentOnce(tend, github, (within) => within.graphql(ENQUEUE, { id: facts.id, head: facts.head }))
-  if (sent.kind === "fault") return wroteRefusal(sent.fault, ref, "adding it to the merge queue")
+  if (sent.kind === "fault") return mergeRefusal(sent.fault, ref, "adding it to the merge queue")
   const read = decodeWith(enqueuedShape, sent.value)
   return wrote({ queued: ref.number, head: facts.head, position: read.kind === "decoded" ? (read.value.enqueuePullRequest.mergeQueueEntry?.position ?? null) : null })
 }
@@ -562,7 +579,7 @@ export const merge = async (tend: Tend, ref: PrRef, how: MergeHow): Promise<Wrot
   if (facts.queuePosition !== null) return wrote({ queued: ref.number, head: facts.head, position: facts.queuePosition })
   if (facts.mergeQueue) return enqueued(tend, github, ref, facts)
   const sent = await sentOnce(tend, github, (within) => within.rest("PUT", `${pullPath(ref)}/merge`, { merge_method: how, sha: facts.head }))
-  if (sent.kind === "fault") return wroteRefusal(sent.fault, ref, "the merge")
+  if (sent.kind === "fault") return mergeRefusal(sent.fault, ref, "the merge")
   const forgot = await change(tend, ref, (now) => ({ record: forgotten(now), value: null }))
   await markStand(tend, ref, null)
   return wrote({ merged: ref.number, head: facts.head, how, ...(forgot.kind === "refused" ? { troubles: [`merged, but what blocked it was not forgotten: ${forgot.why}`] } : {}) })

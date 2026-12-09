@@ -143,12 +143,12 @@ describe("failures are classified from what GitHub answered", () => {
   test("GitHub answering no, with a typed error that is not a passing one or a 4xx, is told apart from a fault that may clear, by the fault's kind and type alone", () => {
     const faults: readonly Fault[] = [
         { kind: "graphql", type: "UNPROCESSABLE", path: ["done"], why: "Pull request is in clean status" },
-        { kind: "status", status: 422 },
-        { kind: "tried", tries: 3, last: { kind: "status", status: 403 } },
-        { kind: "status", status: 429 },
-        { kind: "status", status: 502 },
+        { kind: "status", status: 422, message: null },
+        { kind: "tried", tries: 3, last: { kind: "status", status: 403, message: null } },
+        { kind: "status", status: 429, message: null },
+        { kind: "status", status: 502, message: null },
         { kind: "timeout" },
-        { kind: "tried", tries: 3, last: { kind: "status", status: 503 } },
+        { kind: "tried", tries: 3, last: { kind: "status", status: 503, message: null } },
         { kind: "resting", until: "2026-01-05T10:00:00Z" },
         { kind: "no-sign-in" },
         { kind: "graphql", type: null, path: [], why: "Something went wrong while executing your query. This may be the result of a timeout" },
@@ -253,11 +253,11 @@ describe("writes", () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
     const http = g.world.http
-    http.respond("PUT", MERGE, status(422, [], ""))
+    http.respond("PUT", MERGE, status(422, [], '{"message": "Pull Request is not mergeable"}'))
 
     const { answer: answered } = await drive(g, client(tend).restWrite("PUT", "/repos/o/r/pulls/1/merge", null, { kind: "safe" }), 1_000, 600_000)
 
-    expect(answered).toEqual({ kind: "fault", fault: { kind: "status", status: 422 } })
+    expect(answered).toEqual({ kind: "fault", fault: { kind: "status", status: 422, message: "Pull Request is not mergeable" } })
     expect(sentTo(http.sent(), MERGE)).toBe(1)
   })
 
@@ -297,7 +297,7 @@ describe("writes", () => {
 
     const { answer: answered } = await drive(g, client(tend).restWrite("POST", "/repos/o/r/issues/1/comments", null, { kind: "unless", landed: unreadable }), 1_000, 600_000)
 
-    expect(answered).toEqual({ kind: "fault", fault: { kind: "status", status: 502 } })
+    expect(answered).toEqual({ kind: "fault", fault: { kind: "status", status: 502, message: null } })
     expect(sentTo(http.sent(), COMMENTS)).toBe(1)
   })
 })
@@ -355,6 +355,6 @@ describe("a text read", () => {
     const tend = g.wear("lander")
     g.world.http.respond("GET", "https://api.github.com/repos/o/r/actions/jobs/7/logs", status(404, [], '{"message": "Not Found"}'))
 
-    expect(await client(tend).restText("/repos/o/r/actions/jobs/7/logs")).toEqual({ kind: "fault", fault: { kind: "status", status: 404 } })
+    expect(await client(tend).restText("/repos/o/r/actions/jobs/7/logs")).toEqual({ kind: "fault", fault: { kind: "status", status: 404, message: "Not Found" } })
   })
 })

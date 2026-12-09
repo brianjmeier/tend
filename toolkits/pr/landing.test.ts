@@ -671,7 +671,7 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     comments(g, 1)
     await blockAs(person, "testRecord")
     shows(g, DRAFT)
-    expect(doneOf(await call(person, "pr.view", ONE)).blocked).toEqual([{ by: "testRecord", setBy: "the person", at: "2026-01-05T09:00:00.000Z", ends: "a test record is posted at its head and recorded with pr.proved" }])
+    expect(doneOf(await call(person, "pr.view", ONE)).blocked).toEqual([{ by: "testRecord", setBy: "the person", at: "2026-01-05T09:00:00.000Z", ends: "a test record is posted at its head and recorded with pr.proved", byThePerson: false }])
   })
 })
 
@@ -750,6 +750,54 @@ describe("who merges a pull request (AFTER-126)", () => {
     const { g } = plantedWith([onWords])
     const merged = await call(g.wear("fixer"), "pr.merge", { ...ONE, how: "squash" })
     expect([kindOf(merged), why(merged), g.world.http.sent()]).toEqual(["denied", "nobody tends o/r#1, and only its tender or the person's own press merges it: take it first with pr.take", []] as never)
+  })
+})
+
+describe("a listener of the Tendy that started a pull request's tender merges it", () => {
+  const merger = (heard: Answer[]) =>
+    defineToolkit({
+      id: "merger",
+      name: "Merger",
+      settings: [],
+      secrets: [],
+      tools: { idle: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => doneAll({}) } },
+      listens: [
+        {
+          id: "merge",
+          every: 60_000,
+          when: async () => (heard.length === 0 ? "once" : null),
+          then: async (tend: Tend) => {
+            heard.push(await tend.call("pr.merge", { ...ONE, how: "squash" }))
+            return { kind: "settled" as const }
+          },
+        },
+      ],
+      words: {},
+      publishes: {},
+      base: false,
+      supervises: null,
+      skills: [],
+      components: {},
+      results: [],
+      ended: async () => {},
+    })
+
+  test("the listener merges at the head, while the same Tendy calling on its own is refused, as is a Tendy that neither tends it nor started its tender", async () => {
+    const heard: Answer[] = []
+    const lead = defineRole({ id: "lead", tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["merger"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+    const g = garden({ toolkits: [github, planting, merger(heard)], roles: [role("fixer"), lead] })
+    signedIn(g.world.processes, "t0ken")
+    const starter = g.wear("lead")
+    const started = await starter.start({ role: "fixer", parent: actsFor(starter.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const fixer = g.tendOf((started.kind === "done" ? started.done.started : "") as TendyId)
+    await call(fixer, "pr.take", ONE)
+    const own = await call(starter, "pr.merge", { ...ONE, how: "squash" })
+    const other = await call(g.wear("fixer"), "pr.merge", { ...ONE, how: "squash" })
+    shows(g)
+    g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: head(1, 1) }))
+    await g.advance(60_000)
+    await g.acted()
+    expect([kindOf(own), kindOf(other), heard.map((one) => one.kind), allSent(g).filter((sent) => sent.method === "PUT").map((sent) => sent.body)]).toEqual(["denied", "denied", ["done"], [{ merge_method: "squash", sha: head(1, 1) }]] as never)
   })
 })
 

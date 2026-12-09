@@ -1,5 +1,5 @@
 ID: PLUG-33
-Status: ready-for-agent
+Status: in-review
 Type: feature
 Created: 2026-12-09
 Project: toolkit-plugins
@@ -74,3 +74,6 @@ Waits between tickets: `review-loop.start` also takes `waitsOn`, a required list
 - 2026-12-09: rebuilt on PLUG-32's shape: paths under `toolkits/review-loop/`, the land listener runs as the head and `pr.merge` admits the holder's starter, `pull.state` gains only `queued`, waiting tickets start through `build.assign`, the board's steps move to PLUG-34, and the name waits on Brian's word (ruling 5).
 - 2026-12-09: PLUG-35 (a Fixer told of approvals) and PLUG-36 (`pr.merge` and the merge queue) split out so each slice lands on its own.
 - 2026-12-09: PLUG-35 taken off Blocked by: landing reads no Fixer's mail, so this lands without it.
+- 2026-12-09: built; the land step is the end of the head's look, not a listener of its own, and runs only for an approved, untaken loop once CI is green (readying moved into it, so the old `ready` step is gone). `pr.merge` now answers a GitHub "no" as `denied`, its words starting "GitHub answered no: " and then GitHub's own (a status fault now carries GitHub's message); the flow tells and asks only on that answer, read with `githubSaidNo`, and treats `pr.merge`'s own refusals as a wait. `pr.merge`'s admission of the starter's listener lives in `actRefusal`, so it covers `pr.close` too. The record keeps the asked head as `askedAt` and the told head as `toldAt`. A waiting ticket is a `wait/<head>/<key>` record until its tickets merge. The board's "waits on you" stays with PLUG-34; only the "in the merge queue" step was added. Proof 9, the "Build and land" name, still waits on Brian's word.
+- 2026-12-09: review fixes: a pull request GitHub takes out of the merge queue reads `open` again (from `facts.queuePosition`) and the next look joins the queue again; a ticket's state outlives its Fixer as a `ticket/<head>/<key>` record, settled by `pr.view` while a wait names it, so a waiting ticket still starts; the look runs while only waits stand. Lean for Brian to confirm: a blank Draft press after the flow readied the pull request at that head is not undone; it raises the one ask instead (`BACK_TO_DRAFT`), as the ticket counts the person's Draft press as theirs to clear.
+- 2026-12-09: second review fixes: once GitHub answers no to a merge or to the queue at a head, the look sends no merge again at that head (`toldAt` holds it, as `askedAt` holds the ask); it retries only at a new head, and the holder's letter says so. A waited-on ticket whose Builder ends before it opens a pull request is kept as ended, so the ticket waiting raises the one waits-on-closed ask, which says the Builder ended, and starts nothing.

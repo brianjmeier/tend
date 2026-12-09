@@ -29,7 +29,7 @@ export type Fault =
   | { readonly kind: "timeout" }
   | { readonly kind: "cancelled" }
   | { readonly kind: "tried"; readonly tries: number; readonly last: Fault }
-  | { readonly kind: "status"; readonly status: number }
+  | { readonly kind: "status"; readonly status: number; readonly message: string | null }
   | { readonly kind: "decode"; readonly why: string }
   | { readonly kind: "graphql"; readonly type: string | null; readonly path: readonly string[]; readonly why: string }
 
@@ -169,6 +169,16 @@ type Asking = "asks again" | "asked again"
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 
+const messageShape = shape<{ readonly message: string | null }>({ message: absentOr(text, null) })
+
+const messageOf = (body: Uint8Array): string | null => {
+  try {
+    return decodedOr(messageShape, JSON.parse(decoder.decode(body)) as Json, { message: null }).message
+  } catch {
+    return null
+  }
+}
+
 const clientOver = (reach: Reach, shared: Shared): Client => {
   const now = (): number => reach.world.clock.now()
 
@@ -237,7 +247,7 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
       if (shared.signIn === asked) shared.signIn = shared.ask(signIn.token)
       return sendRaw(method, url, body, "asked again")
     }
-    if (answer.status < 200 || answer.status >= 300) return faulted({ kind: "status", status: answer.status })
+    if (answer.status < 200 || answer.status >= 300) return faulted({ kind: "status", status: answer.status, message: messageOf(answer.body) })
     return { kind: "read", value: answer.body }
   }
 

@@ -253,6 +253,7 @@ export const actRefusal = async (tend: Tend, ref: PrRef, act: string): Promise<R
   const me = acting.kind === "tendy" ? acting.tendy : null
   const tender = await recordedTender(tend, ref)
   if (me !== null && tender === me) return null
+  if (me !== null && tender !== null && tend.madeBy.kind === "listener" && getTendy(tend.roster(), tender)?.parent === me) return null
   if (tender === null) return denied(`nobody tends ${named(ref)}, and ${mayWords(act)}: take it first with pr.take`)
   const name = nameOf(tend, tender)
   return denied(`${name} tends ${named(ref)}, and ${mayWords(act)}: write to ${name} with messages.mail`)
