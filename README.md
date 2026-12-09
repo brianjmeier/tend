@@ -57,7 +57,7 @@ role's code, and Tend core has never heard of them.
 
 ## Developing
 
-Bun 1.4.2 or newer, and Rust for the window.
+Bun 1.4.4 or newer, and Rust for the window.
 
 ```sh
 bun install

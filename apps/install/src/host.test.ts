@@ -12,7 +12,7 @@ const contextFor = (platform: string, arch: string): HostContext => {
     arch,
     uid: 1000,
     bun: "/bin/bun",
-    bunVersion: "1.4.2",
+    bunVersion: "1.4.5",
     which: () => null,
     out: () => {},
     err: () => {},

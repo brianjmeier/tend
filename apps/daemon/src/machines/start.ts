@@ -107,6 +107,8 @@ export const LOOKS_APART_MS = 2 * START_PATIENCE_MS
 
 const STARTED: Watch = { kind: "started" }
 
+const CONNECTED: Event = { kind: "connected" }
+
 const nothing = (watch: Watch): Stepped => ({ watch, decision: "nothing" })
 
 export const next = (watch: Watch, event: Event, now: number): Stepped => {
@@ -138,7 +140,7 @@ export const keepStarted = async (machine: MachineId, link: Watched, starts: Sta
     else await step({ kind: "due", starting: starts.starting() })
     let waited = await until(link, clock, START_PATIENCE_MS, signal, connected)
     while (waited === "up") {
-      watch = next(watch, { kind: "connected" }, clock.now()).watch
+      watch = next(watch, CONNECTED, clock.now()).watch
       const left = await until(link, clock, null, signal, notConnected)
       waited = left === "up" ? await until(link, clock, PING_WAIT_MS, signal, connected) : left
     }

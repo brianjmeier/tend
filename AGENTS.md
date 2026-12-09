@@ -116,7 +116,7 @@ Every text an agent inside Tend reads follows the `writing-skills` skill. Put a 
 
 - `bun run check-types`
 - `bun run check-deps`
-- `bun run test` (Bun 1.4.2 or newer)
+- `bun run test` (Bun 1.4.4 or newer)
 - `bun run test:shell` for a change under `native/shell`
 - `bun run test:seal` for a change to the window's policy, its navigation
   rule or `native/shell/src/frames.js`

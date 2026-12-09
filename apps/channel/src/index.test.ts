@@ -30,7 +30,7 @@ const CHANNEL: Channel = {
   machine: { platform: "darwin", arch: "arm64", uid: UID, home: HOME },
   tools: { launchctl: "/bin/launchctl", pgrep: "/usr/bin/pgrep", ditto: "/usr/bin/ditto", osascript: "/usr/bin/osascript", tauri: `${REPO}/node_modules/.bin/tauri`, tar: "/usr/bin/tar", tarFlags: ["--no-mac-metadata"] },
   bun: BUN,
-  bunVersion: "1.4.2",
+  bunVersion: "1.4.5",
   env: [["PATH", "/usr/bin:/bin"], ["HOME", HOME], ["TAURI_SIGNING_PRIVATE_KEY", "a test key"], ["TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "a test password"]],
 }
 
@@ -261,7 +261,7 @@ describe("the guards before anything changes (from tooling/release/local-channel
 
   test("each refuses in its old words", async () => {
     expect(await refusedWith(() => {}, { ...CHANNEL, machine: { ...CHANNEL.machine, arch: "x64" } })).toEqual({ kind: "refused", why: "install:local publishes darwin-aarch64 only, and this is darwin-x64" })
-    expect(await refusedWith(() => {}, { ...CHANNEL, bunVersion: "1.3.2" })).toEqual({ kind: "refused", why: `${BUN} is bun 1.3.2, older than 1.4.2; put a newer bun first on PATH, e.g. PATH="/opt/homebrew/bin:$PATH"` })
+    expect(await refusedWith(() => {}, { ...CHANNEL, bunVersion: "1.3.2" })).toEqual({ kind: "refused", why: `${BUN} is bun 1.3.2, older than 1.4.4; put a newer bun first on PATH, e.g. PATH="/opt/homebrew/bin:$PATH"` })
     expect(await refusedWith((held) => held.bench.files.symlink("/elsewhere/node_modules", `${REPO}/node_modules`), CHANNEL)).toEqual({ kind: "refused", why: `${REPO}/node_modules is a link into another checkout, and bun install would change that checkout's dependencies; run bun install in ${REPO} first` })
     expect(await refusedWith((held) => held.bench.processes.scriptArgs("git", ["status", "--porcelain", "--untracked-files=no"], { kind: "ends", output: ended(0, " M apps/x.ts\n", "") }), CHANNEL)).toEqual({ kind: "refused", why: `${REPO} has uncommitted changes to tracked files; commit or stash them first` })
     expect(await refusedWith((held) => held.bench.processes.scriptArgs("git", ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"], { kind: "ends", output: ended(128, "", "fatal: no upstream configured") }), CHANNEL)).toEqual({ kind: "refused", why: "install:local publishes a branch that tracks one on origin, and t3/gardens tracks none; push it with git push -u origin t3/gardens first" })
