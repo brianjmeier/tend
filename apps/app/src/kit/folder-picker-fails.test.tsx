@@ -5,6 +5,7 @@ import { cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient, type Frame } from "../../../../packages/client/src/fake"
 import { TendyId } from "../../../../packages/protocol/src/index"
+import { Timed } from "../../test-support/descriptions/seen"
 import { renderOnTheMac } from "../../test-support/reach"
 import { FolderPicker, foldersOfGarden, foldersOnMachine, type FoldersOn } from "./folder-picker"
 
@@ -26,7 +27,12 @@ const client = () => {
   return fakeClient({ live: [], reachable: true, stream: [], script: { "folders.list": () => listed() } })
 }
 
-const picked = (place: FoldersOn) => renderOnTheMac(<FolderPicker title="Where it works" value={`${ME}/code/shelf`} takes="repository" place={place} onTake={() => {}} onClose={() => {}} />)
+const picked = (place: FoldersOn) =>
+  renderOnTheMac(
+    <Timed>
+      <FolderPicker title="Where it works" value={`${ME}/code/shelf`} takes="repository" place={place} onTake={() => {}} onClose={() => {}} />
+    </Timed>,
+  )
 
 describe("a folder picker whose listing fails before the daemon answers", () => {
   const PLACES: readonly (readonly [string, () => FoldersOn])[] = [

@@ -2,9 +2,9 @@ import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
-
+import { Timed } from "../../test-support/descriptions/seen"
 import { NumberField } from "./number-field"
-import { pressClass, StateDot } from "./primitives"
+import { IconButton, pressClass, StateDot } from "./primitives"
 import { Segmented } from "./segmented"
 import { Switch } from "./switch"
 
@@ -46,9 +46,31 @@ describe("the settings controls", () => {
   })
 
   test("on a phone a NumberField's input is at least as tall as the foot's presses", () => {
-    const view = render(<NumberField label="Hours" value={2} least={0} most={24} digits={2} unit="hours" onCommit={() => {}} />)
+    const view = render(<NumberField label="Hours" value={2} least={0} most={24} digits={2} unit="hours" onCommit={() => {}} />, { wrapper: Timed })
     const tokens = view.getByRole("textbox", { name: "Hours" }).className.split(/\s+/)
     expect(tokens).toContain("touch:min-h-11")
+  })
+})
+
+describe("a glyph press on a row", () => {
+  test("a row's remove press and a NumberField's steppers say their name in the kit's tip on keyboard focus, with no native title, at one size", async () => {
+    const view = render(
+      <>
+        <IconButton name="trash" label="Remove north" size={14} box={24} className="" onClick={() => {}} />
+        <NumberField label="Tendies running at once" value={2} least={1} most={8} digits={1} unit={null} onCommit={() => {}} />
+      </>,
+      { wrapper: Timed },
+    )
+    const names = ["Remove north", "Less: Tendies running at once", "More: Tendies running at once"]
+    const tips: (string | null)[] = []
+    for (const name of names) {
+      const press = view.getByRole("button", { name })
+      fireEvent.focus(press)
+      tips.push((await view.findByRole("tooltip")).textContent)
+      fireEvent.blur(press)
+    }
+    const presses = names.map((name) => view.getByRole("button", { name }))
+    expect([tips, presses.map((press) => press.hasAttribute("title")), presses.map((press) => press.querySelector("svg")?.getAttribute("width"))]).toEqual([names, [false, false, false], ["14", "14", "14"]])
   })
 })
 

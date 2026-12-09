@@ -1,6 +1,7 @@
 import { Fragment, type MouseEvent, type ReactNode } from "react"
 
 import { cx, Icon, type IconName } from "./icons"
+import { Tip } from "./tip"
 
 export const TYPED = { autoCapitalize: "off", autoCorrect: "off", spellCheck: false } as const
 
@@ -122,9 +123,11 @@ export function IconButton({
   readonly onClick: (event: MouseEvent<HTMLButtonElement>) => void
 }) {
   return (
-    <button type="button" aria-label={label} title={label} className={iconButtonClass(false, className)} style={{ width: box, height: box }} onClick={onClick}>
-      <Icon name={name} size={size} />
-    </button>
+    <Tip text={label}>
+      <button type="button" aria-label={label} className={iconButtonClass(false, className)} style={{ width: box, height: box }} onClick={onClick}>
+        <Icon name={name} size={size} />
+      </button>
+    </Tip>
   )
 }
 

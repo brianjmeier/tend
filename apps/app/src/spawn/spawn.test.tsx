@@ -10,6 +10,7 @@ import type { SpawnRepository } from "../../../../packages/view/src/repository"
 import type { FoldersOn } from "../kit/folder-picker"
 import { openMenu, ringOf } from "../../test-support/dom"
 import { heldRecents, NEVER_ASKED, pickerHost, UNSAID } from "../../test-support/picker"
+import { Timed } from "../../test-support/descriptions/seen"
 import { Icon, type IconName } from "../kit/icons"
 import type { Picks } from "../kit/route-picker"
 import { SpawnTendyDialog, type Draft, type Unstarted } from "./spawn"
@@ -78,7 +79,7 @@ const dialogOn = (offered: readonly Choice<RoleId>[], first: RoleId | null, unst
       onCancel={() => cancelled.push("cancel")}
     />
   )
-  const view = render(shown(offered))
+  const view = render(shown(offered), { wrapper: Timed })
   return { view, started, placed, cancelled, routes, repositories, asked, settings, drafts, rerender: (held: readonly Choice<RoleId>[]) => view.rerender(shown(held)), dialog: () => view.getByRole("dialog", { name: "Start a Tendy in Home" }) }
 }
 

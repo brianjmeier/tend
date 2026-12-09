@@ -108,14 +108,18 @@ test("the strip ends in one cluster, in order: the repository chip, Open termina
   }).toEqual({ order: ["Repository: shelf at /Users/you/code/shelf, from Home. Choose another.", "Open terminal", "Fern's settings", "More for Fern"], last: true, whole: true })
 })
 
-test("Open terminal, the settings gear and More are glyphs alone, each with its whole words as its name and its hover title", () => {
+test("Open terminal, the settings gear and More are glyphs alone, each with its whole words as its name; the terminal and gear say them in the kit's tip on focus, More in its hover title", async () => {
   const { view } = drawnLiveAt(GARDEN_HEAD, fixture(), FERN)
   const cluster = within(clusterIn(view.container))
-  const glyphOnly = (press: HTMLElement) => [press.getAttribute("aria-label"), press.closest("[title]")?.getAttribute("title"), press.textContent!.trim(), press.querySelector("svg") !== null]
-  expect([glyphOnly(cluster.getByRole("button", { name: "Open terminal" })), glyphOnly(cluster.getByRole("button", { name: "Fern's settings" })), glyphOnly(moreIn(view.container))]).toEqual([
-    ["Open terminal", "Open terminal", "", true],
-    ["Fern's settings", "Fern's settings", "", true],
+  const glyphOnly = (press: HTMLElement) => [press.getAttribute("aria-label"), press.closest("[title]")?.getAttribute("title") ?? null, press.textContent!.trim(), press.querySelector("svg") !== null]
+  const gear = cluster.getByRole("button", { name: "Fern's settings" })
+  fireEvent.focus(gear)
+  const tip = (await within(document.body).findByRole("tooltip")).textContent
+  expect([glyphOnly(cluster.getByRole("button", { name: "Open terminal" })), glyphOnly(gear), glyphOnly(moreIn(view.container)), tip]).toEqual([
+    ["Open terminal", null, "", true],
+    ["Fern's settings", null, "", true],
     ["More for Fern", "More for Fern", "", true],
+    "Fern's settings",
   ])
 })
 
