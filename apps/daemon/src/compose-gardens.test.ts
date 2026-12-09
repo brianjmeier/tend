@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { type ProposedSettings, shownRegions, DRAFT_BYTES, DRAFT_TOO_LARGE, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type MoveWaiting, type PaletteHistory, type TranscriptRow, list, text, struct, whole, json, at, answer as answerCodec } from "../../../packages/protocol/src/index"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
-import { done, pagedAnswer, refused } from "../../../packages/tend/src/answers"
+import { done, doneAll, pagedAnswer, refused } from "../../../packages/tend/src/answers"
 import { landedAnswer } from "../../../packages/tend/src/land"
 import { Effort, NONE, type Route } from "../../../packages/programs/src/index"
 import { fakeRepo } from "../../../packages/repo/src/fake"
@@ -35,7 +35,7 @@ describe("the person's folder is named by asking Home's Tendy", () => {
   test("Home's Tendy reads this machine's settings beside Home's, proposes the folder, the question waits on its card with nothing written, and after Change the folder's code loads and the next read offers its toolkit and board", async () => {
     const own = await ownReviewers()
     const { daemon, call } = await homeCallerOn(await realRolesCode(), fakeSecretStore())
-    const read = await call("settings.read", { garden: daemon.home })
+    const read = await call("settings.read", { garden: daemon.home, find: "folder" })
     const machine = read.kind === "done" ? (read.done.thisMachine as { readonly settings: readonly { readonly id: string; readonly here: Json }[] }) : null
     const proposed = await call("settings.change", { garden: daemon.home, changes: [{ id: "code.own", value: own, was: null }] })
     const card = await settingsCard(daemon, daemon.home)
@@ -44,12 +44,12 @@ describe("the person's folder is named by asking Home's Tendy", () => {
     const after = (await rpcAnswer(daemon, "settings.listHere", daemon.app, {})).find((one) => one.setting.id === "code.own")?.chosen
     const offered = JSON.stringify(await until(() => {
       daemon.clock.advance(BEAT_MS)
-      return call("settings.read", { garden: daemon.home })
+      return call("settings.read", { garden: daemon.home, find: null })
     }, (seen) => JSON.stringify(seen).includes('"reviewers.desk"')))
     await daemon.stop()
     expect([machine?.settings.find((one) => one.id === "code.own")?.here, proposed]).toEqual([null, done("proposed", SETTINGS_PROPOSED)] as never)
     expect([card.words, card.presses.map((one) => one.label), before, pressed.kind, after]).toEqual([["Change 1 setting on this machine (local)?", `Your folder of toolkits/ and roles/: none → \`${own}\`; it decides what code Tend loads and runs`], ["Change 1 setting", "Drop"], false, "done", true] as never)
-    expect([offered.includes('{"id":"reviewers","name":"Reviewers"'), offered.includes('{"id":"reviewers.desk"')]).toEqual([true, true])
+    expect([offered.includes('{"id":"reviewers","label":"Reviewers"}'), offered.includes('{"id":"reviewers.desk"')]).toEqual([true, true])
   })
 })
 
@@ -100,6 +100,18 @@ describe("a garden started on a repository of its own", () => {
     const keepers = (await linesOf(daemon)).filter((one) => one.name === "Upkeep").length
     await daemon.stop()
     expect([cleared.kind, startedBy(second) === started, keepers, cwd.includes(`worktrees`) && cwd.endsWith(started), own]).toEqual(["done", true, 1, true, ["repository", SHELF, true]] as never)
+  })
+})
+
+describe("a Tendy searches a garden's settings with settings.read", () => {
+  test("Home's Tendy names Home as home and finds the setting about spent keys; a search nothing in a garden matches is answered so in words; with no search it gets ids and labels by section, never a value", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    const [atHome, inShed, listed] = await Promise.all([call("settings.read", { garden: "home", find: "spent" }), call("settings.read", { garden: shed, find: "invoice" }), call("settings.read", { garden: shed, find: null })])
+    await daemon.stop()
+    const found = atHome.kind === "done" ? (atHome.done as unknown as { readonly settings: readonly { readonly id: string }[] }).settings.map((one) => one.id) : []
+    const shedName = inShed.kind === "done" ? (inShed.done as unknown as { readonly garden: string }).garden : ""
+    const sections = listed.kind === "done" ? ((listed.done as unknown as { readonly sections: readonly { readonly items: readonly Json[] }[] }).sections.flatMap((one) => one.items.map((item) => Object.keys(item as object).join(",")))) : []
+    expect([found, inShed, [...new Set(sections)]]).toEqual([["models.spent"], doneAll({ garden: shedName, find: "invoice", none: `no setting of ${shedName} matches "invoice": nothing here is about it` }), ["id,label"]] as never)
   })
 })
 
@@ -293,11 +305,11 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
   test("Safety's gate and the programs list are worded on the card and in settings.read as the select and the list they carry", async () => {
     const { daemon, call, shed } = await homeTendyIn()
     const programs = [{ name: "lamp", kind: "pi", machine: "local", executable: "/programs/lamp", on: false }]
-    const read = await call("settings.read", { garden: shed })
+    const reads = await Promise.all(["gate.safety", "programs"].map((find) => call("settings.read", { garden: shed, find })))
     await call("settings.change", { garden: shed, changes: [{ id: "gate.safety", value: "reviewing", was: null }, { id: "programs", value: programs, was: null }] })
     const card = await settingsCard(daemon, daemon.home)
     await daemon.stop()
-    const takes = (read.kind === "done" ? ((read.done as unknown as { readonly settings: readonly { readonly id: string; readonly takes: string }[] }).settings) : []).filter((one) => one.id === "gate.safety" || one.id === "programs").map((one) => [one.id, one.takes])
+    const takes = reads.flatMap((read) => (read.kind === "done" ? ((read.done as unknown as { readonly settings: readonly { readonly id: string; readonly takes: string }[] }).settings) : [])).filter((one) => one.id === "gate.safety" || one.id === "programs").map((one) => [one.id, one.takes])
     expect(takes).toEqual([
       ["gate.safety", 'one of "reviewing" (Reviews each call), "yolo" (Lets every call through)'],
       ["programs", 'a list, each { "machine": text, "kind": text, "name": text, "executable": text, "on": true or false }'],
@@ -374,7 +386,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
 
   test("who may carry a derived toolkit is its declaration's: Settings only a garden's head, so settings.read offers it to no role and roles.carry refuses it in words, and each toolkit it offers says what it needs", async () => {
     const { daemon, call, shed } = await homeTendyIn()
-    const read = await call("settings.read", { garden: shed })
+    const read = await call("settings.read", { garden: shed, find: "toolkits" })
     const carried = await call("settings.change", { garden: shed, changes: [{ id: "roles.carry", value: [{ role: "builder", toolkit: "settings" }], was: null }] })
     await daemon.stop()
     const offered = JSON.stringify(read)
@@ -441,7 +453,7 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
     const saved = await answerCard(daemon, daemon.home, ["Change 2 settings"])
     const told = await letterWith(daemon, daemon.home, "Secrets:")
     const after = [await secrets.read(LINEAR as never), await keptLinear(daemon), (await shedChosen(daemon, shed.shed)).find(([id]) => id === "automations")]
-    const read = await call("settings.read", { garden: shed.shed })
+    const read = await call("settings.read", { garden: shed.shed, find: "Linear" })
     const streamed = await firstData(daemon)
     await daemon.stop()
     const seen = JSON.stringify([asked, proposed, saved, read, told, streamed]) + (await filesUnder(daemon.under)).join("\n")
@@ -819,12 +831,12 @@ describe("a garden's head sets which program and model a role runs on, with sett
     const token = tendyToken(pair.home, pair.home.program.launches().length - 1)
     const call = (name: string, input: Json): Promise<Answer> => rpcAnswer(pair.home, "tools.call", token, { call: name, input })
     const devbox = (read: RolesRead) => read.machines.find((one) => one.machine === "devbox")
-    const read = rolesRead(await until(() => call("settings.read", { garden: home }), (seen) => JSON.stringify(devbox(rolesRead(seen)) ?? null).includes("lamp-small")))
+    const read = rolesRead(await until(() => call("settings.read", { garden: home, find: "models" }), (seen) => JSON.stringify(devbox(rolesRead(seen)) ?? null).includes("lamp-small")))
     const tiny = await call("settings.change", { garden: home, changes: [{ id: "roles.builder.models", value: [{ model: "lamp-tiny", effort: null }], was: runOf(read, "builder")?.models.now ?? null }] })
     const set = await call("settings.change", { garden: home, changes: [{ id: "roles.builder.models", value: [{ model: "lamp-small", effort: null }], was: runOf(read, "builder")?.models.now ?? null }] })
     const was = runOf(read, "builder")?.models.now ?? null
     await pair.cut()
-    const silent = rolesRead(await until(() => call("settings.read", { garden: home }), (seen) => devbox(rolesRead(seen)) !== undefined && "unanswered" in devbox(rolesRead(seen))!))
+    const silent = rolesRead(await until(() => call("settings.read", { garden: home, find: "models" }), (seen) => devbox(rolesRead(seen)) !== undefined && "unanswered" in devbox(rolesRead(seen))!))
     const unset = await call("settings.change", { garden: home, changes: [{ id: "roles.builder.models", value: LARGE_NOW, was }] })
     await pair.stop()
     expect(devbox(read)).toEqual({
@@ -929,7 +941,7 @@ describe("a garden hosted on another machine is set up by asking Home's Tendy", 
     const garden = startedBy(await call("garden.start", oneOffStart(home, "devbox")))!
     await listedOn(pair.home, garden)
     const chose = await call("garden.chooseRepository", { garden: ONE_OFF, repository: WORK })
-    const read = await until(() => call("settings.read", { garden }), (seen) => seen.kind === "done")
+    const read = await until(() => call("settings.read", { garden, find: "automations" }), (seen) => seen.kind === "done")
     return { pair, home, call, garden, chose, read }
   }
 

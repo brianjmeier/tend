@@ -1,8 +1,9 @@
-import { appliesTo, decodeWith, isSecretChange, plainOf, modelOfTarget, REPOSITORY, sameJson, valueAt, settingsChange, type Answer, type ModelId, type Control, type FieldControl, type Hand, type Json, type Plain, type ProposedChange, type ProposedRow, type SecretChange, type SecretsAsked, type SettingChange, type SettingEdit, type SettingId, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
+import { appliesTo, closest, decodeWith, findableSetting, finds, findsExactly, isRecord, type Findable, type ListedSetting, isSecretChange, plainOf, modelOfTarget, REPOSITORY, sameJson, valueAt, settingsChange, type Answer, type ModelId, type Control, type FieldControl, type Hand, type Json, type Plain, type ProposedChange, type ProposedRow, type SecretChange, type SecretsAsked, type SettingChange, type SettingEdit, type SettingId, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { derivedToolkit } from "../../../../packages/tend/src/derived"
 import { settingsCounted, valueWords, type Names } from "../../../../packages/view/src/setting-words"
 import { asItsTendy, type ItsTendyWords, type Tend } from "../../../../packages/tend/src/tend"
+import { tendiesNamed } from "../../../../packages/tend/src/ports"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { thisMachineWords, type Chosen, type Scope, type SettingShown, type Settings } from "./index"
 import { runChangeOf, type RoleRuns, type RunChange, type Worded } from "./roles"
@@ -57,6 +58,7 @@ export type ChangeOptions = {
   readonly changeThere: (input: SettingsChange) => Promise<Answer>
   readonly above: (garden: TendyId) => readonly TendyId[]
   readonly named: (garden: TendyId) => string
+  readonly gardens: () => readonly { readonly id: TendyId; readonly name: string }[]
   readonly offered: () => Offered
   readonly runs: RoleRuns
   readonly writer: Pick<Writer, "doc" | "commit">
@@ -75,12 +77,54 @@ const heldKey = (tendy: TendyId): PartKey => parsePartKey(`${HELD}${tendy}`) as 
 
 type Nothing = "read" | "changed" | "asked"
 
+const REACHED_BY: Readonly<Record<Nothing, string>> = { read: "its settings are read", changed: "its settings are changed", asked: "its secrets are asked for" }
+
+const SECRETS = "Secrets"
+
+const ROLES = "Roles"
+
+const TOOLKITS = "Toolkits"
+
+const BOARDS = "Boards"
+
+const RUNS = "Models and accounts"
+
+const MACHINES = "Machines"
+
+const SUMMED_AT = 400
+
+const summed = (id: string, value: Json): Json => {
+  const whole = JSON.stringify(value)
+  if (whole === undefined || whole.length <= SUMMED_AT) return value
+  const size = Array.isArray(value) ? `a list of ${value.length}` : isRecord(value) ? `${Object.keys(value).length} entries` : `${whole.length} characters`
+  return `${size}, too long to show here: read it with find "${id}"`
+}
+
+type Place = "settings" | "secrets" | "roles" | "toolkits" | "boards" | "runs" | "machines" | "thisMachine"
+
+type Found = { readonly findable: Findable; readonly place: Place; readonly shown: (whole: boolean) => Json; readonly role: string | null }
+
+type RunPartRead = { readonly id: string; readonly label: string; readonly words: string; readonly from: string | null }
+
+type RunRead = { readonly role: string; readonly name: string; readonly models: RunPartRead; readonly accounts: RunPartRead }
+
+type MachineRead = { readonly machine: string; readonly programs?: readonly (Readonly<Record<string, Json>> & { readonly models: Json })[] }
+
+const machineShown = (one: MachineRead, whole: boolean): Json => (whole || one.programs === undefined ? (one as unknown as Json) : ({ ...one, programs: one.programs.map((program) => ({ ...program, models: summed(one.machine, program.models) })) } as unknown as Json))
+
+const offerFound = (section: string, place: Place) => (one: Offer & { readonly needs?: string }): Found => ({ findable: { id: one.id, label: one.name, section, words: one.needs === undefined ? [] : [one.needs] }, place, shown: () => one as unknown as Json, role: null })
+
+const sectionsOf = (found: readonly Found[]): Json => {
+  const sections = [...new Set(found.map((one) => one.findable.section))]
+  return sections.map((section) => ({ section, items: found.filter((one) => one.findable.section === section).map((one) => ({ id: one.findable.id, label: one.findable.label })) }))
+}
+
 type Checked = { readonly kind: "checked"; readonly chosen: readonly Chosen[]; readonly runs: readonly Worded[] } | { readonly kind: "refused"; readonly answer: Answer }
 
 type Shown = { readonly kind: "shown"; readonly changes: readonly ProposedChange[] } | { readonly kind: "refused"; readonly answer: Answer }
 
 export type Changing = {
-  read(changer: Changer, garden: TendyId): Promise<Answer>
+  read(changer: Changer, input: SettingsAsked): Promise<Answer>
   change(changer: Changer, input: SettingsChange): Promise<Answer>
   askSecrets(changer: Changer, input: SecretsAsked): Promise<Answer>
   choices(tendy: TendyId): Promise<readonly Choice[]>
@@ -191,7 +235,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
 
   const reachRefusal = (changer: Changer, garden: TendyId, nothing: Nothing): Answer | null => {
     if (changer.kind !== "tendy") return null
-    if (changer.tendy !== garden && !options.above(garden).includes(changer.tendy)) return refused("denied", `${nameOf(garden)} is not your garden nor one inside it: its settings are changed by the Tendy heading it or one above, so nothing was ${nothing}`)
+    if (changer.tendy !== garden && !options.above(garden).includes(changer.tendy)) return refused("denied", `${nameOf(garden)} is not your garden nor one inside it: ${REACHED_BY[nothing]} by the Tendy heading it or one above, so nothing was ${nothing}`)
     const hosting = options.hosting(garden)
     return hosting.kind === "unreached" ? refused("unreachable", `${hosting.why}, so nothing was ${nothing}`) : null
   }
@@ -281,22 +325,58 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return settings.listed(root).flatMap((one) => (one.setting.control.kind === "secret" ? [{ id: one.setting.id, label: one.setting.label, kept: one.from.kind === "chosen" }] : []))
   }
 
-  const rowOf = (garden: TendyId, id: SettingId, now: Json): Json => {
+  const rowOf = (garden: TendyId, listed: ListedSetting, whole: boolean): Json => {
+    const { id } = listed.setting
     const declared = settings.declared(id)
-    return { id, label: declared?.label ?? String(id), now, here: ownOf(garden, id), takes: declared === null ? "text" : takesOf(declared.control), critical: declared?.critical?.why ?? null }
+    const shown = (value: Json): Json => (whole ? value : summed(id, value))
+    return { id, label: listed.setting.label, section: listed.heading, now: shown(listed.setting.value), here: shown(ownOf(garden, id)), takes: declared === null ? "text" : takesOf(declared.control), critical: declared?.critical?.why ?? null }
   }
 
-  const read = async (changer: Changer, garden: TendyId): Promise<Answer> => {
+  const settingFound = (garden: TendyId, place: Place, also: readonly string[]) => (listed: ListedSetting): Found => {
+    const findable = findableSetting(listed)
+    return { findable: { ...findable, words: [...findable.words, ...also] }, place, shown: (whole) => rowOf(garden, listed, whole), role: null }
+  }
+
+  const foundIn = async (changer: Changer, garden: TendyId, listed: readonly ListedSetting[]): Promise<readonly Found[]> => {
+    const away = awayOn(garden)
+    const offered = options.offered()
+    const unsecret = (one: ListedSetting): boolean => one.setting.control.kind !== "secret"
+    const runs = away === null ? await options.runs.read(garden) : { runs: [], machines: [] }
+    const here = headsHere(changer, garden) && changer.kind === "tendy" ? settings.listedHere().filter(unsecret) : []
+    const runParts = (runs.runs as unknown as readonly RunRead[]).flatMap((run) => [run.models, run.accounts].map((part): Found => ({ findable: { id: part.id, label: part.label, section: RUNS, words: [part.words, part.from ?? ""] }, place: "runs", shown: () => run as unknown as Json, role: run.role })))
+    const machines = (runs.machines as unknown as readonly MachineRead[]).map((one): Found => ({ findable: { id: one.machine, label: `${one.machine}: its programs, models and accounts`, section: MACHINES, words: [JSON.stringify(one)] }, place: "machines", shown: (whole) => machineShown(one, whole), role: null }))
+    return [
+      ...listed.filter(unsecret).map(settingFound(garden, "settings", [])),
+      ...keptSecrets().map((one): Found => ({ findable: { id: one.id, label: one.label, section: SECRETS, words: [] }, place: "secrets", shown: () => one as unknown as Json, role: null })),
+      ...offered.roles.map(offerFound(ROLES, "roles")),
+      ...offered.toolkits.map(offerFound(TOOLKITS, "toolkits")),
+      ...offered.boards.map(offerFound(BOARDS, "boards")),
+      ...runParts,
+      ...machines,
+      ...here.map((one) => settingFound(garden, "thisMachine", [`this machine ${options.machine}`])(one)),
+    ]
+  }
+
+  const foundAnswer = (garden: TendyId, find: string, found: readonly Found[]): Answer => {
+    const chosen = found.filter((one) => finds(find, one.findable))
+    if (chosen.length === 0) return doneAll({ garden: nameOf(garden), find, none: `no setting of ${nameOf(garden)} matches "${find}": nothing here is about it` })
+    const at = (place: Place): readonly Found[] => chosen.filter((one) => one.place === place)
+    const shown = (place: Place): readonly Json[] => at(place).map((one) => one.shown(findsExactly(find, one.findable)))
+    const runs = [...new Set(at("runs").map((one) => one.role))].map((role) => at("runs").find((one) => one.role === role)!.shown(false))
+    const lists: readonly (readonly [string, readonly Json[]])[] = [["settings", shown("settings")], ["secrets", shown("secrets")], ["roles", shown("roles")], ["toolkits", shown("toolkits")], ["boards", shown("boards")], ["runs", runs], ["machines", shown("machines")]]
+    const here = shown("thisMachine")
+    return doneAll({ garden: nameOf(garden), find, ...Object.fromEntries(lists.filter(([, items]) => items.length > 0)), ...(here.length === 0 ? {} : { thisMachine: { machine: options.machine, settings: here } }) })
+  }
+
+  const read = async (changer: Changer, input: SettingsAsked): Promise<Answer> => {
+    const { garden } = input
     const unreached = reachRefusal(changer, garden, "read")
     if (unreached !== null) return unreached
-    const offered = options.offered()
     const away = awayOn(garden)
     const listed = settings.listed(garden)
     if (away !== null && listed.some((one) => one.from.kind === "unheard")) return refused("unreachable", `unheard: ${nameOf(garden)}'s settings have not come from ${away} yet, so nothing was read: read them again in a moment`)
-    const shown = listed.flatMap((one) => (settings.declared(one.setting.id)?.control.kind === "secret" ? [] : [rowOf(garden, one.setting.id, one.setting.value)]))
-    const runs = away === null ? await options.runs.read(garden) : { runs: [], machines: [] }
-    const thisMachine = headsHere(changer, garden) && changer.kind === "tendy" ? { machine: options.machine, settings: settings.listedHere().flatMap((one) => (one.setting.control.kind === "secret" ? [] : [rowOf(garden, one.setting.id, one.setting.value)])) } : null
-    return doneAll({ garden: nameOf(garden), settings: shown, secrets: keptSecrets(), roles: offered.roles, toolkits: offered.toolkits, boards: offered.boards, runs: runs.runs, machines: runs.machines, thisMachine })
+    const found = await foundIn(changer, garden, listed)
+    return input.find === null ? doneAll({ garden: nameOf(garden), sections: sectionsOf(found) }) : foundAnswer(garden, input.find, found)
   }
 
   const nowOf = (garden: TendyId, shown: SettingShown, names: Names): string => {
@@ -521,7 +601,24 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return options.ask(changer.tendy, { garden: input.garden, context, secrets: secrets.map((one) => ({ id: one.id, label: one.shown?.label ?? String(one.id) })) })
   }
 
-  return { read, change, askSecrets, choices }
+  const gardenOf = (named: TendyId, nothing: Nothing): { readonly kind: "garden"; readonly garden: TendyId } | { readonly kind: "refused"; readonly answer: Answer } => {
+    const root = options.root()
+    const gardens = [...options.gardens(), ...(root === null ? [] : [{ id: root, name: "Home" }])]
+    if (gardens.some((one) => one.id === named)) return { kind: "garden", garden: named }
+    const found = tendiesNamed(named, gardens)
+    if (found.length === 1) return { kind: "garden", garden: found[0]! }
+    if (found.length > 1) return { kind: "refused", answer: refused("invalid", `${named} names ${found.length} gardens, so nothing was ${nothing}: name one by its id`) }
+    return { kind: "refused", answer: refused({ kind: "unknown", closest: closest(named, gardens.map((one) => one.name)) }, `${named} names no garden, so nothing was ${nothing}: name one by its id or its name, as Home`) }
+  }
+
+  const inGarden =
+    <T extends { readonly garden: TendyId }>(nothing: Nothing, then: (changer: Changer, input: T) => Promise<Answer>) =>
+    (changer: Changer, input: T): Promise<Answer> => {
+      const named = gardenOf(input.garden, nothing)
+      return named.kind === "refused" ? Promise.resolve(named.answer) : then(changer, { ...input, garden: named.garden })
+    }
+
+  return { read: inGarden("read", read), change: inGarden("changed", change), askSecrets: inGarden("asked", askSecrets), choices }
 }
 
 export const NOT_BY_A_TOOLKIT = "a toolkit's own code neither reads nor changes settings: a Tendy reads and changes its garden's settings, or the person does"
@@ -535,7 +632,7 @@ const changerOf = (by: Hand): Changer => (by.kind === "tendy" ? { kind: "tendy",
 export const readPort =
   (changing: () => Changing) =>
   (tend: Tend, input: SettingsAsked): Promise<Answer> =>
-    asItsTendy(tend, CHANGING, null, (by) => changing().read(changerOf(by), input.garden))
+    asItsTendy(tend, CHANGING, null, (by) => changing().read(changerOf(by), input))
 
 export const changePort =
   (changing: () => Changing) =>

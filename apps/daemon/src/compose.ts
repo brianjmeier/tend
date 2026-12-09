@@ -804,6 +804,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     changeThere: async (input) => linkWaited(outcomeIn(await asked("settings.change", input, PERSON))),
     above: (garden) => showing.above(garden),
     named: (garden) => getTendy(showing.roster(), garden)?.name ?? garden,
+    gardens: () => showing.roster().entries,
     offered: () => offeredIn(registry()),
     writer,
     proposed: (tendy) => proposals.changed(tendy),
@@ -1065,7 +1066,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       const refusal = unrostered(input.tendy)
       return answered(refusal === null ? await writeSetting(input.tendy, input.id, input.path, input.value) : refusal)
     }),
-    procedure("settings.read", "app", async (input) => changing.read({ kind: "page" }, input.garden)),
+    procedure("settings.read", "app", async (input) => changing.read({ kind: "page" }, input)),
     procedure("settings.change", "app", (input) => changing.change({ kind: "page" }, input)),
     reading("settings.add", "app", async (input) => {
       if (input.id !== DECISIONS_SETTING) return answered(refused("invalid", `settings.add only adds a decision the person's Always allow made to ${DECISIONS}, so it adds nothing to ${input.id}: change that setting with settings.write`))

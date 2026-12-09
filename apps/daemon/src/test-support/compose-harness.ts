@@ -1446,7 +1446,10 @@ export const LAMP_LADDERS: Json = [
 export type RoleRun = { readonly role: string; readonly models: { readonly id: string; readonly now: Json; readonly words: string; readonly from: string | null }; readonly accounts: { readonly id: string; readonly now: Json; readonly words: string; readonly from: string | null } }
 export type OfferedProgram = { readonly program: string; readonly models: readonly { readonly id: string }[] }
 export type RolesRead = { readonly runs: readonly RoleRun[]; readonly machines: readonly ({ readonly machine: string; readonly programs: readonly OfferedProgram[] } | { readonly machine: string; readonly unanswered: string })[] }
-export const rolesRead = (answer: Answer): RolesRead => (answer.kind === "done" ? (answer.done as unknown as RolesRead) : { runs: [], machines: [] })
+export const rolesRead = (answer: Answer): RolesRead => {
+  const read = answer.kind === "done" ? (answer.done as unknown as Partial<RolesRead>) : {}
+  return { runs: read.runs ?? [], machines: read.machines ?? [] }
+}
 export const runOf = (read: RolesRead, role: string): RoleRun | undefined => read.runs.find((one) => one.role === role)
 export const lampListed = (read: RolesRead): boolean => read.machines.some((one) => "programs" in one && one.programs.some((program) => program.program === "lamp" && program.models.length > 0))
 export const servingOnly = (id: string, program: string, serves: readonly Json[]): Json => ({ id, program, credential: { kind: "own" }, serves, restore: true, at: { x: 0, y: 0 } })
@@ -1480,7 +1483,7 @@ export const lampShedOn = async (ladders: Json): Promise<Shed> => {
   }
   return shed
 }
-export const readRoles = async (shed: Shed): Promise<RolesRead> => rolesRead(await until(() => shed.call("settings.read", { garden: shed.shed }), (seen) => lampListed(rolesRead(seen))))
+export const readRoles = async (shed: Shed): Promise<RolesRead> => rolesRead(await until(() => shed.call("settings.read", { garden: shed.shed, find: "models" }), (seen) => lampListed(rolesRead(seen))))
 export const SMALL_SET = (garden: TendyId, was: Json): Json => ({ garden, changes: [{ id: "roles.builder.models", value: [{ model: "lamp-small", effort: "high" }], was }] })
 export const LARGE_NOW: Json = [{ model: "lamp-large", effort: null }]
 export const WORK = "file:///work/orchard.git"

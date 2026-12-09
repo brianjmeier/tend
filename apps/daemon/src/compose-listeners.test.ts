@@ -1613,7 +1613,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
       const written = await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id, path: [], value })
       if (kindOfBody(written.body) !== "done") throw new Error(JSON.stringify(written.body))
     }
-    const listed = rolesRead(await until(() => rpcAnswer(daemon, "settings.read", daemon.app, { garden: daemon.home }), (seen) => lampListed(rolesRead(seen))))
+    const listed = rolesRead(await until(() => rpcAnswer(daemon, "settings.read", daemon.app, { garden: daemon.home, find: "models" }), (seen) => lampListed(rolesRead(seen))))
     const set = await rpcAnswer(daemon, "settings.change", daemon.app, { garden: daemon.home, changes: [{ id: "roles.reader.models", value: [{ model: "lamp-small", effort: "low" }], was: runOf(listed, "reader")?.models.now ?? null }] })
     const took = await act(daemon, AS_FIXER, "pr.take", TAKEN)
     daemon.github.shown = shownPull("SUCCESS", [], [THREAD])
