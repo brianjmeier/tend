@@ -49,6 +49,8 @@
   --leaf-lean: 10deg;
   --leaf-rest: 0.75;
   --leaf-rest-role-6: 0.75;
+  --leaf-halo: 20%;
+  --leaf-halo-base: #ffffff;
 }
 
 @utility press-feedback {
@@ -148,6 +150,14 @@
   width: 14px;
   height: 14px;
   --rest: var(--leaf-rest);
+  border-radius: 9999px;
+  transition-property: background-color, box-shadow;
+  transition-duration: var(--duration-fade);
+  transition-timing-function: var(--ease-out);
+  &[data-look="waits"] {
+    background-color: color-mix(in srgb, currentColor var(--leaf-halo), var(--leaf-halo-base));
+    box-shadow: 0 0 0 4px color-mix(in srgb, currentColor var(--leaf-halo), var(--leaf-halo-base));
+  }
   &[data-palette="role-6"] {
     --rest: var(--leaf-rest-role-6);
   }
@@ -391,7 +401,6 @@
   --color-waits: #c8451f;
   --color-waits-text: #9f3514;
   --color-waits-wash: #fae4d9;
-  --color-waits-wash-hover: #f4d3c3;
 
   --z-menu: 20;
   --z-dialog: 60;
@@ -567,6 +576,8 @@
 :root[data-appearance="dark"] {
   --leaf-rest: 0.6;
   --leaf-rest-role-6: 0.85;
+  --leaf-halo: 30%;
+  --leaf-halo-base: #000000;
   --color-paper: #151d18;
   --color-paper-deep: #101712;
   --color-surface: #1d2821;
@@ -653,7 +664,6 @@
   --color-waits: #ef7a52;
   --color-waits-text: #ffb69c;
   --color-waits-wash: #3d2219;
-  --color-waits-wash-hover: #553024;
   --shadow-card: 0 1px 2px rgb(0 0 0 / 30%);
   --shadow-pop: 0 1px 2px rgb(0 0 0 / 30%), 0 12px 32px rgb(0 0 0 / 45%), 0 0 0 1px rgb(230 237 224 / 10%);
 }

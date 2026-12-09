@@ -55,29 +55,29 @@ test("Home is opened with Home's own act, and the garden in view is marked", () 
 
 const leafOf = (view: View, id: string) => {
   const row = view.container.querySelector<HTMLElement>(`[data-garden="${id}"]`)!
-  return { look: row.querySelector<HTMLElement>("[data-leaf]")!.dataset.look, told: row.getAttribute("aria-description"), washed: row.classList.contains("bg-waits-wash") }
+  return { look: row.querySelector<HTMLElement>("[data-leaf]")!.dataset.look, told: row.getAttribute("aria-description"), ground: [...row.classList].filter((name) => name.startsWith("bg-")).join(" ") }
 }
 
-test("each row's leaf says what its Tendy is doing: working, waiting on you on a warm ground, not moving, or resting, and nothing else marks the row", () => {
+test("each row's leaf says what its Tendy is doing: working, waiting on you, not moving, or resting, and nothing else marks the row: it keeps the sidebar's own ground", () => {
   const { view } = drawnLive(GARDENS, fixture())
   expect([leafOf(view, "t-moss"), leafOf(view, "t-tidal-wren"), leafOf(view, "t-ember"), leafOf(view, "t-dusk-otter")]).toEqual([
-    { look: "working", told: "working", washed: false },
-    { look: "waits", told: "waits on you", washed: true },
-    { look: "stuck", told: "not moving", washed: false },
-    { look: "resting", told: null, washed: false },
+    { look: "working", told: "working", ground: "" },
+    { look: "waits", told: "waits on you", ground: "" },
+    { look: "stuck", told: "not moving", ground: "" },
+    { look: "resting", told: null, ground: "" },
   ])
   expect(view.container.querySelector(".bg-waits")).toBeNull()
 })
 
 test("a garden whose helper is at work is working, though the garden itself has gone silent", () => {
-  expect(leafOf(drawnLive(GARDENS, fixture()).view, "t-fern")).toEqual({ look: "working", told: "working", washed: false })
+  expect(leafOf(drawnLive(GARDENS, fixture()).view, "t-fern")).toEqual({ look: "working", told: "working", ground: "" })
 })
 
 test("a folded garden says for what it hides who waits on you inside, and an open one leaves that to the rows it shows", () => {
   const { view } = drawnLive(GARDENS, fixture())
-  expect(leafOf(view, "t-quiet-heron")).toEqual({ look: "resting", told: null, washed: false })
+  expect(leafOf(view, "t-quiet-heron")).toEqual({ look: "resting", told: null, ground: "" })
   fireEvent.keyDown(tree(view).getByRole("treeitem", { name: "Rowan" }), { key: "ArrowLeft" })
-  expect(leafOf(view, "t-quiet-heron")).toEqual({ look: "waits", told: "inside, waits on you: Maple", washed: true })
+  expect(leafOf(view, "t-quiet-heron")).toEqual({ look: "waits", told: "inside, waits on you: Maple", ground: "" })
 })
 
 test("a folded garden says what it does itself and what is under it, so a screen reader hears both", () => {
@@ -100,9 +100,9 @@ test("a folded garden says what it does itself and what is under it, so a screen
   ]).toEqual(["waits on you, and inside: Maple", "working inside", "not moving inside"])
 })
 
-test("the garden in view shows its leaf standing up when it waits on you, on its own selected ground", () => {
+test("the garden in view shows its leaf standing up when it waits on you, on the selected ground", () => {
   const { view } = drawnLiveAt(GARDENS, fixture(), at("t-tidal-wren"))
-  expect(leafOf(view, "t-tidal-wren")).toEqual({ look: "waits", told: "waits on you", washed: false })
+  expect(leafOf(view, "t-tidal-wren")).toEqual({ look: "waits", told: "waits on you", ground: "bg-selected" })
 })
 
 test("a parent row's leaf is its fold press, and a caret beside it points down while open and right once folded", () => {
@@ -230,9 +230,9 @@ test("an ask Safety raised on a garden's own Tendy stands that garden's leaf up 
     questions: [{ ...data.asks[1]!.questions[0]!, question: 'Safety refused "echo sowing": let it run?' }],
   }
   const safety = { ...data, asks: [refused], waiting: [] }
-  expect(leafOf(drawnLiveAt(GARDENS, safety, at("t-fern")).view, "t-moss")).toEqual({ look: "waits", told: "waits on you", washed: true })
+  expect(leafOf(drawnLiveAt(GARDENS, safety, at("t-fern")).view, "t-moss")).toEqual({ look: "waits", told: "waits on you", ground: "" })
   cleanup()
-  expect(leafOf(drawnLiveAt(GARDENS, safety, at("t-moss")).view, "t-moss")).toEqual({ look: "waits", told: "waits on you", washed: false })
+  expect(leafOf(drawnLiveAt(GARDENS, safety, at("t-moss")).view, "t-moss")).toEqual({ look: "waits", told: "waits on you", ground: "bg-selected" })
 })
 
 test("a Tendy's Safety reviewer has no row, and with the reviewer open the Tendy it reviews is the row chosen", () => {

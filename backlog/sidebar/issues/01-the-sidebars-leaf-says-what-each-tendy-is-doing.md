@@ -13,7 +13,7 @@ Spec: [The sidebar](../spec.md)
 
 | Look | When | How it is drawn |
 | --- | --- | --- |
-| Waits on you | the row is one the T key reaches (`callingRows`, from `waitersIn`) | both leaves raised ±20°, filled in the role's colour; the row gets the waits wash. Home's house draws a heavier stroke |
+| Waits on you | the row is one the T key reaches (`callingRows`, from `waitersIn`) | both leaves raised ±20°, filled in the role's colour, on a halo of that colour (lightened in light, darkened in dark, so the leaf keeps 3:1 against it); the row keeps the sidebar's ground. Home's house draws a heavier stroke |
 | Working | a turn is running | one shared 7 s breeze, a small sway then a smaller echo; the right leaf follows the left a beat later. Every breeze is placed on the page's own animation timeline, so all working rows move together, also after the Mac sleeps or the sidebar was hidden |
 | Not moving | stalled, held, stopped by a restart, or a message heard and not yet answered | full strength, still |
 | Resting | anything else | the role's colour at 75 % (light) or 60 % (dark); Increase Contrast lifts it to full and draws a leaf that is not moving heavier, so the two still differ |
@@ -27,7 +27,7 @@ Spec: [The sidebar](../spec.md)
 
 **Decided on the lean** (bring back if wrong):
 
-- The chosen row shows waits by the leaf's pose only, never the wash, so the selection stays readable.
+- The chosen row shows waits by the leaf's pose and halo on the selected ground. The row itself is never tinted: Brian ruled the pink row wash out on 9 Dec and picked the halo from three drawn options (an ink dot at the row's end, the halo, a thin ring around the leaf).
 - Home keeps its house and never sways (SIDE-04 holds the question).
 - No setting to hold the leaves still beyond reduced motion (SIDE-04).
 - A resting leaf in light reads 2.1–2.4:1 against its row, below the 3:1 of the other looks, because it was asked to be "more subtle". Raising `--leaf-rest` is the knob.

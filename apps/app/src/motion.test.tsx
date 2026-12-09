@@ -152,6 +152,17 @@ describe("the sidebar's leaf", () => {
     ])
   })
 
+  test("a leaf that waits on you sits in a halo of its own role's colour, lightened in light and darkened in dark so the leaf stays clear of it, the same under Increase Contrast, and no other look has one", () => {
+    const haloOf = (bed: Bed, look: string): string => {
+      leafIn(bed, look, false)
+      return bed.view.getComputedStyle([...bed.view.document.querySelectorAll(`.leaf[data-look="${look}"]`)].at(-1)!).boxShadow
+    }
+    const halo = (strength: number, base: string): string => `0 0 0 4px color-mix(in srgb, currentColor ${strength}%, ${base})`
+    const more: Asked = { ...ASKED, contrast: "more" }
+    expect([haloOf(bedAsking(ASKED), "waits"), haloOf(dark(bedAsking(ASKED)), "waits"), haloOf(bedAsking(more), "waits"), haloOf(dark(bedAsking(more)), "waits")]).toEqual([halo(20, "#ffffff"), halo(30, "#000000"), halo(20, "#ffffff"), halo(30, "#000000")])
+    expect(["working", "stuck", "resting"].map((look) => haloOf(bedAsking(ASKED), look))).toEqual(["", "", ""])
+  })
+
   test("Increase Contrast lifts a resting leaf to full strength in both appearances, and draws a leaf that is not moving heavier, so the two still differ", () => {
     const more: Asked = { ...ASKED, contrast: "more" }
     expect([strengthsIn(() => bedAsking(more)), strengthsIn(() => dark(bedAsking(more)))]).toEqual([

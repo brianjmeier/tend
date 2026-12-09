@@ -57,11 +57,19 @@ export const groundBedOf = (html: string, appearance: Appearance): GroundBed => 
     if (found === null) throw new Error(`the ${property} drawn on <${element.tagName.toLowerCase()} class="${element.getAttribute("class")}"> does not resolve: "${written}"`)
     return found
   }
+  const haloOf = (leaf: Element): Rgba => {
+    const lit = style(view.document.documentElement)
+    const base = parsed(lit.getPropertyValue("--leaf-halo-base").trim())
+    const strength = Number.parseFloat(lit.getPropertyValue("--leaf-halo")) / 100
+    if (base === null || !(strength > 0)) throw new Error("the halo of a leaf that waits does not resolve")
+    return { channels: over({ channels: colour(leaf, "color").channels, alpha: strength }, base.channels), alpha: 1 }
+  }
   const ground = (element: Element): readonly number[] => {
     const layers: Rgba[] = []
     for (let at: Element | null = element; at !== null; at = at.parentElement) {
-      const written = style(at).backgroundColor
-      const found = written === "" || written === "transparent" ? null : parsed(written)
+      const halo = at.matches('[data-leaf][data-look="waits"]') ? haloOf(at) : null
+      const written = halo === null ? style(at).backgroundColor : ""
+      const found = halo ?? (written === "" || written === "transparent" ? null : parsed(written))
       if (written !== "" && written !== "transparent" && found === null) throw new Error(`the ground drawn on <${at.tagName.toLowerCase()} class="${at.getAttribute("class")}"> does not resolve: "${written}"`)
       if (found !== null && found.alpha > 0) layers.push(found)
       if (found !== null && found.alpha === 1) return layers.reduceRight<readonly number[]>((under, layer) => over(layer, under), [255, 255, 255])
