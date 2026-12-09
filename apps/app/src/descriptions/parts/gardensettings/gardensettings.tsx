@@ -6,7 +6,7 @@ import { HOME_NAME } from "../../../../../../packages/view/src/index"
 import { EmptyState, Press } from "../../../kit/primitives"
 import { asWords, tendFirst, TENDS_OWN } from "../../../settings/declared"
 import { groupsOf, isHere } from "../../../settings/edits"
-import { Group, GROUP, SettingsCard } from "../../../settings/group"
+import { Group, GROUP, GROUPS, SettingsCard } from "../../../settings/group"
 import { KEPT_UNDER_SECRETS, useGardenSettings } from "../../../settings/readers"
 import type { GardenRowAt, RowAt } from "../../../settings/row-at"
 import { only, type DeclaredState } from "../../../settings/use-declared"
@@ -76,7 +76,7 @@ function GardenIn({ at, garden, shows }: { readonly at: SettingsAt; readonly gar
   const unheard = unheardWords(listed, rowAt)
   const headed = !named.home || shows === "set here"
   return (
-    <div data-garden-settings={garden} className="flex min-w-0 flex-col gap-4">
+    <div data-garden-settings={garden} className={GROUPS}>
       {headed ? (
         <header className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <h3 className="m-0 min-w-0 break-words text-row-title font-semibold text-ink">{named.name}</h3>

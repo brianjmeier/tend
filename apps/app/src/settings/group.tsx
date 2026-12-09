@@ -2,6 +2,8 @@ import { useId, type ReactNode } from "react"
 
 export const GROUP = "flex min-w-0 flex-col gap-3"
 
+export const GROUPS = "flex min-w-0 flex-col gap-6"
+
 export function SettingsCard({ children }: { readonly children: ReactNode }) {
   return (
     <div data-settings-card="" className="min-w-0 overflow-hidden rounded-card border border-line bg-card px-3.5 shadow-card">

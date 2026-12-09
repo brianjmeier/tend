@@ -14,7 +14,7 @@ import { cx, Icon, type IconName } from "../../../kit/icons"
 import { useReach, type ThisPhone } from "../../../kit/offered"
 import { NAV_GLYPH, navGround, navRowClass } from "../../../kit/primitives"
 import { ThisPhoneSection } from "../../../phone/this-phone"
-import { GROUP, GroupHeading, SettingsCard } from "../../../settings/group"
+import { GROUP, GROUPS, GroupHeading, SettingsCard } from "../../../settings/group"
 import { useScroll, type RevealWay, type Scroll } from "../../../transcript/scroll"
 import { isNamed, openedFor, useSettingsPort, type FirstSection, type NamedSection } from "../../settings-port"
 import { drawn, type Given } from "../drawing"
@@ -66,7 +66,7 @@ export function SettingsSection({ kind, children }: { readonly kind: NamedSectio
       <h2 id={heading} className="m-0 text-eyebrow uppercase text-faint">
         {sectionNamed(kind).words}
       </h2>
-      {children}
+      <div className={GROUPS}>{children}</div>
     </section>
   )
 }

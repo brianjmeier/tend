@@ -2,12 +2,12 @@ import { Kbd } from "../kit/primitives"
 import { OverlaySettings } from "../overlay/overlay-settings"
 import type { OverlaySwitch } from "../overlay/switch"
 import { KEY_GROUPS, KEY_ROWS } from "../shell/keys"
-import { GROUP, SettingsCard } from "./group"
+import { GROUP, GROUPS, SettingsCard } from "./group"
 import { LABEL, ROW } from "./row"
 
 export function KeyboardSection({ overlay }: { readonly overlay: OverlaySwitch | null }) {
   return (
-    <div className="flex flex-col gap-4">
+    <div className={GROUPS}>
       {overlay === null ? null : <OverlaySettings overlay={overlay} />}
       {KEY_GROUPS.map((group) => {
         const rows = KEY_ROWS.filter((shortcut) => shortcut.group === group)

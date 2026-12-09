@@ -4,7 +4,7 @@ import { GardensSection } from "../../../../../../packages/kit/src/parts/gardens
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import { homeSettingsWords } from "../../../../../../packages/view/src/machines"
 import { LastHeard } from "../../../kit/heard"
-import { Group } from "../../../settings/group"
+import { Group, GROUPS } from "../../../settings/group"
 import { Reviewers } from "../../../settings/reviewers"
 import { useLive } from "../../live"
 import { usePresses } from "../../presses"
@@ -28,7 +28,7 @@ function GardensOpened({ port, at }: Opened) {
   const garden = opened === null ? null : (at.facts.gardens.find((one) => one.id === opened) ?? null)
   return (
     <SettingsSection kind="gardens">
-      <div className="flex min-w-0 flex-col gap-4">
+      <div className={GROUPS}>
         {heard === null ? null : (
           <p role="status" className="m-0">
             <LastHeard words={heard} className="" />

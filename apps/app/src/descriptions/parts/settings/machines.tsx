@@ -12,7 +12,7 @@ import { useEvery } from "../../../kit/timers"
 import { APPEARANCE_SETTING } from "../../../settings/appearance"
 import { DaemonRow, useBuildOn, type DaemonFacts } from "../../../settings/daemon-row"
 import { SecretAway } from "../../../settings/declared"
-import { Group } from "../../../settings/group"
+import { Group, GROUPS } from "../../../settings/group"
 import { LinkedMachineRows, MACHINES_LINKED, type LinkingPlace } from "../../../settings/linked-machines"
 import { McpProxyRows, MCP_PROXY_SERVERS, type McpProxyPlace } from "../../../settings/mcp-proxy"
 import { MoveHome, type HomeIs } from "../../../settings/move-home"
@@ -83,7 +83,7 @@ function LinkedMachine({ sections, links, ours, machine, nameOf, owned, facts }:
   const settings = useDeclared(sections.keepSecret, on.write, machine.label, read, useEveryGardenOn(machine.label))
   const signsIn = useReach().offered.signInMachines
   return (
-    <div data-machine-group={machine.value} className="flex min-w-0 flex-col gap-4">
+    <div data-machine-group={machine.value} className={GROUPS}>
       <Group name={machineHeadingOf(machine.label)}>
         <DaemonRow daemon={sections.daemon} links={links} ours={ours} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={owned.at.facts.now} viewer={owned.at.facts.viewer} signIn={signsIn ? sections.machineSignIn(machine.value) : null} />
         <MoveHome moves={sections.homeMoves} machine={machine.value} nameOf={nameOf} home={facts.home} />
