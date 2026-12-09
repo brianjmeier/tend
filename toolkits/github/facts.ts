@@ -19,7 +19,7 @@ query($owner: String!, $name: String!, $number: Int!) {
     defaultBranchRef { name }
     pullRequest(number: $number) {
       id number title url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid state mergedAt mergedBy { login } closedAt isDraft mergeable reviewDecision
-      mergeQueueEntry { position } autoMergeRequest { enabledAt mergeMethod }
+      isMergeQueueEnabled mergeQueueEntry { position } autoMergeRequest { enabledAt mergeMethod }
       commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt checkSuite { app { slug } } } ... on StatusContext { context state creator { login } } } } } } } }
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
       reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } } }
@@ -140,6 +140,7 @@ export type PrFacts = {
   readonly draft: boolean
   readonly mergeable: Mergeable
   readonly decision: Decision | null
+  readonly mergeQueue: boolean
   readonly queuePosition: number | null
   readonly autoMerge: boolean
   readonly autoMergeMethod: MergeMethod | null
@@ -196,6 +197,8 @@ const oneOf = <T extends string>(choices: readonly T[], otherwise: T): Decoder<T
     return (choices as readonly string[]).includes(named) ? (named as T) : otherwise
   },
 })
+
+export const queueEntry = shape<{ readonly position: number }>({ position: whole })
 
 const rawAuthor = shape<{ readonly __typename: string; readonly login: string }>({ __typename: text, login: text })
 
@@ -311,6 +314,7 @@ export type RawPull = {
   readonly isDraft: boolean
   readonly mergeable: Mergeable
   readonly reviewDecision: Decision | null
+  readonly isMergeQueueEnabled: boolean
   readonly mergeQueueEntry: { readonly position: number } | null
   readonly autoMergeRequest: Json
   readonly commits: HeadCommit
@@ -416,7 +420,8 @@ export const rawPull: Decoder<RawPull> = shape<RawPull>({
   isDraft: flag,
   mergeable: words<Mergeable>(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
   reviewDecision: absentOr(words<Decision>(DECISIONS), null),
-  mergeQueueEntry: absentOr(shape<{ readonly position: number }>({ position: whole }), null),
+  isMergeQueueEnabled: absentOr(flag, false),
+  mergeQueueEntry: absentOr(queueEntry, null),
   autoMergeRequest: absentOr({ decode: (value) => value as Json }, null),
   commits: headCommit,
   reviewRequests: nodes(shape<{ readonly requestedReviewer: { readonly login: string | null } | null }>({ requestedReviewer: absentOr(shape({ login: absentOr(text, null) }), null) })),
@@ -514,6 +519,7 @@ export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string
     draft: raw.isDraft,
     mergeable: raw.mergeable,
     decision: raw.reviewDecision,
+    mergeQueue: raw.isMergeQueueEnabled,
     queuePosition: raw.mergeQueueEntry?.position ?? null,
     autoMerge: raw.autoMergeRequest !== null,
     autoMergeMethod: methodOf(raw.autoMergeRequest),
@@ -577,6 +583,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   draft: flag,
   mergeable: words<Mergeable>(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
   decision: nullable(words<Decision>(DECISIONS)),
+  mergeQueue: flag,
   queuePosition: nullable(whole),
   autoMerge: flag,
   autoMergeMethod: nullable(words<MergeMethod>(MERGE_METHODS)),
@@ -593,7 +600,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   threads: list(keptThread),
 })
 
-const ADDED_SINCE_FIRST: Pick<PrFacts, "behindBase" | "decision" | "failedChecks" | "checks" | "autoMergeMethod" | "endedAt" | "mergedBy"> = { behindBase: null, decision: null, failedChecks: [], checks: null, autoMergeMethod: null, endedAt: null, mergedBy: null }
+const ADDED_SINCE_FIRST: Pick<PrFacts, "behindBase" | "decision" | "failedChecks" | "checks" | "autoMergeMethod" | "endedAt" | "mergedBy" | "mergeQueue"> = { behindBase: null, decision: null, failedChecks: [], checks: null, autoMergeMethod: null, endedAt: null, mergedBy: null, mergeQueue: false }
 
 export const keptFacts: Decoder<PrFacts> = {
   decode: (value, where, refuse) => keptWhole.decode(isRecord(value) ? { ...ADDED_SINCE_FIRST, ...value } : value, where, refuse),

@@ -330,43 +330,40 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     expect(allSent(g).at(-1)).toEqual({ method: "PUT", url: MERGE, body: { merge_method: "squash", sha: head(1, 1) } })
   })
 
-  test("where the base takes a merge queue GitHub answers the merge 405, and the press joins the queue at that head instead: done, and what held it stays until it lands", async () => {
+  const heldAndMet = async (): Promise<{ readonly g: Garden; readonly fixer: Tend }> => {
     const { g } = planted()
     const fixer = g.wear("fixer")
     await call(fixer, "pr.take", ONE)
     await metAtFirstHead(g, fixer)
-    shows(g)
-    g.world.http.respond("PUT", MERGE, status(405, [], JSON.stringify({ message: "Changes must be made through the merge queue" })))
+    return { g, fixer }
+  }
+
+  const QUEUED: Pull = { isMergeQueueEnabled: true }
+
+  test("where the base takes a merge queue, the press joins the queue at that head and never tries the direct merge; what held it stays until it lands", async () => {
+    const { g, fixer } = await heldAndMet()
+    shows(g, QUEUED)
     answer(g.world.http, graphqlOk({ enqueuePullRequest: { mergeQueueEntry: { position: 3 } } }))
-    const queued = await call(fixer, "pr.merge", { ...ONE, how: "squash" })
-    expect(doneOf(queued)).toEqual({ queued: 1, head: head(1, 1), position: 3, sent: true, lands: "GitHub's merge queue lands it with the queue's own method; nothing more to do" })
-    expect(allSent(g).at(-1)?.body).toMatchObject({ variables: { id: NODE, head: head(1, 1) } })
-    expect(queryOf(allSent(g).at(-1)?.body ?? null)).toContain("enqueuePullRequest")
-    shows(g)
+    expect(doneOf(await call(fixer, "pr.merge", { ...ONE, how: "squash" }))).toEqual({ queued: 1, head: head(1, 1), position: 3 })
+    expect(allSent(g).at(-1)?.body).toMatchObject({ query: expect.stringContaining("enqueuePullRequest"), variables: { id: NODE, head: head(1, 1) } })
+    expect(did(g)).not.toContain("merge")
+    shows(g, QUEUED)
     expect(doneOf(await call(fixer, "pr.gates", ONE)).held).toMatchObject({ rules: [expect.anything()] })
   })
 
   test("a pull request already in the merge queue is not sent again: the press answers its place", async () => {
-    const { g } = planted()
-    const fixer = g.wear("fixer")
-    await call(fixer, "pr.take", ONE)
-    await metAtFirstHead(g, fixer)
-    shows(g, { mergeQueueEntry: { position: 2 } })
+    const { g, fixer } = await heldAndMet()
+    shows(g, QUEUED, { mergeQueueEntry: { position: 2 } })
     const before = allSent(g).length
-    expect(doneOf(await call(fixer, "pr.merge", { ...ONE, how: "squash" }))).toMatchObject({ queued: 1, position: 2, sent: false })
-    expect(allSent(g).slice(before).filter((sent) => sent.method !== "GET" && !queryOf(sent.body).trimStart().startsWith("query"))).toEqual([])
+    expect(doneOf(await call(fixer, "pr.merge", { ...ONE, how: "squash" }))).toEqual({ queued: 1, head: head(1, 1), position: 2 })
+    expect(allSent(g).slice(before).some((sent) => sent.method === "PUT" || queryOf(sent.body).includes("enqueuePullRequest"))).toBe(false)
   })
 
-  test("when the merge queue refuses it too, the press is refused with the queue's own words", async () => {
-    const { g } = planted()
-    const fixer = g.wear("fixer")
-    await call(fixer, "pr.take", ONE)
-    await metAtFirstHead(g, fixer)
-    shows(g)
-    g.world.http.respond("PUT", MERGE, status(405, [], "{}"))
+  test("when the merge queue refuses it, the press is refused with the queue's own words", async () => {
+    const { g, fixer } = await heldAndMet()
+    shows(g, QUEUED)
     answer(g.world.http, ok({ data: null, errors: [{ type: "UNPROCESSABLE", path: ["enqueuePullRequest"], message: "Pull request is not mergeable" }] }))
-    const refused = await call(fixer, "pr.merge", { ...ONE, how: "squash" })
-    expect(why(refused)).toContain("Pull request is not mergeable")
+    expect(why(await call(fixer, "pr.merge", { ...ONE, how: "squash" }))).toContain("Pull request is not mergeable")
   })
 
   test("a merged pull request is held by nothing afterwards: its rules, its gates and the person's hold are forgotten", async () => {

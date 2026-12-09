@@ -51,7 +51,7 @@ export const landingTools = {
     call: async (tend, input) => answered(await liftGate(tend, refOf(input), input.name)),
   }),
   merge: defineTool({
-    says: "Merge a pull request at the head GitHub shows now, by squash, merge or rebase. Only its holder (pr.held) or the person's own press merges it. Refused while a gate GitHub judges is unmet, a merge rule is unmet at that head, the person's Draft press holds it, or a named gate holds it (only the person merges past one). Where its base branch takes a merge queue, it joins the queue instead and answers queued with its position: the queue lands it, so that is done.",
+    says: "Merge a pull request at the head GitHub shows now, by squash, merge or rebase. Only its holder (pr.held) or the person's own press merges it. Refused while a gate GitHub judges is unmet, a merge rule is unmet at that head, the person's Draft press holds it, or a named gate holds it (only the person merges past one). Where its base branch takes a merge queue, it joins the queue at that head instead and answers queued with its position: the queue lands it with its own method, so that is done.",
     input: { ...PR, how: { type: "string", enum: MERGE_HOWS } },
     onlyReads: false,
     call: async (tend, input) => answered(await merge(tend, refOf(input), input.how)),

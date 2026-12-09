@@ -1,7 +1,7 @@
-import { decodeWith, flag, nullable, refusesNothing, stampOf as stamp, whole, type Json, type SettingDeclaration, type Tend } from "tend"
+import { decodeWith, flag, refusesNothing, stampOf as stamp, type Json, type SettingDeclaration, type Tend } from "tend"
 
-import { client, isAnsweredNo, type Client, type Fault, type Read } from "../github/client"
-import { keptFacts, shape, tends, type MergeMethod, type PrFacts } from "../github/facts"
+import { client, isAnsweredNo, type Client, type Read } from "../github/client"
+import { absentOr, keptFacts, queueEntry, shape, tends, type MergeMethod, type PrFacts } from "../github/facts"
 import { commented, NAME, ownWords } from "../garden/voice"
 import { draftBlocks, landBlocks } from "./gates"
 import { gateInputRefusal, gateRefusal, gatesView, gateWords, liftedFrom, liftedMail, passedGates, withGate, withoutGate, withoutLifted } from "./named-gates"
@@ -44,6 +44,8 @@ const MUTATION: { readonly [W in Write]: string } = {
   autoMergeOff: "mutation($id: ID!) { disablePullRequestAutoMerge(input: { pullRequestId: $id }) { pullRequest { number } } }",
   autoMergeOn: "mutation($id: ID!, $method: PullRequestMergeMethod!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method }) { pullRequest { number } } }",
 }
+
+const ENQUEUE = "mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) { mergeQueueEntry { position } } }"
 
 export const MERGE_HOWS = ["squash", "merge", "rebase"] as const
 
@@ -429,22 +431,13 @@ const holding = async (tend: Tend, ref: PrRef, held: number | null): Promise<str
 
 const forgotten = (now: PrRecord): PrRecord => ({ ...now, rules: null, gates: [], held: null, nudged: null, nudgeRefused: null, verdicts: [] })
 
-const QUEUE_LANDS = "GitHub's merge queue lands it with the queue's own method; nothing more to do"
-
-const ENQUEUE = "mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) { mergeQueueEntry { position } } }"
-
-const enqueuedShape = shape<{ readonly enqueuePullRequest: { readonly mergeQueueEntry: { readonly position: number } | null } }>({
-  enqueuePullRequest: shape({ mergeQueueEntry: nullable(shape<{ readonly position: number }>({ position: whole })) }),
-})
-
-const queueOnly = (fault: Fault): boolean => (fault.kind === "tried" ? queueOnly(fault.last) : fault.kind === "status" && fault.status === 405)
+const enqueuedShape = shape({ enqueuePullRequest: shape({ mergeQueueEntry: absentOr(queueEntry, null) }) })
 
 const enqueued = async (tend: Tend, github: Client, ref: PrRef, facts: PrFacts): Promise<Wrote> => {
   const sent = await sentOnce(tend, github, (within) => within.graphql(ENQUEUE, { id: facts.id, head: facts.head }))
   if (sent.kind === "fault") return wroteRefusal(sent.fault, ref, "adding it to the merge queue")
   const read = decodeWith(enqueuedShape, sent.value)
-  const position = read.kind === "decoded" ? (read.value.enqueuePullRequest.mergeQueueEntry?.position ?? null) : null
-  return wrote({ queued: ref.number, head: facts.head, position, sent: true, lands: QUEUE_LANDS })
+  return wrote({ queued: ref.number, head: facts.head, position: read.kind === "decoded" ? (read.value.enqueuePullRequest.mergeQueueEntry?.position ?? null) : null })
 }
 
 export const merge = async (tend: Tend, ref: PrRef, how: MergeHow): Promise<Wrote> => {
@@ -461,9 +454,9 @@ export const merge = async (tend: Tend, ref: PrRef, how: MergeHow): Promise<Wrot
     rulesRefusal(ref.number, record.rules, facts.head),
   ])
   if (refusal !== null) return denied(refusal)
-  if (facts.queuePosition !== null) return wrote({ queued: ref.number, head: facts.head, position: facts.queuePosition, sent: false, lands: QUEUE_LANDS })
+  if (facts.queuePosition !== null) return wrote({ queued: ref.number, head: facts.head, position: facts.queuePosition })
+  if (facts.mergeQueue) return enqueued(tend, github, ref, facts)
   const sent = await sentOnce(tend, github, (within) => within.rest("PUT", `${pullPath(ref)}/merge`, { merge_method: how, sha: facts.head }))
-  if (sent.kind === "fault" && queueOnly(sent.fault)) return enqueued(tend, github, ref, facts)
   if (sent.kind === "fault") return wroteRefusal(sent.fault, ref, "the merge")
   const forgot = await change(tend, ref, (now) => ({ record: forgotten(now), value: null }))
   await markStand(tend, ref, null)
