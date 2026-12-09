@@ -1,7 +1,7 @@
 #![cfg(target_os = "macos")]
 #![allow(clippy::expect_used, reason = "a test stops at the line whose setup failed")]
 
-use tend_window::overlay::{AT_REST, Area, Holds, Keyboard, LINE, OVERLAY, Point, SEAT_FILE, Shown, TRAY, Toward, Tray, bottom_up, ends_app, keyboard_back, keys_of, pressed, read_seat, rest_of, retold, seat_of, shown_of, size_of, toward_of, write_seat};
+use tend_window::overlay::{AT_REST, Area, Holds, Keyboard, LINE, OVERLAY, Point, SEAT_FILE, Shown, TRAY, Toward, Tray, away_on, bottom_up, carried_to, ends_app, keyboard_back, keys_of, pressed, read_seat, rest_of, retold, seat_in, seat_of, shown_of, size_of, toward_of, write_seat};
 
 const BUILT_IN: Area = Area { x: 0.0, y: 25.0, width: 1512.0, height: 920.0 };
 const BESIDE: Area = Area { x: 1512.0, y: -300.0, width: 1920.0, height: 1080.0 };
@@ -57,10 +57,6 @@ fn the_tray_stays_on_its_screen_and_no_taller_than_the_room_it_opens_into() {
     assert_eq!((opened.frame.x, opened.frame.y, opened.frame.width, opened.frame.height), (232.0, 10.0, TRAY.width, 490.0));
 }
 
-fn seat_corner_of(frame: Area, toward: Toward) -> Point {
-    Point { x: if toward.left { frame.x + frame.width - AT_REST.width } else { frame.x }, y: if toward.up { frame.y + frame.height - AT_REST.height } else { frame.y } }
-}
-
 #[test]
 fn whichever_way_it_opens_and_however_small_the_screen_the_tray_keeps_tendy_on_its_seat_and_its_far_edge_on_the_screen() {
     let screens = [BUILT_IN, BESIDE, Area { x: 0.0, y: 0.0, width: 700.0, height: 420.0 }, Area { x: -900.0, y: 40.0, width: 900.0, height: 600.0 }];
@@ -77,7 +73,7 @@ fn whichever_way_it_opens_and_however_small_the_screen_the_tray_keeps_tendy_on_i
             for size in [TRAY, LINE] {
                 let opened = shown_of(seat, &[screen], size);
                 let frame = opened.frame;
-                assert_eq!(seat_corner_of(frame, opened.toward), seat, "{seat:?} on {screen:?}");
+                assert_eq!(seat_in(frame, opened.toward), seat, "{seat:?} on {screen:?}");
                 assert!(frame.x >= screen.x && frame.x + frame.width <= screen.x + screen.width, "{frame:?} across {screen:?}");
                 assert!(frame.y >= screen.y && frame.y + frame.height <= screen.y + screen.height, "{frame:?} down {screen:?}");
                 assert!(frame.width <= size.width && frame.height <= size.height && frame.width >= AT_REST.width && frame.height >= AT_REST.height, "{frame:?}");
@@ -120,10 +116,59 @@ fn carried_while_away_the_page_is_told_again_only_when_tendy_crosses_the_middle_
 
 #[test]
 fn put_away_the_keyboard_goes_back_to_the_tend_window_that_had_it_or_else_to_the_app_beneath() {
-    assert_eq!(keyboard_back(true, Some("main".to_owned())), Keyboard::To("main".to_owned()));
-    assert_eq!(keyboard_back(true, None), Keyboard::ToTheAppBeneath);
-    assert_eq!(keyboard_back(false, Some("main".to_owned())), Keyboard::Stays);
-    assert_eq!(keyboard_back(false, None), Keyboard::Stays);
+    assert_eq!(keyboard_back(true, true, Some("main".to_owned())), Keyboard::To("main".to_owned()));
+    assert_eq!(keyboard_back(true, true, None), Keyboard::ToTheAppBeneath);
+    assert_eq!(keyboard_back(false, true, Some("main".to_owned())), Keyboard::Stays);
+    assert_eq!(keyboard_back(false, false, None), Keyboard::Stays);
+}
+
+#[test]
+fn after_going_to_another_app_and_clicking_back_into_the_tray_putting_it_away_leaves_that_app_in_front() {
+    assert_eq!(keyboard_back(true, false, Some("main".to_owned())), Keyboard::ToTheAppBeneath);
+    assert_eq!(keyboard_back(true, false, None), Keyboard::ToTheAppBeneath);
+}
+
+#[test]
+fn at_rest_size_the_seat_is_the_window_itself_whichever_way_it_opens() {
+    let rest = rest_of(Point { x: 300.0, y: 80.0 });
+    for toward in [Toward { left: false, up: false }, Toward { left: true, up: false }, Toward { left: false, up: true }, Toward { left: true, up: true }] {
+        assert_eq!(seat_in(rest, toward), Point { x: 300.0, y: 80.0 });
+    }
+}
+
+#[test]
+fn carried_while_the_tray_is_open_the_seat_follows_tendy_so_putting_it_away_leaves_tendy_where_it_was_dropped() {
+    let corner = seat_of(None, BUILT_IN, &[BUILT_IN]);
+    let opened = shown_of(corner, &[BUILT_IN], TRAY);
+    let dropped = Area { x: opened.frame.x - 300.0, y: opened.frame.y - 40.0, ..opened.frame };
+    let seat = carried_to(opened.toward, corner, dropped).expect("the seat moves with the window");
+    assert_eq!(seat, Point { x: corner.x - 300.0, y: corner.y - 40.0 });
+    assert_eq!(rest_of(seat), Area { x: dropped.x + dropped.width - AT_REST.width, y: dropped.y + dropped.height - AT_REST.height, width: AT_REST.width, height: AT_REST.height });
+}
+
+#[test]
+fn the_frames_the_shell_itself_gives_the_window_are_no_carry() {
+    let screens = [BUILT_IN, BESIDE];
+    for seat in [seat_of(None, BUILT_IN, &[BUILT_IN]), Point { x: 40.0, y: 60.0 }, Point { x: 3300.0, y: 600.0 }] {
+        for size in [TRAY, LINE] {
+            let opened = shown_of(seat, &screens, size);
+            assert_eq!(carried_to(opened.toward, seat, opened.frame), None, "{seat:?} opened");
+            assert_eq!(carried_to(opened.toward, seat, rest_of(seat)), None, "{seat:?} put away");
+        }
+    }
+}
+
+#[test]
+fn carried_while_away_the_seat_is_where_the_window_was_dropped() {
+    let away = Toward { left: true, up: true };
+    assert_eq!(carried_to(away, Point { x: 1376.0, y: 801.0 }, rest_of(Point { x: 40.0, y: 801.0 })), Some(Point { x: 40.0, y: 801.0 }));
+}
+
+#[test]
+fn put_away_after_being_carried_to_the_other_side_the_page_is_laid_out_toward_where_it_will_open_next() {
+    let corner = seat_of(None, BUILT_IN, &[BUILT_IN]);
+    assert_eq!(away_on(corner, &[BUILT_IN]), Shown { kind: Tray::Away, toward: Toward { left: true, up: true } });
+    assert_eq!(away_on(Point { x: 40.0, y: 60.0 }, &[BUILT_IN]), Shown { kind: Tray::Away, toward: shown_of(Point { x: 40.0, y: 60.0 }, &[BUILT_IN], TRAY).toward });
 }
 
 #[test]

@@ -203,4 +203,16 @@ describe("Home's Tendy over your other windows", () => {
     fireEvent.click(press)
     expect(asked.filter((one) => !one.startsWith("holds"))).toEqual(["drag"])
   })
+
+  test("carried while the chat is open it carries the chat along and does not close it", async () => {
+    const { asked, told } = mounted(fixture())
+    await sprite()
+    told({ kind: "open", left: true, up: true })
+    await body().findByRole("textbox", { name: "Message" })
+    const press = body().getByRole("button", { name: "Talk to Home" })
+    fireEvent.pointerDown(press, { button: 0, clientX: 10, clientY: 10 })
+    fireEvent.pointerMove(press, { clientX: 40, clientY: 10 })
+    fireEvent.click(press)
+    expect([asked.filter((one) => !one.startsWith("holds")), body().queryByRole("textbox", { name: "Message" }) !== null]).toEqual([["drag"], true])
+  })
 })

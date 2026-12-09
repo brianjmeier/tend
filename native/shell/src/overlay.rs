@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Monitor, State, WebviewWindow, WebviewWindowBuilder, Window, Wry, ipc::Channel};
 use tauri_nspanel::{
     CollectionBehavior, ManagerExt, PanelLevel, StyleMask, WebviewWindowExt,
-    objc2_app_kit::{NSApplication, NSScreen, NSWindowCollectionBehavior},
+    objc2_app_kit::{NSApplication, NSRunningApplication, NSScreen, NSWindowCollectionBehavior},
     tauri_panel,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
@@ -138,6 +138,19 @@ pub fn rest_of(seat: Point) -> Area {
     Area { x: seat.x, y: seat.y, width: AT_REST.width, height: AT_REST.height }
 }
 
+pub fn seat_in(frame: Area, toward: Toward) -> Point {
+    Point { x: if toward.left { frame.x + frame.width - AT_REST.width } else { frame.x }, y: if toward.up { frame.y + frame.height - AT_REST.height } else { frame.y } }
+}
+
+pub fn carried_to(toward: Toward, seat: Point, frame: Area) -> Option<Point> {
+    let now = seat_in(frame, toward);
+    (now != seat).then_some(now)
+}
+
+pub fn away_on(seat: Point, screens: &[Area]) -> Shown {
+    Shown { kind: Tray::Away, toward: toward_of(seat, screens) }
+}
+
 pub fn shown_of(seat: Point, screens: &[Area], size: Size) -> Opened {
     let toward = toward_of(seat, screens);
     let Some(screen) = screen_of(seat, screens) else {
@@ -159,11 +172,11 @@ pub fn retold(shown: Shown, seat: Point, screens: &[Area]) -> Option<Shown> {
     (shown.kind == Tray::Away && toward != shown.toward).then_some(Shown { kind: Tray::Away, toward })
 }
 
-pub fn keyboard_back(tray_has_it: bool, before: Option<String>) -> Keyboard {
-    match (tray_has_it, before) {
-        (false, _) => Keyboard::Stays,
-        (true, Some(label)) => Keyboard::To(label),
-        (true, None) => Keyboard::ToTheAppBeneath,
+pub fn keyboard_back(tray_has_it: bool, tend_in_front: bool, before: Option<String>) -> Keyboard {
+    match (tray_has_it, tend_in_front, before) {
+        (false, _, _) => Keyboard::Stays,
+        (true, true, Some(label)) => Keyboard::To(label),
+        (true, _, _) => Keyboard::ToTheAppBeneath,
     }
 }
 
@@ -274,7 +287,7 @@ pub fn window_for<'app>(app: &'app AppHandle, shell: &Shell, overlay: &Overlay, 
         held.seat = seat;
         held.carried = false;
         held.before = None;
-        held.shown = Shown { kind: Tray::Away, toward: toward_of(seat, &screens) };
+        held.shown = away_on(seat, &screens);
     })?;
     Ok(window::window_of(app, shell, OVERLAY, page)
         .title(TITLE)
@@ -390,8 +403,8 @@ fn turned(app: &AppHandle, tray: Tray) -> Result<(), String> {
         Tray::Away => {
             placed(panel.as_panel(), rest_of(seat))?;
             let before = overlay.with(|held| held.before.take())?;
-            let handed = given_back(app, keyboard_back(panel.as_panel().isKeyWindow(), before));
-            let now = Shown { kind: Tray::Away, toward: shown.toward };
+            let handed = given_back(app, keyboard_back(panel.as_panel().isKeyWindow(), NSRunningApplication::currentApplication().isActive(), before));
+            let now = screens_of(app).map_or(Shown { kind: Tray::Away, toward: shown.toward }, |(_, screens)| away_on(seat, &screens));
             overlay.with(|held| held.shown = now)?;
             told(&overlay, now).and(handed)
         }
@@ -422,16 +435,13 @@ pub fn closed(app: &AppHandle, label: &str) {
 
 pub fn moved(window: &Window) {
     let overlay = window.state::<Overlay>();
-    let Ok(shown) = overlay.with(|held| held.shown) else {
+    let (Ok((shown, was)), Ok(at), Ok(size), Ok(scale)) = (overlay.with(|held| (held.shown, held.seat)), window.outer_position(), window.outer_size(), window.scale_factor()) else {
         return;
     };
-    if shown.kind != Tray::Away {
-        return;
-    }
-    let (Ok(at), Ok(scale)) = (window.outer_position(), window.scale_factor()) else {
+    let frame = Area { x: f64::from(at.x) / scale, y: f64::from(at.y) / scale, width: f64::from(size.width) / scale, height: f64::from(size.height) / scale };
+    let Some(seat) = carried_to(shown.toward, was, frame) else {
         return;
     };
-    let seat = Point { x: f64::from(at.x) / scale, y: f64::from(at.y) / scale };
     let crossed = screens_of(window.app_handle()).ok().and_then(|(_, screens)| retold(shown, seat, &screens));
     drop(overlay.with(|held| {
         held.seat = seat;
