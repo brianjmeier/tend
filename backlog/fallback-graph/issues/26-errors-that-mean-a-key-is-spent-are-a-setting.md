@@ -1,5 +1,6 @@
 ID: FG-26
 Status: done
+Landed: 31be2a0c46
 Type: bug
 Created: 2026-12-09
 Project: fallback-graph
