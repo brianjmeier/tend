@@ -226,13 +226,8 @@ const told = async (root: string): Promise<Seen> => {
     await writeFile(`${lamp}/index.test.ts`, LAMP_TEST)
     const leaked = await whereOnce((seen) => seen.namesThisGarden.length > 0)
     await writeFile(`${lamp}/index.ts`, LAMP("", "true"))
-    const [typed, tested, onBun, examplesTyped, examplesTested] = await Promise.all([
-      shell(here.typeCheck, root),
-      shell(here.test, root),
-      shell(testLine("bun", here.folder), root),
-      shell(here.examples.typeCheck, root),
-      shell(here.examples.test, root),
-    ])
+    const [typed, examplesTyped] = await Promise.all([shell(here.typeCheck, root), shell(here.examples.typeCheck, root)])
+    const [tested, onBun, examplesTested] = await Promise.all([shell(here.test, root), shell(testLine("bun", here.folder), root), shell(here.examples.test, root)])
     await writeFile(`${lamp}/index.ts`, LAMP("", "undeclaredLight"))
     const mistyped = await shell(here.typeCheck, root)
     await writeFile(`${lamp}/index.ts`, LAMP("", "false"))
