@@ -3,12 +3,12 @@ import "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
-import { Diff, linesOf, noteText, NotesContext, numberDiffLines, type DiffNote, type Notes } from "./diff"
+import { Diff, linesOf, noteText, NotesContext, numberDiffLines, type Note, type Notes } from "./diff"
 
 afterEach(cleanup)
 
 const collecting = (answer: boolean) => {
-  const collected: DiffNote[] = []
+  const collected: Note[] = []
   const notes: Notes = {
     collect: (note) => {
       if (answer) collected.push(note)
@@ -48,8 +48,13 @@ describe("the numbering rule", () => {
   })
 
   test("a note reads file and anchor, a blank line, the quote, a blank line, the note trimmed", () => {
-    expect(noteText({ file: "a.ts", anchor: "-11", quote: "-old line", note: "  why?  " })).toBe("a.ts:-11\n\n> -old line\n\nwhy?")
-    expect(noteText({ file: "a.ts", anchor: null, quote: "+y", note: "ok" })).toBe("a.ts\n\n> +y\n\nok")
+    expect(noteText({ on: { kind: "line", file: "a.ts", anchor: "-11" }, quote: "-old line", note: "  why?  " })).toBe("a.ts:-11\n\n> -old line\n\nwhy?")
+    expect(noteText({ on: { kind: "line", file: "a.ts", anchor: null }, quote: "+y", note: "ok" })).toBe("a.ts\n\n> +y\n\nok")
+  })
+
+  test("a chat note quotes every line of what was selected, then the note, and an empty note only quotes", () => {
+    expect(noteText({ on: { kind: "chat" }, quote: "first line\nsecond line", note: " why? " })).toBe("> first line\n> second line\n\nwhy?")
+    expect(noteText({ on: { kind: "chat" }, quote: "just this", note: "  " })).toBe("> just this")
   })
 })
 
@@ -66,7 +71,7 @@ describe("noting a line", () => {
     await act(async () => {
       fireEvent.keyDown(field, { key: "Enter", metaKey: true })
     })
-    expect(collected).toEqual([{ file: "src/a.ts", anchor: "-11", quote: "-old line", note: "why the old line?" }])
+    expect(collected).toEqual([{ on: { kind: "line", file: "src/a.ts", anchor: "-11" }, quote: "-old line", note: "why the old line?" }])
     expect(view.queryByRole("textbox", { name: "Annotation" })).toBeNull()
   })
 

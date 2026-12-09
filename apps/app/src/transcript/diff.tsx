@@ -4,9 +4,11 @@ import type { FileEdit } from "../../../../packages/protocol/src/index"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { BOX_FOCUS_RING, FOCUS_RING, pressClass, type PressKind } from "../kit/primitives"
 
-export type DiffNote = { readonly file: string; readonly anchor: string | null; readonly quote: string; readonly note: string }
+export type NoteOn = { readonly kind: "line"; readonly file: string; readonly anchor: string | null } | { readonly kind: "chat" }
 
-export type Notes = { readonly collect: (note: DiffNote) => boolean }
+export type Note = { readonly on: NoteOn; readonly quote: string; readonly note: string }
+
+export type Notes = { readonly collect: (note: Note) => boolean }
 
 export const NotesContext = createContext<Notes | null>(null)
 
@@ -61,7 +63,14 @@ const sideLines = (diff: string): readonly DiffLine[] => diff.split("\n").map((t
 
 export const linesOf = (edit: FileEdit): readonly DiffLine[] => (edit.kind === "numbered" ? numberDiffLines(edit.diff) : sideLines(edit.diff))
 
-export const noteText = (note: DiffNote): string => [note.anchor === null ? note.file : `${note.file}:${note.anchor}`, "", `> ${note.quote}`, "", note.note.trim()].join("\n")
+const headOf = (on: NoteOn): readonly string[] => (on.kind === "chat" ? [] : [on.anchor === null ? on.file : `${on.file}:${on.anchor}`, ""])
+
+const quoted = (quote: string): string => quote.split("\n").map((line) => `> ${line}`).join("\n")
+
+export const noteText = (note: Note): string => {
+  const words = note.note.trim()
+  return [...headOf(note.on), quoted(note.quote), ...(words === "" ? [] : ["", words])].join("\n")
+}
 
 const LINE_TONE: Readonly<Record<DiffLineTone, string>> = {
   added: "bg-green-wash text-green",
@@ -103,9 +112,10 @@ export function Diff({ file, lines }: { readonly file: string; readonly lines: r
             </div>
             {open === index && notes !== null ? (
               <NoteForm
+                empty="refused"
                 onCancel={() => setOpen(null)}
                 onCollect={(note) => {
-                  const taken = notes.collect({ file, anchor: line.anchor, quote: line.text, note })
+                  const taken = notes.collect({ on: { kind: "line", file, anchor: line.anchor }, quote: line.text, note })
                   if (taken) setOpen(null)
                   return taken
                 }}
@@ -129,11 +139,13 @@ function FormPress({ kind, icon, disabled, onPress, children }: { readonly kind:
 
 type Collecting = "idle" | "collecting" | "failed"
 
-function NoteForm({ onCollect, onCancel }: { readonly onCollect: (note: string) => boolean; readonly onCancel: () => void }) {
+export type EmptyNote = "refused" | "quotes"
+
+export function NoteForm({ empty, onCollect, onCancel }: { readonly empty: EmptyNote; readonly onCollect: (note: string) => boolean; readonly onCancel: () => void }) {
   const field = useRef<HTMLTextAreaElement | null>(null)
   const [words, setWords] = useState("")
   const [state, setState] = useState<Collecting>("idle")
-  const ready = words.trim() !== "" && state !== "collecting"
+  const ready = (empty === "quotes" || words.trim() !== "") && state !== "collecting"
   const collect = (): void => {
     if (!ready) return
     setState("collecting")

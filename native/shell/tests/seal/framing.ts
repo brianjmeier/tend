@@ -254,7 +254,7 @@ const TALKS: readonly { readonly window: number; readonly above: Crowd }[] = [
 
 const PANEL_TALLEST = 640
 
-const NOTED = Array.from({ length: 6 }, (_, n) => ({ file: `shelf/row-${n}.ts`, anchor: null, quote: `const jars = ${n}`, note: `Say why row ${n} keeps its jars on the left.` }))
+const NOTED = Array.from({ length: 6 }, (_, n) => ({ on: { kind: "line" as const, file: `shelf/row-${n}.ts`, anchor: null }, quote: `const jars = ${n}`, note: `Say why row ${n} keeps its jars on the left.` }))
 
 const WIDGETED: readonly ProgramWidget[] = Array.from({ length: 3 }, (_, n) => ({ key: `w-${n}`, placement: "above", lines: Array.from({ length: 6 }, (_, line) => `Shelf ${n}, line ${line}: dusted and labelled.`) }))
 

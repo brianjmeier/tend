@@ -11,6 +11,7 @@ import { Press } from "../kit/primitives"
 import { ConversationDetail, type Detailed } from "./detail"
 import { DetailContext } from "./detail-context"
 import { DividerPress, Entry, Letter, PersonWords, Writing, type Carried, type LetterWaits, type ProgramOf, type NameOf } from "./rows"
+import { Quoting } from "./quote"
 import { useScroll, type Anchor } from "./scroll"
 import { useFollowedWhenShown } from "./visibility"
 import { AT_THE_END, readingAt, revealedTo, useKeptReading } from "./reading"
@@ -362,6 +363,7 @@ export function TranscriptView({
           )}
         </DetailContext.Provider>
       </div>
+      <Quoting log={scroller} />
     </div>
   )
 }

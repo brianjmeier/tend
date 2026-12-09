@@ -42,7 +42,9 @@ const EDITED: TranscriptRow = {
   edits: { files: [{ kind: "numbered", path: "src/a.ts", diff: DIFF }], cut: { kind: "whole" }, added: 1, removed: 1 },
 }
 
-const stand: LiveLine = { kind: "stand", epoch: "e-1", n: 1, page: { rows: [{ n: 0, at: "2026-11-11T11:30:00.000Z", row: EDITED }], older: null, newer: null }, open: [], queued: [] }
+const SAID: TranscriptRow = { kind: "agent", words: "Shelf plan:\n\n```\njars go left\nbread goes right\n```", ended: { kind: "whole" } }
+
+const stand: LiveLine = { kind: "stand", epoch: "e-1", n: 1, page: { rows: [{ n: 0, at: "2026-11-11T11:30:00.000Z", row: EDITED }, { n: 1, at: "2026-11-11T11:31:00.000Z", row: SAID }], older: null, newer: null }, open: [], queued: [] }
 
 const FILE = { id: FileId.spelled("f-1"), name: "plan.txt", mimeType: "text/plain", sizeBytes: 4 }
 
@@ -201,5 +203,90 @@ describe("diff notes in ordinary chat", () => {
     fireEvent.click(within(listed()).getByRole("button", { name: "Add notes to draft" }))
     await waitFor(() => expect(holds.current.get(REED)?.draft).toBe("src/a.ts:10\n\n> +new line\n\nwith the plan"))
     expect(holds.current.get(REED)?.files).toEqual([{ kind: "attached", key: "k-1", file: FILE }])
+  })
+})
+
+const changed = (): void => {
+  act(() => {
+    document.dispatchEvent(new (document.defaultView!.Event)("selectionchange"))
+  })
+}
+
+const selectIn = (element: Element, words: string): void => {
+  const walker = document.createTreeWalker(element, document.defaultView!.NodeFilter.SHOW_TEXT)
+  let node = walker.nextNode()
+  while (node !== null && !(node.textContent ?? "").includes(words)) node = walker.nextNode()
+  const start = node!.textContent!.indexOf(words)
+  const range = document.createRange()
+  range.setStart(node!, start)
+  range.setEnd(node!, start + words.length)
+  act(() => {
+    document.getSelection()!.removeAllRanges()
+    document.getSelection()!.addRange(range)
+  })
+  changed()
+}
+
+const log = (): HTMLElement => body().getByRole("log")
+
+const commentPress = (): HTMLElement | null => body().queryByRole("button", { name: "Comment on the selection" })
+
+const said = async (): Promise<void> => {
+  await waitFor(() => expect(log().textContent).toContain("bread goes right"))
+}
+
+describe("quoting the chat", () => {
+  afterEach(() => act(() => document.getSelection()?.removeAllRanges()))
+
+  test("selecting words shows Comment; its note gathers with every selected line quoted, and moves into the draft", async () => {
+    noting(fixture(), { ...NOTHING_HELD, draft: "my draft" })
+    await said()
+    expect(commentPress()).toBeNull()
+    selectIn(log(), "jars go left\nbread goes right")
+    fireEvent.click(commentPress()!)
+    fireEvent.change(body().getByRole("textbox", { name: "Annotation" }), { target: { value: "why this order?" } })
+    fireEvent.click(body().getByRole("button", { name: "Add note" }))
+    changed()
+    expect([...listed().querySelectorAll("pre")].map((one) => one.textContent)).toEqual(["> jars go left\n> bread goes right\n\nwhy this order?"])
+    expect([body().queryByRole("textbox", { name: "Annotation" }), commentPress()]).toEqual([null, null])
+    fireEvent.click(within(listed()).getByRole("button", { name: "Add notes to draft" }))
+    await waitFor(() => expect(draftOf()).toBe("my draft\n\n> jars go left\n> bread goes right\n\nwhy this order?"))
+  })
+
+  test("M with words selected opens the note, and an empty note only quotes", async () => {
+    noting(fixture(), NOTHING_HELD)
+    await said()
+    selectIn(log(), "Shelf plan:")
+    fireEvent.keyDown(log(), { key: "m" })
+    const field = body().getByRole("textbox", { name: "Annotation" })
+    expect(document.activeElement).toBe(field)
+    fireEvent.keyDown(field, { key: "Enter", metaKey: true })
+    expect([...listed().querySelectorAll("pre")].map((one) => one.textContent)).toEqual(["> Shelf plan:"])
+  })
+
+  test("Esc puts the note away and keeps nothing", async () => {
+    const { holds } = noting(fixture(), NOTHING_HELD)
+    await said()
+    selectIn(log(), "jars go left")
+    fireEvent.click(commentPress()!)
+    fireEvent.keyDown(body().getByRole("textbox", { name: "Annotation" }), { key: "Escape" })
+    expect([body().queryByRole("textbox", { name: "Annotation" }), holds.current.get(REED)?.notes ?? []]).toEqual([null, []])
+  })
+
+  test("Comment goes when the selection is cleared or lies outside the transcript, and M then does nothing", async () => {
+    noting(fixture(), NOTHING_HELD)
+    await said()
+    selectIn(log(), "jars go left")
+    expect(commentPress()).not.toBeNull()
+    act(() => document.getSelection()!.removeAllRanges())
+    changed()
+    expect(commentPress()).toBeNull()
+    const outside = document.createElement("p")
+    outside.textContent = "words elsewhere"
+    document.body.append(outside)
+    selectIn(outside, "words elsewhere")
+    fireEvent.keyDown(outside, { key: "m" })
+    expect([commentPress(), body().queryByRole("textbox", { name: "Annotation" })]).toEqual([null, null])
+    outside.remove()
   })
 })

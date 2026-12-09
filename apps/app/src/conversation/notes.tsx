@@ -1,22 +1,22 @@
 import { isLongMessage } from "../../../../packages/protocol/src/index"
 import { Icon, type IconName } from "../kit/icons"
 import { pressClass, type PressKind } from "../kit/primitives"
-import { noteText, type DiffNote } from "../transcript/diff"
+import { noteText, type Note } from "../transcript/diff"
 import { GlyphPress } from "../kit/glyph-press"
 
 export const NOTES_OVER_BOUND = "These notes exceed the 16 KiB draft limit. Shorten the draft or remove a note; nothing was added."
 
 export const ANSWER_FIRST = "Answer the current question before adding notes to the draft."
 
-const sameNote = (a: DiffNote, b: DiffNote): boolean => a.file === b.file && a.anchor === b.anchor && a.quote === b.quote && a.note === b.note
+const sameNote = (a: Note, b: Note): boolean => noteText(a) === noteText(b)
 
-export const noted = (notes: readonly DiffNote[], note: DiffNote): readonly DiffNote[] => (notes.some((one) => sameNote(one, note)) ? notes : [...notes, note])
+export const noted = (notes: readonly Note[], note: Note): readonly Note[] => (notes.some((one) => sameNote(one, note)) ? notes : [...notes, note])
 
-export const withoutNote = (notes: readonly DiffNote[], at: number): readonly DiffNote[] => notes.filter((_, index) => index !== at)
+export const withoutNote = (notes: readonly Note[], at: number): readonly Note[] => notes.filter((_, index) => index !== at)
 
 export type IntoDraft = { readonly kind: "drafted"; readonly draft: string } | { readonly kind: "refused"; readonly why: string }
 
-export const notesIntoDraft = (draft: string, notes: readonly DiffNote[]): IntoDraft => {
+export const notesIntoDraft = (draft: string, notes: readonly Note[]): IntoDraft => {
   const next = `${draft}${draft === "" ? "" : "\n\n"}${notes.map(noteText).join("\n\n")}`
   return isLongMessage(next) ? { kind: "refused", why: NOTES_OVER_BOUND } : { kind: "drafted", draft: next }
 }
@@ -32,7 +32,7 @@ function NotesPress({ kind, icon, disabled, onPress, children }: { readonly kind
   )
 }
 
-export function ReviewNotes({ notes, waits, onRemove, onDiscard, onDraft }: { readonly notes: readonly DiffNote[]; readonly waits: string | null; readonly onRemove: (at: number) => void; readonly onDiscard: () => void; readonly onDraft: () => void }) {
+export function ReviewNotes({ notes, waits, onRemove, onDiscard, onDraft }: { readonly notes: readonly Note[]; readonly waits: string | null; readonly onRemove: (at: number) => void; readonly onDiscard: () => void; readonly onDraft: () => void }) {
   if (notes.length === 0) return null
   return (
     <section aria-label="Review notes" className="mt-2 grid gap-2 rounded-tab border border-line bg-surface p-3" data-review-notes="">

@@ -58,7 +58,7 @@ import { NO_BACK, TranscriptView, type Back, type Mine } from "../transcript/tra
 import { Guard, IN_PLACE } from "../descriptions/could-not-draw"
 import { useSelection } from "../descriptions/selection"
 import { WholesContext } from "../transcript/wholes"
-import { NotesContext, type DiffNote, type Notes } from "../transcript/diff"
+import { NotesContext, type Note, type Notes } from "../transcript/diff"
 import { PlacesContext } from "../transcript/places"
 import { usePlaces } from "../comments/aim"
 import { useCardsBeside } from "../transcript/cards"
@@ -85,7 +85,7 @@ import { machineSignInCalls } from "../reach/sign-in"
 import { AskCard } from "../asks/ask-card"
 import { ClearPress, ClearTogether } from "../asks/clear-all"
 
-export type Held = { readonly draft: string; readonly files: readonly Slot[]; readonly sends: Sends; readonly takenBack: Returned | null; readonly goingBack: GoingBack | null; readonly notes: readonly DiffNote[] }
+export type Held = { readonly draft: string; readonly files: readonly Slot[]; readonly sends: Sends; readonly takenBack: Returned | null; readonly goingBack: GoingBack | null; readonly notes: readonly Note[] }
 
 export const NOTHING_HELD: Held = { draft: "", files: [], sends: [], takenBack: null, goingBack: null, notes: [] }
 
