@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { TendyId, type Answer, type Json } from "../../../packages/protocol/src/index"
 import { NONE } from "../../../packages/programs/src/index"
 import { fakeSecretStore } from "./settings/fake"
-import { buildersWith, cleanupScratch, listedOf, pressCard, rowsOf, rpc, rpcAnswer, sayOf, scratch, settingsCard, shedCode, tendyToken, until, type Builders } from "./test-support/compose-harness"
+import { buildersWith, cleanupScratch, kindOfBody, listedOf, pressCard, rowsOf, rpc, rpcAnswer, sayOf, scratch, settingsCard, shedCode, tendyToken, until, type Builders } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
@@ -16,7 +16,8 @@ const homeCarryingReviewers = async (): Promise<Home> => {
   const daemon = await buildersWith(await scratch(), NONE, await shedCode(), fakeSecretStore())
   await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "roles.carry", path: [], value: [{ role: "gardener", toolkit: "reviewers" }] })
   daemon.program.play([{ kind: "say", text: "hello" }])
-  await rpc(daemon, "tendies.say", daemon.app, { tendy: daemon.home, words: "set up reviews", id: sayOf("set up reviews"), goes: "now", files: [] })
+  const said = await rpc(daemon, "tendies.say", daemon.app, { tendy: daemon.home, words: "set up reviews", id: sayOf("set up reviews"), goes: "now", files: [], pointed: [] })
+  if (kindOfBody(said.body) !== "done") throw new Error(JSON.stringify(said.body))
   await until(() => rowsOf(daemon, daemon.home), (rows) => rows.some((row) => row.kind === "agent"))
   const token = tendyToken(daemon, daemon.program.launches().length - 1)
   return { daemon, call: (name, input) => rpcAnswer(daemon, "tools.call", token, { call: name, input }) }
