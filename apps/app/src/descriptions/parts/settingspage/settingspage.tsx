@@ -63,11 +63,11 @@ const inView = (scroll: Scroll, page: HTMLElement): NamedSection | null => {
 const LANDS = "scroll-mt-6 @max-[720px]/settings:scroll-mt-16 @max-[720px]/settings:touch:scroll-mt-19"
 
 const RAIL = cx(
-  "sticky -top-6 z-[1] -mx-5 bg-ground px-5 py-2 [grid-area:rail]",
+  "sticky -top-6 z-[1] -mx-5 bg-ground px-5 py-1.5 [grid-area:rail]",
   "@min-[720px]/settings:top-0 @min-[720px]/settings:mx-0 @min-[720px]/settings:self-start @min-[720px]/settings:bg-transparent @min-[720px]/settings:p-0",
 )
 
-const RAIL_ROWS = "m-0 -mx-2 flex list-none gap-px overflow-x-auto scroll-px-8 p-0 shows-more-x [scrollbar-width:none] touch:-mx-3 @min-[720px]/settings:mx-0 @min-[720px]/settings:flex-col @min-[720px]/settings:overflow-visible"
+const RAIL_ROWS = "m-0 -mx-2 flex list-none gap-px overflow-x-auto scroll-px-8 px-0 py-0.5 shows-more-x [scrollbar-width:none] touch:-mx-3 @min-[720px]/settings:mx-0 @min-[720px]/settings:flex-col @min-[720px]/settings:overflow-visible @min-[720px]/settings:py-0"
 
 const FRAMED = cx(
   "grid grid-cols-[minmax(0,1fr)] gap-y-4 [grid-template-areas:'head'_'rail'_'body']",
