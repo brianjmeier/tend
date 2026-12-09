@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react"
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { SettingRow } from "../../../../../../packages/kit/src/parts/settingrow/settingrow"
 import { idRefusalWords, TendyId, type ListedSetting, type RoleId, type SettingId } from "../../../../../../packages/protocol/src/index"
@@ -127,9 +127,19 @@ function RowIn({ at, garden, id, held }: { readonly at: SettingsAt; readonly gar
       </>
     )
   }
+  const shown = useRef<HTMLDivElement | null>(null)
+  const [follows, setFollows] = useState(false)
+  useLayoutEffect(() => {
+    const before = shown.current?.previousElementSibling
+    setFollows(before instanceof HTMLElement && before.dataset["settingGarden"] === garden)
+  })
   return (
-    <div data-setting-row={id} data-setting-garden={garden} className="flex w-full min-w-0 flex-col [&:last-child_[data-setting]]:border-b-0">
-      {held !== null || at.here === null || at.here === garden ? null : <p className="m-0 pt-1 break-words text-meta text-muted">{named.name}</p>}
+    <div ref={shown} data-setting-row={id} data-setting-garden={garden} className="flex w-full min-w-0 flex-col [&:last-child_[data-setting]]:border-b-0">
+      {held !== null || follows ? null : (
+        <p data-setting-garden-name="" className="m-0 pt-2 break-words text-eyebrow uppercase text-faint">
+          {named.name}
+        </p>
+      )}
       {body()}
     </div>
   )

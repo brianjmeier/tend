@@ -47,13 +47,15 @@ test("a SettingRow of Safety draws its two choices, and a press asks settings.ch
   await waitFor(() => expect(asked(client, "settings.change")).toEqual([{ garden: HOME, changes: [{ id: "gate.safety", value: "yolo", was: null }] }]))
 })
 
-test("a row whose garden is not the board's own names its garden, and one of the board's own garden does not", async () => {
-  const { view } = drawnLiveCalling('root = Stack("stack", [SettingRow("home", "agents.sound"), SettingRow("t-moss", "agents.sound")])', fixture(), daemon().call)
-  await waitFor(() => expect(view.container.querySelectorAll("[data-setting]").length).toBe(2))
+test("every row on a board names its garden, the board's own too, and rows of one garden in a row share one name", async () => {
+  const { view } = drawnLiveCalling('root = Stack("stack", [SettingRow("home", "gate.safety"), SettingRow("home", "agents.sound"), SettingRow("t-moss", "agents.sound")])', fixture(), daemon().call)
+  await waitFor(() => expect(view.container.querySelectorAll("[data-setting]").length).toBe(3))
+  await act(async () => {})
   const rows = [...view.container.querySelectorAll<HTMLElement>("[data-setting-row]")]
-  expect(rows.map((row) => [row.dataset["settingGarden"], within(row).queryByText("Moss") !== null, within(row).queryByText("Home") !== null])).toEqual([
-    [HOME, false, false],
-    [MOSS, true, false],
+  expect(rows.map((row) => [row.dataset["settingGarden"], row.querySelector("[data-setting-garden-name]")?.textContent ?? null])).toEqual([
+    [HOME, "Home"],
+    [HOME, null],
+    [MOSS, "Moss"],
   ])
 })
 
