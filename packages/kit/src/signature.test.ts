@@ -8,7 +8,7 @@ const recorded: Signed = [
   ["does", 1],
 ]
 
-const checked = (now: readonly string[], signed: Signed, version: number, gone: Gone) => signatureProblems([{ name: "Press", folder: "press", signed, gone, now }], version, KIT_NUMBERED)
+const checked = (now: readonly string[], signed: Signed, version: number, gone: Gone) => signatureProblems([{ name: "Press", folder: "press", signed, gone, now, shapes: [], shapesNow: [] }], version, KIT_NUMBERED)
 
 describe("a part's props, held against its signature record", () => {
   test("the same props in the same order pass", () => {
