@@ -398,7 +398,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return chosen.kind === "chosen" ? programToolsRefusal(programToolsOf(registry(), role), programOf(adapters, made, chosen.entry)) : null
   }
   const bannedFor = (garden: TendyId): readonly ModelId[] => bannedIn(valueOf(settings.read(garden, MODELS_BANNED)))
-  const choices = models({ world, writer, ladders: laddersFor, banned: bannedFor, gardensAround: (garden) => [garden, ...showing.above(garden)], gardenOf: standing, usable, toolsRefusal, listings: keptCatalogs.listings, words: { here: () => machineWords(machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`), program: (garden, program) => shownNamesOf(adapters, programsIn(garden))(program) }, ...modelSettings })
+  const choices = models({ world, writer, ladders: laddersFor, banned: bannedFor, gardensAround: (garden) => [garden, ...showing.above(garden)], gardenOf: standing, usable, toolsRefusal, listings: keptCatalogs.listings, offered: (garden, program) => keptCatalogs.kept(garden, program)?.listed?.models ?? [], words: { here: () => machineWords(machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`), program: (garden, program) => shownNamesOf(adapters, programsIn(garden))(program) }, ...modelSettings })
   const reviewerProgram = (garden: TendyId): string | null => {
     const starts = choices.startsOn(standing(garden), SAFETY_REVIEWER)
     return starts.kind === "runs" ? starts.program : null

@@ -73,6 +73,7 @@ export type ModelsOptions = {
   readonly banned: (garden: TendyId) => readonly ModelId[]
   readonly credentials: () => readonly CredentialSetup[]
   readonly listings: (garden: TendyId) => readonly Listing[]
+  readonly offered: (garden: TendyId, program: ProgramName) => Listing["models"]
   readonly words: ModelWords
 }
 
@@ -260,7 +261,7 @@ const fenceStep = (step: string, ticked: number, fencedOnly: number): string => 
 }
 
 export const models = (options: ModelsOptions): Models => {
-  const { world, writer, ladders: maps, gardensAround, gardenOf, usable, toolsRefusal, fenceOf, banned, credentials, listings, words } = options
+  const { world, writer, ladders: maps, gardensAround, gardenOf, usable, toolsRefusal, fenceOf, banned, credentials, listings, offered, words } = options
   const held = new Map<string, { readonly why: string; readonly settings: string }>()
   const refusals = new Map<TendyId, { readonly account: Account; readonly refusal: ModelRefusal }>()
   const guessed = new Map<string, number>()
@@ -301,7 +302,7 @@ export const models = (options: ModelsOptions): Models => {
   const banRefusal = (garden: TendyId, picked: Picked): Refusal | null => {
     const list = banned(garden)
     if (list.length === 0) return null
-    const offers = picked.model === null ? (listings(garden).find((listing) => listing.program === picked.program)?.models ?? []) : []
+    const offers = picked.model === null ? offered(garden, picked.program) : []
     const model = bannedPick(list, offers, picked.model)
     return model === null ? null : refusal("denied", bannedWords(model, picked.model !== null))
   }

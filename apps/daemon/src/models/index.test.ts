@@ -27,7 +27,7 @@ const ladder = (name: string, rungs: readonly Route[], serves: readonly RoleId[]
 const setupOf = (...credentials: readonly Credential[]): CredentialSetup[] =>
   credentials.map((credential) => ({ account: { program: credential.kind === "home" ? CLAUDE : PI, credential }, resets: [] }))
 
-type Setup = { ladders: readonly (Ladder | FallbackItem)[]; fences: Map<RoleId, Fence>; credentials: readonly CredentialSetup[]; refusing: Map<ProgramName, Usable>; cannotRun: Map<ProgramName, string>; listings: readonly Listing[]; shown: (program: ProgramName) => string; banned: readonly ModelId[] }
+type Setup = { ladders: readonly (Ladder | FallbackItem)[]; fences: Map<RoleId, Fence>; credentials: readonly CredentialSetup[]; refusing: Map<ProgramName, Usable>; cannotRun: Map<ProgramName, string>; listings: readonly Listing[]; offered: readonly Listing[]; shown: (program: ProgramName) => string; banned: readonly ModelId[] }
 
 const GARDEN = TendyId.spelled("t-home")
 
@@ -42,7 +42,7 @@ const bench = async (setup: Setup) => {
   }
   let writer = await open()
   const make = (): Models =>
-    models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap((one) => ("rungs" in one ? itemsOf(one) : [one])), gardensAround: (garden) => [garden], gardenOf: () => GARDEN, usable: (_garden, program) => setup.refusing.get(program) ?? { kind: "here" }, toolsRefusal: (_garden, _role, program) => setup.cannotRun.get(program) ?? null, fenceOf: (role) => setup.fences.get(role) ?? ANYTHING, banned: () => setup.banned, credentials: () => setup.credentials, listings: () => setup.listings, words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => setup.shown(program) } })
+    models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap((one) => ("rungs" in one ? itemsOf(one) : [one])), gardensAround: (garden) => [garden], gardenOf: () => GARDEN, usable: (_garden, program) => setup.refusing.get(program) ?? { kind: "here" }, toolsRefusal: (_garden, _role, program) => setup.cannotRun.get(program) ?? null, fenceOf: (role) => setup.fences.get(role) ?? ANYTHING, banned: () => setup.banned, credentials: () => setup.credentials, listings: () => setup.listings, offered: (_garden, program) => setup.offered.find((one) => one.program === program)?.models ?? [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => setup.shown(program) } })
   let current = make()
   return {
     fake,
@@ -57,7 +57,7 @@ const bench = async (setup: Setup) => {
   }
 }
 
-const standard = (): Setup => ({ ladders: [ladder("main", [first, second, third], [BUILDER])], fences: new Map(), credentials: setupOf(home("one"), tag("two"), tag("three")), refusing: new Map(), cannotRun: new Map(), listings: [], shown: String, banned: [] })
+const standard = (): Setup => ({ ladders: [ladder("main", [first, second, third], [BUILDER])], fences: new Map(), credentials: setupOf(home("one"), tag("two"), tag("three")), refusing: new Map(), cannotRun: new Map(), listings: [], offered: [], shown: String, banned: [] })
 
 const routeOf = (spawn: ReturnType<Models["resolveSpawn"]>): Route => {
   if (spawn.kind === "refused") throw new Error(spawn.refusal.why)
@@ -136,6 +136,7 @@ describe("spawn resolution", () => {
       banned: () => [],
       credentials: () => setupOf(home("one"), tag("two")),
       listings: () => [],
+      offered: () => [],
       words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program },
     })
     expect([routeOf(choices.resolveSpawn(GARDEN, BUILDER, null)), routeOf(choices.resolveSpawn(other, BUILDER, null)), asked]).toEqual([first, second, [GARDEN, other]])
@@ -540,11 +541,11 @@ describe("pins", () => {
     expect((await models().pin(builder, BUILDER, banned, PERSON)).kind).toBe("done")
   })
 
-  test("a Tendy that names no model is refused when the program's own default is the banned one, in words that name it; with another default it is let through", async () => {
+  test("a Tendy that names no model is refused when the default on the program's last list is the banned one, in words that name it, also when its latest ask failed; with another default it is let through", async () => {
     const listed = (preferred: string) => [{ program: PI, models: ["sonnet", "haiku"].map((id) => ({ id: ModelId.spelled(id), name: id, efforts: [], defaultEffort: null, preferred: id === preferred, ...UNSAID })) }]
     const byTendy: Hand = { kind: "tendy", tendy: tendy("builder-1") }
     const unnamed = { program: PI, credential: { kind: "own" }, model: null, effort: null } as const
-    const refusedOn = async (preferred: string) => (await bench({ ...pinned(), banned: [ModelId.spelled("sonnet")], listings: listed(preferred) })).models().pickRefusal(GARDEN, BUILDER, unnamed, byTendy)
+    const refusedOn = async (preferred: string) => (await bench({ ...pinned(), banned: [ModelId.spelled("sonnet")], offered: listed(preferred) })).models().pickRefusal(GARDEN, BUILDER, unnamed, byTendy)
     expect([await refusedOn("sonnet"), await refusedOn("haiku")]).toEqual([{ kind: { kind: "denied" }, why: "Picking the program's default was refused: its default is sonnet, which is listed under Banned models, so only the person picks it. Name another model." }, null])
   })
 
