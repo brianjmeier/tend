@@ -918,8 +918,8 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
     const far = await briefedOn(pair, await homeOf(pair.home), "Stock the devbox shelf.")
     const judged = await judgedTwice(pair, 1)
     const ended = (await rpc(pair.home, "tendies.end", pair.home.app, { tendy: far, why: "the shelf is stocked" })).body
-    const left = await until(() => linesOf(pair.home), (seen) => !seen.some((one) => one.id === judged.reviewer.id || one.id === far))
-    const leftOnDevbox = await until(() => linesOf(pair.far()), (seen) => !seen.some((one) => one.id === judged.reviewer.id))
+    const left = await pair.clock.until(LEAP_BUDGET * LEAP_MS, () => linesOf(pair.home), (seen) => !seen.some((one) => one.id === judged.reviewer.id || one.id === far))
+    const leftOnDevbox = await pair.clock.until(LEAP_BUDGET * LEAP_MS, () => linesOf(pair.far()), (seen) => !seen.some((one) => one.id === judged.reviewer.id))
     const reviewerSays = (await rpc(pair.far(), "tendies.say", pair.far().app, { tendy: judged.reviewer.id, words: "still there?", id: sayOf("still there?"), goes: "now", files: [] })).body
     await pair.stop()
     expect([kindOfBody(ended), left.map((one) => one.id), leftOnDevbox.some((one) => one.id === far), kindOfBody(reviewerSays)]).toEqual(["done", [rootOf(left)], false, "refused gone"])
@@ -1064,7 +1064,7 @@ describe("a Tendy on devbox starts and ends Tendies under it", () => {
     const byOther = (await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 1), { call: "reach.end", input: { tendy: child } })).body
     const stayed = (await linesOf(pair.home)).some((one) => one.id === child)
     const byStarter = (await rpc(pair.far(), "tools.call", token, { call: "reach.end", input: { tendy: child } })).body
-    const left = await until(() => linesOf(pair.home), (seen) => !seen.some((one) => one.id === child))
+    const left = await pair.clock.until(LEAP_BUDGET * LEAP_MS, () => linesOf(pair.home), (seen) => !seen.some((one) => one.id === child))
     await pair.stop()
     expect([kindOfBody(byOther), whyOfBody(byOther), stayed]).toEqual(["refused denied", `${name} may be ended by the person or by ${farName}, the Tendy whose garden it grows in`, true])
     expect([byStarter, left.some((one) => one.id === far)]).toEqual([{ kind: "done", done: { ended: child } }, true])
@@ -1137,7 +1137,7 @@ describe("the runtime asks through the table, in the hand that acts, across the 
     const byOther = await endBy(pair.home, otherToken, child)
     const stayed = (await linesOf(pair.far())).some((one) => one.id === child)
     const byLead = await endBy(pair.home, leadToken, child)
-    const left = await until(() => linesOf(pair.far()), (seen) => !seen.some((one) => one.id === child))
+    const left = await pair.clock.until(LEAP_BUDGET * LEAP_MS, () => linesOf(pair.far()), (seen) => !seen.some((one) => one.id === child))
     await pair.stop()
     expect([kindOfBody(byOther), whyOfBody(byOther), stayed]).toEqual(["refused denied", wordsFor(name, leadName), true])
     expect([byLead, left.some((one) => one.id === child)]).toEqual([{ kind: "done", done: { ended: child } }, false])
