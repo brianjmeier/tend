@@ -117,6 +117,7 @@ export const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptR
   const client = fakeClient({ live: [], reachable: true, stream: [fixture()], ...scene, script: { ...paletteKept(kept, clock.now), ...(scene.script ?? NO_TRANSCRIPT) } })
   const ticks = manualEvery()
   const scroll = fakeScroll()
+  scroll.isNearView = () => false
   const stashed = new Map<string, string>()
   const stored = fakeStored()
   const view = render(
