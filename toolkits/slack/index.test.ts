@@ -1,0 +1,218 @@
+import { describe, expect, test } from "bun:test"
+
+import { defineRole, done, MCP_PROXY_RESULT, refused, type Answer, type Json, type Tend, type TendyId } from "tend"
+import { garden, type Garden } from "tend/testing"
+
+import slack from "./index"
+import { REPLY_LOOK_MS, WAIT_FOR_MS } from "./waits"
+
+const role = (id: string) =>
+  defineRole({ id, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+
+type Message = { readonly ts: string; readonly by: string; readonly words: string; readonly under: string | null }
+
+type Asked = { readonly tool: string; readonly input: Json }
+
+const CHANNEL = "C0GARDEN01"
+const ROOT = "1700000000.000100"
+
+const block = (message: Message): string => `=== Message from ${message.by} (U0${message.by.toUpperCase()}) at 2026-12-09 10:00:00 -03 === \nMessage TS: ${message.ts}\n> ${message.words}`
+
+const answered = (words: string): Answer => done(MCP_PROXY_RESULT, { content: [{ type: "text", text: words }], isError: false })
+
+const listed = (messages: readonly Message[]): Answer => answered(JSON.stringify({ messages: [`Channel: #garden (${CHANNEL})`, ...messages.map(block)].join("\n\n"), pagination_info: "" }))
+
+const pretendSlack = (g: Garden) => {
+  const messages: Message[] = [
+    { ts: ROOT, by: "ana", words: "Is the release still on for Friday?", under: null },
+    { ts: "1700000000.000200", by: "ben", words: "I think so, checking.", under: ROOT },
+  ]
+  const asked: Asked[] = []
+  const stamp = (): string => `1700000000.${String((messages.length + 1) * 100).padStart(6, "0")}`
+  const say = (by: string, words: string, under: string | null): string => {
+    const ts = stamp()
+    messages.push({ ts, by, words, under })
+    return ts
+  }
+  g.proxying(async (_toolkit, tool, input) => {
+    asked.push({ tool, input })
+    const given = input as { readonly [name: string]: Json }
+    if (tool === "slack_read_channel") return listed(messages.filter((one) => one.under === null).reverse())
+    if (tool === "slack_read_thread") return listed(messages.filter((one) => one.ts === given["message_ts"] || one.under === given["message_ts"]))
+    if (tool !== "slack_send_message") return refused("invalid", `the pretend Slack has no ${tool}`)
+    const ts = say("moss", String(given["message"]), typeof given["thread_ts"] === "string" ? given["thread_ts"] : null)
+    return answered(JSON.stringify({ message_link: `https://garden.slack.com/archives/${CHANNEL}/p${ts.replace(".", "")}` }))
+  })
+  return { say, asked, sent: (): readonly string[] => messages.filter((one) => one.by === "moss").map((one) => one.words) }
+}
+
+const planted = () => {
+  const g = garden({ toolkits: [slack], roles: [role("builder")] })
+  const moss = g.wear("builder")
+  return { g, moss, slack: pretendSlack(g) }
+}
+
+const idOf = (tend: Tend): TendyId => {
+  if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy")
+  return tend.caller.who.tendy
+}
+
+const inThread = (message: string, needsReply: boolean): Json => ({ channel_id: CHANNEL, thread_ts: ROOT, message, needs_reply: needsReply })
+
+const atTop = (message: string, needsReply: boolean): Json => ({ channel_id: CHANNEL, message, needs_reply: needsReply })
+
+const send = (tend: Tend, input: Json): Promise<Answer> => tend.call("slack.send_message", input)
+
+const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : `not refused: ${JSON.stringify(answer)}`)
+
+const sinceOf = (answer: Answer): Json => (answer.kind === "done" ? (answer.done["since"] ?? null) : `not done: ${JSON.stringify(answer)}`)
+
+const mailTo = (g: Garden, tend: Tend): readonly string[] => g.record().mails.filter((one) => one.to === idOf(tend)).map((one) => one.body)
+
+const look = async (g: Garden, ms: number): Promise<void> => {
+  await g.advance(ms)
+  await g.acted()
+}
+
+describe("the Slack toolkit over Slack's MCP server", () => {
+  test("redefines the server at mcp.slack.com: its send and its two reads are this toolkit's", () => {
+    expect(slack.redefines).toEqual({
+      host: "mcp.slack.com",
+      tools: {
+        slack_send_message: { kind: "changed", to: "slack.send_message" },
+        slack_read_channel: { kind: "changed", to: "slack.read_channel" },
+        slack_read_thread: { kind: "changed", to: "slack.read_thread" },
+      },
+    } as unknown as typeof slack.redefines)
+  })
+})
+
+describe("a Tendy sending to Slack", () => {
+  test("is refused while the thread and the channel hold messages it was not shown, and the refusal carries them", async () => {
+    const { moss, slack: pretend } = planted()
+    const answer = await send(moss, inThread("Yes, Friday.", false))
+    const why = whyOf(answer)
+    expect([answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind, pretend.sent(), why.includes("> Is the release still on for Friday?"), why.includes("> I think so, checking."), why.startsWith("Not sent: the Slack thread 1700000000.000100 of C0GARDEN01 has something you were not shown.")]).toEqual(["gone", [], true, true, true])
+  })
+
+  test("goes out once it was shown them, and answers with its own message as what is new since", async () => {
+    const { moss, slack: pretend } = planted()
+    await send(moss, inThread("Yes, Friday.", false))
+    const answer = await send(moss, inThread("Yes, Friday.", false))
+    const since = sinceOf(answer)
+    expect([answer.kind, pretend.sent(), Array.isArray(since) && since.length === 1 && String(since[0]).includes("> Yes, Friday.")]).toEqual(["done", ["Yes, Friday."], true])
+  })
+
+  test("is held back by a message that came after it read, and is shown only that message", async () => {
+    const { moss, slack: pretend } = planted()
+    await send(moss, inThread("Yes, Friday.", false))
+    pretend.say("ana", "Wait, it moved to Monday.", ROOT)
+    const why = whyOf(await send(moss, inThread("Yes, Friday.", false)))
+    expect([pretend.sent(), why.startsWith("Not sent:"), why.includes("> Wait, it moved to Monday."), why.includes("checking")]).toEqual([[], true, true, false])
+  })
+
+  test("is held back by a new message in the channel when it writes in a thread", async () => {
+    const { moss, slack: pretend } = planted()
+    await send(moss, inThread("Yes, Friday.", false))
+    pretend.say("ana", "Heads up: the release is cancelled.", null)
+    const why = whyOf(await send(moss, inThread("Yes, Friday.", false)))
+    expect([pretend.sent(), why.includes("In the channel:"), why.includes("> Heads up: the release is cancelled.")]).toEqual([[], true, true])
+  })
+
+  test("goes straight out after it read the thread and the channel with this toolkit's reads", async () => {
+    const { moss, slack: pretend } = planted()
+    const thread = await moss.call("slack.read_thread", { channel_id: CHANNEL, message_ts: ROOT })
+    const channel = await moss.call("slack.read_channel", { channel_id: CHANNEL })
+    const answer = await send(moss, inThread("Yes, Friday.", false))
+    expect([thread.kind === "done" && Object.keys(thread.done), channel.kind, answer.kind, pretend.sent()]).toEqual([[MCP_PROXY_RESULT], "done", "done", ["Yes, Friday."]])
+  })
+
+  test("reads the thread and the channel in full detail, whatever it asked for", async () => {
+    const { moss, slack: pretend } = planted()
+    await send(moss, inThread("Yes, Friday.", false))
+    expect(pretend.asked).toEqual([
+      { tool: "slack_read_thread", input: { channel_id: CHANNEL, message_ts: ROOT, response_format: "detailed" } },
+      { tool: "slack_read_channel", input: { channel_id: CHANNEL, limit: 15, response_format: "detailed" } },
+    ])
+  })
+
+  test("is refused in Slack's own words when Slack cannot be read, and nothing is sent", async () => {
+    const g = garden({ toolkits: [slack], roles: [role("builder")] })
+    const answer = await send(g.wear("builder"), atTop("Hello.", false))
+    expect(whyOf(answer)).toContain("this garden has none")
+  })
+})
+
+describe("a Tendy whose message needs a reply", () => {
+  const asking = async () => {
+    const planting = planted()
+    await send(planting.moss, inThread("Can you confirm Friday?", true))
+    const answer = await send(planting.moss, inThread("Can you confirm Friday?", true))
+    return { ...planting, answer }
+  }
+
+  test("is told it will be mailed, and is mailed the reply when one comes in the thread", async () => {
+    const { g, moss, slack: pretend, answer } = await asking()
+    await look(g, REPLY_LOOK_MS)
+    const before = mailTo(g, moss)
+    pretend.say("ana", "Confirmed, Friday.", ROOT)
+    await look(g, REPLY_LOOK_MS)
+    const mail = mailTo(g, moss)
+    expect([answer.kind === "done" && typeof answer.done["waiting"], before, mail.length, mail[0]?.includes("> Confirmed, Friday."), mail[0]?.includes("You are no longer waiting")]).toEqual(["string", [], 1, true, true])
+  })
+
+  test("stops waiting once the thread answered: a later message there mails nothing", async () => {
+    const { g, moss, slack: pretend } = await asking()
+    pretend.say("ana", "Confirmed, Friday.", ROOT)
+    await look(g, REPLY_LOOK_MS)
+    pretend.say("ben", "Great.", ROOT)
+    await look(g, REPLY_LOOK_MS)
+    expect(mailTo(g, moss).length).toBe(1)
+  })
+
+  test("is mailed what is new in the channel too, and goes on waiting for the thread", async () => {
+    const { g, moss, slack: pretend } = await asking()
+    pretend.say("ben", "Unrelated: lunch at noon.", null)
+    await look(g, REPLY_LOOK_MS)
+    pretend.say("ana", "Confirmed, Friday.", ROOT)
+    await look(g, REPLY_LOOK_MS)
+    const mail = mailTo(g, moss)
+    expect([mail.length, mail[0]?.includes("> Unrelated: lunch at noon."), mail[0]?.includes("You are still waiting"), mail[1]?.includes("> Confirmed, Friday.")]).toEqual([2, true, true, true])
+  })
+
+  test("can send the reply's answer straight away: what it was mailed counts as shown", async () => {
+    const { g, moss, slack: pretend } = await asking()
+    pretend.say("ana", "Confirmed, Friday.", ROOT)
+    await look(g, REPLY_LOOK_MS)
+    const answer = await send(moss, inThread("Thank you!", false))
+    expect([answer.kind, pretend.sent().at(-1)]).toEqual(["done", "Thank you!"])
+  })
+
+  test("at the top of a channel waits on the thread under its own message", async () => {
+    const { g, moss, slack: pretend } = planted()
+    await send(moss, atTop("Who can review the release notes?", true))
+    await send(moss, atTop("Who can review the release notes?", true))
+    const own = pretend.asked.filter((one) => one.tool === "slack_read_thread").at(-1)?.input as { readonly message_ts: string }
+    pretend.say("ana", "I can.", own.message_ts)
+    await look(g, REPLY_LOOK_MS)
+    const mail = mailTo(g, moss)
+    expect([mail.length, mail[0]?.includes("> I can."), mail[0]?.includes("You are no longer waiting")]).toEqual([1, true, true])
+  })
+
+  test("is told once when nobody replied in a day, and stops waiting", async () => {
+    const { g, moss } = await asking()
+    await look(g, WAIT_FOR_MS)
+    await look(g, REPLY_LOOK_MS)
+    const mail = mailTo(g, moss)
+    expect([mail.length, mail[0]?.includes("Nobody has replied in a day"), mail[0]?.includes("You are no longer waiting")]).toEqual([1, true, true])
+  })
+
+  test("is mailed nothing when its message needed no reply", async () => {
+    const { g, moss, slack: pretend } = planted()
+    await send(moss, inThread("Yes, Friday.", false))
+    await send(moss, inThread("Yes, Friday.", false))
+    pretend.say("ana", "Thanks.", ROOT)
+    await look(g, REPLY_LOOK_MS)
+    expect(mailTo(g, moss)).toEqual([])
+  })
+})

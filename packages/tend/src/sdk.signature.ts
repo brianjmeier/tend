@@ -151,6 +151,7 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["KNOWN_BY", 26],
   ["shownKey", 31],
   ["tellOnce", 31],
+  ["MCP_PROXY_RESULT", 33],
 ]
 
 export const GONE: readonly (readonly [name: string, since: number, goneAt: number])[] = [
