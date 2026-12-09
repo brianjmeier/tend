@@ -49,7 +49,7 @@ function HeldSecret({ row, left, onHold }: { readonly row: SecretRow; readonly l
   return (
     <div data-held-row={row.id} data-left-out={left ? "" : undefined} className="flex min-w-0 flex-col gap-1 py-2">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="min-w-0 flex-1 break-words text-ui font-semibold text-ink">{row.label}</span>
+        <span className="min-w-0 flex-1 break-words text-row-title font-semibold text-ink">{row.label}</span>
         <Press kind="ghost" icon={left ? "undo" : "x"} onClick={() => onHold(row, left ? true : null)}>
           {left ? "Keep it" : "Leave out"}
         </Press>

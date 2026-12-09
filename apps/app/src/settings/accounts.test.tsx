@@ -139,7 +139,9 @@ const shownOn = async (calls: AccountCalls, clock: ManualClock) => {
 
 const program = (name: string): HTMLElement => document.querySelector(`[data-account-program="${name}"]`) as HTMLElement
 
-const rowsOf = (name: string): readonly string[] => [...program(name).querySelectorAll("[data-account-row]")].map((one) => [...one.querySelectorAll("[data-said], [data-status]")].map((part) => part.textContent).join(" | "))
+const wordsIn = (row: Element): readonly string[] => [...row.querySelectorAll("[data-row-label], [data-said], [data-status]")].flatMap((part) => (part.hasAttribute("data-row-label") ? [...part.childNodes].map((node) => node.textContent ?? "") : [part.textContent ?? ""]))
+
+const rowsOf = (name: string): readonly string[] => [...program(name).querySelectorAll("[data-account-row]")].map((one) => wordsIn(one).join(" | "))
 
 const press = (element: HTMLElement): Promise<void> => act(async () => void fireEvent.click(element))
 
@@ -153,8 +155,8 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
   test("one part per program the machine lists, the machine's own sign-in first on each; a home says its state, a key tag its daily reset, a spent one what it is under, in the person's zone", async () => {
     await shown(kept(STARTING, NO_SIGN_IN).calls)
     expect([rowsOf("claude-code"), rowsOf("work-pi"), rowsOf("opencode")]).toEqual([
-      ["The machine's own sign-in", "night | /tend/homes/claude-code/night | Signed out · until you sign in"],
-      ["The machine's own sign-in", "team | key tag | Resets daily 09:00 Europe/Berlin", "spare | key tag | Set daily reset | budget · frees at 11:00 AM · budget exceeded"],
+      ["The machine's own sign-in", "night | /tend/homes/claude-code/night | signed out"],
+      ["The machine's own sign-in", "team | key tag | Resets daily 09:00 Europe/Berlin", "spare | key tag · budget · frees at 11:00 AM | budget exceeded | Set daily reset"],
       ["The machine's own sign-in"],
     ])
   })
@@ -202,28 +204,27 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
     expect(field.value).toBe("../away")
   })
 
-  test("a home's folder stands beside its name in the row's title, a gap between them, and breaks only after a slash when it goes under the name", async () => {
+  test("a home's name is the row's label and its folder the sub-line under it, breaking only after a slash", async () => {
     await shown(kept(STARTING, NO_SIGN_IN).calls)
-    const title = rowOf("claude-code", "night").querySelector("[data-record-title]") as HTMLElement
-    const parts = [...title.querySelectorAll("[data-said]")]
-    const folder = parts[1] as HTMLElement
+    const label = rowOf("claude-code", "night").querySelector("[data-record-title] [data-row-label]") as HTMLElement
+    const folder = label.querySelector("[data-row-sub] [data-folder]") as HTMLElement
     const breaks = [...folder.childNodes].flatMap((node, at, all) => (node.nodeName === "WBR" ? [all[at - 1]?.textContent ?? ""] : []))
-    expect([parts.map((part) => part.textContent), title.className.includes("gap-"), title.className.includes("flex-wrap")]).toEqual([["night", "/tend/homes/claude-code/night"], true, true])
+    expect([label.firstChild?.textContent, folder.textContent, label.className.includes("font-mono")]).toEqual(["night", "/tend/homes/claude-code/night", false])
     expect(breaks.map((before) => before.endsWith("/"))).toEqual([true, true, true, true])
   })
 
   test("a home's folder never breaks inside a part between two slashes, at a hyphen or anywhere else", async () => {
     await shown(kept(STARTING, NO_SIGN_IN).calls)
-    const folder = rowOf("claude-code", "night").querySelectorAll("[data-record-title] [data-said]")[1] as HTMLElement
+    const folder = rowOf("claude-code", "night").querySelector("[data-row-sub] [data-folder]") as HTMLElement
     const parts = [...folder.querySelectorAll("[data-folder-part]")]
     expect([parts.map((part) => part.textContent), parts.every((part) => part.className.includes("whitespace-nowrap")), folder.className.includes("overflow-wrap:anywhere")]).toEqual([["tend", "homes", "claude-code", "night"], true, false])
   })
 
-  test("a home marked signed out says it once, with what it waits for; a home signed out with no mark says signed out once", async () => {
+  test("a home marked signed out and a home signed out with no mark each say signed out once, as a status that needs you", async () => {
     const start = STARTING.map((one) => (one.program === CLAUDE ? { ...one, accounts: [...one.accounts, { kind: "home" as const, name: "dawn", home: "/tend/homes/claude-code/dawn", state: "signedOut" as const, spent: null }] } : one))
     await shown(kept(start, NO_SIGN_IN).calls)
-    const said = (row: HTMLElement) => [...row.querySelectorAll("[data-said], [data-status]")].map((part) => part.textContent ?? "").filter((words) => /signed out/i.test(words))
-    expect([said(rowOf("claude-code", "night")), said(rowOf("claude-code", "dawn"))]).toEqual([["Signed out · until you sign in"], ["signed out"]])
+    const said = (row: HTMLElement) => [...row.querySelectorAll("[data-said], [data-status]")].map((part) => [part.textContent ?? "", part.getAttribute("data-tone")]).filter(([words]) => /signed out/i.test(words ?? ""))
+    expect([said(rowOf("claude-code", "night")), said(rowOf("claude-code", "dawn"))]).toEqual([[["signed out", "needs"]], [["signed out", "needs"]]])
   })
 
   test("a signed-out account in a folder of its own offers Sign in on its row, and no command to copy or sentence to run it by hand", async () => {
@@ -258,7 +259,7 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
     await press(within(zones).getAllByRole("option")[0]!)
     expect([document.querySelector('[role="dialog"]'), Intl.supportedValuesOf("timeZone").includes("Asia/Tokyo"), panel.getByRole("button", { name: "Asia/Tokyo" }).textContent]).toEqual([null, true, "Asia/Tokyo"])
     await press(panel.getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(rowsOf("work-pi")[2]).toBe("spare | key tag | Resets daily 06:30 Asia/Tokyo | budget · frees at 11:00 AM · budget exceeded"))
+    await waitFor(() => expect(rowsOf("work-pi")[2]).toBe("spare | key tag · budget · frees at 11:00 AM | budget exceeded | Resets daily 06:30 Asia/Tokyo"))
     await press(within(program("work-pi")).getByRole("button", { name: "Resets daily 09:00 Europe/Berlin" }))
     await press(within(program("work-pi").querySelector("[data-account-schedule]") as HTMLElement).getByRole("button", { name: "No daily reset" }))
     await waitFor(() => expect(rowsOf("work-pi")[1]).toBe("team | key tag | Set daily reset"))

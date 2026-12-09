@@ -211,7 +211,7 @@ const shownOn = async (first: FirstSection, client: Client, updates: UpdatesPort
 const CHOICES = 'button, [role="radio"], [role="switch"], input:not([type="hidden"]):not([aria-hidden="true"]), select, textarea'
 
 const shortOnAPhone = (page: HTMLElement): readonly string[] =>
-  [...page.querySelectorAll<HTMLElement>(CHOICES)].filter((one) => !one.className.split(/\s+/).includes("touch:min-h-11")).map((one) => `${one.tagName.toLowerCase()} ${one.getAttribute("role") ?? ""} ${one.getAttribute("aria-label") ?? one.textContent ?? ""}`.trim())
+  [...page.querySelectorAll<HTMLElement>(CHOICES)].filter((one) => !one.className.split(/\s+/).some((name) => name === "touch:min-h-11" || name === "touch:size-11")).map((one) => `${one.tagName.toLowerCase()} ${one.getAttribute("role") ?? ""} ${one.getAttribute("aria-label") ?? one.textContent ?? ""}`.trim())
 
 const shownGardens = (): readonly TendyId[] => [...document.querySelectorAll<HTMLElement>("[data-garden-settings]")].map((one) => one.dataset["gardenSettings"] as TendyId)
 
@@ -436,8 +436,8 @@ describe("Home's settings, as they are declared", () => {
       ["Builder", ["builder.mirror"]],
       ["Agents", ["agents.sound", "agents.pace"]],
     ])
-    expect([...document.querySelectorAll(`[data-garden-settings="${HOME}"] h3`)].map((one) => one.textContent)).toEqual(["Home", "Builder", "Agents"])
-    expect([...section("Gardens").querySelectorAll("h3")].map((one) => one.textContent)).toEqual(["Home", "Builder", "Agents", "Safety's reviewers"])
+    expect([...document.querySelectorAll(`[data-garden-settings="${HOME}"] h3, [data-garden-settings="${HOME}"] [data-card-divider]`)].map((one) => one.textContent)).toEqual(["Home", "Builder", "Agents"])
+    expect([...section("Gardens").querySelectorAll("h3")].map((one) => one.textContent)).toEqual(["Home", "Safety's reviewers"])
     expect(within(row("gate.safety")).getByText("Safety")).toBeDefined()
     expect(mark("gate.safety")).toBe("")
   })
@@ -923,7 +923,7 @@ describe("a garden's settings", () => {
     await chosenAt(shown.client, BUILDER, SAFETY.id, "yolo")
     await shownOn(BUILDER, shown.client, null)
     const more = await waitFor(() => within(gardenShown(BUILDER)!).getByRole("button", { name: MORE_AS_HOME }))
-    const own = [rowsOf(BUILDER), more.textContent, more.querySelector("svg") !== null]
+    const own = [rowsOf(BUILDER), gardenShown(BUILDER)!.querySelector("[data-heading-note]")?.textContent, more.querySelector("svg") !== null]
     await press(more)
     expect([own, rowsOf(BUILDER), within(gardenShown(BUILDER)!).queryByRole("button", { name: MORE_AS_HOME })]).toEqual([
       [[["Safety", "set here"]], "2 more as Home", true],
@@ -1576,7 +1576,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     })
     await openOn(client)
     await waitFor(() => expect(row(REPOSITORY.id)).not.toBeNull())
-    expect([...document.querySelectorAll('[data-settings-section="machines"] h3')].map((heading) => heading.textContent)).toEqual(["This machine", "Agents", "devbox", "Builder"])
+    expect([[...document.querySelectorAll('[data-settings-section="machines"] h3')].length, [...document.querySelectorAll('[data-settings-section="machines"] [data-card-divider]')].map((heading) => heading.textContent), [...document.querySelectorAll('[data-settings-section="machines"] [data-settings-card]')].length]).toEqual([0, ["This machine", "devbox"], 1])
   })
 
   test("one list of links answers the page: it is asked once a beat, and a linked machine's daemon row picks its own from it without asking again", async () => {
@@ -1704,7 +1704,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     const { view } = await openOn(linked("away").client)
     const waiting = await view.findByText("waiting")
     const row = waiting.closest("[data-machine-waiting]")!
-    expect([waiting.hasAttribute("title"), row.querySelectorAll("[title]").length, within(row as HTMLElement).getByText("the link to devbox is down, so settings.listOn got no answer") !== null, view.getByText("Its settings appear when it answers.").textContent, section("Machines").querySelector("[data-accounts]"), section("Machines").querySelector("[data-setting]")]).toEqual([false, 0, true, "Its settings appear when it answers.", null, null])
+    expect([waiting.hasAttribute("title"), row.querySelectorAll("[title]").length, within(row as HTMLElement).getByText("the link to devbox is down, so settings.listOn got no answer") !== null, view.getByText("Its settings appear when it answers.") !== null, section("Machines").querySelector("[data-accounts]"), section("Machines").querySelector("[data-setting]")]).toEqual([false, 0, true, true, null, null])
   })
 })
 

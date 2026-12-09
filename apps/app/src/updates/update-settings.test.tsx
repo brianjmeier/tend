@@ -61,11 +61,11 @@ const pressOf = (view: ReturnType<typeof render>, name: string): HTMLButtonEleme
   return press
 }
 
-test("each state reads as its words beside one press that carries a glyph", async () => {
+test("the row names the running version, each state reads as its words and a status beside one press that carries a glyph", async () => {
   const world = fixture(staged)
   const view = render(<UpdateSettings port={world.port} />)
   await view.findByText("alpha.86 ready")
-  expect(view.getByText("0.0.1-alpha.86+cccccccccccc")).toBeTruthy()
+  expect([view.container.querySelector("[data-update-row] [data-row-label]")?.firstChild?.textContent, view.container.querySelector("[data-status]")?.textContent]).toEqual(["Tend alpha.85", "update ready"])
   pressOf(view, "Refresh to install")
   world.emit({ ...staged, revision: 5, staged: { buildId: "0.0.1-alpha.86+cccccccccccc", untested: true } })
   await view.findByText("alpha.86 ready, untested")
@@ -80,8 +80,8 @@ test("each state reads as its words beside one press that carries a glyph", asyn
   await view.findByText("Could not prepare alpha.86: The state document is from a newer build.")
   pressOf(view, "Retry")
   world.emit({ ...idle, revision: 10 })
-  await view.findByText("alpha.85 is running")
-  expect(view.queryByText("0.0.1-alpha.85")).toBeNull()
+  await view.findByText("Tend alpha.85")
+  expect([view.container.querySelector("[data-update-row] [data-row-sub]"), view.container.querySelector("[data-status]")?.textContent]).toEqual([null, "up to date"])
   expect(view.queryByRole("button")).toBeNull()
 })
 
@@ -122,7 +122,7 @@ test("the panel names the kept previous build, with no press to go back to it", 
   const world = fixture({ ...idle, currentVersion: "0.0.1-alpha.86", kept: "0.0.1-alpha.85" })
   const view = render(<UpdateSettings port={world.port} />)
   await view.findByText("alpha.85 is kept: bun run rollback:local")
-  expect(view.getByText("alpha.86 is running")).toBeTruthy()
+  expect(view.getByText("Tend alpha.86")).toBeTruthy()
   expect(view.queryByRole("button")).toBeNull()
 })
 
@@ -151,7 +151,7 @@ test("a build on its way shows its progress in the settings row and nothing on t
     </>,
   )
   await view.findByText("Downloading alpha.86: 2.1 of 5.3 MB")
-  expect(view.getByText("alpha.85 is running")).toBeTruthy()
+  expect(view.getByText("Tend alpha.85")).toBeTruthy()
   expect(view.queryByRole("status", { name: "Update" })).toBeNull()
   world.emit({ ...idle, revision: 3, phase: "staging", version: "0.0.1-alpha.86", token: "update-1" })
   await view.findByText("Preparing alpha.86")

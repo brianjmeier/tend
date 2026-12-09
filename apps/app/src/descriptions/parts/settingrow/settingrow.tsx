@@ -122,7 +122,7 @@ function RowIn({ at, garden, id, held }: { readonly at: SettingsAt; readonly gar
     if (!standsApart(listed)) return row
     return (
       <>
-        <span className="pt-2 text-ui font-semibold text-ink">{listed.setting.label}</span>
+        <span className="pt-2 text-row-title font-semibold text-ink">{listed.setting.label}</span>
         {row}
       </>
     )

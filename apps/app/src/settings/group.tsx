@@ -1,8 +1,10 @@
 import { useId, type ReactNode } from "react"
 
-export const GROUP = "flex min-w-0 flex-col gap-3"
+import { cx } from "../kit/icons"
 
-export const GROUPS = "flex min-w-0 flex-col gap-6"
+export const GROUP = "flex min-w-0 flex-col gap-1.5"
+
+export const GROUPS = "flex min-w-0 flex-col gap-[18px]"
 
 export function SettingsCard({ children }: { readonly children: ReactNode }) {
   return (
@@ -12,19 +14,29 @@ export function SettingsCard({ children }: { readonly children: ReactNode }) {
   )
 }
 
-export function Eyebrow({ level, id, name, note }: { readonly level: "h2" | "h3"; readonly id: string; readonly name: ReactNode; readonly note: string | null }) {
+const LOOKS = { h2: "text-eyebrow uppercase text-faint", h3: "text-meta font-semibold text-muted" } as const
+
+export function Eyebrow({ level, id, name, note }: { readonly level: keyof typeof LOOKS; readonly id: string; readonly name: ReactNode; readonly note: string | null }) {
   const Heading = level
   return (
     <div className="flex min-w-0 items-baseline gap-3">
-      <Heading id={id} className="m-0 min-w-0 flex-1 break-words text-eyebrow uppercase text-faint">
+      <Heading id={id} className={cx("m-0 min-w-0 flex-1 break-words", LOOKS[level])}>
         {name}
       </Heading>
       {note === null ? null : (
-        <p data-heading-note="" className="m-0 flex-none text-fact font-medium text-faint">
+        <p data-heading-note="" className="m-0 flex-none text-meta font-medium text-muted">
           {note}
         </p>
       )}
     </div>
+  )
+}
+
+export function CardDivider({ name }: { readonly name: string }) {
+  return (
+    <p data-card-divider="" className="m-0 break-words pt-3 pb-1 text-eyebrow uppercase text-faint row-inset">
+      {name}
+    </p>
   )
 }
 

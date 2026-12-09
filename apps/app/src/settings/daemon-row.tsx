@@ -14,11 +14,23 @@ import { linkOn, type MachineLinks } from "../use-machine-links"
 import type { HomeIs } from "./move-home"
 import { Note } from "./note"
 import { ROW } from "./row"
+import { RowLabel } from "./row-label"
+import { Status, type StatusTone } from "../kit/status"
 import { useMachineSignIn, type MachineSignInCalls, type SignInOffer } from "../reach/sign-in"
 
 export type DaemonPress = Extract<MachineVerb, "stop" | "start" | "restart" | "forceStop">
 
-export type DaemonView = { readonly words: string; readonly presses: readonly DaemonPress[]; readonly ownHandOff: string | null }
+export type DaemonStatus = { readonly tone: StatusTone; readonly words: string }
+
+export type DaemonView = { readonly words: string; readonly status: DaemonStatus; readonly presses: readonly DaemonPress[]; readonly ownHandOff: string | null }
+
+const RUNS: DaemonStatus = { tone: "fine", words: "running" }
+const STOPPED: DaemonStatus = { tone: "off", words: "stopped" }
+const MOVING: DaemonStatus = { tone: "off", words: "starting" }
+const HALTING: DaemonStatus = { tone: "off", words: "stopping" }
+const UNREACHED: DaemonStatus = { tone: "off", words: "out of reach" }
+const SIGNED_OUT: DaemonStatus = { tone: "needs", words: "signed out" }
+const STUCK: DaemonStatus = { tone: "needs", words: "not running" }
 
 export type AtWork = { readonly continues: readonly string[]; readonly waits: readonly string[]; readonly judging: number }
 
@@ -32,19 +44,19 @@ const stateView = (machine: string, entry: MachineEntry | null, link: MachineLin
   const at = (instant: string): string => instantWords(Date.parse(instant), now, viewer)
   const offered = (presses: readonly DaemonPress[]): readonly DaemonPress[] => (link === null ? [] : presses)
   const start = link?.start ?? null
-  if (start?.kind === "stopping") return { words: "Stopping", presses: [] }
-  if (start !== null && STARTING.has(start.kind)) return { words: "Starting", presses: [] }
-  if (start?.kind === "stillHeld") return { words: machineStartWords(machine, start) ?? "", presses: offered(["forceStop", "start"]) }
-  if (entry?.kind === "notConnected" && entry.reach.kind === "stopped") return { words: stoppedWords(entry.reach.at, now, viewer), presses: offered(["start"]) }
-  if (start !== null && start.kind !== "steady") return { words: machineStartWords(machine, start) ?? "", presses: offered(start.kind === "failed" ? RUNNING : []) }
-  if (entry?.kind === "notConnected" && entry.reach.kind === "down") return { words: `Out of reach since ${at(entry.reach.since)}: ${entry.reach.cause}`, presses: offered(RUNNING) }
-  if (entry?.kind === "notConnected" && entry.reach.kind === "signedOut") return { words: `The sign-in to ${machine} has run out.`, presses: offered(RUNNING) }
-  if (entry?.kind === "notConnected") return { words: "Connecting", presses: offered(RUNNING) }
+  if (start?.kind === "stopping") return { words: "Stopping", status: HALTING, presses: [] }
+  if (start !== null && STARTING.has(start.kind)) return { words: "Starting", status: MOVING, presses: [] }
+  if (start?.kind === "stillHeld") return { words: machineStartWords(machine, start) ?? "", status: STUCK, presses: offered(["forceStop", "start"]) }
+  if (entry?.kind === "notConnected" && entry.reach.kind === "stopped") return { words: stoppedWords(entry.reach.at, now, viewer), status: STOPPED, presses: offered(["start"]) }
+  if (start !== null && start.kind !== "steady") return { words: machineStartWords(machine, start) ?? "", status: STUCK, presses: offered(start.kind === "failed" ? RUNNING : []) }
+  if (entry?.kind === "notConnected" && entry.reach.kind === "down") return { words: `Out of reach since ${at(entry.reach.since)}: ${entry.reach.cause}`, status: UNREACHED, presses: offered(RUNNING) }
+  if (entry?.kind === "notConnected" && entry.reach.kind === "signedOut") return { words: `The sign-in to ${machine} has run out.`, status: SIGNED_OUT, presses: offered(RUNNING) }
+  if (entry?.kind === "notConnected") return { words: "Connecting", status: UNREACHED, presses: offered(RUNNING) }
   const build = link?.build ?? null
   const since = link?.seen ?? null
-  if (build === null) return { words: "Running", presses: offered(RUNNING) }
+  if (build === null) return { words: "Running", status: RUNS, presses: offered(RUNNING) }
   const runs = `Running Tend ${buildWords(build, here)}`
-  return { words: since === null ? runs : `${runs}, connected since ${at(since)}`, presses: offered(RUNNING) }
+  return { words: since === null ? runs : `${runs}, connected since ${at(since)}`, status: RUNS, presses: offered(RUNNING) }
 }
 
 export const daemonView = (machine: string, entry: MachineEntry | null, link: MachineLink | null, here: BuildId | null, now: number, viewer: ViewerClock): DaemonView => ({
@@ -170,15 +182,13 @@ function Row({ daemon, links, ours, machine, name, entry, atWork, now, viewer, o
 
   const view = daemonView(name, entry, link, ours, now, viewer)
   return (
-    <section aria-label={`${name}'s daemon`} data-daemon-row={machine} className="pb-2">
+    <section aria-label={`${name}'s daemon`} data-daemon-row={machine}>
       <div className={ROW}>
         <span className="text-muted">
           <Icon name="machine" size={14} />
         </span>
-        <span className="flex min-w-0 flex-1 flex-col py-1">
-          <span className="font-semibold">Daemon</span>
-          <span className="text-meta text-muted">{offering.said ?? view.words}</span>
-        </span>
+        <RowLabel label="Daemon" sub={offering.said ?? view.words} mark={null} />
+        <Status tone={view.status.tone} words={view.status.words} />
         {offering.press === null ? null : (
           <Press kind="quiet" icon={offering.press.icon} onClick={offering.press.onPress}>
             {offering.press.label}

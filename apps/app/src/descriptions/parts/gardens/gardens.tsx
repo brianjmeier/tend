@@ -149,7 +149,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
   const moving = row.moves.moving
   const held = drag.held?.dragged.id === row.id
   const into = drag.target?.kind === "into" && drag.target.parent.value === row.id
-  const ground = into ? "bg-accent-wash ring-1 ring-inset ring-accent" : held ? "" : navGround(here)
+  const ground = into ? "bg-accent-wash ring-1 ring-inset ring-accent" : held ? "" : navGround("window", here)
   return (
     <>
     <div

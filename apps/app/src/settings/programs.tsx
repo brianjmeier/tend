@@ -21,6 +21,7 @@ import { Note } from "./note"
 import { RecordLine, RemovePress } from "../kit/records"
 import type { Mark } from "../kit/source-mark"
 import { MARK } from "./row"
+import { RowLabel } from "./row-label"
 
 export const countWords = (count: number): string => (count === 1 ? "1 model" : `${count} models`)
 
@@ -55,9 +56,9 @@ function ProgramRow({ item, at, own, picks, found, now, words, save }: { readonl
     <RecordLine busy={false}
       marks={{ "data-program": name }}
       title={
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 flex-1 items-center gap-2">
           <ProgramMark kind={kind} size={14} />
-          <span className="min-w-0 break-words font-medium">{shown ?? READING_NAME}</span>
+          <RowLabel label={shown ?? READING_NAME} sub={[...(shown === called ? [] : [called]), textOf(item.value, "executable")].join(" · ")} mark={null} />
         </span>
       }
       from={at === null ? words : null}
@@ -72,8 +73,7 @@ function ProgramRow({ item, at, own, picks, found, now, words, save }: { readonl
       }
       under={
         <div className="flex min-w-0 flex-col gap-1 pl-[22px]">
-          <span className="break-words text-meta text-muted">{[...(shown === called ? [] : [called]), textOf(item.value, "executable")].join(" · ")}</span>
-          <p role="status" className={cx("m-0 text-meta", state.failed ? "text-red" : "text-faint")}>
+          <p role="status" className={cx("m-0 text-meta", state.failed ? "text-red" : "text-muted")}>
             {state.words}
           </p>
           <Note notice={notice} />

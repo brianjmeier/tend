@@ -4,7 +4,10 @@ import type { Clock } from "../../../../packages/world/src/index"
 import { STANDING_LOOK, StandingBanner } from "../kit/banner"
 import { cx, Icon } from "../kit/icons"
 import { EmptyState, pressClass } from "../kit/primitives"
-import { buildsShown, keptLineOf, progressOf, updateLineOf, type Builds, type UpdateLine, type UpdatePress, type UpdateSnapshot, type UpdatesPort } from "./updates"
+import { Status } from "../kit/status"
+import { ROW } from "../settings/row"
+import { RowLabel } from "../settings/row-label"
+import { buildsShown, keptLineOf, progressOf, updateLineOf, updateStatusOf, versionWordsOf, type Builds, type UpdateLine, type UpdatePress, type UpdateSnapshot, type UpdatesPort } from "./updates"
 import { useBuildStanding } from "./use-build-standing"
 import { useUpdateSnapshot } from "./use-update-snapshot"
 
@@ -63,6 +66,11 @@ export function UpdateSlot({ port, daemon }: { readonly port: UpdatesPort; reado
   )
 }
 
+const subOf = (line: UpdateLine | null, progress: string | null): string | null => {
+  const words = [...(line === null || line.kind === "running" ? [] : [line.words]), ...(progress === null ? [] : [progress])]
+  return words.length === 0 ? null : words.join(" · ")
+}
+
 export function UpdateSettings({ port }: { readonly port: UpdatesPort }) {
   const { snapshot, failure, accept, fail } = useUpdateSnapshot(port)
   const line = snapshot === null ? null : updateLineOf(snapshot)
@@ -70,12 +78,9 @@ export function UpdateSettings({ port }: { readonly port: UpdatesPort }) {
   const progress = snapshot === null ? null : progressOf(snapshot)
   return (
     <section aria-label="Updates" className="text-ui text-ink">
-      <div data-update-row="" className="flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2 row-inset">
-        {line === null || line.kind === "running" ? null : <span className="font-mono text-fact text-muted">{snapshot?.staged?.buildId ?? snapshot?.currentVersion}</span>}
-        <span className="min-w-0 flex-1 break-words">
-          {line === null ? "…" : line.words}
-          {progress === null ? null : <span className="block text-muted">{progress}</span>}
-        </span>
+      <div data-update-row="" className={cx(ROW, "flex-wrap")}>
+        <RowLabel label={snapshot === null ? "…" : versionWordsOf(snapshot)} sub={subOf(line, progress)} mark={null} />
+        {snapshot === null ? null : <Status tone={updateStatusOf(snapshot).tone} words={updateStatusOf(snapshot).words} />}
         {line === null || line.kind !== "news" || line.press === null ? null : <UpdatePressButton port={port} press={line.press} accept={accept} fail={fail} />}
       </div>
       {kept === null || snapshot === null || snapshot.kept === null ? null : (

@@ -82,7 +82,7 @@ const MEASURE = "min-w-0 @min-[780px]/settings:max-w-[780px]"
 export function SettingsSection({ kind, note, children }: { readonly kind: NamedSection; readonly note: string | null; readonly children: ReactNode }) {
   const heading = useId()
   return (
-    <section aria-labelledby={heading} data-settings-section={kind} className={cx("flex min-w-0 flex-col gap-4", LANDS)}>
+    <section aria-labelledby={heading} data-settings-section={kind} className={cx("flex min-w-0 flex-col gap-1.5", LANDS)}>
       <Eyebrow level="h2" id={heading} name={sectionNamed(kind).words} note={note} />
       <div className={GROUPS}>{children}</div>
     </section>
@@ -103,7 +103,7 @@ function Rail({ sections, current, onGo }: { readonly sections: readonly NamedSe
       <ul ref={row.ref} className={RAIL_ROWS}>
         {sections.map((kind) => (
           <li key={kind} className="flex-none">
-            <button type="button" aria-current={kind === current ? "location" : undefined} className={cx(navRowClass("page"), navGround(kind === current))} onClick={() => onGo(kind)}>
+            <button type="button" aria-current={kind === current ? "location" : undefined} className={cx(navRowClass("page"), navGround("page", kind === current))} onClick={() => onGo(kind)}>
               <Icon name={sectionNamed(kind).icon} size={NAV_GLYPH} />
               {sectionNamed(kind).words}
             </button>
@@ -207,7 +207,7 @@ function SectionedPage({ title, kinds, first, home, onShown, children }: {
   const watch: Watch = { page: pageRef, onScroll: scrolled, onTouched: () => void (held.current = null) }
   return (
     <SettingsFrame title={title} sub={SETTINGS_SUB} rail={<Rail sections={kinds} current={current} onGo={goTo} />} watch={watch}>
-      <div className="flex min-w-0 flex-col gap-8">{children}</div>
+      <div className={GROUPS}>{children}</div>
     </SettingsFrame>
   )
 }

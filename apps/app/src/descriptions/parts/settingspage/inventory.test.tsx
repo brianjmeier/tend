@@ -131,7 +131,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
       tabs: 0,
       signins: true,
       secrets: ["github.token"],
-      gardens: ["gate.safety", "automations", "repository", "programs", "models.release", "roles.carry", "roles.board", "models.ladders", "safety-rules.rules", "safety-rules.decisions", "pr.followUps"],
+      gardens: ["gate.safety", "automations", "repository", "programs", "models.release", "roles.carry", "roles.board", "safety-rules.rules", "safety-rules.decisions", "pr.followUps", "models.ladders"],
       machines: ["machines.linked", "mcpProxy.servers", "code.own"],
       health: true,
       phone: true,
@@ -171,7 +171,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
     await choose("automations", "On")
     await waitFor(() => expect(shown.writes().length).toBe(2))
     expect([shownInGarden, shown.writes().map((write) => [write.tendy, write.id, write.value])]).toEqual([
-      [...INHERITED.filter((row) => row.heading === "Tend" && row.id !== "models.ladders"), INHERITED.find((row) => row.id === "models.ladders")!, ...INHERITED.filter((row) => row.heading !== "Tend" && row.control.kind !== "secret")].map((row) => row.id),
+      [...INHERITED.filter((row) => row.heading === "Tend" && row.id !== "models.ladders"), ...INHERITED.filter((row) => row.heading !== "Tend" && row.control.kind !== "secret"), INHERITED.find((row) => row.id === "models.ladders")!].map((row) => row.id),
       [
         [HOME, "gate.safety", "yolo"],
         [BUILDER, "automations", "on"],

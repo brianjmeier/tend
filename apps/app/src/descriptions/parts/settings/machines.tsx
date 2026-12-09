@@ -1,31 +1,32 @@
-import { useCallback, useMemo } from "react"
+import { useCallback, useMemo, type ReactNode } from "react"
 
 import type { BuildId, ListedSetting } from "../../../../../../packages/protocol/src/index"
 import { OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING } from "../../../../../../packages/protocol/src/overlay"
-import { HOME_NAME, type Choice } from "../../../../../../packages/view/src/index"
+import type { Choice } from "../../../../../../packages/view/src/index"
 import { machineHeadingOf, machineWordsAt } from "../../../../../../packages/view/src/machines"
 import { FOLDERS_NOWHERE, type FolderPlace } from "../../../kit/folder-picker"
-import { cx, Icon } from "../../../kit/icons"
 import { useReach } from "../../../kit/offered"
-import { Press } from "../../../kit/primitives"
 import { useEvery } from "../../../kit/timers"
 import { APPEARANCE_SETTING } from "../../../settings/appearance"
 import { DaemonRow, useBuildOn, type DaemonFacts } from "../../../settings/daemon-row"
 import { SecretAway } from "../../../settings/declared"
-import { Group, GROUPS } from "../../../settings/group"
+import { GlyphPress } from "../../../kit/glyph-press"
+import { Status } from "../../../kit/status"
+import { CardDivider, SettingsCard } from "../../../settings/group"
+import { RowLabel } from "../../../settings/row-label"
 import { LinkedMachineRows, MACHINES_LINKED, type LinkingPlace } from "../../../settings/linked-machines"
 import { McpProxyRows, MCP_PROXY_SERVERS, type McpProxyPlace } from "../../../settings/mcp-proxy"
 import { MoveHome, type HomeIs } from "../../../settings/move-home"
 import { PHONE_SETTINGS } from "../../../settings/phone-section"
 import type { MachineRowAt } from "../../../settings/row-at"
-import { MARK, ROW } from "../../../settings/row"
+import { ROW } from "../../../settings/row"
 import { reaching, type AsksFirst } from "../../../settings/readers"
 import { useDeclared, type DeclaredState } from "../../../settings/use-declared"
 import { HandedFolder, YourFolderRows, YOUR_FOLDER, type YourFolderPlace } from "../../../settings/your-folder"
 import type { ViewerClock } from "../../../transcript/turn-time"
 import { useMachineLinks, type MachineLinks } from "../../../use-machine-links"
 import { useSettingsReaders, type SectionCalls } from "../../settings-port"
-import { plainIn, SettingGroups, type RowOf } from "../gardensettings/gardensettings"
+import { plainIn, SettingRows, type RowOf } from "../gardensettings/gardensettings"
 import { THIS_MACHINE } from "./opened"
 
 const ALWAYS = (): boolean => true
@@ -64,6 +65,15 @@ const machineRow = (state: DeclaredState, owned: Owned): RowOf => (listed) => {
   )
 }
 
+function MachineBlock({ machine, name, divided, children }: { readonly machine: string; readonly name: string; readonly divided: boolean; readonly children: ReactNode }) {
+  return (
+    <section aria-label={name} data-machine-group={machine}>
+      {divided ? <CardDivider name={name} /> : null}
+      {children}
+    </section>
+  )
+}
+
 function MachineSettings({ sections, owned }: { readonly sections: SectionCalls; readonly owned: Owned }) {
   const here = sections.settingsHere
   const read = useCallback(async () => withoutShownApart(await here.read()), [here])
@@ -71,7 +81,7 @@ function MachineSettings({ sections, owned }: { readonly sections: SectionCalls;
   const none = declared.listing.kind === "read" && declared.listing.listed.length === 0
   return (
     <>
-      {none ? null : <SettingGroups settings={declared} name={owned.at.name} tendIs={THIS_MACHINE} row={machineRow(declared, owned)} />}
+      {none ? null : <SettingRows settings={declared} name={owned.at.name} row={machineRow(declared, owned)} />}
       <HandedFolder place={owned.asked.yourFolder} />
     </>
   )
@@ -83,32 +93,21 @@ function LinkedMachine({ sections, links, ours, machine, nameOf, owned, facts }:
   const settings = useDeclared(sections.keepSecret, on.write, machine.label, read, useEveryGardenOn(machine.label))
   const signsIn = useReach().offered.signInMachines
   return (
-    <div data-machine-group={machine.value} className={GROUPS}>
-      <Group name={machineHeadingOf(machine.label)} note={null}>
-        <DaemonRow daemon={sections.daemon} links={links} ours={ours} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={owned.at.facts.now} viewer={owned.at.facts.viewer} signIn={signsIn ? sections.machineSignIn(machine.value) : null} />
-        <MoveHome moves={sections.homeMoves} machine={machine.value} nameOf={nameOf} home={facts.home} />
-        {settings.listing.kind === "refused" ? (
-          <div aria-label={machine.label} data-machine-waiting={machine.value}>
-            <div className={ROW}>
-              <span className="flex w-3.5 flex-none justify-center text-faint">
-                <Icon name="circle" size={8} />
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="break-words font-semibold">Its settings appear when it answers.</span>
-                <span className={cx(MARK, "break-words")}>{settings.listing.why}</span>
-              </span>
-              <span className={MARK}>waiting</span>
-            </div>
-          </div>
-        ) : null}
-      </Group>
-      {settings.listing.kind === "refused" ? null : (
+    <MachineBlock machine={machine.value} name={machineHeadingOf(machine.label)} divided={true}>
+      <DaemonRow daemon={sections.daemon} links={links} ours={ours} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={owned.at.facts.now} viewer={owned.at.facts.viewer} signIn={signsIn ? sections.machineSignIn(machine.value) : null} />
+      <MoveHome moves={sections.homeMoves} machine={machine.value} nameOf={nameOf} home={facts.home} />
+      {settings.listing.kind === "refused" ? (
+        <div aria-label={machine.label} data-machine-waiting={machine.value} className={ROW}>
+          <RowLabel label="Its settings appear when it answers." sub={settings.listing.why} mark={null} />
+          <Status tone="off" words="waiting" />
+        </div>
+      ) : (
         <>
-          <SettingGroups settings={settings} name={owned.at.name} tendIs={`Settings on ${machine.label}`} row={machineRow(settings, owned)} />
+          <SettingRows settings={settings} name={owned.at.name} row={machineRow(settings, owned)} />
           <HandedFolder place={owned.asked.yourFolder} />
         </>
       )}
-    </div>
+    </MachineBlock>
   )
 }
 
@@ -151,24 +150,22 @@ export function MachinesSection({ sections, here, machines, daemons, secrets, no
   const linkedOwned = (machine: Choice<string>): Owned => ownedOf(machine.label, askedOn(machine.value), `kept on ${machine.label}`, { kind: "away", machine: machine.label }, machine.label)
   const nameOf = machineWordsAt(here)
   const homeHere = (here === null ? UNHEARD : (daemons.get(here) ?? UNHEARD)).home
+  const linked = machines.filter((machine) => machine.value !== here)
   return (
-    <>
-      {onHealth === null ? null : (
-        <p className="m-0">
-          <Press kind="quiet" icon="health" onClick={onHealth}>
-            Health of every machine
-          </Press>
-        </p>
-      )}
-      {here === null || !movesHere(homeHere, here) ? null : (
-        <Group name={HOME_NAME} note={null}>
-          <MoveHome moves={sections.homeMoves} machine={here} nameOf={nameOf} home={homeHere} />
-        </Group>
-      )}
-      <MachineSettings sections={sections} owned={ownedOf(THIS_MACHINE, askedOn(here), secrets, { kind: "here", links: links.links, entries }, null)} />
-      {machines.filter((machine) => machine.value !== here).map((machine) => (
+    <SettingsCard>
+      <MachineBlock machine={here ?? THIS_MACHINE} name={THIS_MACHINE} divided={linked.length > 0}>
+        {here === null || !movesHere(homeHere, here) ? null : <MoveHome moves={sections.homeMoves} machine={here} nameOf={nameOf} home={homeHere} />}
+        <MachineSettings sections={sections} owned={ownedOf(THIS_MACHINE, askedOn(here), secrets, { kind: "here", links: links.links, entries }, null)} />
+      </MachineBlock>
+      {linked.map((machine) => (
         <LinkedMachine key={machine.value} sections={sections} links={links} ours={ours} machine={machine} nameOf={nameOf} owned={linkedOwned(machine)} facts={daemons.get(machine.value) ?? UNHEARD} />
       ))}
-    </>
+      {onHealth === null ? null : (
+        <div className={ROW}>
+          <RowLabel label="Health" sub={null} mark={null} />
+          <GlyphPress glyph="health" words="Health of every machine" keys={null} look="row" current={false} disabled={false} onPress={onHealth} />
+        </div>
+      )}
+    </SettingsCard>
   )
 }

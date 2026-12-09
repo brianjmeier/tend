@@ -1,9 +1,9 @@
-import { useMemo } from "react"
+import { Fragment, useMemo } from "react"
 
 import { PhoneSection } from "../../../../../../packages/kit/src/parts/phonesection/phonesection"
 import type { Choice } from "../../../../../../packages/view/src/index"
 import { machineHeadingOf } from "../../../../../../packages/view/src/machines"
-import { Group } from "../../../settings/group"
+import { CardDivider, SettingsCard } from "../../../settings/group"
 import { PhoneSection as PhoneSettings } from "../../../settings/phone-section"
 import { useWords } from "../../../transcript/markdown"
 import type { SectionCalls } from "../../settings-port"
@@ -28,11 +28,14 @@ export const DrawnPhoneSection = drawn(PhoneSection, () => (
               The phone appears when this machine answers.
             </p>
           ) : (
-            every.map((machine) => (
-              <Group key={machine.value} name={machineHeadingOf(machine.label)} note={null}>
-                <Phone sections={port.sections} machine={machine} now={at.facts.now} />
-              </Group>
-            ))
+            <SettingsCard>
+              {every.map((machine) => (
+                <Fragment key={machine.value}>
+                  {every.length > 1 ? <CardDivider name={machineHeadingOf(machine.label)} /> : null}
+                  <Phone sections={port.sections} machine={machine} now={at.facts.now} />
+                </Fragment>
+              ))}
+            </SettingsCard>
           )}
         </SettingsSection>
       )

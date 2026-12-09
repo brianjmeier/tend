@@ -51,6 +51,7 @@ import {
 import { Opener, useFocusBack } from "./focus-back"
 import { allPicks, type MachinePicks } from "./machine-picks"
 import { MapDrawing, type CanvasCard, type CanvasLine, type DrawActs, type Drawing } from "./map-canvas"
+import { CardDivider } from "./group"
 import { Note } from "./note"
 import { GlyphPress } from "../kit/glyph-press"
 
@@ -817,11 +818,11 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
   }
   return (
     <li ref={root} data-fallback-map={map.name} data-kind={map.kind} className="border-b border-line py-2 row-inset-3">
-      <div className="flex min-h-7 flex-wrap items-center gap-3 text-ui text-ink">
+      <div className="flex min-h-7 flex-wrap items-center gap-3 text-row-title text-ink">
         {editable ? (
           <NameField value={map.name} onCommit={(name) => void written({ ...map, name })} onRefused={setNotice} />
         ) : (
-          <span className="min-w-0 font-medium [overflow-wrap:anywhere]">
+          <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">
             <Trailed mark={row.keptAbove}>{map.name}</Trailed>
           </span>
         )}
@@ -845,7 +846,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
         const acts: DrawActs = editable ? { place: (id, place) => void written(placeCard(map, id, { x: place.x, y: place.y + lift })), connect: (from, to) => connect(from, to) } : null
         return (
           <section key={chain.key} data-chain={chain.key} aria-label={chain.label ?? map.name} className="pt-1">
-            {chain.label === null ? null : <p className="m-0 pt-2 text-ui font-medium text-ink">{machineHeadingOf(chain.label)}</p>}
+            {chain.label === null ? null : <CardDivider name={machineHeadingOf(chain.label)} />}
             {sub.cards.length === 0 ? null : <MapDrawing drawing={drawingOf(sub, lift)} acts={acts} measure={measure} onGutters={gutters.on(chain.key)} />}
             {panelIn(chain)}
             {addPress(chain)}
@@ -1019,7 +1020,7 @@ function Group({ kind, rows, offers, picker, measure, seen, everythingTaken, sav
   }
   return (
     <div ref={root} role="group" aria-label={MAP_KIND_WORDS[kind]} className="flex flex-col pt-2">
-      <p className="m-0 pb-1 text-meta font-medium text-muted row-inset">{MAP_KIND_WORDS[kind]}</p>
+      <CardDivider name={MAP_KIND_WORDS[kind]} />
       <ul className="m-0 list-none p-0">
         {rows.map((row) => (
           <MapRow key={rowKey(row)} row={row} offers={offers} picker={picker} measure={measure} seen={seen} save={save} />

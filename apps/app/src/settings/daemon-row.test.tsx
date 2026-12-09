@@ -55,15 +55,15 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
       daemonView("devbox", CONNECTED, handingOf({ kind: "steady" }, { kind: "failed", why: HANDED_NOT }), null, NOW, TEST_VIEWER),
     ]
     expect(views).toEqual([
-      { words: `Running Tend b1d2, connected since ${time(AT)}`, presses: ["stop", "restart"], ownHandOff: null },
-      { words: `Stopped by you at ${time(AT)}`, presses: ["start"], ownHandOff: null },
-      { words: "Stopping", presses: [], ownHandOff: null },
-      { words: "Starting", presses: [], ownHandOff: null },
-      { words: "Tend did not start on devbox: the far ends socket is taken", presses: ["stop", "restart"], ownHandOff: null },
-      { words: "Tend on devbox would not stop: the daemon with pid 4242 still holds its folder", presses: ["forceStop", "start"], ownHandOff: null },
-      { words: `Out of reach since ${time(AT)}: no connection could be opened`, presses: ["stop", "restart"], ownHandOff: null },
-      { words: "Running", presses: [], ownHandOff: null },
-      { words: `Running Tend b1d2, connected since ${time(AT)}`, presses: ["stop", "restart"], ownHandOff: HANDED_NOT },
+      { words: `Running Tend b1d2, connected since ${time(AT)}`, status: { tone: "fine", words: "running" }, presses: ["stop", "restart"], ownHandOff: null },
+      { words: `Stopped by you at ${time(AT)}`, status: { tone: "off", words: "stopped" }, presses: ["start"], ownHandOff: null },
+      { words: "Stopping", status: { tone: "off", words: "stopping" }, presses: [], ownHandOff: null },
+      { words: "Starting", status: { tone: "off", words: "starting" }, presses: [], ownHandOff: null },
+      { words: "Tend did not start on devbox: the far ends socket is taken", status: { tone: "needs", words: "not running" }, presses: ["stop", "restart"], ownHandOff: null },
+      { words: "Tend on devbox would not stop: the daemon with pid 4242 still holds its folder", status: { tone: "needs", words: "not running" }, presses: ["forceStop", "start"], ownHandOff: null },
+      { words: `Out of reach since ${time(AT)}: no connection could be opened`, status: { tone: "off", words: "out of reach" }, presses: ["stop", "restart"], ownHandOff: null },
+      { words: "Running", status: { tone: "fine", words: "running" }, presses: [], ownHandOff: null },
+      { words: `Running Tend b1d2, connected since ${time(AT)}`, status: { tone: "fine", words: "running" }, presses: ["stop", "restart"], ownHandOff: HANDED_NOT },
     ])
   })
 

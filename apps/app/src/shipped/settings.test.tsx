@@ -64,6 +64,8 @@ const settingsFromTheFoot = async (): Promise<HTMLElement> => {
 
 const kitPress = (): HTMLElement => within(section("Look and keys")).getByRole("button", { name: /^The kit/ })
 
+const dividers = (name: string): readonly string[] => [...section(name).querySelectorAll("[data-card-divider]")].map((one) => one.textContent ?? "")
+
 const sectionWords = (name: string): readonly string[] => [...section(name).querySelectorAll("h3, button, [role=radio]")].map((one) => one.textContent!.trim())
 
 describe("Settings opened from the frame", () => {
@@ -85,11 +87,11 @@ describe("Settings opened from the frame", () => {
     await settingsFromTheFoot()
     await waitFor(() => expect(section("Gardens").querySelector('[data-setting="gate.safety"]')).not.toBeNull())
     expect({
-      signins: sectionWords("Sign-ins").filter((words) => words.startsWith("Accounts on")),
+      signins: dividers("Sign-ins"),
       secrets: [...section("Secrets").querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting")),
       gardens: [...section("Gardens").querySelectorAll("h3")].map((one) => one.textContent),
-      machines: sectionWords("Machines").slice(0, 3),
-      phone: sectionWords("Phone"),
+      machines: [...dividers("Machines"), ...["Health of every machine", "Move Home here"].filter((name) => within(section("Machines")).queryByRole("button", { name }) !== null)],
+      phone: dividers("Phone"),
       look: sectionWords("Look and keys"),
       listed: callsTo("settings.list").length - listedBefore,
       links: callsTo("machines.links").length > 0,
@@ -99,10 +101,10 @@ describe("Settings opened from the frame", () => {
       press: glyphed(kitPress()),
       kit: kitPress().parentElement!.textContent,
     }).toEqual({
-      signins: ["Accounts on this machine", "Accounts on devbox"],
+      signins: ["This machine", "devbox"],
       secrets: ["github.token"],
-      gardens: ["Home", "Models", "Safety rules", "Safety's reviewers"],
-      machines: ["Health of every machine", "devbox", "Move Home here"],
+      gardens: ["Home", "Models", "Safety's reviewers"],
+      machines: ["This machine", "devbox", "Health of every machine", "Move Home here"],
       phone: ["This machine", "devbox"],
       look: ["Light", "Dark", "System", "Shell", "Garden", "Composer", "The kitK"],
       listed: 1,

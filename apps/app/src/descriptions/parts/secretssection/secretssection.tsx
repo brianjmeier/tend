@@ -1,10 +1,10 @@
 import { SecretsSection } from "../../../../../../packages/kit/src/parts/secretssection/secretssection"
-import { TENDS_OWN } from "../../../settings/declared"
 import { isHere } from "../../../settings/edits"
 import { reaching, useHeld, type KeepSecret } from "../../../settings/readers"
 import { only } from "../../../settings/use-declared"
 import { drawn } from "../drawing"
-import { plainIn, SettingGroups } from "../gardensettings/gardensettings"
+import { SettingsCard } from "../../../settings/group"
+import { plainIn, SettingRows } from "../gardensettings/gardensettings"
 import type { SettingsAt } from "../settingrow/settingrow"
 import { InSettings } from "../settings/opened"
 import { SettingsSection } from "../settingspage/settingspage"
@@ -26,7 +26,11 @@ function Secrets({ keep, at }: { readonly keep: KeepSecret; readonly at: Setting
         {NONE_KEPT}
       </p>
     )
-  return <SettingGroups settings={settings} name={rowAt.name} tendIs={TENDS_OWN} row={plainIn(settings, rowAt)} />
+  return (
+    <SettingsCard>
+      <SettingRows settings={settings} name={rowAt.name} row={plainIn(settings, rowAt)} />
+    </SettingsCard>
+  )
 }
 
 export const DrawnSecretsSection = drawn(SecretsSection, () => (

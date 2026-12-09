@@ -10,7 +10,8 @@ import { IN_THE_WINDOW, OverlaysIn } from "../../place"
 import { noticeOf } from "../../../outcome"
 import { instantWords, type ViewerClock } from "../../../transcript/turn-time"
 import { LeadLine, Note } from "../../../settings/note"
-import { MARK, ROW_LINE } from "../../../settings/row"
+import { ROW_LINE } from "../../../settings/row"
+import { RowLabel } from "../../../settings/row-label"
 import { ProgramMark } from "../../../kit/program-mark"
 import { RecordLine, Records, RemovePress, UNDER_MARK } from "../../../kit/records"
 import { Status, type StatusTone } from "../../../kit/status"
@@ -48,10 +49,17 @@ const STATE_TONES: Readonly<Record<keyof typeof STATE_WORDS, StatusTone>> = { si
 
 type Clock = { readonly now: number; readonly viewer: ViewerClock }
 
-export const spentWords = (spent: AccountSpent, clock: Clock): string => {
-  if (spent.window === SIGNED_OUT) return "Signed out · until you sign in"
+export const spentWords = (spent: AccountSpent, clock: Clock): string | null => {
+  if (spent.window === SIGNED_OUT) return null
   const frees = spent.until === null ? "no end known" : `frees at ${instantWords(Date.parse(spent.until), clock.now, clock.viewer)}`
-  return [limitKindWords(spent.window, spent.reason), frees, ...(spent.reason === null ? [] : [spent.reason])].join(" · ")
+  return [limitKindWords(spent.window, spent.reason), frees].join(" · ")
+}
+
+const spentStatus = (spent: AccountSpent): string => (spent.window === SIGNED_OUT ? STATE_WORDS.signedOut : (spent.reason ?? "limit reached"))
+
+function Standing({ spent, state }: { readonly spent: AccountSpent | null; readonly state: keyof typeof STATE_WORDS | null }) {
+  if (spent !== null) return <Status tone="needs" words={spentStatus(spent)} />
+  return state === null ? null : <Status tone={STATE_TONES[state]} words={STATE_WORDS[state]} />
 }
 
 const resetWords = (reset: DailyReset | null): string => (reset === null ? "Set daily reset" : `Resets daily ${reset.at} ${reset.zone}`)
@@ -70,7 +78,7 @@ function Said({ words, className }: { readonly words: string; readonly className
 
 function HomeFolder({ home }: { readonly home: string }) {
   return (
-    <span data-said="" className={cx(MARK, "min-w-0")}>
+    <span data-folder="" className="min-w-0">
       {home.split("/").map((part, at) => (
         <Fragment key={at}>
           {at === 0 ? null : <>/<wbr /></>}
@@ -187,8 +195,9 @@ type Act = (call: () => Promise<Answer | Refused | Waits>) => Promise<string | n
 type Signs = { readonly shown: string; readonly signsIn: SignsIn; readonly underWay: readonly SignInUnderWay[]; readonly where: AccountsWhere }
 
 function Account({ row, program, signs, clock, calls, act, reread }: { readonly row: AccountRow; readonly program: ProgramName; readonly signs: Signs; readonly clock: Clock; readonly calls: AccountCalls; readonly act: Act; readonly reread: () => Promise<void> }) {
-  const spent = row.spent === null ? null : <Said words={spentWords(row.spent, clock)} className="-mt-1 block pb-1 text-meta text-amber [overflow-wrap:anywhere]" />
-  if (row.kind === "tag") return <TagAccount row={row} program={program} spent={spent} calls={calls} act={act} />
+  const words = row.spent === null ? null : spentWords(row.spent, clock)
+  const spent = words === null ? null : <Said words={words} className="-mt-1 block pb-1 text-meta text-muted [overflow-wrap:anywhere]" />
+  if (row.kind === "tag") return <TagAccount row={row} program={program} spent={words} calls={calls} act={act} />
   const underWay = signs.underWay.find((one) => sameSignIn(one.account, signInAccountOf(row))) ?? null
   return <SignableAccount row={row} program={program} signs={signs} underWay={underWay} spent={spent} calls={calls} act={act} reread={reread} />
 }
@@ -212,18 +221,13 @@ function SignableAccount({ row, program, signs, underWay, spent, calls, act, rer
       {panel}
     </>
   )
-  if (row.kind === "own") return <RecordLine busy={false} marks={{ "data-account-row": `${program}/own` }} title={<Said words={OWN_SIGN_IN_WORDS} className="min-w-0" />} from={null} facts={null} ends={press} under={under} />
+  if (row.kind === "own") return <RecordLine busy={false} marks={{ "data-account-row": `${program}/own` }} title={<RowLabel label={OWN_SIGN_IN_WORDS} sub={null} mark={null} />} from={null} facts={<Standing spent={row.spent} state={null} />} ends={press} under={under} />
   return (
     <RecordLine busy={false}
       marks={{ "data-account-row": `${program}/${row.name}` }}
-      title={
-        <>
-          <Said words={row.name} className="font-mono" />
-          <HomeFolder home={row.home} />
-        </>
-      }
+      title={<RowLabel label={row.name} sub={<HomeFolder home={row.home} />} mark={null} />}
       from={null}
-      facts={signedOutBy(row.spent) ? null : <Status tone={STATE_TONES[row.state]} words={STATE_WORDS[row.state]} />}
+      facts={<Standing spent={row.spent} state={row.state} />}
       ends={
         <>
           {press}
@@ -235,7 +239,7 @@ function SignableAccount({ row, program, signs, underWay, spent, calls, act, rer
   )
 }
 
-function TagAccount({ row, program, spent, calls, act }: { readonly row: Extract<AccountRow, { readonly kind: "tag" }>; readonly program: ProgramName; readonly spent: ReactNode; readonly calls: AccountCalls; readonly act: Act }) {
+function TagAccount({ row, program, spent, calls, act }: { readonly row: Extract<AccountRow, { readonly kind: "tag" }>; readonly program: ProgramName; readonly spent: string | null; readonly calls: AccountCalls; readonly act: Act }) {
   const [scheduling, setScheduling] = useState(false)
   const scheduled = async (reset: DailyReset | null): Promise<void> => {
     if ((await act(() => calls.schedule(program, row.name, reset))) === null) setScheduling(false)
@@ -243,9 +247,9 @@ function TagAccount({ row, program, spent, calls, act }: { readonly row: Extract
   return (
     <RecordLine busy={false}
       marks={{ "data-account-row": `${program}/${row.name}` }}
-      title={<Said words={row.name} className="min-w-[80px] font-mono" />}
+      title={<RowLabel label={row.name} sub={[CREDENTIAL_WORDS.tag, ...(spent === null ? [] : [spent])].join(" · ")} mark={null} />}
       from={null}
-      facts={<Said words={CREDENTIAL_WORDS.tag} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} />}
+      facts={<Standing spent={row.spent} state={null} />}
       ends={
         <>
           <button type="button" className={cx(pressClass("ghost"), "min-w-0 max-w-max @max-[520px]/record:flex-[1_1_0]")} onClick={() => setScheduling(!scheduling)}>
@@ -255,14 +259,7 @@ function TagAccount({ row, program, spent, calls, act }: { readonly row: Extract
           <RemovePress name={row.name} onRemove={() => void act(() => calls.remove(program, row.name))} />
         </>
       }
-      under={
-        spent === null && !scheduling ? null : (
-          <>
-            {spent}
-            {scheduling ? <Schedule name={row.name} reset={row.reset} onSave={(reset) => void scheduled(reset)} onCancel={() => setScheduling(false)} /> : null}
-          </>
-        )
-      }
+      under={scheduling ? <Schedule name={row.name} reset={row.reset} onSave={(reset) => void scheduled(reset)} onCancel={() => setScheduling(false)} /> : null}
     />
   )
 }

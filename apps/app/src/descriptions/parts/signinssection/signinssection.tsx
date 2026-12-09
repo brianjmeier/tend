@@ -1,7 +1,8 @@
-import { useMemo } from "react"
+import { Fragment, useMemo } from "react"
 
 import { SignInsSection } from "../../../../../../packages/kit/src/parts/signinssection/signinssection"
-import { Group } from "../../../settings/group"
+import { machineHeadingOf } from "../../../../../../packages/view/src/machines"
+import { CardDivider, SettingsCard } from "../../../settings/group"
 import type { ViewerClock } from "../../../transcript/turn-time"
 import type { SectionCalls } from "../../settings-port"
 import { drawn } from "../drawing"
@@ -16,14 +17,20 @@ function Accounts({ sections, machine, where, now, viewer }: { readonly sections
 
 export const DrawnSignInsSection = drawn(SignInsSection, () => (
   <InSettings>
-    {({ port, at, here }) => (
-      <SettingsSection kind="signins" note={null}>
-        {everyMachineOf(at.facts.machines, here).map((machine) => (
-          <Group key={machine.value} name={`Accounts on ${machine.label}`} note={null}>
-            <Accounts sections={port.sections} machine={machine.value} where={machine.value === here ? { kind: "here" } : { kind: "away", name: machine.label }} now={at.facts.now} viewer={at.facts.viewer} />
-          </Group>
-        ))}
-      </SettingsSection>
-    )}
+    {({ port, at, here }) => {
+      const every = everyMachineOf(at.facts.machines, here)
+      return (
+        <SettingsSection kind="signins" note={null}>
+          <SettingsCard>
+            {every.map((machine) => (
+              <Fragment key={machine.value}>
+                {every.length > 1 ? <CardDivider name={machineHeadingOf(machine.label)} /> : null}
+                <Accounts sections={port.sections} machine={machine.value} where={machine.value === here ? { kind: "here" } : { kind: "away", name: machine.label }} now={at.facts.now} viewer={at.facts.viewer} />
+              </Fragment>
+            ))}
+          </SettingsCard>
+        </SettingsSection>
+      )
+    }}
   </InSettings>
 ))
