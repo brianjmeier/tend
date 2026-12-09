@@ -231,14 +231,13 @@ test("its relay-on-cloudflare skill names the Worker, its migration and its Dura
   const { phoneReachesOf, phoneView, relayHereOf } = await import("../../packages/view/src/phone")
   const worker = (await import("../../apps/relay/src/worker")).default
   const body = builder.skills.find((skill) => skill.name === "relay-on-cloudflare")?.body ?? ""
-  const toml = await Bun.file(resolve(import.meta.dir, "../../apps/relay/wrangler.toml")).text()
-  const declared = (key: string): string => new RegExp(`^${key} = "([^"]+)"`, "m").exec(toml)?.[1] ?? `no ${key}`
+  const wrangler = Bun.TOML.parse(await Bun.file(resolve(import.meta.dir, "../../apps/relay/wrangler.toml")).text()) as { readonly name: string; readonly durable_objects: { readonly bindings: readonly { readonly class_name: string }[] }; readonly migrations: readonly { readonly tag: string }[] }
   const unreached = { get: () => Promise.reject(new Error("health reaches no route")), idFromName: () => Promise.reject(new Error("health reaches no route")) } as never
   const health = await (await worker.fetch(new Request("https://relay.test/health"), { ROUTES: unreached })).text()
   const waiting = phoneView({ kind: "read", shown: { on: true, relay: "https://relay.example.com", line: { kind: "up" }, devices: [], pairing: null, ended: null, relayHere: { kind: "off" } } }, 0).words
   const labels = [PHONE_SETTINGS[0]!.label, PHONE_SETTINGS[1]!.label, phoneReachesOf("<computer>"), relayHereOf("<computer>")]
   expect([
-    [declared("name"), declared("tag"), declared("class_name"), `https://${declared("name")}.<their-subdomain>.workers.dev`, health].filter((word) => !body.includes(`\`${word}\``)),
+    [wrangler.name, wrangler.migrations[0]!.tag, wrangler.durable_objects.bindings[0]!.class_name, `https://${wrangler.name}.<their-subdomain>.workers.dev`, health].filter((word) => !body.includes(`\`${word}\``)),
     labels.filter((label) => !body.includes(`**${label}**`)),
     body.includes(`"${waiting}"`),
     RELAY_HERE_SETTING.label.startsWith(relayHereOf("").trim()),

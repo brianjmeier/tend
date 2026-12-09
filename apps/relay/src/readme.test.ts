@@ -23,6 +23,8 @@ const CONTROLS = ["challenge", "claim", "hello", "ping", "pong", "pipe-open", "p
 type Every<Listed, All> = [All] extends [Listed] ? true : "a route control is missing from the list the README is held to"
 true satisfies Every<(typeof CONTROLS)[number], RouteControl["t"]>
 
+type Wrangler = { readonly name: string; readonly main: string; readonly durable_objects: { readonly bindings: readonly { readonly name: string; readonly class_name: string }[] }; readonly migrations: readonly { readonly tag: string; readonly new_sqlite_classes: readonly string[] }[] }
+
 const sectionOf = (text: string, heading: string): string => {
   const from = text.indexOf(`## ${heading}`)
   const to = text.indexOf(" ## ", from + 3)
@@ -134,10 +136,11 @@ test("a computer of your own leads with the switch Tend shows and the words unde
 
 test("the Cloudflare guide names the Worker, its binding, its Durable Object class and its migration as wrangler.toml declares them", async () => {
   const guide = sectionOf((await readme()).replace(/ ### /g, " ## "), "Cloudflare")
-  const toml = await Bun.file(resolve(import.meta.dir, "../wrangler.toml")).text()
-  const declared = (key: string): string => new RegExp(`^${key} = "([^"]+)"`, "m").exec(toml)?.[1] ?? `no ${key}`
-  const named = [declared("name"), declared("main"), declared("class_name"), declared("tag"), "ROUTES", `https://${declared("name")}.<your-subdomain>.workers.dev`]
-  expect([named.filter((word) => !guide.includes(`\`${word}\``)), toml.includes('name = "ROUTES"'), toml.includes(`new_sqlite_classes = ["${declared("class_name")}"]`), guide.includes(relayHereOf("<computer>"))]).toEqual([[], true, true, true])
+  const wrangler = Bun.TOML.parse(await Bun.file(resolve(import.meta.dir, "../wrangler.toml")).text()) as Wrangler
+  const [binding] = wrangler.durable_objects.bindings
+  const [migration] = wrangler.migrations
+  const named = [wrangler.name, wrangler.main, binding!.name, binding!.class_name, migration!.tag, `https://${wrangler.name}.<your-subdomain>.workers.dev`]
+  expect([named.filter((word) => !guide.includes(`\`${word}\``)), migration!.new_sqlite_classes, guide.includes(relayHereOf("<computer>"))]).toEqual([[], [binding!.class_name], true])
 })
 
 test("the instructions the app shows are this file's: each section it names is here and says something, and the routes it leaves out are here under the names it gives", async () => {
