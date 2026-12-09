@@ -793,7 +793,6 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
 })
 
 describe("a Builder changes its own role, through the daemon's socket", () => {
-  const STEP_MS = 5_000
   const MINUTE_MS = 60_000
   const OWN = "You changed your role from builder to fixer. Your tools and skills are now the fixer's."
   const CHECK = /The check's id: (\S+)/
@@ -877,8 +876,8 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
   })
 
   test("a listener the Builder wrote changes its role: it is told which listener did, and the listener runs on, its calls admitted by the Fixer's picks", async () => {
-    const clock = manualClock(FAKE_START)
-    const daemon = await openedOn(await takingCode(), { ...helperStandIn(realWorld()), clock })
+    const clock = restingManual(FAKE_START)
+    const daemon = await openedOn(await takingCode(), clock.world(helperStandIn(realWorld())))
     const tendy = await startUnder(daemon, "builder", await homeOf(daemon))
     const then = `async (tend, looks) => {
       if (looks === 1) return tend.call("tendy.takeRole", { role: "fixer" })
@@ -887,12 +886,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     }`
     const turning = { id: "turn-fixer", every: MINUTE_MS, when: `async (tend) => { const looks = ((await tend.store.get("looks")) ?? 0) + 1; await tend.store.put("looks", looks); return looks }`, then }
     const added = await tool(daemon, tendyToken(daemon, 0), "tendy.listen", turning)
-    let letters: readonly string[] = []
-    for (let step = 0; step < 4 * MINUTE_MS / STEP_MS && !letters.some((words) => words.includes("Look 2 counted")); step += 1) {
-      clock.advance(STEP_MS)
-      await settleFor(10)
-      letters = (await mailRows(daemon, tendy)).flatMap((row) => (row.kind === "mail" ? [row.words] : []))
-    }
+    const letters = await clock.until(4 * MINUTE_MS, async () => (await mailRows(daemon, tendy)).flatMap((row) => (row.kind === "mail" ? [row.words] : [])), (seen) => seen.some((words) => words.includes("Look 2 counted")))
     const role = await roleOn(daemon, tendy)
     await daemon.stop()
     expect([added.kind, role]).toEqual(["done", "fixer"])
