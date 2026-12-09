@@ -1,15 +1,10 @@
-import { useLayoutEffect, useState, type AnimationEvent, type CSSProperties } from "react"
+import { useLayoutEffect, useRef, useState, type AnimationEvent } from "react"
 
 import type { Palette } from "../../../../packages/view/src/index"
 import { cx, Icon, LEFT_LEAF, RIGHT_LEAF, STEM } from "./icons"
 import { NAV_GLYPH } from "./primitives"
-import { useTimers } from "./timers"
 
 export type Look = "waits" | "working" | "stuck" | "resting"
-
-export const LEAF_PERIOD_MS = 7000
-
-export const waitFor = (now: number): number => LEAF_PERIOD_MS - (now % LEAF_PERIOD_MS)
 
 type LeafPart = "stem" | "left" | "right"
 
@@ -27,33 +22,37 @@ function Part({ part }: { readonly part: LeafPart }) {
 
 export type LeafProps = { readonly glyph: "sprout" | "home"; readonly look: Look; readonly palette: Palette; readonly ink: string }
 
+const onTheTimeline = (part: Element): void => {
+  part.getAnimations().forEach((animation) => {
+    if ("animationName" in animation) animation.startTime = 0
+  })
+}
+
 const leftOf = (event: AnimationEvent<HTMLSpanElement>): boolean => (event.target as HTMLElement).dataset.part === "left"
 
 export function Leaf({ glyph, look, palette, ink }: LeafProps) {
-  const timers = useTimers()
-  const [wait, setWait] = useState<number | null>(null)
   const [gusting, setGusting] = useState(false)
   const sways = glyph === "sprout" && look === "working"
+  const swaying = sways || gusting
+  const drawn = useRef<HTMLSpanElement | null>(null)
   useLayoutEffect(() => {
-    if (sways && wait === null) setWait(waitFor(timers.now()))
-    if (!sways && wait !== null && !gusting) setWait(null)
-  }, [sways, wait, gusting, timers])
+    if (swaying) drawn.current?.querySelectorAll(":scope > [data-part]").forEach(onTheTimeline)
+  }, [swaying])
   const began = (event: AnimationEvent<HTMLSpanElement>): void => {
-    if (leftOf(event)) setGusting(true)
+    onTheTimeline(event.target as Element)
+    if (leftOf(event)) setGusting(sways)
   }
   const settled = (event: AnimationEvent<HTMLSpanElement>): void => {
-    if (sways || !leftOf(event)) return
-    setWait(null)
-    setGusting(false)
+    if (!sways && leftOf(event)) setGusting(false)
   }
   return (
     <span
+      ref={drawn}
       aria-hidden="true"
       data-leaf={glyph}
       data-look={look}
       data-palette={palette}
-      data-swaying={wait === null ? undefined : ""}
-      style={wait === null ? undefined : ({ "--leaf-wait": wait } as CSSProperties)}
+      data-swaying={swaying ? "" : undefined}
       className={cx("leaf", ink)}
       onAnimationStart={began}
       onAnimationIteration={settled}

@@ -120,7 +120,7 @@ describe("the design system sheet", () => {
 
   test("words that wait on you read on every solid surface and on their own wash in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) =>
-      ["paper", "paper-deep", "surface", "card", "turn", "waits-wash"].forEach((background) =>
+      ["paper", "paper-deep", "surface", "card", "turn", "waits-wash", "waits-wash-hover"].forEach((background) =>
         expect([appearance, background, contrastRatio(hexIn(selector, "waits-text"), hexIn(selector, background)) >= 4.5]).toEqual([appearance, background, true]),
       ),
     )

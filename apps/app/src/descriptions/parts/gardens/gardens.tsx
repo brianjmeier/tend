@@ -150,7 +150,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
   const moving = row.moves.moving
   const held = drag.held?.dragged.id === row.id
   const into = drag.target?.kind === "into" && drag.target.parent.value === row.id
-  const ground = into ? "bg-accent-wash ring-1 ring-inset ring-accent" : held ? "" : washed ? "bg-waits-wash hover:bg-waits-wash/70 hover:text-ink" : navGround(here)
+  const ground = into ? "bg-accent-wash ring-1 ring-inset ring-accent" : held ? "" : washed ? "bg-waits-wash hover:bg-waits-wash-hover hover:text-ink" : navGround(here)
   return (
     <>
     <div
@@ -178,7 +178,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
         leaf
       ) : (
         <>
-          <span aria-hidden="true" data-caret={fold} style={{ left: `${Math.max(0, indentOf(depth) - CARET_ROOM)}px` }} className={cx("pointer-events-none absolute top-1/2 flex -translate-y-1/2 text-faint group-hover/line:text-ink group-focus-within/line:text-ink", fold === "open" && REACHED)}>
+          <span aria-hidden="true" style={{ left: `${Math.max(0, indentOf(depth) - CARET_ROOM)}px` }} className={cx("pointer-events-none absolute top-1/2 flex -translate-y-1/2 text-faint group-hover/line:text-ink group-focus-within/line:text-ink", fold === "open" && REACHED)}>
             <Icon name={fold === "folded" ? "chevron_r" : "chevron_d"} size={CARET} />
           </span>
           <Tip text={fold === "folded" ? `Unfold ${name}` : `Fold ${name}`} keys={null}>
@@ -233,7 +233,7 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
   if (arrived !== listed) {
     const above = new Set(pathTo(live.data, listed).map((one) => one.id))
     setArrived(listed)
-    setHeld((was) => new Map([...was].filter(([id]) => id === listed || !above.has(id))))
+    setHeld((was) => new Map([...was].filter(([id, folded]) => id === listed || !folded || !above.has(id))))
   }
   const folds = { current: listed, folds: new Map([...tree.gardens.map((row) => [row.id, false] as const), ...held]) }
   const lines = [homeLine(tree), ...treeLines(tree.gardens, 1, folds, calling)]

@@ -72,9 +72,14 @@ const CSS = await built()
 
 export type Bed = { readonly view: globalThis.Window; readonly root: HTMLElement; readonly drawn: (names: string) => HTMLElement; readonly happens: (kind: "keydown" | "pointerdown" | "pointermove") => void }
 
-export const bedWith = (motion: Motion): Bed => {
-  const made = new Window({ url: "http://localhost", settings: { device: { prefersReducedMotion: motion } } })
-  made.document.write(`<!doctype html><html><head><style>${CSS}</style></head><body></body></html>`)
+export type Asked = { readonly motion: Motion; readonly contrast: "more" | "no-preference"; readonly colours: "active" | "none" }
+
+const MORE_CONTRAST = "@media (prefers-contrast: more)"
+
+export const bedAsking = ({ motion, contrast, colours }: Asked): Bed => {
+  const made = new Window({ url: "http://localhost", settings: { device: { prefersReducedMotion: motion, forcedColors: colours } } })
+  const css = contrast === "more" ? CSS.replaceAll(MORE_CONTRAST, "@media all") : CSS
+  made.document.write(`<!doctype html><html><head><style>${css}</style></head><body></body></html>`)
   const view = made as unknown as globalThis.Window
   return {
     view,
@@ -88,6 +93,8 @@ export const bedWith = (motion: Motion): Bed => {
     happens: (kind) => void made.dispatchEvent(new made.Event(kind, { bubbles: true })),
   }
 }
+
+export const bedWith = (motion: Motion): Bed => bedAsking({ motion, contrast: "no-preference", colours: "none" })
 
 export const lengthsOf = (element: HTMLElement): readonly number[] =>
   element.ownerDocument.defaultView!.getComputedStyle(element).transitionDuration.split(",").filter((one) => one.trim() !== "").map(millisecondsOf)

@@ -19,6 +19,10 @@ if (Reflect.get(testWindow.document, "adoptedStyleSheets") === undefined) {
   Reflect.set(testWindow.document, "adoptedStyleSheets", [])
 }
 
+if (Reflect.get(testWindow.Element.prototype, "getAnimations") === undefined) {
+  Reflect.set(testWindow.Element.prototype, "getAnimations", () => [])
+}
+
 const list = (query: string, matches: boolean): MediaQueryList =>
   ({
     matches,

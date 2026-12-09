@@ -11,9 +11,8 @@ import { Confirm } from "./kit/confirm"
 import { POPUP } from "./kit/menu"
 import { pressClass } from "./kit/primitives"
 import { SURFACE } from "./descriptions/parts/overlay/covering"
-import { bedWith, curveOf, lengthsOf, MOVES, read, type Bed, type Motion } from "../test-support/motion-bed"
+import { bedAsking, bedWith, curveOf, lengthsOf, MOVES, read, type Asked, type Bed, type Motion } from "../test-support/motion-bed"
 import { compile } from "tailwindcss"
-import { LEAF_PERIOD_MS } from "./kit/leaf"
 import { millisecondsOf } from "./browser-window"
 import { movedByIn } from "./screen/moved-by"
 
@@ -111,36 +110,66 @@ describe("the sidebar's leaf", () => {
     around.append(leaf)
     leaf.dataset.look = look
     leaf.style.color = "rgb(10, 20, 30)"
-    if (swaying) {
-      leaf.dataset.swaying = ""
-      leaf.style.setProperty("--leaf-wait", "4500")
-    }
-    leaf.innerHTML = '<span data-part="stem"></span><span data-part="left"></span><span data-part="right"></span>'
+    if (swaying) leaf.dataset.swaying = ""
+    leaf.innerHTML = ["stem", "left", "right"].map((part) => `<span data-part="${part}"><svg><path d="M0 0"/></svg></span>`).join("")
     return (part) => bed.view.getComputedStyle(leaf.querySelector(`[data-part="${part}"]`)!)
   }
+  const drawnIn = (bed: Bed, look: string, part: string, inside: "svg" | "path"): CSSStyleDeclaration => {
+    leafIn(bed, look, false)
+    return bed.view.getComputedStyle([...bed.view.document.querySelectorAll(`.leaf[data-look="${look}"] > [data-part="${part}"] ${inside}`)].at(-1)!)
+  }
+  const ASKED: Asked = { motion: "no-preference", contrast: "no-preference", colours: "none" }
+  const dark = (bed: Bed): Bed => {
+    bed.root.dataset.appearance = "dark"
+    return bed
+  }
+  const LOOKS = ["waits", "working", "stuck", "resting"] as const
+  const strengthsIn = (bed: () => Bed): readonly string[] => LOOKS.map((look) => leafIn(bed(), look, false)("left").opacity)
 
   test("sways its two leaves in one breeze while it works, the right one smaller and late, and holds a still lean when a person asks for reduced motion", () => {
     const moving = leafIn(bedWith("no-preference"), "working", true)
     expect([named(moving("left")), named(moving("right")), named(moving("stem")), moving("left").getPropertyValue("--sway"), moving("right").getPropertyValue("--sway")]).toEqual(["tend-leaf-breeze", "tend-leaf-breeze", "none", "1", "0.8"])
     const still = leafIn(bedWith("reduce"), "working", true)
-    expect([named(still("left")), degreesOf(still("left")), named(still("right"))]).toEqual(["none", 10, "none"])
+    expect([named(still("left")), degreesOf(still("left")), named(still("right")), degreesOf(still("right"))]).toEqual(["none", 10, "none", 8])
   })
 
-  test("its gust starts when the clock says, lasts the leaf's period, and the right leaf follows a beat later", () => {
+  test("its gust lasts seven seconds from the page's own timeline, and the right leaf follows a beat later", () => {
     const moving = leafIn(bedWith("no-preference"), "working", true)
-    expect([sumOf(moving("left").animationDelay), sumOf(moving("right").animationDelay), sumOf(moving("left").animationDuration)]).toEqual([4500, 4500 + LEAF_PERIOD_MS * 0.04, LEAF_PERIOD_MS])
+    expect([sumOf(moving("left").animationDelay || "0s"), sumOf(moving("right").animationDelay), sumOf(moving("left").animationDuration)]).toEqual([0, 280, 7000])
   })
 
-  test("raises its leaves when it waits on you and keeps them in its role's colour, and never sways while it rests", () => {
+  test("raises its leaves when it waits on you, filled in its role's colour, and never sways or fills while it rests", () => {
     const waits = leafIn(bedWith("no-preference"), "waits", false)
     expect([degreesOf(waits("left")), degreesOf(waits("right")), waits("left").color, waits("right").color]).toEqual([20, -20, "rgb(10, 20, 30)", "rgb(10, 20, 30)"])
+    expect(["waits", "resting"].map((look) => drawnIn(bedWith("no-preference"), look, "left", "path").fill)).toEqual(["currentColor", "transparent"])
     expect(named(leafIn(bedWith("no-preference"), "resting", false)("left"))).toBe("none")
   })
 
-  test("brightens slowly a second after work starts and dims two seconds after it ends, so a short turn never flickers", () => {
-    const working = leafIn(bedWith("no-preference"), "working", false)("left")
-    const resting = leafIn(bedWith("no-preference"), "resting", false)("left")
-    expect([firstDelay(working), firstDelay(resting), working.opacity]).toEqual([1000, 2000, "1"])
+  test("a resting leaf is dimmed in both appearances while every other look stands at full strength", () => {
+    expect([strengthsIn(() => bedAsking(ASKED)), strengthsIn(() => dark(bedAsking(ASKED)))]).toEqual([
+      ["1", "1", "1", "0.75"],
+      ["1", "1", "1", "0.6"],
+    ])
+  })
+
+  test("Increase Contrast lifts a resting leaf to full strength in both appearances, and draws a leaf that is not moving heavier, so the two still differ", () => {
+    const more: Asked = { ...ASKED, contrast: "more" }
+    expect([strengthsIn(() => bedAsking(more)), strengthsIn(() => dark(bedAsking(more)))]).toEqual([
+      ["1", "1", "1", "1"],
+      ["1", "1", "1", "1"],
+    ])
+    expect(["stuck", "resting"].map((look) => drawnIn(bedAsking(more), look, "left", "svg").strokeWidth)).toEqual(["2.25", ""])
+  })
+
+  test("in forced colours a leaf that waits on you is drawn in the system's highlight, which stands out on the page where Mark does not", async () => {
+    const sheet = (await compile(await Bun.file(new URL("./design-system.css", import.meta.url)).text(), { base: new URL("./", import.meta.url).pathname, loadStylesheet: read })).build(["leaf"]).replaceAll(/\s+/g, " ")
+    const forced = sheet.slice(sheet.indexOf("@media (forced-colors: active)"))
+    expect(/^@media \(forced-colors: active\) \{ &?\.?[^{]*\[data-look="waits"\] > :not\(\[data-part="stem"\]\) \{ forced-color-adjust: none; color: Highlight; \}/.test(forced)).toBe(true)
+  })
+
+  test("brightens slowly a second after work starts and dims two seconds after it ends, so a short turn never flickers, but shows at once that it waits on you or stopped", () => {
+    const delays = LOOKS.map((look) => firstDelay(leafIn(bedWith("no-preference"), look, false)("left")))
+    expect(delays).toEqual([0, 1000, 0, 2000])
   })
 
   test("keeps its breeze where the floating sidebar has slid away, so every leaf in the column stays on one gust", () => {
@@ -150,7 +179,7 @@ describe("the sidebar's leaf", () => {
     expect(leafIn(bed, "working", true, side)("left").animationPlayState || "running").toBe("running")
   })
 
-  test("Increase Contrast lifts a resting leaf to full strength in both appearances: its rule stands outside every layer, after the dark values", async () => {
+  test("the Increase Contrast rule stands outside every layer, after the dark values, so the dark theme cannot win over it", async () => {
     const sheet = (await compile(await Bun.file(new URL("./design-system.css", import.meta.url)).text(), { base: new URL("./", import.meta.url).pathname, loadStylesheet: read })).build(["leaf"])
     const lifted = sheet.lastIndexOf("@media (prefers-contrast: more)")
     const above = sheet.slice(0, lifted)

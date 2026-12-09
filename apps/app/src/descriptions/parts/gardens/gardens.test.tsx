@@ -105,10 +105,13 @@ test("the garden in view shows its leaf standing up when it waits on you, on its
   expect(leafOf(view, "t-tidal-wren")).toEqual({ look: "waits", told: "waits on you", washed: false })
 })
 
-test("a parent row's leaf is its fold press, and a caret beside it says whether it is folded", () => {
+test("a parent row's leaf is its fold press, and a caret beside it points down while open and right once folded", () => {
   const { view } = drawnLive(GARDENS, fixture())
-  const moss = tree(view).getByRole("treeitem", { name: "Moss" })
-  expect([within(moss).getByRole("button", { name: "Fold Moss" }).querySelector("[data-leaf]") !== null, moss.querySelector<HTMLElement>("[data-caret]")!.dataset.caret]).toEqual([true, "open"])
+  const moss = () => tree(view).getByRole("treeitem", { name: "Moss" })
+  const caret = () => moss().querySelector<HTMLElement>('[data-glyph^="chevron"]')!.dataset.glyph
+  expect([within(moss()).getByRole("button", { name: "Fold Moss" }).querySelector("[data-leaf]") !== null, caret()]).toEqual([true, "chevron_d"])
+  fireEvent.keyDown(moss(), { key: "ArrowLeft" })
+  expect(caret()).toBe("chevron_r")
 })
 
 test("the tree's keys: one stop, arrows walk it, left folds a garden and right unfolds it, and Enter steps in", () => {
@@ -138,6 +141,20 @@ test("going into a garden whose gardens above were folded by hand, at every dept
   expect([row("t-moss")?.getAttribute("aria-expanded"), row("t-quiet-heron")?.getAttribute("aria-expanded"), row("t-calm-moth")?.getAttribute("aria-current")]).toEqual(["true", "true", "page"])
   fireEvent.keyDown(row("t-moss")!, { key: "ArrowLeft" })
   expect([row("t-moss")?.getAttribute("aria-expanded"), row("t-calm-moth")]).toEqual(["false", null])
+})
+
+test("going into a garden keeps every fold made by hand elsewhere, and a garden unfolded by hand stays open after the person leaves it", () => {
+  const MAPLE = TendyId.spelled("t-calm-moth")
+  const base = fixture()
+  const data = { ...base, asks: base.asks.filter((ask) => ask.from !== MAPLE), tendies: base.tendies.map((tendy) => (tendy.id === MAPLE ? { ...tendy, state: { kind: "idle" as const } } : tendy)) }
+  const { view, wentTo } = drawnLive(GARDENS, data)
+  const row = (id: string) => view.container.querySelector<HTMLElement>(`[data-garden="${id}"]`)!
+  expect(row("t-quiet-heron").getAttribute("aria-expanded")).toBe("false")
+  fireEvent.keyDown(row("t-quiet-heron"), { key: "ArrowRight" })
+  fireEvent.keyDown(row("t-fern"), { key: "ArrowLeft" })
+  wentTo(MAPLE)
+  wentTo(at("t-reed"))
+  expect([row("t-quiet-heron").getAttribute("aria-expanded"), row("t-fern").getAttribute("aria-expanded")]).toEqual(["true", "false"])
 })
 
 test("going into a garden brings its row into the sidebar's view", () => {

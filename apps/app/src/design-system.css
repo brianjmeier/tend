@@ -190,10 +190,9 @@
     animation-name: tend-leaf-breeze;
     animation-duration: var(--leaf-period);
     animation-iteration-count: infinite;
-    animation-delay: calc(var(--leaf-wait, 0) * 1ms);
   }
   &[data-swaying] > [data-part="right"] {
-    animation-delay: calc(var(--leaf-wait, 0) * 1ms + var(--leaf-period) * 0.04);
+    animation-delay: calc(var(--leaf-period) * 0.04);
   }
   &[data-look="waits"] > [data-part="left"] {
     rotate: var(--leaf-lift);
@@ -221,7 +220,12 @@
   @media (forced-colors: active) {
     &[data-look="waits"] > :not([data-part="stem"]) {
       forced-color-adjust: none;
-      color: Mark;
+      color: Highlight;
+    }
+  }
+  @media (prefers-contrast: more) {
+    &[data-look="stuck"] > [data-part] svg {
+      stroke-width: 2.25;
     }
   }
 }
@@ -387,6 +391,7 @@
   --color-waits: #c8451f;
   --color-waits-text: #9f3514;
   --color-waits-wash: #fae4d9;
+  --color-waits-wash-hover: #f4d3c3;
 
   --z-menu: 20;
   --z-dialog: 60;
@@ -648,6 +653,7 @@
   --color-waits: #ef7a52;
   --color-waits-text: #ffb69c;
   --color-waits-wash: #3d2219;
+  --color-waits-wash-hover: #553024;
   --shadow-card: 0 1px 2px rgb(0 0 0 / 30%);
   --shadow-pop: 0 1px 2px rgb(0 0 0 / 30%), 0 12px 32px rgb(0 0 0 / 45%), 0 0 0 1px rgb(230 237 224 / 10%);
 }
@@ -845,7 +851,10 @@
 }
 
 @media (prefers-contrast: more) {
-  :root,
+  :root {
+    --leaf-rest: 1;
+    --leaf-rest-role-6: 1;
+  }
   :root[data-appearance="dark"] {
     --leaf-rest: 1;
     --leaf-rest-role-6: 1;
