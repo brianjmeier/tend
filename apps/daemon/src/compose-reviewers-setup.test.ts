@@ -87,7 +87,7 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
 
   test("a garden of that name started by hand is finished, not started twice", async () => {
     const home = await homeCarryingReviewers()
-    await home.call("garden.start", { role: "gardener", parent: home.daemon.home, name: GARDEN, brief: "Review shelf.", machine: null, route: null, once: null })
+    await home.call("garden.start", { role: "gardener", parent: home.daemon.home, name: GARDEN, brief: "Review shelf.", machine: null, route: null, repository: null, once: null })
     const set = await home.call("reviewers.setUp", ANSWERS)
     const gardens = await gardensOf(home)
     const card = await settingsCard(home.daemon, home.daemon.home)
@@ -98,7 +98,7 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
 
   test("a garden of that name that works in another repository is refused, and nothing is proposed", async () => {
     const home = await homeCarryingReviewers()
-    await home.call("garden.start", { role: "gardener", parent: home.daemon.home, name: GARDEN, brief: "Review shelf.", machine: null, route: null, once: null })
+    await home.call("garden.start", { role: "gardener", parent: home.daemon.home, name: GARDEN, brief: "Review shelf.", machine: null, route: null, repository: null, once: null })
     await home.call("garden.chooseRepository", { garden: GARDEN, repository: SHELF })
     const set = await home.call("reviewers.setUp", { ...ANSWERS, repository: "file:///other.git" })
     const card = await settingsCard(home.daemon, home.daemon.home)

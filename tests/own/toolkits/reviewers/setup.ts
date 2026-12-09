@@ -43,13 +43,27 @@ const gardenFor = async (tend: Tend, me: string, asked: SetUp): Promise<Read<str
   const name = gardenOf(asked.repository)
   const found = await gardenIdOf(tend, me, name)
   if (found.kind === "refused" || found.value !== null) return found as Read<string>
-  const started = valueOf(await tend.call("garden.start", { role: "gardener", parent: me, name, brief: setUpBrief(asked.repository), machine: asked.machine, route: null, once: null }), "started", text)
+  const started = valueOf(await tend.call("garden.start", { role: "gardener", parent: me, name, brief: setUpBrief(asked.repository), machine: asked.machine, route: null, repository: asked.repository, once: null }), "started", text)
   return started.kind === "value" ? { kind: "read", value: started.value } : { kind: "refused", answer: started }
 }
 
+const READ = ["repository", "roles.carry", "roles.board", "automations", "reviewers.watch", "reviewers.guardians"]
+
+const settingIn = async (tend: Tend, garden: string, id: string): Promise<Read<readonly Setting[]>> => {
+  const answer = await tend.call("settings.read", { garden, find: id })
+  if (answer.kind === "done" && !("settings" in answer.done)) return { kind: "read", value: [] }
+  const read = recordsIn(answer, "settings")
+  return read.kind === "refused" ? read : { kind: "read", value: read.value.filter((one) => one.id === id).map((one) => ({ id, now: one.now ?? null, here: one.here ?? null })) }
+}
+
 const settingsIn = async (tend: Tend, garden: string): Promise<Read<readonly Setting[]>> => {
-  const read = recordsIn(await tend.call("settings.read", { garden }), "settings")
-  return read.kind === "refused" ? read : { kind: "read", value: read.value.map((one) => ({ id: String(one.id), now: one.now ?? null, here: one.here ?? null })) }
+  const settings: Setting[] = []
+  for (const id of READ) {
+    const read = await settingIn(tend, garden, id)
+    if (read.kind === "refused") return read
+    settings.push(...read.value)
+  }
+  return { kind: "read", value: settings }
 }
 
 const same = (one: Json, other: Json): boolean => JSON.stringify(one) === JSON.stringify(other)
