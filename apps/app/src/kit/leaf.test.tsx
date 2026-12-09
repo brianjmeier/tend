@@ -4,14 +4,22 @@ import { afterAll, afterEach, beforeAll, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
 import { Leaf, type Look } from "./leaf"
 
-type Running = { readonly animationName?: string; startTime: number | null }
+type Running = { readonly animationName?: string; startTime: number | null; readonly effect: { readonly getComputedTiming: () => { readonly duration: number } }; readonly timeline: { readonly currentTime: number } }
 
-const ADRIFT = 12_345
+const NOW = 12_345
+
+const NEXT_GUST = 14_000
+
+const ON_THE_GRID = 7_000
+
+const ranFor = (startTime: number | null, animationName?: string): Running => ({ ...(animationName === undefined ? {} : { animationName }), startTime, effect: { getComputedTiming: () => ({ duration: 7_000 }) }, timeline: { currentTime: NOW } })
 
 const running = new Map<Element, readonly Running[]>()
 
+let startedAt: number | null = NOW
+
 const playing = (part: Element): readonly Running[] => {
-  if (!running.has(part)) running.set(part, [{ animationName: "tend-leaf-breeze", startTime: ADRIFT }, { startTime: ADRIFT }])
+  if (!running.has(part)) running.set(part, [ranFor(startedAt, "tend-leaf-breeze"), ranFor(NOW)])
   return running.get(part)!
 }
 
@@ -30,6 +38,7 @@ afterAll(() => {
 afterEach(() => {
   cleanup()
   running.clear()
+  startedAt = NOW
 })
 
 const drawn = (look: Look) => {
@@ -44,25 +53,32 @@ const drawn = (look: Look) => {
     becomes: (shown: Look) => view.rerender(leafAs(shown)),
     began: (which: "left" | "right") => fireEvent.animationStart(part(which)),
     gusted: (which: "left" | "right") => fireEvent.animationIteration(part(which)),
-    restarted: (which: "left" | "right") => {
-      running.delete(part(which))
-      fireEvent.animationStart(part(which))
+    restarted: () => {
+      running.delete(part("left"))
+      running.delete(part("right"))
+      fireEvent.animationStart(part("left"))
     },
   }
 }
 
-test("a leaf that starts working joins the breeze already blowing in the column: both leaves' gusts are placed on the page's own timeline, and a fade under way is left alone", () => {
+test("a leaf that starts working rests until the column's next shared gust: both leaves' breezes start on the next beat of the page's own timeline, and a fade under way is left alone", () => {
   const { leaf, startsOf } = drawn("working")
-  expect([leaf().hasAttribute("data-swaying"), startsOf("left"), startsOf("right")]).toEqual([true, [0, ADRIFT], [0, ADRIFT]])
+  expect([leaf().hasAttribute("data-swaying"), startsOf("left"), startsOf("right")]).toEqual([true, [NEXT_GUST, NOW], [NEXT_GUST, NOW]])
 })
 
-test("a breeze the browser starts again, once the column is shown after being hidden, joins the page's timeline again", () => {
+test("a breeze already on the beat stays where it is when it starts", () => {
+  startedAt = ON_THE_GRID
+  const { startsOf, began } = drawn("working")
+  began("left")
+  expect(startsOf("left")).toEqual([ON_THE_GRID, NOW])
+})
+
+test("when the browser starts the breezes again, once the column is shown after being hidden, the first to start puts both leaves back on the next beat", () => {
   const { startsOf, restarted } = drawn("working")
-  restarted("left")
-  restarted("right")
+  restarted()
   expect([startsOf("left"), startsOf("right")]).toEqual([
-    [0, ADRIFT],
-    [0, ADRIFT],
+    [NEXT_GUST, NOW],
+    [NEXT_GUST, NOW],
   ])
 })
 
@@ -79,9 +95,8 @@ test("a leaf that stops working mid-gust keeps its breeze until the gust ends at
   expect(leaf().hasAttribute("data-swaying")).toBe(false)
 })
 
-test("a leaf that stops working before its breeze starts lets it go at once, so a short turn never sways after it ends, nor where motion is reduced and no breeze starts", () => {
-  const { leaf, becomes, began } = drawn("working")
-  began("right")
+test("a leaf that stops working before its first beat lets its breeze go at once, so a short turn never sways after it ends, nor where motion is reduced and no breeze starts", () => {
+  const { leaf, becomes } = drawn("working")
   becomes("waits")
   expect([leaf().dataset.look, leaf().hasAttribute("data-swaying")]).toEqual(["waits", false])
 })
@@ -90,7 +105,7 @@ test("a leaf that stopped working while the column was hidden lets its breeze go
   const { leaf, becomes, began, restarted } = drawn("working")
   began("left")
   becomes("resting")
-  restarted("left")
+  restarted()
   expect(leaf().hasAttribute("data-swaying")).toBe(false)
 })
 

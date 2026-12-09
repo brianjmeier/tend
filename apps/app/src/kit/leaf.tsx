@@ -22,11 +22,20 @@ function Part({ part }: { readonly part: LeafPart }) {
 
 export type LeafProps = { readonly glyph: "sprout" | "home"; readonly look: Look; readonly palette: Palette; readonly ink: string }
 
-const onTheTimeline = (part: Element): void => {
-  part.getAnimations().forEach((animation) => {
-    if ("animationName" in animation) animation.startTime = 0
-  })
+const onTheGrid = (animation: Animation): void => {
+  const period = Number(animation.effect?.getComputedTiming().duration)
+  const now = animation.timeline?.currentTime
+  if (!(period > 0) || now === null || now === undefined) return
+  const start = animation.startTime === null ? null : Number(animation.startTime)
+  if (start === null || start % period !== 0) animation.startTime = Math.ceil(Number(now) / period) * period
 }
+
+const breezesIn = (leaf: Element): void =>
+  leaf.querySelectorAll(":scope > [data-part]").forEach((part) =>
+    part.getAnimations().forEach((animation) => {
+      if ("animationName" in animation) onTheGrid(animation)
+    }),
+  )
 
 const leftOf = (event: AnimationEvent<HTMLSpanElement>): boolean => (event.target as HTMLElement).dataset.part === "left"
 
@@ -36,10 +45,10 @@ export function Leaf({ glyph, look, palette, ink }: LeafProps) {
   const swaying = sways || gusting
   const drawn = useRef<HTMLSpanElement | null>(null)
   useLayoutEffect(() => {
-    if (swaying) drawn.current?.querySelectorAll(":scope > [data-part]").forEach(onTheTimeline)
+    if (swaying && drawn.current !== null) breezesIn(drawn.current)
   }, [swaying])
   const began = (event: AnimationEvent<HTMLSpanElement>): void => {
-    onTheTimeline(event.target as Element)
+    breezesIn(event.currentTarget)
     if (leftOf(event)) setGusting(sways)
   }
   const settled = (event: AnimationEvent<HTMLSpanElement>): void => {
