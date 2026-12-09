@@ -48,3 +48,4 @@ Spec: [Your own toolkits](../spec.md)
 
 ## Comments
 - 2026-12-09: ruled, where the words come from: "A line per landing". Each landing writes one line in plain words, or "none", kept in a file the build packs; new toolkits and the build number are listed by code beside them. Still open: how the page finds a toolkit's setUp (tool names or a declared field).
+- 2026-12-09: ruled, how the page finds a toolkit's setUp: "Declared field". `defineToolkit` takes a `setUp` field (its choices and its run), and the page and Home read it from the registry; Reviewers' three tools move onto it (OWN-20, option B). The SDK change waits for PLUG-30's `results` field to land on main, as both change `defineToolkit`.
