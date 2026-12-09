@@ -19,7 +19,7 @@ import { useWindowPorts, type WindowPorts } from "../descriptions/window"
 import { GARDEN_IN_VIEW } from "../descriptions/live"
 import { NOTHING_BESIDE, type Seat, type Seats } from "../descriptions/seats"
 import { PressButton } from "../descriptions/parts/press/press"
-import { AskId, BuildId, LadderName, type Ask, type Json, PageId, ProgramName, SettingId, TendyId, ToolkitId, type Chip, type DaemonReport, type WordsFound, type MoveWaiting, type Subject } from "../../../../packages/protocol/src/index"
+import { AskId, BuildId, LadderName, type Ask, type Json, PageId, ProgramName, SettingId, TendyId, ToolkitId, type DaemonReport, type FoundWord, type WordsFound, type MoveWaiting, type Subject } from "../../../../packages/protocol/src/index"
 import type { PageBook, PageShown } from "../pages/book"
 import { PaneSteps, UNKEYED_STEPS } from "../shell/shell"
 import { fakeStored } from "../stored/fake"
@@ -235,7 +235,7 @@ const holdingMore = (data: Data): Data => ({
   moves: [KIT_MOVE],
   asks: [...data.asks, KIT_PROPOSES, KIT_LANDS],
   tendies: data.tendies.map((tendy) => {
-    const read = { ...tendy, readings: tendy.readings.map((reading) => (reading.read.kind === "read" && reading.source.name === "databases.leases" ? { ...reading, read: { ...reading.read, value: withReference(reading.read.value) } } : reading)) }
+    const read = { ...tendy, readings: tendy.readings?.map((reading) => (reading.read.kind === "read" && reading.source.name === "databases.leases" ? { ...reading, read: { ...reading.read, value: withReference(reading.read.value) } } : reading)) ?? null }
     return tendy.id === HOLDING ? { ...read, holds: { toolkits: [{ toolkit: ToolkitId.spelled("follow-ups"), name: "Follow-ups", from: [{ kind: "garden", at: KIT_HERE }] }], listeners: [], looking: { kind: "looks" } } } : read
   }),
 })
@@ -257,16 +257,17 @@ const KIT_REPORT: DaemonReport = {
 
 const KIT_PULL = /(?<![\w/#])#\d+\b/g
 
-const kitCard = (said: string, chip: Chip): string =>
-  `root = Stack("stack", [Text(${JSON.stringify(`o/r${said} · fern/rounding at 4e1c2a9 · read just now`)}), Title("Currency rounding audit"), Stack("row", [Badge("out of draft", "good"), Badge(${JSON.stringify(`checks: ${chip.words}`)}, ${JSON.stringify(chip.tone === "ok" ? "good" : chip.tone)}), Badge("reviews next", "plain"), Badge("queue next", "plain")]), Records("What it waits on", [Item(${JSON.stringify(chip.words)}, "Read at 4e1c2a9; Tend reads it again on the next push", [])])])`
+const kitCard = (said: string, checks: string, waits: string): string =>
+  `root = Stack("stack", [Text(${JSON.stringify(`o/r${said} · fern/rounding at 4e1c2a9 · read just now`)}), Title("Currency rounding audit"), Stack("row", [Badge("out of draft", "good"), ${checks}]), Records("What it waits on", [Item(${JSON.stringify(waits)}, "Read at 4e1c2a9; Tend reads it again on the next push", [])])])`
 
-const KIT_CHIPS: Readonly<Record<string, Chip>> = { "#482": { words: "ready to merge", tone: "waits" } }
+const KIT_PULLS: Readonly<Record<string, Omit<FoundWord, "said">>> = {
+  "#482": { chip: { words: "ready to merge", tone: "waits" }, card: kitCard("#482", 'Badge("checks pass", "good"), Badge("reviewed", "good"), Badge("queue: ready to merge", "waits")', "your merge") },
+}
 
 const kitWords = (texts: readonly string[]): WordsFound => ({
-  found: [...new Set(texts.flatMap((text) => [...text.matchAll(KIT_PULL)].map((match) => match[0])))].map((said) => {
-    const chip = KIT_CHIPS[said] ?? { words: "CI red", tone: "warn" }
-    return { said, chip, card: kitCard(said, chip) }
-  }),
+  found: [...new Set(texts.flatMap((text) => [...text.matchAll(KIT_PULL)].map((match) => match[0])))].map(
+    (said) => ({ said, ...(KIT_PULLS[said] ?? { chip: { words: "CI red", tone: "warn" }, card: kitCard(said, 'Badge("checks: CI red", "warn"), Badge("reviews next", "plain"), Badge("queue next", "plain")', "CI red") }) }),
+  ),
   plain: [],
 })
 
