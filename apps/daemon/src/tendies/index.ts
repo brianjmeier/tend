@@ -88,6 +88,7 @@ import {
   andJoined,
   orJoined,
 } from "../../../../packages/protocol/src/index"
+import type { KnownByOf } from "./known-by"
 import { CredentialName, Effort, resumeToken, type Credential, type Route } from "../../../../packages/programs/src/index"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { noRoleWords, startableOf, type Role, type Startable } from "../../../../packages/tend/src/role"
@@ -150,7 +151,7 @@ export type TendiesOptions = {
   readonly turnOwed: (tendy: TendyId) => boolean
   readonly dismissAsks: (tendy: TendyId) => Promise<void>
   readonly holds: (entry: RosterEntry) => TendyHolds
-  readonly knownBy: (tendy: TendyId) => readonly string[]
+  readonly knownBy: () => KnownByOf
   readonly skills: { readonly starting: (role: RoleId, under: RosterEntry | null) => readonly Skill[]; readonly held: (entry: RosterEntry) => readonly Skill[] }
   readonly readings: (garden: TendyId, sources: readonly SourceBinding[]) => readonly Reading[]
   readonly keptPrograms: (garden: TendyId) => readonly KeptProgram[]
@@ -2334,9 +2335,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
   }
 
-  const tendyOf = (entry: Live): Tendy => {
+  const tendyOf = (knownBy: KnownByOf) => (entry: Live): Tendy => {
     const { result: _result, turns: _turns, ...shown } = line(entry)
-    return { ...shown, line: conversations.said(entry.id), standing: entry.standing, startedAt: entry.startedAt, activeAt: shown.state.kind === "waitingOnYou" ? shown.state.since : (conversations.edge(entry.id)?.at ?? entry.startedAt), ...boardShown(entry), holds: options.holds(rosterEntry(entry)), knownBy: options.knownBy(entry.id) }
+    return { ...shown, line: conversations.said(entry.id), standing: entry.standing, startedAt: entry.startedAt, activeAt: shown.state.kind === "waitingOnYou" ? shown.state.since : (conversations.edge(entry.id)?.at ?? entry.startedAt), ...boardShown(entry), holds: options.holds(rosterEntry(entry)), knownBy: knownBy(entry.id) }
   }
 
   const leaveResult = async (tendy: TendyId, outcome: string, words: string): Promise<Answer> => {
@@ -2593,7 +2594,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     archivedEntries,
     endedBy,
     fate,
-    data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf), asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], descriptions: [], views: [], appearances: [], homesAway: homesAway(), moves: [], machineRoles: [{ machine, roles: registry().roles() }] }),
+    data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf(options.knownBy())), asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], descriptions: [], views: [], appearances: [], homesAway: homesAway(), moves: [], machineRoles: [{ machine, roles: registry().roles() }] }),
     follow,
     cut,
     revive,

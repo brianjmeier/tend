@@ -1,17 +1,16 @@
-import type { Json, Tend } from "tend"
+import type { KnownBy, Tend, TendyId } from "tend"
 
-import { allHeld, linkOf } from "./holder"
-import type { PrRef } from "./reads"
+import { allHeld, type Held } from "./holder"
 
 export const KNOWN_BY_SOURCE = "knownBy"
 
 // shortcut: a pull request taken is found in ⌘K up to a minute later, as a published value is read at most once a minute; upgrade when a toolkit can ask for its value to be read at once.
 export const KNOWN_BY_EVERY_MS = 60_000
 
-export const holdsWords = (ref: PrRef): string => `Holds ${ref.owner}/${ref.repo} #${ref.number}`
+const wordsOf = (held: Held): readonly string[] => [`Holds ${held.owner}/${held.repo} #${held.number}`, held.link]
 
-export const knownBy = async (tend: Tend): Promise<Json> => {
-  const holds = await allHeld(tend)
-  const holders = [...new Set(holds.map((one) => one.tendy))]
-  return holders.map((tendy) => ({ tendy, knownBy: holds.filter((one) => one.tendy === tendy).flatMap((one) => [holdsWords(one.held), linkOf(one.held)]) }))
+export const knownBy = async (tend: Tend): Promise<readonly KnownBy[]> => {
+  const byTendy = new Map<TendyId, string[]>()
+  for (const one of await allHeld(tend)) byTendy.set(one.tendy, [...(byTendy.get(one.tendy) ?? []), ...wordsOf(one.held)])
+  return [...byTendy].map(([tendy, knownBy]) => ({ tendy, knownBy }))
 }

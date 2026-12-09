@@ -182,7 +182,7 @@ const plain = (row: Candidate): PaletteRow => ({ id: row.id, icon: row.icon, lab
 type Scorer = ReturnType<typeof searchScorer>
 
 const foundBy = (row: Candidate, score: Scorer): string => {
-  if (score(row.label, row.sub, row.keywords) !== null) return row.sub
+  if (row.knownBy.length === 0 || score(row.label, row.sub, row.keywords) !== null) return row.sub
   return row.knownBy.find((words) => score(row.label, words, row.keywords) !== null) ?? row.sub
 }
 

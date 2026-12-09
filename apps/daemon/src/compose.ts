@@ -5,7 +5,7 @@ import { onDaemon } from "../../../packages/programs/src/environment"
 import { programToolsRefusal } from "../../../packages/programs/src/index"
 import type { Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
-import { publishedSources } from "../../../packages/tend/src/starts"
+import { knownBySources, publishedSources } from "../../../packages/tend/src/starts"
 import { done, doneAll, refusal as refusalWith, refused } from "../../../packages/tend/src/answers"
 import { choiceRefusal, HERE, heldRefusal, repositoriesAnswer, type Works } from "../../../packages/tend/src/repository"
 import { pressElsewhereWords } from "../../../packages/tend/src/press"
@@ -38,7 +38,7 @@ import { appliedOn } from "./machines/applied"
 import { callerOf, farServed, onceStarted, serveFar, ticksOf, type Procedure } from "./machines/far"
 import { endedRefusal } from "./machines/forwarded"
 import { FAR_LISTED, farLine, listingOf, listings, type KeptByTendy, type Relayed } from "./machines/listings"
-import { knownByIn, knownBySources } from "./tendies/known-by"
+import { knownByIn, type KnownByOf } from "./tendies/known-by"
 import { farEntriesOf, shown } from "./machines/shown"
 import { askedAgain, forPeers, route, type RouteOptions } from "./machines/route"
 import { heardKept } from "./machines/heard"
@@ -282,7 +282,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return schedule.again(garden, source)
   }
   const readingsFor = (garden: TendyId, sources: readonly SourceBinding[]): readonly Reading[] => (schedule === null ? [] : schedule.readings(garden, sources))
-  const knownByFor = (tendy: TendyId): readonly string[] => (schedule === null ? [] : knownByIn(schedule.published(), knownBySources(registry().toolkits()))(tendy))
+  const knownByNow = (): KnownByOf => knownByIn(schedule === null ? [] : schedule.published(), knownBySources(registry().toolkits()))
   let asking: Asks | null = null
   let routed: Routing | null = null
   let catalogued: Catalogs | null = null
@@ -503,7 +503,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     skills: { starting: (role, under) => held.starting(role, under).skills, held: (entry) => held.holds(entry).skills },
     holds: (entry) => heldShown(registry(), held.holds(entry), schedule === null ? [] : schedule.ran(entry.id), lookingFor(entry.id)),
     readings: readingsFor,
-    knownBy: knownByFor,
+    knownBy: knownByNow,
     keptPrograms: (garden) => {
       const entries = programsIn(garden)
       const shown = shownNamesOf(adapters, entries)

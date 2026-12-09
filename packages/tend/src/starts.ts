@@ -1,9 +1,9 @@
-import { componentId, declaredIn, HOME_BOARD, WORKER_BOARD, goneWords, lockedBoard, nameOfComponent, toolkitOfComponent, undeclaredWords, closest, type ComponentCatalogue, type ComponentId, type GardenBoard, type Region, type RoleId, type Shape, type SourceCatalogue, type TendyId } from "../../protocol/src/index"
+import { componentId, declaredIn, HOME_BOARD, KNOWN_BY, WORKER_BOARD, goneWords, lockedBoard, nameOfComponent, toolkitOfComponent, undeclaredWords, closest, type ComponentCatalogue, type ComponentId, type GardenBoard, type Region, type RoleId, type Shape, type SourceCatalogue, type TendyId } from "../../protocol/src/index"
 import type { Code } from "./holding"
 import { sourceName } from "./ids"
 import type { Role, UnplacedBoard } from "./role"
 import type { PublishedSource } from "./tend"
-import { isBoardShape, type Published, type Toolkit } from "./toolkit"
+import { isShape, type Published, type Toolkit } from "./toolkit"
 
 export type Starts = { readonly role: RoleId; readonly component: ComponentId }
 
@@ -20,13 +20,16 @@ export const componentCatalogue = (toolkits: Iterable<Toolkit>): ComponentCatalo
 
 type OnBoards = Published & { readonly shape: Shape }
 
-const onBoards = (toolkit: Toolkit): readonly OnBoards[] => toolkit.publishes.filter((one): one is OnBoards => isBoardShape(one.shape))
+const onBoards = (toolkit: Toolkit): readonly OnBoards[] => toolkit.publishes.filter((one): one is OnBoards => isShape(one.shape))
 
 export const toolkitSources = (toolkits: Iterable<Toolkit>): SourceCatalogue =>
   Object.fromEntries([...toolkits].flatMap((toolkit) => onBoards(toolkit).map((one) => [sourceName(toolkit.id, one.name), { shape: one.shape, params: one.readsFor.kind === "garden" ? one.readsFor.params : [] }] as const)))
 
 export const publishedSources = (toolkits: Iterable<Toolkit>): readonly PublishedSource[] =>
   [...toolkits].flatMap((toolkit) => onBoards(toolkit).map((one) => ({ source: sourceName(toolkit.id, one.name), toolkit: toolkit.name, shape: one.shape, params: one.readsFor.kind === "garden" ? one.readsFor.params : [] })))
+
+export const knownBySources = (toolkits: Iterable<Toolkit>): ReadonlySet<string> =>
+  new Set([...toolkits].flatMap((toolkit) => toolkit.publishes.filter((one) => one.shape === KNOWN_BY).map((one) => sourceName(toolkit.id, one.name))))
 
 export const declaredComponents = (toolkits: Iterable<Toolkit>): readonly ComponentId[] => Object.keys(componentCatalogue(toolkits)) as ComponentId[]
 

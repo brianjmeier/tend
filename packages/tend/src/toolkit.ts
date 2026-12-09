@@ -209,9 +209,7 @@ const supervisingOf = (declared: unknown, fault: Fault): Supervising | null => {
   return { covers, supervisors, helpers }
 }
 
-const isShape = (shape: string): shape is Shape => (SHAPES as readonly string[]).includes(shape)
-
-export const isBoardShape = (shape: PublishedShape): shape is Shape => shape !== KNOWN_BY
+export const isShape = (shape: string): shape is Shape => (SHAPES as readonly string[]).includes(shape)
 
 const KNOWN_BY_WORDS = `is read once for everyone: a ${KNOWN_BY} value names, for each Tendy, the words it is also found by, so it takes no params`
 
