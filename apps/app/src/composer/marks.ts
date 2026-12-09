@@ -1,3 +1,5 @@
+import { inlineTokens, type InlineToken } from "../transcript/markdown-inline"
+
 export type Mark = "bold" | "italic" | "code" | "link"
 
 export type Range = { readonly from: number; readonly to: number }
@@ -10,7 +12,7 @@ export const markEdit = (draft: string, range: Range, mark: Mark): Edit => {
   const inner = draft.slice(range.from, range.to)
   if (mark === "link") {
     const text = `[${inner}]()`
-    const at = inner === "" ? range.from + 1 : range.from + text.length - 1
+    const at = range.from + text.length - 1
     return { range, text, select: { from: at, to: at } }
   }
   const wrap = WRAPS[mark]
@@ -32,32 +34,37 @@ export const applied = (draft: string, edit: Edit): string => `${draft.slice(0, 
 
 export type Look = "plain" | "marker" | "bold" | "italic" | "code" | "link"
 
-export type Span = { readonly text: string; readonly look: Look; readonly heading: boolean }
+export type Emphasis = "bold" | "italic"
 
-const INLINE = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|((?<![\w*])\*[^*\n]+\*(?![\w*]))|(\[[^\]\n]+\]\([^)\s]+\))|(https?:\/\/[^\s)]+)/g
+export type Span = { readonly text: string; readonly look: Look; readonly heading: boolean; readonly emphasis: readonly Emphasis[] }
 
-const LINK = /^\[([^\]\n]+)\](\([^)\s]+\))$/
-
-const tokenSpans = (token: string, heading: boolean): readonly Span[] => {
-  const span = (text: string, look: Look): Span => ({ text, look, heading })
-  if (token.startsWith("`")) return [span("`", "marker"), span(token.slice(1, -1), "code"), span("`", "marker")]
-  if (token.startsWith("**")) return [span("**", "marker"), span(token.slice(2, -2), "bold"), span("**", "marker")]
-  if (token.startsWith("*")) return [span("*", "marker"), span(token.slice(1, -1), "italic"), span("*", "marker")]
-  const link = LINK.exec(token)
-  if (link === null) return [span(token, "link")]
-  return [span("[", "marker"), span(link[1]!, "link"), span(`]${link[2]!}`, "marker")]
+const tokenSpans = (raw: string, token: InlineToken, heading: boolean, emphasis: readonly Emphasis[]): readonly Span[] => {
+  const span = (text: string, look: Look): Span => ({ text, look, heading, emphasis })
+  switch (token.kind) {
+    case "code":
+      return [span("`", "marker"), span(raw.slice(1, -1), "code"), span("`", "marker")]
+    case "bold":
+      return [span("**", "marker"), ...inlineSpans(raw.slice(2, -2), heading, [...emphasis, "bold"]), span("**", "marker")]
+    case "italic":
+      return [span("*", "marker"), ...inlineSpans(raw.slice(1, -1), heading, [...emphasis, "italic"]), span("*", "marker")]
+    case "link": {
+      const split = raw.indexOf("](")
+      return [span("[", "marker"), span(raw.slice(1, split), "link"), span(raw.slice(split), "marker")]
+    }
+    case "autolink":
+      return [span(raw, "link")]
+  }
 }
 
-const inlineSpans = (text: string, heading: boolean): readonly Span[] => {
+const inlineSpans = (text: string, heading: boolean, emphasis: readonly Emphasis[]): readonly Span[] => {
+  const plain = (from: number, to: number): Span => ({ text: text.slice(from, to), look: emphasis.at(-1) ?? "plain", heading, emphasis })
   const spans: Span[] = []
   let last = 0
-  for (const found of text.matchAll(INLINE)) {
-    if (found.index > last) spans.push({ text: text.slice(last, found.index), look: "plain", heading })
-    spans.push(...tokenSpans(found[0], heading))
-    last = found.index + found[0].length
+  for (const token of inlineTokens(text, true)) {
+    spans.push(plain(last, token.from), ...tokenSpans(text.slice(token.from, token.to), token, heading, emphasis))
+    last = token.to
   }
-  if (last < text.length) spans.push({ text: text.slice(last), look: "plain", heading })
-  return spans
+  return [...spans, plain(last, text.length)]
 }
 
 const LINE_START = /^(#{1,6} |\s*(?:[-*+]|\d+[.)]) |\s*> ?)/
@@ -66,22 +73,22 @@ const FENCE = /^\s*```/
 
 const lineSpans = (line: string): readonly Span[] => {
   const start = LINE_START.exec(line)
-  if (start === null) return inlineSpans(line, false)
+  if (start === null) return inlineSpans(line, false, [])
   const heading = start[1]!.startsWith("#")
-  return [{ text: start[1]!, look: "marker", heading }, ...inlineSpans(line.slice(start[1]!.length), heading)]
+  return [{ text: start[1]!, look: "marker", heading, emphasis: [] }, ...inlineSpans(line.slice(start[1]!.length), heading, [])]
 }
 
 export const markdownSpans = (text: string): readonly Span[] => {
   const spans: Span[] = []
   let fenced = false
   text.split("\n").forEach((line, at) => {
-    if (at > 0) spans.push({ text: "\n", look: "plain", heading: false })
+    if (at > 0) spans.push({ text: "\n", look: "plain", heading: false, emphasis: [] })
     if (FENCE.test(line)) {
       fenced = !fenced
-      spans.push({ text: line, look: "marker", heading: false })
+      spans.push({ text: line, look: "marker", heading: false, emphasis: [] })
       return
     }
-    if (fenced) spans.push({ text: line, look: "code", heading: false })
+    if (fenced) spans.push({ text: line, look: "code", heading: false, emphasis: [] })
     else spans.push(...lineSpans(line))
   })
   return spans.filter((span) => span.text !== "")

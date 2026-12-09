@@ -119,7 +119,7 @@ export type TableCell = { readonly shown: ReactNode; readonly look: string | nul
 
 const TABLE_ROOM: Readonly<Record<DrawnIn, string>> = {
   row: "[contain:inline-size]",
-  said: "[contain:inline-size]",
+  said: "",
   page: "",
   card: "[contain:inline-size]",
 }

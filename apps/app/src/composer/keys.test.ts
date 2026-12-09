@@ -12,7 +12,7 @@ const key = (key: string, mods: Partial<{ meta: boolean; shift: boolean; alt: bo
   composing: false,
 })
 
-const facts = (running: boolean, draft: string, more: Partial<ComposerFacts> = {}): ComposerFacts => ({ running, draft, caretAtStart: false, caretAtEnd: false, menuOpen: false, ...more })
+const facts = (running: boolean, draft: string, more: Partial<ComposerFacts> = {}): ComposerFacts => ({ running, draft, caretAtStart: false, caretAtEnd: false, selected: false, menuOpen: false, ...more })
 
 describe("the composer's keys", () => {
   test("Enter sends, ⇧Enter is the line break, ⌘Enter is a follow-up only while a run is live", () => {
@@ -50,6 +50,19 @@ describe("the composer's keys", () => {
     expect(composerCommandOf("other", key("ArrowUp"), facts(false, "a", { caretAtEnd: true }))).toBeNull()
     expect(composerCommandOf("other", key("ArrowUp", { shift: true }), facts(false, "", { caretAtStart: true }))).toBeNull()
     expect(composerCommandOf("other", key("ArrowUp", { meta: true }), facts(false, "", { caretAtStart: true }))).toBeNull()
+  })
+
+  test("⌘B, ⌘I, ⌘E and ⌘K mark only a selection, and with none they are left to the shell's own keys", () => {
+    const marks = (selected: boolean) => ["b", "i", "e", "k"].map((pressed) => composerCommandOf("other", key(pressed, { meta: true }), facts(false, "jam", { selected })))
+    expect([marks(true), marks(false)]).toEqual([
+      [
+        { kind: "mark", mark: "bold" },
+        { kind: "mark", mark: "italic" },
+        { kind: "mark", mark: "code" },
+        { kind: "mark", mark: "link" },
+      ],
+      [null, null, null, null],
+    ])
   })
 
   test("a key mid-composition is never a verb", () => {

@@ -24,6 +24,24 @@ if (Reflect.get(testWindow.Element.prototype, "getAnimations") === undefined) {
 }
 Reflect.set(globalThis, "BASE_UI_ANIMATIONS_DISABLED", true)
 
+const typedInto = (page: Document, command: string, text: string): boolean => {
+  const active = page.activeElement
+  if (command !== "insertText" || active === null || active.tagName !== "TEXTAREA") return false
+  const field = active as HTMLTextAreaElement
+  const from = field.selectionStart
+  const next = `${field.value.slice(0, from)}${text}${field.value.slice(field.selectionEnd)}`
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, next)
+  field.setSelectionRange(from + text.length, from + text.length)
+  const Input = testWindow.InputEvent as unknown as typeof InputEvent
+  field.dispatchEvent(new Input("input", { bubbles: true, inputType: "insertText", data: text }))
+  return true
+}
+if (Reflect.get(testWindow.document, "execCommand") === undefined) {
+  Reflect.set(Object.getPrototypeOf(testWindow.document), "execCommand", function (this: Document, command: string, _ui: boolean, text: string) {
+    return typedInto(this, command, text)
+  })
+}
+
 const list = (query: string, matches: boolean): MediaQueryList =>
   ({
     matches,

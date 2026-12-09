@@ -68,13 +68,43 @@ const anchorOf = (key: string, href: string, words: string, file: FileLink | nul
   return <FileAnchor key={key} href={href} words={words} file={file} open={links.file} />
 }
 
-const autolinkOf = (text: string, index: number, token: string, links: Links): Autolink | null => {
+const autolinkOf = (text: string, index: number, token: string, files: boolean): Autolink | null => {
   const auto = startsAutolink(text, index, token) ? resolveAutolink(token) : null
-  if (auto === null || (auto.file !== null && links.file === null)) return null
+  if (auto === null || (auto.file !== null && !files)) return null
   return auto
 }
 
-type Step = { readonly nodes: readonly ReactNode[]; readonly last: number; readonly resume: number }
+export type InlineToken =
+  | { readonly kind: "code" | "bold" | "italic" | "link"; readonly from: number; readonly to: number }
+  | { readonly kind: "autolink"; readonly from: number; readonly to: number; readonly link: Autolink }
+
+const markKindOf = (token: string): "code" | "bold" | "italic" | "link" | null => {
+  if (token.startsWith("`")) return "code"
+  if (token.startsWith("**")) return "bold"
+  if (token.startsWith("*")) return "italic"
+  return token.startsWith("[") ? "link" : null
+}
+
+const tokenAt = (text: string, from: number, found: string, files: boolean): InlineToken | null => {
+  const kind = markKindOf(found)
+  if (kind !== null) return { kind, from, to: from + found.length }
+  const auto = autolinkOf(text, from, found, files)
+  return auto === null ? null : { kind: "autolink", from, to: from + auto.consumed.length, link: auto }
+}
+
+export const inlineTokens = (text: string, files: boolean): readonly InlineToken[] => {
+  const tokens: InlineToken[] = []
+  const pattern = new RegExp(INLINE_PATTERN.source, "g")
+  let match = pattern.exec(text)
+  while (match !== null) {
+    const from = match.index
+    const token = tokenAt(text, from, match[0], files)
+    if (token !== null) tokens.push(token)
+    pattern.lastIndex = token === null ? from + 1 : token.to
+    match = pattern.exec(text)
+  }
+  return tokens
+}
 
 const markOf = (token: string, key: string, links: Links): ReactNode => {
   const named = token.startsWith("`") ? links.tendies.find(token.slice(1, -1)) : null
@@ -97,31 +127,15 @@ const markOf = (token: string, key: string, links: Links): ReactNode => {
 
 const gap = (text: string, from: number, to: number, key: string, links: Links): readonly ReactNode[] => (to > from ? [<LiveText key={`${key}-g`} text={text.slice(from, to)} keyPrefix={`${key}-g`} tendies={links.tendies} />] : [])
 
-const stepAt = (text: string, match: RegExpExecArray, last: number, key: string, links: Links): Step => {
-  const token = match[0]
-  const before = gap(text, last, match.index, key, links)
-  const marked = token.startsWith("`") || token.startsWith("*") || token.startsWith("[")
-  if (marked) return { nodes: [...before, markOf(token, key, links)], last: match.index + token.length, resume: match.index + token.length }
-  const auto = autolinkOf(text, match.index, token, links)
-  if (auto === null) return { nodes: [], last, resume: match.index + 1 }
-  const end = match.index + auto.consumed.length
-  return { nodes: [...before, anchorOf(key, auto.href, auto.text, auto.file, links)], last: end, resume: end }
-}
-
 export const renderMarkdownInline = (text: string, keyPrefix: string, links: Links): ReactNode[] => {
   const nodes: ReactNode[] = []
-  const pattern = new RegExp(INLINE_PATTERN.source, "g")
   let last = 0
-  let count = 0
-  let match = pattern.exec(text)
-  while (match !== null) {
-    count += 1
-    const step = stepAt(text, match, last, `${keyPrefix}-i${count}`, links)
-    nodes.push(...step.nodes)
-    last = step.last
-    pattern.lastIndex = step.resume
-    match = pattern.exec(text)
-  }
+  inlineTokens(text, links.file !== null).forEach((token, at) => {
+    const key = `${keyPrefix}-i${at + 1}`
+    nodes.push(...gap(text, last, token.from, key, links))
+    nodes.push(token.kind === "autolink" ? anchorOf(key, token.link.href, token.link.text, token.link.file, links) : markOf(text.slice(token.from, token.to), key, links))
+    last = token.to
+  })
   nodes.push(...gap(text, last, text.length, `${keyPrefix}-end`, links))
   return nodes
 }
@@ -134,7 +148,7 @@ export const renderProseAutolinks = (text: string, keyPrefix: string, links: Lin
   let match = pattern.exec(text)
   while (match !== null) {
     count += 1
-    const auto = autolinkOf(text, match.index, match[0], links)
+    const auto = autolinkOf(text, match.index, match[0], links.file !== null)
     if (auto === null) pattern.lastIndex = match.index + 1
     else {
       nodes.push(...gap(text, last, match.index, `${keyPrefix}-a${count}`, links))

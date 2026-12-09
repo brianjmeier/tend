@@ -287,7 +287,7 @@ describe("one table, read three times", () => {
     expect(ran).toEqual([JSON.stringify({ kind: "split", edge: "bottom" })])
   })
 
-  test("each of the composer's keys is listed on the Keyboard page and offered in the palette, and runs as a composer command", () => {
+  test("each of the composer's keys is listed on the Keyboard page, and all but the marks on a selection are offered in the palette and run as a composer command", () => {
     render(<KeyboardSection overlay={null} />)
     const composerRows = [...document.querySelectorAll('[data-key-group="Composer"] [data-key-row]')].map((row) => row.getAttribute("data-key-row"))
     expect(composerRows).toEqual(["↵", "⌘↵", "Tab", "⌘S", "↑", "↓", "⌥↑", "⌥↓", "⌘B", "⌘I", "⌘E", "⌘K", "Esc", "⇧↵", "/"])
@@ -302,6 +302,9 @@ describe("one table, read three times", () => {
     expect(rows).toEqual([["Raise the effort", "⌥↑"], ["Lower the effort", "⌥↓"]])
     fireEvent.click(within(shell).getAllByRole("option")[0]!)
     expect(ran).toEqual([JSON.stringify({ kind: "composer", command: { kind: "effort", delta: 1 } })])
+    cleanup()
+    const marks = render(<JumpPalette platform="other" view={view("> selection")} query="> selection" onQuery={() => {}} onRun={() => {}} onCommand={() => {}} onClose={() => {}} />)
+    expect(marks.queryAllByRole("option").map((row) => row.textContent)).toEqual([])
   })
 
   test("a Tendy's row in the palette opens beside on ⌘↵ and on ↵ in place of the garden in view", async () => {

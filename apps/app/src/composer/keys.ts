@@ -25,6 +25,7 @@ export type ComposerFacts = {
   readonly draft: string
   readonly caretAtStart: boolean
   readonly caretAtEnd: boolean
+  readonly selected: boolean
   readonly menuOpen: boolean
 }
 
@@ -38,6 +39,7 @@ const answers = (command: ComposerCommand, facts: ComposerFacts): ComposerComman
   if (command.kind === "history" && command.delta === -1) return facts.caretAtStart ? command : null
   if (command.kind === "history") return facts.caretAtEnd ? command : null
   if (command.kind === "abort") return facts.running ? command : null
+  if (command.kind === "mark") return facts.selected ? command : null
   if (command.kind === "follow-up") return facts.running ? command : { kind: "send" }
   if (command.kind === "queue") return facts.running && !facts.menuOpen && facts.draft.trim() !== "" ? command : null
   return command

@@ -113,7 +113,7 @@ const BOX_TEXT = "px-3 pb-[2px] pt-[10px] font-sans text-prose leading-[1.4] whi
 const Highlight = ({ draft, layer }: { readonly draft: string; readonly layer: RefObject<HTMLDivElement | null> }) => (
   <div ref={layer} aria-hidden="true" data-highlight="" className={cx("pointer-events-none absolute inset-0 overflow-hidden text-ink", BOX_TEXT)}>
     {markdownSpans(draft).map((span, at) => (
-      <span key={at} data-look={span.look} className={cx(LOOKS[span.look], span.heading && span.look !== "marker" ? HEADING : "")}>
+      <span key={at} data-look={span.look} className={cx(LOOKS[span.look], ...span.emphasis.map((each) => LOOKS[each]), span.heading && span.look !== "marker" ? HEADING : "")}>
         {span.text}
       </span>
     ))}{" "}
@@ -351,8 +351,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, routing,
   const edited = (box: HTMLTextAreaElement, edit: Edit): void => {
     caret.current = edit.select
     box.setSelectionRange(edit.range.from, edit.range.to)
-    const page = box.ownerDocument
-    if (typeof page.execCommand !== "function" || !page.execCommand("insertText", false, edit.text)) onDraft(applied(draft, edit))
+    if (!box.ownerDocument.execCommand("insertText", false, edit.text)) onDraft(applied(draft, edit))
   }
   const menuOf = (): Menu | null => {
     if (forks.kind === "open") return { name: FORK_LIST, icon: "pencil", key: "fork", rows: forks.rows.map((row) => ({ key: row.key, label: row.label, sub: "", choose: row.choose })), foot: null, dismiss: forks.onClose }
@@ -398,7 +397,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, routing,
     const command = composerCommandOf(
       platform,
       { key: event.key, metaKey: event.metaKey, ctrlKey: event.ctrlKey, shiftKey: event.shiftKey, altKey: event.altKey, composing: event.nativeEvent.isComposing },
-      { running: working, draft, caretAtStart: collapsed && box.selectionStart === 0, caretAtEnd: collapsed && box.selectionEnd === draft.length, menuOpen: routing?.open === true || menu !== null },
+      { running: working, draft, caretAtStart: collapsed && box.selectionStart === 0, caretAtEnd: collapsed && box.selectionEnd === draft.length, selected: !collapsed, menuOpen: routing?.open === true || menu !== null },
     )
     if (command === null || command.kind === "abort") return
     if (command.kind === "mark") {

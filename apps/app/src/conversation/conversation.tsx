@@ -755,11 +755,10 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const offered = offers.continueTurns && cutOff && !working && asks.length === 0 && boxAnswer === null && nothingOnTheWay
   const carriedOn = carryOnOf({ going: goingOn, offered, press: () => void carryOn() })
 
-  const boxed = (command: ComposerCommand) => {
+  const boxed = (command: Exclude<ComposerCommand, { readonly kind: "mark" }>) => {
     if (command.kind === "send") return send("now")
     if (command.kind === "follow-up" || command.kind === "queue") return send(working ? "after" : "now")
     if (command.kind === "abort") return stopper.press()
-    if (command.kind === "mark") return
     onBox(command)
   }
   useBoxCommands(boxes, tendy.id, (command) => {

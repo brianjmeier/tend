@@ -105,20 +105,69 @@ describe("markdown in the box", () => {
     ])
   })
 
-  test("⌘B wraps the selection in bold and keeps the words selected; ⌘K with nothing selected leaves the caret inside empty brackets", () => {
+  test("marks nested inside bold or italic are drawn with both, and a star inside a word is styled as the sent message is", () => {
+    const { view, field } = composing(false)
+    fireEvent.change(field, { target: { value: "**a `b` [c](https://tend.dev)** a*b*c" } })
+    expect(looks(view)).toEqual([
+      ["marker", "**"],
+      ["bold", "a "],
+      ["marker", "`"],
+      ["code", "b"],
+      ["marker", "`"],
+      ["bold", " "],
+      ["marker", "["],
+      ["link", "c"],
+      ["marker", "](https://tend.dev)"],
+      ["marker", "**"],
+      ["plain", " a"],
+      ["marker", "*"],
+      ["italic", "b"],
+      ["marker", "*"],
+      ["plain", "c"],
+    ])
+    expect([...view.container.querySelectorAll('[data-highlight] [data-look="code"]')].map((span) => span.className.includes("[-webkit-text-stroke"))).toEqual([true])
+  })
+
+  test("⌘B wraps the selection in bold and keeps the words selected, typed in as the box's own edit; ⌘K links the selection with the caret where the address goes, and with nothing selected is left alone", () => {
     const { field } = composing(false)
+    const typed: string[] = []
+    field.addEventListener("input", (event) => typed.push((event as InputEvent).inputType))
     fireEvent.change(field, { target: { value: "put jam on" } })
+    field.focus()
     field.setSelectionRange(4, 7)
     fireEvent.keyDown(field, { key: "b", ctrlKey: true })
     expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["put **jam** on", 6, 9])
-    field.setSelectionRange(14, 14)
+    field.setSelectionRange(12, 14)
     fireEvent.keyDown(field, { key: "k", ctrlKey: true })
-    expect([field.value, field.selectionStart]).toEqual(["put **jam** on[]()", 15])
+    expect([field.value, field.selectionStart, typed.filter((one) => one === "insertText").length]).toEqual(["put **jam** [on]()", 17, 2])
+    field.setSelectionRange(0, 0)
+    expect(fireEvent.keyDown(field, { key: "k", ctrlKey: true })).toBe(true)
+    expect(field.value).toBe("put **jam** [on]()")
+  })
+
+  test("⌘I makes the selection italic and ⌘E makes it code", () => {
+    const { field } = composing(false)
+    fireEvent.change(field, { target: { value: "put jam on" } })
+    field.focus()
+    field.setSelectionRange(0, 3)
+    fireEvent.keyDown(field, { key: "i", ctrlKey: true })
+    field.setSelectionRange(6, 9)
+    fireEvent.keyDown(field, { key: "e", ctrlKey: true })
+    expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["*put* `jam` on", 7, 10])
+  })
+
+  test("the words are drawn by the layer behind the box, which scrolls with it, while the box shows only its caret", () => {
+    const { view, field } = composing(false)
+    const layer = view.container.querySelector<HTMLElement>("[data-highlight]")!
+    field.scrollTop = 40
+    fireEvent.scroll(field)
+    expect([layer.scrollTop, field.classList.contains("text-transparent"), field.classList.contains("caret-ink")]).toEqual([40, true, true])
   })
 
   test("a web address pasted over a selection makes the selection a link; pasted over nothing it is left to the box", () => {
     const { field } = composing(false)
     fireEvent.change(field, { target: { value: "see the list" } })
+    field.focus()
     field.setSelectionRange(4, 12)
     const clipboard = (text: string) => ({ items: [], getData: () => text })
     const made = fireEvent.paste(field, { clipboardData: clipboard("https://tend.dev/list") })
