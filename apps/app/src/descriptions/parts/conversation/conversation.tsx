@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FocusEvent as ReactFocusEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { CARDS, HeardHolds, heldOn, HoldsContext, type Holds } from "../../canvas-holds"
 import { cardsOn, OutlinedContext } from "../../outlined"
@@ -465,6 +465,11 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
     }
     moving.current = settled("drag")
   }
+  const stopFocused = (event: ReactFocusEvent<HTMLDivElement>): void => {
+    const stop = event.target
+    if (pointers.current.size > 0 || world.current === null || !(stop instanceof HTMLElement) || !stop.hasAttribute("data-stop") || !world.current.contains(stop)) return
+    moveTo(broughtIn(scroll.box(stop, world.current), now.current.camera, now.current.open))
+  }
   const cancelled = (event: ReactPointerEvent<HTMLDivElement>): void => {
     if (moving.current.kind !== "box") return released(event)
     pointers.current.delete(event.pointerId)
@@ -775,6 +780,7 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
       }}
       onClickCapture={clicked}
       onClick={grounded}
+      onFocus={stopFocused}
     >
       <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera), width: column }} className="absolute top-0 left-0 flex origin-top-left flex-col gap-3 [&>:where(:not([data-placed-layer]))>*]:max-w-reading [&>*>[data-tendies-more]]:order-1 [&>*>*:has([data-wide])]:max-w-none">
         <HoldsContext.Provider value={holds}>

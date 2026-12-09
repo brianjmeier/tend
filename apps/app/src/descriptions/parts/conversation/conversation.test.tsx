@@ -663,3 +663,20 @@ test("a camera restored on a column still arriving keeps its place as the column
   act(() => clock.advance(1000))
   expect([sharesOf(view, { width: 1000, height: 600 }), percentOf(view), writes]).toEqual([{ across: 0.5, down: 0.8, shown: Math.round((1000 / COLUMN_PX) * 1000) / 1000 }, "100 %", []])
 })
+
+test("a stop the keys reach below the open part, as the next one that needs you, is brought into it by the camera, and a stop a press focuses stays where it is", () => {
+  const { view, scroll } = drawnOf(1000, fixture(), 'root = Stack("stack", [Conversation("Talk", [Plot("t-moss", [])])])')
+  scroll.extent = { width: 720, height: 2000 }
+  scroll.boxOf = (element) => (element.hasAttribute("data-stop") ? { x: 0, y: 1500, width: 720, height: 80 } : { x: 0, y: 0, width: 0, height: 0 })
+  act(() => scroll.resize())
+  const stop = canvasOf(view).querySelector<HTMLElement>("[data-stop]")!
+  const before = cameraOf(view)
+  fireEvent.pointerDown(stop, { pointerId: 1, button: 0, clientX: 100, clientY: 100, pointerType: "mouse" })
+  act(() => stop.focus())
+  const pressed = cameraOf(view)
+  fireEvent.pointerUp(stop, { pointerId: 1, clientX: 100, clientY: 100, pointerType: "mouse" })
+  act(() => stop.blur())
+  act(() => stop.focus())
+  const reached = cameraOf(view)
+  expect([pressed, reached.y < before.y, reached.y + 1500 + 80 <= 600]).toEqual([before, true, true])
+})
