@@ -167,7 +167,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
           type="button"
           tabIndex={-1}
           aria-label={fold === "folded" ? `Unfold ${name}` : `Fold ${name}`}
-          className={cx("flex flex-none cursor-pointer items-center justify-center border-0 bg-transparent p-0 touch:size-11 touch:-ml-2", MARK[row.palette])}
+          className={cx("relative flex flex-none cursor-pointer items-center justify-center border-0 bg-transparent p-0 touch:before:absolute touch:before:-inset-[15px]", MARK[row.palette])}
           onClick={(event) => {
             keep(event)
             onFold(row.id, fold === "open")
