@@ -9,7 +9,7 @@ afterEach(cleanup)
 
 test("Records draws its name with its presses beside it and a row per Item, each Item's presses telling their whole sentence", () => {
   const pressed: string[] = []
-  const view = drawnPressing('root = Stack("stack", [Records("Servers", [Press("Add a server", "plus", @Do("Add an MCP server.")), Item("notes", "Set here", [Press("Remove", "x", @Do("Remove the notes server."))]), Item("mail", "", [])])])', ({ what }) => pressed.push(what))
+  const view = drawnPressing('root = Stack("stack", [Records("Servers", [Press("Add a server", "plus", @Do("Add an MCP server.")), Item("notes", "Set here", [Press("Remove", "x", @Do("Remove the notes server."))], "here"), Item("mail", "", [], "above")])])', ({ what }) => pressed.push(what))
   const rows = within(view.getByRole("list", { name: "Servers" })).getAllByRole("listitem")
   fireEvent.click(within(rows[0]!).getByRole("button", { name: "Remove", description: "Remove the notes server." }))
   fireEvent.click(view.getByRole("button", { name: "Add a server" }))
@@ -19,4 +19,10 @@ test("Records draws its name with its presses beside it and a row per Item, each
 test("Records with no Item says there is nothing here", () => {
   const view = drawnFrom('root = Stack("stack", [Records("Servers", [])])')
   expect([view.queryAllByRole("listitem"), view.getByText("Nothing here.").textContent]).toEqual([[], "Nothing here."])
+})
+
+test("an Item's mark is green when it is set here and plain when it comes from above, as on the settings page", () => {
+  const view = drawnFrom('root = Stack("stack", [Records("Servers", [Item("notes", "Set here", [], "here"), Item("mail", "From Home", [], "above")])])')
+  const tone = (words: string): string | null | undefined => view.getByText(words).closest("[data-source-mark]")?.getAttribute("data-tone")
+  expect([tone("Set here"), tone("From Home")]).toEqual(["accent", "plain"])
 })

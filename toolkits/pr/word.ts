@@ -33,7 +33,7 @@ export const cardOf = (ref: PrRef, stand: Stand, now: number): string =>
     `head = Text(${quoted(`${ref.owner}/${ref.repo}#${ref.number} · ${stand.branch} at ${short(stand.head)} · ${readAgo(stand.at, now)}`)})`,
     `title = Title(${quoted(stand.title)})`,
     `stages = Stack("row", [${STAGES.map((stage, at) => stageBadge(stand, stage, at)).join(", ")}])`,
-    `waits = Records("What it waits on", [${stand.waits.map((one) => `Item(${quoted(one.short)}, ${quoted(one.then === null ? one.line : `${one.line} ${one.then}`)}, [])`).join(", ")}])`,
+    `waits = Records("What it waits on", [${stand.waits.map((one) => `Item(${quoted(one.short)}, ${quoted(one.then === null ? one.line : `${one.line} ${one.then}`)}, [], "above")`).join(", ")}])`,
   ].join("\n")
 
 const refIn = (said: string, held: readonly PrRef[]): PrRef | null => {

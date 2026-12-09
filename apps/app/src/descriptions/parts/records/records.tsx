@@ -4,6 +4,7 @@ import { Records } from "../../../../../../packages/kit/src/parts/records/record
 import { RecordLine, Records as RecordsFace } from "../../../kit/records"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
+import { describedMark } from "../sourcemark/sourcemark"
 
 const NOTHING_HERE = "Nothing here."
 
@@ -17,7 +18,7 @@ export const DrawnRecords = drawn(Records, ({ props, kept }) => (
       <PressButton key={at} look="plain" glyph={one.props.glyph} tells={one.press("does")} />
     ))}
     rows={kept(props.children, Item).map((one, at) => (
-      <RecordLine busy={false} key={at} marks={{}} title={one.props.title} from={one.props.from === "" ? null : { words: one.props.from, tone: "plain" }} facts={null} ends={one.drawn} under={null} />
+      <RecordLine busy={false} key={at} marks={{}} title={one.props.title} from={one.props.from === "" ? null : describedMark(one.props.from, one.props.tone)} facts={null} ends={one.drawn} under={null} />
     ))}
     empty={NOTHING_HERE}
   />
