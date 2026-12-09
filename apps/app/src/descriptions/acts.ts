@@ -1,4 +1,4 @@
-import type { AgainAnswer, ArchivedLine, BoardView, DaemonReport, FoundWord, Json, ListedSetting, MachineLink, SayId, SettingChange, SourceBinding, TendyId, ThreadId } from "../../../../packages/protocol/src/index"
+import type { AgainAnswer, ArchivedLine, BoardView, DaemonReport, Json, ListedSetting, MachineLink, SayId, SettingChange, SourceBinding, TendyId, ThreadId, WordsFound } from "../../../../packages/protocol/src/index"
 import type { Ids } from "../../../../packages/world/src/index"
 import type { FolderAnswer } from "../../../../packages/view/src/folder-picker"
 import type { Act, OpenFields, PressedOn, PressShown } from "../../../../packages/view/src/index"
@@ -48,7 +48,7 @@ export type Answers = {
   readonly viewBoard: CommentAnswer
   readonly readSettings: SettingsAnswer
   readonly changeSettings: ChangeAnswer
-  readonly findWords: readonly FoundWord[]
+  readonly findWords: WordsFound | null
 }
 
 type Asks = {

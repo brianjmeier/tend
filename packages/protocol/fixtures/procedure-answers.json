@@ -289,6 +289,9 @@
         },
         "card": "root = Stack(\"stack\", [Title(\"Fern\")])"
       }
+    ],
+    "plain": [
+      "#9"
     ]
   },
   "boards.tell": {

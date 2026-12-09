@@ -1,7 +1,7 @@
 import { Popover } from "@base-ui/react/popover"
 import { createContext, Fragment, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
 
-import type { FoundWord, RowTone } from "../../../../packages/protocol/src/index"
+import type { FoundWord, RowTone, WordsFound } from "../../../../packages/protocol/src/index"
 import { cx } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
 import { useTimers, type Timers } from "../kit/timers"
@@ -11,7 +11,7 @@ export const GATHER_MS = 16
 
 export const AGAIN_MS = 60_000
 
-export type FindWords = (texts: readonly string[]) => Promise<readonly FoundWord[]>
+export type FindWords = (texts: readonly string[]) => Promise<WordsFound | null>
 
 export type Heard = ReadonlyMap<string, FoundWord>
 
@@ -31,10 +31,11 @@ export const liveWordsOf = (find: FindWords, timers: Timers): LiveWords => {
   let again: unknown = null
   let live = true
   const ask = async (texts: readonly string[]): Promise<void> => {
-    const found = await find(texts)
-    if (!live) return
-    const kept = new Map([...heard].filter(([said]) => !texts.some((text) => text.includes(said))))
-    for (const one of found) kept.set(one.said, one)
+    const read = await find(texts)
+    if (!live || read === null) return
+    const kept = new Map(heard)
+    for (const said of read.plain) kept.delete(said)
+    for (const one of read.found) kept.set(one.said, one)
     heard = kept
     for (const told of listening) told()
   }
@@ -45,9 +46,9 @@ export const liveWordsOf = (find: FindWords, timers: Timers): LiveWords => {
     if (texts.length > 0) void ask(texts)
   }
   const askAgain = (): void => {
+    if (shown.size === 0) return void (again = null)
     again = timers.setTimeout(askAgain, AGAIN_MS)
-    const texts = [...shown.keys()].filter((text) => [...heard.keys()].some((said) => text.includes(said)))
-    if (texts.length > 0) void ask(texts)
+    void ask([...shown.keys()])
   }
   const unsee = (text: string): void => {
     const left = (shown.get(text) ?? 1) - 1

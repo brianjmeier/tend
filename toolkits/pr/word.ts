@@ -1,4 +1,4 @@
-import type { LiveWord, Tend } from "tend"
+import { gardenHolds, type LiveWord, type Tend } from "tend"
 
 import { allHeld, sameRef } from "./holder"
 import { short } from "./landing"
@@ -42,7 +42,9 @@ const refIn = (said: string, held: readonly PrRef[]): PrRef | null => {
 }
 
 export const pullWord = async (tend: Tend, said: string): Promise<LiveWord | null> => {
-  const holds = await allHeld(tend)
+  const garden = tend.caller.garden
+  const roster = tend.roster()
+  const holds = (await allHeld(tend)).filter((one) => one.tendy === garden || gardenHolds(roster, garden, one.tendy))
   const ref = refIn(said, holds.map((one) => one.held))
   const holder = ref === null ? undefined : holds.find((one) => sameRef(one.held, ref))
   if (ref === null || holder === undefined) return null

@@ -1,5 +1,5 @@
 import { Renderer } from "@openuidev/react-lang"
-import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { drawnProblems, pressedIn, problemPieces, problemWords, readDescription, type Piece, type Pressed, type Problem, type Writer } from "../../../../packages/kit/src/index"
 import { Icon } from "../kit/icons"
@@ -146,7 +146,9 @@ function LiveWordsHere({ writer, onDo, children }: { readonly writer: Writer; re
   const garden = gardenInView(useLive())
   const { ask } = usePresses()
   const asking = useRef(ask)
-  asking.current = ask
+  useEffect(() => {
+    asking.current = ask
+  }, [ask])
   const find = useMemo((): FindWords | null => (garden === null ? null : (texts) => asking.current({ kind: "findWords", garden, texts })), [garden])
   const draw = useCallback((card: string) => <Description text={card} writer={writer} onDo={onDo} />, [writer, onDo])
   return (

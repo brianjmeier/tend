@@ -12,7 +12,7 @@ import { pressElsewhereWords } from "../../../packages/tend/src/press"
 import { fetchedIn } from "../../../packages/tend/src/fetched"
 import { keptText, notesIn } from "../../../packages/tend/src/describe"
 import { cannotTake, refusesNothing, type SettingDecl } from "../../../packages/tend/src/declare"
-import { getTendy, standsIn, type Gated } from "../../../packages/tend/src/ports"
+import { gardenHolds, getTendy, standsIn, type Gated } from "../../../packages/tend/src/ports"
 import { appCredential, installUnder } from "../../../packages/world/src/install"
 import type { Data } from "../../../packages/view/src/index"
 import { nowAt, tokenOf, type BuiltFrom, type MachineId, type World } from "../../../packages/world/src/index"
@@ -766,8 +766,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   calls = running
   const wordsFor = (garden: TendyId, texts: readonly string[]): Promise<WordsFound> =>
     getTendy(roster.roster(), garden) === null
-      ? Promise.resolve({ found: [] })
-      : findWords({ timers: world.clock, toolkits: () => toolkitsInUse(registry(), held, roster.roster().entries).flatMap((id) => registry().toolkit(id) ?? []), hand: (toolkit) => running.toolkitHand(garden, toolkit), report }, texts)
+      ? Promise.resolve({ found: [], plain: [] })
+      : findWords({ timers: world.clock, toolkits: () => toolkitsInUse(registry(), held, roster.roster().entries.filter((entry) => entry.id === garden || gardenHolds(roster.roster(), garden, entry.id))).flatMap((id) => registry().toolkit(id) ?? []), hand: (toolkit) => running.toolkitHand(garden, toolkit), report }, texts)
   const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => roster.placedOf(tendy).kind === "live", moving: (tendy) => roster.homeStill(tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand }, writer, report, tell: toldByTend, touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor, shows: () => boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry().toolkits())) })
   schedule = looking
   ownTask(runtime.scope("runs"), "reading the sources the boards show", report, (signal) => eachChange(changes, async () => looking.boardsChanged(), signal))

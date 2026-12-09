@@ -42,4 +42,16 @@ describe("a pull request's number says where it stands, wherever it is written",
     const { found } = await g.liveWords(g.home, ["#9 and abc#1 and issue/#1"])
     expect([unread.found, found]).toEqual([[], []])
   })
+
+  test("a pull request says where it stands only in the garden that holds it: a sibling's garden shows its number as written", async () => {
+    const g = planted("t0ken")
+    const fixer = g.wear("fixer")
+    const sibling = g.wear("fixer")
+    await fixer.call("pr.take", { owner: "o", repo: "r", number: 1 })
+    await looked(g, pull(1, 1))
+    if (fixer.caller.who.kind !== "tendy" || sibling.caller.who.kind !== "tendy") throw new Error("the Fixers are not Tendies")
+    const own = await g.liveWords(fixer.caller.who.tendy, ["#1"])
+    const beside = await g.liveWords(sibling.caller.who.tendy, ["#1"])
+    expect([own.found.map((one) => one.said), beside]).toEqual([["#1"], { found: [], plain: ["#1"] }])
+  })
 })

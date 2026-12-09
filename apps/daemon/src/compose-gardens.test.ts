@@ -2268,7 +2268,7 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     const gone = await rpc(daemon, "words.find", daemon.app, { garden: "t-gone", texts })
     const byTendy = await rpc(daemon, "words.find", tendyToken(daemon, 0), { garden: home, texts })
     await daemon.stop()
-    expect([found.body, gone.body, byTendy.status]).toEqual([{ found: [{ said: "jar-1", chip: { words: "on the shelf", tone: "ok" }, card: 'root = Stack("stack", [Title("jar-1")])' }] }, { found: [] }, 401])
+    expect([found.body, gone.body, byTendy.status]).toEqual([{ found: [{ said: "jar-1", chip: { words: "on the shelf", tone: "ok" }, card: 'root = Stack("stack", [Title("jar-1")])' }], plain: ["jar-9"] }, { found: [], plain: [] }, 401])
   })
 
   test("a Tendy's credential is refused each of the four, and the board is left as it was", async () => {

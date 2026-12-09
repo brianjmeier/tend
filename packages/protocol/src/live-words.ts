@@ -10,7 +10,7 @@ export type FoundWord = { readonly said: string; readonly chip: Chip; readonly c
 
 export type WordsAsked = { readonly garden: TendyId; readonly texts: readonly string[] }
 
-export type WordsFound = { readonly found: readonly FoundWord[] }
+export type WordsFound = { readonly found: readonly FoundWord[]; readonly plain: readonly string[] }
 
 const chip = struct<Chip>({ words: text, tone: words(ROW_TONES) })
 
@@ -18,4 +18,4 @@ export const liveWord = struct<LiveWord>({ chip, card: text })
 
 export const wordsAsked = struct<WordsAsked>({ garden: TendyId, texts: list(text) })
 
-export const wordsFound = struct<WordsFound>({ found: list(struct<FoundWord>({ said: text, chip, card: text })) })
+export const wordsFound = struct<WordsFound>({ found: list(struct<FoundWord>({ said: text, chip, card: text })), plain: list(text) })
