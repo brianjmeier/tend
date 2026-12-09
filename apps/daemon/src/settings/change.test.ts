@@ -101,9 +101,9 @@ describe("a Tendy's set with a setting the question says as code or not in words
       named: () => "Moss",
       gardens: () => [{ id: HOME, name: "Home" }, { id: MOSS, name: "Moss" }, { id: FERN, name: "Fern" }],
       machine: "local",
-      writeHere: async (id: SettingId, value: Json) => {
-        writtenHere.push([String(id), value])
-        return done("written", id)
+      writeAllHere: async (chosen: readonly { readonly id: SettingId; readonly value: Json }[]) => {
+        chosen.forEach((one) => writtenHere.push([String(one.id), one.value]))
+        return done("changed", chosen.map((one) => String(one.id)))
       },
       hereRefusal: async (_id: SettingId, value: Json) => (value === "/own/notes.md" ? "/own/notes.md is not a folder on local" : null),
       offered: () => ({ roles: [], toolkits: [], boards: [] }),

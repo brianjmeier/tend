@@ -51,6 +51,18 @@ describe("the person's folder is named by asking Home's Tendy", () => {
     expect([card.words, card.presses.map((one) => one.label), before, pressed.kind, after]).toEqual([["Change 1 setting on this machine (local)?", `Your folder of toolkits/ and roles/: none → \`${own}\`; it decides what code Tend loads and runs`], ["Change 1 setting", "Drop"], false, "done", true] as never)
     expect([offered.includes('{"id":"reviewers","label":"Reviewers"}'), offered.includes('{"id":"reviewers.desk"')]).toEqual([true, true])
   })
+
+  test("a set of this machine's settings is written all or none: one this machine cannot take refuses the press, and the folder before it is not written", async () => {
+    const own = await ownReviewers()
+    const { daemon, call } = await homeCallerOn(await realRolesCode(), fakeSecretStore())
+    const linked = { devbox: "devbox.example" }
+    const proposed = await call("settings.change", { garden: daemon.home, changes: [{ id: "code.own", value: own, was: null }, { id: "machines.linked", value: linked, was: null }] })
+    const card = await settingsCard(daemon, daemon.home)
+    const pressed = card.presses.length === 0 ? null : await pressCard(daemon, daemon.home, card.presses[0]!)
+    const chosen = (await rpcAnswer(daemon, "settings.listHere", daemon.app, {})).filter((one) => one.setting.id === "code.own" || one.setting.id === "machines.linked").map((one) => [String(one.setting.id), one.chosen])
+    await daemon.stop()
+    expect([proposed.kind === "refused" || pressed?.kind === "refused", [...chosen].sort()]).toEqual([true, [["code.own", false], ["machines.linked", false]]] as never)
+  })
 })
 
 describe("a garden's repository is proposed by asking its Tendy", () => {

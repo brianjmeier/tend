@@ -82,7 +82,7 @@ import { placer } from "../../../packages/tend/src/place"
 import { ASKED, claimOf, claimed, doorOf, handOf, madeBy, procedure, reading, serve, type Caller, type Handler, type Read as Answered } from "./serve/index"
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
-import { chosenHere, declarationsOf, settingsOn, type Declarations, type SecretStore } from "./settings/index"
+import { chosenHere, declarationsOf, settingsOn, type Chosen as SettingChosen, type Declarations, type Moved, type SecretStore } from "./settings/index"
 import { APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying, type SecretCarrier } from "./mcp-proxy/index"
 import { redefining } from "./mcp-proxy/redefined"
@@ -811,9 +811,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     handles: typedSecrets,
     ask: (tendy, asking) => asks.raiseSecrets(tendy, asking),
     machine: String(machine),
-    writeHere: (id, value) => writeHere(id, [], value),
+    writeAllHere: (chosen, moved) => writeAllHere(chosen, moved),
     repositoryRefusal: (garden) => choiceRefusal(getTendy(showing.roster(), garden)?.name ?? garden, worksOf(garden), garden === roster.root()),
-    hereRefusal: async (id, value) => (id === CODE_OWN && typeof value === "string" && value !== "" ? folderRefusal(value) : null),
+    hereRefusal: (id, value) => hereRefusal(id, value),
     runs: roleRuns({
       roles: () => offeredIn(registry()).roles,
       served: (garden, role, items) => choices.served(garden, role, items),
@@ -896,15 +896,32 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     report,
   })
 
-  const writeMcpProxy = async (path: readonly string[], value: Json | null): Promise<Answer> => {
-    const asked = writtenValue(settings.here(MCP_PROXY_SERVERS), path, value)
-    const whole = asked === null ? null : mcpProxyServersRead(asked)
-    const refusal = whole === null ? null : mcpProxyServersRefusal(whole, toolkitsInUse(registry(), held, roster.roster().entries))
-    if (refusal !== null) return refused("invalid", cannotTake(MCP_PROXY_SERVERS, MCP_PROXY_SERVERS_SETTING, refusal))
-    const before = mcpProxyServersHere()
-    const clears = whole === null || (path.length === 0 && value === null)
-    const written = await settings.write({ kind: "machine" }, MCP_PROXY_SERVERS, clears ? path : [], clears ? value : whole)
-    if (written.kind !== "done") return written
+  const proxyRefusal = (whole: Json): string | null => {
+    const servers = mcpProxyServersRead(whole)
+    const why = servers === null ? null : mcpProxyServersRefusal(servers, toolkitsInUse(registry(), held, roster.roster().entries))
+    return why === null ? null : cannotTake(MCP_PROXY_SERVERS, MCP_PROXY_SERVERS_SETTING, why)
+  }
+
+  const linkedRefusal = (whole: Json): string | null => {
+    const why = machines.refusal(whole)
+    if (why !== null) return why
+    const moving = roster.homeMoving()
+    return moving !== null && !(isRecord(whole) && Object.hasOwn(whole, moving.to)) ? unlinkMovingWords(moving.to) : null
+  }
+
+  const folderRefusal = async (path: string): Promise<string | null> => {
+    const kind = await world.files.canonicalize(path).then((real) => world.files.kind(real), () => ({ kind: "missing" }) as const)
+    return kind.kind === "folder" ? null : `${path} is not a folder on ${machine}`
+  }
+
+  const hereRefusal = async (id: SettingId, whole: Json | null): Promise<string | null> => {
+    if (whole === null) return null
+    if (id === CODE_OWN) return typeof whole === "string" && whole !== "" ? folderRefusal(whole) : null
+    if (id === MACHINES_LINKED) return linkedRefusal(whole)
+    return id === MCP_PROXY_SERVERS ? proxyRefusal(whole) : null
+  }
+
+  const proxyFollowed = async (before: readonly McpProxyServer[]): Promise<void> => {
     const kept = mcpProxyServersHere()
     const now = (one: McpProxyServer): McpProxyServer | null => kept.find((server) => server.name === one.name) ?? null
     const forgotten = before.filter((one) => {
@@ -917,26 +934,34 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     })
     for (const server of forgotten) await proxying.forget(server.name)
     for (const server of moved) await proxying.signOut(server.name)
-    return written
   }
 
-  const folderRefusal = async (path: string): Promise<string | null> => {
-    const kind = await world.files.canonicalize(path).then((real) => world.files.kind(real), () => ({ kind: "missing" }) as const)
-    return kind.kind === "folder" ? null : `${path} is not a folder on ${machine}`
+  const hereFollowed = async (ids: readonly SettingId[], before: readonly McpProxyServer[]): Promise<Answer | null> => {
+    if (ids.includes(MCP_PROXY_SERVERS)) await proxyFollowed(before)
+    if (!ids.includes(MACHINES_LINKED)) return null
+    const followed = await machines.follow(valueOf(settings.here(MACHINES_LINKED)))
+    return followed.kind === "refused" ? followed : null
   }
 
   const writeHere = async (id: SettingId, path: readonly string[], value: Json | null): Promise<Answer> => {
-    if (id === MCP_PROXY_SERVERS) return writeMcpProxy(path, value)
-    if (id !== MACHINES_LINKED) return settings.write({ kind: "machine" }, id, path, value)
-    const whole = writtenValue(settings.here(id), path, value)
-    const refusal = whole === null ? null : machines.refusal(whole)
-    if (refusal !== null) return refused("invalid", refusal)
-    const moving = roster.homeMoving()
-    if (moving !== null && !(isRecord(whole) && Object.hasOwn(whole, moving.to))) return refused("invalid", unlinkMovingWords(moving.to))
-    const written = await settings.write({ kind: "machine" }, id, path, value)
+    const asked = writtenValue(settings.here(id), path, value)
+    const why = id === MACHINES_LINKED || id === MCP_PROXY_SERVERS ? await hereRefusal(id, asked) : null
+    if (why !== null) return refused("invalid", why)
+    const whole = id === MCP_PROXY_SERVERS && asked !== null ? mcpProxyServersRead(asked) : null
+    const before = mcpProxyServersHere()
+    const clears = id !== MCP_PROXY_SERVERS || whole === null || (path.length === 0 && value === null)
+    const written = await settings.write({ kind: "machine" }, id, clears ? path : [], clears ? value : whole)
     if (written.kind !== "done") return written
-    const followed = await machines.follow(valueOf(settings.here(id)))
-    return followed.kind === "refused" ? followed : written
+    return (await hereFollowed([id], before)) ?? written
+  }
+
+  const writeAllHere = async (chosen: readonly SettingChosen[], moved: Moved): Promise<Answer> => {
+    const before = mcpProxyServersHere()
+    const written = await settings.writeAll({ kind: "machine" }, chosen, moved)
+    if (written.kind !== "done") return written
+    const followed = await hereFollowed(chosen.map((one) => one.id), before)
+    if (followed !== null && followed.kind === "refused") report("a set of this machine's settings was written, and what follows it was not", new Error(followed.refusal.why))
+    return written
   }
 
   const accountsOf = (program: ProgramName): readonly PickAccount[] =>

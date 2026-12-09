@@ -66,7 +66,7 @@ export type ChangeOptions = {
   readonly handles: Handles
   readonly ask: (tendy: TendyId, asking: SecretsAsking) => Promise<Answer>
   readonly machine: string
-  readonly writeHere: (id: SettingId, value: Json | null) => Promise<Answer>
+  readonly writeAllHere: (chosen: readonly Chosen[], moved: (label: string) => string) => Promise<Answer>
   readonly hereRefusal: (id: SettingId, value: Json) => Promise<string | null>
   readonly repositoryRefusal: (garden: TendyId) => string | null
 }
@@ -424,19 +424,11 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return unoffered === null ? null : refused("invalid", `${shown.label} names ${unoffered}, which is not offered here: settings.read lists the roles, toolkits and boards it offers, so nothing was changed`)
   }
 
-  const writtenHere = async (chosen: readonly Chosen[]): Promise<Answer> => {
-    for (const one of chosen) {
-      const written = await options.writeHere(one.id, one.value)
-      if (written.kind !== "done") return written
-    }
-    return done("changed", chosen.map((one) => String(one.id)))
-  }
-
   const changed = async (changer: Changer, input: SettingsChange): Promise<Answer> => {
     const checked = await check(changer, input)
     if (checked.kind === "refused") return checked.answer
     if (changer.kind === "proposed" && awayOn(input.garden) !== null) return options.changeThere({ garden: input.garden, changes: valuesOf(input.changes) })
-    if (changer.kind !== "tendy") return onMachine(input) ? writtenHere(checked.chosen) : settings.writeAll(scopeOf(input.garden), checked.chosen, (label) => movedWords(changer, label))
+    if (changer.kind !== "tendy") return onMachine(input) ? options.writeAllHere(checked.chosen, (label) => movedWords(changer, label)) : settings.writeAll(scopeOf(input.garden), checked.chosen, (label) => movedWords(changer, label))
     const names = namesOf(options.offered())
     const unoffered = valuesOf(input.changes).flatMap((change) => (runOf(change) !== null ? [] : (unofferedRefusal(change, names) ?? []))).at(0)
     if (unoffered !== undefined) return unoffered
