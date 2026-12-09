@@ -215,7 +215,7 @@ const shortOnAPhone = (page: HTMLElement): readonly string[] =>
 
 const shownGardens = (): readonly TendyId[] => [...document.querySelectorAll<HTMLElement>("[data-garden-settings]")].map((one) => one.dataset["gardenSettings"] as TendyId)
 
-const headings = (): readonly string[] => [...document.querySelectorAll("[data-settings-section] > h2")].map((one) => one.textContent ?? "")
+const headings = (): readonly string[] => [...document.querySelectorAll("[data-settings-section] h2")].map((one) => one.textContent ?? "")
 
 describe("the one page", () => {
   test("its sections run in order, Updates only with an update port, each named again on a press with a glyph down the side, and no tab anywhere", async () => {

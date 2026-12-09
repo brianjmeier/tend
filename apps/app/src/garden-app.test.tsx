@@ -71,7 +71,7 @@ describe("the Settings tab", () => {
     )
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
     expect(within(panel).getByRole("radiogroup", { name: "Theme" })).toBeDefined()
-    const sections = [...panel.querySelectorAll("[data-settings-section] > h2")].map((one) => one.textContent)
+    const sections = [...panel.querySelectorAll("[data-settings-section] h2")].map((one) => one.textContent)
     expect([sections, gardensShown(panel), within(panel).queryByRole("button", { name: "Garden" })]).toEqual([["Sign-ins", "Secrets", "Gardens", "Machines", "Phone", "Look and keys"], [JUNIPER], null])
     fireEvent.click(await within(panel).findByRole("switch", { name: "Sound" }))
     await waitFor(() => expect(callsTo(client, "settings.change")).toEqual([{ garden: JUNIPER, changes: [{ id: "agents.sound", value: false, was: null }] }]))

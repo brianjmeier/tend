@@ -24,7 +24,7 @@ const daemonOf = (script: Script) => fakeClient({ live: [], reachable: true, str
 
 const portOn = async (call: Call): Promise<SettingsPort> => ({ kind: "open", sections: sectionCallsOf(call), appearance: await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false)), updates: STILL, overlay: null, opensAt: "signins", onShown: () => {}, garden: null, critical: "writes at once" })
 
-const headingsIn = (page: HTMLElement): readonly string[] => [...page.querySelectorAll("[data-settings-section] > h2")].map((one) => one.textContent!)
+const headingsIn = (page: HTMLElement): readonly string[] => [...page.querySelectorAll("[data-settings-section] h2")].map((one) => one.textContent!)
 
 const railIn = (page: HTMLElement): readonly HTMLElement[] => within(within(page).getByRole("navigation", { name: "Settings sections" })).getAllByRole("button")
 
@@ -37,6 +37,22 @@ test("the shipped settings draw seven sections under their headings and a rail o
   const rail = railIn(view.container)
   const named = (word: string) => rail.find((press) => press.textContent === word)
   expect([view.container.querySelector("[data-settings] h1")?.textContent, headingsIn(view.container), rail.map((press) => press.textContent), glyphOf(named("Secrets")), glyphOf(named("Sign-ins"))]).toEqual(["Settings", words, words, "key", "person"])
+})
+
+test("the page's title is the page heading with a line under it saying Tendies change these and a person can too", async () => {
+  const client = daemonOf({})
+  const { view } = drawnShippedCalling(SETTINGS, fixture(), client.call, await portOn(client.call))
+  const title = view.container.querySelector<HTMLElement>("[data-settings] h1")!
+  expect([title.className.split(" ").filter((one) => one.startsWith("text-")), title.nextElementSibling?.textContent]).toEqual([["text-page-heading", "text-ink"], "Tendies change these for you. Anything here you can also change by hand."])
+})
+
+test("Machines is marked with a monitor and Look and keys with an eye in the rail, and the Secrets heading notes it lists only the ones already kept", async () => {
+  const client = daemonOf({})
+  const { view } = drawnShippedCalling(SETTINGS, fixture(), client.call, await portOn(client.call))
+  const rail = railIn(view.container)
+  const named = (word: string) => rail.find((press) => press.textContent === word)
+  const secrets = view.container.querySelector<HTMLElement>('[data-settings-section="secrets"]')!
+  expect([glyphOf(named("Machines")), glyphOf(named("Look and keys")), secrets.querySelector("[data-heading-note]")?.textContent, within(secrets).getByRole("heading", { level: 2 }).textContent]).toEqual(["monitor", "eye", "only ones already kept", "Secrets"])
 })
 
 test("the page's title is read before the list of its sections", async () => {

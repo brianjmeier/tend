@@ -27,7 +27,7 @@ function GardensOpened({ port, at }: Opened) {
   const heard = homeSettingsWords(data, now)
   const garden = opened === null ? null : (at.facts.gardens.find((one) => one.id === opened) ?? null)
   return (
-    <SettingsSection kind="gardens">
+    <SettingsSection kind="gardens" note={null}>
       <div className={GROUPS}>
         {heard === null ? null : (
           <p role="status" className="m-0">
@@ -35,7 +35,7 @@ function GardensOpened({ port, at }: Opened) {
           </p>
         )}
         <GardenSettingsAt at={at} garden={at.facts.home} shows="all" />
-        <Group name="Safety's reviewers">
+        <Group name="Safety's reviewers" note={null}>
           <Reviewers data={data} now={now} hosting={port.sections.hosting} onOpen={onOpen} />
         </Group>
       </div>

@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from "react"
+import { Fragment, useId, useState, type ReactNode } from "react"
 
 import { GardenSettings, type GARDEN_SHOWS } from "../../../../../../packages/kit/src/parts/gardensettings/gardensettings"
 import { plainOf, type ListedSetting, type SettingId, type TendyId } from "../../../../../../packages/protocol/src/index"
@@ -6,7 +6,7 @@ import { HOME_NAME } from "../../../../../../packages/view/src/index"
 import { EmptyState, Press } from "../../../kit/primitives"
 import { asWords, tendFirst, TENDS_OWN } from "../../../settings/declared"
 import { groupsOf, isHere } from "../../../settings/edits"
-import { Group, GROUP, GROUPS, SettingsCard } from "../../../settings/group"
+import { Eyebrow, Group, GROUP, GROUPS, SettingsCard } from "../../../settings/group"
 import { KEPT_UNDER_SECRETS, useGardenSettings } from "../../../settings/readers"
 import type { GardenRowAt, RowAt } from "../../../settings/row-at"
 import { only, type DeclaredState } from "../../../settings/use-declared"
@@ -18,6 +18,16 @@ export type Shows = (typeof GARDEN_SHOWS)[number]
 
 export type RowOf = (listed: ListedSetting) => ReactNode
 
+function ToolkitGroup({ name, group, children }: { readonly name: string; readonly group: string; readonly children: ReactNode }) {
+  const id = useId()
+  return (
+    <section aria-label={group} data-setting-group={group} className={GROUP}>
+      <Eyebrow level="h3" id={id} name={name} note={null} />
+      <SettingsCard>{children}</SettingsCard>
+    </section>
+  )
+}
+
 export function SettingGroups({ settings, name, tendIs, row }: { readonly settings: DeclaredState; readonly name: string; readonly tendIs: string; readonly row: RowOf }) {
   const { listing } = settings
   if (listing.kind === "reading") return <EmptyState icon="settings">{`Reading ${name}'s settings.`}</EmptyState>
@@ -27,16 +37,13 @@ export function SettingGroups({ settings, name, tendIs, row }: { readonly settin
     <>
       {tendFirst(groupsOf(listing.listed)).map((group) => (
         <Fragment key={group.name}>
-          <section aria-label={group.name} data-setting-group={group.name} className={GROUP}>
-            <h3 className="m-0 text-row-title font-semibold text-ink">{group.name === TENDS_OWN ? tendIs : group.name}</h3>
-            <SettingsCard>
-              {group.listed.filter((listed) => !standsApart(listed)).map((listed) => (
-                <Fragment key={listed.setting.id}>{row(listed)}</Fragment>
-              ))}
-            </SettingsCard>
-          </section>
+          <ToolkitGroup name={group.name === TENDS_OWN ? tendIs : group.name} group={group.name}>
+            {group.listed.filter((listed) => !standsApart(listed)).map((listed) => (
+              <Fragment key={listed.setting.id}>{row(listed)}</Fragment>
+            ))}
+          </ToolkitGroup>
           {group.listed.filter(standsApart).map((listed) => (
-            <Group key={listed.setting.id} name={listed.setting.label}>
+            <Group key={listed.setting.id} name={listed.setting.label} note={null}>
               {row(listed)}
             </Group>
           ))}
@@ -75,11 +82,14 @@ function GardenIn({ at, garden, shows }: { readonly at: SettingsAt; readonly gar
   const rest = listed.length - count
   const unheard = unheardWords(listed, rowAt)
   const headed = !named.home || shows === "set here"
+  const heading = useId()
   return (
     <div data-garden-settings={garden} className={GROUPS}>
       {headed ? (
         <header className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <h3 className="m-0 min-w-0 break-words text-row-title font-semibold text-ink">{named.name}</h3>
+          <div className="min-w-0 flex-1">
+            <Eyebrow level="h3" id={heading} name={named.name} note={null} />
+          </div>
           {rest === 0 ? null : (
             <Press kind="quiet" icon="chevron_d" onClick={() => setHeld({ kind: "all" })}>
               {`${rest} more ${asWords(HOME_NAME)}`}

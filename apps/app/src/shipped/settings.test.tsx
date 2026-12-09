@@ -43,7 +43,7 @@ const SETTINGS: Script = {
 
 const page = () => within(document.body)
 const panel = (): HTMLElement => page().getByRole("tabpanel", { name: "Settings" })
-const headings = (): readonly string[] => [...panel().querySelectorAll("[data-settings-section] > h2")].map((one) => one.textContent!)
+const headings = (): readonly string[] => [...panel().querySelectorAll("[data-settings-section] h2")].map((one) => one.textContent!)
 const railWords = (): readonly string[] => within(within(panel()).getByRole("navigation", { name: "Settings sections" })).getAllByRole("button").map((one) => one.textContent!)
 const section = (name: string): HTMLElement => within(panel()).getByRole("region", { name })
 const gardenShown = (garden: TendyId): HTMLElement | null => panel().querySelector<HTMLElement>(`[data-garden-settings="${garden}"]`)
@@ -104,7 +104,7 @@ describe("Settings opened from the frame", () => {
       gardens: ["Home", "Models", "Safety rules", "Safety's reviewers"],
       machines: ["Health of every machine", "devbox", "Move Home here"],
       phone: ["This machine", "devbox"],
-      look: ["Light", "Dark", "System", "Shell17", "Garden15", "Composer15", "The kitK"],
+      look: ["Light", "Dark", "System", "Shell", "Garden", "Composer", "The kitK"],
       listed: 1,
       links: true,
       accounts: [{ machine: "local" }, { machine: "devbox" }],

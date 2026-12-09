@@ -6,25 +6,33 @@ export const GROUPS = "flex min-w-0 flex-col gap-6"
 
 export function SettingsCard({ children }: { readonly children: ReactNode }) {
   return (
-    <div data-settings-card="" className="min-w-0 overflow-hidden rounded-card border border-line bg-card px-3.5 shadow-card">
+    <div data-settings-card="" className="min-w-0 overflow-hidden rounded-card border border-line bg-card rows-inset">
       <div className="-mb-px">{children}</div>
     </div>
   )
 }
 
-export function GroupHeading({ id, children }: { readonly id: string; readonly children: ReactNode }) {
+export function Eyebrow({ level, id, name, note }: { readonly level: "h2" | "h3"; readonly id: string; readonly name: ReactNode; readonly note: string | null }) {
+  const Heading = level
   return (
-    <h3 id={id} className="m-0 flex items-baseline gap-2 text-row-title font-semibold text-ink">
-      {children}
-    </h3>
+    <div className="flex min-w-0 items-baseline gap-3">
+      <Heading id={id} className="m-0 min-w-0 flex-1 break-words text-eyebrow uppercase text-faint">
+        {name}
+      </Heading>
+      {note === null ? null : (
+        <p data-heading-note="" className="m-0 flex-none text-fact font-medium text-faint">
+          {note}
+        </p>
+      )}
+    </div>
   )
 }
 
-export function Group({ name, children }: { readonly name: string; readonly children: ReactNode }) {
+export function Group({ name, note, children }: { readonly name: string; readonly note: string | null; readonly children: ReactNode }) {
   const id = useId()
   return (
     <section aria-labelledby={id} className={GROUP}>
-      <GroupHeading id={id}>{name}</GroupHeading>
+      <Eyebrow level="h3" id={id} name={name} note={note} />
       <SettingsCard>{children}</SettingsCard>
     </section>
   )

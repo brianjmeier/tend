@@ -8,7 +8,7 @@ import type { GardenRowAt } from "./row-at"
 import { isHere, shownItems } from "./edits"
 import { readingKey, useGardenReading, usePendingFocus, type GardenReading, type ReadGarden } from "./garden-reading"
 import { Note } from "./note"
-import { ROW } from "./row"
+import { ROW, UNDER_ROW } from "./row"
 import type { DeclaredState } from "./use-declared"
 import { GlyphPress } from "../kit/glyph-press"
 
@@ -34,7 +34,7 @@ const rowIn = (view: StartsView, role: RoleId): StartRow | undefined => (view.ki
 function NoteOf({ note, under }: { readonly note: StartNote | null; readonly under: boolean }) {
   if (note === null) return null
   return (
-    <p data-starts-note={under ? "" : undefined} className={cx("m-0 break-words pb-1 pl-[24px] text-meta", note.tone === "fault" ? "text-red" : "text-muted")}>
+    <p data-starts-note={under ? "" : undefined} className={cx("m-0 break-words pb-1 row-inset-6 text-meta", note.tone === "fault" ? "text-red" : "text-muted")}>
       {note.words}
     </p>
   )
@@ -51,7 +51,7 @@ function RemovePress({ line, role, onRemove }: { readonly line: StartLine; reado
 function Line({ line, role, onRemove }: { readonly line: StartLine; readonly role: string; readonly onRemove: (pair: OwnPair) => void }) {
   return (
     <div data-kept={line.component}>
-      <div className={cx(ROW, "flex-wrap pl-[24px]")}>
+      <div className={cx(UNDER_ROW, "flex-wrap")}>
         <span className="min-w-0 flex-1 basis-[160px] break-words">{line.label}</span>
         <span className="min-w-0 break-words text-meta text-muted">{line.words}</span>
         <RemovePress line={line} role={role} onRemove={onRemove} />
@@ -95,9 +95,9 @@ function Row({ row, onPick, onRemove }: { readonly row: StartRow; readonly onPic
         )}
       </div>
       {row.head === null ? null : <NoteOf note={row.head.note} under />}
-      {row.gone === null ? null : <p className="m-0 break-words pb-1 pl-[24px] text-meta text-red">{row.gone}</p>}
+      {row.gone === null ? null : <p className="m-0 break-words pb-1 row-inset-6 text-meta text-red">{row.gone}</p>}
       {row.said === null ? null : (
-        <p data-starts-said="" className="m-0 break-words pb-1 pl-[24px] text-meta text-muted">
+        <p data-starts-said="" className="m-0 break-words pb-1 row-inset-6 text-meta text-muted">
           {row.said}
         </p>
       )}

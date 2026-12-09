@@ -236,7 +236,7 @@ export function ItemEntry({ label, fields, fixed, start, extra, offers, onSave, 
     void save()
   }
   return (
-    <div ref={group} role="group" aria-label={label} data-list-entry="" className="flex flex-col gap-2 border-b border-line py-2 pl-3" onKeyDown={onKeyDown}>
+    <div ref={group} role="group" aria-label={label} data-list-entry="" className="flex flex-col gap-2 border-b border-line py-2 row-inset-3" onKeyDown={onKeyDown}>
       {applying.map((field) => {
         const note = notes.get(spot(field.path))
         const held = fixed.find((one) => spot(one.path) === spot(field.path))

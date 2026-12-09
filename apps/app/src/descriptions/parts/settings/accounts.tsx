@@ -10,7 +10,7 @@ import { IN_THE_WINDOW, OverlaysIn } from "../../place"
 import { noticeOf } from "../../../outcome"
 import { instantWords, type ViewerClock } from "../../../transcript/turn-time"
 import { LeadLine, Note } from "../../../settings/note"
-import { MARK, ROW } from "../../../settings/row"
+import { MARK, ROW_LINE } from "../../../settings/row"
 import { ProgramMark } from "../../../kit/program-mark"
 import { RecordLine, Records, RemovePress, UNDER_MARK } from "../../../kit/records"
 import { useAccounts } from "./use-accounts"
@@ -137,7 +137,7 @@ function AddForm({ program, kind, onAdd, onClose }: { readonly program: string; 
   }
   return (
     <div className={UNDER_MARK}>
-      <div className={cx(ROW, "border-b-0")}>
+      <div className={ROW_LINE}>
         <input
           type="text"
           {...TYPED}

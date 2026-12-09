@@ -17,9 +17,9 @@ function Accounts({ sections, machine, where, now, viewer }: { readonly sections
 export const DrawnSignInsSection = drawn(SignInsSection, () => (
   <InSettings>
     {({ port, at, here }) => (
-      <SettingsSection kind="signins">
+      <SettingsSection kind="signins" note={null}>
         {everyMachineOf(at.facts.machines, here).map((machine) => (
-          <Group key={machine.value} name={`Accounts on ${machine.label}`}>
+          <Group key={machine.value} name={`Accounts on ${machine.label}`} note={null}>
             <Accounts sections={port.sections} machine={machine.value} where={machine.value === here ? { kind: "here" } : { kind: "away", name: machine.label }} now={at.facts.now} viewer={at.facts.viewer} />
           </Group>
         ))}

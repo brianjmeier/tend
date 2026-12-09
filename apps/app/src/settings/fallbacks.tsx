@@ -816,7 +816,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
     )
   }
   return (
-    <li ref={root} data-fallback-map={map.name} data-kind={map.kind} className="border-b border-line py-2 pl-3">
+    <li ref={root} data-fallback-map={map.name} data-kind={map.kind} className="border-b border-line py-2 row-inset-3">
       <div className="flex min-h-7 flex-wrap items-center gap-3 text-ui text-ink">
         {editable ? (
           <NameField value={map.name} onCommit={(name) => void written({ ...map, name })} onRefused={setNotice} />
@@ -864,7 +864,7 @@ const apartWords = (name: LadderName, count: number): string =>
 
 function Unread({ why, onRemove }: { readonly why: string; readonly onRemove: (() => void) | null }) {
   return (
-    <li data-fallback-unread="" className="flex min-h-7 items-center gap-3 border-b border-line py-2 pl-3 text-meta text-red">
+    <li data-fallback-unread="" className="flex min-h-7 items-center gap-3 border-b border-line py-2 row-inset-3 text-meta text-red">
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">This fallback map does not read: {why}</span>
       {onRemove === null ? null : <GlyphPress glyph="trash" words="Remove the fallback map that does not read" keys={null} look="row" current={false} disabled={false} onPress={onRemove} />}
     </li>
@@ -903,7 +903,7 @@ function NewMap({ kind, offers, picker, seen, everythingTaken, onSave, onCancel 
   const why = saveWhy(name.trim() !== "", start)
   const said = start.kind === "models" && start.target !== null ? modelCardWords({ target: start.target, effort: start.effort }, seen.entries) : null
   return (
-    <div role="group" aria-label={`New ${MAP_KIND_WORDS[kind]} map`} className="flex flex-col gap-2 border-b border-line py-2 pl-3">
+    <div role="group" aria-label={`New ${MAP_KIND_WORDS[kind]} map`} className="flex flex-col gap-2 border-b border-line py-2 row-inset-3">
       <label className="flex items-center gap-2 text-meta text-muted">
         <span className="w-28">Name</span>
         <input type="text" {...TYPED} aria-label="Name" autoFocus className={cx(FIELD, "flex-1")} value={name} onChange={(event) => setName(event.currentTarget.value)} />
@@ -1019,7 +1019,7 @@ function Group({ kind, rows, offers, picker, measure, seen, everythingTaken, sav
   }
   return (
     <div ref={root} role="group" aria-label={MAP_KIND_WORDS[kind]} className="flex flex-col pt-2">
-      <p className="m-0 pb-1 text-meta font-medium text-muted">{MAP_KIND_WORDS[kind]}</p>
+      <p className="m-0 pb-1 text-meta font-medium text-muted row-inset">{MAP_KIND_WORDS[kind]}</p>
       <ul className="m-0 list-none p-0">
         {rows.map((row) => (
           <MapRow key={rowKey(row)} row={row} offers={offers} picker={picker} measure={measure} seen={seen} save={save} />
@@ -1041,7 +1041,7 @@ function Group({ kind, rows, offers, picker, measure, seen, everythingTaken, sav
         />
       ) : (
         <Opener name="add">
-          <div className="pt-1">
+          <div className="pt-1 row-inset">
             <Press kind="quiet" icon="plus" onClick={() => setAdding(true)}>
               {ADD_WORDS[kind]}
             </Press>

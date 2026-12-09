@@ -298,10 +298,6 @@
   --text-figure: 26px;
   --text-figure--line-height: 1.2;
   --text-figure--letter-spacing: -0.01em;
-  --text-garden-title: 32px;
-  --text-garden-title--line-height: 1.1;
-  --text-garden-title--letter-spacing: -0.018em;
-  --text-garden-title--font-weight: 560;
   --container-plot: 252px;
   --container-reading: 720px;
   --container-column: 13.75rem;
@@ -675,6 +671,16 @@
   box-shadow: var(--shadow-pop);
 }
 
+@utility rows-inset {
+  --row-inset: calc(var(--spacing) * 3);
+}
+@utility row-inset {
+  padding-inline: var(--row-inset, 0px);
+}
+@utility row-inset-* {
+  padding-inline: calc(var(--row-inset, 0px) + var(--spacing) * --value(number)) var(--row-inset, 0px);
+}
+
 @utility type-stamp {
   font-size: var(--text-fact);
   font-weight: 700;
@@ -797,7 +803,6 @@
     @apply m-0 min-h-full;
   }
   :root[data-phone] {
-    --text-garden-title: 26px;
     --text-pane-title: var(--text-touch);
     --text-prose: var(--text-touch);
     --text-row-title: var(--text-touch);

@@ -84,7 +84,7 @@ function LinkedMachine({ sections, links, ours, machine, nameOf, owned, facts }:
   const signsIn = useReach().offered.signInMachines
   return (
     <div data-machine-group={machine.value} className={GROUPS}>
-      <Group name={machineHeadingOf(machine.label)}>
+      <Group name={machineHeadingOf(machine.label)} note={null}>
         <DaemonRow daemon={sections.daemon} links={links} ours={ours} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={owned.at.facts.now} viewer={owned.at.facts.viewer} signIn={signsIn ? sections.machineSignIn(machine.value) : null} />
         <MoveHome moves={sections.homeMoves} machine={machine.value} nameOf={nameOf} home={facts.home} />
         {settings.listing.kind === "refused" ? (
@@ -161,7 +161,7 @@ export function MachinesSection({ sections, here, machines, daemons, secrets, no
         </p>
       )}
       {here === null || !movesHere(homeHere, here) ? null : (
-        <Group name={HOME_NAME}>
+        <Group name={HOME_NAME} note={null}>
           <MoveHome moves={sections.homeMoves} machine={here} nameOf={nameOf} home={homeHere} />
         </Group>
       )}

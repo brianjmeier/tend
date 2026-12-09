@@ -39,7 +39,7 @@ export function FieldRow(given: ({ readonly name: string } | { readonly told: To
     </div>
   )
   return (
-    <div data-field="" className="@container/field min-w-0 border-b border-line py-2.5 last:border-b-0">
+    <div data-field="" className="@container/field min-w-0 border-b border-line py-2.5 last:border-b-0 row-inset">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-5 gap-y-1.5">
         <span id={label} className="min-w-0 max-w-full break-words text-balance text-ui font-semibold text-ink">
           {"told" in given ? given.told.word : given.name}

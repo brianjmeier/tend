@@ -15,11 +15,10 @@ import { useReach, type ThisPhone } from "../../../kit/offered"
 import { NAV_GLYPH, navGround, navRowClass } from "../../../kit/primitives"
 import { useShowsMore } from "../../../kit/shows-more"
 import { ThisPhoneSection } from "../../../phone/this-phone"
-import { GROUP, GROUPS, GroupHeading, SettingsCard } from "../../../settings/group"
+import { Eyebrow, GROUP, GROUPS, SettingsCard } from "../../../settings/group"
 import { useScroll, type RevealWay, type Scroll } from "../../../transcript/scroll"
 import { isNamed, openedFor, useSettingsPort, type FirstSection, type NamedSection } from "../../settings-port"
 import { drawn, type Given } from "../drawing"
-import { PageHead } from "../head/head"
 import { FromLive } from "../settingrow/settingrow"
 import { Elsewhere } from "../settings/opened"
 
@@ -29,9 +28,9 @@ const SECTIONS: readonly Section[] = [
   { part: SignInsSection, kind: "signins", words: "Sign-ins", icon: "person" },
   { part: SecretsSection, kind: "secrets", words: "Secrets", icon: "key" },
   { part: GardensSection, kind: "gardens", words: "Gardens", icon: "sprout" },
-  { part: MachinesSection, kind: "machines", words: "Machines", icon: "machine" },
+  { part: MachinesSection, kind: "machines", words: "Machines", icon: "monitor" },
   { part: PhoneSection, kind: "phone", words: "Phone", icon: "phone" },
-  { part: LookSection, kind: "look", words: "Look and keys", icon: "keyboard" },
+  { part: LookSection, kind: "look", words: "Look and keys", icon: "eye" },
   { part: UpdatesSection, kind: "updates", words: "Updates", icon: "download" },
 ]
 
@@ -40,6 +39,8 @@ const SECTION_KINDS: readonly NamedSection[] = SECTIONS.map((section) => section
 const sectionNamed = (kind: NamedSection): Section => SECTIONS.find((section) => section.kind === kind)!
 
 const SETTINGS_TITLE = "Settings"
+
+const SETTINGS_SUB = "Tendies change these for you. Anything here you can also change by hand."
 
 const sectionOf = (first: FirstSection): NamedSection => (isNamed(first) ? first : "gardens")
 
@@ -62,9 +63,11 @@ const inView = (scroll: Scroll, page: HTMLElement): NamedSection | null => {
 
 const LANDS = "scroll-mt-6 @max-[720px]/settings:scroll-mt-16 @max-[720px]/settings:touch:scroll-mt-19"
 
+const RAIL_COLUMN = "contents @min-[720px]/settings:block @min-[720px]/settings:border-r @min-[720px]/settings:border-line @min-[720px]/settings:pr-2 [grid-area:rail]"
+
 const RAIL = cx(
   "sticky -top-6 z-[1] -mx-5 bg-ground px-5 py-1.5 [grid-area:rail]",
-  "@min-[720px]/settings:top-0 @min-[720px]/settings:mx-0 @min-[720px]/settings:self-start @min-[720px]/settings:bg-transparent @min-[720px]/settings:p-0",
+  "@min-[720px]/settings:top-0 @min-[720px]/settings:mx-0 @min-[720px]/settings:bg-transparent @min-[720px]/settings:p-0",
 )
 
 const RAIL_ROWS = "m-0 -mx-2 flex list-none gap-px overflow-x-auto scroll-px-8 px-0 py-0.5 shows-more-x [scrollbar-width:none] touch:-mx-3 @min-[720px]/settings:mx-0 @min-[720px]/settings:flex-col @min-[720px]/settings:overflow-visible @min-[720px]/settings:py-0"
@@ -76,13 +79,11 @@ const FRAMED = cx(
 
 const MEASURE = "min-w-0 @min-[780px]/settings:max-w-[780px]"
 
-export function SettingsSection({ kind, children }: { readonly kind: NamedSection; readonly children: ReactNode }) {
+export function SettingsSection({ kind, note, children }: { readonly kind: NamedSection; readonly note: string | null; readonly children: ReactNode }) {
   const heading = useId()
   return (
     <section aria-labelledby={heading} data-settings-section={kind} className={cx("flex min-w-0 flex-col gap-4", LANDS)}>
-      <h2 id={heading} className="m-0 text-eyebrow uppercase text-faint">
-        {sectionNamed(kind).words}
-      </h2>
+      <Eyebrow level="h2" id={heading} name={sectionNamed(kind).words} note={note} />
       <div className={GROUPS}>{children}</div>
     </section>
   )
@@ -97,6 +98,7 @@ function Rail({ sections, current, onGo }: { readonly sections: readonly NamedSe
     if (list !== null && press !== null) scroll.revealAcross(press, list)
   }, [current, scroll, row.seen])
   return (
+    <div className={RAIL_COLUMN}>
     <nav aria-label="Settings sections" className={RAIL}>
       <ul ref={row.ref} className={RAIL_ROWS}>
         {sections.map((kind) => (
@@ -109,18 +111,28 @@ function Rail({ sections, current, onGo }: { readonly sections: readonly NamedSe
         ))}
       </ul>
     </nav>
+    </div>
   )
 }
 
 type Watch = { readonly page: Ref<HTMLDivElement>; readonly onScroll: () => void; readonly onTouched: () => void }
 
-function SettingsFrame({ title, rail, watch, children }: { readonly title: string; readonly rail: ReactNode; readonly watch: Watch | null; readonly children: ReactNode }) {
+function SettingsHead({ title, sub }: { readonly title: string; readonly sub: string | null }) {
+  return (
+    <header className="flex min-w-0 flex-col gap-1">
+      <h1 className="m-0 min-w-0 text-page-heading font-semibold text-ink [overflow-wrap:anywhere]">{title}</h1>
+      {sub === null ? null : <p className="m-0 text-meta text-muted">{sub}</p>}
+    </header>
+  )
+}
+
+function SettingsFrame({ title, sub, rail, watch, children }: { readonly title: string; readonly sub: string | null; readonly rail: ReactNode; readonly watch: Watch | null; readonly children: ReactNode }) {
   const touched = watch?.onTouched
   return (
     <div ref={watch?.page} data-settings="" className="relative min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings" onScroll={watch?.onScroll} onWheel={touched} onTouchStart={touched} onPointerDown={touched} onKeyDown={touched}>
       <div data-settings-top="" className={cx("scroll-mt-6", rail === null ? "flex flex-col gap-4" : FRAMED)}>
         <div className={cx(MEASURE, "[grid-area:head]")}>
-          <PageHead title={title} />
+          <SettingsHead title={title} sub={sub} />
         </div>
         {rail}
         <div data-settings-measure="" className={cx(MEASURE, "flex flex-col gap-4 [grid-area:body]")}>
@@ -134,9 +146,9 @@ function SettingsFrame({ title, rail, watch, children }: { readonly title: strin
 function OwnSettings({ title, phone }: { readonly title: string; readonly phone: ThisPhone }) {
   const heading = useId()
   return (
-    <SettingsFrame title={title} rail={null} watch={null}>
+    <SettingsFrame title={title} sub={null} rail={null} watch={null}>
       <div data-settings-section="phone" className={GROUP}>
-        <GroupHeading id={heading}>{phone.words.title}</GroupHeading>
+        <Eyebrow level="h3" id={heading} name={phone.words.title} note={null} />
         <SettingsCard>
           <ThisPhoneSection phone={phone} />
         </SettingsCard>
@@ -194,7 +206,7 @@ function SectionedPage({ title, kinds, first, home, onShown, children }: {
   }
   const watch: Watch = { page: pageRef, onScroll: scrolled, onTouched: () => void (held.current = null) }
   return (
-    <SettingsFrame title={title} rail={<Rail sections={kinds} current={current} onGo={goTo} />} watch={watch}>
+    <SettingsFrame title={title} sub={SETTINGS_SUB} rail={<Rail sections={kinds} current={current} onGo={goTo} />} watch={watch}>
       <div className="flex min-w-0 flex-col gap-8">{children}</div>
     </SettingsFrame>
   )
@@ -208,7 +220,7 @@ function PageOf({ kinds, children }: { readonly kinds: readonly NamedSection[]; 
   const shown = kinds.filter((kind) => kind !== "updates" || port.updates !== null)
   if (shown.length < 2)
     return (
-      <SettingsFrame title={SETTINGS_TITLE} rail={null} watch={null}>
+      <SettingsFrame title={SETTINGS_TITLE} sub={SETTINGS_SUB} rail={null} watch={null}>
         {children}
       </SettingsFrame>
     )

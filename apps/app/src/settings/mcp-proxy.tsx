@@ -330,7 +330,7 @@ export function McpProxyRows({ listed, state, calls, at }: { readonly listed: Li
         empty={emptyWords[rows.kind]}
       />
       {rows.kind === "refused" ? (
-        <p role="alert" className="m-0 py-1 pl-3 text-meta text-red">
+        <p role="alert" className="m-0 py-1 row-inset-3 text-meta text-red">
           {rows.why}
         </p>
       ) : null}

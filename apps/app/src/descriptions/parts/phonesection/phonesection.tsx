@@ -22,14 +22,14 @@ export const DrawnPhoneSection = drawn(PhoneSection, () => (
     {({ port, at, here }) => {
       const every = everyMachineOf(at.facts.machines, here)
       return (
-        <SettingsSection kind="phone">
+        <SettingsSection kind="phone" note={null}>
           {every.length === 0 ? (
             <p role="status" className="m-0 break-words text-meta text-muted">
               The phone appears when this machine answers.
             </p>
           ) : (
             every.map((machine) => (
-              <Group key={machine.value} name={machineHeadingOf(machine.label)}>
+              <Group key={machine.value} name={machineHeadingOf(machine.label)} note={null}>
                 <Phone sections={port.sections} machine={machine} now={at.facts.now} />
               </Group>
             ))

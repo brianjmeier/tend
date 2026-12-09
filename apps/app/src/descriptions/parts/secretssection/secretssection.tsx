@@ -9,6 +9,8 @@ import type { SettingsAt } from "../settingrow/settingrow"
 import { InSettings } from "../settings/opened"
 import { SettingsSection } from "../settingspage/settingspage"
 
+const ONLY_KEPT = "only ones already kept"
+
 const EVERY_GARDEN_READS = "every garden reads the secrets kept here"
 
 export const NONE_KEPT = "No secret is kept yet. A Tendy asks you for one when a garden needs it."
@@ -30,7 +32,7 @@ function Secrets({ keep, at }: { readonly keep: KeepSecret; readonly at: Setting
 export const DrawnSecretsSection = drawn(SecretsSection, () => (
   <InSettings>
     {({ port, at }) => (
-      <SettingsSection kind="secrets">
+      <SettingsSection kind="secrets" note={ONLY_KEPT}>
         <Secrets keep={port.sections.keepSecret} at={at} />
       </SettingsSection>
     )}

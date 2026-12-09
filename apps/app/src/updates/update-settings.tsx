@@ -70,7 +70,7 @@ export function UpdateSettings({ port }: { readonly port: UpdatesPort }) {
   const progress = snapshot === null ? null : progressOf(snapshot)
   return (
     <section aria-label="Updates" className="text-ui text-ink">
-      <div data-update-row="" className="flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2">
+      <div data-update-row="" className="flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2 row-inset">
         {line === null || line.kind === "running" ? null : <span className="font-mono text-fact text-muted">{snapshot?.staged?.buildId ?? snapshot?.currentVersion}</span>}
         <span className="min-w-0 flex-1 break-words">
           {line === null ? "…" : line.words}
@@ -79,7 +79,7 @@ export function UpdateSettings({ port }: { readonly port: UpdatesPort }) {
         {line === null || line.kind !== "news" || line.press === null ? null : <UpdatePressButton port={port} press={line.press} accept={accept} fail={fail} />}
       </div>
       {kept === null || snapshot === null || snapshot.kept === null ? null : (
-        <div data-update-kept="" className="flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2">
+        <div data-update-kept="" className="flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2 row-inset">
           <span className="min-w-0 flex-1 break-words">{kept.words}</span>
         </div>
       )}

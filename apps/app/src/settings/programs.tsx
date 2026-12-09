@@ -127,7 +127,7 @@ function ProgramOffers({ rowAt, kept, fields, adding }: { readonly rowAt: RowAt;
   }
   const add = async (entry: Json): Promise<void> => setNotice(await adding.onSave(entry))
   return (
-    <div ref={group} role="group" aria-label="Add a program" className="flex flex-col gap-2 border-b border-line py-2 pl-3" onKeyDown={onKeyDown}>
+    <div ref={group} role="group" aria-label="Add a program" className="flex flex-col gap-2 border-b border-line py-2 row-inset-3" onKeyDown={onKeyDown}>
       {shown.offers.length === 0 ? null : (
         <ul aria-label="Programs Tend can run" className="m-0 list-none p-0">
           {shown.offers.map((offer) => (

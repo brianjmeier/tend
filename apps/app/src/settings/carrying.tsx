@@ -9,7 +9,7 @@ import type { GardenRowAt } from "./row-at"
 import { isHere, shownItems } from "./edits"
 import { readingKey, useGardenReading, usePendingFocus, type GardenReading, type ReadGarden } from "./garden-reading"
 import { Note } from "./note"
-import { ROW } from "./row"
+import { ROW, UNDER_ROW } from "./row"
 import type { DeclaredState } from "./use-declared"
 
 export type ReadCarried = ReadGarden<RolesCarried>
@@ -25,7 +25,7 @@ function Line({ line, role, onRemove }: { readonly line: CarryLine; readonly rol
   const removes = line.removes
   return (
     <div data-carried={line.toolkit}>
-      <div className={cx(ROW, "flex-wrap pl-[24px]")}>
+      <div className={cx(UNDER_ROW, "flex-wrap")}>
         <span className="min-w-[180px] flex-1 break-words font-semibold">{line.name}</span>
         <span className="break-words text-meta text-muted">{line.words}</span>
         {removes === null ? null : (
@@ -35,7 +35,7 @@ function Line({ line, role, onRemove }: { readonly line: CarryLine; readonly rol
           </button>
         )}
       </div>
-      {line.fault === null ? null : <p className="m-0 break-words pb-1 pl-[24px] text-meta text-red">{line.fault}</p>}
+      {line.fault === null ? null : <p className="m-0 break-words pb-1 row-inset-6 text-meta text-red">{line.fault}</p>}
     </div>
   )
 }
@@ -51,7 +51,7 @@ function Row({ row, onAdd, onRemove }: { readonly row: CarryRow; readonly onAdd:
         <span className="min-w-0 flex-1 break-words font-medium">{row.name}</span>
         {items.length === 0 ? null : <PressMenu kind="quiet" label={`Add a toolkit to ${row.name}`} menuLabel={`Add a toolkit to ${row.name}`} word="Add a toolkit" glyph={<Icon name="plus" size={14} />} width={280} items={items} />}
       </div>
-      {row.gone === null ? null : <p className="m-0 break-words pb-1 pl-[24px] text-meta text-red">{row.gone}</p>}
+      {row.gone === null ? null : <p className="m-0 break-words pb-1 row-inset-6 text-meta text-red">{row.gone}</p>}
       {row.lines.map((line) => (
         <Line key={`${line.words} ${line.toolkit}`} line={line} role={row.name} onRemove={onRemove} />
       ))}
