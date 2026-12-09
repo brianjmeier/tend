@@ -217,11 +217,27 @@ const KIT_MOVE: MoveWaiting = {
   waiting: [KIT_MOSS, HOLDING],
 }
 
+const KIT_LANDS: Ask = {
+  ...KIT_PROPOSES,
+  id: AskId.spelled("ask-kit-lands"),
+  key: "lands",
+  context: "#479 waits on CI red at its head; #482 is ready once it lands.",
+  questions: [yesOrNo("Merge #479 without its CI?", "Merge", "It lands as it stands.", "Wait", "It waits for CI.")],
+}
+
+const withReference = (value: Json): Json => {
+  const listed = value as { readonly items: readonly Record<string, Json>[] }
+  return { ...listed, items: listed.items.map((item, at) => (at === 0 ? { ...item, reference: "#482" } : item)) } as Json
+}
+
 const holdingMore = (data: Data): Data => ({
   ...data,
   moves: [KIT_MOVE],
-  asks: [...data.asks, KIT_PROPOSES],
-  tendies: data.tendies.map((tendy) => (tendy.id === HOLDING ? { ...tendy, holds: { toolkits: [{ toolkit: ToolkitId.spelled("follow-ups"), name: "Follow-ups", from: [{ kind: "garden", at: KIT_HERE }] }], listeners: [], looking: { kind: "looks" } } } : tendy)),
+  asks: [...data.asks, KIT_PROPOSES, KIT_LANDS],
+  tendies: data.tendies.map((tendy) => {
+    const read = { ...tendy, readings: tendy.readings.map((reading) => (reading.read.kind === "read" && reading.source.name === "databases.leases" ? { ...reading, read: { ...reading.read, value: withReference(reading.read.value) } } : reading)) }
+    return tendy.id === HOLDING ? { ...read, holds: { toolkits: [{ toolkit: ToolkitId.spelled("follow-ups"), name: "Follow-ups", from: [{ kind: "garden", at: KIT_HERE }] }], listeners: [], looking: { kind: "looks" } } } : read
+  }),
 })
 
 export const kitData = (): Data => holdingMore(linkDownFixture())
