@@ -242,7 +242,7 @@ describe("the board filled for a Tendy", () => {
       facts: ["working", "in Home", "5 Tendies"],
       heard: null,
     })
-    expect(gardenFactsOf(opened(REED), data, FIXTURE_NOW).header.facts).toEqual(["idle", "in Moss"])
+    expect(gardenFactsOf(opened(REED), data, FIXTURE_NOW).header.facts).toEqual(["needs you", "in Moss"])
   })
 
   test("a fork that waits for its starter's turn to end says so in its own view's state and on its row in the sidebar, while the starter's turn runs", () => {
@@ -617,7 +617,7 @@ describe("which Tendies a row started", () => {
   test("the count of a garden's Tendies leaves its helpers out", () => {
     expect([opened(FERN), opened(REED), HOME].map((subject) => gardenFactsOf(subject, data, FIXTURE_NOW).header.facts)).toEqual([
       ["silent 18 min", "in Home", "1 Tendy"],
-      ["idle", "in Moss"],
+      ["needs you", "in Moss"],
       ["8 Tendies"],
     ])
   })
@@ -1447,8 +1447,8 @@ test("a Tendy started 16 hours ago whose last turn ended a minute ago counts 1m 
   const mossOf = (data: Data) => data.tendies.find((one) => one.id === MOSS)!
   const mossRow = (data: Data) => gardenTreeOf(data, FIXTURE_NOW)!.gardens.find((one) => one.id === MOSS)!
   expect([
-    stateWordsOf(mossOf(aged({ kind: "idle" })), FIXTURE_NOW),
-    stateWordsOf(mossOf(aged({ kind: "working", verb: "Reading" })), FIXTURE_NOW),
+    stateWordsOf(aged({ kind: "idle" }), mossOf(aged({ kind: "idle" })), FIXTURE_NOW),
+    stateWordsOf(aged({ kind: "working", verb: "Reading" }), mossOf(aged({ kind: "working", verb: "Reading" })), FIXTURE_NOW),
     gardenFactsOf(opened(MOSS), aged({ kind: "idle" }), FIXTURE_NOW).details.state.split(" · ").slice(0, 2).join(" · "),
     gardenFactsOf(opened(MOSS), aged({ kind: "working", verb: "Reading" }), FIXTURE_NOW).details.state.split(" · ").slice(0, 2).join(" · "),
     mossRow(aged({ kind: "idle" })).age,

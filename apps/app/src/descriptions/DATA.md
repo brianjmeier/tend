@@ -36,8 +36,10 @@ export const DrawnNeed = drawn(Need, ({ props }) => (
 ```
 
 A lookup two parts share is one function in `live.tsx` (`tendyIn`, `whoIn`,
-`askIn`, `asksUnder`). Build on the view package's own helpers (`askViewOf`,
-`faceOf`, `machineWords`, `ageOf`) rather than restating them.
+`askIn`, `needsUnder`). Whether a Tendy calls on the person is `callsOf` in
+`packages/view/src/calls.ts`, and its face is `faceIn` there. Build on the view
+package's own helpers (`askViewOf`, `machineWords`, `ageOf`) rather than
+restating them.
 
 ## Acting
 

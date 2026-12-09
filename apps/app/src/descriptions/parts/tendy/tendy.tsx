@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
 
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
-import { faceOf, shownNameOf } from "../../../../../../packages/view/src/index"
+import { shownNameOf } from "../../../../../../packages/view/src/index"
+import { faceIn } from "../../../../../../packages/view/src/calls"
 import { printedFor } from "../../../shell/keys"
 import { Sprite } from "../../../face/sprite"
 import { cx } from "../../../kit/icons"
@@ -194,7 +195,7 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
             <div className="flex min-w-0 flex-none items-center gap-2 border-b border-line pb-2">
               {fullTurn ? (
                 <span aria-hidden="true" className="hidden flex-none keyboard:inline-flex">
-                  <Sprite palette={who.palette} size="mark" pose={faceOf(planted.state).pose} ahead={null} />
+                  <Sprite palette={who.palette} size="mark" pose={faceIn(live.data, planted).pose} ahead={null} />
                 </span>
               ) : null}
               <Standing tendy={tendy} />
@@ -211,7 +212,7 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
         ) : null}
         <Tip text={words} keys={keys}>
           <button ref={press} type="button" data-tendy-press="" aria-label={words} aria-expanded={kept.open} className={cx("pointer-events-auto relative flex-none cursor-pointer rounded-full border-0 bg-transparent p-0", fullTurn && "keyboard:hidden", FOCUS_RING)} onClick={toggle}>
-            <Sprite palette={who.palette} size="seated" pose={faceOf(planted.state).pose} ahead={null} />
+            <Sprite palette={who.palette} size="seated" pose={faceIn(live.data, planted).pose} ahead={null} />
             {waitsOnYou(live, tendy) ? <span data-waits-dot="" aria-hidden="true" className="absolute top-0 right-0 size-2.5 rounded-full bg-waits ring-2 ring-paper" /> : null}
           </button>
         </Tip>

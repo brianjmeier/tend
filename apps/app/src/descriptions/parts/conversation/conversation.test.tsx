@@ -439,7 +439,8 @@ test("with no standing the bubble's first line says its Tendy's state words alon
 
 test("a Tendy waiting on the person says so in its bubble's first line, never an empty line", () => {
   const waiting = fixture().tendies.find((one) => one.state.kind === "waitingOnYou")!.state
-  const data: Data = { ...fixture(), tendies: fixture().tendies.map((tendy) => (tendy.id === MOSS_GARDEN ? { ...tendy, state: waiting } : tendy)) }
+  const asked = waiting.kind === "waitingOnYou" ? waiting.ask : null
+  const data: Data = { ...fixture(), asks: fixture().asks.map((ask) => (ask.id === asked ? { ...ask, from: MOSS_GARDEN } : ask)), tendies: fixture().tendies.map((tendy) => (tendy.id === MOSS_GARDEN ? { ...tendy, state: waiting } : tendy)) }
   const { view } = drawnAt(900, data)
   expect(opened(view).querySelector("[data-standing]")?.textContent ?? null).toMatch(/^Needs you · /)
 })

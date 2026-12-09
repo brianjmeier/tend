@@ -144,17 +144,20 @@ export const WAITING_FOR_AN_AGENT = "waiting for an agent"
 
 const quiet = (word: string): Face => ({ state: "idle", dot: "none", pose: "quiet", word })
 
-export const faceOf = (state: WorkState): Face => {
+const NEEDS: Face = { state: "needs", dot: "you", pose: "attentive", word: "needs you" }
+
+export const faceOf = (state: WorkState, calls: boolean): Face => {
+  if (calls) return NEEDS
   switch (state.kind) {
     case "working":
       return { state: "working", dot: "none", pose: "working", word: "working" }
-    case "waitingOnYou":
-      return { state: "needs", dot: "you", pose: "attentive", word: "needs you" }
     case "stalled":
       return { state: "idle", dot: "stall", pose: "quiet", word: `silent ${span(state.silentFor)}` }
     case "waits":
       return quiet(`waits for ${state.forStep}`)
     case "idle":
+    case "waitingOnYou":
+    case "chooses":
       return quiet("idle")
     case "held":
       return quiet(WAITING_FOR_AN_AGENT)
@@ -162,8 +165,6 @@ export const faceOf = (state: WorkState): Face => {
       return quiet(state.revival.kind === "refused" ? "not revived after a restart" : "interrupted by a restart")
     case "moving":
       return quiet(`moving to ${placeWordsOf(state.to)}`)
-    case "chooses":
-      return { state: "needs", dot: "you", pose: "attentive", word: "needs you" }
   }
 }
 

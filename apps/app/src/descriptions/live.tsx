@@ -86,11 +86,6 @@ export const ownAskIn = (live: Live, id: string): AskView | null => {
 
 const under = (data: Data, id: TendyId): readonly TendyId[] => [id, ...data.tendies.filter((tendy) => tendy.parent === id).flatMap((tendy) => under(data, tendy.id))]
 
-export const asksUnder = (live: Live, id: TendyId): readonly AskView[] => {
-  const inside = new Set<string>(under(live.data, id))
-  return live.data.asks.filter((ask) => inside.has(ask.from)).flatMap((ask) => askIn(live, ask.id) ?? [])
-}
-
 export type Needed = { readonly key: string; readonly asker: string; readonly line: string; readonly alone: string; readonly on: "you" | "link"; readonly open: Act }
 
 export const neededOfAsk = (ask: AskView): Needed => ({ key: ask.key, asker: ask.who.id, line: `${askerWords(ask.who.name)}: ${ask.line}`, alone: ask.line, on: "you", open: ask.open })

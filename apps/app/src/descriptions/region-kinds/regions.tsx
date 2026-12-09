@@ -203,8 +203,8 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
   const refused = view.waiting.filter((line) => line.refused !== null).length
   const blocking = view.asks.filter((ask) => ask.wentAheadOn === null)
   const wentAhead = view.asks.length - blocking.length
-  const waiting = blocking.length + view.troubles.length + refused
-  const shown = waiting + wentAhead + view.waiting.length - refused
+  const waiting = view.asks.length + view.troubles.length + refused
+  const shown = waiting + view.waiting.length - refused
   return (
     <>
       <RegionHeading

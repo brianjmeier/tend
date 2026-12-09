@@ -688,7 +688,7 @@ describe("the design's keys", () => {
   })
 
   test("the person's Stop reads at rest in the sidebar and in the bubble's head as soon as the daemon answers, with no step that says stopping", async () => {
-    const withLinden = (state: Data["tendies"][number]["state"]): Data => ({ ...fixture(), tendies: fixture().tendies.map((one) => (one.id === WREN ? { ...one, state } : one)) })
+    const withLinden = (state: Data["tendies"][number]["state"]): Data => ({ ...fixture(), asks: fixture().asks.filter((ask) => ask.from !== WREN), tendies: fixture().tendies.map((one) => (one.id === WREN ? { ...one, state } : one)) })
     const daemon: { show: (data: Data) => void } = { show: () => {} }
     const { client } = mounted({ stream: [withLinden({ kind: "working", verb: "working" })], script: { ...NO_TRANSCRIPT, "tendies.stop": () => {
       daemon.show(withLinden({ kind: "idle" }))

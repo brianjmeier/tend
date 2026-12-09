@@ -28,7 +28,7 @@ describe("Region of a garden's Needs you", () => {
   test("draws a card for each open ask with who asks, how long ago, the question and its lettered options, under a heading that counts them", () => {
     const { view } = drawnIn(fixture(), MOSS)
     const cap = within(card(view.container, CAP))
-    expect(heading(view.container)).toBe("Needs you11 went ahead")
+    expect(heading(view.container)).toBe("Needs you21 went ahead")
     expect([cap.getByText("Linden"), cap.getByText("Fixer"), cap.getByText("Moss"), cap.getByText("41m"), cap.getByText("Cap per endpoint, or per plan?")].every(Boolean)).toBe(true)
     expect(cap.getAllByRole("button").map((button) => button.textContent)).toEqual(["A · Per endpoint", "B · Per plan", "Clear", "Open"])
     expect(view.container.querySelectorAll("[data-ask]").length).toBe(2)
@@ -55,7 +55,7 @@ describe("Region of a garden's Needs you", () => {
     const cap = data.asks.find((one) => one.id === CAP)!
     const proposals = { ...cap, id: AskId.spelled("ask-proposals"), key: "proposals", askedBy: "proposal" as const, wait: { kind: "nothing" as const } }
     const { view } = drawnIn({ ...data, asks: [...data.asks, proposals] }, MOSS)
-    expect([heading(view.container), card(view.container, proposals.id).closest("[aria-labelledby]")]).toEqual(["Needs you21 went ahead", null])
+    expect([heading(view.container), card(view.container, proposals.id).closest("[aria-labelledby]")]).toEqual(["Needs you31 went ahead", null])
   })
 
   test("a lettered option pressed sends one answer with its ask and label", async () => {
@@ -94,7 +94,7 @@ describe("Region of a garden's Needs you, an ask a Tendy went ahead on", () => {
     const { view } = drawnIn(reversed(fixture()), MOSS)
     const keys = [...view.container.querySelectorAll<HTMLElement>("[data-ask]")].map((one) => one.dataset.ask)
     const went = view.getByRole("region", { name: "Went ahead on: The install stays refused." })
-    expect([keys, heading(view.container)]).toEqual([[CAP, GATE], "Needs you11 went ahead"])
+    expect([keys, heading(view.container)]).toEqual([[CAP, GATE], "Needs you21 went ahead"])
     expect([card(view.container, CAP).compareDocumentPosition(went) & Node.DOCUMENT_POSITION_FOLLOWING, went.contains(card(view.container, GATE)), went.contains(card(view.container, CAP))]).toEqual([Node.DOCUMENT_POSITION_FOLLOWING, true, false])
   })
 
@@ -109,7 +109,7 @@ describe("Region of a garden's Needs you, an ask a Tendy went ahead on", () => {
     const header = view.container.querySelector("header")!
     const spokenCounts = [...header.querySelectorAll("span")].filter((one) => one.textContent !== "" && one.closest("[aria-hidden]") === null)
     const went = view.getByRole("region", { name: "Went ahead on: The install stays refused." })
-    expect([within(header).getByRole("heading").getAttribute("aria-label"), spokenCounts.map((one) => one.textContent), went.getAttribute("aria-label")]).toEqual(["Needs you: 1 waiting on you, 1 went ahead", [], null])
+    expect([within(header).getByRole("heading").getAttribute("aria-label"), spokenCounts.map((one) => one.textContent), went.getAttribute("aria-label")]).toEqual(["Needs you: 2 waiting on you, 1 went ahead", [], null])
   })
 
   test("with only asks that block, its heading says only what waits on you", () => {

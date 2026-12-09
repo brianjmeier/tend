@@ -3,7 +3,8 @@ import { Fragment, useEffect, useState } from "react"
 import type { Call, Called } from "../../../../packages/client/src/index"
 import type { TendyHosting, TendyId } from "../../../../packages/protocol/src/index"
 import { whenWords } from "../../../../packages/view/src/age"
-import { faceOf, HOME_NAME, isListed, type Data, type Tendy } from "../../../../packages/view/src/index"
+import { HOME_NAME, isListed, type Data, type Tendy } from "../../../../packages/view/src/index"
+import { faceIn } from "../../../../packages/view/src/calls"
 import { hereMachineOf, machineWordsAt } from "../../../../packages/view/src/machines"
 import { cx } from "../kit/icons"
 import { Press } from "../kit/primitives"
@@ -48,9 +49,9 @@ const reviewedName = (data: Data, reviewer: Tendy): string => {
   return reviewed.parent === null ? HOME_NAME : reviewed.name
 }
 
-const stateFacts = (reviewer: Tendy): readonly string[] => {
+const stateFacts = (data: Data, reviewer: Tendy): readonly string[] => {
   if (reviewer.state.kind === "idle" || reviewer.state.kind === "working") return []
-  const word = faceOf(reviewer.state).word
+  const word = faceIn(data, reviewer).word
   return [`${word.slice(0, 1).toUpperCase()}${word.slice(1)}`]
 }
 
@@ -58,7 +59,7 @@ const judgedWords = (reviewer: Tendy, now: number): string => (reviewer.activeAt
 
 function Reviewer({ data, now, hosting, reviewer, onOpen }: { readonly data: Data; readonly now: number; readonly hosting: ReadHosting; readonly reviewer: Tendy; readonly onOpen: (tendy: TendyId) => void }) {
   const program = useProgram(hosting, reviewer.id, `${reviewer.state.kind} ${reviewer.activeAt}`)
-  const facts = [...stateFacts(reviewer), `On ${machineWordsAt(hereMachineOf(data))(reviewer.machine)}`, ...(program.kind === "read" ? program.words : []), judgedWords(reviewer, now)]
+  const facts = [...stateFacts(data, reviewer), `On ${machineWordsAt(hereMachineOf(data))(reviewer.machine)}`, ...(program.kind === "read" ? program.words : []), judgedWords(reviewer, now)]
   return (
     <li data-reviewer={reviewer.id} className={cx(ROW, "flex-wrap")}>
       <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-0.5">

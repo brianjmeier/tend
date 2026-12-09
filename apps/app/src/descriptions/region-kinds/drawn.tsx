@@ -51,7 +51,7 @@ function Note({ by, at, text }: { readonly by: string; readonly at: string; read
 }
 
 function Chip({ state }: { readonly state: WorkState }) {
-  const face = faceOf(state)
+  const face = faceOf(state, state.kind === "waitingOnYou" || state.kind === "chooses")
   return (
     <span data-chip="" className="inline-flex items-center gap-[6px] self-start text-meta">
       <StateDot state={ROW_STATE[face.state]} size={8} className="" />

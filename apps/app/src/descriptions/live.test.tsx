@@ -6,7 +6,7 @@ import { cleanup, render } from "@testing-library/react"
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import type { Act } from "./acts"
-import { askIn, asksUnder, GARDEN_IN_VIEW, type Live, LiveData, Reading, tendyIn } from "./live"
+import { askIn, GARDEN_IN_VIEW, needsUnder, type Live, LiveData, Reading, tendyIn } from "./live"
 import { openGarden } from "../transcript/tendy-refs"
 import { drawnLiveAt, MOSS_GARDEN, wrenHelpsMoss } from "../../test-support/descriptions/seen-live"
 
@@ -30,12 +30,12 @@ test("a name the live data does not hold draws one plain line saying so in words
   expect(view.container.textContent).toBe("That Tendy is not here.")
 })
 
-test("an ask is read with its asker, and the asks under a garden are its own and every garden inside it", () => {
+test("an ask is read with its asker, and what a garden needs of you is its own and every garden's inside it", () => {
   const live = liveOf([])
   expect(askIn(live, "ask-cap")?.who.name).toBe("Linden")
   expect(askIn(live, "nobody")).toBeNull()
-  expect(asksUnder(live, TendyId.spelled("t-moss")).map((ask) => String(ask.ask))).toEqual(["ask-cap", "ask-gate"])
-  expect(asksUnder(live, TendyId.spelled("t-fern"))).toEqual([])
+  expect(needsUnder(live, TendyId.spelled("t-moss")).map((need) => [need.key, need.on])).toEqual([["ask-cap", "you"], ["ask-gate", "you"], ["call-2", "you"], ["call-1", "link"]])
+  expect(needsUnder(live, TendyId.spelled("t-fern"))).toEqual([])
 })
 
 test("a part sends what a press does as the app's own act", () => {

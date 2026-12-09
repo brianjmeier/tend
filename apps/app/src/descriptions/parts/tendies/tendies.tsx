@@ -1,6 +1,5 @@
 import { Tendies } from "../../../../../../packages/kit/src/parts/tendies/tendies"
-import type { FaceState } from "../../../../../../packages/view/src/index"
-import { faceStateOf } from "../../../../../../packages/view/src/calls"
+import { faceOf, type FaceState } from "../../../../../../packages/view/src/index"
 import { Reading, type Live } from "../../live"
 import { drawn } from "../drawing"
 import { Card } from "../../card"
@@ -15,7 +14,7 @@ const COLUMNS: readonly { readonly state: FaceState; readonly name: string }[] =
 
 const WORDS = { away: "The garden in view is not here." } as const
 
-const stateOf = (grown: Grown): FaceState => faceStateOf(grown.needs.some((need) => need.on === "you"), grown.tendy.state)
+const stateOf = (grown: Grown): FaceState => faceOf(grown.tendy.state, grown.needs.some((need) => need.on === "you")).state
 
 type Column = (typeof COLUMNS)[number] & { readonly held: readonly Grown[] }
 

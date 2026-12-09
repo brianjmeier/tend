@@ -7,21 +7,26 @@ import { activityOf, boardOf, faceOf, offeredFirstOf, type Activity, type Face }
 const SINCE = "2026-11-11T11:00:00Z"
 
 describe("a face", () => {
-  const cases: readonly (readonly [string, WorkState, Face])[] = [
-    ["working", { kind: "working", verb: "reading" }, { state: "working", dot: "none", pose: "working", word: "working" }],
-    ["waiting on the person", { kind: "waitingOnYou", ask: AskId.spelled("ask-1"), since: SINCE }, { state: "needs", dot: "you", pose: "attentive", word: "needs you" }],
-    ["stalled under an hour", { kind: "stalled", silentFor: 18 * 60_000 }, { state: "idle", dot: "stall", pose: "quiet", word: "silent 18 min" }],
-    ["stalled for hours", { kind: "stalled", silentFor: 150 * 60_000 }, { state: "idle", dot: "stall", pose: "quiet", word: "silent 2 h" }],
-    ["waiting for a step", { kind: "waits", forStep: "spec" }, { state: "idle", dot: "none", pose: "quiet", word: "waits for spec" }],
-    ["idle", { kind: "idle" }, { state: "idle", dot: "none", pose: "quiet", word: "idle" }],
-    ["stopped by the daemon", { kind: "stoppedByDaemon", revival: { kind: "untried" } }, { state: "idle", dot: "none", pose: "quiet", word: "interrupted by a restart" }],
-    ["stopped by the daemon, its revival refused", { kind: "stoppedByDaemon", revival: { kind: "refused", why: "its role is gone" } }, { state: "idle", dot: "none", pose: "quiet", word: "not revived after a restart" }],
-    ["held for an agent", { kind: "held", until: { kind: "checking" } }, { state: "idle", dot: "none", pose: "quiet", word: "waiting for an agent" }],
+  const NEEDS: Face = { state: "needs", dot: "you", pose: "attentive", word: "needs you" }
+  const cases: readonly (readonly [string, WorkState, boolean, Face])[] = [
+    ["working", { kind: "working", verb: "reading" }, false, { state: "working", dot: "none", pose: "working", word: "working" }],
+    ["waiting on the person, with a call on them", { kind: "waitingOnYou", ask: AskId.spelled("ask-1"), since: SINCE }, true, NEEDS],
+    ["waiting on the person, its ask gone", { kind: "waitingOnYou", ask: AskId.spelled("ask-1"), since: SINCE }, false, { state: "idle", dot: "none", pose: "quiet", word: "idle" }],
+    ["choosing a machine, with a call on the person", { kind: "chooses", to: "devbox" }, true, NEEDS],
+    ["stalled under an hour", { kind: "stalled", silentFor: 18 * 60_000 }, false, { state: "idle", dot: "stall", pose: "quiet", word: "silent 18 min" }],
+    ["stalled for hours", { kind: "stalled", silentFor: 150 * 60_000 }, false, { state: "idle", dot: "stall", pose: "quiet", word: "silent 2 h" }],
+    ["waiting for a step", { kind: "waits", forStep: "spec" }, false, { state: "idle", dot: "none", pose: "quiet", word: "waits for spec" }],
+    ["idle", { kind: "idle" }, false, { state: "idle", dot: "none", pose: "quiet", word: "idle" }],
+    ["idle, with an ask it went ahead on", { kind: "idle" }, true, NEEDS],
+    ["stopped by the daemon", { kind: "stoppedByDaemon", revival: { kind: "untried" } }, false, { state: "idle", dot: "none", pose: "quiet", word: "interrupted by a restart" }],
+    ["stopped by the daemon, its revival refused, Automations off", { kind: "stoppedByDaemon", revival: { kind: "refused", why: "its role is gone" } }, false, { state: "idle", dot: "none", pose: "quiet", word: "not revived after a restart" }],
+    ["stopped by the daemon, its revival refused, calling on the person", { kind: "stoppedByDaemon", revival: { kind: "refused", why: "its role is gone" } }, true, NEEDS],
+    ["held for an agent", { kind: "held", until: { kind: "checking" } }, false, { state: "idle", dot: "none", pose: "quiet", word: "waiting for an agent" }],
   ]
 
-  cases.forEach(([name, state, face]) => {
+  cases.forEach(([name, state, calls, face]) => {
     test(`resolves ${name}`, () => {
-      expect(faceOf(state)).toEqual(face)
+      expect(faceOf(state, calls)).toEqual(face)
     })
   })
 })

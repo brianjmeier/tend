@@ -2,7 +2,8 @@ import type { ReactNode } from "react"
 
 import { Plot } from "../../../../../../packages/kit/src/parts/plot/plot"
 import { standingOf, stateWordsOf } from "../../../../../../packages/view/src/fill"
-import { faceOf, type AskWho, type Pose, type Tendy } from "../../../../../../packages/view/src/index"
+import { type AskWho, type Pose, type Tendy } from "../../../../../../packages/view/src/index"
+import { faceIn } from "../../../../../../packages/view/src/calls"
 import { heardWords } from "../../../../../../packages/view/src/machines"
 import { Sprite } from "../../../face/sprite"
 import { cx } from "../../../kit/icons"
@@ -31,10 +32,10 @@ export const grownOf = (live: Live, id: string): Grown | null => {
   const tendy = tendyIn(live.data, id)
   const who = whoIn(live.data, id)
   if (tendy === null || who === null) return null
-  const said = stateWordsOf(tendy, live.now)
+  const said = stateWordsOf(live.data, tendy, live.now)
   const needs = needsUnder(live, tendy.id)
   const asked = needs.filter((need) => need.on === "you").length
-  return { tendy, who, pose: faceOf(tendy.state).pose, standing: standingOf(tendy.standing, live.now), word: said.word, since: sinceOf(asked, tendy.standing.kind === "set" ? [] : said.age), needs }
+  return { tendy, who, pose: faceIn(live.data, tendy).pose, standing: standingOf(tendy.standing, live.now), word: said.word, since: sinceOf(asked, tendy.standing.kind === "set" ? [] : said.age), needs }
 }
 
 const statusOf = (grown: Grown, column: string | null, live: Live, placeOf: (machine: string) => string): string =>

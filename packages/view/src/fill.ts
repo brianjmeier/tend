@@ -95,7 +95,7 @@ import {
   type RowsRead,
 } from "./index"
 import { ageOf, whenWords } from "./age"
-import { callsOf, callsOnYou, faceStateOf, stateCallWords } from "./calls"
+import { callsOf, callsOnYou, faceIn, stateCallWords } from "./calls"
 import { piecesOf, presser, type PressedOn, type PressShown } from "./press"
 import { askLineOf, askViewOf } from "./asks"
 import { holdsViewOf } from "./holds"
@@ -196,10 +196,9 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     const ask = askOf(tendy)
     return ask === undefined || ask.questions.length === 0 ? "" : askLineOf(ask)
   }
-  const needsYou = (tendy: Tendy): boolean => [tendy, ...helpersOf(tendy.id)].some((one) => callsOnYou(data, one))
   const saidOf = (tendy: Tendy): string => [standingOf(tendy.standing, now), tendy.line].find(isWords) ?? ""
-  const unrevivedOf = (tendy: Tendy): string | null => (tendy.state.kind === "stoppedByDaemon" && tendy.state.revival.kind === "refused" ? stateCallWords(tendy, { kind: "unrevived", why: tendy.state.revival.why }) : null)
-  const lineOf = (tendy: Tendy): string => [askedOf(tendy), unrevivedOf(tendy) ?? "", tendy.state.kind === "held" || tendy.state.kind === "waits" ? faceOf(tendy.state).word : "", saidOf(tendy)].find(isWords) ?? ""
+  const unrevivedOf = (tendy: Tendy): string | null => callsOf(data, tendy).flatMap((call) => (call.kind === "unrevived" ? [stateCallWords(tendy, call)] : []))[0] ?? null
+  const lineOf = (tendy: Tendy): string => [askedOf(tendy), unrevivedOf(tendy) ?? "", tendy.state.kind === "held" || tendy.state.kind === "waits" ? faceOf(tendy.state, false).word : "", saidOf(tendy)].find(isWords) ?? ""
   const homeChoice: readonly GardenChoice[] = homeId === null ? [] : [{ value: homeId, label: HOME_NAME, depth: 0 }]
   const placedFrom = (id: TendyId, depth: number): readonly { readonly under: Tendy; readonly depth: number }[] => startedOf(id).flatMap((under) => [{ under, depth }, ...placedFrom(under.id, depth + 1)])
   const gardens = homeId === null ? [] : placedFrom(homeId, 1)
@@ -242,7 +241,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
       place: placeOf(tendy),
       line: lineOf(tendy),
       age: ageOf(tendy.activeAt, now),
-      state: faceStateOf(needsYou(tendy), tendy.state),
+      state: faceIn(data, tendy).state,
       machine: machineOf(tendy),
       heard: heardOf(tendy),
       callsHeld: waits.get(tendy.id) ?? [],
@@ -318,8 +317,8 @@ const drawnLineOf = (maker: string | null, proposer: string | null, ended: boole
 
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
 
-export const stateWordsOf = (tendy: Tendy, now: number): { readonly word: string; readonly age: readonly string[] } => {
-  const face = faceOf(tendy.state)
+export const stateWordsOf = (data: Data, tendy: Tendy, now: number): { readonly word: string; readonly age: readonly string[] } => {
+  const face = faceIn(data, tendy)
   return { word: capital(face.word), age: face.dot === "stall" ? [] : [ageOf(tendy.activeAt, now)] }
 }
 
@@ -347,7 +346,7 @@ export const gardenFactsOf = (subject: Subject, data: Data, now: number): Garden
   const machine = machineOf(owner)
   const facts = isHome
     ? [tendiesWords(inside)]
-    : [faceOf(owner.state).word, `in ${placeOf(owner)}`, machine === null ? "" : `on ${machine}`, inside === 0 ? "" : tendiesWords(inside)].filter(isWords)
+    : [faceIn(data, owner).word, `in ${placeOf(owner)}`, machine === null ? "" : `on ${machine}`, inside === 0 ? "" : tendiesWords(inside)].filter(isWords)
   const heard = heardOf(owner)
   const role = roleWordsIn(data, owner)
   const header: TendyHeaderView = {
@@ -364,7 +363,7 @@ export const gardenFactsOf = (subject: Subject, data: Data, now: number): Garden
     here,
   )
 
-  const words = stateWordsOf(owner, now)
+  const words = stateWordsOf(data, owner, now)
   const state = [words.word, ...words.age, inside === 0 ? "" : tendiesWords(inside), heard ?? ""].filter(isWords).join(" · ")
   return { header, details: { tendy: owner.id, state, standing: standingOf(owner.standing, now) }, running, holds }
 }

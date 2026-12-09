@@ -2,7 +2,8 @@ import type { ReactNode } from "react"
 
 import { Piece } from "../../../../../../packages/kit/src/parts/piece/piece"
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
-import { faceOf, type AskWho, type Pose } from "../../../../../../packages/view/src/index"
+import { type AskWho, type Pose } from "../../../../../../packages/view/src/index"
+import { faceIn } from "../../../../../../packages/view/src/calls"
 import { Sprite } from "../../../face/sprite"
 import { RoleChip } from "../../../kit/role-chip"
 import { openGarden, TendyChip } from "../../../transcript/tendy-refs"
@@ -18,7 +19,7 @@ type Holder = { readonly id: TendyId; readonly who: AskWho; readonly pose: Pose 
 const holderOf = (live: Live, id: string): Holder | null => {
   const tendy = tendyIn(live.data, id)
   const who = whoIn(live.data, id)
-  return tendy === null || who === null ? null : { id: tendy.id, who, pose: faceOf(tendy.state).pose }
+  return tendy === null || who === null ? null : { id: tendy.id, who, pose: faceIn(live.data, tendy).pose }
 }
 
 function Worked({ name, holder, live, state, reference, passed, checks, held }: { readonly name: string; readonly holder: Holder; readonly live: Live; readonly state: string; readonly reference: string; readonly passed: number; readonly checks: number; readonly held: ReactNode }) {

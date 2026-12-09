@@ -141,7 +141,7 @@ test("a garden's card says how many questions wait in it, first on its state lin
     [
       ["Linden", "1 question · 10m · this machine"],
       ["Rowan", "Waits for spec · 1 question · 10m · this machine"],
-      ["Thistle", "Idle · 1 question · 10m · this machine"],
+      ["Thistle", "1 question · 10m · this machine"],
       ["Willow", "10m · this machine"],
     ],
     "Needs you3",

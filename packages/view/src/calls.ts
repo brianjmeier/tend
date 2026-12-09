@@ -1,6 +1,6 @@
-import { placeWordsOf, type Ask, type TendyId, type WaitingCall, type WorkState } from "../../protocol/src/index"
+import { placeWordsOf, type Ask, type TendyId, type WaitingCall } from "../../protocol/src/index"
 import { automationsIn } from "./automations"
-import { faceOf, homeOf, type Data, type FaceState, type Tendy } from "./index"
+import { faceOf, homeOf, isListed, type Data, type Face, type Tendy } from "./index"
 import { tendyOfCall } from "./waiting"
 
 export type Call =
@@ -17,7 +17,7 @@ const callerOf = (data: Data, call: WaitingCall): TendyId | null => {
 const stateCalls = (data: Data, tendy: Tendy): readonly Call[] => {
   const { state } = tendy
   if (state.kind === "chooses") return [{ kind: "chooses", to: state.to }]
-  if (state.kind === "stoppedByDaemon" && state.revival.kind === "refused" && automationsIn(data, tendy.id) === "on") return [{ kind: "unrevived", why: state.revival.why }]
+  if (state.kind === "stoppedByDaemon" && state.revival.kind === "refused" && automationsIn(data, tendy.parent ?? tendy.id) === "on") return [{ kind: "unrevived", why: state.revival.why }]
   return []
 }
 
@@ -34,11 +34,9 @@ export const asksCalling = (data: Data): readonly Ask[] => {
   return data.asks.filter((ask) => calling.has(ask.id))
 }
 
-export const faceStateOf = (calls: boolean, state: WorkState): FaceState => {
-  if (calls) return "needs"
-  const face = faceOf(state).state
-  return face === "needs" ? "idle" : face
-}
+export const callsOnYouAt = (data: Data, tendy: Tendy): boolean => [tendy, ...data.tendies.filter((one) => one.parent === tendy.id && !isListed(one))].some((one) => callsOnYou(data, one))
+
+export const faceIn = (data: Data, tendy: Tendy): Face => faceOf(tendy.state, callsOnYouAt(data, tendy))
 
 export const stateCallWords = (tendy: Tendy, call: Extract<Call, { readonly kind: "unrevived" | "chooses" }>): string =>
   call.kind === "unrevived" ? `Not revived after the restart: ${call.why}` : `Waits for you to leave it on ${placeWordsOf(call.to)} or keep it on ${placeWordsOf(tendy.machine)}`
