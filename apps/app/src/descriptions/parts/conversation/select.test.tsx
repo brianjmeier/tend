@@ -14,6 +14,7 @@ import { NOWHERE, type Place } from "../../../shell/tabs"
 import { namingIn } from "../../../comments/naming"
 import { Surface } from "../../description"
 import { GARDEN_IN_VIEW } from "../../live"
+import { addsToPicked } from "../../selection"
 import { windowOf } from "../../window"
 import type { Box } from "../../../transcript/scroll"
 import { portsFor, SEEN_SEATS, windowFactsOn } from "../../../../test-support/descriptions/ports"
@@ -616,4 +617,9 @@ test("on the Mac a Ctrl-click is no pick: it selects that card alone, as a plain
   fireEvent.click(cardNamed(view, first!), { metaKey: true })
   fireEvent.click(cardNamed(view, second!), { ctrlKey: true })
   expect(selectedCards(view)).toEqual([second!])
+})
+
+test("⌘ picks on the Mac and Ctrl picks everywhere else, never the other", () => {
+  const keys = [{ metaKey: true, ctrlKey: false }, { metaKey: false, ctrlKey: true }]
+  expect([keys.map((one) => addsToPicked("mac", one)), keys.map((one) => addsToPicked("other", one))]).toEqual([[true, false], [false, true]])
 })
