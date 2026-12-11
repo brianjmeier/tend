@@ -2087,3 +2087,14 @@ Memory kept where it was learned and read nearest first, and the Reviewers garde
 | [MEM-14 — review.post takes its findings as fields](garden-memory/issues/14-review-post-takes-findings.md) | improvement | needs-triage |
 | [MEM-15 — One reader loop for findings, whoever left them](garden-memory/issues/15-one-reader-loop.md) | improvement | needs-triage |
 | [MEM-16 — Memory's reads for code and boards are cheap](garden-memory/issues/16-memory-reads-once-per-tick.md) | improvement | needs-triage |
+
+## Preview proof — 11 December 2026
+
+A pull request is tested on its preview by two agents: the Builder gives the context and a fresh Adversarial Tester tries to break it. A scenario counts only by an output that main would not give: [preview-proof/README.md](preview-proof/README.md), design in [preview-proof/design.md](preview-proof/design.md).
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [PROOF-01 — Claims and oracles are records, and the report is drawn from them](preview-proof/issues/01-claims-and-oracles-are-records.md) | feature | ready-for-agent |
+| [PROOF-02 — The preview-proof toolkit runs a round from request to testRecord](preview-proof/issues/02-the-toolkit-runs-a-round.md) | feature | ready-for-agent |
+| [PROOF-03 — The Adversarial Tester holds the tools to break a change and no more](preview-proof/issues/03-the-tester-role.md) | feature | ready-for-agent |
+| [PROOF-04 — A round is tested from both ends](preview-proof/issues/04-a-round-is-tested-from-both-ends.md) | task | ready-for-agent |
