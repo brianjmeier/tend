@@ -5,8 +5,13 @@ import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react
 
 import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
 import { SettingId, TendyId, type From, type Json, type ListedSetting } from "../../../../../../packages/protocol/src/index"
-import { fixture } from "../../../../../../packages/view/src/fake"
-import { drawnLiveCalling } from "../../../../test-support/descriptions/seen-live"
+import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
+import { manualClock } from "../../../../../../packages/world/src/fake"
+import { GARDEN_IN_VIEW } from "../../live"
+import { windowOf } from "../../window"
+import { drawnWith, portsFor, SEEN_SEATS, UNSCRIPTED, windowFactsOn } from "../../../../test-support/descriptions/ports"
+import { drawnLiveCalling, MOSS_GARDEN, recordedPresses } from "../../../../test-support/descriptions/seen-live"
+import { fakeScroll } from "../../../../test-support/scroll"
 
 afterEach(cleanup)
 
@@ -39,7 +44,7 @@ const daemon = () => fakeClient({ live: [], reachable: true, stream: [], script:
 
 const ids = (box: Element): readonly string[] => [...box.querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting") ?? "")
 
-const rest = (box: Element): string | null => box.querySelector("[data-card-rest]")?.textContent ?? null
+const rest = (box: Element): string | null => box.querySelector("[data-settings-rest]")?.textContent ?? null
 
 const marks = (box: Element): readonly string[] => [...box.querySelectorAll("[data-source-mark]")].map((one) => one.textContent ?? "")
 
@@ -74,4 +79,24 @@ test("GardenSettings of Home counts what it leaves out as Tend starts it, since 
   const { view } = drawnLiveCalling('root = Stack("stack", [GardenSettings("t-juniper", "set here")])', fixture(), home.call)
   await waitFor(() => expect(view.getByRole("heading", { level: 2 }).textContent).toBe("Home: what's set here"))
   await waitFor(() => expect(rest(view.container)).toMatch(/ as Tend starts (it|them)\.$/))
+})
+
+test("a board that opens on a garden's settings card stays at its top left while the card's rows arrive and push the card under it down", async () => {
+  const board = ['root = Stack("stack", [Conversation("Talk", [mine, merging])])', 'mine = GardenSettings("t-moss", "set here")', 'merging = Card([Title("How merging is set")])'].join("\n")
+  const tall = (): number => (document.querySelector("[data-setting]") === null ? 88 : 250)
+  const scroll = fakeScroll()
+  scroll.wide = 1000
+  scroll.tall = 600
+  scroll.extent = { width: 600, height: 900 }
+  scroll.boxOf = (element) => {
+    if (element.hasAttribute("data-garden-settings")) return { x: 0, y: 0, width: 600, height: tall() }
+    if (element.getAttribute("data-card") === "How merging is set") return { x: 0, y: tall() + 12, width: 600, height: 200 }
+    return { x: 0, y: 0, width: 0, height: 0 }
+  }
+  const ports = { ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(daemon().call).presses, () => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll, timers: manualClock(0) }), seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, drawn: () => () => {} } } }
+  const view = drawnWith(board, ports)
+  await waitFor(() => expect(ids(view.container)).toEqual(["agents.sound", "pr.land"]))
+  scroll.extent = { width: 600, height: 1062 }
+  await act(async () => scroll.resize())
+  expect(view.container.querySelector<HTMLElement>("[data-board-column]")!.style.transform).toBe("translate(24px, 24px) scale(1)")
 })

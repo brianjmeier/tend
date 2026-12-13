@@ -4,13 +4,16 @@ import { GardenSettings, type GARDEN_SHOWS } from "../../../../../../packages/ki
 import { plainOf, type ListedSetting, type SettingId, type TendyId } from "../../../../../../packages/protocol/src/index"
 import { HOME_NAME } from "../../../../../../packages/view/src/index"
 import { GlyphPress } from "../../../kit/glyph-press"
+import { cx } from "../../../kit/icons"
 import { EmptyState } from "../../../kit/primitives"
 import { asWords, tendFirst, TENDS_OWN } from "../../../settings/declared"
 import { groupsOf, isHere } from "../../../settings/edits"
 import { CardDivider, Eyebrow, Group, GROUP, GROUPS, SettingsCard } from "../../../settings/group"
 import { nameIn } from "../../../../../../packages/view/src/waiting"
 import { useLive } from "../../live"
-import { CardFace, CardTitle } from "../card/card"
+import { Card } from "../../card"
+import { CardTitle, useFace } from "../card/card"
+import { PLACED_READING } from "../../region-kinds/frames"
 import { KEPT_UNDER_SECRETS, useGardenSettings } from "../../../settings/readers"
 import type { GardenRowAt, RowAt } from "../../../settings/row-at"
 import { only, type DeclaredState } from "../../../settings/use-declared"
@@ -132,22 +135,22 @@ function OnPage({ garden, shown }: { readonly garden: TendyId; readonly shown: S
 }
 
 function OnBoard({ garden, shown, by }: { readonly garden: TendyId; readonly shown: Shown; readonly by: string }) {
+  const live = useLive()
+  const name = `${shown.name}'s settings`
   return (
-    <div data-garden-settings={garden} className="flex min-w-0">
-      <CardFace stop={false}>
-        <CardTitle words={`${shown.name}: ${shown.own ? "what's set here" : "every setting"}`} byline={`drawn by ${by}`} />
-        <Unheard words={shown.unheard} />
-        {shown.rows === null ? null : <div className="w-full min-w-0">{shown.rows}</div>}
-        {shown.rest === 0 ? null : (
-          <div className="flex w-full min-w-0 items-center gap-2">
-            <p data-card-rest="" className="m-0 min-w-0 flex-1 break-words text-meta text-muted">
-              {restWords(shown.home, shown.rest)}
-            </p>
-            {shown.more}
-          </div>
-        )}
-      </CardFace>
-    </div>
+    <Card tendy={live.here} about={{ kind: "part", name }} name={name} proposals={[]} erases={null} as="article" look={cx(useFace(), PLACED_READING)} marks={{ "data-kit-card": "", "data-garden-settings": garden }}>
+      <CardTitle words={`${shown.name}: ${shown.own ? "what's set here" : "every setting"}`} byline={`drawn by ${by}`} />
+      <Unheard words={shown.unheard} />
+      {shown.rows === null ? null : <div className="w-full min-w-0">{shown.rows}</div>}
+      {shown.rest === 0 ? null : (
+        <div className="flex w-full min-w-0 items-center gap-2">
+          <p data-settings-rest="" className="m-0 min-w-0 flex-1 break-words text-meta text-muted">
+            {restWords(shown.home, shown.rest)}
+          </p>
+          {shown.more}
+        </div>
+      )}
+    </Card>
   )
 }
 

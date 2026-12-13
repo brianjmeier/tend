@@ -16,7 +16,7 @@ const HOLDING_WIDE: Readonly<Record<SizedBy, string>> = {
   "its room": "has-[[data-wide]]:w-full [&>*:has([data-wide])]:w-full",
 }
 
-const useFace = (): string => cx("flex min-w-0", HOLDING_WIDE[useSizedBy()], "flex-col items-start gap-2 rounded-card border border-line bg-card p-3.5 shadow-card *:max-w-full")
+export const useFace = (): string => cx("flex min-w-0", HOLDING_WIDE[useSizedBy()], "flex-col items-start gap-2 rounded-card border border-line bg-card p-3.5 shadow-card *:max-w-full")
 
 export function CardFace({ stop, children }: { readonly stop: boolean; readonly children: ReactNode }) {
   return (
