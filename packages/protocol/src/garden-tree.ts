@@ -31,7 +31,9 @@ export type MoveAsked = {
   readonly live: readonly { readonly id: TendyId; readonly parent: TendyId | null }[]
 }
 
-export const moveRefusal = ({ tendy, parent, here, seatOf, live }: MoveAsked): MoveRefusal | null => {
+type Reach = "this machine" | "any machine"
+
+const growRefusal = ({ tendy, parent, here, seatOf, live }: MoveAsked, reach: Reach): MoveRefusal | null => {
   if (tendy.parent === null) return { kind: "denied", why: "Home's Tendy grows in no garden: Home is the root garden" }
   if (tendy.helping !== null) return { kind: "denied", why: `${tendy.name} is a helper of ${tendy.helping} and stands under the Tendy it helps judge: it is not moved` }
   const where = `give ${tendy.name} Home or a Tendy outside its own garden`
@@ -39,12 +41,16 @@ export const moveRefusal = ({ tendy, parent, here, seatOf, live }: MoveAsked): M
   const seat = seatOf(parent)
   if (seat === null) return { kind: { kind: "unknown", closest: closest(parent, live.map((one) => one.id)) }, why: `${tendy.name} was given a parent ${here} has never seen: ${where}` }
   const parentOf = (id: string): string | undefined => live.find((one) => one.id === id)?.parent ?? undefined
-  if (seat.machine !== here) return { kind: "invalid", why: `${seat.name} is on ${seat.machine}, and moving a Tendy to a garden on another machine is not built: give ${tendy.name} a parent on ${here}` }
+  if (reach === "this machine" && seat.machine !== here) return { kind: "invalid", why: `${seat.name} is on ${seat.machine}, and moving a Tendy to a garden on another machine is not built: give ${tendy.name} a parent on ${here}` }
   if (seat.ended) return { kind: "gone", why: `${seat.name} has ended: ${where}` }
   if (seat.helping !== null) return { kind: "invalid", why: `${seat.name} is a helper of ${seat.helping}, and a helper has no Tendies under it: ${where}` }
   if (growsFrom(parentOf, parent, tendy.id)) return { kind: "invalid", why: `${seat.name} grows inside ${tendy.name}'s garden: ${where}` }
   return null
 }
+
+export const moveRefusal = (asked: MoveAsked): MoveRefusal | null => growRefusal(asked, "this machine")
+
+export const replantRefusal = (asked: MoveAsked): MoveRefusal | null => growRefusal(asked, "any machine")
 
 export type After = TendyId | "first"
 

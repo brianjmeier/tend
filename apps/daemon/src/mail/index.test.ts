@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { attached } from "../attached/index"
 
-import { TEND_HAND, ABOUT_NOTHING, INLINE_BYTES, PageId, ProgramName, RegionId, RoleId, SayId, TendyId, ThreadId, type Hand, type MailAbout, type Mailing } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, ABOUT_NOTHING, type At, INLINE_BYTES, PageId, ProgramName, RegionId, RoleId, SayId, TendyId, ThreadId, type Hand, type MailAbout, type Mailing } from "../../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
 import { NONE, tendGuidance, type LaunchPlan } from "../../../../packages/programs/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
@@ -44,7 +44,7 @@ const tendy = (id: string, name: string, machine: MachineId): RosterEntry => ({
   state: { kind: "idle" },
   helping: null,
   turns: 0,
-  result: null, runsOn: null,
+  result: null, runsOn: null, snooze: { kind: "awake" },
 })
 
 const by = (entry: RosterEntry): Hand => ({ kind: "tendy", tendy: entry.id })
@@ -255,6 +255,21 @@ describe("the header names the sender by name and by what it is to the receiver"
       "Mail from quiet fern, another Tendy; if you will not do what it asks, tell quiet fern so with `messages.mail`:",
       "Mail from Tend:",
     ])
+  })
+
+  test("a garden snoozed into the Backyard hears the Tendy it grew under as the Tendy above it, and that Tendy hears it as one it started; the Backyard's Tendy is neither", async () => {
+    const YARD = { ...tendy("t-yard", "Backyard", HOME), parent: ROOT.id }
+    const until = "2026-01-06T09:00:00.000Z" as At
+    const SLEEPING = { ...LEAD, parent: YARD.id, snooze: { kind: "snoozed", until, with: LEAD.id, grewIn: ROOT.id } } as const
+    const UNDER = { ...BELOW, snooze: { kind: "snoozed", until, with: LEAD.id, grewIn: LEAD.id } } as const
+    const heard = async (to: RosterEntry, from: readonly RosterEntry[]): Promise<readonly string[]> => {
+      const { home } = await oneMachine([ROOT, YARD, SLEEPING, UNDER])
+      const program = await home.open(to)
+      for (const sender of from) await home.mail.send(by(sender), to.id, "hello", null, ABOUT_NOTHING)
+      await settle()
+      return program.deliveries().map((one) => one.text.split("\n\n")[0]!.split(";")[0]!)
+    }
+    expect([...(await heard(SLEEPING, [ROOT, YARD, UNDER])), ...(await heard(ROOT, [SLEEPING]))]).toEqual(["Mail from Kapok, the Tendy above you", "Mail from Backyard, another Tendy in Home", "Mail from low sprout, a Tendy you started", "Mail from tall lead, a Tendy you started"])
   })
 
   test("a garden that is not Home is named by the Tendy that heads it", async () => {

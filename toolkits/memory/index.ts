@@ -1,4 +1,4 @@
-import { actsFor, askedOn, decodedOr, defineToolkit, doneAll, flag, getTendy, handedOn, list, refused, standsIn, struct, succeeded, text, union, whole, type Answer, type Decoder, type Json, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
+import { actsFor, askedOn, decodedOr, defineToolkit, doneAll, flag, getTendy, handedOn, list, refused, standsIn, struct, tendyAbove, succeeded, text, union, whole, type Answer, type Decoder, type Json, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
 
 import { distanceOf } from "./focus"
 
@@ -367,7 +367,7 @@ const aboveOf = (tend: Tend, tendy: TendyId): TendyId | null => {
   const archived = tend.archived().find((one) => one.id === tendy)
   if (archived !== undefined) return archived.parent
   const living = getTendy(tend.roster(), tendy)
-  return living === null ? null : living.parent
+  return living === null ? null : tendyAbove(living)
 }
 
 // What a garden knew outlives it: when its Tendy ends, a mark says which garden it stood in, and its memories are read as that garden's from then on.

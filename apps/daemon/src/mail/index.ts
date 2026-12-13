@@ -26,7 +26,7 @@ import {
 } from "../../../../packages/protocol/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { tellWaitsWords } from "../../../../packages/tend/src/press"
-import { findMailed, FYI_SAYS_SOMETHING, gardenCalled, nameKey, type RoleBook, type RosterEntry, type TendyLookup } from "../../../../packages/tend/src/ports"
+import { tendyAbove, findMailed, FYI_SAYS_SOMETHING, gardenCalled, nameKey, type RoleBook, type RosterEntry, type TendyLookup } from "../../../../packages/tend/src/ports"
 import { hexOf, nameOf, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 import type { Woken } from "../tendies/index"
@@ -101,11 +101,12 @@ export type Relation =
   | { readonly kind: "other" }
 
 const relationOf = (sender: TendyId, receiver: RosterEntry, get: (tendy: TendyId) => RosterEntry | null): Relation => {
-  if (receiver.parent === sender) return { kind: "above" }
+  if (tendyAbove(receiver) === sender) return { kind: "above" }
   const known = get(sender)
-  if (known === null || known.parent === null) return { kind: "other" }
-  if (known.parent === receiver.id) return { kind: "started" }
-  const head = known.parent === receiver.parent ? get(known.parent) : null
+  const knownAbove = known === null ? null : tendyAbove(known)
+  if (knownAbove === null) return { kind: "other" }
+  if (knownAbove === receiver.id) return { kind: "started" }
+  const head = knownAbove === tendyAbove(receiver) ? get(knownAbove) : null
   return head === null ? { kind: "other" } : { kind: "beside", garden: gardenCalled(head) }
 }
 

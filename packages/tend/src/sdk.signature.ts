@@ -152,6 +152,8 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["shownKey", 31],
   ["tellOnce", 31],
   ["MCP_PROXY_RESULT", 33],
+  ["tendyAbove", 37],
+  ["seenFrom", 37],
 ]
 
 export const GONE: readonly (readonly [name: string, since: number, goneAt: number])[] = [
@@ -282,7 +284,7 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["RoleDeclaration", 23, "9af1ca5a183f799c"],
   ["RoleId", 23, "3d79fb8ac45bbacc"],
   ["Roster", 23, "f118442693fcfd3d"],
-  ["RosterEntry", 23, "8a37e14e8df071df"],
+  ["RosterEntry", 37, "a2f0244f5a2fadf1"],
   ["RowTone", 23, "156f4ecb99370525"],
   ["Ruled", 23, "454e13daae836aff"],
   ["Ruling", 23, "4250b1aec2f2aeb6"],
@@ -343,7 +345,7 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["WorktreeHere", 23, "9d6743838dca4b0c"],
   ["WorktreeLeaving", 23, "f68b5d0809fe7666"],
   ["WorktreeMove", 23, "90786518ca856316"],
-  ["World", 29, "4d4a539f0d6921fe"],
+  ["World", 37, "cc156185d2d32027"],
   ["Written", 23, "27ee55a53a3e951c"],
   ["YourFolder", 23, "f432b5c54199798c"],
 ]

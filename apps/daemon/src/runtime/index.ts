@@ -32,6 +32,7 @@ import {
   type ArchivedEntry,
   type TendyLookup,
   type Telling,
+  tendyAbove,
   actsFor,
 } from "../../../../packages/tend/src/ports"
 import { AUTOMATIONS_OFF, awayCallsWords, hear, nobodyRuled, notItsOwnWords, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, notPinnedWords, notReadWords, pinnedByWords, type ReadingHere, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
@@ -232,6 +233,11 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const tendyStore = (tendy: TendyId): Store => storeOver(writer, tendyStoreScope(tendy))
   const opening = (caller: Caller, madeBy: MadeBy, store: Store, toolkit: ToolkitId | null): Opening => ({ host, caller, madeBy, machine, build, builtFrom, world, folders, store, toolkit })
   const toolkitHand = (garden: TendyId, toolkit: ToolkitId): Opening => opening(toolkitCaller(garden), { kind: "toolkit", toolkit }, toolkitStore(toolkit), toolkit)
+  const selfOrBelow = (me: TendyId, tendy: TendyId): { readonly reached: boolean; readonly name: string } => {
+    const entry = getTendy(lookup.now(), tendy)
+    return { reached: tendy === me || (entry !== null && tendyAbove(entry) === me), name: entry?.name ?? tendy }
+  }
+
   const supervisorHand = (over: Over, madeBy: MadeBy): Opening => opening(supervisorCaller(lookup.now(), over), madeBy, toolkitStore(over.toolkit), over.toolkit)
 
   const reviews = outages(world.clock, {
@@ -547,20 +553,20 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     moveWorktree: async (tend, tendy, to, leaving) => {
       if (tend.caller.kind === "toolkit") return to.kind === "off" ? worktree.move(tendy, to, leaving, tend.signal) : refused("invalid", TOOLKIT_MOVES_OFF)
       return asTendy(tend.caller, refused("invalid", `a ${tend.caller.kind} has no worktree of its own; only a Tendy moves its worktree, or the worktree of a Tendy one level below it`), (me) => {
-        const moved = getTendy(lookup.now(), tendy)
-        if (tendy === me || moved?.parent === me) return worktree.move(tendy, to, leaving, tend.signal)
-        return refused("denied", `${moved?.name ?? tendy} is not you nor a Tendy one level below you: a worktree is moved by its own Tendy or the Tendy one level above it`)
+        const moved = selfOrBelow(me, tendy)
+        if (moved.reached) return worktree.move(tendy, to, leaving, tend.signal)
+        return refused("denied", `${moved.name} is not you nor a Tendy one level below you: a worktree is moved by its own Tendy or the Tendy one level above it`)
       })
     },
     moveReading: async (tend, tendy, at) =>
       asTendy(tend.caller, refused("invalid", pinnedByWords(tend.caller.kind)), (me) => {
-        const moved = getTendy(lookup.now(), tendy)
-        return tendy === me || moved?.parent === me ? moveReading(tendy, at, tend.signal) : refused("denied", notPinnedWords(moved?.name ?? tendy))
+        const moved = selfOrBelow(me, tendy)
+        return moved.reached ? moveReading(tendy, at, tend.signal) : refused("denied", notPinnedWords(moved.name))
       }),
     readingOf: (tend, tendy) =>
       asTendy(tend.caller, { kind: "refused", why: pinnedByWords(tend.caller.kind) }, (me): ReadingHere => {
-        const read = getTendy(lookup.now(), tendy)
-        return tendy === me || read?.parent === me ? readingOf(tendy) : { kind: "refused", why: notReadWords(read?.name ?? tendy) }
+        const read = selfOrBelow(me, tendy)
+        return read.reached ? readingOf(tendy) : { kind: "refused", why: notReadWords(read.name) }
       }),
     give: async (_tend, by, path, label) => give(by, path, label),
     run: (tend, by, line) => ownCommand(acts, tend, by, line),

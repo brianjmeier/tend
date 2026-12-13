@@ -221,6 +221,7 @@ export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number
   const tracked: Clock = {
     now: () => clock.now(),
     monotonic: () => clock.monotonic(),
+    zone: () => clock.zone(),
     setTimeout: (callback, delayMs) => {
       order += 1
       const id = order

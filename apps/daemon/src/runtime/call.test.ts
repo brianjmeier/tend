@@ -1,7 +1,7 @@
 import { actsFor } from "../../../../packages/tend/src/ports"
 import { describe, expect, test } from "bun:test"
 
-import { AskId, BuildId, GARDENER, NOT_DESCRIBED, PageId, pressesOf, RegionId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type GateAnswer, type Raising, type Hand, type Json, type Maker, type RoleInfo, type View } from "../../../../packages/protocol/src/index"
+import { AskId, BuildId, GARDENER, NOT_DESCRIBED, PageId, pressesOf, RegionId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type At, type GateAnswer, type Raising, type Hand, type Json, type Maker, type RoleInfo, type View } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
@@ -277,7 +277,7 @@ const entry = (id: TendyId, role: string, parent: TendyId | null, worktree: stri
   state: { kind: "idle" },
   helping: null,
   turns: 0,
-  result: null, runsOn: null,
+  result: null, runsOn: null, snooze: { kind: "awake" },
 })
 
 type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: FakeRoster; readonly acted: string[]; readonly starts: string[]; readonly ends: string[]; readonly mailed: string[]; readonly asked: string[] }
@@ -1033,6 +1033,17 @@ describe("where a worktree stands and moving it", () => {
     const up = await b.calls.call(CHILD, "git.move", { tendy: BUILDER, branch: "fix/shelf-7", leaving: "open" }, null)
     expect([kindOf(up), whyOf(up)]).toEqual(["denied", `${BUILDER} is not you nor a Tendy one level below you: a worktree is moved by its own Tendy or the Tendy one level above it`])
     expect(b.acted).toEqual([])
+  })
+
+  test("while a garden sleeps in the Backyard, the Tendy it grew under still moves its worktree, and the Backyard's Tendy may not", async () => {
+    const b = await bench(asIs)
+    const yard = TendyId.spelled("t-yard")
+    b.roster.put(entry(yard, "gardener", null, null, localMachine()))
+    b.roster.put({ ...entry(CHILD, "fixer", yard, "/work/child", localMachine()), snooze: { kind: "snoozed", until: "2026-01-06T09:00:00.000Z" as At, with: CHILD, grewIn: BUILDER } })
+    const byYard = await b.calls.call(yard, "git.move", { tendy: CHILD, branch: "", leaving: "open" }, null)
+    const byBuilder = await call(b, "git.move", { tendy: CHILD, branch: "", leaving: "open" })
+    expect([kindOf(byYard), kindOf(byBuilder)]).toEqual(["denied", "done"])
+    expect(b.acted).toEqual([`move ${CHILD} onto its own branch leaving open live`])
   })
 })
 

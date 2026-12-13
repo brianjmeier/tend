@@ -21,7 +21,7 @@ import { WORDS } from "./words"
 
 const SHIPPED = [board, databases, files, garden, github, memory, messages, pr, push, safetyRules, saving, tendy, tickets, tunnels, values]
 
-const TOOLS = new Set([...SHIPPED.flatMap((toolkit) => Object.keys(toolkit.tools).map((tool) => `${toolkit.id}.${tool}`)), ...PROCEDURES["tendies.start"].tool.calls, ...PROCEDURES["machines.held"].tool.calls, ...PROCEDURES["tendies.move"].tool.calls, ...PROCEDURES["tendies.answerMove"].tool.calls, ...PROCEDURES["tendies.order"].tool.calls, ...PROCEDURES["settings.read"].tool.calls, ...PROCEDURES["settings.change"].tool.calls, ...PROCEDURES["secrets.ask"].tool.calls])
+const TOOLS = new Set([...SHIPPED.flatMap((toolkit) => Object.keys(toolkit.tools).map((tool) => `${toolkit.id}.${tool}`)), ...PROCEDURES["tendies.start"].tool.calls, ...PROCEDURES["machines.held"].tool.calls, ...PROCEDURES["tendies.move"].tool.calls, ...PROCEDURES["tendies.answerMove"].tool.calls, ...PROCEDURES["tendies.order"].tool.calls, ...PROCEDURES["settings.read"].tool.calls, ...PROCEDURES["settings.change"].tool.calls, ...PROCEDURES["secrets.ask"].tool.calls, ...PROCEDURES["tendies.snooze"].tool.calls])
 
 const named = (text: string): readonly string[] => [...text.matchAll(/`([a-z][a-z-]*)\.([a-zA-Z]+)`/g)].map((match) => `${match[1]}.${match[2]}`)
 
@@ -61,7 +61,7 @@ describe("the texts a Tendy reads about Tend", () => {
   })
 
   test("the glossary holds the words a Tendy meets, and none a tool's own description already says", () => {
-    expect(WORDS.map((one) => one.word)).toEqual(["Tend", "Tendy", "garden", "Gardener", "move", "board", "[tend selection]", "kit", "standing", "result", "memory", "ask", "mail", "role", "toolkit", "tool", "listener", "Automations", "settings", "program", "fallback", "fork", "Safety", "machine", "folder", "person's folder"])
+    expect(WORDS.map((one) => one.word)).toEqual(["Tend", "Tendy", "garden", "Gardener", "move", "snooze", "Backyard", "board", "[tend selection]", "kit", "standing", "result", "memory", "ask", "mail", "role", "toolkit", "tool", "listener", "Automations", "settings", "program", "fallback", "fork", "Safety", "machine", "folder", "person's folder"])
   })
 
   test("garden.about says when to call it and that a tool it names may not be the caller's", () => {

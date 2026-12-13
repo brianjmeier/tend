@@ -1,4 +1,4 @@
-import { asItsTendy, defineToolkit, done, doneAll, getTendy, placeWordsOf, refusal, refused, refusesNothing, text, ToolkitId, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Hand, type ItsTendyWords, type Json, type Offered, type Outcome, type Refuses, type RosterEntry, type RowTone, type Tend, type TendyId } from "tend"
+import { asItsTendy, defineToolkit, done, doneAll, getTendy, placeWordsOf, refusal, refused, refusesNothing, tendyAbove, text, ToolkitId, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Hand, type ItsTendyWords, type Json, type Offered, type Outcome, type Refuses, type RosterEntry, type RowTone, type Tend, type TendyId } from "tend"
 
 import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, seedNeedsRefusal, withBlock, withoutBlock, type Recipe } from "./checkout"
 import { aheadOf, asJson, asked, claimedToLeave, dueToLeave, durationWords, failedLetter, freeBlock, hasRoom, heldOf, heldWords, isWaiting, leasesOf, MINUTE, missingWords, needsWords, readyLetter, released, sameBuild, unremoved, withLease, type Built, type EnvWrite, type Held, type Lease, type Leases, type Mend } from "./lease"
@@ -149,7 +149,7 @@ const RELEASING: ItsTendyWords = { byToolkit: RELEASED_FOR_THE_PERSON, undrawn: 
 const releaseFor = (tend: Tend, tendy: string): Promise<Answer> =>
   asItsTendy(tend, RELEASING, DATABASES_TOOLKIT, async (by) => {
     const entry = entryOf(tend, tendy)
-    if (by.kind === "tendy" && entry?.parent !== by.tendy) return refused("denied", RELEASED_FOR_THE_PERSON)
+    if (by.kind === "tendy" && (entry === null || tendyAbove(entry) !== by.tendy)) return refused("denied", RELEASED_FOR_THE_PERSON)
     if (entry === null && (await leasesIn(tend))[tendy] === undefined) return refused("invalid", `${tendy} is no Tendy on the roster, so no database was released`)
     return leaving(tend, tendy)
   })
@@ -162,7 +162,7 @@ const using = (tend: Tend, tendy: string): Promise<Answer> => asItsTendy(tend, U
 
 const usingBy = async (tend: Tend, by: Hand, tendy: string): Promise<Answer> => {
   const entry = entryOf(tend, tendy)
-  if (entry === null || (by.kind === "tendy" && by.tendy !== tendy && entry.parent !== by.tendy)) return refused("denied", USING_BY_ITSELF)
+  if (entry === null || (by.kind === "tendy" && by.tendy !== tendy && tendyAbove(entry) !== by.tendy)) return refused("denied", USING_BY_ITSELF)
   const now = tend.world.clock.now()
   const idle = settingOf(tend, IDLE, whole)
   const changed = await change(tend, (leases) => {
@@ -455,7 +455,8 @@ const toFree = async (tend: Tend): Promise<Lease | null> => {
 const releasesFor = (tend: Tend, entry: RosterEntry): boolean => tend.startable().some((one) => one.role === entry.role && one.picks.some((pick) => pick === "databases.releaseFor"))
 
 const gardenerIn = (tend: Tend, tendy: string): string | null => {
-  const parent = entryOf(tend, tendy)?.parent ?? null
+  const entry = entryOf(tend, tendy)
+  const parent = entry === null ? null : tendyAbove(entry)
   const gardener = parent === null ? null : entryOf(tend, parent)
   return gardener !== null && releasesFor(tend, gardener) ? gardener.id : null
 }

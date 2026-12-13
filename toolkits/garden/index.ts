@@ -1,4 +1,4 @@
-import { actsFor, closest, defineToolkit, done, gardenCalled, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, startableLines, tendiesNamed, type Answer, type Json, type Place, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
+import { actsFor, closest, defineToolkit, done, gardenCalled, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, startableLines, tendiesNamed, tendyAbove, type Answer, type Json, type Place, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
 
 import { SPEAKING } from "./voice"
 import { WORDS } from "./words"
@@ -13,7 +13,7 @@ const placedOf = (place: string, brief: string): Place | Answer => {
   return brief.trim() === "" ? refused("invalid", "a start needs a brief: say what the new Tendy should do") : parsed
 }
 
-const ownLive = (tend: Tend): readonly Own[] => tend.roster().entries.filter((entry) => entry.parent === actsFor(tend.caller) && entry.helping === null)
+const ownLive = (tend: Tend): readonly Own[] => tend.roster().entries.filter((entry) => tendyAbove(entry) === actsFor(tend.caller) && entry.helping === null)
 
 const ownEnded = (tend: Tend): readonly Own[] => tend.archived()
 
@@ -58,12 +58,17 @@ const UNLISTED = "a Tendy on another machine"
 const aboveName = (roster: Roster, id: TendyId): string => getTendy(roster, id)?.name ?? UNLISTED
 
 const standsWords = (tend: Tend, entry: RosterEntry): string => {
-  if (entry.parent === null) return "You head Home, the garden every other grows in. Nobody is above you."
+  const above = tendyAbove(entry)
+  if (above === null) return "You head Home, the garden every other grows in. Nobody is above you."
   const roster = tend.roster()
-  const head = getTendy(roster, entry.parent)
+  const head = getTendy(roster, above)
   const garden = head === null ? `the garden of ${UNLISTED}` : gardenCalled(head)
-  return `You stand in ${garden}. Above you, nearest first: ${gardensAbove(roster, entry.id).map((id) => aboveName(roster, id)).join(", ")}.`
+  const stands = `You stand in ${garden}. Above you, nearest first: ${gardensAbove(roster, entry.id).map((id) => aboveName(roster, id)).join(", ")}.`
+  return entry.snooze.kind === "awake" ? stands : `${stands} ${snoozedWords(roster, entry.snooze)}`
 }
+
+const snoozedWords = (roster: Roster, snooze: Extract<RosterEntry["snooze"], { readonly kind: "snoozed" }>): string =>
+  `Your garden ${getTendy(roster, snooze.with)?.name ?? UNLISTED} is snoozed until ${snooze.until} in this machine's Backyard: you keep working, a few turns at a time, and what you ask the person reaches them when it wakes.`
 
 const youWords = (tend: Tend): Answer => {
   const own = getTendy(tend.roster(), actsFor(tend.caller))
@@ -128,7 +133,7 @@ export default defineToolkit({
       call: async (tend) =>
         done(
           "peers",
-          inReach(tend.roster(), { kind: "tendy", tendy: actsFor(tend.caller) }).map((entry): Json => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, state: entry.state as Json, result: entry.result })),
+          inReach(tend.roster(), { kind: "tendy", tendy: actsFor(tend.caller) }).map((entry): Json => ({ id: entry.id, name: entry.name, role: entry.role, parent: tendyAbove(entry), state: entry.state as Json, result: entry.result })),
         ),
     },
     end: {

@@ -116,7 +116,7 @@ describe("garden.about", () => {
     const g = planted()
     const far = "t-far-head" as TendyId
     const here = "t-near-reader" as TendyId
-    g.roster.put({ id: here, name: "Sorrel", role: "builder" as RoleId, parent: far, machine: g.roster.roster().entries[0]!.machine, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null })
+    g.roster.put({ id: here, name: "Sorrel", role: "builder" as RoleId, parent: far, machine: g.roster.roster().entries[0]!.machine, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" } })
     const lines = aboutOf(await g.tendOf(here).call("garden.about", { word: "you" })).split("\n")
     expect([lines[1], lines[1]!.includes(far)]).toEqual(["You stand in the garden of a Tendy on another machine. Above you, nearest first: a Tendy on another machine.", false])
   })
@@ -381,6 +381,18 @@ describe("garden.peers", () => {
         { id: "t-below", name: "below", role: "bare", parent: tendyOf(builder), state: { kind: "idle" }, result: null },
       ]),
     )
+  })
+
+  test("a garden sleeping in the Backyard is listed with the garden it grew in as its parent, never the Backyard", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const home = g.roster.roster().entries[0]!
+    const until = "2026-12-14T09:00:00.000Z" as never
+    g.roster.put({ ...home, id: "t-yard" as TendyId, name: "Backyard", role: "bare" as RoleId, parent: g.home })
+    g.roster.put({ ...home, id: "t-asleep" as TendyId, name: "asleep", role: "bare" as RoleId, parent: "t-yard" as TendyId, snooze: { kind: "snoozed", until, with: "t-asleep" as TendyId, grewIn: tendyOf(builder) } })
+    const answer = await builder.call("garden.peers", {})
+    const listed = answer.kind === "done" ? (answer.done.peers as readonly { readonly id: string; readonly parent: string }[]) : []
+    expect(listed.find((one) => one.id === "t-asleep")?.parent).toBe(tendyOf(builder))
   })
 
   test("Home's Tendy is listed by the name it is kept under", async () => {
@@ -689,5 +701,71 @@ describe("a result", () => {
     expect(tools["leaveResult"]!.says.startsWith("Leaves your own result, never another Tendy's. The Tendy that started you is woken by it once; others read it in garden.peers and garden.result.")).toBe(true)
     expect(["your own", "outcome", "40", "words", "replaces"].filter((words) => !tools["leaveResult"]!.says.includes(words))).toEqual([])
     expect(["garden.peers", "only reads"].filter((words) => !tools["result"]!.says.includes(words))).toEqual([])
+  })
+})
+
+describe("a garden sleeping in the Backyard", () => {
+  const UNTIL = "2026-12-14T09:00:00.000Z" as never
+  const ORCHARD = "/work/orchard"
+
+  const asleep = async () => {
+    const g = planted()
+    g.clone(ORCHARD)
+    const m = g.wear("builder")
+    const yard = g.wear("bare")
+    const sleeping = startedOf(await m.call("garden.start", inside(m, "bare", "sort the seeds")))
+    const entry = getTendy(g.roster.roster(), sleeping)!
+    g.roster.put({ ...entry, parent: tendyOf(yard), snooze: { kind: "snoozed", until: UNTIL, with: sleeping, grewIn: tendyOf(m) } })
+    return { g, m, yard, sleeping }
+  }
+
+  const listed = async (tend: Tend): Promise<readonly string[]> => {
+    const answer = await tend.call("garden.peers", {})
+    return answer.kind === "done" ? (answer.done.peers as readonly { readonly id: string }[]).map((one) => one.id) : []
+  }
+
+  test("the Backyard's Tendy lists it and reads its result, and the Tendy whose garden it grew in still does both", async () => {
+    const { m, yard, sleeping } = await asleep()
+    const sees = async (tend: Tend) => [(await listed(tend)).includes(sleeping), kindOf(await tend.call("garden.result", { of: sleeping }))]
+    expect([await sees(yard), await sees(m)]).toEqual([[true, "done"], [true, "done"]])
+  })
+
+  test("the Backyard's Tendy is refused ending it, renaming it, changing its role and choosing its repository, and the Tendy whose garden it grew in does each", async () => {
+    const { g, m, yard, sleeping } = await asleep()
+    const acts = async (tend: Tend) => [
+      kindOf(await tend.call("garden.chooseRepository", { garden: sleeping, repository: ORCHARD })),
+      kindOf(await tend.call("garden.changeRole", { of: sleeping, role: "builder" })),
+      kindOf(await tend.call("garden.rename", { of: sleeping, name: "Seed shelf" })),
+      kindOf(await tend.call("garden.end", { of: sleeping, why: "the seeds are sorted" })),
+    ]
+    const byYard = await acts(yard)
+    expect([byYard, g.record().ends]).toEqual([["unknown", "unknown", "unknown", "unknown"], []])
+    expect([await acts(m), g.record().ends]).toEqual([["done", "done", "done", "done"], [{ tendy: sleeping, why: "the seeds are sorted" }]])
+  })
+
+  test("once the Tendy whose garden it grew in ends it, that Tendy lists it among its ended and proposes its deletion, and the Backyard's Tendy does neither", async () => {
+    const { m, yard, sleeping } = await asleep()
+    expect(kindOf(await m.call("garden.end", { of: sleeping, why: "the seeds are sorted" }))).toBe("done")
+    const archivedIds = async (tend: Tend) => {
+      const answer = await tend.call("garden.archived", {})
+      return answer.kind === "done" ? (answer.done.archived as readonly { readonly id: string }[]).map((one) => one.id) : []
+    }
+    const proposes = async (tend: Tend) => kindOf(await tend.call("garden.proposeDeletion", { of: sleeping, why: "nothing in it is needed again" }))
+    expect([await archivedIds(m), await archivedIds(yard), await proposes(yard), await proposes(m)]).toEqual([[sleeping], [], "unknown", "done"])
+  })
+
+  test("nobody moves it while it sleeps, so the Backyard's Tendy never moves it without the Tendy whose garden it grew in", async () => {
+    const { g, m, yard, sleeping } = await asleep()
+    const other = g.wear("bare")
+    const asked = await yard.call("garden.move", { tendy: sleeping, parent: tendyOf(other), why: "it belongs with the jars" })
+    expect([kindOf(asked), getTendy(g.roster.roster(), sleeping)?.parent, kindOf(await m.call("garden.move", { tendy: sleeping, parent: tendyOf(other), why: "it belongs with the jars" }))]).toEqual(["invalid", tendyOf(yard), "invalid"])
+  })
+
+  test("its own Tendy starts a new Tendy beside itself in the garden it grew in, never in the Backyard", async () => {
+    const { g, m, yard, sleeping } = await asleep()
+    const tend = g.tendOf(sleeping)
+    const besideIt = startedOf(await tend.call("garden.start", startUnder(tendyOf(m), "bare", "label the jars")))
+    const inYard = await tend.call("garden.start", startUnder(tendyOf(yard), "bare", "label the jars"))
+    expect([getTendy(g.roster.roster(), besideIt)?.parent, kindOf(inYard)]).toEqual([tendyOf(m), "denied"])
   })
 })

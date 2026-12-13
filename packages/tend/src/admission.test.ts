@@ -281,7 +281,7 @@ describe("reachTendy", () => {
     state: { kind: "idle" },
     helping: helping === null ? null : ToolkitId.spelled(helping),
     turns: 0,
-    result: null, runsOn: null,
+    result: null, runsOn: null, snooze: { kind: "awake" },
   })
   const roster = fakeRoster([
     at("t-home", "home", GARDENER, null, null),

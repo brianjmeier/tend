@@ -16,7 +16,7 @@ export type Near = Pick<Data, "asks" | "answered" | "drawn" | "pages" | "threads
 
 export type ShownOptions = {
   readonly machine: MachineId
-  readonly tendies: Pick<Tendies, "root" | "roster" | "lines" | "data" | "known" | "placedOf">
+  readonly tendies: Pick<Tendies, "root" | "roster" | "lines" | "data" | "known" | "placedOf" | "grewIn">
   readonly far: Listed
   readonly elsewhere: () => readonly RosterEntry[]
   readonly report: Report
@@ -31,6 +31,7 @@ export type Standing = { readonly kind: "on"; readonly garden: TendyId } | { rea
 export type Shown = {
   roster(): Roster
   above(garden: TendyId): readonly TendyId[]
+  grownAbove(garden: TendyId): readonly TendyId[]
   gardenOf(tendy: TendyId): Standing
   lines(): readonly TendyLine[]
   data(near: Near, own: Roster): Data
@@ -39,7 +40,7 @@ export type Shown = {
   followStrays(pulse: Pick<Pulse, "sequence" | "after">, signal: AbortSignal): Promise<void>
 }
 
-const believedEntry = (one: FarTendy): RosterEntry => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine as MachineId, worktree: null, state: one.state, helping: one.helping, turns: one.turns, result: one.result, runsOn: null })
+const believedEntry = (one: FarTendy): RosterEntry => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine as MachineId, worktree: null, state: one.state, helping: one.helping, turns: one.turns, result: one.result, runsOn: null, snooze: { kind: "awake" } })
 
 const believedLine = (one: FarTendy): TendyLine => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine, helping: one.helping, state: one.state, turns: one.turns, result: markOf(one.result) })
 
@@ -73,30 +74,35 @@ export const shown = ({ machine, tendies, far, elsewhere, report }: ShownOptions
     const away = far.tendies().find((one) => one.id === tendy)
     return away === undefined ? { kind: "none" } : { kind: "live", parent: away.parent }
   }
-  const climbed = (tendy: TendyId): Climbed => {
-    const placed = placedOf(tendy)
+  const grownOf = (tendy: TendyId): Placement => {
+    const grew = tendies.grewIn(tendy)
+    return grew === null ? placedOf(tendy) : { kind: "live", parent: grew }
+  }
+  const climbed = (tendy: TendyId, placing: (tendy: TendyId) => Placement): Climbed => {
+    const placed = placing(tendy)
     if (placed.kind === "none") return OFF_TREE
     const chain: TendyId[] = []
     let at = placed.parent
     while (at !== null && !chain.includes(at)) {
       chain.push(at)
-      const next = placedOf(at)
+      const next = placing(at)
       if (next.kind === "none") return OFF_TREE
       at = next.parent
     }
     return at === null && (chain.at(-1) ?? tendy) === tendies.root() ? { kind: "on", parent: placed.parent, above: chain } : OFF_TREE
   }
-  const above = (garden: TendyId): readonly TendyId[] => {
-    const at = climbed(garden)
+  const aboveBy = (garden: TendyId, placing: (tendy: TendyId) => Placement): readonly TendyId[] => {
+    const at = climbed(garden, placing)
     return at.kind === "on" ? at.above : []
   }
   const gardenOf = (tendy: TendyId): Standing => {
-    const at = climbed(tendy)
+    const at = climbed(tendy, grownOf)
     return at.kind === "on" ? { kind: "on", garden: at.parent ?? tendy } : { kind: "off" }
   }
   return {
     roster,
-    above,
+    above: (garden) => aboveBy(garden, placedOf),
+    grownAbove: (garden) => aboveBy(garden, grownOf),
     gardenOf,
     lines: () => joinedOf(tendies.lines(), far.tendies().map(believedLine)),
     data: (near, ownRoster) => {

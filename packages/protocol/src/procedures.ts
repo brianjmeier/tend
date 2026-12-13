@@ -12,6 +12,7 @@ import type { BoardEdit } from "./garden-template"
 import { AskId, CheckId, LadderName, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId, ToolkitId } from "./ids"
 import { gardenPress } from "./described"
 import { WHY_AT_MOST, type After } from "./garden-tree"
+import { SNOOZE_SAYS, snoozing } from "./snooze"
 import { SECRETS_ASK_SAYS, secretsAsked, SETTINGS_CHANGE_SAYS, SETTINGS_READ_SAYS, settingsAsked, settingsChange } from "./settings-change"
 import { daemonReport, GIVE_UP_SAYS, reportAsked, worktreeGiveUp } from "./health"
 import { boardViewing, VIEW_SAYS, type BoardViewing } from "./board-view"
@@ -348,6 +349,8 @@ const caller = (): Address => ({ kind: "caller" })
 
 const itsTendy = (input: { readonly tendy: TendyId }): Address => ({ kind: "tendy", tendy: input.tendy })
 
+const itsGarden = (input: { readonly of: TendyId }): Address => ({ kind: "tendy", tendy: input.of })
+
 const itsMachine = (input: { readonly machine: string }): Address => ({ kind: "machine", machine: input.machine })
 
 const picksAddress = (input: PicksOf): Address => (input.kind === "tendy" ? itsTendy(input) : itsMachine(input))
@@ -466,6 +469,7 @@ export const PROCEDURES = {
   "tendies.move": withTool(moving, answer, itsTendy, "kept", { calls: ["garden.move"], says: MOVE_SAYS, onlyReads: false }),
   "tendies.answerMove": withTool(moveAnswering, answer, itsTendy, "kept", { calls: ["garden.answerMove"], says: ANSWER_MOVE_SAYS, onlyReads: false }),
   "tendies.order": withTool(ordering, answer, itsTendy, "kept", { calls: ["garden.order"], says: ORDER_SAYS, onlyReads: false }),
+  "tendies.snooze": withTool(snoozing, answer, itsGarden, "kept", { calls: ["garden.snooze"], says: SNOOZE_SAYS, onlyReads: false }),
   "tendies.startOver": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.bringBack": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.goBack": procedure(goingBack, answer, itsTendy, unkept),

@@ -1,4 +1,4 @@
-import { decodeWith, flag, refusesNothing, type Json, type SettingDeclaration, type Tend } from "tend"
+import { decodeWith, flag, refusesNothing, tendyAbove, type Json, type SettingDeclaration, type Tend } from "tend"
 
 import { client, isAnsweredNo, type Client, type Read } from "../github/client"
 import { absentOr, keptFacts, queueEntry, shape, tends, type MergeMethod, type PrFacts } from "../github/facts"
@@ -43,7 +43,7 @@ const entryOf = (tend: Tend, hand: string) => (hand.startsWith(TENDY) ? (tend.ro
 export const startedBy = (tend: Tend): readonly string[] => {
   const acting = actingOf(tend)
   if (acting.kind !== "tendy") return []
-  return tend.roster().entries.flatMap((entry) => (entry.parent === acting.tendy ? [`${TENDY}${entry.id}`] : []))
+  return tend.roster().entries.flatMap((entry) => (tendyAbove(entry) === acting.tendy ? [`${TENDY}${entry.id}`] : []))
 }
 
 const liveOf =
@@ -53,7 +53,8 @@ const liveOf =
 
 const doerOf = (tend: Tend, hand: string): Doer => {
   const entry = entryOf(tend, hand)
-  return { hand, startedBy: entry === null || entry.parent === null ? null : `${TENDY}${entry.parent}` }
+  const above = entry === null ? null : tendyAbove(entry)
+  return { hand, startedBy: above === null ? null : `${TENDY}${above}` }
 }
 
 export const namesOf =

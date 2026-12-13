@@ -36,6 +36,16 @@ garden goes back to its place ──► one summary notice; its asks call on you
 | R14 | It is built in one workflow, slice by slice. Each slice gets tests, a cold review and a design look, and he sees screenshots before any UI lands. |
 | R15 | Tend's own code tells each Tendy "snoozed until": one fyi at the snooze, at a change of its end and at the wake, and `garden.about` says it after. The Gardener organizes only (B1, ruled 9 Dec). |
 | R16 | Snooze is one record on the roster, written in one commit with the move, through the one tool `garden.snooze`. He sees and changes it on the sidebar row and the proposal card. It is not in the settings list (B2, ruled 9 Dec). |
+| R17 | The machine you sit at tells each linked machine the person's zone, the one the page told it, whenever it changes and whenever a link connects, in the background, so the page's write never waits on a link. Nothing in Settings: a devbox garden's "Tomorrow morning" is his morning (ruled 9 Dec). |
+| R18 | Where no page has told a zone, a preset is read in the machine's real zone, which the injected clock reads, never `TZ` (ruled 9 Dec). |
+| R19 | A Tendy's snooze proposal whose time passes unanswered lapses: the card leaves at its time, and the Tendy hears that it lapsed so it can ask again. A yes that races the lapse is refused, and the Tendy hears it once. A proposal the person overtook by snoozing the garden themselves leaves quietly (ruled 9 Dec). |
+| R20 | When the Home setting for the Backyard's role changes its Tendy's role, the Tendy hears the plain words of a role change, "Your role changed from gardener to builder.", never the setting (ruled 9 Dec). |
+| R21 | While a garden sleeps, the Backyard holds its place on the roster, but who is above it does not change: the Tendy whose garden it grew in still chooses its repository, changes its role, ends it, moves its worktree and proposes its deletion, and mail names it as above. The Backyard's Tendy gains no authority over a snoozed garden. One roster function, `tendyAbove`, answers "who is above" for every check (ruled 9 Dec). |
+| R22 | A lapsed proposal reaches its Tendy as mail, which wakes it: an idle Tendy takes a turn and can propose again. It never rides its next turn as an fyi (ruled 9 Dec). |
+| R23 | The page writes the person's zone again whenever the window gains focus or is shown, not only at start. The write is cheap, never waits on a link, and is made only when the zone differs from the last one written (ruled 9 Dec). |
+| R24 | When the garden a sleeping garden grew in ends, the garden above it becomes the living garden it would wake into: that garden's Tendy holds every right R21 names, and the ended Tendy is above no one (ruled 13 Dec). |
+| R25 | A sleeping garden's Tendy may start a new Tendy beside itself, in the garden it grew in, never in the Backyard (ruled 13 Dec). |
+| R26 | Sight is not authority. The Backyard's Tendy sees and reaches the gardens it holds: it lists them, reads their results and boards, mails them and broadcasts to them. It gains no right from above: it chooses no repository, changes no role, ends, renames, moves or proposes the deletion of none, moves no worktree or reading, and mail never names it as above. The garden each grew in keeps both. Sight and authority are two notions with one owner each (ruled 13 Dec). |
 
 ## 1. What the rulings subtract from the draft
 
@@ -341,6 +351,8 @@ Each one is written into a slice above, and Brian may overrule any of them. The 
 | Q15 | Which gardens may a Tendy propose to snooze? | Any on its own machine; his yes is the gate (4.4). |
 | Q16 | May a Tendy inside a snoozed garden propose to wake it? | No: refused toward `messages.ask`, since R5 keeps its card quiet until the wake (4.4). |
 | Q17 | What board does the Backyard start with? | A shipped `snoozed` board with Needs you first, until his role's board replaces it (4.2). |
+| Q18 | Which functions own R26's two notions? | `seenFrom` owns sight: where a Tendy is seen from, the Backyard it sleeps in and the garden it grew in; every list, reach and board read walks the gardens below through it. `tendyAbove` owns authority: every right and every supervisor walks it. |
+| Q19 | Do gardens sleeping in one Backyard see each other? | No, no ruling gives it: two Tendies are peers when the same Tendy is above both, or one is below the other. A sleeper is seen by the Backyard's Tendy and by the garden it grew in, not by another sleeper. |
 
 ## 8. Risks
 
@@ -350,5 +362,5 @@ Each one is written into a slice above, and Brian may overrule any of them. The 
 - **A burst at the wake.** If quiet asks are not added to `known`, every waiting ask notifies at once. Slice 2's page test guards against it.
 - **A wake that never comes.** The clock checks every five minutes against the wall clock, and overdue wakes run at start. A garden whose machine never comes back stays snoozed. Every far row already shows that state; it is not a new silence.
 - **Pace running over.** Uncounted program-held turns resume at the wake, so for a moment more than `atOnce` may run. The person's unpaced words do the same. Both are bounded and short.
-- **The person's zone.** Until a page has connected, a preset uses the machine's zone. On the devbox that may be UTC; the card shows the time in his zone, so he sees it before saying yes.
+- **The person's zone.** Until a page has connected, a preset uses the machine's real zone, and a linked machine uses the zone the machine you sit at last told it (R17, R18). The card shows the time in his zone, so he sees it before saying yes.
 - **SIDE-02 drift.** `callsOnYou` is being built in parallel. Slice 2 is the only snooze slice that touches it: one line, plus `AskNotices.quiet`.

@@ -20,7 +20,7 @@ afterEach(() => {
   reported.length = 0
 })
 
-const FERN: RosterEntry = { id: TendyId.spelled("t-fern"), name: "quiet fern", role: RoleId.spelled("builder"), parent: TendyId.spelled("t-home"), machine: MAC, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null }
+const FERN: RosterEntry = { id: TendyId.spelled("t-fern"), name: "quiet fern", role: RoleId.spelled("builder"), parent: TendyId.spelled("t-home"), machine: MAC, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" } }
 
 type Held = { readonly name: string; decided: boolean | null; refusal: string | null; readonly set: ProposedSettings | null; edits: readonly SettingEdit[] }
 

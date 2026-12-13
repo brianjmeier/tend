@@ -535,3 +535,22 @@ describe("messages.broadcast", () => {
     expect([g.record().mails, g.record().fyis]).toEqual([[], []])
   })
 })
+
+describe("a garden sleeping in the Backyard", () => {
+  const asleep = () => {
+    const g = garden({ toolkits: [messages, board], roles: [role("teller", ["messages.mail", "messages.broadcast"]), role("quiet", [])] })
+    const m = g.wear("teller")
+    const yard = g.wear("teller")
+    const sleeping = tendyOf(g.wear("quiet"))
+    const entry = g.roster.roster().entries.find((one) => one.id === sleeping)!
+    g.roster.put({ ...entry, parent: tendyOf(yard), snooze: { kind: "snoozed", until: "2026-12-14T09:00:00.000Z" as never, with: sleeping, grewIn: tendyOf(m) } })
+    return { g, m, yard, sleeping, name: entry.name }
+  }
+
+  test("hears mail and a broadcast from the Backyard's Tendy, and from the Tendy whose garden it grew in", async () => {
+    const { g, m, yard, sleeping, name } = asleep()
+    const sent = [await yard.call("messages.mail", { to: name, body: "the frost lifts Friday" }), await yard.call("messages.broadcast", { body: "the shed is swept", as: "mail" }), await m.call("messages.broadcast", { body: "the release is cut", as: "mail" })]
+    expect(sent.map(kindOf)).toEqual(["done", "done", "done"])
+    expect(g.record().mails.filter((one) => one.to === sleeping).map((one) => [one.by, one.body])).toEqual([[yard.caller.who, "the frost lifts Friday"], [yard.caller.who, "the shed is swept"], [m.caller.who, "the release is cut"]])
+  })
+})

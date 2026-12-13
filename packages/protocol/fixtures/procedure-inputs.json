@@ -334,6 +334,14 @@
     "tendy": "t-builder-1",
     "after": "first"
   },
+  "tendies.snooze": {
+    "of": "t-builder-1",
+    "until": {
+      "kind": "preset",
+      "preset": "tomorrowMorning"
+    },
+    "why": "the reviews wait on Friday's release"
+  },
   "tendies.startOver": {
     "tendy": "t-builder-1"
   },

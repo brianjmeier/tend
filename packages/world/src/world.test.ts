@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, readlink, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -233,6 +233,23 @@ describe("real adapters, beyond the shared contract", () => {
       env: [["PATH", real.env.var("PATH") ?? ""], ["HOME", real.env.var("HOME") ?? root]],
     }, null)
     expect([dropping.exit, new TextDecoder().decode(dropping.stdout)]).toEqual([{ kind: "code", code: 0 }, `["locked",{"kind":"held","by":"the first"}]\n`])
+  })
+
+  test("the real clock reads the zone its process runs in: the machine's own when no TZ is set, never UTC for want of one", async () => {
+    const root = await scratch()
+    const zoneIn = async (env: readonly (readonly [string, string])[]): Promise<string> => {
+      const ran = await real.processes.run({
+        ...command(process.execPath, ["-e", [
+          `const { realWorld } = await import(${JSON.stringify(HOLDER)})`,
+          `console.log(JSON.stringify([realWorld().clock.zone(), new Intl.DateTimeFormat().resolvedOptions().timeZone]))`,
+        ].join("\n")], root),
+        env: [["PATH", real.env.var("PATH") ?? ""], ["HOME", real.env.var("HOME") ?? root], ...env],
+      }, null)
+      const [zone, machine] = JSON.parse(new TextDecoder().decode(ran.stdout)) as [string, string]
+      return zone === machine ? zone : `${zone} but the process runs in ${machine}`
+    }
+    const offsets = (zone: string): readonly string[] => [Date.UTC(2026, 0, 1), Date.UTC(2026, 6, 1)].map((ms) => new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longOffset" }).format(ms))
+    expect([offsets(await zoneIn([])), await zoneIn([["TZ", "Asia/Tokyo"]])]).toEqual([offsets((await readlink("/etc/localtime")).split("zoneinfo/")[1]!), "Asia/Tokyo"])
   })
 
   test("a lock file is private to its owner, and so is a folder the lock had to make", async () => {

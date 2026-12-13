@@ -651,6 +651,12 @@
       "after": "t-juniper"
     }
   },
+  "tendies.snooze": {
+    "kind": "done",
+    "done": {
+      "snoozed": "2026-01-06T09:00:00.000Z"
+    }
+  },
   "tendies.startOver": {
     "kind": "done",
     "done": {

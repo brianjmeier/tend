@@ -3,7 +3,7 @@ import { TEND_HAND, andJoined, letterFromWords, movedSettingLine, sameHand, type
 import { done, queued, refused } from "./answers"
 import { derivedToolkit } from "./derived"
 import type { Trouble } from "./trouble"
-import { gardenCalled, gardensAbove, getTendy, type Roster } from "./ports"
+import { gardenCalled, gardensAbove, getTendy, tendyAbove, type Roster } from "./ports"
 import { asItsTendy, type ItsTendyWords } from "./tend"
 import type { Toolkit } from "./toolkit"
 
@@ -108,7 +108,7 @@ export const agreedMoves = (ports: MovePorts): Moves => {
     return sameAbove(move.above, aboveOf(move.from, move.to)) ? null : `the gardens above ${named(move.from)} or ${named(move.to)} changed since the move was asked`
   }
 
-  const inside = (head: TendyId): readonly TendyId[] => ports.roster().entries.filter((entry) => entry.parent === head).map((entry) => entry.id)
+  const inside = (head: TendyId): readonly TendyId[] => ports.roster().entries.filter((entry) => tendyAbove(entry) === head).map((entry) => entry.id)
 
   const tell = async (told: readonly Told[]): Promise<void> => {
     for (const one of told) {

@@ -17,6 +17,7 @@ const WORDS: { readonly [N in KeptName]: (named: Named) => string } = {
   "tendies.move": ({ to }) => `Ask to move ${to} to another garden`,
   "tendies.answerMove": ({ to }) => `Answer the move asked of ${to}`,
   "tendies.order": ({ to }) => `Place ${to} among the Tendies beside it`,
+  "tendies.snooze": ({ to }) => `Snooze or wake ${to}`,
   "tendies.pin": ({ to }) => `Pin ${to} to an Accounts map`,
   "tendies.unpin": ({ to }) => `Unpin ${to}`,
   "asks.answer": ({ to }) => `An answer to ${to}'s ask`,

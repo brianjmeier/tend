@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test"
 
-import { GARDENER, RoleId, ToolkitId, type TendyId } from "../../protocol/src/index"
+import { GARDENER, RoleId, ToolkitId, type At, type TendyId } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
 import { defineToolkit, type Covers, type Toolkit } from "./toolkit"
 import { done } from "./answers"
 import { CallName } from "./ids"
-import { ambiguousTendy, callHash, coveredBy, coveredFor, findTendy, gardensAbove, getTendy, peersOf, personCaller, seenBy, supervisorCaller, supervisorsOver, tendyCaller, toolkitCaller, treeBelow, weigh, type RosterEntry, type Roster, type Ruled, type Ruling } from "./ports"
+import { chooserRefusal } from "./repository"
+import { tendyAbove, ambiguousTendy, callHash, coveredBy, coveredFor, findTendy, gardenHolds, gardensAbove, getTendy, inReach, peersOf, seenFrom, personCaller, seenBy, supervisorCaller, supervisorsOver, tendyCaller, toolkitCaller, treeBelow, weigh, type RosterEntry, type Roster, type Ruled, type Ruling } from "./ports"
 
 const entry = (id: string, name: string, parent: string | null, role: string, helping: string | null): RosterEntry => ({
   id: id as TendyId,
@@ -17,7 +18,7 @@ const entry = (id: string, name: string, parent: string | null, role: string, he
   state: { kind: "idle" },
   helping: helping === null ? null : ToolkitId.spelled(helping),
   turns: 0,
-  result: null, runsOn: null,
+  result: null, runsOn: null, snooze: { kind: "awake" },
 })
 
 const roster: Roster = {
@@ -114,6 +115,48 @@ test("a supervisor's hand reads what its toolkit covers: its owner alone, or its
 test("a tree lists each Tendy below once, even where parents loop", () => {
   const looped: Roster = { entries: [entry("t-1", "one", "t-2", "builder", null), entry("t-2", "two", "t-1", "builder", null)] }
   expect(treeBelow(looped, tendy("t-1")).map((below) => below.id)).toEqual([tendy("t-2")])
+})
+
+const UNTIL = "2026-01-06T09:00:00.000Z" as At
+
+const asleep = (one: RosterEntry, holder: string, grewIn: string): RosterEntry => ({ ...one, snooze: { kind: "snoozed", until: UNTIL, with: tendy(holder), grewIn: tendy(grewIn) } })
+
+const snoozedMoss: Roster = {
+  entries: [
+    ...roster.entries.filter((one) => !["t-dddd2222eeee", "t-ffff3333gggg"].includes(one.id)),
+    entry("t-yard", "Backyard", "t-home", "gardener", null),
+    asleep(entry("t-dddd2222eeee", "Busy Moss", "t-yard", "builder", null), "t-dddd2222eeee", "t-aaaa1111bbbb"),
+    asleep(entry("t-ffff3333gggg", "late oak", "t-dddd2222eeee", "reviewer", null), "t-dddd2222eeee", "t-dddd2222eeee"),
+  ],
+}
+
+test("a garden snoozed into the Backyard keeps the Tendy above it, the gardens above, its supervisors and who covers it; the Backyard's Tendy gains no authority over it", () => {
+  const [fern, yard, moss, oak] = ["t-aaaa1111bbbb", "t-yard", "t-dddd2222eeee", "t-ffff3333gggg"].map(tendy) as [TendyId, TendyId, TendyId, TendyId]
+  const ids = (entries: readonly RosterEntry[]): readonly TendyId[] => entries.map((one) => one.id)
+  expect([tendyAbove(getTendy(snoozedMoss, moss)!), tendyAbove(getTendy(snoozedMoss, oak)!), tendyAbove(getTendy(snoozedMoss, tendy("t-home"))!)]).toEqual([fern, moss, null])
+  expect(gardensAbove(snoozedMoss, oak)).toEqual([moss, fern, tendy("t-home")])
+  expect(supervisorsOver(snoozedMoss, [supervising("goal", "garden")], oak).map((one) => one.owner)).toEqual([oak, moss, fern, tendy("t-home")])
+  expect([ids(coveredBy(snoozedMoss, fern)), ids(coveredBy(snoozedMoss, yard))]).toEqual([[fern, moss, oak], [yard]])
+  expect([chooserRefusal(snoozedMoss, fern, moss), chooserRefusal(snoozedMoss, yard, moss)]).toEqual([null, "Busy Moss is neither your own garden nor one inside it: choose for your own garden or one inside it"])
+})
+
+test("a garden snoozed into the Backyard is seen from the Backyard it sleeps in and from the garden it grew in, and sees what it saw", () => {
+  const [fern, yard, moss, oak] = ["t-aaaa1111bbbb", "t-yard", "t-dddd2222eeee", "t-ffff3333gggg"].map(tendy) as [TendyId, TendyId, TendyId, TendyId]
+  const ids = (entries: readonly RosterEntry[]): readonly TendyId[] => entries.map((one) => one.id)
+  expect([seenFrom(getTendy(snoozedMoss, moss)!), seenFrom(getTendy(snoozedMoss, oak)!), seenFrom(getTendy(snoozedMoss, tendy("t-home"))!)]).toEqual([[yard, fern], [moss], []])
+  expect([ids(treeBelow(snoozedMoss, fern)), ids(treeBelow(snoozedMoss, yard))]).toEqual([[tendy("t-hhhh4444iiii"), moss, oak], [moss, oak]])
+  expect([gardenHolds(snoozedMoss, yard, moss), gardenHolds(snoozedMoss, fern, oak)]).toEqual([true, true])
+  expect([ids(inReach(snoozedMoss, { kind: "tendy", tendy: yard })), ids(inReach(snoozedMoss, { kind: "tendy", tendy: fern }))].map((one) => [one.includes(moss), one.includes(oak)])).toEqual([[true, true], [true, true]])
+  expect(ids(peersOf(snoozedMoss, moss))).toEqual([oak])
+})
+
+test("gardens sleeping in one Backyard that grew in different gardens do not see each other", () => {
+  const [yard, moss, cccc, reed] = ["t-yard", "t-dddd2222eeee", "t-aaaa1111cccc", "t-jjjj5555kkkk"].map(tendy) as [TendyId, TendyId, TendyId, TendyId]
+  const ids = (entries: readonly RosterEntry[]): readonly TendyId[] => entries.map((one) => one.id)
+  const twoAsleep: Roster = { entries: [...snoozedMoss.entries, asleep(entry("t-jjjj5555kkkk", "still reed", "t-yard", "builder", null), "t-jjjj5555kkkk", "t-aaaa1111cccc")] }
+  expect([ids(peersOf(twoAsleep, moss)).includes(reed), ids(peersOf(twoAsleep, reed)).includes(moss)]).toEqual([false, false])
+  expect([ids(inReach(twoAsleep, { kind: "tendy", tendy: moss })).includes(reed), ids(inReach(twoAsleep, { kind: "tendy", tendy: reed })).includes(moss)]).toEqual([false, false])
+  expect([ids(treeBelow(twoAsleep, yard)).includes(moss), ids(treeBelow(twoAsleep, yard)).includes(reed), ids(treeBelow(twoAsleep, cccc)).includes(reed)]).toEqual([true, true, true])
 })
 
 test("a call's hash is the same whatever order its input's fields came in", () => {

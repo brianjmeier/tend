@@ -1060,7 +1060,7 @@ describe("the board each role starts from, as the page picks it", () => {
       ["role", "role"],
       ["component", "component"],
     ])
-    const board = ["board", "Board", "tend", ["board.home", "board.garden", "board.blank", "board.agent", "board.code-tendy", "board.lead"]]
+    const board = ["board", "Board", "tend", ["board.home", "board.garden", "board.blank", "board.agent", "board.code-tendy", "board.lead", "board.snoozed"]]
     const memory = ["memory", "Memory", "tend", ["memory.near"]]
     const pr = ["pr", "Pull requests", "tend", ["pr.pull-request", "pr.train"]]
     expect(kitsOf(rolesStartedOf(shipped, [], []))).toEqual([board, memory, pr])

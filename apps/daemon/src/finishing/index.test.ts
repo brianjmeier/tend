@@ -23,7 +23,7 @@ const ended = (begun: Begun, after: After, how: "itself" | "stopped" = "itself")
 
 const IDLE = ended({ kind: "tend" }, "nothing")
 
-const entry = (id: Tendy, parent: Tendy | null, result: TendyResult | null, state: RosterEntry["state"]): RosterEntry => ({ id, name: NAMES[id]!, role: parent === null ? GARDENER : RoleId.spelled("builder"), parent, machine: "local" as RosterEntry["machine"], worktree: null, state, helping: null, turns: 1, result, runsOn: null })
+const entry = (id: Tendy, parent: Tendy | null, result: TendyResult | null, state: RosterEntry["state"]): RosterEntry => ({ id, name: NAMES[id]!, role: parent === null ? GARDENER : RoleId.spelled("builder"), parent, machine: "local" as RosterEntry["machine"], worktree: null, state, helping: null, turns: 1, result, runsOn: null, snooze: { kind: "awake" } })
 
 const resultOf = (id: string, outcome: string, words: string): TendyResult => ({ id: ResultId.spelled(id), outcome, words, at: "2026-12-07T12:00:00.000Z" })
 

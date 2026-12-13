@@ -173,6 +173,15 @@ describe("a manual clock whose wall time is set back", () => {
   })
 })
 
+describe("a manual clock's time zone", () => {
+  test("is UTC until the test moves it, and reads the zone it was moved to after", () => {
+    const clock = manualClock(FAKE_START)
+    const before = clock.zone()
+    clock.zoneTo("Asia/Tokyo")
+    expect([before, clock.zone()]).toEqual(["UTC", "Asia/Tokyo"])
+  })
+})
+
 describe("a manual clock held", () => {
   test("moves on without running what came due, which runs late on the next advance", () => {
     const clock = manualClock(0)

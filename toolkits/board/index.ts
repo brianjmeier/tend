@@ -9,6 +9,8 @@ export const HOME_TEMPLATE = statements('root = Stack("stack", [head, talk])', "
 
 export const LEAD_TEMPLATE = statements('root = Stack("stack", [head, talk])', "head = Head([strips, details])", "strips = Strips()", 'details = More("Details", "list", [databases, safety])', 'asks = Asks("own")', 'waiting = Proposals("asks")', 'talk = Conversation("Talk", [asks, waiting, regions, work, held])', 'work = Tendies("Working here")', 'held = Holds("Held here")', 'databases = Listed("databases")', 'safety = Listed("safety")', "regions = Regions()")
 
+export const SNOOZED_TEMPLATE = statements('root = Stack("stack", [head, talk])', "head = Head([strips])", "strips = Strips()", 'asks = Asks("inside")', 'waiting = Proposals("asks")', 'talk = Conversation("Talk", [asks, waiting, gardens, regions])', 'gardens = Tendies("Snoozed here")', "regions = Regions()")
+
 export const GARDEN_TEMPLATE = statements('root = Stack("stack", [head, talk])', "head = Head([strips, details])", "strips = Strips()", 'details = More("Details", "list", [databases])', 'asks = Asks("inside")', 'waiting = Proposals("asks")', 'talk = Conversation("Talk", [asks, waiting, page, regions, held])', 'page = Page("canvas")', 'held = Holds("Held here")', 'databases = Listed("databases")', "regions = Regions()")
 
 const bodyOf = (html: string | undefined, markdown: string | undefined): PageBody | null => {
@@ -365,6 +367,7 @@ export default defineToolkit({
     home: { params: [], regions: HOME_WITH_SETUP, template: HOME_TEMPLATE },
     garden: { params: [], regions: [...BOARD_COMPONENTS.garden, DATABASES], template: GARDEN_TEMPLATE },
     lead: { params: [], regions: [...HOME_WITH_SETUP, CANVAS_REGION], template: LEAD_TEMPLATE },
+    snoozed: { params: [], regions: BOARD_COMPONENTS.snoozed, template: SNOOZED_TEMPLATE },
   },
   ended: async () => {},
 })

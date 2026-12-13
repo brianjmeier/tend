@@ -314,6 +314,18 @@ describe("values.read", () => {
     expect(await beside.call("values.read", { name: "merge-hold" })).toEqual(doneAll({ values: [], unread: [], closest: [] }))
   })
 
+  test("a garden sleeping in the Backyard reads the value of the garden it grew in, not the Backyard's", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    const fixer = await below(g, lead)
+    const yard = g.wear("fixer")
+    const entry = getTendy(g.roster.roster(), tendyOf(fixer))!
+    g.roster.put({ ...entry, parent: tendyOf(yard), snooze: { kind: "snoozed", until: "2026-12-14T09:00:00.000Z" as never, with: entry.id, grewIn: tendyOf(lead) } })
+    await lead.call("values.make", HOLD)
+    await yard.call("values.make", { ...HOLD, setting: "off" })
+    expect(settingsOf(await fixer.call("values.read", { name: "merge-hold" }))).toEqual(["on"])
+  })
+
   test("no value of the name in reach is an answer, with the closest names in reach, and not a refusal", async () => {
     const g = planted()
     const lead = g.wear("lead")

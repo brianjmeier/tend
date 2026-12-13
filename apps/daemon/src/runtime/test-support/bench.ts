@@ -266,6 +266,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     repinned: () => {},
     forget: async (tendy) => choices.forget(tendy),
     elsewhere: () => [],
+    backyardsElsewhere: () => [],
     endedElsewhere: () => null,
     unanswered: () => [],
     homeGoes: async () => {},

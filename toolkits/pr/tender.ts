@@ -1,4 +1,4 @@
-import { decodeWith, getTendy, list, parseBranch, struct, text, whole, type Answer, type Json, type Branch, type Ending, type Tend, type TendyId, type WorktreeLeaving } from "tend"
+import { decodeWith, getTendy, list, parseBranch, struct, tendyAbove, text, whole, type Answer, type Json, type Branch, type Ending, type Tend, type TendyId, type WorktreeLeaving } from "tend"
 
 import { client } from "../github/client"
 import { actingOf, UNDRAWN_WORDS } from "./acting"
@@ -253,7 +253,8 @@ const leavingOf = (tend: Tend, me: TendyId, ref: PrRef, tending: Tending | null,
   const tender = tenderOf(tend, tending)
   const mine = nameOf(tend, me)
   if (tender === me) return { kind: "left", tending: leftNow(tending, byTenderWords(mine, why)), told: null }
-  if (tender !== null && getTendy(tend.roster(), tender)?.parent === me) return { kind: "left", tending: leftNow(tending, byHeadWords(mine, nameOf(tend, tender), why)), told: tender }
+  const tenderEntry = tender === null ? null : getTendy(tend.roster(), tender)
+  if (tender !== null && tenderEntry !== null && tendyAbove(tenderEntry) === me) return { kind: "left", tending: leftNow(tending, byHeadWords(mine, nameOf(tend, tender), why)), told: tender }
   if (tender !== null) return denied(`${nameOf(tend, tender)} tends ${named(ref)}: only its tender, or the Tendy whose garden its tender grows in, leaves it alone`)
   if (tending.garden === me) return { kind: "left", tending: leftNow(tending, untendedLeftWords(mine, why)), told: null }
   return denied(`nobody tends ${named(ref)}, and it is kept in ${nameOf(tend, tending.garden as TendyId)}'s garden: only the Tendy at its head leaves it alone`)
@@ -292,7 +293,7 @@ const backHome = async (tend: Tend, me: TendyId, ref: PrRef): Promise<Refused | 
   const tending = (await known(tend)).find((one) => sameRef(one.tending.pull, ref))?.tending ?? null
   const tender = tenderOf(tend, tending)
   const entry = tender === null ? null : getTendy(tend.roster(), tender)
-  if (tending === null || entry === null || (entry.id !== me && entry.parent !== me)) return null
+  if (tending === null || entry === null || (entry.id !== me && tendyAbove(entry) !== me)) return null
   if (tending.branch === null && (await standsOffAnyTake(tend, ref, entry.id))) return null
   const landing = await landingOf(tend, ref)
   if (landing.kind === "unread" && tending.branch === null) return { kind: "refused", refusing: "unreachable", why: `${named(ref)} is not left alone: ${landing.why}` }
@@ -306,7 +307,7 @@ export const LEAVE_FOR = "pr.leaveFor"
 
 const wroteOf = (answer: Answer): Wrote => (answer.kind === "done" ? wrote(answer.done as { readonly [field: string]: Json }) : { kind: "refused", refusing: refusingOf(answer), why: whyOf(answer) })
 
-const machinesBelow = (tend: Tend, me: TendyId): readonly string[] => [...new Set(tend.roster().entries.filter((one) => one.parent === me && one.machine !== tend.machine).map((one) => one.machine as string))]
+const machinesBelow = (tend: Tend, me: TendyId): readonly string[] => [...new Set(tend.roster().entries.filter((one) => tendyAbove(one) === me && one.machine !== tend.machine).map((one) => one.machine as string))]
 
 type Asked = { readonly machine: string; readonly answer: Answer }
 

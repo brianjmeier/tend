@@ -23,6 +23,14 @@ export const WORDS: readonly Word[] = [
     says: "A garden moving, with every Tendy in it, to grow in another garden: `garden.move` asks it. The person asks the same way, by dragging a garden onto another in the sidebar or with Grows in on its row, and may answer for either side. Placing a garden among those beside it is `garden.order`: nobody is asked.",
   },
   {
+    word: "snooze",
+    says: "A garden set aside until a time, with every Tendy in it: `garden.snooze` snoozes it until a preset, a moment or a new end, or wakes it with until awake. It waits in its machine's Backyard, keeps working a few turns at a time under the settings of where it grew, and what its Tendies ask the person reaches them when it wakes. At its time it goes back to its exact place. Your call is a proposal the person answers; theirs acts at once.",
+  },
+  {
+    word: "Backyard",
+    says: "Where a machine's snoozed gardens wait, one per machine, under Home. Tend makes it with the first snooze and keeps it: no tool ends, moves, orders or snoozes it, and its role is the Home setting The Backyard's role. Nothing moves into it but by `garden.snooze`.",
+  },
+  {
     word: "board",
     says: "The primary visual surface the person looks at instead of reading chat. Every Tendy has one, and a garden's board also shows the Tendies in it with their standing and asks. Draw visual explanations, diagrams, ERDs, code walkthroughs, before/after comparisons, discussion branches, and live work status on your board with `board.note` by default — without waiting to be asked — and keep chat to 1 or 2 short pointer lines. `board.add` and `board.show` propose regions that should last beyond the work, which the person keeps or drops. The person's comment on a card, node, or page reaches you as mail from Tend: answer it with `board.reply`.",
   },

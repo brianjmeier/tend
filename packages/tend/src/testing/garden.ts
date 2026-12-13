@@ -116,7 +116,7 @@ import { chooseThere, machinesHeld } from "../machines"
 import { callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, givenRoleRefusal, type Holding, holding, type KeptCarry, notOnRoster, programToolRefusal, stillHeld } from "../holding"
 import { done, doneAll, drawnAnswer, pagedAnswer, queued, refused, type Outcome } from "../answers"
 import { agreedMoves, moveToolkits } from "../moves"
-import { FYI_NOT_WAITING, FYI_SAYS_SOMETHING, gardenCalled } from "../ports"
+import { FYI_NOT_WAITING, FYI_SAYS_SOMETHING, gardenCalled, tendyAbove } from "../ports"
 import { cannotTake, keptAs, olderOf, refusesNothing, type Listener, type OlderItems, type Refuses } from "../declare"
 import { chooserRefusal, choiceRefusal, HERE, heldRefusal, repositoriesAnswer, REPOSITORY_SETTING, repositoryOf, type Works } from "../repository"
 import { heldAnswer, linkedEntries, linkedHeld, type Linked } from "./machines"
@@ -436,7 +436,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       ]),
     ])
   let settings = declaredSettings()
-  const roster = fakeRoster([{ id: HOME, name: "Yarrow", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null }])
+  const roster = fakeRoster([{ id: HOME, name: "Yarrow", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" } }])
   const words = fakeWords(roster)
   const isolate = fakeIsolate()
   const stores = new Map<string, Store>()
@@ -546,6 +546,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (found === undefined) throw new Error(`no role is called ${role}; the closest are ${closest(role, roles.keys()).join(", ")}`)
     return found
   }
+  const aboveTendy = (tendy: TendyId): TendyId | null | undefined => {
+    const entry = getTendy(roster.roster(), tendy)
+    return entry === null ? undefined : tendyAbove(entry)
+  }
   const entryOf = (tendy: TendyId): RosterEntry => {
     const found = getTendy(roster.roster(), tendy)
     if (found === null) throw new Error(`no Tendy ${tendy} is on the roster`)
@@ -631,7 +635,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const plant = (role: RoleId, parent: TendyId, helping: ToolkitId | null, name: string | null, machine: string | null): TendyId => {
     const n = mint()
     const tendy = TendyId.spelled(`t-${n}`)
-    roster.put({ id: tendy, name: name ?? `sprout ${n}`, role, parent, machine: (machine ?? HOST) as MachineId, worktree: code.role(role)?.worksIn.kind === "reading" ? `/worktrees/${tendy}` : null, state: { kind: "idle" }, helping, turns: 0, result: null, runsOn: null })
+    roster.put({ id: tendy, name: name ?? `sprout ${n}`, role, parent, machine: (machine ?? HOST) as MachineId, worktree: code.role(role)?.worksIn.kind === "reading" ? `/worktrees/${tendy}` : null, state: { kind: "idle" }, helping, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" } })
     since.set(`tendy:${tendy}`, ticks())
     return tendy
   }
@@ -693,7 +697,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return done("started", tendy)
   }
 
-  const oneLevelDown = (who: Hand, target: { readonly parent: TendyId | null; readonly helping: ToolkitId | null }): boolean => who.kind === "tendy" && target.parent === who.tendy && target.helping === null
+  const oneLevelDown = (who: Hand, target: Pick<RosterEntry, "parent" | "snooze" | "helping">): boolean => who.kind === "tendy" && tendyAbove(target) === who.tendy && target.helping === null
 
   const mayEnd = (tend: Tend, tendy: TendyId): boolean => {
     const entry = getTendy(roster.roster(), tendy)
@@ -708,7 +712,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const archiveNow = (tendy: TendyId, why: string, by: Hand): void => {
     const entry = entryOf(tendy)
-    archive.set(tendy, { entry: { id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, endedAt: at(), endedBy: by, why, result: entry.result, deletion: null }, helping: entry.helping })
+    archive.set(tendy, { entry: { id: entry.id, name: entry.name, role: entry.role, parent: tendyAbove(entry), endedAt: at(), endedBy: by, why, result: entry.result, deletion: null }, helping: entry.helping })
   }
 
   const helpersEnded = (tendy: TendyId, why: string): readonly Ending[] =>
@@ -739,7 +743,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   }
 
   const reachWords = (entry: RosterEntry, done: string): string =>
-    entry.parent === null ? `${entry.name} grows in no garden` : `${entry.name} may be ${done} by the person or by ${getTendy(roster.roster(), entry.parent)?.name ?? entry.parent}, the Tendy whose garden it grows in`
+    tendyAbove(entry) === null ? `${entry.name} grows in no garden` : `${entry.name} may be ${done} by the person or by ${getTendy(roster.roster(), tendyAbove(entry)!)?.name ?? tendyAbove(entry)}, the Tendy whose garden it grows in`
 
   const seatOf = (here: MachineId) => (id: TendyId): Seat | null => {
     const live = getTendy(roster.roster(), id)
@@ -764,6 +768,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const movable = ({ tendy, parent }: Moving): Answer | null => {
     const entry = getTendy(roster.roster(), tendy)
     if (entry === null) return refused("gone", `${tendy} has ended or never was`)
+    if (entry.snooze.kind === "snoozed") return refused("invalid", `${entry.name} is snoozed, so it does not move: garden.snooze with until awake wakes it first`)
     const refusing = moveRefusal({ tendy: entry, parent, here: HOST, seatOf: seatOf(HOST), live: roster.roster().entries })
     return refusing === null ? null : refused(refusing.kind, refusing.why)
   }
@@ -1378,7 +1383,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (tend.caller.kind === "toolkit" && to.kind !== "off") return refused("invalid", TOOLKIT_MOVES_OFF)
       if (tend.caller.kind !== "toolkit" && tend.caller.who.kind !== "tendy") return refused("invalid", `a ${tend.caller.kind} has no worktree of its own; only a Tendy moves its worktree, or the worktree of a Tendy one level below it`)
       const me = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null
-      if (me !== null && tendy !== me && getTendy(roster.roster(), tendy)?.parent !== me) return refused("denied", `${worktreeName(tendy)} is not you nor a Tendy one level below you: a worktree is moved by its own Tendy or the Tendy one level above it`)
+      if (me !== null && tendy !== me && aboveTendy(tendy) !== me) return refused("denied", `${worktreeName(tendy)} is not you nor a Tendy one level below you: a worktree is moved by its own Tendy or the Tendy one level above it`)
       const target = to.kind === "branch" || to.kind === "make" ? to.branch : (tendy as string as Branch)
       const own = worktrees.get(tendy)
       if (own === undefined) return to.kind === "branch" || to.kind === "make" ? refused("invalid", `${worktreeName(tendy)} has no worktree`) : done("on", target)
@@ -1397,7 +1402,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     moveReading: async (tend, tendy, at) => {
       if (tend.caller.who.kind !== "tendy") return refused("invalid", pinnedByWords(tend.caller.kind))
       const moved = getTendy(roster.roster(), tendy)
-      if (tendy !== tend.caller.who.tendy && moved?.parent !== tend.caller.who.tendy) return refused("denied", notPinnedWords(moved?.name ?? tendy))
+      if (tendy !== tend.caller.who.tendy && aboveTendy(tendy) !== tend.caller.who.tendy) return refused("denied", notPinnedWords(moved?.name ?? tendy))
       if (moved === null || moved.worktree === null) return refused("invalid", `${worktreeName(tendy)} reads no checkout of its own, so there is none to put at a commit`)
       const remote = repositoryAt(tendy)
       if (remote === null) return refused("invalid", `${moved.name}'s garden has no repository, so there is no checkout to put at a commit`)
@@ -1412,7 +1417,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     readingOf: (tend, tendy) => {
       if (tend.caller.who.kind !== "tendy") return { kind: "refused", why: pinnedByWords(tend.caller.kind) }
       const read = getTendy(roster.roster(), tendy)
-      if (tendy !== tend.caller.who.tendy && read?.parent !== tend.caller.who.tendy) return { kind: "refused", why: notReadWords(read?.name ?? tendy) }
+      if (tendy !== tend.caller.who.tendy && aboveTendy(tendy) !== tend.caller.who.tendy) return { kind: "refused", why: notReadWords(read?.name ?? tendy) }
       return pins.get(tendy) ?? TIP
     },
     give: async (tend, _by, path, label) => {

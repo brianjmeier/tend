@@ -21,6 +21,15 @@ export const GATE_SAFETY = SettingId.spelled("gate.safety")
 
 const SAFETY_WORDS: { readonly [S in Safety]: string } = { reviewing: "Reviews each call", yolo: "Lets every call through" }
 
+export const SNOOZE_ROLE = SettingId.spelled("snooze.role")
+
+export const SNOOZE_ROLE_SETTING: SettingDecl = { id: SNOOZE_ROLE, label: "The Backyard's role", default: "gardener", control: { kind: "role", none: null }, refuses: refusesNothing, critical: { why: "it chooses the role that keeps every snoozed garden" } }
+
+export const snoozeRoleOf = (read: SettingValue | null): RoleId => {
+  const value = valueOf(read)
+  return typeof value === "string" && value !== "" ? RoleId.spelled(value) : RoleId.spelled("gardener")
+}
+
 export const GATE_SAFETY_SETTING: SettingDecl = { id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "gate", options: [{ value: "reviewing", words: SAFETY_WORDS.reviewing }, { value: "yolo", words: SAFETY_WORDS.yolo }] }, refuses: refusesNothing, critical: { why: "it is the fence every call of a Tendy passes" } }
 
 const fromWords = (from: From, garden: (id: TendyId) => string): string => {

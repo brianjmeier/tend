@@ -1,4 +1,4 @@
-import { decodeWith, defineTool, doneAll, getTendy, isRecord, list, nullable, refused, struct, text, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type TendyId, type WorkState } from "tend"
+import { decodeWith, defineTool, doneAll, getTendy, isRecord, list, nullable, refused, struct, tendyAbove, text, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type TendyId, type WorkState } from "tend"
 
 import { client } from "../github/client"
 import { THREAD_WORDS_AT_MOST, type PrFacts } from "../github/facts"
@@ -86,7 +86,8 @@ const freshReading = (holder: TendyId): Reading => ({ holder, reader: null, star
 const readerUnder = (tend: Tend, kept: Reading): TendyId | null => {
   const reader = kept.reader
   if (!alive(tend, reader)) return null
-  return getTendy(tend.roster(), reader)?.parent === kept.holder ? reader : null
+  const entry = getTendy(tend.roster(), reader)
+  return entry !== null && tendyAbove(entry) === kept.holder ? reader : null
 }
 
 const toldEntry = (head: string, finding: string): string => `${head} ${finding}`
@@ -254,7 +255,7 @@ const claimed = (tend: Tend, me: TendyId, tenders: ReadonlySet<TendyId>, was: Re
 
 const orphanOf = async (tend: Tend, tender: TendyId): Promise<TendyId | null> => {
   const named = new Set((await readings(tend)).map((one) => one.kept.reader))
-  return tend.roster().entries.find((one) => one.parent === tender && one.helping === null && one.role === READER_ROLE && !named.has(one.id))?.id ?? null
+  return tend.roster().entries.find((one) => tendyAbove(one) === tender && one.helping === null && one.role === READER_ROLE && !named.has(one.id))?.id ?? null
 }
 
 const told = async (tend: Tend, key: string, reader: TendyId, head: string, ids: readonly string[], kept: Reading): Promise<Answer> => {

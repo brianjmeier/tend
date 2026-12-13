@@ -24,7 +24,12 @@ export type RosterEntry = {
   readonly turns: number
   readonly result: TendyResult | null
   readonly runsOn: RunsOn | null
+  readonly snooze: Snooze
 }
+
+export type Snooze = { readonly kind: "awake" } | { readonly kind: "snoozed"; readonly until: At; readonly with: TendyId; readonly grewIn: TendyId }
+
+export const AWAKE: Snooze = { kind: "awake" }
 
 export type Roster = { readonly entries: readonly RosterEntry[] }
 
@@ -44,7 +49,11 @@ export type TendyRef = string
 
 export const getTendy = (roster: Roster, id: TendyId): RosterEntry | null => roster.entries.find((entry) => entry.id === id) ?? null
 
-export const standsIn = (entry: RosterEntry): TendyId => entry.parent ?? entry.id
+export const tendyAbove = (entry: Pick<RosterEntry, "parent" | "snooze">): TendyId | null => (entry.snooze.kind === "snoozed" ? entry.snooze.grewIn : entry.parent)
+
+export const seenFrom = (entry: Pick<RosterEntry, "parent" | "snooze">): readonly TendyId[] => [...new Set([entry.parent, tendyAbove(entry)].filter((id): id is TendyId => id !== null))]
+
+export const standsIn = (entry: RosterEntry): TendyId => tendyAbove(entry) ?? entry.id
 
 export const actsFor = (caller: Caller): TendyId => {
   if (caller.kind === "tendy") return caller.who.tendy
@@ -110,11 +119,11 @@ export const findMailed = (roster: Roster, ref: TendyRef): RosterEntry | null =>
   return home.length === 1 ? home[0]! : null
 }
 
-export const treeBelow = (roster: Roster, root: TendyId): RosterEntry[] => {
-  const children = new Map<TendyId | null, RosterEntry[]>()
-  roster.entries.forEach((entry) => children.set(entry.parent, [...(children.get(entry.parent) ?? []), entry]))
+const below = (roster: Roster, root: TendyId, upFrom: (entry: RosterEntry) => readonly TendyId[]): RosterEntry[] => {
+  const children = new Map<TendyId, RosterEntry[]>()
+  roster.entries.forEach((entry) => upFrom(entry).forEach((up) => children.set(up, [...(children.get(up) ?? []), entry])))
   const seen = new Set<TendyId>([root])
-  const below: RosterEntry[] = []
+  const found: RosterEntry[] = []
   const parents: TendyId[] = [root]
   while (parents.length > 0) {
     const under = children.get(parents.pop()!) ?? []
@@ -122,18 +131,25 @@ export const treeBelow = (roster: Roster, root: TendyId): RosterEntry[] => {
       .filter((entry) => !seen.has(entry.id))
       .forEach((child) => {
         seen.add(child.id)
-        below.push(child)
+        found.push(child)
         parents.push(child.id)
       })
   }
-  return below
+  return found
 }
+
+const aboveOnly = (entry: RosterEntry): readonly TendyId[] => {
+  const above = tendyAbove(entry)
+  return above === null ? [] : [above]
+}
+
+export const treeBelow = (roster: Roster, root: TendyId): RosterEntry[] => below(roster, root, seenFrom)
 
 export const peersOf = (roster: Roster, of: TendyId): RosterEntry[] => {
   const own = getTendy(roster, of)
   if (own === null) return []
-  const below = new Set(treeBelow(roster, of).map((entry) => entry.id))
-  const reads = (entry: RosterEntry): boolean => entry.parent === own.parent || below.has(entry.id)
+  const under = new Set(treeBelow(roster, of).map((entry) => entry.id))
+  const reads = (entry: RosterEntry): boolean => tendyAbove(entry) === tendyAbove(own) || under.has(entry.id)
   return roster.entries.filter((entry) => entry.id !== of && entry.helping === null && reads(entry))
 }
 
@@ -159,10 +175,14 @@ export const FYI_NOT_WAITING = "no fyi of yours waits under that id: it was read
 
 export const gardensAbove = (roster: Roster, tendy: TendyId): TendyId[] => {
   const above: TendyId[] = []
-  let at = getTendy(roster, tendy)?.parent ?? null
+  const upFrom = (id: TendyId): TendyId | null => {
+    const entry = getTendy(roster, id)
+    return entry === null ? null : tendyAbove(entry)
+  }
+  let at = upFrom(tendy)
   while (at !== null && at !== tendy && !above.includes(at)) {
     above.push(at)
-    at = getTendy(roster, at)?.parent ?? null
+    at = upFrom(at)
   }
   return above
 }
@@ -182,7 +202,7 @@ export const supervisorCaller = (roster: Roster, over: Over): Caller => {
 
 export const coveredBy = (roster: Roster, owner: TendyId): RosterEntry[] => {
   const own = getTendy(roster, owner)
-  const tree = own === null ? [] : [own, ...treeBelow(roster, owner)]
+  const tree = own === null ? [] : [own, ...below(roster, owner, aboveOnly)]
   return tree.filter((entry) => entry.helping === null)
 }
 

@@ -1,0 +1,180 @@
+import { describe, expect, test } from "bun:test"
+import { PERSON, RoleId, TendyId, type Answer, type At } from "../../../../packages/protocol/src/index"
+import { done } from "../../../../packages/tend/src/answers"
+import type { RosterEntry } from "../../../../packages/tend/src/ports"
+import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
+import { openWriter } from "../state/index"
+import { homeUnreachedWords, type WokeOut } from "../tendies/index"
+import type { Snoozed } from "../tendies/snoozes"
+import { lapsedWords, snoozesOn } from "./index"
+
+const MINUTE_MS = 60_000
+const G = TendyId.spelled("t-g")
+const M = TendyId.spelled("t-m")
+const DUE: Snoozed = { id: "s-1", until: new Date(FAKE_START + MINUTE_MS).toISOString() as At, at: new Date(FAKE_START).toISOString() as At, by: PERSON, why: "", place: { parent: M, earlier: [], above: [] } }
+
+const flushed = async (): Promise<void> => {
+  for (let turn = 0; turn < 50; turn += 1) await Promise.resolve()
+}
+
+describe("a garden whose wake is refused", () => {
+  test("is tried again every few minutes, not again and again at once, and each refusal is reported once", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const opened = await openWriter(fake.world, "/under/state", "the snoozes test")
+    if (opened.kind !== "opened") throw new Error(opened.kind)
+    const tried: number[] = []
+    const reported: string[] = []
+    const snoozer = snoozesOn({
+      clock: fake.clock,
+      ids: fake.world.ids,
+      writer: opened.writer,
+      roster: {
+        snoozes: () => new Map([[G, DUE]]),
+        backyard: () => null,
+        snoozeInto: async () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "not in this test" } }),
+        wakeOut: async (): Promise<WokeOut> => {
+          tried.push(fake.clock.now())
+          return { kind: "refused", refusal: { kind: { kind: "unreachable" }, why: homeUnreachedWords("Greenhouse") } }
+        },
+        backyardTakes: async () => done("role", RoleId.spelled("gardener")),
+      },
+      joined: () => ({ entries: [] }),
+      grownAbove: () => [],
+      zone: () => "UTC",
+      role: () => RoleId.spelled("gardener"),
+      fyi: async () => done("told", null),
+      mail: async () => done("mailed", null),
+      own: () => {},
+      proposed: () => {},
+      report: (what, error) => void reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`),
+    })
+    const life = new AbortController()
+    const following = snoozer.follow(life.signal)
+    for (let step = 0; step < 12; step += 1) {
+      await flushed()
+      fake.clock.advance(MINUTE_MS)
+    }
+    await flushed()
+    life.abort()
+    await following
+    await opened.writer.close()
+    expect(tried.map((at) => (at - FAKE_START) / MINUTE_MS)).toEqual([1, 6, 11])
+    expect(reported).toEqual(Array.from({ length: 3 }, () => `waking t-g at its time: ${homeUnreachedWords("Greenhouse")}`))
+  })
+})
+
+const T = TendyId.spelled("t-t")
+const BUILDER = RoleId.spelled("builder")
+const entry = (id: TendyId, name: string, parent: TendyId | null): RosterEntry => ({ id, name, role: BUILDER, parent, machine: "local" as never, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" } })
+const ROSTER = { entries: [entry(M, "Moss", null), entry(T, "Tansy", M), entry(G, "Shed", M)] }
+const IN_AN_HOUR = { kind: "at", at: new Date(FAKE_START + 60 * MINUTE_MS).toISOString() as At } as const
+
+const proposing = async (mailed: (to: TendyId, body: string) => Promise<Answer> = async () => done("mailed", null)) => {
+  const fake = fakeWorld(FAKE_START)
+  const opened = await openWriter(fake.world, "/under/state", "the snoozes test")
+  if (opened.kind !== "opened") throw new Error(opened.kind)
+  const snoozes = new Map<TendyId, Snoozed>()
+  const told: string[] = []
+  const snoozer = snoozesOn({
+    clock: fake.clock,
+    ids: fake.world.ids,
+    writer: opened.writer,
+    roster: {
+      snoozes: () => snoozes,
+      backyard: () => null,
+      snoozeInto: async (asked) => {
+        const one: Snoozed = { ...DUE, until: asked.until, at: new Date(fake.clock.now()).toISOString() as At, by: asked.by }
+        snoozes.set(asked.garden, one)
+        return { kind: "snoozed", snoozed: one }
+      },
+      wakeOut: async (garden): Promise<WokeOut> => {
+        const one = snoozes.get(garden)
+        snoozes.delete(garden)
+        return one === undefined ? { kind: "awake" } : { kind: "woken", snoozed: one, parent: M }
+      },
+      backyardTakes: async () => done("role", RoleId.spelled("gardener")),
+    },
+    joined: () => ROSTER,
+    grownAbove: () => [],
+    zone: () => "UTC",
+    role: () => RoleId.spelled("gardener"),
+    fyi: async (to, body): Promise<Answer> => {
+      told.push(`fyi ${to}: ${body}`)
+      return done("told", null)
+    },
+    mail: async (to, body): Promise<Answer> => {
+      told.push(`mail ${to}: ${body}`)
+      return mailed(to, body)
+    },
+    own: (_what, work) => {
+      void work(new AbortController().signal).catch((error: unknown) => told.push(`failed ${String(error)}`))
+    },
+    proposed: () => {},
+    report: () => {},
+  })
+  const life = new AbortController()
+  const following = snoozer.follow(life.signal)
+  const passHour = async (): Promise<void> => {
+    for (let step = 0; step < 61; step += 1) {
+      await flushed()
+      fake.clock.advance(MINUTE_MS)
+    }
+    await flushed()
+  }
+  const stop = async (): Promise<void> => {
+    life.abort()
+    await following
+    await opened.writer.close()
+  }
+  const proposed = await snoozer.act({ of: G, until: IN_AN_HOUR, why: "" }, { kind: "tendy", tendy: T })
+  return { snoozer, snoozes, told, passHour, stop, proposed }
+}
+
+describe("a Tendy's snooze proposal whose time passes", () => {
+  test("hidden because the person snoozed the garden meanwhile, it leaves at its time without telling its Tendy that nothing was snoozed", async () => {
+    const { snoozer, snoozes, told, passHour, stop, proposed } = await proposing()
+    snoozes.set(G, { ...DUE, until: new Date(FAKE_START + 600 * MINUTE_MS).toISOString() as At, at: new Date(FAKE_START + MINUTE_MS).toISOString() as At })
+    await passHour()
+    snoozes.clear()
+    const left = await snoozer.proposals(T)
+    await stop()
+    expect([proposed.kind, left.length, told]).toEqual(["done", 0, []])
+  })
+
+  test("a Snooze pressed on its card as the time passes is refused in the person's words, and its Tendy hears once that it lapsed, by mail that wakes it", async () => {
+    const { snoozer, told, passHour, stop } = await proposing()
+    const [card] = await snoozer.proposals(T)
+    await passHour()
+    const late = await card!.decide(true, [])
+    await stop()
+    expect(late).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "10:00 has passed: a snooze ends after now" } })
+    expect(told).toEqual([`mail t-t: ${lapsedWords("Shed", "10:00")}`])
+  })
+
+  test("one the person overtook by snoozing the garden and waking it again leaves quietly: no card comes back, and no lapse is mailed", async () => {
+    const { snoozer, told, passHour, stop } = await proposing()
+    const snoozed = await snoozer.act({ of: G, until: { kind: "at", at: new Date(FAKE_START + 600 * MINUTE_MS).toISOString() as At }, why: "" }, PERSON)
+    const woken = await snoozer.act({ of: G, until: { kind: "awake" }, why: "" }, PERSON)
+    await passHour()
+    const left = await snoozer.proposals(T)
+    await stop()
+    expect([snoozed.kind, woken.kind, left.length, told.filter((one) => one.startsWith("mail"))]).toEqual(["done", "done", 0, []])
+  })
+
+  test("a lapse mailed to a Tendy that is slow to wake holds up no press: the late Snooze answers before the mail is delivered", async () => {
+    const delivered = Promise.withResolvers<Answer>()
+    const { snoozer, told, passHour, stop } = await proposing(() => delivered.promise)
+    const [card] = await snoozer.proposals(T)
+    await passHour()
+    let answered = false
+    const late = card!.decide(true, []).then(() => {
+      answered = true
+    })
+    await flushed()
+    const before = answered
+    delivered.resolve(done("mailed", null))
+    await late
+    await stop()
+    expect([before, told]).toEqual([true, [`mail t-t: ${lapsedWords("Shed", "10:00")}`]])
+  })
+})

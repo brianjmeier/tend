@@ -350,7 +350,7 @@ describe("board.add and board.show", () => {
     const bare = await drawer.call("board.show", { region: "bare", title: "Bare", component: "home" })
     const declared = Object.keys(board.components).length + 14
     expect([whyOf(unknown), whyOf(bare)]).toEqual([
-      `The proposal does not apply: Region "elsewhere": no loaded toolkit declares the component "board.hom": the components declared are board.home, board.garden, board.blank, board.agent, board.code-tendy, board.lead, many.c00, many.c01, many.c02, many.c03, many.c04, many.c05, and ${declared - 12} more.`,
+      `The proposal does not apply: Region "elsewhere": no loaded toolkit declares the component "board.hom": the components declared are board.home, board.garden, board.blank, board.agent, board.code-tendy, board.lead, board.snoozed, many.c00, many.c01, many.c02, many.c03, many.c04, and ${declared - 12} more.`,
       'component "home" names no toolkit: a component a toolkit declares is written <toolkit>.<name>, as board.garden',
     ])
     expect(g.board(tendyOf(drawer.caller.who)).proposals).toEqual([])
@@ -648,6 +648,17 @@ describe("board.component", () => {
     expect([regionsOf(peer), whyOf(nobody)]).toEqual([g.board(tendyOf(blind.caller.who)).template.regions, "no Tendy you can see is called nobody-here: name one as garden.peers lists it, or yourself"] as never)
   })
 
+  test("the Backyard's Tendy reads the board of a garden sleeping in it, and the Tendy whose garden it grew in still does", async () => {
+    const g = planted()
+    const m = g.wear("drawer")
+    const yard = g.wear("drawer")
+    const sleeping = tendyOf(g.wear("blind").caller.who)
+    const entry = g.roster.roster().entries.find((one) => one.id === sleeping)!
+    g.roster.put({ ...entry, parent: tendyOf(yard.caller.who), snooze: { kind: "snoozed", until: "2026-12-14T09:00:00.000Z" as never, with: sleeping, grewIn: tendyOf(m.caller.who) } })
+    const shown = g.board(sleeping).template.regions
+    expect([regionsOf(await yard.call("board.component", { tendy: sleeping })), regionsOf(await m.call("board.component", { tendy: sleeping }))]).toEqual([shown, shown] as never)
+  })
+
   test("its words make it the call that reads a board's regions, and add and show send a Tendy there first", () => {
     const first = "Read your board's regions first with board.component, naming yourself: never guess a region's name."
     expect([board.tools.component.says.startsWith("Answers the regions of a board as it shows now: call it naming yourself before you propose a change to your own board."), [board.tools.add, board.tools.show].map((tool) => tool.says.includes(first))]).toEqual([true, [true, true]])
@@ -684,10 +695,10 @@ describe("admission", () => {
 })
 
 describe("the board toolkit's components", () => {
-  test("holds the five boards a Tendy starts from, each region for region the board main started it from, Home's and a garden's with the databases held in their tree below and Home's with the refused calls, and a lead's, whose regions are Home's and a canvas", () => {
+  test("holds the five boards a Tendy starts from, each region for region the board main started it from, Home's and a garden's with the databases held in their tree below and Home's with the refused calls, a lead's, whose regions are Home's and a canvas, and the Backyard's snoozed board", () => {
     const names = ["home", "garden", "blank", "agent", "code-tendy"] as const
     const held = { home: [DATABASES, SAFETY_ON], garden: [DATABASES], blank: [], agent: [], "code-tendy": [] } as const
-    expect(Object.keys(board.components)).toEqual([...names, "lead"])
+    expect(Object.keys(board.components)).toEqual([...names, "lead", "snoozed"])
     names.forEach((name) => expect([name, board.components[name]?.regions]).toEqual([name, [...MAIN_REGIONS[name], ...held[name]]] as never))
     const canvas = { id: "canvas", title: null, component: "canvas", source: { name: "garden.canvas", params: {} } }
     expect(board.components.lead?.regions).toEqual([...MAIN_REGIONS.home, DATABASES, SAFETY_ON, canvas] as never)
@@ -699,8 +710,8 @@ describe("the board toolkit's components", () => {
     expect(await leader.call("board.page", { region: "canvas", page: "sketch", markdown: "# Something random" })).toEqual(pagedAnswer("sketch", "canvas"))
   })
 
-  test("ships a template for Home, a lead and a garden, each a description the kit draws with no problems", () => {
-    expect(Object.keys(board.templates)).toEqual(["home", "garden", "lead"])
+  test("ships a template for Home, a lead, a garden and the Backyard, each a description the kit draws with no problems", () => {
+    expect(Object.keys(board.templates)).toEqual(["home", "garden", "lead", "snoozed"])
     Object.values(board.templates).forEach((text) => expect(problemsIn(text)).toEqual([]))
   })
 })

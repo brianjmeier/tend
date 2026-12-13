@@ -15,6 +15,9 @@ import {
   deletion as deletionCodec,
   GARDENER,
   moveRefusal,
+  replantRefusal,
+  SNOOZED_BOARD,
+  type After,
   orderedAfter,
   orderRefusal,
   type Ordering,
@@ -101,7 +104,7 @@ import type { ListenerId } from "../../../../packages/tend/src/ids"
 import { programToolsOf, type Forking } from "../../../../packages/tend/src/holding"
 import { pressedIn, pressedKey, pressedWith } from "./pressed"
 import { startedBoard, startedFrom, startsOf, templateOf, type KeptStart } from "../../../../packages/tend/src/starts"
-import { tendiesNamed, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
+import { tendiesNamed, tendyAbove, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
 import { tendyDrawer, type SettingValue } from "../../../../packages/tend/src/tend"
 import type { BranchFrom, Remote, Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
@@ -122,6 +125,7 @@ import { parsePartKey, type Claim, type Doc, type PartKey, type Writer } from ".
 import { ranOn, UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Delivery, type HeldWhy, type Offers } from "../turns/index"
 import { faultWords, givenOf, type Fate, type GaveUp, type GivenUp, type Reading as FolderRead, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
+import { BACKYARD, BACKYARD_NAME, backyardIn, earlierOf, placeBack, snoozesIn, snoozesPart, SNOOZES, type Grounds, type Replanted, type Snoozed, type Snoozes } from "./snoozes"
 import { givenPlace, placeOf, type HeldRepositories, type Place, type Placing, type Reader } from "./place"
 import { gardenPart } from "../settings/index"
 import { readsIn, readsKey, readsPart } from "./reads"
@@ -143,6 +147,7 @@ export type TendiesOptions = {
   readonly conversations: Pick<Conversations, "of" | "resume" | "said" | "events" | "pages" | "edge" | "readEdges" | "marked" | "wordsWaiting" | "note" | "startedOver" | "goBack" | "broughtBack" | "notify" | "forget" | "facts" | "widgets" | "warning">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
+  readonly backyardsElsewhere: () => readonly TendyId[]
   readonly endedElsewhere: (tendy: TendyId) => string | null
   readonly unanswered: () => readonly string[]
   readonly homeGoes: (tendy: TendyId, machine: MachineId) => Promise<void>
@@ -251,7 +256,33 @@ export type Tendies = {
   forking(tendy: TendyId): boolean
   above(tendy: TendyId, at: AboveAt | null): Promise<Above>
   waitsFor(tendy: TendyId, why: HeldWhy): string
+  backyard(): TendyId | null
+  snoozes(): Snoozes
+  grewIn(tendy: TendyId): TendyId | null
+  snoozeInto(snoozing: SnoozingInto): Promise<SnoozedInto>
+  wakeOut(garden: TendyId): Promise<WokeOut>
+  backyardTakes(role: RoleId): Promise<Answer>
 }
+
+export type SnoozingInto = { readonly garden: TendyId; readonly until: At; readonly by: Hand; readonly why: string; readonly above: readonly TendyId[]; readonly role: RoleId }
+
+export type SnoozedInto = { readonly kind: "snoozed" | "newEnd"; readonly snoozed: Snoozed } | Refused
+
+export type WokeOut = { readonly kind: "woken"; readonly snoozed: Snoozed; readonly parent: TendyId } | { readonly kind: "awake" } | Refused
+
+export const BACKYARD_ROLE_LABEL = "The Backyard's role"
+
+export const BACKYARD_ROLE_WORDS = `the Backyard's role is the Home setting ${BACKYARD_ROLE_LABEL}`
+
+export const backyardStaysWords = (act: string): string => `The Backyard is never ${act} by a tool: it holds this machine's snoozed gardens, and garden.snooze snoozes or wakes a garden`
+
+export const intoBackyardWords = (name: string): string => `${name} holds snoozed gardens and takes none by a move: garden.snooze snoozes a garden`
+
+export const snoozedMovesWords = (name: string): string => `${name} is snoozed, so it does not move: garden.snooze with until awake wakes it first`
+
+export const snoozedWithMovesWords = (name: string, holder: string): string => `${name} is snoozed with ${holder}, so it does not move: garden.snooze with until awake wakes ${holder} first`
+
+export const homeUnreachedWords = (name: string): string => `${name} waits to wake: Home is not reachable from this machine yet, and a woken garden may go back under it, so Tend tries again in a few minutes`
 
 const PERSON_READS: Reader = { kind: "person" }
 
@@ -455,24 +486,26 @@ const forkSteerWords = (starter: string, forks: readonly string[]): string => {
 
 const forkWaitWords = (starter: string, forks: readonly string[]): string => `${andJoined(forks)} to start as ${forks.length === 1 ? "a fork" : "forks"} of ${starter}'s conversation`
 
-export type RoleChanger = { readonly kind: "person" } | { readonly kind: "itself" } | { readonly kind: "listener"; readonly listener: ListenerId } | { readonly kind: "parent"; readonly name: string }
+export type RoleChanger = { readonly kind: "person" } | { readonly kind: "itself" } | { readonly kind: "listener"; readonly listener: ListenerId } | { readonly kind: "parent"; readonly name: string } | { readonly kind: "tend" }
 
-const changerWords = (changer: RoleChanger): string => {
+const changerWords = (changer: Exclude<RoleChanger, { readonly kind: "tend" }>): string => {
   if (changer.kind === "person") return "The person"
   if (changer.kind === "itself") return "You"
   if (changer.kind === "parent") return `${changer.name}, the Tendy above you,`
   return `Your listener ${changer.listener}`
 }
 
+const changedWords = (changer: RoleChanger, from: RoleId, to: RoleId): string => (changer.kind === "tend" ? `Your role changed from ${from} to ${to}.` : `${changerWords(changer)} changed your role from ${from} to ${to}.`)
+
 export const roleChangedWords = (changer: RoleChanger, from: RoleId, to: RoleId, opens: boolean): string => {
-  const said = `${changerWords(changer)} changed your role from ${from} to ${to}. Your tools and skills are now the ${to}'s.`
+  const said = `${changedWords(changer, from, to)} Your tools and skills are now the ${to}'s.`
   return opens ? `${said} ${openAgainWords(to)}` : said
 }
 
-const changerOf = (entry: Live, by: Hand, madeBy: MadeBy, above: string | null): RoleChanger | null => {
+const changerOf = (entry: Live, parent: TendyId | null, by: Hand, madeBy: MadeBy, above: string | null): RoleChanger | null => {
   if (by.kind === "person") return { kind: "person" }
   if (by.kind !== "tendy") return null
-  if (by.tendy === entry.parent && entry.helping === null && above !== null) return { kind: "parent", name: above }
+  if (by.tendy === parent && entry.helping === null && above !== null) return { kind: "parent", name: above }
   if (by.tendy !== entry.id) return null
   return madeBy.kind === "listener" || madeBy.kind === "written" ? { kind: "listener", listener: madeBy.listener } : { kind: "itself" }
 }
@@ -671,11 +704,22 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const startedOverFrom = new Map<TendyId, RunRecord["id"]>()
   const changing = new Map<TendyId, Promise<void>>()
   const owed = new Set<TendyId>()
+  const snoozed = snoozesIn(writer.doc())
+  let backyardId = backyardIn(writer.doc())
   let hostedRoot = first.find((record) => record.kind === "live" && record.parent === null)?.id ?? null
   const root = (): TendyId | null => hostedRoot ?? options.elsewhere().find((one) => one.parent === null)?.id ?? null
   const homeOn = (): string | null => (hostedRoot === null ? (options.elsewhere().find((one) => one.parent === null)?.machine ?? null) : machine)
 
-  const gardenOf = (entry: Live): TendyId => entry.parent ?? entry.id
+  const grewInto = (tendy: TendyId): TendyId | null => {
+    const one = snoozed.get(tendy)
+    const home = root()
+    if (one === undefined) return null
+    return home === null ? one.place.parent : placeBack(one.place, grounds(home)).parent
+  }
+
+  const aboveLive = (entry: Pick<Live, "id" | "parent">): TendyId | null => grewInto(entry.id) ?? entry.parent
+
+  const gardenOf = (entry: Live): TendyId => aboveLive(entry) ?? entry.id
 
   const alive = (): readonly Live[] => [...order.flatMap((id) => {
     const record = records.get(id)!
@@ -697,7 +741,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const isLive = (read: Live | Refused): read is Live => read.kind === "live"
 
   const startingSkills = (entry: Live): readonly Skill[] => {
-    const parent = entry.parent === null ? null : live(entry.parent)
+    const above = aboveLive(entry)
+    const parent = above === null ? null : live(above)
     return skillsHeld.starting(entry.role, parent !== null && isLive(parent) ? rosterEntry(parent) : null)
   }
 
@@ -823,6 +868,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const parentRefusal = (id: TendyId, by: Hand, asked: Asked): Refusal | null => {
+    if (id === backyardId || options.backyardsElsewhere().includes(id)) return refusal("invalid", `${intoBackyardWords(BACKYARD_NAME)}: start it in a garden`)
     const own = find(id)
     const stands = asked.helping !== null || asked.beside
     const far = own === null ? elsewhere().find((one) => one.id === id) : undefined
@@ -846,7 +892,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (garden === root()) return null
     if (garden === chooser) return "own"
     const found = find(garden)
-    return found !== null && found.parent === chooser ? found.name : null
+    return found !== null && aboveLive(found) === chooser ? found.name : null
   }
 
   const readerOf = (by: Hand, garden: TendyId): Reader => (by.kind === "tendy" ? { kind: "tendy", chooses: choosesFor(by.tendy, garden), roles: unplaced() } : PERSON_READS)
@@ -1001,7 +1047,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const startWith = (start: TendyStart, by: Hand, helping: ToolkitId | null, pressed: Pressed | null, claim: Claim | null, fork: Forking): Promise<Answer> =>
     started(start, by, { helping, pressed, claim, beside: besideOf(start, by), fork })
 
-  const besideOf = (start: TendyStart, by: Hand): boolean => by.kind === "tendy" && (start.parent === by.tendy || [...alive(), ...elsewhere()].some((one) => one.id === by.tendy && one.parent === start.parent))
+  const besideOf = (start: TendyStart, by: Hand): boolean => by.kind === "tendy" && (start.parent === by.tendy || alive().some((one) => one.id === by.tendy && aboveLive(one) === start.parent) || elsewhere().some((one) => one.id === by.tendy && tendyAbove(one) === start.parent))
 
   const startForked = (start: TendyStart, starter: TendyId): Promise<Answer> => {
     const by: Hand = { kind: "tendy", tendy: starter }
@@ -1524,12 +1570,14 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const parentName = (parent: TendyId): string => find(parent)?.name ?? elsewhere().find((one) => one.id === parent)?.name ?? parent
 
   const outOfReach = (entry: Live, by: Hand, done: string): string | null => {
-    if (by.kind === "person" || (by.kind === "tendy" && entry.parent === by.tendy)) return null
-    return entry.parent === null ? `${entry.name} grows in no garden` : `${entry.name} may be ${done} by the person or by ${parentName(entry.parent)}, the Tendy whose garden it grows in`
+    const above = aboveLive(entry)
+    if (by.kind === "person" || (by.kind === "tendy" && above === by.tendy)) return null
+    return above === null ? `${entry.name} grows in no garden` : `${entry.name} may be ${done} by the person or by ${parentName(above)}, the Tendy whose garden it grows in`
   }
 
   const mayEnd = (entry: Live, by: Hand): string | null => {
     if (entry.parent === null) return "Home's Tendy is never ended"
+    if (entry.id === backyardId) return backyardStaysWords("ended")
     if (by.kind === "tend" && (entry.helping !== null || forkIn(writer.doc(), entry.id) !== null)) return null
     if (by.kind === "tendy" && entry.helping !== null) return `${entry.name} is a helper of ${entry.helping}, and ${entry.helping} ends its own helpers`
     return outOfReach(entry, by, "ended")
@@ -1565,8 +1613,15 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       await forget(tendy)
       uncall(forkIn(writer.doc(), tendy), tendy)
       await writer.commit(() => new Map<PartKey, Json | null>([[forkKey(tendy), null], [readsKey(tendy), null], [finishingKey(tendy), null]]))
-      const { kind: _live, worktree: _held, id, name, role, parent, startedAt, turns, result, proposedName, standing, generation, ...life } = entry
-      await write({ kind: "ended", id, name, role, parent, startedAt, endedAt: at(), endedBy: by, worktree: gave === null ? null : givenOf(gave), life: { kind: "kept", why: why.trim(), ...life }, turns, result, proposedName, standing, deletion: null, generation })
+      const { kind: _live, worktree: _held, id, name, role, parent: _parent, startedAt, turns, result, proposedName, standing, generation, ...life } = entry
+      const endedAt = at()
+      await inTurn(async () => {
+        const now = records.get(tendy)
+        const asleep = snoozed.get(tendy)
+        const parent = grewInto(tendy) ?? (now?.kind === "live" ? now.parent : entry.parent)
+        const ended: Ended = { kind: "ended", id, name, role, parent, startedAt, endedAt, endedBy: by, worktree: gave === null ? null : givenOf(gave), life: { kind: "kept", why: why.trim(), ...life }, turns, result, proposedName, standing, deletion: null, generation }
+        await (asleep === undefined ? kept(ended) : endedAsleep(ended, asleep))
+      })
     } catch (error) {
       return refused("unreachable", `${entry.name} was not ended: its run is stopped, but its record could not be kept (${thrownWords(error)})`)
     } finally {
@@ -1576,6 +1631,129 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     startedOverFrom.delete(tendy)
     takeForks(tendy)
     return endedAnswer(tendy, entry.name, gave)
+  }
+
+  const liveParentOf = (id: TendyId): TendyId | null => {
+    const record = find(id)
+    if (record !== null) return record.kind === "live" && !ending.has(id) ? record.parent : null
+    return elsewhere().find((one) => one.id === id)?.parent ?? null
+  }
+
+  const asleepAbove = (tendy: TendyId): Live | null => {
+    const seen = new Set<TendyId>()
+    let at: TendyId | null = tendy
+    while (at !== null && at !== backyardId && !seen.has(at)) {
+      seen.add(at)
+      const record = find(at)
+      if (snoozed.has(at) && record !== null && record.kind === "live") return record
+      at = liveParentOf(at)
+    }
+    return null
+  }
+
+  const snoozeOf = (entry: Live): RosterEntry["snooze"] => {
+    const holder = asleepAbove(entry.id)
+    const one = holder === null ? undefined : snoozed.get(holder.id)
+    return holder === null || one === undefined ? { kind: "awake" } : { kind: "snoozed", until: one.until, with: holder.id, grewIn: gardenOf(entry) }
+  }
+
+  const startsFor = (entry: Pick<Live, "id" | "parent" | "role">): readonly KeptStart[] => {
+    const kept = startsOf(entry, starts(entry.id))
+    return entry.id === backyardId ? [...kept, { role: entry.role, component: SNOOZED_BOARD, at: entry.id }] : kept
+  }
+
+  const grounds = (home: TendyId): Grounds => ({
+    living: (id) => {
+      const record = find(id)
+      if (record !== null) return record.kind === "live" && !ending.has(id)
+      return elsewhere().some((one) => one.id === id)
+    },
+    backyard: (id) => id === backyardId,
+    parentOf: liveParentOf,
+    home,
+  })
+
+  const lastUnder = (parent: TendyId, tendy: TendyId): After => order.filter((id) => id !== tendy && liveParentOf(id) === parent).at(-1) ?? "first"
+
+  const placedBack = (tendy: TendyId, back: Replanted): readonly TendyId[] => {
+    const after = back.after === "last" ? lastUnder(back.parent, tendy) : back.after
+    return orderedAfter(order, tendy, after, (id) => id !== tendy && liveParentOf(id) === back.parent)
+  }
+
+  const commitRoster = async (parts: ReadonlyMap<PartKey, Json | null>, ids: readonly TendyId[], changed: readonly Kept[]): Promise<void> => {
+    await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...ids] }], ...parts, ...changed.map((record): [PartKey, Json] => [keyOf(record.id), record])]))
+    order.splice(0, order.length, ...ids)
+    changed.forEach((record) => records.set(record.id, record))
+    touched()
+  }
+
+  const endedAsleep = async (ended: Ended, asleep: Snoozed): Promise<void> => {
+    const home = root()
+    const back = home === null ? null : placeBack(asleep.place, grounds(home))
+    const ids = back !== null && back.parent === asleep.place.parent ? placedBack(ended.id, back) : order
+    const rest = new Map(snoozed)
+    rest.delete(ended.id)
+    await commitRoster(new Map([[SNOOZES, snoozesPart(rest)]]), ids, [ended])
+    snoozed.delete(ended.id)
+  }
+
+  const backyardOf = (home: TendyId, role: RoleId): Live => {
+    const id = TendyId.spelled(`t-${world.ids.mint()}`)
+    return { kind: "live", id, name: BACKYARD_NAME, role, parent: home, machine, startedAt: at(), startedBy: TEND_HAND, brief: "", conversation: null, routes: null, worktree: null, helping: null, turns: 0, result: null, proposedName: null, standing: NO_STANDING, generation: 0 }
+  }
+
+  const newEnd = async (garden: TendyId, was: Snoozed, until: At): Promise<SnoozedInto> => {
+    const one: Snoozed = { ...was, until }
+    await writer.commit(() => new Map<PartKey, Json | null>([[SNOOZES, snoozesPart(new Map(snoozed).set(garden, one))]]))
+    snoozed.set(garden, one)
+    touched()
+    return { kind: "newEnd", snoozed: one }
+  }
+
+  const snoozeInto = (asked: SnoozingInto): Promise<SnoozedInto> =>
+    inTurn(async () => {
+      const entry = live(asked.garden)
+      if (!isLive(entry)) return entry
+      const was = snoozed.get(entry.id)
+      if (was !== undefined) return newEnd(entry.id, was, asked.until)
+      const home = root()
+      if (entry.parent === null || home === null) return refusedWith("denied", "Home is never snoozed: it is the root garden")
+      if (entry.id === backyardId) return refusedWith("denied", backyardStaysWords("snoozed"))
+      if (entry.helping !== null) return refusedWith("denied", `${entry.name} is a helper of ${entry.helping} and stands under the Tendy it helps: it is snoozed with that garden, never alone`)
+      if (launching.has(entry.id)) return refusedWith("invalid", `${entry.name} is still starting: snooze it once it has started`)
+      const made = backyardId === null ? backyardOf(home, asked.role) : null
+      const yard = made?.id ?? backyardId!
+      const one: Snoozed = { id: `s-${world.ids.mint()}`, until: asked.until, at: at(), by: asked.by, why: asked.why, place: { parent: entry.parent, earlier: earlierOf(order, entry.id, entry.parent, liveParentOf), above: asked.above } }
+      const next = new Map(snoozed).set(entry.id, one)
+      const ids = [...order.filter((id) => id !== entry.id), ...(made === null ? [] : [made.id]), entry.id]
+      const yardParts: [PartKey, Json][] = made === null ? [] : [[BACKYARD, made.id]]
+      await commitRoster(new Map<PartKey, Json | null>([[SNOOZES, snoozesPart(next)], ...yardParts]), ids, [...(made === null ? [] : [made]), { ...entry, parent: yard }])
+      snoozed.set(entry.id, one)
+      backyardId = yard
+      return { kind: "snoozed", snoozed: one }
+    })
+
+  const wakeOut = (garden: TendyId): Promise<WokeOut> =>
+    inTurn(async () => {
+      const one = snoozed.get(garden)
+      const entry = find(garden)
+      const home = root()
+      if (one === undefined || entry === null || entry.kind === "ended") return { kind: "awake" }
+      if (home === null) return refusedWith("unreachable", homeUnreachedWords(entry.name))
+      const back = placeBack(one.place, grounds(home))
+      const refusing = replantRefusal({ tendy: entry, parent: back.parent, here: machine, seatOf, live: alive() })
+      if (refusing !== null) return refusedWith(refusing.kind, refusing.why)
+      const rest = new Map(snoozed)
+      rest.delete(garden)
+      await commitRoster(new Map([[SNOOZES, snoozesPart(rest)]]), placedBack(garden, back), [{ ...entry, parent: back.parent }])
+      snoozed.delete(garden)
+      return { kind: "woken", snoozed: one, parent: back.parent }
+    })
+
+  const backyardTakes = async (role: RoleId): Promise<Answer> => {
+    const yard = backyardId === null ? null : live(backyardId)
+    if (yard === null || !isLive(yard) || yard.role === role) return done("role", role)
+    return changed(yard.id, roleBecomes(yard, role, { kind: "tend" }, TEND_HAND))
   }
 
   const givenUp = (entry: Live): Promise<GaveUp | null> => {
@@ -2033,7 +2211,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const takeRole = (taking: RoleTaking, by: Hand, madeBy: MadeBy): Promise<Answer> => changed(taking.tendy, roleTaken(taking, by, madeBy))
 
   const nameAbove = (entry: Live): string | null => {
-    const parent = entry.parent
+    const parent = aboveLive(entry)
     if (parent === null) return null
     return find(parent)?.name ?? elsewhere().find((one) => one.id === parent)?.name ?? null
   }
@@ -2041,29 +2219,34 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const roleTaken = async (taking: RoleTaking, by: Hand, madeBy: MadeBy): Promise<Answer> => {
     const entry = live(taking.tendy)
     if (!isLive(entry)) return entry
-    const changer = changerOf(entry, by, madeBy, nameAbove(entry))
+    const changer = changerOf(entry, aboveLive(entry), by, madeBy, nameAbove(entry))
     if (changer === null) return refused("denied", `${entry.name}'s role is changed by the person, by ${entry.name} itself or by the Tendy one level above it`)
     if (entry.parent === null) return refused("denied", "Home's Tendy is the Gardener and stays it")
+    if (entry.id === backyardId) return refused("denied", `${entry.name} is this machine's Backyard: ${BACKYARD_ROLE_WORDS}`)
     if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and keeps the role ${entry.helping} started it in`)
     if (launching.has(entry.id)) return refused("invalid", `${entry.name} is still starting: change its role once it has started`)
     if (taking.role === entry.role) return done("role", entry.role)
-    const refusing = roleRefusal(entry, taking.role)
+    return roleBecomes(entry, taking.role, changer, by)
+  }
+
+  const roleBecomes = async (entry: Live, role: RoleId, changer: RoleChanger, by: Hand): Promise<Answer> => {
+    const refusing = roleRefusal(entry, role)
     if (refusing !== null) return refusing
     const pinned = models.pinned(entry.id)?.on ?? null
-    const dropped = pinned !== null && !takes(entry, taking.role, pinned) ? pinned : null
-    const spawn = models.resolveSpawn(gardenOf(entry), taking.role, dropped === null ? keptChoice(pinned) : null)
+    const dropped = pinned !== null && !takes(entry, role, pinned) ? pinned : null
+    const spawn = models.resolveSpawn(gardenOf(entry), role, dropped === null ? keptChoice(pinned) : null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
     try {
-      await keep(entry.id, (was) => ({ ...was, role: taking.role, routes: { home: spawn.route, on: spawn.route } }))
-      if (dropped !== null) await models.unpin(entry.id, taking.role, by)
+      await keep(entry.id, (was) => ({ ...was, role, routes: { home: spawn.route, on: spawn.route } }))
+      if (dropped !== null) await models.unpin(entry.id, role, by)
     } catch (error) {
       return refused("unreachable", `${entry.name}'s role was not changed: its record could not be kept (${thrownWords(error)})`)
     }
-    if (dropped !== null) await conversations.note(entry.id, `Tend dropped ${entry.name}'s pin on ${pinWords(dropped)}: the role ${taking.role} may not take it.`)
-    const next = registry().role(taking.role)
-    await conversations.notify(entry.id, roleChangedWords(changer, entry.role, taking.role, next !== null && opensRole(next.skills, next.programTools)))
+    if (dropped !== null) await conversations.note(entry.id, `Tend dropped ${entry.name}'s pin on ${pinWords(dropped)}: the role ${role} may not take it.`)
+    const next = registry().role(role)
+    await conversations.notify(entry.id, roleChangedWords(changer, entry.role, role, next !== null && opensRole(next.skills, next.programTools)))
     if (!(await toAnswer(entry.id, by))) await retire(entry.id)
-    return done("role", taking.role)
+    return done("role", role)
   }
 
   const takes = (entry: Live, role: RoleId, on: PinnedOn): boolean =>
@@ -2087,6 +2270,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const entry = live(tendy)
     if (!isLive(entry)) return entry
     if (launching.has(entry.id)) return refused("invalid", `${entry.name} is still starting: give it a new parent once it has started`)
+    if (entry.id === backyardId) return refused("denied", backyardStaysWords("moved"))
+    const holder = asleepAbove(entry.id)
+    if (holder !== null) return refused("invalid", holder.id === entry.id ? snoozedMovesWords(entry.name) : snoozedWithMovesWords(entry.name, holder.name))
+    if (parent === backyardId) return refused("invalid", intoBackyardWords(BACKYARD_NAME))
+    const asleep = asleepAbove(parent)
+    if (asleep !== null) return refused("invalid", `${seatOf(parent)?.name ?? parent} is snoozed with ${asleep.name}, so nothing moves into it: garden.snooze with until awake wakes ${asleep.name} first`)
     return placeRefusal(entry, parent)
   }
 
@@ -2123,6 +2312,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     inTurn(async () => {
       const tendy = placedHere(ordering.tendy)
       if (!isPlaced(tendy)) return tendy
+      if (tendy.id === backyardId) return refused("denied", backyardStaysWords("ordered"))
       const after = ordering.after === "first" ? "first" : placedHere(ordering.after)
       if (after !== "first" && !isPlaced(after)) return after
       const refusing = orderRefusal(tendy, after, machine)
@@ -2332,7 +2522,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
   }
 
-  const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: state(entry.id), helping: entry.helping, turns: entry.turns, result: entry.result, runsOn: runsOnOf(entry.routes?.on ?? null) })
+  const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: state(entry.id), helping: entry.helping, turns: entry.turns, result: entry.result, runsOn: runsOnOf(entry.routes?.on ?? null), snooze: snoozeOf(entry) })
 
   const told = async (tendy: TendyId): Promise<Telling> => {
     const entry = live(tendy)
@@ -2383,7 +2573,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const boardShown = (entry: Live): BoardShown => {
     try {
       const code = registry()
-      const board = shownBoardOr(writer.doc(), entry.id, () => startedBoard(code, entry.role, startsOf(entry, starts(entry.id))))
+      const board = shownBoardOr(writer.doc(), entry.id, () => startedBoard(code, entry.role, startsFor(entry)))
       const catalogue = loadedCatalogue(code.toolkits())
       return boardShownOf(board, catalogue, (sources) => options.readings(entry.id, sources))
     } catch (error) {
@@ -2418,14 +2608,14 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const record = find(tendy)
     if (record === null) return { kind: "unknown" }
     if (record.kind === "ended") return { kind: "ended", name: record.name }
-    return { kind: "here", name: record.name, starter: startedBoard(registry(), record.role, startsOf(record, starts(record.id))) }
+    return { kind: "here", name: record.name, starter: startedBoard(registry(), record.role, startsFor(record)) }
   }
 
   const template = (tendy: TendyId): string | null => {
     const record = find(tendy)
     if (record === null || record.kind === "ended") return null
     const code = registry()
-    return templateOf(code, startedFrom(code, record.role, startsOf(record, starts(record.id))))
+    return templateOf(code, startedFrom(code, record.role, startsFor(record)))
   }
 
   const keptSaid = new Map<TendyId, string>()
@@ -2570,6 +2760,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   return {
+    backyard: () => backyardId,
+    snoozes: () => snoozed,
+    grewIn: grewInto,
+    snoozeInto,
+    wakeOut,
+    backyardTakes,
     ready,
     forking,
     above,
