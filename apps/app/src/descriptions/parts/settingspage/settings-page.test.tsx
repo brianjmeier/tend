@@ -663,6 +663,16 @@ describe("writing, per control", () => {
     expect((field as HTMLInputElement).value).toBe("/srv/other.git")
   })
 
+  test("a setting kept as JSON folds its code behind a closed Show as JSON under its name, and pressing it opens the code", async () => {
+    const home = atHome([CHECKOUT], ALWAYS)
+    await openHome(home.client)
+    const shown = await waitFor(() => document.querySelector<HTMLElement>(`[data-setting="${CHECKOUT.id}"]`)!)
+    const fold = shown.querySelector<HTMLDetailsElement>("details")!
+    const closed = [fold.open, fold.querySelector("summary")?.textContent, shown.querySelector("code")?.closest("details") === fold]
+    await act(async () => void fireEvent.click(fold.querySelector("summary")!))
+    expect([closed, fold.open]).toEqual([[false, "Show as JSON", true], true])
+  })
+
   test("JSON is never typed by hand: the Databases section draws its checkout as code, read only, with no box to type into", async () => {
     const home = atHome([CHECKOUT], ALWAYS)
     await openHome(home.client)

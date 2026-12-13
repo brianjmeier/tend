@@ -15,6 +15,7 @@ import type { MachinePicks } from "./machine-picks"
 import { Note } from "./note"
 import { SecretEntry } from "../kit/secret-entry"
 import type { Mark } from "../kit/source-mark"
+import { Fold } from "../kit/fold"
 import { GlyphPress } from "../kit/glyph-press"
 import { MarkedLabel, RowLabel, subLine } from "./row-label"
 import { JsonCode } from "./json-code"
@@ -61,7 +62,18 @@ type Field = { readonly wide: boolean; readonly drawn: ReactNode }
 const fieldOf = ({ listed, control, now, state, at }: { readonly listed: ListedSetting; readonly control: DrawnControl; readonly now: Shown; readonly state: DeclaredState; readonly at: RowAt }): Field => {
   const { setting } = listed
   const choose = (value: Json): Promise<Notice | null> => state.write(setting, editOf(listed, value, at.here))
-  if (control.kind === "json") return { wide: true, drawn: <JsonCode value={now.value} /> }
+  if (control.kind === "json" && at.marks !== "machine" && at.drawn.kind === "held") return { wide: true, drawn: <JsonCode value={now.value} /> }
+  if (control.kind === "json")
+    return {
+      wide: true,
+      drawn: (
+        <Fold summary="Show as JSON" voice="meta" className="w-full pb-1" marks={{}} opens={false}>
+          <div className="pt-1.5">
+            <JsonCode value={now.value} />
+          </div>
+        </Fold>
+      ),
+    }
   const picked = pickedField({ label: setting.label, control, value: now.value, place: fieldPlaceOf(at), onChoose: (value) => void choose(value) })
   if (picked === null) return { wide: true, drawn: <TextField setting={setting} control={control} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} /> }
   return { wide: false, drawn: picked }
