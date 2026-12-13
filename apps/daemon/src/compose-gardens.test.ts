@@ -26,8 +26,9 @@ import type { SecretStore } from "./settings/index"
 import { fetchOver } from "./mcp-proxy/index"
 import { NO_SECRET_CARRIED } from "./mcp-proxy/fake-server"
 import { worktrees } from "./worktrees/index"
-import { answerEdited, SHELF, IDLE, IDLE_LABEL, idleOf, NINETY_MINUTES, SHED_ROWS, THREE_HOURS, ACCEPTANCE, ANSWERS, BUILD, BUILT_FROM, BUILT_THREE, FAKE_REPO, FAR_COMMAND, GITHUB_SHED, GIT_REPOS, HELPER, HOLDER, ISOLATE, KEEPER, KEEP_TOOL, LAMP_LADDERS, LAMP_LARGE, LAMP_SMALL, LAMP_TINY, LANDER, LARGE_NOW, LARGE_TARGET, ONE_OFF, OWN, POST_TOOL, REACH_TOOL, ROOT, SAT_AT, SDK, SETTINGS_PROPOSED, SHED, SHED_CARD, SMALL_NOW, SMALL_SET, SMALL_TARGET, STAND_IN_LADDERS, STAND_IN_PROGRAMS, THREE_ACCOUNTS, UNTOLD, WORK, answerCard, asking, automationsOn, bareRemote, boardBeside, chosen, cleanupScratch, clonesIn, composedAs, composedWith, daemonOf, diagnosed, doneWith, ended, errorOf, farBuilder, farGardenCode, firstData, folders, framed, git, helperStandIn, holding, homeOf, filesUnder, homeTendyIn, homeTendyOn, homeTendyOver, homeTendyWith, homeCallerOn, ownReviewers, imported, keeperCode, keeperDaemon, keeperDaemonOver, keeperPair, keptOn, kindOfBody, LEAP_BUDGET, LEAP_MS, lampCard, lampShed, lampShedOn, launched, leaping, linesOf, linkedAs, linkedPair, linkedPairOn, listedAsks, listedOf, listedOn, mailRows, missing, movedAgreed, nameOn, oneOffStart, partsOf, plainRole, postCode, pressCard, proposalsOf, raiseAsk, readRoles, realBuild, realRolesCode, restatedCard, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, settingsCard, settleFor, shedChosen, shedSet, socketPipe, startBuilder, startKeeper, startOn, startUnder, started, startedOnceRead, tendyToken, threeAccounts, toldOf, until, whyOfBody, yolo, type Daemon, type Kept, type Pair, type RolesRead, type Severable, type Shed } from "./test-support/compose-harness"
+import { answerEdited, SHELF, IDLE, IDLE_LABEL, idleOf, NINETY_MINUTES, SHED_ROWS, THREE_HOURS, ACCEPTANCE, ANSWERS, BUILD, BUILT_FROM, BUILT_THREE, FAKE_REPO, FAR_COMMAND, GITHUB_SHED, GIT_REPOS, HELPER, HOLDER, ISOLATE, KEEPER, KEEP_TOOL, LAMP_LADDERS, LAMP_LARGE, LAMP_SMALL, LAMP_TINY, LANDER, LARGE_NOW, LARGE_TARGET, ONE_OFF, OWN, POST_TOOL, REACH_TOOL, ROOT, SAT_AT, SDK, SETTINGS_PROPOSED, SHED, SHED_CARD, SMALL_NOW, SMALL_SET, SMALL_TARGET, STAND_IN_LADDERS, STAND_IN_PROGRAMS, THREE_ACCOUNTS, UNTOLD, WORK, answerCard, asking, automationsOn, bareRemote, boardBeside, chosen, cleanupScratch, clonesIn, composedAs, composedWith, daemonOf, diagnosed, doneWith, ended, errorOf, farBuilder, farGardenCode, firstData, folders, framed, git, helperStandIn, holding, homeOf, filesUnder, homeTendyIn, homeTendyOn, homeTendyOver, homeTendyWith, homeCallerOn, ownReviewers, imported, keeperCode, keeperDaemon, keeperDaemonOver, keeperPair, keptOn, kindOfBody, LEAP_BUDGET, LEAP_MS, lampCard, lampShed, lampShedOn, launched, leaping, linesOf, linkedAs, linkedPair, linkedPairOn, listedAsks, listedOf, listedOn, mailRows, missing, movedAgreed, nameOn, oneOffStart, partsOf, plainRole, postCode, pressCard, proposalsOf, raiseAsk, readRoles, realBuild, realRolesCode, restatedCard, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, settingsCard, settleFor, shedChosen, shedCode, shedSet,socketPipe, startBuilder, startKeeper, startOn, startUnder, started, startedOnceRead, tendyToken, threeAccounts, toldOf, until, whyOfBody, yolo, type Daemon, type Kept, type Pair, type RolesRead, type Severable, type Shed } from "./test-support/compose-harness"
 import { SHOWN_CHANGED } from "./proposals/index"
+import { NO_SET_WAITS, SETTINGS_WITHDRAWN } from "./settings/change"
 
 afterEach(cleanupScratch)
 
@@ -310,6 +311,25 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     await daemon.stop()
     expect(second).toEqual(done("proposed", `${SETTINGS_PROPOSED} Your earlier set for Shed reviews was still waiting for the person's answer: it is replaced, and nothing of it was written.`) as never)
     expect(card.presses.map((one) => one.label)).toEqual(["Change 1 setting", "Drop"])
+  })
+
+  test("a Tendy withdraws its own waiting set: nothing is written, an answer to the card as it was shown is refused, the deletion it proposed beside it stays, and a second withdraw finds no set", async () => {
+    const code = await shedCode()
+    const { daemon, call } = await homeCallerOn(code, fakeSecretStore())
+    const shed = startedBy(await call("garden.start", { role: "gardener", parent: daemon.home, name: SHED, brief: "Review the pull requests of o/shed.", machine: null, route: null, repository: null, once: null }))!
+    const clover = startedBy(await call("garden.start", { role: "gardener", parent: daemon.home, name: "Clover shelf", brief: "Check a shelf.", machine: null, route: null, repository: null, once: null }))!
+    await call("garden.end", { of: clover, why: "the shelf is checked" })
+    await call("garden.proposeDeletion", { of: clover, why: "nothing in it is needed again" })
+    await call("settings.change", shedSet(shed))
+    const shown = (await proposalsOf(daemon, daemon.home))!
+    const withdrawn = await call("settings.withdraw", {})
+    const stale = await rpc(daemon, "asks.answer", daemon.app, { ask: shown.id, version: shown.version, replies: [{ kind: "picked", labels: ["Delete"], words: "" }, { kind: "picked", labels: ["Change 4 settings"], words: "" }] })
+    const left = (await proposalsOf(daemon, daemon.home))?.questions.map((one) => one.question)
+    const after = await shedChosen(daemon, shed)
+    const again = await call("settings.withdraw", {})
+    await daemon.stop()
+    expect([withdrawn, stale.status === 200, left, again]).toEqual([done("withdrawn", SETTINGS_WITHDRAWN(SHED)), false, ["Delete Clover shelf for good?\nnothing in it is needed again"], refused("gone", NO_SET_WAITS)] as never)
+    expect(after).toEqual([["automations", "off", false], ["roles.carry", [], false], ["roles.board", [], false], ["reviewers.autoReview", false, false]] as never)
   })
 
   test("the card answered twice at once writes once: the second answer is refused, the card leaves, and the Tendy gets one letter", async () => {

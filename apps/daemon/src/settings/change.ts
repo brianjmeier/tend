@@ -1,5 +1,5 @@
 import { appliesTo, closest, type ProcedureName, decodeWith, isRecord, type ListedSetting, isSecretChange, plainOf, modelOfTarget, REPOSITORY, sameJson, valueAt, settingsChange, type Answer, type ModelId, type Control, type FieldControl, type Hand, type Json, type Plain, type ProposedChange, type ProposedRow, type SecretChange, type SecretsAsked, type SettingChange, type SettingEdit, type SettingId, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
-import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
+import { done, doneAll, refusal, refused } from "../../../../packages/tend/src/answers"
 import { derivedToolkit } from "../../../../packages/tend/src/derived"
 import { settingsCounted, valueWords, type Names } from "../../../../packages/view/src/setting-words"
 import { findableSetting, findScorer, findsExactly, type Findable } from "../../../../packages/view/src/settings-find"
@@ -135,6 +135,7 @@ export type Changing = {
   read(changer: Changer, input: SettingsAsked): Promise<Answer>
   change(changer: Changer, input: SettingsChange): Promise<Answer>
   askSecrets(changer: Changer, input: SecretsAsked): Promise<Answer>
+  withdraw(changer: Changer): Promise<Answer>
   choices(tendy: TendyId): Promise<readonly Choice[]>
 }
 
@@ -191,6 +192,7 @@ const HANDLE_WORDS: Readonly<Record<HandleRefusal, string>> = {
   used: "was kept already, by the person's Change",
   dropped: "was in a change the person dropped",
   replaced: "was in a change of yours that a newer one took down",
+  withdrawn: "was in a change of yours that you withdrew",
   "left out": "was left out of the change by the person",
   expired: "was typed more than an hour ago, and is held no longer",
 }
@@ -202,6 +204,14 @@ const SECRET_TYPED = "typed by you"
 const SECRET_LEFT_OUT = "you left it out"
 
 const replaced = (name: string): string => `Your earlier set for ${name} was still waiting for the person's answer: it is replaced, and nothing of it was written.`
+
+export const SETTINGS_WITHDRAWN = (name: string): string => `Your set for ${name} is taken back from your proposals card, and nothing of it was written.`
+
+export const NO_SET_WAITS = "no set of settings you proposed waits for the person's answer, so nothing was withdrawn"
+
+export const WITHDRAW_IS_A_TENDYS = "settings.withdraw takes back a Tendy's own waiting set: the person drops a set with Drop on its card"
+
+export const SHOWN_SET_GONE = "the Tendy that proposed this set took it back or replaced it since it was shown, so nothing was written"
 
 export const settingsChanging = (options: ChangeOptions): Changing => {
   const { settings } = options
@@ -215,6 +225,12 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     await options.writer.commit(() => new Map<PartKey, Json | null>([[heldKey(tendy), set as unknown as Json]]))
   }
   let proposing: Promise<unknown> = Promise.resolve()
+  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = proposing.then(work)
+    proposing = next.catch(() => undefined)
+    return next
+  }
+  const isWaiting = (tendy: TendyId, input: SettingsChange): boolean => sameJson(heldOf(tendy) as unknown as Json, input as unknown as Json)
 
   const movedWords = (changer: Changer, label: string): string => {
     if (changer.kind === "proposed") return `${label} changed since it was proposed, so nothing was changed: pick Drop for it`
@@ -465,12 +481,18 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return done("proposed", earlier === null ? SETTINGS_PROPOSED : `${SETTINGS_PROPOSED} ${replaced(nameOf(earlier.garden))}`)
   }
 
-  const change = (changer: Changer, input: SettingsChange): Promise<Answer> => {
-    if (changer.kind !== "tendy") return changed(changer, input)
-    const next = proposing.then(() => changed(changer, input))
-    proposing = next.catch(() => undefined)
-    return next
+  const change = (changer: Changer, input: SettingsChange): Promise<Answer> => (changer.kind === "tendy" ? inTurn(() => changed(changer, input)) : changed(changer, input))
+
+  const withdrawn = async (tendy: TendyId): Promise<Answer> => {
+    const waiting = heldOf(tendy)
+    if (waiting === null) return refused("gone", NO_SET_WAITS)
+    await hold(tendy, null)
+    forgotten(secretsOf(waiting.changes), "withdrawn")
+    await options.proposed(tendy)
+    return done("withdrawn", SETTINGS_WITHDRAWN(nameOf(waiting.garden)))
   }
+
+  const withdraw = (changer: Changer): Promise<Answer> => (changer.kind === "tendy" ? inTurn(() => withdrawn(changer.tendy)) : Promise.resolve(refused("denied", WITHDRAW_IS_A_TENDYS)))
 
   const shownLines = async (input: SettingsChange): Promise<readonly string[]> => {
     const checked = await check({ kind: "page" }, input)
@@ -533,7 +555,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     }),
   })
 
-  const forgotten = (changes: readonly SecretChange[], why: "dropped" | "left out"): void => {
+  const forgotten = (changes: readonly SecretChange[], why: "dropped" | "withdrawn" | "left out"): void => {
     options.handles.forget(handlesOf(changes), why)
     changes.forEach((change) => notKept.delete(change.secret))
   }
@@ -559,6 +581,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
 
   const decided = async (tendy: TendyId, input: SettingsChange, yes: boolean, edits: readonly SettingEdit[]): Promise<Decided> => {
     const secrets = secretsOf(input.changes)
+    if (!isWaiting(tendy, input)) return yes ? { kind: "refused", refusal: refusal("invalid", SHOWN_SET_GONE) } : { kind: "decided", said: [] }
     if (!yes) {
       await hold(tendy, null)
       forgotten(secrets, "dropped")
@@ -598,7 +621,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         no: { label: "Drop", consequence: "Nothing is written." },
         tells: true,
         settings: shown.kind === "shown" && !here ? { garden: input.garden, rows: rowsOf(input.garden, shown.changes) } : null,
-        decide: (yes, edits) => decided(tendy, input, yes, edits),
+        decide: (yes, edits) => inTurn(() => decided(tendy, input, yes, edits)),
       },
     ]
   }
@@ -635,7 +658,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       return named.kind === "refused" ? Promise.resolve(named.answer) : then(changer, { ...input, garden: named.garden })
     }
 
-  return { read: inGarden("read", read), change: inGarden("changed", change), askSecrets: inGarden("asked", askSecrets), choices }
+  return { read: inGarden("read", read), change: inGarden("changed", change), askSecrets: inGarden("asked", askSecrets), withdraw, choices }
 }
 
 export const NOT_BY_A_TOOLKIT = "a toolkit's own code neither reads nor changes settings: a Tendy reads and changes its garden's settings, or the person does"
@@ -661,8 +684,14 @@ export const askPort =
   (tend: Tend, input: SecretsAsked): Promise<Answer> =>
     asItsTendy(tend, CHANGING, null, (by) => changing().askSecrets(changerOf(by), input))
 
+export const withdrawPort =
+  (changing: () => Changing) =>
+  (tend: Tend): Promise<Answer> =>
+    asItsTendy(tend, CHANGING, null, (by) => changing().withdraw(changerOf(by)))
+
 export const settingsToolkits = (changing: () => Changing): readonly Toolkit[] => [
   derivedToolkit("settings.read", "Settings", "gardenHead", readPort(changing)),
   derivedToolkit("settings.change", "Settings", "gardenHead", changePort(changing)),
+  derivedToolkit("settings.withdraw", "Settings", "gardenHead", withdrawPort(changing)),
   derivedToolkit("secrets.ask", "Secrets", "gardenHead", askPort(changing)),
 ]

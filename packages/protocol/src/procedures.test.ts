@@ -349,6 +349,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "settings.write": tendy("home"),
   "settings.read": tendy("home"),
   "settings.change": tendy("home"),
+  "settings.withdraw": CALLER,
   "secrets.ask": tendy("home"),
   "settings.add": tendy("home"),
   "settings.listHere": DAEMON,

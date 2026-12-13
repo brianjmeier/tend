@@ -16,6 +16,7 @@
     "garden": "home",
     "changes": [{ "id": "automations", "value": "on", "was": null }, { "id": "tickets.linear.token", "secret": "secret-made-up" }]
   },
+  "settings.withdraw": {},
   "secrets.ask": { "garden": "home", "ids": ["tickets.linear.token"] },
   "settings.listHere": {},
   "settings.writeHere": {

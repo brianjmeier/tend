@@ -13,7 +13,7 @@ import { AskId, CheckId, LadderName, PageId, ProgramName, RegionId, RoleId, SayI
 import { gardenPress } from "./described"
 import { WHY_AT_MOST, type After } from "./garden-tree"
 import { SNOOZE_SAYS, snoozing } from "./snooze"
-import { SECRETS_ASK_SAYS, secretsAsked, SETTINGS_CHANGE_SAYS, SETTINGS_READ_SAYS, settingsAsked, settingsChange } from "./settings-change"
+import { SECRETS_ASK_SAYS, secretsAsked, SETTINGS_CHANGE_SAYS, SETTINGS_READ_SAYS, SETTINGS_WITHDRAW_SAYS, settingsAsked, settingsChange } from "./settings-change"
 import { daemonReport, GIVE_UP_SAYS, reportAsked, worktreeGiveUp } from "./health"
 import { boardViewing, VIEW_SAYS, type BoardViewing } from "./board-view"
 import { landing } from "./landing"
@@ -373,6 +373,7 @@ export const PROCEDURES = {
   "settings.write": procedure(settingChoice, answer, itsTendy, "kept"),
   "settings.read": withTool(settingsAsked, answer, (input: { readonly garden: TendyId }): Address => ({ kind: "tendy", tendy: input.garden }), unkept, { calls: ["settings.read"], says: SETTINGS_READ_SAYS, onlyReads: true }),
   "settings.change": withTool(settingsChange, answer, (input: { readonly garden: TendyId }): Address => ({ kind: "tendy", tendy: input.garden }), unkept, { calls: ["settings.change"], says: SETTINGS_CHANGE_SAYS, onlyReads: false }),
+  "settings.withdraw": withTool(heldInput, answer, caller, unkept, { calls: ["settings.withdraw"], says: SETTINGS_WITHDRAW_SAYS, onlyReads: false }),
   "secrets.ask": withTool(secretsAsked, answer, (input: { readonly garden: TendyId }): Address => ({ kind: "tendy", tendy: input.garden }), unkept, { calls: ["secrets.ask"], says: SECRETS_ASK_SAYS, onlyReads: false }),
   "settings.add": procedure(settingAdded, answer, itsTendy, "refused"),
   "settings.listHere": procedure(noInput, list(listedSetting), daemon, unkept),
