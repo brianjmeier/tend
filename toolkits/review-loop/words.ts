@@ -70,6 +70,43 @@ export const landsByYouTrouble = (url: string, number: number, head: string, rea
   field: { kind: "choice" },
 })
 
+const contextOf = (url: string, head: string, approvedAt: string, reasons: readonly string[]): string => {
+  if (head !== approvedAt) return `${url} moved to ${shortOf(head)} after it was approved at ${shortOf(approvedAt)}, and its Builder ended, so nobody reviews or merges it. Review it and merge it yourself at ${url}, or leave it.`
+  if (reasons.length === 0) return `${url} is approved at ${shortOf(head)} and nothing holds it, but its Builder ended, so Tend does not merge it. Merge it yourself at ${url}, or leave it.`
+  return [`${url} is approved at ${shortOf(head)}, but its Builder ended, so Tend does not merge it. Only you can clear what holds it:`, ...reasons.map((one) => `- ${one}`), `Clear them and merge it yourself at ${url}, or leave it.`].join("\n")
+}
+
+export const builderEndedKey = (number: number, head: string): string => `builder-ended-${number}-${head}`
+
+export const builderEndedTrouble = (url: string, number: number, head: string, approvedAt: string, reasons: readonly string[], now: number): Trouble => ({
+  key: builderEndedKey(number, head),
+  holdsUp: `${url}, which nobody carries now`,
+  context: contextOf(url, head, approvedAt, reasons),
+  questions: [
+    {
+      question: `What becomes of ${url}?`,
+      options: [
+        { label: "I merge it", consequence: `You merge it at ${url}, and the board reads it landed once GitHub has merged it.`, lean: true, whole: null },
+        { label: "Leave it", consequence: `It stays open and unmerged, and Tend asks nothing more about it at this head.`, lean: false, whole: null },
+      ],
+      several: false,
+    },
+  ],
+  wait: { kind: "blocks" },
+  answerBy: stampOf(now + ANSWER_WITHIN_MS),
+  field: { kind: "choice" },
+})
+
+export const STILL_DRAFT = "it is still a draft: mark it ready for review"
+
+export const HEAD_MOVED_WHY = "its head moved, so the ask about it that stands now is at its new head"
+
+export const MOVED_LINE = "moved after review, nobody carries it"
+
+export const tendedNowWhy = (name: string): string => `${name} tends it now, so it is not yours alone`
+
+export const HANDED_BACK_WHY = "its Builder ended, so Tend does not merge it: the ask about it that stands now names what holds it"
+
 export const BACK_TO_DRAFT = "it went back to draft after Tend readied it at this head: mark it ready yourself once it may land"
 
 export const notMergedLetter = (url: string, head: string, why: string): string => `GitHub did not merge ${url} at ${shortOf(head)}: ${why}. Tend tries the merge again at a new head, or once the person answers its ask.`
