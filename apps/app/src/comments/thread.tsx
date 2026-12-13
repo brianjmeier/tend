@@ -9,10 +9,11 @@ import { Markdown } from "../transcript/markdown"
 import { instantWords } from "../transcript/turn-time"
 import { BoxedContext, TitledContext, useCommenting, useFramed, type Commenting } from "./context"
 import { BoardCommentsContext } from "./context"
+import { replySpot } from "./book"
 import { isCommit } from "./composer"
 import { CommentInput, ThreadAction } from "./input"
 
-type Attempt = { readonly kind: "reply"; readonly body: string } | { readonly kind: "resolve"; readonly resolved: boolean } | { readonly kind: "delete" }
+type Attempt = { readonly kind: "resolve"; readonly resolved: boolean } | { readonly kind: "delete" }
 
 type Trying = { readonly kind: "idle" } | { readonly kind: "going"; readonly attempt: Attempt } | { readonly kind: "refused"; readonly attempt: Attempt; readonly why: string }
 
@@ -20,11 +21,10 @@ const IDLE: Trying = { kind: "idle" }
 
 type Tried = { readonly trying: Trying; readonly run: (attempt: Attempt) => void; readonly retry: () => void; readonly going: boolean }
 
-const useAttempt = (thread: ThreadId, done: () => void): Tried => {
+const useAttempt = (thread: ThreadId): Tried => {
   const { ask } = usePresses()
   const [trying, setTrying] = useState<Trying>(IDLE)
   const askedFor = (attempt: Attempt) => {
-    if (attempt.kind === "reply") return ask({ kind: "replyComment", thread, body: attempt.body })
     if (attempt.kind === "resolve") return ask({ kind: "resolveComment", thread, resolved: attempt.resolved })
     return ask({ kind: "deleteComment", thread })
   }
@@ -34,7 +34,6 @@ const useAttempt = (thread: ThreadId, done: () => void): Tried => {
     void answer.then((answered) => {
       if (answered.kind === "refused") return setTrying({ kind: "refused", attempt, why: answered.why })
       setTrying(IDLE)
-      done()
     })
   }
   const retry = (): void => {
@@ -72,13 +71,16 @@ function Said({ hand, at, body, actions }: { readonly hand: Hand; readonly at: s
 
 function Refused({ tried }: { readonly tried: Tried }) {
   const { trying } = tried
-  if (trying.kind !== "refused") return null
+  return trying.kind === "refused" ? <Retry why={trying.why} retry={tried.retry} /> : null
+}
+
+function Retry({ why, retry }: { readonly why: string; readonly retry: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span role="alert" className="min-w-0 text-meta text-red">
-        {trying.why}
+        {why}
       </span>
-      <Press kind="quiet" icon="retry" onClick={tried.retry}>
+      <Press kind="quiet" icon="retry" onClick={retry}>
         Try again
       </Press>
     </div>
@@ -117,14 +119,15 @@ export function ThreadShown(shown: { readonly thread: Thread; readonly named: st
 
 function ThreadWhole({ thread, named, headed, changed }: { readonly thread: Thread; readonly named: string | null; readonly headed: boolean; readonly changed: string | null }) {
   const commenting = useCommenting()
-  const unsent = `reply:${thread.id}`
+  const { ask } = usePresses()
+  const unsent = replySpot(thread.id)
   const reply = commenting.drafting.book.unsent.get(unsent)?.words ?? ""
   const typed = (words: string): void => {
     commenting.drafting.keepUnsent(unsent, { tendy: thread.tendy, about: thread.about, words })
   }
-  const replying = useAttempt(thread.id, () => typed(""))
-  const resolving = useAttempt(thread.id, () => {})
-  const deleting = useAttempt(thread.id, () => {})
+  const replying = commenting.drafting.replies.get(thread.id)
+  const resolving = useAttempt(thread.id)
+  const deleting = useAttempt(thread.id)
   const resolved = thread.resolved !== null
   const actions = (
     <span data-thread-actions="" className="-my-1.5 -mr-1.5 ml-auto inline-flex items-center gap-0.5">
@@ -133,10 +136,7 @@ function ThreadWhole({ thread, named, headed, changed }: { readonly thread: Thre
     </span>
   )
   const frame = useFramed("rounded-card border border-line bg-card px-3 py-2")
-  const sendReply = (): void => {
-    if (replying.going || reply.trim() === "") return
-    replying.run({ kind: "reply", body: reply })
-  }
+  const sendReply = (): void => commenting.drafting.reply(thread.id, ask)
   return (
     <article data-thread={thread.id} data-resolved-thread={thread.resolved === null ? undefined : thread.id} aria-label={named ?? onLine(thread)} className={`flex min-w-0 flex-col gap-3 select-text [overflow-wrap:anywhere] ${frame}`}>
       {headed ? <p className="m-0 text-meta text-muted">{named ?? onLine(thread)}</p> : null}
@@ -147,11 +147,10 @@ function ThreadWhole({ thread, named, headed, changed }: { readonly thread: Thre
       ))}
       {thread.resolved === null ? (
         <div data-reply-actions="" className="flex min-w-0 scroll-my-2">
-          <CommentInput name="Reply" glyph="up" busy={replying.going} disabled={reply.trim() === ""} onPress={sendReply}>
+          <CommentInput name="Reply" glyph="up" busy={replying?.kind === "going"} disabled={reply.trim() === ""} onPress={sendReply}>
             <textarea
               aria-label="Reply"
               placeholder="Reply…"
-              readOnly={replying.going}
               rows={1}
               value={reply}
               className={COMMENT_FIELD}
@@ -171,7 +170,7 @@ function ThreadWhole({ thread, named, headed, changed }: { readonly thread: Thre
         </div>
       )}
       <ThreadWaits thread={thread} />
-      <Refused tried={replying} />
+      {replying?.kind === "refused" && replying.body === reply ? <Retry why={replying.why} retry={sendReply} /> : null}
       <Refused tried={resolving} />
       <Refused tried={deleting} />
     </article>

@@ -323,6 +323,8 @@ const KIT_OFFERS = { folders: KIT_FOLDERS, routes: KIT_ROUTES } as const
 const NOOP = (): void => {}
 
 const KIT_DRAFTING: Drafting = {
+  replies: new Map(),
+  reply: NOOP,
   book: { drafts: [], unsent: new Map(), sends: new Map() },
   add: NOOP,
   reword: NOOP,

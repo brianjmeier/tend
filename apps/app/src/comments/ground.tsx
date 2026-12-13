@@ -2,7 +2,7 @@ import { useContext, useLayoutEffect, useRef, useState } from "react"
 
 import { aboutOnWords, sameCard, WHOLE, type BoardPoint, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
 import { useCanvasSeat } from "../descriptions/selection"
-import type { Draft } from "./book"
+import { isReply, type Draft } from "./book"
 import { Composer, DraftShown } from "./composer"
 import { useCommenting } from "./context"
 import { DOT_SEEN_PX, Dotted, marksOf } from "./dots"
@@ -19,6 +19,11 @@ export function GroundComments({ tendy, threads, drafts, placing, onClose }: {
   readonly onClose: () => void
 }) {
   const { drafting } = useCommenting()
+  useLayoutEffect(() => {
+    for (const [spot, saved] of drafting.book.unsent) {
+      if (saved.tendy === tendy && saved.about.kind === "board" && !isReply(spot) && (placing === null || !sameCard(saved.about, placing))) drafting.keepAsDraft(spot)
+    }
+  }, [tendy, drafting.book.unsent, placing])
   const seat = useCanvasSeat()
   const resolved = useContext(ResolvedShownContext)
   const [opened, open] = useState<string | null>(null)

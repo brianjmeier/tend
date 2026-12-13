@@ -70,7 +70,7 @@ const pannedFrom = (target: EventTarget | null): boolean => !(target instanceof 
 
 const onGround = (target: EventTarget | null, canvas: HTMLElement): boolean => {
   if (!(target instanceof Element) || !pannedFrom(target) || target.closest("[data-board-dock]") !== null) return false
-  return canvas.querySelector("[data-composer], [data-dot-thread], [data-spot-box]") === null
+  return canvas.querySelector("[data-composer-head], [data-dot-thread], [data-spot-box]") === null
 }
 
 const onCard = (target: EventTarget | null): boolean => target instanceof Element && target.closest("[data-card]") !== null

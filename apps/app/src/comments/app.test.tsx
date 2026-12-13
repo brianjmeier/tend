@@ -215,6 +215,20 @@ describe("unsent comments are kept on this device through a reload", () => {
     fireEvent.click(await waitFor(() => thistle()))
     await waitFor(() => expect(document.querySelector("[data-conversation] iframe")).not.toBeNull())
   }
+  test("a half-written comment on empty board space has a pin to return to after reload", async () => {
+    const stashes = kept()
+    mountedWith([], fixture(), stashes, drawn())
+    await openReed()
+    fireEvent.keyDown(document.body, { key: "n" })
+    fireEvent.click(canvas().querySelector<HTMLElement>("[data-conversation]")!, { clientX: 500, clientY: 300 })
+    fireEvent.change(within(canvas()).getByRole("textbox", { name: "Comment" }), { target: { value: "Make room here" } })
+    cleanup()
+    mountedWith([], fixture(), stashes, drawn())
+    await openReed()
+    fireEvent.click(await within(canvas()).findByRole("button", { name: /Comment .*on the board/ }))
+    expect(canvas().querySelector("[data-dot-thread]")?.textContent).toContain("Make room here")
+  })
+
   const drafted = async (stashes: ReturnType<typeof kept>) => {
     mountedWith([], fixture(), stashes, drawn())
     await openReed()
