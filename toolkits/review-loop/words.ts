@@ -78,13 +78,14 @@ export const githubNoReason = (why: string): string => `GitHub did not merge it:
 
 export const DEQUEUED = "it left the merge queue at this head"
 
-export type Unlanded = "closed" | "ended" | "stopped" | "held"
+export type Unlanded = "closed" | "ended" | "stopped" | "held" | "dropped"
 
 const NO_LANDING: { readonly [how in Unlanded]: string } = {
   closed: "whose pull request closed without landing",
   ended: "whose Builder ended before it opened a pull request",
   stopped: "whose Builder stopped before it opened a pull request",
   held: "which waits on a ticket that will not land",
+  dropped: "which was dropped",
 }
 
 export const waitClosedKey = (key: string): string => `waits-on-closed-${key}`
@@ -96,7 +97,7 @@ export const waitClosedTrouble = (key: string, closed: string, how: Unlanded, no
   questions: [
     {
       question: `What becomes of ${key}?`,
-      options: [{ label: "I do it", consequence: `${key} starts no Builder by itself: you start it or drop it.`, lean: true, whole: null }],
+      options: [{ label: "I do it", consequence: `${key} starts no Builder by itself: you tell this garden's Tendy to start it or drop it.`, lean: true, whole: null }],
       several: false,
     },
   ],
@@ -109,6 +110,16 @@ export const unknownWaitWords = (key: string): string => `${key} is no ticket yo
 
 export const waitLoopWords = (key: string, on: string): string => `${key} cannot wait on ${on}, as ${on} already waits on ${key}: a ticket never waits on itself, nor round a loop`
 
+export const noWaitWords = (key: string): string => `${key} is no ticket that waits, so there is nothing to drop: only a ticket that waits is dropped`
+
+export const waitedOnWords = (key: string, by: string): string => `${by} waits on ${key}, so ${key} is not dropped: drop ${by} first`
+
+export const startingWords = (key: string): string => `${key} is starting its Builder already, so it is not dropped`
+
+export const droppedWhy = (key: string): string => `${key} was dropped, so it waits no more`
+
+export const startedWhy = (key: string): string => `${key} was started, so it waits no more`
+
 export const otherBriefWords = (key: string): string => `${key} waits already with another brief, so this one is not kept: give it another key`
 
 export const notBelowWords = (tendy: string): string => `${tendy} is not a Tendy one level down in your garden, so its work is not put in: name one you started`
@@ -118,6 +129,8 @@ export const notTenderWords = (name: string, link: string): string => `${name} d
 export const otherPullWords = (name: string, link: string): string => `${name}'s work is in the loop on ${link} already, so no other is put in for it`
 
 export const START_SAYS = `Starts a Builder in your garden for one ticket of a plan the person agreed: call it once for each ticket they asked to build, with a key of that ticket's own and a brief that holds all the Builder needs, since it starts from that brief alone. Asked again with the same key and brief it answers the Builder it started and starts none. waitsOn names, by key, the tickets of the same plan it waits on, or none: a ticket that waits starts no Builder until the last one it waits on lands. Its work is reviewed when it hands it in, and approved work leaves draft once its checks pass and merges once nothing holds it, or the person is asked when only they can clear what does. Start a Builder with this, not \`garden.start\`, whose Builder nothing reviews; a Tendy already started that tends a pull request goes in with review-loop.take. After your last start, tell the person in one line that the Builders stand on your board's graph, where they speak to each one: do not relay what a Builder says.`
+
+export const DROP_SAYS = "Drops a ticket of yours that waits, by its key, once the person asks you to: it starts no Builder, leaves your board's graph, and the ask about it closes. A ticket another one waits on is dropped after that one."
 
 export const TAKE_SAYS = "Puts work already in progress in the loop: tendy is a Tendy one level down in your garden that tends the pull request owner/repo#number, such as a Fixer on one that already exists. It keeps its role, and a Reviewer is assigned that pull request now and at each new head it shows, posting its review on it."
 

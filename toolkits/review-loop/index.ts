@@ -7,9 +7,9 @@ import { gardenRepository, readingAtHead } from "../pr/reviewing"
 import { alive } from "../pr/tender"
 import { clipped } from "../pr/train-graph"
 import { findingCodec, reviewedCodec, VERDICTS, type Finding, type Review, type Reviewed, type Verdict } from "../review/index"
-import { BACK_TO_DRAFT, CLOSED_LINE, DEQUEUED, ENDED_LINE, FLOW_NAME, FLOW_PROPOSED, FLOW_SAYS, githubNoReason, landedLetter, landsByYouTrouble, leftOutName, notBelowWords, notMergedLetter, NOTHING_STARTED, notTenderWords, otherBriefWords, otherPullWords, PLAN_TO_BUILDERS, PLAN_TO_BUILDERS_BODY, PLAN_TO_BUILDERS_WHEN, REVIEWER_ENDED_LINE, reviewerGoneLetter, reviewerGoneTrouble, ROUNDS_AT_MOST, ROUNDS_DONE_LINE, roundLine, roundsLetter, roundsTrouble, START_SAYS, TAKE_SAYS, unknownWaitWords, waitClosedKey, waitClosedTrouble, waitLoopWords, waitsOnLine, type Unlanded } from "./words"
+import { BACK_TO_DRAFT, CLOSED_LINE, DEQUEUED, DROP_SAYS, droppedWhy, ENDED_LINE, FLOW_NAME, FLOW_PROPOSED, FLOW_SAYS, githubNoReason, landedLetter, landsByYouTrouble, leftOutName, notBelowWords, notMergedLetter, noWaitWords, NOTHING_STARTED, notTenderWords, otherBriefWords, otherPullWords, PLAN_TO_BUILDERS, PLAN_TO_BUILDERS_BODY, PLAN_TO_BUILDERS_WHEN, REVIEWER_ENDED_LINE, reviewerGoneLetter, reviewerGoneTrouble, ROUNDS_AT_MOST, ROUNDS_DONE_LINE, roundLine, roundsLetter, roundsTrouble, START_SAYS, startedWhy, startingWords, TAKE_SAYS, unknownWaitWords, waitClosedKey, waitClosedTrouble, waitedOnWords, waitLoopWords, waitsOnLine, type Unlanded } from "./words"
 
-export { BACK_TO_DRAFT, CLOSED_LINE, DEQUEUED, ENDED_LINE, FLOW_NAME, githubNoReason, landedLetter, landsByYouTrouble, leftOutName, notBelowWords, notMergedLetter, NOTHING_STARTED, notTenderWords, otherBriefWords, PLAN_TO_BUILDERS, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsKey, roundsLetter, roundsTrouble, unknownWaitWords, waitClosedTrouble, waitLoopWords } from "./words"
+export { BACK_TO_DRAFT, CLOSED_LINE, DEQUEUED, ENDED_LINE, FLOW_NAME, githubNoReason, landedLetter, landsByYouTrouble, leftOutName, notBelowWords, notMergedLetter, noWaitWords, NOTHING_STARTED, notTenderWords, otherBriefWords, PLAN_TO_BUILDERS, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsKey, roundsLetter, roundsTrouble, startingWords, unknownWaitWords, waitClosedTrouble, waitedOnWords, waitLoopWords } from "./words"
 
 export const LOOK_MS = 120_000
 
@@ -77,9 +77,9 @@ type Asked = "none" | "open" | "answered"
 
 const ASKED: readonly Asked[] = ["none", "open", "answered"]
 
-type Waiting = { readonly key: string; readonly brief: string; readonly waitsOn: readonly string[]; readonly ask: Asked }
+type Waiting = { readonly key: string; readonly brief: string; readonly waitsOn: readonly string[]; readonly ask: Asked; readonly starting: boolean }
 
-const waitingCodec = struct<Waiting>({ key: text, brief: text, waitsOn: list(text), ask: oneOf<Asked>(ASKED) })
+const waitingCodec = struct<Waiting>({ key: text, brief: text, waitsOn: list(text), ask: oneOf<Asked>(ASKED), starting: flag })
 
 type Hand = Handed & { readonly round: number }
 
@@ -377,6 +377,22 @@ const waitingAt = async (tend: Tend, at: string): Promise<Waiting | null> => {
   return read.kind === "decoded" ? read.value : null
 }
 
+const waitChanged = async (tend: Tend, at: string, change: (waiting: Waiting) => Waiting | null): Promise<Waiting | null | "unkept"> => {
+  const seen: { was: Waiting | null } = { was: null }
+  const kept = await tend.store.update(at, (now) => {
+    const read = decodeWith(waitingCodec, now)
+    seen.was = read.kind === "decoded" ? read.value : null
+    return seen.was === null ? now : (change(seen.was) as unknown as Json | null)
+  })
+  return kept.kind === "written" ? seen.was : "unkept"
+}
+
+const waitAskClosed = async (tend: Tend, key: string, why: string): Promise<Answer> => {
+  const open = tend.openAsks()
+  const ask = open.kind === "asks" ? open.asks.find((one) => one.key === waitClosedKey(key)) : undefined
+  return ask === undefined ? LOOKED : tend.close(ask.ask, why, null)
+}
+
 type Ticket = State | "building" | Unlanded
 
 const UNLANDED: readonly Ticket[] = ["closed", "ended", "stopped"]
@@ -423,14 +439,20 @@ const waitsOf = async (tend: Tend, head: TendyId): Promise<ReadonlyMap<string, W
   return new Map(read.flatMap((one) => (one === null ? [] : [[one.key, one] as const])))
 }
 
-const begin = async (tend: Tend, head: TendyId, key: string, brief: string): Promise<Answer> => {
+const begin = async (tend: Tend, head: TendyId, key: string, brief: string, from: "start" | "wait"): Promise<Answer> => {
+  const at = waitKeyOf(head, key)
+  const claimed = await waitChanged(tend, at, (now) => ({ ...now, starting: true }))
+  if (claimed === "unkept") return KEPT_NOTHING
+  if (claimed === null && from === "wait") return LOOKED
   const started = await tend.call("build.assign", { key, role: BUILDER_ROLE, work: { kind: "brief", brief }, then: null })
   const builder = valueOf(started, "started", text)
-  if (builder.kind !== "value") return started
+  if (builder.kind !== "value") return claimed === null || (await waitChanged(tend, at, (now) => ({ ...now, starting: false }))) !== "unkept" ? started : KEPT_NOTHING
   const fresh: Loop = { tendy: builder.value, assigned: { kind: "ticket", key, brief, findings: [] }, reviewer: null, round: 0, handedIn: null, pull: null, verdict: null, asked: false, warned: null, askedAt: null, asking: null, toldAt: null, readiedAt: null, movedAt: tend.world.clock.now() }
   const kept = await tend.store.update(keyOf(head, builder.value), (now) => now ?? (fresh as unknown as Json))
   if (kept.kind !== "written") return KEPT_NOTHING
-  await tend.store.remove(waitKeyOf(head, key))
+  if ((await waitChanged(tend, at, () => null)) === "unkept") return KEPT_NOTHING
+  const closed = await waitAskClosed(tend, key, startedWhy(key))
+  if (closed.kind === "refused") return closed
   await placeFlow(tend, head)
   return started
 }
@@ -439,21 +461,26 @@ const unlandedOf = (tickets: ReadonlyMap<string, Ticket>, waits: ReadonlyMap<str
   const ticket = tickets.get(on)
   if (ticket !== undefined && UNLANDED.includes(ticket)) return ticket as Unlanded
   const waiting = waits.get(on)
-  return waiting !== undefined && waiting.ask !== "none" ? "held" : null
+  if (waiting === undefined) return ticket === undefined ? "dropped" : null
+  return waiting.ask !== "none" ? "held" : null
 }
 
 const waitedOut = async (tend: Tend, head: TendyId, tickets: ReadonlyMap<string, Ticket>, waits: ReadonlyMap<string, Waiting>, waiting: Waiting): Promise<Answer> => {
-  const at = waitKeyOf(head, waiting.key)
-  if (waiting.ask === "open" && answered(tend, waitClosedKey(waiting.key))) return (await tend.store.put(at, { ...waiting, ask: "answered" } as unknown as Json)).kind === "written" ? LOOKED : KEPT_NOTHING
+  const key = waiting.key
+  const at = waitKeyOf(head, key)
+  if (waiting.starting) return begin(tend, head, key, waiting.brief, "wait")
+  if (waiting.ask === "open" && answered(tend, waitClosedKey(key))) return (await waitChanged(tend, at, (now) => ({ ...now, ask: "answered" }))) === "unkept" ? KEPT_NOTHING : LOOKED
   const closed = waiting.waitsOn.find((one) => unlandedOf(tickets, waits, one) !== null)
   if (closed !== undefined && waiting.ask !== "none") return LOOKED
   if (closed !== undefined) {
-    const up = await raised(tend, waitClosedTrouble(waiting.key, closed, unlandedOf(tickets, waits, closed)!, tend.world.clock.now()))
+    const up = await raised(tend, waitClosedTrouble(key, closed, unlandedOf(tickets, waits, closed)!, tend.world.clock.now()))
     if (up.kind === "refused") return up
-    return (await tend.store.put(at, { ...waiting, ask: "open" } as unknown as Json)).kind === "written" ? LOOKED : KEPT_NOTHING
+    const kept = await waitChanged(tend, at, (now) => ({ ...now, ask: "open" }))
+    if (kept === "unkept") return KEPT_NOTHING
+    return kept === null ? waitAskClosed(tend, key, droppedWhy(key)) : LOOKED
   }
   if (!waiting.waitsOn.every((one) => tickets.get(one) === "merged")) return LOOKED
-  return begin(tend, head, waiting.key, waiting.brief)
+  return begin(tend, head, key, waiting.brief, "wait")
 }
 
 const waitedAll = async (tend: Tend, head: TendyId): Promise<readonly Answer[]> => {
@@ -488,14 +515,32 @@ const start = async (tend: Tend, key: string, brief: string, waitsOn: readonly s
   const [tickets, waits] = await Promise.all([ticketsOf(tend, head), waitsOf(tend, head)])
   const refusal = waitRefusal(key, waitsOn, tickets, waits)
   if (refusal !== null) return refusal
-  if (tickets.has(key) || waitsOn.every((one) => tickets.get(one) === "merged")) return begin(tend, head, key, brief)
-  const fresh: Waiting = { key, brief, waitsOn, ask: "none" }
+  if (tickets.has(key) || waitsOn.every((one) => tickets.get(one) === "merged")) return begin(tend, head, key, brief, "start")
+  const fresh: Waiting = { key, brief, waitsOn, ask: "none", starting: false }
   const kept = await tend.store.update(waitKeyOf(head, key), (now) => now ?? (fresh as unknown as Json))
   if (kept.kind !== "written") return KEPT_NOTHING
   const now = await waitingAt(tend, waitKeyOf(head, key))
   if (now !== null && now.brief !== brief) return refused("invalid", otherBriefWords(key))
   await placeFlow(tend, head)
   return done("waits", { key, on: [...waitsOn] })
+}
+
+const drop = async (tend: Tend, key: string): Promise<Answer> => {
+  const head = whoOf(tend)
+  if (head === null) return NOT_A_TENDY
+  const waits = await waitsOf(tend, head)
+  if (!waits.has(key)) return refused("invalid", noWaitWords(key))
+  const waiter = [...waits.values()].find((one) => one.waitsOn.includes(key))
+  if (waiter !== undefined) return refused("invalid", waitedOnWords(key, waiter.key))
+  const at = waitKeyOf(head, key)
+  const claimed = await waitChanged(tend, at, (now) => (now.starting ? now : null))
+  if (claimed === "unkept") return KEPT_NOTHING
+  if (claimed === null) return refused("invalid", noWaitWords(key))
+  if (claimed.starting) return refused("invalid", startingWords(key))
+  const closed = await waitAskClosed(tend, key, droppedWhy(key))
+  if (closed.kind !== "refused") return done("dropped", key)
+  await tend.store.update(at, (now) => now ?? (claimed as unknown as Json))
+  return closed
 }
 
 const take = async (tend: Tend, input: { readonly tendy: string; readonly owner: string; readonly repo: string; readonly number: number }): Promise<Answer> => {
@@ -697,6 +742,12 @@ export default defineToolkit({
       input: { brief: "string", key: { type: "string", description: "Names this Builder's work, yours alone: another ticket takes another key, and a key that started a Builder on another brief is refused." }, waitsOn: { type: "array", items: "string" } },
       onlyReads: false,
       call: (tend, input) => start(tend, String(input.key), input.brief, input.waitsOn),
+    },
+    drop: {
+      says: DROP_SAYS,
+      input: { key: "string" },
+      onlyReads: false,
+      call: (tend, input) => drop(tend, input.key),
     },
     take: {
       says: TAKE_SAYS,

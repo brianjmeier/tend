@@ -1,16 +1,17 @@
 import { describe, expect, test } from "bun:test"
 
-import { actsFor, defineRole, defineToolkit, getTendy, stampOf, type Answer, type ResultId, type Json, type Tend, type TendyId } from "tend"
+import { actsFor, defineRole, defineToolkit, done, getTendy, stampOf, type Answer, type ResultId, type Json, type Tend, type TendyId } from "tend"
 import { garden } from "tend/testing"
 
 import build from "../build/index"
 import github from "../github/index"
 import { answer, detailOf, ends, GRAPHQL, head as pullHead, ok, pull, signedIn, startOf, status, TEND, type Answered } from "../github/fixtures"
 import pr from "../pr/index"
+import { DETAIL_QUERY } from "../github/facts"
 import { allSent, graphqlOk } from "../pr/fixtures"
 import { FORKED_PULL } from "../pr/reviewing"
 import review from "../review/index"
-import reviewLoop, { BACK_TO_DRAFT, CLOSED_LINE, DEQUEUED, ENDED_LINE, FLOW_EVERY_MS, FLOW_NAME, githubNoReason, landedLetter, leftOutName, LOOK_MS, notBelowWords, notMergedLetter, NOTHING_STARTED, notTenderWords, PLAN_TO_BUILDERS, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, roundsKey, roundsLetter, unknownWaitWords, waitClosedTrouble, waitLoopWords } from "./index"
+import reviewLoop, { BACK_TO_DRAFT, CLOSED_LINE, DEQUEUED, ENDED_LINE, FLOW_EVERY_MS, FLOW_NAME, githubNoReason, landedLetter, leftOutName, LOOK_MS, notBelowWords, notMergedLetter, noWaitWords, NOTHING_STARTED, notTenderWords, PLAN_TO_BUILDERS, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, roundsKey, roundsLetter, startingWords, unknownWaitWords, waitClosedTrouble, waitedOnWords, waitLoopWords } from "./index"
 
 const REMOTE = "https://github.com/o/r.git"
 
@@ -835,6 +836,123 @@ describe("the plan says what waits on what", () => {
     await look()
     await look()
     expect([asked("waits-on-closed-jars").map((one) => one.context), g.record().starts.filter((one) => String(one.role) === "builder").length]).toEqual([[waitClosedTrouble("jars", "shelf", "ended", 0).context], 1])
+  })
+
+  test("a ticket that waits, dropped by the head, leaves the board and never starts, even once what it waited on lands", async () => {
+    const loop = loopGarden()
+    const { g, lead, start, look, shows, flow, stepOf } = loop
+    const first = await start("shelf", "Build the shelf.")
+    doneOf(await lead.call("review-loop.start", { key: "jars", brief: "Put the jars on the shelf.", waitsOn: ["shelf"] }))
+    const dropped = await lead.call("review-loop.drop", { key: "jars" })
+    await firstRound(loop, first)
+    shows(first, { state: "MERGED" })
+    await look()
+    await look()
+    expect([dropped, stepOf(await flow(), "jars"), g.record().starts.filter((one) => String(one.role) === "builder").map((one) => one.brief)]).toEqual([done("dropped", "jars"), null, ["Build the shelf."]] as never)
+  })
+
+  test("dropping a ticket held by the person's ask closes that ask, and so does starting one; one another ticket waits on, or a key that waits on nothing, is refused", async () => {
+    const loop = loopGarden()
+    const { g, lead, start, look, shows, asked, flow, stepOf } = loop
+    const first = await start("shelf", "Build the shelf.")
+    doneOf(await lead.call("review-loop.start", { key: "jars", brief: "Put the jars on the shelf.", waitsOn: ["shelf"] }))
+    doneOf(await lead.call("review-loop.start", { key: "lids", brief: "Lid the jars.", waitsOn: ["jars"] }))
+    doneOf(await lead.call("review-loop.start", { key: "pegs", brief: "Hang the pegs.", waitsOn: ["shelf"] }))
+    await firstRound(loop, first)
+    shows(first, { state: "CLOSED" })
+    await look()
+    await look()
+    const [jarsAsk, lidsAsk, pegsAsk] = [asked("waits-on-closed-jars")[0]!.id, asked("waits-on-closed-lids")[0]!.id, asked("waits-on-closed-pegs")[0]!.id]
+    const waitedOn = await lead.call("review-loop.drop", { key: "jars" })
+    const nothing = await lead.call("review-loop.drop", { key: "shelf" })
+    const drops = [await lead.call("review-loop.drop", { key: "lids" }), await lead.call("review-loop.drop", { key: "jars" })]
+    doneOf(await lead.call("review-loop.start", { key: "pegs", brief: "Hang the pegs.", waitsOn: [] }))
+    const answers = [(await g.answer(jarsAsk, "I do it")).kind, (await g.answer(lidsAsk, "I do it")).kind, (await g.answer(pegsAsk, "I do it")).kind]
+    await look()
+    const read = await flow()
+    expect([refusedAs(waitedOn), refusedAs(nothing), drops, answers, stepOf(read, "jars"), stepOf(read, "lids"), stepOf(read, "pegs")]).toEqual([
+      ["invalid", waitedOnWords("jars", "lids")],
+      ["invalid", noWaitWords("shelf")],
+      [done("dropped", "lids"), done("dropped", "jars")],
+      ["refused", "refused", "refused"],
+      null,
+      null,
+      "assigned",
+    ] as never)
+  })
+
+  test.each(["MERGED", "CLOSED"] as const)("a ticket dropped while a look reads what it waits on, which shows %s, is not started, and the ask that look raised about it closes", async (state) => {
+    const loop = loopGarden()
+    const { g, lead, start, look, found, shows, asked, flow, stepOf } = loop
+    const first = await start("shelf", "Build the shelf.")
+    doneOf(await lead.call("review-loop.start", { key: "jars", brief: "Put the jars on the shelf.", waitsOn: ["shelf"] }))
+    doneOf(await loop.handIn(first, "Build the shelf"))
+    await g.leave(first, { kind: "person" })
+    found(first)
+    shows(first, { state })
+    const drops: Answer[] = []
+    const send = g.world.http.send
+    Object.assign(g.world.http, {
+      send: async (request: Parameters<typeof send>[0], signal: Parameters<typeof send>[1]) => {
+        const query = request.url === GRAPHQL ? (JSON.parse(new TextDecoder().decode(request.body)) as { readonly query: string }).query : null
+        if (drops.length === 0 && query === DETAIL_QUERY) drops.push(await lead.call("review-loop.drop", { key: "jars" }))
+        return send(request, signal)
+      },
+    })
+    await look()
+    await look()
+    const answers = await Promise.all(asked("waits-on-closed-jars").map(async (one) => (await g.answer(one.id, "I do it")).kind))
+    expect([drops, g.record().starts.filter((one) => String(one.role) === "builder").map((one) => one.brief), answers, stepOf(await flow(), "jars")]).toEqual([[done("dropped", "jars")], ["Build the shelf."], state === "CLOSED" ? ["refused"] : [], null] as never)
+  })
+
+  test("a ticket whose Builder does not start once what it waits on lands still waits, even when keeping that fails once: it can be dropped, or it starts at a later look", async () => {
+    const shelfLanded = async (breaks: number | null) => {
+      const loop = loopGarden()
+      const first = await loop.start("shelf", "Build the shelf.")
+      doneOf(await loop.lead.call("review-loop.start", { key: "jars", brief: "Put the jars on the shelf.", waitsOn: ["shelf"] }))
+      const other = String(doneOf(await loop.lead.call("seam.ask", { call: "build.assign", input: { key: "jars", role: "builder", work: { kind: "brief", brief: "Paint the jars." }, then: null } })).started) as TendyId
+      await firstRound(loop, first)
+      loop.shows(first, { state: "MERGED" })
+      if (breaks !== null) loop.g.breakOnce({ keep: "review-loop" }, breaks)
+      await loop.look()
+      return { loop, other }
+    }
+    const builders = (loop: ReturnType<typeof loopGarden>) => loop.g.record().starts.filter((one) => String(one.role) === "builder").map((one) => one.brief)
+    const dropping = await shelfLanded(null)
+    const dropped = await dropping.loop.lead.call("review-loop.drop", { key: "jars" })
+    const starting = await shelfLanded(2)
+    const waited = starting.loop.stepOf(await starting.loop.flow(), "jars")
+    await starting.loop.g.leave(starting.other, { kind: "person" })
+    await starting.loop.look()
+    expect([dropped, builders(dropping.loop), waited, builders(starting.loop)]).toEqual([done("dropped", "jars"), ["Build the shelf.", "Paint the jars."], "waiting", ["Build the shelf.", "Paint the jars.", "Put the jars on the shelf."]] as never)
+  })
+
+  test("a ticket dropped while its Builder starts is not dropped, and its Builder starts once", async () => {
+    const loop = loopGarden()
+    const { g, lead, start, look, shows, flow, stepOf } = loop
+    const drops: Answer[] = []
+    g.swap({ kind: "toolkit", toolkit: { ...build, tools: { ...build.tools, assign: { ...build.tools.assign, call: async (tend, input) => {
+      if (drops.length === 0 && input.key === "jars") drops.push(await lead.call("review-loop.drop", { key: "jars" }))
+      return build.tools.assign.call(tend, input)
+    } } } } })
+    const first = await start("shelf", "Build the shelf.")
+    doneOf(await lead.call("review-loop.start", { key: "jars", brief: "Put the jars on the shelf.", waitsOn: ["shelf"] }))
+    await firstRound(loop, first)
+    shows(first, { state: "MERGED" })
+    await look()
+    await look()
+    expect([drops.map(refusedAs), g.record().starts.filter((one) => String(one.role) === "builder").map((one) => one.brief), stepOf(await flow(), "jars")]).toEqual([[["invalid", startingWords("jars")]], ["Build the shelf.", "Put the jars on the shelf."], "assigned"] as never)
+  })
+
+  test("a ticket that waits on one dropped as it was started raises the ask that it will not land, and starts nothing", async () => {
+    const loop = loopGarden()
+    const { g, lead, start, look, asked } = loop
+    await start("shelf", "Build the shelf.")
+    doneOf(await lead.call("review-loop.start", { key: "jars", brief: "Put the jars on the shelf.", waitsOn: ["shelf"] }))
+    const both = await Promise.all([lead.call("review-loop.start", { key: "lids", brief: "Lid the jars.", waitsOn: ["jars"] }), lead.call("review-loop.drop", { key: "jars" })])
+    await look()
+    await look()
+    expect([both, asked("waits-on-closed-lids").map((one) => one.context), g.record().starts.filter((one) => String(one.role) === "builder").length]).toEqual([[done("waits", { key: "lids", on: ["jars"] }), done("dropped", "jars")], [waitClosedTrouble("lids", "jars", "dropped", 0).context], 1] as never)
   })
 })
 
