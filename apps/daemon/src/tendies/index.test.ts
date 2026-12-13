@@ -32,7 +32,7 @@ import { faultWords, worktrees, type Worktrees } from "../worktrees/index"
 import { type Role } from "../../../../packages/tend/src/role"
 import { holding, programToolsFor, programToolsOf, type KeptCarry } from "../../../../packages/tend/src/holding"
 import { nameKey, tendiesNamed, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
-import { BACK_ASKED, BACK_PERSON, BACKGROUND_WORK, CONTINUE_WORDS, RECORD_WAIT_MS, UNSTARTED_WRITE, DELETION_PROPOSED_BY_A_TENDY, homeRunsThereWords, homeRunsWords, keptFor, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
+import { BACK_ASKED, BACK_PERSON, BACKGROUND_WORK, CONTINUE_WORDS, RECORD_WAIT_MS, UNSTARTED_WRITE, DELETION_PROPOSED_BY_A_TENDY, homeRunsThereWords, homeRunsWords, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
 import type { Stamp } from "./home-rule"
 import { nameOf, PLANT_NAMES } from "./names"
 import { ListenerId, ToolkitId } from "../../../../packages/tend/src/ids"
@@ -129,6 +129,7 @@ type Setup = {
   readonly registry: Registry
   readonly elsewhere: readonly RosterEntry[]
   readonly endedElsewhere: ReadonlyMap<TendyId, string>
+  readonly backyardsElsewhere: readonly TendyId[]
   readonly unanswered: () => readonly string[]
   readonly repo: FakeRepo
   readonly chosen: Map<string, Json>
@@ -156,7 +157,7 @@ type Reopens = { readonly exits: Promise<void>; readonly closes: Promise<void>; 
 
 const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }
 
-const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: "every", registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), unanswered: () => [], repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), banned: [], credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch", gated: false, state: (writer) => writer, carried: [], folders: "made", asides: "kept", reopens: null, dismissing: async () => {}, forgetting: async () => {} }
+const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: "every", registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), backyardsElsewhere: [], unanswered: () => [], repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), banned: [], credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch", gated: false, state: (writer) => writer, carried: [], folders: "made", asides: "kept", reopens: null, dismissing: async () => {}, forgetting: async () => {} }
 
 const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
 const TREES = "/under/worktrees"
@@ -352,7 +353,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
       repinned.push(tendy)
     },
     elsewhere: () => setup.elsewhere,
-    backyardsElsewhere: () => [],
+    backyardsElsewhere: () => setup.backyardsElsewhere,
     endedElsewhere: (tendy) => setup.endedElsewhere.get(tendy) ?? null,
     unanswered: setup.unanswered,
     homeGoes: async () => {},
@@ -4550,10 +4551,16 @@ describe("a restore and a forget of a Tendy that grew under a Tendy on the other
     await b.stop()
   })
 
-  test("the parts a forget drops beside a Tendy's record are its board, draws and comments, the parts it was handed, the turns it ended without an owed call, the presses made on its board, whom it was forked from, whom its result tells, and the listeners kept for it", async () => {
+  test("a forget drops every part whose key names the Tendy, wherever it is kept, and the parts naming another Tendy stay", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.root()!)
-    expect(keptFor(b.writer.doc(), tendy)).toEqual([partKey(["boards", tendy]), partKey(["draws", tendy]), partKey(["comments", tendy]), partKey(["pressed", tendy]), partKey(["forkedFrom", tendy]), partKey(["finishing", tendy])])
+    const other = await builderUnder(b, b.roster.root()!)
+    await b.roster.end(tendy, PERSON, "done with it")
+    const its = [["descriptions", tendy], ["starts", tendy, "shelf"], ["starts", "supervisor", tendy, "safety-review", "shelf"], ["handed", tendy], ["missed", tendy, "turn-1"], ["boards", tendy], ["pressed", tendy], ["listeners", "store", tendy, "seen"], ["tools", "shelf", tendy]].map(partKey)
+    const others = [["descriptions", other], ["starts", other, "shelf"]].map(partKey)
+    await b.writer.commit(() => new Map([...its, ...others].map((part) => [part, FAKE_START])))
+    expect(kindOf(await b.roster.forget(tendy, PERSON))).toBe("done")
+    expect([its.map((part) => b.writer.doc().part(part)), others.map((part) => b.writer.doc().part(part))]).toEqual([its.map(() => null), others.map(() => FAKE_START)])
     await b.stop()
   })
 })
@@ -4669,6 +4676,33 @@ describe("the person forgets an ended Tendy", () => {
       `forgetting ${names[1]}: its worktree stays at ${TREES}/${dirty}: ${TREES}/${dirty} has changes that are not committed`,
       `forgetting ${names[2]}: its archived commits stay at refs/tend/archive/${archived}/${archived}: Tend has no way to remove a ref from a remote yet`,
     ])
+    await b.stop()
+  })
+})
+
+describe("a sweep at start", () => {
+  const partsOf = (tendy: TendyId): readonly PartKey[] => [["descriptions", tendy], ["starts", tendy, "shelf"], ["handed", tendy], ["missed", tendy, "turn-1"], ["listeners", "store", tendy, "seen"]].map(partKey)
+  const kept = (b: Bench, parts: readonly PartKey[]): readonly (Json | null)[] => parts.map((part) => b.writer.doc().part(part))
+
+  test("drops the parts naming a Tendy no roster here or elsewhere holds, and keeps those naming a live one, an archived one however long ago it ended, a far one or a far Backyard, and those whose names only look alike", async () => {
+    const gone = TendyId.spelled("t-0b5c9f6e-2d1a-4c3b-9e8f-7a6b5c4d3e2f")
+    const far = TendyId.spelled("t-1c6d0a7f-3e2b-4d4c-8f9a-8b7c6d5e4f30")
+    const farEnded = TendyId.spelled("t-2d7e1b80-4f3c-4e5d-9a0b-9c8d7e6f5a41")
+    const farBackyard = TendyId.spelled("t-3e8f2c91-5a4d-4f6e-8b1c-0d9e8f7a6b52")
+    const farEntry: RosterEntry = { id: far, name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" } }
+    const fake = fakeWorld(FAKE_START)
+    let minted = 0
+    const uuids = { ...fake, world: { ...fake.world, ids: { mint: () => `00000000-0000-4000-8000-${String((minted += 1)).padStart(12, "0")}` } } }
+    const b = await bench(uuids, { ...OPEN, elsewhere: [farEntry], endedElsewhere: new Map([[farEnded, "Fern"]]), backyardsElsewhere: [farBackyard] })
+    const live = await builderUnder(b, b.roster.root()!)
+    const ended = await builderUnder(b, b.roster.root()!)
+    expect(kindOf(await b.roster.end(ended, PERSON, "done with it"))).toBe("done")
+    const orphans = [...partsOf(gone), partKey(["starts", "supervisor", gone, "safety-review", "shelf"]), partKey(["tools", "shelf", gone])]
+    const stay = [...partsOf(live), ...partsOf(ended), ...partsOf(far), ...partsOf(farEnded), ...partsOf(farBackyard), partKey(["tools", "shelf", "t-rex"]), partKey(["descriptions", b.roster.root()!])]
+    await b.writer.commit(() => new Map([...orphans, ...stay].map((part) => [part, FAKE_START])))
+    fake.clock.advance(365 * 24 * 60 * 60 * 1000)
+    await b.roster.sweep()
+    expect([kept(b, orphans), kept(b, stay), b.roster.archived().map((one) => one.id)]).toEqual([orphans.map(() => null), stay.map(() => FAKE_START), [ended]])
     await b.stop()
   })
 })

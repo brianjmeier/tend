@@ -35,7 +35,7 @@ import { UNPAIRS_ITSELF } from "./phone/index"
 import { fetchOver } from "./mcp-proxy/index"
 import { NO_SECRET_CARRIED } from "./mcp-proxy/fake-server"
 import { worktrees } from "./worktrees/index"
-import { ACCEPTANCE, ANSWERS, BUILD, BUILT_FROM, DEVBOX, FAR_COMMAND, HELPER, HOLDER, ISOLATE, KEEP_TOOL, LEAP_BUDGET, LEAP_MS, LEDGER, NO_REVIEWER_LADDERS, POSTER, POST_TOOL, PRESSER, ROOT, SDK, STAND_IN_LADDERS, STAND_IN_PROGRAMS, TAKES_GOOD_CODE, UNLAUNCHABLE_REVIEWER_LADDERS, UNTOLD, WORDS, accountsOn, asMaps, asking, buildersAtHome, chosen, cleanupScratch, composedAs, composedOn, daemonOf, diagnosed, doneWith, ended, farStandIn, fenced, filesUnder, firstData, folders, helperStandIn, holding, homeOf, homeStarted, imported, kindOfBody, launched, leapedUntil, leaping, leapingClock, linesOf, linkedAs, linkedPair, listedAsks, listedOf, listedOn, mcpTools, missing, nameOn, ownRung, peersSeen, plainRole, postCode, posted, programmed, programmedAs, readWhy, readingTool, realBuild, rostersInOnePulse, rowsOf, rpc, rpcAnswer, running, said, sayOf, scratch, send, settingsIn, shaping, signedIn, socketOf, socketPipe, standInSignIn, startAs, startBuilder, startOn, startUnder, started, startedOn, tendyToken, until, whyOfBody, writtenAtHome, yolo, type Daemon } from "./test-support/compose-harness"
+import { ACCEPTANCE, ANSWERS, BUILD, BUILT_FROM, DEVBOX, FAKE_REPO, FAR_COMMAND, HELPER, HOLDER, ISOLATE, KEEP_TOOL, LEAP_BUDGET, LEAP_MS, LEDGER, NO_REVIEWER_LADDERS, POSTER, POST_TOOL, PRESSER, ROOT, SDK, STAND_IN_LADDERS, STAND_IN_PROGRAMS, TAKES_GOOD_CODE, UNLAUNCHABLE_REVIEWER_LADDERS, UNTOLD, WORDS, accountsOn, asMaps, asking, buildersAtHome, chosen, cleanupScratch, composedAs, composedOn, composedWith, daemonOf, diagnosed, doneWith, ended, farStandIn, fenced, filesUnder, firstData, folders, helperStandIn, holding, homeOf, homeStarted, imported, kindOfBody, launched, leapedUntil, leaping, leapingClock, linesOf, linkedAs, linkedPair, listedAsks, listedOf, listedOn, mcpTools, missing, nameOn, ownRung, partsOf, peersSeen, plainRole, postCode, posted, programmed, programmedAs, readWhy, readingTool, realBuild, restingLeaps, rostersInOnePulse, rowsOf, rpc, rpcAnswer, running, said, sayOf, scratch, send, settingsIn, shaping, signedIn, socketOf, socketPipe, standInSignIn, startAs, startBuilder, startOn, startUnder, started, startedOn, tendyToken, until, whyOfBody, writtenAtHome, yolo, type Daemon } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
@@ -2072,5 +2072,26 @@ describe("the composed daemon and the machines Home links", () => {
     await home.runtime.dispose()
     expect(home.composed).toEqual({ kind: "refused", why: `${under}/state is held by the compose test: another daemon runs on this folder` })
     expect([after.composed.kind, asked]).toEqual(["running", [1]])
+  })
+})
+
+describe("a daemon that starts again", () => {
+  test("drops the parts naming no Tendy, with nothing asked of it, and keeps an archived Tendy's record and parts", async () => {
+    const under = await scratch()
+    const first = await daemonOf(await composedAs(UNTOLD, under, []), under)
+    const tendy = await startBuilder(first)
+    expect(kindOfBody((await rpc(first, "tendies.end", first.app, { tendy, why: "done with it" })).body)).toBe("done")
+    await first.stop()
+    const record = partKey(["roster", "tendies", tendy])
+    const its = partKey(["descriptions", tendy])
+    const orphan = partKey(["descriptions", "t-0b5c9f6e-2d1a-4c3b-9e8f-7a6b5c4d3e2f"])
+    const opened = await openWriter(realWorld(), `${under}/state`, "the compose test")
+    if (opened.kind !== "opened") throw new Error(`${under}/state did not open`)
+    await opened.writer.commit(() => new Map([[its, "kept"], [orphan, "kept"]]))
+    await opened.writer.close()
+    const again = await socketOf(await composedWith(ACCEPTANCE, () => imported, FAKE_REPO, UNTOLD, under, [], restingLeaps()), under)
+    const parts = await until(() => partsOf(again), (seen) => !seen.includes(orphan))
+    await again.stop()
+    expect([record, its, orphan].map((part) => parts.includes(part))).toEqual([true, true, false])
   })
 })

@@ -82,8 +82,6 @@ const RAN = "ran"
 
 const toldAfter = (from: From): number => (from.kind === "written" ? 3 : 1)
 
-const KINDS = [KEPT_UNDER.role, KEPT_UNDER.toolkit, "picks", "written", "looks", "store", RAN]
-
 const stampedOr = (at: number | null): string | null => (at === null ? null : stampOf(at))
 
 const failedShown = (failed: Failed | null): ListenerFailed | null => (failed === null ? null : { at: stampOf(failed.at), what: failed.what, why: failed.why })
@@ -97,11 +95,6 @@ const ofUnit = (unit: Listening): ListenerOf => {
 const ranShown = (unit: Listening, ran: Ran): ListenerRan => ({ of: ofUnit(unit), every: unit.every, looked: stampedOr(ran.looked), acted: stampedOr(ran.acted), failed: failedShown(ran.failed) })
 
 const idOf = (from: Exclude<From, { readonly kind: "written" }>): string => (from.kind === "role" ? from.role : from.toolkit)
-
-export const listenerParts = (doc: Doc, tendy: TendyId): readonly PartKey[] => {
-  const prefixes = KINDS.map((kind) => `${partKey(["listeners", kind, tendy])}/`)
-  return doc.keys().filter((part) => prefixes.some((prefix) => part.startsWith(prefix)))
-}
 
 const listening = (entry: RosterEntry, from: Exclude<From, { readonly kind: "written" }>, listener: Listener): Listening => ({
   kind: "listener",

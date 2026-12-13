@@ -101,17 +101,14 @@ import { noRoleWords, startableOf, type Role, type Startable } from "../../../..
 import { helperStartWords, startersOf } from "../../../../packages/tend/src/helpers"
 import type { ListenerId } from "../../../../packages/tend/src/ids"
 import { programToolsOf, type Forking, type Held as Worn, type Holding } from "../../../../packages/tend/src/holding"
-import { pressedIn, pressedKey, pressedWith } from "./pressed"
+import { pressedIn, pressedWith } from "./pressed"
 import { startedBoard, startedFrom, startsOf, templateOf, type KeptStart } from "../../../../packages/tend/src/starts"
 import { tendiesNamed, tendyAbove, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
 import { tendyDrawer, type SettingValue } from "../../../../packages/tend/src/tend"
 import type { BranchFrom, Remote, Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import type { Cut, Revived } from "../boot/revive"
-import { boardKey, shownBoardOr, type Place as BoardPlace } from "../boards/index"
-import { commentsKey } from "../comments/index"
-import { drawsKey } from "../draws/index"
-import { listenerParts } from "../listeners/index"
+import { shownBoardOr, type Place as BoardPlace } from "../boards/index"
 import { FileError, nowAt, parseBranch, parseRefName, sleep, thrownWords, TIP, type Branch, type CommitId, type MachineId, type ReadingAt, type RefName, type World } from "../../../../packages/world/src/index"
 import { accountOf, type Chosen, type Models, type Spawn } from "../models/index"
 import { loadedCatalogue, type Registry } from "../registry/index"
@@ -202,6 +199,7 @@ export type Tendies = {
   known(tendy: TendyId): boolean
   restore(tendy: TendyId, by: Hand): Promise<Answer>
   forget(tendy: TendyId, by: Hand): Promise<Answer>
+  sweep(): Promise<void>
   end(tendy: TendyId, by: Hand, why: string): Promise<Answer>
   rename(renaming: Renaming, by: Hand): Promise<Answer>
   proposeDeletion(tendy: TendyId, by: Hand, why: string): Promise<Answer>
@@ -471,7 +469,9 @@ const INDEX = partKey([ROSTER, "index"])
 const keyOf = (tendy: TendyId): PartKey => partKey([ROSTER, "tendies", tendy])
 const UNDER = `${ROSTER}/tendies/`
 
-export const keptFor = (doc: Doc, tendy: TendyId): readonly PartKey[] => [boardKey(tendy), drawsKey(tendy), commentsKey(tendy), pressedKey(tendy), forkedFromKey(tendy), finishingKey(tendy), ...listenerParts(doc, tendy)]
+const MINTED = /^t-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+const partsNaming = (doc: Doc, gone: (segment: string) => boolean): readonly PartKey[] => doc.keys().filter((key) => key.split("/").some(gone))
 
 const HELD: Readonly<Record<Exclude<HeldWhy, "forking">, (name: string) => string>> = {
   stopped: (name) => `you to resume ${name}, which you stopped`,
@@ -1925,7 +1925,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (record.kind === "live") return refused("invalid", `${record.name} has not ended: end it first, then forget it`)
     try {
       await inTurn(async () => {
-        await writer.commit((doc) => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== tendy) }], [keyOf(tendy), null], ...keptFor(doc, tendy).map((part) => [part, null] as const)]))
+        await writer.commit((doc) => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== tendy) }], ...partsNaming(doc, (segment) => segment === tendy).map((part) => [part, null] as const)]))
         records.delete(tendy)
         order.splice(order.indexOf(tendy), 1)
         touched()
@@ -1940,6 +1940,16 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const forgetEnded = (tendy: TendyId, by: Hand): Promise<Answer> => oneAtATime(tendy, () => forgetNow(tendy, by))
+
+  const named = (id: TendyId): boolean => find(id) !== null || id === backyardId || options.backyardsElsewhere().includes(id) || options.elsewhere().some((one) => one.id === id) || options.endedElsewhere(id) !== null || keptHomes().some((one) => one.home === id)
+
+  const sweep = (): Promise<void> =>
+    inTurn(async () => {
+      const orphans = partsNaming(writer.doc(), (segment) => MINTED.test(segment) && !named(TendyId.spelled(segment)))
+      if (orphans.length === 0) return
+      await writer.commit(() => new Map<PartKey, Json | null>(orphans.map((part) => [part, null])))
+      touched()
+    })
 
   const renamedTo = async (entry: Live, name: string): Promise<Answer> => {
     try {
@@ -2874,6 +2884,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     known: (tendy) => find(tendy) !== null,
     restore,
     forget: forgetEnded,
+    sweep,
     end,
     rename,
     proposeDeletion,

@@ -25,7 +25,7 @@ import { partKey } from "../runtime/stores"
 import { lookPart, writtenPart } from "../runtime/written"
 import { openWriter, type Writer } from "../state/index"
 import type { Shown } from "../boards/index"
-import { listenerParts, listeners, type Listeners } from "./index"
+import { listeners, type Listeners } from "./index"
 
 const HOME = TendyId.spelled("t-home")
 const STOCKER = TendyId.spelled("t-stocker")
@@ -340,7 +340,7 @@ const countOf = async (d: Daemon): Promise<Json> => {
   return answer.kind === "done" ? answer.done.count ?? null : null
 }
 
-const partsOn = (d: Daemon, tendy: TendyId): readonly string[] => listenerParts(d.writer.doc(), tendy)
+const partsOn = (d: Daemon, tendy: TendyId): readonly string[] => d.writer.doc().keys().filter((part) => part.startsWith(`${partKey(["listeners"])}/`) && part.split("/")[2] === tendy)
 
 const tallyCode = (t: Tally, listener = "look"): Registry => registryOf([tally("v1", t, listener)], [picking(GARDENER, []), picking("stocker", ["tally.count"])])
 
@@ -1282,7 +1282,7 @@ const lookedBy = (w: Watch): readonly (TendyId | null)[] => w.looks.map((one) =>
 
 const STORED = `${partKey(["listeners", "store"])}/`
 
-const wornOn = (d: Daemon, tendy: TendyId): readonly string[] => listenerParts(d.writer.doc(), tendy).filter((part) => !part.startsWith(STORED))
+const wornOn = (d: Daemon, tendy: TendyId): readonly string[] => partsOn(d, tendy).filter((part) => !part.startsWith(STORED))
 
 describe("a role's listeners, once for each Tendy here that wears the role", () => {
   test("two wearers each look as themselves, made by the listener, one period after they were first seen, each over its own store", async () => {
@@ -1789,8 +1789,8 @@ describe("a listener a Tendy writes for itself", () => {
     expect(r.whens).toHaveLength(1)
     await stepped(second, STEP)
     expect(r.whens.map((one) => one.at)).toEqual([FAKE_START + MINUTE, FAKE_START + 2 * MINUTE])
-    expect(listenerParts(second.writer.doc(), FERN)).toEqual(expect.arrayContaining([lookPart(FERN, "ci" as never), writtenPart(FERN, "ci" as never), partKey(["listeners", "ran", FERN, "written", "ci"]), partKey(["listeners", "store", FERN, "ci"]), partKey(["listeners", "store", FERN, "seen"])]))
-    expect(listenerParts(second.writer.doc(), FERN)).toHaveLength(5)
+    expect(partsOn(second, FERN)).toEqual(expect.arrayContaining([lookPart(FERN, "ci" as never), writtenPart(FERN, "ci" as never), partKey(["listeners", "ran", FERN, "written", "ci"]), partKey(["listeners", "store", FERN, "ci"]), partKey(["listeners", "store", FERN, "seen"])]))
+    expect(partsOn(second, FERN)).toHaveLength(5)
     await second.stop()
   })
 
