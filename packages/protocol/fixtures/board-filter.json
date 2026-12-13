@@ -1,0 +1,35 @@
+[
+  {
+    "board": {
+      "kind": "home"
+    },
+    "filter": {
+      "text": "",
+      "clauses": {},
+      "options": {
+        "sort": "newest"
+      }
+    }
+  },
+  {
+    "board": {
+      "kind": "tendy",
+      "tendy": "t-quiet-heron"
+    },
+    "filter": {
+      "text": "",
+      "clauses": {},
+      "options": {}
+    }
+  },
+  {
+    "board": {
+      "kind": "settings"
+    },
+    "filter": {
+      "text": "theme",
+      "clauses": {},
+      "options": {}
+    }
+  }
+]

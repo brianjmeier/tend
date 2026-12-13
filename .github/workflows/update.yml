@@ -1,0 +1,135 @@
+name: Prepare a signed update
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version already pinned on main (major.minor.patch)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tend-release
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+  DISTRIBUTION: ${{ vars.TEND_RELEASE_REPOSITORY }}
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    needs: verify
+    runs-on: macos-15
+    timeout-minutes: 90
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.bundle.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - name: Check the download destination
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
+          [[ "$DISTRIBUTION" == "$GITHUB_REPOSITORY_OWNER/"* ]] || exit 1
+          [[ "$DISTRIBUTION" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || exit 1
+          [[ "$(gh api "repos/$DISTRIBUTION" --jq '.visibility')" == public ]] || exit 1
+      - name: Set up build tools
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup default 1.99.1
+          bun install --frozen-lockfile
+      - id: build
+        run: bun run apps/channel/src/release-main.ts build "$DISTRIBUTION" "$GITHUB_SHA" "$VERSION"
+      - id: bundle
+        run: |
+          build=$(jq -er .build .cache/tend/release/built.json)
+          [[ "$build" =~ ^"${VERSION}"\+[0-9a-f]{12}$ ]] || exit 1
+          tar -czf "$RUNNER_TEMP/candidate.tar.gz" --no-mac-metadata .cache/tend/release/built.json ".cache/tend/build/$build/Tend.app"
+          shasum -a 256 "$RUNNER_TEMP/candidate.tar.gz" | awk '{print "digest="$1}' >> "$GITHUB_OUTPUT"
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tend-candidate-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  sign:
+    needs: package
+    runs-on: macos-15
+    environment: release
+    timeout-minutes: 50
+    env:
+      APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}
+      - name: Verify and unpack the exact package on a clean runner
+        env:
+          DIGEST: ${{ needs.package.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          echo "$DIGEST  $RUNNER_TEMP/candidate.tar.gz" | shasum -a 256 -c -
+          bun install --frozen-lockfile --ignore-scripts
+          tar -xzf "$RUNNER_TEMP/candidate.tar.gz"
+      - id: notarize
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
+          APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: bash tooling/release/notarize.sh
+      - name: Verify the notarized daemon can start and identifies the tested build
+        run: |
+          build=$(jq -er .build .cache/tend/release/built.json)
+          daemon=".cache/tend/build/$build/Tend.app/Contents/MacOS/tend-daemon"
+          [[ "$("$daemon" --version)" == "$build" ]] || exit 1
+          "$daemon" --prepare --under "$RUNNER_TEMP/unused-profile"
+      - id: sign
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: bun run apps/channel/src/release-main.ts sign "$DISTRIBUTION" "$GITHUB_SHA" "$VERSION"
+      - id: draft
+        name: Upload a draft and compare every downloaded asset
+        env:
+          GH_TOKEN: ${{ secrets.TEND_RELEASE_TOKEN }}
+        run: |
+          : "${GH_TOKEN:?A token scoped to the distribution repository is required}"
+          tag="v$VERSION"
+          out=".cache/tend/release/$tag"
+          archive="Tend-$VERSION-macos-arm64.app.tar.gz"
+          cmpdir=$(mktemp -d)
+          jq -e --arg identity "$APPLE_SIGNING_IDENTITY" '.signedBy == $identity' .cache/tend/release/signed.json
+          jq -e --arg sha "$GITHUB_SHA" --arg version "$VERSION" --arg url "https://github.com/$DISTRIBUTION/releases/download/$tag/$archive" \
+            '.commit == $sha and .version == $version and .platforms["darwin-aarch64"].url == $url' "$out/latest.json"
+          gh release create "$tag" --draft --repo "$DISTRIBUTION" --title "Tend $VERSION" \
+            --notes "Source commit $GITHUB_SHA" "$out/$archive" "$out/$archive.sig" "$out/latest.json"
+          gh release download "$tag" --repo "$DISTRIBUTION" --dir "$cmpdir"
+          for name in "$archive" "$archive.sig" latest.json; do
+            cmp "$out/$name" "$cmpdir/$name"
+          done

@@ -1,0 +1,986 @@
+import { afterEach, describe, expect, test } from "bun:test"
+
+import { decodeWith, isRecord, PROCEDURES, RoleId, TendyId, type Addressing, type Answer, type Decoder, type Hand, type Json, type ProcedureName } from "../../../../packages/protocol/src/index"
+import { fakePipe } from "../../../../packages/pipe/src/fake"
+import { done, refused } from "../../../../packages/tend/src/answers"
+import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
+import type { MachineId } from "../../../../packages/world/src/index"
+import { LISTS_NOTHING, link, mintLinkCredential, serveLink, type Link, type Served } from "../link/index"
+import { handOf, reading, type Caller, type Handler, type Opens, type Read } from "../serve/index"
+import { appliedOn } from "./applied"
+import { farServed } from "./far"
+import { openWriter } from "../state/index"
+import { forPeers, route, type Host, type RouteOptions } from "./route"
+import { listings, LISTED_WAIT_MS } from "./listings"
+import { openWaits } from "./waiting"
+
+const devbox = "devbox" as MachineId
+const home = "local" as MachineId
+const NEAR = TendyId.spelled("t-near")
+const FAR = TendyId.spelled("t-far")
+const GONE = TendyId.spelled("t-gone")
+const ASKER = TendyId.spelled("t-asker")
+const APP: Caller = { kind: "app", made: { kind: "asked" }, claim: null }
+const reported: string[] = []
+const report = (what: string): void => { reported.push(what) }
+
+afterEach(() => {
+  expect(reported).toEqual([])
+  reported.length = 0
+})
+
+type HeardHere = { readonly name: ProcedureName; readonly as: Caller }
+
+type HeardAway = { readonly name: string; readonly by: Hand; readonly input: Json }
+
+const KEPT: Readonly<Record<string, MachineId>> = { "ask:ask-here": home, "thread:th-here": home, "ask:ask-far": devbox, "thread:th-far": devbox }
+
+const HOME_ROOT = TendyId.spelled("t-home-root")
+
+const HOSTS: Readonly<Record<string, Host>> = { [HOME_ROOT]: { kind: "here" }, [NEAR]: { kind: "here" }, [FAR]: { kind: "away", machine: devbox }, [GONE]: { kind: "ended", machine: devbox, name: "builder 4" } }
+
+const AWAY_ANSWERS: Readonly<Record<string, Read<unknown>>> = {
+  "tendies.say": { kind: "read", answer: { kind: "done", done: { said: "on devbox" } } },
+  "tendies.state": { kind: "read", answer: { kind: "idle" } },
+  "tendies.end": { kind: "read", answer: { kind: "done", done: { ended: "on devbox" } } },
+  "tendies.takeRole": { kind: "read", answer: { kind: "done", done: { role: "on devbox" } } },
+  "settings.write": { kind: "read", answer: { kind: "done", done: { written: "on devbox" } } },
+  "tendies.settings": { kind: "read", answer: [] },
+  "asks.answer": { kind: "read", answer: { ask: "ask-far", by: "person", at: new Date(FAKE_START).toISOString(), replies: [{ kind: "picked", labels: ["on devbox"], words: "" }], undoUntil: new Date(FAKE_START).toISOString() } },
+  "comments.reply": { kind: "read", answer: { kind: "done", done: { replied: "on devbox" } } },
+  "boards.lock": { kind: "read", answer: { kind: "changed" } },
+  "boards.page": { kind: "read", answer: { revision: 1, body: { kind: "markdown", markdown: "on devbox" } } },
+  "tendies.start": { kind: "read", answer: { kind: "done", done: { started: "on devbox" } } },
+  "tendies.restore": { kind: "read", answer: { kind: "done", done: { restored: "on devbox" } } },
+  "tendies.forget": { kind: "read", answer: { kind: "done", done: { forgotten: "on devbox" } } },
+  "tools.run": { kind: "read", answer: { kind: "done", done: { ran: "on devbox" } } },
+  "accounts.list": { kind: "read", answer: [{ program: "claude-code", shown: "Claude Code", adapter: "claude-code", takes: "home", accounts: [{ kind: "own", spent: null }, { kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "signedOut", signIn: { command: "CLAUDE_CONFIG_DIR=/tend/homes/claude-code/work /bin/claude", then: "/login" }, spent: null }] }] },
+}
+
+const REFUSED_SETTING = "hours.never"
+
+const REFUSED_WRITE: Read<unknown> = { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "nothing declares the setting hours.never" } } }
+
+const HERE_ANSWERS: Readonly<Record<string, unknown>> = {
+  "tendies.state": { kind: "working", verb: "here" },
+  "tendies.list": [],
+  "machines.press": done("pressed", "here"),
+  "tools.call": done("called", "here"),
+  "asks.answer": { ask: "ask-1", state: { kind: "answered", values: ["here"] } },
+  "boards.lock": { kind: "changed" },
+  "boards.page": { revision: 1, body: { kind: "markdown", markdown: "here" } },
+  "settings.write": done("written", "here"),
+}
+
+const bench = async (options: { readonly reachable: boolean }) => {
+  const clock = manualClock(FAKE_START)
+  const credential = mintLinkCredential({ random: seededRandom(9n) })
+  const pipe = fakePipe()
+  const life = new AbortController()
+  const away: HeardAway[] = []
+  const here: HeardHere[] = []
+  const sentUnder: string[] = []
+  const caught: MachineId[] = []
+  let catching = async (): Promise<boolean> => true
+  const farSignals: AbortSignal[] = []
+  let farHeld: Promise<void> = Promise.resolve()
+  const served: Served = {
+    call: async (id, by, name, input, signal) => {
+      sentUnder.push(id)
+      farSignals.push(signal)
+      await farHeld
+      if (signal.aborted) return { kind: "failed", why: "the caller dropped the call before it ran, so nothing was done" }
+      away.push({ name, by, input })
+      return { kind: "answered", value: (isRecord(input) && input.id === REFUSED_SETTING ? REFUSED_WRITE : (AWAY_ANSWERS[name] ?? null)) as Json }
+    },
+    frames: async function* () {},
+    listedAt: () => LISTS_NOTHING,
+  }
+  void serveLink(pipe.serve(devbox), home, credential, served, { clock }, report, life.signal)
+  const near = link(devbox, pipe, credential, { clock }, report, life.signal)
+  const handler = (name: ProcedureName, answer: () => unknown, opens: Opens): Handler =>
+    reading(name, opens, async (_input, as) => {
+      here.push({ name, as })
+      return { kind: "read", answer: answer() as never }
+    })
+  const answering = (name: ProcedureName): unknown => HERE_ANSWERS[name] ?? done("here", name)
+  const names: readonly ProcedureName[] = ["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply", "tendies.start", "tendies.restore", "tendies.forget", "accounts.list"]
+  const routing: RouteOptions = {
+    machine: home,
+    host: (tendy) => {
+      const at = HOSTS[tendy]
+      if (at === undefined) throw new Error(`the router asked where ${tendy} lives`)
+      return at
+    },
+    keeps: (what, id) => KEPT[`${what}:${id}`] ?? null,
+    root: () => HOME_ROOT,
+    link: (machine) => (options.reachable && machine === devbox ? near : null),
+    linked: () => [devbox],
+    clock,
+    ids: seqIds(),
+    waits: { holds: () => false, keep: async () => { throw new Error("nothing routed here is kept") } }, neverWritten: () => null,
+    readAfter: (machine: MachineId) => {
+      caught.push(machine)
+      return catching()
+    },
+    keptFor: () => null,
+    moving: () => null,
+    life: life.signal,
+  }
+  const handlers = route([...names.map((name) => handler(name, () => answering(name), "app")), handler("tendies.end", () => answering("tendies.end"), "runtime"), handler("tools.run", () => answering("tools.run"), "runtime")], routing)
+  const catchUp = (next: () => Promise<boolean>): void => {
+    catching = next
+  }
+  const runUntil = (name: ProcedureName, input: unknown, signal: AbortSignal, as: Caller = APP) => handlers.find((one) => one.name === name && one.opens === (as.kind === "runtime" ? "runtime" : "app"))!.run(input, as, signal)
+  const run = (name: ProcedureName, input: unknown, as: Caller = APP) => runUntil(name, input, new AbortController().signal, as)
+  const holdFar = (until: Promise<void>): void => {
+    farHeld = until
+  }
+  await connected(near)
+  return { here, away, run, runUntil, holdFar, farSignals, life, handlers, sentUnder, caught, catchUp, clock }
+}
+
+const connected = async (reached: Link): Promise<void> => {
+  for (let tick = 0; tick < 30 && reached.state().kind !== "connected"; tick += 1) await new Promise((resolve) => { setImmediate(resolve) })
+}
+
+describe("a procedure about a Tendy runs on the machine that hosts it", () => {
+  test("Home's board, on the daemon that hosts the root, is the root Tendy's and runs here", async () => {
+    const b = await bench({ reachable: true })
+    const locked = await b.run("boards.lock", { board: { kind: "home" } })
+    b.life.abort()
+    expect([locked, b.here.map((one) => one.name), b.away]).toEqual([{ kind: "read", answer: { kind: "changed" } }, ["boards.lock"], []])
+  })
+
+  test("a Tendy here: the handler here answers in the caller's hand, and nothing is sent", async () => {
+    const b = await bench({ reachable: true })
+    expect(await b.run("tendies.state", { tendy: NEAR })).toEqual({ kind: "read", answer: { kind: "working", verb: "here" } })
+    b.life.abort()
+    expect([b.here, b.away]).toEqual([[{ name: "tendies.state", as: APP }], []])
+  })
+
+  test("a Tendy away: the same name and the same input go to its machine, and its answer is the caller's as it came", async () => {
+    const b = await bench({ reachable: true })
+    const said = await b.run("tendies.say", { tendy: FAR, words: "hello", id: "say-135", goes: "now", files: [], pointed: [] })
+    const state = await b.run("tendies.state", { tendy: FAR })
+    b.life.abort()
+    expect([said, state]).toEqual([AWAY_ANSWERS["tendies.say"]!, AWAY_ANSWERS["tendies.state"]!])
+    expect(b.here).toEqual([])
+    expect(b.away.map(({ name, input }) => [name, input])).toEqual([["tendies.say", { tendy: FAR, words: "hello", id: "say-135", goes: "now", files: [], pointed: [] }], ["tendies.state", { tendy: FAR }]])
+  })
+
+  test("a garden's settings, read or written, are sent to the machine that hosts its Tendy like any procedure about a Tendy", async () => {
+    const b = await bench({ reachable: true })
+    const written = await b.run("settings.write", { tendy: FAR, id: "agents.sound", path: [], value: true })
+    const listed = await b.run("tendies.settings", { tendy: FAR })
+    await b.run("tendies.settings", { tendy: NEAR })
+    b.life.abort()
+    expect([written, listed]).toEqual([AWAY_ANSWERS["settings.write"]!, AWAY_ANSWERS["tendies.settings"]!])
+    expect([b.away.map((one) => one.name), b.here.map((one) => one.name)]).toEqual([["settings.write", "tendies.settings"], ["tendies.settings"]])
+  })
+
+  test("a Tendy that ended on another machine is refused as gone without asking it: in the answer where the answer can refuse, else as the read's refusal", async () => {
+    const b = await bench({ reachable: true })
+    const said = await b.run("tendies.say", { tendy: GONE, words: "hello", id: "say-155", goes: "now", files: [], pointed: [] })
+    const state = await b.run("tendies.state", { tendy: GONE })
+    b.life.abort()
+    expect([said, state]).toEqual([
+      { kind: "read", answer: refused("gone", "builder 4 has ended on devbox") },
+      { kind: "refused", error: "gone", why: "builder 4 has ended on devbox" },
+    ])
+    expect([b.here, b.away]).toEqual([[], []])
+  })
+
+  test("a restore and a forget of a Tendy that ended on another machine go to that machine unchanged, in the caller's hand, and its answer is the caller's", async () => {
+    const b = await bench({ reachable: true })
+    const restored = await b.run("tendies.restore", { tendy: GONE })
+    const forgotten = await b.run("tendies.forget", { tendy: GONE })
+    await b.run("tendies.restore", { tendy: NEAR })
+    b.life.abort()
+    expect([restored, forgotten]).toEqual([AWAY_ANSWERS["tendies.restore"]!, AWAY_ANSWERS["tendies.forget"]!])
+    expect([b.away, b.here.map((one) => one.name)]).toEqual([[{ name: "tendies.restore", by: { kind: "person" }, input: { tendy: GONE } }, { name: "tendies.forget", by: { kind: "person" }, input: { tendy: GONE } }], ["tendies.restore"]])
+  })
+
+  test("a machine this daemon has no link to is refused naming both machines and where to ask it, and nothing is sent", async () => {
+    const b = await bench({ reachable: false })
+    const said = await b.run("tendies.say", { tendy: FAR, words: "hello", id: "say-177", goes: "now", files: [], pointed: [] })
+    const state = await b.run("tendies.state", { tendy: FAR })
+    b.life.abort()
+    const words = (name: string): string => `${name} is about t-far, which runs on devbox, and local has no link to devbox: only the machine you sit at links every machine, so ask it there`
+    expect(said).toEqual({ kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "unreachable" }, why: words("tendies.say") } } } as never)
+    expect(state).toEqual({ kind: "refused", error: "unknown", why: words("tendies.state") } as never)
+    expect([b.here, b.away]).toEqual([[], []])
+  })
+})
+
+describe("a write that crosses to another machine answers once this machine has read that machine's listing past it", () => {
+  test("a setting written for a Tendy on devbox answers only once this machine's listing of devbox has reached what devbox listed after the write, and a read waits for nothing", async () => {
+    const { run, life, caught, catchUp } = await bench({ reachable: true })
+    let letGo = (_caught: boolean): void => {}
+    catchUp(() => new Promise<boolean>((resolve) => { letGo = resolve }))
+    let answered = false
+    const writing = run("settings.write", { tendy: FAR, id: "hours.zone", path: [], value: "utc" }).then((answer) => {
+      answered = true
+      return answer
+    })
+    for (let tick = 0; tick < 30 && caught.length === 0; tick += 1) await new Promise((resolve) => { setImmediate(resolve) })
+    const beforeLetGo = answered
+    letGo(true)
+    const written = await writing
+    const read = await run("tendies.state", { tendy: FAR })
+    life.abort()
+    expect([beforeLetGo, written, caught]).toEqual([false, AWAY_ANSWERS["settings.write"]!, [devbox]])
+    expect([read, caught.length]).toEqual([AWAY_ANSWERS["tendies.state"]!, 1])
+  })
+
+  test("every other kept write about a Tendy on devbox answers with devbox's answer at once, and reads no listing", async () => {
+    const { run, life, caught, catchUp } = await bench({ reachable: true })
+    catchUp(() => new Promise<boolean>(() => {}))
+    const said = await run("tendies.say", { tendy: FAR, words: "hello", id: "say-301", goes: "now", files: [], pointed: [] })
+    const roled = await run("tendies.takeRole", { tendy: FAR, role: "builder" })
+    life.abort()
+    expect([said, roled, caught]).toEqual([AWAY_ANSWERS["tendies.say"]!, AWAY_ANSWERS["tendies.takeRole"]!, []])
+  })
+
+  test("a setting devbox refuses to write answers with devbox's refusal at once, and reads no listing", async () => {
+    const { run, life, caught, catchUp } = await bench({ reachable: true })
+    catchUp(() => new Promise<boolean>(() => {}))
+    const written = await run("settings.write", { tendy: FAR, id: REFUSED_SETTING, path: [], value: "utc" })
+    life.abort()
+    expect([written, caught]).toEqual([REFUSED_WRITE, []])
+  })
+
+  test("when this machine's listing of devbox is not read again within the wait on the clock, the write that landed is answered with devbox's answer", async () => {
+    const { run, life, catchUp, clock } = await bench({ reachable: true })
+    const opened = await openWriter(fakeWorld(FAKE_START).world, "/tend/state", "the route test")
+    if (opened.kind !== "opened") throw new Error(opened.kind)
+    const far = listings({ writer: opened.writer, clock, ids: seqIds(), report, touched: () => {}, stopping: life.signal, holdsRoot: () => false })
+    catchUp(() => far.readAfter(devbox, life.signal))
+    const seen: { answer: unknown } = { answer: null }
+    const writing = run("settings.write", { tendy: FAR, id: "hours.zone", path: [], value: "utc" }).then((answer) => {
+      seen.answer = answer
+    })
+    for (let tick = 0; tick < 30; tick += 1) await new Promise((resolve) => { setImmediate(resolve) })
+    const waited = seen.answer
+    clock.advance(LISTED_WAIT_MS)
+    await writing
+    life.abort()
+    expect([waited, seen.answer]).toEqual([null, AWAY_ANSWERS["settings.write"]!])
+  })
+})
+
+describe("a procedure about a kept ask or thread runs on the daemon that keeps it", () => {
+  test("one this daemon keeps runs here, in the caller's hand, and nothing is sent", async () => {
+    const b = await bench({ reachable: true })
+    await b.run("asks.answer", { ask: "ask-here", replies: [{ kind: "picked", labels: ["yes"], words: "" }] })
+    await b.run("comments.reply", { thread: "th-here", body: "The 20th." }, { kind: "tendy", tendy: ASKER })
+    b.life.abort()
+    expect([b.here, b.away]).toEqual([[{ name: "asks.answer", as: APP }, { name: "comments.reply", as: { kind: "tendy", tendy: ASKER } }], []])
+  })
+
+  test("one a peer last listed goes to that peer unchanged, in the caller's hand, and its answer is the caller's", async () => {
+    const b = await bench({ reachable: true })
+    const answered = await b.run("asks.answer", { ask: "ask-far", replies: [{ kind: "picked", labels: ["yes"], words: "" }] })
+    const replied = await b.run("comments.reply", { thread: "th-far", body: "The 20th." }, { kind: "tendy", tendy: ASKER })
+    b.life.abort()
+    expect([answered, replied]).toEqual([AWAY_ANSWERS["asks.answer"]!, AWAY_ANSWERS["comments.reply"]!])
+    expect(b.here).toEqual([])
+    expect(b.away).toEqual([
+      { name: "asks.answer", by: { kind: "person" }, input: { ask: "ask-far", replies: [{ kind: "picked", labels: ["yes"], words: "" }] } },
+      { name: "comments.reply", by: { kind: "tendy", tendy: ASKER }, input: { thread: "th-far", body: "The 20th." } },
+    ])
+  })
+
+  test("an answer sent to the peer that keeps the ask still lands there when the person who sent it leaves before it is answered, and its answer is still read", async () => {
+    const b = await bench({ reachable: true })
+    let release = (): void => {}
+    b.holdFar(new Promise((resolve) => { release = resolve }))
+    const leaving = new AbortController()
+    const answering = b.runUntil("asks.answer", { ask: "ask-far", replies: [{ kind: "picked", labels: ["Push it."], words: "" }] }, leaving.signal).catch((error: unknown) => ({ thrown: String(error) }))
+    for (let tick = 0; tick < 30 && b.farSignals.length === 0; tick += 1) await new Promise((resolve) => { setImmediate(resolve) })
+    leaving.abort()
+    for (let tick = 0; tick < 10; tick += 1) await new Promise((resolve) => { setImmediate(resolve) })
+    release()
+    const answered = await answering
+    b.life.abort()
+    expect([answered, b.away]).toEqual([AWAY_ANSWERS["asks.answer"]!, [{ name: "asks.answer", by: { kind: "person" }, input: { ask: "ask-far", replies: [{ kind: "picked", labels: ["Push it."], words: "" }] } }]])
+  })
+
+  test("one nobody keeps runs here, where the handler refuses it in its own words", async () => {
+    const b = await bench({ reachable: true })
+    await b.run("asks.answer", { ask: "ask-nowhere", replies: [{ kind: "picked", labels: ["yes"], words: "" }] })
+    await b.run("comments.reply", { thread: "th-nowhere", body: "The 20th." })
+    b.life.abort()
+    expect([b.here.map((one) => one.name), b.away]).toEqual([["asks.answer", "comments.reply"], []])
+  })
+
+  test("with the link to the peer that keeps it down, it is refused in the machine's words naming the peer and the procedure, and nothing runs here", async () => {
+    const b = await bench({ reachable: false })
+    const answered = await b.run("asks.answer", { ask: "ask-far", replies: [{ kind: "picked", labels: ["yes"], words: "" }] })
+    const replied = await b.run("comments.reply", { thread: "th-far", body: "The 20th." })
+    b.life.abort()
+    const refusedRead = { kind: "refused", error: "machine", why: expect.stringContaining("devbox") }
+    expect([answered, replied]).toEqual([refusedRead, refusedRead] as never)
+    expect([b.here, b.away]).toEqual([[], []])
+  })
+})
+
+describe("the id a forwarded call is sent under", () => {
+  test("is the router's, one per call it forwards, from the ids it was given", async () => {
+    const b = await bench({ reachable: true })
+    await b.run("tendies.state", { tendy: FAR })
+    await b.run("tendies.say", { tendy: FAR, words: "hello", id: "say-232", goes: "now", files: [], pointed: [] })
+    await b.run("tendies.state", { tendy: NEAR })
+    b.life.abort()
+    expect(b.sentUnder).toEqual(["id-1", "id-2"])
+  })
+})
+
+describe("the hand that crosses", () => {
+  test("the app's call is sent in the person's hand, and a Tendy's call in that Tendy's", async () => {
+    const b = await bench({ reachable: true })
+    await b.run("tendies.state", { tendy: FAR })
+    await b.run("tendies.state", { tendy: FAR }, { kind: "tendy", tendy: ASKER })
+    b.life.abort()
+    expect(b.away.map((one) => one.by)).toEqual([{ kind: "person" }, { kind: "tendy", tendy: ASKER }])
+  })
+})
+
+describe("the runtime's door", () => {
+  test("a call at the runtime's door about a Tendy away is sent in the hand it acts in, a Tendy's or Tend's, and one about a Tendy here runs here in that hand", async () => {
+    const b = await bench({ reachable: true })
+    await b.run("tendies.end", { tendy: FAR, why: "shipped" }, { kind: "runtime", hand: { kind: "tendy", tendy: ASKER }, made: { kind: "asked" }, claim: null })
+    await b.run("tendies.end", { tendy: FAR, why: "shipped" }, { kind: "runtime", hand: { kind: "tend" }, made: { kind: "asked" }, claim: null })
+    await b.run("tendies.end", { tendy: NEAR, why: "shipped" }, { kind: "runtime", hand: { kind: "tend" }, made: { kind: "asked" }, claim: null })
+    b.life.abort()
+    expect([b.away.map((one) => [one.name, one.by]), b.here]).toEqual([
+      [["tendies.end", { kind: "tendy", tendy: ASKER }], ["tendies.end", { kind: "tend" }]],
+      [{ name: "tendies.end", as: { kind: "runtime", hand: { kind: "tend" }, made: { kind: "asked" }, claim: null } }],
+    ])
+  })
+
+})
+
+describe("a procedure addressed to a machine runs on that machine", () => {
+  test("naming this machine it runs here; naming a machine this daemon links it is sent there unchanged, in the caller's hand, and its answer is the caller's", async () => {
+    const b = await bench({ reachable: true })
+    const start = { name: null, role: "builder", parent: FAR, brief: "", machine: devbox, route: null }
+    const here = await b.run("tendies.start", { ...start, machine: home })
+    const there = await b.run("tendies.start", start)
+    b.life.abort()
+    expect([here, there]).toEqual([{ kind: "read", answer: done("here", "tendies.start") }, AWAY_ANSWERS["tendies.start"]!])
+    expect([b.here.map((one) => [one.name, one.as]), b.away]).toEqual([[["tendies.start", APP]], [{ name: "tendies.start", by: { kind: "person" }, input: start }]])
+  })
+
+  test("an account listing from devbox one build apart, without the sign-in fields, reads as accounts devbox must be updated to sign in, and nothing fails", async () => {
+    const b = await bench({ reachable: true })
+    const listed = await b.run("accounts.list", { machine: devbox })
+    b.life.abort()
+    expect(listed).toEqual({ kind: "read", answer: [{ program: "claude-code", shown: "Claude Code", adapter: "claude-code", takes: "home", signsIn: "afterUpdate", underWay: [], accounts: [{ kind: "own", spent: null }, { kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "signedOut", spent: null }] }] })
+  })
+
+  test("a toolkit's own tool named on this machine runs here in Tend's hand; named on a machine this daemon links it is sent there unchanged in Tend's hand, and its answer is the caller's; named on one it links none of it is refused as unknown with the closest names", async () => {
+    const b = await bench({ reachable: true })
+    const TEND = { kind: "runtime", hand: { kind: "tend" }, made: { kind: "asked" }, claim: null } as const
+    const run = { machine: devbox, call: "tunnels.openHere", input: { port: 3000, by: "t-near" } }
+    const here = await b.run("tools.run", { ...run, machine: home }, TEND)
+    const there = await b.run("tools.run", run, TEND)
+    const unlinked = await b.run("tools.run", { ...run, machine: "devbx" }, TEND)
+    b.life.abort()
+    expect([here, there, unlinked]).toEqual([{ kind: "read", answer: done("here", "tools.run") }, AWAY_ANSWERS["tools.run"]!, { kind: "read", answer: refused({ kind: "unknown", closest: [devbox, home] }, "Tend links no machine devbx, so tools.run is not asked there") }])
+    expect([b.here.map((one) => [one.name, one.as]), b.away]).toEqual([[["tools.run", TEND]], [{ name: "tools.run", by: { kind: "tend" }, input: run }]])
+  })
+
+  test("with the link to the machine named down, a toolkit's own tool is refused at once in the link's words naming the machine and tools.run, is not kept, and nothing runs here", async () => {
+    const pipe = fakePipe()
+    pipe.refuse(devbox, { kind: "unreachable" })
+    const life = new AbortController()
+    const clock = manualClock(FAKE_START)
+    const down = link(devbox, pipe, mintLinkCredential({ random: seededRandom(9n) }), { clock }, report, life.signal)
+    const ran: string[] = []
+    const [run] = route([reading("tools.run", "runtime", async () => {
+      ran.push("tools.run")
+      return { kind: "read", answer: done("here", "tools.run") as never }
+    })], { machine: home, host: () => ({ kind: "here" }), keeps: () => null, root: () => null, link: () => down, linked: () => [devbox], clock, ids: seqIds(), waits: { holds: () => false, keep: async () => { throw new Error("tools.run is never kept") } }, neverWritten: () => null, readAfter: async () => true, keptFor: () => null, moving: () => null, life: new AbortController().signal })
+    const answer = await run!.run({ machine: devbox, call: "tunnels.openHere", input: { port: 3000, by: "" } }, { kind: "runtime", hand: { kind: "tend" }, made: { kind: "asked" }, claim: null }, life.signal)
+    life.abort()
+    const refusing = answer.kind === "read" ? (answer.answer as { readonly refusal: { readonly kind: object; readonly why: string } }).refusal : null
+    expect([refusing?.kind, refusing?.why, ran]).toEqual([{ kind: "machine", fault: { id: devbox, procedure: "tools.run", reason: { kind: "unreachable" }, waited: 0 } }, "the link to devbox is down, so it got no answer", []])
+  })
+
+  test("naming a machine this daemon links none of is refused as unknown with the closest names, and nothing runs or is sent", async () => {
+    const b = await bench({ reachable: true })
+    const unlinked = await b.run("tendies.start", { name: null, role: "builder", parent: NEAR, brief: "", machine: "devbx", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    b.life.abort()
+    expect(unlinked).toEqual({ kind: "read", answer: refused({ kind: "unknown", closest: [devbox, home] }, "Tend links no machine devbx, so no Tendy is started there") })
+    expect([b.here, b.away]).toEqual([[], []])
+  })
+
+  test("with the link to the machine named down, a start is refused in the link's words naming the machine and the procedure, and nothing runs here", async () => {
+    const pipe = fakePipe()
+    pipe.refuse(devbox, { kind: "unreachable" })
+    const life = new AbortController()
+    const clock = manualClock(FAKE_START)
+    const down = link(devbox, pipe, mintLinkCredential({ random: seededRandom(9n) }), { clock }, report, life.signal)
+    const ran: string[] = []
+    const [start] = route([reading("tendies.start", "app", async () => {
+      ran.push("tendies.start")
+      return { kind: "read", answer: done("here", "tendies.start") as never }
+    })], { machine: home, host: () => ({ kind: "here" }), keeps: () => null, root: () => null, link: () => down, linked: () => [devbox], clock, ids: seqIds(), waits: { holds: () => false, keep: async () => { throw new Error("a start is never kept") } }, neverWritten: () => null, readAfter: async () => true, keptFor: () => null, moving: () => null, life: new AbortController().signal })
+    const answer = await start!.run({ name: null, role: "builder", parent: NEAR, brief: "", machine: devbox }, APP, life.signal)
+    life.abort()
+    const refusing = answer.kind === "read" ? (answer.answer as { readonly refusal: { readonly kind: object; readonly why: string } }).refusal : null
+    expect([refusing?.kind, refusing?.why, ran]).toEqual([{ kind: "machine", fault: { id: devbox, procedure: "tendies.start", reason: { kind: "unreachable" }, waited: 0 } }, "the link to devbox is down, so it got no answer", []])
+  })
+})
+
+describe("a board and a page go to the daemon that hosts their Tendy", () => {
+  test("a page and a board change about a Tendy that lives away are sent to its machine, and about one here are answered here", async () => {
+    const b = await bench({ reachable: true })
+    const page = await b.run("boards.page", { tendy: FAR, page: "notes" })
+    const lock = await b.run("boards.lock", { board: { kind: "tendy", tendy: FAR } })
+    await b.run("boards.lock", { board: { kind: "tendy", tendy: NEAR } })
+    b.life.abort()
+    expect([page, lock]).toEqual([AWAY_ANSWERS["boards.page"]!, AWAY_ANSWERS["boards.lock"]!])
+    expect([b.away.map((one) => one.name), b.here.map((one) => one.name)]).toEqual([["boards.page", "boards.lock"], ["boards.lock"]])
+  })
+})
+
+describe("what is never sent", () => {
+  test("one that addresses the daemon, the caller or a kept thing runs here, whatever its input names", async () => {
+    const b = await bench({ reachable: true })
+    await b.run("tendies.list", {})
+    await b.run("machines.press", { machine: "devbox", verb: "reconnect" })
+    await b.run("tools.call", { call: "crew.mail", input: { to: FAR } }, { kind: "tendy", tendy: FAR })
+    await b.run("asks.answer", { ask: "ask-1", replies: [{ kind: "picked", labels: ["yes"], words: "" }] })
+    b.life.abort()
+    expect([b.here.map((one) => one.name), b.away]).toEqual([["tendies.list", "machines.press", "tools.call", "asks.answer"], []])
+  })
+
+  test("a handler keeps its name and whom it opens to", async () => {
+    const b = await bench({ reachable: true })
+    b.life.abort()
+    expect(b.handlers.map((one) => `${one.name} opens to the ${one.opens}`)).toEqual(["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply", "tendies.start", "tendies.restore", "tendies.forget", "accounts.list"].map((name) => `${name} opens to the app`).concat("tendies.end opens to the runtime", "tools.run opens to the runtime"))
+  })
+})
+
+describe("on a daemon that is not Home", () => {
+  const AT_HOME = TendyId.spelled("t-at-home")
+  const ENDED_AT_HOME = TendyId.spelled("t-ended-at-home")
+  const linkedBench = async (heard: TendyId | null = AT_HOME) => {
+    const clock = manualClock(FAKE_START)
+    const credential = mintLinkCredential({ random: seededRandom(10n) })
+    const pipe = fakePipe()
+    const life = new AbortController()
+    const atHome: HeardAway[] = []
+    const here: HeardHere[] = []
+    void serveLink(pipe.serve(home), devbox, credential, {
+      call: async (_id, by, name, input) => {
+        atHome.push({ name, by, input })
+        return { kind: "answered", value: { kind: "read", answer: name === "boards.lock" ? { kind: "changed" } : done("at Home", name) } }
+      },
+      frames: async function* () {},
+      listedAt: () => LISTS_NOTHING,
+    }, { clock }, report, life.signal)
+    const up = link(home, pipe, credential, { clock }, report, life.signal)
+    const names: readonly ProcedureName[] = ["settings.write", "boards.lock", "tendies.restore", "tendies.forget", "tendies.say", "tendies.start"]
+    const handlers = route(names.map((name) => reading(name, "app", async (_input, as) => {
+      here.push({ name, as })
+      return { kind: "read", answer: done("here", name) as never }
+    })), {
+      machine: devbox,
+      host: (tendy) => {
+        if (tendy === AT_HOME) return { kind: "away", machine: home }
+        return tendy === ENDED_AT_HOME ? { kind: "ended", machine: home, name: "Sorrel" } : { kind: "here" }
+      },
+      keeps: () => null,
+      root: () => heard,
+      link: (machine) => (machine === home ? up : null),
+      linked: () => [home],
+      clock,
+      ids: seqIds(),
+      waits: { holds: () => false, keep: async () => { throw new Error("nothing routed here is kept") } }, neverWritten: () => null, readAfter: async () => true, keptFor: () => null, moving: () => null, life: new AbortController().signal,
+    })
+    const byName = new Map(handlers.map((one) => [one.name, one]))
+    const run = (name: ProcedureName, input: unknown, as: Caller = APP) => byName.get(name)!.run(input, as, new AbortController().signal)
+    await connected(up)
+    return { atHome, here, run, life }
+  }
+
+  test("a board change about a Tendy this daemon hosts runs here; one about a Tendy at Home goes to Home in the caller's hand, and Home's answer is the caller's", async () => {
+    const b = await linkedBench()
+    const here = await b.run("boards.lock", { board: { kind: "tendy", tendy: NEAR } }, { kind: "tendy", tendy: ASKER })
+    const locked = await b.run("boards.lock", { board: { kind: "tendy", tendy: AT_HOME } }, { kind: "tendy", tendy: ASKER })
+    b.life.abort()
+    expect([here, locked]).toEqual([{ kind: "read", answer: done("here", "boards.lock") }, { kind: "read", answer: { kind: "changed" } }])
+    expect([b.atHome.map((one) => [one.name, one.by]), b.here.map((one) => one.name)]).toEqual([[["boards.lock", { kind: "tendy", tendy: ASKER }]], ["boards.lock"]])
+  })
+
+  test("Home's board is the root's: a change to it goes to Home, where the root runs, unchanged and in the caller's hand", async () => {
+    const b = await linkedBench()
+    const locked = await b.run("boards.lock", { board: { kind: "home" } })
+    b.life.abort()
+    expect(locked).toEqual({ kind: "read", answer: { kind: "changed" } })
+    expect([b.atHome.map((one) => [one.name, one.input, one.by]), b.here]).toEqual([[["boards.lock", { board: { kind: "home" } }, { kind: "person" }]], []])
+  })
+
+  test("with no root heard yet, a change to Home's board is refused in words, nothing runs here and nothing is sent", async () => {
+    const b = await linkedBench(null)
+    const locked = await b.run("boards.lock", { board: { kind: "home" } })
+    b.life.abort()
+    expect(locked).toEqual({ kind: "refused", error: "unknown", why: "boards.lock is about Home's board, and no Home is known to this daemon yet: start Home, or ask again once the machine it runs on has listed it" })
+    expect([b.atHome, b.here]).toEqual([[], []])
+  })
+
+  test("a garden's settings are written here for a Tendy this daemon hosts, and at Home for one Home hosts", async () => {
+    const b = await linkedBench()
+    const here = await b.run("settings.write", { tendy: NEAR, id: "gate.safety", path: [], value: "yolo" })
+    const atHome = await b.run("settings.write", { tendy: AT_HOME, id: "gate.safety", path: [], value: "yolo" })
+    b.life.abort()
+    expect([here, atHome]).toEqual([{ kind: "read", answer: done("here", "settings.write") }, { kind: "read", answer: done("at Home", "settings.write") }])
+    expect([b.atHome.map((one) => [one.name, one.input]), b.here.map((one) => one.name)]).toEqual([[["settings.write", { tendy: AT_HOME, id: "gate.safety", path: [], value: "yolo" }]], ["settings.write"]])
+  })
+
+  test("a procedure about a Tendy at Home goes there by the same router; a restore and a forget go to the machine that keeps the Tendy, here or at Home, ended or not", async () => {
+    const b = await linkedBench()
+    await b.run("tendies.say", { tendy: AT_HOME, words: "hello", id: "say-438", goes: "now", files: [], pointed: [] })
+    await b.run("tendies.restore", { tendy: NEAR })
+    await b.run("tendies.forget", { tendy: AT_HOME })
+    await b.run("tendies.restore", { tendy: ENDED_AT_HOME })
+    await b.run("tendies.forget", { tendy: ENDED_AT_HOME })
+    const said = await b.run("tendies.say", { tendy: ENDED_AT_HOME, words: "still there?", id: "say-443", goes: "now", files: [], pointed: [] })
+    b.life.abort()
+    expect([b.atHome.map((one) => [one.name, one.input, one.by]), b.here.map((one) => one.name)]).toEqual([
+      [["tendies.say", { tendy: AT_HOME, words: "hello", id: "say-438", goes: "now", files: [], pointed: [] }, { kind: "person" }], ["tendies.forget", { tendy: AT_HOME }, { kind: "person" }], ["tendies.restore", { tendy: ENDED_AT_HOME }, { kind: "person" }], ["tendies.forget", { tendy: ENDED_AT_HOME }, { kind: "person" }]],
+      ["tendies.restore"],
+    ])
+    expect(said).toEqual({ kind: "read", answer: refused("gone", "Sorrel has ended on local") })
+  })
+
+  test("a start naming the machine you sit at goes to Home in the caller's hand; one naming this machine runs here; one naming a machine neither links is refused with the closest names", async () => {
+    const b = await linkedBench()
+    const start = { name: null, role: "builder", parent: AT_HOME, brief: "", machine: home, route: null }
+    const atHome = await b.run("tendies.start", start)
+    const here = await b.run("tendies.start", { ...start, machine: devbox })
+    const nowhere = await b.run("tendies.start", { ...start, machine: "locl" })
+    b.life.abort()
+    expect([atHome, here, nowhere]).toEqual([{ kind: "read", answer: done("at Home", "tendies.start") }, { kind: "read", answer: done("here", "tendies.start") }, { kind: "read", answer: refused({ kind: "unknown", closest: [home, devbox] }, "Tend links no machine locl, so no Tendy is started there") }])
+    expect([b.atHome.map((one) => [one.name, one.input, one.by]), b.here.map((one) => one.name)]).toEqual([[["tendies.start", start, { kind: "person" }]], ["tendies.start"]])
+  })
+})
+
+describe("what a daemon answers a peer", () => {
+  const ROOT = TendyId.spelled("t-root")
+
+  const PEER_KEPT: Readonly<Record<string, TendyId>> = { "ask:ask-near": NEAR, "thread:th-near": NEAR, "ask:ask-far": FAR, "thread:th-far": FAR, "ask:ask-root": ROOT, "thread:th-root": ROOT }
+
+  const peerBench = (machine: MachineId) => {
+    const ran: ProcedureName[] = []
+    const names: readonly ProcedureName[] = ["tendies.state", "settings.write", "boards.page", "tendies.list", "machines.press", "tools.call", "asks.answer", "comments.reply", "boards.lock", "tendies.start"]
+    const handlers = forPeers(names.map((name) => reading(name, "app", async () => {
+      ran.push(name)
+      return { kind: "read", answer: (HERE_ANSWERS[name] ?? done("here", name)) as never }
+    })), { machine, hosts: (tendy) => tendy === NEAR || tendy === ROOT, root: () => ROOT, keptFor: (what, id) => PEER_KEPT[`${what}:${id}`] ?? null })
+    const byName = new Map(handlers.map((one) => [one.name, one]))
+    const run = (name: ProcedureName, input: unknown) => byName.get(name)!.run(input, APP, new AbortController().signal)
+    return { ran, run, handlers }
+  }
+
+  const whyOf = (read: Read<unknown>): string => {
+    if (read.kind !== "read") return read.kind === "refused" ? read.why : read.kind
+    const answer = read.answer as { readonly kind: string; readonly refusal?: { readonly why: string } }
+    return answer.kind === "refused" ? answer.refusal?.why ?? "" : answer.kind
+  }
+
+  for (const machine of [home, devbox]) {
+    test(`on ${machine}: about a Tendy it hosts, the handler runs; about one it does not host, the daemon, the caller or a kept thing, it is refused in words`, async () => {
+      const b = peerBench(machine)
+      const hosted = await b.run("tendies.state", { tendy: NEAR })
+      const refusals = [
+        await b.run("tendies.state", { tendy: FAR }),
+        await b.run("tendies.list", {}),
+        await b.run("machines.press", { machine: "devbox", verb: "reconnect" }),
+        await b.run("tools.call", { call: "crew.mail", input: null }),
+        await b.run("asks.answer", { ask: "ask-1", replies: [{ kind: "picked", labels: ["yes"], words: "" }] }),
+      ].map(whyOf)
+      expect([hosted, b.ran]).toEqual([{ kind: "read", answer: HERE_ANSWERS["tendies.state"] }, ["tendies.state"]])
+      expect(refusals).toEqual([
+        `${machine} hosts no Tendy ${FAR}, so it answers no tendies.state about it from a peer: a peer forwards only what is about a Tendy this machine hosts`,
+        `${machine} answers no tendies.list from a peer: it is about the daemon, and a peer forwards only what is about a Tendy this machine hosts`,
+        `${machine} answers no machines.press from a peer: it is about the daemon, and a peer forwards only what is about a Tendy this machine hosts`,
+        `${machine} answers no tools.call from a peer: it is about the caller, and a peer forwards only what is about a Tendy this machine hosts`,
+        `${machine} keeps no ask ask-1, so it answers no asks.answer about it from a peer: a peer forwards only what is about a Tendy this machine hosts`,
+      ])
+    })
+  }
+
+  for (const machine of [home, devbox]) {
+    test(`on ${machine}: about the root it hosts, a peer is answered as about any Tendy it hosts, its page, Home's board and a write of its settings included`, async () => {
+      const b = peerBench(machine)
+      const answered = [
+        await b.run("tendies.state", { tendy: ROOT }),
+        await b.run("boards.page", { tendy: ROOT, page: "notes" }),
+        await b.run("boards.lock", { board: { kind: "home" } }),
+        await b.run("settings.write", { tendy: ROOT, id: "gate.safety", path: [], value: "yolo" }),
+      ].map((one) => one.kind)
+      expect([answered, b.ran]).toEqual([["read", "read", "read", "read"], ["tendies.state", "boards.page", "boards.lock", "settings.write"]])
+    })
+  }
+
+  for (const machine of [home, devbox]) {
+    test(`on ${machine}: its root is answered to a peer in a Tendy's hand and in Tend's at the runtime's door, and in the person's at the app's door`, async () => {
+      const ran: string[] = []
+      const ROOTS_CHILD = TendyId.spelled("t-roots-child")
+      const handlers = forPeers([
+        reading("tendies.state", "app", async () => {
+          ran.push("tendies.state")
+          return { kind: "read", answer: HERE_ANSWERS["tendies.state"] as never }
+        }),
+        reading("tendies.end", "runtime", async (_input, as) => {
+          ran.push(`tendies.end in ${handOf(as).kind}'s hand`)
+          return { kind: "read", answer: done("ended", ROOT) }
+        }),
+      ], { machine, hosts: (tendy) => tendy === NEAR || tendy === ROOT, root: () => ROOT, keptFor: () => null })
+      const [state, end] = handlers
+      const signal = new AbortController().signal
+      const inTendys = await end!.run({ tendy: ROOT, why: "done" }, { kind: "runtime", hand: { kind: "tendy", tendy: ROOTS_CHILD }, made: { kind: "asked" }, claim: null }, signal)
+      const inTends = await end!.run({ tendy: ROOT, why: "done" }, { kind: "runtime", hand: { kind: "tend" }, made: { kind: "asked" }, claim: null }, signal)
+      const inPersons = await state!.run({ tendy: ROOT }, APP, signal)
+      expect([inTendys, inTends, inPersons]).toEqual([{ kind: "read", answer: done("ended", ROOT) }, { kind: "read", answer: done("ended", ROOT) }, { kind: "read", answer: HERE_ANSWERS["tendies.state"] }])
+      expect(ran).toEqual(["tendies.end in tendy's hand", "tendies.end in tend's hand", "tendies.state"])
+    })
+  }
+
+  for (const machine of [home, devbox]) {
+    test(`on ${machine}: a page is answered to a peer about a Tendy it hosts, and refused about one it does not`, async () => {
+      const b = peerBench(machine)
+      const page = await b.run("boards.page", { tendy: NEAR, page: "notes" })
+      const refused = await b.run("boards.page", { tendy: FAR, page: "notes" })
+      expect([page, b.ran]).toEqual([{ kind: "read", answer: HERE_ANSWERS["boards.page"] ?? done("here", "boards.page") }, ["boards.page"]])
+      expect(whyOf(refused)).toBe(`${machine} hosts no Tendy ${FAR}, so it answers no boards.page about it from a peer: a peer forwards only what is about a Tendy this machine hosts`)
+    })
+  }
+
+  for (const machine of [home, devbox]) {
+    test(`on ${machine}: a garden's settings are written for a peer only about a Tendy it hosts`, async () => {
+      const b = peerBench(machine)
+      const hosted = await b.run("settings.write", { tendy: NEAR, id: "gate.safety", path: [], value: "yolo" })
+      const refused = await b.run("settings.write", { tendy: FAR, id: "gate.safety", path: [], value: "yolo" })
+      expect([hosted, b.ran]).toEqual([{ kind: "read", answer: HERE_ANSWERS["settings.write"] }, ["settings.write"]])
+      expect(whyOf(refused)).toBe(`${machine} hosts no Tendy ${FAR}, so it answers no settings.write about it from a peer: a peer forwards only what is about a Tendy this machine hosts`)
+    })
+  }
+
+  for (const machine of [home, devbox]) {
+    test(`on ${machine}: a kept ask or thread is answered to a peer only when the Tendy it belongs to is one it hosts, its root's included`, async () => {
+      const b = peerBench(machine)
+      const answered = await b.run("asks.answer", { ask: "ask-near", replies: [{ kind: "picked", labels: ["yes"], words: "" }] })
+      const replied = await b.run("comments.reply", { thread: "th-near", body: "The 20th." })
+      const ofRoot = [await b.run("asks.answer", { ask: "ask-root", replies: [{ kind: "picked", labels: ["yes"], words: "" }] }), await b.run("comments.reply", { thread: "th-root", body: "The 20th." })].map((one) => one.kind)
+      const refusals = [
+        await b.run("asks.answer", { ask: "ask-far", replies: [{ kind: "picked", labels: ["yes"], words: "" }] }),
+        await b.run("comments.reply", { thread: "th-far", body: "The 20th." }),
+        await b.run("comments.reply", { thread: "th-nowhere", body: "The 20th." }),
+      ].map(whyOf)
+      expect([answered.kind, replied.kind, ofRoot, b.ran]).toEqual(["read", "read", ["read", "read"], ["asks.answer", "comments.reply", "asks.answer", "comments.reply"]])
+      expect(refusals).toEqual([
+        `${machine} hosts no Tendy ${FAR}, so it answers no asks.answer about it from a peer: a peer forwards only what is about a Tendy this machine hosts`,
+        `${machine} hosts no Tendy ${FAR}, so it answers no comments.reply about it from a peer: a peer forwards only what is about a Tendy this machine hosts`,
+        `${machine} keeps no thread th-nowhere, so it answers no comments.reply about it from a peer: a peer forwards only what is about a Tendy this machine hosts`,
+      ])
+    })
+  }
+
+  for (const [machine, other] of [[home, devbox], [devbox, home]] as const) {
+    test(`on ${machine}: a procedure addressed to ${machine} is answered to a peer; one addressed to ${other} or a machine neither is, is refused in words and nothing runs`, async () => {
+      const b = peerBench(machine)
+      const start = { name: null, role: "builder", parent: NEAR, brief: "", machine, route: null }
+      const answered = await b.run("tendies.start", start)
+      const refusals = [await b.run("tendies.start", { ...start, machine: other }), await b.run("tendies.start", { ...start, machine: "vm" })].map(whyOf)
+      expect([answered, b.ran]).toEqual([{ kind: "read", answer: done("here", "tendies.start") }, ["tendies.start"]])
+      expect(refusals).toEqual([
+        `${machine} answers no tendies.start about ${other} from a peer: what is about a machine is answered by that machine`,
+        `${machine} answers no tendies.start about vm from a peer: what is about a machine is answered by that machine`,
+      ])
+    })
+  }
+
+  test("a handler keeps its name and whom it opens to", async () => {
+    expect(peerBench(home).handlers.map((one) => `${one.name} opens to the ${one.opens}`)).toEqual(["tendies.state", "settings.write", "boards.page", "tendies.list", "machines.press", "tools.call", "asks.answer", "comments.reply", "boards.lock", "tendies.start"].map((name) => `${name} opens to the app`))
+  })
+})
+
+describe("with the link down, what each entry of the table says", () => {
+  const ALL = Object.keys(PROCEDURES) as ProcedureName[]
+  const REFUSED_AS: Readonly<Record<string, string>> = { "boards.drawn": "answered" }
+  const outcomeOf = (read: Read<unknown>): string => {
+    if (read.kind !== "read") return read.kind === "refused" ? read.error : read.kind
+    return (read.answer as { readonly refusal?: { readonly kind: { readonly kind: string } } }).refusal?.kind.kind ?? "answered"
+  }
+  const ON_A_TENDY: Readonly<Record<string, object>> = { "boards.propose": { board: { kind: "tendy", tendy: FAR } }, "boards.drop": { board: { kind: "tendy", tendy: FAR } }, "boards.discard": { board: { kind: "tendy", tendy: FAR } }, "boards.lock": { board: { kind: "tendy", tendy: FAR } }, "boards.press": { board: { kind: "tendy", tendy: FAR } }, "boards.tell": { board: { kind: "tendy", tendy: FAR } } }
+
+  test("every entry that says kept, about a Tendy on a machine whose link is down, answers that it waits and is on the list; every entry that says refused is refused in the machine's words and is not", async () => {
+    const fixtures = JSON.parse(await Bun.file(new URL("../../../../packages/protocol/fixtures/procedure-inputs.json", import.meta.url)).text()) as Record<string, Record<string, unknown>>
+    const w = fakeWorld(FAKE_START)
+    const opened = await openWriter(w.world, "/tend/state", "the route test")
+    if (opened.kind !== "opened") throw new Error(JSON.stringify(opened))
+    const pipe = fakePipe()
+    pipe.refuse(devbox, { kind: "unreachable" })
+    const life = new AbortController()
+    const down = link(devbox, pipe, mintLinkCredential({ random: seededRandom(9n) }), { clock: w.clock }, report, life.signal)
+    const waits = openWaits({ writer: opened.writer, clock: w.clock, link: () => down, named: () => "Fern", tell: async () => {}, touched: () => {}, report })
+    const handlers = route(ALL.map((name) => reading(name, "app", async () => { throw new Error(`${name} ran here`) })), {
+      machine: home,
+      host: () => ({ kind: "away", machine: devbox }),
+      keeps: () => devbox,
+      root: () => null,
+      link: () => down,
+      linked: () => [devbox],
+      clock: w.clock,
+      ids: seqIds(),
+      waits,
+      neverWritten: () => null, readAfter: async () => true, keptFor: () => null, moving: () => null, life: new AbortController().signal,
+    })
+    const inputOf = (name: ProcedureName): unknown => {
+      const read = decodeWith(PROCEDURES[name].input as Decoder<unknown>, { ...fixtures[name], ...ON_A_TENDY[name] })
+      if (read.kind !== "decoded") throw new Error(`${name}: ${read.why}`)
+      return read.value
+    }
+    const forwarded = (address: Addressing): boolean => address.kind === "tendy" || (address.kind === "kept" && (address.what === "ask" || address.what === "thread"))
+    const away = ALL.filter((name) => forwarded((PROCEDURES[name].addresses as (input: unknown) => Addressing)(inputOf(name))))
+    const answers: (readonly [ProcedureName, string])[] = []
+    for (const name of away) answers.push([name, outcomeOf(await handlers.find((one) => one.name === name)!.run(inputOf(name), APP, life.signal))])
+    life.abort()
+    const kept = away.filter((name) => PROCEDURES[name].silent === "kept")
+    expect(kept.length).toBe(21)
+    expect(answers).toEqual(away.map((name) => [name, PROCEDURES[name].silent === "kept" ? "waits" : REFUSED_AS[name] ?? "machine"]))
+    expect(waits.listed().map((one) => [one.procedure, one.machine, one.hand])).toEqual(kept.map((name) => [name, devbox, { kind: "person" }]))
+  })
+})
+
+describe("every verb on a Tendy runs on the machine that hosts it, over a link to the table that machine serves", () => {
+  type Heard = { readonly on: string; readonly verb: string; readonly by: Hand }
+
+  const VERBS: readonly ProcedureName[] = ["tendies.say", "tendies.transcript", "tendies.whole", "tendies.state", "tendies.end", "tendies.stop", "tendies.resume", "tendies.pin", "tendies.unpin", "tendies.rename", "tendies.startOver", "tendies.takeRole", "tendies.move", "tendies.hosting"]
+
+  const verbsHeard = (on: string, heard: Heard[]): readonly Handler[] =>
+    VERBS.map((verb) =>
+      reading(verb, "app", async (_input, as) => {
+        if (verb === "tendies.hosting") return { kind: "refused", error: "unknown", why: `no such Tendy on ${on}` }
+        heard.push({ on, verb, by: handOf(as) })
+        if (verb === "tendies.transcript") return { kind: "read", answer: { rows: [], older: null, newer: null } as never }
+        if (verb === "tendies.whole") return { kind: "read", answer: { text: `the rest, on ${on}`, next: null } as never }
+        return { kind: "read", answer: done(verb, on) as never }
+      }),
+    )
+
+  const settle = async (): Promise<void> => {
+    for (let tick = 0; tick < 300; tick += 1) await Promise.resolve()
+  }
+
+  const freshApplied = () => appliedOn({ files: fakeWorld(FAKE_START).files, under: "/tend/applied", report, machine: devbox })
+
+  const servedBench = async () => {
+    const clock = manualClock(FAKE_START)
+    const credential = mintLinkCredential({ random: seededRandom(9n) })
+    const pipe = fakePipe()
+    const life = new AbortController()
+    const heard: Heard[] = []
+    void serveLink(pipe.serve(devbox), home, credential, farServed({}, verbsHeard(devbox, heard), async function* () {}, () => [], freshApplied(), { machine: devbox, at: () => LISTS_NOTHING, caughtUp: async () => true }), { clock }, report, life.signal)
+    const near = link(devbox, pipe, credential, { clock }, report, life.signal)
+    const hosts: Readonly<Record<string, Host>> = { [NEAR]: { kind: "here" }, [FAR]: { kind: "away", machine: devbox }, [GONE]: { kind: "ended", machine: devbox, name: "builder 4" } }
+    const routed = route(verbsHeard(home, heard), { machine: home, host: (tendy) => hosts[tendy] ?? { kind: "here" }, keeps: () => null, root: () => null, link: (machine) => (machine === devbox ? near : null), linked: () => [devbox], clock, ids: seqIds(), waits: { holds: () => false, keep: async () => { throw new Error("nothing routed here is kept") } }, neverWritten: () => null, readAfter: async () => true, keptFor: () => null, moving: () => null, life: new AbortController().signal })
+    const handlers = new Map<ProcedureName, Handler>(routed.map((handler) => [handler.name, handler]))
+    const run = (name: ProcedureName, input: unknown) => handlers.get(name)!.run(input, APP, new AbortController().signal)
+    return { heard, pipe, life, run }
+  }
+
+  test("a verb on a Tendy here runs here, and one on a Tendy on devbox runs there, both in the person's hand", async () => {
+    const b = await servedBench()
+    await settle()
+    const here = await b.run("tendies.say", { tendy: NEAR, words: "hi", id: "say-692", goes: "now", files: [], pointed: [] })
+    const there = await b.run("tendies.end", { tendy: FAR, why: "done" })
+    const page = await b.run("tendies.transcript", { tendy: FAR, at: null })
+    expect([here, there, page]).toEqual([
+      { kind: "read", answer: { kind: "done", done: { "tendies.say": home } } },
+      { kind: "read", answer: { kind: "done", done: { "tendies.end": devbox } } },
+      { kind: "read", answer: { rows: [], older: null, newer: null } },
+    ])
+    expect(b.heard.map((one) => [one.on, one.verb, one.by.kind])).toEqual([[home, "tendies.say", "person"], [devbox, "tendies.end", "person"], [devbox, "tendies.transcript", "person"]])
+    b.life.abort()
+  })
+
+  test("the whole of a cut text of a Tendy on devbox is read on devbox, and of a Tendy here is read here, in the person's hand", async () => {
+    const b = await servedBench()
+    await settle()
+    const there = await b.run("tendies.whole", { tendy: FAR, row: 4, part: "output", from: 0 })
+    const here = await b.run("tendies.whole", { tendy: NEAR, row: 4, part: "output", from: 0 })
+    expect([there, here]).toEqual([
+      { kind: "read", answer: { text: `the rest, on ${devbox}`, next: null } },
+      { kind: "read", answer: { text: `the rest, on ${home}`, next: null } },
+    ])
+    expect(b.heard.map((one) => [one.on, one.verb, one.by.kind])).toEqual([[devbox, "tendies.whole", "person"], [home, "tendies.whole", "person"]])
+    b.life.abort()
+  })
+
+  test("a rename and a start over of a Tendy on devbox run on devbox, and of a Tendy here run here, in the person's hand", async () => {
+    const b = await servedBench()
+    await settle()
+    const answers = [
+      await b.run("tendies.rename", { tendy: FAR, name: "keeper" }),
+      await b.run("tendies.startOver", { tendy: FAR }),
+      await b.run("tendies.rename", { tendy: NEAR, name: "keeper" }),
+      await b.run("tendies.startOver", { tendy: NEAR }),
+    ]
+    expect(answers).toEqual([
+      { kind: "read", answer: done("tendies.rename", devbox) },
+      { kind: "read", answer: done("tendies.startOver", devbox) },
+      { kind: "read", answer: done("tendies.rename", home) },
+      { kind: "read", answer: done("tendies.startOver", home) },
+    ])
+    expect(b.heard.map((one) => [one.on, one.verb, one.by.kind])).toEqual([[devbox, "tendies.rename", "person"], [devbox, "tendies.startOver", "person"], [home, "tendies.rename", "person"], [home, "tendies.startOver", "person"]])
+    b.life.abort()
+  })
+
+  test("a change of role and a new parent of a Tendy on devbox run on devbox, and of a Tendy here run here, in the person's hand; of one that ended on devbox they answer gone in the answer", async () => {
+    const b = await servedBench()
+    await settle()
+    const fixer = RoleId.spelled("fixer")
+    const answers = [
+      await b.run("tendies.takeRole", { tendy: FAR, role: fixer }),
+      await b.run("tendies.move", { tendy: FAR, parent: NEAR, why: "the work moves near" }),
+      await b.run("tendies.takeRole", { tendy: NEAR, role: fixer }),
+      await b.run("tendies.move", { tendy: NEAR, parent: FAR, why: "the work moves far" }),
+      await b.run("tendies.takeRole", { tendy: GONE, role: fixer }),
+      await b.run("tendies.move", { tendy: GONE, parent: NEAR, why: "the work moves near" }),
+    ]
+    const gone = { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "gone" }, why: "builder 4 has ended on devbox" } } } as const
+    expect(answers).toEqual([
+      { kind: "read", answer: done("tendies.takeRole", devbox) },
+      { kind: "read", answer: done("tendies.move", devbox) },
+      { kind: "read", answer: done("tendies.takeRole", home) },
+      { kind: "read", answer: done("tendies.move", home) },
+      gone,
+      gone,
+    ])
+    expect(b.heard.map((one) => [one.on, one.verb, one.by.kind])).toEqual([[devbox, "tendies.takeRole", "person"], [devbox, "tendies.move", "person"], [home, "tendies.takeRole", "person"], [home, "tendies.move", "person"]])
+    b.life.abort()
+  })
+
+  test("a rename and a start over of a Tendy that ended on devbox answer gone in the answer, and one devbox cannot be reached for answers the machine refusal", async () => {
+    const b = await servedBench()
+    const gone = [await b.run("tendies.rename", { tendy: GONE, name: "keeper" }), await b.run("tendies.startOver", { tendy: GONE })]
+    b.pipe.cut(devbox)
+    b.pipe.refuse(devbox, { kind: "unreachable" })
+    await settle()
+    const cut = await b.run("tendies.startOver", { tendy: FAR })
+    expect(gone).toEqual([
+      { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "gone" }, why: "builder 4 has ended on devbox" } } },
+      { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "gone" }, why: "builder 4 has ended on devbox" } } },
+    ])
+    expect(cut.kind === "read" && (cut.answer as Answer).kind === "refused" ? (cut.answer as Extract<Answer, { kind: "refused" }>).refusal.why : cut).toBe("the link to devbox is down, so it got no answer")
+    b.life.abort()
+  })
+
+  test("a refusal devbox answers in an error frame comes back as one", async () => {
+    const b = await servedBench()
+    await settle()
+    expect(await b.run("tendies.hosting", { tendy: FAR })).toEqual({ kind: "refused", error: "unknown", why: "no such Tendy on devbox" })
+    b.life.abort()
+  })
+
+  test("a Tendy that ended on devbox reads gone without asking devbox", async () => {
+    const b = await servedBench()
+    const said = await b.run("tendies.say", { tendy: GONE, words: "hi", id: "say-772", goes: "now", files: [], pointed: [] })
+    const state = await b.run("tendies.state", { tendy: GONE })
+    expect([said, state, b.heard]).toEqual([
+      { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "gone" }, why: "builder 4 has ended on devbox" } } },
+      { kind: "refused", error: "gone", why: "builder 4 has ended on devbox" },
+      [],
+    ])
+    b.life.abort()
+  })
+
+  test("a verb that is never kept and cannot reach devbox answers the machine refusal, naming devbox and the procedure", async () => {
+    const b = await servedBench()
+    b.pipe.cut(devbox)
+    b.pipe.refuse(devbox, { kind: "unreachable" })
+    await settle()
+    const said = await b.run("tendies.startOver", { tendy: FAR })
+    const fault = said.kind === "read" && (said.answer as Answer).kind === "refused" ? (said.answer as Extract<Answer, { kind: "refused" }>).refusal : null
+    expect([fault?.kind, fault?.why]).toEqual([{ kind: "machine", fault: { id: devbox, procedure: "tendies.startOver", reason: { kind: "unreachable" }, waited: 0 } }, "the link to devbox is down, so it got no answer"])
+    b.life.abort()
+  })
+
+  test("a read that cannot reach devbox says so in its error frame, as a machine that is down and not a Tendy that is unknown", async () => {
+    const b = await servedBench()
+    b.pipe.cut(devbox)
+    b.pipe.refuse(devbox, { kind: "unreachable" })
+    await settle()
+    expect(await b.run("tendies.hosting", { tendy: FAR })).toEqual({ kind: "refused", error: "machine", why: "the link to devbox is down, so it got no answer" })
+    b.life.abort()
+  })
+
+  test("what the far side's socket does not serve, here a garden's settings, is refused over the link, and no verb hears it", async () => {
+    const heard: Heard[] = []
+    const served = farServed({}, verbsHeard(devbox, heard), async function* () {}, () => [], freshApplied(), { machine: devbox, at: () => LISTS_NOTHING, caughtUp: async () => true })
+    const answers = await Promise.all([
+      served.call("c-3", { kind: "person" }, "tendies.settings", { tendy: FAR }, new AbortController().signal, home, LISTS_NOTHING),
+      served.call("c-4", { kind: "person" }, "settings.write", { tendy: FAR, id: "gate.safety", path: [], value: "yolo" }, new AbortController().signal, home, LISTS_NOTHING),
+    ])
+    expect([answers.map((answer) => answer.kind === "failed" && answer.why.startsWith("this machine serves no ")), heard]).toEqual([[true, true], []])
+  })
+
+  test("an input a verb does not read is refused naming the verb", async () => {
+    const served = farServed({}, verbsHeard(devbox, []), async function* () {}, () => [], freshApplied(), { machine: devbox, at: () => LISTS_NOTHING, caughtUp: async () => true })
+    const answer = await served.call("c-5", { kind: "person" }, "tendies.say", { tendy: 3 }, new AbortController().signal, home, LISTS_NOTHING)
+    expect(answer.kind === "failed" ? answer.why.startsWith("tendies.say was sent something it does not read") : answer).toBe(true)
+  })
+})
+
+describe("a read of this machine's own settings waits on no other machine", () => {
+  test("with devbox linked and never answering, settings.listHere answers at once from here while a call about devbox's Tendy still waits", async () => {
+    const clock = manualClock(FAKE_START)
+    const credential = mintLinkCredential({ random: seededRandom(11n) })
+    const pipe = fakePipe()
+    const life = new AbortController()
+    const sent: string[] = []
+    const silent: Served = {
+      call: (_id, _by, name) => {
+        sent.push(name)
+        return new Promise(() => {})
+      },
+      frames: async function* () {},
+      listedAt: () => LISTS_NOTHING,
+    }
+    void serveLink(pipe.serve(devbox), home, credential, silent, { clock }, report, life.signal)
+    const near = link(devbox, pipe, credential, { clock }, report, life.signal)
+    const handlers = route(
+      [reading("settings.listHere", "app", async () => ({ kind: "read", answer: [] })), reading("tendies.state", "app", async () => ({ kind: "read", answer: { kind: "idle" } as const }))],
+      {
+        machine: home,
+        host: (tendy) => HOSTS[tendy]!,
+        keeps: () => null,
+        root: () => HOME_ROOT,
+        link: (machine) => (machine === devbox ? near : null),
+        linked: () => [devbox],
+        clock,
+        ids: seqIds(),
+        waits: { holds: () => false, keep: async () => { throw new Error("nothing routed here is kept") } },
+        neverWritten: () => null,
+        readAfter: async () => true,
+        keptFor: () => null,
+        moving: () => null,
+        life: life.signal,
+      },
+    )
+    await connected(near)
+    const run = (name: ProcedureName, input: unknown) => handlers.find((one) => one.name === name)!.run(input, APP, life.signal)
+    const turned = (): Promise<string> => new Promise((resolve) => { setImmediate(() => resolve("still waiting")) })
+    const far = Promise.race([run("tendies.state", { tendy: FAR }), turned()])
+    const listed = await Promise.race([run("settings.listHere", {}), turned()])
+    const farNow = await far
+    life.abort()
+    expect([listed, farNow, sent]).toEqual([{ kind: "read", answer: [] }, "still waiting", ["tendies.state"]])
+  })
+})

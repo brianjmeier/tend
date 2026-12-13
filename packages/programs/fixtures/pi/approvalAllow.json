@@ -1,0 +1,191 @@
+{
+  "program": "pi",
+  "version": "1.4.0",
+  "scenario": "approvalAllow",
+  "recorded": "2026-10-30T10:11:32.533489Z",
+  "traffic": [
+    {
+      "sent": "{\"id\":\"tend-1\",\"message\":\"Run the shell command `true` once with your bash tool, then say done.\",\"type\":\"prompt\"}"
+    },
+    {
+      "received": "{\"type\":\"extension_error\",\"extensionPath\":\"[redacted]/conversation/pi/tend.ts\",\"event\":\"register_mcp_server\",\"error\":\"MCP server \\\"tend\\\" is registered, but no loaded extension connects MCP servers; another extension may have replaced the built-in MCP support\"}"
+    },
+    {
+      "received": "{\"id\":\"tend-1\",\"type\":\"response\",\"command\":\"prompt\",\"success\":true,\"data\":{\"disposition\":\"started\"}}"
+    },
+    {
+      "received": "{\"type\":\"agent_start\"}"
+    },
+    {
+      "received": "{\"type\":\"turn_start\"}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"system\",\"content\":\"\",\"sections\":{\"preamble\":\"Example preamble\",\"tools\":\"Example tools\",\"rules\":\"Example rules\",\"docs\":\"Example docs\",\"addendum\":\"Example addendum\",\"cwd\":\"Example cwd\"},\"timestamp\":1793355080192,\"toolsAdded\":[{\"name\":\"read\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"offset\":{\"type\":\"number\",\"description\":\"Example parameter\"},\"limit\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"bash\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"command\"],\"properties\":{\"command\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"timeout\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"edit\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"edits\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"edits\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"oldText\",\"newText\"],\"properties\":{\"oldText\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"newText\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"write\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"content\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"content\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}}]}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"system\",\"content\":\"\",\"sections\":{\"preamble\":\"Example preamble\",\"tools\":\"Example tools\",\"rules\":\"Example rules\",\"docs\":\"Example docs\",\"addendum\":\"Example addendum\",\"cwd\":\"Example cwd\"},\"timestamp\":1793355080192,\"toolsAdded\":[{\"name\":\"read\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"offset\":{\"type\":\"number\",\"description\":\"Example parameter\"},\"limit\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"bash\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"command\"],\"properties\":{\"command\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"timeout\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"edit\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"edits\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"edits\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"oldText\",\"newText\"],\"properties\":{\"oldText\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"newText\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"write\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"content\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"content\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}}]}}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Run the shell command `true` once with your bash tool, then say done.\"}],\"timestamp\":1793355080191}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Run the shell command `true` once with your bash tool, then say done.\"}],\"timestamp\":1793355080191}}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"assistant\",\"content\":[],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"pending\",\"timestamp\":1793355080219}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"toolcall_start\",\"contentIndex\":0,\"id\":\"call_72e36807424444d09f6e9a44\",\"toolName\":\"bash\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"toolcall_delta\",\"contentIndex\":0,\"delta\":\"\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"toolcall_delta\",\"contentIndex\":0,\"delta\":\"{\\\"command\\\":\\\"\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"toolcall_delta\",\"contentIndex\":0,\"delta\":\"true\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"toolcall_delta\",\"contentIndex\":0,\"delta\":\"\\\"\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"toolcall_delta\",\"contentIndex\":0,\"delta\":\"}\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":1708,\"output\":38,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":1746,\"cost\":{\"input\":0.00037576,\"output\":2.508e-05,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00040084}},\"assistantMessageEvent\":{\"type\":\"toolcall_end\",\"contentIndex\":0,\"toolCall\":{\"type\":\"toolCall\",\"id\":\"call_72e36807424444d09f6e9a44\",\"name\":\"bash\",\"arguments\":{\"command\":\"true\"}}}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"toolCall\",\"id\":\"call_72e36807424444d09f6e9a44\",\"name\":\"bash\",\"arguments\":{\"command\":\"true\"}}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1708,\"output\":38,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":1746,\"cost\":{\"input\":0.00037576,\"output\":2.508e-05,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00040084}},\"stopReason\":\"toolUse\",\"timestamp\":1793355080219,\"responseId\":\"chatcmpl-d1462005\",\"rawStopReason\":\"tool_calls\",\"durationMs\":961,\"thinkingLevel\":\"low\"}}"
+    },
+    {
+      "received": "{\"type\":\"tool_execution_start\",\"toolCallId\":\"call_72e36807424444d09f6e9a44\",\"toolName\":\"bash\",\"args\":{\"command\":\"true\"}}"
+    },
+    {
+      "received": "{\"type\":\"tool_execution_update\",\"toolCallId\":\"call_72e36807424444d09f6e9a44\",\"toolName\":\"bash\",\"args\":{\"command\":\"true\"},\"partialResult\":{\"content\":[]}}"
+    },
+    {
+      "received": "{\"type\":\"tool_execution_end\",\"toolCallId\":\"call_72e36807424444d09f6e9a44\",\"toolName\":\"bash\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"(no output)\"}],\"structuredContent\":{\"output\":\"\",\"truncated\":false,\"exit_code\":0,\"wall_time_seconds\":0.1}},\"isError\":false,\"durationMs\":94}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"toolResult\",\"toolCallId\":\"call_72e36807424444d09f6e9a44\",\"toolName\":\"bash\",\"content\":[{\"type\":\"text\",\"text\":\"(no output)\"}],\"isError\":false,\"durationMs\":94,\"timestamp\":1793355081283}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"toolResult\",\"toolCallId\":\"call_72e36807424444d09f6e9a44\",\"toolName\":\"bash\",\"content\":[{\"type\":\"text\",\"text\":\"(no output)\"}],\"isError\":false,\"durationMs\":94,\"timestamp\":1793355081283}}"
+    },
+    {
+      "received": "{\"type\":\"turn_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"toolCall\",\"id\":\"call_72e36807424444d09f6e9a44\",\"name\":\"bash\",\"arguments\":{\"command\":\"true\"}}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1708,\"output\":38,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":1746,\"cost\":{\"input\":0.00037576,\"output\":2.508e-05,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00040084}},\"stopReason\":\"toolUse\",\"timestamp\":1793355080219,\"responseId\":\"chatcmpl-d1462005\",\"rawStopReason\":\"tool_calls\",\"durationMs\":961,\"thinkingLevel\":\"low\"},\"toolResults\":[{\"role\":\"toolResult\",\"toolCallId\":\"call_72e36807424444d09f6e9a44\",\"toolName\":\"bash\",\"content\":[{\"type\":\"text\",\"text\":\"(no output)\"}],\"isError\":false,\"durationMs\":94,\"timestamp\":1793355081283}]}"
+    },
+    {
+      "received": "{\"type\":\"turn_start\"}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"assistant\",\"content\":[],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"pending\",\"timestamp\":1793355081295}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_start\",\"contentIndex\":0}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":0,\"delta\":\"done\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":1759,\"output\":3,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":1762,\"cost\":{\"input\":0.00038698000000000004,\"output\":1.98e-06,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00038896000000000004}},\"assistantMessageEvent\":{\"type\":\"text_end\",\"contentIndex\":0,\"content\":\"done\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"done\"}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1759,\"output\":3,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":1762,\"cost\":{\"input\":0.00038698000000000004,\"output\":1.98e-06,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00038896000000000004}},\"stopReason\":\"stop\",\"timestamp\":1793355081295,\"responseId\":\"chatcmpl-41f38074\",\"rawStopReason\":\"stop\",\"durationMs\":2027,\"thinkingLevel\":\"low\"}}"
+    },
+    {
+      "received": "{\"type\":\"turn_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"done\"}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1759,\"output\":3,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":1762,\"cost\":{\"input\":0.00038698000000000004,\"output\":1.98e-06,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00038896000000000004}},\"stopReason\":\"stop\",\"timestamp\":1793355081295,\"responseId\":\"chatcmpl-41f38074\",\"rawStopReason\":\"stop\",\"durationMs\":2027,\"thinkingLevel\":\"low\"},\"toolResults\":[]}"
+    },
+    {
+      "received": "{\"type\":\"agent_end\",\"messages\":[{\"role\":\"system\",\"content\":\"\",\"sections\":{\"preamble\":\"Example preamble\",\"tools\":\"Example tools\",\"rules\":\"Example rules\",\"docs\":\"Example docs\",\"addendum\":\"Example addendum\",\"cwd\":\"Example cwd\"},\"timestamp\":1793355080192,\"toolsAdded\":[{\"name\":\"read\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"offset\":{\"type\":\"number\",\"description\":\"Example parameter\"},\"limit\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"bash\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"command\"],\"properties\":{\"command\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"timeout\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"edit\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"edits\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"edits\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"oldText\",\"newText\"],\"properties\":{\"oldText\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"newText\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"write\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"content\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"content\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Run the shell command `true` once with your bash tool, then say done.\"}],\"timestamp\":1793355080191},{\"role\":\"assistant\",\"content\":[{\"type\":\"toolCall\",\"id\":\"call_72e36807424444d09f6e9a44\",\"name\":\"bash\",\"arguments\":{\"command\":\"true\"}}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1708,\"output\":38,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":1746,\"cost\":{\"input\":0.00037576,\"output\":2.508e-05,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00040084}},\"stopReason\":\"toolUse\",\"timestamp\":1793355080219,\"responseId\":\"chatcmpl-d1462005\",\"rawStopReason\":\"tool_calls\",\"durationMs\":961,\"thinkingLevel\":\"low\"},{\"role\":\"toolResult\",\"toolCallId\":\"call_72e36807424444d09f6e9a44\",\"toolName\":\"bash\",\"content\":[{\"type\":\"text\",\"text\":\"(no output)\"}],\"isError\":false,\"durationMs\":94,\"timestamp\":1793355081283},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"done\"}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1759,\"output\":3,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":1762,\"cost\":{\"input\":0.00038698000000000004,\"output\":1.98e-06,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00038896000000000004}},\"stopReason\":\"stop\",\"timestamp\":1793355081295,\"responseId\":\"chatcmpl-41f38074\",\"rawStopReason\":\"stop\",\"durationMs\":2027,\"thinkingLevel\":\"low\"}],\"willRetry\":false}"
+    },
+    {
+      "received": "{\"type\":\"agent_settled\",\"aborted\":false}"
+    }
+  ],
+  "events": [
+    "turnStarted",
+    {
+      "usage": {
+        "inputTokens": 1708,
+        "outputTokens": 38
+      }
+    },
+    {
+      "itemOpened": {
+        "item": "call_72e36807424444d09f6e9a44",
+        "kind": {
+          "command": {
+            "line": "true"
+          }
+        }
+      }
+    },
+    {
+      "itemClosed": {
+        "item": "call_72e36807424444d09f6e9a44",
+        "outcome": "done"
+      }
+    },
+    {
+      "itemOpened": {
+        "item": "chatcmpl-41f38074",
+        "kind": "message"
+      }
+    },
+    {
+      "textDelta": {
+        "item": "chatcmpl-41f38074",
+        "text": "done"
+      }
+    },
+    {
+      "itemClosed": {
+        "item": "chatcmpl-41f38074",
+        "outcome": "done"
+      }
+    },
+    {
+      "usage": {
+        "inputTokens": 1759,
+        "outputTokens": 3
+      }
+    },
+    "turnEnded"
+  ],
+  "transcript": [
+    {
+      "item": {
+        "role": "tool",
+        "parts": [
+          {
+            "kind": "tool",
+            "callId": "call-0",
+            "name": "command",
+            "input": {
+              "line": "true"
+            },
+            "state": "done"
+          }
+        ],
+        "at": "2026-10-30T10:11:32.533489Z"
+      },
+      "cursor": "0"
+    },
+    {
+      "item": {
+        "role": "agent",
+        "parts": [
+          {
+            "kind": "text",
+            "text": "done"
+          }
+        ],
+        "at": "2026-10-30T10:11:32.533489Z"
+      },
+      "cursor": "1"
+    }
+  ],
+  "checksum": "sha256:6f3f6bcd3afc98850e480403cf6159bd7a3ef91555ee265b24c2f3718416a1dd"
+}

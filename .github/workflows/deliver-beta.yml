@@ -1,0 +1,94 @@
+name: Deliver an approved phone beta
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Android draft or TestFlight upload
+        type: choice
+        options: [android, ios]
+        required: true
+      source_run:
+        description: Successful Build a phone beta run ID from main
+        type: string
+        required: true
+      build_number:
+        description: Build number from that run
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: deliver-phone-${{ inputs.platform }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  BUILD_NUMBER: ${{ inputs.build_number }}
+  SOURCE_RUN: ${{ inputs.source_run }}
+  PLATFORM: ${{ inputs.platform }}
+
+jobs:
+  android:
+    if: github.ref == 'refs/heads/main' && inputs.platform == 'android'
+    runs-on: ubuntu-24.04
+    environment: deliver-android
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tooling/release/fetch-beta.sh
+      - name: Prepare the APK for human review
+        env:
+          GH_TOKEN: ${{ secrets.TEND_RELEASE_TOKEN }}
+          DISTRIBUTION: ${{ vars.TEND_RELEASE_REPOSITORY }}
+        run: |
+          [[ "$DISTRIBUTION" == "$GITHUB_REPOSITORY_OWNER/"* ]] || exit 1
+          [[ "$DISTRIBUTION" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || exit 1
+          [[ "$(gh api "repos/$DISTRIBUTION" --jq '.visibility')" == public ]] || exit 1
+          cd "$RUNNER_TEMP/verified"
+          apk="Tend-$BUILD_NUMBER.apk"
+          gh release create "android-$BUILD_NUMBER" --draft --prerelease --repo "$DISTRIBUTION" \
+            --title "Tend for Android · beta $BUILD_NUMBER" --notes "Verified source $BETA_COMMIT" "$apk" "$apk.sha256"
+
+  ios:
+    if: github.ref == 'refs/heads/main' && inputs.platform == 'ios'
+    runs-on: macos-26
+    environment: deliver-ios
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tooling/release/fetch-beta.sh
+      - name: Validate and send the selected IPA to App Store Connect for TestFlight
+        env:
+          ASC_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
+          ASC_ISSUER: ${{ vars.APPLE_API_ISSUER }}
+          ASC_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          umask 077
+          [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]+$ ]] || exit 1
+          : "${ASC_ISSUER:?Missing App Store Connect issuer}"
+          : "${ASC_PRIVATE_KEY:?Missing App Store Connect private key}"
+          export API_PRIVATE_KEYS_DIR
+          API_PRIVATE_KEYS_DIR=$(mktemp -d "$RUNNER_TEMP/tend-api.XXXXXXXX")
+          key="$API_PRIVATE_KEYS_DIR/AuthKey_$ASC_KEY_ID.p8"
+          trap 'if [[ -f "$key" ]]; then unlink "$key"; fi' EXIT
+          printf '%s\n' "$ASC_PRIVATE_KEY" > "$key"
+          unset ASC_PRIVATE_KEY
+          ipa="$RUNNER_TEMP/verified/Tend-$BUILD_NUMBER.ipa"
+          auth=(--api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER")
+          xcrun altool --validate-app "$ipa" "${auth[@]}"
+          xcrun altool --upload-app -f "$ipa" --wait "${auth[@]}"

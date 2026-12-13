@@ -1,0 +1,124 @@
+import { describe, expect, test } from "bun:test"
+import { resolve } from "node:path"
+
+import { MINIMUM_BUN_VERSION } from "./bun-version"
+
+type Step = { readonly id?: string; readonly name?: string; readonly uses?: string; readonly run?: string; readonly if?: string; readonly with?: Readonly<Record<string, unknown>>; readonly "continue-on-error"?: unknown }
+type Job = { readonly "runs-on": string; readonly needs?: string | readonly string[]; readonly permissions?: unknown; readonly steps: readonly Step[]; readonly "continue-on-error"?: unknown; readonly "timeout-minutes": number }
+type Workflow = { readonly on: Readonly<Record<string, unknown>>; readonly permissions: unknown; readonly concurrency: { readonly group: string; readonly "cancel-in-progress": string }; readonly jobs: Readonly<Record<string, Job>> }
+
+const ROOT = resolve(import.meta.dir, "..")
+const TEXT = await Bun.file(`${ROOT}/.github/workflows/ci.yml`).text()
+const WORKFLOW = Bun.YAML.parse(TEXT) as Workflow
+const SCRIPTS = ((await Bun.file(`${ROOT}/package.json`).json()) as { readonly scripts: Readonly<Record<string, string>> }).scripts
+const MISE = await Bun.file(`${ROOT}/mise.toml`).text()
+
+const CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+const SETUP_BUN = "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6"
+const MAC_ARM = "macos-15"
+const GATES = ["check-types", "check-deps"] as const
+const MAC_SUITES = ["test", "test:shell", "test:seal"] as const
+
+const jobs = Object.entries(WORKFLOW.jobs)
+const steps = jobs.flatMap(([, job]) => job.steps)
+const runs = steps.flatMap((step) => (step.run === undefined ? [] : [step.run]))
+const suiteStep = (script: string): RegExp => new RegExp(`^bun run ${script.replace(":", "\\:")}$`)
+const jobRunning = (script: string): readonly [string, Job] | undefined => jobs.find(([, job]) => job.steps.some((step) => suiteStep(script).test(step.run ?? "")))
+const isSuite = (step: Step): boolean => [...GATES, ...MAC_SUITES].some((script) => suiteStep(script).test(step.run ?? ""))
+
+describe("CI runs on the events that need a verdict, and no others", () => {
+  test("a pull request, a push to main, a press by hand and a call from a release workflow on the same commit", () => {
+    expect(Object.keys(WORKFLOW.on).sort()).toEqual(["pull_request", "push", "workflow_call", "workflow_dispatch"])
+    expect(WORKFLOW.on.push).toEqual({ branches: ["main"] })
+  })
+
+  test("a newer push to a pull request cancels its older run; main and a called run always finish", () => {
+    expect(WORKFLOW.concurrency["cancel-in-progress"]).toBe("${{ github.event_name == 'pull_request' }}")
+    expect(WORKFLOW.concurrency.group).toContain("github.event.pull_request.number")
+    expect(WORKFLOW.concurrency.group).toContain("github.run_id")
+  })
+})
+
+describe("CI reads the repository and holds nothing it could leak", () => {
+  test("the token reads contents only and no job widens it", () => {
+    expect(WORKFLOW.permissions).toEqual({ contents: "read" })
+    expect(jobs.filter(([, job]) => job.permissions !== undefined).map(([name]) => name)).toEqual([])
+  })
+
+  test("no secret, no pull_request_target and no signing identity is named", () => {
+    expect(TEXT).not.toMatch(/secrets\.|secrets:|pull_request_target|TAURI_SIGNING|APPLE_|id-token/)
+  })
+
+  test("every action is one of the two pinned by full commit, and checkout keeps no credentials", () => {
+    const used = steps.flatMap((step) => (step.uses === undefined ? [] : [step.uses]))
+    expect([...new Set(used)].sort()).toEqual([CHECKOUT, SETUP_BUN])
+    expect(steps.filter((step) => step.uses === CHECKOUT).map((step) => step.with?.["persist-credentials"])).toEqual(jobs.map(() => false))
+  })
+})
+
+describe("CI runs every gate and suite on the Bun and Rust the repository names", () => {
+  test("the tracer reuses a built window instead of compiling it beside the other suites", () => {
+    const window = runs.findIndex((command) => command.startsWith("cargo build --release --locked --manifest-path native/shell/Cargo.toml"))
+    expect(window).toBeGreaterThan(runs.indexOf("bun run test:shell"))
+    expect(runs.indexOf("bun run test")).toBeGreaterThan(window)
+  })
+
+  test("Bun matches mise, meets the suite's minimum and installs from the frozen lockfile", () => {
+    const versions = steps.filter((step) => step.uses === SETUP_BUN).map((step) => step.with?.["bun-version"])
+    const pinned = /^bun = "([^"]+)"/m.exec(MISE)?.[1]
+    expect(pinned).toBeDefined()
+    expect(versions).toEqual(jobs.map(() => pinned))
+    expect(Bun.semver.order(pinned!, MINIMUM_BUN_VERSION)).toBeGreaterThanOrEqual(0)
+    const installs = runs.filter((run) => run.startsWith("bun install"))
+    expect(installs).toEqual(jobs.map(() => "bun install --frozen-lockfile"))
+  })
+
+  test("Rust is the toolchain mise.toml names", () => {
+    const named = /^rust = \{ version = "([^"]+)"/m.exec(MISE)?.[1]
+    expect(named).toBeDefined()
+    expect(runs.filter((run) => run.includes("rustup")).join("\n")).toContain(`rustup default ${named}`)
+  })
+
+  test("each gate and suite is a package script, run as itself, exactly once", () => {
+    for (const script of [...GATES, ...MAC_SUITES]) {
+      expect(SCRIPTS[script]).toBeDefined()
+      expect(runs.filter((run) => suiteStep(script).test(run))).toHaveLength(1)
+    }
+  })
+
+  test("the suites that build the window or sign a bundle run on macOS arm64", () => {
+    expect(MAC_SUITES.map((script) => jobRunning(script)?.[1]["runs-on"])).toEqual(MAC_SUITES.map(() => MAC_ARM))
+  })
+
+  test("the Mac job waits for the gates, so a failed type check costs no Mac minutes", () => {
+    const gates = GATES.map((script) => jobRunning(script)?.[0])
+    const mac = jobRunning("test")![1]
+    expect([mac.needs].flat()).toEqual([...new Set(gates)])
+  })
+
+  test("tests commit as a CI identity with signing off", () => {
+    const mac = jobRunning("test")![1]
+    const setup = mac.steps.map((step) => step.run ?? "").join("\n")
+    for (const line of ["git config --global user.name", "git config --global user.email", "git config --global commit.gpgsign false", "git config --global tag.gpgsign false"]) expect(setup).toContain(line)
+  })
+})
+
+describe("a failure is never swallowed and no suite is skipped", () => {
+  test("nothing continues on error or hides an exit code", () => {
+    expect(steps.filter((step) => step["continue-on-error"] !== undefined)).toEqual([])
+    expect(jobs.filter(([, job]) => job["continue-on-error"] !== undefined)).toEqual([])
+    expect(runs.filter((run) => /\|\|\s*(true|:|exit 0)|set \+e/.test(run))).toEqual([])
+  })
+
+  test("a failed suite does not stop the next one in its job, but a failed setup does", () => {
+    for (const [, job] of jobs) {
+      const suites = job.steps.filter(isSuite)
+      expect(suites.slice(1).map((step) => step.if)).toEqual(suites.slice(1).map(() => "${{ !cancelled() && steps.install.outcome == 'success' }}"))
+      expect(job.steps.find((step) => step.run === "bun install --frozen-lockfile")).toMatchObject({ id: "install" })
+    }
+  })
+
+  test("every job ends by a timeout instead of holding a runner", () => {
+    expect(jobs.filter(([, job]) => !(job["timeout-minutes"] > 0)).map(([name]) => name)).toEqual([])
+  })
+})

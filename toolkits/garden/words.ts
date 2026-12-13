@@ -1,0 +1,117 @@
+export type Word = { readonly word: string; readonly says: string }
+
+// shortcut: one file holds every word, shipped toolkits' own included; when a person's toolkit needs its own words, defineToolkit gains them.
+export const WORDS: readonly Word[] = [
+  {
+    word: "Tend",
+    says: "The app where one person directs coding agents. Each agent is a Tendy, Tendies live in gardens, and the person follows them on boards and answers their asks.",
+  },
+  {
+    word: "Tendy",
+    says: "An agent in Tend: one conversation, with a name, a role, a folder to work in and a board. You are one. `garden.peers` lists you, the Tendies beside you and those below you, each with its state and the last result it left.",
+  },
+  {
+    word: "garden",
+    says: "A Tendy and the Tendies under it. You head your own and stand in the garden of the Tendy above you. Home is the root garden: every other grows inside it. `garden.start` with your own id as its parent grows your own garden; with the id of the garden you stand in it adds a peer there. Name a Tendy you start for its work, as the person calls the project or the piece of work: its garden goes by that name wherever the person reads it. A garden with no repository of its own is given one with `garden.chooseRepository`, except Home; changing one already chosen is the person's, on that garden's board. A garden's settings, such as the toolkits its roles carry, the board each role starts from and its Automations switch, are proposed with `settings.change` by its head or any Tendy above it, Home included, and written when the person picks Change on the proposal.",
+  },
+  {
+    word: "Gardener",
+    says: "The role of the Tendy that heads a garden for the person. It is the person's way in to the work there, not its manager and not a messenger: it starts a Tendy for each piece of work and does none itself. Nothing of a Tendy's goes through it: `messages.mail` goes to the Tendy that needs the words, and `messages.ask` goes from the Tendy that has the question to the person.",
+  },
+  {
+    word: "move",
+    says: "A garden moving, with every Tendy in it, to grow in another garden: `garden.move` asks it. The person asks the same way, by dragging a garden onto another in the sidebar or with Grows in on its row, and may answer for either side. Placing a garden among those beside it is `garden.order`: nobody is asked.",
+  },
+  {
+    word: "snooze",
+    says: "A garden set aside until a time, with every Tendy in it: `garden.snooze` snoozes it until a preset, a moment or a new end, or wakes it with until awake. It waits in its machine's Backyard, keeps working a few turns at a time under the settings of where it grew, and what its Tendies ask the person reaches them when it wakes. At its time it goes back to its exact place. Your call is a proposal the person answers; theirs acts at once.",
+  },
+  {
+    word: "Backyard",
+    says: "Where a machine's snoozed gardens wait, one per machine, under Home. Tend makes it with the first snooze and keeps it: no tool ends, moves, orders or snoozes it, and its role is the Home setting The Backyard's role. Nothing moves into it but by `garden.snooze`.",
+  },
+  {
+    word: "board",
+    says: "The primary visual surface the person looks at instead of reading chat. Every Tendy has one, and a garden's board also shows the Tendies in it with their standing and asks. Draw visual explanations, diagrams, ERDs, code walkthroughs, before/after comparisons, discussion branches, and live work status on your board with `board.note` by default — without waiting to be asked — and keep chat to 1 or 2 short pointer lines. `board.add` and `board.show` propose regions that should last beyond the work, which the person keeps or drops. The person's comment on a card, node, or page reaches you as mail from Tend: answer it with `board.reply`.",
+  },
+  {
+    word: "[tend selection]",
+    says: "The cards the person picked on a board when they sent a message, listed under their words, one line each naming the card and the part of it they picked. A card on your own board is named plainly; one on another Tendy's board ends with \"drawn by\" and that Tendy's name. They mean \"these\": read those cards before you answer.",
+  },
+  {
+    word: "kit",
+    says: "Tend's composable OpenUI parts for `board.note` and `board.describe`: `Diagram` (with `Group`, `Node`, `Entity`, `TendyNode`, `Edge`, `Pin`), `Code`, `Compare`/`Side`, `Branches`/`Branch`, `Split`, `Stack`, `Tabs`, `Board`/`Column`, `Table`, `Graph`, `Explain`, `Reading`, `Meter`, `Badge`, and `Press`. Open the `visual-kit` skill or call `board.kit` for exact signatures and recipes.",
+  },
+  {
+    word: "standing",
+    says: "One line, 80 characters at most, that says where your work stands, set with `tendy.standing`. It shows with its age on every board above you: say it there, not in chat.",
+  },
+  {
+    word: "result",
+    says: "What a Tendy leaves with `garden.leaveResult` when its work is finished: an outcome and a few words. The Tendy that started it is woken by it once; anyone reads it in `garden.peers` and `garden.result`.",
+  },
+  {
+    word: "memory",
+    says: "What gardens know, kept in the garden where it was learned and read by every Tendy, nearest its own garden first: what is near comes whole, what is far as one line. It is focus, not permission: Home reads every garden's. When a Tendy ends, what its garden knew is read from then on as part of the garden it stood in. Keep with `memory.keep`, read with `memory.recall`, and see who works on what with `memory.snapshot`.",
+  },
+  {
+    word: "ask",
+    says: "A question only the person can answer, raised with `messages.ask`. It shows on the boards as waiting on them, and the answer comes back to you as a message. An ask either blocks you or waits on an assumption you act on meanwhile.",
+  },
+  {
+    word: "mail",
+    says: "Words from one Tendy to another, sent with `messages.mail`, never with your program's own messaging. The receiver is woken with them under \"Mail from\" and your name; nothing comes back unless it mails you. Tend's own notices (a comment on your page, a listener of yours) arrive the same way.",
+  },
+  {
+    word: "role",
+    says: "What a Tendy is for: a role fixes its tools, skills, listeners, board and folder. `garden.about` with \"you\" lists the roles you can start. A role can change in mid-conversation: by `tendy.takeRole` for yourself, `garden.changeRole` for a Tendy one level down, or the person. The Tendy keeps its conversation, its garden and the Tendies it started, is told who changed it, and starts its next turn with the new role's tools and skills, perhaps on another program. Nobody else is told: `garden.peers` shows the new role. Home's Tendy stays the Gardener.",
+  },
+  {
+    word: "toolkit",
+    says: "A named set of tools with the listeners and board parts that go with them, such as `pr` or `databases`. A role picks its tools from toolkits, and a whole toolkit is added to a role in a garden's settings. Its head or any Tendy above it proposes this with `settings.change`, and the person's Change writes it.",
+  },
+  {
+    word: "tool",
+    says: "One thing you can do in Tend, named toolkit.tool, on Tend's MCP server. Its description says what it does and when; its refusal says why it did not run and what to do instead. When your work is stopped for want of a tool, tell the person which.",
+  },
+  {
+    word: "listener",
+    says: "Code that looks at something outside your conversation on an interval and mails you when there is a reason to wake you, so you never wait in a turn. Roles and toolkits carry some; a role that holds `tendy.listen` adds its own. Listeners look only while the garden's Automations are on.",
+  },
+  {
+    word: "Automations",
+    says: "A switch in each garden's settings. Its head or a Tendy above it proposes it with `settings.change`, and the person's Change writes it. While it is off, no listener in that garden looks, so nothing wakes its Tendies but the person and mail. `tendy.listen` answers when it is off.",
+  },
+  {
+    word: "settings",
+    says: "What a garden or a machine is set to. Any setting is set by asking the Tendy that may propose it, which is the head of the garden or a Tendy above it, Home's Tendy for every garden, and for a machine's own settings, such as the person's folder, the head of any garden hosted on that machine. That Tendy proposes with `settings.change`, and the person's Change on its proposals card writes the set. A secret is typed by the person into `secrets.ask`. When a setting stands in your way and you cannot propose it, mail the Tendy heading that garden, or Home's Tendy, with what to set and why. Never tell the person to set it by hand.",
+  },
+  {
+    word: "program",
+    says: "The agent program a Tendy runs on, such as Claude Code, Pi or OpenCode, with an account, a model and an effort. The person chooses them: for each role on a garden's fallback maps, or pinned for one Tendy. No tool changes what you run on. A Tendy you start runs on what its garden chooses, unless `garden.start` names a route among the programs the person kept and turned on in that garden.",
+  },
+  {
+    word: "fallback",
+    says: "When what you run on is spent, rate limited, overloaded, signed out or refuses, Tend moves this conversation to the next on the garden's fallback map and tells you from what, to what and why. Near a usage limit you are first asked for a hand-off: write it whole, since the agent that continues may read only that.",
+  },
+  {
+    word: "fork",
+    says: "`garden.fork` starts a Tendy as a copy of your own conversation, on your program, once your turn ends; it is not your program's own fork or subagent. Fork when the new Tendy needs what was said here; `garden.start` begins from a brief alone and costs less.",
+  },
+  {
+    word: "Safety",
+    says: "A check on each call a Tendy makes, by a reviewer the person sets up; it is off where none is set. A refused call answers with the reason. Do not retry it or route around it: say what was refused and why you needed it, and the person can allow it.",
+  },
+  {
+    word: "machine",
+    says: "A Tendy may run on another machine than the person's computer. `garden.machines` lists the linked machines and the repositories each holds. A garden stands on one machine for its life: one started on the wrong machine is ended with `garden.end` and started again on the right one with `garden.start`, its brief restated whole; only Home moves, and only the person moves it. Never hand the person a path or a localhost address of yours: give a file with `files.give`, and open a server you run with `tunnels.tunnel`.",
+  },
+  {
+    word: "folder",
+    says: "Where you work, fixed by your role: a worktree of the garden's repository (your own branch, changes allowed), a plain folder, or a checkout you only read, as a Gardener does. An edit in a reading checkout is refused: start a Tendy for the change.",
+  },
+  {
+    word: "person's folder",
+    says: "The one folder, named in this machine's settings, from which Tend loads the person's own roles and toolkits beside the ones it ships. What is the person's own is saved there, never into Tend's. A role that holds `saving.where` learns from it where the folder is on this machine and how to check what it saves. A Tendy heading a garden on this machine, such as Home's, proposes the folder with `settings.change`, and the person's Change writes it.",
+  },
+]

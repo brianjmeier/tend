@@ -1,0 +1,344 @@
+import { at, decodeWith, SEGMENT_BYTES, struct, transcriptRow, WHOLE_PARTS, type At, type Cursor, type Cut, type PersonLine, type Row, type TranscriptPage, type TranscriptRow, type TurnEdge, type WholePart, type WholeSegment } from "../../../../packages/protocol/src/index"
+import { FileError, folderOf, nameOf, nowAt, type Clock, type Files } from "../../../../packages/world/src/index"
+
+export type { Cursor, PersonLine, Row, TranscriptPage } from "../../../../packages/protocol/src/index"
+
+export type TurnRow = TranscriptRow
+
+export const PAGE = 50
+
+export const WHOLES_BYTES = 256 * 1024 * 1024
+
+type Stored = { readonly at: At; readonly row: TurnRow }
+
+const stored = struct<Stored>({ at, row: transcriptRow })
+
+export const rowLine = (at: At, row: TurnRow): string => `${JSON.stringify({ at, row })}\n`
+
+
+export type Whole = { readonly part: WholePart; readonly text: string }
+
+export type Kept = { readonly row: TurnRow; readonly wholes: readonly Whole[] }
+
+export type Found = { readonly kind: "standing"; readonly row: Row } | { readonly kind: "cut" } | { readonly kind: "none" }
+
+export type WholeRead = { readonly kind: "read"; readonly segment: WholeSegment } | { readonly kind: "refused"; readonly why: string }
+
+export type Transcript = {
+  append(rows: readonly TurnRow[]): Promise<readonly Row[]>
+  appendAt(at: At, rows: readonly TurnRow[]): Promise<readonly Row[]>
+  every(): Promise<readonly Row[]>
+  keep(rows: readonly Kept[]): Promise<readonly Row[]>
+  whole(n: number, part: WholePart, from: number): Promise<WholeRead>
+  dropWholes(): Promise<void>
+  page(at: Cursor | null): Promise<TranscriptPage>
+  mark(): Promise<number>
+  upTo(point: number, before: number): Promise<TranscriptPage>
+  personLines(): Promise<readonly PersonLine[]>
+  standing(): Promise<readonly Row[]>
+  at(n: number): Promise<Found>
+  rows(): Promise<readonly TurnRow[]>
+  last(count: number): Promise<readonly TurnRow[]>
+}
+
+type Span = { readonly from: number; readonly to: number }
+
+const spanOf = (cursor: Cursor | null, numbers: readonly number[]): Span => {
+  const total = numbers.length
+  if (cursor === null) return { from: Math.max(0, total - PAGE), to: total }
+  if (cursor.kind === "before") {
+    const below = numbers.findIndex((n) => n >= cursor.row)
+    const to = below < 0 ? total : below
+    return { from: Math.max(0, to - PAGE), to }
+  }
+  const above = numbers.findIndex((n) => n > cursor.row)
+  const from = above < 0 ? total : above
+  return { from, to: Math.min(from + PAGE, total) }
+}
+
+const MARKER = '"wentBack"'
+
+const NOT_STANDING = (n: number): string => `row ${n} no longer stands: the conversation went back to an earlier message before it`
+
+const parsed = (line: string): unknown => {
+  try {
+    return JSON.parse(line)
+  } catch (error) {
+    if (error instanceof SyntaxError) return null
+    throw error
+  }
+}
+
+const cutOf = (row: TurnRow, part: WholePart): Cut | null => {
+  if (part === "words" && row.kind === "thinking") return row.cut
+  if (part === "output" && row.kind === "tool") return row.cut
+  if (part === "summary" && row.kind === "compacted" && row.summary.kind === "said") return row.summary.cut
+  if (part === "edits" && row.kind === "tool") return row.edits.cut
+  if (part === "code" && row.kind === "tool" && row.called.kind === "code") return row.called.cut
+  return null
+}
+
+type Held = { readonly n: number; readonly part: WholePart; readonly bytes: number }
+
+const startsCharacter = (bytes: Uint8Array, at: number): boolean => at >= bytes.length || ((bytes[at] ?? 0) & 0xc0) !== 0x80
+
+const segmentOf = (bytes: Uint8Array, from: number): WholeSegment => {
+  let end = Math.min(bytes.length, from + SEGMENT_BYTES)
+  while (end > from && !startsCharacter(bytes, end)) end -= 1
+  return { text: new TextDecoder().decode(bytes.subarray(from, end)), next: end < bytes.length ? end : null }
+}
+
+const linesOf = (bytes: Uint8Array): string[] => new TextDecoder().decode(bytes).split("\n").filter((line) => line !== "")
+
+export const STOPPED_NOTE: TurnRow = { kind: "note", words: "Stopped.", detail: null }
+
+export const TAIL_BYTES = 64 * 1024
+
+const NEWLINE = 0x0a
+
+export type Edge = { readonly edge: TurnEdge; readonly at: At }
+
+const BOUNDS = ['"kind":"turn"', '"kind":"startedOver"', '"kind":"wentBack"']
+
+export type Last = { readonly kind: "edge"; readonly edge: Edge } | { readonly kind: "none" } | { readonly kind: "unmarked" }
+
+const NONE: Last = { kind: "none" }
+
+const seenIn = (line: string): Last | null => {
+  if (!BOUNDS.some((bound) => line.includes(bound))) return null
+  const read = decodeWith(stored, parsed(line))
+  if (read.kind !== "decoded") return null
+  const row = read.value.row
+  if (row.kind === "turn") return { kind: "edge", edge: { edge: row.edge, at: read.value.at } }
+  return row.kind === "startedOver" || row.kind === "wentBack" ? NONE : null
+}
+
+export const lastEdge = async (files: Files, path: string, chunk: number): Promise<Last> => {
+  const size = await files.size(path)
+  if (size === null || size === 0) return NONE
+  let end = size
+  let rest = new Uint8Array()
+  while (end > 0) {
+    const from = Math.max(0, end - chunk)
+    const read = await files.readRange(path, from, end - from)
+    const bytes = new Uint8Array(read.length + rest.length)
+    bytes.set(read)
+    bytes.set(rest, read.length)
+    const first = from === 0 ? -1 : bytes.indexOf(NEWLINE)
+    const whole = from === 0 || first >= 0
+    rest = whole ? bytes.slice(0, Math.max(first, 0)) : bytes
+    for (const line of whole ? linesOf(bytes.subarray(first + 1)).reverse() : []) {
+      const seen = seenIn(line)
+      if (seen !== null) return seen
+    }
+    end = from
+  }
+  return { kind: "unmarked" }
+}
+
+export const transcript = (files: Files, clock: Clock, path: string, wholesBytes: number): Transcript => {
+  const wholes = `${folderOf(path)}/whole`
+  const wholeAt = (n: number, part: WholePart): string => `${wholes}/${n}.${part}`
+  const lines: string[] = []
+  const decoded = new Map<number, Row>()
+  let held: Held[] | null = null
+  const cuts: Span[] = []
+  let standingNs: number[] | null = null
+  let loaded: Promise<void> | null = null
+  let written: Promise<void> = Promise.resolve()
+
+  const load = (): Promise<void> => {
+    loaded ??= files.read(path).then(
+      (bytes) => {
+        lines.push(...linesOf(bytes))
+        lines.forEach((line, n) => {
+          if (line.includes(MARKER)) cutBy(rowAt(n))
+        })
+      },
+      (error: unknown) => {
+        if (error instanceof FileError && error.kind === "missing") return
+        loaded = null
+        throw error
+      },
+    )
+    return loaded
+  }
+
+  const rowAt = (n: number): Row => {
+    const known = decoded.get(n)
+    if (known !== undefined) return known
+    const read = decodeWith(stored, parsed(lines[n] ?? ""))
+    const made: Row = read.kind === "decoded"
+      ? { n, ...read.value }
+      : { n, at: nowAt(clock), row: { kind: "note", words: "This row could not be read.", detail: read.why } }
+    decoded.set(n, made)
+    return made
+  }
+
+  const cutBy = (row: Row): void => {
+    if (row.row.kind !== "wentBack") return
+    cuts.push({ from: row.row.before, to: row.n })
+    standingNs = null
+  }
+
+  const stands = (n: number): boolean => !cuts.some((cut) => cut.from <= n && n < cut.to)
+
+  const numbersStanding = (): readonly number[] => {
+    standingNs ??= Array.from({ length: lines.length }, (_, n) => n).filter(stands)
+    return standingNs
+  }
+
+  const heldOf = (name: string): readonly Held[] => {
+    const [row, part] = nameOf(name).split(".")
+    const n = Number(row)
+    const known = WHOLE_PARTS.find((one) => one === part) ?? null
+    if (known === null || !Number.isSafeInteger(n) || n < 0 || n >= lines.length) return []
+    const cut = cutOf(rowAt(n).row, known)
+    return cut !== null && cut.kind === "cut" && cut.rest.kind === "kept" ? [{ n, part: known, bytes: cut.rest.bytes }] : []
+  }
+
+  const heldNow = async (): Promise<Held[]> => {
+    if (held !== null) return held
+    const names = await files.list(wholes).catch((error: unknown) => {
+      if (error instanceof FileError && error.kind === "missing") return []
+      throw error
+    })
+    held = names.flatMap(heldOf).sort((a, b) => a.n - b.n)
+    return held
+  }
+
+  const lettingGo = async (before: number): Promise<void> => {
+    const all = await heldNow()
+    let total = all.reduce((sum, one) => sum + one.bytes, 0)
+    while (total > wholesBytes && all.length > 0 && all[0]!.n < before) {
+      const oldest = all.shift()!
+      await files.remove(wholeAt(oldest.n, oldest.part))
+      total -= oldest.bytes
+    }
+  }
+
+  const keepAt = async (stamp: At, kept: readonly Kept[]): Promise<readonly Row[]> => {
+    await load()
+    if (kept.length === 0) return []
+    const rows = kept.map((one) => one.row)
+    const added = rows.map((row) => rowLine(stamp, row))
+    const first = lines.length
+    const made = rows.map((row, offset): Row => ({ n: first + offset, at: stamp, row }))
+    if (kept.some((one) => one.wholes.length > 0)) {
+      const all = await heldNow()
+      for (const [offset, one] of kept.entries()) {
+        for (const whole of one.wholes) {
+          const bytes = new TextEncoder().encode(whole.text)
+          await files.writePrivate(wholeAt(first + offset, whole.part), bytes)
+          all.push({ n: first + offset, part: whole.part, bytes: bytes.length })
+        }
+      }
+      await lettingGo(first)
+    }
+    for (const row of made) decoded.set(row.n, row)
+    lines.push(...added.map((line) => line.slice(0, -1)))
+    standingNs?.push(...made.map((row) => row.n))
+    made.forEach(cutBy)
+    const bytes = new TextEncoder().encode(added.join(""))
+    const write = written.then(() => files.appendPrivate(path, bytes))
+    written = write.catch(() => undefined)
+    await write
+    return made
+  }
+
+  const keep = (kept: readonly Kept[]): Promise<readonly Row[]> => keepAt(nowAt(clock), kept)
+
+  const append = (rows: readonly TurnRow[]): Promise<readonly Row[]> => keep(rows.map((row) => ({ row, wholes: [] })))
+
+  const appendAt = (at: At, rows: readonly TurnRow[]): Promise<readonly Row[]> => keepAt(at, rows.map((row) => ({ row, wholes: [] })))
+
+  const every = async (): Promise<readonly Row[]> => {
+    await load()
+    return lines.map((_, n) => rowAt(n))
+  }
+
+  const whole = async (n: number, part: WholePart, from: number): Promise<WholeRead> => {
+    await load()
+    if (n >= lines.length) return { kind: "refused", why: `this conversation has no row ${n}` }
+    if (!stands(n)) return { kind: "refused", why: NOT_STANDING(n) }
+    const cut = cutOf(rowAt(n).row, part)
+    if (cut === null || cut.kind === "whole") return { kind: "refused", why: `row ${n} has no ${part} that was cut, so there is nothing more to read` }
+    if (cut.rest.kind === "lost") return { kind: "refused", why: `row ${n}'s ${part} was cut for good: ${cut.rest.why}` }
+    const bytes = await files.read(wholeAt(n, part)).catch((error: unknown) => {
+      if (error instanceof FileError && error.kind === "missing") return null
+      throw error
+    })
+    if (bytes === null) return { kind: "refused", why: `the whole of row ${n}'s ${part} is no longer kept: Tend lets the oldest go when a conversation holds more than it keeps of them, and all of them when it is started over` }
+    if (from > bytes.length || !startsCharacter(bytes, from)) return { kind: "refused", why: `byte ${from} is not where a character of row ${n}'s ${part} starts` }
+    return { kind: "read", segment: segmentOf(bytes, from) }
+  }
+
+  const dropWholes = async (): Promise<void> => {
+    await files.remove(wholes)
+    held = []
+  }
+
+  const page = async (cursor: Cursor | null): Promise<TranscriptPage> => {
+    await load()
+    const numbers = numbersStanding()
+    const { from, to } = spanOf(cursor, numbers)
+    const rows = numbers.slice(from, to).map(rowAt)
+    const last = numbers[to - 1]
+    return {
+      rows,
+      older: from > 0 ? { kind: "before", row: numbers[from] ?? lines.length } : null,
+      newer: to < numbers.length && last !== undefined ? { kind: "after", row: last } : null,
+    }
+  }
+
+  const mark = async (): Promise<number> => {
+    await load()
+    return lines.length
+  }
+
+  const upTo = async (point: number, before: number): Promise<TranscriptPage> => {
+    await load()
+    const then = cuts.filter((cut) => cut.to < point)
+    const numbers = Array.from({ length: Math.min(point, before, lines.length) }, (_, n) => n).filter((n) => !then.some((cut) => cut.from <= n && n < cut.to))
+    const rows = numbers.slice(-PAGE).map(rowAt)
+    const first = rows[0]
+    return { rows, older: numbers.length > PAGE && first !== undefined ? { kind: "before", row: first.n } : null, newer: null }
+  }
+
+  const standing = async (): Promise<readonly Row[]> => {
+    await load()
+    return numbersStanding().map(rowAt)
+  }
+
+  const personLines = async (): Promise<readonly PersonLine[]> => {
+    const found: PersonLine[] = []
+    let answered: string | null = null
+    for (const { row, at: when } of await standing()) {
+      if (row.kind === "agent" && row.words.trim() !== "") answered = row.words
+      if (row.kind === "person") {
+        found.push({ line: row.words, answered, at: when, how: row.how })
+        answered = null
+      }
+      if (row.kind === "answer") {
+        found.push(...row.picks.map((pick) => ({ line: pick.line, answered, at: when, how: pick.how })))
+        answered = null
+      }
+    }
+    return found
+  }
+
+  const rows = async (): Promise<readonly TurnRow[]> => (await standing()).map((one) => one.row)
+
+  const last = async (count: number): Promise<readonly TurnRow[]> => {
+    await load()
+    return numbersStanding().slice(-count).map((n) => rowAt(n).row)
+  }
+
+  const at = async (n: number): Promise<Found> => {
+    await load()
+    if (!Number.isSafeInteger(n) || n < 0 || n >= lines.length) return { kind: "none" }
+    return stands(n) ? { kind: "standing", row: rowAt(n) } : { kind: "cut" }
+  }
+
+  return { append, appendAt, every, keep, whole, dropWholes, page, mark, upTo, personLines, standing, at, rows, last }
+}

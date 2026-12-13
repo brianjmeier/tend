@@ -1,0 +1,244 @@
+import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from "react"
+
+import { refusal, type Call, type Refused } from "../../../../packages/client/src/index"
+import type { Json, MoveChoice, ProgramName, SettingId, TendyId } from "../../../../packages/protocol/src/index"
+import { machineWords } from "../../../../packages/view/src/machines"
+import { foldersOnMachine, type FoldersOn } from "../kit/folder-picker"
+import type { OverlaySwitch } from "../overlay/switch"
+import { machineSignInCalls, type MachineSignInCalls } from "../reach/sign-in"
+import type { Appearances } from "../settings/appearance"
+import { daemonCallsOf, type DaemonCalls } from "../settings/daemon-row"
+import { mcpProxyCalls, type McpProxyCalls } from "../settings/mcp-proxy"
+import { homeMovesOf, type HomeMoves } from "../settings/move-home"
+import { outcomeOf } from "../outcome"
+import { phoneCalls, type Copy, type PhoneCalls } from "../settings/phone-section"
+import { askedChangeOf, settingsReaders, type AskedChange, type AsksFirst, type SecretCalls, type SettingsReaders } from "../settings/readers"
+import { hostingOf, type ReadHosting } from "../settings/reviewers"
+import { secretCallsOf, type ReadListing, type WriteSetting } from "../settings/use-declared"
+import { yourFolderOn, type YourFolderPlace } from "../settings/your-folder"
+import type { UpdateSnapshot, UpdatesPort } from "../updates/updates"
+import { linksOf, type ReadLinks } from "../use-machine-links"
+import { useAskedFirst, type CriticalPresses } from "./asked-first"
+import { useLive } from "./live"
+import { accountCalls, type AccountCalls } from "./parts/settings/accounts"
+import { placeCallsOn, type PlaceCalls } from "./parts/settings/places"
+import { usePresses } from "./presses"
+
+const NAMED_SECTIONS = ["signins", "secrets", "gardens", "machines", "phone", "look", "updates"] as const
+
+export type NamedSection = (typeof NAMED_SECTIONS)[number]
+
+export type FirstSection = NamedSection | TendyId
+
+export const isNamed = (first: FirstSection): first is NamedSection => NAMED_SECTIONS.some((kind) => kind === first)
+
+export const openedFor = (first: FirstSection): TendyId | null => (isNamed(first) ? null : first)
+
+export type MachineSettingsCalls = { readonly read: ReadListing; readonly write: WriteSetting }
+
+export type SectionCalls = {
+  readonly places: (here: string | null) => PlaceCalls
+  readonly secrets: SecretCalls
+  readonly hosting: ReadHosting
+  readonly links: ReadLinks
+  readonly daemon: DaemonCalls
+  readonly homeMoves: HomeMoves
+  readonly settingsHere: MachineSettingsCalls
+  readonly settingsOn: (machine: string) => MachineSettingsCalls
+  readonly accounts: (machine: string) => AccountCalls
+  readonly phone: (machine: string, copy: Copy) => PhoneCalls
+  readonly mcpProxy: (machine: string) => McpProxyCalls
+  readonly yourFolder: (machine: string) => YourFolderPlace
+  readonly machineSignIn: (machine: string) => MachineSignInCalls
+  readonly folders: (machine: string, where: string) => FoldersOn
+}
+
+export const sectionCallsOf = (call: Call): SectionCalls => ({
+  places: (here) => placeCallsOn(call, here),
+  secrets: secretCallsOf(call),
+  hosting: hostingOf(call),
+  links: linksOf(call),
+  daemon: daemonCallsOf(call),
+  homeMoves: homeMovesOf(call),
+  settingsHere: { read: () => call("settings.listHere", {}), write: (id, value) => call("settings.writeHere", { id, path: [], value }) },
+  settingsOn: (machine) => ({ read: () => call("settings.listOn", { machine }), write: (id, value) => call("settings.writeOn", { machine, id, path: [], value }) }),
+  accounts: (machine) => accountCalls(call, machine),
+  phone: (machine, copy) => phoneCalls(call, machine, copy),
+  mcpProxy: (machine) => mcpProxyCalls(call, machine),
+  yourFolder: (machine) => yourFolderOn(call, machine),
+  machineSignIn: (machine) => machineSignInCalls(call, machine),
+  folders: (machine, where) => foldersOnMachine(call, machine, where),
+})
+
+const CANCELLED = "You pressed Cancel, so nothing changed."
+
+type Named = (machine: string) => string
+
+type Asking = <T>(change: () => Promise<AskedChange>, call: () => Promise<T>) => Promise<T | Refused>
+
+const askingOf =
+  (asks: AsksFirst): Asking =>
+  async (change, call) =>
+    (await asks(change)) ? call() : refusal("cancelled", CANCELLED)
+
+const shownOf = async (calls: AccountCalls, program: ProgramName): Promise<string> => {
+  const listed = outcomeOf(await calls.list())
+  return listed.kind === "answer" ? (listed.answer.find((one) => one.program === program)?.shown ?? program) : program
+}
+
+const askingAccounts = (calls: AccountCalls, asking: Asking, place: () => string): AccountCalls => {
+  const asked = <T,>(program: ProgramName, title: (shown: string, at: string) => string, call: () => Promise<T>) =>
+    asking(async () => ({ title: title(await shownOf(calls, program), place()), why: `every garden on ${place()} may spend its accounts` }), call)
+  return {
+    list: calls.list,
+    add: (program, name) => asked(program, (shown, at) => `Add ${name} to ${shown} on ${at}?`, () => calls.add(program, name)),
+    remove: (program, name) => asked(program, (shown, at) => `Remove ${name} from ${shown} on ${at}?`, () => calls.remove(program, name)),
+    schedule: (program, name, reset) =>
+      asked(program, (shown, at) => (reset === null ? `Stop resetting ${name} of ${shown} on ${at} daily?` : `Reset ${name} of ${shown} on ${at} daily at ${reset.at} ${reset.zone}?`), () => calls.schedule(program, name, reset)),
+    signIn: (program, account) => asked(program, (shown, at) => `Sign in to ${shown} on ${at}?`, () => calls.signIn(program, account)),
+    finishSignIn: calls.finishSignIn,
+    signInStatus: calls.signInStatus,
+    cancelSignIn: calls.cancelSignIn,
+  }
+}
+
+const settingAsked = async (on: MachineSettingsCalls, id: string, where: string, value: Json): Promise<AskedChange> => {
+  const outcome = outcomeOf(await on.read())
+  if (outcome.kind !== "answer") return { title: `Change ${id} in ${where}?`, why: outcome.why.replace(/\.$/, "") }
+  const listed = outcome.answer.find((one) => one.setting.id === id)
+  return listed === undefined ? { title: `Change ${id} in ${where}?`, why: null } : askedChangeOf(listed, where, value)
+}
+
+const STOPPED_MOVE: Readonly<Record<Exclude<MoveChoice, "keep">, string>> = { ask: "Stop moving Home?", leave: "Leave Home where it moved?" }
+
+export const askingSections = (sections: SectionCalls, asks: AsksFirst, named: Named): SectionCalls => {
+  const asking = askingOf(asks)
+  return {
+    places: sections.places,
+    secrets: sections.secrets,
+    hosting: sections.hosting,
+    links: sections.links,
+    daemon: {
+      report: sections.daemon.report,
+      press: (machine, verb) =>
+        verb === "stop" || verb === "forceStop"
+          ? sections.daemon.press(machine, verb)
+          : asking(async () => ({ title: `${verb === "start" ? "Start" : "Restart"} ${named(machine)}'s daemon?`, why: `every garden on ${named(machine)} runs on this daemon` }), () => sections.daemon.press(machine, verb)),
+    },
+    homeMoves: {
+      move: sections.homeMoves.move,
+      stop: (choice) => (choice === "keep" ? sections.homeMoves.stop(choice) : asking(async () => ({ title: STOPPED_MOVE[choice], why: "Home holds every garden" }), () => sections.homeMoves.stop(choice))),
+    },
+    settingsHere: sections.settingsHere,
+    settingsOn: sections.settingsOn,
+    accounts: (machine) => askingAccounts(sections.accounts(machine), asking, () => named(machine)),
+    phone: (machine, copy) => {
+      const calls = sections.phone(machine, copy)
+      return {
+        state: calls.state,
+        write: (id, value) => asking(() => settingAsked(sections.settingsOn(machine), id, named(machine), value), () => calls.write(id, value)),
+        pair: () => asking(async () => ({ title: `Pair a phone with ${named(machine)}?`, why: "a paired phone reaches your Tendies" }), calls.pair),
+        revoke: calls.revoke,
+        rekey: calls.rekey,
+        copy: calls.copy,
+      }
+    },
+    mcpProxy: (machine) => {
+      const calls = sections.mcpProxy(machine)
+      const asked = <T,>(title: string, call: () => Promise<T>) => asking(async () => ({ title, why: `every Tendy on ${named(machine)} reaches the server as you` }), call)
+      return {
+        machine: calls.machine,
+        list: calls.list,
+        tools: calls.tools,
+        begin: (server) => asked(`Sign in to ${server} on ${named(machine)}?`, () => calls.begin(server)),
+        complete: calls.complete,
+        signOut: (server) => asked(`Sign out of ${server} on ${named(machine)}?`, () => calls.signOut(server)),
+        keep: (server, secret) => asked(`Keep the client secret of ${server} on ${named(machine)}?`, () => calls.keep(server, secret)),
+      }
+    },
+    yourFolder: sections.yourFolder,
+    machineSignIn: (machine) => {
+      const calls = sections.machineSignIn(machine)
+      return {
+        begin: () => asking(async () => ({ title: `Sign in to ${named(machine)}?`, why: `it lets Tend reach and run on ${named(machine)}` }), calls.begin),
+        finish: calls.finish,
+        status: calls.status,
+        cancel: calls.cancel,
+        underWay: calls.underWay,
+      }
+    },
+    folders: sections.folders,
+  }
+}
+
+const UPDATE_ASKED = { install: "Install the new build of Tend?", switchNow: "Switch Tend to the new build now?", retry: "Retry the update of Tend?" } as const
+
+export const askingUpdates = (port: UpdatesPort, asks: AsksFirst): UpdatesPort => {
+  const asked = async (title: string, call: () => Promise<UpdateSnapshot>): Promise<UpdateSnapshot> => ((await asks(async () => ({ title, why: "Tend restarts for every garden on this machine" }))) ? call() : port.state())
+  return {
+    state: port.state,
+    install: (token) => asked(UPDATE_ASKED.install, () => port.install(token)),
+    switchNow: () => asked(UPDATE_ASKED.switchNow, port.switchNow),
+    retry: () => asked(UPDATE_ASKED.retry, port.retry),
+    subscribe: port.subscribe,
+    builds: port.builds,
+    restart: port.restart,
+  }
+}
+
+export type SettingsPort =
+  | { readonly kind: "none" }
+  | {
+      readonly kind: "open"
+      readonly sections: SectionCalls
+      readonly appearance: Appearances
+      readonly updates: UpdatesPort | null
+      readonly overlay: OverlaySwitch | null
+      readonly opensAt: FirstSection
+      readonly lands: SettingId | null
+      readonly onShown: (shown: FirstSection) => void
+      readonly garden: TendyId | null
+      readonly critical: CriticalPresses
+    }
+
+export const NO_SETTINGS: SettingsPort = { kind: "none" }
+
+const SettingsGiven = createContext<SettingsPort | null>(null)
+
+const ReadersGiven = createContext<SettingsReaders | null>(null)
+
+export function SettingsHere({ settings, children }: { readonly settings: SettingsPort; readonly children: ReactNode }) {
+  const { ask } = usePresses()
+  const asking = useRef(ask)
+  asking.current = ask
+  const first = useAskedFirst(settings.kind === "open" ? settings.critical : "writes at once")
+  const [readers] = useState(() => settingsReaders(() => asking.current, first.asks))
+  const { data } = useLive()
+  const here = useRef<string | null>(null)
+  here.current = data.machines.find((one) => one.kind === "here")?.machine ?? null
+  const [named] = useState<Named>(() => (machine: string) => (machine === here.current ? "this machine" : machineWords(machine)))
+  const sections = settings.kind === "open" ? settings.sections : null
+  const updates = settings.kind === "open" ? settings.updates : null
+  const asked = useMemo(() => ({ sections: sections === null ? null : askingSections(sections, first.asks, named), updates: updates === null ? null : askingUpdates(updates, first.asks) }), [sections, updates, first.asks, named])
+  const given: SettingsPort = settings.kind === "none" || asked.sections === null ? settings : { ...settings, sections: asked.sections, updates: asked.updates }
+  return (
+    <SettingsGiven.Provider value={given}>
+      <ReadersGiven.Provider value={readers}>
+        {children}
+        {first.asking}
+      </ReadersGiven.Provider>
+    </SettingsGiven.Provider>
+  )
+}
+
+export const useSettingsPort = (): SettingsPort => {
+  const settings = useContext(SettingsGiven)
+  if (settings === null) throw new Error("Where Tend's settings open is handed in with the ports.")
+  return settings
+}
+
+export const useSettingsReaders = (): SettingsReaders => {
+  const readers = useContext(ReadersGiven)
+  if (readers === null) throw new Error("A garden's settings are read through the readers handed in with the settings port.")
+  return readers
+}

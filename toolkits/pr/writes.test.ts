@@ -1,0 +1,621 @@
+import { describe, expect, test } from "bun:test"
+import type { Json, Tend } from "tend"
+import type { Garden } from "tend/testing"
+
+import { WRITE_STALL_MS } from "../github/client"
+import { answer, detail, detailOf, drive, head, kindOf, ok, pull, status, TEND, why } from "../github/fixtures"
+import pr from "./index"
+import { allSent, call, doneOf, graphqlOk, lostAnswer, missingPull, ONE, planted, REST, supervisedBy, wordsSafety, writesSent } from "./fixtures"
+import { BODY_LIMIT } from "./send"
+import { NO_COMMIT, NO_THREAD, ON_A_THREAD, REPLIES_WITHIN_MS } from "./writes"
+import { ONLY_THE_OPENING } from "./landing"
+import { CATCHES } from "../garden/voice"
+
+const GRAPHQL_URL = "https://api.github.com/graphql"
+
+const PULL = `${REST}/pulls/1`
+const COMMENTS = `${REST}/issues/1/comments`
+
+type Script = (g: Garden) => void
+
+type Write = { readonly name: string; readonly input: Json; readonly reads: boolean; readonly method: "POST" | "PATCH"; readonly url: string; readonly by: "fixer" | "person" }
+
+const WRITES: readonly Write[] = [
+  { name: "pr.edit", input: { ...ONE, title: "Teach the kettle to sing" }, reads: false, method: "PATCH", url: PULL, by: "fixer" },
+  { name: "pr.reply", input: { ...ONE, replies: [{ outcome: "comment", body: "Thanks" }] }, reads: true, method: "POST", url: COMMENTS, by: "fixer" },
+  { name: "pr.resolve", input: { ...ONE, threads: ["T1"] }, reads: true, method: "POST", url: GRAPHQL_URL, by: "fixer" },
+  { name: "pr.review", input: { ...ONE, commit: head(1, 1), verdict: "approve", body: "", comments: [] }, reads: true, method: "POST", url: `${PULL}/reviews`, by: "person" },
+  { name: "pr.close", input: ONE, reads: false, method: "PATCH", url: PULL, by: "person" },
+  { name: "pr.dismiss", input: { ...ONE, review: "R1", message: "Stale" }, reads: true, method: "POST", url: GRAPHQL_URL, by: "fixer" },
+  { name: "pr.progress", input: { ...ONE, line: "reading the diff" }, reads: true, method: "POST", url: COMMENTS, by: "fixer" },
+  { name: "pr.requestReview", input: { ...ONE, reviewers: ["fern-dev"] }, reads: true, method: "POST", url: `${PULL}/requested_reviewers`, by: "person" },
+]
+
+const asFixer = (g: Garden, name: string, input: Json) => call(g.wear("fixer"), name, input)
+
+const asWriter = (g: Garden, write: Write) => (write.by === "person" ? call(g.press(g.home), write.name, write.input) : asFixer(g, write.name, write.input))
+
+const broken = status(500, [], "")
+
+const brokenAt = (write: Write): Script => (g) => (write.reads ? answer(g.world.http, broken) : g.world.http.respond(write.method, write.url, broken))
+
+const goneAt = (write: Write): Script => (g) => (write.reads ? answer(g.world.http, missingPull) : g.world.http.respond(write.method, write.url, status(404, [], '{"message": "Not Found"}')))
+
+describe("every write", () => {
+  WRITES.forEach((write) => {
+    test(`${write.name}: a GitHub fault is refused unreachable in the client's words`, async () => {
+      const g = planted("t0ken")
+      brokenAt(write)(g)
+      const answered = await asWriter(g, write)
+      expect([kindOf(answered), why(answered)]).toEqual(["unreachable", "GitHub answered HTTP 500"])
+    })
+
+    test(`${write.name}: a machine with no sign-in is refused invalid, saying how to sign in, and nothing is sent`, async () => {
+      const g = planted(null)
+      const answered = await asWriter(g, write)
+      expect([kindOf(answered), why(answered)]).toEqual(["invalid", "the machine this runs on has no GitHub sign-in that gh or git can use: run gh auth login on it"])
+      expect(g.world.http.sent()).toEqual([])
+    })
+
+    test(`${write.name}: a pull request that does not exist is refused gone`, async () => {
+      const g = planted("t0ken")
+      goneAt(write)(g)
+      const answered = await asWriter(g, write)
+      expect([kindOf(answered), why(answered)]).toEqual(["gone", "o/r has no pull request #1"])
+    })
+  })
+
+  test("a write whose answer was lost answers unreachable, says it may have landed and to read the pull request first, and is never sent again", async () => {
+    const g = planted("t0ken")
+    g.world.http.respond("PATCH", PULL, lostAnswer)
+    g.world.http.respond("PATCH", PULL, ok({ html_url: "https://github.com/o/r/pull/1" }))
+    const answered = await asFixer(g, "pr.edit", { ...ONE, title: "Sing" })
+    expect([kindOf(answered), why(answered)]).toEqual(["unreachable", "GitHub answered HTTP 502, so the edit may have landed: read o/r#1 with pr.view before you repeat it"])
+    expect(writesSent(g)).toHaveLength(1)
+  })
+
+  test("a write GitHub never answers stops after the write stall and is not sent again", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    g.world.http.respondNever("POST", `${PULL}/reviews`)
+    const { answer: answered } = await drive(g, call(g.press(g.home), "pr.review", { ...ONE, commit: head(1, 1), verdict: "approve", body: "", comments: [] }), 1_000, WRITE_STALL_MS * 3)
+    expect([kindOf(answered), why(answered)]).toEqual(["unreachable", "GitHub did not answer in time, so the review may have landed: read o/r#1 with pr.view before you repeat it"])
+    expect(writesSent(g)).toHaveLength(1)
+  })
+
+  test("every one of these calls writes to GitHub, pr.attach's upload included", () => {
+    const actions = pr.tools as { readonly [name: string]: { readonly onlyReads: boolean } }
+    const writing = ["edit", "reply", "resolve", "review", "close", "requestReview", "dismiss", "progress", "claim", "release", "attach"]
+    expect(writing.map((name) => actions[name]?.onlyReads)).toEqual(writing.map(() => false))
+  })
+})
+
+describe("pr.edit", () => {
+  test("replaces the title and the whole body, sending exactly those", async () => {
+    const g = planted("t0ken")
+    g.world.http.respond("PATCH", PULL, ok({ html_url: "https://github.com/o/r/pull/1" }))
+    const done = doneOf(await asFixer(g, "pr.edit", { ...ONE, title: "Teach the kettle to sing", body: "All of it." }))
+    expect(done).toEqual({ changed: ["title", "body"], url: "https://github.com/o/r/pull/1" })
+    expect(writesSent(g)).toEqual([{ method: "PATCH", url: PULL, body: { title: "Teach the kettle to sing", body: "All of it." } }])
+  })
+
+  test("given neither a title nor a body, it is refused and sends nothing", async () => {
+    const g = planted("t0ken")
+    expect(why(await asFixer(g, "pr.edit", ONE))).toBe("pr.edit needs a title, a body or both; it was given neither")
+    expect(g.world.http.sent()).toEqual([])
+  })
+})
+
+const threads = (...each: readonly (readonly [string, boolean])[]): Json => ({
+  nodes: each.map(([id, resolved]) => ({ id, isResolved: resolved, comments: { totalCount: 1, nodes: [{ author: { __typename: "User", login: "ana" }, body: "why?", pullRequestReview: { state: "COMMENTED" } }] }, latest: { nodes: [{ author: { __typename: "User", login: "ana" }, body: "why?" }] } })),
+})
+
+const REPLIED = graphqlOk({ addPullRequestReviewThreadReply: { comment: { url: "https://github.com/o/r/pull/1#r1" } } })
+
+const sentBodies = (g: Garden): readonly string[] => writesSent(g).map((sent) => String((sent.body as { readonly body: string }).body))
+
+describe("pr.reply", () => {
+  test("answers a thread of the pull request and resolves it, posts a comment of its own, and refuses a foreign thread alone (report 43)", async () => {
+    const g = planted("t0ken")
+    const http = g.world.http
+    answer(http, detail(1, 1))
+    answer(http, REPLIED)
+    answer(http, graphqlOk({ resolveReviewThread: { thread: { id: "T1", isResolved: true } } }))
+    http.respond("POST", COMMENTS, ok({ id: 5, html_url: "https://github.com/o/r/pull/1#c5" }))
+
+    const done = doneOf(await asFixer(g, "pr.reply", { ...ONE, replies: [{ outcome: "left as it is", thread: "T1", body: "It holds.", resolve: true }, { outcome: "comment", body: "Thanks, all." }, { outcome: "left as it is", thread: "PRRT_elsewhere", body: "Me too." }] }))
+
+    expect(done.results).toEqual([
+      { to: "T1", ok: true, posted: "https://github.com/o/r/pull/1#r1", resolved: true },
+      { to: "comment", ok: true, posted: "https://github.com/o/r/pull/1#c5" },
+      { to: "PRRT_elsewhere", ok: false, why: "o/r#1 has no review thread PRRT_elsewhere: pr.view lists its threads; nothing was sent for it" },
+    ])
+    expect(writesSent(g)).toEqual([
+      { method: "POST", url: GRAPHQL_URL, body: { thread: "T1", body: "🌱 Tendy: leaving this one as it is. It holds." } },
+      { method: "POST", url: GRAPHQL_URL, body: { thread: "T1" } },
+      { method: "POST", url: COMMENTS, body: { body: "🌱 Tendy here. Thanks, all." } },
+    ])
+  })
+
+  test("a missing pull midway through a batch preserves the posted URL and identifies the unsent rest", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    g.world.http.respond("POST", COMMENTS, ok({ id: 5, html_url: "https://github.com/o/r/pull/1#c5" }))
+    g.world.http.respond("POST", COMMENTS, status(404, [], "{}"))
+    const replies = ["One.", "Two.", "Three."].map((body) => ({ outcome: "comment", body }))
+    const done = doneOf(await asFixer(g, "pr.reply", { ...ONE, replies }))
+    expect([done.posted, done.of, writesSent(g).length]).toEqual([1, 3, 2])
+    expect(done.results).toEqual([
+      { to: "comment", ok: true, posted: "https://github.com/o/r/pull/1#c5" },
+      { to: "comment", ok: false, why: expect.stringContaining("#1") },
+      { to: "comment", ok: false, why: expect.stringContaining("not sent") },
+    ])
+  })
+
+  test("replies GitHub is slow to take stop being sent once pr.reply's time is spent: it answers inside the tool's deadline, naming what may have landed and what was not sent, and sends nothing twice", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    Array.from({ length: 3 }).forEach(() => g.world.http.respondNever("POST", COMMENTS))
+    const replies = ["One.", "Two.", "Three.", "Four."].map((body) => ({ outcome: "comment", body }))
+    const { answer: answered, waited } = await drive(g, asFixer(g, "pr.reply", { ...ONE, replies }), 1_000, 60_000)
+    const results = doneOf(answered).results as readonly { readonly to: string; readonly ok: boolean; readonly why: string }[]
+    expect([waited < 60_000, REPLIES_WITHIN_MS + 2 * WRITE_STALL_MS < 60_000, results.map((one) => [one.ok, one.why.split(":")[0]]), writesSent(g).length]).toEqual([
+      true,
+      true,
+      [
+        [false, "GitHub did not answer in time, so the reply may have landed"],
+        [false, "GitHub did not answer in time, so the reply may have landed"],
+        [false, "GitHub did not answer in time, so the reply may have landed"],
+        [false, "not sent"],
+      ],
+      3,
+    ])
+    expect(results[3]?.why).toBe("not sent: the replies before it took the time pr.reply has; send this one again")
+  })
+
+  test("each outcome reaches GitHub with Tendy's opening, then the Tendy's own words, and no goodbye (AFTER-220)", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    answer(g.world.http, REPLIED)
+    answer(g.world.http, REPLIED)
+    answer(g.world.http, REPLIED)
+    const fixed = "abc1234def5678abc1234def5678abc1234def5"
+    const done = doneOf(
+      await asFixer(g, "pr.reply", {
+        ...ONE,
+        replies: [
+          { outcome: "fixed", thread: "T1", commit: fixed, body: "The lock is taken before the write now." },
+          { outcome: "left as it is", thread: "T1", body: "The cache is cleared on every write already." },
+          { outcome: "asked", thread: "T1", body: "Should the kettle sing on boil?" },
+        ],
+      }),
+    )
+    const [first, second, third] = sentBodies(g)
+    expect(done.posted).toBe(3)
+    expect(first).toMatch(new RegExp(`^🌱 Tendy: fixed in abc1234, (${CATCHES.join("|")})\\. The lock is taken before the write now\\.$`, "u"))
+    expect([second, third]).toEqual(["🌱 Tendy: leaving this one as it is. The cache is cleared on every write already.", `🌱 Tendy: that one is @${TEND}'s call, so I've asked. Should the kettle sing on boil?`])
+    expect(sentBodies(g).filter((body) => body.includes("Bye for now"))).toEqual([])
+  })
+
+  test("a reply with no outcome is refused in words before anything is sent, naming the outcomes to choose from (AFTER-220)", async () => {
+    const g = planted("t0ken")
+    const answered = await asFixer(g, "pr.reply", { ...ONE, replies: [{ thread: "T1", body: "Fixed." }] })
+    expect(kindOf(answered)).toBe("invalid")
+    expect(why(answered)).toContain('"replies[0].outcome"')
+    expect(why(answered)).toContain('"fixed" or "left as it is" or "asked" or "comment"')
+    expect(g.world.http.sent()).toEqual([])
+  })
+
+  test("a fixed reply without its commit, a thread's outcome on no thread and a comment on a thread are each refused alone, saying what to give (AFTER-220)", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    const done = doneOf(
+      await asFixer(g, "pr.reply", {
+        ...ONE,
+        replies: [
+          { outcome: "fixed", thread: "T1", body: "Done." },
+          { outcome: "fixed", thread: "T1", commit: "not a commit", body: "Done." },
+          { outcome: "asked", body: "Which one?" },
+          { outcome: "comment", thread: "T1", body: "Thanks." },
+        ],
+      }),
+    )
+    expect(done.results).toEqual([
+      { to: "T1", ok: false, why: NO_COMMIT },
+      { to: "T1", ok: false, why: NO_COMMIT },
+      { to: "comment", ok: false, why: NO_THREAD },
+      { to: "T1", ok: false, why: ON_A_THREAD },
+    ])
+    expect(writesSent(g)).toEqual([])
+  })
+
+  test("a fenced body and a list body reach GitHub whole, on their own paragraph after the opening (AFTER-220 review)", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    answer(g.world.http, REPLIED)
+    g.world.http.respond("POST", COMMENTS, ok({ id: 5, html_url: "https://github.com/o/r/pull/1#c5" }))
+    const fenced = "```ts\nconst shed = 1\n```\nThe lock moved."
+    await asFixer(g, "pr.reply", { ...ONE, replies: [{ outcome: "left as it is", thread: "T1", body: fenced }, { outcome: "comment", body: "- the lock\n- the write" }] })
+    expect(sentBodies(g)).toEqual([`🌱 Tendy: leaving this one as it is.\n\n${fenced}`, "🌱 Tendy here.\n\n- the lock\n- the write"])
+  })
+
+  test("a reply or a comment whose body opens as Tendy already reaches GitHub with one opening (AFTER-220 review)", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    answer(g.world.http, REPLIED)
+    g.world.http.respond("POST", COMMENTS, ok({ id: 5, html_url: "https://github.com/o/r/pull/1#c5" }))
+    await asFixer(g, "pr.reply", { ...ONE, replies: [{ outcome: "left as it is", thread: "T1", body: "🌱 Tendy: It holds." }, { outcome: "comment", body: "🌱 Tendy here. Thanks, all." }] })
+    expect(sentBodies(g)).toEqual(["🌱 Tendy: leaving this one as it is. It holds.", "🌱 Tendy here. Thanks, all."])
+  })
+
+  test("a body that is only Tendy's opening is refused like an empty one and sends nothing, but a fixed reply needs no more words (AFTER-220 delta read)", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    answer(g.world.http, REPLIED)
+    const done = doneOf(
+      await asFixer(g, "pr.reply", {
+        ...ONE,
+        replies: [
+          { outcome: "comment", body: "🌱 Tendy here." },
+          { outcome: "left as it is", thread: "T1", body: " 🌱 Tendy: " },
+          { outcome: "asked", thread: "T1", body: "🌱 Tendy here, " },
+          { outcome: "fixed", thread: "T1", commit: "abc1234", body: "🌱 Tendy:" },
+        ],
+      }),
+    )
+    const empty = "the reply's body is empty; nothing was sent for it"
+    expect(done.results).toEqual([
+      { to: "comment", ok: false, why: empty },
+      { to: "T1", ok: false, why: empty },
+      { to: "T1", ok: false, why: empty },
+      { to: "T1", ok: true, posted: "https://github.com/o/r/pull/1#r1" },
+    ])
+    expect(sentBodies(g)).toHaveLength(1)
+    expect(sentBodies(g)[0]).toMatch(new RegExp(`^🌱 Tendy: fixed in abc1234, (${CATCHES.join("|")})\\.$`, "u"))
+  })
+
+  test("a reply to a foreign thread alone touches nothing on GitHub (report 43)", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    const done = doneOf(await asFixer(g, "pr.reply", { ...ONE, replies: [{ outcome: "left as it is", thread: "T2", body: "x" }] }))
+    expect(done.posted).toBe(0)
+    expect(writesSent(g)).toEqual([])
+  })
+})
+
+describe("pr.resolve", () => {
+  test("resolves the pull request's own open thread, sends nothing for one already resolved, and refuses a foreign one alone (report 43)", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detailOf({ ...pull(1, 1), reviewThreads: threads(["T1", false], ["T2", true]) }, { login: TEND }))
+    answer(g.world.http, graphqlOk({ resolveReviewThread: { thread: { id: "T1", isResolved: true } } }))
+
+    const done = doneOf(await asFixer(g, "pr.resolve", { ...ONE, threads: ["T1", "T2", "PRRT_x"] }))
+
+    expect(done.results).toEqual([
+      { thread: "T1", ok: true },
+      { thread: "T2", ok: true, why: "it was already resolved; nothing was sent" },
+      { thread: "PRRT_x", ok: false, why: "o/r#1 has no review thread PRRT_x: pr.view lists its threads; nothing was sent for it" },
+    ])
+    expect(writesSent(g)).toEqual([{ method: "POST", url: GRAPHQL_URL, body: { thread: "T1" } }])
+  })
+
+  test("a thread GitHub cannot find when resolving it is refused alone in GitHub's words, not as a missing pull request, and the next is still resolved", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detailOf({ ...pull(1, 1), reviewThreads: threads(["T1", false], ["T2", false]) }, { login: TEND }))
+    answer(g.world.http, ok({ data: { resolveReviewThread: null }, errors: [{ type: "NOT_FOUND", path: ["resolveReviewThread"], locations: [{ line: 2, column: 3 }], message: "Could not resolve to a node with the global id of 'T1'" }] }))
+    answer(g.world.http, graphqlOk({ resolveReviewThread: { thread: { id: "T2", isResolved: true } } }))
+
+    const done = doneOf(await asFixer(g, "pr.resolve", { ...ONE, threads: ["T1", "T2"] }))
+
+    expect(done.results).toEqual([
+      { thread: "T1", ok: false, why: "GitHub refused the query: Could not resolve to a node with the global id of 'T1'" },
+      { thread: "T2", ok: true },
+    ])
+  })
+})
+
+describe("pr.dismiss", () => {
+  test("a dismissal message that opens as Tendy already is sent with one opening (AFTER-220 review)", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    answer(g.world.http, graphqlOk({ dismissPullRequestReview: { pullRequestReview: { id: "R1", state: "DISMISSED" } } }))
+    await asFixer(g, "pr.dismiss", { ...ONE, review: "R1", message: "🌱 Tendy here. Stale after the rebase." })
+    expect(writesSent(g)).toEqual([{ method: "POST", url: GRAPHQL_URL, body: { review: "R1", message: "🌱 Tendy here. Stale after the rebase." } }])
+  })
+
+  test("a dismissal message that is only Tendy's opening is refused like an empty one and sends nothing (AFTER-220 delta read)", async () => {
+    const g = planted("t0ken")
+    const answered = await asFixer(g, "pr.dismiss", { ...ONE, review: "R1", message: "🌱 Tendy here." })
+    expect([kindOf(answered), why(answered)]).toEqual(["invalid", "pr.dismiss needs a message saying why: GitHub shows it on the pull request"])
+    expect(g.world.http.sent()).toEqual([])
+  })
+
+  test("dismisses the pull request's own approval with its message", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    answer(g.world.http, graphqlOk({ dismissPullRequestReview: { pullRequestReview: { id: "R1", state: "DISMISSED" } } }))
+    expect(doneOf(await asFixer(g, "pr.dismiss", { ...ONE, review: "R1", message: "Stale after the rebase." }))).toEqual({ dismissed: "R1", was: "APPROVED", by: "ana" })
+    expect(writesSent(g)).toEqual([{ method: "POST", url: GRAPHQL_URL, body: { review: "R1", message: "🌱 Tendy here. Stale after the rebase." } }])
+  })
+
+  test("a review that is not the pull request's own is refused and nothing is sent (report 43)", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    const answered = await asFixer(g, "pr.dismiss", { ...ONE, review: "PRR_other", message: "Stale" })
+    expect([kindOf(answered), why(answered)]).toEqual(["invalid", "o/r#1 has no review PRR_other: pr.view lists its reviews; nothing was sent"])
+    expect(writesSent(g)).toEqual([])
+  })
+
+  test("a commented review is refused: GitHub dismisses only an approval or a change request", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detailOf({ ...pull(1, 1), reviews: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [{ id: "R2", author: { __typename: "User", login: "kim" }, authorAssociation: "MEMBER", state: "COMMENTED", body: "hm", commit: null }] } }, { login: TEND }))
+    expect(why(await asFixer(g, "pr.dismiss", { ...ONE, review: "R2", message: "x" }))).toBe("o/r#1's review R2 is COMMENTED: GitHub dismisses only an approval or a change request")
+  })
+})
+
+describe("pr.close", () => {
+  test("a closing comment that opens as Tendy already is posted with one opening (AFTER-220 review)", async () => {
+    const g = planted("t0ken")
+    g.world.http.respond("PATCH", PULL, ok({ html_url: "https://github.com/o/r/pull/1" }))
+    g.world.http.respond("POST", COMMENTS, ok({ id: 9, html_url: "https://github.com/o/r/pull/1#c9" }))
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    await call(fixer, "pr.close", { ...ONE, comment: "🌱 Tendy here. Superseded by #2." })
+    expect(writesSent(g)[1]).toEqual({ method: "POST", url: COMMENTS, body: { body: "🌱 Tendy here. Superseded by #2." } })
+  })
+
+  test("a closing comment that is only Tendy's opening is refused before anything is closed or sent (AFTER-220 delta read)", async () => {
+    const g = planted("t0ken")
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    const before = g.world.http.sent().length
+    const answered = await call(fixer, "pr.close", { ...ONE, comment: "🌱 Tendy here." })
+    expect([kindOf(answered), why(answered)]).toEqual(["invalid", ONLY_THE_OPENING])
+    expect(g.world.http.sent()).toHaveLength(before)
+  })
+
+  test("its holder closes the pull request, then posts its comment", async () => {
+    const g = planted("t0ken")
+    g.world.http.respond("PATCH", PULL, ok({ html_url: "https://github.com/o/r/pull/1" }))
+    g.world.http.respond("POST", COMMENTS, ok({ id: 9, html_url: "https://github.com/o/r/pull/1#c9" }))
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    expect(doneOf(await call(fixer, "pr.close", { ...ONE, comment: "Superseded by #2." }))).toEqual({ closed: true, url: "https://github.com/o/r/pull/1", comment: "https://github.com/o/r/pull/1#c9" })
+    expect(writesSent(g)).toEqual([
+      { method: "PATCH", url: PULL, body: { state: "closed" } },
+      { method: "POST", url: COMMENTS, body: { body: "🌱 Tendy here. Superseded by #2." } },
+    ])
+  })
+})
+
+describe("pr.requestReview", () => {
+  const REQUESTED = `${PULL}/requested_reviewers`
+
+  const byAuthor = (login: string) => detailOf({ ...pull(1, 1), author: { __typename: "User", login } }, { login: TEND })
+
+  const holding = async (g: Garden): Promise<Tend> => {
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    return fixer
+  }
+
+  test("the person's own press requests whoever they name, teams of the pull request's organisation by their slug, and the answer names no source", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    g.world.http.respond("POST", REQUESTED, ok({}))
+    const done = doneOf(await call(g.press(g.home), "pr.requestReview", { ...ONE, reviewers: ["@moss-dev", "o/kettles", "moss-dev"] }))
+    expect(done).toEqual({ requested: ["moss-dev", "o/kettles"] })
+    expect(writesSent(g)).toEqual([{ method: "POST", url: REQUESTED, body: { reviewers: ["moss-dev"], team_reviewers: ["kettles"] } }])
+  })
+
+  test("with Safety off, a Tendy asks whom it decides on a pull request it holds and on one nobody holds, and GitHub receives both", async () => {
+    const g = planted("t0ken")
+    const fern = await holding(g)
+    answer(g.world.http, detail(1, 1))
+    g.world.http.respond("POST", REQUESTED, ok({}))
+    answer(g.world.http, detail(2, 1))
+    g.world.http.respond("POST", `${REST}/pulls/2/requested_reviewers`, ok({}))
+    const held = doneOf(await call(fern, "pr.requestReview", { ...ONE, reviewers: ["reed-dev"] }))
+    const unheld = doneOf(await call(fern, "pr.requestReview", { ...ONE, number: 2, reviewers: ["reed-dev"] }))
+    expect([held, unheld]).toEqual([{ requested: ["reed-dev"] }, { requested: ["reed-dev"] }])
+    expect(writesSent(g)).toEqual([
+      { method: "POST", url: REQUESTED, body: { reviewers: ["reed-dev"], team_reviewers: [] } },
+      { method: "POST", url: `${REST}/pulls/2/requested_reviewers`, body: { reviewers: ["reed-dev"], team_reviewers: [] } },
+    ])
+  })
+
+  test("a call a supervisor allows is sent without the tool looking at why, on a pull request the Tendy does not hold", async () => {
+    const g = supervisedBy("t0ken", wordsSafety)
+    answer(g.world.http, detail(1, 1))
+    g.world.http.respond("POST", REQUESTED, ok({}))
+    const done = doneOf(await call(g.wear("fixer"), "pr.requestReview", { ...ONE, reviewers: ["moss-dev"] }))
+    expect(done).toEqual({ requested: ["moss-dev"] })
+    expect(writesSent(g)).toEqual([{ method: "POST", url: REQUESTED, body: { reviewers: ["moss-dev"], team_reviewers: [] } }])
+  })
+
+  test("the tool's words leave who may be asked to Safety", () => {
+    const says = (pr.tools as { readonly requestReview: { readonly says: string } }).requestReview.says
+    expect(says).toBe("Ask people, or org/team for a team of the pull request's own organisation, to review a pull request. Safety decides who may be asked. The pull request's author is never asked.")
+  })
+
+  test("a team of another organisation than the pull request's owner is refused, naming the team and the owner, from a Tendy and by the person's press, and nothing is sent", async () => {
+    const g = planted("t0ken")
+    const fixer = await holding(g)
+    const answers = [await call(fixer, "pr.requestReview", { ...ONE, reviewers: ["acme/kettles"] }), await call(g.press(g.home), "pr.requestReview", { ...ONE, reviewers: ["fern-dev", "acme/kettles"] })]
+    const words = "acme/kettles is a team of acme, and o/r#1 belongs to o: GitHub asks only a team of the pull request's own organisation, so nobody was asked"
+    expect(answers.map((one) => [kindOf(one), why(one)])).toEqual([
+      ["invalid", words],
+      ["invalid", words],
+    ])
+    expect(g.world.http.sent()).toEqual([])
+  })
+
+  test("a request naming nobody is refused invalid and nothing is sent", async () => {
+    const g = planted("t0ken")
+    const answered = await call(g.wear("fixer"), "pr.requestReview", { ...ONE, reviewers: [" ", "@"] })
+    expect([kindOf(answered), why(answered)]).toEqual(["invalid", "pr.requestReview needs at least one GitHub login, or org/team for a team"])
+    expect(g.world.http.sent()).toEqual([])
+  })
+
+  test("a fault reading the pull request requests nobody", async () => {
+    const g = planted("t0ken")
+    const fixer = await holding(g)
+    answer(g.world.http, broken)
+    const answered = await call(fixer, "pr.requestReview", { ...ONE, reviewers: ["fern-dev"] })
+    expect([kindOf(answered), why(answered), writesSent(g)]).toEqual(["unreachable", "GitHub answered HTTP 500", []])
+  })
+
+  test("the pull request's author is dropped from a request and the answer says so, never an error", async () => {
+    const g = planted("t0ken")
+    const fixer = await holding(g)
+    answer(g.world.http, byAuthor("Fern-Dev"))
+    g.world.http.respond("POST", REQUESTED, ok({}))
+    const done = doneOf(await call(fixer, "pr.requestReview", { ...ONE, reviewers: ["fern-dev", "moss-dev"] }))
+    expect(done).toEqual({ requested: ["moss-dev"], notAsked: "Fern-Dev wrote o/r#1, so Fern-Dev is not asked to review it" })
+    expect(writesSent(g)).toEqual([{ method: "POST", url: REQUESTED, body: { reviewers: ["moss-dev"], team_reviewers: [] } }])
+  })
+
+  test("a request GitHub refuses (HTTP 422) is refused as invalid, naming who was asked; any other status is a fault of reach", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    g.world.http.respond("POST", REQUESTED, status(422, [], ""))
+    answer(g.world.http, detail(1, 1))
+    g.world.http.respond("POST", REQUESTED, status(403, [], ""))
+    const refused = await call(g.press(g.home), "pr.requestReview", { ...ONE, reviewers: ["nettle-dev", "o/kettles"] })
+    const unreached = await call(g.press(g.home), "pr.requestReview", { ...ONE, reviewers: ["nettle-dev"] })
+    expect([[kindOf(refused), why(refused)], kindOf(unreached)]).toEqual([
+      ["invalid", "GitHub refused to request review from nettle-dev and o/kettles on o/r#1 (HTTP 422), so nobody was asked: GitHub refuses the whole request when a name in it cannot review there"],
+      "unreachable",
+    ])
+  })
+
+  test("a request naming only the author asks nobody and sends nothing, and says why", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, byAuthor("fern-dev"))
+    const done = doneOf(await call(g.press(g.home), "pr.requestReview", { ...ONE, reviewers: ["fern-dev"] }))
+    expect(done).toEqual({ requested: [], notAsked: "fern-dev wrote o/r#1, so fern-dev is not asked to review it" })
+    expect(writesSent(g)).toEqual([])
+  })
+})
+
+const CHECKOUT = "/work/checkout"
+
+const uploaded = (urls: readonly (readonly [string, string])[]) => ({
+  kind: "ends",
+  output: { exit: { kind: "code", code: 0 }, stdout: new TextEncoder().encode(JSON.stringify({ repo: "o/r", target: "#1", namespace: "issue", number: 1, ref: "refs/uploads/issues/1", sha: "abc123", files: urls.map(([name, url]) => ({ name, url })), markdown: "| table |" })), stderr: new Uint8Array() },
+}) as const
+
+const ghFails = (words: string) => ({ kind: "ends", output: { exit: { kind: "code", code: 1 }, stdout: new Uint8Array(), stderr: new TextEncoder().encode(words) } }) as const
+
+const inCheckout = async (g: Garden, files: readonly string[]) => {
+  const fixer = g.wear("fixer")
+  const tendy = fixer.caller.kind === "tendy" ? fixer.caller.who.tendy : null
+  const entry = g.roster.roster().entries.find((one) => one.id === tendy)!
+  g.roster.put({ ...entry, worktree: CHECKOUT })
+  await g.world.files.createDirAll(CHECKOUT)
+  for (const file of files) await g.world.files.writeAtomic(`${CHECKOUT}/${file}`, new Uint8Array([1]))
+  answer(g.world.http, detail(1, 1))
+  return fixer
+}
+
+const ghRan = (g: Garden) => g.world.processes.ran().filter((cmd) => cmd.program === "gh" && cmd.args[0] === "attach")
+
+describe("pr.attach", () => {
+  test("attach uploads a demo mp4 through gh attach and answers its link, posting no comment and pushing nothing", async () => {
+    const g = planted("t0ken")
+    const url = "https://github.com/o/r/blob/abc123/demo.mp4?raw=true"
+    g.world.processes.script("gh", uploaded([["demo.mp4", url]]))
+    const fixer = await inCheckout(g, ["videos/demo.mp4"])
+    const done = doneOf(await call(fixer, "pr.attach", { ...ONE, files: ["videos/demo.mp4"], to: "body", caption: "MFA reset demo" }))
+    expect(ghRan(g).map((cmd) => [cmd.args, cmd.cwd])).toEqual([[["attach", "--repo", "o/r", "--json", "--title", "MFA reset demo", "1", `${CHECKOUT}/videos/demo.mp4`], CHECKOUT]])
+    expect(ghRan(g)[0]!.env.map(([name]) => name)).not.toContain("GH_TOKEN")
+    expect([done.files, done.markdown]).toEqual([[{ file: "videos/demo.mp4", url }], `[MFA reset demo](${url})`])
+    expect(String(done.how)).toContain("pr.edit")
+    expect(writesSent(g)).toEqual([])
+    expect(g.world.processes.ran().filter((cmd) => cmd.program !== "gh")).toEqual([])
+  })
+
+  test("attach to a comment answers markdown for a pr.reply with outcome comment, images inline and videos as links", async () => {
+    const g = planted("t0ken")
+    const png = "https://github.com/o/r/blob/abc123/after.png?raw=true"
+    const mov = "https://github.com/o/r/blob/abc123/clip.mov?raw=true"
+    g.world.processes.script("gh", uploaded([["after.png", png], ["clip.mov", mov]]))
+    const fixer = await inCheckout(g, ["shots/after.png", "clip.mov"])
+    const done = doneOf(await call(fixer, "pr.attach", { ...ONE, files: ["shots/after.png", "clip.mov"], to: "comment" }))
+    expect(ghRan(g).map((cmd) => cmd.args)).toEqual([["attach", "--repo", "o/r", "--json", "1", `${CHECKOUT}/shots/after.png`, `${CHECKOUT}/clip.mov`]])
+    expect(done.markdown).toBe(`![shots/after.png](${png})\n[clip.mov](${mov})`)
+    expect(String(done.how)).toContain("pr.reply with outcome comment")
+    expect(writesSent(g)).toEqual([])
+  })
+
+  test("attach refuses with gh attach's own words when it fails, and never says to commit instead", async () => {
+    const g = planted("t0ken")
+    g.world.processes.script("gh", ghFails('unknown command "attach" for "gh"'))
+    const fixer = await inCheckout(g, ["demo.mp4"])
+    const said = why(await call(fixer, "pr.attach", { ...ONE, files: ["demo.mp4"], to: "body" }))
+    expect(said).toContain('unknown command "attach" for "gh"')
+    expect(said).not.toContain("commit")
+  })
+
+  test("attach refuses a file that leads out of the workspace through a link, and uploads nothing", async () => {
+    const g = planted("t0ken")
+    g.world.processes.script("gh", uploaded([["demo.mp4", "u"]]))
+    const fixer = await inCheckout(g, [])
+    await g.world.files.createDirAll("/home/me/.ssh")
+    await g.world.files.writeAtomic("/home/me/.ssh/id_ed25519", new Uint8Array([1]))
+    await g.world.files.symlink("/home/me/.ssh/id_ed25519", `${CHECKOUT}/demo.mp4`)
+    expect(why(await call(fixer, "pr.attach", { ...ONE, files: ["demo.mp4"], to: "body" }))).toContain("leads outside it")
+    expect(ghRan(g)).toEqual([])
+  })
+
+  test("attach refuses a file name with a line break, so a path cannot slip into the resolved list", async () => {
+    const g = planted("t0ken")
+    g.world.processes.script("gh", uploaded([["a.mp4", "u"]]))
+    const fixer = await inCheckout(g, ["a.mp4"])
+    expect(why(await call(fixer, "pr.attach", { ...ONE, files: ["a.mp4\n/home/me/.ssh/id.png"], to: "body" }))).toContain("line breaks")
+    expect(ghRan(g)).toEqual([])
+  })
+
+  test("attach refuses a file that is neither an image nor a video, before uploading", async () => {
+    const g = planted("t0ken")
+    const fixer = await inCheckout(g, ["notes.txt"])
+    expect(why(await call(fixer, "pr.attach", { ...ONE, files: ["notes.txt"], to: "body" }))).toContain("notes.txt")
+    expect(ghRan(g)).toEqual([])
+    expect(allSent(g)).toEqual([])
+  })
+
+  test("attach refuses a caller who stands in no checkout", async () => {
+    const g = planted("t0ken")
+    expect(why(await asFixer(g, "pr.attach", { ...ONE, files: ["demo.mp4"], to: "body" }))).toContain("no checkout")
+    expect(ghRan(g)).toEqual([])
+    expect(allSent(g)).toEqual([])
+  })
+
+  test("a path outside the checkout is refused before anything is read", async () => {
+    const g = planted("t0ken")
+    expect(why(await asFixer(g, "pr.attach", { ...ONE, files: ["../secrets.png"], to: "body" }))).toBe("pr.attach takes paths inside your checkout, relative to it; ../secrets.png is not one")
+    expect(allSent(g)).toEqual([])
+  })
+
+  test("a machine with no sign-in is refused invalid, saying how to sign in, and nothing is uploaded", async () => {
+    const g = planted(null)
+    const fixer = await inCheckout(g, ["demo.mp4"])
+    const answered = await call(fixer, "pr.attach", { ...ONE, files: ["demo.mp4"], to: "body" })
+    expect([kindOf(answered), why(answered)]).toEqual(["invalid", "the machine this runs on has no GitHub sign-in that gh or git can use: run gh auth login on it"])
+    expect(ghRan(g)).toEqual([])
+  })
+})
+
+describe("text limits", () => {
+  test("text clipped to a limit cuts at a char boundary: a finding with an emoji across the cut posts whole (UPK-192)", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    g.world.http.respond("POST", `${PULL}/reviews`, ok({ id: 3, html_url: "https://github.com/o/r/pull/1#r3" }))
+    const finding = `${"x".repeat(BODY_LIMIT - 2)}🌱 and more`
+    await call(g.press(g.home), "pr.review", { ...ONE, commit: head(1, 1), verdict: "comment", body: "", comments: [{ path: "src/kettle.ts", line: 3, body: finding }] })
+    const [sent] = writesSent(g)
+    const [posted] = (sent?.body as { readonly comments: readonly { readonly body: string }[] }).comments
+    expect(posted?.body).toBe(`${"x".repeat(BODY_LIMIT - 2)}🌱…`)
+    expect([...(posted?.body ?? "")]).toHaveLength(BODY_LIMIT)
+  })
+})

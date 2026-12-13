@@ -1,0 +1,11 @@
+**
+!apps/relay/src/main.ts
+!apps/relay/src/program.ts
+!apps/relay/src/core.ts
+!packages/protocol/src/decode.ts
+!packages/protocol/src/keys.ts
+!packages/protocol/src/relay-here.ts
+!packages/protocol/src/relay.ts
+!packages/world/src/crypto.ts
+!packages/world/src/index.ts
+!packages/world/src/real-clock.ts

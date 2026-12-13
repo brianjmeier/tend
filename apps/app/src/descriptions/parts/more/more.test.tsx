@@ -1,0 +1,61 @@
+import "../../../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, fireEvent, within } from "@testing-library/react"
+
+import { TendyId } from "../../../../../../packages/protocol/src/index"
+import { fixture, waitsBehindDetailsFixture } from "../../../../../../packages/view/src/fake"
+import { drawnPressing, problemsOf } from "../../../../test-support/descriptions/seen"
+import { drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
+
+afterEach(cleanup)
+
+const MORE = 'root = Stack("stack", [More("Details", "list", [Title("Held here"), Press("Keep it", "check", @Do("keep"))])])'
+
+test("More is a press with its glyph and word, closed until pressed, that opens what it holds in a Sheet named by its word", () => {
+  const view = drawnPressing(MORE, () => {})
+  expect([problemsOf(view), view.queryByRole("dialog"), view.queryByRole("heading", { name: "Held here" })]).toEqual([[], null, null])
+  const press = view.getByRole("button", { name: "Details" })
+  expect(press.querySelector("svg")).not.toBeNull()
+  fireEvent.click(press)
+  const sheet = view.getByRole("dialog", { name: "Details" })
+  expect(within(sheet).getByRole("heading", { name: "Held here" })).toBeTruthy()
+})
+
+test("Close, Esc and pressing the dimmed page close it, it opens again each time it is pressed, and none of it tells the Tendy", () => {
+  const pressed: string[] = []
+  const view = drawnPressing(MORE, ({ what }) => pressed.push(what))
+  const opened = () => {
+    fireEvent.click(view.getByRole("button", { name: "Details" }))
+    return view.getByRole("dialog", { name: "Details" })
+  }
+  fireEvent.click(within(opened()).getByRole("button", { name: /^Close/ }))
+  expect(view.queryByRole("dialog")).toBeNull()
+  fireEvent.keyDown(opened(), { key: "Escape" })
+  expect(view.queryByRole("dialog")).toBeNull()
+  fireEvent.click(opened().closest("[data-dimmed]")!)
+  expect(view.queryByRole("dialog")).toBeNull()
+  fireEvent.click(within(opened()).getByRole("button", { name: "Keep it" }))
+  expect(pressed).toEqual(["keep"])
+})
+
+const DETAILS = 'root = Stack("stack", [More("Details", "list", [Holds("Held here"), Listed("databases")])])'
+
+const JUNIPER = TendyId.spelled("t-juniper")
+
+test("a garden with a database waiting for room and a listener that failed counts both on its Details press, in the colour that waits on you, with Details closed; with neither the press carries no count", () => {
+  const waiting = drawnLiveAt(DETAILS, waitsBehindDetailsFixture(), JUNIPER)
+  const count = waiting.view.getByRole("button", { name: "Details, 2 waiting on you" }).querySelector<HTMLElement>("[data-waits]")
+  expect([count?.textContent, count?.className.includes("text-waits-text"), waiting.view.queryByRole("dialog")]).toEqual(["2", true, null])
+  cleanup()
+  const quiet = drawnLiveAt(DETAILS, fixture(), JUNIPER)
+  expect(quiet.view.getByRole("button", { name: "Details" }).querySelector("[data-waits]")).toBeNull()
+})
+
+test("in Details the listed rows run as wide as the held rows above them: both lists stretch across the sheet", () => {
+  const { view } = drawnLiveAt(DETAILS, waitsBehindDetailsFixture(), JUNIPER)
+  fireEvent.click(view.getByRole("button", { name: /^Details/ }))
+  const sheet = view.getByRole("dialog", { name: "Details" })
+  const lists = [within(sheet).getByRole("heading", { name: "Held here" }).closest("section")!, ...within(sheet).getAllByRole("region").filter((one) => one.hasAttribute("aria-label"))]
+  expect([lists.length, lists.map((list) => list.className.split(" ").includes("self-stretch"))]).toEqual([2, [true, true]])
+})

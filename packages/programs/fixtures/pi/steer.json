@@ -1,0 +1,508 @@
+{
+  "program": "pi",
+  "version": "1.4.0",
+  "scenario": "steer",
+  "recorded": "2026-10-30T10:12:26.085383Z",
+  "traffic": [
+    {
+      "sent": "{\"id\":\"tend-1\",\"message\":\"Run the shell command `true` with your bash tool five times, one call at a time.\",\"type\":\"prompt\"}"
+    },
+    {
+      "received": "{\"type\":\"extension_error\",\"extensionPath\":\"[redacted]/conversation/pi/tend.ts\",\"event\":\"register_mcp_server\",\"error\":\"MCP server \\\"tend\\\" is registered, but no loaded extension connects MCP servers; another extension may have replaced the built-in MCP support\"}"
+    },
+    {
+      "received": "{\"id\":\"tend-1\",\"type\":\"response\",\"command\":\"prompt\",\"success\":true,\"data\":{\"disposition\":\"started\"}}"
+    },
+    {
+      "received": "{\"type\":\"agent_start\"}"
+    },
+    {
+      "received": "{\"type\":\"turn_start\"}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"system\",\"content\":\"\",\"sections\":{\"preamble\":\"Example preamble\",\"tools\":\"Example tools\",\"rules\":\"Example rules\",\"docs\":\"Example docs\",\"addendum\":\"Example addendum\",\"cwd\":\"Example cwd\"},\"timestamp\":1793355134800,\"toolsAdded\":[{\"name\":\"read\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"offset\":{\"type\":\"number\",\"description\":\"Example parameter\"},\"limit\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"bash\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"command\"],\"properties\":{\"command\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"timeout\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"edit\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"edits\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"edits\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"oldText\",\"newText\"],\"properties\":{\"oldText\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"newText\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"write\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"content\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"content\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}}]}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"system\",\"content\":\"\",\"sections\":{\"preamble\":\"Example preamble\",\"tools\":\"Example tools\",\"rules\":\"Example rules\",\"docs\":\"Example docs\",\"addendum\":\"Example addendum\",\"cwd\":\"Example cwd\"},\"timestamp\":1793355134800,\"toolsAdded\":[{\"name\":\"read\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"offset\":{\"type\":\"number\",\"description\":\"Example parameter\"},\"limit\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"bash\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"command\"],\"properties\":{\"command\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"timeout\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"edit\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"edits\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"edits\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"oldText\",\"newText\"],\"properties\":{\"oldText\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"newText\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"write\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"content\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"content\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}}]}}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Run the shell command `true` with your bash tool five times, one call at a time.\"}],\"timestamp\":1793355134799}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Run the shell command `true` with your bash tool five times, one call at a time.\"}],\"timestamp\":1793355134799}}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"assistant\",\"content\":[],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"pending\",\"timestamp\":1793355134821}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_start\",\"contentIndex\":0}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_start\",\"contentIndex\":1}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":1,\"delta\":\"I\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":1,\"delta\":\"'ll\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":1,\"delta\":\" run\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":1,\"delta\":\" `\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":1,\"delta\":\"true\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":1,\"delta\":\"`\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":1,\"delta\":\" five\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":1,\"delta\":\" times\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":1,\"delta\":\",\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":1,\"delta\":\" one\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":1,\"delta\":\" call\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":1,\"delta\":\" at\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":1,\"delta\":\" a\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":1,\"delta\":\" time\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":1,\"delta\":\".\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"toolcall_start\",\"contentIndex\":2,\"id\":\"call_13bced949fdb465588013e1b\",\"toolName\":\"bash\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"toolcall_delta\",\"contentIndex\":2,\"delta\":\"\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"toolcall_delta\",\"contentIndex\":2,\"delta\":\"{\\\"command\\\":\\\"\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"toolcall_delta\",\"contentIndex\":2,\"delta\":\"true\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"toolcall_delta\",\"contentIndex\":2,\"delta\":\"\\\"\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"toolcall_delta\",\"contentIndex\":2,\"delta\":\"}\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":1715,\"output\":76,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":24,\"totalTokens\":1791,\"cost\":{\"input\":0.0003773,\"output\":5.016e-05,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00042746}},\"assistantMessageEvent\":{\"type\":\"thinking_end\",\"contentIndex\":0,\"content\":\"Consider the sample request.\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":1715,\"output\":76,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":24,\"totalTokens\":1791,\"cost\":{\"input\":0.0003773,\"output\":5.016e-05,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00042746}},\"assistantMessageEvent\":{\"type\":\"text_end\",\"contentIndex\":1,\"content\":\"I'll run `true` five times, one call at a time.\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":1715,\"output\":76,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":24,\"totalTokens\":1791,\"cost\":{\"input\":0.0003773,\"output\":5.016e-05,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00042746}},\"assistantMessageEvent\":{\"type\":\"toolcall_end\",\"contentIndex\":2,\"toolCall\":{\"type\":\"toolCall\",\"id\":\"call_13bced949fdb465588013e1b\",\"name\":\"bash\",\"arguments\":{\"command\":\"true\"}}}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"Consider the sample request.\",\"thinkingSignature\":\"example-signature\"},{\"type\":\"text\",\"text\":\"I'll run `true` five times, one call at a time.\"},{\"type\":\"toolCall\",\"id\":\"call_13bced949fdb465588013e1b\",\"name\":\"bash\",\"arguments\":{\"command\":\"true\"}}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1715,\"output\":76,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":24,\"totalTokens\":1791,\"cost\":{\"input\":0.0003773,\"output\":5.016e-05,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00042746}},\"stopReason\":\"toolUse\",\"timestamp\":1793355134821,\"responseId\":\"chatcmpl-3ec22967\",\"rawStopReason\":\"tool_calls\",\"durationMs\":1218,\"thinkingLevel\":\"low\"}}"
+    },
+    {
+      "sent": "{\"id\":\"tend-2\",\"message\":\"Stop running commands now and say only: steered.\",\"type\":\"steer\"}"
+    },
+    {
+      "received": "{\"type\":\"tool_execution_start\",\"toolCallId\":\"call_13bced949fdb465588013e1b\",\"toolName\":\"bash\",\"args\":{\"command\":\"true\"}}"
+    },
+    {
+      "received": "{\"type\":\"tool_execution_update\",\"toolCallId\":\"call_13bced949fdb465588013e1b\",\"toolName\":\"bash\",\"args\":{\"command\":\"true\"},\"partialResult\":{\"content\":[]}}"
+    },
+    {
+      "received": "{\"type\":\"tool_execution_end\",\"toolCallId\":\"call_13bced949fdb465588013e1b\",\"toolName\":\"bash\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"(no output)\"}],\"structuredContent\":{\"output\":\"\",\"truncated\":false,\"exit_code\":0,\"wall_time_seconds\":0.1}},\"isError\":false,\"durationMs\":85}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"toolResult\",\"toolCallId\":\"call_13bced949fdb465588013e1b\",\"toolName\":\"bash\",\"content\":[{\"type\":\"text\",\"text\":\"(no output)\"}],\"isError\":false,\"durationMs\":85,\"timestamp\":1793355136134}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"toolResult\",\"toolCallId\":\"call_13bced949fdb465588013e1b\",\"toolName\":\"bash\",\"content\":[{\"type\":\"text\",\"text\":\"(no output)\"}],\"isError\":false,\"durationMs\":85,\"timestamp\":1793355136134}}"
+    },
+    {
+      "received": "{\"type\":\"turn_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"Consider the sample request.\",\"thinkingSignature\":\"example-signature\"},{\"type\":\"text\",\"text\":\"I'll run `true` five times, one call at a time.\"},{\"type\":\"toolCall\",\"id\":\"call_13bced949fdb465588013e1b\",\"name\":\"bash\",\"arguments\":{\"command\":\"true\"}}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1715,\"output\":76,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":24,\"totalTokens\":1791,\"cost\":{\"input\":0.0003773,\"output\":5.016e-05,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00042746}},\"stopReason\":\"toolUse\",\"timestamp\":1793355134821,\"responseId\":\"chatcmpl-3ec22967\",\"rawStopReason\":\"tool_calls\",\"durationMs\":1218,\"thinkingLevel\":\"low\"},\"toolResults\":[{\"role\":\"toolResult\",\"toolCallId\":\"call_13bced949fdb465588013e1b\",\"toolName\":\"bash\",\"content\":[{\"type\":\"text\",\"text\":\"(no output)\"}],\"isError\":false,\"durationMs\":85,\"timestamp\":1793355136134}]}"
+    },
+    {
+      "received": "{\"type\":\"turn_start\"}"
+    },
+    {
+      "received": "{\"type\":\"queue_update\",\"steering\":[\"Stop running commands now and say only: steered.\"],\"followUp\":[]}"
+    },
+    {
+      "received": "{\"id\":\"tend-2\",\"type\":\"response\",\"command\":\"steer\",\"success\":true,\"data\":{\"disposition\":\"queued\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"assistant\",\"content\":[],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"pending\",\"timestamp\":1793355136144}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"toolcall_start\",\"contentIndex\":0,\"id\":\"call_dcc2020555644b54adce78b4\",\"toolName\":\"bash\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"toolcall_delta\",\"contentIndex\":0,\"delta\":\"\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"toolcall_delta\",\"contentIndex\":0,\"delta\":\"{\\\"command\\\":\\\"\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"toolcall_delta\",\"contentIndex\":0,\"delta\":\"true\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"toolcall_delta\",\"contentIndex\":0,\"delta\":\"\\\"\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"toolcall_delta\",\"contentIndex\":0,\"delta\":\"}\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":1804,\"output\":38,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":1842,\"cost\":{\"input\":0.00039688,\"output\":2.508e-05,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00042196000000000003}},\"assistantMessageEvent\":{\"type\":\"toolcall_end\",\"contentIndex\":0,\"toolCall\":{\"type\":\"toolCall\",\"id\":\"call_dcc2020555644b54adce78b4\",\"name\":\"bash\",\"arguments\":{\"command\":\"true\"}}}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"toolCall\",\"id\":\"call_dcc2020555644b54adce78b4\",\"name\":\"bash\",\"arguments\":{\"command\":\"true\"}}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1804,\"output\":38,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":1842,\"cost\":{\"input\":0.00039688,\"output\":2.508e-05,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00042196000000000003}},\"stopReason\":\"toolUse\",\"timestamp\":1793355136144,\"responseId\":\"chatcmpl-6d23ccb0\",\"rawStopReason\":\"tool_calls\",\"durationMs\":1025,\"thinkingLevel\":\"low\"}}"
+    },
+    {
+      "received": "{\"type\":\"tool_execution_start\",\"toolCallId\":\"call_dcc2020555644b54adce78b4\",\"toolName\":\"bash\",\"args\":{\"command\":\"true\"}}"
+    },
+    {
+      "received": "{\"type\":\"tool_execution_update\",\"toolCallId\":\"call_dcc2020555644b54adce78b4\",\"toolName\":\"bash\",\"args\":{\"command\":\"true\"},\"partialResult\":{\"content\":[]}}"
+    },
+    {
+      "received": "{\"type\":\"tool_execution_end\",\"toolCallId\":\"call_dcc2020555644b54adce78b4\",\"toolName\":\"bash\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"(no output)\"}],\"structuredContent\":{\"output\":\"\",\"truncated\":false,\"exit_code\":0,\"wall_time_seconds\":0.1}},\"isError\":false,\"durationMs\":104}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"toolResult\",\"toolCallId\":\"call_dcc2020555644b54adce78b4\",\"toolName\":\"bash\",\"content\":[{\"type\":\"text\",\"text\":\"(no output)\"}],\"isError\":false,\"durationMs\":104,\"timestamp\":1793355137280}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"toolResult\",\"toolCallId\":\"call_dcc2020555644b54adce78b4\",\"toolName\":\"bash\",\"content\":[{\"type\":\"text\",\"text\":\"(no output)\"}],\"isError\":false,\"durationMs\":104,\"timestamp\":1793355137280}}"
+    },
+    {
+      "received": "{\"type\":\"turn_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"toolCall\",\"id\":\"call_dcc2020555644b54adce78b4\",\"name\":\"bash\",\"arguments\":{\"command\":\"true\"}}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1804,\"output\":38,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":1842,\"cost\":{\"input\":0.00039688,\"output\":2.508e-05,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00042196000000000003}},\"stopReason\":\"toolUse\",\"timestamp\":1793355136144,\"responseId\":\"chatcmpl-6d23ccb0\",\"rawStopReason\":\"tool_calls\",\"durationMs\":1025,\"thinkingLevel\":\"low\"},\"toolResults\":[{\"role\":\"toolResult\",\"toolCallId\":\"call_dcc2020555644b54adce78b4\",\"toolName\":\"bash\",\"content\":[{\"type\":\"text\",\"text\":\"(no output)\"}],\"isError\":false,\"durationMs\":104,\"timestamp\":1793355137280}]}"
+    },
+    {
+      "received": "{\"type\":\"turn_start\"}"
+    },
+    {
+      "received": "{\"type\":\"queue_update\",\"steering\":[],\"followUp\":[]}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Stop running commands now and say only: steered.\"}],\"timestamp\":1793355136245}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Stop running commands now and say only: steered.\"}],\"timestamp\":1793355136245}}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"assistant\",\"content\":[],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"pending\",\"timestamp\":1793355137293}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_start\",\"contentIndex\":0}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"thinking_delta\",\"contentIndex\":0,\"delta\":\"sample\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_start\",\"contentIndex\":1}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":1,\"delta\":\"ste\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":1,\"delta\":\"ered\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":1,\"delta\":\".\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":1866,\"output\":18,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":13,\"totalTokens\":1884,\"cost\":{\"input\":0.00041052000000000005,\"output\":1.1880000000000001e-05,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.0004224000000000001}},\"assistantMessageEvent\":{\"type\":\"thinking_end\",\"contentIndex\":0,\"content\":\"Consider the sample request.\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":1866,\"output\":18,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":13,\"totalTokens\":1884,\"cost\":{\"input\":0.00041052000000000005,\"output\":1.1880000000000001e-05,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.0004224000000000001}},\"assistantMessageEvent\":{\"type\":\"text_end\",\"contentIndex\":1,\"content\":\"steered.\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"Consider the sample request.\",\"thinkingSignature\":\"example-signature\"},{\"type\":\"text\",\"text\":\"steered.\"}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1866,\"output\":18,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":13,\"totalTokens\":1884,\"cost\":{\"input\":0.00041052000000000005,\"output\":1.1880000000000001e-05,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.0004224000000000001}},\"stopReason\":\"stop\",\"timestamp\":1793355137293,\"responseId\":\"chatcmpl-6769d889\",\"rawStopReason\":\"stop\",\"durationMs\":933,\"thinkingLevel\":\"low\"}}"
+    },
+    {
+      "received": "{\"type\":\"turn_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"Consider the sample request.\",\"thinkingSignature\":\"example-signature\"},{\"type\":\"text\",\"text\":\"steered.\"}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1866,\"output\":18,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":13,\"totalTokens\":1884,\"cost\":{\"input\":0.00041052000000000005,\"output\":1.1880000000000001e-05,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.0004224000000000001}},\"stopReason\":\"stop\",\"timestamp\":1793355137293,\"responseId\":\"chatcmpl-6769d889\",\"rawStopReason\":\"stop\",\"durationMs\":933,\"thinkingLevel\":\"low\"},\"toolResults\":[]}"
+    },
+    {
+      "received": "{\"type\":\"agent_end\",\"messages\":[{\"role\":\"system\",\"content\":\"\",\"sections\":{\"preamble\":\"Example preamble\",\"tools\":\"Example tools\",\"rules\":\"Example rules\",\"docs\":\"Example docs\",\"addendum\":\"Example addendum\",\"cwd\":\"Example cwd\"},\"timestamp\":1793355134800,\"toolsAdded\":[{\"name\":\"read\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"offset\":{\"type\":\"number\",\"description\":\"Example parameter\"},\"limit\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"bash\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"command\"],\"properties\":{\"command\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"timeout\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"edit\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"edits\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"edits\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"oldText\",\"newText\"],\"properties\":{\"oldText\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"newText\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"write\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"content\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"content\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Run the shell command `true` with your bash tool five times, one call at a time.\"}],\"timestamp\":1793355134799},{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"Consider the sample request.\",\"thinkingSignature\":\"example-signature\"},{\"type\":\"text\",\"text\":\"I'll run `true` five times, one call at a time.\"},{\"type\":\"toolCall\",\"id\":\"call_13bced949fdb465588013e1b\",\"name\":\"bash\",\"arguments\":{\"command\":\"true\"}}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1715,\"output\":76,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":24,\"totalTokens\":1791,\"cost\":{\"input\":0.0003773,\"output\":5.016e-05,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00042746}},\"stopReason\":\"toolUse\",\"timestamp\":1793355134821,\"responseId\":\"chatcmpl-3ec22967\",\"rawStopReason\":\"tool_calls\",\"durationMs\":1218,\"thinkingLevel\":\"low\"},{\"role\":\"toolResult\",\"toolCallId\":\"call_13bced949fdb465588013e1b\",\"toolName\":\"bash\",\"content\":[{\"type\":\"text\",\"text\":\"(no output)\"}],\"isError\":false,\"durationMs\":85,\"timestamp\":1793355136134},{\"role\":\"assistant\",\"content\":[{\"type\":\"toolCall\",\"id\":\"call_dcc2020555644b54adce78b4\",\"name\":\"bash\",\"arguments\":{\"command\":\"true\"}}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1804,\"output\":38,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":1842,\"cost\":{\"input\":0.00039688,\"output\":2.508e-05,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00042196000000000003}},\"stopReason\":\"toolUse\",\"timestamp\":1793355136144,\"responseId\":\"chatcmpl-6d23ccb0\",\"rawStopReason\":\"tool_calls\",\"durationMs\":1025,\"thinkingLevel\":\"low\"},{\"role\":\"toolResult\",\"toolCallId\":\"call_dcc2020555644b54adce78b4\",\"toolName\":\"bash\",\"content\":[{\"type\":\"text\",\"text\":\"(no output)\"}],\"isError\":false,\"durationMs\":104,\"timestamp\":1793355137280},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Stop running commands now and say only: steered.\"}],\"timestamp\":1793355136245},{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"Consider the sample request.\",\"thinkingSignature\":\"example-signature\"},{\"type\":\"text\",\"text\":\"steered.\"}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1866,\"output\":18,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":13,\"totalTokens\":1884,\"cost\":{\"input\":0.00041052000000000005,\"output\":1.1880000000000001e-05,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.0004224000000000001}},\"stopReason\":\"stop\",\"timestamp\":1793355137293,\"responseId\":\"chatcmpl-6769d889\",\"rawStopReason\":\"stop\",\"durationMs\":933,\"thinkingLevel\":\"low\"}],\"willRetry\":false}"
+    },
+    {
+      "received": "{\"type\":\"agent_settled\",\"aborted\":false}"
+    }
+  ],
+  "events": [
+    "turnStarted",
+    {
+      "itemOpened": {
+        "item": "chatcmpl-3ec22967",
+        "kind": "message"
+      }
+    },
+    {
+      "textDelta": {
+        "item": "chatcmpl-3ec22967",
+        "text": "I'll run `true` five times, one call at a time."
+      }
+    },
+    {
+      "itemClosed": {
+        "item": "chatcmpl-3ec22967",
+        "outcome": "done"
+      }
+    },
+    {
+      "usage": {
+        "inputTokens": 1715,
+        "outputTokens": 76
+      }
+    },
+    {
+      "itemOpened": {
+        "item": "call_13bced949fdb465588013e1b",
+        "kind": {
+          "command": {
+            "line": "true"
+          }
+        }
+      }
+    },
+    {
+      "itemClosed": {
+        "item": "call_13bced949fdb465588013e1b",
+        "outcome": "done"
+      }
+    },
+    {
+      "usage": {
+        "inputTokens": 1804,
+        "outputTokens": 38
+      }
+    },
+    {
+      "itemOpened": {
+        "item": "call_dcc2020555644b54adce78b4",
+        "kind": {
+          "command": {
+            "line": "true"
+          }
+        }
+      }
+    },
+    {
+      "itemClosed": {
+        "item": "call_dcc2020555644b54adce78b4",
+        "outcome": "done"
+      }
+    },
+    {
+      "itemOpened": {
+        "item": "chatcmpl-6769d889",
+        "kind": "message"
+      }
+    },
+    {
+      "textDelta": {
+        "item": "chatcmpl-6769d889",
+        "text": "steered."
+      }
+    },
+    {
+      "itemClosed": {
+        "item": "chatcmpl-6769d889",
+        "outcome": "done"
+      }
+    },
+    {
+      "usage": {
+        "inputTokens": 1866,
+        "outputTokens": 18
+      }
+    },
+    "turnEnded"
+  ],
+  "transcript": [
+    {
+      "item": {
+        "role": "agent",
+        "parts": [
+          {
+            "kind": "text",
+            "text": "I'll run `true` five times, one call at a time."
+          }
+        ],
+        "at": "2026-10-30T10:12:26.085383Z"
+      },
+      "cursor": "0"
+    },
+    {
+      "item": {
+        "role": "tool",
+        "parts": [
+          {
+            "kind": "tool",
+            "callId": "call-1",
+            "name": "command",
+            "input": {
+              "line": "true"
+            },
+            "state": "done"
+          }
+        ],
+        "at": "2026-10-30T10:12:26.085383Z"
+      },
+      "cursor": "1"
+    },
+    {
+      "item": {
+        "role": "tool",
+        "parts": [
+          {
+            "kind": "tool",
+            "callId": "call-2",
+            "name": "command",
+            "input": {
+              "line": "true"
+            },
+            "state": "done"
+          }
+        ],
+        "at": "2026-10-30T10:12:26.085383Z"
+      },
+      "cursor": "2"
+    },
+    {
+      "item": {
+        "role": "agent",
+        "parts": [
+          {
+            "kind": "text",
+            "text": "steered."
+          }
+        ],
+        "at": "2026-10-30T10:12:26.085383Z"
+      },
+      "cursor": "3"
+    }
+  ],
+  "checksum": "sha256:259a54e556f952e42b2ac01f0405cb6def3d9c33a54bb582496094eb284aadeb"
+}

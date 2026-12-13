@@ -1,0 +1,248 @@
+import { noNoteWords, tidiedStanding, type Answer, type Described, type PressDone, type SetValue } from "../../protocol/src/index"
+import { doneAll, refused } from "./answers"
+
+export type Describing =
+  | { readonly kind: "statements"; readonly statements: string }
+  | { readonly kind: "note"; readonly name: string; readonly title: string; readonly statements: string }
+  | { readonly kind: "unnote"; readonly name: string }
+
+export type PreparedNote =
+  | { readonly kind: "prepared"; readonly card: string; readonly helpers: string }
+  | { readonly kind: "refused"; readonly reasons: readonly string[] }
+
+export type Statements = { readonly kind: "statements"; readonly statements: string } | { readonly kind: "refused"; readonly answer: Answer }
+
+const NOTE_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
+
+const statementOf = (name: string): string => name.replace(/-([a-z])/g, (_, next: string) => next.toUpperCase()).replace(/-([0-9])/g, "_$1")
+
+const HELPER_MARK = "__"
+
+const helpersOf = (statement: string): string => `${statement}${HELPER_MARK}`
+
+export const noteNameOf = (statement: string): string => statement.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`).replace(/_/g, "-")
+
+const STATEMENT = /^([A-Za-z_][A-Za-z0-9_]*) = ([A-Za-z]+)\(/
+
+const NOTE_AFTER = "Tendies"
+
+const NOTE_BEFORE = ["Plots", "Page"]
+
+type Head = { readonly name: string; readonly part: string }
+
+const headOf = (line: string): Head | null => {
+  const found = STATEMENT.exec(line)
+  return found === null ? null : { name: found[1]!, part: found[2]! }
+}
+
+const headsIn = (lines: readonly string[]): readonly Head[] => lines.flatMap((line) => headOf(line) ?? [])
+
+const listedAt = (line: string, name: string): number => line.search(new RegExp(`[[,]\\s*${name}\\s*[,\\]]`))
+
+const listedIn = (line: string, name: string): boolean => listedAt(line, name) >= 0
+
+type Anchor = { readonly line: string; readonly name: string; readonly side: "before" | "after" }
+
+const placed = ({ line, name, side }: Anchor, note: string): string => {
+  const pair = side === "before" ? `${note}, ${name}` : `${name}, ${note}`
+  return line.replace(new RegExp(`([[,]\\s*)${name}(\\s*[,\\]])`), `$1${pair}$2`)
+}
+
+const firstNoteIn = (lines: readonly string[], heads: readonly Head[]): Anchor | null => {
+  const notes = heads.filter((head) => head.part === "Card").map((head) => head.name)
+  const line = lines.find((one) => headOf(one)?.part !== "Card" && notes.some((note) => listedIn(one, note)))
+  if (line === undefined) return null
+  const first = notes.filter((note) => listedIn(line, note)).reduce((one, other) => (listedAt(line, other) < listedAt(line, one) ? other : one))
+  return { line, name: first, side: "before" }
+}
+
+const anchorOf = (lines: readonly string[], heads: readonly Head[], side: Anchor["side"], parts: readonly string[]): Anchor | null => {
+  const head = heads.find((one) => parts.includes(one.part))
+  const line = head === undefined ? undefined : lines.find((one) => listedIn(one, head.name))
+  return head === undefined || line === undefined ? null : { line, name: head.name, side }
+}
+
+const holderWith = (lines: readonly string[], name: string): string | null => {
+  const standing = lines.find((line) => headOf(line)?.name !== name && listedIn(line, name))
+  if (standing !== undefined) return standing
+  const heads = headsIn(lines)
+  const anchor = firstNoteIn(lines, heads) ?? anchorOf(lines, heads, "after", [NOTE_AFTER]) ?? anchorOf(lines, heads, "before", NOTE_BEFORE)
+  if (anchor !== null) return placed(anchor, name)
+  const root = lines.find((line) => line.startsWith("root = ") && line.endsWith("])"))
+  return root === undefined ? null : `${root.slice(0, -2)}, ${name}])`
+}
+
+const withoutListed = (line: string, name: string): string => {
+  const after = line.replace(new RegExp(`,\\s*${name}(?=\\s*[,\\]])`), "")
+  return after === line ? line.replace(new RegExp(`(?<=\\[)\\s*${name}\\s*(,\\s*)?`), "") : after
+}
+
+const refusedWith = (why: string): Statements => ({ kind: "refused", answer: refused("invalid", why) })
+
+export const NOTE_NAMED = "name a note with small letters and digits, its words joined by - and the first begun with a letter, as plan or pr-482-reads"
+
+const noteStatements = (lines: readonly string[], describer: Describer, note: Extract<Describing, { readonly kind: "note" }>): Statements => {
+  const { name, title, statements } = note
+  if (!NOTE_NAME.test(name)) return refusedWith(`the name ${JSON.stringify(name)} is not a note's name: ${NOTE_NAMED}`)
+  const statement = statementOf(name)
+  const taken = headsIn(lines).find((head) => head.name === statement)
+  if (taken !== undefined && taken.part !== "Card") return refusedWith(`the name ${JSON.stringify(name)} already names a part of your board that is not a note: name the note with another word`)
+  const prepared = describer.prepareNote(statement, helpersOf(statement), tidiedStanding(title), statements)
+  if (prepared.kind === "refused") return refusedWith(prepared.reasons.join("; "))
+  const holder = holderWith(lines, statement)
+  if (holder === null) return refusedWith("your board has no place a note can stand: write it into your garden's description with board.describe")
+  const parts = [prepared.card, ...(prepared.helpers === "" ? [] : [prepared.helpers]), holder]
+  return { kind: "statements", statements: parts.join("\n") }
+}
+
+export const notesIn = (text: string): readonly string[] => headsIn(text.split("\n")).flatMap((head) => (head.part === "Card" && !head.name.includes(HELPER_MARK) ? [noteNameOf(head.name)] : []))
+
+const unnoteStatements = (lines: readonly string[], name: string): Statements => {
+  const notes = notesIn(lines.join("\n"))
+  if (!notes.includes(name)) return refusedWith(noNoteWords(name, notes, "taken off", "your"))
+  const statement = statementOf(name)
+  const prefix = helpersOf(statement)
+  const helpers = headsIn(lines).filter((head) => head.name.startsWith(prefix)).map((head) => `${head.name} = null`)
+  const holders = lines.filter((line) => headOf(line)?.name !== statement && !headOf(line)?.name.startsWith(prefix) && listedIn(line, statement))
+  return { kind: "statements", statements: [`${statement} = null`, ...helpers, ...holders.map((line) => withoutListed(line, statement))].join("\n") }
+}
+
+const statementsFor = (kept: string, describing: Describing, describer: Describer): Statements => {
+  if (describing.kind === "statements") return { kind: "statements", statements: describing.statements }
+  const lines = kept.split("\n")
+  return describing.kind === "note" ? noteStatements(lines, describer, describing) : unnoteStatements(lines, describing.name)
+}
+
+export type Merged =
+  | { readonly kind: "described"; readonly text: string; readonly kit: number; readonly statements: readonly string[]; readonly dropped: readonly string[] }
+  | { readonly kind: "refused"; readonly reasons: readonly string[] }
+
+export type Sets = "words" | "one of" | "whole number" | "on or off" | "list" | "said"
+
+export type Act = { readonly kind: "pressed" } | { readonly kind: "set"; readonly sets: Exclude<Sets, "one of"> } | { readonly kind: "set"; readonly sets: "one of"; readonly options: readonly string[] }
+
+type Setting = Extract<Act, { readonly kind: "set" }>
+
+export type Pressable = { readonly word: string; readonly what: string; readonly act: Act }
+
+export type Describer = {
+  readonly merged: (kept: string, statements: string) => Merged
+  readonly pressesIn: (text: string) => readonly Pressable[]
+  readonly tendiesIn: (text: string) => readonly string[]
+  readonly prepareNote: (statement: string, helpers: string, title: string, statements: string) => PreparedNote
+  readonly valueChars: number
+  readonly kit: number
+}
+
+export type Pressing = { readonly word: string; readonly what: string; readonly done: PressDone }
+
+export const keptText = (described: Described): string => (described.kind === "described" ? described.text : "")
+
+export const describedFrom = (merged: Merged & { readonly kind: "described" }): Described => ({ kind: "described", text: merged.text, kit: merged.kit })
+
+export type TendyKept = "here" | "ended" | "unknown"
+
+export type KeptTendy = { readonly id: string; readonly name: string }
+
+const unkeptWords = (id: string, standing: TendyKept, kept: readonly KeptTendy[]): readonly string[] => {
+  if (standing === "here") return []
+  if (standing === "ended") return [`the Graph names ${id}, a Tendy that has ended: a Graph names only the Tendies kept here`]
+  return [`the Graph names ${id}, and no Tendy kept here has that id: the Tendies kept here are ${kept.map((one) => `${one.name} (${one.id})`).join(", ")}`]
+}
+
+export type TendiesKept = { readonly standingOf: (id: string) => TendyKept; readonly kept: () => readonly KeptTendy[] }
+
+const tendiesChecked = (merged: Merged, describer: Describer, tendies: TendiesKept): Merged => {
+  if (merged.kind === "refused") return merged
+  const reasons = describer.tendiesIn(merged.text).flatMap((id) => unkeptWords(id, tendies.standingOf(id), tendies.kept()))
+  return reasons.length === 0 ? merged : { kind: "refused", reasons }
+}
+
+export const describedAnswer = (merged: Merged): Answer =>
+  merged.kind === "described"
+    ? doneAll({ statements: [...merged.statements], dropped: [...merged.dropped] })
+    : refused("invalid", `The description was refused, so nothing was kept and your garden still shows what it did: ${merged.reasons.join("; ")}.`)
+
+export type DescribedBy = { readonly answer: Answer; readonly described: Described | null }
+
+export const describedBy = (describer: Describer, kept: string, describing: Describing, tendies: TendiesKept): DescribedBy => {
+  const statements = statementsFor(kept, describing, describer)
+  if (statements.kind === "refused") return { answer: statements.answer, described: null }
+  const merged = tendiesChecked(describer.merged(kept, statements.statements), describer, tendies)
+  return { answer: describedAnswer(merged), described: merged.kind === "described" ? describedFrom(merged) : null }
+}
+
+const quoted = (words: string): string => JSON.stringify(words)
+
+const listed = (items: readonly string[]): string => {
+  const said = items.map(quoted)
+  if (said.length === 0) return "nothing"
+  if (said.length === 1) return said[0]!
+  return `${said.slice(0, -1).join(", ")} and ${said[said.length - 1]!}`
+}
+
+const setWords = (word: string, sets: Sets, value: SetValue): string => {
+  if (sets === "on or off") return `turned ${word} ${value === true ? "on" : "off"}`
+  if (sets === "said") return `wrote ${quoted(String(value))} and pressed ${word}`
+  if (sets === "whole number") return `set ${word} to ${String(value)}`
+  if (Array.isArray(value)) return value.length === 0 ? `emptied ${word}` : `set ${word} to ${listed(value)}`
+  return value === "" ? `emptied ${word}` : `set ${word} to ${quoted(String(value))}`
+}
+
+const toldWords = (press: Pressable, done: PressDone): string => {
+  const word = quoted(press.word)
+  if (done.kind === "pressed" || press.act.kind === "pressed") return `The person pressed ${word} in your garden: ${press.what}`
+  return `The person ${setWords(word, press.act.sets, done.value)} in your garden: ${press.what}`
+}
+
+const SETS_WORDS: Readonly<Record<Exclude<Sets, "one of">, string>> = {
+  words: "is set to words",
+  "whole number": "is set to a whole number",
+  "on or off": "is turned on or off",
+  list: "is set to a list of words",
+  said: "sends the words the person wrote",
+}
+
+const charsOf = (value: SetValue): number => {
+  if (typeof value === "string") return value.length
+  if (Array.isArray(value)) return value.reduce((sum, one) => sum + one.length, 0)
+  return String(value).length
+}
+
+const setsWords = (act: Setting): string => (act.sets === "one of" ? `is set to one of ${listed(act.options)}` : SETS_WORDS[act.sets])
+
+const wrongValue = (act: Setting, value: SetValue): string | null => {
+  const shown = JSON.stringify(value)
+  const sets = act.sets
+  if (sets === "one of") return typeof value === "string" && act.options.includes(value) ? null : `${shown} is not one of them`
+  if (sets === "words") return typeof value === "string" ? null : `${shown} is not words`
+  if (sets === "whole number") return typeof value === "number" && Number.isInteger(value) && value >= 0 ? null : `${shown} is not one`
+  if (sets === "on or off") return typeof value === "boolean" ? null : `${shown} is neither`
+  if (sets === "list") return Array.isArray(value) ? null : `${shown} is not one`
+  if (typeof value !== "string") return `${shown} is not words`
+  return value.trim() === "" ? "none were written" : null
+}
+
+const NOTHING_TOLD = "nothing was told"
+
+const refusedPress = (press: Pressable, done: PressDone, most: number): Answer | null => {
+  const word = quoted(press.word)
+  if (press.act.kind === "pressed") return done.kind === "pressed" ? null : refused("invalid", `${word} is pressed, not set, so it carries no value: ${NOTHING_TOLD}`)
+  const act = press.act
+  const sets = act.sets
+  if (done.kind !== "set") return refused("invalid", `${word} ${setsWords(act)}, and this press carries none: ${NOTHING_TOLD}`)
+  const chars = charsOf(done.value)
+  if (chars > most) return refused("invalid", `the value set for ${word} is ${chars} characters, and a value holds at most ${most}, so ${NOTHING_TOLD}`)
+  const wrong = wrongValue(act, done.value)
+  return wrong === null ? null : refused("invalid", `${word} ${setsWords(act)}, and ${wrong}: ${NOTHING_TOLD}`)
+}
+
+export type PressFound = { readonly kind: "told"; readonly words: string } | { readonly kind: "refused"; readonly answer: Answer }
+
+export const pressFoundIn = (describer: Describer, name: string, described: Described, pressing: Pressing): PressFound => {
+  if (described.kind === "none") return { kind: "refused", answer: refused("denied", `${name}'s garden has no description, so it holds no press: ${NOTHING_TOLD}`) }
+  const press = describer.pressesIn(described.text).find((one) => one.word === pressing.word && one.what === pressing.what)
+  if (press === undefined) return { kind: "refused", answer: refused("denied", `${name}'s garden holds no press ${quoted(pressing.word)} that tells ${quoted(pressing.what)}, so ${NOTHING_TOLD}`) }
+  const wrong = refusedPress(press, pressing.done, describer.valueChars)
+  return wrong === null ? { kind: "told", words: toldWords(press, pressing.done) } : { kind: "refused", answer: wrong }
+}

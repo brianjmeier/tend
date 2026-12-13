@@ -1,0 +1,159 @@
+import { describe, expect, test } from "bun:test"
+
+import { CallName, defineRole, done, refused, runTool, type Answer, type Host, type Json, type Tend } from "tend"
+import { contract, garden } from "tend/testing"
+
+import push from "./index"
+
+const LEASE = "0123456789abcdef0123456789abcdef01234567"
+
+const role = (id: string, tools: readonly string[]) =>
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+
+const planted = () => garden({ toolkits: [push], roles: [role("builder", ["push.push", "push.squash"]), role("reader", [])] })
+
+const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
+
+const hostAnswering = (answer: Answer): { readonly host: Host; readonly reached: () => number } => {
+  let reached = 0
+  const answered = async (): Promise<Answer> => {
+    reached += 1
+    return answer
+  }
+  const host = new Proxy({ push: answered, squash: answered } as Partial<Host>, {
+    get: (verbs, verb: string) => verbs[verb as keyof Host] ?? (() => { throw new Error(`${verb} is not in this test`) }),
+  }) as Host
+  return { host, reached: () => reached }
+}
+
+const runOn = (host: Host, worn: Tend, action: "push" | "squash", input: Json): Promise<Answer> =>
+  runTool({ host, caller: worn.caller, madeBy: worn.madeBy, machine: worn.machine, build: worn.build, builtFrom: worn.builtFrom, world: worn.world, folders: "/machines/mac/toolkits", store: worn.store, toolkit: push.id }, CallName.spelled(`push.${action}`), push.tools[action]!, input)
+
+describe("push.push", () => {
+  test("asks the host to fast-forward the caller's branch and answers what the host answered", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const answer = await builder.call("push.push", { branch: "feature/edge" })
+    expect(answer).toEqual(done("pushed", "refs/heads/feature/edge"))
+    expect(g.record().pushes).toEqual([{ by: builder.caller.who, push: { to: "refs/heads/feature/edge", lease: null } } as never])
+    expect(g.world.processes.ran()).toEqual([])
+  })
+
+  test("asks the host to replace the remote branch only under the lease the input names", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    await builder.call("push.push", { branch: "feature/edge", lease: LEASE })
+    expect(g.record().pushes).toEqual([{ by: builder.caller.who, push: { to: "refs/heads/feature/edge", lease: LEASE } } as never])
+  })
+
+  test("a refusal from the host reaches the agent unchanged, with its reason", async () => {
+    const worn = planted().wear("builder")
+    const refusals = [
+      refused("unreachable", "t-builder runs on another machine, devbox: push from there"),
+      refused("denied", "refs/heads/main is not the branch your worktree holds: it holds feature/edge"),
+      refused("denied", "refs/heads/feature/edge was rejected: the remote moved past the lease"),
+    ]
+    for (const answer of refusals) {
+      const { host } = hostAnswering(answer)
+      expect(await runOn(host, worn, "push", { branch: "feature/edge", lease: LEASE })).toEqual(answer)
+    }
+  })
+
+  test("a branch or lease git could read as an option or a range is refused before the host hears it", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const inputs: readonly Json[] = [{ branch: "--force" }, { branch: "-f" }, { branch: "" }, { branch: "a..b" }, { branch: "HEAD" }, { branch: "main", lease: "--force" }, { branch: "main", lease: "not-a-commit" }]
+    for (const input of inputs) expect(kindOf(await builder.call("push.push", input))).toBe("invalid")
+    expect(g.record().pushes).toEqual([])
+  })
+
+  test("no input names another Tendy or another worktree: such a field is refused and nothing is pushed", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const extras: readonly Json[] = [{ branch: "main", worktree: "/elsewhere" }, { branch: "main", tendy: "t-other" }, { branch: "main", by: "t-other" }]
+    for (const extra of extras) {
+      expect(kindOf(await builder.call("push.push", extra))).toBe("invalid")
+    }
+    expect(g.record().pushes).toEqual([])
+  })
+
+  test("a role that does not pick push is denied and nothing is pushed or squashed", async () => {
+    const g = planted()
+    const reader = g.wear("reader")
+    expect(kindOf(await reader.call("push.push", { branch: "main" }))).toBe("denied")
+    expect(kindOf(await reader.call("push.squash", { base: "main", message: "one" }))).toBe("denied")
+    expect(g.record().pushes).toEqual([])
+    expect(g.record().squashes).toEqual([])
+  })
+})
+
+describe("push.squash", () => {
+  test("asks the host to squash onto the base named, with the message given, and answers the commit", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const answer = await builder.call("push.squash", { base: "main", message: "feat: one commit" })
+    expect(answer.kind).toBe("done")
+    expect(answer.kind === "done" ? answer.done.squashed : null).toMatch(/^[0-9a-f]{40}$/)
+    expect(g.record().squashes).toEqual([{ by: builder.caller.who, base: "main", message: "feat: one commit" } as never])
+    expect(g.world.processes.ran()).toEqual([])
+  })
+
+  test("a refusal from the host reaches the agent unchanged, with its reason", async () => {
+    const worn = planted().wear("builder")
+    const answer = refused("gone", "the worktree at /work/edge is gone")
+    const { host, reached } = hostAnswering(answer)
+    expect(await runOn(host, worn, "squash", { base: "main", message: "feat: one" })).toEqual(answer)
+    expect(reached()).toBe(1)
+  })
+
+  test("a base or message git could read as an option, or an empty message, is refused before the host hears it", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const inputs: readonly Json[] = [
+      { base: "--onto=evil", message: "one" },
+      { base: "-", message: "one" },
+      { base: "a..b", message: "one" },
+      { base: "main", message: "" },
+      { base: "main", message: "   \n" },
+      { base: "main", message: "--amend" },
+      { base: "main", message: "one", worktree: "/elsewhere" },
+    ]
+    for (const input of inputs) expect(kindOf(await builder.call("push.squash", input))).toBe("invalid")
+    expect(g.record().squashes).toEqual([])
+  })
+})
+
+describe("push.stand", () => {
+  test("a name that is a ref, a remote's branch or git's own, not a branch, is refused in words that give the bare name, and the worktree stays", async () => {
+    const g = garden({ toolkits: [push], roles: [role("builder", ["push.stand"])] })
+    const builder = g.wear("builder")
+    if (builder.caller.who.kind !== "tendy") throw new Error("the garden wore no Tendy")
+    g.worktree(builder.caller.who.tendy, "https://example.com/o/shed.git")
+    const names = ["refs/heads/main", "origin/main", "heads/main", "FETCH_HEAD", "refs/tags/v1"]
+    const answers = await Promise.all(names.map((branch) => builder.call("push.stand", { branch })))
+    expect(answers).toEqual([
+      refused("invalid", "refs/heads/main names a ref, not a branch: name the branch alone, as main"),
+      refused("invalid", "origin/main names a ref, not a branch: name the branch alone, as main"),
+      refused("invalid", "heads/main names a ref, not a branch: name the branch alone, as main"),
+      refused("invalid", "FETCH_HEAD is a name git keeps for itself, not a branch: name the branch alone"),
+      refused("invalid", "refs/tags/v1 names a ref, not a branch: name the branch alone, as v1"),
+    ])
+    expect(g.record().moves).toEqual([])
+  })
+})
+
+contract.branches(async (toolkits, roles) => {
+  const g = garden({ toolkits, roles })
+  return {
+    stand: async (role, remote) => {
+      const tend = g.wear(role)
+      if (tend.caller.who.kind !== "tendy") throw new Error("the garden wore no Tendy")
+      g.worktree(tend.caller.who.tendy, remote)
+      return tend
+    },
+    commit: async (tend) => {
+      if (tend.caller.who.kind !== "tendy") throw new Error("the garden wore no Tendy")
+      g.commitIn(tend.caller.who.tendy)
+    },
+  }
+}, push)

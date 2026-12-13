@@ -1,0 +1,68 @@
+{
+  "program": "pi",
+  "version": "1.4.0",
+  "scenario": "stopMidTurn",
+  "recorded": "2026-10-30T10:12:50.384877Z",
+  "traffic": [
+    {
+      "sent": "{\"id\":\"tend-1\",\"message\":\"Count from one to forty in words, one number per line, with nothing else.\",\"type\":\"prompt\"}"
+    },
+    {
+      "received": "{\"type\":\"extension_error\",\"extensionPath\":\"[redacted]/conversation/pi/tend.ts\",\"event\":\"register_mcp_server\",\"error\":\"MCP server \\\"tend\\\" is registered, but no loaded extension connects MCP servers; another extension may have replaced the built-in MCP support\"}"
+    },
+    {
+      "received": "{\"id\":\"tend-1\",\"type\":\"response\",\"command\":\"prompt\",\"success\":true,\"data\":{\"disposition\":\"started\"}}"
+    },
+    {
+      "received": "{\"type\":\"agent_start\"}"
+    },
+    {
+      "sent": "{\"type\":\"abort\"}"
+    },
+    {
+      "received": "{\"type\":\"turn_start\"}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"system\",\"content\":\"\",\"sections\":{\"preamble\":\"Example preamble\",\"tools\":\"Example tools\",\"rules\":\"Example rules\",\"docs\":\"Example docs\",\"addendum\":\"Example addendum\",\"cwd\":\"Example cwd\"},\"timestamp\":1793355162537,\"toolsAdded\":[{\"name\":\"read\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"offset\":{\"type\":\"number\",\"description\":\"Example parameter\"},\"limit\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"bash\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"command\"],\"properties\":{\"command\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"timeout\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"edit\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"edits\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"edits\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"oldText\",\"newText\"],\"properties\":{\"oldText\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"newText\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"write\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"content\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"content\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}}]}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"system\",\"content\":\"\",\"sections\":{\"preamble\":\"Example preamble\",\"tools\":\"Example tools\",\"rules\":\"Example rules\",\"docs\":\"Example docs\",\"addendum\":\"Example addendum\",\"cwd\":\"Example cwd\"},\"timestamp\":1793355162537,\"toolsAdded\":[{\"name\":\"read\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"offset\":{\"type\":\"number\",\"description\":\"Example parameter\"},\"limit\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"bash\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"command\"],\"properties\":{\"command\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"timeout\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"edit\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"edits\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"edits\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"oldText\",\"newText\"],\"properties\":{\"oldText\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"newText\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"write\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"content\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"content\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}}]}}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Count from one to forty in words, one number per line, with nothing else.\"}],\"timestamp\":1793355162536}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Count from one to forty in words, one number per line, with nothing else.\"}],\"timestamp\":1793355162536}}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"assistant\",\"content\":[],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"aborted\",\"timestamp\":1793355162557,\"errorMessage\":\"Request aborted\",\"durationMs\":159,\"thinkingLevel\":\"low\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"aborted\",\"timestamp\":1793355162557,\"errorMessage\":\"Request aborted\",\"durationMs\":159,\"thinkingLevel\":\"low\"}}"
+    },
+    {
+      "received": "{\"type\":\"turn_end\",\"message\":{\"role\":\"assistant\",\"content\":[],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"aborted\",\"timestamp\":1793355162557,\"errorMessage\":\"Request aborted\",\"durationMs\":159,\"thinkingLevel\":\"low\"},\"toolResults\":[]}"
+    },
+    {
+      "received": "{\"type\":\"agent_end\",\"messages\":[{\"role\":\"system\",\"content\":\"\",\"sections\":{\"preamble\":\"Example preamble\",\"tools\":\"Example tools\",\"rules\":\"Example rules\",\"docs\":\"Example docs\",\"addendum\":\"Example addendum\",\"cwd\":\"Example cwd\"},\"timestamp\":1793355162537,\"toolsAdded\":[{\"name\":\"read\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"offset\":{\"type\":\"number\",\"description\":\"Example parameter\"},\"limit\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"bash\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"command\"],\"properties\":{\"command\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"timeout\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"edit\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"edits\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"edits\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"oldText\",\"newText\"],\"properties\":{\"oldText\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"newText\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"write\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"content\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"content\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Count from one to forty in words, one number per line, with nothing else.\"}],\"timestamp\":1793355162536},{\"role\":\"assistant\",\"content\":[],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"aborted\",\"timestamp\":1793355162557,\"errorMessage\":\"Request aborted\",\"durationMs\":159,\"thinkingLevel\":\"low\"}],\"willRetry\":false}"
+    },
+    {
+      "received": "{\"type\":\"agent_settled\",\"aborted\":true}"
+    },
+    {
+      "received": "{\"type\":\"response\",\"command\":\"abort\",\"success\":true}"
+    }
+  ],
+  "events": [
+    "turnStarted",
+    {
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0
+      }
+    },
+    "turnEnded"
+  ],
+  "transcript": [],
+  "checksum": "sha256:72491e2b4eba9adb8cb59c2229df9638a2d2f946e772dbb16cf2141bd48ec9e7"
+}

@@ -1,0 +1,1471 @@
+import { TEND_HAND, PERSON_ZONE, zoneOr, type WordsFound, type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
+import { SEAL_VERSION } from "../../../packages/protocol/src/seal"
+import { programOf, programsFound, shownNamesOf, type Adapters, type Made } from "../../../packages/programs/src/adapters"
+import { NO_SIGNS } from "../../../packages/programs/src/spent"
+import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type Chosen, type Here as ProgramsHere, type ProgramEntry } from "../../../packages/programs/src/entries"
+import { onDaemon } from "../../../packages/programs/src/environment"
+import { programToolsRefusal } from "../../../packages/programs/src/index"
+import type { Repo } from "../../../packages/repo/src/index"
+import { admission } from "../../../packages/tend/src/admission"
+import { knownBySources, publishedSources } from "../../../packages/tend/src/starts"
+import { done, doneAll, refusal as refusalWith, refused } from "../../../packages/tend/src/answers"
+import { choiceRefusal, chooserRefusal, HERE, heldRefusal, repositoriesAnswer, type Works } from "../../../packages/tend/src/repository"
+import { pressElsewhereWords } from "../../../packages/tend/src/press"
+import { fetchedIn } from "../../../packages/tend/src/fetched"
+import { keptText, notesIn } from "../../../packages/tend/src/describe"
+import { cannotTake, refusesNothing, type SettingDecl } from "../../../packages/tend/src/declare"
+import { gardenHolds, getTendy, standsIn, type Gated } from "../../../packages/tend/src/ports"
+import { appCredential, installUnder } from "../../../packages/world/src/install"
+import type { Data } from "../../../packages/view/src/index"
+import { nowAt, tokenOf, type BuiltFrom, type MachineId, type World } from "../../../packages/world/src/index"
+import { HIDDEN_ANSWER, hiddenAnswer, openAsks, SAID_INSTEAD, takenOf, type Asks, type InName } from "./asks/index"
+import { alwaysAllowing, DECISIONS, HOME_STOPPED, HOME_UNREACHED, REFUSED, refusalAsks, toolWordsIn } from "./gate/asked"
+import { openPaletteRuns } from "./palette/index"
+import { reviveCut } from "./boot/revive"
+import { madeHere, refusedUnder } from "./boot/folder"
+import { catalogs, type Catalogs } from "./catalogs/index"
+import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, forgetSavedTemplates, heldShown, type Place } from "./boards/index"
+import { views, viewsToolkit } from "./boards/views"
+import { comments } from "./comments/index"
+import type { Diagnostics, LogGroup, Stamp } from "./diagnostics/index"
+import { isStartPhase, reportedGroupsOf, reportOf, stepsOf, type Steps } from "./diagnostics/start-phases"
+import { draws, drawnIn, forgotten } from "./draws/index"
+import { KIT_DESCRIBER } from "../../../packages/kit/src/index"
+import { descriptions } from "./descriptions/index"
+import { isolate, type IsolateCommand } from "./isolate/index"
+import { listeners, type Listeners } from "./listeners/index"
+import { reachedAgain, type Link, type ListedAt, type Served } from "./link/index"
+import { loadCode, type Build } from "./loader/index"
+import { yoursOf } from "./loader/yours"
+import { appliedOn } from "./machines/applied"
+import { callerOf, farServed, onceStarted, serveFar, ticksOf, type Procedure } from "./machines/far"
+import { endedRefusal } from "./machines/forwarded"
+import { FAR_LISTED, farLine, listingOf, listings, type KeptByTendy, type Relayed } from "./machines/listings"
+import { knownByIn, type KnownByOf } from "./tendies/known-by"
+import { farEntriesOf, shown } from "./machines/shown"
+import { askedAgain, forPeers, hostingOf, route, type RouteOptions } from "./machines/route"
+import { heardKept } from "./machines/heard"
+import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
+import { chooseThere, machinesHeld } from "../../../packages/tend/src/machines"
+import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
+import { ownPacked } from "./machines/own"
+import { machineSignIns } from "./machines/sign-in"
+import { handedAt, handedFolders, handedYours } from "./machines/handed"
+import { FAR_BUILD } from "./machines/linking"
+import { FAR_LIVE, farLive, liveFollow } from "./machines/live"
+import type { LiveNext } from "./turns/live"
+import { sshHostsOf } from "./machines/ssh-hosts"
+import { foldersUnder, knownFoldersOf } from "./folders/index"
+import { openHere } from "./machines/take-over"
+import { openWaits } from "./machines/waiting"
+import { mail } from "./mail/index"
+import { accountOf, ANYTHING, cardsInOrder, isAccounts, laddersIn, models, type FallbackItem, type ModelsOptions, type Usable } from "./models/index"
+import { accounts } from "./models/accounts"
+import { signIns } from "./models/sign-in"
+import { recents } from "./models/recents"
+import { findWords } from "../../../packages/tend/src/live-words"
+import { listedOf, loadedCatalogue, mcpName, toolkitsInUse, type Listed, type Registry } from "./registry/index"
+import { runs, workFolder, type Helper } from "./runs/index"
+import { runtime as callRuntime, type Runtime } from "./runtime/index"
+import { outageGroups } from "./gate/outage"
+import { rosterLookup } from "./runtime/ports"
+import { callsOf, holding, programToolsFor, programToolsOf, roleHeld } from "../../../packages/tend/src/holding"
+import type { DaemonRuntime } from "./scope/daemon-runtime"
+import { ownTask, type Report } from "./scope/task"
+import { finishing } from "./finishing/index"
+import { writtenBy } from "./runtime/written"
+import { PHONE_ON, PHONE_RELAY, PHONE_SETTINGS, phone, phoneTurnOf, UNPAIRS_ITSELF } from "./phone/index"
+import { PHONE_RELAY_HERE, RELAY_HERE_PORT, relayRunner } from "./phone/relay-here"
+import { phonePageOf } from "./phone/pages"
+import { eraser } from "../../../packages/tend/src/erase"
+import { placer } from "../../../packages/tend/src/place"
+import { ASKED, claimOf, claimed, doorOf, handOf, madeBy, procedure, reading, serve, type Caller, type Handler, type Read as Answered } from "./serve/index"
+import { eachChange, pulse } from "./serve/pulse"
+import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
+import { chosenHere, declarationsOf, settingsOn, type Chosen as SettingChosen, type Declarations, type Moved, type SecretStore } from "./settings/index"
+import { SNOOZE_ROLE, SNOOZE_ROLE_SETTING, snoozeRoleOf, APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
+import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying, type SecretCarrier } from "./mcp-proxy/index"
+import { redefining } from "./mcp-proxy/redefined"
+import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
+import { gitReach } from "./git-reach"
+import { carriersIn } from "./plugins/carriers"
+import { gitFetch, GIT_TRANSPORTS } from "./plugins/git"
+import type { HeldRepositories } from "./tendies/place"
+import { linesKept, NO_FOLDER_FOR_PLUGINS, pluginsOf, PLUGINS_WHERE_YOU_SIT, type HeldId, type Serving, type YourPlace } from "./plugins/index"
+import { pluginsToolkit } from "./plugins/toolkit"
+import { derivedToolkit } from "../../../packages/tend/src/derived"
+import { moveToolkits } from "../../../packages/tend/src/moves"
+import { asItsTendy } from "../../../packages/tend/src/tend"
+import { settingsChanging, settingsToolkits, type Changing } from "./settings/change"
+import { secretHandles } from "./settings/handles"
+import { openProposals } from "./proposals/index"
+import { toolkitOffers } from "./proposals/toolkits"
+import { regionsProposed, type Garden } from "./proposals/boards"
+import { deletionsProposed, namesProposed } from "./proposals/tendies"
+import { picksRead, roleRuns } from "./settings/roles"
+import { startsByTheTool } from "../../../packages/tend/src/starting"
+import { holderLine, holderWords, type Holder } from "./state/holder"
+import { fellBackWords, importedWords, keptWords, namedLandings, openBuildWriter, type PartKey } from "./state/index"
+import { openTendies, type Tendies } from "./tendies/index"
+import { movesKept, movesOn } from "./tendies/moves"
+import { homeCopy } from "./tendies/home-copy"
+import { FAR_ZONE, zonesTold } from "./machines/zone"
+import { FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY, homeGated, homeMoves, homeWritesGate, unlinkMovingWords } from "./tendies/home-move"
+import { releaseMinutes, RELEASE_OPTIONS, releasing, NEVER_RELEASED } from "./tendies/release"
+import { routing, type Routing } from "./tendies/routing"
+import { conversations, routeNamesOf, type RouteNames } from "./turns/index"
+import { fenced, holdDoor, updates } from "./update/index"
+import { attached, sweepEvery as sweepFilesEvery } from "./attached/index"
+import { downloads, localSource, whenEnded, remoteSource, type Asking, type Changed } from "./downloads/index"
+import { gives } from "./gives/index"
+import { storedOn } from "./stored/index"
+import { SNOOZING, snoozesOn } from "./snoozes/index"
+import { worktreeActs } from "./worktrees/acts"
+import { fetchedRepo } from "./worktrees/fetched"
+import { faultWords, strays, sweepEvery, worktrees } from "./worktrees/index"
+import { givenAnswer, strayGroups, worktreesToolkit } from "./worktrees/give-up"
+import { askedAgainAnswer, modelsToolkit } from "./catalogs/again"
+import { terminals } from "./terminals/index"
+import { terminalVerbs } from "./terminals/verbs"
+import { terminalFollow } from "./terminals/stream"
+import { loginShell } from "./terminals/login-shell"
+
+export { refusedUnder } from "./boot/folder"
+export { START_PHASES } from "./diagnostics/start-phases"
+export { GATE_SAFETY, safetyOf } from "./settings/tend"
+
+export type Composition = {
+  readonly world: World
+  readonly runtime: DaemonRuntime
+  readonly adapters: Adapters
+  readonly helper: Helper
+  readonly isolate: IsolateCommand
+  readonly build: Build
+  readonly report: Report
+  readonly repo: Repo
+  readonly worktrees: string
+  readonly holder: Holder
+  readonly machine: ThisMachine
+  readonly under: string
+  readonly code: string
+  readonly sdk: string
+  readonly home: string
+  readonly models: ModelSettings
+  readonly secrets: SecretStore
+  readonly mcpSecretCarrier: SecretCarrier
+  readonly buildId: BuildId
+  readonly builtFrom: BuiltFrom
+  readonly diagnostics: Pick<Diagnostics, "phase" | "held" | "stamps" | "log" | "groups">
+}
+
+export type ModelSettings = Pick<ModelsOptions, "fenceOf" | "credentials">
+
+export const NO_MODEL_SETTINGS: ModelSettings = { fenceOf: () => ANYTHING, credentials: () => [] }
+
+export type Composed =
+  | { readonly kind: "running"; readonly socket: string; readonly credential: string; readonly swapped: Promise<void> }
+  | { readonly kind: "refused"; readonly why: string }
+
+const SAFETY_REVIEWER = RoleId.spelled("safety-reviewer")
+
+const DECISIONS_SETTING = SettingId.spelled(DECISIONS)
+
+const CREDENTIAL_BYTES = 32
+
+export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers")
+
+const MCP_PROXY_SERVERS_SETTING: SettingDecl = { id: MCP_PROXY_SERVERS, label: "MCP servers", default: [], control: MCP_PROXY_SERVERS_LIST, refuses: (value) => mcpProxyServersRefusal(value, []), critical: { why: "it runs programs and reaches addresses for every Tendy on this machine" } }
+
+const TEND_SETTINGS: readonly SettingDecl[] = [
+  GATE_SAFETY_SETTING,
+  { id: AUTOMATIONS, label: "Automations", default: "off", control: { kind: "select", options: AUTOMATIONS_OPTIONS }, refuses: refusesNothing, critical: { why: "it starts work on a clock and hands pull requests on to be fixed" } },
+  REPOSITORY_SETTING,
+  { id: PROGRAMS, label: "Programs", default: [], control: { kind: "programs", list: PROGRAMS_LIST }, refuses: programsRefusal, critical: { why: "it decides which programs Tendies run on, on which of your seats" } },
+  MODELS_LADDERS_SETTING,
+  MODELS_BANNED_SETTING,
+  MODELS_SPENT_SETTING,
+  { id: MODELS_RELEASE, label: "Stop a rested Tendy's program", default: NEVER_RELEASED, control: { kind: "select", options: RELEASE_OPTIONS }, refuses: refusesNothing, critical: null },
+  ROLES_CARRY_SETTING,
+  ROLES_BOARD_SETTING,
+  FIRST_RUN_SETTING,
+  LINKED_SETTING,
+  { id: APPEARANCE, label: "Appearance", default: "system", control: { kind: "select", options: [{ value: "light", words: "Light" }, { value: "dark", words: "Dark" }, { value: "system", words: "System" }] }, refuses: refusesNothing, critical: null },
+  MCP_PROXY_SERVERS_SETTING,
+  CODE_OWN_SETTING,
+  ...PHONE_SETTINGS,
+  ...OVERLAY_SETTINGS,
+  SNOOZE_ROLE_SETTING,
+]
+
+const KEY_BYTES = 16
+
+const unguessable = (world: World): string => tokenOf(world.random, KEY_BYTES)
+
+const MADE_HERE = "tend-daemon-folder"
+
+export const callOf =
+  (registry: () => Pick<Registry, "toolkits">): ((programTool: string) => string) =>
+  (programTool) =>
+    registry()
+      .toolkits()
+      .flatMap(callsOf)
+      .find((call) => programTool === mcpName(call) || programTool.endsWith(`__${mcpName(call)}`)) ?? programTool
+
+type Read = { readonly kind: "gated"; readonly gated: Gated } | { readonly kind: "refused"; readonly answer: GateAnswer }
+
+export const gatedOf = (call: ProgramCall): Read => {
+  if (call.call !== "command") return { kind: "gated", gated: { kind: "program", tool: call.tool, input: call.input, callKind: call.call, subject: call.subject, cwd: call.cwd } }
+  if (call.subject === null) return { kind: "refused", answer: { kind: "refuse", reason: `${call.tool} was sent as a command with no command line` } }
+  return { kind: "gated", gated: { kind: "command", line: call.subject, cwd: call.cwd } }
+}
+
+
+const keptDraft = (tendy: TendyId): Done => doneOf("kept", tendy)
+
+const untold = (why: string): AnswerOf<"tendies.told"> => ({ kind: "refused", refusal: refusalWith("denied", why) })
+
+const GIVES_IN_TENDS_HAND = "the files a machine gives are read in Tend's hand alone, by the daemon on the machine the person sits at"
+
+const inTendsHand = (as: Caller): boolean => as.kind === "runtime" && as.hand.kind === "tend"
+
+const DOWNLOADS_HERE = "downloads run on the machine the person sits at, and this daemon is one it links"
+
+const noShelf = <A>(): Answered<A> => ({ kind: "refused", error: "invalid", why: DOWNLOADS_HERE })
+
+const changedRead = (changed: Changed): Answered<Download> => (changed.kind === "download" ? answered(changed.download) : { kind: "refused", error: "invalid", why: changed.why })
+
+const RUN_IN_TENDS_HAND = "tools.run is asked in Tend's hand alone: a toolkit runs one of its own tools on a machine through its own code, never in a Tendy's hand"
+
+const answeredRead = <A>(read: Proxying<A>): Answered<A> => (read.kind === "answered" ? answered(read.value) : { kind: "refused", error: "invalid", why: read.why })
+
+const clientIdOf = (signIn: McpProxySignIn): string | null => (signIn.kind === "brought" ? signIn.clientId : null)
+
+const mcpProxyDone = <A>(read: Proxying<A>, field: string, value: (answer: A) => Json): Answer => (read.kind === "answered" ? done(field, value(read.value)) : refused("invalid", read.why))
+
+const gardenOfBoard = (board: Subject, root: TendyId | null): TendyId | null => {
+  if (board.kind === "tendy") return board.tendy
+  return board.kind === "home" ? root : null
+}
+
+export const compose = async (composition: Composition): Promise<Composed> => {
+  const { diagnostics, world } = composition
+  const startedAt = world.clock.monotonic()
+  const before = diagnostics.stamps().length
+  const steps = stepsOf(diagnostics.phase)
+  const phases = (): readonly Stamp[] => diagnostics.stamps().slice(before).filter((stamp) => isStartPhase(stamp.name))
+  const composed = await composeIn(composition, steps, phases).finally(() => steps.end())
+  if (composed.kind !== "running") return composed
+  const stamped = phases()
+  const words = `started in ${Math.round(world.clock.monotonic() - startedAt)} ms: ${stamped.map((stamp) => `${stamp.name} ${Math.round(stamp.ms)} ms`).join(", ")}`
+  diagnostics.log({ kind: "start", reason: "started", subject: "the daemon", words })
+  return composed
+}
+
+const composeIn = async (composition: Composition, steps: Steps, phases: () => readonly Stamp[]): Promise<Composed> => {
+  const { world, runtime, adapters, helper, build, report, repo: heldRepo, holder, machine: here, under, code, sdk, home, models: modelSettings, secrets, buildId, builtFrom, diagnostics } = composition
+  const workIn = workFolder(world.files, under)
+  const machine = machineOf(here)
+  const { repo, fetches } = fetchedRepo(heldRepo, world.clock)
+  await steps.next("the folder")
+  const refusal = await refusedUnder(world, under, home)
+  if (refusal !== null) return { kind: "refused", why: refusal }
+  await madeHere(world, under)
+  const trees = worktrees(repo, world.files, composition.worktrees)
+  if ("kind" in trees) return { kind: "refused", why: trees.why }
+  const state = `${under}/state`
+  await steps.next("the state document")
+  const opened = await openHere(here, () => openBuildWriter({ files: world.files, clock: world.clock, databases: namedLandings(world.databases, diagnostics.held) }, state, holderLine(holder), buildId), diagnostics.log, world.clock)
+  if (opened.kind === "held") return { kind: "refused", why: `${state} is held by ${holderWords(opened.holder)}: another daemon runs on this folder` }
+  if (opened.kind === "still-held") return { kind: "refused", why: `${state} is still held by ${holderWords(opened.holder)}, which was asked to stop and did not let go` }
+  if (opened.kind === "newer") return { kind: "refused", why: `${state} was written by a newer daemon (state version ${opened.version})` }
+  const own = opened.writer
+  let homeGate: (key: PartKey, value: Json | null, was: Json | null) => string | null = () => null
+  const writer = homeGated(own, (key, value, was) => homeGate(key, value, was))
+  await forgetSavedTemplates(writer, report)
+  if (opened.kept !== null) diagnostics.log({ kind: "start", reason: "kept the state document", subject: state, words: keptWords(opened.kept) })
+  if (opened.fellBack !== null) diagnostics.log({ kind: "start", reason: "fell back on older state", subject: state, words: fellBackWords(opened.fellBack) })
+  if (opened.imported !== null) diagnostics.log({ kind: "start", reason: "brought the old state document in", subject: state, words: importedWords(opened.imported, state) })
+  let calls: Runtime | null = null
+  let schedule: Listeners | null = null
+  let changing: Changing
+  const againOn = async (board: Subject, source: SourceBinding): Promise<AgainAnswer> => {
+    const garden = gardenOfBoard(board, roster.root())
+    if (garden === null || schedule === null) return { kind: "refused", words: `Again reads a source on Home's board or a Tendy's, and the ${board.kind} page has none` }
+    return schedule.again(garden, source)
+  }
+  const readingsFor = (garden: TendyId, sources: readonly SourceBinding[]): readonly Reading[] => (schedule === null ? [] : schedule.readings(garden, sources))
+  const knownByNow = (): KnownByOf => knownByIn(schedule === null ? [] : schedule.published(), knownBySources(registry().toolkits()))
+  let asking: Asks | null = null
+  let routed: Routing | null = null
+  let catalogued: Catalogs | null = null
+  let followed: Promise<void> = Promise.resolve()
+  let strayed: Promise<void> = Promise.resolve()
+  const unrouting = new AbortController()
+  runtime.scope("serve").own(async () => {
+    unrouting.abort()
+    await followed
+    await strayed
+    schedule?.stop()
+    await catalogued?.stop()
+    await calls?.stop()
+    await asking?.stop()
+    await writer.close()
+  })
+  const loading = new AbortController()
+  runtime.scope("serve").own(() => loading.abort())
+  await steps.next("the code")
+  const mcpProxyServersHere = (): readonly McpProxyServer[] => mcpProxyServersIn(valueOf(settings.here(MCP_PROXY_SERVERS)))
+  const redefined = redefining(() => registry().toolkits(), mcpProxyServersHere)
+  const proxying = mcpProxy({ machine, servers: mcpProxyServersHere, shown: redefined.shown, secrets, fetch: fetchOver(world.http), secretCarrier: composition.mcpSecretCarrier, randomKey: () => unguessable(world), redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: buildId })
+  const named = (): readonly string[] => ownFoldersOf(chosenHere(writer.doc(), CODE_OWN))
+  const codeAsked = async (): Promise<readonly string[]> => [code, ...(here.kind === "linked" ? handedFolders(await handedAt(world.files, here.own)) : named())]
+  const hashing = { files: world.files, digest: world.crypto.digest }
+  const pluginPlace = async (): Promise<YourPlace> => {
+    if (here.kind === "linked") return { kind: "refused", why: PLUGINS_WHERE_YOU_SIT }
+    const [folder] = named()
+    return folder === undefined ? { kind: "refused", why: NO_FOLDER_FOR_PLUGINS } : { kind: "named", folder }
+  }
+  const pluginIdsHeld = (): readonly HeldId[] => {
+    const yours = loaded.kind === "loaded" ? loaded.code.state().folders.filter((line) => line.folder.kind === "yours") : []
+    const toolkits = yours.flatMap((line) => line.toolkits)
+    const roles = yours.flatMap((line) => line.holds.roles)
+    return [...registry().toolkits().map((toolkit): HeldId => ({ kind: "toolkit", id: toolkit.id, name: toolkit.name, yours: toolkits.includes(toolkit.id) })), ...registry().roles().map((role): HeldId => ({ kind: "role", id: role.id, name: role.name, yours: roles.includes(role.id) }))]
+  }
+  const pluginServed = async (folder: string): Promise<Serving> => {
+    if (loaded.kind !== "loaded") return { kind: "refused", why: loaded.why }
+    await loaded.code.reread()
+    const line = loaded.code.state().folders.find((one) => one.folder.path === folder)
+    if (line === undefined) return { kind: "refused", why: `${folder} is not among the folders Tend loads` }
+    return line.kind === "refused" ? { kind: "refused", why: line.why } : { kind: "served", toolkits: line.toolkits, roles: line.holds.roles, refused: line.refused }
+  }
+  const plugins = pluginsOf({ hashing, files: world.files, ids: world.ids, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env), GIT_TRANSPORTS), place: pluginPlace, held: pluginIdsHeld, carriers: (line) => carriersIn(registry(), roster.roster().entries.map((entry) => ({ entry, kept: keptIn(settings.items(entry.id, ROLES_CARRY)) })), line), served: pluginServed })
+  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying, redefined.route), pluginsToolkit(plugins), startsByTheTool((tend, input) => running.startBy(tend, input)), derivedToolkit("tendies.order", "Garden", "anyRole", (_tend, input) => roster.order(input)), derivedToolkit("tendies.snooze", "Garden", "anyRole", (tend, input) => asItsTendy(tend, SNOOZING, null, (by) => snoozing.act(input, by))), ...moveToolkits(() => agreed), derivedToolkit("machines.held", "Garden", "anyRole", () => machinesListed(unrouting.signal)), ...settingsToolkits(() => changing), worktreesToolkit(() => unowned, machine), modelsToolkit(async (input) => linkWaited(outcomeIn(await asked("models.askAgain", input, PERSON)))), viewsToolkit(() => viewing)], loading.signal)
+  if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
+  const pluginLines = linesKept(hashing)
+  const pluginsIn = async (folders: readonly string[]): Promise<readonly PluginLine[]> => (folders[0] === undefined ? [] : pluginLines(folders[0]))
+  const yoursHere = async (): Promise<YourFolder> => {
+    if (here.kind !== "linked") return yoursOf(await codeAsked(), loaded.code.state(), "here", await pluginsIn(named()))
+    const handed = await handedAt(world.files, here.own)
+    return handedYours(handed, code, loaded.code.state(), await pluginsIn(handedFolders(handed)))
+  }
+  const registry = (): Registry => loaded.code.now()
+  const held = holding(registry, (entry) => keptIn(settings.items(entry.id, ROLES_CARRY)))
+  const declared = declarationsOf(registry(), TEND_SETTINGS)
+  if (declared.kind === "refused") return { kind: "refused", why: declared.why }
+  let declarations: Declarations = declared.declarations
+  loaded.code.watch((next) => {
+    const read = declarationsOf(next, TEND_SETTINGS)
+    if (read.kind === "refused") {
+      report("the reloaded code's settings were refused, so the settings before it are kept", new Error(read.why))
+      return
+    }
+    declarations = read.declarations
+  }, loading.signal)
+  const placed = installUnder(under)
+  const { socket, linkSocket } = placed
+  const credential = appCredential(placed)
+  const app = tokenOf(world.random, CREDENTIAL_BYTES)
+
+  const changes = pulse()
+  const viewing = views(world.ids, changes.touch, { board: (garden) => layouts.read(garden), notes: (garden) => notesIn(keptText(describing.read(garden))), page: (garden, region) => drawing.pageIn(garden, region), roster: () => roster.roster() })
+  const life = new AbortController()
+  runtime.scope("runs").own(() => life.abort())
+  const farListings = listings({ writer, clock: world.clock, ids: world.ids, report, touched: () => {
+    changes.touch()
+    catalogued?.heard()
+  }, stopping: unrouting.signal, holdsRoot: (listed) => roster.homeOn() === machine && roster.root() !== listed })
+  const farEntries = farEntriesOf(farListings)
+  const judged = async (tendy: TendyId, call: ProgramCall, signal: AbortSignal): Promise<GateAnswer> => {
+    const read = gatedOf(call)
+    return read.kind === "refused" ? read.answer : running.judge(tendy, read.gated, signal)
+  }
+  const toolsOf = async (tendy: TendyId): Promise<readonly Listed[]> => {
+    const entry = getTendy(roster.roster(), tendy)
+    if (entry === null) return []
+    const holds = held.holds(entry)
+    return [...listedOf(holds), ...(await proxying.listedFor(holds.tools.map((one) => one.call)))]
+  }
+  let upward: Link | null = null
+  let started = false
+  const instance = world.ids.mint()
+  const listedAt = (): ListedAt => ({ instance, revision: changes.sequence() })
+  const fromPeers: Served = { call: (id, by, procedure, input, signal, from, listed) => peersServed.call(id, by, procedure, input, signal, from, listed), frames: (from, signal) => peersServed.frames(from, signal), listedAt }
+  const machines = machinesHere(here, { world, own: ownPacked(world, named), report, life: life.signal, listings: farListings, heard: heardKept(writer, report), serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch, newHome: () => roster.newHome(), unreached: (others) => copy.unreached(others) })
+  const machineSigning = machineSignIns({ signing: signIns({ processes: world.processes, clock: world.clock, scope: runtime.scope("programs"), report, key: () => unguessable(world), home: world.env.var("HOME") }), link: machines.link, reaches: machines.reaches, env: () => onDaemon(world.env.vars()) })
+  const programsIn = (garden: TendyId): readonly ProgramEntry[] => entriesIn(valueOf(settings.read(garden, PROGRAMS)))
+  const made: Made = { world, homes: `${under}/homes`, spent: NO_SIGNS }
+  const keptCatalogs = catalogs({ writer, clock: world.clock, machine, gardens: () => showing.roster().entries.map((entry) => entry.id), entries: programsIn, ask: (entry, signal) => programOf(adapters, made, entry).models(signal), report })
+  catalogued = keptCatalogs
+  const laddersFor = (garden: TendyId): readonly FallbackItem[] => laddersIn(valueOf(settings.read(garden, MODELS_LADDERS)))
+  const gating = gatingOf({ safety: (garden) => settings.read(garden, GATE_SAFETY), ladders: (garden) => settings.one(standing(garden), MODELS_LADDERS)?.from ?? null, served: (garden) => ["runs", "refused"].includes(choices.startsOn(standing(garden), SAFETY_REVIEWER).kind) })
+  const standing = (tendy: TendyId): TendyId => {
+    const entry = getTendy(roster.roster(), tendy)
+    return entry === null ? tendy : standsIn(entry)
+  }
+  const machineWords = (one: MachineId): string => placeWordsOf(one)
+  const programsHere: ProgramsHere = { machine, words: machineWords, called: (kind) => adapters[kind].called }
+  const chosenIn = (garden: TendyId, program: ProgramName): Chosen => chosenEntry(programsIn(garden), programsHere, program)
+  const usable = (garden: TendyId, program: ProgramName): Usable => {
+    const chosen = chosenIn(garden, program)
+    return chosen.kind === "chosen" ? { kind: "here" } : chosen
+  }
+  const toolsRefusal = (garden: TendyId, role: RoleId, program: ProgramName): string | null => {
+    const chosen = chosenIn(garden, program)
+    return chosen.kind === "chosen" ? programToolsRefusal(programToolsOf(registry(), role), programOf(adapters, made, chosen.entry)) : null
+  }
+  const bannedFor = (garden: TendyId): readonly ModelId[] => bannedIn(valueOf(settings.read(garden, MODELS_BANNED)))
+  const choices = models({ world, writer, ladders: laddersFor, banned: bannedFor, gardensAround: (garden) => [garden, ...showing.grownAbove(garden)], gardenOf: standing, usable, toolsRefusal, listings: keptCatalogs.listings, offered: (garden, program) => keptCatalogs.kept(garden, program)?.listed?.models ?? [], words: { here: () => machineWords(machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`), program: (garden, program) => shownNamesOf(adapters, programsIn(garden))(program) }, ...modelSettings })
+  const reviewerProgram = (garden: TendyId): string | null => {
+    const starts = choices.startsOn(standing(garden), SAFETY_REVIEWER)
+    return starts.kind === "runs" ? starts.program : null
+  }
+  const listedHere = (): readonly ProgramEntry[] => {
+    const all = showing.roster().entries.flatMap((entry) => programsIn(entry.id)).filter((entry) => entry.machine === machine)
+    return all.filter((entry, at) => all.findIndex((one) => one.name === entry.name) === at)
+  }
+  const accountsHere = accounts({ world, homes: made.homes, programs: listedHere, adapters, models: {
+    ...choices,
+    signedIn: async (account) => {
+      await choices.signedIn(account)
+      following.released()
+    },
+    removeAccount: async (account) => {
+      const removed = await choices.removeAccount(account)
+      following.released()
+      return removed
+    },
+  }, scope: runtime.scope("programs"), report, key: () => unguessable(world) })
+  const picked = recents(writer)
+  const routeNames = (tendy: TendyId): RouteNames => {
+    const garden = standing(tendy)
+    return routeNamesOf(shownNamesOf(adapters, programsIn(garden)), (program) => keptCatalogs.kept(garden, program))
+  }
+  const handed = attached(world, `${under}/conversations`)
+  const given = gives({ world, under: `${under}/conversations`, writer })
+  const stored = storedOn(writer, world.clock)
+  const zones = zonesTold({ stored, link: (on) => machines.link(on), reaches: () => (here.kind === "dialing" ? machines.reaches() : []), ids: world.ids, report })
+  await given.start()
+  const talks = conversations(world, `${under}/conversations`, handed.prepare, (tendy) => roster.ready(tendy), { forking: (tendy) => roster.forking(tendy), signedOut: (on) => choices.signedOut(accountOf(on)), waitsFor:(tendy, why) => roster.waitsFor(tendy, why) }, callOf(registry), life.signal, changes.touch, async (tendy, to, handover) => {
+    const moved = await ran.replace(tendy, to, handover)
+    return moved.kind === "launched" ? null : moved.why
+  }, (tendy, waiting) => roster.endRun(tendy, waiting), report, routeNames, diagnostics.held)
+  const updating = updates({ tendies: () => roster.atWork(), linked: () => applied.running(), placing: () => machines.links().find((one) => one.start.kind === "asking" || one.start.kind === "placing" || one.start.kind === "starting")?.machine ?? null }, world.clock, world.ids)
+  const fencedTalks = fenced(talks, updating.fence)
+  const programAsks = talks.events.subscribe(life.signal)
+  const ran = runs({
+    world,
+    adapters,
+    here: programsHere,
+    entries: (tendy) => programsIn(standing(tendy)),
+    spent: (tendy) => spentSignsIn(valueOf(settings.read(standing(tendy), MODELS_SPENT))),
+    scope: runtime.scope("programs"),
+    report,
+    under,
+    socket,
+    helper,
+    opened: (tendy, _run, running, can, limits, on) => {
+      talks.open(tendy, running, can, limits, on)
+    },
+    fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder),
+    carry: (tendy) => void talks.of(tendy)?.carry().catch((error: unknown) => report(`carrying ${tendy} on after a new conversation`, error)),
+    answer: (tendy) => programToolsFor(registry(), roster.roster(), tendy),
+    noSignIn: (route) => accountsHere.noSignIn(accountOf(route)),
+  })
+  await steps.next("the Tendies")
+  const describing = descriptions({ describer: KIT_DESCRIBER, writer, place: (tendy) => placeOf(tendy), touched: changes.touch, tell: (tendy, words) => toldByTend(tendy, words), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries })
+  const opening = await openTendies({
+    world,
+    machine,
+    writer,
+    own,
+    registry,
+    models: choices,
+    runs: ran,
+    conversations: {
+      ...fencedTalks,
+      forget: async (tendy) => {
+        await talks.forget(tendy)
+        await given.forgotten(tendy)
+      },
+    },
+    repinned: (tendy) => following.repinned(tendy),
+    forget: async (tendy) => {
+      following.forget(tendy)
+      releaser.forget(tendy)
+      await choices.forget(tendy)
+      await settings.forget(tendy)
+    },
+    elsewhere: farEntries,
+    backyardsElsewhere: () => farListings.backyards(),
+    endedElsewhere: (tendy) => farListings.ended(tendy)?.name ?? null,
+    unanswered: () => machines.reaches().filter((one) => !farListings.homeAnswered(one)),
+    setAside: (tendy, by) => copy.setAside(tendy, by),
+    homeGoes: async (tendy, to) => {
+      const entry = roster.roster().entries.find((one) => one.id === tendy)
+      const line = roster.data().tendies.find((one) => one.id === tendy)
+      if (entry === undefined || line === undefined) return
+      await farListings.placed(to, { line: { ...farLine(line, entry), machine: to }, settings: settings.listing([tendy]).find((one) => one.garden === tendy)?.values ?? [] })
+    },
+    worktrees: trees,
+    setting: (garden, id) => settings.read(garden, id),
+    starts: (tendy) => keptStarts(settings.items(tendy, ROLES_BOARD)),
+    touched: changes.touch,
+    waiting: (tendy) => (asking === null ? null : asking.waiting(tendy)),
+    held: (tendy) => (routed === null ? null : routed.held(tendy)),
+    turnOwed: (tendy) => routed !== null && routed.owes(tendy),
+    dismissAsks: async (tendy) => {
+      await asking?.dismissAll(tendy, SAID_INSTEAD)
+    },
+    holding: held,
+    holds: (entry) => heldShown(registry(), held.holds(entry), schedule === null ? [] : schedule.ran(entry.id), lookingFor(entry.id)),
+    readings: readingsFor,
+    knownBy: knownByNow,
+    repositoriesHeld: () => heldHere(),
+    keptPrograms: (garden) => {
+      const entries = programsIn(garden)
+      const shown = shownNamesOf(adapters, entries)
+      return entries.map((entry) => ({ name: entry.name, kind: entry.kind, shown: shown(entry.name) }))
+    },
+    fenced: () => updating.fence(),
+    proposed: (tendy) => proposals.later(tendy),
+    pointedLines: (to, pointed) => commenting.pointedLines(to, pointed),
+    report,
+  })
+  if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
+  const roster: Tendies = { ...opening.tendies, roster: () => diagnostics.held("the roster", opening.tendies.roster) }
+  await steps.next("the modules")
+  ownTask(runtime.scope("runs"), "sweeping the files given to Tendies", report, (signal) => sweepFilesEvery(handed, world.clock, report, signal))
+  const unowned = strays(trees, roster.fate, world.clock)
+  ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, roster.fate, world.clock, report, diagnostics.log, unowned.found, signal))
+  const showing = shown({ machine, tendies: roster, far: farListings, elsewhere: farEntries, report })
+  const movesBook = movesKept(writer, changes.touch)
+  const placeOf = (tendy: TendyId): Place => roster.boardPlace(tendy)
+  const readingsOn = boardShownOn(registry, readingsFor)
+  const heldIds = (): readonly TendyId[] => roster.roster().entries.map((entry) => entry.id)
+  const drawing = draws({ writer, clock: world.clock, place: placeOf, live: heldIds, touched: changes.touch, report, shownOn: readingsOn })
+  const joinedData = (): Data => {
+    const own = roster.roster()
+    return showing.data({
+      asks: asking === null ? [] : asking.open(),
+      answered: asking === null ? [] : asking.answered(),
+      drawn: drawing.drawn(),
+      pages: drawing.pages(),
+      threads: commenting.shown(),
+      descriptions: describing.shown(own.entries.map((entry) => entry.id)),
+      views: viewing.asked(),
+      waiting: waits.listed(),
+      machines: machines.entries(),
+      appearances: [{ machine, appearance: appearanceOf(settings.here(APPEARANCE)) }],
+      moves: movesBook.read().waiting,
+      automationsOf: (garden) => automationsOf(settings.read(garden, AUTOMATIONS)),
+      repositoryOf: (garden) => repositoryOf(garden, settings.one(garden, REPOSITORY)),
+    }, own)
+  }
+  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => showing.grownAbove(garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS, CODE_OWN, PHONE_ON, PHONE_RELAY, PHONE_RELAY_HERE, OVERLAY_ON, OVERLAY_KEYS], chosenElsewhere: here.kind === "linked" ? new Map([[CODE_OWN, `your folder is named on the machine you sit at, and handed to ${here.machine}: ask a Tendy there, such as Home's, to propose it`]]) : new Map(), gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
+    changes.touch()
+    catalogued?.heard()
+  }, report })
+  if (settingsOpening.kind === "refused") return { kind: "refused", why: settingsOpening.why }
+  const settings = settingsOpening.settings
+  const lookingFor = (tendy: TendyId): Looking => {
+    const standing = showing.gardenOf(tendy)
+    if (standing.kind === "off") return { kind: "stopped", garden: tendy }
+    return automationsOf(settings.read(standing.garden, AUTOMATIONS)) === "on" ? { kind: "looks" } : { kind: "stopped", garden: standing.garden }
+  }
+  const automationsFor = (tendy: TendyId): Automations => (lookingFor(tendy).kind === "looks" ? "on" : "off")
+  const layouts = boards({ writer, world, root: roster.root, place: placeOf, catalogue: () => catalogueOf(registry(), toolkitsInUse(registry(), held, roster.roster().entries)), touched: changes.touch, forget: forgotten, drawnIn, proposed: (tendies) => tendies.forEach(proposals.later) })
+  const erasing = eraser({ describe: describing.write, boards: layouts, draws: drawing, roster: roster.roster, note: talks.note })
+  const placing = placer({ boards: layouts, described: describing.read })
+  const commenting = comments({ world, writer, place: placeOf, pages: () => drawing.pages(), regionName: drawing.regionName, regions: drawing.regions, asked: (ask) => (asking === null ? null : asking.kept(ask)), mail: (from, to, body, key, about) => letters.send(from, to, body, key, about), touched: changes.touch, report })
+  const lookup = rosterLookup(showing.roster, (ref) => roster.ended(ref) || farListings.endedNamed(ref), changes, report, life.signal)
+  const letters = mail({
+    world,
+    lookup,
+    roles: { roles: () => registry().roles().map((info) => info.id) },
+    conversations: fencedTalks,
+    wake: roster.wake,
+    asked: async (by, letter) => outcomeIn(await asked("mail.deliver", letter, by)),
+    under: `${under}/mail`,
+    machine,
+    life: life.signal,
+    report,
+  })
+  const agreed = movesOn({ world, roster: showing.roster, tendies: roster, settings, safety: gating.safety, book: movesBook, letters, asking: () => asking, lookup, report, life: life.signal })
+  const toldByTend = (tendy: TendyId, words: string): Promise<Answer> => letters.send(TEND_HAND, tendy, words, null, ABOUT_NOTHING)
+  const tell = async (tendy: TendyId, words: string, key: string | null): Promise<void> => {
+    const told = await letters.send(TEND_HAND, tendy, words, key, ABOUT_NOTHING)
+    if (told.kind === "refused") throw new Error(told.refusal.why)
+  }
+  const tendyNamed = (tendy: TendyId): string => getTendy(showing.roster(), tendy)?.name ?? farListings.ended(tendy)?.name ?? roster.archived().find((one) => one.id === tendy)?.name ?? "a Tendy no longer listed"
+  const gardensHere = (): readonly Garden[] =>
+    heldIds().flatMap((id) => {
+      const placed = placeOf(id)
+      return placed.kind === "here" ? [{ id, name: placed.name }] : []
+    })
+  const personZone = (): string => {
+    const told = stored.read(PERSON_ZONE)
+    return zoneOr(told.kind === "read" ? told.answer.value : null, world.clock.zone())
+  }
+  const snoozing = snoozesOn({ clock: world.clock, ids: world.ids, writer, roster, joined: showing.roster, grownAbove: showing.grownAbove, zone: personZone, role: () => {
+    const home = roster.root()
+    return snoozeRoleOf(home === null ? null : settings.read(home, SNOOZE_ROLE))
+  }, fyi: (to, body) => letters.fyi(TEND_HAND, to, body), mail: toldByTend, own: (what, work) => ownTask(runtime.scope("runs"), what, report, work), proposed: (tendy) => proposals.later(tendy), report })
+  const offers = toolkitOffers({ pick: (garden, toolkit, call, input) => running.pickOffered(garden, toolkit, call, input), alive: (tendy) => getTendy(roster.roster(), tendy) !== null, changed: (tendy) => proposals.changed(tendy) })
+  const proposals = openProposals({
+    sources: [deletionsProposed(roster), namesProposed(roster), snoozing.proposals, (tendy) => changing.choices(tendy), regionsProposed(layouts, gardensHere), offers.source],
+    asks: () => asking,
+    tendies: () => roster.roster().entries.map((entry) => entry.id),
+    tell: (tendy, words) => tell(tendy, words, null),
+    clock: world.clock,
+    report,
+  })
+  const waits = openWaits({ writer, clock: world.clock, link: machines.link, named: tendyNamed, tell, touched: changes.touch, report })
+  const refusedHeld: InName = {
+    answering: async (ask, chose) => takenOf(await refusals.answering(ask, chose.flatMap((one) => one.labels))),
+    clearing: (ask) => {
+      refusals.cleared(ask)
+      schedule?.readShown(REFUSED)
+    },
+    ended: () => {},
+  }
+  const typedSecrets = secretHandles(world)
+  runtime.scope("serve").own(() => typedSecrets.stop())
+  const askOpening = await openAsks({
+    world,
+    writer,
+    lookup,
+    mail: (from, to, body, key, about) => letters.send(from, to, body, key, about),
+    hold: (tendy, garden, id, words) => typedSecrets.hold({ tendy, garden, id }, words),
+    picked: (tendy, picks, at) => talks.picked(tendy, picks, at),
+    resume: (tendy) => roster.resume(tendy, PERSON),
+    holdsPage: (tendy, region) => drawing.holdsPage(tendy, region),
+    pageWords: (tendy, region) => drawing.pageWords(tendy, region),
+    program: (tendy, asked, answer) => talks.answer(tendy, asked, answer),
+    programAsks,
+    touched: changes.touch,
+    inName: { proposal: proposals, safety: refusedHeld, reminder: refusedHeld },
+    report,
+    life: life.signal,
+  })
+  if (askOpening.kind === "refused") return { kind: "refused", why: `${state}: ${askOpening.why}` }
+  const asks = askOpening.asks
+  asking = asks
+  homeGate = homeWritesGate(roster, machine)
+  const copy = homeCopy({ machine, roster, entries: () => [...roster.roster().entries, ...farEntries()], writer, asks: () => asking, files: world.files, conversations: `${under}/conversations`, state, secrets: () => settings.secretsGiven() })
+  await copy.read()
+  const moves = homeMoves({ machine, roster, copy, asks: () => asking, listed: farListings.readAfter, files: world.files, conversations: `${under}/conversations`, link: machines.link, linked: machines.reaches, secrets: () => settings.secretsGiven(), ids: world.ids, clock: world.clock, report })
+  const paletteRuns = openPaletteRuns(writer, world.clock)
+  const following = routing({
+    world,
+    models: choices,
+    turns: talks.events,
+    runs: ran,
+    conversations: talks,
+    roleOf: (tendy) => roster.roster().entries.find((entry) => entry.id === tendy)?.role ?? null,
+    touched: changes.touch,
+    report,
+    names: routeNames,
+  })
+  routed = following
+  const finished = finishing({
+    turns: talks.events,
+    roster: () => ({ entries: [...roster.roster().entries, ...farEntries()] }),
+    busy: (tendy) => roster.state(tendy).kind !== "idle" || writtenBy(writer.doc(), tendy).length > 0,
+    kept: (tendy) => roster.finishing(tendy),
+    keep: (tendy, kept) => roster.keepFinishing(tendy, kept),
+    send: (to, words, key) => letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),
+    own: (what, work) => ownTask(runtime.scope("runs"), what, report, work),
+    report,
+  })
+  const releaser = releasing({
+    world,
+    turns: talks.events,
+    minutesOf: (tendy) => releaseMinutes(valueOf(settings.read(standing(tendy), MODELS_RELEASE))),
+    release: (tendy) => roster.release(tendy),
+    report,
+  })
+  followed = Promise.all([
+    following.follow(unrouting.signal).catch((error: unknown) => report("routing Tendies", error)),
+    releaser.follow(unrouting.signal).catch((error: unknown) => report("releasing idle Tendies", error)),
+    finished.follow(unrouting.signal).catch((error: unknown) => report("telling starters how the Tendies they started finished", error)),
+    roster.follow(unrouting.signal).catch((error: unknown) => report("keeping Tendies' records", error)),
+  ]).then(() => undefined)
+  const running = callRuntime({
+    world,
+    folders: `${under}/toolkits`,
+    machine,
+    build: buildId,
+    builtFrom,
+    registry,
+    lookup,
+    admit: admission(showing.roster, () => held),
+    turns: talks.events,
+    safety: (garden) => gating.safety(garden),
+    refusing: (refused) => {
+      schedule?.readShown(REFUSED)
+      return refusals.refused(refused)
+    },
+    heard: (heard) => refusals.heard(heard),
+    writer,
+    worktree: worktreeActs(lookup, repo),
+    fetched: (garden) => fetchedIn(worksOf(garden), standsOn(garden), machine, fetches),
+    folderOf: (entry) => workIn(entry.id, entry.worktree),
+    report,
+    holding: held,
+    start: (by, begun, helping, pressed, claim, fork) => roster.startWith(begun, by, helping, pressed, claim, fork),
+    homeUnheard: (garden) => gating.started(garden),
+    startIn: async (by, made, input, signal) => linkWaited(outcomeIn(await askedAs("tendies.start", input, callerOf(by, made, null), signal))),
+    fork: async (starter, parent, role, name, brief) => gating.started(parent) ?? roster.startForked({ name, role, parent, brief, machine, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "starter" }, starter),
+    end: async (by, tendy, why) => linkWaited(outcomeIn(await asked("tendies.end", { tendy, why }, by))),
+    moveReading: (tendy, at, signal) => roster.moveReading(tendy, at, signal),
+    readingOf: (tendy) => roster.readingOf(tendy),
+    takeRole: (tendy, role, by, madeBy) => roster.takeRole({ tendy, role }, by, madeBy),
+    startable: () => roster.startable(),
+    opensRole: (tendy) => roster.opensRole(tendy),
+    leaveResult: async (tendy, outcome, words) => {
+      const left = await roster.leaveResult(tendy, outcome, words)
+      if (left.kind === "done") finished.resulted(tendy)
+      return left
+    },
+    proposeName: (tendy, name) => roster.proposeName(tendy, name),
+    stand: async (tendy, line) => roster.stand(tendy, line),
+    compactItself: (tendy, keep) => roster.compactItself(tendy, keep),
+    rename: (by, tendy, name) => roster.rename({ tendy, name }, by),
+    repositories: (garden) => withHeld((held) => doneAll(repositoriesAnswer(held, worksOf(garden)))),
+    chooseRepository: (garden, repository) => chooseRepositoryFor(garden, repository),
+    proposeDeletion: (by, tendy, why) => roster.proposeDeletion(tendy, by, why),
+    archived: () => roster.archivedEntries(),
+    above: (tendy, at) => roster.above(tendy, at),
+    endedBy: (tendy) => roster.endedBy(tendy),
+    fate: (tendy) => roster.fate(tendy),
+    resultOf: async (tendy) => {
+      const listed = showing.host(tendy).kind === "away" ? farListings.tendies().find((one) => one.id === tendy) : undefined
+      if (listed === undefined) return roster.resultOf(tendy)
+      return listed.result === null ? done("none", `${listed.name} has left no result`) : done("result", listed.result as unknown as Json)
+    },
+    setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
+    items: (garden, id) => settings.items(garden, id),
+    mail: (from, to, body) => letters.send(from, to, body, null, ABOUT_NOTHING),
+    fyi: (from, to, body) => letters.fyi(from, to, body),
+    unfyi: (by, to, id) => letters.unfyi(by, to, id),
+    told: async (tendy) => toldIn(outcomeIn(await asked("tendies.told", { tendy }, TEND_HAND))),
+    ask: (by, ask) => asks.raise(by, ask),
+    revise: (by, revision) => asks.revise(by, revision),
+    withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
+    close: (by, ask, why, answeredElsewhere) => asks.close(by, ask, why, answeredElsewhere),
+    draw: (tendy, region, view, made) => drawing.draw(tendy, region, view, made),
+    pressHeld: (tendy, sent, inputOf) => drawing.press(tendy, sent, inputOf),
+    pageTell: async (tendy, region, words) => {
+      const told = drawing.told(tendy, region)
+      return told.kind === "refused" ? told.answer : letters.send(TEND_HAND, tendy, words, null, { kind: "page", page: told.page, region })
+    },
+    keepPressed: (tendy, pressed) => roster.keepPressed(tendy, pressed),
+    say: async (to, words, pressed) => (roster.known(to) ? roster.sayPressed(to, words, SayId.spelled(`press-${world.ids.mint()}`), pressed) : refused("unreachable", pressElsewhereWords(to))),
+    page: (tendy, region, page, body, made) => drawing.page(tendy, region, page, body, made),
+    propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
+    describe: describing.write,
+    erase: erasing,
+    place: placing,
+    described: describing.read,
+    board: (tendy) => layouts.read(tendy),
+    sources: () => publishedSources(toolkitsInUse(registry(), held, roster.roster().entries).flatMap((id) => registry().toolkit(id) ?? [])),
+    code: async () => ({ sdk, yours: await yoursHere() }),
+    comments: commenting,
+    held: diagnostics.held,
+    listened: () => schedule?.changed(),
+    listening: (tendy) => (schedule === null ? [] : schedule.written(tendy)),
+    automations: automationsFor,
+    root: roster.root,
+    onMachine: async (on, within, call, input, signal) => ranIn(outcomeIn(await askedIn("tools.run", { machine: on, within, call, input }, TEND_HAND, signal))),
+    proxied: (toolkit, tool, input) => redefined.real(proxying, toolkit, tool, input),
+    give: async (tendy, path, label) => {
+      const entry = getTendy(roster.roster(), tendy)
+      return entry === null ? refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept on ${machine}, so it gives nothing from here`) : given.give(tendy, entry.name, path, label)
+    },
+    raiseOn: (owner, trouble) => asks.raiseAs(owner, trouble, "tendy"),
+    offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
+    offered: (toolkit, by) => offers.offered(toolkit, by),
+    troubles: () => troubleGroups(),
+    openAsks: () => asks.open(),
+  })
+  const healthGroups = (): readonly LogGroup[] => [...outageGroups(running.outages(), { garden: (garden) => getTendy(roster.roster(), garden)?.name ?? "a garden no longer listed", program: reviewerProgram, machine: machineWords(machine) }), ...diagnostics.groups()]
+  const troubleGroups = () => [...reportedGroupsOf(healthGroups()), ...strayGroups(unowned.shown())]
+  calls = running
+  const wordsFor = (garden: TendyId, texts: readonly string[]): Promise<WordsFound> =>
+    getTendy(roster.roster(), garden) === null
+      ? Promise.resolve({ found: [], plain: [] })
+      : findWords({ timers: world.clock, toolkits: () => toolkitsInUse(registry(), held, roster.roster().entries.filter((entry) => entry.id === garden || gardenHolds(roster.roster(), garden, entry.id))).flatMap((id) => registry().toolkit(id) ?? []), hand: (toolkit) => running.toolkitHand(garden, toolkit), report }, texts)
+  const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => roster.placedOf(tendy).kind === "live", moving: (tendy) => roster.homeStill(tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand }, writer, report, tell: toldByTend, touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor, shows: () => boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry().toolkits())) })
+  schedule = looking
+  ownTask(runtime.scope("runs"), "reading the sources the boards show", report, (signal) => eachChange(changes, async () => looking.boardsChanged(), signal))
+  loaded.code.watch(() => looking.reload(), loading.signal)
+  loaded.code.watch(() => machines.codeReloaded(), loading.signal)
+  loaded.code.watch(() => void roster.reloaded().catch((error: unknown) => report("holding each live run to its role's answer after the code was loaded again", error)), loading.signal)
+  loaded.code.watch(() => changes.touch(), loading.signal)
+
+  const gardenChecks = { settings, registry, programsIn, shown: (garden: TendyId) => shownNamesOf(adapters, programsIn(garden)), root: roster.root }
+  const writeSetting = gardenWrite(gardenChecks)
+  changing = settingsChanging({
+    settings,
+    gardenRefusal: gardenRefusal(gardenChecks),
+    banned: bannedFor,
+    root: roster.root,
+    hosting: (garden, about) => hostingOf(about, garden, { machine, host: showing.host, link: machines.link }),
+    changeThere: async (input) => linkWaited(outcomeIn(await asked("settings.change", input, PERSON))),
+    above: (garden) => showing.grownAbove(garden),
+    named: (garden) => getTendy(showing.roster(), garden)?.name ?? garden,
+    gardens: () => showing.roster().entries,
+    offered: (garden) => {
+      const hosting = hostingOf("settings.read", garden, { machine, host: showing.host, link: machines.link })
+      return hosting.kind === "away" ? (farListings.offered(hosting.machine) ?? { roles: [], toolkits: [], boards: [] }) : offeredIn(registry())
+    },
+    writer,
+    proposed: (tendy) => proposals.changed(tendy),
+    handles: typedSecrets,
+    ask: (tendy, asking) => asks.raiseSecrets(tendy, asking),
+    machine: String(machine),
+    writeAllHere: (chosen, moved) => writeAllHere(chosen, moved),
+    repositoryRefusal: (chooser, garden) => chooserRefusal(showing.roster(), chooser, garden) ?? choiceRefusal(getTendy(showing.roster(), garden)?.name ?? garden, worksOf(garden), garden === roster.root()),
+    hereRefusal: (id, value) => hereRefusal(id, value),
+    runs: roleRuns({
+      roles: () => offeredIn(registry()).roles,
+      served: (garden, role, items) => choices.served(garden, role, items),
+      nextStart: (garden, role, items) => choices.nextStart(garden, role, items),
+      maps: laddersFor,
+      own: (garden) => {
+        const kept = settings.own(garden, MODELS_LADDERS)
+        return Array.isArray(kept) ? kept : []
+      },
+      around: (garden) => [garden, ...showing.grownAbove(garden)],
+      named: (garden) => (garden === roster.root() ? "Home" : (getTendy(showing.roster(), garden)?.name ?? garden)),
+      programs: (garden) => programsIn(garden).map((entry) => ({ name: entry.name, machine: String(entry.machine) })),
+      here: String(machine),
+      picks: async (garden, on) => picksRead(on, await asked("tendies.picks", { kind: "garden", garden, machine: on }, PERSON)),
+    }),
+  })
+  const heldHere = async (): Promise<HeldRepositories> => {
+    const cloned = await repo.clones()
+    if (cloned.kind !== "clones") return { kind: "refused", why: `the repositories this machine holds cannot be listed: ${faultWords(cloned)}` }
+    const gardens = [roster.root(), ...roster.roster().entries.filter((entry) => entry.machine === machine).map((entry) => entry.id)].flatMap((one) => (one === null ? [] : [one]))
+    const chosen = gardens.map((garden) => repositoryOf(garden, settings.one(garden, REPOSITORY)).repository).filter((one) => one !== "")
+    return { kind: "held", held: [...new Set([...cloned.clones.map((one) => String(one.remote)), ...chosen])] }
+  }
+  const withHeld = async (work: (held: readonly string[]) => Answer | Promise<Answer>): Promise<Answer> => {
+    const held = await heldHere()
+    return held.kind === "held" ? work(held.held) : refused("unreachable", held.why)
+  }
+  const worksOf = (garden: TendyId): Works => {
+    const seen = repositoryOf(garden, settings.one(garden, REPOSITORY))
+    if (seen.repository === "") return { kind: "none" }
+    return seen.from.kind === "chosen" && seen.from.at === garden ? { kind: "own", repository: seen.repository } : { kind: "above", repository: seen.repository }
+  }
+  const standsOn = (garden: TendyId): string => {
+    const entry = getTendy(showing.roster(), garden)
+    return entry === null ? machine : entry.machine
+  }
+  const chooseHeld = async (garden: TendyId, repository: string, held: readonly string[]): Promise<Answer> => {
+    const unheld = heldRefusal(repository, held, HERE)
+    if (unheld !== null) return refused("invalid", unheld)
+    const written = await writeSetting(garden, REPOSITORY, [], repository)
+    return written.kind === "done" ? done("chosen", repository) : written
+  }
+  const heldOn = async (on: string, signal: AbortSignal): Promise<Answer> => (on === machine ? withHeld((held) => done("held", held)) : linkWaited(outcomeIn(await askedIn("machines.repositories", { machine: on }, PERSON, signal))))
+  const machinesListed = (signal: AbortSignal): Promise<Answer> => machinesHeld(machines.entries(), (on) => heldOn(on, signal))
+  const chooseRepositoryFor = (garden: TendyId, repository: string): Promise<Answer> => {
+    const entry = getTendy(showing.roster(), garden)
+    const name = entry?.name ?? garden
+    if (entry !== null && entry.machine !== machine) return chooseThere({ works: worksOf(garden), heldOn: (on) => heldOn(on, unrouting.signal), write: async () => linkWaited(outcomeIn(await asked("settings.write", { tendy: garden, id: REPOSITORY, path: [], value: repository }, PERSON))) }, name, entry.machine, repository)
+    const chosenAlready = choiceRefusal(name, worksOf(garden), garden === roster.root())
+    if (chosenAlready !== null) return Promise.resolve(refused("denied", chosenAlready))
+    return withHeld((held) => chooseHeld(garden, repository, held))
+  }
+  const atHome = (write: (home: TendyId) => Promise<Answer>): Promise<Answer> => {
+    const home = roster.root()
+    return home === null ? Promise.resolve(refused("unreachable", "this daemon holds no Home, where the person's decisions are kept")) : write(home)
+  }
+  const homeReached = (): boolean => {
+    const on = roster.homeOn() as MachineId | null
+    const reached = on === null ? null : machines.link(on)
+    return on !== null && reached !== null && reached.state().kind === "connected" && !waits.holds(on)
+  }
+  const decidedAtHome = async (home: TendyId, decision: Json): Promise<Answer> => {
+    if (!hostedHere(home) && !homeReached()) return refused("unreachable", HOME_UNREACHED)
+    const added = outcomeIn(await asked("settings.add", { tendy: home, id: DECISIONS_SETTING, item: decision }, PERSON))
+    return added.kind === "waits" || (added.kind === "refused" && added.refusal.kind.kind === "machine") ? refused("unreachable", HOME_STOPPED) : added
+  }
+  const refusals = refusalAsks({
+    world,
+    told: (call) => toolWordsIn(registry(), call),
+    entry: (tendy) => getTendy(roster.roster(), tendy),
+    raise: (tendy, trouble) => asks.raiseAs(tendy, trouble, "safety"),
+    open: () => asks.open(),
+    allowOnce: (check, by) => running.allowOnce(check, by),
+    dismiss: (check, by) => running.dismiss(check, by),
+    clear: (ask, how) => asks.cleared(ask, how),
+    alwaysAllow: alwaysAllowing(
+      (garden, call, input) => running.press(garden, call, input, null),
+      (decision) => atHome((home) => decidedAtHome(home, decision)),
+    ),
+    report,
+  })
+
+  const proxyRefusal = (whole: Json): string | null => {
+    const servers = mcpProxyServersRead(whole)
+    const why = servers === null ? null : mcpProxyServersRefusal(servers, toolkitsInUse(registry(), held, roster.roster().entries))
+    return why === null ? null : cannotTake(MCP_PROXY_SERVERS, MCP_PROXY_SERVERS_SETTING, why)
+  }
+
+  const linkedRefusal = (whole: Json): string | null => {
+    const why = machines.refusal(whole)
+    if (why !== null) return why
+    const moving = roster.homeMoving()
+    return moving !== null && !(isRecord(whole) && Object.hasOwn(whole, moving.to)) ? unlinkMovingWords(moving.to) : null
+  }
+
+  const folderRefusal = async (path: string): Promise<string | null> => {
+    const kind = await world.files.canonicalize(path).then((real) => world.files.kind(real), () => ({ kind: "missing" }) as const)
+    return kind.kind === "folder" ? null : `${path} is not a folder on ${machine}`
+  }
+
+  const hereRefusal = async (id: SettingId, whole: Json | null): Promise<string | null> => {
+    if (whole === null) return null
+    if (id === CODE_OWN) return typeof whole === "string" && whole !== "" ? folderRefusal(whole) : null
+    if (id === MACHINES_LINKED) return linkedRefusal(whole)
+    return id === MCP_PROXY_SERVERS ? proxyRefusal(whole) : null
+  }
+
+  const proxyFollowed = async (before: readonly McpProxyServer[]): Promise<void> => {
+    const kept = mcpProxyServersHere()
+    const now = (one: McpProxyServer): McpProxyServer | null => kept.find((server) => server.name === one.name) ?? null
+    const forgotten = before.filter((one) => {
+      const after = now(one)
+      return after === null || after.url !== one.url || clientIdOf(after.signIn) !== clientIdOf(one.signIn)
+    })
+    const moved = before.filter((one) => {
+      const after = now(one)
+      return after !== null && !forgotten.includes(one) && !sameMcpProxySignIn(after.signIn, one.signIn)
+    })
+    for (const server of forgotten) await proxying.forget(server.name)
+    for (const server of moved) await proxying.signOut(server.name)
+  }
+
+  const hereFollowed = async (ids: readonly SettingId[], before: readonly McpProxyServer[]): Promise<Answer | null> => {
+    if (ids.includes(MCP_PROXY_SERVERS)) await proxyFollowed(before)
+    if (!ids.includes(MACHINES_LINKED)) return null
+    const followed = await machines.follow(valueOf(settings.here(MACHINES_LINKED)))
+    return followed.kind === "refused" ? followed : null
+  }
+
+  const writeHere = async (id: SettingId, path: readonly string[], value: Json | null): Promise<Answer> => {
+    const asked = writtenValue(settings.here(id), path, value)
+    const why = id === MACHINES_LINKED || id === MCP_PROXY_SERVERS ? await hereRefusal(id, asked) : null
+    if (why !== null) return refused("invalid", why)
+    const whole = id === MCP_PROXY_SERVERS && asked !== null ? mcpProxyServersRead(asked) : null
+    const before = mcpProxyServersHere()
+    const clears = id !== MCP_PROXY_SERVERS || whole === null || (path.length === 0 && value === null)
+    const written = await settings.write({ kind: "machine" }, id, clears ? path : [], clears ? value : whole)
+    if (written.kind !== "done") return written
+    return (await hereFollowed([id], before)) ?? written
+  }
+
+  const writeAllHere = async (chosen: readonly SettingChosen[], moved: Moved): Promise<Answer> => {
+    const before = mcpProxyServersHere()
+    const written = await settings.writeAll({ kind: "machine" }, chosen, moved)
+    if (written.kind !== "done") return written
+    const followed = await hereFollowed(chosen.map((one) => one.id), before)
+    if (followed !== null && followed.kind === "refused") report("a set of this machine's settings was written, and what follows it was not", new Error(followed.refusal.why))
+    return written
+  }
+
+  const accountsOf = (program: ProgramName): readonly PickAccount[] =>
+    choices.accounts().flatMap(({ account }) => (account.program === program && account.credential.kind !== "own" ? [{ kind: account.credential.kind, name: account.credential.name }] : []))
+  const picksFor = (garden: TendyId, ladders: readonly LadderName[]): Pickable => {
+    const listed = programsIn(garden)
+    const shown = shownNamesOf(adapters, listed)
+    return {
+      entries: listed
+        .filter((entry) => entry.machine === machine)
+        .map((entry) => ({ name: entry.name, kind: entry.kind, shown: shown(entry.name), on: entry.on, models: catalogued?.kept(garden, entry.name) ?? null, accounts: accountsOf(entry.name) })),
+      ladders,
+      banned: bannedFor(garden),
+      maps: laddersFor(garden).flatMap((map) => (isAccounts(map) && ladders.includes(map.name) ? [{ name: map.name, cards: cardsInOrder(map).map((card) => ({ program: card.program, credential: card.credential })) }] : [])),
+    }
+  }
+
+  const farRead = (named: string) => ({ kind: "refused", error: "invalid", why: `this read names ${named}, and it reached ${machine}, which reads only what its own programs offer` }) as const
+
+  const gardenPicked = (of: PicksOf) => {
+    if (of.kind === "tendy") {
+      const read = roster.hosting(of.tendy)
+      return read.kind === "hosting" ? ({ kind: "garden", garden: standing(of.tendy), role: read.hosting.role } as const) : ({ kind: "refused", error: read.refusal.kind.kind === "gone" ? "gone" : "unknown", why: read.refusal.why } as const)
+    }
+    return of.machine === machine ? ({ kind: "garden", garden: of.kind === "garden" ? of.garden : of.parent, role: null } as const) : farRead(of.machine)
+  }
+
+  const launchOf = loginShell({ env: world.env, files: world.files, hosting: roster.hosting, folderOf: (tendy) => workIn(tendy, getTendy(roster.roster(), tendy)?.worktree ?? null) })
+  const shells = terminals({ scope: runtime.scope("programs"), launch: launchOf, start: world.processes.terminal, timers: world.clock, report })
+  const hostedHere = (tendy: TendyId): boolean => roster.hosting(tendy).kind === "hosting"
+  ownTask(runtime.scope("runs"), "ending the terminals of Tendies that ended", report, (signal) => eachChange(changes, () => shells.keepFor(hostedHere), signal))
+
+  const notHere = (tendy: TendyId) => ({ kind: "refused", refusal: { kind: { kind: "unknown", closest: [] }, why: `no Tendy ${tendy} is kept here` } }) as const
+  const keptFor = async <A>(tendy: TendyId, work: () => Promise<A>): Promise<A | ReturnType<typeof notHere>> => (roster.known(tendy) ? work() : notHere(tendy))
+  const readKept = async <A>(tendy: TendyId, read: () => Promise<Answered<A>>): Promise<Answered<A>> => (roster.known(tendy) ? read() : { kind: "refused", error: "unknown", why: `no Tendy ${tendy} is kept here` })
+
+  const tendyVerbs: readonly Handler[] = [
+    procedure("tendies.say", "app", async (input) => {
+      const held = await handed.held(input.tendy, input.files)
+      if (held.kind === "refused") return refused("invalid", held.why)
+      const answer = await roster.say(input, held.files.map((file) => ({ id: file.id, name: file.name, mimeType: file.mimeType, sizeBytes: file.sizeBytes })))
+      if (answer.kind !== "refused") await handed.mark(input.tendy, input.files, "sent")
+      return answer
+    }),
+    procedure("files.begin", "app", (input) => keptFor(input.tendy, () => handed.begin(input.tendy, { name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes }))),
+    procedure("files.append", "app", (input) => keptFor(input.tendy, () => handed.append(input.tendy, input.upload, input.offset, new Uint8Array(Buffer.from(input.data, "base64"))))),
+    procedure("files.complete", "app", (input) => keptFor(input.tendy, () => handed.complete(input.tendy, input.upload))),
+    procedure("files.discard", "app", (input) => keptFor(input.tendy, () => handed.discard(input.tendy, input.file))),
+    reading("tendies.transcript", "app", (input) => readKept(input.tendy, async () => answered(await talks.pages(input.tendy).page(input.at)))),
+    reading("tendies.above", "app", (input) => readKept(input.tendy, async () => answered(await roster.above(input.tendy, input.at)))),
+    reading("tendies.whole", "app", (input) =>
+      readKept(input.tendy, async () => {
+        const read = await talks.pages(input.tendy).whole(input.row, input.part, input.from)
+        return read.kind === "read" ? answered(read.segment) : { kind: "refused", error: "invalid", why: read.why }
+      }),
+    ),
+    reading("tendies.draft", "app", (input) => readKept(input.tendy, async () => answered(await talks.draft(input.tendy)))),
+    reading("tendies.keepDraft", "app", (input) =>
+      readKept(input.tendy, async () => {
+        await talks.keepDraft(input.tendy, input.draft)
+        return answered(keptDraft(input.tendy))
+      }),
+    ),
+    reading("tendies.sent", "app", (input) => readKept(input.tendy, async () => answered(await talks.sent(input.tendy)))),
+    procedure("tendies.state", "app", async (input) => roster.state(input.tendy)),
+    procedure("tendies.end", "app", (input, as) => roster.end(input.tendy, handOf(as), input.why)),
+    procedure("tendies.end", "runtime", (input, as) => roster.end(input.tendy, handOf(as), input.why)),
+    procedure("tendies.told", "runtime", async (input, as) => (as.kind === "runtime" && as.hand.kind === "tend" ? roster.told(input.tendy) : untold(`what ${input.tendy} was told is read in Tend's hand alone`))),
+    procedure("tendies.stop", "app", async (input, as) => {
+      const stopped = await roster.stop(input.tendy, handOf(as))
+      if (stopped.kind === "stopped") await handed.mark(input.tendy, stopped.withdrawn.flatMap((back) => back.files.map((file) => file.id)), "back")
+      return stopped
+    }),
+    procedure("tendies.withdraw", "app", async (input) => {
+      const taken = await roster.withdraw(input)
+      if (taken.kind === "taken") await handed.mark(input.tendy, taken.files.map((file) => file.id), "back")
+      return taken
+    }),
+    procedure("tendies.steer", "app", (input) => roster.steer(input)),
+    procedure("tendies.compact", "app", (input, as) => roster.compact(input.tendy, handOf(as))),
+    procedure("tendies.resume", "app", (input, as) => roster.resume(input.tendy, handOf(as))),
+    procedure("tendies.continue", "app", (input, as) => roster.carryOn(input.tendy, handOf(as))),
+    procedure("tendies.pin", "app", (input, as) => roster.pin(input, handOf(as))),
+    procedure("tendies.unpin", "app", (input, as) => roster.unpin(input.tendy, handOf(as))),
+    procedure("tendies.rename", "app", (input, as) => roster.rename(input, handOf(as))),
+    procedure("tendies.startOver", "app", (input, as) => roster.startOver(input.tendy, handOf(as))),
+    procedure("tendies.bringBack", "app", (input, as) => roster.bringBack(input.tendy, handOf(as))),
+    procedure("tendies.goBack", "app", (input, as) => roster.goBack(input.tendy, input.row, handOf(as))),
+    procedure("tendies.takeRole", "app", (input, as) => roster.takeRole(input, handOf(as), { kind: "caller" })),
+    procedure("tendies.move", "app", (input, as) => agreed.ask(handOf(as), input)),
+    procedure("tendies.answerMove", "app", (input, as) => agreed.answer(handOf(as), input)),
+    procedure("tendies.order", "app", (input) => roster.order(input)),
+    procedure("tendies.snooze", "app", (input, as) => snoozing.act(input, handOf(as))),
+    reading("tendies.hosting", "app", async (input) => {
+      const read = roster.hosting(input.tendy)
+      if (read.kind === "hosting") return answered(read.hosting)
+      return { kind: "refused", error: read.refusal.kind.kind === "gone" ? "gone" : "unknown", why: read.refusal.why }
+    }),
+  ]
+
+  const yoursNow = () => loaded.code.state().folders.flatMap((line) => (line.folder.kind === "yours" ? line.toolkits : []))
+  const listedSettings = (tendy: TendyId) => (getTendy(showing.roster(), tendy) === null ? [] : settings.listed(tendy))
+  const endedAt = (tendy: TendyId): Refusal | null => {
+    const at = showing.host(tendy)
+    return at.kind === "ended" ? endedRefusal(at.name, at.machine) : null
+  }
+  const unrostered = (tendy: TendyId): Answer | null => {
+    const held = showing.roster()
+    if (getTendy(held, tendy) !== null) return null
+    const ended = endedAt(tendy)
+    if (ended !== null) return { kind: "refused", refusal: ended }
+    return refused({ kind: "unknown", closest: closest(tendy, held.entries.map((entry) => entry.id)) }, `no Tendy ${tendy} is on the roster`)
+  }
+  const gardenSettings: readonly Handler[] = [
+    reading("tendies.settings", "app", async (input) => {
+      const ended = endedAt(input.tendy)
+      return ended === null ? answered(listedSettings(input.tendy)) : unread(ended)
+    }),
+    reading("tendies.carried", "app", async (input) => {
+      const ended = endedAt(input.tendy)
+      return ended === null ? answered(rolesCarriedOf(registry(), yoursNow(), listedSettings(input.tendy))) : unread(ended)
+    }),
+    reading("tendies.starts", "app", async (input) => {
+      const ended = endedAt(input.tendy)
+      return ended === null ? answered(rolesStartedOf(registry(), yoursNow(), listedSettings(input.tendy))) : unread(ended)
+    }),
+    reading("settings.write", "app", async (input) => {
+      const refusal = unrostered(input.tendy)
+      return answered(refusal === null ? await writeSetting(input.tendy, input.id, input.path, input.value) : refusal)
+    }),
+    procedure("settings.read", "app", async (input) => changing.read({ kind: "page" }, input)),
+    procedure("settings.change", "app", (input) => changing.change({ kind: "page" }, input)),
+    reading("settings.add", "app", async (input) => {
+      if (input.id !== DECISIONS_SETTING) return answered(refused("invalid", `settings.add only adds a decision the person's Always allow made to ${DECISIONS}, so it adds nothing to ${input.id}: change that setting with settings.write`))
+      const refusal = unrostered(input.tendy)
+      if (refusal !== null) return answered(refusal)
+      return answered(await settings.add(input.tendy === roster.root() ? { kind: "home" } : { kind: "garden", garden: input.tendy }, input.id, input.item))
+    }),
+  ]
+
+  const keptHere = (what: KeptByTendy, id: string): TendyId | null => (what === "ask" ? asks.belongsTo(id as AskId) : commenting.belongsTo(id as ThreadId))
+  const keeps = (what: KeptByTendy, id: string): MachineId | null => (keptHere(what, id) === null ? farListings.keeping(what, id) : machine)
+
+  strayed = showing.followStrays(changes, unrouting.signal)
+
+  const lettingThrough = async (started: Answer): Promise<Answer> => {
+    const chosen = await settings.write({ kind: "home" }, GATE_SAFETY, [], "yolo")
+    return chosen.kind === "refused" ? chosen : started
+  }
+  const fencedStart = async (start: () => Promise<Answer>): Promise<Answer> => {
+    const why = updating.fence()
+    return why === null ? start() : refused("invalid", why)
+  }
+  const relayHere = relayRunner({ processes: world.processes, program: world.program, code: sdk, port: RELAY_HERE_PORT, changed: () => changes.touch(), report })
+  const phoneHere = phone({ world, folder: `${under}/phone/seal-${SEAL_VERSION}`, serve: (arrived) => door(arrived), app, relayHere, changed: () => changes.touch(), report })
+  const table: readonly Handler[] = [
+    procedure("roles.list", "app", async () => registry().roles()),
+      reading("roles.words", "app", async (input) => {
+        const role = registry().role(input.role)
+        if (role === null) return { kind: "refused", error: "unknown", why: `no role is called ${input.role}: the code folder holds ${registry().roles().map((one) => one.id).join(", ")}` }
+        const worn = roleHeld(registry(), role.id)
+        return answered({ tools: worn.tools.map((one) => one.call), listens: [...role.listens.map((one) => one.id), ...worn.listens.map((one) => one.listener.id)] })
+      }),
+      procedure("settings.list", "app", async () => {
+        const root = roster.root()
+        return root === null ? [] : settings.listed(root)
+      }),
+      procedure("settings.listHere", "app", async () => settings.listedHere()),
+      procedure("settings.writeHere", "app", (input) => writeHere(input.id, input.path, input.value)),
+      procedure("settings.secret", "app", (input) => settings.keepSecret(input.id, input.value)),
+      procedure("settings.removeSecret", "app", (input) => settings.removeSecret(input.id)),
+      reading("palette.history", "app", async () => {
+        const read = paletteRuns.read()
+        return read.kind === "read" ? answered(read.history) : { kind: "refused", error: "invalid", why: read.why }
+      }),
+      procedure("updates.commit", "app", async (input) => updating.commit(input.lease)),
+      reading("palette.record", "app", async (input) => {
+        const recorded = await paletteRuns.record(input)
+        return recorded.kind === "recorded" ? answered(doneOf("recorded", input.row)) : { kind: "refused", error: "invalid", why: recorded.why }
+      }),
+      procedure("machines.links", "app", async () => machines.links()),
+      procedure("machines.held", "app", (_input, _as, signal) => machinesListed(signal)),
+      procedure("machines.repositories", "app", () => withHeld((held) => done("held", held))),
+      procedure("daemon.report", "app", async () => reportOf(buildId, startedAt, phases(), troubleGroups())),
+      procedure("worktrees.giveUp", "app", async (input) => givenAnswer(await unowned.release(input.owner, null))),
+      procedure("machines.press", "app", (input) => machines.press(input)),
+      reading("machines.signIn.begin", "app", async (input) => answeredRead(await machineSigning.begin(input.machine))),
+      reading("machines.signIn.complete", "app", async (input) => answeredRead(await machineSigning.complete(input.key, input.code))),
+      reading("machines.signIn.status", "app", async (input) => answeredRead(machineSigning.status(input.key))),
+      reading("machines.signIn.cancel", "app", async (input) => answeredRead(await machineSigning.cancel(input.key))),
+      reading("machines.signIn.underWay", "app", async (input) => answered(machineSigning.underWay(input.machine))),
+      reading("machines.hosts", "app", async () => (here.kind === "linked" ? { kind: "refused", error: "invalid", why: `the ssh hosts are read on the machine you sit at, and ${machine} is a machine it links` } : answered(await sshHostsOf(world)))),
+      procedure("machines.programs", "app", async () => programsFound(adapters, world.files, world.env.var("PATH"))),
+      procedure("settings.listOn", "app", async () => settings.listedHere()),
+      procedure("settings.writeOn", "app", (input) => writeHere(input.id, input.path, input.value)),
+      procedure("accounts.list", "app", async () => accountsHere.list()),
+      procedure("accounts.add", "app", (input) => accountsHere.add(input.program, input.name)),
+      procedure("accounts.remove", "app", (input) => accountsHere.remove(input.program, input.name)),
+      procedure("accounts.schedule", "app", (input) => accountsHere.schedule(input.program, input.name, input.reset)),
+      reading("accounts.signIn.begin", "app", async (input) => answeredRead(await accountsHere.signIn(input.program, input.account))),
+      reading("accounts.signIn.complete", "app", async (input) => answeredRead(await accountsHere.finishSignIn(input.key, input.code))),
+      reading("accounts.signIn.status", "app", async (input) => answeredRead(accountsHere.signInStatus(input.key))),
+      reading("accounts.signIn.cancel", "app", async (input) => answeredRead(await accountsHere.cancelSignIn(input.key))),
+      reading("mcpProxy.list", "app", async () => answeredRead(await proxying.rows())),
+      reading("mcpProxy.tools", "app", async (input) => answeredRead(await proxying.listing(input.server))),
+      reading("mcpProxy.signIn.begin", "app", async (input) => answeredRead(await proxying.beginSignIn(input.server))),
+      procedure("mcpProxy.signIn.complete", "app", async (input) => mcpProxyDone(await proxying.completeSignIn(input.key, input.landing), "signedIn", (row) => row.name)),
+      procedure("mcpProxy.signOut", "app", async (input) => mcpProxyDone(await proxying.signOut(input.server), "signedOut", (server) => server)),
+      procedure("mcpProxy.client.keep", "app", async (input) => mcpProxyDone(await proxying.keepSecret(input.server, input.secret), "kept", (server) => server)),
+      procedure("phone.state", "app", () => phoneHere.shown()),
+      reading("phone.pair", "app", () => phoneHere.pair()),
+      procedure("phone.devices", "app", () => phoneHere.devices()),
+      procedure("phone.revoke", "app", (input) => phoneHere.revoke(input.device)),
+      procedure("phone.rekey", "app", () => phoneHere.rekey()),
+      procedure("phone.unpair", "app", async () => refused("invalid", UNPAIRS_ITSELF)),
+      reading("stored.read", "app", async (input) => stored.read(input.key)),
+      procedure("stored.write", "app", (input) => stored.write(input.key, input.value)),
+      reading("stored.next", "app", (input, _as, signal) => stored.next(input.follower, input.held, signal)),
+      procedure("code.yours", "app", yoursHere),
+      procedure("plugins.look", "app", (input, _as, signal) => plugins.look(input, signal)),
+      procedure("plugins.press", "app", (input, _as, signal) => plugins.press(input, signal)),
+      reading("folders.list", "app", async (input) => {
+        const known = () => knownFoldersOf({ machine, worktrees: composition.worktrees, entries: roster.roster().entries, here: settings.listedHere(), listed: settings.listed })
+        const read = await foldersUnder({ files: world.files, home: world.env.var("HOME"), known }, input.at)
+        return read.kind === "listed" ? answered(read.listing) : { kind: "refused", error: "invalid", why: read.why }
+      }),
+      procedure("boards.propose", "app", (input) => layouts.propose(input.board, input.edit, { kind: "person" })),
+      procedure("boards.drop", "app", (input) => layouts.drop(input.board, input.proposal)),
+      procedure("boards.keep", "app", (input) => layouts.keep(input.board, input.proposal)),
+      procedure("boards.erase", "app", (input, as) => erasing(input.tendy, input.card, handOf(as))),
+      procedure("boards.place", "app", (input) => placing(input.tendy, input.place)),
+      procedure("boards.discard", "app", (input) => layouts.discard(input.board)),
+      procedure("boards.lock", "app", (input) => layouts.lock(input.board)),
+      procedure("boards.press", "app", (input, _as, signal) => running.pressOn(input.board, input, signal)),
+      procedure("boards.tell", "app", (input) => running.tellOn(input.board, input.region, input.words)),
+      procedure("boards.again", "app", (input) => againOn(input.board, input.source)),
+      procedure("words.find", "app", (input) => wordsFor(input.garden, input.texts)),
+      procedure("gardens.press", "app", (input) => describing.press(input)),
+      procedure("boards.view", "app", async (input) => viewing.ask(input.garden, input.view, PERSON)),
+      procedure("boards.fields", "app", async (input) => running.fields(input.tool)),
+      reading("boards.page", "app", async (input) => {
+        const held = drawing.read(input.tendy, input.page)
+        return held.kind === "held" ? answered(held.read) : unread(held.refusal)
+      }),
+      reading("boards.phonePage", "app", async (input) => {
+        const held = drawing.read(input.tendy, input.page)
+        return held.kind === "held" ? answered(phonePageOf(held.read)) : unread(held.refusal)
+      }),
+      procedure("tendies.list", "app", async () => showing.lines()),
+      procedure("tendies.archived", "app", async () => [...roster.archived(), ...farListings.archived()].sort((one, other) => other.endedAt.localeCompare(one.endedAt))),
+      procedure("tendies.restore", "app", (input, as) => roster.restore(input.tendy, handOf(as))),
+      procedure("tendies.forget", "app", (input, as) => roster.forget(input.tendy, handOf(as))),
+      procedure("asks.list", "app", async () => asks.open()),
+      reading("asks.answer", "app", async (input) => {
+        const read = await asks.answer(input)
+        return read.kind === "answered" ? answered(read.answered) : unread(read.refusal)
+      }),
+      reading("asks.undo", "app", async (input) => unread(await asks.undo(input.ask))),
+      reading("asks.dismiss", "app", async (input) => doneRead(await asks.dismiss(input.ask))),
+      reading("comments.send", "app", async (input) => doneRead(await commenting.deliver(PERSON, input.letter, input.key))),
+      reading("comments.reply", "app", async (input) => doneRead(await commenting.reply(PERSON, input.thread, input.body))),
+      reading("comments.resolve", "app", async (input) => doneRead(await commenting.resolve(PERSON, input.thread, input.resolved))),
+      reading("comments.delete", "app", async (input) => doneRead(await commenting.delete(input.thread))),
+      reading("comments.clear", "app", async (input) => doneRead(await commenting.clear(input.tendy))),
+      ...(["app", "runtime"] as const).map((opens) => procedure("tendies.start", opens, (input, as) => running.start(handOf(as), madeBy(as), claimOf(as), input))),
+      procedure("tendies.moveHome", "app", (input, _as, signal) => moves.move(input.machine, signal)),
+      procedure("tendies.stopMove", "app", (input, _as, signal) => moves.stop(input.choice, signal)),
+      procedure("tendies.claimHome", "app", () => moves.claim()),
+      procedure("tendies.startHome", "app", (input, as) => fencedStart(async () => {
+        const started = await roster.startHome(input.machine, handOf(as))
+        return started.kind === "done" ? lettingThrough(started) : started
+      })),
+      reading("tendies.picks", "app", async (input) => {
+        const at = gardenPicked(input)
+        if (at.kind === "refused") return at
+        if (at.role !== null) return answered(picksFor(at.garden, choices.pinnable(at.garden, at.role)))
+        if (input.kind !== "start") return answered(picksFor(at.garden, laddersFor(at.garden).flatMap((ladder) => (ladder.kind === "accounts" ? [ladder.name] : []))))
+        if (registry().role(input.role) === null) return { kind: "refused", error: "unknown", why: `no role is called ${input.role}` }
+        const serving = choices.serving(at.garden, input.role)
+        return answered(picksFor(at.garden, serving === null ? [] : [serving]))
+      }),
+      procedure("models.askAgain", "app", async (input) => {
+        const at = gardenPicked(input.of)
+        return at.kind === "garden" ? askedAgainAnswer(await keptCatalogs.again(at.garden, input.program)) : refused(at.error === "unknown" ? { kind: "unknown", closest: [] } : at.error, at.why)
+      }),
+      reading("models.startsOn", "app", async (input) => {
+        if (input.machine !== machine) return farRead(input.machine)
+        if (registry().role(input.role) === null) return { kind: "refused", error: "unknown", why: `no role is called ${input.role}` }
+        return answered(choices.startsOn(input.parent, input.role))
+      }),
+      procedure("models.recents", "app", async () => picked.list()),
+      procedure("models.recent", "app", async (input) => {
+        await picked.note(input)
+        return doneOf("kept", `${input.program} ${input.model}`)
+      }),
+      ...tendyVerbs,
+      ...gardenSettings,
+      ...terminalVerbs(shells, machine),
+      procedure("gate.judge", "tendy", async (input, as, signal): Promise<GateAnswer> => (as.kind === "tendy" ? judged(as.tendy, input, signal) : { kind: "refuse", reason: "the gate judges a Tendy's own call, by the credential its run was given" })),
+      procedure("tools.published", "app", async () => looking.published()),
+      procedure("tools.call", "tendy", async (input, as, signal) => (as.kind === "tendy" ? running.call(as.tendy, input.call, input.input, signal) : refused("denied", "a tool is called by a Tendy"))),
+      procedure("tools.run", "runtime", async (input, as, signal) => (as.kind === "runtime" && as.hand.kind === "tend" ? running.run(input.within, input.call, input.input, signal) : refused("denied", RUN_IN_TENDS_HAND))),
+      procedure("mail.deliver", "runtime", (input, as) => letters.deliver(handOf(as), input)),
+      procedure("waiting.drop", "app", (input) => waits.drop(input.id)),
+      reading("files.given", "runtime", async (input, as, signal) => (inTendsHand(as) ? answered(await given.waitFor(input.after, input.waitMs, signal)) : { kind: "refused", error: "invalid", why: GIVES_IN_TENDS_HAND })),
+      reading("files.read", "runtime", async (input, as) => {
+        if (!inTendsHand(as)) return { kind: "refused", error: "invalid", why: GIVES_IN_TENDS_HAND }
+        const piece = await given.read(input.id, input.offset, input.length)
+        return piece.kind === "read" ? answered({ data: Buffer.from(piece.bytes).toString("base64") }) : { kind: "refused", error: "invalid", why: piece.why }
+      }),
+      reading("downloads.list", "app", async () => (shelf === null ? noShelf() : answered(shelf.list()))),
+      reading("downloads.retry", "app", async (input) => (shelf === null ? noShelf() : changedRead(await shelf.retry(input.id)))),
+      reading("downloads.again", "app", async (input) => (shelf === null ? noShelf() : changedRead(await shelf.again(input.id)))),
+  ]
+  const neverWritten = (name: KeptName, input: unknown): string | null => (name === "asks.answer" && hiddenAnswer(farListings.asks(), input as Answering) ? HIDDEN_ANSWER : null)
+  const tableRoute: RouteOptions = { machine, host: showing.host, keeps, root: roster.root, link: machines.link, linked: machines.reaches, clock: world.clock, ids: world.ids, waits, neverWritten, readAfter: farListings.readAfter, keptFor: keptHere, moving: (tendy) => roster.homeStill(tendy), life: unrouting.signal }
+  const homeKnownFirst = (handler: Handler): Handler => {
+    if (handler.name !== "tendies.startHome") return handler
+    return {
+      ...handler,
+      run: async (input, as, signal) => {
+        const blocked = roster.homeBlocked()
+        if (blocked !== null) return answered(blocked)
+        const ran = await handler.run(input, as, signal)
+        const asked = (input as { readonly machine: string }).machine
+        const started = ran.kind === "read" ? startedBy(ran.answer as Answer) : null
+        if (started !== null && asked !== machine) await roster.homeStartedOn(started, asked)
+        return ran
+      },
+    }
+  }
+  const startsKept = (handler: Handler): Handler => {
+    if (handler.name !== "tendies.start") return handler
+    return {
+      ...handler,
+      run: async (input, as, signal) => {
+        const asked = input as TendyStart
+        if (asked.once === null) return handler.run(input, as, signal)
+        return { kind: "read", answer: await running.startKeyed(handOf(as), madeBy(as), asked, async (bare, claim) => linkWaited(outcomeIn((await handler.run(bare, claimed(as, claim), signal)) as Answered<Answer>))) }
+      },
+    }
+  }
+  const handlers = route(table, tableRoute).map(homeKnownFirst).map(startsKept)
+
+  const askedIn = <N extends ProcedureName>(name: N, input: InputOf<N>, by: Hand, signal: AbortSignal): Promise<Answered<AnswerOf<N>>> => askedAs(name, input, callerOf(by, ASKED, null), signal)
+
+  const askedAs = async <N extends ProcedureName>(name: N, input: InputOf<N>, as: Caller, signal: AbortSignal): Promise<Answered<AnswerOf<N>>> => {
+    const door = doorOf(handlers, name, as)
+    if (door.kind === "open") return (await door.handler.run(input, as, AbortSignal.any([unrouting.signal, signal]))) as Answered<AnswerOf<N>>
+    return { kind: "refused", error: "invalid", why: door.kind === "closed" ? door.why : `${name} is not served by this daemon` }
+  }
+
+  const asked = <N extends ProcedureName>(name: N, input: InputOf<N>, by: Hand): Promise<Answered<AnswerOf<N>>> => askedIn(name, input, by, unrouting.signal)
+
+  const readOrThrown = <A>(read: Answered<A>): A => {
+    if (read.kind === "read") return read.answer
+    throw new Error(read.kind === "waits" ? `the link to ${read.machine} gave no answer` : read.why)
+  }
+  const reaching: Asking = {
+    given: async (on, after, waitMs, signal) => readOrThrown(await askedIn("files.given", { machine: on, after, waitMs }, TEND_HAND, signal)),
+    read: async (on, id, offset, length, signal) => readOrThrown(await askedIn("files.read", { machine: on, id, offset, length }, TEND_HAND, signal)).data,
+    back: (on, signal) => {
+      const reached = machines.link(on as MachineId)
+      return reached === null ? whenEnded(signal) : reachedAgain(reached, signal)
+    },
+  }
+  const linksMoved = async (signal: AbortSignal): Promise<void> => {
+    const was = machines.reaches().join(" ")
+    let seen = changes.sequence()
+    let moved = false
+    while (!moved && !signal.aborted) {
+      const next = await changes.after(seen, signal)
+      seen = next ?? seen
+      moved = machines.reaches().join(" ") !== was
+    }
+  }
+  const shelf =
+    here.kind === "dialing"
+      ? downloads({
+          world,
+          writer,
+          root: `${home}/Downloads/Tend`,
+          sources: {
+            machines: () => [machine, ...machines.reaches()],
+            of: (on) => {
+              if (on === machine) return localSource(given, world.files)
+              return machines.link(on as MachineId) === null ? null : remoteSource(on, reaching, world.files)
+            },
+          },
+          own: (what, work) => ownTask(runtime.scope("runs"), what, report, work),
+          log: diagnostics.log,
+          report,
+          touched: changes.touch,
+          rewatch: linksMoved,
+        })
+      : null
+
+  const peers = { machine, hosts: (tendy: TendyId) => roster.known(tendy), root: roster.root }
+  const relayedTo = (to: MachineId): Relayed | null => {
+    const relaying = farListings.relayable()
+    return relaying === null || relaying.line.machine === to ? null : relaying
+  }
+  const liveHere = (tendy: TendyId): LiveNext | null => (roster.known(tendy) ? talks.live(tendy) : null)
+  const servedBoth: Readonly<Record<string, Procedure>> = {
+    [FAR_LIVE]: farLive(liveHere),
+    [FAR_HOME]: async (_by, input) => ({ kind: "answered", value: await moves.take(input) }),
+    [FAR_HOME_BACK]: async (_by, input, _signal, from) => ({ kind: "answered", value: await moves.callBack(input, from) }),
+    [FAR_HOME_COPY]: async (_by, input) => ({ kind: "answered", value: await copy.keep(input) }),
+    [FAR_ZONE]: async (_by, input) => ({ kind: "answered", value: await zones.take(input) }),
+    [FAR_LISTED]: async (_by, _input, _signal, from) => {
+      const listed = listedAt()
+      const entries = new Map(roster.roster().entries.map((entry) => [entry.id, entry]))
+      const live = roster.data().tendies.flatMap((one) => {
+        const entry = entries.get(one.id)
+        return entry === undefined ? [] : [farLine(one, entry)]
+      })
+      const values = settings.listing(roster.roster().entries.map((entry) => entry.id))
+      const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), answered: asks.answered(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(heldIds()), views: viewing.asked(), roles: registry().roles(), offered: offeredIn(registry()), relayed: relayedTo(from), backyard: roster.backyard(), listed })
+      return { kind: "answered", value: listing as unknown as Json }
+    },
+  }
+  const readyAtOnce: Readonly<Record<string, Procedure>> = here.kind === "dialing" ? {} : { [FAR_BUILD]: async () => ({ kind: "answered", value: buildId }) }
+  const applied = appliedOn({ files: world.files, under: `${under}/applied`, report, machine })
+  const peersServed = onceStarted(farServed(servedBoth, forPeers(handlers, { ...peers, keptFor: keptHere }), ticksOf(changes), showing.runsOn, applied, { machine, at: listedAt, caughtUp: farListings.caughtUp }), () => started, readyAtOnce)
+
+  const farLife = new AbortController()
+  runtime.scope("serve").own(() => farLife.abort())
+  const far = await serveFar(
+    {
+      machine,
+      credential: handedCredential(here),
+      socket: linkSocket,
+      served: peersServed,
+    },
+    world,
+    report,
+    farLife.signal,
+  )
+  if (far.kind === "refused") return { kind: "refused", why: `the link socket ${linkSocket}: ${far.why}` }
+  if (here.kind === "linked" && far.kind !== "serving") return { kind: "refused", why: `${machine} serves no link to the machine you sit at, so that machine cannot reach it or the Tendies it hosts: ${far.why}` }
+  if (far.kind === "serving") upward = far.link
+  await machines.start(valueOf(settings.here(MACHINES_LINKED)))
+
+  await steps.next("the socket")
+  const startedAt = nowAt(world.clock)
+  const closing = new AbortController()
+  const door = serve({
+    health: { status: "ready", instance, build: buildId, startedAt },
+    app,
+    holder: ran.holder,
+    procedures: handlers,
+    mcp: {
+      list: toolsOf,
+      call: (tendy, listed, input, signal) => running.call(tendy, listed.call, targetedInput(listed, input), signal),
+    },
+    data: joinedData,
+    live: liveFollow({ local: liveHere, host: showing.host, link: machines.link, ids: world.ids }),
+    terminal: terminalFollow({ shells, host: showing.host, link: machines.link, ids: world.ids, clock: world.clock }),
+    pulse: changes,
+    closing: closing.signal,
+    held: diagnostics.held,
+    holds: holdDoor(updating, world.clock, closing.signal),
+  })
+  const listening = await world.sockets.listen(socket, door)
+  if (listening.kind === "refused") return { kind: "refused", why: listening.why }
+  runtime.scope("serve").own(async () => {
+    closing.abort()
+    await listening.listener.close()
+  })
+  await world.files.writePrivate(credential, new TextEncoder().encode(app))
+  runtime.scope("serve").own(async () => phoneHere.stop())
+  runtime.scope("serve").own(() => relayHere.stop())
+  ownTask(runtime.scope("serve"), "following whether the phone is on", report, (signal) => eachChange(changes, () => phoneHere.turn(phoneTurnOf(valueOf(settings.here(PHONE_ON)), valueOf(settings.here(PHONE_RELAY)), valueOf(settings.here(PHONE_RELAY_HERE)))), signal))
+  await asks.resume()
+  await proposals.resume()
+  await steps.next("the revive")
+  await shelf?.start()
+  await snoozing.wakeDue()
+  ownTask(runtime.scope("serve"), "waking snoozed gardens", report, (signal) => snoozing.follow(signal))
+  ownTask(runtime.scope("serve"), "giving the Backyard the role its setting chooses", report, (signal) => eachChange(changes, () => snoozing.roleFollows(), signal))
+  ownTask(runtime.scope("serve"), "dropping the parts no Tendy holds", report, () => roster.sweep())
+  ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, automationsFor, world.clock, report, signal))
+  ownTask(runtime.scope("serve"), "waking the Tendies whose words wait on a signed-out account", report, () => roster.wakeHeldForSignIn())
+  ownTask(runtime.scope("serve"), "asking again the calls a link could not carry", report, (signal) => waits.follow(askedAgain(table, tableRoute), signal))
+  ownTask(runtime.scope("serve"), "running again the toolkits' ended hooks that did not finish", report, (signal) => running.endAgain(machines.connected, signal))
+  ownTask(runtime.scope("serve"), "moving Home on once the machine it moves to answers", report, (signal) => moves.follow(machines.connected, signal))
+  const zoneTold = (): void => ownTask(runtime.scope("serve"), "telling the linked machines the person's time zone", report, () => zones.connected())
+  machines.connected(zoneTold, farLife.signal)
+  ownTask(runtime.scope("serve"), "following the person's time zone for the linked machines", report, (signal) => zones.follow(signal))
+  started = true
+  keptCatalogs.start()
+  changes.touch()
+  return { kind: "running", socket, credential, swapped: updating.committed() }
+}

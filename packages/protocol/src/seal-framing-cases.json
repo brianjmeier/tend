@@ -1,0 +1,96 @@
+{
+  "note": "Plain frames as they ride inside the seal (kind byte, then either UTF-8 control text or a big-endian u32 chunk id and bytes) and the control heads both ends read. seal.ts/seal.rs decode the frames; frames.ts parseControl and line.rs control_head read the controls. Bytes are hex.",
+  "plain": [
+    {
+      "name": "a control frame",
+      "bytes": "007b2274223a22656e64222c226964223a377d",
+      "kind": "control",
+      "text": "{\"t\":\"end\",\"id\":7}"
+    },
+    {
+      "name": "an empty control",
+      "bytes": "00",
+      "kind": "control",
+      "text": ""
+    },
+    {
+      "name": "a chunk with two bytes",
+      "bytes": "01000000076869",
+      "kind": "chunk",
+      "id": 7,
+      "data": "6869"
+    },
+    {
+      "name": "a chunk with no bytes",
+      "bytes": "01ffffffff",
+      "kind": "chunk",
+      "id": 4294967295,
+      "data": ""
+    },
+    {
+      "name": "no bytes at all",
+      "bytes": "",
+      "kind": "invalid"
+    },
+    {
+      "name": "a chunk too short for its id",
+      "bytes": "01000007",
+      "kind": "invalid"
+    },
+    {
+      "name": "an unknown kind",
+      "bytes": "027b7d",
+      "kind": "invalid"
+    },
+    {
+      "name": "control text that is not UTF-8",
+      "bytes": "00ff",
+      "kind": "invalid"
+    }
+  ],
+  "controls": [
+    {
+      "name": "a response head",
+      "text": "{\"t\":\"res\",\"id\":3,\"status\":200,\"headers\":{\"content-type\":\"application/json\"}}",
+      "t": "res",
+      "id": 3,
+      "status": 200
+    },
+    {
+      "name": "an end",
+      "text": "{\"t\":\"end\",\"id\":7}",
+      "t": "end",
+      "id": 7
+    },
+    {
+      "name": "an abort",
+      "text": "{\"t\":\"abort\",\"id\":9}",
+      "t": "abort",
+      "id": 9
+    },
+    {
+      "name": "a request without an id is not a flight's",
+      "text": "{\"t\":\"hello\",\"origin\":\"o\",\"base\":\"b\"}",
+      "t": "hello",
+      "id": null
+    },
+    {
+      "name": "no kind",
+      "text": "{\"id\":3}",
+      "t": null,
+      "id": null
+    },
+    {
+      "name": "not json",
+      "text": "not json",
+      "t": null,
+      "id": null
+    },
+    {
+      "name": "a non-object",
+      "text": "[1,2]",
+      "t": null,
+      "id": null
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+[
+  {
+    "kind": "working",
+    "verb": "reading"
+  },
+  {
+    "kind": "stalled",
+    "silentFor": 1080000
+  },
+  {
+    "kind": "waitingOnYou",
+    "ask": "ask-7",
+    "since": "2026-10-28T10:02:00Z"
+  },
+  {
+    "kind": "waits",
+    "forStep": "spec"
+  },
+  {
+    "kind": "idle"
+  },
+  {
+    "kind": "held",
+    "until": {
+      "kind": "at",
+      "at": "2026-10-28T21:00:00Z"
+    }
+  },
+  {
+    "kind": "stoppedByDaemon",
+    "revival": {
+      "kind": "untried"
+    }
+  },
+  {
+    "kind": "stoppedByDaemon",
+    "revival": {
+      "kind": "refused",
+      "why": "Ember wears the role fixer, which is no longer in the code folder"
+    }
+  }
+]

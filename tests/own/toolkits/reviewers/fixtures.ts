@@ -1,0 +1,217 @@
+import { expect } from "bun:test"
+
+import { defineRole, type Answer, type CommitId, type Json, type Tend, type TendyId } from "tend"
+import { garden, type Garden } from "tend/testing"
+
+import { RegionId } from "../../../../packages/protocol/src/index"
+import github from "../../../../toolkits/github/index"
+import { answer, detailOf, listed, ok, pull, signedIn, startOf, TEND } from "../../../../toolkits/github/fixtures"
+import memory from "../../../../toolkits/memory/index"
+import pr from "../../../../toolkits/pr/index"
+import draftChecker from "../../roles/draft-checker"
+import lookoutReviewer from "../../roles/lookout-reviewer"
+import reviewers, { AUTO_REVIEW, CHECKED_MS, CHECKER_ROLE, LOOK_MS, REVIEWER_ROLE, WATCH } from "./index"
+
+export const LOOKED = 60_000
+
+export const REST = "https://api.github.com/repos/o/r"
+
+export const REVIEWS = `${REST}/pulls/7/reviews`
+
+export const COMMENTS = `${REST}/issues/7/comments`
+
+export const FILES = `${REST}/pulls/7/files?per_page=100&page=1`
+
+export const LINK = "https://github.com/o/r/pull/7"
+
+export const REPOSITORY = "https://github.com/o/r"
+
+export const ROLES = [lookoutReviewer, draftChecker]
+
+const offered = new WeakMap<Garden, Map<string, CommitId>>()
+
+export const headOf = (g: Garden, number: number, version: number): CommitId => {
+  const heads = offered.get(g) ?? new Map<string, CommitId>()
+  offered.set(g, heads)
+  const key = `${number}@${version}`
+  const known = heads.get(key) ?? g.offer(REPOSITORY).commit
+  heads.set(key, known)
+  return known
+}
+
+export const pullAt = (g: Garden, number: number, version: number): { readonly [field: string]: Json } => ({ ...(pull(number, version) as { readonly [field: string]: Json }), headRefOid: headOf(g, number, version) })
+
+export const KIM = { __typename: "User", login: "kim-okafor" }
+
+export const leadOn = (board: string) => defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+
+export const idOf = (tend: Tend): TendyId => {
+  if (tend.caller.who.kind !== "tendy") throw new Error("worn by a Tendy")
+  return tend.caller.who.tendy
+}
+
+export type Shown = { readonly number: number; readonly version: number; readonly author: Json; readonly state: string; readonly facts: { readonly [field: string]: Json } }
+
+export const ASKED = { reviewRequests: { nodes: [{ requestedReviewer: { login: TEND } }] } }
+
+export const opened = (number: number, version: number, author: Json): Shown => ({ number, version, author, state: "OPEN", facts: ASKED })
+
+export const shownWith = (shown: Shown, facts: { readonly [field: string]: Json }): Shown => ({ ...shown, facts: { ...shown.facts, ...facts } })
+
+export const failing = (names: readonly string[]): { readonly [field: string]: Json } => ({
+  commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE", contexts: { pageInfo: { hasNextPage: false }, nodes: names.map((name) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-01-01T10:00:00Z" })) } } } }] },
+})
+
+export const lookerOn = (g: Garden) => {
+  const looks = { count: 0 }
+  const queue = (shown: readonly Shown[]) => {
+    looks.count += 1
+    answer(
+      g.world.http,
+      ok({
+        data: {
+          rateLimit: { cost: 1, remaining: 4000, resetAt: "2026-01-05T10:00:00Z" },
+          repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: shown.map((one) => ({ ...(listed(one.number, one.version) as { readonly [field: string]: Json }), headRefOid: headOf(g, one.number, one.version), updatedAt: `2026-01-01T00:00:${String(looks.count).padStart(2, "0")}Z` })) } },
+        },
+      }),
+    )
+    for (const one of shown) detailed(one)
+  }
+  const detailed = (one: Shown): void => answer(g.world.http, detailOf({ ...pullAt(g, one.number, one.version), author: one.author, state: one.state, ...one.facts }, { login: TEND }))
+  const look = async (shown: readonly Shown[]) => {
+    queue(shown)
+    await g.advance(LOOK_MS)
+    return g.acted()
+  }
+  const lookStarting = async (shown: readonly Shown[], starting: readonly Shown[]) => {
+    queue(shown)
+    for (const one of starting) detailed(one)
+    await g.advance(LOOK_MS)
+    return g.acted()
+  }
+  const lookAnswering = async (shown: Shown) => {
+    queue([shown])
+    detailed(shown)
+    g.world.http.respond("POST", COMMENTS, ok({ id: 90, html_url: `${LINK}#issuecomment-90` }))
+    await g.advance(LOOK_MS)
+    return g.acted()
+  }
+  const starts = () => g.record().starts.filter((one) => one.role === REVIEWER_ROLE)
+  const living = () => starts().filter((one) => g.roster.roster().entries.some((entry) => entry.id === one.tendy)).map((one) => one.tendy)
+  const said = () =>
+    g.world.http
+      .sent()
+      .filter((one) => one.method === "POST" && one.url === COMMENTS)
+      .map((one) => (JSON.parse(new TextDecoder().decode(one.body ?? new Uint8Array())) as { readonly body: string }).body)
+  return { queue, look, lookStarting, lookAnswering, detailed, starts, living, said }
+}
+
+export const plantedOn = (auto: boolean, board: string) => {
+  const g: Garden = garden({ toolkits: [reviewers, github, pr, memory], roles: [leadOn(board), ...ROLES] })
+  signedIn(g.world.processes, "t0ken")
+  g.choose("repository", REPOSITORY)
+  g.choose(AUTO_REVIEW, auto)
+  g.choose(WATCH, true)
+  const head = g.wear("lead")
+  expect(g.carry(idOf(head), "lead", "reviewers").kind).toBe("done")
+  return { g, head, ...lookerOn(g) }
+}
+
+export const planted = (auto: boolean) => plantedOn(auto, "board.garden")
+
+export const refusal = (answered: Answer): string => (answered.kind === "refused" ? `${answered.refusal.kind.kind}: ${answered.refusal.why}` : answered.kind)
+
+export const BOT = { __typename: "Bot", login: "renovate" }
+
+export const SIGNED_IN = { __typename: "User", login: TEND }
+
+export const reviewerOn = async () => {
+  const planting = planted(true)
+  await planting.lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)])
+  const [first] = planting.starts()
+  if (first === undefined) throw new Error("no Reviewer started")
+  return { ...planting, reviewer: first.tendy, as: planting.g.tendOf(first.tendy) }
+}
+
+export const oursAt = (g: Garden, version: number): void =>
+  answer(g.world.http, detailOf({ ...pullAt(g, 7, version), author: KIM, state: "OPEN", ...ASKED, reviews: startOf([{ id: "R-ours", author: { __typename: "User", login: TEND }, authorAssociation: "MEMBER", state: "APPROVED", body: "Fine.", commit: { oid: headOf(g, 7, version) } }]) }, { login: TEND }))
+
+export const askedAgain = (g: Garden, version: number): { readonly [field: string]: Json } => ({
+  reviewRequests: { nodes: [] },
+  reviews: startOf([{ id: "R-ours", author: { __typename: "User", login: TEND }, authorAssociation: "MEMBER", state: "APPROVED", body: "Fine.", commit: { oid: headOf(g, 7, version) } }]),
+  comments: { nodes: [{ id: "C-again", author: KIM, body: `@${TEND} please re-review`, createdAt: "2026-01-04T09:00:00Z" }] },
+})
+
+export const shownAtWith = (g: Garden, version: number, facts: { readonly [field: string]: Json }): void =>
+  answer(g.world.http, detailOf({ ...pullAt(g, 7, version), author: KIM, state: "OPEN", ...ASKED, ...facts }, { login: TEND }))
+
+export const shownAt = (g: Garden, version: number, state: string): void => answer(g.world.http, detailOf({ ...pullAt(g, 7, version), author: KIM, state, ...ASKED }, { login: TEND }))
+
+const reviewBodies = (g: Garden) =>
+  g.world.http
+    .sent()
+    .filter((one) => one.method === "POST" && one.url === REVIEWS)
+    .map((one) => JSON.parse(new TextDecoder().decode(one.body ?? new Uint8Array())) as { readonly event: string; readonly commit_id: string; readonly body: string })
+
+export const reviewsSent = (g: Garden) => reviewBodies(g).map((body) => [body.event, body.commit_id, body.body.split("\n\n")[1] ?? ""])
+
+export const reviewOpenings = (g: Garden): readonly string[] => reviewBodies(g).map((body) => body.body.split("\n\n")[0] ?? "")
+
+export type DeskRow = { readonly group: string | null; readonly word: string | null; readonly press: { readonly label: string } | null; readonly opens: string | null }
+
+export const deskRows = async (g: Garden, lead: Tend): Promise<readonly DeskRow[]> => {
+  await g.advance(LOOKED)
+  const read = g.reading(idOf(lead), "reviewers.pulls", {})
+  return read !== null && read.kind === "read" ? (read.value as unknown as { readonly items: readonly DeskRow[] }).items : []
+}
+
+export const startIt = async (g: Garden, lead: Tend): Promise<Answer> => {
+  await g.advance(LOOKED)
+  return g.pressOn(idOf(lead), { region: RegionId.spelled("pulls"), at: 0, label: "Start its review", tool: "reviewers.start", input: { pullRequest: LINK } })
+}
+
+export const KETTLE_FILES = [{ filename: "src/kettle.ts", status: "modified", additions: 1, deletions: 1, changes: 2, patch: "@@ -1 +1 @@\n-cold\n+hot\n" }]
+
+export const filesAt = (g: Garden): void => g.world.http.respond("GET", FILES, ok(KETTLE_FILES))
+
+export const readerStarts = (g: Garden) => g.record().starts.filter((one) => one.role === CHECKER_ROLE)
+
+export const lastReader = (g: Garden): TendyId => {
+  const reader = readerStarts(g).at(-1)
+  if (reader === undefined) throw new Error("no reader started")
+  return reader.tendy
+}
+
+// The Reviewer posts words with findings at the head it read: one read of the pull request, one of its files.
+export const drafting = async (g: Garden, as: Tend, verdict: "approve" | "ask for changes", words: string): Promise<Answer> => {
+  shownAt(g, 1, "OPEN")
+  filesAt(g)
+  return as.call("reviewers.post", { verdict, words })
+}
+
+export const judgeAll = async (g: Garden, verdicts: readonly string[]): Promise<readonly Answer[]> => {
+  const reader = g.tendOf(lastReader(g))
+  const answers: Answer[] = []
+  for (const verdict of verdicts) {
+    const next = await reader.call("reviewers.unread", {})
+    const id = next.kind === "done" ? ((next.done["finding"] as { readonly id: string } | null)?.id ?? "none") : "none"
+    answers.push(await reader.call("reviewers.judge", { finding: id, verdict, why: `It is ${verdict}.` }))
+  }
+  return answers
+}
+
+// The Reviewer's own listener posts what was kept: the pull request is read twice and the review is posted.
+export const checkedPosts = async (g: Garden): Promise<void> => {
+  shownAt(g, 1, "OPEN")
+  shownAt(g, 1, "OPEN")
+  g.world.http.respond("POST", REVIEWS, ok({ id: 42, html_url: `${LINK}#pullrequestreview-42` }))
+  await g.advance(CHECKED_MS)
+  await g.acted()
+}
+
+export const asksForChanges = async (g: Garden, as: Tend, words: string): Promise<Answer> => {
+  const asked = await drafting(g, as, "ask for changes", words)
+  await judgeAll(g, words.split("\n").slice(1).map(() => "needs-change"))
+  await checkedPosts(g)
+  return asked
+}

@@ -1,0 +1,209 @@
+import { ringOf } from "../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+
+import { AskId, PageId, RegionId, TendyId } from "../../../../packages/protocol/src/index"
+import { askViewOf, tendyAsks } from "../../../../packages/view/src/asks"
+import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
+import type { Act, AskView } from "../../../../packages/view/src/index"
+import { AskCard } from "./ask-card"
+import { TimersContext } from "../kit/timers"
+import { manualClock } from "../../../../packages/world/src/fake"
+
+afterEach(cleanup)
+
+const WREN = TendyId.spelled("t-tidal-wren")
+const CAP = AskId.spelled("ask-cap")
+
+const CARD: AskView = {
+  key: CAP,
+  ask: CAP,
+  who: { id: WREN, name: "Linden", role: "Fixer", palette: "role-2", garden: "Moss" },
+  at: "41m",
+  version: 3,
+  holdsUp: "the rate limiter and the plans page",
+  changed: "Changed 10m ago: a cap per user was measured too costly, so a cap per plan replaces it",
+  overdue: null,
+  title: "Cap per endpoint, or per plan?",
+  line: "Cap per endpoint, or per plan?",
+  why: null,
+  questions: [{ key: "cap-0", words: "Cap per endpoint, or per plan?", options: [{ key: "A", label: "Per endpoint", consequence: "", lean: false }, { key: "B", label: "Per plan", consequence: "", lean: true }], several: false, ownWords: "none", settings: null }],
+  sendsOnPick: true,
+  raisedBy: "itself",
+  clear: { act: { kind: "dismiss", ask: CAP }, says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
+  clearAll: null,
+  open: { kind: "open", subject: { kind: "tendy", tendy: WREN } },
+  argument: null,
+  waitsFor: null,
+  wentAheadOn: null,
+}
+
+test("an ask card says what waiting on it holds up and what changed in it last, and a pick answers the version it shows", () => {
+  const acts: Act[] = []
+  const view = render(<AskCard ask={CARD} onAct={(act) => void acts.push(act)} opens={false} rows={null} />)
+  expect(view.getByText("Holds up: the rate limiter and the plans page.")).toBeTruthy()
+  expect(view.getByText("Changed 10m ago: a cap per user was measured too costly, so a cap per plan replaces it.")).toBeTruthy()
+  fireEvent.click(view.getByRole("button", { name: /Per plan/ }))
+  expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "picked", labels: ["Per plan"], words: "" }] }])
+})
+
+test("every option of a Tendy's question has its own words field, words typed under one turn its pill to send, and a pick sends the words written under that option", () => {
+  const acts: Act[] = []
+  const eachOption: AskView = { ...CARD, questions: CARD.questions.map((one) => ({ ...one, ownWords: "each option" })) }
+  const view = render(<AskCard ask={eachOption} onAct={(act) => void acts.push(act)} opens={false} rows={null} />)
+  const glyphs = () => ["Per endpoint", "Per plan"].map((label) => view.getByRole("button", { name: new RegExp(label) }).querySelector("[data-glyph]")?.getAttribute("data-glyph"))
+  expect(view.getAllByRole("textbox").map((one) => one.getAttribute("aria-label"))).toEqual(["Your words on Per endpoint", "Your words on Per plan"])
+  expect(glyphs()).toEqual(["circle", "circle"])
+  fireEvent.change(view.getByRole("textbox", { name: "Your words on Per plan" }), { target: { value: "and the free plan gets half" } })
+  expect(glyphs()).toEqual(["circle", "send"])
+  fireEvent.click(view.getByRole("button", { name: /Per plan/ }))
+  expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "picked", labels: ["Per plan"], words: "and the free plan gets half" }] }])
+})
+
+test("on a card of several questions, words written under an option pick it, and Enter in the field sends the whole card", () => {
+  const acts: Act[] = []
+  const second = { key: "cap-1", words: "Who reviews it?", options: [{ key: "A", label: "Fern", consequence: "", lean: false }, { key: "B", label: "Moss", consequence: "", lean: true }], several: false, ownWords: "each option" as const, settings: null }
+  const two: AskView = { ...CARD, sendsOnPick: false, questions: [{ ...CARD.questions[0]!, ownWords: "each option" }, second] }
+  const view = render(<AskCard ask={two} onAct={(act) => void acts.push(act)} opens={false} rows={null} />)
+  fireEvent.click(view.getByRole("button", { name: /Per endpoint/ }))
+  fireEvent.change(view.getByRole("textbox", { name: "Your words on Moss" }), { target: { value: "after lunch" } })
+  fireEvent.keyDown(view.getByRole("textbox", { name: "Your words on Moss" }), { key: "Enter" })
+  expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "picked", labels: ["Per endpoint"], words: "" }, { kind: "picked", labels: ["Moss"], words: "after lunch" }] }])
+})
+
+test("the words field takes lines: Shift+Enter writes a new line and sends nothing, and the field rests at one row", () => {
+  const acts: Act[] = []
+  const two: AskView = { ...CARD, sendsOnPick: false, questions: CARD.questions.map((one) => ({ ...one, ownWords: "each option" })) }
+  const view = render(<AskCard ask={two} onAct={(act) => void acts.push(act)} opens={false} rows={null} />)
+  const field = view.getByRole("textbox", { name: "Your words on Per plan" })
+  fireEvent.change(field, { target: { value: "half for free\nand double for teams" } })
+  fireEvent.keyDown(field, { key: "Enter", shiftKey: true })
+  expect([field.tagName, field.getAttribute("rows"), (field as HTMLTextAreaElement).value, acts]).toEqual(["TEXTAREA", "1", "half for free\nand double for teams", []])
+})
+
+test("a program's question on a card says nothing of what it holds up or of a change", () => {
+  const view = render(<AskCard ask={{ ...CARD, holdsUp: null, changed: null }} onAct={() => {}} opens={false} rows={null} />)
+  expect([view.queryByText(/^Holds up/), view.queryByText(/^Changed /)]).toEqual([null, null])
+})
+
+test("an ask past its time says on its card how far past it is", () => {
+  const view = render(<AskCard ask={{ ...CARD, overdue: "Past its time by 12m, and still waiting" }} onAct={() => {}} opens={false} rows={null} />)
+  expect(view.getByText("Past its time by 12m, and still waiting.")).toBeTruthy()
+})
+
+test("a card whose question changed starts its picks over and keeps the words being typed", () => {
+  const several: AskView = { ...CARD, sendsOnPick: false, questions: CARD.questions.map((one) => ({ ...one, several: true, ownWords: "shown" })) }
+  const view = render(<AskCard ask={several} onAct={() => {}} opens={false} rows={null} />)
+  fireEvent.click(view.getByRole("button", { name: /Per endpoint/ }))
+  fireEvent.change(view.getByRole("textbox"), { target: { value: "per endpoint, but only for writes" } })
+  expect(view.getByRole("button", { name: /Per endpoint/ }).getAttribute("aria-pressed")).toBe("true")
+  view.rerender(<AskCard ask={{ ...several, version: 4 }} onAct={() => {}} opens={false} rows={null} />)
+  expect([view.getByRole("button", { name: /Per endpoint/ }).getAttribute("aria-pressed"), (view.getByRole("textbox") as HTMLInputElement).value]).toEqual(["false", "per endpoint, but only for writes"])
+})
+
+test("a card whose questions moved keeps the words under each option with its own question, and a question new at that place starts with none", () => {
+  const deleting = (name: string) => ({ key: `delete-${name}`, words: `Delete ${name} for good?`, options: [{ key: "A", label: "Delete", consequence: "", lean: false }, { key: "B", label: "Keep", consequence: "", lean: false }], several: false, ownWords: "each option" as const, settings: null })
+  const card: AskView = { ...CARD, sendsOnPick: false, questions: [deleting("Clover"), deleting("Sorrel")] }
+  const view = render(<AskCard ask={card} onAct={() => {}} opens={false} rows={null} />)
+  const keepField = (at: number) => within(view.container.querySelectorAll<HTMLElement>("[data-ask-question]")[at]!).getByRole("textbox", { name: "Your words on Keep" }) as HTMLTextAreaElement
+  fireEvent.change(keepField(0), { target: { value: "Clover is still read" } })
+  fireEvent.change(keepField(1), { target: { value: "Sorrel is still read" } })
+  view.rerender(<AskCard ask={{ ...card, version: 4, questions: [deleting("Yarrow"), deleting("Clover")] }} onAct={() => {}} opens={false} rows={null} />)
+  expect([keepField(0).value, keepField(1).value]).toEqual(["", "Clover is still read"])
+})
+
+test("a card whose question was reworded in place keeps the words being typed and the words under each option", () => {
+  const shown: AskView = { ...CARD, sendsOnPick: false, questions: CARD.questions.map((one) => ({ ...one, ownWords: "shown" })) }
+  const view = render(<AskCard ask={shown} onAct={() => {}} opens={false} rows={null} />)
+  fireEvent.change(view.getByRole("textbox"), { target: { value: "only for writes" } })
+  view.rerender(<AskCard ask={{ ...shown, version: 4, questions: shown.questions.map((one) => ({ ...one, words: `${one.words} (reworded)` })) }} onAct={() => {}} opens={false} rows={null} />)
+  const typed = (view.getByRole("textbox") as HTMLInputElement).value
+  cleanup()
+  const under: AskView = { ...CARD, sendsOnPick: false, questions: CARD.questions.map((one) => ({ ...one, ownWords: "each option" })) }
+  const other = render(<AskCard ask={under} onAct={() => {}} opens={false} rows={null} />)
+  fireEvent.change(other.getByRole("textbox", { name: "Your words on Per plan" }), { target: { value: "half for free" } })
+  other.rerender(<AskCard ask={{ ...under, version: 4, questions: under.questions.map((one) => ({ ...one, words: `${one.words} (reworded)` })) }} onAct={() => {}} opens={false} rows={null} />)
+  expect([typed, (other.getByRole("textbox", { name: "Your words on Per plan" }) as HTMLTextAreaElement).value]).toEqual(["only for writes", "half for free"])
+})
+
+test("two questions worded alike each keep their own words when the card changes", () => {
+  const deleting = { key: "delete", words: "Delete it for good?", options: [{ key: "A", label: "Delete", consequence: "", lean: false }, { key: "B", label: "Keep", consequence: "", lean: false }], several: false, ownWords: "each option" as const, settings: null }
+  const card: AskView = { ...CARD, sendsOnPick: false, questions: [deleting, { ...deleting, key: "delete-2" }] }
+  const view = render(<AskCard ask={card} onAct={() => {}} opens={false} rows={null} />)
+  const keepField = (at: number) => within(view.container.querySelectorAll<HTMLElement>("[data-ask-question]")[at]!).getByRole("textbox", { name: "Your words on Keep" }) as HTMLTextAreaElement
+  fireEvent.change(keepField(0), { target: { value: "the first is still read" } })
+  fireEvent.change(keepField(1), { target: { value: "the second is still read" } })
+  view.rerender(<AskCard ask={{ ...card, version: 4 }} onAct={() => {}} opens={false} rows={null} />)
+  expect([keepField(0).value, keepField(1).value]).toEqual(["the first is still read", "the second is still read"])
+})
+
+test("a card's field for a person's own words draws the app's one focus ring and nothing takes it off", () => {
+  const view = render(<AskCard ask={{ ...CARD, questions: CARD.questions.map((one) => ({ ...one, ownWords: "shown" })) }} onAct={() => {}} opens={false} rows={null} />)
+  expect(ringOf(view.getByRole("textbox"))).toEqual([[], false])
+})
+
+test("an ask's title of one long unbroken run may break anywhere, so it wraps inside its card", () => {
+  const title = "cap-per-endpoint-or-per-plan-for-the-rate-limiter-and-the-plans-page-and-the-refunds-queue"
+  const view = render(<AskCard ask={{ ...CARD, title }} onAct={() => {}} opens={false} rows={null} />)
+  expect(view.getByText(title).className.split(" ")).toContain("[overflow-wrap:anywhere]")
+})
+
+test("a program's ask on a card names the Tendy that asks once on screen and once for a screen reader, before the question", () => {
+  const data = fixture()
+  const found = data.asks.find((one) => one.id === CAP)!
+  const ask = { ...found, askedBy: "program" as const, context: "Quill asks", questions: found.questions.map((question) => ({ ...question, options: question.options.map((option) => ({ ...option, lean: false })) })) }
+  const view = render(<AskCard ask={askViewOf(data, data.tendies.find((one) => one.id === WREN)!, ask, FIXTURE_NOW)} onAct={() => {}} opens={false} rows={null} />)
+  const card = view.container.querySelector("article")!
+  expect([card.getAttribute("aria-label"), card.textContent!.split("Linden").length - 1, card.textContent!.includes("Quill")]).toEqual(["Linden asks: Cap per endpoint, or per plan?", 1, false])
+})
+
+const SHOWS_NOTES: AskView["argument"] = { show: { kind: "show", tendy: WREN, region: RegionId.spelled("canvas") }, title: "Pond notes", page: { tendy: WREN, page: PageId.spelled("rounding-notes") } }
+
+test("an ask naming a page offers Show and the page's name with a glyph, reached by keyboard in the card's order, its tooltip saying where that brings the card, and the press shows the page; an ask naming none offers no such press", async () => {
+  const acts: Act[] = []
+  const view = render(<TimersContext.Provider value={manualClock(0)}><AskCard ask={{ ...CARD, argument: SHOWS_NOTES }} onAct={(act) => void acts.push(act)} opens={false} rows={null} /></TimersContext.Provider>)
+  const press = view.getByRole("button", { name: "Show Pond notes" })
+  await act(async () => void fireEvent.focus(press))
+  const tip = (await view.findByRole("tooltip")).textContent
+  fireEvent.click(press)
+  const glyphs = press.querySelectorAll("svg").length
+  const reached = [press.tabIndex, (press as HTMLButtonElement).disabled]
+  cleanup()
+  const none = render(<AskCard ask={CARD} onAct={() => {}} opens={false} rows={null} />).queryByRole("button", { name: /^Show / })
+  expect([tip, glyphs, reached, acts, none]).toEqual(["Bring Pond notes into view on Linden's canvas", 1, [0, false], [SHOWS_NOTES!.show], null])
+})
+
+test("a card offers Clear with a glyph and never a press clearing several, which sits with the list the cards are in", async () => {
+  const data = fixture()
+  const own = data.asks.find((one) => one.id === CAP)!
+  const safety = (id: string) => ({ ...own, id: AskId.spelled(id), key: id, askedBy: "safety" as const })
+  const [first, second] = tendyAsks({ ...data, asks: [safety("ask-jam"), safety("ask-fig")] }, WREN, FIXTURE_NOW)
+  const acts: Act[] = []
+  const view = render(<AskCard ask={first!} onAct={(act) => void acts.push(act)} opens={false} rows={null} />)
+  const clear = view.getByRole("button", { name: "Clear without answering: the call stays refused and Linden is not told" })
+  fireEvent.click(clear)
+  await waitFor(() => expect(acts).toEqual([{ kind: "dismiss", ask: AskId.spelled("ask-jam") }]))
+  expect([first!.clearAll === null, second!.clearAll, view.queryByRole("button", { name: /Safety asks/ }), clear.querySelectorAll("svg").length]).toEqual([false, null, null, 1])
+})
+
+test("Clear on a Tendy's own question states its whole message and asks first: Cancel sends nothing, and only the confirm clears it", async () => {
+  const acts: Act[] = []
+  const view = render(<AskCard ask={CARD} onAct={(act) => void acts.push(act)} opens={false} rows={null} />)
+  const clear = view.getByRole("button", { name: "Clear without answering: Linden is told you cleared it" })
+  fireEvent.click(clear)
+  const asked = () => within(view.getByRole("alertdialog", { name: "Clear Linden's question?" }))
+  expect(asked().getByText("It closes without an answer, and Linden is told you cleared it.")).toBeTruthy()
+  fireEvent.click(asked().getByRole("button", { name: "Cancel" }))
+  expect(acts).toEqual([])
+  fireEvent.click(clear)
+  fireEvent.click(asked().getByRole("button", { name: "Clear" }))
+  await waitFor(() => expect(acts).toEqual([{ kind: "dismiss", ask: CAP }]))
+  expect([clear.textContent, clear.getAttribute("title")]).toEqual(["Clear", "Clear without answering: Linden is told you cleared it"])
+})
+
+test("a question's lines after its first stand under the card's title as words on the card, not behind a tooltip", () => {
+  const reasoned: AskView = { ...CARD, title: "Delete Clover for good?", questions: [{ ...CARD.questions[0]!, words: "Delete Clover for good?\nIts branch was merged." }] }
+  const view = render(<AskCard ask={reasoned} onAct={() => {}} opens={false} rows={null} />)
+  expect([view.getAllByText("Delete Clover for good?").length, view.getByText("Its branch was merged.").tagName]).toEqual([1, "P"])
+})

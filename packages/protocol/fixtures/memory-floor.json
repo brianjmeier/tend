@@ -1,0 +1,10 @@
+[
+  {
+    "machine": "mac",
+    "floorBytes": 8000000000
+  },
+  {
+    "machine": "devbox",
+    "floorBytes": null
+  }
+]

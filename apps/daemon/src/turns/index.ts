@@ -1,0 +1,1685 @@
+import { TEND_HAND, ABOUT_NOTHING, COMPACTING, factsOf, isImage, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type AnswerPick, type AskId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, PERSON, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import {
+  type After,
+  type AskAnswer,
+  type BackgroundWork,
+  type Begun,
+  type AskedId,
+  type AskTaken,
+  type Capabilities,
+  type DeliveryFault,
+  type Delivered as Taken,
+  type Handover,
+  type Delivery as ProgramDelivery,
+  type Mode,
+  type ProgramEvent,
+  type Route,
+  type Running,
+  type TendyTurnEvent,
+  type TurnEvent,
+  type TurnEvents,
+  type TurnLimits,
+  type TurnOf,
+  STOP_GRACE_MS,
+} from "../../../../packages/programs/src/index"
+import { FYI_NOT_WAITING } from "../../../../packages/tend/src/ports"
+import type { World } from "../../../../packages/world/src/index"
+import type { Prepared } from "../attached/index"
+import type { Report } from "../scope/task"
+import { assembler, type Moved } from "./assembler"
+import { kept as keptOf } from "./caps"
+import { DRAFT_FILE, readDraft, sentOf, writeDraft } from "./draft"
+import { HAND_OFF_BYTES, handOffText, HISTORY_FILE, NO_NOTICE, noteWords, sinceStartOver, writtenText, type HandOff, type HandOffWhy, type Notice } from "./hand-off"
+import type { Diagnostics } from "../diagnostics/index"
+import { heldText, NOTHING_HELD, readHeld, writeHeld, type Held, type PutBack } from "./held"
+import { liveHub, type LiveNext } from "./live"
+import { keptWidget } from "./widgets"
+import { lastEdge, STOPPED_NOTE, TAIL_BYTES, transcript, type Cursor, type Edge, type Kept, type PersonLine, type Transcript, type TranscriptPage, type TurnRow, type WholeRead, WHOLES_BYTES } from "./transcript"
+
+export type { Cursor, PersonLine, Row, TranscriptPage, TurnRow, WholeRead } from "./transcript"
+export type { HandOffWhy } from "./hand-off"
+
+export type LetterRow = { readonly words: string; readonly about: MailAbout }
+
+export type Delivery = { readonly by: Hand; readonly words: string; readonly kind: "words" | "mail" | "wake" | "fyi"; readonly id: SayId | null; readonly goes: Goes; readonly files: readonly KeptFile[]; readonly pointed: readonly string[]; readonly letter: LetterRow | null; readonly pressed: Pressed | null }
+
+export type Prepare = (tendy: TendyId, files: readonly KeptFile[]) => Promise<Prepared>
+
+export type Ready = (tendy: TendyId) => Promise<string | null>
+
+export type HeldWhy = "stopped" | "stopping" | "compacting" | "switching" | "forking" | "ended" | "signedOut"
+
+export type Holding = { readonly forking: (tendy: TendyId) => boolean; readonly signedOut: (on: Route) => boolean; readonly waitsFor: (tendy: TendyId, why: HeldWhy) => string }
+
+const WORDS_HELD: TurnEvent = { kind: "words-held" }
+
+export type Delivered =
+  | { readonly kind: "started" }
+  | { readonly kind: "queued" }
+  | { readonly kind: "steered" }
+  | { readonly kind: "held"; readonly why: HeldWhy }
+  | { readonly kind: "refused"; readonly refusal: Refusal }
+
+export type Stopped = { readonly withdrawn: readonly Returned[] }
+
+type Stopping = { readonly now: Stopped; readonly back: Promise<readonly Returned[]> }
+
+const NOTHING_BACK: Promise<readonly Returned[]> = Promise.resolve([])
+
+export type Withdrawn = { readonly kind: "taken"; readonly words: string; readonly files: readonly KeptFile[] } | { readonly kind: "refused"; readonly refusal: Refusal }
+
+export type Written = { readonly kind: "wrote"; readonly words: string } | { readonly kind: "stopped" } | { readonly kind: "unasked"; readonly why: string }
+
+export type Conversation = {
+  deliver(delivery: Delivery): Promise<Delivered>
+  answer(id: AskedId, answer: AskAnswer): Promise<AskTaken>
+  stop(by: Hand): Promise<Stopped>
+  withdraw(id: SayId): Promise<Withdrawn>
+  fyi(delivery: Delivery): Promise<Delivered>
+  unfyi(id: SayId, by: Hand): Promise<Withdrawn>
+  steer(id: SayId): Promise<Delivered>
+  resume(by: Hand): Promise<void>
+  carryOn(words: string): Promise<Delivered>
+  handOffTurn(words: string): Promise<Written>
+  rest(by: Hand): Promise<readonly Delivery[]>
+  retire(): Promise<readonly Delivery[]>
+  carry(): Promise<void>
+  notify(notice: string): Promise<void>
+  note(words: string, detail: Json): Promise<void>
+  switched(from: Route, to: Route, caveats: readonly string[]): Promise<void>
+  again(): Promise<Delivered>
+  compact(): Promise<Refusal | null>
+  compactWhenSettled(keep: string): Promise<Refusal | null>
+  offers(): Offers
+  state(): WorkState
+  background(): BackgroundWork
+  settled(): boolean
+  page(at: Cursor | null): Promise<TranscriptPage>
+  personLines(): Promise<readonly PersonLine[]>
+  unanswered(id: SayId): boolean
+}
+
+export type Offers = { readonly can: ProgramCan; readonly commands: readonly ProgramCommand[] }
+
+export type GoneBack = { readonly kind: "wentBack"; readonly words: string } | { readonly kind: "refused"; readonly refusal: Refusal }
+
+export type BroughtBack = { readonly kind: "broughtBack" } | { readonly kind: "holds" } | { readonly kind: "refused"; readonly refusal: Refusal }
+
+export const BACK_UNSETTLED = "Wait for the conversation to settle before going back to an earlier message."
+
+export const BACK_WORDS_WAIT = "Words wait to go into this conversation: take yours back, or let them go, before going back to an earlier message."
+
+export const BACK_NOT_YOURS = "That row is not a message of yours in this conversation, so there is nothing to go back to."
+
+export const BACK_CUT = "That message no longer stands: the conversation already went back before it."
+
+export const UNSETTLED_COMPACT = "Wait for the conversation to settle before compacting it."
+
+export const CANNOT_COMPACT = "This conversation's program cannot compact it."
+
+export const COMPACTING_NOW = "The conversation is compacting now; ask again once it has finished."
+
+const askedRow = (keep: string): TurnRow => ({ kind: "note", words: `Asked to compact its conversation once the turn ends, keeping: ${keep}`, detail: null })
+
+const carryOnAfter = (keep: string): string => `Tend compacted your conversation as you asked. What you asked to keep:\n${keep}\n\nCarry on.`
+
+const compactionFailed = (keep: string, why: string): string => `The compaction you asked for did not run: ${why}. Your conversation is as it was. What you asked to keep:\n${keep}\n\nCarry on.`
+
+const FAILED_BY_THE_PROGRAM = "the program said it failed"
+
+export const UNSETTLED_CONTINUE = "Wait for the conversation to settle before carrying its interrupted turn on."
+
+export type Pages = {
+  page(at: Cursor | null): Promise<TranscriptPage>
+  mark(): Promise<number>
+  upTo(point: number, before: number): Promise<TranscriptPage>
+  personLines(): Promise<readonly PersonLine[]>
+  whole(row: number, part: WholePart, from: number): Promise<WholeRead>
+}
+
+export type Warning = { readonly window: string; readonly utilization: number }
+
+export type Conversations = {
+  facts(tendy: TendyId): readonly Fact[]
+  widgets(tendy: TendyId): readonly ProgramWidget[]
+  warning(tendy: TendyId): Warning | null
+  open(tendy: TendyId, running: Running, can: Capabilities, limits: TurnLimits, on: Route): Conversation
+  of(tendy: TendyId): Conversation | null
+  resume(tendy: TendyId, by: Hand): Promise<void>
+  answer(tendy: TendyId, id: AskedId, answer: AskAnswer): Promise<AskTaken>
+  pages(tendy: TendyId): Pages
+  edge(tendy: TendyId): Edge | null
+  readEdges(tendies: readonly TendyId[]): Promise<readonly TendyId[]>
+  marked(tendy: TendyId, edge: TurnEdge): Promise<void>
+  wordsWaiting(tendy: TendyId): Promise<boolean>
+  live(tendy: TendyId): LiveNext
+  said(tendy: TendyId): string
+  note(tendy: TendyId, words: string): Promise<void>
+  picked(tendy: TendyId, picks: readonly AnswerPick[], at: At): Promise<void>
+  startedOver(tendy: TendyId): Promise<void>
+  goBack(tendy: TendyId, row: number, ended: () => Promise<Refusal | null>): Promise<GoneBack>
+  broughtBack(tendy: TendyId, kept: () => Promise<Refusal | null>): Promise<BroughtBack>
+  notify(tendy: TendyId, notice: string): Promise<void>
+  fyi(tendy: TendyId, delivery: Delivery): Promise<Delivered>
+  unfyi(tendy: TendyId, id: SayId, by: Hand): Promise<Withdrawn>
+  handOff(tendy: TendyId, why: HandOffWhy, folder: string): Promise<void>
+  draft(tendy: TendyId): Promise<string>
+  keepDraft(tendy: TendyId, draft: string): Promise<void>
+  sent(tendy: TendyId): Promise<readonly string[]>
+  forget(tendy: TendyId): Promise<void>
+  events: TurnEvents
+}
+
+export type Launcher = (tendy: TendyId, to: Route, handover: Handover) => Promise<string | null>
+
+export type Ender = (tendy: TendyId, waiting: readonly Delivery[]) => void
+
+export const STALL_SILENCE_MS = 15 * 60_000
+
+export const SAYS_KEPT = 256
+
+export const NO_LONGER_QUEUED = "That message is no longer queued; it may have been sent already."
+
+export const HANDED_BEFORE_RESTART = "Tend handed you this before it restarted, and you had not read it yet. Check whether you already acted on it."
+
+export const noLongerAsked = (tendy: TendyId, id: AskedId): AskTaken => ({ kind: "not-waiting", why: `${tendy}'s program no longer waits on the question ${id}` })
+
+const STARTED: Delivered = { kind: "started" }
+const QUEUED: Delivered = { kind: "queued" }
+const STEERED: Delivered = { kind: "steered" }
+
+const held = (why: HeldWhy): Delivered => ({ kind: "held", why })
+
+const refused = (kind: RefusalKind, why: string): Delivered => ({ kind: "refused", refusal: { kind, why } })
+
+const faultWords = (fault: DeliveryFault): string => {
+  if (fault.kind === "busy") return "its program was still busy"
+  if (fault.kind === "unsupported") return `its program takes no ${fault.mode}`
+  if (fault.kind === "refused") return fault.why
+  return "its program has ended"
+}
+
+const refusedBy = (fault: DeliveryFault): Delivered =>
+  fault.kind === "gone" ? refused({ kind: "gone" }, "the conversation's program has ended") : refused({ kind: "invalid" }, `the program refused the words: ${faultWords(fault)}`)
+
+const isPerson = (delivery: Delivery): boolean => delivery.by.kind === "person"
+
+const howOf = (pressed: Pressed | null): HowSaid => (pressed === null ? TYPED : { kind: "pressed", pressed })
+
+const shownOf = (delivery: Delivery): LetterRow => delivery.letter ?? { words: delivery.words, about: ABOUT_NOTHING }
+
+const said = (delivery: Delivery): TurnRow =>
+  isPerson(delivery) && delivery.kind !== "fyi" ? { kind: "person", words: delivery.words, id: delivery.id, files: delivery.files.map(factsOf), pointed: delivery.pointed, how: howOf(delivery.pressed) } : { kind: "mail", from: delivery.by, ...shownOf(delivery) }
+
+const answers = (row: TurnRow, ask: AskId): boolean => (row.kind === "answer" && row.picks.some((one) => one.how.ask === ask)) || (row.kind === "person" && row.how.kind === "answered" && row.how.ask === ask)
+
+const isMarkAfter = (one: Row, at: At): boolean => (one.row.kind === "wentBack" || one.row.kind === "startedOver") && Date.parse(one.at) > Date.parse(at)
+
+const returnedOf = (delivery: Delivery): Returned => ({ words: delivery.words, files: delivery.files })
+
+export const limitsRefusal = (files: readonly KeptFile[], limits: TurnLimits): string | null => {
+  if (files.length > limits.attachments) return `A prompt can carry at most ${limits.attachments} attachments.`
+  const images = files.filter(isImage).length
+  return images > limits.images ? `A prompt to this program can carry at most ${limits.images} images.` : null
+}
+
+const goesNow = (delivery: Delivery): boolean => delivery.goes === "now"
+
+const isSay = (id: SayId) => (delivery: Delivery): boolean => isPerson(delivery) && delivery.id === id
+
+const isQueued = (id: SayId) => (delivery: Delivery): boolean => delivery.id === id && (isPerson(delivery) || delivery.kind === "mail" || delivery.kind === "fyi")
+
+const isAnFyi = (delivery: Delivery): boolean => delivery.kind === "fyi"
+
+const handedBeforeRestart = (delivery: Delivery): Delivery => (delivery.kind === "mail" && !delivery.words.startsWith(HANDED_BEFORE_RESTART) ? { ...delivery, words: `${HANDED_BEFORE_RESTART}\n\n${delivery.words}` } : delivery)
+
+const isPersonsWords = (delivery: Delivery): boolean => isPerson(delivery) && !isAnFyi(delivery)
+
+const isFyi = (id: SayId) => (delivery: Delivery): boolean => delivery.id === id && delivery.kind === "fyi"
+
+const FYI_WAITS: SayWaits = { kind: "fyi" }
+
+
+const mayTakeBack = (delivery: Delivery, by: Hand): boolean => by.kind === "person" || sameHand(delivery.by, by)
+
+const FYI_GONE: Withdrawn = { kind: "refused", refusal: { kind: { kind: "invalid" }, why: FYI_NOT_WAITING } }
+
+const UNREADABLE_HELD = "What this conversation held could not be read."
+
+export const NEVER_READ = "Tend could not get these words to a program: it ended twice before reading them."
+
+
+const compacted = (summary: string | null): Kept => {
+  if (summary === null) return { row: { kind: "compacted", summary: { kind: "unsaid" } }, wholes: [] }
+  const made = keptOf(summary)
+  return { row: { kind: "compacted", summary: { kind: "said", words: made.text, cut: made.cut } }, wholes: made.whole === null ? [] : [{ part: "summary", text: made.whole }] }
+}
+
+const STARTED_OVER: TurnRow = { kind: "startedOver" }
+
+const edgeOf = (edge: TurnEdge): TurnRow => ({ kind: "turn", edge })
+
+const OPENED = edgeOf("opened")
+
+export const ranOn = (route: Route): RunsOn => ({ program: route.program, credential: route.credential, model: route.model, effort: route.effort })
+
+const owedRows = async (kept: Transcript, why: HandOffWhy, names: RouteNames): Promise<readonly TurnRow[] | null> => {
+  if (sinceStartOver(await kept.rows()).length === 0) return null
+  if (why.kind === "wentBack") return []
+  return [{ kind: "note", words: noteWords(why, names.program), detail: why.kind === "unreopened" ? why.why : null }]
+}
+
+const backRefused = (why: string): GoneBack => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } })
+
+const pointOf = async (kept: Transcript, n: number): Promise<GoneBack> => {
+  const found = await kept.at(n)
+  if (found.kind === "cut") return backRefused(BACK_CUT)
+  if (found.kind === "none" || found.row.row.kind !== "person" || found.row.row.how.kind === "answered") return backRefused(BACK_NOT_YOURS)
+  const over = (await kept.standing()).filter((one) => one.row.kind === "startedOver").at(-1)?.n ?? -1
+  return n > over ? { kind: "wentBack", words: found.row.row.words } : backRefused(BACK_NOT_YOURS)
+}
+
+const markerOf = (before: number): TurnRow => ({ kind: "wentBack", before })
+
+const overAtEnd = (rows: readonly Row[]): number | null => rows[rows.reduce((last, one, at) => (one.row.kind === "startedOver" ? last : at), -1) + 1]?.n ?? null
+
+type Live = {
+  readonly stops: number
+  readonly of: TurnOf
+  readonly begun: Begun
+  aborted: boolean
+  interrupted: boolean
+  seen: boolean
+  unanswered: Returned | null
+  grace: unknown
+  readonly given: Given | null
+}
+
+type Given = { readonly delivery: Delivery; readonly fyis: readonly Delivery[]; readonly notice: Notice; readonly again: boolean }
+
+const sameWords = (one: Delivery, other: Delivery): boolean => one.id === other.id && one.kind === other.kind && one.words === other.words && sameHand(one.by, other.by)
+
+const fromSomeone = (delivery: Delivery): boolean => isPerson(delivery) || delivery.letter !== null
+
+const joined = (said: readonly (string | null)[]): string | null => {
+  const kept = said.filter((one) => one !== null)
+  return kept.length === 0 ? null : kept.join("\n\n")
+}
+
+type Draining = { readonly kind: "waiting"; readonly grace: unknown } | { readonly kind: "ending" }
+
+const ENDING: Draining = { kind: "ending" }
+
+type Owner = {
+  chain: Promise<unknown>
+  current: Owned | null
+  started: string | null
+  readonly transcript: Transcript
+  readonly says: Map<SayId, Promise<Delivered>>
+  drafts: Promise<unknown>
+  facts: readonly Fact[]
+  widgets: readonly ProgramWidget[]
+  warning: (Warning & { readonly fresh: boolean }) | null
+}
+
+const onChain = <T>(owner: Owner, work: () => Promise<T>): Promise<T> => {
+  const done = owner.chain.then(work)
+  owner.chain = done.catch(() => undefined)
+  return done
+}
+
+type Owned = {
+  readonly conversation: Conversation
+  supersede(): void
+  resting(): boolean
+  switchTo(to: Route, handover: Handover): Promise<Refusal | null>
+  carry(): void
+  handOff(why: HandOffWhy, folder: string): Promise<void>
+  restToGoBack(row: number): Promise<GoneBack>
+}
+
+type Retiring = { readonly promise: Promise<readonly Delivery[]>; readonly resolve: (held: readonly Delivery[]) => void }
+
+type Switching = { readonly to: Route; readonly handover: Handover; readonly answer: (refusal: Refusal | null) => void; begun: boolean }
+
+type Writing = { readonly words: string[]; readonly done: (written: Written) => void }
+
+const STOPPED_WRITING: Written = { kind: "stopped" }
+
+const BY_THE_PROGRAM: Begun = { kind: "program" }
+
+type Parts = {
+  readonly world: Pick<World, "files" | "clock">
+  readonly tendy: TendyId
+  readonly running: Running
+  readonly on: Route
+  readonly can: Capabilities
+  readonly limits: TurnLimits
+  readonly prepare: Prepare
+  readonly ready: Ready
+  readonly holding: Holding
+  readonly callOf: (programTool: string) => string
+  readonly life: AbortSignal
+  readonly owner: Owner
+  readonly heldAt: string
+  readonly tell: (tendy: TendyId, event: TurnEvent) => void
+  readonly touched: () => void
+  readonly appended: (tendy: TendyId, rows: readonly Row[], items: readonly (string | null)[]) => void
+  readonly grew: (tendy: TendyId, changes: readonly LiveChange[]) => void
+  readonly launch: Launcher
+  readonly end: Ender
+  readonly report: Report
+  readonly names: () => RouteNames
+  readonly timed: Diagnostics["held"]
+}
+
+const STEERING: SayWaits = { kind: "steering" }
+
+const sayOf = (delivery: Delivery, waits: SayWaits): readonly QueuedSay[] =>
+  delivery.id !== null && isQueued(delivery.id)(delivery)
+    ? [{ id: delivery.id, from: delivery.by, words: isPerson(delivery) && delivery.kind !== "fyi" ? delivery.words : shownOf(delivery).words, about: shownOf(delivery).about, files: delivery.files.map(factsOf), pointed: delivery.pointed, waits }]
+    : []
+
+const queuedOf = (queue: readonly Delivery[], steering: SayId | null, waits: SayWaits): readonly QueuedSay[] =>
+  queue.flatMap((delivery) => sayOf(delivery, delivery.id === steering ? STEERING : waits))
+
+const queuedText = (queued: readonly QueuedSay[]): string => JSON.stringify(queued)
+
+const remembered = (says: Map<SayId, Promise<Delivered>>, id: SayId, answer: Promise<Delivered>): void => {
+  says.set(id, answer)
+  for (const old of [...says.keys()].slice(0, Math.max(0, says.size - SAYS_KEPT))) says.delete(old)
+  void answer.then(
+    (delivered) => {
+      if (delivered.kind === "refused" && says.get(id) === answer) says.delete(id)
+    },
+    () => {
+      if (says.get(id) === answer) says.delete(id)
+    },
+  )
+}
+
+const saidAlready = (rows: readonly TurnRow[], id: SayId): boolean => rows.slice(-SAYS_KEPT).some((row) => row.kind === "person" && row.id === id)
+
+const credentialWords = (credential: Route["credential"]): string => {
+  if (credential.kind === "own") return "its own sign-in"
+  return `${credential.kind === "home" ? "the account" : "the key"} ${credential.name}`
+}
+
+export type RouteNames = { readonly program: (program: ProgramName) => string; readonly model: (program: ProgramName, model: ModelId) => string }
+
+export const routeNamesOf = (shown: (program: ProgramName) => string, kept: (program: ProgramName) => KeptModels | null): RouteNames => ({
+  program: shown,
+  model: (program, model) => shownModel(kept(program)?.listed?.models ?? [], model),
+})
+
+export const routeWords = (route: Route, names: RouteNames): string => {
+  const tuned = [...(route.model === null ? [] : [names.model(route.program, route.model)]), ...(route.effort === null ? [] : [route.effort])]
+  return `${names.program(route.program)} on ${credentialWords(route.credential)}${tuned.length === 0 ? "" : ` (${tuned.join(" · ")})`}`
+}
+
+const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, end, report, names, timed }: Parts): Owned => {
+  const { clock, files } = world
+  const items = assembler(callOf, clock)
+  let loaded = false
+  let queue: Delivery[] = []
+  let fyis: Delivery[] = []
+  let unread: Delivery[] = []
+  let owed: ((back: readonly Returned[]) => void) | null = null
+  let givenBack: Delivery[] = []
+  let stopped = false
+  let notice: Notice = NO_NOTICE
+  let putBack: PutBack | null = null
+  let kept = ""
+  let turn: Live | null = null
+  let draining: Draining | null = null
+  let continuing: Delivery | null = null
+  let stops = 0
+  let stoppedBy: Hand | null = null
+  let delivering = 0
+  let gone = false
+  let rested = false
+  let stalled = false
+  let closing = false
+  let compacting = false
+  let compactionAsked = false
+  let armed: string | null = null
+  let carrying: string | null = null
+  let commands: readonly ProgramCommand[] = []
+  let switching: Switching | null = null
+  let retiring: Retiring | null = null
+  let writing: Writing | null = null
+  let heard = clock.now()
+  let silence: unknown = null
+  let steering: SayId | null = null
+  let shownQueue = queuedText([])
+  let inTurn = new Set<SayId>()
+  let afterTurn = new Set<SayId>()
+  let background: BackgroundWork = "none"
+
+  const afterNow = (): After => {
+    if (queue.length > 0) return "queued"
+    return background === "running" ? "background" : "nothing"
+  }
+
+  const backgroundIs = (work: BackgroundWork): void => {
+    if (background === work) return
+    background = work
+    tell(tendy, { kind: "background", work })
+  }
+
+  const took = (delivery: Delivery, mode: Mode): void => {
+    if (delivery.id === null) return
+    if (mode === "queue") afterTurn.add(delivery.id)
+    else inTurn.add(delivery.id)
+  }
+
+  const run = <T>(work: () => Promise<T>): Promise<T> => onChain(owner, work)
+
+  const holdNow = (): HeldWhy | null => {
+    if (holding.forking(tendy)) return "forking"
+    if (gone) return "ended"
+    if (compacting) return "compacting"
+    if (switching !== null) return "switching"
+    if (draining !== null || (turn !== null && turn.aborted)) return "stopping"
+    if (turn === null && stopped) return "stopped"
+    if (turn === null && holding.signedOut(on)) return "signedOut"
+    return null
+  }
+
+  const heldForSignIn = (): boolean => {
+    if (!holding.signedOut(on)) return false
+    if (queue.length > 0) tell(tendy, WORDS_HELD)
+    return true
+  }
+
+  const asked = (delivery: Delivery): void => {
+    if (isAnFyi(delivery)) return
+    owner.started = owner.started === null ? delivery.words : `${owner.started}\n\n${delivery.words}`
+  }
+
+  const waitsNow = (): SayWaits => {
+    const why = holdNow()
+    return why === null ? { kind: "queued" } : { kind: "held", waitsFor: holding.waitsFor(tendy, why) }
+  }
+
+  const showQueue = (): void => {
+    const queued = [...unread.flatMap((delivery) => sayOf(delivery, STEERING)), ...queuedOf(queue, steering, waitsNow()), ...fyis.flatMap((delivery) => sayOf(delivery, FYI_WAITS))]
+    const text = queuedText(queued)
+    if (text === shownQueue) return
+    shownQueue = text
+    grew(tendy, [{ kind: "queued", queued }])
+  }
+
+  const keep = async (): Promise<void> => {
+    showQueue()
+    const now = { stopped, words: [...unread.filter((delivery) => !isAnFyi(delivery)).map(handedBeforeRestart), ...queue], notice, keep: armed, fyis: [...unread.filter(isAnFyi), ...fyis], putBack }
+    const text = heldText(now)
+    if (!loaded || text === kept) return
+    await writeHeld(files, heldAt, now)
+    kept = text
+  }
+
+  const job = <T>(work: () => Promise<T>): Promise<T> =>
+    run(async () => {
+      const answer = await work()
+      await keep()
+      return answer
+    })
+
+  const keepRows = async (rows: readonly Kept[], items: readonly (string | null)[]): Promise<void> => {
+    appended(tendy, await owner.transcript.keep(rows), items)
+  }
+
+  const write = (rows: readonly TurnRow[]): Promise<void> => keepRows(rows.map((row) => ({ row, wholes: [] })), rows.map(() => null))
+
+  const move = async (steps: readonly Moved[]): Promise<void> => {
+    grew(tendy, steps.flatMap((step): LiveChange[] => {
+      if (step.kind === "opened") return [{ kind: "opened", open: step.open }]
+      if (step.kind === "grew") return [{ kind: "grew", item: step.item, grown: step.grown }]
+      return []
+    }))
+    const closed = steps.flatMap((step) => (step.kind === "row" ? [step] : []))
+    for (const step of closed) if (writing !== null && step.row.kind === "agent") writing.words.push(step.row.words)
+    await keepRows(closed.map((step) => ({ row: step.row, wholes: step.wholes })), closed.map((step) => step.item))
+  }
+
+  const noted = (error: unknown): Promise<void> =>
+    write([{ kind: "note", words: "Tend could not keep part of this conversation.", detail: String(error) }]).then(
+      () => undefined,
+      () => undefined,
+    )
+
+  const quiet = (): void => {
+    if (silence !== null) clock.clearTimeout(silence)
+    silence = null
+  }
+
+  const ungrace = (live: Live): void => {
+    if (live.grace !== null) clock.clearTimeout(live.grace)
+    live.grace = null
+  }
+
+  const intoTurn = (): Mode | null => {
+    if (holding.forking(tendy)) return null
+    if (items.programIdle()) return "prompt"
+    if (can.steer) return "steer"
+    if (can.queue) return "queue"
+    return null
+  }
+
+  const settleWarning = (): void => {
+    const warned = owner.warning
+    if (warned === null) return
+    owner.warning = warned.fresh ? { ...warned, fresh: false } : null
+    if (owner.warning === null) touched()
+  }
+
+  const edgeAfter = (live: Live): readonly TurnRow[] => {
+    if (life.aborted || (gone && !live.aborted)) return []
+    return [edgeOf(live.of === "work" && live.interrupted ? "stopped" : "ended")]
+  }
+
+  const restTurn = async (): Promise<void> => {
+    const live = turn
+    const left = items.rest(live?.aborted === true ? { kind: "stopped" } : { kind: "whole" })
+    turn = null
+    const verdictOwed = live?.aborted === true && live.interrupted && !gone
+    if (!verdictOwed && (live?.aborted === true || gone)) unreadBack()
+    const unstarted = live !== null && gone && !live.seen && !live.aborted ? live.given : null
+    if (unstarted !== null && !unstarted.again && fromSomeone(unstarted.delivery)) {
+      queue = [unstarted.delivery, ...queue]
+      putBack = { words: unstarted.delivery, fyis: unstarted.fyis, notice: unstarted.notice }
+    }
+    if (!verdictOwed && live?.aborted !== true && !gone) await writeUnread()
+    if (live !== null) {
+      inTurn = afterTurn
+      afterTurn = new Set()
+    }
+    quiet()
+    stalled = false
+    if (live !== null) {
+      ungrace(live)
+      settleWarning()
+    }
+    closing = live !== null
+    try {
+      await move(left)
+      if (live !== null) {
+        const lost: readonly TurnRow[] = unstarted?.again === true ? [{ kind: "note", words: NEVER_READ, detail: unstarted.delivery.words }] : []
+        const closed = [...(live.aborted ? [STOPPED_NOTE] : []), ...lost, ...edgeAfter(live)]
+        if (closed.length > 0) await write(closed)
+      }
+    } finally {
+      closing = false
+    }
+    if (live !== null) wrote(live.aborted ? STOPPED_WRITING : null)
+    if (live !== null && !life.aborted) tell(tendy, { kind: "ended", of: live.of, how: live.aborted || gone ? "stopped" : "itself", on, begun: live.begun, after: afterNow() })
+    await dispatch()
+  }
+
+  const wrote = (stoppedOr: Written | null): void => {
+    const was = writing
+    if (was === null) return
+    writing = null
+    was.done(stoppedOr ?? { kind: "wrote", words: was.words.join("\n\n").trim() })
+  }
+
+  const restIfStoppedAndOver = async (): Promise<void> => {
+    if (turn?.aborted === true && (turn.interrupted || items.programIdle())) await restTurn()
+  }
+
+  const endRun = (): void => {
+    unreadBack()
+    end(tendy, [...queue])
+  }
+
+  const outlasted = (was: Draining): void => {
+    if (rested || draining !== was) return
+    draining = ENDING
+    settleStop()
+    endRun()
+  }
+
+  const drain = (): void => {
+    if (draining !== null) return
+    if (items.programIdle()) return settleStop()
+    const grace = clock.setTimeout(() => {
+      void job(async () => outlasted(was)).catch(noted)
+    }, STOP_GRACE_MS)
+    const was: Draining = { kind: "waiting", grace }
+    draining = was
+    if (!compacting) return
+    compacting = false
+    touched()
+  }
+
+  const drained = async (event: ProgramEvent): Promise<void> => {
+    const was = draining
+    if (was === null) return
+    minded(event)
+    if (event.kind === "steered-in") await readIn()
+    if (event.kind === "context-reset") await keepRows([compacted(event.summary)], [null])
+    if (event.kind !== "exited" && (event.kind !== "turn-ended" || was.kind === "ending")) return
+    draining = null
+    if (was.kind === "waiting") clock.clearTimeout(was.grace)
+    settleStop()
+    if (was.kind === "waiting" && gone) endRun()
+    await dispatch()
+  }
+
+  const graced = (live: Live): void => {
+    if (live.grace !== null) return
+    live.grace = clock.setTimeout(() => {
+      live.grace = null
+      void job(async () => {
+        if (turn !== live) return
+        void running.stop().catch(noted)
+        await restTurn()
+      }).catch(noted)
+    }, STOP_GRACE_MS)
+  }
+
+  const interrupt = (live: Live): void => {
+    void running.stop().catch(noted)
+    live.aborted = true
+    live.interrupted = stoppedBy?.kind === "person"
+    if (live.interrupted) drain()
+    else graced(live)
+  }
+
+  const onSilence = (): void => {
+    silence = null
+    void job(async () => {
+      const live = turn
+      if (live === null || stalled) return
+      const silentFor = clock.now() - heard
+      if (silentFor < STALL_SILENCE_MS) {
+        listenFrom(heard)
+        return
+      }
+      stalled = true
+      tell(tendy, { kind: "stalled", silentForMs: silentFor })
+      if (!live.aborted && !compacting) await steerWaiting()
+    }).catch(noted)
+  }
+
+  const listenFrom = (since: number): void => {
+    quiet()
+    silence = clock.setTimeout(onSilence, Math.max(0, since + STALL_SILENCE_MS - clock.now()))
+  }
+
+  const listen = (): void => {
+    heard = clock.now()
+    if (stalled) {
+      stalled = false
+      tell(tendy, { kind: "working" })
+    }
+    listenFrom(heard)
+  }
+
+  const given = async (text: string, files: readonly KeptFile[], pointed: readonly string[], mode: Mode): Promise<Taken> => {
+    if (files.length === 0) return running.deliver({ text, mode, attachments: [], pointed })
+    const ready = await prepare(tendy, files)
+    if (ready.kind === "refused") return ready
+    const delivery: ProgramDelivery = { text, mode, attachments: ready.attachments, pointed }
+    return running.deliver(delivery)
+  }
+
+  const sendInto = async (delivery: Delivery, mode: Mode): Promise<Taken> => {
+    const answer = await given(delivery.words, delivery.files, delivery.pointed, mode)
+    if (answer.kind !== "taken") return answer
+    if (mode === "prompt") items.prompted()
+    if (mode === "prompt") givenBack = []
+    took(delivery, mode)
+    if (mode === "steer") unread.push(delivery)
+    if (mode === "steer") showQueue()
+    else await write([said(delivery)])
+    return answer
+  }
+
+  const readIn = async (): Promise<void> => {
+    const steered = unread.shift()
+    const next = steered ?? givenBack.shift()
+    if (next === undefined) return
+    if (steered !== undefined) asked(steered)
+    showQueue()
+    await write([said(next)])
+  }
+
+  const writeUnread = async (): Promise<void> => {
+    const left = unread
+    unread = []
+    if (left.length === 0) return
+    left.forEach(asked)
+    showQueue()
+    await write(left.map(said))
+  }
+
+  const unreadBack = (): void => {
+    fyis = [...unread.filter(isAnFyi), ...fyis]
+    queue = [...unread.filter((delivery) => !isAnFyi(delivery)), ...queue]
+    unread = []
+  }
+
+  const settleStop = (): void => {
+    const waiting = owed
+    owed = null
+    const back = waiting === null ? [] : unread.filter(isPersonsWords)
+    unread = unread.filter((delivery) => !back.includes(delivery))
+    givenBack = back
+    unreadBack()
+    showQueue()
+    waiting?.(back.map(returnedOf))
+  }
+
+  const owe = (): Promise<readonly Returned[]> => {
+    if (owed !== null) return NOTHING_BACK
+    const back = Promise.withResolvers<readonly Returned[]>()
+    owed = back.resolve
+    return back.promise
+  }
+
+  const steerWaiting = async (): Promise<boolean> => {
+    const mode = intoTurn()
+    for (const next of queue.filter(goesNow)) {
+      if (mode === null) return false
+      const answer = await sendInto(next, mode)
+      if (answer.kind !== "taken") return false
+      queue = queue.filter((one) => one !== next)
+    }
+    return true
+  }
+
+  const waiting = (): Delivered => (holding.forking(tendy) ? held("forking") : QUEUED)
+
+  const into = async (delivery: Delivery): Promise<Delivered> => {
+    if (!goesNow(delivery)) {
+      queue.push(delivery)
+      return waiting()
+    }
+    const mode = intoTurn()
+    if (mode === null || !(await steerWaiting())) {
+      queue.push(delivery)
+      return waiting()
+    }
+    const answer = await sendInto(delivery, mode)
+    if (answer.kind === "taken") return mode === "queue" ? QUEUED : STEERED
+    if (answer.kind === "busy" || answer.kind === "unsupported") {
+      queue.push(delivery)
+      return QUEUED
+    }
+    return refusedBy(answer)
+  }
+
+  const handedOff = async (handOff: HandOff, asked: SayId | null): Promise<string> => {
+    const file = `${handOff.folder}/${HISTORY_FILE}`
+    if (handOff.why.kind === "written") return writtenText(handOff.why)
+    const made = handOffText((await owner.transcript.rows()).filter((row) => asked === null || row.kind !== "person" || row.id !== asked), handOff.why, file, HAND_OFF_BYTES)
+    if (made.whole !== null) await files.writePrivate(file, new TextEncoder().encode(made.whole))
+    return made.text
+  }
+
+  const begin = async (delivery: Delivery, since: number, purpose: "work" | "handoff"): Promise<Delivered> => {
+    const told = notice
+    const reading = fyis
+    const before = putBack
+    const again = before !== null && sameWords(before.words, delivery)
+    const carried = before !== null && (again || !queue.some((one) => sameWords(before.words, one))) ? before : null
+    const handOff = told.handOff ?? carried?.notice.handOff ?? null
+    const lead = handOff === null ? [] : [await handedOff(handOff, again ? delivery.id : null)]
+    const readied = await ready(tendy)
+    if (retiring !== null) {
+      if (purpose === "handoff") return refused({ kind: "invalid" }, UNSETTLED_CONTINUE)
+      queue.unshift(delivery)
+      return QUEUED
+    }
+    const rode = carried === null ? [] : [...(carried.notice.words === null ? [] : [carried.notice.words]), ...carried.fyis.map((one) => one.words)]
+    const tendSaid = [...(told.words === null ? [] : [told.words]), ...(readied === null ? [] : [readied])]
+    const text = [...lead, ...rode, ...tendSaid, ...reading.map((one) => one.words), delivery.words].join("\n\n")
+    const answer = await given(text, delivery.files, delivery.pointed, "prompt")
+    if (answer.kind === "busy") {
+      if (purpose === "handoff") return refused({ kind: "invalid" }, UNSETTLED_CONTINUE)
+      queue.unshift(delivery)
+      return QUEUED
+    }
+    if (answer.kind !== "taken") return refusedBy(answer)
+    if (notice === told) notice = NO_NOTICE
+    if (carried !== null) putBack = null
+    fyis = fyis.filter((one) => !reading.includes(one))
+    took(delivery, "prompt")
+    owner.started = delivery.words
+    const live: Live = { stops: since, of: "work", begun: delivery.by, aborted: false, interrupted: false, seen: false, unanswered: isPerson(delivery) ? returnedOf(delivery) : null, grace: null, given: { delivery, fyis: [...(carried?.fyis ?? []), ...reading], notice: { handOff, words: joined([carried?.notice.words ?? null, told.words]) }, again } }
+    compactionAsked = false
+    turn = live
+    tell(tendy, { kind: "started" })
+    listen()
+    showQueue()
+    await write([OPENED, ...tendSaid.map((words) => ({ kind: "mail", from: TEND_HAND, words, about: ABOUT_NOTHING }) as const), ...reading.map(said), ...(again ? [] : [said(delivery)])])
+    if (since < stops && !live.aborted) interrupt(live)
+    await restIfStoppedAndOver()
+    return STARTED
+  }
+
+  const beginSwitch = (asked: Switching): void => {
+    asked.begun = true
+    void launch(tendy, asked.to, asked.handover)
+      .catch((error: unknown) => String(error))
+      .then((why) => job(() => landed(asked, why)))
+      .catch(noted)
+  }
+
+  const landed = async (asked: Switching, why: string | null): Promise<void> => {
+    if (switching === asked) switching = null
+    if (why === null) {
+      tell(tendy, { kind: "switched", route: asked.to })
+      asked.answer(null)
+      owner.current?.carry()
+      return
+    }
+    await write([{ kind: "note", words: `Tend could not move this conversation to ${routeWords(asked.to, names())}, so it stays where it was: ${why}.`, detail: null }])
+    asked.answer({ kind: { kind: "unreachable" }, why })
+    await dispatch()
+  }
+
+  const retired = (held: readonly Delivery[]): void => {
+    const asked = retiring
+    if (asked === null) return
+    retiring = null
+    if (switching !== null && !switching.begun) switching.answer({ kind: { kind: "gone" }, why: `${tendy}'s conversation was retired before it moved` })
+    switching = null
+    rested = true
+    if (owner.current?.conversation === conversation) owner.current = null
+    asked.resolve(held)
+  }
+
+  const dispatch = async (): Promise<void> => {
+    if (rested || compacting || turn !== null || draining !== null) return
+    if (retiring !== null && (switching === null || !switching.begun)) {
+      retired([...queue])
+      return
+    }
+    if (switching !== null && !switching.begun) {
+      beginSwitch(switching)
+      return
+    }
+    if (stopped || gone || switching !== null || holding.forking(tendy) || heldForSignIn()) return
+    if (armed !== null) return compactArmed(armed)
+    const next = queue.shift()
+    if (next === undefined) return
+    const answer = await begin(next, stops, "work")
+    if (answer.kind === "refused") queue.unshift(next)
+  }
+
+  const delivered = async (delivery: Delivery, since: number): Promise<Delivered> => {
+    if (rested) return refused({ kind: "gone" }, `${tendy}'s conversation is resting`)
+    if (gone) return refused({ kind: "gone" }, "the conversation's program has ended")
+    const before = since < stops
+    const overLimits = limitsRefusal(delivery.files, limits)
+    if (overLimits !== null) return refused({ kind: "invalid" }, overLimits)
+    if (isPerson(delivery)) {
+      if (!before) stopped = false
+      tell(tendy, { kind: "person-said", how: delivery.pressed === null ? "typed" : "pressed" })
+    }
+    if (compacting) {
+      queue.push(delivery)
+      return held("compacting")
+    }
+    if (turn === null && switching !== null) {
+      queue.push(delivery)
+      return held("switching")
+    }
+    if (turn === null && stopped && !before) {
+      queue.push(delivery)
+      return held("stopped")
+    }
+    if (turn === null && holding.signedOut(on)) {
+      queue.push(delivery)
+      tell(tendy, WORDS_HELD)
+      return held("signedOut")
+    }
+    if (draining !== null) {
+      queue.push(delivery)
+      return held("stopping")
+    }
+    if (turn === null && armed !== null && !stopped) {
+      queue.push(delivery)
+      await dispatch()
+      return compacting ? held("compacting") : waiting()
+    }
+    if (turn === null && (queue.length > 0 || holding.forking(tendy))) {
+      queue.push(delivery)
+      await dispatch()
+      return waiting()
+    }
+    if (turn === null) return begin(delivery, since, "work")
+    if (turn.aborted) {
+      queue.push(delivery)
+      return held("stopping")
+    }
+    return into(delivery)
+  }
+
+  const started = async (): Promise<void> => {
+    if (turn === null) {
+      turn = { stops, of: compactionAsked ? "compaction" : "work", begun: BY_THE_PROGRAM, aborted: false, interrupted: false, seen: false, unanswered: null, grace: null, given: null }
+      compactionAsked = false
+      await write([OPENED])
+      tell(tendy, { kind: "started" })
+    }
+    if (turn === null || turn.seen) return
+    turn.seen = true
+    if (!turn.aborted && (stopped || turn.stops < stops)) interrupt(turn)
+  }
+
+  const minded = (event: ProgramEvent): boolean => {
+    const over = event.kind === "context-reset" || event.kind === "compaction-failed" || (compacting && (event.kind === "turn-ended" || event.kind === "exited"))
+    if (event.kind === "exited") {
+      gone = true
+      backgroundIs("none")
+    }
+    if (event.kind === "background") backgroundIs(event.work)
+    if (event.kind === "compaction-failed") compactionAsked = false
+    if (event.kind === "compacting") {
+      compacting = true
+      tell(tendy, { kind: "compacting" })
+    }
+    if (over) {
+      compacting = false
+      carriedOn(event)
+      touched()
+    }
+    if (event.kind === "facts" && event.facts.length > 0) {
+      owner.facts = event.facts
+      touched()
+    }
+    if (event.kind === "limit-warning") {
+      owner.warning = { window: event.window, utilization: event.utilization, fresh: true }
+      touched()
+    }
+    if (event.kind === "resumable") tell(tendy, { kind: "resumable", token: event.token })
+    if (event.kind === "commands") {
+      commands = event.commands
+      touched()
+    }
+    if (event.kind === "ask-taken-back") tell(tendy, { kind: "ask-taken-back", id: event.id, because: event.because })
+    return over
+  }
+
+  const read = async (event: ProgramEvent): Promise<void> => {
+    if (rested) return
+    if (draining !== null) return drained(event)
+    if (event.kind === "turn-started") await started()
+    if (event.kind === "steered-in") await readIn()
+    const over = minded(event)
+    if (event.kind === "widget") keepWidget(event)
+    if (event.kind === "model-refused") tell(tendy, { kind: "model-refused", refusal: event.refusal, on })
+    if (event.kind === "asked") tell(tendy, { kind: "asked", asked: event.asked })
+    if (turn !== null && event.kind === "item-opened") turn.unanswered = null
+    if (turn !== null) listen()
+    await move(items.read(event))
+    if (items.resting()) await restTurn()
+    await restIfStoppedAndOver()
+    if (event.kind === "context-reset") await keepRows([compacted(event.summary)], [null])
+    if (over) await dispatch()
+  }
+
+  const keepWidget = (said: Extract<ProgramEvent, { readonly kind: "widget" }>): void => {
+    const kept = keptWidget(owner.widgets, said)
+    if (kept.kind === "refused") report(`keeping a widget of ${tendy}'s program`, new Error(kept.why))
+    if (kept.kind !== "kept") return
+    owner.widgets = kept.widgets
+    touched()
+  }
+
+  const stopNow = (by: Hand): Stopping => {
+    const person = by.kind === "person"
+    const live = turn
+    const taken = person ? queue.filter(isPerson).map(returnedOf) : []
+    const back = person && unread.some(isPersonsWords) ? owe() : NOTHING_BACK
+    if (person) {
+      stopped = true
+      queue = queue.filter((delivery) => !isPerson(delivery) && delivery !== continuing)
+      continuing = null
+    }
+    const unanswered = person && live !== null && live.unanswered !== null ? [live.unanswered] : []
+    if (live !== null) {
+      live.unanswered = null
+      live.aborted = true
+      live.interrupted = person
+    }
+    if (live !== null && person) drain()
+    if (live === null && person) settleStop()
+    if (live !== null && !person) graced(live)
+    tell(tendy, { kind: "stopped", by })
+    showQueue()
+    return { now: { withdrawn: [...unanswered, ...taken] }, back }
+  }
+
+  const steerRefusal = (live: Live | null): string | null => {
+    if (live === null) return "No turn is running; it goes as the next turn."
+    if (!can.steer) return "This program cannot take a message mid-turn; it goes when the turn ends."
+    if (live.aborted) return "The turn is stopping; it goes when the next turn starts."
+    if (compacting) return "Wait for the program to finish compacting before steering."
+    if (switching !== null) return "The conversation's program is being switched; wait for it to settle before steering."
+    return null
+  }
+
+  const tellToCarryOn = (words: string): void => {
+    queue.unshift({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
+  }
+
+  const carriedOn = (event: ProgramEvent): void => {
+    const keep = carrying
+    carrying = null
+    if (keep === null || event.kind === "exited") return
+    tellToCarryOn(event.kind === "compaction-failed" ? compactionFailed(keep, FAILED_BY_THE_PROGRAM) : carryOnAfter(keep))
+  }
+
+  const compactArmed = async (keep: string): Promise<void> => {
+    armed = null
+    const answer = await running.compact(keep)
+    if (answer.kind === "taken") {
+      compacting = true
+      compactionAsked = true
+      carrying = keep
+      return
+    }
+    if (answer.kind === "busy") {
+      armed = keep
+      return
+    }
+    if (answer.kind === "gone") return
+    tellToCarryOn(compactionFailed(keep, faultWords(answer)))
+    await dispatch()
+  }
+
+  const compactWhenSettled = async (keep: string): Promise<Refusal | null> => {
+    if (rested) return { kind: { kind: "gone" }, why: `${tendy}'s conversation is resting` }
+    if (gone) return { kind: { kind: "gone" }, why: "the conversation's program has ended" }
+    if (!can.compact) return { kind: { kind: "invalid" }, why: CANNOT_COMPACT }
+    if (compacting) return { kind: { kind: "invalid" }, why: COMPACTING_NOW }
+    armed = keep
+    await write([askedRow(keep)])
+    await dispatch()
+    return null
+  }
+
+  const compactRefusal = (): Refusal | null => {
+    if (rested) return { kind: { kind: "gone" }, why: `${tendy}'s conversation is resting` }
+    if (gone) return { kind: { kind: "gone" }, why: "the conversation's program has ended" }
+    if (!can.compact) return { kind: { kind: "invalid" }, why: CANNOT_COMPACT }
+    if (turn !== null || draining !== null || compacting || switching !== null || delivering > 0) return { kind: { kind: "invalid" }, why: UNSETTLED_COMPACT }
+    return null
+  }
+
+  const compactNow = async (): Promise<Refusal | null> => {
+    const why = compactRefusal()
+    if (why !== null) return why
+    const answer = await running.compact(null)
+    if (answer.kind === "taken") {
+      compacting = true
+      compactionAsked = true
+      return null
+    }
+    if (answer.kind === "gone") return { kind: { kind: "gone" }, why: "the conversation's program has ended" }
+    if (answer.kind === "busy") return { kind: { kind: "invalid" }, why: UNSETTLED_COMPACT }
+    return { kind: { kind: "invalid" }, why: `the program refused to compact: ${faultWords(answer)}` }
+  }
+
+  const steerOne = async (id: SayId): Promise<Delivered> => {
+    const at = queue.findIndex(isQueued(id))
+    const delivery = queue[at]
+    if (delivery === undefined) return refused({ kind: "invalid" }, NO_LONGER_QUEUED)
+    if (holding.forking(tendy)) return held("forking")
+    const why = steerRefusal(turn)
+    if (why !== null) return refused({ kind: "invalid" }, why)
+    steering = id
+    showQueue()
+    try {
+      const answer = await sendInto(delivery, "steer")
+      if (answer.kind !== "taken") return refusedBy(answer)
+      queue = queue.filter((one) => one !== delivery)
+      return STEERED
+    } finally {
+      steering = null
+    }
+  }
+
+  const steersNow = (): boolean => turn !== null && !turn.aborted && !compacting && switching === null && intoTurn() === "steer"
+
+  const fyiOne = async (delivery: Delivery): Promise<Delivered> => {
+    if (steersNow()) {
+      const answer = await sendInto(delivery, "steer")
+      if (answer.kind === "taken") return STEERED
+    }
+    fyis = [...fyis, delivery]
+    showQueue()
+    return QUEUED
+  }
+
+  const unfyiOne = (id: SayId, by: Hand): Withdrawn => {
+    const delivery = fyis.find(isFyi(id))
+    if (delivery === undefined || !mayTakeBack(delivery, by)) return FYI_GONE
+    fyis = fyis.filter((one) => one !== delivery)
+    showQueue()
+    return { kind: "taken", words: shownOf(delivery).words, files: delivery.files }
+  }
+
+  const withdrawOne = (id: SayId): Withdrawn => {
+    const delivery = queue.find(isSay(id))
+    if (delivery === undefined && fyis.some(isFyi(id))) return unfyiOne(id, PERSON)
+    if (delivery === undefined) return { kind: "refused", refusal: { kind: { kind: "invalid" }, why: NO_LONGER_QUEUED } }
+    queue = queue.filter((one) => one !== delivery)
+    return { kind: "taken", words: delivery.words, files: delivery.files }
+  }
+
+  const alreadyHere = async (id: SayId): Promise<Delivered | null> => {
+    if (unread.some(isSay(id))) return STEERED
+    if (queue.some(isSay(id))) return QUEUED
+    return saidAlready(await owner.transcript.last(SAYS_KEPT), id) ? STARTED : null
+  }
+
+  const listening = async (): Promise<void> => {
+    for await (const event of running.events()) {
+      if (rested || life.aborted) return
+      await job(() => timed("a program's events", () => read(event))).catch(noted)
+    }
+    if (!gone) await job(() => read({ kind: "exited", code: null })).catch(noted)
+  }
+
+  void run(async () => {
+    const read = await readHeld(files, heldAt)
+    if (read.kind === "unreadable") await write([{ kind: "note", words: UNREADABLE_HELD, detail: read.why }])
+    const taken = read.kind === "read" ? read.held : NOTHING_HELD
+    queue = [...taken.words]
+    fyis = [...taken.fyis]
+    stopped = taken.stopped
+    notice = taken.notice
+    putBack = taken.putBack
+    armed = taken.keep
+    kept = heldText(taken)
+    loaded = true
+    showQueue()
+    if (!stopped) heldForSignIn()
+  }).catch(noted)
+  void listening().catch(noted)
+  life.addEventListener("abort", () => {
+    quiet()
+    if (turn !== null) ungrace(turn)
+    if (draining?.kind === "waiting") clock.clearTimeout(draining.grace)
+  }, { once: true })
+
+  const conversation: Conversation = {
+    answer: (id, answer) => (rested || gone ? Promise.resolve(noLongerAsked(tendy, id)) : running.answer(id, answer)),
+    deliver: (delivery) => {
+      const id = delivery.id
+      const known = id === null ? undefined : owner.says.get(id)
+      if (known !== undefined) return known
+      const since = stops
+      delivering += 1
+      const answer = job(async () => {
+        try {
+          const already = id === null ? null : await alreadyHere(id)
+          return already ?? (await delivered(delivery, since))
+        } finally {
+          delivering -= 1
+        }
+      })
+      if (id !== null) remembered(owner.says, id, answer)
+      return answer
+    },
+    withdraw: (id) => job(async () => withdrawOne(id)),
+    fyi: (delivery) => job(() => fyiOne(delivery)),
+    unfyi: (id, by) => job(async () => unfyiOne(id, by)),
+    steer: (id) => job(() => steerOne(id)),
+    stop: async (by) => {
+      void running.stop().catch(noted)
+      stops += 1
+      stoppedBy = by
+      const answer = await job(async () => {
+        const stopping = stopNow(by)
+        await restIfStoppedAndOver()
+        return stopping
+      })
+      return { withdrawn: [...answer.now.withdrawn, ...(await answer.back)] }
+    },
+    resume: () =>
+      job(async () => {
+        stopped = false
+        await dispatch()
+      }),
+    carryOn: (words) =>
+      job(async () => {
+        const wake: Delivery = { by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null }
+        if (rested || gone) return refused({ kind: "gone" }, "the conversation's program has ended")
+        if (draining !== null && continuing !== null && queue.includes(continuing)) return held("stopping")
+        if (draining !== null) {
+          continuing = wake
+          queue.unshift(wake)
+          stopped = false
+          return held("stopping")
+        }
+        if (turn !== null || closing || compacting || switching !== null || delivering > 0) return refused({ kind: "invalid" }, UNSETTLED_CONTINUE)
+        const answer = await begin(wake, stops, "work")
+        if (answer.kind === "refused") return answer
+        stopped = false
+        await dispatch()
+        return answer
+      }),
+    rest: (by) =>
+      job(async () => {
+        if (rested) return []
+        settleStop()
+        if (switching !== null && !switching.begun) switching.answer({ kind: { kind: "gone" }, why: `${tendy}'s conversation was put to rest before it moved` })
+        switching = null
+        const live = turn
+        if (live !== null) {
+          void running.stop().catch(noted)
+          live.aborted = true
+          tell(tendy, { kind: "stopped", by })
+        }
+        retired([])
+        rested = true
+        await restTurn()
+        if (owner.current?.conversation === conversation) owner.current = null
+        return [...queue]
+      }),
+    notify: (words) =>
+      job(async () => {
+        notice = { ...notice, words }
+      }),
+    retire: () => {
+      const asked = retiring ?? Promise.withResolvers<readonly Delivery[]>()
+      if (retiring === null && !rested) {
+        retiring = asked
+        void job(dispatch).catch(noted)
+      }
+      if (rested && retiring === null) asked.resolve([])
+      return asked.promise
+    },
+    carry: () => job(dispatch),
+    note: (words, detail) => job(() => write([{ kind: "note", words, detail }])),
+    switched: (from, to, caveats) => job(() => write([{ kind: "switched", from: ranOn(from), to: ranOn(to), caveats }])),
+    handOffTurn: async (words) => {
+      const asked = Promise.withResolvers<Written>()
+      const begun = await job(async (): Promise<Written | null> => {
+        if (rested || gone) return { kind: "unasked", why: "the conversation's program has ended" }
+        if (stopped) return { kind: "unasked", why: "the conversation was stopped" }
+        if (turn !== null || draining !== null || closing || compacting || switching !== null || delivering > 0 || queue.length > 0) return { kind: "unasked", why: UNSETTLED_CONTINUE }
+        const answer = await begin({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null }, stops, "handoff")
+        if (answer.kind !== "started") return { kind: "unasked", why: answer.kind === "refused" ? answer.refusal.why : UNSETTLED_CONTINUE }
+        writing = { words: [], done: asked.resolve }
+        return null
+      })
+      return begun ?? asked.promise
+    },
+    again: () => {
+      const words = owner.started
+      if (words === null) return Promise.resolve(refused({ kind: "invalid" }, `${tendy} has no turn to ask again`))
+      return conversation.deliver({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
+    },
+    compact: () => job(compactNow),
+    compactWhenSettled: (keep) => job(() => compactWhenSettled(keep)),
+    offers: () => ({ can: { steer: can.steer, compact: can.compact }, commands }),
+    state: () => {
+      if (compacting) return { kind: "working", verb: COMPACTING }
+      if (turn === null && !closing) return { kind: "idle" }
+      if (stalled) return { kind: "stalled", silentFor: clock.now() - heard }
+      return { kind: "working", verb: "working" }
+    },
+    background: () => background,
+    settled: () => !rested && !gone && turn === null && draining === null && !closing && !compacting && switching === null && retiring === null && writing === null && delivering === 0 && queue.length === 0,
+    page: (at) => owner.transcript.page(at),
+    personLines: () => owner.transcript.personLines(),
+    unanswered: (id) => queue.some((one) => one.id === id) || inTurn.has(id) || afterTurn.has(id),
+  }
+
+  return {
+    conversation,
+    resting: () => rested,
+    switchTo: (to, handover) => {
+      const asked = Promise.withResolvers<Refusal | null>()
+      void job(async () => {
+        if (rested) return asked.resolve({ kind: { kind: "gone" }, why: `${tendy}'s conversation is resting` })
+        if (switching !== null) return asked.resolve({ kind: { kind: "invalid" }, why: `${tendy} is being moved already` })
+        switching = { to, handover, answer: asked.resolve, begun: false }
+        await dispatch()
+      }).catch((error: unknown) => asked.resolve({ kind: { kind: "unreachable" }, why: String(error) }))
+      return asked.promise
+    },
+    carry: () => {
+      void job(dispatch).catch(noted)
+    },
+    handOff: (why, folder) =>
+      job(async () => {
+        const rows = await owedRows(owner.transcript, why, names())
+        if (rows === null) return
+        await write(rows)
+        notice = { ...notice, handOff: { why, folder } }
+      }),
+    restToGoBack: (row) =>
+      job(async () => {
+        if (turn !== null || draining !== null || closing || compacting || switching !== null || retiring !== null) return backRefused(BACK_UNSETTLED)
+        if (queue.length > 0) return backRefused(BACK_WORDS_WAIT)
+        const point = await pointOf(owner.transcript, row)
+        if (point.kind === "refused") return point
+        rested = true
+        armed = null
+        quiet()
+        if (owner.current?.conversation === conversation) owner.current = null
+        return point
+      }),
+    supersede: () => {
+      void run(async () => {
+        if (rested) return
+        settleStop()
+        if (switching !== null && !switching.begun) switching.answer({ kind: { kind: "gone" }, why: `${tendy}'s conversation was replaced before it moved` })
+        switching = null
+        retired([])
+        rested = true
+        wrote(STOPPED_WRITING)
+        const live = turn
+        await move(items.rest({ kind: "stopped" }))
+        turn = null
+        quiet()
+        if (live !== null) {
+          ungrace(live)
+          tell(tendy, { kind: "ended", of: live.of, how: "stopped", on, begun: live.begun, after: afterNow() })
+        }
+      }).catch(noted)
+    },
+  }
+}
+
+type Listener = (told: TendyTurnEvent) => void
+
+const subscribed = (listeners: Set<Listener>, signal: AbortSignal): AsyncIterable<TendyTurnEvent> => {
+  const queue: TendyTurnEvent[] = []
+  const wakes: (() => void)[] = []
+  const wake = (): void => {
+    for (const woken of wakes.splice(0)) woken()
+  }
+  const listener: Listener = (heard) => {
+    queue.push(heard)
+    wake()
+  }
+  if (!signal.aborted) listeners.add(listener)
+  signal.addEventListener("abort", () => {
+    listeners.delete(listener)
+    wake()
+  }, { once: true })
+  return (async function* () {
+    while (!signal.aborted || queue.length > 0) {
+      const heard = queue.shift()
+      if (heard === undefined) await new Promise<void>((resolve) => { wakes.push(resolve) })
+      else yield heard
+    }
+  })()
+}
+
+export const conversations = (
+  world: Pick<World, "files" | "clock" | "ids">,
+  under: string,
+  prepare: Prepare,
+  ready: Ready,
+  holding: Holding,
+  callOf: (programTool: string) => string,
+  life: AbortSignal,
+  touched: () => void,
+  launch: Launcher,
+  end: Ender,
+  report: Report,
+  names: (tendy: TendyId) => RouteNames,
+  timed: Diagnostics["held"],
+): Conversations => {
+  const listeners = new Set<Listener>()
+  const owners = new Map<TendyId, Owner>()
+  const spoken = new Map<TendyId, string>()
+
+  const tell = (tendy: TendyId, event: TurnEvent): void => {
+    for (const listener of listeners) listener({ tendy, event })
+    touched()
+  }
+
+  const hub = liveHub(world.ids)
+
+  const rowsAt = (tendy: TendyId): string => `${under}/${tendy}/rows.ndjson`
+  const heldAt = (tendy: TendyId): string => `${under}/${tendy}/held.json`
+  const draftAt = (tendy: TendyId): string => `${under}/${tendy}/${DRAFT_FILE}`
+
+  const heard = (tendy: TendyId, changes: readonly LiveChange[]): void => {
+    hub.told(tendy, changes)
+  }
+
+  const edges = new Map<TendyId, Edge>()
+
+  const appended = (tendy: TendyId, rows: readonly Row[], items: readonly (string | null)[]): void => {
+    if (rows.length === 0) return
+    const agent = rows.map(({ row }) => row).filter((row) => row.kind === "agent").at(-1)
+    if (agent?.kind === "agent") spoken.set(tendy, agent.words)
+    for (const { row, at } of rows) {
+      if (row.kind === "turn") edges.set(tendy, { edge: row.edge, at })
+      if (row.kind === "startedOver" || row.kind === "wentBack") edges.delete(tendy)
+    }
+    hub.told(tendy, rows.flatMap((row, at): LiveChange[] => {
+      const item = items[at] ?? null
+      return item === null ? [{ kind: "row", row }] : [{ kind: "row", row }, { kind: "closed", item }]
+    }))
+    touched()
+  }
+
+  const nothingClosed = (rows: readonly Row[]): readonly null[] => rows.map(() => null)
+
+  const ownerOf = (tendy: TendyId): Owner => {
+    const found = owners.get(tendy)
+    if (found !== undefined) return found
+    const made: Owner = { chain: Promise.resolve(), current: null, started: null, transcript: transcript(world.files, world.clock, rowsAt(tendy), WHOLES_BYTES), says: new Map(), drafts: Promise.resolve(), facts: [], widgets: [], warning: null }
+    owners.set(tendy, made)
+    return made
+  }
+
+  type Owing = { readonly rows: readonly TurnRow[]; readonly change: (now: Notice) => Notice }
+
+  const owedWhileResting = (tendy: TendyId, owing: (kept: Transcript) => Promise<Owing | null>): Promise<void> => {
+    const owner = ownerOf(tendy)
+    return onChain(owner, async () => {
+      const owed = await owing(owner.transcript)
+      if (owed === null) return
+      const read = await readHeld(world.files, heldAt(tendy))
+      const rows: readonly TurnRow[] = [...(read.kind === "unreadable" ? [{ kind: "note", words: UNREADABLE_HELD, detail: read.why } as const] : []), ...owed.rows]
+      const made = await owner.transcript.append(rows)
+      appended(tendy, made, nothingClosed(made))
+      const was = read.kind === "read" ? read.held : NOTHING_HELD
+      await writeHeld(world.files, heldAt(tendy), { ...was, notice: owed.change(was.notice) })
+    })
+  }
+
+  const heldWhileResting = <T>(tendy: TendyId, change: (was: Held) => { readonly held: Held; readonly answer: T }): Promise<T> => {
+    return onChain(ownerOf(tendy), async () => {
+      const read = await readHeld(world.files, heldAt(tendy))
+      const was = read.kind === "read" ? read.held : NOTHING_HELD
+      const changed = change(was)
+      if (changed.held !== was) await writeHeld(world.files, heldAt(tendy), changed.held)
+      hub.told(tendy, [{ kind: "queued", queued: [...queuedOf(changed.held.words, null, { kind: "queued" }), ...changed.held.fyis.flatMap((one) => sayOf(one, FYI_WAITS))] }])
+      return changed.answer
+    })
+  }
+
+  const forgetCarried = async (tendy: TendyId): Promise<void> => {
+    const read = await readHeld(world.files, heldAt(tendy))
+    if (read.kind === "read" && (read.held.keep !== null || read.held.putBack !== null)) await writeHeld(world.files, heldAt(tendy), { ...read.held, keep: null, putBack: null })
+  }
+
+  const pointWhileResting = (tendy: TendyId, row: number): Promise<GoneBack> => {
+    const owner = ownerOf(tendy)
+    return onChain(owner, async (): Promise<GoneBack> => {
+      const read = await readHeld(world.files, heldAt(tendy))
+      if (read.kind === "read" && read.held.words.length > 0) return backRefused(BACK_WORDS_WAIT)
+      return pointOf(owner.transcript, row)
+    })
+  }
+
+  const keepDraft = (tendy: TendyId, draft: string): Promise<void> => {
+    const owner = ownerOf(tendy)
+    const written = owner.drafts.then(() => writeDraft(world.files, draftAt(tendy), draft))
+    owner.drafts = written.catch(() => undefined)
+    return written
+  }
+
+  const written = (tendy: TendyId, writing: (kept: Transcript) => Promise<readonly Row[]>): Promise<void> => {
+    const owner = ownerOf(tendy)
+    return onChain(owner, async () => {
+      const made = await writing(owner.transcript)
+      appended(tendy, made, nothingClosed(made))
+    })
+  }
+
+  const openOwned = (tendy: TendyId): Owned | null => {
+    const current = owners.get(tendy)?.current ?? null
+    return current === null || current.resting() ? null : current
+  }
+
+  const of = (tendy: TendyId): Conversation | null => {
+    const current = owners.get(tendy)?.current ?? null
+    return current === null || current.resting() ? null : current.conversation
+  }
+
+  return {
+    facts: (tendy) => owners.get(tendy)?.facts ?? [],
+    widgets: (tendy) => owners.get(tendy)?.widgets ?? [],
+    warning: (tendy) => {
+      const warned = owners.get(tendy)?.warning ?? null
+      return warned === null ? null : { window: warned.window, utilization: warned.utilization }
+    },
+    answer: (tendy, id, answer) => of(tendy)?.answer(id, answer) ?? Promise.resolve(noLongerAsked(tendy, id)),
+    open: (tendy, running, can, limits, on) => {
+      const owner = ownerOf(tendy)
+      owner.current?.supersede()
+      hub.reset(tendy)
+      const made = owned({ world, tendy, running, on, can, limits, prepare, ready, holding, callOf, life, owner, heldAt: heldAt(tendy), tell, touched, appended, grew: heard, launch, end, report, names: () => names(tendy), timed })
+      owner.current = made
+      return made.conversation
+    },
+    of,
+    resume: (tendy, by) => of(tendy)?.resume(by) ?? heldWhileResting(tendy, (was) => ({ held: was.stopped ? { ...was, stopped: false } : was, answer: undefined })),
+    pages: (tendy) => {
+      const { transcript: kept } = ownerOf(tendy)
+      return { page: (at) => kept.page(at), mark: () => kept.mark(), upTo: (point, before) => kept.upTo(point, before), personLines: () => kept.personLines(), whole: (row, part, from) => kept.whole(row, part, from) }
+    },
+    edge: (tendy) => edges.get(tendy) ?? null,
+    readEdges: async (tendies) => {
+      const read = await Promise.all(tendies.map(async (tendy) => [tendy, await lastEdge(world.files, rowsAt(tendy), TAIL_BYTES)] as const))
+      for (const [tendy, last] of read) if (last.kind === "edge") edges.set(tendy, last.edge)
+      return read.flatMap(([tendy, last]) => (last.kind === "unmarked" ? [tendy] : []))
+    },
+    wordsWaiting: async (tendy) => {
+      const read = await readHeld(world.files, `${under}/${tendy}/held.json`)
+      return read.kind === "read" && !read.held.stopped && read.held.words.length > 0
+    },
+    live: (tendy) => (since, signal) => {
+      const { transcript: kept } = ownerOf(tendy)
+      return hub.next(tendy, since, () => kept.page(null), signal)
+    },
+    said: (tendy) => spoken.get(tendy) ?? "",
+    note: (tendy, words) => written(tendy, async (kept) => kept.append([{ kind: "note", words, detail: null }])),
+    marked: (tendy, edge) => written(tendy, async (kept) => kept.append([edgeOf(edge)])),
+    picked: (tendy, picks, at) =>
+      written(tendy, async (kept) => ((await kept.every()).some((one) => picks.some((pick) => answers(one.row, pick.how.ask)) || isMarkAfter(one, at)) ? [] : kept.appendAt(at, [{ kind: "answer", picks }]))),
+    startedOver: (tendy) => {
+      const owner = ownerOf(tendy)
+      owner.facts = []
+      owner.widgets = []
+      owner.warning = null
+      return written(tendy, async (kept) => {
+        await forgetCarried(tendy)
+        await kept.dropWholes()
+        return kept.append([STARTED_OVER])
+      })
+    },
+    notify: (tendy, words) => {
+      const open = of(tendy)
+      if (open !== null) return open.notify(words)
+      return owedWhileResting(tendy, async () => ({ rows: [], change: (now) => ({ ...now, words }) }))
+    },
+    fyi: (tendy, delivery) => {
+      const open = of(tendy)
+      if (open !== null) return open.fyi(delivery)
+      return heldWhileResting(tendy, (was) => ({ held: { ...was, fyis: [...was.fyis, delivery] }, answer: QUEUED }))
+    },
+    unfyi: (tendy, id, by) => {
+      const open = of(tendy)
+      if (open !== null) return open.unfyi(id, by)
+      return heldWhileResting(tendy, (was): { readonly held: Held; readonly answer: Withdrawn } => {
+        const delivery = was.fyis.find(isFyi(id))
+        if (delivery === undefined || !mayTakeBack(delivery, by)) return { held: was, answer: FYI_GONE }
+        return { held: { ...was, fyis: was.fyis.filter((one) => one !== delivery) }, answer: { kind: "taken", words: shownOf(delivery).words, files: delivery.files } }
+      })
+    },
+    handOff: (tendy, why, folder) => {
+      const open = openOwned(tendy)
+      if (open !== null) return open.handOff(why, folder)
+      return owedWhileResting(tendy, async (kept) => {
+        const rows = await owedRows(kept, why, names(tendy))
+        return rows === null ? null : { rows, change: (now) => ({ ...now, handOff: { why, folder } }) }
+      })
+    },
+    goBack: async (tendy, row, ended) => {
+      const open = openOwned(tendy)
+      const gone = open !== null ? await open.restToGoBack(row) : await pointWhileResting(tendy, row)
+      if (gone.kind === "refused") return gone
+      const refusal = await ended()
+      if (refusal !== null) return { kind: "refused", refusal }
+      await written(tendy, async (kept) => {
+        await forgetCarried(tendy)
+        return kept.append([markerOf(row)])
+      })
+      const owner = ownerOf(tendy)
+      owner.facts = []
+      owner.widgets = []
+      owner.warning = null
+      hub.reset(tendy)
+      await keepDraft(tendy, gone.words)
+      return gone
+    },
+    broughtBack: (tendy, kept) => {
+      const owner = ownerOf(tendy)
+      return onChain(owner, async (): Promise<BroughtBack> => {
+        const read = await readHeld(world.files, heldAt(tendy))
+        const over = overAtEnd(await owner.transcript.standing())
+        if (over === null || (read.kind === "read" && read.held.words.length > 0)) return { kind: "holds" }
+        const refusal = await kept()
+        if (refusal !== null) return { kind: "refused", refusal }
+        const made = await owner.transcript.append([markerOf(over)])
+        appended(tendy, made, nothingClosed(made))
+        hub.reset(tendy)
+        return { kind: "broughtBack" }
+      })
+    },
+    draft: (tendy) => ownerOf(tendy).drafts.then(() => readDraft(world.files, draftAt(tendy))),
+    keepDraft,
+    sent: async (tendy) => sentOf((await ownerOf(tendy).transcript.personLines()).map((line) => line.line)),
+    forget: async (tendy) => {
+      const owner = owners.get(tendy)
+      if (owner !== undefined) await Promise.all([owner.chain, owner.drafts])
+      owners.delete(tendy)
+      spoken.delete(tendy)
+      edges.delete(tendy)
+      await world.files.remove(`${under}/${tendy}`)
+      hub.reset(tendy)
+    },
+    events: {
+      subscribe: (signal) => subscribed(listeners, signal),
+      switch: async (tendy, to, handover) => {
+        const current = owners.get(tendy)?.current ?? null
+        if (current === null || current.resting()) return { kind: { kind: "gone" }, why: `${tendy} has no conversation here` }
+        return current.switchTo(to, handover)
+      },
+      stop: async (tendy, by) => {
+        const found = of(tendy)
+        if (found === null) return { kind: { kind: "gone" }, why: `${tendy} has no conversation here` }
+        await found.stop(by)
+        return null
+      },
+    },
+  }
+}

@@ -1,0 +1,56 @@
+import "../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, render } from "@testing-library/react"
+
+import { TendyId } from "../../../../packages/protocol/src/index"
+import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
+import type { Act } from "./acts"
+import { askIn, GARDEN_IN_VIEW, needsUnder, type Live, LiveData, Reading, tendyIn } from "./live"
+import { openGarden } from "../transcript/tendy-refs"
+import { drawnLiveAt, MOSS_GARDEN, wrenHelpsMoss } from "../../test-support/descriptions/seen-live"
+
+afterEach(cleanup)
+
+const liveOf = (acts: Act[]): Live => ({ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), inView: GARDEN_IN_VIEW, act: (act) => void acts.push(act) })
+
+const named = (id: string) => (
+  <Reading find={({ data }) => tendyIn(data, id)} missing={{ words: "That Tendy is not here." }}>
+    {(tendy) => <b>{tendy.name}</b>}
+  </Reading>
+)
+
+test("a reading part draws what the live data holds under the name it was given", () => {
+  const view = render(<LiveData live={liveOf([])}>{named("t-moss")}</LiveData>)
+  expect(view.getByText("Moss").tagName).toBe("B")
+})
+
+test("a name the live data does not hold draws one plain line saying so in words, never the name it was given", () => {
+  const view = render(<LiveData live={liveOf([])}>{named("nobody")}</LiveData>)
+  expect(view.container.textContent).toBe("That Tendy is not here.")
+})
+
+test("an ask is read with its asker, and what a garden needs of you is its own and every garden's inside it", () => {
+  const live = liveOf([])
+  expect(askIn(live, "ask-cap")?.who.name).toBe("Linden")
+  expect(askIn(live, "nobody")).toBeNull()
+  expect(needsUnder(live, TendyId.spelled("t-moss")).map((need) => [need.key, need.on])).toEqual([["ask-cap", "you"], ["ask-gate", "you"], ["call-2", "you"], ["call-1", "link"]])
+  expect(needsUnder(live, TendyId.spelled("t-fern"))).toEqual([])
+})
+
+test("a part sends what a press does as the app's own act", () => {
+  const acts: Act[] = []
+  void openGarden(liveOf(acts).act, TendyId.spelled("t-fern"))
+  expect(acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-fern") } }])
+})
+
+test("what waits on the person in a Need, a Plot and a Decision is drawn in the waits colour, and none of it in amber", () => {
+  const text = 'root = Stack("stack", [Need("ask-cap"), Plot("t-moss", []), Decision("ask-cap")])'
+  const { view } = drawnLiveAt(text, wrenHelpsMoss(fixture()), MOSS_GARDEN)
+  const classes = [...view.container.querySelectorAll("[class]")].map((element) => element.getAttribute("class") ?? "")
+  expect([classes.some((name) => name.includes("text-waits-text")), classes.some((name) => name.includes("bg-waits-wash")), classes.filter((name) => name.includes("amber"))]).toEqual([true, true, []])
+})
+
+test("a reading part drawn where no live data reaches it is a fault in the code that draws it, and says so", () => {
+  expect(() => render(named("t-moss"))).toThrow("Nothing live reaches this part here.")
+})

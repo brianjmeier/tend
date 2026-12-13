@@ -1,0 +1,1067 @@
+import { describe, expect, test } from "bun:test"
+import { actsFor, defineRole, defineToolkit, doneAll, refused, type Answer, type GatedCall, type Json, type Tend, type TendyId, type Toolkit } from "tend"
+import { garden, type Garden } from "tend/testing"
+
+import { answer, detailOf, handFacts, head, kindOf, ok, pull, signedIn, startOf, status, TEND, why, type Pull } from "../github/fixtures"
+import { allSent, doneOf, graphqlOk, lostAnswer, ONE, writesSent } from "./fixtures"
+import pr from "./index"
+import github from "../github/index"
+
+const GRAPHQL = "https://api.github.com/graphql"
+const REST = "https://api.github.com/repos/o/r"
+const COMMENTS = `${REST}/issues/1/comments`
+const MERGE = `${REST}/pulls/1/merge`
+const NODE = "PR_kettle_1"
+const LINK = "https://github.com/o/r/pull/1#issuecomment-9"
+const NUDGE = "@review-bot please resolve the threads you opened"
+
+const CALLS = Object.keys(pr.tools).map((name) => `pr.${name}`)
+
+const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+
+const WORDED: readonly string[] = ["pr.unblock", "pr.close", "pr.merge"]
+
+const onWords = defineToolkit({
+  id: "words-safety",
+  name: "Words safety",
+  needs: "Needs nothing beside it.",
+  settings: [],
+  secrets: [],
+  tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => doneAll({ rules: "removing blocks" }) } },
+  listens: [],
+  words: {}, publishes: {},
+  base: false,
+  supervises: {
+    covers: "owner",
+    supervisors: [
+      {
+        id: "person-said",
+        when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" && WORDED.includes(call.gated.call) ? call : null),
+        then: async (_tend: Tend, call: GatedCall) => ({ kind: "allow" as const, reason: "the person said so", words: call.caller.who.kind === "tendy" ? { kind: "typed" as const, tendy: call.caller.who.tendy, quote: "unblock #1" } : null }),
+      },
+    ],
+    helpers: [],
+  },
+  skills: [],
+  components: {},
+  ended: async () => {},
+})
+
+type Heard = { readonly answers: Answer[]; input: Json }
+
+const lander = (heard: Heard) =>
+  defineToolkit({
+    id: "lander",
+    name: "Lander",
+    needs: "Needs nothing beside it.",
+    settings: [],
+    secrets: [],
+    tools: { idle: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => doneAll({}) } },
+    listens: [],
+    base: false,
+    supervises: null,
+    words: {}, publishes: {
+      kept: {
+        shape: "list",
+        every: 60_000,
+        read: async (tend: Tend) => {
+          heard.answers.push(await tend.call("pr.keepBlocks", heard.input))
+          return []
+        },
+      },
+    },
+    skills: [],
+    components: {},
+    ended: async () => {},
+  })
+
+type Linear = { answer: Answer }
+
+const NONE_CLOSED: Answer = doneAll({ closed: [], warnings: [] })
+
+const closedAs = (ticket: string, kind: string): Answer => doneAll({ closed: [{ ticket, closing: { kind } }], warnings: [] })
+
+const tickets = (linear: Linear) =>
+  defineToolkit({
+    id: "tickets",
+    name: "Tickets",
+    needs: "Needs nothing beside it.",
+    settings: [],
+    secrets: [],
+    words: {},
+    tools: { closed: { says: "The tickets named that are no longer open.", input: { tickets: { type: "array", items: "string" } }, onlyReads: true, call: async () => linear.answer } },
+    listens: [],
+    publishes: {},
+    base: false,
+    supervises: null,
+    skills: [],
+    components: {},
+    ended: async () => {},
+  })
+
+const planting = {
+  ...pr,
+  tools: {
+    ...pr.tools,
+    plant: {
+      says: "Keeps a value as pr kept it before.",
+      input: { key: "string", value: "string" },
+      onlyReads: false,
+      call: async (tend: Tend, input: { readonly key: string; readonly value: string }) => {
+        const kept = await tend.store.put(input.key, JSON.parse(input.value) as Json)
+        return kept.kind === "written" ? doneAll({ kept: input.key }) : refused("unreachable", "not kept")
+      },
+    },
+  },
+} as typeof pr
+
+const plantedWith = (supervising: readonly Toolkit[]): { readonly g: Garden; readonly heard: Heard; readonly linear: Linear } => {
+  const heard: Heard = { answers: [], input: ONE }
+  const linear: Linear = { answer: NONE_CLOSED }
+  const g = garden({ toolkits: [github, planting, lander(heard), tickets(linear), ...supervising], roles: [role("fixer"), role("reviewer")] })
+  signedIn(g.world.processes, "t0ken")
+  return { g, heard, linear }
+}
+
+const planted = (): { readonly g: Garden; readonly heard: Heard; readonly linear: Linear } => plantedWith([])
+
+const call = (tend: Tend, name: string, input: Json): Promise<Answer> => tend.call(name, input)
+
+const DRAFT: Pull = { isDraft: true }
+const AUTO: Pull = { autoMergeRequest: { enabledAt: "2026-01-04T00:00:00Z", mergeMethod: "SQUASH" } }
+const UNAPPROVED: Pull = { reviews: startOf([]) }
+const approvedAt = (at: string, ...by: readonly string[]): Pull => ({
+  reviews: startOf(by.map((login, n) => ({ id: `R${n}`, author: { __typename: "User", login }, authorAssociation: "MEMBER", state: "APPROVED", body: "", commit: { oid: at } }))),
+})
+const pushed: Pull = { headRefOid: head(1, 2), ...approvedAt(head(1, 2), "ana") }
+const passing = (check: string): Pull => ({
+  commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS", contexts: { pageInfo: { hasNextPage: false }, nodes: [{ __typename: "CheckRun", name: check, status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-01-04T00:00:00Z" }] } } } }] },
+})
+
+const shows = (g: Garden, ...changes: readonly Pull[]): void => answer(g.world.http, detailOf(Object.assign({ ...pull(1, 1), id: NODE }, ...changes), { login: TEND }))
+
+const mutates = (g: Garden, times: number): void => Array.from({ length: times }).forEach(() => answer(g.world.http, graphqlOk({ done: { pullRequest: { number: 1 } } })))
+
+const comments = (g: Garden, times: number): void => Array.from({ length: times }).forEach((_, n) => g.world.http.respond("POST", COMMENTS, ok({ id: n + 1, html_url: `https://github.com/o/r/pull/1#issuecomment-${n + 1}` })))
+
+const mergedState = (g: Garden, number: number, merged: boolean): void => g.world.http.respond("GET", `${REST}/pulls/${number}`, ok({ number, merged }))
+
+const WRITES: readonly (readonly [string, string])[] = [
+  ["dequeuePullRequest", "dequeue"],
+  ["convertPullRequestToDraft", "draft"],
+  ["markPullRequestReadyForReview", "ready"],
+  ["disablePullRequestAutoMerge", "autoMergeOff"],
+  ["enablePullRequestAutoMerge", "autoMergeOn"],
+]
+
+const queryOf = (body: Json): string => String((body as { readonly query: Json }).query)
+
+const did = (g: Garden): readonly string[] =>
+  allSent(g).flatMap((sent) => {
+    if (sent.url === GRAPHQL && queryOf(sent.body).trimStart().startsWith("query")) return []
+    if (sent.url === GRAPHQL) return [WRITES.find(([mutation]) => queryOf(sent.body).includes(mutation))?.[1] ?? queryOf(sent.body)]
+    if (sent.method === "GET") return []
+    if (sent.method === "POST" && sent.url === COMMENTS) return ["comment"]
+    if (sent.method === "PUT" && sent.url === MERGE) return ["merge"]
+    return [`${sent.method} ${sent.url}`]
+  })
+
+const readsOf = (g: Garden): number => allSent(g).filter((sent) => sent.method === "GET" || (sent.url === GRAPHQL && queryOf(sent.body).trimStart().startsWith("query"))).length
+
+const said = (g: Garden): readonly string[] => allSent(g).filter((sent) => sent.method === "POST" && sent.url === COMMENTS).map((sent) => String((sent.body as { readonly body: Json }).body))
+
+const nameOf = (tend: Tend): string => tend.roster().entries.find((entry) => tend.caller.who.kind === "tendy" && entry.id === tend.caller.who.tendy)?.name ?? ""
+
+const keepAs = (tend: Tend): Promise<Answer> => call(tend, "pr.keepBlocks", ONE)
+
+const blockAs = (tend: Tend, by: string): Promise<Answer> => call(tend, "pr.block", { ...ONE, by })
+
+const unblockAs = (tend: Tend, by: string): Promise<Answer> => call(tend, "pr.unblock", { ...ONE, by })
+
+const capital = (name: string): string => `${name.slice(0, 1).toUpperCase()}${name.slice(1)}`
+
+const blockedWords = (by: string): string => `#1 is blocked by ${by}: it does not merge, close, leave draft or turn auto-merge on, for anyone, the person included, until each block ends. pr.view says what ends each; pr.unblock removes one`
+
+describe("blocks: what a keep does", () => {
+  test("a pull request nothing blocks keeps nothing: no read, no write", async () => {
+    const { g } = planted()
+    expect(doneOf(await keepAs(g.wear("fixer")))).toEqual({ kept: "settled", blockedBy: [], wrote: [], answeredNo: [], lifted: [], waits: [], judgedFrom: "nothing: nothing blocks it" })
+    expect(g.world.http.sent()).toEqual([])
+  })
+
+  test("a block posts one comment saying what changed and what blocks the pull request now", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    shows(g, DRAFT)
+    comments(g, 1)
+    const done = doneOf(await blockAs(fixer, "preview"))
+    expect(did(g)).toEqual(["comment"])
+    expect(said(g)).toEqual([`🌱 Tendy here. ${capital(nameOf(fixer))} changed what blocks this pull request: added a preview round at this head. It is blocked by a preview round at this head.`])
+    expect(done.blockedBy).toEqual(["preview"])
+  })
+
+  test("while it is blocked a keep turns auto-merge off and puts the pull request back to draft, approved or not, and posts one comment naming the block, its setter and what ends it; a second keep posts nothing (581a0e2bda)", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    shows(g, DRAFT)
+    comments(g, 1)
+    await blockAs(fixer, "preview")
+    shows(g, AUTO)
+    mutates(g, 2)
+    comments(g, 1)
+    const done = doneOf(await keepAs(fixer))
+    shows(g, DRAFT)
+    await keepAs(fixer)
+    expect(did(g)).toEqual(["comment", "autoMergeOff", "draft", "comment"])
+    expect(done.wrote).toEqual(["auto-merge off", "draft"])
+    expect(said(g)[1]).toContain(`- a preview round at this head, set by ${nameOf(fixer)} at 2026-`)
+    expect(said(g)[1]).toContain("It goes back to ready once a preview round passes at its head and is recorded with pr.proved.")
+  })
+
+  test("a queued pull request that is blocked is taken out of the merge queue before it goes to draft, so the queue cannot land it", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    shows(g, DRAFT)
+    comments(g, 1)
+    await blockAs(fixer, "preview")
+    shows(g, { isMergeQueueEnabled: true, mergeQueueEntry: { position: 1 } })
+    mutates(g, 2)
+    comments(g, 1)
+    expect(doneOf(await keepAs(fixer)).wrote).toEqual(["out of the merge queue", "draft"])
+    expect(did(g)).toEqual(["comment", "dequeue", "draft", "comment"])
+  })
+
+  test("a pull request blocked by another goes to draft, and is marked ready once that one merged, posting one comment for each; the other pull request is read when blocked by and by each keep until it merged, never after", async () => {
+    const { g } = planted()
+    const person = g.press(g.home)
+    shows(g, UNAPPROVED)
+    mergedState(g, 4, false)
+    mergedState(g, 4, false)
+    mutates(g, 1)
+    comments(g, 2)
+    await blockAs(person, "#4")
+    shows(g, UNAPPROVED, DRAFT)
+    mergedState(g, 4, true)
+    mutates(g, 1)
+    comments(g, 1)
+    const done = doneOf(await keepAs(person))
+    shows(g, UNAPPROVED)
+    await keepAs(person)
+    expect(did(g)).toEqual(["draft", "comment", "comment", "ready", "comment"])
+    expect(done.wrote).toEqual(["ready"])
+    expect(said(g)[2]).toBe("🌱 Tendy here. Nothing blocks this pull request now, so I moved it back to ready.")
+    expect(allSent(g).filter((sent) => sent.url === `${REST}/pulls/4`)).toHaveLength(3)
+  })
+
+  test("once nothing blocks it a keep marks the draft it made ready and turns auto-merge on again, and auto-merge on posts nothing (eeb329f39)", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    shows(g, AUTO)
+    mutates(g, 2)
+    comments(g, 2)
+    await blockAs(fixer, "approvals: 2")
+    shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"))
+    mutates(g, 2)
+    comments(g, 1)
+    doneOf(await keepAs(fixer))
+    expect(did(g)).toEqual(["autoMergeOff", "draft", "comment", "comment", "ready", "comment", "autoMergeOn"])
+  })
+
+  test("a comment GitHub refuses leaves the draft standing, and the keep is refused naming what failed and what went through", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    shows(g, DRAFT)
+    comments(g, 1)
+    await blockAs(fixer, "preview")
+    shows(g)
+    mutates(g, 1)
+    g.world.http.respond("POST", COMMENTS, status(422, [], '{"message": "Validation Failed"}'))
+    const kept = await keepAs(fixer)
+    expect([kindOf(kept), why(kept)]).toEqual(["unreachable", "not kept whole: the comment saying why: GitHub answered HTTP 422; draft went through; a look tries again while automations are on in the looker's garden and Safety lets the call through; otherwise call pr.keepBlocks once the trouble clears"])
+    shows(g, DRAFT)
+    await keepAs(fixer)
+    expect(did(g)).toEqual(["comment", "draft", "comment"])
+  })
+
+  test("a pull request block blocks the pull request carrying it and no other: the one it names keeps nothing", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    shows(g, DRAFT)
+    mergedState(g, 4, false)
+    comments(g, 1)
+    await blockAs(fixer, "#4")
+    const sent = g.world.http.sent().length
+    expect(doneOf(await call(fixer, "pr.keepBlocks", { ...ONE, number: 4 })).wrote).toEqual([])
+    expect(g.world.http.sent()).toHaveLength(sent)
+  })
+
+  test("words that are no block are refused naming what a block is, and nothing is sent", async () => {
+    const { g } = planted()
+    const refusedAnswer = await blockAs(g.wear("fixer"), "soon")
+    expect([kindOf(refusedAnswer), why(refusedAnswer)]).toEqual(["invalid", '"soon" is not a block: write one of #<pr> like #41, a ticket like GAR-12, check: <check>, preview, testRecord, approvals: <n>, or <doer>: <what> where the doer is person or a Tendy\'s name'])
+    expect(g.world.http.sent()).toEqual([])
+  })
+})
+
+describe("who removes a block (eeb329f39)", () => {
+  const blockedAs = async (g: Garden, tend: Tend, by: string): Promise<Answer> => {
+    shows(g, DRAFT)
+    comments(g, 1)
+    return blockAs(tend, by)
+  }
+  const unblockedAs = async (g: Garden, tend: Tend, by: string): Promise<Answer> => {
+    shows(g, DRAFT)
+    comments(g, 1)
+    return unblockAs(tend, by)
+  }
+
+  test("any block but an action or a check is removed by the person or whoever set it, never another Tendy", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    await blockedAs(g, fixer, "preview")
+    const theirs = await unblockAs(g.wear("reviewer"), "preview")
+    expect([kindOf(theirs), why(theirs)]).toEqual(["denied", `only the person, whoever set it or the Tendy that started its setter removes "preview"; ${nameOf(fixer)} set it: keep it, or ask the person`])
+    expect(doneOf(await unblockedAs(g, fixer, "preview")).blocks).toEqual([])
+    expect(said(g).at(-1)).toBe(`🌱 Tendy here. ${capital(nameOf(fixer))} changed what blocks this pull request: removed a preview round at this head. Nothing blocks it now.`)
+  })
+
+  test("an action is marked done by its doer or the person, never by the Tendy that set it", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    const reviewer = g.wear("reviewer")
+    await blockedAs(g, fixer, `${nameOf(reviewer)}: rebase it`)
+    await blockedAs(g, fixer, "person: decide the naming")
+    const bySetter = await unblockAs(fixer, `${nameOf(reviewer)}: rebase it`)
+    const forPerson = await unblockAs(reviewer, "person: decide the naming")
+    expect([why(bySetter), why(forPerson)]).toEqual([`only ${nameOf(reviewer)} or the person marks "${nameOf(reviewer)}: rebase it" done`, 'only the person marks "the person: decide the naming" done'])
+    expect(doneOf(await unblockedAs(g, reviewer, `${nameOf(reviewer)}: rebase it`)).blocks).toEqual([expect.objectContaining({ by: "the person: decide the naming" })])
+    expect(doneOf(await unblockedAs(g, g.press(g.home), "person: decide the naming")).blocks).toEqual([])
+  })
+
+  test("a check is removed by the person only, even when a supervisor allows a Tendy's removal", async () => {
+    const { g } = plantedWith([onWords])
+    const fixer = g.wear("fixer")
+    await blockedAs(g, fixer, "check: deploy")
+    const own = await unblockAs(fixer, "check: deploy")
+    expect([kindOf(own), why(own)]).toEqual(["denied", "\"check: deploy\" lifts by itself when its check passes at the head; removing it by hand is the person's"])
+    expect(doneOf(await unblockedAs(g, g.press(g.home), "check: deploy")).blocks).toEqual([])
+  })
+
+  test("the Tendy that started a block's setter removes it, and the comment says it removed it for the setter; a sibling cannot", async () => {
+    const { g } = planted()
+    const starter = g.wear("fixer")
+    const sibling = g.wear("fixer")
+    const child = g.wear("reviewer")
+    const entry = g.roster.roster().entries.find((one) => child.caller.who.kind === "tendy" && one.id === child.caller.who.tendy)!
+    if (starter.caller.who.kind !== "tendy") throw new Error("the starter is a Tendy")
+    g.roster.put({ ...entry, parent: starter.caller.who.tendy })
+    await blockedAs(g, child, "preview")
+    expect(kindOf(await unblockAs(sibling, "preview"))).toBe("denied")
+    expect(doneOf(await unblockedAs(g, starter, "preview")).blocks).toEqual([])
+    expect(said(g).at(-1)).toBe(`🌱 Tendy here. ${capital(nameOf(starter))} changed what blocks this pull request: removed a preview round at this head for ${nameOf(child)}. Nothing blocks it now.`)
+  })
+
+  test("removing what does not block it is refused naming what does", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    const none = await unblockAs(fixer, "#4")
+    await blockedAs(g, fixer, "preview")
+    const other = await unblockAs(fixer, "#4")
+    expect([why(none), why(other)]).toEqual(["nothing blocks #1", "#1 is not blocked by #4; it is blocked by preview"])
+  })
+
+  test("a proof is recorded only with a link into that pull request, and only for a block it has", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    const elsewhere = await call(fixer, "pr.proved", { ...ONE, block: "preview", link: "https://github.com/o/r/pull/2#issuecomment-9" })
+    expect([kindOf(elsewhere), why(elsewhere)]).toEqual(["invalid", "the link must point into #1, like https://github.com/o/r/pull/1#issuecomment-123: the comment that records it"])
+    expect(g.world.http.sent()).toEqual([])
+    shows(g)
+    const none = await call(fixer, "pr.proved", { ...ONE, block: "preview", link: LINK })
+    expect([kindOf(none), why(none)]).toEqual(["invalid", "o/r#1 is not blocked by preview: block it with pr.block first"])
+  })
+})
+
+describe("a ticket blocks a pull request until it closes", () => {
+  test("a ticket already closed, or one Linear does not know, is refused, and so is one Tend cannot ask about; nothing is sent", async () => {
+    const { g, linear } = planted()
+    const fixer = g.wear("fixer")
+    linear.answer = closedAs("GAR-12", "done")
+    const closed = await blockAs(fixer, "GAR-12")
+    linear.answer = closedAs("GAR-12", "gone")
+    const gone = await blockAs(fixer, "gar-12")
+    linear.answer = refused("unreachable", "Linear did not answer")
+    const unasked = await blockAs(fixer, "GAR-12")
+    expect([
+      [kindOf(closed), why(closed)],
+      [kindOf(gone), why(gone)],
+      [kindOf(unasked), why(unasked)],
+    ]).toEqual([
+      ["invalid", "GAR-12 is closed already (done), so nothing is blocked by it"],
+      ["invalid", "GAR-12 is not a ticket Linear knows, so nothing is blocked by it"],
+      ["unreachable", "Tend cannot tell whether GAR-12 is open, so nothing is blocked by it: tickets.closed was refused: Linear did not answer"],
+    ])
+    expect(g.world.http.sent()).toEqual([])
+  })
+
+  test("once the ticket closes a keep lifts it, tells its setter, readies the draft it made and turns auto-merge on again; while Linear cannot be asked nothing lifts", async () => {
+    const { g, linear } = planted()
+    const fixer = g.wear("fixer")
+    shows(g, AUTO)
+    mutates(g, 2)
+    comments(g, 2)
+    await blockAs(fixer, "GAR-12")
+    linear.answer = refused("unreachable", "Linear did not answer")
+    shows(g, DRAFT)
+    const unread = await keepAs(fixer)
+    linear.answer = closedAs("GAR-12", "done")
+    shows(g, DRAFT)
+    mutates(g, 2)
+    const lifted = doneOf(await keepAs(fixer))
+    expect([kindOf(unread), why(unread)]).toEqual(["unreachable", expect.stringContaining("not kept whole: the tickets it is blocked by: not read, so none lifts: tickets.closed was refused: Linear did not answer")])
+    expect([lifted.lifted, lifted.wrote, lifted.blockedBy]).toEqual([[`GAR-12: ${nameOf(fixer)} was told`], ["ready", "auto-merge on"], []])
+    expect(g.record().mails.map((mail) => mail.body)).toEqual(["#1 is no longer blocked by GAR-12: GAR-12 closed (done)."])
+    expect(did(g)).toEqual(["autoMergeOff", "draft", "comment", "comment", "ready", "autoMergeOn"])
+  })
+})
+
+describe("a check blocks a pull request until it passes (39699bf6d, 2d029d9d8)", () => {
+  test("a blocked pull request that left draft with auto-merge on is put back and refused a merge or a ready press, the person's too; once its check passes it lifts, its setter is told, and the draft Tend made is readied with auto-merge back on", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    shows(g, AUTO)
+    mutates(g, 2)
+    comments(g, 2)
+    expect(doneOf(await blockAs(fixer, "check: deploy"))).toMatchObject({ wrote: ["auto-merge off", "draft"], blockedBy: ["check: deploy"] })
+    shows(g)
+    const merged = await call(fixer, "pr.merge", { ...ONE, how: "squash" })
+    shows(g, DRAFT)
+    const readied = await call(g.press(g.home), "pr.ready", ONE)
+    expect([why(merged), why(readied)]).toEqual([blockedWords("check: deploy"), blockedWords("check: deploy")])
+    shows(g, DRAFT, passing("deploy"))
+    mutates(g, 2)
+    expect(doneOf(await keepAs(fixer))).toMatchObject({ kept: "settled", wrote: ["ready", "auto-merge on"], lifted: [`check: deploy: ${nameOf(fixer)} was told`], waits: [] })
+    expect(g.record().mails.map((mail) => mail.body)).toEqual(["#1 is no longer blocked by check: deploy: its deploy check passed."])
+    expect(did(g)).toEqual(["autoMergeOff", "draft", "comment", "comment", "ready", "autoMergeOn"])
+  })
+
+  test("a check whose setter ended still lifts, and the keep says nobody was told", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    shows(g, DRAFT)
+    comments(g, 1)
+    await blockAs(fixer, "check: deploy")
+    await g.leave(fixer.caller.who.kind === "tendy" ? fixer.caller.who.tendy : g.home, { kind: "tendy", tendy: g.home })
+    shows(g, DRAFT, passing("deploy"))
+    expect(doneOf(await keepAs(g.press(g.home))).lifted).toEqual(["check: deploy: its setter has ended, so nobody was told"])
+  })
+})
+
+describe("the presses that land (53bec6d78, eeb329f39)", () => {
+  const metAtFirstHead = async (g: Garden, tend: Tend): Promise<void> => {
+    shows(g, DRAFT)
+    comments(g, 1)
+    await blockAs(tend, "preview")
+    shows(g, DRAFT)
+    shows(g, DRAFT)
+    expect(doneOf(await call(tend, "pr.proved", { ...ONE, block: "preview", link: LINK })).blockedBy).toEqual([])
+  }
+
+  test("a merge press judges at-head blocks at the head GitHub shows at the press: a preview proved at the old head blocks again after a push no keep has judged, the person's press too", async () => {
+    const { g } = planted()
+    await metAtFirstHead(g, g.wear("fixer"))
+    const person = g.press(g.home)
+    shows(g, pushed)
+    const merged = await call(person, "pr.merge", { ...ONE, how: "squash" })
+    shows(g, pushed, DRAFT)
+    const readied = await call(person, "pr.ready", ONE)
+    expect([kindOf(merged), why(merged)]).toEqual(["denied", blockedWords("preview")])
+    expect(kindOf(readied)).toBe("denied")
+    expect(did(g)).toEqual(["comment"])
+  })
+
+  test("at the head the keep judged, nothing blocking it, its tender's merge goes through at that head", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    await metAtFirstHead(g, fixer)
+    shows(g)
+    g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: head(1, 1) }))
+    expect(doneOf(await call(fixer, "pr.merge", { ...ONE, how: "squash" }))).toEqual({ merged: 1, head: head(1, 1), how: "squash" })
+    expect(allSent(g).at(-1)).toEqual({ method: "PUT", url: MERGE, body: { merge_method: "squash", sha: head(1, 1) } })
+  })
+
+  const tendedAndMet = async (): Promise<{ readonly g: Garden; readonly fixer: Tend }> => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    await metAtFirstHead(g, fixer)
+    return { g, fixer }
+  }
+
+  const QUEUED: Pull = { isMergeQueueEnabled: true }
+
+  test("where the base takes a merge queue, the press joins the queue at that head and never tries the direct merge; what blocked it stays until it lands", async () => {
+    const { g, fixer } = await tendedAndMet()
+    shows(g, QUEUED)
+    answer(g.world.http, graphqlOk({ enqueuePullRequest: { mergeQueueEntry: { position: 3 } } }))
+    expect(doneOf(await call(fixer, "pr.merge", { ...ONE, how: "squash" }))).toEqual({ queued: 1, head: head(1, 1), position: 3 })
+    expect(allSent(g).at(-1)?.body).toMatchObject({ query: expect.stringContaining("enqueuePullRequest"), variables: { id: NODE, head: head(1, 1) } })
+    expect(did(g)).not.toContain("merge")
+  })
+
+  test("a pull request already in the merge queue is not sent again: the press answers its place", async () => {
+    const { g, fixer } = await tendedAndMet()
+    shows(g, QUEUED, { mergeQueueEntry: { position: 2 } })
+    const before = allSent(g).length
+    expect(doneOf(await call(fixer, "pr.merge", { ...ONE, how: "squash" }))).toEqual({ queued: 1, head: head(1, 1), position: 2 })
+    expect(allSent(g).slice(before).some((sent) => sent.method === "PUT" || queryOf(sent.body).includes("enqueuePullRequest"))).toBe(false)
+  })
+
+  test("when the merge queue refuses it, the press is refused with the queue's own words", async () => {
+    const { g, fixer } = await tendedAndMet()
+    shows(g, QUEUED)
+    answer(g.world.http, ok({ data: null, errors: [{ type: "UNPROCESSABLE", path: ["enqueuePullRequest"], message: "Pull request is not mergeable" }] }))
+    expect(why(await call(fixer, "pr.merge", { ...ONE, how: "squash" }))).toContain("Pull request is not mergeable")
+  })
+
+  test("a merged pull request is blocked by nothing afterwards: what blocked it is forgotten", async () => {
+    const { g } = planted()
+    const person = g.press(g.home)
+    await metAtFirstHead(g, person)
+    shows(g)
+    g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: head(1, 1) }))
+    expect(doneOf(await call(person, "pr.merge", { ...ONE, how: "squash" }))).toEqual({ merged: 1, head: head(1, 1), how: "squash" })
+    shows(g)
+    expect(doneOf(await call(person, "pr.gates", ONE)).blocked).toEqual([])
+    expect(await g.keys("pr")).not.toContain("pr:o/r#1")
+  })
+
+  test("the Draft press with blockedBy blank takes a queued pull request out of the merge queue and makes it a draft, and blocks nothing", async () => {
+    const { g } = planted()
+    const person = g.press(g.home)
+    shows(g, QUEUED, { mergeQueueEntry: { position: 1 } })
+    mutates(g, 2)
+    expect(doneOf(await call(person, "pr.draft", { ...ONE, blockedBy: " " }))).toEqual({ draft: 1, sent: true, dequeued: true })
+    expect(doneOf(await keepAs(person)).judgedFrom).toBe("nothing: nothing blocks it")
+    expect(did(g)).toEqual(["dequeue", "draft"])
+  })
+
+  test("the Draft press with a reason drafts first, then blocks it by an action for the presser: no one merges or readies it, the person included, until the person marks it done, and then Tend readies the draft it made", async () => {
+    const { g } = planted()
+    const person = g.press(g.home)
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    shows(g, AUTO)
+    mutates(g, 1)
+    shows(g, AUTO, DRAFT)
+    mutates(g, 1)
+    comments(g, 1)
+    expect(doneOf(await call(person, "pr.draft", { ...ONE, blockedBy: "waiting on legal" }))).toMatchObject({ draft: 1, sent: true, dequeued: false, wrote: ["auto-merge off"], blockedBy: ["the person: waiting on legal"] })
+    shows(g)
+    const byTender = await call(fixer, "pr.merge", { ...ONE, how: "squash" })
+    shows(g)
+    const byPerson = await call(person, "pr.merge", { ...ONE, how: "squash" })
+    shows(g, DRAFT)
+    const readied = await call(fixer, "pr.ready", ONE)
+    expect([why(byTender), why(byPerson), why(readied)]).toEqual([blockedWords("the person: waiting on legal"), blockedWords("the person: waiting on legal"), blockedWords("the person: waiting on legal")])
+    shows(g, DRAFT)
+    mutates(g, 2)
+    comments(g, 1)
+    expect(doneOf(await unblockAs(person, "person: waiting on legal"))).toMatchObject({ blocks: [], wrote: ["ready", "auto-merge on"] })
+    expect(did(g)).toEqual(["draft", "autoMergeOff", "comment", "ready", "autoMergeOn", "comment"])
+  })
+
+  test("the Draft press with a pull request in blockedBy blocks it by that pull request", async () => {
+    const { g } = planted()
+    shows(g, DRAFT)
+    shows(g, DRAFT)
+    mergedState(g, 4, false)
+    mergedState(g, 4, false)
+    comments(g, 1)
+    expect(doneOf(await call(g.press(g.home), "pr.draft", { ...ONE, blockedBy: "#4" })).blockedBy).toEqual(["#4"])
+  })
+
+  test("the Draft press whose reason is refused still drafts and dequeues, and answers drafted with the refusal: a doer nobody is never falls back to the presser, and nothing is blocked", async () => {
+    const { g, linear } = planted()
+    const person = g.press(g.home)
+    shows(g, QUEUED, { mergeQueueEntry: { position: 1 } })
+    mutates(g, 2)
+    const nobody = doneOf(await call(person, "pr.draft", { ...ONE, blockedBy: "Sage: water it" }))
+    linear.answer = refused("unreachable", "Linear did not answer")
+    shows(g, DRAFT)
+    const unread = doneOf(await call(person, "pr.draft", { ...ONE, blockedBy: "GAR-12" }))
+    expect([nobody, unread, did(g), (await g.keys("pr")).filter((key) => key.startsWith("pr:"))]).toEqual([
+      { draft: 1, sent: true, dequeued: true, notBlocked: '"Sage" names no doer: a doer is person or the name of a Tendy on the roster' },
+      { draft: 1, sent: false, dequeued: false, notBlocked: "Tend cannot tell whether GAR-12 is open, so nothing is blocked by it: tickets.closed was refused: Linear did not answer" },
+      ["dequeue", "draft"],
+      [],
+    ])
+  })
+
+  test("the Draft press whose reason is met already still drafts it, says so, and no keep readies it", async () => {
+    const { g } = planted()
+    const person = g.press(g.home)
+    shows(g)
+    mutates(g, 1)
+    shows(g, DRAFT)
+    mergedState(g, 4, true)
+    mergedState(g, 4, true)
+    comments(g, 1)
+    const pressed = doneOf(await call(person, "pr.draft", { ...ONE, blockedBy: "#4" }))
+    shows(g, DRAFT)
+    await keepAs(person)
+    expect([pressed.alreadyMet, pressed.blockedBy, did(g)]).toEqual(["#4 is met already, so it stays a draft only until someone marks it ready", [], ["draft", "comment"]])
+  })
+
+  test("the Auto merge press is the person's: anyone else is refused, and it does not turn on for a draft or one that is blocked", async () => {
+    const { g } = planted()
+    const person = g.press(g.home)
+    const theirs = await call(g.wear("fixer"), "pr.autoMerge", { ...ONE, on: false })
+    expect([kindOf(theirs), why(theirs)]).toEqual(["denied", "only the person turns #1's auto-merge on or off"])
+    shows(g, DRAFT)
+    expect(why(await call(person, "pr.autoMerge", { ...ONE, on: true }))).toBe("#1 is a draft: mark it ready first")
+    shows(g, DRAFT)
+    comments(g, 1)
+    await blockAs(person, "preview")
+    shows(g)
+    expect(why(await call(person, "pr.autoMerge", { ...ONE, on: true }))).toBe(blockedWords("preview"))
+    expect(did(g)).toEqual(["comment"])
+  })
+
+  test("the person's Auto merge off is not turned on again by a keep: Tend only restores what it turned off", async () => {
+    const { g } = planted()
+    const person = g.press(g.home)
+    const fixer = g.wear("fixer")
+    shows(g, AUTO)
+    mutates(g, 2)
+    comments(g, 2)
+    await blockAs(fixer, "approvals: 2")
+    shows(g, DRAFT)
+    expect(doneOf(await call(person, "pr.autoMerge", { ...ONE, on: false }))).toEqual({ autoMerge: false, sent: false })
+    shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"))
+    mutates(g, 1)
+    comments(g, 1)
+    expect(doneOf(await keepAs(fixer)).wrote).toEqual(["ready"])
+  })
+
+  test("its tender is refused a close while anything blocks it, in the words a merge is refused, and nothing is sent", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    shows(g, DRAFT)
+    comments(g, 1)
+    await blockAs(fixer, "check: deploy")
+    const before = writesSent(g).length
+    const closed = await call(fixer, "pr.close", ONE)
+    expect([kindOf(closed), why(closed), writesSent(g).length]).toEqual(["denied", blockedWords("check: deploy"), before])
+  })
+
+  test("pr.view and pr.gates list what blocks it, each with who set it, when and what ends it", async () => {
+    const { g } = planted()
+    const person = g.press(g.home)
+    shows(g, DRAFT)
+    comments(g, 1)
+    await blockAs(person, "testRecord")
+    shows(g, DRAFT)
+    expect(doneOf(await call(person, "pr.view", ONE)).blocked).toEqual([{ by: "testRecord", setBy: "the person", at: "2026-01-05T09:00:00.000Z", ends: "a test record is posted at its head and recorded with pr.proved" }])
+  })
+})
+
+describe("a pull request that is no longer open", () => {
+  test("a closed or a merged pull request is not marked ready: refused gone, saying which, and nothing is sent", async () => {
+    const readiedAs = async (state: string): Promise<readonly Json[]> => {
+      const { g } = planted()
+      shows(g, DRAFT, { state })
+      const answered = await call(g.press(g.home), "pr.ready", ONE)
+      return [kindOf(answered), why(answered), did(g)]
+    }
+    expect([await readiedAs("CLOSED"), await readiedAs("MERGED")]).toEqual([
+      ["gone", "#1 is closed, so it is not marked ready", []],
+      ["gone", "#1 is merged, so it is not marked ready", []],
+    ])
+  })
+})
+
+describe("facts Tend's own code passes", () => {
+  const factsJson = (changes: Parameters<typeof handFacts>[0]): string => JSON.stringify(handFacts({ id: NODE, number: 1, url: "https://github.com/o/r/pull/1", ...changes }))
+
+  test("a keep given the pull request's facts and its repository's open pull requests reads no pull request again, a block naming an open one included", async () => {
+    const { g, heard } = planted()
+    shows(g, DRAFT)
+    mergedState(g, 2, false)
+    comments(g, 1)
+    await blockAs(g.press(g.home), "#2")
+    const before = readsOf(g)
+    heard.input = { ...ONE, facts: factsJson({ autoMerge: true }), open: [2] }
+    mutates(g, 2)
+    comments(g, 1)
+    await g.advance(60_000)
+    const done = doneOf(heard.answers[0] ?? ({ kind: "refused", refusal: { kind: { kind: "gone" }, why: "no keep ran" } } as never))
+    expect([done.judgedFrom, done.wrote, readsOf(g) - before]).toEqual(["the facts given", ["auto-merge off", "draft"], 0])
+  })
+
+  test("a Tendy's keep is judged from GitHub's own read, never from the facts it passes", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    shows(g, DRAFT)
+    comments(g, 1)
+    await blockAs(fixer, "preview")
+    shows(g)
+    mutates(g, 1)
+    comments(g, 1)
+    const done = doneOf(await call(fixer, "pr.keepBlocks", { ...ONE, facts: factsJson({ draft: true }), open: [] }))
+    expect([done.judgedFrom, done.wrote]).toEqual(["GitHub, read now", ["draft"]])
+  })
+
+  test("facts that are not this pull request's facts are refused", async () => {
+    const { g, heard } = planted()
+    shows(g, DRAFT)
+    comments(g, 1)
+    await blockAs(g.press(g.home), "preview")
+    heard.input = { ...ONE, facts: JSON.stringify({ number: 1 }), open: [] }
+    await g.advance(60_000)
+    expect(kindOf(heard.answers[0] as Answer)).toBe("invalid")
+  })
+})
+
+describe("who merges a pull request (AFTER-126)", () => {
+  test("a Tendy that does not tend it is refused its merge in words naming its tender and how to ask, and GitHub is not called", async () => {
+    const { g } = planted()
+    const holder = g.wear("fixer")
+    const other = g.wear("fixer")
+    await call(holder, "pr.take", ONE)
+    const merged = await call(other, "pr.merge", { ...ONE, how: "squash" })
+    expect([kindOf(merged), why(merged), g.world.http.sent()]).toEqual([
+      "denied",
+      `${nameOf(holder)} tends o/r#1, and only its tender or the person's own press merges it: write to ${nameOf(holder)} with messages.mail`,
+      [],
+    ] as never)
+  })
+
+  test("with Safety on, a supervisor allowing a Tendy's merge does not make it the tender: it is refused naming pr.take, and GitHub is not called", async () => {
+    const { g } = plantedWith([onWords])
+    const merged = await call(g.wear("fixer"), "pr.merge", { ...ONE, how: "squash" })
+    expect([kindOf(merged), why(merged), g.world.http.sent()]).toEqual(["denied", "nobody tends o/r#1, and only its tender or the person's own press merges it: take it first with pr.take", []] as never)
+  })
+})
+
+describe("who closes a pull request (AFTER-126)", () => {
+  const CLOSE = `${REST}/pulls/1`
+  const closed = (g: Garden): void => g.world.http.respond("PATCH", CLOSE, ok({ html_url: "https://github.com/o/r/pull/1" }))
+  const closeAs = (tend: Tend): Promise<Answer> => call(tend, "pr.close", ONE)
+  const kept = async (g: Garden): Promise<readonly string[]> => (await g.keys("pr")).filter((key) => key.startsWith("pr:"))
+
+  test("its tender closes it; then its record is forgotten and nobody tends it, its claim gone too", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    await call(fixer, "pr.claim", { ...ONE, minutes: 30 })
+    closed(g)
+    expect(doneOf(await closeAs(fixer))).toEqual({ closed: true, url: "https://github.com/o/r/pull/1", comment: null })
+    expect([allSent(g).map((sent) => [sent.method, sent.url]), doneOf(await call(fixer, "pr.tended", {})).tended, await kept(g)]).toEqual([[["PATCH", CLOSE]], [], []] as never)
+  })
+
+  test("a Tendy that does not tend it is refused in words naming its tender and how to ask, or saying nobody tends it, and GitHub is not called", async () => {
+    const { g } = planted()
+    const holder = g.wear("fixer")
+    const other = g.wear("fixer")
+    const unheld = await closeAs(other)
+    await call(holder, "pr.take", ONE)
+    const held = await closeAs(other)
+    expect([[kindOf(unheld), why(unheld)], [kindOf(held), why(held)], g.world.http.sent()]).toEqual([
+      ["denied", "nobody tends o/r#1, and only its tender or the person's own press closes it: take it first with pr.take"],
+      ["denied", `${nameOf(holder)} tends o/r#1, and only its tender or the person's own press closes it: write to ${nameOf(holder)} with messages.mail`],
+      [],
+    ] as never)
+  })
+
+  test("the person's press closes it; with Safety on, a supervisor allowing a Tendy's close does not, and the refusal names pr.take", async () => {
+    const { g } = planted()
+    closed(g)
+    const pressed = await closeAs(g.press(g.home))
+    const words = plantedWith([onWords]).g
+    const worded = await closeAs(words.wear("fixer"))
+    expect([pressed.kind, [kindOf(worded), why(worded)], writesSent(g).length, words.world.http.sent()]).toEqual(["done", ["denied", "nobody tends o/r#1, and only its tender or the person's own press closes it: take it first with pr.take"], 1, []] as never)
+  })
+})
+
+describe("pr.resolveBot (bf0247ffd)", () => {
+  const withNudge = (): Garden => {
+    const { g } = planted()
+    g.choose("pr.botNudge", NUDGE)
+    return g
+  }
+
+  test("posts only the comment the person's setting names, once per head", async () => {
+    const g = withNudge()
+    const fixer = g.wear("fixer")
+    shows(g)
+    comments(g, 1)
+    expect(doneOf(await call(fixer, "pr.resolveBot", ONE)).done).toBe(`Asked the review bot to resolve its threads on #1 at ${head(1, 1).slice(0, 7)}`)
+    shows(g)
+    expect(doneOf(await call(fixer, "pr.resolveBot", ONE)).posted).toBeNull()
+    expect(said(g)).toEqual([NUDGE])
+  })
+
+  test("a post GitHub did not answer that landed is not repeated", async () => {
+    const g = withNudge()
+    const fixer = g.wear("fixer")
+    shows(g)
+    g.world.http.respond("POST", COMMENTS, lostAnswer)
+    shows(g, { comments: { nodes: [{ id: "C9", author: { __typename: "User", login: TEND }, body: NUDGE }] } })
+    expect(doneOf(await call(fixer, "pr.resolveBot", ONE)).posted).toBeNull()
+    shows(g)
+    await call(fixer, "pr.resolveBot", ONE)
+    expect(said(g)).toEqual([NUDGE])
+  })
+
+  test("with no nudge set it posts nothing and says where to set it", async () => {
+    const { g } = planted()
+    const answered = await call(g.wear("fixer"), "pr.resolveBot", ONE)
+    expect([kindOf(answered), why(answered)]).toEqual(["invalid", "pr.botNudge is empty: no comment asks the review bot to resolve its threads; the person sets it in settings"])
+    expect(g.world.http.sent()).toEqual([])
+  })
+})
+
+describe("a Tendy that no longer tends a pull request, or never tended it, neither merges nor closes it (AFTER-126)", () => {
+  const acts = async (tend: Tend): Promise<readonly (readonly [string, string])[]> => {
+    const merged = await call(tend, "pr.merge", { ...ONE, how: "squash" })
+    const closed = await call(tend, "pr.close", ONE)
+    return [
+      [kindOf(merged), why(merged)],
+      [kindOf(closed), why(closed)],
+    ]
+  }
+  const tendyOf = (tend: Tend): TendyId => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : ("" as TendyId))
+  const refusedFor = (holder: string | null): readonly (readonly [string, string])[] =>
+    ["merges", "closes"].map((act) => [
+      "denied",
+      holder === null
+        ? `nobody tends o/r#1, and only its tender or the person's own press ${act} it: take it first with pr.take`
+        : `${holder} tends o/r#1, and only its tender or the person's own press ${act} it: write to ${holder} with messages.mail`,
+    ])
+
+  test("a tender that left it with pr.leave is refused, and GitHub is not called", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    await call(fixer, "pr.leave", { ...ONE, why: "the person will finish it by hand" })
+    expect([await acts(fixer), g.world.http.sent()]).toEqual([refusedFor(null), []] as never)
+  })
+
+  test("a tender whose pull request another took over is refused, naming the one that tends it now, and GitHub is not called", async () => {
+    const { g } = planted()
+    const lead = g.wear("fixer")
+    const started = await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const first = g.tendOf((started.kind === "done" ? started.done.started : "") as TendyId)
+    await call(first, "pr.take", ONE)
+    await call(lead, "pr.leave", { ...ONE, why: "the person said to leave it" })
+    const second = g.wear("fixer")
+    await call(second, "pr.take", ONE)
+    expect([await acts(first), g.world.http.sent()]).toEqual([refusedFor(nameOf(second)), []] as never)
+  })
+
+  test("a tender that was ended is refused before pr is reached, as no Tendy on the roster, and GitHub is not called", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    await g.leave(tendyOf(fixer), { kind: "tendy", tendy: g.home })
+    const gone = ["unknown", `no Tendy ${tendyOf(fixer)} is on the roster`]
+    expect([await acts(fixer), g.world.http.sent()]).toEqual([[gone, gone], []] as never)
+  })
+
+  test("a Tendy in another garden that does not tend it is refused, naming its tender, and GitHub is not called", async () => {
+    const { g } = planted()
+    const holder = g.wear("fixer")
+    await call(holder, "pr.take", ONE)
+    const lead = g.wear("fixer")
+    const started = await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix the lid.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const elsewhere = g.tendOf((started.kind === "done" ? started.done.started : "") as TendyId)
+    expect([await acts(elsewhere), g.world.http.sent()]).toEqual([refusedFor(nameOf(holder)), []] as never)
+  })
+})
+
+describe("only a tending pr recorded decides a merge or a close, never a pull-request link in a Tendy's result (AFTER-126)", () => {
+  const LINKED = "https://github.com/o/r/pull/1"
+  const NOBODY = (act: string): readonly [string, string] => [
+    "denied",
+    `nobody tends o/r#1, and only its tender or the person's own press ${act} it: take it first with pr.take`,
+  ]
+  const acts = async (tend: Tend): Promise<readonly (readonly [string, string])[]> => {
+    const merged = await call(tend, "pr.merge", { ...ONE, how: "squash" })
+    const closed = await call(tend, "pr.close", ONE)
+    return [
+      [kindOf(merged), why(merged)],
+      [kindOf(closed), why(closed)],
+    ]
+  }
+
+  test("a Tendy alive before pr first kept who tends what, whose result names a link it never took, is refused its merge and its close, and GitHub is not called", async () => {
+    const { g } = planted()
+    const old = g.wear("fixer")
+    await old.leaveResult("fixed", `${LINKED} at abc1234.`)
+    expect([await acts(old), g.world.http.sent()]).toEqual([[NOBODY("merges"), NOBODY("closes")], []] as never)
+  })
+
+  test("after its tender closes it, the tender's result naming its link does not make it the tender again", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    g.world.http.respond("PATCH", `${REST}/pulls/1`, ok({ html_url: LINKED }))
+    await call(fixer, "pr.close", ONE)
+    await fixer.leaveResult("closed", `${LINKED} is closed.`)
+    const sent = g.world.http.sent().length
+    expect([await acts(fixer), g.world.http.sent().length]).toEqual([[NOBODY("merges"), NOBODY("closes")], sent] as never)
+  })
+})
+
+describe("pr.unblock takes any block as pr.view shows it (fix round)", () => {
+  const idOf = (tend: Tend): TendyId => {
+    if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy")
+    return tend.caller.who.tendy
+  }
+  const viewed = async (g: Garden, tend: Tend): Promise<readonly string[]> => {
+    shows(g, DRAFT)
+    return (doneOf(await call(tend, "pr.view", ONE)).blocked as readonly { readonly by: string }[]).map((one) => one.by)
+  }
+  const unblocked = async (g: Garden, tend: Tend, by: string): Promise<Answer> => {
+    shows(g, DRAFT)
+    comments(g, 1)
+    return unblockAs(tend, by)
+  }
+
+  test("an action for a Tendy that has ended is removed by the person with the words pr.view gives, or by the Tendy that started it, never by its setter", async () => {
+    const { g } = planted()
+    const setter = g.wear("fixer")
+    const starter = g.wear("fixer")
+    const doer = g.wear("reviewer")
+    const entry = g.roster.roster().entries.find((one) => one.id === idOf(doer))!
+    g.roster.put({ ...entry, parent: idOf(starter) })
+    shows(g, DRAFT)
+    comments(g, 1)
+    await blockAs(setter, `${nameOf(doer)}: rebase it`)
+    await g.leave(idOf(doer), { kind: "tendy", tendy: g.home })
+    const [shown] = await viewed(g, setter)
+    const bySetter = await unblockAs(setter, shown!)
+    expect([shown, why(bySetter)]).toEqual([`a Tendy that has ended (${idOf(doer)}): rebase it`, `"a Tendy that has ended (${idOf(doer)}): rebase it" is for a Tendy that has ended, so only the person or ${nameOf(starter)}, which started it, marks it done`])
+    expect(doneOf(await unblocked(g, starter, shown!)).blocks).toEqual([])
+    shows(g, DRAFT)
+    comments(g, 1)
+    await blockAs(setter, `${nameOf(starter)}: rebase it`)
+    const startersOwn = await viewed(g, setter)
+    expect(doneOf(await unblocked(g, g.press(g.home), startersOwn[0]!)).blocks).toEqual([])
+  })
+
+  test("the Draft press hold an older build kept reads as the person's action, and the person removes it with the words pr.view gives", async () => {
+    const { g } = planted()
+    const person = g.press(g.home)
+    const old = { claim: null, progress: [], rules: null, gates: [], held: 9, nudged: null, nudgeRefused: null, verdicts: [], waits: [], holding: null }
+    doneOf(await call(person, "pr.plant", { key: "pr:o/r#1", value: JSON.stringify(old) }))
+    const [shown] = await viewed(g, person)
+    expect(shown).toBe("the person: release the Draft press hold")
+    expect(doneOf(await unblocked(g, person, shown!)).blocks).toEqual([])
+  })
+
+  test("a press a Tendy drew acts as that Tendy: its pr.unblock of the person's action is refused, while the person's own call removes it", async () => {
+    const { g } = planted()
+    const person = g.press(g.home)
+    shows(g, DRAFT)
+    comments(g, 1)
+    await blockAs(person, "person: decide the naming")
+    const drawer = g.wear("fixer")
+    const press = { label: "Done", tool: "pr.unblock", input: { ...ONE, by: "the person: decide the naming" } }
+    await drawer.draw("canvas" as never, { kind: "stack", items: [{ kind: "press", ...press, open: [], glyph: null }] }, "own")
+    const drawn = await g.pressOn(idOf(drawer), { region: "canvas" as never, at: 0, ...press })
+    expect([kindOf(drawn), why(drawn)]).toEqual(["denied", 'only the person marks "the person: decide the naming" done'])
+    expect(doneOf(await unblocked(g, person, "the person: decide the naming")).blocks).toEqual([])
+  })
+})
+
+describe("a ticket Linear answers as gone or a duplicate (fix round)", () => {
+  const duplicateOf = (ticket: string, of: string | null): Answer => doneAll({ closed: [{ ticket, closing: of === null ? { kind: "duplicate" } : { kind: "duplicate", of } }], warnings: [] })
+
+  test("a ticket answered gone never lifts at a keep: it stays a block, and the keep names it as a trouble", async () => {
+    const { g, linear } = planted()
+    const fixer = g.wear("fixer")
+    shows(g, DRAFT)
+    comments(g, 1)
+    await blockAs(fixer, "GAR-12")
+    linear.answer = closedAs("GAR-12", "gone")
+    shows(g, DRAFT)
+    const kept = await keepAs(fixer)
+    shows(g, DRAFT)
+    expect([kindOf(kept), why(kept).includes("the ticket GAR-12: Linear answers it as gone"), (doneOf(await call(fixer, "pr.view", ONE)).blocked as readonly { readonly by: string }[]).map((one) => one.by), g.record().mails]).toEqual(["unreachable", true, ["GAR-12"], []])
+  })
+
+  test("a ticket closed as a duplicate moves its block to the ticket it went into and tells the setter; a duplicate of no ticket stays blocked as unread", async () => {
+    const { g, linear } = planted()
+    const fixer = g.wear("fixer")
+    shows(g, DRAFT)
+    comments(g, 1)
+    await blockAs(fixer, "GAR-12")
+    linear.answer = duplicateOf("GAR-12", "GAR-40")
+    shows(g, DRAFT)
+    const moved = doneOf(await keepAs(fixer))
+    linear.answer = duplicateOf("GAR-40", null)
+    shows(g, DRAFT)
+    const unread = await keepAs(fixer)
+    expect([moved.lifted, moved.blockedBy, g.record().mails.map((mail) => mail.body), kindOf(unread), why(unread).includes("the ticket GAR-40: Linear answers it as duplicate")]).toEqual([
+      [`GAR-12: now GAR-40; ${nameOf(fixer)} was told`],
+      ["GAR-40"],
+      ["#1 is now blocked by GAR-40, not GAR-12: GAR-12 closed as a duplicate of GAR-40."],
+      "unreachable",
+      true,
+    ])
+  })
+})
+
+describe("pr.block names a pull request GitHub shows (fix round)", () => {
+  test("a pull request that is not one in the repository is refused, and one that went missing later is a wait naming it, not a failed keep", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    g.world.http.respond("GET", `${REST}/pulls/9`, status(404, [], '{"message": "Not Found"}'))
+    const missing = await blockAs(fixer, "#9")
+    shows(g, DRAFT)
+    mergedState(g, 8, false)
+    mergedState(g, 8, false)
+    comments(g, 1)
+    await blockAs(fixer, "#8")
+    shows(g, DRAFT)
+    g.world.http.respond("GET", `${REST}/pulls/8`, status(404, [], '{"message": "Not Found"}'))
+    const kept = doneOf(await keepAs(fixer))
+    expect([kindOf(missing), why(missing), kept.kept, kept.waits]).toEqual([
+      "invalid",
+      "#9 is not a pull request in o/r, so nothing is blocked by it",
+      "waits",
+      ["blocked by #8", "#8 is not a pull request GitHub shows in o/r, so the block on it never ends by itself: remove it with pr.unblock #8"],
+    ])
+  })
+})
+
+describe("two keeps racing (fix round)", () => {
+  test("a keep that planned a release from a record a block changed meanwhile keeps once more, and puts the pull request back", async () => {
+    const { g } = planted()
+    const person = g.press(g.home)
+    shows(g, AUTO)
+    mergedState(g, 4, false)
+    mergedState(g, 4, false)
+    mutates(g, 2)
+    comments(g, 2)
+    await blockAs(person, "#4")
+    const from = allSent(g).length
+    mergedState(g, 4, true)
+    shows(g, DRAFT)
+    shows(g, DRAFT)
+    mutates(g, 2)
+    shows(g, AUTO)
+    mutates(g, 2)
+    comments(g, 4)
+    await Promise.all([keepAs(person), blockAs(person, "preview")])
+    const writes = allSent(g)
+      .slice(from)
+      .flatMap((sent) => (sent.url === GRAPHQL && !queryOf(sent.body).trimStart().startsWith("query") ? [WRITES.find(([mutation]) => queryOf(sent.body).includes(mutation))?.[1] ?? "?"] : []))
+    expect(writes).toEqual(["ready", "autoMergeOn", "autoMergeOff", "draft"])
+  })
+})

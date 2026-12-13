@@ -1,0 +1,199 @@
+import { actsFor, ambiguousTendy, closest, defineToolkit, doneAll, findMailed, FYI_SAYS_SOMETHING, refused, seenBy, seenFrom, stampOf, type Answer, type Ask, type AskId, type Json, type Raising, type RegionId, type Tend, type TendyId } from "tend"
+
+const FLOOR_MINUTES = 10
+
+const CEILING_MINUTES = 7 * 24 * 60
+
+const MINUTE_MS = 60_000
+
+type OptionInput = { readonly label: string; readonly consequence: string; readonly lean: boolean; readonly whole?: { readonly label: string; readonly consequence: string } }
+
+type WaitInput = { readonly kind: "blocks" | "assumption"; readonly assumption?: string }
+
+const addressed = async (tend: Tend, to: string, reach: (tendy: TendyId) => Promise<Answer>): Promise<Answer> => {
+  const roster = seenBy(tend.roster(), tend.caller.who)
+  const found = findMailed(roster, to)
+  if (found !== null) return reach(found.id)
+  const ambiguous = ambiguousTendy(roster, to)
+  if (ambiguous !== null) return refused("invalid", ambiguous)
+  if (to.startsWith("t-")) return reach(to as TendyId)
+  return refused({ kind: "unknown", closest: closest(to, roster.entries.map((entry) => entry.name)) }, `no Tendy is called ${to}`)
+}
+
+const mail = async (tend: Tend, to: string, body: string): Promise<Answer> => {
+  if (body.trim() === "") return refused("invalid", "a mail needs a body: say what the Tendy should hear")
+  return addressed(tend, to, (tendy) => tend.mail(tendy, body))
+}
+
+const fyi = async (tend: Tend, to: string, body: string): Promise<Answer> => {
+  if (body.trim() === "") return refused("invalid", FYI_SAYS_SOMETHING)
+  return addressed(tend, to, (tendy) => tend.fyi(tendy, body))
+}
+
+type Sent = "mail" | "fyi"
+
+const NO_TENDIES = "your garden has no Tendy one level down to broadcast to: start one with garden.start, or write to one Tendy with messages.mail or messages.fyi"
+
+const broadcast = async (tend: Tend, body: string, as: Sent): Promise<Answer> => {
+  if (body.trim() === "") return refused("invalid", as === "mail" ? "a broadcast needs a body: say what your Tendies should hear" : FYI_SAYS_SOMETHING)
+  const own = actsFor(tend.caller)
+  const children = tend.roster().entries.filter((entry) => seenFrom(entry).includes(own) && entry.helping === null)
+  if (children.length === 0) return refused("invalid", NO_TENDIES)
+  const reached: Json[] = []
+  const unreached: { readonly to: string; readonly why: string }[] = []
+  for (const child of children) {
+    const answer = as === "mail" ? await tend.mail(child.id, body) : await tend.fyi(child.id, body)
+    if (answer.kind === "done") reached.push(as === "mail" ? child.name : { to: child.name, fyi: answer.done.fyi! })
+    else unreached.push({ to: child.name, why: answer.kind === "refused" ? answer.refusal.why : answer.condition.waitsFor })
+  }
+  if (reached.length === 0) return refused("unreachable", unreached.map((one) => `${one.to}: ${one.why}`).join("; "))
+  const delivered = { [as === "mail" ? "mailed" : "fyis"]: reached }
+  return doneAll(unreached.length === 0 ? delivered : { ...delivered, unreached })
+}
+
+const waitOf = (wait: WaitInput): Ask["wait"] | null => {
+  if (wait.kind === "blocks") return wait.assumption === undefined ? { kind: "blocks" } : null
+  return wait.assumption === undefined || wait.assumption.trim() === "" ? null : { kind: "assumption", assumption: wait.assumption }
+}
+
+const optionOf = (option: OptionInput) => ({ label: option.label, consequence: option.consequence, lean: option.lean, whole: option.whole === undefined ? null : { ...option.whole } })
+
+type QuestionInput = { readonly question: string; readonly options: readonly OptionInput[] }
+
+type ArgumentInput = { readonly kind: "none" | "page"; readonly region?: string }
+
+type AskInput = { readonly argument: ArgumentInput; readonly key: string; readonly holdsUp: string; readonly answerWithinMinutes: number; readonly context: string; readonly questions: readonly QuestionInput[]; readonly wait: WaitInput }
+
+const NO_KEY = "key is a short name for this question, unique among your open asks, by which you revise it later: give one and ask again"
+
+const NO_HOLDS_UP = "holdsUp says in a few words what waiting on the answer holds up now: give it and ask again"
+
+const NO_WAIT = "wait is blocks with no assumption, or assumption with the assumption you work on meanwhile: give one of the two and ask again"
+
+const TOO_SOON = `answerWithinMinutes is how many whole minutes the person has before you are past your time, at least ${FLOOR_MINUTES} minutes: give that and ask again`
+
+const TOO_LATE = `answerWithinMinutes is at most ${CEILING_MINUTES} minutes, seven days: give that or fewer and ask again`
+const NO_ARGUMENT = "argument is kind none with no region, or kind page with the region of your board that holds the page you put up with board.page: give one of the two and ask again"
+
+const argumentOf = (argument: ArgumentInput): Ask["argument"] | null => {
+  if (argument.kind === "none") return argument.region === undefined ? { kind: "none" } : null
+  return argument.region === undefined || argument.region.trim() === "" ? null : { kind: "page", region: argument.region as RegionId }
+}
+
+const NO_CHANGE = "change says what changed in the question and why, in a sentence the person reads on its card: give it and revise again"
+
+const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
+  if (input.key.trim() === "") return NO_KEY
+  if (input.holdsUp.trim() === "") return NO_HOLDS_UP
+  if (!Number.isInteger(input.answerWithinMinutes) || input.answerWithinMinutes < FLOOR_MINUTES) return TOO_SOON
+  if (input.answerWithinMinutes > CEILING_MINUTES) return TOO_LATE
+  const waiting = waitOf(input.wait)
+  if (waiting === null) return NO_WAIT
+  const argument = argumentOf(input.argument)
+  if (argument === null) return NO_ARGUMENT
+  return {
+    argument,
+    key: input.key,
+    holdsUp: input.holdsUp,
+    context: input.context,
+    questions: input.questions.map((one) => ({ question: one.question, options: one.options.map(optionOf), several: false })),
+    wait: waiting,
+    answerBy: stampOf(tend.world.clock.now() + input.answerWithinMinutes * MINUTE_MS),
+    field: { kind: "choice" },
+  }
+}
+
+const ask = async (tend: Tend, input: AskInput): Promise<Answer> => {
+  const who = tend.caller.who
+  if (who.kind !== "tendy") return refused("denied", "an ask is raised by a Tendy")
+  const raising = raisingOf(tend, input)
+  if (typeof raising === "string") return refused("invalid", raising)
+  return tend.ask(raising)
+}
+
+const revise = async (tend: Tend, input: AskInput & { readonly change: string }): Promise<Answer> => {
+  if (input.change.trim() === "") return refused("invalid", NO_CHANGE)
+  const raising = raisingOf(tend, input)
+  if (typeof raising === "string") return refused("invalid", raising)
+  const { field: _field, ...revision } = raising
+  return tend.revise({ ...revision, change: input.change })
+}
+
+const option = {
+  type: "object",
+  properties: {
+    label: "string",
+    consequence: "string",
+    lean: "boolean",
+    whole: { type: "object", optional: true, properties: { label: "string", consequence: "string" } },
+  },
+} as const
+
+const asking = {
+  argument: { type: "object", properties: { kind: { type: "string", enum: ["none", "page"] }, region: { type: "string", optional: true } } },
+  key: "string",
+  holdsUp: "string",
+  answerWithinMinutes: "number",
+  context: "string",
+  questions: { type: "array", items: { type: "object", properties: { question: "string", options: { type: "array", items: option } } } },
+  wait: { type: "object", properties: { kind: { type: "string", enum: ["blocks", "assumption"] }, assumption: { type: "string", optional: true } } },
+} as const
+
+export default defineToolkit({
+  id: "messages",
+  name: "Messages",
+  needs: "Needs nothing beside it.",
+  settings: [],
+  secrets: [],
+  tools: {
+    mail: {
+      says: "Wakes another Tendy with your words, shown to it as \"Mail from\" and your name. When the words are the person's, begin with them in quotation marks, before anything of yours. to is its name or id: `garden.peers` lists those beside and below you, and a Tendy above you goes by its name. Write to the Tendy that needs the words, never through its Gardener. Nothing comes back unless it mails you.",
+      input: { to: "string", body: "string" },
+      onlyReads: false,
+      call: async (tend, input) => mail(tend, input.to, input.body),
+    },
+    fyi: {
+      says: "Tells another Tendy something to know and consider, without waking it: your words wait until it next wakes for any other reason and are read at the head of that turn, once, in the order they were told; a Tendy whose turn runs reads them in that turn. Nothing comes back, and a Tendy that never wakes never reads them. to is its name or id, as for messages.mail. Answers the fyi's id, by which messages.unfyi takes it back before it is read. Use messages.mail when the Tendy must act now.",
+      input: { to: "string", body: "string" },
+      onlyReads: false,
+      call: async (tend, input) => fyi(tend, input.to, input.body),
+    },
+    broadcast: {
+      says: "Sends the same words to every Tendy one level down in your garden, never deeper, each as messages.mail or messages.fyi would: as mail wakes each one, as fyi waits until each next wakes. Answers who got it by name, and as fyi each one's fyi id, by which messages.unfyi takes back that one. A Tendy it could not reach is named in unreached with why.",
+      input: { body: "string", as: { type: "string", enum: ["mail", "fyi"] } },
+      onlyReads: false,
+      call: async (tend, input) => broadcast(tend, input.body, input.as),
+    },
+    unfyi: {
+      says: "Takes back an fyi you told a Tendy, by the id messages.fyi answered, before that Tendy reads it. One already read, or told by another, is refused.",
+      input: { to: "string", fyi: "string" },
+      onlyReads: false,
+      call: async (tend, input) => addressed(tend, input.to, (tendy) => tend.unfyi(tendy, input.fyi)),
+    },
+    ask: {
+      says: "Ask when only the person can answer, in one or two sentences. A choice you made that the person may want otherwise is an ask too, waiting on the assumption you act on; a step they do outside Tend is an ask with one option. Offer only options you or a tool of yours can act on once picked: a pick reaches you as words, and nothing else is done with it. An open ask is not repeated in chat. Asks the person your questions, as your own ask under a key of yours, saying what waiting on it holds up; it waits on the person, blocking you or on an assumption you name. The person may write words under the option they pick, which reach you with it. Past answerWithinMinutes the person is told once that it waits; you are not woken. When the reasons need more than a line, put them on a page of your own board with board.page and name its region as the argument: when your board's description draws a Conversation, the person's card then offers to show them that page. When the question changes, revise it by its key instead of asking again.",
+      input: asking,
+      onlyReads: false,
+      call: async (tend, input) => ask(tend, input),
+    },
+    revise: {
+      says: "Changes your open ask with this key in place: the person's card shows the new question, what it holds up now, and your change line saying what changed and why. An answer to the old version is refused.",
+      input: { ...asking, change: "string" },
+      onlyReads: false,
+      call: async (tend, input) => revise(tend, input),
+    },
+    withdraw: {
+      says: "Closes an ask, saying why: your own, or another Tendy's that went stale or was answered elsewhere, whose asker then hears answeredElsewhere in your words. Not for an ask the person answered on its card: that answer has already gone to its asker.",
+      input: { ask: "string", why: "string", answeredElsewhere: { type: "string", optional: true } },
+      onlyReads: false,
+      call: async (tend, input) => tend.close(input.ask as AskId, input.why, input.answeredElsewhere ?? null),
+    },
+  },
+  listens: [],
+  words: {}, publishes: {},
+  base: false,
+  supervises: null,
+  skills: [],
+  components: {},
+  ended: async () => {},
+})

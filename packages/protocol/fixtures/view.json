@@ -1,0 +1,294 @@
+[
+  {
+    "kind": "word",
+    "words": "disk 94%, new leases paused",
+    "tone": "amber"
+  },
+  {
+    "kind": "stack",
+    "items": [
+      {
+        "kind": "heading",
+        "text": "Payments",
+        "level": 2
+      },
+      {
+        "kind": "prose",
+        "markdown": "**2** of 6 shipped"
+      }
+    ]
+  },
+  {
+    "kind": "row",
+    "items": [
+      {
+        "kind": "chip",
+        "state": {
+          "kind": "working",
+          "verb": "reading"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "card",
+    "items": [
+      {
+        "kind": "note",
+        "by": "Tendy",
+        "at": "2026-10-28T10:40:00Z",
+        "text": "stepped in: restarted Rowan"
+      }
+    ]
+  },
+  {
+    "kind": "list",
+    "items": [
+      {
+        "kind": "prose",
+        "markdown": "3 databases"
+      }
+    ]
+  },
+  {
+    "kind": "face",
+    "tendy": "t-quiet-heron"
+  },
+  {
+    "kind": "grid",
+    "columns": [
+      {
+        "label": "Spec",
+        "beside": []
+      },
+      {
+        "label": "Build",
+        "beside": [
+          {
+            "kind": "setting",
+            "id": "plan.columns",
+            "path": [
+              "build",
+              "auto"
+            ],
+            "label": "Auto",
+            "value": true,
+            "control": {
+              "kind": "toggle"
+            }
+          },
+          {
+            "kind": "prose",
+            "markdown": "builder"
+          }
+        ]
+      },
+      {
+        "label": "Review",
+        "beside": []
+      }
+    ],
+    "rows": [
+      {
+        "header": "Refund webhook",
+        "beside": [
+          {
+            "kind": "prose",
+            "markdown": "In Progress"
+          },
+          {
+            "kind": "prose",
+            "markdown": "payments"
+          },
+          {
+            "kind": "prose",
+            "markdown": "Ana"
+          }
+        ],
+        "cells": [
+          {
+            "kind": "chip",
+            "state": {
+              "kind": "idle"
+            }
+          },
+          {
+            "kind": "face",
+            "tendy": "t-bold-finch"
+          },
+          {
+            "kind": "chip",
+            "state": {
+              "kind": "waits",
+              "forStep": "build"
+            }
+          }
+        ],
+        "press": {
+          "label": "Open",
+          "tool": "open",
+          "input": {
+            "item": "PAY-12"
+          },
+          "open": [],
+          "glyph": null
+        },
+        "menu": [
+          {
+            "label": "Give back",
+            "tool": "give-back",
+            "input": {
+              "item": "PAY-12"
+            },
+            "open": [],
+            "glyph": null
+          }
+        ]
+      },
+      {
+        "header": "Card retries",
+        "beside": [],
+        "cells": [
+          {
+            "kind": "chip",
+            "state": {
+              "kind": "idle"
+            }
+          }
+        ],
+        "press": null,
+        "menu": []
+      }
+    ]
+  },
+  {
+    "kind": "ask",
+    "from": "t-calm-otter",
+    "ask": "ask-7"
+  },
+  {
+    "kind": "progress",
+    "value": 40,
+    "max": 100
+  },
+  {
+    "kind": "conversation",
+    "tendy": "t-quiet-heron"
+  },
+  {
+    "kind": "desk",
+    "tendy": "t-quiet-heron"
+  },
+  {
+    "kind": "setting",
+    "id": "appearance.theme",
+    "path": [],
+    "label": "Theme",
+    "value": "dark",
+    "control": {
+      "kind": "select",
+      "options": [
+        {
+          "value": "light",
+          "words": "Light"
+        },
+        {
+          "value": "dark",
+          "words": "Dark"
+        }
+      ]
+    }
+  },
+  {
+    "kind": "setting",
+    "id": "agents.sound",
+    "path": [],
+    "label": "Sound",
+    "value": true,
+    "control": {
+      "kind": "toggle"
+    }
+  },
+  {
+    "kind": "setting",
+    "id": "hours.week",
+    "path": [],
+    "label": "Working hours",
+    "value": {
+      "zone": "America/Los_Angeles",
+      "days": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "start": 9,
+      "end": 18
+    },
+    "control": {
+      "kind": "json"
+    }
+  },
+  {
+    "kind": "press",
+    "label": "Retry",
+    "tool": "retry",
+    "input": {
+      "step": "build"
+    },
+    "open": [],
+    "glyph": null
+  },
+  {
+    "kind": "timeLeft",
+    "startedAt": "2026-10-28T10:02:00Z",
+    "ms": 600000
+  },
+  {
+    "kind": "opens",
+    "label": "Payments",
+    "subject": {
+      "kind": "tendy",
+      "tendy": "payments"
+    }
+  },
+  {
+    "kind": "opens",
+    "label": "Home",
+    "subject": {
+      "kind": "home"
+    }
+  },
+  {
+    "kind": "opens",
+    "label": "Archive",
+    "subject": {
+      "kind": "archive"
+    }
+  },
+  {
+    "kind": "page",
+    "tendy": "t-quiet-heron",
+    "page": "report"
+  },
+  {
+    "kind": "press",
+    "label": "Delete",
+    "tool": "delete",
+    "input": null,
+    "open": [],
+    "glyph": "trash"
+  },
+  {
+    "kind": "unknown",
+    "value": {
+      "kind": "sparkline",
+      "points": [
+        1,
+        2,
+        3
+      ]
+    }
+  }
+]

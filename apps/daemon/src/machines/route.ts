@@ -1,0 +1,224 @@
+import { closest, decodeWith, isRecord, PROCEDURES, type Address, type Addressing, type Decoder, type Json, type KeptName, type MachineReason, type ProcedureName, type Refusal, type TendyId } from "../../../../packages/protocol/src/index"
+import { refusal } from "../../../../packages/tend/src/answers"
+import type { Clock, Ids, MachineId } from "../../../../packages/world/src/index"
+import type { Link } from "../link/index"
+import { ASKED, doorOf, handOf, type Caller, type Handler, type Read } from "../serve/index"
+import { callerOf } from "./far"
+import { endedRefusal, forwarded, readOf, refusedAs } from "./forwarded"
+import type { KeptByTendy } from "./listings"
+import type { AskAgain, Asked, Keeping, Tried, Waits } from "./waiting"
+
+export type Host = { readonly kind: "here" } | { readonly kind: "away"; readonly machine: MachineId } | { readonly kind: "ended"; readonly machine: MachineId; readonly name: string }
+
+const TO_THE_ARCHIVE: readonly ProcedureName[] = ["tendies.restore", "tendies.forget", "tendies.transcript", "tendies.above"]
+
+export type RouteOptions = {
+  readonly machine: MachineId
+  readonly host: (tendy: TendyId) => Host
+  readonly keeps: (what: KeptByTendy, id: string) => MachineId | null
+  readonly root: () => TendyId | null
+  readonly link: (machine: MachineId) => Link | null
+  readonly linked: () => readonly MachineId[]
+  readonly clock: Pick<Clock, "now">
+  readonly ids: Ids
+  readonly waits: Pick<Waits, "holds" | "keep">
+  readonly neverWritten: (name: KeptName, input: unknown) => string | null
+  readonly readAfter: (machine: MachineId, signal: AbortSignal) => Promise<boolean>
+  readonly keptFor: (what: KeptByTendy, id: string) => TendyId | null
+  readonly moving: (tendy: TendyId) => string | null
+  readonly life: AbortSignal
+}
+
+type Resolved = { readonly kind: "address"; readonly address: Address } | { readonly kind: "unheard"; readonly why: string }
+
+const addressOf = (name: ProcedureName, input: unknown, root: () => TendyId | null): Resolved => {
+  const asked = (PROCEDURES[name].addresses as (input: unknown) => Addressing)(input)
+  if (asked.kind !== "root") return { kind: "address", address: asked }
+  const tendy = root()
+  if (tendy === null) return { kind: "unheard", why: `${name} is about Home's board, and no Home is known to this daemon yet: start Home, or ask again once the machine it runs on has listed it` }
+  return { kind: "address", address: { kind: "tendy", tendy } }
+}
+
+type KeptAddress = { readonly kind: "kept"; readonly what: KeptByTendy; readonly id: string }
+
+const isKeptByTendy = (address: Address): address is KeptAddress => address.kind === "kept" && (address.what === "ask" || address.what === "thread")
+
+type Target = { readonly kind: "here" } | { readonly kind: "refused"; readonly refusal: Refusal } | { readonly kind: "away"; readonly machine: MachineId; readonly about: Address }
+
+const HERE: Target = { kind: "here" }
+
+type MachineAddress = Extract<Address, { readonly kind: "machine" }>
+
+const unlinkedWords = (name: ProcedureName): string => {
+  if (name === "tendies.start") return "no Tendy is started there"
+  return name === "tendies.startHome" ? "Home is not started there" : `${name} is not asked there`
+}
+
+const machineTarget = (name: ProcedureName, address: MachineAddress, options: RouteOptions): Target => {
+  const to = address.machine as MachineId
+  if (to === options.machine) return HERE
+  if (options.link(to) !== null) return { kind: "away", machine: to, about: address }
+  return { kind: "refused", refusal: refusal({ kind: "unknown", closest: closest(address.machine, [options.machine, ...options.linked()]) }, `Tend links no machine ${address.machine}, so ${unlinkedWords(name)}`) }
+}
+
+const unlinkedAbout = (name: ProcedureName, tendy: TendyId, runsOn: MachineId, here: MachineId): string =>
+  `${name} is about ${tendy}, which runs on ${runsOn}, and ${here} has no link to ${runsOn}: only the machine you sit at links every machine, so ask it there`
+
+export type Hosting = { readonly kind: "here" } | { readonly kind: "away"; readonly machine: MachineId } | { readonly kind: "unreached"; readonly refusal: Refusal }
+
+export const hostingOf = (name: ProcedureName, tendy: TendyId, options: Pick<RouteOptions, "machine" | "host" | "link">): Hosting => {
+  const at = options.host(tendy)
+  if (at.kind === "here") return { kind: "here" }
+  if (at.kind === "ended" && !TO_THE_ARCHIVE.includes(name)) return { kind: "unreached", refusal: endedRefusal(at.name, at.machine) }
+  if (options.link(at.machine) === null) return { kind: "unreached", refusal: refusal("unreachable", unlinkedAbout(name, tendy, at.machine, options.machine)) }
+  return { kind: "away", machine: at.machine }
+}
+
+const targetOf = (name: ProcedureName, input: unknown, options: RouteOptions): Target => {
+  const resolved = addressOf(name, input, options.root)
+  if (resolved.kind === "unheard") return { kind: "refused", refusal: refusal({ kind: "unknown", closest: [] }, resolved.why) }
+  const address = resolved.address
+  if (isKeptByTendy(address)) {
+    const keeper = options.keeps(address.what, address.id)
+    return keeper === null || keeper === options.machine ? HERE : { kind: "away", machine: keeper, about: address }
+  }
+  if (address.kind === "machine") return machineTarget(name, address, options)
+  if (address.kind !== "tendy") return HERE
+  const hosting = hostingOf(name, address.tendy, options)
+  if (hosting.kind === "here") return HERE
+  return hosting.kind === "unreached" ? { kind: "refused", refusal: hosting.refusal } : { kind: "away", machine: hosting.machine, about: address }
+}
+
+const UNANSWERED: readonly MachineReason["kind"][] = ["unreachable", "signedOut", "deadline"]
+
+const unanswered = (refusing: Refusal): boolean => refusing.kind.kind === "machine" && UNANSWERED.includes(refusing.kind.fault.reason.kind)
+
+const answeredAs = (name: ProcedureName, refusing: Refusal): Tried => ({ kind: "answered", read: refusedAs(name, refusing) })
+
+const SETTINGS_WRITES: readonly ProcedureName[] = ["settings.write", "settings.add", "settings.change"]
+
+const writtenThere = (carried: Read<unknown>): boolean => carried.kind === "read" && isRecord(carried.answer) && carried.answer.kind === "done"
+
+const tried = async (handler: Handler, target: Target, id: string, input: unknown, as: Caller, signal: AbortSignal, options: RouteOptions): Promise<Tried> => {
+  if (target.kind === "here") return { kind: "answered", read: await handler.run(input, as, signal) }
+  if (target.kind === "refused") return answeredAs(handler.name, target.refusal)
+  const reached = options.link(target.machine)
+  const sent = await forwarded(reached, target.machine, id, handler.name, input as Json, handOf(as), signal, readOf(PROCEDURES[handler.name].answer as Decoder<unknown>), options.clock)
+  if (sent.kind === "answered" && SETTINGS_WRITES.includes(handler.name) && writtenThere(sent.value)) await options.readAfter(target.machine, signal)
+  if (sent.kind === "answered") return { kind: "answered", read: sent.value }
+  return reached !== null && unanswered(sent.refusal) ? { kind: "silent", refusal: sent.refusal } : answeredAs(handler.name, sent.refusal)
+}
+
+type KeptIn = Keeping | { readonly kind: "unwritten"; readonly why: string }
+
+const keptIn = async (call: Asked, options: RouteOptions): Promise<KeptIn> => {
+  try {
+    return await options.waits.keep(call)
+  } catch (error) {
+    return { kind: "unwritten", why: String(error) }
+  }
+}
+
+export const notWritten = (machine: MachineId, what: string): string => `the link to ${machine} gave no answer, and ${what} is never written down to be sent later: send it again once ${machine} is linked`
+
+const kept = async (name: KeptName, id: string, input: unknown, as: Caller, machine: MachineId, about: Address, options: RouteOptions): Promise<Read<unknown>> => {
+  const secret = options.neverWritten(name, input)
+  if (secret !== null) return refusedAs(name, refusal("unreachable", notWritten(machine, secret)))
+  const keeping = await keptIn({ id, procedure: name, about, input: input as Json, hand: handOf(as), machine }, options)
+  if (keeping.kind === "unwritten") return refusedAs(name, refusal("unreachable", `the link to ${machine} gave no answer, and this daemon's state document did not keep ${name} to ask again: ${keeping.why}`))
+  if (keeping.kind === "full") return refusedAs(name, refusal("unreachable", `the link to ${machine} gave no answer, and ${keeping.waiting} calls already wait for ${machine}, as many as this daemon keeps for one machine, so ${name} is not kept`))
+  return { kind: "waits", id, machine }
+}
+
+const waitsAlready = (machine: MachineId, options: RouteOptions): boolean => {
+  const reached = options.link(machine)
+  return reached !== null && (options.waits.holds(machine) || reached.state().kind !== "connected")
+}
+
+const keptOrTried = async (handler: Handler, input: unknown, as: Caller, signal: AbortSignal, options: RouteOptions): Promise<Read<unknown>> => {
+  const name = handler.name as KeptName
+  const target = targetOf(name, input, options)
+  const id = options.ids.mint()
+  if (target.kind === "away" && waitsAlready(target.machine, options)) return kept(name, id, input, as, target.machine, target.about, options)
+  const answer = await tried(handler, target, id, input, as, signal, options)
+  if (answer.kind === "answered") return answer.read
+  return target.kind === "away" ? kept(name, id, input, as, target.machine, target.about, options) : refusedAs(name, answer.refusal)
+}
+
+const WRITES_UNKEPT: readonly ProcedureName[] = ["boards.discard", "boards.lock", "boards.saveFilter", "boards.press", "boards.tell", "tendies.keepDraft", "tendies.withdraw", "tendies.steer", "files.write", "files.begin", "files.append", "files.complete", "files.discard"]
+
+const writes = (name: ProcedureName): boolean => PROCEDURES[name].silent === "kept" || WRITES_UNKEPT.includes(name)
+
+const movingWhy = (name: ProcedureName, input: unknown, options: RouteOptions): string | null => {
+  if (!writes(name)) return null
+  const resolved = addressOf(name, input, options.root)
+  const about = resolved.kind === "address" ? aboutOf(resolved.address, options.keptFor) : null
+  return about === null ? null : options.moving(about)
+}
+
+const routed = (handler: Handler, options: RouteOptions): Handler => ({
+  name: handler.name,
+  opens: handler.opens,
+  run: async (input, as, signal) => {
+    const moving = movingWhy(handler.name, input, options)
+    if (moving !== null) return refusedAs(handler.name, refusal("invalid", moving))
+    if (PROCEDURES[handler.name].silent === "kept") return keptOrTried(handler, input, as, options.life, options)
+    const answer = await tried(handler, targetOf(handler.name, input, options), options.ids.mint(), input, as, signal, options)
+    return answer.kind === "answered" ? answer.read : refusedAs(handler.name, answer.refusal)
+  },
+})
+
+export const askedAgain =
+  (handlers: readonly Handler[], options: RouteOptions): AskAgain =>
+  async (call, signal) => {
+    const as = callerOf(call.hand, ASKED, null)
+    const door = doorOf(handlers, call.procedure, as)
+    if (door.kind !== "open") return answeredAs(call.procedure, refusal("invalid", `${call.procedure} is not asked again here in the hand of ${call.hand.kind}`))
+    const read = decodeWith(PROCEDURES[call.procedure].input as Decoder<unknown>, call.input)
+    if (read.kind === "refused") return answeredAs(call.procedure, refusal("invalid", `${call.procedure} was kept with something it no longer reads: ${read.why}`))
+    return tried(door.handler, targetOf(call.procedure, read.value, options), call.id, read.value, as, signal, options)
+  }
+
+export const route = (handlers: readonly Handler[], options: RouteOptions): readonly Handler[] => handlers.map((handler) => routed(handler, options))
+
+type Peers = {
+  readonly machine: MachineId
+  readonly hosts: (tendy: TendyId) => boolean
+  readonly root: () => TendyId | null
+}
+
+export type PeerOptions = Peers & {
+  readonly keptFor: (what: KeptByTendy, id: string) => TendyId | null
+}
+
+const PEER_FORWARDS = "a peer forwards only what is about a Tendy this machine hosts"
+
+const aboutRefusal = (name: string, about: TendyId, { machine, hosts }: Peers): string | null =>
+  hosts(about) ? null : `${machine} hosts no Tendy ${about}, so it answers no ${name} about it from a peer: ${PEER_FORWARDS}`
+
+const aboutOf = (address: Address, keptFor: PeerOptions["keptFor"]): TendyId | null => {
+  if (address.kind === "tendy") return address.tendy
+  return isKeptByTendy(address) ? keptFor(address.what, address.id) : null
+}
+
+const peerRefusal = (name: ProcedureName, input: unknown, options: PeerOptions): string | null => {
+  const { machine, keptFor } = options
+  const resolved = addressOf(name, input, options.root)
+  if (resolved.kind === "unheard") return resolved.why
+  const address = resolved.address
+  if (address.kind === "machine") return address.machine === machine ? null : `${machine} answers no ${name} about ${address.machine} from a peer: what is about a machine is answered by that machine`
+  const about = aboutOf(address, keptFor)
+  if (about !== null) return aboutRefusal(name, about, options)
+  if (isKeptByTendy(address)) return `${machine} keeps no ${address.what} ${address.id}, so it answers no ${name} about it from a peer: ${PEER_FORWARDS}`
+  return `${machine} answers no ${name} from a peer: it is about ${address.kind === "kept" ? `a kept ${address.what}` : `the ${address.kind}`}, and ${PEER_FORWARDS}`
+}
+
+export const forPeers = (handlers: readonly Handler[], options: PeerOptions): readonly Handler[] =>
+  handlers.map((handler) => ({
+    name: handler.name,
+    opens: handler.opens,
+    run: async (input, as, signal) => {
+      const why = peerRefusal(handler.name, input, options)
+      return why === null ? handler.run(input, as, signal) : refusedAs(handler.name, refusal("denied", why))
+    },
+  }))

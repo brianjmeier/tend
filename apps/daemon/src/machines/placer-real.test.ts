@@ -1,0 +1,217 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { chmod, link, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises"
+
+import { daemonArchive, PROGRAM } from "../../../pack/src/index"
+import { fakePipe } from "../../../../packages/pipe/src/fake"
+import type { Pipe } from "../../../../packages/pipe/src/index"
+import { sshPipe } from "../../../../packages/pipe/src/ssh"
+import { standInSsh } from "../../../../packages/pipe/src/stand-in-ssh"
+import { BuildId } from "../../../../packages/protocol/src/index"
+import { shellWord, type MachineId } from "../../../../packages/world/src/index"
+import { realWorld } from "../../../../packages/world/src/real"
+import { ownPacked } from "./own"
+import { PLACE_OWN, placer, type Ships } from "./placer"
+
+const devbox = "devbox" as MachineId
+const BUILD = BuildId.spelled("home-1")
+const world = realWorld()
+
+let root = ""
+let home = ""
+let ships: Ships = { folder: "", build: BUILD, archives: [] }
+let handed = 0
+
+const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
+
+const shellTo = (alias: string): Pipe => {
+  const pipe = sshPipe(world, { ssh: `${root}/ssh`, host: () => alias, remote: [] })
+  return { ...pipe, hand: (machine, bytes, path, signal) => { handed += 1; return pipe.hand(machine, bytes, path, signal) } }
+}
+
+const reported: string[] = []
+
+const SYS_PATH = process.env.PATH ?? "/usr/bin:/bin"
+const BASH = Bun.which("bash") ?? "/bin/bash"
+
+const placedWith = (with_: Ships, alias: string, own: readonly string[]) =>
+  placer({ files: world.files, ships: with_, shell: shellTo, lanes: () => () => fakePipe(), own: ownPacked({ ...world, env: { ...world.env, var: (name) => (name === "PATH" ? SYS_PATH : null) } }, () => own), report: (what, error) => { reported.push(`${what}: ${String(error)}`) } })(devbox, alias)
+
+const placed = (with_: Ships, alias: string) => placedWith(with_, alias, [])
+
+const ready = (reached: ReturnType<typeof placed>) => reached.ready(() => {}, new AbortController().signal)
+
+const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false)
+
+const modeOf = async (path: string): Promise<number> => (await stat(path)).mode & 0o777
+
+beforeAll(async () => {
+  root = await mkdtemp("/tmp/tend-placer-")
+  home = `${root}/it's here`
+  await mkdir(home)
+  const at = `${root}/ships`
+  await mkdir(`${at}/linux-x64`, { recursive: true })
+  await mkdir(`${at}/code/roles`, { recursive: true })
+  await writeFile(`${at}/linux-x64/tend-daemon`, "#!/bin/sh\necho placed\n")
+  await writeFile(`${at}/code/roles/one.ts`, "export default 1\n")
+  const bytes = await daemonArchive(world.files, at, "linux-x64", PROGRAM, ["code/roles/one.ts"])
+  await writeFile(`${at}/linux-x64.tar.gz`, bytes)
+  ships = { folder: at, build: BUILD, archives: [{ system: "linux-x64", path: "linux-x64.tar.gz", bytes: bytes.length, sha256: sha256(bytes) }] }
+  const as = (path: string): string => `HOME=${shellWord(home)} PATH=${shellWord(path)} exec /bin/sh -c "$command"`
+  await mkdir(`${root}/linux`)
+  await writeFile(`${root}/linux/uname`, "#!/bin/sh\nprintf 'Linux x86_64\\n'\n")
+  await chmod(`${root}/linux/uname`, 0o755)
+  await mkdir(`${root}/mac`)
+  await writeFile(`${root}/mac/uname`, "#!/bin/sh\nprintf 'Darwin arm64\\n'\n")
+  await chmod(`${root}/mac/uname`, 0o755)
+  const linux = (path: string): string => as(`${root}/linux:${path}`)
+  await writeFile(`${root}/ssh`, standInSsh({ "tend-sha256sum": linux(`/sbin:${SYS_PATH}`), "tend-shasum": linux(SYS_PATH), "tend-mac": as(`${root}/mac:${SYS_PATH}`) }))
+  await chmod(`${root}/ssh`, 0o755)
+})
+
+afterAll(async () => {
+  await rm(root, { recursive: true, force: true })
+})
+
+describe("placing over the real ssh pipe, through a stand-in ssh, onto a home with a space and a quote in it", () => {
+  const ROOT = (): string => `${home}/.local/lib/dev.tend`
+
+  test("the archive is handed, checked with sha256sum, unpacked owner-only, marked with its sha256, and nothing else is left beside the place", async () => {
+    handed = 0
+    const answer = await ready(placed(ships, "tend-sha256sum"))
+    const folder = `${ROOT()}/home-1`
+    expect(answer).toEqual({ kind: "ready", far: { helper: [`${folder}/tend-daemon`, "helper"], daemon: [`${folder}/tend-daemon`, "--under", `${home}/.local/share/dev.tend`, "--worktrees", `${home}/tend-worktrees/dev.tend`, "--code", `${folder}/code`, "--own", `${folder}/own`], log: `${ROOT()}/daemon.log` } })
+    expect([handed, (await readdir(ROOT())).sort(), (await readdir(folder)).sort()]).toEqual([1, ["home-1"], ["code", "placed", "tend-daemon"]])
+    expect([await modeOf(`${folder}/tend-daemon`), await modeOf(`${folder}/code/roles/one.ts`), (await readFile(`${folder}/placed`, "utf8")).trim()]).toEqual([0o700, 0o600, ships.archives[0]!.sha256])
+    expect(Bun.spawnSync([`${folder}/tend-daemon`]).stdout.toString()).toBe("placed\n")
+  })
+
+  test("a place that already holds the build is sent nothing", async () => {
+    handed = 0
+    expect([(await ready(placed(ships, "tend-sha256sum"))).kind, handed]).toEqual(["ready", 0])
+  })
+
+  test("a machine with shasum and no sha256sum checks with shasum, and a place marked with another sha256 is placed again", async () => {
+    await writeFile(`${ROOT()}/home-1/placed`, `${"0".repeat(64)}\n`)
+    handed = 0
+    expect([(await ready(placed(ships, "tend-shasum"))).kind, handed, (await readFile(`${ROOT()}/home-1/placed`, "utf8")).trim()]).toEqual(["ready", 1, ships.archives[0]!.sha256])
+  })
+
+  test("an archive whose sha256 does not match is refused there: the archive is removed and nothing is moved into place", async () => {
+    const wrong: Ships = { ...ships, build: BuildId.spelled("home-2"), archives: [{ ...ships.archives[0]!, sha256: "f".repeat(64) }] }
+    const answer = await ready(placed(wrong, "tend-sha256sum"))
+    expect(answer.kind === "refused" ? answer.why : answer.kind).toContain(`where the machine you sit at sent ${"f".repeat(64)}`)
+    expect((await readdir(ROOT())).sort()).toEqual(["home-1"])
+  })
+
+  test("once linked, every other build folder is removed and the log and Home's build are kept", async () => {
+    await mkdir(`${ROOT()}/old-1/code`, { recursive: true })
+    await mkdir(`${ROOT()}/it's old/code`, { recursive: true })
+    await writeFile(`${ROOT()}/daemon.log`, "kept\n")
+    const reached = placed(ships, "tend-sha256sum")
+    await ready(reached)
+    expect(await reached.linked(new AbortController().signal)).toEqual({ kind: "done" })
+    expect([(await readdir(ROOT())).sort(), await exists(`${ROOT()}/home-1/tend-daemon`)]).toEqual([["daemon.log", "home-1"], true])
+  })
+
+  test("your folder is packed by the real tar, handed and unpacked owner-only beside the build with all but the skipped files, named by a pointer that says where it came from, and is handed again into a folder of its own only once it changes, the one before kept until the next", async () => {
+    const own = `${root}/your code`
+    await mkdir(`${own}/toolkits/greeting`, { recursive: true })
+    await mkdir(`${own}/.git`, { recursive: true })
+    await mkdir(`${own}/node_modules/left`, { recursive: true })
+    await writeFile(`${own}/toolkits/greeting/index.ts`, "export default 1\n")
+    await writeFile(`${own}/toolkits/greeting/it's words.ts`, "export const words = 1\n")
+    await writeFile(`${own}/.git/HEAD`, "ref: main\n")
+    await writeFile(`${own}/node_modules/left/index.js`, "module.exports = 1\n")
+    const at = `${ROOT()}/home-1/own`
+    reported.length = 0
+    handed = 0
+    const reached = placedWith(ships, "tend-sha256sum", [own])
+    const answer = await ready(reached)
+    expect(answer.kind === "ready" ? answer.far.daemon.slice(-2) : answer).toEqual(["--own", at])
+    const pointer = async (): Promise<readonly string[]> => (await readFile(`${at}/handed`, "utf8")).split("\n")
+    const first = (await pointer())[0] ?? ""
+    expect([handed, reported, (await readdir(at, { recursive: true })).sort(), (await readdir(`${ROOT()}/home-1`)).sort()]).toEqual([1, [], [first, `${first}/toolkits`, `${first}/toolkits/greeting`, `${first}/toolkits/greeting/index.ts`, `${first}/toolkits/greeting/it's words.ts`, "handed"].sort(), ["code", "own", "placed", "tend-daemon"]])
+    expect(await pointer()).toEqual([expect.stringMatching(/^[A-Za-z0-9]{10}$/), expect.stringMatching(/^[0-9a-f]{64}$/), own, ""])
+    expect([await readFile(`${at}/${first}/toolkits/greeting/it's words.ts`, "utf8"), await modeOf(`${at}/${first}/toolkits/greeting/index.ts`), await modeOf(at), await modeOf(`${at}/${first}`), await modeOf(`${at}/handed`)]).toEqual(["export const words = 1\n", 0o600, 0o700, 0o700, 0o600])
+    expect([await reached.handOwn(new AbortController().signal), handed]).toEqual([{ kind: "done" }, 1])
+    await writeFile(`${own}/toolkits/greeting/index.ts`, "export default 2\n")
+    expect([await reached.handOwn(new AbortController().signal), handed]).toEqual([{ kind: "done" }, 2])
+    const second = (await pointer())[0] ?? ""
+    expect([second === first, await readFile(`${at}/${second}/toolkits/greeting/index.ts`, "utf8")]).toEqual([false, "export default 2\n"])
+    expect([(await readdir(`${ROOT()}/home-1`)).sort(), (await readdir(at)).sort(), reported]).toEqual([["code", "own", "placed", "tend-daemon"], [first, second, "handed"].sort(), []])
+    await writeFile(`${own}/toolkits/greeting/index.ts`, "export default 3\n")
+    expect([await reached.handOwn(new AbortController().signal), (await readdir(at)).sort()]).toEqual([{ kind: "done" }, [second, (await pointer())[0] ?? "", "handed"].sort()])
+  })
+
+  test("only what is inside your folder travels: a link to a file or a folder outside it is left out and named, a link to a file inside it travels as that file, and no dot name or node_modules at any depth travels", async () => {
+    const own = `${root}/yours, linked`
+    const outside = `${root}/outside`
+    await mkdir(`${own}/toolkits/greeting/sub/.hidden`, { recursive: true })
+    await mkdir(`${own}/toolkits/greeting/node_modules/left`, { recursive: true })
+    await mkdir(`${outside}/folder`, { recursive: true })
+    await writeFile(`${outside}/key`, "a key from the home folder\n")
+    await writeFile(`${outside}/folder/index.ts`, "export default 'outside'\n")
+    await writeFile(`${own}/.env`, "TOKEN=1\n")
+    await writeFile(`${own}/toolkits/greeting/index.ts`, "export default 1\n")
+    await writeFile(`${own}/toolkits/greeting/sub/.secret`, "s\n")
+    await writeFile(`${own}/toolkits/greeting/sub/.hidden/index.ts`, "s\n")
+    await writeFile(`${own}/toolkits/greeting/node_modules/left/index.js`, "n\n")
+    await writeFile(`${own}/toolkits/greeting/-a 'b' $(c);\nd.ts`, "odd\n")
+    await symlink(`${outside}/key`, `${own}/toolkits/greeting/key.ts`)
+    await symlink(`${outside}/folder`, `${own}/toolkits/greeting/folder`)
+    await symlink("index.ts", `${own}/toolkits/greeting/same.ts`)
+    await link(`${own}/toolkits/greeting/index.ts`, `${own}/toolkits/greeting/hard.ts`)
+    const at = `${ROOT()}/home-1/own`
+    reported.length = 0
+    const answer = await ready(placedWith(ships, "tend-sha256sum", [own]))
+    expect(answer.kind === "ready" ? answer.far.daemon.slice(-2) : answer).toEqual(["--own", at])
+    const slot = `${at}/${(await readFile(`${at}/handed`, "utf8")).split("\n")[0]}`
+    expect((await readdir(slot, { recursive: true })).sort()).toEqual(["toolkits", "toolkits/greeting", "toolkits/greeting/-a 'b' $(c);\nd.ts", "toolkits/greeting/hard.ts", "toolkits/greeting/index.ts", "toolkits/greeting/same.ts"])
+    expect([await readFile(`${slot}/toolkits/greeting/same.ts`, "utf8"), await readFile(`${slot}/toolkits/greeting/hard.ts`, "utf8"), await readFile(`${slot}/toolkits/greeting/-a 'b' $(c);\nd.ts`, "utf8")]).toEqual(["export default 1\n", "export default 1\n", "odd\n"])
+    expect(reported).toEqual([`your folder was put on devbox without what it links to outside itself: Error: your folder ${own} links to toolkits/greeting/folder, toolkits/greeting/key.ts outside itself, and only what is inside it is handed to another machine`])
+  })
+
+  test("this Mac, asked as it is, is refused for want of a macOS archive, naming its system", async () => {
+    const answer = await ready(placed(ships, "tend-mac"))
+    expect(answer).toEqual({ kind: "refused", why: "devbox runs Darwin arm64, and the machine you sit at has Tend for linux-x64 only" })
+  })
+})
+
+describe("the far side swapping your folder, run by bash with a look at the place before every command", () => {
+  const LOOK = `look() {
+  if [ -f "$LOOK_AT/handed" ]; then
+    (cd "$LOOK_AT/$(head -n 1 "$LOOK_AT/handed")" && find . -type f | LC_ALL=C sort | while IFS= read -r p; do printf '%s=%s;' "$p" "$(cat "$p")"; done)
+  else
+    printf 'nothing'
+  fi
+  printf '\\n'
+} >> "$LOOK_LOG"
+trap look DEBUG EXIT
+`
+
+  const archiveOf = async (name: string, files: Readonly<Record<string, string>>): Promise<{ readonly path: string; readonly sha256: string; readonly seen: string }> => {
+    const from = `${root}/swap-${name}`
+    for (const [path, text] of Object.entries(files)) {
+      await mkdir(`${from}/${path.split("/").slice(0, -1).join("/")}`, { recursive: true })
+      await writeFile(`${from}/${path}`, text)
+    }
+    const path = `${root}/swap-${name}.tar.gz`
+    expect(Bun.spawnSync(["tar", "-czf", path, "-C", from, "."]).exitCode).toBe(0)
+    const seen = Object.entries(files).map(([file, text]) => `./${file}=${text};`).sort().join("")
+    return { path, sha256: sha256(new Uint8Array(await readFile(path))), seen }
+  }
+
+  test("at every step between the commands the place holds the whole old folder or the whole new one, never a part of either", async () => {
+    const place = `${root}/swap-place`
+    const log = `${root}/swap-look`
+    const old = await archiveOf("old", { "toolkits/greeting/index.ts": "old one", "toolkits/greeting/words.ts": "old two", "roles/greeter.ts": "old three" })
+    const now = await archiveOf("new", { "toolkits/greeting/index.ts": "new one", "toolkits/other/index.ts": "new two" })
+    const swap = (archive: { readonly path: string; readonly sha256: string }) =>
+      Bun.spawnSync([BASH, "-c", `${LOOK}${PLACE_OWN}`, "swap", archive.path, archive.sha256, place, "/yours"], { env: { PATH: SYS_PATH, LOOK_AT: place, LOOK_LOG: log } })
+    expect(swap(old).exitCode).toBe(0)
+    await writeFile(log, "")
+    expect(swap(now).exitCode).toBe(0)
+    const looks = (await readFile(log, "utf8")).split("\n").slice(0, -1)
+    expect([looks.length > 8, looks[0], looks.at(-1), looks.filter((look) => look !== old.seen && look !== now.seen)]).toEqual([true, old.seen, now.seen, []])
+  })
+})

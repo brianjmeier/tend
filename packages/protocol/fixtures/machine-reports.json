@@ -1,0 +1,27 @@
+[
+  {
+    "kind": "read",
+    "machine": "mac",
+    "reports": [
+      {
+        "number": 12,
+        "title": "board froze",
+        "build": "alpha.260",
+        "fold": null,
+        "count": 1
+      },
+      {
+        "number": 13,
+        "title": "slow start",
+        "build": "alpha.260",
+        "fold": "start-up",
+        "count": 4
+      }
+    ]
+  },
+  {
+    "kind": "unread",
+    "machine": "gpu",
+    "why": "gpu is signed out"
+  }
+]

@@ -1,0 +1,173 @@
+name: Build a phone beta
+
+run-name: Phone beta ${{ inputs.platform }} ${{ inputs.build_number }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Phone platform to build
+        required: true
+        type: choice
+        options: [android, ios]
+      build_number:
+        description: Build number, a whole number higher than the last one this platform shipped
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-beta-${{ inputs.platform }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  BUILD_NUMBER: ${{ inputs.build_number }}
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  android:
+    needs: verify
+    if: inputs.platform == 'android'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.bundle.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - name: Set up build tools
+        run: |
+          [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]{0,9}$ ]] || exit 1
+          sdkmanager "platforms;android-37" "build-tools;35.0.0" "ndk;27.2.12479018"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup default 1.99.1
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+          bun install --frozen-lockfile
+      - run: bun run build:page
+      - run: bun apps/phone/src/android-beta.ts "$BUILD_NUMBER"
+      - id: bundle
+        run: |
+          apk=.cache/tend/phone/android/unsigned.apk
+          [[ -s "$apk" && ! -L "$apk" ]] || exit 1
+          cp "$apk" "$RUNNER_TEMP/unsigned.apk"
+          shasum -a 256 "$RUNNER_TEMP/unsigned.apk" | awk '{print "digest="$1}' >> "$GITHUB_OUTPUT"
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tend-android-unsigned-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  phone-android:
+    needs: android
+    runs-on: ubuntu-24.04
+    environment: phone-android
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.android.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}
+      - name: Verify the exact unsigned APK on a clean runner
+        env:
+          DIGEST: ${{ needs.android.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          echo "$DIGEST  $RUNNER_TEMP/unsigned.apk" | shasum -a 256 -c -
+          mkdir -p .cache/tend/phone/android
+          mv "$RUNNER_TEMP/unsigned.apk" .cache/tend/phone/android/unsigned.apk
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+      - id: sign
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: bash tooling/release/android-sign.sh
+      - name: Check the signed APK against its checksum
+        run: |
+          out="$RUNNER_TEMP/phone-android"
+          mkdir "$out"
+          cp ".cache/tend/phone/android/Tend-$BUILD_NUMBER.apk" ".cache/tend/phone/android/Tend-$BUILD_NUMBER.apk.sha256" "$out/"
+          (cd "$out" && shasum -a 256 -c "Tend-$BUILD_NUMBER.apk.sha256")
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tend-android-${{ inputs.build_number }}
+          path: ${{ runner.temp }}/phone-android/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  phone-ios:
+    needs: verify
+    if: inputs.platform == 'ios'
+    runs-on: macos-26
+    environment: phone-ios
+    timeout-minutes: 90
+    env:
+      APPLE_DEVELOPMENT_TEAM: ${{ vars.APPLE_DEVELOPMENT_TEAM }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - name: Set up build tools
+        run: |
+          [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]{0,9}$ ]] || exit 1
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup default 1.99.1
+          rustup target add aarch64-apple-ios
+          command -v xcodegen >/dev/null || brew install xcodegen
+          bun install --frozen-lockfile
+      - run: bun run build:page
+      - id: identity
+        env:
+          IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
+        run: bash tooling/release/ios-identity.sh
+      - run: bun apps/phone/src/ios-beta.ts "$BUILD_NUMBER"
+      - name: Check the IPA against its checksum
+        run: |
+          ipa=.cache/tend/phone/ios/Tend.ipa
+          out="$RUNNER_TEMP/phone-ios"
+          [[ -s "$ipa" && ! -L "$ipa" ]] || exit 1
+          mkdir "$out"
+          cp "$ipa" "$out/Tend-$BUILD_NUMBER.ipa"
+          (cd "$out" && shasum -a 256 "Tend-$BUILD_NUMBER.ipa" > "Tend-$BUILD_NUMBER.ipa.sha256" && shasum -a 256 -c "Tend-$BUILD_NUMBER.ipa.sha256")
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tend-ios-${{ inputs.build_number }}
+          path: ${{ runner.temp }}/phone-ios/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

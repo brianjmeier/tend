@@ -1,0 +1,333 @@
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+
+import type { Client } from "../../../../packages/client/src/index"
+import { forgetPairing, keepPairing, keptPairing, linkRead, pairFrom, unpairFrom, type Keep, type Pairing, type Unpaired } from "../../../../packages/client/src/pairing"
+import { relayClient, type RelayClient, type RelayReach, type RelayState } from "../../../../packages/client/src/relay"
+import type { WireOurs } from "../../../../packages/protocol/src/wire"
+import { phoneWordsFor, type Held, type LineShown, type Offer, type OfferPress, type Named, type OfferShown, type Pairing as PairingProgress, type PhoneWords, type Progress } from "../../../../packages/view/src/phone-line"
+import type { Clock } from "../../../../packages/world/src/index"
+import type { Every } from "../conversation/transcript"
+import { cx, Icon, type IconName } from "../kit/icons"
+import { FOCUS_RING, Press, pressClass, type PressKind } from "../kit/primitives"
+import { relayReach, type GardenReach } from "../kit/offered"
+import { PairingCode } from "../settings/pairing-code"
+
+export type Links = {
+  readonly take: () => Promise<string | null>
+  readonly shown: (again: () => void) => () => void
+}
+
+export type PhoneAppProps = {
+  readonly keep: Keep
+  readonly reach: RelayReach
+  readonly ours: WireOurs
+  readonly named: Named
+  readonly links: Links
+  readonly clock: Clock
+  readonly every: Every
+  readonly garden: (client: Client, reach: GardenReach) => ReactNode
+}
+
+const TICK_MS = 1_000
+
+const SAFE_PAGE = "min-h-dvh bg-paper pt-[max(env(safe-area-inset-top),24px)] pr-[max(env(safe-area-inset-right),20px)] pb-[max(env(safe-area-inset-bottom),24px)] pl-[max(env(safe-area-inset-left),20px)] text-ink"
+
+function PairingScreen({ words, progress, onLink }: { readonly words: PhoneWords; readonly progress: PairingProgress | null; readonly onLink: (link: string) => void }) {
+  const [pasted, setPasted] = useState("")
+  const field = useId()
+  const shown = progress === null ? null : words.pairing(progress)
+  const working = progress?.kind === "working"
+  const submit = (event: { preventDefault(): void }): void => {
+    event.preventDefault()
+    onLink(pasted)
+  }
+  return (
+    <main data-app="" data-phone-pairing="" className={cx(SAFE_PAGE, "flex flex-col")}>
+      <div className="mx-auto flex w-full max-w-md flex-col gap-5">
+        <h1 className="m-0 text-page-heading font-semibold">{words.heading}</h1>
+        <ol className="m-0 flex flex-col gap-3 pl-5 text-prose">
+          {words.steps.map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
+        {shown === null ? null : (
+          <p role={shown.tone === "refused" ? "alert" : "status"} className={cx("m-0 text-ui wrap-anywhere", shown.tone === "refused" ? "text-red" : "text-muted")}>
+            {shown.words}
+          </p>
+        )}
+        <form noValidate className="flex flex-col gap-2" onSubmit={submit}>
+          <label htmlFor={field} className="text-ui text-muted">
+            Or paste the pairing link
+          </label>
+          <input
+            id={field}
+            type="url"
+            inputMode="url"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder="tend://pair?…"
+            value={pasted}
+            onChange={(event) => setPasted(event.target.value)}
+            className={cx("min-h-11 rounded-press border border-input-line bg-card px-3 text-touch text-ink", FOCUS_RING)}
+          />
+          <span>
+            <button type="submit" disabled={working} className={pressClass("primary")}>
+              <Icon name="check" size={14} />
+              Pair
+            </button>
+          </span>
+        </form>
+      </div>
+    </main>
+  )
+}
+
+function LineWords({ shown, heading, onTry, onPair }: { readonly shown: LineShown; readonly heading: "h1" | "h2"; readonly onTry: () => void; readonly onPair: () => void }) {
+  const Heading = heading
+  return (
+    <>
+      <Heading className={cx("m-0 font-semibold", heading === "h1" ? "text-page-heading" : "text-row-title")}>{shown.title}</Heading>
+      <p className="m-0 text-ui wrap-anywhere">{shown.words}</p>
+      {shown.doing === null ? null : (
+        <p role="status" className="m-0 text-meta text-muted">
+          {shown.doing}
+        </p>
+      )}
+      {shown.press === "try" ? (
+        <span>
+          <button type="button" className={pressClass("quiet")} onClick={onTry}>
+            <Icon name="retry" size={14} />
+            Try now
+          </button>
+        </span>
+      ) : null}
+      {shown.press === "pair" ? (
+        <span>
+          <button type="button" className={pressClass("primary")} onClick={onPair}>
+            <Icon name="machine" size={14} />
+            Pair again
+          </button>
+        </span>
+      ) : null}
+    </>
+  )
+}
+
+function LeaveLine({ words, onLeave }: { readonly words: PhoneWords; readonly onLeave: () => Promise<void> }) {
+  const [leaving, setLeaving] = useState(false)
+  const leave = (): void => {
+    setLeaving(true)
+    void onLeave()
+  }
+  return (
+    <>
+      <span>
+        <button type="button" disabled={leaving} className={pressClass("danger")} onClick={leave}>
+          <Icon name="trash" size={14} />
+          Forget this pairing
+        </button>
+      </span>
+      {leaving ? (
+        <p role="status" className="m-0 text-ui text-muted">
+          {words.leaving}
+        </p>
+      ) : null}
+    </>
+  )
+}
+
+const useTicking = (clock: Clock, every: Every, state: RelayState): number => {
+  const [now, setNow] = useState(() => clock.now())
+  useEffect(() => setNow(clock.now()), [clock, state])
+  useEffect(() => (state.kind === "waiting" ? every(TICK_MS, () => setNow(clock.now())) : undefined), [clock, every, state])
+  return now
+}
+
+function Paired({ words, client, pairing, clock, every, garden, onForget, onLeave }: { readonly words: PhoneWords; readonly client: RelayClient; readonly pairing: Pairing; readonly clock: Clock; readonly every: Every; readonly garden: PhoneAppProps["garden"]; readonly onForget: () => void; readonly onLeave: () => Promise<void> }) {
+  const state = useSyncExternalStore(client.watch, client.state)
+  const now = useTicking(clock, every, state)
+  const [seen, setSeen] = useState(false)
+  if (state.kind === "up" && !seen) setSeen(true)
+  const shown = words.line(state, now)
+  const reach = useMemo(() => relayReach({ name: pairing.name, relay: pairing.relay, words, forget: onLeave }), [pairing, words, onLeave])
+  if (!seen && shown !== null)
+    return (
+      <main data-app="" data-phone-line="" className={cx(SAFE_PAGE, "flex flex-col justify-center gap-3")}>
+        <LineWords shown={shown} heading="h1" onTry={client.again} onPair={onForget} />
+        {shown.press === "pair" ? null : <LeaveLine words={words} onLeave={onLeave} />}
+      </main>
+    )
+  return (
+    <>
+      {garden(client, reach)}
+      {shown === null ? null : (
+        <section data-phone-line="" aria-label={shown.title} className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-2 border-t border-line-strong bg-surface px-5 pt-4 pb-[max(env(safe-area-inset-bottom),16px)] text-ink">
+          <LineWords shown={shown} heading="h2" onTry={client.again} onPair={onForget} />
+        </section>
+      )}
+    </>
+  )
+}
+
+type ArrivedLink = { readonly link: string; readonly offer: Offer; readonly arrival: symbol }
+
+const sheetOf = (link: string, shown: PairingProgress | null, arrival: symbol): ArrivedLink | null => (shown === null ? null : { link, offer: shown, arrival })
+
+type Replacing = { readonly kind: "first" } | { readonly kind: "instead"; readonly old: RelayClient | null }
+
+const leftBefore = (old: RelayClient | null, clock: Clock): Promise<Unpaired> => (old === null ? Promise.resolve("unconfirmed") : unpairFrom(old, clock))
+
+const OFFER_PRESSES: Readonly<Record<OfferPress, { readonly label: string; readonly icon: IconName; readonly kind: PressKind }>> = {
+  pair: { label: "Pair with the computer", icon: "machine", kind: "primary" },
+  replace: { label: "Pair with this instead", icon: "machine", kind: "primary" },
+  keep: { label: "Keep this pairing", icon: "check", kind: "quiet" },
+  close: { label: "Close", icon: "x", kind: "quiet" },
+}
+
+function OfferSheet({ shown, onPress }: { readonly shown: OfferShown; readonly onPress: (press: OfferPress) => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-scrim p-4 pb-[max(env(safe-area-inset-bottom),16px)] sm:items-center">
+      <section data-phone-offer="" aria-label={shown.title} className="flex w-full max-w-md flex-col gap-3 rounded-card border border-line-strong bg-surface p-5 text-ink shadow-pop">
+        <h2 className="m-0 text-row-title font-semibold">{shown.title}</h2>
+        {shown.code === null ? null : <PairingCode code={shown.code} />}
+        <p role={shown.tone === "refused" ? "alert" : "status"} className="m-0 text-ui wrap-anywhere">
+          {shown.words}
+        </p>
+        {shown.presses.length === 0 ? null : (
+          <div className="flex flex-wrap gap-2">
+            {shown.presses.map((press) => (
+              <Press key={press} kind={OFFER_PRESSES[press].kind} icon={OFFER_PRESSES[press].icon} onClick={() => onPress(press)}>
+                {OFFER_PRESSES[press].label}
+              </Press>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  )
+}
+
+const heldOf = (pairing: Pairing | null, progress: PairingProgress | null): Held => {
+  if (pairing !== null) return { kind: "kept", relay: pairing.relay }
+  if (progress?.kind === "working") return { kind: "pairing", relay: progress.relay }
+  return { kind: "none" }
+}
+
+export function PhoneApp({ keep, reach, ours, named, links, clock, every, garden }: PhoneAppProps) {
+  const { name, device } = named
+  const words = useMemo(() => phoneWordsFor(device), [device])
+  const [first] = useState(() => keptPairing(keep))
+  const [pairing, setPairing] = useState<Pairing | null>(first.kind === "kept" ? first.pairing : null)
+  const [progress, setProgress] = useState<PairingProgress | null>(first.kind === "spoiled" ? { kind: "ended", ended: { kind: "spoiled" } } : null)
+  const [arrived, setArrived] = useState<ArrivedLink | null>(null)
+  const [client, setClient] = useState<RelayClient | null>(null)
+  const paired = pairing !== null
+
+  const flight = useRef<AbortController | null>(null)
+
+  const pairWith = useCallback(
+    (link: string, show: (progress: PairingProgress | null) => void, replacing: Replacing): void => {
+      const read = linkRead(link)
+      if (read.kind !== "link") return show({ kind: "ended", ended: read })
+      flight.current?.abort()
+      const mine = new AbortController()
+      flight.current = mine
+      const { relay } = read.link
+      const shownIfMine = (progress: Progress): void => {
+        if (flight.current === mine) show(progress)
+      }
+      shownIfMine({ kind: "working", step: "dialling", relay })
+      void pairFrom(link, name, reach, ours, (step) => shownIfMine({ kind: "working", step, relay }), mine.signal).then(async (outcome) => {
+        if (flight.current !== mine) return
+        flight.current = null
+        if (outcome.kind !== "paired") return show({ kind: "ended", ended: outcome })
+        const kept = keptPairing(keep)
+        if (kept.kind === "kept" && replacing.kind === "first") {
+          show(null)
+          return setPairing(kept.pairing)
+        }
+        const written = keepPairing(keep, outcome.pairing)
+        if (written.kind === "refused") return show({ kind: "ended", ended: { kind: "unkept", why: written.why } })
+        const left = replacing.kind === "instead" ? await leftBefore(replacing.old, clock) : "confirmed"
+        show(left === "confirmed" ? null : { kind: "unconfirmed" })
+        setPairing(outcome.pairing)
+      })
+    },
+    [clock, keep, name, ours, reach],
+  )
+
+  useEffect(() => () => flight.current?.abort(), [])
+
+  const linkArrived = useCallback(
+    (link: string): void => {
+      const read = linkRead(link)
+      if (read.kind === "link") return setArrived({ link, offer: { kind: "offered", link: read.link }, arrival: Symbol(link) })
+      if (!paired && flight.current === null) return setProgress({ kind: "ended", ended: read })
+      setArrived({ link, offer: { kind: "ended", ended: read }, arrival: Symbol(link) })
+    },
+    [paired],
+  )
+
+  useEffect(() => {
+    if (pairing === null) return
+    const made = relayClient(pairing, reach, ours, words.tooBig)
+    setClient(made)
+    return () => {
+      made.stop()
+      setClient(null)
+    }
+  }, [pairing, reach, ours, words])
+
+  useEffect(() => {
+    const opened = (): void =>
+      void links.take().then((link) => {
+        if (link !== null) linkArrived(link)
+      })
+    opened()
+    return links.shown(() => {
+      opened()
+      client?.again()
+    })
+  }, [links, linkArrived, client])
+
+  const forget = useCallback((): void => {
+    forgetPairing(keep)
+    setArrived(null)
+    setPairing(null)
+  }, [keep])
+
+  const leave = useCallback(async (): Promise<void> => {
+    const left = client === null ? "unconfirmed" : await unpairFrom(client, clock)
+    forget()
+    setProgress(left === "confirmed" ? null : { kind: "unconfirmed" })
+  }, [client, clock, forget])
+
+  const pressed = (press: OfferPress): void => {
+    if (arrived === null || press === "keep" || press === "close") return setArrived(null)
+    const { link, arrival } = arrived
+    if (pairing === null) {
+      setArrived(null)
+      return pairWith(link, setProgress, { kind: "first" })
+    }
+    const shownIfShowing = (shown: PairingProgress | null): void => setArrived((now) => (now?.arrival === arrival ? sheetOf(link, shown, arrival) : now))
+    pairWith(link, shownIfShowing, { kind: "instead", old: client })
+  }
+
+  const offerSheet = arrived === null ? null : <OfferSheet shown={words.offer(arrived.offer, heldOf(pairing, progress))} onPress={pressed} />
+
+  if (pairing === null)
+    return (
+      <>
+        <PairingScreen words={words} progress={progress} onLink={linkArrived} />
+        {offerSheet}
+      </>
+    )
+  if (client === null) return null
+  return (
+    <>
+      <Paired key={pairing.device + pairing.route} words={words} client={client} pairing={pairing} clock={clock} every={every} garden={garden} onForget={forget} onLeave={leave} />
+      {offerSheet}
+    </>
+  )
+}

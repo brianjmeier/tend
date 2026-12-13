@@ -1,0 +1,26 @@
+{
+  "identifier": "window",
+  "description": "The app's own windows, the main one and each tab moved to a window of its own, reach the daemon, open links, open a Tendy's files and show downloaded files only through the shell's commands, and are dragged by the frame's empty top strip, where a double press zooms the window as a title bar would, and ask the shell whether the window is in full screen each time it is resized.",
+  "windows": [
+    "main",
+    "tend-board-*"
+  ],
+  "permissions": [
+    "allow-daemon-call",
+    "allow-daemon-stream",
+    "allow-daemon-stream-stop",
+    "allow-open-outside",
+    "allow-open-machine-file",
+    "allow-own-window",
+    "allow-reveal-download",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-is-fullscreen",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ],
+  "platforms": [
+    "macOS",
+    "linux"
+  ]
+}

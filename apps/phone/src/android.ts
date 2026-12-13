@@ -1,0 +1,394 @@
+import { BUILT_PAGE, confOf, SHELL, type Conf } from "../../pack/src/app"
+import { VERSION_PIN } from "../../../packages/world/src/install"
+import { handedOn, nameOf, outputWords, succeeded, type Command, type Files, type Output } from "../../../packages/world/src/index"
+import { refused, type Refused } from "./answers"
+import { HANDED_ON, SCHEME, TAURI_CLI, type PhoneWorld } from "./build"
+
+export type AndroidBuildAsked = { readonly repo: string; readonly node: string | null }
+
+export type AndroidBuilt = { readonly kind: "built"; readonly apk: string } | Refused
+
+export type AndroidDevice = { readonly key: "phone" | "tablet"; readonly name: string; readonly avd: string }
+
+export const ANDROID_DEVICES: readonly AndroidDevice[] = [
+  { key: "phone", name: "Tend Android Phone", avd: "tend-phone" },
+  { key: "tablet", name: "Tend Android Tablet", avd: "tend-tablet" },
+]
+
+export const androidDeviceOf = (key: string): AndroidDevice | null => ANDROID_DEVICES.find((device) => device.key === key) ?? null
+
+export type AndroidStartAsked = { readonly repo: string; readonly adb: string | null; readonly device: AndroidDevice }
+
+export type AndroidOpenAsked = { readonly adb: string | null; readonly device: AndroidDevice; readonly link: string }
+
+export type AndroidStarted = { readonly kind: "started"; readonly name: string; readonly serial: string } | Refused
+
+export type AndroidOpened = { readonly kind: "opened"; readonly name: string; readonly serial: string } | Refused
+
+export const ANDROID_GENERATED = `${SHELL}/gen/android`
+
+export const ANDROID_MANIFEST = `${ANDROID_GENERATED}/app/src/main/AndroidManifest.xml`
+
+export const ANDROID_GRADLE = `${ANDROID_GENERATED}/app/build.gradle.kts`
+
+export const ANDROID_TARGET = "aarch64"
+
+const ANDROID_APK_RELATIVE = `${ANDROID_GENERATED}/app/build/outputs/apk/universal/debug/app-universal-debug.apk`
+
+const ANDROID_HANDED_ON = [...HANDED_ON, "JAVA_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT", "NDK_HOME", "GRADLE_USER_HOME"] as const
+
+const JAVA_CANDIDATES = [
+  "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home",
+  "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home",
+  "/usr/local/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home",
+] as const
+
+const SDK_CANDIDATES = [
+  "/opt/homebrew/share/android-commandlinetools",
+  "/usr/local/share/android-commandlinetools",
+] as const
+
+const ALLOWED_PERMISSION = "android.permission.INTERNET"
+
+const SOFT_INPUT_MODE = 'android:windowSoftInputMode="adjustResize"'
+
+const LINK_FILTER = `            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${SCHEME}" />
+            </intent-filter>`
+
+export const apkOf = (repo: string): string => `${repo}/${ANDROID_APK_RELATIVE}`
+
+const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
+
+const decoded = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
+
+const isFolder = async (files: Files, path: string): Promise<boolean> => {
+  const { kind } = await files.kind(path)
+  return kind === "folder" || kind === "symlink"
+}
+
+const firstFolder = async (files: Files, candidates: readonly string[]): Promise<string | null> => {
+  for (const path of candidates) {
+    if (await isFolder(files, path)) return path
+  }
+  return null
+}
+
+const highestInstalled = async (files: Files, folder: string, prefix: string): Promise<string | null> => {
+  if (!(await isFolder(files, folder))) return null
+  const entries = await files.list(folder)
+  const versions = entries
+    .map((entry) => nameOf(entry))
+    .filter((name) => name.startsWith(prefix))
+    .map((name) => ({ name, parts: name.slice(prefix.length).split(/[.-]/).map(Number) }))
+    .filter((item) => item.parts.every((part) => Number.isFinite(part)))
+    .sort((one, other) => {
+      const length = Math.max(one.parts.length, other.parts.length)
+      for (let at = 0; at < length; at += 1) {
+        const diff = (other.parts[at] ?? 0) - (one.parts[at] ?? 0)
+        if (diff !== 0) return diff
+      }
+      return 0
+    })
+  return versions[0] ? `${folder}/${versions[0].name}` : null
+}
+
+export const androidEnv = async (world: PhoneWorld): Promise<readonly (readonly [string, string])[]> => {
+  const base = new Map<string, string>(handedOn(world.env, ANDROID_HANDED_ON))
+  const home = base.get("HOME") ?? null
+  if (!base.has("JAVA_HOME")) {
+    const java = await firstFolder(world.files, JAVA_CANDIDATES)
+    if (java !== null) base.set("JAVA_HOME", java)
+  }
+  const sdk = base.get("ANDROID_HOME") ?? base.get("ANDROID_SDK_ROOT") ?? (await firstFolder(world.files, [...SDK_CANDIDATES, ...(home ? [`${home}/Library/Android/sdk`] : [])]))
+  if (sdk !== null) {
+    base.set("ANDROID_HOME", sdk)
+    base.set("ANDROID_SDK_ROOT", sdk)
+    if (!base.has("NDK_HOME")) {
+      const ndk = await highestInstalled(world.files, `${sdk}/ndk`, "")
+      if (ndk !== null) base.set("NDK_HOME", ndk)
+    }
+  }
+  return [...base.entries()]
+}
+
+const highestPlatformApi = async (files: Files, sdk: string | null): Promise<number | null> => {
+  if (sdk === null) return null
+  const folder = `${sdk}/platforms`
+  if (!(await isFolder(files, folder))) return null
+  const apis = (await files.list(folder))
+    .map((entry) => /^android-(\d+)$/.exec(nameOf(entry))?.[1] ?? null)
+    .filter((one): one is string => one !== null)
+    .map(Number)
+    .sort((one, other) => other - one)
+  return apis[0] ?? null
+}
+
+export const patchAndroidManifest = (xml: string): string => {
+  let next = xml
+  if (!next.includes("android:windowSoftInputMode=")) {
+    next = next.replace(/(<activity\b[^>]*)(>)/, `$1\n            ${SOFT_INPUT_MODE}$2`)
+  }
+  if (!next.includes(`android:scheme="${SCHEME}"`)) {
+    next = next.replace(/(\s*<\/activity>)/, `\n${LINK_FILTER}$1`)
+  }
+  return next
+}
+
+export const patchAndroidGradle = (gradle: string, installedApi: number | null): string => {
+  if (installedApi === null) return gradle
+  const compile = /compileSdk\s*=\s*(\d+)/.exec(gradle)
+  if (compile === null || Number(compile[1]) <= installedApi) return gradle
+  return gradle
+    .replace(/compileSdk\s*=\s*\d+/, `compileSdk = ${installedApi}`)
+    .replace(/targetSdk\s*=\s*\d+/, `targetSdk = ${installedApi}`)
+}
+
+export const patchAndroidBuildTask = (kotlin: string, cli: string): string =>
+  kotlin.replace('listOf("tauri", "android", "android-studio-script")', `listOf(${JSON.stringify(cli)}, "android", "android-studio-script")`)
+
+const MAIN_ACTIVITY_INSETS = `import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat`
+
+const APPLY_INSETS = `    super.onCreate(savedInstanceState)
+    val content = findViewById<android.view.View>(android.R.id.content)
+    ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+      val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
+      view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+      insets
+    }`
+
+export const patchAndroidMainActivity = (kotlin: string): string => {
+  if (kotlin.includes("WindowInsetsCompat.Type.ime()")) return kotlin
+  const withImports = kotlin.replace("import androidx.activity.enableEdgeToEdge", `import androidx.activity.enableEdgeToEdge\n${MAIN_ACTIVITY_INSETS}`)
+  return withImports.replace("    super.onCreate(savedInstanceState)", APPLY_INSETS)
+}
+
+export const manifestRefusals = (xml: string): readonly string[] => {
+  const refusals: string[] = []
+  const hasView = xml.includes('android:name="android.intent.action.VIEW"')
+  const hasScheme = xml.includes(`android:scheme="${SCHEME}"`)
+  if (!hasView || !hasScheme) refusals.push(`it does not register the ${SCHEME} link, so a pairing link would not open it`)
+  if (!xml.includes(SOFT_INPUT_MODE)) refusals.push(`it does not set ${SOFT_INPUT_MODE}, so the keyboard could bury the composer`)
+  const permissions = [...xml.matchAll(/<uses-permission\b[^>]*android:name="([^"]+)"/g)].map((found) => found[1]!)
+  for (const permission of permissions) {
+    if (permission !== ALLOWED_PERMISSION) {
+      refusals.push(`it asks for a permission with ${permission}, and the phone app asks for none besides ${ALLOWED_PERMISSION}: remove it`)
+    }
+  }
+  return refusals
+}
+
+const tauri = (node: string, cli: string, cwd: string, args: readonly string[], env: Command["env"]): Command => ({ program: node, args: [cli, ...args], cwd, env, stdin: new Uint8Array() })
+
+type Prepared = { readonly kind: "prepared"; readonly conf: Conf; readonly gradle: string; readonly run: (args: readonly string[]) => Promise<Output> }
+
+const preparedProject = async (world: PhoneWorld, asked: AndroidBuildAsked, pageFirst: string): Promise<Prepared | Refused> => {
+  const { files, processes } = world
+  const { repo } = asked
+  const shell = `${repo}/${SHELL}`
+  const cli = `${repo}/${TAURI_CLI}`
+  if ((await files.kind(`${repo}/${BUILT_PAGE}/index.html`)).kind !== "file") return refused(`The page is not built at ${repo}/${BUILT_PAGE}: ${pageFirst}`)
+  if ((await files.kind(cli)).kind !== "file") return refused(`The Tauri CLI is not at ${cli}: run bun install.`)
+  const node = asked.node
+  if (node === null) return refused("The Tauri CLI runs on Node, and node is not on the PATH.")
+  const conf = await confOf(files, repo)
+  if (typeof conf === "string") return refused(conf)
+  const env = await androidEnv(world)
+  const envMap = new Map(env)
+  if (!envMap.has("ANDROID_HOME")) return refused("ANDROID_HOME is not set and no Android SDK was found on this Mac.")
+  if (!envMap.has("NDK_HOME")) return refused("NDK_HOME is not set and no Android NDK was found under the Android SDK.")
+  if (!envMap.has("JAVA_HOME")) return refused("JAVA_HOME is not set and no OpenJDK was found on this Mac.")
+  const run = (args: readonly string[]) => processes.run(tauri(node, cli, shell, args, env), null)
+  const made = await run(["android", "init", "--ci"])
+  if (!succeeded(made)) return refused(`The Android project was not made: ${outputWords(made)}`)
+  const manifestPath = `${repo}/${ANDROID_MANIFEST}`
+  const patchedManifest = patchAndroidManifest(decoded(await files.read(manifestPath)))
+  await files.writeAtomic(manifestPath, encoded(patchedManifest))
+  const refusals = manifestRefusals(patchedManifest)
+  if (refusals.length > 0) return refused(`${manifestPath} is not what ${conf.name} needs:\n${refusals.map((why) => `- ${why}`).join("\n")}`)
+  const gradlePath = `${repo}/${ANDROID_GRADLE}`
+  const api = await highestPlatformApi(files, envMap.get("ANDROID_HOME") ?? null)
+  const patchedGradle = patchAndroidGradle(decoded(await files.read(gradlePath)), api)
+  await files.writeAtomic(gradlePath, encoded(patchedGradle))
+  const buildTaskPath = `${repo}/${ANDROID_GENERATED}/buildSrc/src/main/java/${conf.identifier.replaceAll(".", "/")}/kotlin/BuildTask.kt`
+  if ((await files.kind(buildTaskPath)).kind === "file") {
+    const patchedTask = patchAndroidBuildTask(decoded(await files.read(buildTaskPath)), cli)
+    await files.writeAtomic(buildTaskPath, encoded(patchedTask))
+  }
+  const mainActivityPath = `${repo}/${ANDROID_GENERATED}/app/src/main/java/${conf.identifier.replaceAll(".", "/")}/MainActivity.kt`
+  if ((await files.kind(mainActivityPath)).kind === "file") {
+    const patchedActivity = patchAndroidMainActivity(decoded(await files.read(mainActivityPath)))
+    await files.writeAtomic(mainActivityPath, encoded(patchedActivity))
+  }
+  return { kind: "prepared", conf, gradle: patchedGradle, run }
+}
+
+export const buildForAndroid = async (world: PhoneWorld, asked: AndroidBuildAsked): Promise<AndroidBuilt> => {
+  const prepared = await preparedProject(world, asked, "run bun run build:phone-android, which builds it first.")
+  if (prepared.kind === "refused") return prepared
+  const apk = apkOf(asked.repo)
+  const built = await prepared.run(["android", "build", "--debug", "--apk", "--target", ANDROID_TARGET, "--ci"])
+  if (!succeeded(built)) return refused(`The app did not build for Android: ${outputWords(built)}`)
+  if ((await world.files.kind(apk)).kind !== "file") return refused(`The Android build finished, but no APK was written at ${apk}.`)
+  return { kind: "built", apk }
+}
+
+export type AndroidReleaseAsked = AndroidBuildAsked & { readonly versionCode: string }
+
+export type AndroidReleased = { readonly kind: "built"; readonly apk: string; readonly versionCode: number; readonly versionName: string } | Refused
+
+type ReleaseExpected = { readonly identifier: string; readonly versionCode: number; readonly versionName: string }
+
+const MOST_VERSION_CODE = 2_100_000_000
+
+const MOST_APK_BYTES = 1024 * 1024 * 1024
+
+const RELEASE_OUTPUTS = `${ANDROID_GENERATED}/app/build/outputs/apk/universal/release`
+
+const RELEASE_VARIANT = "universalRelease"
+
+const UNSIGNED_APK = "app-universal-release-unsigned.apk"
+
+const ANDROID_ICON = `${SHELL}/icons/icon.png`
+
+const SCRATCH_ICONS = ".cache/phone/android-icons"
+
+const ANDROID_RES = `${ANDROID_GENERATED}/app/src/main/res`
+
+export const ANDROID_UNSIGNED = ".cache/tend/phone/android/unsigned.apk"
+
+export const versionCodeOf = (text: string): number | null => (/^[1-9]\d{0,9}$/.test(text) && Number(text) <= MOST_VERSION_CODE ? Number(text) : null)
+
+export const releaseRecordRefusals = (text: string, expected: ReleaseExpected): readonly string[] => {
+  const record = (() => {
+    try {
+      return JSON.parse(text) as unknown
+    } catch {
+      return null
+    }
+  })()
+  if (typeof record !== "object" || record === null) return ["it is not JSON"]
+  const { applicationId, variantName, elements } = record as { readonly applicationId?: unknown; readonly variantName?: unknown; readonly elements?: unknown }
+  const apks = Array.isArray(elements) ? elements : []
+  if (apks.length !== 1) return [`it lists ${apks.length} APKs, not one universal APK`]
+  const { versionCode, versionName, outputFile } = (apks[0] ?? {}) as { readonly versionCode?: unknown; readonly versionName?: unknown; readonly outputFile?: unknown }
+  const needs: readonly (readonly [boolean, string])[] = [
+    [applicationId === expected.identifier, `its application id is ${String(applicationId)}, not ${expected.identifier}`],
+    [variantName === RELEASE_VARIANT, `it is the ${String(variantName)} build, not ${RELEASE_VARIANT}`],
+    [versionCode === expected.versionCode, `its version code is ${String(versionCode)}, not ${expected.versionCode}`],
+    [versionName === expected.versionName, `its version name is ${String(versionName)}, not ${expected.versionName}`],
+    [outputFile === UNSIGNED_APK, `its APK is ${String(outputFile)}, not the unsigned ${UNSIGNED_APK}`],
+  ]
+  return needs.flatMap(([held, why]) => (held ? [] : [why]))
+}
+
+const withTendIcons = async (files: Files, repo: string): Promise<void> => {
+  for (const folder of await files.list(`${repo}/${SCRATCH_ICONS}/android`)) {
+    for (const icon of await files.list(folder)) await files.writeAtomic(`${repo}/${ANDROID_RES}/${nameOf(folder)}/${nameOf(icon)}`, await files.read(icon))
+  }
+}
+
+export const buildAndroidRelease = async (world: PhoneWorld, asked: AndroidReleaseAsked): Promise<AndroidReleased> => {
+  const { files } = world
+  const { repo } = asked
+  const unsigned = `${repo}/${ANDROID_UNSIGNED}`
+  await files.remove(unsigned)
+  const versionCode = versionCodeOf(asked.versionCode)
+  if (versionCode === null) return refused(`${JSON.stringify(asked.versionCode)} is not an Android version code: give a whole number from 1 to ${MOST_VERSION_CODE}, higher than the last one shipped.`)
+  const prepared = await preparedProject(world, asked, "run bun run build:page first.")
+  if (prepared.kind === "refused") return prepared
+  if (prepared.gradle.includes("signingConfig")) return refused(`${repo}/${ANDROID_GRADLE} signs the release itself, and this build makes an unsigned APK for a separate signing step: remove its signingConfig.`)
+  await files.remove(`${repo}/${SCRATCH_ICONS}`)
+  const drawn = await prepared.run(["icon", `${repo}/${ANDROID_ICON}`, "--output", `${repo}/${SCRATCH_ICONS}`])
+  if (!succeeded(drawn)) return refused(`Tend's icon was not drawn for Android: ${outputWords(drawn)}`)
+  await withTendIcons(files, repo)
+  const outputs = `${repo}/${RELEASE_OUTPUTS}`
+  await files.remove(outputs)
+  const expected: ReleaseExpected = { identifier: prepared.conf.identifier, versionCode, versionName: VERSION_PIN }
+  const config = JSON.stringify({ version: VERSION_PIN, bundle: { android: { versionCode } } })
+  const built = await prepared.run(["android", "build", "--apk", "--ci", "--config", config])
+  if (!succeeded(built)) return refused(`The release did not build for Android: ${outputWords(built)}`)
+  const recordPath = `${outputs}/output-metadata.json`
+  if ((await files.kind(recordPath)).kind !== "file") return refused(`The Android build finished, but wrote no ${recordPath}.`)
+  const refusals = releaseRecordRefusals(decoded(await files.read(recordPath)), expected)
+  if (refusals.length > 0) return refused(`${recordPath} is not the release asked for:\n${refusals.map((why) => `- ${why}`).join("\n")}`)
+  const apk = `${outputs}/${UNSIGNED_APK}`
+  if ((await files.kind(apk)).kind !== "file") return refused(`The Android build finished, but no APK was written at ${apk}.`)
+  const copied = await files.copyPrivate(apk, unsigned, MOST_APK_BYTES)
+  if (copied.kind === "over") return refused(`${apk} is over ${copied.most} bytes, more than any phone app of Tend's should be.`)
+  return { kind: "built", apk: unsigned, versionCode, versionName: VERSION_PIN }
+}
+
+type Adb = (args: readonly string[]) => Promise<Output>
+
+const adbOf = (world: PhoneWorld, adb: string, env: readonly (readonly [string, string])[]): Adb => (args) =>
+  world.processes.run({ program: adb, args, cwd: "/", env, stdin: new Uint8Array() } satisfies Command, null)
+
+const runningEmulators = (stdout: string): readonly string[] =>
+  stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.endsWith("\tdevice") || /\s+device$/.test(line))
+    .map((line) => line.split(/\s+/)[0]!)
+    .filter((serial) => serial.startsWith("emulator-"))
+
+const findRunningDevice = async (adb: Adb, device: AndroidDevice): Promise<string | null | Refused> => {
+  const listed = await adb(["devices"])
+  if (!succeeded(listed)) return refused(`Android devices could not be listed: ${outputWords(listed)}`)
+  const serials = runningEmulators(decoded(listed.stdout))
+  for (const serial of serials) {
+    const avd = await adb(["-s", serial, "emu", "avd", "name"])
+    if (succeeded(avd)) {
+      const name = decoded(avd.stdout).split(/\r?\n/)[0]?.trim() ?? ""
+      if (name === device.avd) return serial
+    }
+  }
+  return serials.length === 1 ? serials[0]! : null
+}
+
+const ofScheme = (link: string): boolean => {
+  try {
+    return new URL(link).protocol === `${SCHEME}:`
+  } catch {
+    return false
+  }
+}
+
+const singleQuoted = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`
+
+export const startAndroidOn = async (world: PhoneWorld, asked: AndroidStartAsked): Promise<AndroidStarted> => {
+  const { device } = asked
+  if (asked.adb === null) return refused("adb is not on the PATH.")
+  const conf = await confOf(world.files, asked.repo)
+  if (typeof conf === "string") return refused(conf)
+  const apk = apkOf(asked.repo)
+  if ((await world.files.kind(apk)).kind !== "file") return refused(`${apk} is not built: run bun run build:phone-android first.`)
+  const env = await androidEnv(world)
+  const adb = adbOf(world, asked.adb, env)
+  const serial = await findRunningDevice(adb, device)
+  if (serial !== null && typeof serial !== "string") return serial
+  if (serial === null) return refused(`${device.name} (${device.avd}) is not running: start the Android emulator first (emulator -avd ${device.avd}).`)
+  const installed = await adb(["-s", serial, "install", "-r", apk])
+  if (!succeeded(installed)) return refused(`${conf.name} was not installed on ${device.name}: ${outputWords(installed)}`)
+  const launched = await adb(["-s", serial, "shell", "am", "start", "-n", `${conf.identifier}/.MainActivity`])
+  if (!succeeded(launched)) return refused(`${conf.name} did not start on ${device.name}: ${outputWords(launched)}`)
+  return { kind: "started", name: device.name, serial }
+}
+
+export const openAndroidOn = async (world: PhoneWorld, asked: AndroidOpenAsked): Promise<AndroidOpened> => {
+  const { device, link } = asked
+  if (!ofScheme(link)) return refused(`${JSON.stringify(link)} is not a ${SCHEME}:// link, and the app opens only those.`)
+  if (asked.adb === null) return refused("adb is not on the PATH.")
+  const env = await androidEnv(world)
+  const adb = adbOf(world, asked.adb, env)
+  const serial = await findRunningDevice(adb, device)
+  if (serial !== null && typeof serial !== "string") return serial
+  if (serial === null) return refused(`${device.name} (${device.avd}) is not running: start the Android emulator first (emulator -avd ${device.avd}).`)
+  const opened = await adb(["-s", serial, "shell", `am start -a android.intent.action.VIEW -d ${singleQuoted(link)} dev.tend.window`])
+  if (!succeeded(opened)) return refused(`The link was not opened on ${device.name}: ${outputWords(opened)}`)
+  return { kind: "opened", name: device.name, serial }
+}

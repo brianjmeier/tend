@@ -1,0 +1,50 @@
+import { describe, expect, test } from "bun:test"
+
+import { AskId, RoleId, TendyId, ToolkitId, type Ask } from "../../protocol/src/index"
+import { OPEN_ASKS_OF_ITS_TENDY, openAsksOf, type OpenAsksRead } from "./open-asks"
+import { personCaller, toolkitCaller, type Caller } from "./ports"
+
+const FERN = TendyId.spelled("t-fern")
+const MOSS = TendyId.spelled("t-moss")
+
+const askOf = (id: string, from: TendyId, key: string | null, askedBy: Ask["askedBy"]): Ask => ({
+  id: AskId.spelled(id),
+  from,
+  askedBy,
+  key,
+  holdsUp: null,
+  version: 1,
+  changes: [],
+  overdue: false,
+  argument: { kind: "none" },
+  context: "Which shelf?",
+  questions: [],
+  wait: { kind: "blocks" },
+  raisedAt: "2026-01-05T09:00:00.000Z",
+  answerBy: "2026-01-05T10:00:00.000Z",
+  field: { kind: "choice" },
+})
+
+const OPEN: readonly Ask[] = [askOf("ask-1", FERN, "shed", "tendy"), askOf("ask-2", MOSS, "moss", "tendy"), askOf("ask-3", FERN, null, "program"), askOf("ask-4", FERN, "safe", "safety"), askOf("ask-5", FERN, "lamp", "tendy")]
+
+const FERNS: OpenAsksRead = { kind: "asks", asks: [{ key: "shed", ask: AskId.spelled("ask-1") }, { key: "lamp", ask: AskId.spelled("ask-5") }] }
+
+const fern: Caller = { kind: "tendy", who: { kind: "tendy", tendy: FERN }, role: RoleId.spelled("keeper"), garden: FERN }
+
+describe("openAsksOf decides, for the fake garden and the daemon alike, whose open asks a caller reads", () => {
+  test("a Tendy reads its own keyed asks in the order raised, with none of its program's, none raised in Safety's name and none of another Tendy", () => {
+    expect(openAsksOf(fern, OPEN)).toEqual(FERNS)
+  })
+
+  test("a toolkit's own code, a published read and a listener alike, reads the asks of its garden's Tendy", () => {
+    expect(openAsksOf(toolkitCaller(FERN), OPEN)).toEqual(FERNS)
+  })
+
+  test("the person and a supervisor read none, refused in words", () => {
+    const supervisor: Caller = { kind: "supervisor", who: { kind: "tend" }, toolkit: ToolkitId.spelled("watch"), owner: FERN, covers: "owner", role: null, garden: FERN }
+    expect([openAsksOf(personCaller(FERN), OPEN), openAsksOf(supervisor, OPEN)]).toEqual([
+      { kind: "refused", why: OPEN_ASKS_OF_ITS_TENDY },
+      { kind: "refused", why: OPEN_ASKS_OF_ITS_TENDY },
+    ])
+  })
+})

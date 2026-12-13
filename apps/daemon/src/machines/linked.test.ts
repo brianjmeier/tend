@@ -1,0 +1,45 @@
+import { describe, expect, test } from "bun:test"
+
+import { refusesNothing } from "../../../../packages/tend/src/declare"
+import type { MachineId } from "../../../../packages/world/src/index"
+import { LINKED_SETTING, MACHINES_LINKED, readLinked } from "./linked"
+
+describe("the machine you sit ats.linked setting", () => {
+  test("it is Tend's own json setting, an empty map until the person names a machine", () => {
+    expect(LINKED_SETTING).toEqual({ id: MACHINES_LINKED, label: "Linked machines", default: {}, control: { kind: "json" }, critical: { why: "it lets Tend reach and run on another machine" }, refuses: refusesNothing })
+    expect(String(MACHINES_LINKED)).toBe("machines.linked")
+  })
+
+  test("it reads as each machine and the ssh host alias that reaches it", () => {
+    expect(readLinked({ devbox: "tend-devbox", "vm-2": "ubuntu@vm2.internal" })).toEqual({
+      kind: "read",
+      linked: new Map([["devbox" as MachineId, "tend-devbox"], ["vm-2" as MachineId, "ubuntu@vm2.internal"]]),
+    })
+    expect(readLinked({})).toEqual({ kind: "read", linked: new Map() })
+  })
+
+  test("a value that is not a map from names to hosts is refused in words", () => {
+    const why = "machines.linked must map each machine's name to the ssh host that reaches it, as { \"devbox\": \"devbox-host\" }"
+    for (const value of [null, "devbox", ["devbox"], 3, { devbox: 3 }, { devbox: { host: "tend-devbox" } }]) expect(readLinked(value)).toEqual({ kind: "refused", why })
+  })
+
+  test("a name that is not a machine's is refused naming it", () => {
+    expect(readLinked({ "dev box": "tend-devbox" })).toEqual({ kind: "refused", why: "machines.linked names dev box, which is not a machine's name: letters, digits, dots and dashes, at most 64" })
+  })
+
+  test("Home's own name is refused: Home does not link to itself", () => {
+    expect(readLinked({ local: "tend-local" })).toEqual({ kind: "refused", why: "machines.linked names local, which is this machine, the one you sit at: name each other machine by its own name" })
+  })
+
+  test("a host the ssh pipe would refuse is refused in the pipe's words", () => {
+    expect(readLinked({ devbox: "-oProxyCommand=sh" })).toEqual({
+      kind: "refused",
+      why: "machines.linked: the ssh host of devbox is not a host alias: one of letters, digits and ._@+-, starting with a letter or digit, at most 255 long",
+    })
+  })
+
+  test("every refusal is said at once", () => {
+    const read = readLinked({ local: "a", "dev box": "b", vm: "" })
+    expect(read.kind === "refused" ? read.why.split("; ") : []).toHaveLength(3)
+  })
+})

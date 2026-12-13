@@ -1,0 +1,84 @@
+import { describe, expect, test } from "bun:test"
+
+import { handFacts, HEAD, person, reviewed, threadOf } from "../github/fixtures"
+import type { PrFacts } from "../github/facts"
+import { gates } from "./gates"
+import { owes, unread } from "./owes"
+import { DEFAULT_RULINGS, SETTINGS, type Rulings } from "./rulings"
+
+const SCENES: readonly (readonly [string, PrFacts])[] = [
+  [
+    "approved with feedback",
+    handFacts({
+      reviews: [reviewed("R1", person("ana"), "APPROVED", HEAD)],
+      threads: [threadOf("T1", person("kim"), {})],
+    }),
+  ],
+  ["unapproved", handFacts({ reviews: [] })],
+  ["unapproved with feedback", handFacts({ reviews: [], threads: [threadOf("T1", person("kim"), {})] })],
+  ["stacked", handFacts({ baseRef: "robin/base" })],
+  ["adr", handFacts({ labels: ["adr"] })],
+]
+
+const outcomes = (rulings: Rulings): ReadonlyMap<string, string> =>
+  new Map(
+    SCENES.flatMap(([scene, facts]) => {
+      const owed = owes(facts, rulings, [], [])
+      return [
+        [`${scene}: owes`, JSON.stringify(owed.kind === "owed" ? owed.debts.map((debt) => debt.id) : [])] as const,
+        [`${scene}: follow-ups`, JSON.stringify(owed.followUps.map((debt) => debt.id))] as const,
+        [`${scene}: unread`, JSON.stringify(unread(facts, rulings, [], []).map((finding) => finding.id))] as const,
+        ...gates(facts, rulings).gates.map((one) => [`${scene}: ${one.gate}`, String(one.passes)] as const),
+      ]
+    }),
+  )
+
+const changedBy = (flipped: Partial<Rulings>): readonly string[] => {
+  const before = outcomes(DEFAULT_RULINGS)
+  const after = outcomes({ ...DEFAULT_RULINGS, ...flipped })
+  return [...before].filter(([name, value]) => after.get(name) !== value).map(([name]) => name)
+}
+
+describe("the rulings, as a set", () => {
+  test("each ruling flipped alone changes exactly the outcomes it names", () => {
+    expect({
+      followUpsOnceApproved: changedBy({ followUpsOnceApproved: false }),
+      landNeedsApproval: changedBy({ landNeedsApproval: false }),
+      stackedStayDrafts: changedBy({ stackedStayDrafts: false }),
+      adrLabel: changedBy({ adrLabel: "" }),
+      readFirst: changedBy({ readFirst: true }),
+    }).toEqual({
+      followUpsOnceApproved: ["approved with feedback: owes", "approved with feedback: follow-ups"],
+      landNeedsApproval: ["unapproved: approved", "unapproved with feedback: approved"],
+      stackedStayDrafts: ["stacked: unstacked"],
+      adrLabel: ["adr: notAdr"],
+      readFirst: ["unapproved with feedback: owes", "unapproved with feedback: unread"],
+    })
+  })
+
+  test("another ADR label moves the ADR gate to that label", () => {
+    const relabelled = { ...DEFAULT_RULINGS, adrLabel: "decision" }
+    expect([gates(handFacts({ labels: ["adr"] }), relabelled).lands, gates(handFacts({ labels: ["decision"] }), relabelled).lands]).toEqual([true, false])
+  })
+
+  test("every ruling the person can set is a declared setting with a label, its default and a control that can write it", () => {
+    expect(SETTINGS.map((one) => [one.id, one.default, one.control.kind])).toEqual([
+      ["pr.followUpsOnceApproved", true, "toggle"],
+      ["pr.landNeedsApproval", true, "toggle"],
+      ["pr.stackedStayDrafts", true, "toggle"],
+      ["pr.adrLabel", "adr", "text"],
+      ["pr.readFirst", false, "toggle"],
+    ])
+    expect(SETTINGS.every((one) => one.label.length > 0)).toBe(true)
+  })
+
+  test("every ruling that reaches landing or what the Fixer is told asks the person first when pressed on a board", () => {
+    expect(SETTINGS.map((one) => [one.id, one.critical?.why ?? null])).toEqual([
+      ["pr.followUpsOnceApproved", "it turns reading first off for a pull request once anyone approves it"],
+      ["pr.landNeedsApproval", "it decides which pull requests may land without you"],
+      ["pr.stackedStayDrafts", "it decides which pull requests may land without you"],
+      ["pr.adrLabel", "it decides which pull requests may land without you"],
+      ["pr.readFirst", "it decides whether others' comments reach the Fixer before a reader weighs them"],
+    ])
+  })
+})

@@ -1,0 +1,81 @@
+import { describe, expect, test } from "bun:test"
+
+import { AskId, RoleId, TendyId, type RoleInfo, type WorkState } from "../../protocol/src/index"
+import { fixture } from "./fake"
+import { activityOf, boardOf, faceOf, offeredFirstOf, type Activity, type Face } from "./index"
+
+const SINCE = "2026-11-11T11:00:00Z"
+
+describe("a face", () => {
+  const NEEDS: Face = { state: "needs", dot: "you", pose: "attentive", word: "needs you" }
+  const cases: readonly (readonly [string, WorkState, boolean, Face])[] = [
+    ["working", { kind: "working", verb: "reading" }, false, { state: "working", dot: "none", pose: "working", word: "working" }],
+    ["waiting on the person, with a call on them", { kind: "waitingOnYou", ask: AskId.spelled("ask-1"), since: SINCE }, true, NEEDS],
+    ["waiting on the person, its ask gone", { kind: "waitingOnYou", ask: AskId.spelled("ask-1"), since: SINCE }, false, { state: "idle", dot: "none", pose: "quiet", word: "idle" }],
+    ["choosing a machine, with a call on the person", { kind: "chooses", to: "devbox" }, true, NEEDS],
+    ["stalled under an hour", { kind: "stalled", silentFor: 18 * 60_000 }, false, { state: "idle", dot: "stall", pose: "quiet", word: "silent 18 min" }],
+    ["stalled for hours", { kind: "stalled", silentFor: 150 * 60_000 }, false, { state: "idle", dot: "stall", pose: "quiet", word: "silent 2 h" }],
+    ["waiting for a step", { kind: "waits", forStep: "spec" }, false, { state: "idle", dot: "none", pose: "quiet", word: "waits for spec" }],
+    ["idle", { kind: "idle" }, false, { state: "idle", dot: "none", pose: "quiet", word: "idle" }],
+    ["idle, with an ask it went ahead on", { kind: "idle" }, true, NEEDS],
+    ["stopped by the daemon", { kind: "stoppedByDaemon", revival: { kind: "untried" } }, false, { state: "idle", dot: "none", pose: "quiet", word: "interrupted by a restart" }],
+    ["stopped by the daemon, its revival refused, Automations off", { kind: "stoppedByDaemon", revival: { kind: "refused", why: "its role is gone" } }, false, { state: "idle", dot: "none", pose: "quiet", word: "not revived after a restart" }],
+    ["stopped by the daemon, its revival refused, calling on the person", { kind: "stoppedByDaemon", revival: { kind: "refused", why: "its role is gone" } }, true, NEEDS],
+    ["held for an agent", { kind: "held", until: { kind: "checking" } }, false, { state: "idle", dot: "none", pose: "quiet", word: "waiting for an agent" }],
+  ]
+
+  cases.forEach(([name, state, calls, face]) => {
+    test(`resolves ${name}`, () => {
+      expect(faceOf(state, calls)).toEqual(face)
+    })
+  })
+})
+
+describe("what a Tendy is doing", () => {
+  const of = (id: string) => activityOf(fixture(), TendyId.spelled(id))
+
+  test("a turn in flight is working, a silent, held or cut Tendy is stuck, and every other is resting", () => {
+    expect([of("t-moss"), of("t-ember"), of("t-dusk-otter"), of("t-quiet-heron"), of("t-tidal-wren")]).toEqual(["working", "stuck", "resting", "resting", "resting"])
+    const turned = (state: WorkState): Activity => {
+      const data = fixture()
+      const otter = TendyId.spelled("t-dusk-otter")
+      return activityOf({ tendies: data.tendies.map((tendy) => (tendy.id === otter ? { ...tendy, state } : tendy)) }, otter)
+    }
+    expect([turned({ kind: "stalled", silentFor: 18 * 60_000 }), turned({ kind: "held", until: { kind: "checking" } }), turned({ kind: "stoppedByDaemon", revival: { kind: "untried" } })]).toEqual(["stuck", "stuck", "stuck"])
+  })
+
+  test("a Tendy whose helper is at work is working, whatever it is itself", () => {
+    expect([of("t-fern"), of("t-reed")]).toEqual(["working", "resting"])
+  })
+})
+
+describe("the role Start a Tendy offers first", () => {
+  const role = (id: string, offeredFirst: boolean, pickable: boolean): RoleInfo => ({ id: RoleId.spelled(id), name: id, palette: "role-1", offeredFirst, pickable, worksIn: "folder" })
+
+  test("is the one pickable role that says so, wherever it sits; none is offered first when no pickable role says it, or when two do", () => {
+    expect([
+      offeredFirstOf([role("fixer", false, true), role("planner", true, true), role("reviewer", false, true)]),
+      offeredFirstOf([role("planner", true, false), role("fixer", false, true)]),
+      offeredFirstOf([role("planner", true, true), role("builder", true, true)]),
+      offeredFirstOf([]),
+    ]).toEqual([RoleId.spelled("planner"), null, null, null])
+  })
+})
+
+describe("the board a subject opens", () => {
+  const data = fixture()
+
+  test("Home opens the board of the one Tendy with no parent", () => {
+    expect(boardOf(data, { kind: "home" })).toBe(data.tendies.find((tendy) => tendy.parent === null)!.board)
+  })
+
+  test("a Tendy opens its own board", () => {
+    const tendy = data.tendies[1]!
+    expect(boardOf(data, { kind: "tendy", tendy: tendy.id })).toBe(tendy.board)
+  })
+
+  test("a Tendy the data does not hold, and Settings, open nothing", () => {
+    expect(boardOf(data, { kind: "tendy", tendy: TendyId.spelled("t-gone") })).toBeNull()
+    expect(boardOf(data, { kind: "settings" })).toBeNull()
+  })
+})

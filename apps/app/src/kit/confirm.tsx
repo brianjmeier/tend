@@ -1,0 +1,59 @@
+import type { ReactNode } from "react"
+
+import type { IconName } from "./icons"
+import { Icon } from "./icons"
+import { useCover } from "./use-overlay-focus"
+import { Press, pressClass, type PressKind } from "./primitives"
+
+declare const ANSWERED: unique symbol
+
+export type Confirmed = { readonly [ANSWERED]: true }
+
+const CONFIRMED = {} as Confirmed
+
+export function Confirm({
+  title,
+  children,
+  verb,
+  icon,
+  press,
+  onConfirm,
+  onCancel,
+}: {
+  readonly title: string
+  readonly children: ReactNode
+  readonly verb: string
+  readonly icon: IconName
+  readonly press: Extract<PressKind, "primary" | "danger">
+  readonly onConfirm: ((confirmed: Confirmed) => void) | null
+  readonly onCancel: () => void
+}) {
+  const cover = useCover("input, button", onCancel)
+  return (
+    <div {...cover} className="fixed inset-0 z-[var(--z-dialog)] dims-in grid place-items-center bg-scrim">
+      <form
+        role="alertdialog"
+        aria-modal="true"
+        aria-label={title}
+        className="covers-in w-[360px] max-w-[calc(100vw-32px)] rounded-palette bg-surface p-4 shadow-pop"
+        onClick={(event) => event.stopPropagation()}
+        onSubmit={(event) => {
+          event.preventDefault()
+          onConfirm?.(CONFIRMED)
+        }}
+      >
+        <div className="text-pane-title font-semibold text-ink">{title}</div>
+        <div className="mt-1 text-ui text-muted">{children}</div>
+        <div className="mt-4 flex justify-end gap-2">
+          <Press kind="quiet" icon="x" onClick={onCancel}>
+            Cancel
+          </Press>
+          <button type="submit" disabled={onConfirm === null} className={pressClass(press)}>
+            <Icon name={icon} size={14} />
+            {verb}
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
