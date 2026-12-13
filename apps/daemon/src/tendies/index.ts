@@ -1733,10 +1733,14 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return orderedAfter(order, tendy, after, (id) => id !== tendy && liveParentOf(id) === back.parent)
   }
 
-  const commitRoster = async (parts: ReadonlyMap<PartKey, Json | null>, ids: readonly TendyId[], changed: readonly Kept[]): Promise<void> => {
-    await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...ids] }], ...parts, ...changed.map((record): [PartKey, Json] => [keyOf(record.id), record])]))
+  const commitRoster = async (next: Snoozes, yard: TendyId | null, ids: readonly TendyId[], changed: readonly Kept[]): Promise<void> => {
+    const yardParts: [PartKey, Json][] = yard === null || yard === backyardId ? [] : [[BACKYARD, yard]]
+    await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...ids] }], [SNOOZES, snoozesPart(next)], ...yardParts, ...changed.map((record): [PartKey, Json] => [keyOf(record.id), record])]))
     order.splice(0, order.length, ...ids)
     changed.forEach((record) => records.set(record.id, record))
+    snoozed.clear()
+    next.forEach((one, garden) => snoozed.set(garden, one))
+    if (yard !== null) backyardId = yard
     touched()
   }
 
@@ -1746,8 +1750,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const ids = back !== null && back.parent === asleep.place.parent ? placedBack(ended.id, back) : order
     const rest = new Map(snoozed)
     rest.delete(ended.id)
-    await commitRoster(new Map([[SNOOZES, snoozesPart(rest)]]), ids, [ended])
-    snoozed.delete(ended.id)
+    await commitRoster(rest, null, ids, [ended])
   }
 
   const backyardOf = (home: TendyId, role: RoleId): Live => {
@@ -1779,10 +1782,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       const one: Snoozed = { id: `s-${world.ids.mint()}`, until: asked.until, at: at(), by: asked.by, why: asked.why, place: { parent: entry.parent, earlier: earlierOf(order, entry.id, entry.parent, liveParentOf), above: asked.above } }
       const next = new Map(snoozed).set(entry.id, one)
       const ids = [...order.filter((id) => id !== entry.id), ...(made === null ? [] : [made.id]), entry.id]
-      const yardParts: [PartKey, Json][] = made === null ? [] : [[BACKYARD, made.id]]
-      await commitRoster(new Map<PartKey, Json | null>([[SNOOZES, snoozesPart(next)], ...yardParts]), ids, [...(made === null ? [] : [made]), { ...entry, parent: yard }])
-      snoozed.set(entry.id, one)
-      backyardId = yard
+      await commitRoster(next, yard, ids, [...(made === null ? [] : [made]), { ...entry, parent: yard }])
       return { kind: "snoozed", snoozed: one }
     })
 
@@ -1798,8 +1798,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       if (refusing !== null) return refusedWith(refusing.kind, refusing.why)
       const rest = new Map(snoozed)
       rest.delete(garden)
-      await commitRoster(new Map([[SNOOZES, snoozesPart(rest)]]), placedBack(garden, back), [{ ...entry, parent: back.parent }])
-      snoozed.delete(garden)
+      await commitRoster(rest, null, placedBack(garden, back), [{ ...entry, parent: back.parent }])
       return { kind: "woken", snoozed: one, parent: back.parent }
     })
 

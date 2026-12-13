@@ -32,6 +32,7 @@ import { faultWords, worktrees, type Worktrees } from "../worktrees/index"
 import { type Role } from "../../../../packages/tend/src/role"
 import { holding, programToolsFor, programToolsOf, type KeptCarry } from "../../../../packages/tend/src/holding"
 import { nameKey, tendiesNamed, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
+import { BACKYARD_NAME } from "./snoozes"
 import { BACK_ASKED, BACK_PERSON, BACKGROUND_WORK, CONTINUE_WORDS, RECORD_WAIT_MS, UNSTARTED_WRITE, DELETION_PROPOSED_BY_A_TENDY, homeRunsThereWords, homeRunsWords, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
 import type { Stamp } from "./home-rule"
 import { nameOf, PLANT_NAMES } from "./names"
@@ -96,6 +97,8 @@ const stateWriter = async (world: World): Promise<Writer> => {
   return opened.writer
 }
 
+type Sighting = { readonly backyard: TendyId | null; readonly gardens: readonly (readonly [TendyId, TendyId | null, boolean])[] }
+
 type Bench = {
   readonly roster: Tendies
   readonly program: FakeProgram
@@ -114,6 +117,7 @@ type Bench = {
   readonly dismissed: TendyId[]
   readonly asides: readonly (readonly [TendyId, Stamp, "running" | "ended"])[]
   touches(): number
+  sightings(): readonly Sighting[]
   rows(tendy: TendyId): Promise<readonly Json[]>
   stop(): Promise<void>
   forkRead(): void
@@ -318,8 +322,12 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   let gate: (key: PartKey, value: Json | null, was: Json | null) => string | null = () => null
   const writer = setup.gated ? homeGated(own, (key, value, was) => gate(key, value, was)) : own
   let touches = 0
+  const sightings: Sighting[] = []
+  let sight: () => Sighting | null = () => null
   const touched = () => {
     touches += 1
+    const seen = sight()
+    if (seen !== null) sightings.push(seen)
   }
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
@@ -388,6 +396,11 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
       setup.reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`)
     },
   })
+  sight = () => {
+    if (opened.kind !== "opened") return null
+    const entries = opened.tendies.roster().entries
+    return { backyard: entries.find((one) => one.name === BACKYARD_NAME)?.id ?? null, gardens: entries.map((one) => [one.id, one.parent, one.snooze.kind === "snoozed" && one.snooze.with === one.id] as const) }
+  }
   const following = new AbortController()
   if (opened.kind === "opened") gate = homeWritesGate(opened.tendies, setup.machine)
   const followed = opened.kind === "opened" ? opened.tendies.follow(following.signal) : Promise.resolve()
@@ -398,7 +411,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     await runtime.dispose()
     await writer.close()
   }
-  return { opened, bench: { program: played, fake, writer, ran, choices, talks: kept, forgotten, proposed, repinned, trees, asked, waits, holds, dismissed, asides, touches: () => touches, rows, stop, forkRead: () => reading.resolve() } }
+  return { opened, bench: { program: played, fake, writer, ran, choices, talks: kept, forgotten, proposed, repinned, trees, asked, waits, holds, dismissed, asides, touches: () => touches, sightings: () => sightings, rows, stop, forkRead: () => reading.resolve() } }
 }
 
 const rootless = async (fake: FakeWorld, setup: Setup): Promise<Bench> => {
@@ -7192,6 +7205,21 @@ describe("a garden snoozed in this machine's Backyard", () => {
     expect((await b.roster.end(t, PERSON, "its work is done")).kind).toBe("done")
     const entry = b.roster.roster().entries.find((one) => one.id === f)!
     expect([entry.snooze.kind === "snoozed" ? entry.snooze.grewIn : null, b.roster.grewIn(f)]).toEqual([m, m])
+    await b.stop()
+  })
+
+  test("every touch of the roster sees a snoozed garden under the Backyard and only a snoozed one there, through the snooze, the wake and an end while asleep", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const m = await builderUnder(b, b.roster.root()!)
+    const g = await builderUnder(b, m)
+    const f = await builderUnder(b, m)
+    const from = b.sightings().length
+    await b.roster.snoozeInto({ garden: g, until: UNTIL, by: PERSON, why: "", above: [], role: GARDENER })
+    await b.roster.snoozeInto({ garden: f, until: UNTIL, by: PERSON, why: "", above: [], role: GARDENER })
+    await b.roster.wakeOut(g)
+    await b.roster.end(f, PERSON, "not needed")
+    const torn = b.sightings().slice(from).flatMap((seen) => seen.gardens.filter(([, parent, asleep]) => asleep !== (seen.backyard !== null && parent === seen.backyard)).map(([id]) => id))
+    expect([b.sightings().length > from, torn]).toEqual([true, []])
     await b.stop()
   })
 
