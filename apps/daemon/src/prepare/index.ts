@@ -49,7 +49,6 @@ const breaksWords = (preparing: Preparing, folder: string, broken: readonly Brok
   const named = `${broken.slice(0, MOST_NAMED).map(brokenWords).join("; ")}${moreWords(broken)}`
   const doesNot = `the code in ${folder} does not type-check against the SDK build ${preparing.build} carries, so the current build keeps running: ${named}.`
   if (under.kind === "compared") return `the code in ${folder} has type errors under the SDK build ${preparing.build} carries that it does not have under the running build, so the current build keeps running: ${named}. ${ASK}`
-  if (under.kind === "unnamed") return `${doesNot} The running build's SDK was not named, so errors it already had count too. ${ASK}`
   return `${doesNot} Whether the running build has these errors too is unknown (${under.why}), so they all count. ${ASK}`
 }
 
@@ -89,7 +88,7 @@ const isAbsolute = (path: string | undefined): path is string => path !== undefi
 export const prepareArgs = (args: readonly string[]): Asked | string => {
   const [flag, under, againstFlag, against] = args
   if (flag !== "--under" || !isAbsolute(under)) return `tend-daemon ${PREPARE_FLAG} needs an absolute --under <data folder>, not ${args.join(" ") || "nothing"}`
-  if (args.length === 2) return { under, against: { kind: "unnamed" } }
+  if (args.length === 2) return { under, against: { kind: "previous", under } }
   if (args.length === 4 && againstFlag === AGAINST_FLAG && isAbsolute(against)) return { under, against: { kind: "against", code: against } }
   return `tend-daemon ${PREPARE_FLAG} accepts ${AGAINST_FLAG} <absolute path to the running SDK> after the data folder, not ${args.slice(2).join(" ")}`
 }

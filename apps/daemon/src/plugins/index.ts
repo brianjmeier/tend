@@ -321,14 +321,15 @@ type Step =
 
 const bytesAt = async (files: Files, path: string): Promise<Uint8Array | null> => ((await files.kind(path)).kind === "file" ? files.read(path) : null)
 
-const placedNew = async (files: Files, stage: string, folder: string, file: string, bytes: Uint8Array): Promise<boolean> => {
-  const part = `${stage}/${file}`
+type Stage = { readonly at: string; made: boolean }
+
+const placedNew = async (files: Files, stage: Stage, folder: string, file: string, bytes: Uint8Array): Promise<boolean> => {
+  const part = `${stage.at}/${file}`
+  stage.made = true
   await files.createDirAll(parentOf(part))
   await files.writeAtomic(part, bytes)
   await files.createDirAll(parentOf(`${folder}/${file}`))
-  const placed = await files.placeNew(part, `${folder}/${file}`)
-  if (placed.kind === "taken") await files.remove(part)
-  return placed.kind === "placed"
+  return (await files.placeNew(part, `${folder}/${file}`)).kind === "placed"
 }
 
 const unchangedAt = async (files: Files, folder: string, file: string, bytes: Uint8Array, name: string): Promise<void> => {
@@ -346,7 +347,20 @@ const replaced = async (files: Files, folder: string, old: Placed, now: Uint8Arr
   return { kind: "removed", file: old.file, was: old.bytes }
 }
 
-const placed = async (files: Files, folder: string, stage: string, read: Read, seen: Seen, was: LockLine | null, done: Step[]): Promise<void> => {
+const stageWords = (stage: Stage, why: string): string => `Tend could not take out its staging folder ${stage.at}: ${why}`
+
+const unstaged = async (files: Files, stage: Stage): Promise<string | null> => {
+  if (!stage.made) return null
+  try {
+    await files.remove(stage.at)
+  } catch (error) {
+    return stageWords(stage, thrownWords(error))
+  }
+  stage.made = false
+  return null
+}
+
+const placed = async (files: Files, folder: string, stage: Stage, read: Read, seen: Seen, was: LockLine | null, done: Step[]): Promise<void> => {
   const name = read.manifest.name
   const fresh = new Map(read.placed.map((one) => [one.file, one.bytes]))
   const kept = new Set(seen.kept.map((one) => one.file))
@@ -354,6 +368,8 @@ const placed = async (files: Files, folder: string, stage: string, read: Read, s
     if (!(await placedNew(files, stage, folder, one.file, one.bytes))) refuse(yoursAlready(one.file))
     done.push({ kind: "added", file: one.file, bytes: one.bytes })
   }
+  const staged = await unstaged(files, stage)
+  if (staged !== null) refuse(staged)
   for (const old of seen.kept) {
     await unchangedAt(files, folder, old.file, old.bytes, name)
     done.push(await replaced(files, folder, old, fresh.get(old.file) ?? null))
@@ -395,13 +411,13 @@ const swappedUndone = async (files: Files, folder: string, step: StepOf<"swapped
   return []
 }
 
-const removedUndone = async (files: Files, folder: string, stage: string, step: StepOf<"removed">): Promise<readonly string[]> => {
+const removedUndone = async (files: Files, folder: string, stage: Stage, step: StepOf<"removed">): Promise<readonly string[]> => {
   const now = await bytesAt(files, `${folder}/${step.file}`)
   if (now !== null) return sameBytes(now, step.was) ? [] : [step.file]
   return (await placedNew(files, stage, folder, step.file, step.was)) ? [] : [step.file]
 }
 
-const fileUndone = async (files: Files, folder: string, stage: string, step: Exclude<Step, StepOf<"locked">>): Promise<readonly string[]> => {
+const fileUndone = async (files: Files, folder: string, stage: Stage, step: Exclude<Step, StepOf<"locked">>): Promise<readonly string[]> => {
   if ((await linkAbove(files, folder, step.file)) !== null) return [step.file]
   if (step.kind === "added") return addedUndone(files, folder, step)
   if (step.kind === "swapped") return swappedUndone(files, folder, step)
@@ -410,7 +426,7 @@ const fileUndone = async (files: Files, folder: string, stage: string, step: Exc
 
 type Undone = { readonly left: readonly string[]; readonly failed: readonly string[] }
 
-const undone = async (files: Files, folder: string, stage: string, name: string, done: readonly Step[]): Promise<Undone> => {
+const undone = async (files: Files, folder: string, stage: Stage, name: string, done: readonly Step[]): Promise<Undone> => {
   const left: string[] = []
   const failed: string[] = []
   for (const step of [...done].reverse()) {
@@ -423,10 +439,30 @@ const undone = async (files: Files, folder: string, stage: string, name: string,
   return { left: left.sort(), failed }
 }
 
-const undoneWords = (outcome: Undone): string => {
+const undoneWords = (outcome: Undone, isStageGone: boolean): string => {
   if (outcome.failed.length > 0) return `Tend could not take out all it placed: ${outcome.failed.join(", and ")}`
-  if (outcome.left.length > 0) return `Tend took out what it placed, except what you changed while it loaded, which it kept as you wrote it: ${outcome.left.join(", ")}.`
-  return "Tend took out what it placed, so your folder is as it was."
+  if (outcome.left.length > 0) return `Tend took out what it placed, except what you changed while it loaded, which it kept as you wrote it: ${outcome.left.join(", ")}`
+  return isStageGone ? "Tend took out what it placed, so your folder is as it was" : "Tend took out what it placed"
+}
+
+const reloaded = async (ports: PluginPorts, folder: string): Promise<string | null> => {
+  const why = await ports.served(folder).then(
+    (serving) => (serving.kind === "refused" ? serving.why : null),
+    (problem: unknown) => thrownWords(problem),
+  )
+  return why === null ? null : `Tend could not load your folder again afterwards: ${why}`
+}
+
+const sentences = (first: string, rest: readonly (string | null)[]): string => {
+  const told = rest.flatMap((one) => (one === null || one === first ? [] : [one]))
+  return told.length === 0 ? first : `${[first, ...told].join(". ")}.`
+}
+
+const rollbackWords = async (ports: PluginPorts, folder: string, stage: Stage, name: string, done: readonly Step[]): Promise<readonly (string | null)[]> => {
+  if (done.length === 0) return [await unstaged(ports.files, stage)]
+  const outcome = await undone(ports.files, folder, stage, name, done)
+  const staged = await unstaged(ports.files, stage)
+  return [undoneWords(outcome, staged === null), staged, await reloaded(ports, folder)]
 }
 
 const holdsParts = async (files: Files, folder: string): Promise<boolean> => (await Promise.all(PARTS.map((part) => files.kind(`${folder}/${part}`)))).some((one) => one.kind === "folder")
@@ -440,23 +476,15 @@ const placedChecked = async (ports: PluginPorts, folder: string, read: Read, was
   const before = await ports.served(folder)
   if (before.kind === "refused" && (await holdsParts(ports.files, folder))) refuse(`your folder does not load as it is: ${before.why}. Put that right, then press again: Tend placed nothing of ${read.manifest.name}`)
   const seen = await stillAsLooked(ports, folder, read, was)
-  const stage = `${folder}/.tend-staging-${ports.ids.mint()}`
-  if ((await ports.files.kind(stage)).kind !== "missing") refuse(`${stage} already exists. Tend left it alone. Try again.`)
+  const stage: Stage = { at: `${folder}/.tend-staging-${ports.ids.mint()}`, made: false }
+  if ((await ports.files.kind(stage.at)).kind !== "missing") refuse(`${stage.at} already exists. Tend left it alone. Try again.`)
   const done: Step[] = []
   try {
     await placed(ports.files, folder, stage, read, seen, was, done)
     const wrong = definedWords(read.manifest, read.placed.map((one) => one.file), withoutOwn(before, was), await ports.served(folder))
     if (wrong !== null) refuse(wrong)
   } catch (error) {
-    if (done.length === 0) throw error
-    const outcome = await undone(ports.files, folder, stage, read.manifest.name, done)
-    const reloaded = await ports.served(folder).then(
-      () => [],
-      (problem: unknown) => [`loading your folder again failed: ${thrownWords(problem)}`],
-    )
-    refuse(`${thrownWords(error)}. ${undoneWords({ left: outcome.left, failed: [...outcome.failed, ...reloaded] })}`)
-  } finally {
-    await ports.files.remove(stage).catch(() => undefined)
+    refuse(sentences(thrownWords(error), await rollbackWords(ports, folder, stage, read.manifest.name, done)))
   }
 }
 

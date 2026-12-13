@@ -56,6 +56,7 @@ type Bench = {
   readonly newest: (commit: string) => void
   readonly duringFetch: (moment: Moment) => void
   readonly duringLoad: (moments: readonly Moment[]) => void
+  readonly answerLoads: (answers: readonly (Serving | null)[]) => void
 }
 
 const benchOf = async (wrap: (files: Files) => Files): Promise<Bench> => {
@@ -72,7 +73,7 @@ const benchOf = async (wrap: (files: Files) => Files): Promise<Bench> => {
   await write(files, `/commits/${THIRD}/toolkits/reviewers/index.ts`, "export default reviewers")
   await write(files, `/commits/${THIRD}/toolkits/reviewers/words.ts`, "export const words = 3")
   await write(files, "/mine/toolkits/lamp.ts", "export default lamp")
-  const state = { newest: FIRST, fetching: NOTHING, loading: [] as Moment[] }
+  const state = { newest: FIRST, fetching: NOTHING, loading: [] as Moment[], answers: [] as (Serving | null)[] }
   const fetch: Fetch = async (_address, revision) => {
     const commit = revision ?? state.newest
     await state.fetching(files)
@@ -91,7 +92,7 @@ const benchOf = async (wrap: (files: Files) => Files): Promise<Bench> => {
     carriers: () => [],
     served: async (folder) => {
       const moment = state.loading.shift() ?? NOTHING
-      const answer = await served(folder)
+      const answer = state.answers.shift() ?? (await served(folder))
       loads.push(answer)
       await moment(files)
       return answer
@@ -111,6 +112,9 @@ const benchOf = async (wrap: (files: Files) => Files): Promise<Bench> => {
     },
     duringLoad: (moments) => {
       state.loading = [...moments]
+    },
+    answerLoads: (answers) => {
+      state.answers = [...answers]
     },
   }
 }
@@ -141,6 +145,14 @@ const lockWritesThen = (left: { count: number }) => (files: Files): Files => ({
     if (path === "/mine/plugins.lock" && left.count === 0) throw new Error("the disk is full")
     if (path === "/mine/plugins.lock") left.count -= 1
     return files.writeAtomic(path, bytes)
+  },
+})
+
+const stagingHeld = (held: { on: boolean }) => (files: Files): Files => ({
+  ...files,
+  remove: async (path) => {
+    if (held.on && path.startsWith("/mine/.tend-staging-")) throw new Error("the staging folder is held open")
+    return files.remove(path)
   },
 })
 
@@ -237,7 +249,7 @@ describe("an update pressed while the person keeps working in their folder", () 
     left.count = 1
     const answer = await bench.plugins.press(pressing, signal)
     expect([whyOf(answer), await lockNames(bench.files)]).toEqual([
-      "Once Reviewers was placed, its code did not load as it should beside yours: Tend refused its toolkits/reviewers/extra.ts, which does not build: an import is missing. Tend could not take out all it placed: the disk is full",
+      "Once Reviewers was placed, its code did not load as it should beside yours: Tend refused its toolkits/reviewers/extra.ts, which does not build: an import is missing. Tend could not take out all it placed: the disk is full.",
       ["Reviewers 0.2.0"],
     ])
   })
@@ -319,6 +331,83 @@ describe("a first install whose load throws once its files are placed", () => {
       3,
       { kind: "served", toolkits: ["lamp"], roles: [], refused: [] },
     ] as never)
+  })
+})
+
+describe("a press taken out again after its folder failed to load", () => {
+  test("a folder that is refused when loaded again says the first reason, that the files went back, and that the folder did not load", async () => {
+    const bench = await benchOf((files) => files)
+    const before = await everything(bench.files, "/mine")
+    bench.answerLoads([null, null, { kind: "refused", why: "toolkits/lamp.ts does not build" }])
+    bench.duringLoad([NOTHING, async () => { throw new Error("the loader crashed") }])
+    const answer = await bench.install()
+    expect([whyOf(answer), await everything(bench.files, "/mine")]).toEqual([
+      "the loader crashed. Tend took out what it placed, so your folder is as it was. Tend could not load your folder again afterwards: toolkits/lamp.ts does not build.",
+      before,
+    ] as never)
+  })
+
+  test("a folder whose load throws again says the files went back and that the folder did not load, never that taking them out failed", async () => {
+    const bench = await benchOf((files) => files)
+    const before = await everything(bench.files, "/mine")
+    bench.duringLoad([NOTHING, async () => { throw new Error("the loader crashed") }, async () => { throw new Error("the loader crashed again") }])
+    const answer = await bench.install()
+    expect([whyOf(answer), await everything(bench.files, "/mine")]).toEqual([
+      "the loader crashed. Tend took out what it placed, so your folder is as it was. Tend could not load your folder again afterwards: the loader crashed again.",
+      before,
+    ] as never)
+  })
+})
+
+describe("a staging folder Tend cannot take out", () => {
+  test("after placing an update's new files, the update is taken out again and the staging folder left behind is named", async () => {
+    const held = { on: false }
+    const bench = await installedBench(stagingHeld(held))
+    bench.newest(SECOND)
+    const pressing = await updateLooked(bench)
+    const before = await everything(bench.files, "/mine")
+    held.on = true
+    const answer = await bench.plugins.press(pressing, signal)
+    const staging = (await bench.files.list("/mine")).filter((path) => path.includes(".tend-staging-"))
+    expect([whyOf(answer), await everything(bench.files, "/mine"), await lockNames(bench.files), staging.length]).toEqual([
+      `Tend could not take out its staging folder ${staging[0]}: the staging folder is held open. Tend took out what it placed.`,
+      before,
+      ["Reviewers 0.1.0"],
+      1,
+    ] as never)
+  })
+
+  test("when the first file is refused before anything is placed, the refusal keeps its words and names the staging folder left behind", async () => {
+    const held = { on: false }
+    const writing = firstWriteInMine()
+    const bench = await installedBench((files) => writing.wrap(stagingHeld(held)(files)))
+    bench.newest(SECOND)
+    const pressing = await updateLooked(bench)
+    held.on = true
+    writing.arm((files) => write(files, "/mine/toolkits/reviewers/extra.ts", "mine"))
+    const answer = await bench.plugins.press(pressing, signal)
+    const staging = (await bench.files.list("/mine")).filter((path) => path.includes(".tend-staging-"))
+    expect([whyOf(answer), await lockNames(bench.files)]).toEqual([`${YOURS}. Tend could not take out its staging folder ${staging[0]}: the staging folder is held open.`, ["Reviewers 0.1.0"]])
+  })
+
+  test("a folder saved at the staging path after Tend found it free is not Tend's: an update that stages nothing leaves it as written", async () => {
+    const asked = { stage: "" }
+    const writing = firstWriteInMine()
+    const bench = await installedBench((files) => {
+      const wrapped = writing.wrap(files)
+      return {
+        ...wrapped,
+        kind: async (path) => {
+          if (path.startsWith("/mine/.tend-staging-")) asked.stage = path
+          return wrapped.kind(path)
+        },
+      }
+    })
+    bench.newest(THIRD)
+    const pressing = await updateLooked(bench)
+    writing.arm((files) => write(files, `${asked.stage}/kept.ts`, "personal work"))
+    const answer = await bench.plugins.press(pressing, signal)
+    expect([answer.kind, await lockNames(bench.files), new TextDecoder().decode(await bench.files.read(`${asked.stage}/kept.ts`))]).toEqual(["done", ["Reviewers 0.3.0"], "personal work"])
   })
 })
 
