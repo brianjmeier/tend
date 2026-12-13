@@ -297,11 +297,21 @@ const moveBlock = (tendy: string, tried: readonly number[]) => (leases: Leases):
   return [withLease(leases, tendy, { ...now, block }), block]
 }
 
+const forgetBuild = async (tend: Tend, held: Lease): Promise<void> => {
+  const saved = await change(tend, (all) => {
+    const own = all[held.tendy] ?? null
+    if (own === null || own.state.kind !== "asked" || own.wanted !== held.wanted || own.needs !== held.needs) return [all, false]
+    return [withLease(all, own.tendy, { ...own, built: null }), true]
+  })
+  if (saved.kind !== "written" || !saved.value) throw new Error(CLOSED)
+}
+
 const upWithin = async (tend: Tend, driver: Driver, held: Lease, block: number, tried: readonly number[], reuse: boolean): Promise<Up> => {
   const project = projectOf(held.tendy)
-  const up = await bringUp(driver, held.workdir, project, held.needs, reuse)
+  const up = await bringUp(driver, held.workdir, project, held.needs, reuse ? { kind: "resume", forget: () => forgetBuild(tend, held) } : { kind: "fresh" })
   if (up.kind !== "port-taken") return up
   if (tried.length + 1 >= PORT_TRIES) return { kind: "failed", why: `its ports were taken in ${PORT_TRIES} blocks in a row: ${up.why}` }
+  if (reuse) await forgetBuild(tend, held)
   await takeDown(driver, project)
   const moved = await change(tend, moveBlock(held.tendy, [...tried, block, ...(await heldBlocks(driver))]))
   if (moved.kind !== "written" || moved.value === null) return { kind: "failed", why: `its ports were taken and no other block is free: ${up.why}` }
@@ -409,14 +419,7 @@ const checkedOut = async (tend: Tend, driver: Driver, claimed: Claimed, recipe: 
   const env = await envWritten(tend, worktree, recipe, connect)
   if (env.kind === "written") await change(tend, withEnvFile(claimed.lease.tendy, env.path))
   if (recipe.seed.length === 0 || built.seeded !== null) return { up, env, built }
-  if (claimed.reuse) {
-    const pending = await change(tend, (all) => {
-      const own = all[claimed.lease.tendy] ?? null
-      if (own === null || own.state.kind !== "asked" || !sameBuild(built, own)) return [all, false]
-      return [withLease(all, own.tendy, { ...own, built: null }), true]
-    })
-    if (pending.kind !== "written" || !pending.value) return { up: { kind: "failed", why: CLOSED }, env, built }
-  }
+  if (claimed.reuse) await forgetBuild(tend, claimed.lease)
   const seeded = await seed(driver, worktree, recipe.seed, envLinesOf(recipe, connect))
   if (seeded.kind === "failed") return { up: { kind: "failed", why: seeded.why }, env, built }
   const live = await serving(driver, projectOf(claimed.lease.tendy), connect)

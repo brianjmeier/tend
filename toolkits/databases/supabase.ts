@@ -440,14 +440,25 @@ export const serving = async (driver: Driver, project: string, connect: Connect)
   }
 }
 
-export const bringUp = async (driver: Driver, workdir: string, project: string, needs: Needs, reuse: boolean): Promise<Up> => {
+export type Prior = { readonly kind: "fresh" } | { readonly kind: "resume"; forget(): Promise<void> }
+
+const hasVolume = async (driver: Driver, project: string): Promise<boolean> =>
+  linesOf(await docker(driver, ["volume", "ls", "--filter", labelled(project), "--format", "{{.Name}}"])).includes(`supabase_db_${project}`)
+
+export const bringUp = async (driver: Driver, workdir: string, project: string, needs: Needs, prior: Prior): Promise<Up> => {
   try {
     const before = await status(driver, workdir, needs)
-    const resume = reuse && before.kind === "up"
-    const replaced = !resume && (before.kind !== "down" || (!reuse && await hasResources(driver, project)))
-    if (replaced) await takeDown(driver, project)
-    const retained = reuse && !replaced
-    const started = resume ? null : await start(driver, workdir, project, needs)
+    let retained = prior.kind === "resume"
+    if (prior.kind === "resume" && before.kind !== "up") {
+      try {
+        retained = before.kind === "down" && await hasVolume(driver, project)
+        if (!retained) await prior.forget()
+      } catch (error) {
+        return { kind: "uncertain", why: thrownWords(error), retained: true }
+      }
+    }
+    if (!retained && (before.kind !== "down" || await hasResources(driver, project))) await takeDown(driver, project)
+    const started = retained && before.kind === "up" ? null : await start(driver, workdir, project, needs)
     if (started !== null) return started
     const ids = await containersOf(driver, project)
     if (ids.length > 0) await docker(driver, ["update", "--restart=no", ...ids])
