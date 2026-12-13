@@ -6,6 +6,7 @@ import { fakeClient } from "../../../../packages/client/src/fake"
 import { PageId, TendyId } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
+import { Timed } from "../../test-support/descriptions/seen"
 import { CommentsGiven } from "../../test-support/comments"
 import { FIELD_LINE_FOCUS, FOCUS_RING } from "../kit/primitives"
 import { Composer } from "./composer"
@@ -21,6 +22,7 @@ const ringOf = (phone: boolean): readonly string[] => {
     <CommentsGiven call={fakeClient({ live: [], reachable: true, script: {}, stream: [] }).call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
       <Composer heading="On the page as a whole" spot="page" editing={null} unsent={{ key: "page", tendy: TendyId.spelled("t-reed"), about: { kind: "page", page: PageId.spelled("notes"), on: { kind: "page" } }, number: null }} onCommit={() => {}} onClose={() => {}} />
     </CommentsGiven>,
+    { wrapper: Timed },
   )
   const field = view.getByRole("textbox", { name: "Comment" })
   const ring = [...FIELD_LINE_FOCUS.split(" "), ...FOCUS_RING.split(" ")].filter((one) => field.classList.contains(one))
@@ -41,9 +43,10 @@ const composerWith = (editing: { readonly id: string; readonly body: string } | 
     <CommentsGiven call={fakeClient({ live: [], reachable: true, script: {}, stream: [] }).call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
       <Composer heading="On the page as a whole" spot="page" editing={editing === null ? null : { ...editing, tendy: REED, about: ABOUT }} unsent={{ key: "page", tendy: REED, about: ABOUT, number }} onCommit={() => {}} onClose={() => {}} />
     </CommentsGiven>,
+    { wrapper: Timed },
   )
 
-test("the composer reads as the old one: its number and what it is on at its head with a close press, a field asking for a comment, and Draft · not sent beside Add comment", () => {
+test("the composer names the spot, keeps the draft status visible and puts Add comment inside the field", () => {
   const view = composerWith(null, 3)
   const head = view.container.querySelector<HTMLElement>("[data-composer-head]")!
   const foot = view.container.querySelector<HTMLElement>("[data-composer-foot]")!
@@ -53,7 +56,8 @@ test("the composer reads as the old one: its number and what it is on at its hea
     view.getByRole("button", { name: "Close" }).closest("[data-composer-head]") === head,
     view.getByRole("textbox", { name: "Comment" }).getAttribute("placeholder"),
     foot.textContent,
-  ]).toEqual(["3", true, true, "Leave a comment…", "Draft · not sentAdd comment"])
+    view.getByRole("button", { name: "Add comment" }).closest("[data-comment-input]")?.contains(view.getByRole("textbox")),
+  ]).toEqual(["3", true, true, "Leave a comment…", "Draft · not sent", true])
 })
 
 test("a draft opened to change its words offers Save and Delete draft, as the old composer did", () => {

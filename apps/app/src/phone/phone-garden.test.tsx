@@ -405,7 +405,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     await opened(MOSS, "Moss")
     await settled()
     const presses = [...document.querySelectorAll<HTMLElement>("[data-bubble] [data-composer] div:has(> textarea) + div button")].map((one) => `${one.querySelector("svg")?.dataset.glyph} ${one.getAttribute("aria-label")}`)
-    expect(presses).toEqual(["inbox Tend: go to what waits on you", "send Send"])
+    expect(presses).toEqual(["inbox Tend: go to what waits on you", "up Send"])
   })
 
   test("a Tendy archived while its tab is open says it has ended, and asks for no archive and offers no Restore", async () => {

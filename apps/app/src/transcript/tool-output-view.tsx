@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 
 import { cx, Icon } from "../kit/icons"
-import { FOCUS_RING } from "../kit/primitives"
+import { labelledPress } from "../kit/primitives"
 import { capToolOutput, readToolOutput, type CodeLanguage, type OutputEnd, type ToolOutputBlock } from "./tool-output"
 
 export type OutputFold = { readonly rows: number; readonly end: OutputEnd }
@@ -74,7 +74,7 @@ function ShowAll({ open, lines, onToggle }: { readonly open: boolean; readonly l
       type="button"
       aria-expanded={open}
       onClick={onToggle}
-      className={cx("inline-flex h-6 cursor-pointer items-center gap-1.5 self-start rounded-chip border-0 bg-transparent px-1 text-meta text-muted hover:bg-hover hover:text-ink", FOCUS_RING)}
+      className={cx(labelledPress("ghost"), "self-start")}
     >
       <span className={open ? "inline-flex rotate-180" : "inline-flex"}>
         <Icon name="chevron_d" size={12} />

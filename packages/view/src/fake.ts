@@ -169,11 +169,12 @@ export const HOME_DESCRIPTION = [
   "strips = Strips()",
   'asks = Asks("own")',
   'waiting = Proposals("asks")',
-  'talk = Conversation("Talk", [asks, waiting, gardens, databases, safety, regions])',
+  'talk = Conversation("Talk", [asks, waiting, gardens, databases, safety, regions, comments])',
   'gardens = Plots("Growing here", "cards")',
   'databases = Listed("databases")',
   'safety = Listed("safety")',
   "regions = Regions()",
+  'comments = Comments("right")',
 ].join("\n")
 
 export const GARDEN_DESCRIPTION = [
@@ -183,11 +184,12 @@ export const GARDEN_DESCRIPTION = [
   'details = More("Details", "list", [databases])',
   'asks = Asks("inside")',
   'waiting = Proposals("asks")',
-  'talk = Conversation("Talk", [asks, waiting, page, regions, held])',
+  'talk = Conversation("Talk", [asks, waiting, page, regions, held, comments])',
   'page = Page("canvas")',
   'held = Holds("Held here")',
   'databases = Listed("databases")',
   "regions = Regions()",
+  'comments = Comments("right")',
 ].join("\n")
 
 export const LEAD_DESCRIPTION = [
@@ -197,12 +199,13 @@ export const LEAD_DESCRIPTION = [
   'details = More("Details", "list", [databases, safety])',
   'asks = Asks("own")',
   'waiting = Proposals("asks")',
-  'talk = Conversation("Talk", [asks, waiting, regions, work, held])',
+  'talk = Conversation("Talk", [asks, waiting, regions, work, held, comments])',
   'work = Tendies("Working here")',
   'held = Holds("Held here")',
   'databases = Listed("databases")',
   'safety = Listed("safety")',
   "regions = Regions()",
+  'comments = Comments("right")',
 ].join("\n")
 
 export const SNOOZED_DESCRIPTION = [
@@ -211,9 +214,10 @@ export const SNOOZED_DESCRIPTION = [
   "strips = Strips()",
   'asks = Asks("inside")',
   'waiting = Proposals("asks")',
-  'talk = Conversation("Talk", [asks, waiting, gardens, regions])',
+  'talk = Conversation("Talk", [asks, waiting, gardens, regions, comments])',
   'gardens = Tendies("Snoozed here")',
   "regions = Regions()",
+  'comments = Comments("right")',
 ].join("\n")
 
 const describedAs = (tendy: Tendy): string => {

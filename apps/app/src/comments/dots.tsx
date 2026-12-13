@@ -15,7 +15,7 @@ import { BoardCommentsContext, BoxedContext, focusKept, TitledContext, type Boar
 import { onLine } from "./thread"
 import { glyphPressClass } from "../kit/glyph-press"
 
-const DOT_SEEN_PX = 24
+export const DOT_SEEN_PX = 24
 
 export const COMMENTS_SEEN_KEY = "tend.comments.seen"
 
@@ -28,13 +28,15 @@ const readSeen = (stash: Place): ReadonlyMap<string, number> => {
   return typeof kept === "object" && kept !== null && !Array.isArray(kept) ? new Map(Object.entries(kept).filter((one): one is [string, number] => typeof one[1] === "number")) : new Map()
 }
 
-const lastHand = (thread: Thread) => thread.replies.at(-1)?.from ?? null
-
-const freshIn = (seen: ReadonlyMap<string, number>, thread: Thread): number => (thread.resolved === null && lastHand(thread)?.kind !== "person" ? Math.max(0, thread.replies.length - (seen.get(thread.id) ?? 0)) : 0)
+const freshIn = (seen: ReadonlyMap<string, number>, thread: Thread): number => {
+  const read = seen.get(thread.id) ?? 0
+  return thread.replies.slice(read).filter((one) => one.from.kind !== "person").length
+}
 
 export const useBoardComments = (stash: Place): { readonly board: BoardKept; readonly entries: readonly Commented[] } => {
   const [entries, setEntries] = useState<ReadonlyMap<string, Commented>>(new Map())
   const [seen, setSeen] = useState(() => readSeen(stash))
+  const [pins, showPins] = useState(true)
   const [inPanel, hold] = useState<string | null>(null)
   const [onBoard, setOnBoard] = useState<ReadonlySet<string>>(new Set())
   const edits = useCallback((draft: string) => {
@@ -61,12 +63,14 @@ export const useBoardComments = (stash: Place): { readonly board: BoardKept; rea
         writeKept(stash, Object.fromEntries(next))
         setSeen(next)
       },
+      pins,
+      showPins,
       inPanel,
       hold,
       onBoard,
       edits,
     }),
-    [seen, stash, inPanel, onBoard, edits],
+    [seen, stash, inPanel, onBoard, edits, pins],
   )
   return { board, entries: [...entries.values()] }
 }
@@ -213,7 +217,7 @@ const PIN_LOOK: Readonly<Record<Mark["state"], string>> = {
   resolved: "border border-solid border-line-strong bg-paper text-muted",
 }
 
-const PIN_PRESS = cx("absolute top-0 left-[calc(var(--pin-step)*var(--pin-index))] flex size-6 cursor-pointer items-center justify-center rounded-full outline-none touch:size-11", "group")
+const PIN_PRESS = cx("absolute top-0 right-[calc(var(--pin-step)*var(--pin-index))] flex size-6 cursor-pointer items-center justify-center rounded-full outline-none touch:size-11", "group")
 
 const PIN_SEEN = cx("pointer-events-none flex size-6 items-center justify-center rounded-full rounded-bl-[3px] font-mono text-fact shadow-card", "group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus", "group-aria-expanded:outline-2 group-aria-expanded:outline-offset-2 group-aria-expanded:outline-focus", "group-aria-[current=true]:outline-2 group-aria-[current=true]:outline-offset-2 group-aria-[current=true]:outline-focus")
 
@@ -230,6 +234,8 @@ export function Dotted({ spot, place, bar, where, marks, threads, open, onToggle
   const numberOf = (mark: Mark): number | undefined => (mark === NEW_MARK ? numbers.size + 1 : numbers.get(mark.id))
   const on = `on ${where}`
   const alone = marks.length === 1 ? (threads.find((thread) => thread.id === marks[0]!.id) ?? null) : null
+  const title = alone === null ? `On ${where}` : onLine(alone)
+  if (board !== null && !board.pins && !open) return null
   return (
     <>
       <div data-comment-pins={spot} className={cx("flex size-6 flex-none [--pin-step:22px] touch:size-11 touch:[--pin-step:44px]", place)} style={{ transform: `scale(${grow})` }}>
@@ -246,12 +252,13 @@ export function Dotted({ spot, place, bar, where, marks, threads, open, onToggle
                 data-state={mark.state}
                 data-comment-dot={index === 0 ? spot : undefined}
                 data-unread={index === 0 && shown.some(unreadOf) ? "" : undefined}
-                aria-expanded={open}
+                aria-expanded={open || board?.inPanel === mark.id}
                 aria-current={board?.inPanel === mark.id ? "true" : undefined}
                 aria-label={words}
                 className={PIN_PRESS}
                 style={{ "--pin-index": index } as CSSProperties}
                 onClick={(event) => {
+                  event.stopPropagation()
                   if (board !== null && board.listed && mark.state !== "draft") {
                     board.hold(mark.id)
                     seat?.bring(event.currentTarget)
@@ -269,7 +276,7 @@ export function Dotted({ spot, place, bar, where, marks, threads, open, onToggle
         })}
       </div>
       {open && dot !== null ? (
-        <DotThread dot={dot} bar={bar} title={marks.length === 0 ? null : alone === null ? `On ${where}` : onLine(alone)} titled={alone?.id ?? null} name={`Comments ${on}`} threads={threads} onClose={onClose}>
+        <DotThread dot={dot} bar={bar} title={marks.length === 0 ? null : title} titled={alone?.id ?? null} name={`Comments ${on}`} threads={threads} onClose={onClose}>
           {children}
         </DotThread>
       ) : null}

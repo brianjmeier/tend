@@ -98,13 +98,13 @@ test("opening a row marks its replies seen: folded again it says no new reply", 
   const before = rowOf(board, "th-asked").querySelector("[data-panel-unread]")?.textContent
   press(board, "th-asked")
   press(board, "th-asked")
-  expect([before, rowOf(board, "th-asked").querySelector("[data-panel-unread]")]).toEqual(["3 new replies", null])
+  expect([before, rowOf(board, "th-asked").querySelector("[data-panel-unread]")]).toEqual(["2 new replies", null])
 })
 
-test("a folded row with a new reply says who replied, not the reply's words", async () => {
+test("a folded row previews the latest reply and its author", async () => {
   const board = await opened(1440)
   const row = rowOf(board, "th-asked")
-  expect([row.querySelector("[data-panel-reply]")?.textContent, row.textContent?.includes("Linked under")]).toEqual(["Willow replied", false])
+  expect([row.querySelector("[data-panel-reply]")?.textContent, row.textContent?.includes("Linked under")]).toEqual(["Willow replied", true])
 })
 
 test("with the panel shown, a thread's pin opens it in the panel and never in a box", async () => {
@@ -262,4 +262,106 @@ test("at phone width a reply field being written stays in view when the keyboard
   field.focus()
   board.scroll.resize()
   expect(shown).toEqual([JSON.stringify({ block: "nearest" })])
+})
+
+test("resolving the thread being read keeps its conversation open and gives a way back", async () => {
+  const board = await opened(1440)
+  press(board, "th-asked")
+  board.rerender({ ...data(), threads: [{ ...ASKED, resolved: CLOSED.resolved }, SECOND, CLOSED] })
+  const row = rowOf(board, "th-asked")
+  expect(row.querySelector("article")?.textContent).toContain("Linked under the heading.")
+  expect(within(row).getByRole("button", { name: "Reopen" })).toBeTruthy()
+  press(board, "th-asked")
+  expect(row.textContent).toContain("Linked under the heading.")
+  board.rerender(data())
+  expect(rowOf(board, "th-asked").textContent).toContain("Linked under the heading.")
+})
+
+test("hiding pins leaves the list and drafts intact, showing them restores their numbers", async () => {
+  const { board, id } = await drafted()
+  const pins = () => [...board.view.container.querySelectorAll("[data-comment-pin]")].map((el) => el.getAttribute("data-comment-pin"))
+  const before = pins()
+  expect(before).toContain(id)
+  fireEvent.click(within(panel(board)).getByRole("button", { name: "Hide comment pins" }))
+  expect(pins()).toEqual([])
+  expect(draftWords(board, id)).toBe("Name the bank.")
+  fireEvent.click(within(panel(board)).getByRole("button", { name: "Close comments" }))
+  fireEvent.click(within(board.view.container).getByRole("button", { name: "Show comment pins" }))
+  expect(pins()).toEqual(before)
+})
+
+test("a new reply on a resolved thread is visible and unread until the thread is opened", async () => {
+  const board = await boardWith({ ...data(), threads: [{ ...ASKED, resolved: CLOSED.resolved }] }, WILLOW, {}, 1440)
+  const list = listOpened(board.view.container)
+  expect(list.textContent).toContain("Linked under the heading.")
+  expect(list.querySelector("[data-panel-unread]")).not.toBeNull()
+  press(board, "th-asked")
+  expect(list.querySelector("[data-panel-unread]")).toBeNull()
+  expect(list.querySelectorAll("[data-said-by]")).toHaveLength(4)
+})
+
+test("search finds a reply inside a hidden resolved thread, without offering to clear other results", async () => {
+  const kept = { ...CLOSED, replies: [{ from: { kind: "person" as const }, at: CLOSED.at, body: "Reconciled yesterday." }] }
+  const board = await boardWith({ ...data(), threads: [ASKED, kept] }, WILLOW, {}, 1440)
+  const list = listOpened(board.view.container)
+  const field = within(list).getByRole("searchbox", { name: "Search comments" })
+  fireEvent.change(field, { target: { value: "reconciled" } })
+  expect(list.querySelectorAll("[data-panel-row]")).toHaveLength(1)
+  expect(list.textContent).toContain("Reconciled yesterday.")
+  expect(within(list).queryByRole("button", { name: "Clear resolved" })).toBeNull()
+  fireEvent.keyDown(field, { key: "Escape" })
+  expect(list.textContent).toContain("Who asked for this?")
+})
+
+test("a reply outside the visible part of a long conversation is still unread when folded", async () => {
+  const board = await opened(1440)
+  board.scroll.isNearView = () => false
+  press(board, "th-asked")
+  press(board, "th-asked")
+  expect(rowOf(board, "th-asked").querySelector("[data-panel-unread]")?.textContent).toBe("2 new replies")
+})
+
+test("a draft cannot send its old words while its editor is open", async () => {
+  const { board, id } = await drafted()
+  fireEvent.click(within(rowOf(board, id)).getByRole("button", { name: /^Edit draft/ }))
+  fireEvent.change(within(rowOf(board, id)).getByRole("textbox", { name: /^Draft/ }), { target: { value: "Use the new words." } })
+  const send = () => within(panel(board)).getByRole("button", { name: "Send 1" })
+  fireEvent.click(send())
+  expect(board.sent()).toHaveLength(0)
+  fireEvent.click(within(rowOf(board, id)).getByRole("button", { name: "Save" }))
+  fireEvent.click(send())
+  expect(board.sent()[0]).toMatchObject({ letter: { comments: [{ body: "Use the new words." }] } })
+})
+
+test("sending a reply keeps the next field and its actions visible in the sheet", async () => {
+  const board = await opened(390)
+  press(board, "th-asked")
+  const actions = rowOf(board, "th-asked").querySelector<HTMLElement>("[data-reply-actions]")!
+  const seen: string[] = []
+  actions.scrollIntoView = (how) => seen.push(JSON.stringify(how))
+  const sent = { from: { kind: "person" as const }, body: "Tell me more.", at: "2026-11-11T11:29:00.000Z" }
+  board.rerender({ ...data(), threads: [{ ...ASKED, replies: [...ASKED.replies, sent] }, SECOND, CLOSED] })
+  expect(seen).toEqual([JSON.stringify({ block: "nearest" })])
+})
+
+test("an open thread keeps Resolve and Delete by the author, with the send arrow inside the reply field", async () => {
+  const board = await opened(1440)
+  press(board, "th-asked")
+  const row = rowOf(board, "th-asked")
+  const author = row.querySelector("[data-said-by]")
+  const controls = row.querySelector("[data-reply-actions]")!
+  const send = within(row).getByRole("button", { name: "Reply" })
+  expect(controls.contains(send)).toBe(true)
+  expect(send.textContent).toBe("")
+  expect(send.querySelector("[data-glyph]")?.getAttribute("data-glyph")).toBe("up")
+  expect(send.hasAttribute("disabled")).toBe(true)
+  for (const name of ["Resolve", "Delete this comment"]) {
+    const action = within(row).getByRole("button", { name })
+    expect(author?.contains(action)).toBe(true)
+    expect(action.textContent).toBe("")
+  }
+  fireEvent.change(within(row).getByRole("textbox", { name: "Reply" }), { target: { value: "Thanks." } })
+  expect(send.hasAttribute("disabled")).toBe(false)
+  fireEvent.click(send)
+  await waitFor(() => expect(board.called("comments.reply")).toEqual([{ thread: "th-asked", body: "Thanks." }]))
 })

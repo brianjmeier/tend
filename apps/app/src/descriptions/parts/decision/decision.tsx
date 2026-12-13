@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent } from "react"
+import { useId, useRef, useState, type KeyboardEvent } from "react"
 
 import { Decision } from "../../../../../../packages/kit/src/parts/decision/decision"
 import { askPage, type AskReply } from "../../../../../../packages/protocol/src/index"
@@ -14,10 +14,11 @@ import { Loader } from "../../../kit/loader"
 import { RoleChip } from "../../../kit/role-chip"
 import { cx, Icon } from "../../../kit/icons"
 import { ownAskIn, Reading, useLive, type Live } from "../../live"
-import { FOCUS_RING } from "../../../kit/primitives"
+import { choiceClass, FOCUS_RING } from "../../../kit/primitives"
 import { FIELD } from "../../../kit/field"
 import { GlyphPress } from "../../../kit/glyph-press"
 import { menuGroups, MenuButton, type MenuItem } from "../../../kit/menu"
+import { useCanvasSeat } from "../../selection"
 import { CardFace, CardTitle } from "../card/card"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
@@ -48,12 +49,13 @@ type ChoicesProps = {
 function Choices({ at, view, question, chosen, held, pressed, onPick, answering }: ChoicesProps) {
   const words = heldWords(question)
   const shown = view.questions.length > 1 || words !== view.title
+  const detailed = question.ownWords === "each option" || question.options.some((option) => option.consequence !== "" || option.lean)
   return (
     <div data-question={at} data-comment-element={`question ${at + 1}`} className="flex min-w-0 flex-col gap-2">
       {shown ? <p className="m-0 whitespace-pre-wrap text-ui font-medium text-ink">{words}</p> : null}
       {question.settings === null ? null : <HeldSettings settings={question.settings} chosen={chosen} onHold={(row, value) => answering.hold(at, row, value)} frame="boxed" />}
       {question.options.length === 0 ? null : (
-        <div role={question.several ? "group" : "radiogroup"} aria-label={question.words} className="grid min-w-0 grid-cols-1 gap-2 @min-[520px]/decision:grid-cols-[repeat(auto-fit,minmax(180px,1fr))]">
+        <div role={question.several ? "group" : "radiogroup"} aria-label={question.words} className={detailed ? "grid min-w-0 grid-cols-1 gap-2 @min-[520px]/decision:grid-cols-[repeat(auto-fit,minmax(180px,1fr))]" : "flex min-w-0 flex-wrap gap-1.5"}>
           {question.options.map((option) => {
             const on = chosen.picked.includes(option.label)
             const sending = view.sendsOnPick && pressed === option.key
@@ -68,10 +70,10 @@ function Choices({ at, view, question, chosen, held, pressed, onPick, answering 
                   aria-busy={sending || undefined}
                   aria-keyshortcuts={option.key}
                   disabled={held || (view.sendsOnPick && pressed !== null)}
-                  className={cx("flex min-w-0 flex-1 cursor-pointer flex-col items-start gap-1 rounded-card border bg-card px-3 py-2.5 text-left touch:min-h-11 touch:rounded-press touch:has-[+textarea]:rounded-b-none touch:has-[+textarea]:border-0 touch:has-[+textarea]:bg-turn disabled:cursor-default disabled:opacity-60", on ? "border-accent bg-accent-wash ring-1 ring-accent" : "border-line enabled:hover:border-line-strong", FOCUS_RING)}
+                  className={cx(choiceClass(on || sending), "touch:has-[+textarea]:rounded-b-none", detailed && "flex-1 flex-col items-start justify-center gap-1 py-2")}
                   onClick={() => onPick(option.label)}
                 >
-                  <span className="flex min-w-0 max-w-full items-center gap-2 text-ui font-semibold text-ink wrap-anywhere">
+                  <span className="flex min-w-0 max-w-full items-center gap-1.5 text-ui font-medium [overflow-wrap:anywhere]">
                     {sending ? <Loader /> : <Icon name={glyphOf(on, question.several, view.sendsOnPick)} size={14} />}
                     <span className="font-mono text-fact text-muted">{option.key}</span>
                     {option.label}
@@ -292,7 +294,15 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
   const heading = useId()
   const telling = (act: Act) => Promise.resolve(live.act(act)).then(() => (act.kind === "answer" ? onAnswered(answeredOf(view, act.replies)) : undefined))
   const answering = useAnswering(view, telling)
-  const { chosen, pressed, held, replies, sent, pick, send, clear } = answering
+  const { chosen, pressed, held, replies, sent, send, clear } = answering
+  const seat = useCanvasSeat()
+  const foot = useRef<HTMLDivElement>(null)
+  const pick = (at: number, label: string): void => {
+    answering.pick(at, label)
+    const row = foot.current
+    if (seat === null || seat.sheet === null || row === null || view.sendsOnPick || at !== view.questions.length - 1) return
+    if (row.getBoundingClientRect().top <= seat.sheet.getBoundingClientRect().bottom) seat.bring(row)
+  }
   const clearing = useClearAll(view.clearAll, "press", telling)
   const clearingOne = useClearOne(view.clear, clear)
   const sending = pressed === "send"
@@ -357,10 +367,10 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
           </p>
         )}
         {view.waitsFor === null ? null : <p className="m-0 text-meta text-muted">Your answer waits for the link to {view.waitsFor}.</p>}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          {answerable(view) ? <PressButton look="primary" glyph={sending ? "busy" : "check"} word={replies === null ? unreadyOf(view) : WORDS.send} aria-busy={sending || undefined} disabled={replies === null || sending || held} onPress={send} /> : null}
-          <PressButton look="plain" glyph="x" word="Clear" title={view.clear.says} aria-label={view.clear.says} disabled={sending || held || pressed !== null} onPress={clearingOne.press} />
-          {view.clearAll === null ? null : <PressButton look="plain" glyph="close_all" word={view.clearAll.press} disabled={sending || held || pressed !== null} onPress={clearing.ask} />}
+        <div ref={foot} className="flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5">
+          {answerable(view) ? <PressButton look="primary" glyph={sending ? "busy" : "send"} word={replies === null ? unreadyOf(view) : WORDS.send} aria-busy={sending || undefined} disabled={replies === null || sending || held} onPress={send} /> : null}
+          <PressButton look="ghost" glyph="x" word="Clear" title={view.clear.says} aria-label={view.clear.says} disabled={sending || held || pressed !== null} onPress={clearingOne.press} />
+          {view.clearAll === null ? null : <PressButton look="ghost" glyph="close_all" word={view.clearAll.press} disabled={sending || held || pressed !== null} onPress={clearing.ask} />}
           {clearing.confirm}
           {clearingOne.confirm}
           {argument === null ? null : <ShowPress shown={argument} asker={view.who.name} live={live} />}

@@ -87,6 +87,7 @@ import { DrawnBranch, DrawnBranches } from "./parts/branches/branches"
 import { DrawnSplit } from "./parts/split/split"
 import { DrawnItem, DrawnRecords } from "./parts/records/records"
 import { DrawnRegions } from "./parts/regions/regions"
+import { DrawnComments } from "./parts/comments/comments"
 import { DrawnConversation } from "./parts/conversation/conversation"
 import { DrawnMore } from "./parts/more/more"
 import { DrawnSettingRow } from "./parts/settingrow/settingrow"
@@ -219,6 +220,7 @@ const DRAWINGS = {
   Running: DrawnRunning,
   Regions: DrawnRegions,
   Conversation: DrawnConversation,
+  Comments: DrawnComments,
   More: DrawnMore,
   SettingRow: DrawnSettingRow,
   GardenSettings: DrawnGardenSettings,

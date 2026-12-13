@@ -93,3 +93,13 @@ describe("the primary press", () => {
     expect(pressClass("quiet").split(" ").includes("focus-visible:outline-offset-0")).toBe(true)
   })
 })
+
+test("labelled actions use a soft surface, reserve the accent for the primary action and leave danger legible", () => {
+  for (const kind of ["primary", "quiet", "danger", "ghost", "well"] as const) {
+    const look = pressClass(kind).split(" ")
+    expect(look).toEqual(expect.arrayContaining(["min-h-8", "touch:min-h-11", "rounded-press", "font-medium", "border-0"]))
+    expect(look).not.toContain("border-line-strong")
+  }
+  expect(pressClass("quiet").split(" ")).toContain("bg-control")
+  expect(pressClass("danger").split(" ")).toContain("bg-red/10")
+})

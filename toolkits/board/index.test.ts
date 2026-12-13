@@ -424,6 +424,17 @@ describe("a region the person has not locked yet", () => {
 })
 
 describe("board.comment", () => {
+  test("a Tendy can pin a comment to the board outside a card and read where it landed", async () => {
+    const g = planted()
+    const drawer = g.wear("drawer")
+    const input = { tendy: tendyOf(drawer.caller.who), card: "board", name: "-12, 340", element: "", quote: "", body: "Room here." }
+    const commenter = g.wear("commenter")
+    expect(await commenter.call("board.comment", input)).toEqual(done("sent", 1))
+    expect(g.record().threads[0]!.about).toEqual({ kind: "board", x: -12, y: 340, on: { kind: "page" } })
+    expect(g.record().mails[0]!.body).toContain("On the board at (-12, 340)")
+    expect(whyOf(await commenter.call("board.comment", { ...input, name: "here" }))).toContain("x,y")
+  })
+
   test("a Tendy's comment is the person's Comment: the same thread is kept, on the same words, and the same sentence is mailed, naming who left it", async () => {
     const g = planted()
     const drawer = g.wear("drawer")
@@ -715,7 +726,10 @@ describe("the board toolkit's components", () => {
 
   test("ships a template for Home, a lead, a garden and the Backyard, each a description the kit draws with no problems", () => {
     expect(Object.keys(board.templates)).toEqual(["home", "garden", "lead", "snoozed"])
-    Object.values(board.templates).forEach((text) => expect(problemsIn(text)).toEqual([]))
+    Object.values(board.templates).forEach((text) => {
+      expect(problemsIn(text)).toEqual([])
+      expect(partsIn(text).filter((one) => one.part === "Comments").map((one) => one.props.side)).toEqual(["right"])
+    })
   })
 })
 
@@ -807,7 +821,7 @@ describe("board.note", () => {
     const first = await noter.call("board.note", PLAN)
     const again = await noter.call("board.note", { ...PLAN, statements: 'Markdown("1. Bramblegate")' })
     const now = text()
-    expect([first.kind, again.kind, now.includes('plan = Card([Title("Order of the projects"), Markdown("1. Bramblegate")])'), now.includes("[asks, waiting, plan, page, regions, held]"), now.split("plan,").length, g.board(tendy).proposals]).toEqual(["done", "done", true, true, 2, []] as never)
+    expect([first.kind, again.kind, now.includes('plan = Card([Title("Order of the projects"), Markdown("1. Bramblegate")])'), now.includes("[asks, waiting, plan, page, regions, held, comments]"), now.split("plan,").length, g.board(tendy).proposals]).toEqual(["done", "done", true, true, 2, []] as never)
   })
 
   test("on a lead's board a note stands right after Working here, and a second note stands before the first, never under its table", async () => {
@@ -819,24 +833,24 @@ describe("board.note", () => {
       return now.kind === "described" ? now.text : ""
     }
     await lead.call("board.note", PLAN)
-    const one = text().includes("[asks, waiting, regions, work, plan, held]")
+    const one = text().includes("[asks, waiting, regions, work, plan, held, comments]")
     await lead.call("board.note", { ...PLAN, name: "project-order" })
     await lead.call("board.note", { ...PLAN, statements: 'Markdown("1. Bramblegate")' })
-    expect([shown.kind, one, text().includes("[asks, waiting, regions, work, projectOrder, plan, held]")]).toEqual(["described", true, true] as never)
+    expect([shown.kind, one, text().includes("[asks, waiting, regions, work, projectOrder, plan, held, comments]")]).toEqual(["described", true, true] as never)
   })
 
   test("on a board with a page a second note stands before the first", async () => {
     const { noter, text } = noting()
     await noter.call("board.note", PLAN)
     await noter.call("board.note", { ...PLAN, name: "project-order" })
-    expect(text().includes("[asks, waiting, projectOrder, plan, page, regions, held]")).toBe(true)
+    expect(text().includes("[asks, waiting, projectOrder, plan, page, regions, held, comments]")).toBe(true)
   })
 
   test("takes a name of words joined by -, and the same name again rewrites the one card", async () => {
     const { noter, text } = noting()
     await noter.call("board.note", { ...PLAN, name: "project-order" })
     const again = await noter.call("board.note", { ...PLAN, name: "project-order", title: "The order" })
-    expect([again.kind, text().includes('projectOrder = Card([Title("The order"), '), text().includes("[asks, waiting, projectOrder, page, regions, held]")]).toEqual(["done", true, true] as never)
+    expect([again.kind, text().includes('projectOrder = Card([Title("The order"), '), text().includes("[asks, waiting, projectOrder, page, regions, held, comments]")]).toEqual(["done", true, true] as never)
   })
 
   test("is refused, saying what to pass, for a name that is not a note name or that names another part of the board, and the board keeps what it showed", async () => {

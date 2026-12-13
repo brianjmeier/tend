@@ -1,10 +1,12 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FocusEvent as ReactFocusEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
-import { createPortal } from "react-dom"
 import { CARDS, HeardHolds, heldOn, HoldsContext, type Holds } from "../../canvas-holds"
 import { cardsOn, OutlinedContext } from "../../outlined"
 
+import { placedIn } from "../../../../../../packages/kit/src/index"
+import { COMMENTS_ON_OLDER_BOARDS } from "../../../shipped/garden"
+import { Comments } from "../../../../../../packages/kit/src/parts/comments/comments"
 import { Conversation } from "../../../../../../packages/kit/src/parts/conversation/conversation"
-import { samePlaced, type AskId, type TendyId } from "../../../../../../packages/protocol/src/index"
+import { samePlaced, type BoardPoint, type AskId, type TendyId } from "../../../../../../packages/protocol/src/index"
 import type { Board } from "../../../../../../packages/view/src/index"
 import { cx, Icon } from "../../../kit/icons"
 import type { Size } from "../../../kit/measure"
@@ -27,11 +29,13 @@ import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
 import { CanvasSeatContext, onCardWords, RING_OUT_PX, selectsWords, useSelection, wordsSelectedIn, type CanvasSeat } from "../../selection"
-import { CommentBar, CommentPanel, PANEL_FLOAT_PX, useHeldBack, type Layout } from "../../../comments/panel"
+import { GroundComments } from "../../../comments/ground"
+import { CommentsHere } from "../comments/comments"
+import { DOCK_WIDTH, type Layout } from "../../../comments/panel"
 import { NumbersContext, numbersOf, ResolvedShownContext } from "../../../comments/numbered"
 import { useCommenting } from "../../../comments/context"
 import { BoardCommentsContext } from "../../../comments/context"
-import { COMMENTS_SEEN_KEY, Dimmed, useBoardComments } from "../../../comments/dots"
+import { COMMENTS_SEEN_KEY, useBoardComments } from "../../../comments/dots"
 import { freeBeside, MARGIN_PX, placeBeside, placeClear } from "../../../comments/pins"
 import { askWords, barBeside, broughtIn, clearOf, crowdedBy, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, ringAround, slidClear, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer, liftForBar } from "./seen"
 import type { BoardView } from "../../../../../../packages/protocol/src/index"
@@ -63,6 +67,11 @@ const NOT_MOVED: Point = { x: 0, y: 0 }
 const NOT_PANNED = "button, a, input, textarea, select, label, summary, iframe, [contenteditable]"
 
 const pannedFrom = (target: EventTarget | null): boolean => !(target instanceof Element) || target.closest(NOT_PANNED) === null
+
+const onGround = (target: EventTarget | null, canvas: HTMLElement): boolean => {
+  if (!(target instanceof Element) || !pannedFrom(target) || target.closest("[data-board-dock]") !== null) return false
+  return canvas.querySelector("[data-composer], [data-dot-thread], [data-spot-box]") === null
+}
 
 const onCard = (target: EventTarget | null): boolean => target instanceof Element && target.closest("[data-card]") !== null
 
@@ -150,12 +159,9 @@ const PLACED: Readonly<Record<Edge, (open: Box, pane: Size) => CSSProperties>> =
   left: (open) => ({ left: open.x + EDGE_PX, top: open.y + open.height / 2, transform: "translateY(-50%)" }),
 }
 
-const panelLayoutOf = (listed: boolean, phone: boolean, free: Box, pane: Size): Layout | null => {
-  if (!listed) return null
-  if (phone) return { kind: "sheet", style: {} }
-  const right = pane.width - free.x - free.width + EDGE_PX
-  const bottom = pane.height - free.y - free.height + EDGE_PX
-  return { kind: "float", style: { right, bottom, width: PANEL_FLOAT_PX, maxWidth: free.width - 2 * EDGE_PX, maxHeight: Math.max(0, free.height - 2 * EDGE_PX) } }
+const panelLayoutOf = (frame: Size, beside: Beside): Layout => {
+  const room = { ...frame, width: frame.width - DOCK_WIDTH }
+  return onPhone(room) || room.width - beside(room) < 360 ? "sheet" : "dock"
 }
 
 const nameOn = (board: Board | null, region: string, nameOf: DrawingNamer): string | null => {
@@ -306,7 +312,7 @@ function CommentMode({ on, onTurn }: { readonly on: boolean; readonly onTurn: (o
 
 type ZoomActions = { readonly camera: Camera; readonly onView: (view: BoardView) => void }
 
-function TouchZoom({ camera, onView, mode }: ZoomActions & { readonly mode: ReactNode }) {
+function TouchZoom({ camera, onView, mode, width }: ZoomActions & { readonly mode: ReactNode; readonly width: number }) {
   const stepItem = (way: ZoomWay): MenuItem => {
     const step = zoomStepOf(camera, way)
     const move = () => {
@@ -318,25 +324,25 @@ function TouchZoom({ camera, onView, mode }: ZoomActions & { readonly mode: Reac
   const fit: MenuItem = { kind: "glyph", label: "Fit to board", icon: "fit", onSelect: () => onView({ kind: "fit" }) }
   const percent = percentOf(camera)
   return (
-    <div data-zoom="" className="absolute bottom-[19px] left-4 z-[1] flex items-center rounded-full border border-line bg-surface p-0.5 shadow-card">
-      <MenuPress label={`Board zoom, ${percent} %`} menuLabel="Board zoom" width={218} items={[stepItem("in"), stepItem("out"), reset, fit]} describedBy={null} className={cx("inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border-0 bg-transparent px-3 text-meta font-medium text-ink tabular-nums active:bg-turn", FOCUS_RING)}>
-        <Icon name="fit" size={18} />
+    <div data-zoom="" className={cx("absolute bottom-[19px] left-4 z-[1] flex items-center border border-line bg-surface p-0.5 shadow-card", width < 300 ? "max-w-[calc(100%-96px)] flex-wrap rounded-card" : "rounded-full")}>
+      <MenuPress label={`Board zoom, ${percent} %`} menuLabel="Board zoom" width={218} items={[stepItem("in"), stepItem("out"), reset, fit]} describedBy={null} className={cx("inline-flex min-h-11 min-w-11 cursor-pointer justify-center items-center gap-2 rounded-full border-0 bg-transparent text-meta font-medium text-ink tabular-nums active:bg-turn", width < 300 ? "px-1" : "px-3", FOCUS_RING)}>
+        {width < 360 ? null : <Icon name="fit" size={18} />}
         {percent}%
       </MenuPress>
-      {mode === null ? null : <><span className="h-5 w-px bg-line" />{mode}</>}
+      {mode === null ? null : <>{width >= 300 ? <span className="h-5 w-px bg-line" /> : null}{mode}</>}
     </div>
   )
 }
 
-function Zoom({ camera, onView, pane, mode }: { readonly camera: Camera; readonly onView: (view: BoardView) => void; readonly pane: Size; readonly mode: ReactNode }) {
+function Zoom({ camera, onView, pane, mode, compact }: ZoomActions & { readonly pane: Size; readonly mode: ReactNode; readonly compact: boolean }) {
   const mobile = usePhoneApp()
-  if (mobile) return <TouchZoom camera={camera} onView={onView} mode={mode} />
+  if (mobile || compact) return <TouchZoom camera={camera} onView={onView} mode={mode} width={pane.width} />
   const showSteps = pane.width === 0 || pane.width >= ZOOM_STEP_MIN_PX
   return (
-    <div data-zoom="" className="absolute bottom-3 left-canvas-in z-[1] flex items-center gap-0.5 rounded-full border border-line bg-surface px-2 py-1 shadow-card">
+    <div data-zoom="" className="absolute bottom-3 left-canvas-in z-[1] flex max-w-[max(144px,calc(100%-106px))] items-center gap-0.5 rounded-full border border-line bg-surface px-2 py-1 shadow-card">
       {showSteps ? <ZoomPress way="out" camera={camera} onView={onView} /> : null}
       <Tip keys={null} text="Back to 100 %">
-        <button type="button" aria-label="Back to 100 %" className={cx(pressClass("ghost"), "tabular-nums")} onClick={() => onView({ kind: "zoom", percent: 100 })}>
+        <button type="button" aria-label="Back to 100 %" className={cx(pressClass("ghost"), "flex-none tabular-nums")} onClick={() => onView({ kind: "zoom", percent: 100 })}>
           {`${percentOf(camera)} %`}
         </button>
       </Tip>
@@ -358,13 +364,18 @@ function Zoom({ camera, onView, pane, mode }: { readonly camera: Camera; readonl
   )
 }
 
-function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly held: ReactNode; readonly bubble: Bubble }) {
+type BoardParts = { readonly tendy: TendyId; readonly held: ReactNode; readonly panePart: ReactNode }
+
+function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubble: Bubble }) {
   const talk = (size: Size): number => besideOf(bubble.keptIn(size), size)
   const scroll = useScroll()
   const live = useLive()
   const offered = useOffered()
   const mobile = usePhoneApp()
   const named = useDrawingNamer()
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null)
+  const full = useSizeOf(frame, scroll.size)
+  const [placing, placePin] = useState<BoardPoint | null>(null)
   const ground = useRef<HTMLDivElement | null>(null)
   const world = useRef<HTMLDivElement | null>(null)
   const { stashes, stored, visibility, shows } = useWindowPorts()
@@ -531,6 +542,13 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
   const grounded = (event: ReactMouseEvent<HTMLDivElement>): void => {
     if (adds(event) || !onCanvas(event.target) || (event.target instanceof Element && event.target.closest("[data-card]") !== null)) return
     if (fromWords.current && wordsSelectedIn(event.currentTarget)) return
+    if (commenting && mayComment && onGround(event.target, event.currentTarget)) {
+      const bounds = event.currentTarget.getBoundingClientRect()
+      const x = Math.round((event.clientX - bounds.left - camera.x) / camera.scale)
+      const y = Math.round((event.clientY - bounds.top - camera.y) / camera.scale)
+      comments.board.showPins(true)
+      placePin({ kind: "board", x, y })
+    }
     select(null)
   }
   const board = boardIn(live, offered)
@@ -567,7 +585,7 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
     })
     const cover = element.querySelector<HTMLElement>("[data-bubble], [data-board-dock]")
     const foot = [...element.querySelectorAll<HTMLElement>("[data-zoom], [data-tendy-press]")].map((one) => scroll.box(one, element))
-    const head = [...element.querySelectorAll<HTMLElement>("[data-canvas-send]")].map((one) => scroll.box(one, element))
+    const head = [...element.querySelectorAll<HTMLElement>("[data-aim-strip]")].map((one) => scroll.box(one, element))
     const measuredPane = now.current.pane
     if (measuredPane.width > 0) {
       const tall = onPhone(measuredPane) ? head.reduce((sum, one) => sum + one.height, 0) : 0
@@ -667,13 +685,13 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
   const view = (asked: BoardView): void => askView(shows, ask, { tendy, view: asked })
   const [layer, setLayer] = useState<HTMLDivElement | null>(null)
   const [placedLayer, setPlacedLayer] = useState<HTMLDivElement | null>(null)
+  const [launcher, setLauncher] = useState<HTMLDivElement | null>(null)
   const [strip, setStrip] = useState<HTMLDivElement | null>(null)
   const [sheet, setSheet] = useState<HTMLDivElement | null>(null)
   const commentsSeen = useMemo(() => stashes(COMMENTS_SEEN_KEY), [stashes])
   const comments = useBoardComments(commentsSeen)
   const [asked, setAsked] = useState<HTMLElement | null>(null)
   const [listed, setListed] = useState(false)
-  const heldBack = useHeldBack()
   const [showResolved, setShowResolved] = useState(false)
   const [, setStripTall] = useState(0)
   useLayoutEffect(() => {
@@ -801,8 +819,11 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
   const mine = [tendy, ...helpersOf(live.data, tendy)]
   const boardDrafts = drafting.book.drafts.filter((draft) => mine.includes(draft.tendy))
   const boardThreads = threads.filter((thread) => mine.includes(thread.tendy))
-  const fresh = boardThreads.reduce((sum, thread) => sum + comments.board.fresh(thread), 0)
-  const panelLayout = covering ? null : panelLayoutOf(listed, phone, free, pane)
+  const panelLayout: Layout | null = !listed || covering ? null : panelLayoutOf(full, talk)
+  const showPins = comments.board.showPins
+  useEffect(() => {
+    if (commenting) showPins(true)
+  }, [commenting, showPins])
   const barred = !covering && panelLayout === null && (commenting || boardDrafts.length > 0 || boardThreads.length > 0)
   const listing = panelLayout !== null
   const boardKept = comments.board
@@ -816,11 +837,16 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
     const pin = pinOf(key)
     if (pin !== null) seat.bring(pin)
   }
-  const panel = (layout: Layout, onClose: () => void) => <CommentPanel layout={layout} board={commentsShown} data={live.data} tendy={tendy} drafts={boardDrafts} threads={boardThreads} entries={comments.entries} held={heldBack} showResolved={showResolved} onShowResolved={setShowResolved} onBring={bringPin} onClose={onClose} />
+  const mode = !mayComment && !barred ? null : (
+    <>
+      {mayComment ? <CommentMode on={commenting} onTurn={comment} /> : null}
+      {barred ? <div ref={setLauncher} className="contents" /> : null}
+    </>
+  )
   const dots = DOT_PX * camera.scale
   const column = columnOf(pane, talk(pane))
   const leastTall = phone ? LEAST_TALL_TOUCH : LEAST_TALL
-  return (
+  const canvas = (
     <div
       ref={ground}
       data-conversation=""
@@ -851,6 +877,7 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
                 <ResolvedShownContext.Provider value={showResolved}>
                   <NumbersContext.Provider value={numbersOf(boardDrafts, boardThreads)}>
                     <Bare held={held} placed={placedLayer} />
+                    {mayComment && boardKept.pins ? <GroundComments tendy={tendy} drafts={boardDrafts} threads={boardThreads} placing={placing} onClose={() => placePin(null)} /> : null}
                   </NumbersContext.Provider>
                 </ResolvedShownContext.Provider>
               </BoardCommentsContext.Provider>
@@ -860,13 +887,11 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
         <div ref={setPlacedLayer} data-placed-layer="" className="absolute inset-x-0 top-0" />
       </div>
       <div ref={setLayer} data-canvas-layer="" className="pointer-events-none absolute inset-0 z-[1]" />
-      {covering || (!barred && !phone) ? null : (
-        <div ref={setStrip} data-canvas-send="" className="absolute z-[1] flex max-w-reading flex-col gap-1" style={{ left: free.x + CANVAS_IN_PX, ...(phone ? { top: free.y + EDGE_PX } : { bottom: pane.height - free.y - free.height + EDGE_PX }), width: Math.max(0, free.width - 2 * CANVAS_IN_PX) }}>
-          {barred ? <CommentBar tendy={tendy} drafts={boardDrafts} held={heldBack} fresh={fresh} onList={() => setListed(!listed)} /> : null}
-        </div>
+      {covering || !phone ? null : (
+        <div ref={setStrip} data-aim-strip="" data-canvas-send={asked === null ? undefined : ""} className="pointer-events-none absolute z-[1] flex max-w-reading flex-col gap-1 [&>*]:pointer-events-auto" style={{ left: free.x + CANVAS_IN_PX, top: free.y + EDGE_PX, width: Math.max(0, free.width - 2 * CANVAS_IN_PX) }} />
       )}
       {docked ? <div data-board-dock="" aria-hidden="true" style={{ height: PHONE_DOCK_PX }} className="absolute inset-x-0 bottom-0 z-[1] border-t border-line bg-paper" /> : null}
-      {covering ? null : <Zoom camera={camera} onView={view} pane={pane} mode={offered.commentPages ? <CommentMode on={commenting} onTurn={comment} /> : null} />}
+      {covering ? null : <Zoom camera={camera} onView={view} pane={pane} mode={mode} compact={barred && pane.width < ZOOM_WORDED_PX} />}
       <Compass
         changed={covering ? [] : compassOf(changed, camera, pane, measured.covered, open)}
         asked={covering ? [] : compassOf(measured.asks, camera, pane, measured.covered, open)}
@@ -877,28 +902,43 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
         onGo={(box) => moveTo(broughtIn(box, camera, open))}
       />
       <CardsContext.Provider value={covering ? null : beside}><Corner tendy={tendy} pane={pane} bubble={bubble} /></CardsContext.Provider>
-      {panelLayout === null || panelLayout.kind === "sheet" ? null : panel(panelLayout, () => setListed(false))}
       {boxed === null ? null : <PickingBox box={boxBetween(boxed.from, boxed.to)} />}
       <div ref={setSheet} data-canvas-sheet="" className="pointer-events-none absolute inset-0 z-[3]" />
-      {panelLayout !== null && panelLayout.kind === "sheet" && sheet !== null ? createPortal(
-            <>
-              <Dimmed onTap={() => setListed(false)} />
-              {panel(panelLayout, () => setListed(false))}
-            </>,
-            sheet,
-          ) : null}
+    </div>
+  )
+  return (
+    <div ref={setFrame} className="grid min-w-0 flex-none grid-cols-[minmax(0,1fr)_auto] has-[[data-comment-panel=dock][data-comment-side=left]]:grid-cols-[auto_minmax(0,1fr)]">
+      {canvas}
+      <CommentsHere.Provider value={{
+        board: commentsShown,
+        drafts: boardDrafts,
+        threads: boardThreads,
+        entries: comments.entries,
+        launcher: barred ? launcher : null,
+        width: pane.width,
+        sheet,
+        layout: panelLayout,
+        showResolved,
+        onShowResolved: setShowResolved,
+        onBring: bringPin,
+        onList: setListed,
+      }}>
+        {panePart}
+      </CommentsHere.Provider>
     </div>
   )
 }
 
-function Laid({ tendy, held }: { readonly tendy: TendyId; readonly held: ReactNode }) {
-  const bubble = useBubble(tendy)
-  return <Canvas tendy={tendy} held={held} bubble={bubble} />
+function Laid(parts: BoardParts) {
+  const bubble = useBubble(parts.tendy)
+  return <Canvas {...parts} bubble={bubble} />
 }
 
-export const DrawnConversation = drawn(Conversation, ({ props, held }) => {
+export const DrawnConversation = drawn(Conversation, ({ props, held, kept }) => {
   const live = useLive()
-  return <Laid key={live.here} tendy={live.here} held={held(props.children) ?? <Nothing />} />
+  const cards = props.children.filter((child) => placedIn(child)?.part !== Comments.name)
+  const pane = kept(props.children, Comments)[0] ?? kept([COMMENTS_ON_OLDER_BOARDS], Comments)[0]
+  return <Laid key={live.here} tendy={live.here} held={held(cards) ?? <Nothing />} panePart={pane?.drawn} />
 })
 
 function PickingBox({ box }: { readonly box: Box }) {

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react"
 
 import { Icon, type IconName } from "./icons"
-import { FOCUS_RING } from "./primitives"
+import { labelledPress } from "./primitives"
 import { TimeLeft } from "./time-left"
 import { useTimers } from "./timers"
 
@@ -27,7 +27,7 @@ function Toast({ notice, press, onPress }: { readonly notice: Notice; readonly p
       role="status"
       onClick={onPress}
       title="Close"
-      className="pointer-events-auto relative flex w-max max-w-[calc(100%-32px)] min-h-8 cursor-pointer items-start gap-[10px] overflow-hidden rounded-card bg-surface px-3 py-[6px] text-ui leading-5 text-ink shadow-pop"
+      className="pointer-events-auto relative flex w-max max-w-[calc(100%-32px)] min-h-8 cursor-pointer items-center gap-[10px] overflow-hidden rounded-card bg-surface px-3 py-[6px] text-ui leading-5 text-ink shadow-pop"
     >
       <span className={`flex h-5 flex-none items-center ${TONE_LOOK[notice.tone]}`} data-tone={notice.tone}>
         <Icon name={notice.tone === "error" ? "x" : "clock"} size={14} />
@@ -43,7 +43,7 @@ function Toast({ notice, press, onPress }: { readonly notice: Notice; readonly p
             onPress()
             press.onPress()
           }}
-          className={`flex h-5 flex-none cursor-pointer items-center gap-1 rounded-row px-1 font-semibold text-ink hover:bg-hover ${FOCUS_RING}`}
+          className={labelledPress("quiet")}
         >
           <Icon name={press.glyph} size={14} />
           {press.word}

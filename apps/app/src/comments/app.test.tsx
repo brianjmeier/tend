@@ -166,7 +166,7 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-sent", resolved: true }]))
     await act(async () => client.show(threadsAfter(fixture(), [sentThread("th-sent", { by: { kind: "person" }, at: "2026-11-11T11:30:00.000Z" }, [])])))
     const list = listed()
-    fireEvent.click(within(list).getByRole("button", { name: /^Show \d+ resolved$/ }))
+    expect(within(list).getByRole("region", { name: "Resolved" })).toBeTruthy()
     fireEvent.click(within(list).getByRole("button", { name: /^Open comment 1/ }))
     const opened = document.querySelector<HTMLElement>('[data-thread="th-sent"]')!
     expect(opened.textContent).toContain("Resolved by you at 11:30 AM")

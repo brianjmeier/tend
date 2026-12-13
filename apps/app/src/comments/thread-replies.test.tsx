@@ -107,7 +107,7 @@ test("a reply and a resolve on a page's comment thread reach the daemon from the
   fireEvent.click(within(document.querySelector<HTMLElement>("[data-zoom]")!).getByRole("button", { name: "Comment mode (N)" }))
   fireEvent.click(within(document.querySelector<HTMLElement>("[data-comment-bar]")!).getByRole("button", { name: /^Comments/ }))
   const list = document.querySelector<HTMLElement>("[data-comment-panel]")!
-  fireEvent.click(within(list).getByRole("button", { name: /^Show \d+ resolved$/ }))
+  expect(within(list).getByRole("region", { name: "Resolved" })).toBeTruthy()
   fireEvent.click(within(list).getByRole("button", { name: /^Open comment 1/ }))
   fireEvent.click(within(list).getByRole("button", { name: "Reopen" }))
   await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-kept", resolved: true }, { thread: "th-kept", resolved: false }]))

@@ -4,7 +4,7 @@ import { Branch } from "../../../../../../packages/kit/src/parts/branch/branch"
 import { Branches } from "../../../../../../packages/kit/src/parts/branches/branches"
 import { diagramStateOf } from "../../../../../../packages/kit/src/parts/diagram/shared"
 import { cx, Icon } from "../../../kit/icons"
-import { FOCUS_RING, pressClass } from "../../../kit/primitives"
+import { choiceClass, pressClass } from "../../../kit/primitives"
 import { Tip } from "../../../kit/tip"
 import { Card } from "../../card"
 import { useLive } from "../../live"
@@ -86,11 +86,7 @@ export const DrawnBranches = drawn(Branches, ({ props, kept }) => {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSelected(at)}
-                className={cx(
-                  "flex min-h-8 cursor-pointer items-center gap-1.5 rounded-press border px-2.5 py-1 text-left text-meta font-medium transition-colors",
-                  active ? "border-line-strong bg-card text-ink shadow-card" : "border-line bg-paper-deep/60 text-muted hover:bg-hover hover:text-ink",
-                  FOCUS_RING,
-                )}
+                className={choiceClass(active)}
               >
                 <span className="[overflow-wrap:anywhere]">{branch.props.name}</span>
                 {state === null ? null : <BadgeChip words={state.words} tone={state.tone} />}

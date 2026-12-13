@@ -680,3 +680,27 @@ test("a stop the keys reach below the open part, as the next one that needs you,
   const reached = cameraOf(view)
   expect([pressed, reached.y < before.y, reached.y + 1500 + 80 <= 600]).toEqual([before, true, true])
 })
+
+test("the board description places Comments beside the canvas, leaving the cards and Tendy in their own places", () => {
+  const text = 'root = Stack("stack", [Conversation("Talk", [Title("The beds"), notes])])\nnotes = Comments("left")'
+  const { view } = drawnOf(1280, fixture(), text)
+  fireEvent.click(view.getByRole("button", { name: "Comment mode (N)" }))
+  fireEvent.click(view.getByRole("button", { name: "Comments" }))
+  const pane = view.getByRole("complementary", { name: "Board comments" })
+  const canvas = canvasOf(view)
+  expect(pane.dataset.commentSide).toBe("left")
+  expect(pane.parentElement === canvas.parentElement).toBe(true)
+  expect(canvas.querySelector("[data-board-column]")!.textContent).toBe("The beds")
+  expect(canvas.contains(tendyOf(view))).toBe(true)
+  expect(view.container.querySelector("[data-problems]")).toBeNull()
+})
+
+test("saved Conversations without a Comments part keep one comments pane and the same pin controls", () => {
+  const { view } = drawnAt(1280, fixture())
+  fireEvent.click(view.getByRole("button", { name: "Comment mode (N)" }))
+  fireEvent.click(view.getByRole("button", { name: "Comments" }))
+  expect(view.getByRole("complementary", { name: "Board comments" }).dataset.commentSide).toBe("right")
+  fireEvent.click(view.getByRole("button", { name: "Hide comment pins" }))
+  fireEvent.click(view.getByRole("button", { name: "Close comments" }))
+  expect(view.getByRole("button", { name: "Show comment pins" })).toBeTruthy()
+})

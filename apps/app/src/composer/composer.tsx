@@ -16,7 +16,7 @@ import { composerCommandOf, type ComposerCommand } from "./keys"
 import { applied, markdownSpans, markEdit, pastedLink, type Edit, type Look, type Range } from "./marks"
 import { completeMention, mentionQueryOf, mentionRowsOf, type Mentionable } from "./mentions"
 import type { PrintLine } from "./print-line"
-import { GlyphPress } from "../kit/glyph-press"
+import { GlyphPress, glyphPressClass } from "../kit/glyph-press"
 
 export type BoxCommand = Extract<ComposerCommand, { readonly kind: "stash" | "history" | "effort" }>
 
@@ -316,7 +316,7 @@ function ContinuePress({ carryOn }: { readonly carryOn: CarryOn }) {
         aria-label={CONTINUE_TITLE}
         disabled={going}
         data-continue-press=""
-        className={cx("inline-flex size-[26px] cursor-pointer items-center justify-center rounded-full border-0 bg-ink text-paper disabled:cursor-default disabled:opacity-40 touch:size-11", FOCUS_RING)}
+        className={glyphPressClass("filled")}
         onClick={carryOn.kind === "offered" ? carryOn.onContinue : undefined}
       >
         <Icon name="play" size={13} />
@@ -495,7 +495,7 @@ export function Composer(props: ComposerProps) {
           {shared === null ? <GlyphPress glyph="inbox" words={TEND} keys={printedFor("next", "none")} look="quiet" current={false} disabled={false} onPress={garden.tend} /> : null}
           {shared !== null || garden.start === null ? null : <GlyphPress glyph="sprout" words={START} keys={printedFor("start", "⌘")} look="quiet" current={false} disabled={false} onPress={garden.start} />}
           {shared === null && onStop !== null ? <GlyphPress glyph="square" words={`Stop ${garden.name}`} keys={garden.escStops ? printedFor("out", "none") : null} look="quiet" current={false} disabled={stop.kind !== "none"} onPress={onStop} /> : null}
-          {continues ? <ContinuePress carryOn={carryOn} /> : <GlyphPress glyph={shared?.delivered ? "check" : "send"} words={shared?.delivered ? "Clear sent share" : SEND} keys={printedForBox("send")} look="filled" current={false} disabled={shared?.busy === true} onPress={() => onSend("now")} />}
+          {continues ? <ContinuePress carryOn={carryOn} /> : <GlyphPress glyph={shared?.delivered ? "check" : "up"} words={shared?.delivered ? "Clear sent share" : SEND} keys={printedForBox("send")} look="filled" current={false} disabled={shared?.busy === true} onPress={() => onSend("now")} />}
         </div>
       </div>
       {shared === null && isLongMessage(draft.trim()) ? (

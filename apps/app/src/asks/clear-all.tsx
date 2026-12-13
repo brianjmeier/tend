@@ -46,7 +46,7 @@ export function ClearPress({ clear, run, disabled }: { readonly clear: ClearOne;
   const clearing = useClearOne(clear, run)
   return (
     <>
-      <button type="button" title={clear.says} aria-label={clear.says} disabled={disabled} className={pressClass("quiet")} onClick={clearing.press}>
+      <button type="button" title={clear.says} aria-label={clear.says} disabled={disabled} className={pressClass("ghost")} onClick={clearing.press}>
         <Icon name="x" size={14} />
         Clear
       </button>
@@ -59,7 +59,7 @@ function ClearTogetherPress({ all, said, onAct }: { readonly all: ClearAll; read
   const clearing = useClearAll(all, said, onAct)
   return (
     <>
-      <Press kind="quiet" icon="close_all" onClick={clearing.ask}>
+      <Press kind="ghost" icon="close_all" onClick={clearing.ask}>
         {all[said]}
       </Press>
       {clearing.confirm}

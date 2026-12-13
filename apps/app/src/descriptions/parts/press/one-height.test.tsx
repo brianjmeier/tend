@@ -33,5 +33,10 @@ const pressesOf = (name: string): readonly { readonly part: string; readonly wor
 test("every press in the kit's parts is one height and one weight, the primary one included", () => {
   const presses = WITH_PRESSES.flatMap(pressesOf)
   expect(presses.length).toBeGreaterThan(WITH_PRESSES.length)
-  expect(presses.filter((press) => !press.look.includes("h-7.5") || !press.look.includes("font-semibold"))).toEqual([])
+  expect(presses.filter((press) => !press.look.includes("min-h-8") || !press.look.includes("font-medium") || !press.look.includes("touch:min-h-11"))).toEqual([])
+})
+
+test("a plain OpenUI press uses the same soft surface as a labelled action in the app", () => {
+  const [sample] = pressesOf("Press")
+  expect(sample!.look.split(" ")).toEqual(expect.arrayContaining(["bg-control", "border-0", "rounded-press"]))
 })

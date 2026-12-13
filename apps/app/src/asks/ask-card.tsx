@@ -9,7 +9,7 @@ import { AskStanding } from "./standing"
 import { Sprite } from "../face/sprite"
 import { cx, Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
-import { FOCUS_RING, pressClass } from "../kit/primitives"
+import { choiceClass, FOCUS_RING, pressClass } from "../kit/primitives"
 import { RoleChip } from "../kit/role-chip"
 import { Tip } from "../kit/tip"
 import { useShowWords } from "./shown-page"
@@ -78,7 +78,7 @@ function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPic
                   aria-describedby={leads ? leadsTo : undefined}
                   title={leads ? option.consequence : undefined}
                   disabled={held || (ask.sendsOnPick && pressed !== null && pressed !== option.key)}
-                  className={cx(pressClass(on ? "primary" : "quiet"), CHOICE_ON_TOUCH, here ? "outline-2 outline-accent" : "")}
+                  className={cx(choiceClass(on), CHOICE_ON_TOUCH, here && "outline-2 outline-accent")}
                   onClick={() => onPick(at, option.label)}
                 >
                   {sending ? (
@@ -88,7 +88,7 @@ function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPic
                   ) : (
                     <Icon name={glyphOf(on, question.several, ask.sendsOnPick)} size={14} />
                   )}
-                  {option.key} · {option.label}
+                  <span className="min-w-0">{option.key} · {option.label}</span>
                 </button>
                 {leads ? (
                   <p id={leadsTo} className="m-0 hidden px-3 text-meta text-muted touch:block">
@@ -206,7 +206,7 @@ export function AskCard({ ask, onAct, opens, rows }: { readonly ask: AskView; re
             Your answer waits for the link to {ask.waitsFor}.
           </p>
         )}
-        <div className="mt-2 flex flex-wrap items-center gap-1">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-line pt-2">
           {sendable ? (
             <button type="button" aria-busy={(pressed === "send" && !held) || undefined} disabled={held || replies === null || pressed !== null} className={pressClass("primary")} onClick={send}>
               {pressed === "send" && !held ? (

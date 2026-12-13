@@ -1,17 +1,17 @@
 import { statements, ambiguousTendy, own, BOARD_COMPONENTS, CANVAS_REGION, ComponentId, COMPONENTS, CORE_SOURCES, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, doneAll, getTendy, aboutOnWords, commentAboutWords, markSelector, othersAboutWords, refused, unreadIn, type Answer, type Tend, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type PublishedSource, type Shape, type ThreadId, type View } from "tend"
 import { KIT_TOPICS, kitReferenceFor, VISUAL_KIT_SKILL, type KitTopic } from "./visual-kit"
 
-const CARD_KINDS = ["page", "region", "part", "ask"] as const
+const CARD_KINDS = ["page", "region", "part", "ask", "board"] as const
 
-const CARD_FIELD: Readonly<Record<(typeof CARD_KINDS)[number], string>> = { page: "page", region: "region", part: "name", ask: "ask" }
+const CARD_FIELD: Readonly<Record<Exclude<(typeof CARD_KINDS)[number], "board">, string>> = { page: "page", region: "region", part: "name", ask: "ask" }
 
-export const HOME_TEMPLATE = statements('root = Stack("stack", [head, talk])', "head = Head([strips])", "strips = Strips()", 'asks = Asks("own")', 'waiting = Proposals("asks")', 'talk = Conversation("Talk", [asks, waiting, gardens, databases, safety, regions])', 'gardens = Plots("Growing here", "cards")', 'databases = Listed("databases")', 'safety = Listed("safety")', "regions = Regions()")
+export const HOME_TEMPLATE = statements('root = Stack("stack", [head, talk])', "head = Head([strips])", "strips = Strips()", 'asks = Asks("own")', 'waiting = Proposals("asks")', 'talk = Conversation("Talk", [asks, waiting, gardens, databases, safety, regions, comments])', 'gardens = Plots("Growing here", "cards")', 'databases = Listed("databases")', 'safety = Listed("safety")', "regions = Regions()", 'comments = Comments("right")')
 
-export const LEAD_TEMPLATE = statements('root = Stack("stack", [head, talk])', "head = Head([strips, details])", "strips = Strips()", 'details = More("Details", "list", [databases, safety])', 'asks = Asks("own")', 'waiting = Proposals("asks")', 'talk = Conversation("Talk", [asks, waiting, regions, work, held])', 'work = Tendies("Working here")', 'held = Holds("Held here")', 'databases = Listed("databases")', 'safety = Listed("safety")', "regions = Regions()")
+export const LEAD_TEMPLATE = statements('root = Stack("stack", [head, talk])', "head = Head([strips, details])", "strips = Strips()", 'details = More("Details", "list", [databases, safety])', 'asks = Asks("own")', 'waiting = Proposals("asks")', 'talk = Conversation("Talk", [asks, waiting, regions, work, held, comments])', 'work = Tendies("Working here")', 'held = Holds("Held here")', 'databases = Listed("databases")', 'safety = Listed("safety")', "regions = Regions()", 'comments = Comments("right")')
 
-export const SNOOZED_TEMPLATE = statements('root = Stack("stack", [head, talk])', "head = Head([strips])", "strips = Strips()", 'asks = Asks("inside")', 'waiting = Proposals("asks")', 'talk = Conversation("Talk", [asks, waiting, gardens, regions])', 'gardens = Tendies("Snoozed here")', "regions = Regions()")
+export const SNOOZED_TEMPLATE = statements('root = Stack("stack", [head, talk])', "head = Head([strips])", "strips = Strips()", 'asks = Asks("inside")', 'waiting = Proposals("asks")', 'talk = Conversation("Talk", [asks, waiting, gardens, regions, comments])', 'gardens = Tendies("Snoozed here")', "regions = Regions()", 'comments = Comments("right")')
 
-export const GARDEN_TEMPLATE = statements('root = Stack("stack", [head, talk])', "head = Head([strips, details])", "strips = Strips()", 'details = More("Details", "list", [databases])', 'asks = Asks("inside")', 'waiting = Proposals("asks")', 'talk = Conversation("Talk", [asks, waiting, page, regions, held])', 'page = Page("canvas")', 'held = Holds("Held here")', 'databases = Listed("databases")', "regions = Regions()")
+export const GARDEN_TEMPLATE = statements('root = Stack("stack", [head, talk])', "head = Head([strips, details])", "strips = Strips()", 'details = More("Details", "list", [databases])', 'asks = Asks("inside")', 'waiting = Proposals("asks")', 'talk = Conversation("Talk", [asks, waiting, page, regions, held, comments])', 'page = Page("canvas")', 'held = Holds("Held here")', 'databases = Listed("databases")', "regions = Regions()", 'comments = Comments("right")')
 
 const bodyOf = (html: string | undefined, markdown: string | undefined): PageBody | null => {
   if (html !== undefined && markdown === undefined) return { kind: "html", html }
@@ -323,7 +323,7 @@ export default defineToolkit({
       },
     },
     comment: {
-      says: "Leaves a comment on a card of another Tendy's board, as the person does with Comment: name the Tendy as garden.peers lists it, the card by its kind and name (a page or region by its id, an ask by its id, a part by the words it reads as), the element it is on by its mark, such as question 2 or option Per plan of question 2 on an ask, or nothing, the words of the card it is on, quoted as the card shows them, or nothing, and what you say. With neither, it is on the card as a whole. The Tendy is told; the person reads it on the card; a reply on it reaches you by letter.",
+      says: "Leaves a comment on another Tendy's board. Name the Tendy as garden.peers lists it. For a page, region or ask, give its id as name. For a part, give its visible name. Quote the words or name the element by its mark, such as question 2 or option Per plan of question 2. Leave both empty for the whole card. For empty space, use card board and name x,y in board pixels, with element and quote empty. The Tendy gets your comment and you get replies by letter.",
       input: { tendy: "string", card: { type: "string", enum: CARD_KINDS }, name: "string", element: "string", quote: "string", body: "string" },
       onlyReads: false,
       call: async (tend, input) => {
@@ -332,6 +332,11 @@ export default defineToolkit({
         if (twice !== null) return refused("invalid", twice)
         const found = findTendy(roster, input.tendy)
         if (found === null) return refused("invalid", NO_TENDY(input.tendy))
+        if (input.card === "board") {
+          const point = /^(-?\d+)\s*,\s*(-?\d+)$/.exec(input.name.trim())
+          if (point === null || input.element.trim() !== "" || input.quote.trim() !== "") return refused("invalid", "Give the board point as x,y in name and leave element and quote empty.")
+          return tend.comment(found.id, { kind: "board", x: Number(point[1]), y: Number(point[2]), on: { kind: "page" } }, input.body)
+        }
         const selector = input.element.trim() === "" ? "" : markSelector(input.element.trim())
         const on: Json = selector === "" && input.quote.trim() === "" ? { kind: "page" } : { kind: "element", selector, quote: input.quote }
         const about: Json = { kind: input.card, [CARD_FIELD[input.card]]: input.name, on }

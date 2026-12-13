@@ -24,13 +24,17 @@ export type Resolved = { readonly by: Hand; readonly at: At }
 
 export const resolved = struct<Resolved>({ by: hand, at })
 
-export type CardAbout = { readonly kind: "page"; readonly page: PageId } | { readonly kind: "region"; readonly region: RegionId } | { readonly kind: "part"; readonly name: string } | { readonly kind: "ask"; readonly ask: AskId }
+export type BoardPoint = { readonly kind: "board"; readonly x: number; readonly y: number }
+
+const coordinate = refined(real, (value) => Number.isSafeInteger(value) ? null : "a board coordinate is a whole number")
+
+export type CardAbout = BoardPoint | { readonly kind: "page"; readonly page: PageId } | { readonly kind: "region"; readonly region: RegionId } | { readonly kind: "part"; readonly name: string } | { readonly kind: "ask"; readonly ask: AskId }
 
 export type CommentAbout = CardAbout & { readonly on: On }
 
 export const WHOLE: On = { kind: "page" }
 
-const aboutNow = union<CommentAbout>({ page: { page: PageId, on }, region: { region: RegionId, on }, part: { name: text, on }, ask: { ask: AskId, on } })
+const aboutNow = union<CommentAbout>({ board: { x: coordinate, y: coordinate, on }, page: { page: PageId, on }, region: { region: RegionId, on }, part: { name: text, on }, ask: { ask: AskId, on } })
 
 const commentAbout: Decoder<CommentAbout> = { decode: (value, where, refuse) => aboutNow.decode(isRecord(value) && !("on" in value) ? { ...value, on: WHOLE } : value, where, refuse) }
 
@@ -46,6 +50,7 @@ export const pointedLine = (one: Pointed, naming: CardNaming, drawer: Drawer): s
 }
 
 const cardKey = (card: CardAbout): string => {
+  if (card.kind === "board") return `${card.x},${card.y}`
   if (card.kind === "page") return card.page
   if (card.kind === "region") return card.region
   return card.kind === "ask" ? card.ask : card.name
@@ -197,6 +202,7 @@ const cardRefusal = (about: CommentAbout, shown: Commentable, to: TendyId, name:
 }
 
 const aboutRefusal = (about: CommentAbout, shown: Commentable, to: TendyId, name: string): string | null => {
+  if (about.kind === "board") return about.on.kind === "page" ? null : "a point on the board takes no element or page spot"
   if (about.kind === "page") return pageRefusal(about.page, about.on, shown.pages, name)
   return cardRefusal(about, shown, to, name) ?? cardOnRefusal(about.on)
 }
@@ -251,9 +257,13 @@ export const onWords = (one: On): string => {
   return one.quote.trim() === "" ? `the element ${one.selector}` : `the words ${quotedWords(spotWords(one.quote))}`
 }
 
-export const aboutOnWords = (about: CommentAbout): string => (about.kind !== "page" && about.on.kind === "page" ? "the card as a whole" : onWords(about.on))
+export const aboutOnWords = (about: CommentAbout): string => {
+  if (about.kind === "board") return `the board at (${about.x}, ${about.y})`
+  return about.kind !== "page" && about.on.kind === "page" ? "the card as a whole" : onWords(about.on)
+}
 
 export const commentWhere = (about: CommentAbout, card: string): string => {
+  if (about.kind === "board") return aboutOnWords(about)
   const one = about.on
   if (one.kind === "spot" && one.words === "") return card
   if (one.kind === "page") return about.kind === "page" ? `${card}, on the page as a whole` : card
@@ -290,6 +300,7 @@ const askCard = (kept: AskKept | null): string => {
 }
 
 const cardWords = (about: CommentAbout, naming: CardNaming): string => {
+  if (about.kind === "board") return "the board"
   if (about.kind === "page") return naming.page(about.page)
   if (about.kind === "region") return naming.region(about.region)
   return about.kind === "ask" ? askCard(naming.ask(about.ask)) : about.name
@@ -300,6 +311,7 @@ export const commentPlace = (about: CommentAbout, naming: CardNaming): string =>
 export const commentSentence = (about: CommentAbout, naming: CardNaming, body: string): string => `${commentPlace(about, naming)}: ${body}`
 
 const aboutWords = (about: CommentAbout, whose: string): string => {
+  if (about.kind === "board") return `${whose} board`
   if (about.kind === "page") return `${whose} page "${about.page}"`
   if (about.kind === "ask") return `${whose} ask ${about.ask}`
   return about.kind === "region" ? `the region "${about.region}"` : about.name

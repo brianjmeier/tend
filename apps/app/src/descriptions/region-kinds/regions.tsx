@@ -453,7 +453,7 @@ function Folding({ label, rows, lines }: { readonly label: string; readonly rows
             <button
               type="button"
               aria-expanded={open}
-              className={cx("inline-flex h-6 cursor-pointer items-center gap-[6px] whitespace-nowrap rounded-press border border-transparent bg-transparent px-2 text-ui font-medium text-muted enabled:hover:bg-hover", FOCUS_RING)}
+              className={pressClass("ghost")}
               onClick={() => setOpen(!open)}
             >
               <Icon name="list" size={14} />

@@ -15,6 +15,8 @@ import { fakeScroll } from "../../../../test-support/scroll"
 import { windowOf } from "../../window"
 import { drawnLiveAt, MOSS_GARDEN, WREN, wrenHelpsMoss } from "../../../../test-support/descriptions/seen-live"
 import { Timed } from "../../../../test-support/descriptions/seen"
+import { seatWith } from "../../../../test-support/descriptions/seat"
+import { CanvasSeatContext } from "../../selection"
 
 afterEach(cleanup)
 
@@ -172,6 +174,7 @@ test("a Decision whose ask is no longer there draws one plain line in words, wit
 test("a picked option takes the leaf wash and a leaf ring, the colour of the press that answers, not an ink outline", () => {
   const { view } = drawnLive(DECIDES, asking(withOwnWords))
   fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
+  expect(view.getByRole("radio", { name: /Per endpoint/ }).classList.contains("bg-control")).toBe(true)
   const picked = view.getByRole("radio", { name: /Per plan/ }).className.split(" ")
   expect([picked.includes("bg-accent-wash"), picked.includes("ring-accent"), picked.includes("border-ink")]).toEqual([true, true, false])
 })
@@ -401,4 +404,14 @@ test("a tap on a question's words selects its ask card, and the card's bar offer
   fireEvent.pointerDown(question, { pointerId: 1, button: 0, pointerType: "touch" })
   fireEvent.click(question)
   expect([question.closest("[data-card]")!.hasAttribute("data-selected"), view.queryAllByRole("button", { name: /^Comment on / }).length]).toEqual([true, 1])
+})
+
+test("picking the last question on a phone brings its Answer row clear of the board controls", () => {
+  const brought: HTMLElement[] = []
+  const seat = { ...seatWith({ layer: null, scale: 1, room: { width: 320, height: 520 } }), sheet: document.createElement("div"), bring: (row: HTMLElement) => brought.push(row) }
+  const ports = portsFor({ data: asking(reshaped({ several: true, ownWords: "none" })), now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {})
+  const view = render(<CanvasSeatContext.Provider value={seat}><Surface text={DECIDES} ports={ports} /></CanvasSeatContext.Provider>)
+  expect(brought).toHaveLength(0)
+  fireEvent.click(view.getByRole("checkbox", { name: /Per plan/ }))
+  expect(brought[0]?.contains(view.getByRole("button", { name: "Answer" }))).toBe(true)
 })

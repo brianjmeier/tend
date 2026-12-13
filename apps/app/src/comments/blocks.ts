@@ -3,7 +3,7 @@ import { single } from "./element"
 
 export type PageBlock = { readonly block: MarkdownBlock; readonly selector: string; readonly words: string }
 
-const unmarked = (text: string): string =>
+export const unmarked = (text: string): string =>
   text
     .replace(/`([^`\n]*)`/g, "$1")
     .replace(/\*\*([^*\n]+)\*\*/g, "$1")

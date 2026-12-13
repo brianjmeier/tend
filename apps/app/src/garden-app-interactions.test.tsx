@@ -1889,7 +1889,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
   })
 
   test("a lead's board that holds a note, or Tendies working there, does not say nothing is drawn on it, wide and narrow", async () => {
-    const NOTED = [LEAD_TEMPLATE.replace("[asks, waiting, regions, work, held]", "[asks, waiting, regions, plan, work, held]"), 'plan = Card([Title("The order"), Markdown("1. Mossfield")])'].join("\n")
+    const NOTED = [LEAD_TEMPLATE.replace("[asks, waiting, regions, work, held, comments]", "[asks, waiting, regions, plan, work, held, comments]"), 'plan = Card([Title("The order"), Markdown("1. Mossfield")])'].join("\n")
     const seen: unknown[] = []
     for (const widened of [true, false]) {
       for (const [who, text] of [[REED, NOTED], [MOSS, LEAD_TEMPLATE]] as const) {
