@@ -279,6 +279,8 @@ const AT_WORK: readonly WorkState["kind"][] = ["working", "stalled", "waitingOnY
 
 const OWED: WorkState = { kind: "working", verb: "working" }
 
+export const BACKGROUND_WORK = "its background work"
+
 export const BACK_PERSON = "Only the person takes a Tendy's conversation back to an earlier message."
 
 export const BACK_ASKED = "Answer what is asked of you before going back to an earlier message."
@@ -750,7 +752,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return why === undefined ? { kind: "untried" } : { kind: "refused", why }
   }
 
-  const state = (tendy: TendyId): WorkState => {
+  const turnState = (tendy: TendyId): WorkState => {
     const mark = tendy === hostedRoot ? heldMark() : RESTING
     if (mark.kind === "moving") return { kind: "moving", to: mark.to }
     if (mark.kind === "chooses") return { kind: "chooses", to: mark.to }
@@ -762,9 +764,29 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const now = open?.state() ?? { kind: "idle" }
     const asked = waiting(tendy)
     if (asked !== null && (now.kind === "idle" || asked.program)) return { kind: "waitingOnYou", ask: asked.ask, since: asked.since }
-    const holding = now.kind === "idle" ? held(tendy) : null
+    if (now.kind !== "idle") return now
+    const holding = held(tendy)
     if (holding !== null) return { kind: "held", until: holding }
-    return now.kind === "idle" && turnOwed(tendy) ? OWED : now
+    return turnOwed(tendy) ? OWED : now
+  }
+
+  const unfinished = (tendy: TendyId): boolean => {
+    const now = state(tendy).kind
+    return now !== "idle" && now !== "stoppedByDaemon"
+  }
+
+  const waitsOn = (tendy: TendyId): WorkState | null => {
+    if (conversations.of(tendy)?.background() === "running") return { kind: "waits", forStep: BACKGROUND_WORK }
+    const started = alive().filter((one) => {
+      const part = finishingIn(writer.doc(), one.id)
+      return part !== "none" && part.starter === tendy && unfinished(one.id)
+    })
+    return started.length === 0 ? null : { kind: "waits", forStep: andJoined(started.map((one) => one.name)) }
+  }
+
+  const state = (tendy: TendyId): WorkState => {
+    const now = turnState(tendy)
+    return now.kind === "idle" ? (waitsOn(tendy) ?? now) : now
   }
 
   const line = (entry: Live): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, helping: entry.helping, state: state(entry.id), turns: entry.turns, result: markOf(entry.result) })
@@ -2215,7 +2237,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const continues = (entry: Live): boolean => {
-    const now = state(entry.id).kind
+    const now = turnState(entry.id).kind
     const edge = conversations.edge(entry.id)?.edge
     return now === "stoppedByDaemon" || (now === "idle" && (edge === "stopped" || (edge === "opened" && runs.live(entry.id) === null)))
   }
@@ -2223,7 +2245,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const carryRefusal = (entry: Live, by: Hand): Answer | null => {
     if (by.kind !== "person") return refused("denied", CONTINUE_PERSON)
     if (waiting(entry.id) !== null) return refused("invalid", CONTINUE_ASKED)
-    const now = state(entry.id).kind
+    const now = turnState(entry.id).kind
     if (now !== "idle" && now !== "stoppedByDaemon") return refused("invalid", UNSETTLED_CONTINUE)
     return continues(entry) ? null : refused("invalid", nothingInterrupted(entry.name))
   }

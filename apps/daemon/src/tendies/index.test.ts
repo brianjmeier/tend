@@ -32,7 +32,7 @@ import { faultWords, worktrees, type Worktrees } from "../worktrees/index"
 import { type Role } from "../../../../packages/tend/src/role"
 import { holding, programToolsFor, programToolsOf, type KeptCarry } from "../../../../packages/tend/src/holding"
 import { nameKey, tendiesNamed, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
-import { BACK_ASKED, BACK_PERSON, CONTINUE_WORDS, DELETION_PROPOSED_BY_A_TENDY, homeRunsThereWords, homeRunsWords, keptFor, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
+import { BACK_ASKED, BACK_PERSON, BACKGROUND_WORK, CONTINUE_WORDS, DELETION_PROPOSED_BY_A_TENDY, homeRunsThereWords, homeRunsWords, keptFor, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
 import type { Stamp } from "./home-rule"
 import { nameOf, PLANT_NAMES } from "./names"
 import { ListenerId, ToolkitId } from "../../../../packages/tend/src/ids"
@@ -697,6 +697,31 @@ describe("the roster", () => {
     await b.roster.end(telling, PERSON, "the shelf is built")
     expect([kept, b.roster.finishing(telling)]).toEqual([[{ starter: lead, round: { n: 1, state: "open" }, told: { kind: "none" } }, "none", "none"], "none"])
     await b.stop()
+  })
+
+  test("a Tendy whose turn ended reads waits, not idle, while its program's background work runs or a Tendy it started is still at work, and idle once neither is", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    b.fake.processes.script("/bun", { kind: "runs" })
+    const lead = await unbriefedUnder(b, b.roster.root()!)
+    const tell = (words: string): Promise<Answer> => b.roster.say({ tendy: lead, words, id: sayOf(words), goes: "now", files: [], pointed: [] }, [])
+    b.program.play([{ kind: "tell", event: { kind: "background", work: "running" } }, { kind: "say", text: "the tests run in the background" }])
+    await tell("run the tests")
+    while (b.roster.state(lead).kind !== "waits") await settle()
+    const background = [b.roster.state(lead), b.roster.lines().find((one) => one.id === lead)!.state]
+    b.program.play([{ kind: "tell", event: { kind: "background", work: "none" } }, { kind: "say", text: "the tests passed" }])
+    await tell("are the tests done?")
+    await rested(b, lead)
+    const child = startedTendy(await b.roster.start({ name: null, role: BUILDER, parent: lead, brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "starter" }, { kind: "tendy", tendy: lead }, null))
+    const childName = b.roster.lines().find((one) => one.id === child)!.name
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await b.roster.say({ tendy: child, words: "peek at the shelf", id: sayOf("peek at the shelf"), goes: "now", files: [], pointed: [] }, [])
+    await working(b.roster, child)
+    const startedOne = b.roster.state(lead)
+    b.fake.processes.scriptArgs("/bun", [], ENDS)
+    await rested(b, child)
+    const after = b.roster.state(lead)
+    await b.stop()
+    expect([...background, startedOne, after]).toEqual([{ kind: "waits", forStep: BACKGROUND_WORK }, { kind: "waits", forStep: BACKGROUND_WORK }, { kind: "waits", forStep: childName }, { kind: "idle" }])
   })
 
   test("holds the Gardener in Home from the start, with Home's board, and no one else", async () => {

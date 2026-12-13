@@ -92,6 +92,7 @@ export type Conversation = {
   compactWhenSettled(keep: string): Promise<Refusal | null>
   offers(): Offers
   state(): WorkState
+  background(): BackgroundWork
   settled(): boolean
   page(at: Cursor | null): Promise<TranscriptPage>
   personLines(): Promise<readonly PersonLine[]>
@@ -1320,6 +1321,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       if (stalled) return { kind: "stalled", silentFor: clock.now() - heard }
       return { kind: "working", verb: "working" }
     },
+    background: () => background,
     settled: () => !rested && !gone && turn === null && draining === null && !closing && !compacting && switching === null && retiring === null && writing === null && delivering === 0 && queue.length === 0,
     page: (at) => owner.transcript.page(at),
     personLines: () => owner.transcript.personLines(),
