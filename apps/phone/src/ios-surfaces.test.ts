@@ -95,6 +95,14 @@ describe("the spec that joins Tend's iOS surfaces to the generated project", () 
     expect(shared).toContain("static let mostShares = 64")
   })
 
+  test("the queue containing unsent text and file names is excluded from backups before writing", () => {
+    const shared = swift("Shared/TendShared.swift")
+    expect(shared).toContain("values.isExcludedFromBackup = true")
+    const protect = shared.indexOf("try TendShared.makePrivateFolder(at.deletingLastPathComponent())")
+    expect(protect).toBeGreaterThan(-1)
+    expect(shared.indexOf("try JSONEncoder().encode(value).write")).toBeGreaterThan(protect)
+  })
+
   test("files are copied inside the provider's callback, while the system's copy is still readable", () => {
     const share = swift("Share/ShareViewController.swift")
     const callback = share.indexOf("loadFileRepresentation(forTypeIdentifier:")

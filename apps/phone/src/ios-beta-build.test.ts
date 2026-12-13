@@ -93,11 +93,11 @@ type Setup = {
 
 const SETUP: Setup = { initTeam: null, exports: true, info: GOOD_INFO, profile: STORED_PROFILE, unreadable: null, verifies: true, signedFor: TEAM, plugIns: [], extensionProfiles: {} }
 
-const GROUPS = `[\n  "group.dev.tend.window"\n]`
+const ENTITLEMENTS = JSON.stringify({ "com.apple.security.application-groups": ["group.dev.tend.window"] })
 
-const SURFACE_PROFILE: Readonly<Record<string, string>> = { ...STORED_PROFILE, "Entitlements.aps-environment": "production", "Entitlements.com.apple.security.application-groups": GROUPS }
+const SURFACE_PROFILE: Readonly<Record<string, string>> = { ...STORED_PROFILE, "Entitlements.aps-environment": "production", Entitlements: ENTITLEMENTS }
 
-const extensionProfile = (id: string): Readonly<Record<string, string>> => ({ ...STORED_PROFILE, "Entitlements.application-identifier": `${TEAM}.${id}`, "Entitlements.com.apple.security.application-groups": GROUPS })
+const extensionProfile = (id: string): Readonly<Record<string, string>> => ({ ...STORED_PROFILE, "Entitlements.application-identifier": `${TEAM}.${id}`, Entitlements: ENTITLEMENTS })
 
 const WIDGET_PROFILE = "Tend Widget Store"
 const SHARE_PROFILE = "Tend Share Store"

@@ -48,7 +48,17 @@ describe("the helper's start job starts a daemon apart from the ssh that ran it"
     expect(fake.processes.live()).toEqual([daemon.group])
   })
 
-  test("the daemon inherits the start job's environment except every name that begins TEND_, so nothing an installed Tend hands its agents reaches it", async () => {
+  test("the linked daemon gets the push provider settings without inheriting other Tend credentials", async () => {
+    const fake = fakeWorld(FAKE_START)
+    fake.processes.script("/bin/sh", { kind: "runs" })
+    const names = ["TEND_APNS_TEAM_ID", "TEND_APNS_KEY_ID", "TEND_APNS_KEY_FILE", "TEND_APNS_ENVIRONMENT", "TEND_FCM_CREDENTIALS"]
+    for (const name of [...names, "TEND_APNS_OTHER", "TEND_SESSION_TOKEN"]) fake.env.set(name, "configured")
+    void startApart(fake.world, LOG, DAEMON, input(`${CREDENTIAL}\n`), null)
+    await fake.processes.piped()
+    expect([...(fake.processes.ran()[0]?.env ?? [])].map(([name]) => name).sort()).toEqual(names.sort())
+  })
+
+  test("the daemon inherits the start job's environment without the tokens and socket an installed Tend hands its agents", async () => {
     const fake = fakeWorld(FAKE_START)
     fake.processes.script("/bin/sh", { kind: "runs" })
     for (const [name, value] of [["HOME", "/home/far"], ["PATH", "/usr/bin"], ["TEND_SOCKET", "/installed/tend.sock"], ["TEND_SESSION_TOKEN", "installed's"], ["TEND_TENDY_TOKEN", "a Tendy's"], ["TENDER", "kept"]] as const) fake.env.set(name, value)

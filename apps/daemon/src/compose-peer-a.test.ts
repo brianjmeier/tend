@@ -434,7 +434,9 @@ test("the phone paired with devbox, which holds Home, reconnects through the rel
     expect([sent.kind, again.kind, changed.kind, outside.status]).toEqual(["done", "done", "refused", 403])
     expect([photo[0]!.text.startsWith("The person shared this from their phone."), photo[0]!.attachments.map((one) => [one.name, one.sizeBytes])]).toEqual([true, [["receipt.jpg", 10]]])
     const captions = (await rowsOf(far, root)).flatMap((row) => row.kind === "person" && row.id === media.id ? [row.words] : [])
-    expect(captions).toEqual([media.text])
+    expect(captions).toEqual([])
+    const receivedShares = (await rowsOf(far, root)).filter((row) => row.kind === "mail" && row.words.includes(media.text))
+    expect(receivedShares).toMatchObject([{ from: { kind: "tend" }, about: { kind: "shared", files: [{ name: "receipt.jpg", sizeBytes: 10 }] } }])
     const words = "hello Home, from the phone alone"
     const said = await phone.request("POST", "/v1/rpc/tendies.say", { tendy: root, words, id: sayOf(words), goes: "now", files: [], pointed: [] })
     const heard = await until(async () => far.program.deliveries().map((one) => one.text).join("\n"), (texts) => texts.includes(words))

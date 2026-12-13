@@ -118,8 +118,10 @@ object Surface {
 
   fun clear(context: Context) {
     push?.stop(context.applicationContext)
-    synchronized(lock) { prefs(context).edit().clear().commit() }
-    Shares.cleared(context)
+    synchronized(lock) {
+      require(prefs(context).edit().clear().commit()) { "Tend could not clear the previous pairing." }
+      Shares.cleared(context)
+    }
     NotificationManagerCompat.from(context).cancelAll()
     ShortcutManagerCompat.removeAllDynamicShortcuts(context)
     drawWidgets(context)

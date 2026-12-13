@@ -432,7 +432,7 @@ test("only an admitted phone registers its own push address and a token never ap
   side.owner.stop()
 })
 
-for (const previous of ["cstacmnl6vuky", "5safrvgzu66na", "xpzxd3suzlxtm", "n6jqaehej3aug", "enliaz2yywdp6"]) {
+for (const previous of ["cstacmnl6vuky", "5safrvgzu66na", "xpzxd3suzlxtm", "n6jqaehej3aug", "enliaz2yywdp6", "t44dgbbybswtk"]) {
   test(`a phone built on ${previous}, before or after snoozes, keeps its wire through pairing and receives the same rows`, async () => {
     const side = await answering(HEALTH)
     const fingerprint = await side.fingerprint()

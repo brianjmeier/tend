@@ -1,6 +1,7 @@
 import {
   TEND_HAND,
-  ABOUT_NOTHING,
+  factsOf,
+  PERSON,
   at as atCodec,
   type Above,
   type AboveAt,
@@ -130,7 +131,7 @@ import { finishingIn, finishingKey, finishingPart, firstRound, owingOf, type Fin
 
 import { highest, RESTING, stepHome, type About, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Homes, type Mark, type Said as HomeSaid, type Stamp, type Stepped } from "./home-rule"
 
-type Spoken = Saying | (Saying & { readonly programWords: string })
+type Spoken = Saying | (Saying & { readonly shared: true })
 
 export type { HomeRefusal } from "./home-rule"
 
@@ -1623,9 +1624,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (conversation === null) return said(refused("gone", `${entry.name}'s run ended before it heard you`))
     if (saying.goes === "now") await dismissAsks(entry.id)
     const run = runs.live(entry.id)
-    const words = "programWords" in saying ? saying.programWords : saying.words
-    const letter = words === saying.words ? null : { words: saying.words, about: ABOUT_NOTHING }
-    const delivered = await conversation.deliver({ by: { kind: "person" }, words, kind: "words", id: saying.id, goes: saying.goes, files, pointed, letter, pressed })
+    const letter = "shared" in saying ? { words: saying.words, about: { kind: "shared" as const, files: files.map(factsOf) } } : null
+    const delivered = await conversation.deliver({ by: letter === null ? PERSON : TEND_HAND, words: saying.words, kind: letter === null ? "words" : "mail", id: saying.id, goes: saying.goes, files, pointed, letter, pressed })
     const gone = delivered.kind === "refused" && delivered.refusal.kind.kind === "gone"
     if (gone && run !== null) await runs.over(run.id)
     const replaced = delivered.kind === "refused" && (conversations.of(entry.id) !== conversation || (gone && runs.launching(entry.id) !== null))

@@ -137,6 +137,16 @@ const NAMED: ReadonlySet<number> = new Set([16, 17])
 
 const CALLED = 1
 
+export const beforeCommentPanes = (text: string): string => {
+  if (!text.includes("Comments")) return text
+  return tokenize(text).reduceRight((out, token, index, tokens) => {
+    if (token.v !== "Comments" || !NAMED.has(token.t) || token.start === undefined || tokens[index + 1]?.t !== CALLED) return out
+    const call = out.slice(token.start)
+    const end = call.indexOf(")")
+    return end < 0 ? out : out.slice(0, token.start) + 'Stack("stack", [])' + call.slice(end + 1)
+  }, text)
+}
+
 export const namespaceStatements = (text: string, prefix: string): { readonly statements: string; readonly entry: string } | null => {
   const defined = new Set(statementsIn(text).map((one) => one.name))
   if (!defined.has("root")) return null

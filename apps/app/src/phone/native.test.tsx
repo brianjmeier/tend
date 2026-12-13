@@ -281,6 +281,27 @@ describe("an alert the phone was opened by", () => {
     await waitFor(() => expect(gardenShown()).toBe(true))
   })
 
+  test("a cold widget tap takes priority over an outstanding share", async () => {
+    await mounted({ open: "tend://pinned", pin: { id: MOSS, name: "Moss" }, share: { id: SHARE_ID, text: "Notes" } })
+    await waitFor(() => expect(tabShown("Moss")).toBe(true))
+  })
+
+  test("a phone without native push does not repeatedly clear an empty surface", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const surface = fakeSurface({ push: { kind: "unavailable" } })
+    const links = linksOver(surface)
+    drawn(fake, memoryKeep(), links)
+    await act(async () => links.front())
+    expect(surface.asks).toEqual([])
+  })
+
+  test("a forgotten pairing leaves neither unpinned shares nor push enabled", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const surface = fakeSurface({ push: { kind: "fcm", token: "old" }, share: { id: SHARE_ID, text: "Notes" } })
+    drawn(fake, memoryKeep(), linksOver(surface))
+    await waitFor(() => expect(surface.asks).toEqual([{ kind: "clear" }]))
+  })
+
   test("with no pairing, an alert opens nothing and a pin left from an earlier pairing is cleared", async () => {
     const fake = fakeWorld(FAKE_START)
     const surface = fakeSurface({ pin: { id: MOSS, name: "Moss" }, open: "tend://pinned" })

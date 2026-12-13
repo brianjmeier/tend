@@ -4,6 +4,7 @@ import { letterFromWords, mailOrFyi, ownCode, type OwnCode } from "./letter-from
 import { andJoined } from "./prose"
 import type { Ask } from "./ask"
 import { AskId, PageId, RegionId, TendyId, ThreadId } from "./ids"
+import { fileFacts, type FileFacts } from "./files"
 import type { PageBody } from "./view"
 
 export type On = { readonly kind: "page" } | { readonly kind: "element"; readonly selector: string; readonly quote: string } | { readonly kind: "spot"; readonly x: number; readonly y: number; readonly words: string; readonly heading: string }
@@ -98,6 +99,7 @@ export type ThreadAbout = { readonly id: ThreadId; readonly about: CommentAbout;
 const threadAbout = keptBefore(struct<ThreadAbout>({ id: ThreadId, about: commentAbout, body: text }))
 
 export type MailAbout =
+  | { readonly kind: "shared"; readonly files: readonly FileFacts[] }
   | { readonly kind: "nothing" }
   | { readonly kind: "comments"; readonly threads: readonly ThreadAbout[] }
   | { readonly kind: "reply"; readonly thread: ThreadAbout; readonly reply: string }
@@ -106,7 +108,7 @@ export type MailAbout =
   | { readonly kind: "answer" }
   | { readonly kind: "code"; readonly code: OwnCode; readonly told: "mail" | "fyi" }
 
-export const mailAbout = union<MailAbout>({ nothing: {}, comments: { threads: list(threadAbout) }, reply: { thread: threadAbout, reply: text }, page: { page: PageId, region: RegionId }, fyi: {}, answer: {}, code: { code: ownCode, told: mailOrFyi } })
+export const mailAbout = union<MailAbout>({ shared: { files: list(fileFacts) }, nothing: {}, comments: { threads: list(threadAbout) }, reply: { thread: threadAbout, reply: text }, page: { page: PageId, region: RegionId }, fyi: {}, answer: {}, code: { code: ownCode, told: mailOrFyi } })
 
 export const ABOUT_FYI: MailAbout = { kind: "fyi" }
 

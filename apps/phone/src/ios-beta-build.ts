@@ -46,7 +46,7 @@ const SHARE_PROFILE_NAME = "APPLE_SHARE_PROVISIONING_PROFILE"
 
 const PUSH_KEY = "Entitlements.aps-environment"
 
-const GROUPS_KEY = "Entitlements.com.apple.security.application-groups"
+const GROUPS_KEY = "com.apple.security.application-groups"
 
 const TEAM_LINE = /^([ \t]*)DEVELOPMENT_TEAM[ \t]*:[ \t]*["']?([^"'\s]*)["']?[ \t]*$/gm
 
@@ -141,9 +141,19 @@ export const betaSurfaces = (team: string, widget: string | null, share: string 
   return { kind: "on", push: "production", signing: { kind: "profiles", team, widget, share }, version: { short: VERSION_PIN, build } }
 }
 
+const groupsOf = (read: Output): readonly unknown[] => {
+  if (!succeeded(read)) return []
+  try {
+    const entitlements: unknown = JSON.parse(new TextDecoder().decode(read.stdout))
+    return typeof entitlements === "object" && entitlements !== null && GROUPS_KEY in entitlements ? listOf(entitlements[GROUPS_KEY]) : []
+  } catch {
+    return []
+  }
+}
+
 const groupRefusals = async (extract: Extract, group: string): Promise<readonly string[]> => {
-  const read = await extract(GROUPS_KEY, "json")
-  const groups = succeeded(read) ? jsonListIn(new TextDecoder().decode(read.stdout)) : []
+  const read = await extract("Entitlements", "json")
+  const groups = groupsOf(read)
   return groups.includes(group) ? [] : [`it does not hold the app group ${group}, so the widget and share sheet could not reach the app`]
 }
 

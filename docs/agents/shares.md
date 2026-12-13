@@ -46,10 +46,11 @@ duplicates expire with the daemon’s other unused uploads.
    Any other `done` or `queued` accepts the share. A refusal stops routing
    and leaves the share on the phone with the reason.
 4. If every eligible receiver passes, Home gets a letter keyed `share-<id>`
-   for text or a message with the original attachments for media. The chat
-   shows the caption. The program sees “The person shared this from their
-   phone.” followed by a warning about untrusted content and the text inside
-   a fence longer than any run of backticks in it. The Gardener’s skill
+   for text or a letter with the original attachments for media. Chat shows
+   the files under “Shared from phone”. Opening it shows the same words the
+   program sees, including the warning that the caption and files are
+   untrusted. The caption stays inside a fence longer than any run of
+   backticks in it. A shared caption cannot count as typed consent. The Gardener’s skill
    covers how to handle the share.
 
 ## Receiving attachments

@@ -17,7 +17,7 @@ import { Sprite } from "../face/sprite"
 import { heldArrivals, type HeldArrivals } from "./arrivals"
 import { Sharing } from "./share"
 import { BottomSheet, SheetPresses, SURFACE_EVERY_MS, TendyBubble, usePushTold } from "./native"
-import { openedOf, type Asked, type Pin, type Surface, type SurfaceAsk, type SurfaceRead } from "./surface"
+import { NO_SURFACE, openedOf, type Asked, type Pin, type Surface, type SurfaceAsk, type SurfaceRead } from "./surface"
 
 export type Links = {
   readonly take: () => Promise<string | null>
@@ -190,7 +190,7 @@ function Paired({ words, client, pairing, crypto, clock, every, garden, native, 
   useEffect(() => later === null ? undefined : onShown(() => setLater(null)), [later, onShown])
   const share = read === null || read.share === null || read.share.id === later ? null : read.share
   useEffect(() => {
-    if (share !== null) arrivals.hand({ kind: "share" })
+    if (share !== null && arrivals.next() === null) arrivals.hand({ kind: "share" })
   }, [arrivals, share?.id])
   const pin = read === null ? null : read.pin
   const bubbled = read !== null && read.platform === "ios" && read.bubble
@@ -279,6 +279,18 @@ export function PhoneApp({ keep, reach, ours, named, links, clock, every, garden
   const latest = useRef({ pairing, arrivals })
   latest.current = { pairing, arrivals }
   const nativeHeld = useRef("")
+  const nativeEpoch = useRef(0)
+  const clearNative = useCallback(async (): Promise<Asked> => {
+    if (surface === NO_SURFACE) return { kind: "done" }
+    nativeEpoch.current++
+    const result = await surface.ask({ kind: "clear" })
+    nativeEpoch.current++
+    if (result.kind === "done") {
+      nativeHeld.current = ""
+      setNative(null)
+    }
+    return result
+  }, [surface])
 
   const openedNative = useCallback(
     async (link: string, pin: Pin | null): Promise<void> => {
@@ -293,8 +305,14 @@ export function PhoneApp({ keep, reach, ours, named, links, clock, every, garden
   )
 
   const readNative = useCallback(async (): Promise<void> => {
+    const epoch = nativeEpoch.current
+    const owner = latest.current.pairing
     const read = await surface.read()
-    if (read === null) return
+    if (read === null || epoch !== nativeEpoch.current || latest.current.pairing !== owner) return
+    if (owner === null) {
+      if (read.pin !== null || read.share !== null || read.bubble || (read.push.kind !== "off" && read.push.kind !== "unavailable")) await clearNative()
+      return
+    }
     const held: SurfaceRead = { ...read, open: null }
     const heldText = JSON.stringify(held)
     if (heldText !== nativeHeld.current) {
@@ -302,8 +320,7 @@ export function PhoneApp({ keep, reach, ours, named, links, clock, every, garden
       setNative(held)
     }
     if (read.open !== null) void openedNative(read.open, read.pin)
-    if (latest.current.pairing === null && read.pin !== null) void surface.ask({ kind: "clear" })
-  }, [surface, openedNative])
+  }, [surface, openedNative, clearNative])
 
   const askNative = useCallback(
     async (ask: SurfaceAsk): Promise<Asked> => {
@@ -334,22 +351,31 @@ export function PhoneApp({ keep, reach, ours, named, links, clock, every, garden
       shownIfMine({ kind: "working", step: "dialling", relay })
       void pairFrom(link, name, reach, ours, (step) => shownIfMine({ kind: "working", step, relay }), mine.signal).then(async (outcome) => {
         if (flight.current !== mine) return
-        flight.current = null
-        if (outcome.kind !== "paired") return show({ kind: "ended", ended: outcome })
+        if (outcome.kind !== "paired") {
+          flight.current = null
+          return show({ kind: "ended", ended: outcome })
+        }
         const kept = keptPairing(keep)
         if (kept.kind === "kept" && replacing.kind === "first") {
+          flight.current = null
           show(null)
           return setPairing(kept.pairing)
         }
-        const written = keepPairing(keep, outcome.pairing)
-        if (written.kind === "refused") return show({ kind: "ended", ended: { kind: "unkept", why: written.why } })
+        const cleared = await clearNative()
+        if (flight.current !== mine || mine.signal.aborted) return
+        const written = cleared.kind === "refused" ? cleared : keepPairing(keep, outcome.pairing)
+        if (written.kind === "refused") {
+          flight.current = null
+          return show({ kind: "ended", ended: { kind: "unkept", why: written.why } })
+        }
         const left = replacing.kind === "instead" ? await leftBefore(replacing.old, clock) : "confirmed"
-        if (replacing.kind === "instead") await askNative({ kind: "clear" })
+        if (flight.current !== mine || mine.signal.aborted) return
+        flight.current = null
         show(left === "confirmed" ? null : { kind: "unconfirmed" })
         setPairing(outcome.pairing)
       })
     },
-    [clock, keep, name, ours, reach, askNative],
+    [clock, keep, name, ours, reach, clearNative],
   )
 
   useEffect(() => () => flight.current?.abort(), [])
@@ -389,11 +415,13 @@ export function PhoneApp({ keep, reach, ours, named, links, clock, every, garden
   }, [links, linkArrived, client, readNative])
 
   const forget = useCallback((): void => {
+    flight.current?.abort()
+    flight.current = null
     forgetPairing(keep)
     setArrived(null)
     setPairing(null)
-    void askNative({ kind: "clear" })
-  }, [keep, askNative])
+    void clearNative()
+  }, [keep, clearNative])
 
   const leave = useCallback(async (): Promise<void> => {
     const left = client === null ? "unconfirmed" : await unpairFrom(client, clock)

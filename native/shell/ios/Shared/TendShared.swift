@@ -286,7 +286,7 @@ final class TendCoordinatedFile<Value: Codable> {
       do {
         var value = decoded(at)
         try change(&value)
-        try FileManager.default.createDirectory(at: at.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try TendShared.makePrivateFolder(at.deletingLastPathComponent())
         try JSONEncoder().encode(value).write(to: at, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         result = value
       } catch {

@@ -248,6 +248,13 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
   switch (shown.kind) {
     case "answer":
       return action
+    case "shared":
+      return (
+        <FoldedTurn icon="paperclip" verb="Shared from" party="phone" gist={gistOf(shown.files.map((file) => file.name).join(", "))} action={action} open={open} onToggle={toggle}>
+          <SentFiles files={shown.files} />
+          <Markdown text={words} drawnIn="row" />
+        </FoldedTurn>
+      )
     case "nothing":
       return (
         <FoldedTurn icon="inbox" verb="Message from" party={<Party from={letterFrom(from, shown)} nameOf={nameOf} />} gist={gistOf(words)} action={action} open={open} onToggle={toggle}>

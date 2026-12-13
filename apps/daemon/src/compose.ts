@@ -1251,7 +1251,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         return mediaOnce(media, async () => {
           const answer = await receiveMedia(media, held.holds(entry).tools,
             (toolkit, call, data) => running.run(toolkit, call, data, signal),
-            (programWords, id, files) => roster.say({ tendy: entry.id, words: input.text, programWords, id, goes: "after", files: files.map((file) => file.id), pointed: [] }, files))
+            (words, id, files) => roster.say({ tendy: entry.id, words, shared: true, id, goes: "after", files: files.map((file) => file.id), pointed: [] }, files))
           if (answer.kind !== "refused") await handed.mark(entry.id, input.files, "sent")
           return answer
         })

@@ -69,6 +69,14 @@ const placesSeeing = (shown: readonly PageId[]) => {
 }
 
 describe("a letter's folded line is the letter's own", () => {
+  test("shared attachments are a phone delivery with their own heading and file list", () => {
+    const view = letter({ kind: "mail", from: { kind: "tend" }, words: "A caption", about: { kind: "shared", files: [{ name: "receipt.jpg", mimeType: "image/jpeg", sizeBytes: 10 }] } })
+    expect(headings(view.container)).toEqual(["Shared fromphonereceipt.jpg"])
+    fireEvent.click(view.container.querySelector<HTMLElement>("[aria-expanded]")!)
+    expect(view.container.querySelector("[data-image-count]")?.textContent).toBe("1 image")
+    expect(view.container.textContent).toContain("A caption")
+  })
+
   test("from a Tendy here, from a far Tendy and from Tend, the line is who sent it and the letter's first words, never the framing the program hears", () => {
     const rows = [
       { kind: "mail", from: { kind: "tendy", tendy: FERN }, words: "\n  the shelf is ready\nmore below", about: { kind: "nothing" } },
