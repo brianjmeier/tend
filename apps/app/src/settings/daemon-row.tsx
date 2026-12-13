@@ -187,7 +187,7 @@ function Row({ daemon, links, ours, machine, name, entry, atWork, now, viewer, o
         <span className="text-muted">
           <Icon name="machine" size={14} />
         </span>
-        <RowLabel label="Daemon" sub={offering.said ?? view.words} mark={null} />
+        <RowLabel label="Daemon" sub={offering.said ?? view.words} />
         <Status tone={view.status.tone} words={view.status.words} />
         {offering.press === null ? null : (
           <Press kind="quiet" icon={offering.press.icon} onClick={offering.press.onPress}>

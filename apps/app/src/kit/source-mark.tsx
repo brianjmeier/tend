@@ -6,27 +6,20 @@ export type Mark = { readonly words: string; readonly tone: "accent" | "plain" }
 
 const TONES: Readonly<Record<Mark["tone"], string>> = { accent: "bg-accent-wash text-accent-text", plain: "bg-control text-muted" }
 
-export function Marked({ mark, children }: { readonly mark: Mark; readonly children: ReactNode }) {
+export function SourceChip({ mark }: { readonly mark: Mark | null }) {
+  if (mark === null) return null
   return (
-    <span data-source-mark="" data-tone={mark.tone} className="inline-flex min-w-0 max-w-full items-center gap-2.5">
-      <span className={cx("shrink-0 rounded-chip px-1.5 py-px text-fact leading-normal font-medium", TONES[mark.tone])}>{mark.words}</span>
-      {children}
+    <span data-source-mark="" data-tone={mark.tone} className={cx("shrink-0 rounded-chip px-1.5 py-px text-fact leading-normal font-medium", TONES[mark.tone])}>
+      {mark.words}
     </span>
   )
 }
 
-export function MarkedOrBare({ mark, children }: { readonly mark: Mark | null; readonly children: ReactNode }) {
-  return mark === null ? children : <Marked mark={mark}>{children}</Marked>
-}
-
-export function Trailed({ mark, children }: { readonly mark: Mark | null; readonly children: ReactNode }) {
-  if (mark === null) return children
+export function MarkedHead({ mark, children }: { readonly mark: Mark | null; readonly children: ReactNode }) {
   return (
-    <span className="min-w-0">
+    <span data-marked-head="" className="flex min-w-[180px] flex-1 items-center gap-2.5">
       {children}
-      <span className="ml-2.5 inline-flex align-middle">
-        <Marked mark={mark}>{null}</Marked>
-      </span>
+      <SourceChip mark={mark} />
     </span>
   )
 }

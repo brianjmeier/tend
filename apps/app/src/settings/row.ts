@@ -1,7 +1,7 @@
 import { cx } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
 
-export const ROW_LINE = "flex items-center gap-3 text-ink min-h-[42px] touch:min-h-11 py-[9px] text-row-title"
+export const ROW_LINE = "flex items-center gap-2.5 text-ink min-h-[42px] touch:min-h-11 py-[9px] text-row-title"
 
 const DIVIDED = "border-b border-line"
 

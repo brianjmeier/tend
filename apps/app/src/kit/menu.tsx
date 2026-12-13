@@ -172,9 +172,9 @@ export function MenuButton({ items, label, width, disabled }: { readonly items: 
 
 export function PressMenu({ kind, items, label, menuLabel, word, glyph, width }: { readonly kind: PressKind; readonly items: readonly MenuEntry[]; readonly label: string; readonly menuLabel: string; readonly word: string; readonly glyph: ReactNode; readonly width: number }) {
   return (
-    <MenuPress items={items} label={label} menuLabel={menuLabel} describedBy={null} width={width} className={pressClass(kind)}>
+    <MenuPress items={items} label={label} menuLabel={menuLabel} describedBy={null} width={width} className={cx(pressClass(kind), "min-w-0 max-w-full")}>
       {glyph}
-      {word}
+      <span className="min-w-0 truncate">{word}</span>
     </MenuPress>
   )
 }

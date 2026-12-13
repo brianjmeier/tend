@@ -221,11 +221,11 @@ function SignableAccount({ row, program, signs, underWay, spent, calls, act, rer
       {panel}
     </>
   )
-  if (row.kind === "own") return <RecordLine busy={false} marks={{ "data-account-row": `${program}/own` }} title={<RowLabel label={OWN_SIGN_IN_WORDS} sub={null} mark={null} />} from={null} facts={<Standing spent={row.spent} state={null} />} ends={press} under={under} />
+  if (row.kind === "own") return <RecordLine busy={false} marks={{ "data-account-row": `${program}/own` }} title={<RowLabel label={OWN_SIGN_IN_WORDS} sub={null} />} from={null} facts={<Standing spent={row.spent} state={null} />} ends={press} under={under} />
   return (
     <RecordLine busy={false}
       marks={{ "data-account-row": `${program}/${row.name}` }}
-      title={<RowLabel label={row.name} sub={<HomeFolder home={row.home} />} mark={null} />}
+      title={<RowLabel label={row.name} sub={<HomeFolder home={row.home} />} />}
       from={null}
       facts={<Standing spent={row.spent} state={row.state} />}
       ends={
@@ -247,7 +247,7 @@ function TagAccount({ row, program, spent, calls, act }: { readonly row: Extract
   return (
     <RecordLine busy={false}
       marks={{ "data-account-row": `${program}/${row.name}` }}
-      title={<RowLabel label={row.name} sub={[CREDENTIAL_WORDS.tag, ...(spent === null ? [] : [spent])].join(" · ")} mark={null} />}
+      title={<RowLabel label={row.name} sub={[CREDENTIAL_WORDS.tag, ...(spent === null ? [] : [spent])].join(" · ")} />}
       from={null}
       facts={<Standing spent={row.spent} state={null} />}
       ends={

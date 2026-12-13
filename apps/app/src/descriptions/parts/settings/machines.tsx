@@ -98,7 +98,7 @@ function LinkedMachine({ sections, links, ours, machine, nameOf, owned, facts }:
       <MoveHome moves={sections.homeMoves} machine={machine.value} nameOf={nameOf} home={facts.home} />
       {settings.listing.kind === "refused" ? (
         <div aria-label={machine.label} data-machine-waiting={machine.value} className={ROW}>
-          <RowLabel label="Its settings appear when it answers." sub={settings.listing.why} mark={null} />
+          <RowLabel label="Its settings appear when it answers." sub={settings.listing.why} />
           <Status tone="off" words="waiting" />
         </div>
       ) : (
@@ -162,7 +162,7 @@ export function MachinesSection({ sections, here, machines, daemons, secrets, no
       ))}
       {onHealth === null ? null : (
         <div className={ROW}>
-          <RowLabel label="Health" sub={null} mark={null} />
+          <RowLabel label="Health" sub={null} />
           <GlyphPress glyph="health" words="Health of every machine" keys={null} look="row" current={false} disabled={false} onPress={onHealth} />
         </div>
       )}

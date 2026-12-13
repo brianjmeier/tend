@@ -103,7 +103,7 @@ describe("Settings opened from the frame", () => {
     }).toEqual({
       signins: ["This machine", "devbox"],
       secrets: ["github.token"],
-      gardens: ["Home", "Models", "Safety's reviewers"],
+      gardens: ["Home", "Safety's reviewers"],
       machines: ["This machine", "devbox", "Health of every machine", "Move Home here"],
       phone: ["This machine", "devbox"],
       look: ["Light", "Dark", "System", "Shell", "Garden", "Composer", "The kitK"],

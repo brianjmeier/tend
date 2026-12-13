@@ -13,9 +13,9 @@ import { ListRows } from "./list-items"
 import type { MachinePicks } from "./machine-picks"
 import { Note } from "./note"
 import { SecretEntry } from "../kit/secret-entry"
-import { MarkedOrBare, type Mark } from "../kit/source-mark"
+import type { Mark } from "../kit/source-mark"
 import { GlyphPress } from "../kit/glyph-press"
-import { RowLabel } from "./row-label"
+import { MarkedLabel, RowLabel } from "./row-label"
 import { JsonCode } from "./json-code"
 import { pickedField } from "./kind-fields"
 import type { DeclaredState, Listing } from "./use-declared"
@@ -68,12 +68,8 @@ const fieldOf = ({ listed, control, now, state, at }: { readonly listed: ListedS
 
 const HEAD = cx(ROW_LINE, "flex-wrap")
 
-function End({ mark, children }: { readonly mark: Mark | null; readonly children: ReactNode }) {
-  return (
-    <span className="ml-auto flex min-w-0 max-w-full justify-end">
-      <MarkedOrBare mark={mark}>{children}</MarkedOrBare>
-    </span>
-  )
+function End({ children }: { readonly children: ReactNode }) {
+  return <span className="ml-auto flex min-w-0 max-w-full justify-end">{children}</span>
 }
 
 export const SET_HERE = "set here"
@@ -104,9 +100,9 @@ export function SecretRow({ listed, state, at }: { readonly listed: ListedSettin
   return (
     <div data-setting={setting.id} className={SETTING}>
       <div className={HEAD}>
-        <RowLabel label={setting.label} sub={at.facts.secrets} mark={null} />
+        <RowLabel label={setting.label} sub={at.facts.secrets} />
         {replacing ? null : (
-          <End mark={null}>
+          <End>
             <GlyphPress glyph="swap" words={`Replace ${setting.label}`} keys={null} look="row" current={false} disabled={false} onPress={() => setReplacing(true)} />
           </End>
         )}
@@ -123,7 +119,7 @@ export function SecretAway({ listed, at, machine }: { readonly listed: ListedSet
   return (
     <div data-setting={setting.id} className={SETTING}>
       <div className={HEAD}>
-        <RowLabel label={setting.label} sub={at.facts.secrets} mark={null} />
+        <RowLabel label={setting.label} sub={at.facts.secrets} />
       </div>
       <p className="m-0 pb-1 text-meta text-muted">{`Replaced on ${machine} itself.`}</p>
     </div>
@@ -138,8 +134,8 @@ export function ValueRow({ listed, control, state, at, below }: { readonly liste
   return (
     <div data-setting={setting.id} className={SETTING}>
       <div className={HEAD}>
-        <RowLabel label={setting.label} sub={null} mark={field.wide ? mark : null} />
-        {field.wide ? field.drawn : <End mark={mark}>{field.drawn}</End>}
+        <MarkedLabel label={setting.label} mark={mark} />
+        {field.wide ? field.drawn : <End>{field.drawn}</End>}
       </div>
       {below}
       <RowNote setting={setting} state={state} />
@@ -171,9 +167,9 @@ export function ListRow({ listed, control, state, at }: { readonly listed: Liste
     return (
       <div data-setting={setting.id} className={SETTING}>
         <div className={HEAD}>
-          <RowLabel label={setting.label} sub={null} mark={own ? null : markOf(listed.from, at)} />
+          <MarkedLabel label={setting.label} mark={markOf(listed.from, at)} />
           {own ? (
-            <End mark={markOf(listed.from, at)}>
+            <End>
               <Press kind="ghost" icon="trash" onClick={() => void state.write(setting, { kind: "default" })}>
                 Remove these rules
               </Press>

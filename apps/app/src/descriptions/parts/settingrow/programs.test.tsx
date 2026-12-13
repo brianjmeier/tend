@@ -438,17 +438,17 @@ describe("Settings › Programs draws each program's mark", () => {
     expect(within(programRow("claude")).getByRole("switch", { name: "Claude Code is on" })).toBeDefined()
   })
 
-  test("a kept program's mark and its name are one unit in the row's title, so a narrow row never puts the mark on a line of its own", async () => {
+  test("a kept program's mark and its name are one line over its sub-line, so a narrow row never puts the mark on a line of its own and only the sub-line wraps", async () => {
     const { client } = daemon({ programs: [CLAUDE, PI], ladders: [] }, NOBODY)
     await opened(client)
     const units = ["claude", "work-pi"].map((name) => {
-      const title = programRow(name).querySelector("[data-record-title]") as HTMLElement
-      const mark = title.querySelector("svg") as SVGElement
-      return [title.children.length, mark.parentElement === title.firstElementChild, title.firstElementChild!.className.includes("flex-wrap")]
+      const label = programRow(name).querySelector("[data-row-label]") as HTMLElement
+      const line = label.parentElement as HTMLElement
+      return [line.querySelector("svg") !== null, line.className.includes("flex-wrap"), line.querySelector("[data-row-sub]"), line.nextElementSibling?.hasAttribute("data-row-sub")]
     })
     expect(units).toEqual([
-      [1, true, false],
-      [1, true, false],
+      [true, false, null, true],
+      [true, false, null, true],
     ])
   })
 

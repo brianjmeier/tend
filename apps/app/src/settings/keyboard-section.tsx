@@ -12,7 +12,7 @@ function KeyGroup({ group }: { readonly group: (typeof KEY_GROUPS)[number] }) {
   const rows = KEY_ROWS.filter((shortcut) => shortcut.group === group)
   return (
     <section aria-labelledby={id} data-key-group={group} className={GROUP}>
-      <Eyebrow level="h3" id={id} name={group} note={`${rows.length} shortcuts`} />
+      <Eyebrow level="h3" voice="sub" id={id} name={group} note={`${rows.length} shortcuts`} press={null} />
       <SettingsCard>
         {rows.map((shortcut) => (
           <div key={shortcut.keys.printed} className={ROW} data-key-row={shortcut.keys.printed}>

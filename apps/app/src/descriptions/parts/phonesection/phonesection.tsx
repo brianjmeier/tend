@@ -22,7 +22,7 @@ export const DrawnPhoneSection = drawn(PhoneSection, () => (
     {({ port, at, here }) => {
       const every = everyMachineOf(at.facts.machines, here)
       return (
-        <SettingsSection kind="phone" note={null}>
+        <SettingsSection kind="phone" named="seen" note={null}>
           {every.length === 0 ? (
             <p role="status" className="m-0 break-words text-meta text-muted">
               The phone appears when this machine answers.

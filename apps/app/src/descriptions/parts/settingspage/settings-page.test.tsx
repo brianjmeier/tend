@@ -208,7 +208,7 @@ const openGarden = (client: Client, name: string): Promise<void> => openGardenOn
 
 const row = (id: string): HTMLElement => document.querySelector<HTMLElement>(`[data-setting="${id}"]`)!
 
-const mark = (id: string): string => row(id).querySelector("[data-source-mark] > span")?.textContent ?? ""
+const mark = (id: string): string => row(id).querySelector("[data-source-mark]")?.textContent ?? ""
 
 const keptLine = (id: string): string | null => within(row(id)).queryByText(/^Kept/)?.textContent ?? null
 
@@ -845,7 +845,7 @@ describe("the machines this one links to", () => {
 
   test("Add a machine is drawn as every other add press is, outlined and quiet", async () => {
     const { view } = await keptLinked(null, FAR)
-    expect(view.getByRole("button", { name: "Add a machine" }).className).toBe(pressClass("quiet"))
+    expect(view.getByRole("button", { name: "Add a machine" }).className.split(" ")).toEqual(expect.arrayContaining(pressClass("quiet").split(" ")))
   })
 
   test("each machine kept is a row with its name, its ssh host and the state of its link in words, a failed one saying why", async () => {
@@ -959,7 +959,7 @@ describe("a garden's settings", () => {
 
   const chosenAt = async (client: Client, at: TendyId, id: string, value: Json): Promise<void> => void (await client.call("settings.change", { garden: at, changes: [{ id: SettingId.spelled(id), value, was: null }] }))
 
-  const rowsOf = (garden: TendyId): readonly (readonly [string, string])[] => [...gardenShown(garden)!.querySelectorAll<HTMLElement>("[data-setting]")].map((one) => [unmarked(one.querySelector("span")), one.querySelector("[data-source-mark] > span")?.textContent ?? ""])
+  const rowsOf = (garden: TendyId): readonly (readonly [string, string])[] => [...gardenShown(garden)!.querySelectorAll<HTMLElement>("[data-setting]")].map((one) => [unmarked(one.querySelector("span")), one.querySelector("[data-source-mark]")?.textContent ?? ""])
 
   test("a garden holding Safety itself lists that one row, set here, and a press for the rest, which lists them, each as Home", async () => {
     const shown = atHome([SAFETY, REPOSITORY, SOUND], ALWAYS)
@@ -1009,12 +1009,20 @@ describe("a garden's settings", () => {
     expect([mark(REPOSITORY.id), fieldOf(REPOSITORY.id).value]).toEqual(["as builder 1", "/srv/builder.git"])
   })
 
-  test("a row's mark stands with its control, so they wrap together; a field as wide as the row has its mark beside the label", async () => {
+  test("a row's mark ends its label's line, apart from the control, so it stays beside the label when the control wraps, a field as wide as the row too", async () => {
     const shown = atHome([REPOSITORY, SOUND], ALWAYS)
     await openGarden(shown.client, "builder 1")
     await waitFor(() => expect(mark(SOUND.id)).toBe("as Home"))
-    const markOn = (id: string): HTMLElement => row(id).querySelector<HTMLElement>("[data-source-mark]")!
-    expect([markOn(SOUND.id).contains(within(row(SOUND.id)).getByRole("switch")), markOn(REPOSITORY.id).contains(fieldOf(REPOSITORY.id)), row(REPOSITORY.id).querySelector("span")!.textContent]).toEqual([true, false, `${REPOSITORY.label}as Home`])
+    const kind = (child: Element): string => (child.hasAttribute("data-marked-head") ? "head" : child.hasAttribute("data-source-mark") ? "mark" : child.hasAttribute("data-row-label") ? "label" : "control")
+    const order = (id: string): readonly (readonly string[])[] => {
+      const line = row(id).firstElementChild!
+      return [[...line.children].map(kind), [...line.querySelector("[data-marked-head]")!.children].map(kind)]
+    }
+    expect([order(SOUND.id), order(REPOSITORY.id), row(REPOSITORY.id).querySelector("[data-row-label]")!.textContent]).toEqual([
+      [["head", "control"], ["label", "mark"]],
+      [["head", "control"], ["label", "mark"]],
+      REPOSITORY.label,
+    ])
   })
 
   test("a garden's own value is marked in the accent, one from above plainly", async () => {
@@ -1179,7 +1187,7 @@ describe("a list", () => {
   const items = (id: string): readonly HTMLElement[] => within(row(id)).queryAllByRole("listitem")
 
   const seen = (id: string): readonly (readonly [string, string, boolean])[] =>
-    items(id).map((item) => [unmarked(item.querySelector("[data-record-title]")), item.querySelector("[data-source-mark] > span")?.textContent ?? "", within(item).queryByRole("button", { name: /^Remove / }) !== null])
+    items(id).map((item) => [unmarked(item.querySelector("[data-record-title]")), item.querySelector("[data-source-mark]")?.textContent ?? "", within(item).queryByRole("button", { name: /^Remove / }) !== null])
 
   const sent = (shown: Daemon, before: number): readonly Json[] => shown.writes().slice(before).map((write) => write.value)
 

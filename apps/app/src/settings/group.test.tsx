@@ -9,7 +9,7 @@ afterEach(cleanup)
 
 test("a group is named over its card, and its note sits on the heading's line outside the name", () => {
   const view = render(
-    <Group name="Home" note="every garden starts from these">
+    <Group level="h3" name="Home" note="every garden starts from these">
       <p>a row</p>
     </Group>,
   )
@@ -19,17 +19,20 @@ test("a group is named over its card, and its note sits on the heading's line ou
   expect([note.parentElement === heading.parentElement, heading.contains(note)]).toEqual([true, false])
 })
 
-test("a section's eyebrow and a group's heading read in two voices, so the two levels never look alike", () => {
+test("an eyebrow and a sub-heading read in two voices, so a garden and a block inside it never look alike", () => {
   const view = render(
     <>
-      <Eyebrow level="h2" id="section" name="Gardens" note={null} />
-      <Eyebrow level="h3" id="group" name="Home" note={null} />
+      <Eyebrow level="h3" voice="eyebrow" id="garden" name="Moss" note="3 more as Home" press={null} />
+      <Eyebrow level="h4" voice="sub" id="block" name="Fallbacks" note="2 maps" press={null} />
     </>,
   )
   const voice = (level: number): readonly string[] => view.getByRole("heading", { level }).className.split(" ").filter((one) => one.startsWith("text-") || one === "uppercase")
-  expect([voice(2), voice(3)]).toEqual([
+  const note = (words: string): readonly string[] => view.getByText(words).className.split(" ").filter((one) => one.startsWith("text-") || one.startsWith("font-"))
+  expect([voice(3), note("3 more as Home"), voice(4), note("2 maps")]).toEqual([
     ["text-eyebrow", "uppercase", "text-faint"],
+    ["text-fact", "font-medium", "text-faint"],
     ["text-meta", "text-muted"],
+    ["text-meta", "font-medium", "text-muted"],
   ])
 })
 
@@ -46,7 +49,7 @@ test("a divider inside a card names what follows in the eyebrow voice, with no c
 
 test("a group with no note draws its eyebrow alone", () => {
   const view = render(
-    <Group name="Agents" note={null}>
+    <Group level="h3" name="Agents" note={null}>
       <p>a row</p>
     </Group>,
   )

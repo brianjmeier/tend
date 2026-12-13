@@ -8,6 +8,9 @@ import { EmptyState } from "../../../kit/primitives"
 import { asWords, tendFirst, TENDS_OWN } from "../../../settings/declared"
 import { groupsOf, isHere } from "../../../settings/edits"
 import { CardDivider, Eyebrow, Group, GROUP, GROUPS, SettingsCard } from "../../../settings/group"
+import { nameIn } from "../../../../../../packages/view/src/waiting"
+import { useLive } from "../../live"
+import { CardFace, CardTitle } from "../card/card"
 import { KEPT_UNDER_SECRETS, useGardenSettings } from "../../../settings/readers"
 import type { GardenRowAt, RowAt } from "../../../settings/row-at"
 import { only, type DeclaredState } from "../../../settings/use-declared"
@@ -27,12 +30,14 @@ function Listed({ settings, name, children }: { readonly settings: DeclaredState
   return children(listing.listed)
 }
 
-function GroupedRows({ listed, row }: { readonly listed: readonly ListedSetting[]; readonly row: RowOf }) {
+type Divided = "by toolkit" | "plain"
+
+function GroupedRows({ listed, row, divided }: { readonly listed: readonly ListedSetting[]; readonly row: RowOf; readonly divided: Divided }) {
   const groups = tendFirst(groupsOf(listed.filter((one) => !standsApart(one))))
-  const divided = groups.length > 1
+  const named = divided === "by toolkit" && groups.length > 1
   return groups.map((group) => (
     <section key={group.name} aria-label={group.name} data-setting-group={group.name}>
-      {divided && group.name !== TENDS_OWN ? <CardDivider name={group.name} /> : null}
+      {named && group.name !== TENDS_OWN ? <CardDivider name={group.name} /> : null}
       {group.listed.map((listed) => (
         <Fragment key={listed.setting.id}>{row(listed)}</Fragment>
       ))}
@@ -44,18 +49,25 @@ export function SettingRows({ settings, name, row }: { readonly settings: Declar
   return <Listed settings={settings} name={name}>{(listed) => tendFirst(groupsOf(listed)).flatMap((group) => group.listed).map((one) => <Fragment key={one.setting.id}>{row(one)}</Fragment>)}</Listed>
 }
 
-export function SettingGroups({ settings, name, row }: { readonly settings: DeclaredState; readonly name: string; readonly row: RowOf }) {
+type Frame = "card" | "bare"
+
+function Framed({ frame, children }: { readonly frame: Frame; readonly children: ReactNode }) {
+  if (frame === "card") return <SettingsCard>{children}</SettingsCard>
+  return <div className="flex min-w-0 flex-col [&>section:last-child>*:last-child]:border-b-0">{children}</div>
+}
+
+function SettingGroups({ settings, name, row, divided, frame }: { readonly settings: DeclaredState; readonly name: string; readonly row: RowOf; readonly divided: Divided; readonly frame: Frame }) {
   return (
     <Listed settings={settings} name={name}>
       {(listed) => (
         <div className={GROUPS}>
           {listed.some((one) => !standsApart(one)) ? (
-            <SettingsCard>
-              <GroupedRows listed={listed} row={row} />
-            </SettingsCard>
+            <Framed frame={frame}>
+              <GroupedRows listed={listed} row={row} divided={divided} />
+            </Framed>
           ) : null}
           {listed.filter(standsApart).map((one) => (
-            <Group key={one.setting.id} name={one.setting.label} note={null}>
+            <Group key={one.setting.id} level="h4" name={one.setting.label} note={null}>
               {row(one)}
             </Group>
           ))}
@@ -67,9 +79,9 @@ export function SettingGroups({ settings, name, row }: { readonly settings: Decl
 
 export const plainIn = (settings: DeclaredState, at: RowAt): RowOf => (listed) => <PlainRow listed={listed} control={plainOf(listed.setting.control)} state={settings} at={at} />
 
-function GardenGroups({ settings, at }: { readonly settings: DeclaredState; readonly at: GardenRowAt }) {
+function GardenGroups({ settings, at, divided, frame }: { readonly settings: DeclaredState; readonly at: GardenRowAt; readonly divided: Divided; readonly frame: Frame }) {
   const picks = useRouted(settings, at, settings.listing.kind === "read" && settings.listing.listed.some(routesPicks))
-  return <SettingGroups settings={settings} name={at.name} row={(listed) => <ByKind listed={listed} state={settings} at={at} picks={picks} />} />
+  return <SettingGroups settings={settings} name={at.name} row={(listed) => <ByKind listed={listed} state={settings} at={at} picks={picks} />} divided={divided} frame={frame} />
 }
 
 type Held = { readonly kind: "own"; readonly ids: ReadonlySet<SettingId> } | { readonly kind: "all" }
@@ -88,7 +100,58 @@ const noteOf = (home: boolean, rest: number): string | null => {
   return rest === 0 ? null : `${rest} more ${asWords(HOME_NAME)}`
 }
 
-function GardenIn({ at, garden, shows }: { readonly at: SettingsAt; readonly garden: TendyId; readonly shows: Shows }) {
+const restWords = (home: boolean, rest: number): string => {
+  const others = rest === 1 ? "The other one is" : `The other ${rest} are`
+  return home ? `${others} as Tend starts ${rest === 1 ? "it" : "them"}.` : `${others} as ${HOME_NAME} has ${rest === 1 ? "it" : "them"}.`
+}
+
+export type Face = { readonly kind: "page" } | { readonly kind: "board"; readonly by: string }
+
+export const PAGE: Face = { kind: "page" }
+
+type Shown = { readonly name: string; readonly home: boolean; readonly own: boolean; readonly rest: number; readonly unheard: string | null; readonly more: ReactNode; readonly rows: ReactNode }
+
+function Unheard({ words }: { readonly words: string | null }) {
+  if (words === null) return null
+  return (
+    <p role="status" className="m-0 break-words text-meta text-muted">
+      {words}
+    </p>
+  )
+}
+
+function OnPage({ garden, shown }: { readonly garden: TendyId; readonly shown: Shown }) {
+  const heading = useId()
+  return (
+    <div data-garden-settings={garden} className={GROUP}>
+      <Eyebrow level="h3" voice="eyebrow" id={heading} name={shown.name} note={noteOf(shown.home, shown.rest)} press={shown.more} />
+      <Unheard words={shown.unheard} />
+      {shown.rows}
+    </div>
+  )
+}
+
+function OnBoard({ garden, shown, by }: { readonly garden: TendyId; readonly shown: Shown; readonly by: string }) {
+  return (
+    <div data-garden-settings={garden} className="flex min-w-0">
+      <CardFace stop={false}>
+        <CardTitle words={`${shown.name}: ${shown.own ? "what's set here" : "every setting"}`} by={by} />
+        <Unheard words={shown.unheard} />
+        {shown.rows === null ? null : <div className="w-full min-w-0">{shown.rows}</div>}
+        {shown.rest === 0 ? null : (
+          <div className="flex w-full min-w-0 items-center gap-2">
+            <p data-card-rest="" className="m-0 min-w-0 flex-1 break-words text-meta text-muted">
+              {restWords(shown.home, shown.rest)}
+            </p>
+            {shown.more}
+          </div>
+        )}
+      </CardFace>
+    </div>
+  )
+}
+
+function GardenIn({ at, garden, shows, face }: { readonly at: SettingsAt; readonly garden: TendyId; readonly shows: Shows; readonly face: Face }) {
   const named = at.places.atOf(garden)
   const rowAt = at.places.rowAtOf(garden)
   const settings = only(useGardenSettings(at.readers, named, at.moved, KEPT_UNDER_SECRETS), (listed) => !isSecret(listed))
@@ -96,27 +159,19 @@ function GardenIn({ at, garden, shows }: { readonly at: SettingsAt; readonly gar
   const listed = settings.listing.kind === "read" ? settings.listing.listed : []
   const fresh = held.kind === "own" ? listed.filter((one) => isHere(one.from, rowAt.here) && !held.ids.has(one.setting.id)) : []
   if (held.kind === "own" && fresh.length > 0) setHeld({ kind: "own", ids: new Set([...held.ids, ...fresh.map((one) => one.setting.id)]) })
-  const shown = held.kind === "all" ? settings : only(settings, (one) => held.ids.has(one.setting.id) || isHere(one.from, rowAt.here))
-  const count = shown.listing.kind === "read" ? shown.listing.listed.length : 0
+  const own = only(settings, (one) => held.kind === "all" || held.ids.has(one.setting.id) || isHere(one.from, rowAt.here))
+  const count = own.listing.kind === "read" ? own.listing.listed.length : 0
   const rest = listed.length - count
-  const unheard = unheardWords(listed, rowAt)
-  const heading = useId()
-  return (
-    <div data-garden-settings={garden} className={GROUP}>
-      <div className="flex min-w-0 items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <Eyebrow level="h3" id={heading} name={named.name} note={noteOf(named.home, rest)} />
-        </div>
-        {rest === 0 ? null : <GlyphPress glyph="chevron_d" words={`Show the ${rest} more ${asWords(HOME_NAME)}`} keys={null} look="row" current={false} disabled={false} onPress={() => setHeld({ kind: "all" })} />}
-      </div>
-      {unheard === null ? null : (
-        <p role="status" className="m-0 break-words text-meta text-muted">
-          {unheard}
-        </p>
-      )}
-      {held.kind === "own" && settings.listing.kind === "read" && count === 0 ? null : <GardenGroups settings={shown} at={rowAt} />}
-    </div>
-  )
+  const shown: Shown = {
+    name: named.name,
+    home: named.home,
+    own: held.kind === "own",
+    rest,
+    unheard: unheardWords(listed, rowAt),
+    more: rest === 0 ? null : <GlyphPress glyph="chevron_d" words={`Show the ${rest} more ${asWords(HOME_NAME)}`} keys={null} look="row" current={false} disabled={false} onPress={() => setHeld({ kind: "all" })} />,
+    rows: held.kind === "own" && settings.listing.kind === "read" && count === 0 ? null : <GardenGroups settings={held.kind === "all" ? settings : own} at={rowAt} divided={held.kind === "all" ? "by toolkit" : "plain"} frame={face.kind === "page" ? "card" : "bare"} />,
+  }
+  return face.kind === "page" ? <OnPage garden={garden} shown={shown} /> : <OnBoard garden={garden} shown={shown} by={face.by} />
 }
 
 const setsAnything = (settings: DeclaredState, at: GardenRowAt): boolean => settings.listing.kind === "read" && settings.listing.listed.some((one) => !isSecret(one) && isHere(one.from, at.here))
@@ -125,12 +180,18 @@ export function GardenIfSet({ at, garden }: { readonly at: SettingsAt; readonly 
   const settings = useGardenSettings(at.readers, at.places.atOf(garden), at.moved, KEPT_UNDER_SECRETS)
   const [listed, setListed] = useState(false)
   if (!listed && setsAnything(settings, at.places.rowAtOf(garden))) setListed(true)
-  return listed ? <GardenIn at={at} garden={garden} shows="set here" /> : null
+  return listed ? <GardenIn at={at} garden={garden} shows="set here" face={PAGE} /> : null
 }
 
-export function GardenSettingsAt({ at, garden, shows }: { readonly at: SettingsAt; readonly garden: string; readonly shows: Shows }) {
+export function GardenSettingsAt({ at, garden, shows, face }: { readonly at: SettingsAt; readonly garden: string; readonly shows: Shows; readonly face: Face }) {
   const named = gardenNamed(at.places, garden)
-  return named.kind === "refused" ? <Refused why={named.why} /> : <GardenIn key={`${named.garden} ${shows}`} at={at} garden={named.garden} shows={shows} />
+  return named.kind === "refused" ? <Refused why={named.why} /> : <GardenIn key={`${named.garden} ${shows}`} at={at} garden={named.garden} shows={shows} face={face} />
 }
 
-export const DrawnGardenSettings = drawn(GardenSettings, ({ props }) => <FromLive>{(at) => <GardenSettingsAt at={at} garden={props.garden} shows={props.shows} />}</FromLive>)
+function DrawnBy({ garden, shows }: { readonly garden: string; readonly shows: Shows }) {
+  const live = useLive()
+  const face: Face = { kind: "board", by: nameIn(live.data, live.here) }
+  return <FromLive>{(at) => <GardenSettingsAt at={at} garden={garden} shows={shows} face={face} />}</FromLive>
+}
+
+export const DrawnGardenSettings = drawn(GardenSettings, ({ props }) => <DrawnBy garden={props.garden} shows={props.shows} />)

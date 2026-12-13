@@ -79,7 +79,7 @@ export function UpdateSettings({ port }: { readonly port: UpdatesPort }) {
   return (
     <section aria-label="Updates" className="text-ui text-ink">
       <div data-update-row="" className={cx(ROW, "flex-wrap")}>
-        <RowLabel label={snapshot === null ? "…" : versionWordsOf(snapshot)} sub={subOf(line, progress)} mark={null} />
+        <RowLabel label={snapshot === null ? "…" : versionWordsOf(snapshot)} sub={subOf(line, progress)} />
         {snapshot === null ? null : <Status tone={updateStatusOf(snapshot).tone} words={updateStatusOf(snapshot).words} />}
         {line === null || line.kind !== "news" || line.press === null ? null : <UpdatePressButton port={port} press={line.press} accept={accept} fail={fail} />}
       </div>

@@ -5,7 +5,7 @@ import { ageOf } from "../../../../packages/view/src/age"
 import { kindCalledOf } from "../../../../packages/view/src/item-fields"
 import { programOffersOf, type ProgramOffer, type ProgramsRead } from "../../../../packages/view/src/set-up"
 import { machineHeadingOf } from "../../../../packages/view/src/machines"
-import { Icon } from "../kit/icons"
+import { cx, Icon } from "../kit/icons"
 import { listedShown, ProgramMark, READING_NAME } from "../kit/program-mark"
 import { Press, pressClass } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
@@ -21,8 +21,7 @@ import { Note } from "./note"
 import { RecordLine } from "../kit/records"
 import { MenuButton } from "../kit/menu"
 import type { Mark } from "../kit/source-mark"
-import { MARK } from "./row"
-import { RowLabel } from "./row-label"
+import { LABEL, MARK, SUB } from "./row"
 
 export const countWords = (count: number): string => (count === 1 ? "1 model" : `${count} models`)
 
@@ -57,21 +56,20 @@ function ProgramRow({ item, at, own, picks, found, now, words, save }: { readonl
     <RecordLine busy={false}
       marks={{ "data-program": name }}
       title={
-        <span className="flex min-w-0 flex-1 items-center gap-2">
-          <ProgramMark kind={kind} size={14} />
-          <RowLabel
-            label={shown ?? READING_NAME}
-            sub={
-              <>
-                <span>{[...(shown === called ? [] : [called]), textOf(item.value, "executable")].join(" · ")}</span>
-                {" · "}
-                <span role="status" className={state.failed ? "text-red" : ""}>
-                  {state.words}
-                </span>
-              </>
-            }
-            mark={null}
-          />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 items-center gap-2">
+            <ProgramMark kind={kind} size={14} />
+            <span data-row-label="" className={LABEL}>
+              {shown ?? READING_NAME}
+            </span>
+          </span>
+          <span data-row-sub="" className={cx(SUB, "pl-[22px]")}>
+            <span>{[...(shown === called ? [] : [called]), textOf(item.value, "executable")].join(" · ")}</span>
+            {" · "}
+            <span role="status" className={state.failed ? "text-red" : ""}>
+              {state.words}
+            </span>
+          </span>
         </span>
       }
       from={at === null ? words : null}
@@ -79,8 +77,8 @@ function ProgramRow({ item, at, own, picks, found, now, words, save }: { readonl
       ends={
         at === null ? null : (
           <>
-            <Switch label={`${shown ?? "This program"} is ${on ? "on" : "off"}`} on={on} onFlip={(next) => changed({ on: next })} />
             <MenuButton items={[{ kind: "danger", label: "Remove", icon: "trash", onSelect: () => void written(own.filter((_, index) => index !== at)) }]} label={`Change ${shown ?? "this program"}`} width={180} disabled={false} />
+            <Switch label={`${shown ?? "This program"} is ${on ? "on" : "off"}`} on={on} onFlip={(next) => changed({ on: next })} />
           </>
         )
       }

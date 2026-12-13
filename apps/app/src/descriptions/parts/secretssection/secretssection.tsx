@@ -36,7 +36,7 @@ function Secrets({ keep, at }: { readonly keep: KeepSecret; readonly at: Setting
 export const DrawnSecretsSection = drawn(SecretsSection, () => (
   <InSettings>
     {({ port, at }) => (
-      <SettingsSection kind="secrets" note={ONLY_KEPT}>
+      <SettingsSection kind="secrets" named="seen" note={ONLY_KEPT}>
         <Secrets keep={port.sections.keepSecret} at={at} />
       </SettingsSection>
     )}

@@ -20,7 +20,7 @@ export const DrawnSignInsSection = drawn(SignInsSection, () => (
     {({ port, at, here }) => {
       const every = everyMachineOf(at.facts.machines, here)
       return (
-        <SettingsSection kind="signins" note={null}>
+        <SettingsSection kind="signins" named="seen" note={null}>
           <SettingsCard>
             {every.map((machine) => (
               <Fragment key={machine.value}>

@@ -12,7 +12,7 @@ import type { Notice } from "../kit/refusal"
 import { fromOpener, fromPress, type DropdownFrom } from "../kit/dropdown"
 import { BANNED_FOR_TENDIES, entriesOf, NOT_STARTED, OPENS_ON_ROUTE, PickerPress, RoutePicker, type PickerHost, type Picks } from "../kit/route-picker"
 import { Segmented } from "../kit/segmented"
-import { Marked, type Mark } from "../kit/source-mark"
+import { SourceChip, type Mark } from "../kit/source-mark"
 import {
   accountConditions,
   addAccount,
@@ -927,9 +927,9 @@ function MapRow({ row, shared, offers, picker, measure, seen, save }: RowProps) 
     <li ref={root} data-fallback-map={map.name} data-kind={map.kind} aria-labelledby={heading} className="flex min-w-0 flex-col gap-1.5 row-inset">
       <div className="flex min-h-7 min-w-0 items-center gap-2">
         <div className="min-w-0 flex-1">
-          <Eyebrow level="h4" id={heading} name={shared ? `${headingOf(map, offers)} · ${map.name}` : headingOf(map, offers)} note={null} />
+          <Eyebrow level="h4" voice="eyebrow" id={heading} name={shared ? `${headingOf(map, offers)} · ${map.name}` : headingOf(map, offers)} note={null} press={null} />
         </div>
-        {row.keptAbove === null ? null : <Marked mark={row.keptAbove}>{null}</Marked>}
+        <SourceChip mark={row.keptAbove} />
         {addPress()}
         {editable ? (
           <span data-map-menu="" className="flex">

@@ -24,7 +24,9 @@ export type FieldPlace = {
 }
 
 
-const SEGMENTED_MOST = 4
+const SEGMENTED_MOST = 3
+
+const SEGMENTED_WORDS_MOST = 40
 
 const CHOOSE_ONE = "Choose one"
 
@@ -34,9 +36,13 @@ const HOURS_DIGITS = String(HOURS_MOST).length
 
 const optionWords = (options: readonly SelectOption[], value: string): string => (value === "" ? CHOOSE_ONE : (options.find((option) => option.value === value)?.words ?? value))
 
+const chosenItem = (label: string, chosen: boolean, onSelect: () => void): MenuItem => (chosen ? { kind: "glyph", label, icon: "check", onSelect } : { kind: "item", label, onSelect })
+
+const fitsOneLine = (options: readonly SelectOption[]): boolean => options.length <= SEGMENTED_MOST && options.reduce((sum, option) => sum + option.words.length, 0) <= SEGMENTED_WORDS_MOST
+
 export function SelectField({ label, options, value, onChoose }: { readonly label: string; readonly options: readonly SelectOption[]; readonly value: string; readonly onChoose: (value: string) => void }) {
-  if (options.length <= SEGMENTED_MOST) return <Segmented label={label} value={value} options={options.map((option) => ({ value: option.value, label: option.words }))} onChange={onChoose} />
-  return <PressMenu kind="ghost" label={label} menuLabel={label} word={optionWords(options, value)} glyph={<Icon name="chevron_d" size={14} />} width={200} items={options.map((option) => ({ kind: "item", label: option.words, onSelect: () => onChoose(option.value) }))} />
+  if (fitsOneLine(options)) return <Segmented label={label} value={value} options={options.map((option) => ({ value: option.value, label: option.words }))} onChange={onChoose} />
+  return <PressMenu kind="ghost" label={label} menuLabel={label} word={optionWords(options, value)} glyph={<Icon name="chevron_d" size={14} />} width={260} items={options.map((option) => chosenItem(option.words, option.value === value, () => onChoose(option.value)))} />
 }
 
 function DurationField({ label, value, onCommit }: { readonly label: string; readonly value: Json; readonly onCommit: (value: number) => void }) {
@@ -48,8 +54,6 @@ function DurationField({ label, value, onCommit }: { readonly label: string; rea
     </span>
   )
 }
-
-const chosenItem = (label: string, chosen: boolean, onSelect: () => void): MenuItem => (chosen ? { kind: "glyph", label, icon: "check", onSelect } : { kind: "item", label, onSelect })
 
 const noteItem = (words: string): MenuItem => ({ kind: "note", label: words })
 

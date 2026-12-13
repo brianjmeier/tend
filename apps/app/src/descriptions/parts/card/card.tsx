@@ -26,15 +26,22 @@ export function CardFace({ stop, children }: { readonly stop: boolean; readonly 
   )
 }
 
+export function CardTitle({ words, by }: { readonly words: string; readonly by: string | null }) {
+  return (
+    <div data-card-title="" className="-mx-3.5 -mt-3.5 flex min-w-0 items-baseline gap-2 self-stretch border-b border-line px-3.5 py-2">
+      <h2 className="m-0 min-w-0 flex-1 break-words text-ui font-semibold text-ink">{words}</h2>
+      {by === null ? null : <p data-drawn-by="" className="m-0 flex-none text-fact font-medium text-board-accent">{`drawn by ${by}`}</p>}
+    </div>
+  )
+}
+
 function Titled({ children, held, kept }: { readonly children: readonly unknown[]; readonly held: Given<typeof Card.props>["held"]; readonly kept: Given<typeof Card.props>["kept"] }) {
   const [first, ...rest] = children
   const title = useInColumn() || first === undefined ? undefined : kept([first], Title)[0]
   if (title === undefined) return held(children)
   return (
     <>
-      <h2 data-card-title="" className="m-0 -mx-3.5 -mt-3.5 min-w-0 self-stretch break-words border-b border-line px-3.5 py-2 text-ui font-semibold text-ink">
-        {title.props.words}
-      </h2>
+      <CardTitle words={title.props.words} by={null} />
       {held(rest)}
     </>
   )

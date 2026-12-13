@@ -1,12 +1,12 @@
 import type { ReactNode } from "react"
 
 import { cx } from "./icons"
-import { MarkedOrBare, Trailed, type Mark } from "./source-mark"
+import { MarkedHead, type Mark } from "./source-mark"
 import { GlyphPress } from "./glyph-press"
 
 export type RecordMarks = { readonly [attribute: `data-${string}`]: string }
 
-const LINE = "flex min-h-[42px] touch:min-h-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-2 py-[9px] text-row-title text-ink"
+const LINE = "flex min-h-[42px] touch:min-h-11 min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 py-[9px] text-row-title text-ink"
 
 export const UNDER_MARK = "row-inset-6.5"
 
@@ -14,19 +14,21 @@ export function RecordLine({ marks, title, from, facts, ends, under, busy }: { r
   return (
     <li data-list-item="" {...marks} aria-busy={busy} className="@container/record border-b border-line row-inset">
       <div className={LINE}>
-        <span data-record-title="" className="flex min-w-[180px] flex-1 flex-wrap items-center gap-2 break-words">
-          <Trailed mark={ends === null ? from : null}>{title}</Trailed>
-        </span>
+        <MarkedHead mark={from}>
+          <span data-record-title="" className="flex min-w-0 flex-1 flex-wrap items-center gap-2 break-words">
+            {title}
+          </span>
+        </MarkedHead>
         {facts === null && ends === null ? null : (
-          <span className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-3 @max-[520px]/record:contents">
+          <span className={cx("ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-3", facts === null ? null : "@max-[520px]/record:contents")}>
             {facts === null ? null : (
               <span data-record-facts="" className="flex min-w-0 flex-wrap items-center gap-3 @max-[520px]/record:basis-full">
                 {facts}
               </span>
             )}
             {ends === null ? null : (
-              <span data-record-ends="" className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-3 @max-[520px]/record:order-last @max-[520px]/record:basis-full">
-                <MarkedOrBare mark={from}>{ends}</MarkedOrBare>
+              <span data-record-ends="" className={cx("flex min-w-0 max-w-full flex-wrap items-center justify-end gap-3", facts === null ? null : "@max-[520px]/record:order-last @max-[520px]/record:basis-full")}>
+                {ends}
               </span>
             )}
           </span>
