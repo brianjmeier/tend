@@ -583,13 +583,22 @@ describe("garden.archived and garden.proposeDeletion", () => {
     expect([first, second, deletion]).toEqual([done("proposed", grandchild), done("proposed", grandchild), { by: tendyOf(child), why: "the count is in the shelf's notes", at: expect.any(String) }] as never)
   })
 
-  test("a live Tendy is none of the ended ones, an empty why is refused, and one ended under another Tendy is none of the caller's", async () => {
+  test("naming its own live Tendy by name or id says to end it first, and nothing is proposed", async () => {
+    const { g, lead, child } = await ended()
+    const [id, name] = [tendyOf(child), nameOf(g, tendyOf(child))]
+    const answers = [await lead.call("garden.proposeDeletion", { of: name, why: "tidy" }), await lead.call("garden.proposeDeletion", { of: id, why: "tidy" })]
+    const words = `${name} (${id}) is yours but still live: end it first, then propose its deletion.`
+    expect([answers.map((answer) => [kindOf(answer), whyOf(answer)]), await lead.call("garden.archived", {})]).toEqual([
+      [["invalid", words], ["invalid", words]],
+      done("archived", []),
+    ])
+  })
+
+  test("an empty why is refused, and one ended under another Tendy is none of the caller's", async () => {
     const { lead, child, grandchild } = await ended()
-    const live = await lead.call("garden.proposeDeletion", { of: tendyOf(child), why: "tidy" })
     const empty = await child.call("garden.proposeDeletion", { of: grandchild, why: " " })
     const twoUp = await lead.call("garden.proposeDeletion", { of: grandchild, why: "tidy" })
-    expect([[kindOf(live), whyOf(live)], kindOf(empty), [kindOf(twoUp), whyOf(twoUp)]]).toEqual([
-      ["unknown", `${tendyOf(child)} names none of the ended Tendies one level down in your garden, and you have none`],
+    expect([kindOf(empty), [kindOf(twoUp), whyOf(twoUp)]]).toEqual([
       "invalid",
       ["unknown", `${grandchild} names none of the ended Tendies one level down in your garden, and you have none`],
     ])

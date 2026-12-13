@@ -63,7 +63,14 @@ const pickLive = (tend: Tend, of: string, verb: string, may: string): Picked => 
   return pick(of, own, inSight(tend, own), { what: LIVE, verb, may })
 }
 
-const pickEnded = (tend: Tend, of: string): Picked => pick(of, ownEnded(tend), inSight(tend, ownLive(tend)), { what: ENDED, verb: "propose the deletion of", may: "end it and then propose its deletion" })
+const pickEnded = (tend: Tend, of: string): Picked => {
+  const ended = ownEnded(tend)
+  const live = ownLive(tend)
+  const named = tendiesNamed(of, ended).length === 0 ? tendiesNamed(of, live) : []
+  const [still, ...more] = live.filter((one) => named.includes(one.id))
+  if (still !== undefined && more.length === 0) return { kind: "refused", answer: refused("invalid", `${still.name} (${still.id}) is yours but still live: end it first, then propose its deletion.`) }
+  return pick(of, ended, inSight(tend, live), { what: ENDED, verb: "propose the deletion of", may: "end it and then propose its deletion" })
+}
 
 const KEYS = WORDS.map((one) => one.word)
 
