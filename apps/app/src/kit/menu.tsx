@@ -20,6 +20,7 @@ export type MenuItem =
   | { readonly kind: "choice"; readonly label: string; readonly value: string; readonly options: readonly MenuOption[] }
   | { readonly kind: "valued"; readonly label: string; readonly value: string; readonly onSelect: () => void }
   | { readonly kind: "checked"; readonly label: string; readonly checked: boolean; readonly onSelect: () => void }
+  | { readonly kind: "more"; readonly label: string; readonly icon: IconName; readonly items: readonly MenuItem[] }
 
 export type MenuEntry = MenuItem | { readonly kind: "separator" } | { readonly kind: "group"; readonly label: string; readonly items: readonly MenuItem[] }
 
@@ -72,12 +73,32 @@ function ChoiceRow({ item }: { readonly item: Extract<MenuItem, { readonly kind:
   )
 }
 
+function MoreRow({ item }: { readonly item: Extract<MenuItem, { readonly kind: "more" }> }) {
+  return (
+    <BaseMenu.SubmenuRoot>
+      <BaseMenu.SubmenuTrigger title={item.label} className={cx(ITEM, "text-ink")}>
+        <ItemLabel label={item.label} />
+        <Icon name={item.icon} size={13} />
+        <Icon name="chevron_r" size={12} />
+      </BaseMenu.SubmenuTrigger>
+      <BaseMenu.Portal>
+        <BaseMenu.Positioner side="right" align="start" sideOffset={4} collisionPadding={8} className="z-[var(--z-menu)]">
+          <BaseMenu.Popup aria-label={item.label} aria-labelledby={undefined} className={cx(POPUP, "bg-card")} style={{ width: 280 }}>
+            <MenuRows items={item.items} />
+          </BaseMenu.Popup>
+        </BaseMenu.Positioner>
+      </BaseMenu.Portal>
+    </BaseMenu.SubmenuRoot>
+  )
+}
+
 function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
   return (
     <>
       {items.map((item, index) => {
         if (item.kind === "separator") return <BaseMenu.Separator key={index} className="mx-[6px] my-1 h-px bg-line" />
         if (item.kind === "choice") return <ChoiceRow key={index} item={item} />
+        if (item.kind === "more") return <MoreRow key={index} item={item} />
         if (item.kind === "group")
           return (
             <BaseMenu.Group key={index}>
