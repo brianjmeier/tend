@@ -44,7 +44,8 @@ Branch `claude/daemon-state-sqlite-927547`.
 | A change that throws refuses its own commit and leaves none of its parts, even when it throws part way through its entries; a transaction that fails refuses every commit in its landing and leaves the last revision, in memory and on disk. | Refusing the whole batch for one bad change; letting a half-read change land what it read. | Matches what each caller could see before: its commit alone was refused, whole. |
 | A watcher that throws refuses the commits of the landing it heard, after every watcher has heard it; the landing stays and the writer goes on. | Resolving the commits and losing the throw; letting the throw escape the batch. | The old writer refused the commit whose write woke a throwing watcher. Escaping the batch left every commit in it unanswered and stopped the daemon. |
 | Kysely, as a compile-only builder with its own small dialect. | `bun:sqlite` generics; Kysely's `SqliteDialect`. | `bun:sqlite`'s row type is an unchecked generic. Kysely's dialect expects the better-sqlite3 driver shape; compiling to `{ sql, parameters }` and running it through the seam needs no driver. |
-| `journal_mode = wal`, `synchronous = full`, `fullfsync = 1`. | `normal`; `full` alone. | The owner chose it on 2026-12-09: a commit resolved is on the drive itself, which the old store never promised on the Mac (see below). |
+| `journal_mode = wal`, `synchronous = full`, `fullfsync = 1`. | `normal`; `full` alone. | The owner chose it on 2026-12-09. On the Mac a commit resolved is on the drive itself, which the old store never promised there. On Linux `fullfsync` does nothing, and a commit resolved has had `fdatasync`: as far as the device honours the cache flush the kernel sends with it (see below). |
+| `journal_size_limit` of 1 MiB (`WAL_KEPT_BYTES` in `store.ts`). | SQLite's own default. | That default differs by build: 32 KB in the SQLite Bun opened on the Mac; on the devbox the WAL stayed at its 4 MB high-water mark, so its build keeps no bound. A named bound is the same everywhere, and holds one 145 KB landing without growing the file back. |
 | The `Databases` adapter makes every database file it opens or copies 0600 in a 0700 folder, so `-wal` and `-shm` take the same mode; a copy goes only where nothing is. | Callers writing an empty private file before each open or copy. | The old store was private; the new one stays private, and the rule has one owner instead of five call sites. |
 | `prepare` snapshots a live database with `VACUUM INTO`, never a file copy, through the state module's `copiedState`. | Copying `state.db`, `-wal` and `-shm`; prepare knowing the lock and the database's files itself. | Copying a live WAL database file by file can capture a torn pair; the state module owns which files are the database. |
 | Moving the database's files (set-aside, rollback) is one state step, `moveDatabase`, that undoes its own moves if one fails. | Rollback listing and renaming the files itself. | One owner for the file set; rollback no longer names a file. |
@@ -120,8 +121,13 @@ carry past the drive's write cache (that takes `F_FULLFSYNC`). FULL therefore
 keeps exactly the old promise, no more. A third choice closes that gap:
 
 - **FULL with `fullfsync = 1` (chosen by the owner on 2026-12-09, shipped).**
-  Each landing waits for the drive itself. A power cut loses nothing that
-  resolved, on the Mac too.
+  On the Mac each landing waits for the drive itself, and a power cut loses
+  nothing that resolved. `fullfsync` is a macOS call (`F_FULLFSYNC`); on Linux
+  it does nothing, and FULL alone decides: each landing waits for
+  `fdatasync`, with which the kernel asks the device to empty its write cache
+  (ext4 and xfs do so by default). A device or virtual disk that ignores that
+  request, as some VM and cloud disks are set up to, keeps a resolved landing
+  no further than the host, and a power cut there can lose it.
 
 | On the scratch state | NORMAL | FULL | FULL + `fullfsync` (shipped) |
 | --- | --- | --- | --- |
@@ -192,3 +198,23 @@ removable once no install still holds a `state.json` from before SQLite.
 a while; once it holds, the old reader (`old.ts`), the import and rollback's
 refusal of a slot from before SQLite go. The owner is the only user, so no install
 needs bringing across.
+
+2026-12-13 — From a read-only copy of the devbox state (14.2 MB in 4,259
+parts, about 19 landings a second), on branch `claude/state-landing-named-wf`:
+
+- A landing is named in the blocked-beat and busy-minute lines as "the state
+  landing", with its time. The composition root hands the writer a
+  `Databases` whose transactions run inside `diagnostics.held`
+  (`namedLandings`); the writer's interface is unchanged.
+- The WAL is cut back to `WAL_KEPT_BYTES` (1 MiB) after each checkpoint.
+- What each landing costs on the main thread, measured on the Mac against a
+  state of that shape (one landing on disk with `fullfsync`: about 1 ms
+  median):
+
+| Where | Cost | Done |
+| --- | --- | --- |
+| Sorting every key again on the first `keys()` of each new document | 183 µs | Fixed: a landing that adds or removes no key hands on the last sorted list; one that does merges into it. A landing of one part with a watcher reading keys went from 1,339 to 1,037 µs median. |
+| `new Map(held.values)` over 4,259 parts | 8.5 µs median, 44 µs p95 | Left: under 1% of a landing. |
+| `JSON.stringify` of the value a part held, to compare | 0.8 µs for 1.6 KB, 35–47 µs for 64–107 KB | Left: it costs no more than stringifying the new value, which the write needs anyway. |
+| Kysely compiling each statement | 4.2 µs an upsert, 0.8 µs the revision | Left: under 1% of a landing; `bun:sqlite` already caches the prepared statement by its text. |
+| The `runtime/calls` tail trimmed by stringifying the whole tail once per call dropped | 260–400 µs a recorded call at the 64 KB cap | Fixed: each call is sized once and the trim is one pass; 13–47 µs a recorded call. |
