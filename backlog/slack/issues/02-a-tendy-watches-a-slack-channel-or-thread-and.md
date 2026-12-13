@@ -1,5 +1,6 @@
 ID: SLACK-02
-Status: in-review
+Status: done
+Landed: 72a94ac09b
 Type: feature
 Created: 2026-12-04
 Project: slack
@@ -31,3 +32,7 @@ Spec: [Slack](../spec.md)
 **How it is proved**: `toolkits/slack/index.test.ts`, "a Tendy watching a Slack thread or channel it did not write in", over the pretend Slack: what is there when the watch starts is answered and never mailed; each new reply is mailed once and the watch goes on; channel news is mailed for a thread watched; a watch still stands after a day; after `slack.unwatch` nothing is mailed, and a second unwatch is refused; a whole channel is watched with no thread. Making a watch end like a reply wait fails a test.
 
 **Ref**: The review of 4 Dec of what the station app did that Gardens lost, item 10 of its ten. Brian, 9 Dec 2026, on the ticket-from-slack skill.
+
+## Comments
+
+- 9 Dec 2026: on main as 72a94ac09b. The landing lane's full suite passed. It is in no release yet, and it has not watched the real Slack.
