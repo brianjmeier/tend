@@ -1,0 +1,312 @@
+import { describe, expect, test } from "bun:test"
+
+import { FAKE_START, fakeWorld, type FakeWorld } from "../../../packages/world/src/fake"
+import type { Command, Output, Processes } from "../../../packages/world/src/index"
+import { VERSION_PIN } from "../../../packages/world/src/install"
+import { buildForTestFlight, profileRefusals, type BetaAsked, type BetaWorld, type Profile } from "./ios-beta-build"
+
+const REPO = "/checkout"
+const NODE = "/usr/local/bin/node"
+const XCODEGEN = "/opt/homebrew/bin/xcodegen"
+const PLUTIL = "/usr/bin/plutil"
+const CODESIGN = "/usr/bin/codesign"
+const UNZIP = "/usr/bin/unzip"
+const SECURITY = "/usr/bin/security"
+const SHELL = `${REPO}/native/shell`
+const CLI = `${REPO}/node_modules/@tauri-apps/cli/tauri.js`
+const GENERATED = `${SHELL}/gen/apple`
+const EXPORTED = `${GENERATED}/build/arm64/Tend.ipa`
+const IPA = `${REPO}/.cache/tend/phone/ios/Tend.ipa`
+const UNPACKED = `${REPO}/.cache/phone/ipa`
+const APP = `${UNPACKED}/Payload/Tend.app`
+const TEAM = "ABCDE12345"
+const PROFILE = "Tend App Store"
+const ASKED: BetaAsked = { repo: REPO, build: "42", node: NODE, xcodegen: XCODEGEN, plutil: PLUTIL, codesign: CODESIGN, unzip: UNZIP, security: SECURITY }
+const ENV = [["PATH", "/usr/bin:/bin"], ["HOME", "/Users/runner"], ["USER", "runner"], ["APPLE_DEVELOPMENT_TEAM", TEAM], ["APPLE_PROVISIONING_PROFILE", PROFILE], ["IOS_CERTIFICATE_PASSWORD", "never handed on"]] as const
+const CONF = { name: "Tend", identifier: "dev.tend.window" }
+
+const projectFor = (team: string): string => `name: tend
+settings:
+  base:
+    PRODUCT_NAME: Tend
+    DEVELOPMENT_TEAM: ${team}
+targets:
+  tend_iOS:
+    preBuildScripts:
+      - script: node tauri ios xcode-script -v --platform \${PLATFORM_DISPLAY_NAME:?}
+`
+
+const SIGNED_PROJECT = `name: tend
+settings:
+  base:
+    PRODUCT_NAME: Tend
+    DEVELOPMENT_TEAM: ${TEAM}
+    CODE_SIGN_STYLE: Manual
+    "CODE_SIGN_IDENTITY[sdk=iphoneos*]": "Apple Distribution"
+    "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]": "${PROFILE}"
+targets:
+  tend_iOS:
+    preBuildScripts:
+      - script: node tauri ios xcode-script -v --platform \${PLATFORM_DISPLAY_NAME:?}
+`
+
+const GOOD_INFO = {
+  CFBundleIdentifier: "dev.tend.window",
+  CFBundleName: "Tend",
+  CFBundleShortVersionString: VERSION_PIN,
+  CFBundleVersion: "42",
+  CFBundleSupportedPlatforms: ["iPhoneOS"],
+  CFBundleURLTypes: [{ CFBundleURLName: "dev.tend.window", CFBundleURLSchemes: ["tend"] }],
+  NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
+  UIDeviceFamily: [1, 2],
+  "UISupportedInterfaceOrientations~ipad": ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
+}
+
+const NOW = FAKE_START
+
+const STORED_PROFILE: Readonly<Record<string, string>> = {
+  ExpirationDate: "2027-01-02T03:04:05Z",
+  TeamIdentifier: `[\n  "${TEAM}"\n]`,
+  "Entitlements.application-identifier": `${TEAM}.dev.tend.window`,
+  "Entitlements.get-task-allow": "false",
+  "Entitlements.beta-reports-active": "true",
+  ProvisionsAllDevices: "false",
+}
+
+const GOOD_PROFILE: Profile = { expires: "2027-01-02T03:04:05Z", teams: `["${TEAM}"]`, app: `${TEAM}.dev.tend.window`, debuggable: "false", testFlight: "true", devices: null, allDevices: null }
+
+const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
+
+const said = (stdout: string, code: number, stderr: string): Output => ({ exit: { kind: "code", code }, stdout: encoded(stdout), stderr: encoded(stderr) })
+
+type Setup = {
+  readonly initTeam: string | null
+  readonly exports: boolean
+  readonly info: object
+  readonly profile: Readonly<Record<string, string>>
+  readonly unreadable: string | null
+  readonly verifies: boolean
+  readonly signedFor: string
+}
+
+const SETUP: Setup = { initTeam: null, exports: true, info: GOOD_INFO, profile: STORED_PROFILE, unreadable: null, verifies: true, signedFor: TEAM }
+
+const plutilOnProfile = (setup: Setup, args: readonly string[]): Output => {
+  if (args[0] === "-convert") return said("", 1, "<stdin>: Invalid object in plist for JSON format")
+  const key = args[1]!
+  if (key === setup.unreadable) return said("", 1, "<stdin>: Property List error: Unexpected character b at line 1")
+  const value = setup.profile[key]
+  return value === undefined ? said("", 1, `<stdin>: Could not extract value, error: No value at that key path or invalid key path: ${key}`) : said(value, 0, "")
+}
+
+type Bench = { readonly bench: FakeWorld; readonly world: BetaWorld; readonly ran: Command[]; readonly generated: string[] }
+
+const benched = async (setup: Setup): Promise<Bench> => {
+  const bench = fakeWorld(FAKE_START)
+  for (const [name, value] of ENV) bench.env.set(name, value)
+  const write = (path: string, text: string) => bench.files.writeAtomic(path, encoded(text))
+  const read = async (path: string) => new TextDecoder().decode(await bench.files.read(path))
+  await write(`${SHELL}/tauri.conf.json`, JSON.stringify({ productName: "Tend", identifier: "dev.tend.window" }))
+  await write(`${REPO}/.cache/tend/page/index.html`, "<!doctype html>")
+  await write(`${SHELL}/icons/icon.png`, "the leaf")
+  await write(CLI, "the Tauri CLI")
+  const ran: Command[] = []
+  const generated: string[] = []
+  const processes: Processes = {
+    ...bench.processes,
+    run: async (cmd) => {
+      ran.push(cmd)
+      const [first, second, third] = cmd.args
+      if (cmd.program === XCODEGEN) {
+        generated.push(await read(`${GENERATED}/project.yml`))
+        return said("Created project", 0, "")
+      }
+      if (cmd.program === UNZIP) {
+        const into = cmd.args[3]!
+        if ((await bench.files.kind(into)).kind !== "missing") return said("", 1, `replace ${into}/Payload/Tend.app/Info.plist? [y]es, [n]o`)
+        await write(`${into}/Payload/Tend.app/Info.plist`, "binary plist")
+        await write(`${into}/Payload/Tend.app/embedded.mobileprovision`, "signed profile")
+        return said("", 0, "")
+      }
+      if (cmd.program === SECURITY) return said("<plist>the profile</plist>", 0, "")
+      if (cmd.program === PLUTIL && cmd.args.at(-1) === "-") return plutilOnProfile(setup, cmd.args)
+      if (cmd.program === PLUTIL) return said(JSON.stringify(setup.info), 0, "")
+      if (cmd.program === CODESIGN && first === "--verify") return setup.verifies ? said("", 0, "") : said("", 1, `${APP}: a sealed resource is missing or invalid`)
+      if (cmd.program === CODESIGN) return said("", 0, `Executable=${APP}/Tend\nTeamIdentifier=${setup.signedFor}\n`)
+      if (first !== CLI) return said("", 127, `${cmd.program} was not expected`)
+      if (second === "ios" && third === "init") {
+        const handed = cmd.env.find(([name]) => name === "APPLE_DEVELOPMENT_TEAM")?.[1] ?? ""
+        await write(`${GENERATED}/project.yml`, projectFor(setup.initTeam ?? handed))
+        return said("Project generated successfully!", 0, "")
+      }
+      if (second === "icon") {
+        await write(`${REPO}/.cache/phone/icons/ios/AppIcon-60x60@3x.png`, "the leaf at 180")
+        return said("", 0, "")
+      }
+      if (setup.exports) await write(EXPORTED, "the new ipa")
+      return said("Finished 1 iOS Bundle", 0, "")
+    },
+  }
+  return { bench, world: { files: bench.files, processes, env: bench.env, clock: bench.clock }, ran, generated }
+}
+
+const refusedWith = (answer: Awaited<ReturnType<typeof buildForTestFlight>>): string => {
+  if (answer.kind !== "refused") throw new Error(`expected a refusal, and it was ${answer.kind}`)
+  return answer.why
+}
+
+const textAt = async (bench: FakeWorld, path: string): Promise<string> => new TextDecoder().decode(await bench.files.read(path))
+
+describe("the iPhone and iPad beta build for TestFlight", () => {
+  test("archives for an arm64 device, exports for App Store Connect with the pinned version and the asked build number, checks the IPA, and answers where it is", async () => {
+    const { bench, ran, world } = await benched(SETUP)
+    expect(await buildForTestFlight(world, ASKED)).toEqual({ kind: "built", ipa: IPA })
+    const overlay = JSON.stringify({ version: VERSION_PIN, bundle: { iOS: { bundleVersion: "42" } } })
+    expect(ran.map((cmd) => [cmd.program, ...cmd.args])).toEqual([
+      [NODE, CLI, "ios", "init", "--ci"],
+      [NODE, CLI, "icon", `${SHELL}/icons/icon.png`, "--output", `${REPO}/.cache/phone/icons`, "--ios-color", "#F8F5EE"],
+      [XCODEGEN, "generate", "--spec", "project.yml"],
+      [NODE, CLI, "ios", "build", "--target", "aarch64", "--export-method", "app-store-connect", "--config", overlay, "--ci"],
+      [UNZIP, "-q", EXPORTED, "-d", UNPACKED],
+      [CODESIGN, "--verify", "--deep", "--strict", APP],
+      [PLUTIL, "-convert", "json", "-o", "-", `${APP}/Info.plist`],
+      [CODESIGN, "-dv", APP],
+      [SECURITY, "cms", "-D", "-i", `${APP}/embedded.mobileprovision`],
+      [PLUTIL, "-extract", "ExpirationDate", "raw", "-o", "-", "-"],
+      [PLUTIL, "-extract", "TeamIdentifier", "json", "-o", "-", "-"],
+      [PLUTIL, "-extract", "Entitlements.application-identifier", "raw", "-o", "-", "-"],
+      [PLUTIL, "-extract", "Entitlements.get-task-allow", "raw", "-o", "-", "-"],
+      [PLUTIL, "-extract", "Entitlements.beta-reports-active", "raw", "-o", "-", "-"],
+      [PLUTIL, "-extract", "ProvisionedDevices", "json", "-o", "-", "-"],
+      [PLUTIL, "-extract", "ProvisionsAllDevices", "raw", "-o", "-", "-"],
+    ])
+    for (const cmd of ran.slice(-7)) expect(new TextDecoder().decode(cmd.stdin)).toBe("<plist>the profile</plist>")
+    expect(ran.find((cmd) => cmd.program === XCODEGEN)!.cwd).toBe(GENERATED)
+    expect(await textAt(bench, IPA)).toBe("the new ipa")
+    expect(await bench.files.kind(EXPORTED)).toEqual({ kind: "missing" })
+  })
+
+  test("hands the Apple team on to Tauri and nothing secret, and never builds for debugging", async () => {
+    const { ran, world } = await benched(SETUP)
+    await buildForTestFlight(world, ASKED)
+    for (const cmd of ran.filter((one) => one.program === NODE)) expect(cmd.env).toEqual([["PATH", "/usr/bin:/bin"], ["HOME", "/Users/runner"], ["USER", "runner"], ["APPLE_DEVELOPMENT_TEAM", TEAM]])
+    expect(ran.flatMap((cmd) => cmd.args)).not.toContain("--debug")
+  })
+
+  test("signs the generated project by hand for Apple Distribution with the named profile, the same on every build", async () => {
+    const { generated, world } = await benched(SETUP)
+    await buildForTestFlight(world, ASKED)
+    await buildForTestFlight(world, ASKED)
+    expect(generated).toEqual([SIGNED_PROJECT, SIGNED_PROJECT])
+  })
+
+  test("refuses a build number that is not a positive whole number, before anything runs or is removed", async () => {
+    for (const build of ["", "0", "01", "-3", "1.2", "4e2", "seven", " 7"]) {
+      const { bench, ran, world } = await benched(SETUP)
+      await bench.files.writeAtomic(IPA, encoded("an older ipa"))
+      expect(refusedWith(await buildForTestFlight(world, { ...ASKED, build }))).toBe(`${JSON.stringify(build)} is not a build number: give a positive whole number, higher than the last one sent to App Store Connect.`)
+      expect(ran).toEqual([])
+      expect(await textAt(bench, IPA)).toBe("an older ipa")
+    }
+  })
+
+  test("refuses, before anything runs, no Apple team, no provisioning profile, or no xcodegen", async () => {
+    for (const name of ["APPLE_DEVELOPMENT_TEAM", "APPLE_PROVISIONING_PROFILE"]) {
+      const { bench, ran, world } = await benched(SETUP)
+      bench.env.set(name, "")
+      expect(refusedWith(await buildForTestFlight(world, ASKED))).toBe(`${name} is not set, and a TestFlight build is signed with it.`)
+      expect(ran).toEqual([])
+    }
+    const { ran, world } = await benched(SETUP)
+    expect(refusedWith(await buildForTestFlight(world, { ...ASKED, xcodegen: null }))).toBe("The Xcode project is made again by xcodegen, and xcodegen is not on the PATH.")
+    expect(ran).toEqual([])
+  })
+
+  test("leaves no IPA from an earlier build when this one fails", async () => {
+    const { bench, world } = await benched({ ...SETUP, exports: false })
+    await bench.files.writeAtomic(IPA, encoded("an older ipa"))
+    await bench.files.writeAtomic(EXPORTED, encoded("an older export"))
+    expect(refusedWith(await buildForTestFlight(world, ASKED))).toBe(`Tauri exported no IPA at ${EXPORTED}.`)
+    expect(await bench.files.kind(IPA)).toEqual({ kind: "missing" })
+  })
+
+  test("refuses a generated project made for another Apple team", async () => {
+    const { ran, world } = await benched({ ...SETUP, initTeam: "ZZZZZ99999" })
+    expect(refusedWith(await buildForTestFlight(world, ASKED))).toBe(
+      `${GENERATED}/project.yml names the Apple team ZZZZZ99999 as its DEVELOPMENT_TEAM, and this build is signed for ${TEAM}: see that APPLE_DEVELOPMENT_TEAM reaches tauri ios init, and build again.`,
+    )
+    expect(ran).toHaveLength(1)
+  })
+
+  test("keeps no IPA whose app is not the pinned version and build, not for a device, badly sealed, or signed for another team", async () => {
+    const refusals = async (setup: Setup) => {
+      const { bench, world } = await benched(setup)
+      const why = refusedWith(await buildForTestFlight(world, ASKED))
+      expect(await bench.files.kind(IPA)).toEqual({ kind: "missing" })
+      return why
+    }
+    expect(await refusals({ ...SETUP, info: { ...GOOD_INFO, CFBundleShortVersionString: "0.0.1", CFBundleVersion: "41", CFBundleSupportedPlatforms: ["iPhoneSimulator"] } })).toBe(
+      `${APP}/Info.plist is not what Tend needs:\n- its version is not ${VERSION_PIN}\n- its build number is not 42\n- it is not built for an iPhone or iPad device`,
+    )
+    expect(await refusals({ ...SETUP, verifies: false })).toBe(`${APP} is not soundly signed: ${APP}: a sealed resource is missing or invalid`)
+    expect(await refusals({ ...SETUP, signedFor: "ZZZZZ99999" })).toBe(`${APP} is signed for the Apple team ZZZZZ99999, and this build is signed for ${TEAM}.`)
+    expect(await refusals({ ...SETUP, profile: { ...STORED_PROFILE, ProvisionedDevices: `[\n  "00008110-000A"\n]` } })).toBe(
+      `${APP}/embedded.mobileprovision is not an App Store Connect profile for Tend:\n- it lists devices, so it is for development or ad hoc builds`,
+    )
+    expect(await refusals({ ...SETUP, profile: { ...STORED_PROFILE, ExpirationDate: "2025-12-31T00:00:00Z" } })).toBe(
+      `${APP}/embedded.mobileprovision is not an App Store Connect profile for Tend:\n- it expired at 2025-12-31T00:00:00Z`,
+    )
+  })
+
+  test("reads a profile holding dates and certificate data, which plutil cannot turn into JSON whole, one needed key at a time", async () => {
+    const { ran, world } = await benched(SETUP)
+    expect(await buildForTestFlight(world, ASKED)).toEqual({ kind: "built", ipa: IPA })
+    expect(ran.filter((cmd) => cmd.program === PLUTIL && cmd.args.at(-1) === "-").map((cmd) => cmd.args[0])).toEqual(Array(7).fill("-extract"))
+  })
+
+  test("refuses, and keeps no IPA, when plutil cannot read a key for any reason but its absence", async () => {
+    for (const unreadable of ["ExpirationDate", "ProvisionedDevices"]) {
+      const { bench, world } = await benched({ ...SETUP, unreadable })
+      expect(refusedWith(await buildForTestFlight(world, ASKED))).toBe(`${unreadable} could not be read from ${APP}/embedded.mobileprovision: <stdin>: Property List error: Unexpected character b at line 1`)
+      expect(await bench.files.kind(IPA)).toEqual({ kind: "missing" })
+    }
+  })
+})
+
+describe("what the embedded provisioning profile must say", () => {
+  test("an App Store Connect profile for the app and team, not yet expired, passes", () => {
+    expect(profileRefusals(GOOD_PROFILE, TEAM, CONF, NOW)).toEqual([])
+    expect(profileRefusals({ ...GOOD_PROFILE, allDevices: "false" }, TEAM, CONF, NOW)).toEqual([])
+  })
+
+  test("a profile with none of the needed keys is refused for each", () => {
+    const empty: Profile = { expires: null, teams: null, app: null, debuggable: null, testFlight: null, devices: null, allDevices: null }
+    expect(profileRefusals(empty, TEAM, CONF, NOW)).toEqual([
+      "it does not forbid a debugger (get-task-allow is not false), so it is a development profile",
+      `it is not for the Apple team ${TEAM}`,
+      `it is not for the app ${TEAM}.dev.tend.window`,
+      "it does not allow TestFlight (beta-reports-active)",
+      "it names no expiry date",
+    ])
+  })
+
+  test("each thing that makes it unfit for TestFlight is named", () => {
+    expect(profileRefusals({ ...GOOD_PROFILE, debuggable: "true", devices: `["00008110-000A"]`, allDevices: "true" }, TEAM, CONF, NOW)).toEqual([
+      "it does not forbid a debugger (get-task-allow is not false), so it is a development profile",
+      "it lists devices, so it is for development or ad hoc builds",
+      "it provisions all devices, so it is an enterprise profile",
+    ])
+    expect(profileRefusals({ ...GOOD_PROFILE, teams: `["ZZZZZ99999"]`, app: `${TEAM}.*`, testFlight: "false" }, TEAM, CONF, NOW)).toEqual([
+      `it is not for the Apple team ${TEAM}`,
+      `it is not for the app ${TEAM}.dev.tend.window`,
+      "it does not allow TestFlight (beta-reports-active)",
+    ])
+    expect(profileRefusals({ ...GOOD_PROFILE, teams: "not json" }, TEAM, CONF, NOW)).toEqual([`it is not for the Apple team ${TEAM}`])
+  })
+
+  test("a profile is valid only before its expiry date, and an unreadable date is refused", () => {
+    expect(profileRefusals({ ...GOOD_PROFILE, expires: new Date(NOW).toISOString() }, TEAM, CONF, NOW)).toEqual([`it expired at ${new Date(NOW).toISOString()}`])
+    expect(profileRefusals({ ...GOOD_PROFILE, expires: new Date(NOW + 1000).toISOString() }, TEAM, CONF, NOW)).toEqual([])
+    expect(profileRefusals({ ...GOOD_PROFILE, expires: "next spring" }, TEAM, CONF, NOW)).toEqual(["its expiry date next spring is not a date"])
+  })
+})

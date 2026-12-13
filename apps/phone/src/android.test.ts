@@ -2,8 +2,9 @@ import { describe, expect, test } from "bun:test"
 
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../packages/world/src/fake"
 import type { Command, Output, Processes } from "../../../packages/world/src/index"
+import { VERSION_PIN } from "../../../packages/world/src/install"
 import type { PhoneWorld } from "./build"
-import { ANDROID_GENERATED, ANDROID_GRADLE, ANDROID_MANIFEST, androidDeviceOf, apkOf, buildForAndroid, manifestRefusals, openAndroidOn, patchAndroidBuildTask, patchAndroidGradle, patchAndroidMainActivity, patchAndroidManifest, startAndroidOn } from "./android"
+import { ANDROID_GENERATED, ANDROID_GRADLE, ANDROID_MANIFEST, androidDeviceOf, apkOf, buildAndroidRelease, buildForAndroid, manifestRefusals, openAndroidOn, patchAndroidBuildTask, patchAndroidGradle, patchAndroidMainActivity, patchAndroidManifest, startAndroidOn } from "./android"
 
 const REPO = "/checkout"
 const NODE = "/usr/local/bin/node"
@@ -42,10 +43,40 @@ const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
 const decoded = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
 const said = (stdout: string, code: number, stderr: string): Output => ({ exit: { kind: "code", code }, stdout: encoded(stdout), stderr: encoded(stderr) })
 
-const benched = async (options?: { readonly failInit?: boolean; readonly failBuild?: boolean; readonly manifest?: string; readonly writeApk?: boolean }) => {
+const RELEASE_OUTPUTS = `${REPO}/${ANDROID_GENERATED}/app/build/outputs/apk/universal/release`
+const RELEASE_APK = `${RELEASE_OUTPUTS}/app-universal-release-unsigned.apk`
+const RELEASE_METADATA = `${RELEASE_OUTPUTS}/output-metadata.json`
+const UNSIGNED = `${REPO}/.cache/tend/phone/android/unsigned.apk`
+const ICONS = `${REPO}/.cache/phone/android-icons`
+const RES = `${REPO}/${ANDROID_GENERATED}/app/src/main/res`
+
+const metadataOf = (element: Record<string, unknown>, top?: Record<string, unknown>): string =>
+  JSON.stringify({
+    version: 3,
+    artifactType: { type: "APK", kind: "Directory" },
+    applicationId: "dev.tend.window",
+    variantName: "universalRelease",
+    elements: [{ type: "SINGLE", filters: [], attributes: [], versionCode: 42, versionName: VERSION_PIN, outputFile: "app-universal-release-unsigned.apk", ...element }],
+    elementType: "File",
+    ...top,
+  })
+
+type Bench = {
+  readonly failInit?: boolean
+  readonly failBuild?: boolean
+  readonly manifest?: string
+  readonly gradle?: string
+  readonly writeApk?: boolean
+  readonly metadata?: string
+}
+
+const benched = async (options?: Bench) => {
   const bench = fakeWorld(FAKE_START)
   bench.env.set("PATH", "/usr/bin:/bin")
   bench.env.set("HOME", "/Users/someone")
+  bench.env.set("ANDROID_KEYSTORE", "/secrets/release.keystore")
+  bench.env.set("ANDROID_KEYSTORE_PASSWORD", "hunter2")
+  bench.env.set("ANDROID_KEY_PASSWORD", "hunter3")
   const write = (path: string, text: string) => bench.files.writeAtomic(path, encoded(text))
   await write(`${SHELL}/tauri.conf.json`, JSON.stringify({ productName: "Tend", identifier: "dev.tend.window" }))
   await write(`${REPO}/.cache/tend/page/index.html`, "<!doctype html>")
@@ -67,7 +98,7 @@ const benched = async (options?: { readonly failInit?: boolean; readonly failBui
       if (cmd.args[2] === "init") {
         if (options?.failInit) return said("", 1, "ndk missing")
         await write(`${REPO}/${ANDROID_MANIFEST}`, options?.manifest ?? GENERATED_MANIFEST)
-        await write(`${REPO}/${ANDROID_GRADLE}`, GENERATED_GRADLE)
+        await write(`${REPO}/${ANDROID_GRADLE}`, options?.gradle ?? GENERATED_GRADLE)
         await write(`${REPO}/${ANDROID_GENERATED}/buildSrc/src/main/java/dev/tend/window/kotlin/BuildTask.kt`, 'val args = listOf("tauri", "android", "android-studio-script");')
         await write(
           `${REPO}/${ANDROID_GENERATED}/app/src/main/java/dev/tend/window/MainActivity.kt`,
@@ -75,8 +106,18 @@ const benched = async (options?: { readonly failInit?: boolean; readonly failBui
         )
         return said("Project generated successfully!", 0, "")
       }
+      if (cmd.args[1] === "icon") {
+        const output = cmd.args[cmd.args.indexOf("--output") + 1]!
+        await write(`${output}/android/mipmap-hdpi/ic_launcher.png`, "tend-leaf")
+        await write(`${output}/android/values/ic_launcher_background.xml`, "<resources />")
+        await write(`${output}/ios/AppIcon-512@2x.png`, "ios-leaf")
+        return said("", 0, "")
+      }
       if (options?.failBuild) return said("", 1, "gradle failed")
-      if (options?.writeApk ?? true) await write(APK, "apk-bytes")
+      const release = !cmd.args.includes("--debug")
+      if (options?.writeApk ?? true) await write(release ? RELEASE_APK : APK, release ? "release-apk-bytes" : "apk-bytes")
+      const asked = release ? (JSON.parse(cmd.args[cmd.args.indexOf("--config") + 1]!) as { readonly bundle: { readonly android: { readonly versionCode: number } } }) : null
+      if (asked !== null) await write(RELEASE_METADATA, options?.metadata ?? metadataOf({ versionCode: asked.bundle.android.versionCode }))
       return said("Built APK", 0, "")
     },
   }
@@ -111,6 +152,7 @@ describe("building the Android phone app", () => {
     expect(ran[0]!.env).toContainEqual(["ANDROID_HOME", SDK])
     expect(ran[0]!.env).toContainEqual(["NDK_HOME", NDK])
     expect(ran[0]!.env).toContainEqual(["JAVA_HOME", JAVA])
+    expect(secretsHandedOn(ran)).toEqual([])
     expect(ANDROID_GENERATED).toBe("native/shell/gen/android")
   })
 
@@ -128,6 +170,77 @@ describe("building the Android phone app", () => {
     ])
     expect(patchAndroidGradle(GENERATED_GRADLE, 35)).toContain("compileSdk = 35")
     expect(patchAndroidGradle(GENERATED_GRADLE, 37)).toBe(GENERATED_GRADLE)
+  })
+})
+
+const secretsHandedOn = (ran: readonly Command[]): readonly string[] => ran.flatMap((cmd) => cmd.env.map(([name]) => name).filter((name) => name.includes("KEY")))
+
+describe("building the unsigned Android release APK for a beta", () => {
+  const CONFIG = JSON.stringify({ version: VERSION_PIN, bundle: { android: { versionCode: 42 } } })
+
+  test("builds every Android target in release with the caller's version code and the pinned version name, and leaves one unsigned universal APK under .cache", async () => {
+    const { bench, world, ran } = await benched()
+    const built = await buildAndroidRelease(world, { repo: REPO, node: NODE, versionCode: "42" })
+    expect(built).toEqual({ kind: "built", apk: UNSIGNED, versionCode: 42, versionName: VERSION_PIN })
+    expect(ran.map((cmd) => [cmd.program, ...cmd.args])).toEqual([
+      [NODE, CLI, "android", "init", "--ci"],
+      [NODE, CLI, "icon", `${SHELL}/icons/icon.png`, "--output", ICONS],
+      [NODE, CLI, "android", "build", "--apk", "--ci", "--config", CONFIG],
+    ])
+    expect([
+      await read(bench, UNSIGNED),
+      await read(bench, `${RES}/mipmap-hdpi/ic_launcher.png`),
+      await read(bench, `${RES}/values/ic_launcher_background.xml`),
+      (await bench.files.kind(`${RES}/AppIcon-512@2x.png`)).kind,
+      manifestRefusals(await read(bench, `${REPO}/${ANDROID_MANIFEST}`)),
+      secretsHandedOn(ran),
+    ]).toEqual(["release-apk-bytes", "tend-leaf", "<resources />", "missing", [], []])
+  })
+
+  test("refuses a version code that is not a whole number from 1 to 2100000000 before running anything, and removes an earlier unsigned APK", async () => {
+    for (const versionCode of ["", "0", "-1", "01", "1.5", "1e3", " 7", "abc", "2100000001", "99999999999"]) {
+      const { bench, world, ran } = await benched()
+      await bench.files.writeAtomic(UNSIGNED, encoded("old"))
+      const built = await buildAndroidRelease(world, { repo: REPO, node: NODE, versionCode })
+      expect([versionCode, built.kind, ran.length, (await bench.files.kind(UNSIGNED)).kind]).toEqual([versionCode, "refused", 0, "missing"])
+    }
+    const { world } = await benched()
+    expect((await buildAndroidRelease(world, { repo: REPO, node: NODE, versionCode: "2100000000" })).kind).toBe("built")
+  })
+
+  test("an APK left by an earlier build is never handed on when this build fails or writes none", async () => {
+    for (const options of [{ failBuild: true }, { writeApk: false }] as const) {
+      const { bench, world } = await benched(options)
+      await bench.files.writeAtomic(UNSIGNED, encoded("old"))
+      await bench.files.writeAtomic(RELEASE_APK, encoded("old"))
+      await bench.files.writeAtomic(RELEASE_METADATA, encoded(metadataOf({})))
+      const built = await buildAndroidRelease(world, { repo: REPO, node: NODE, versionCode: "42" })
+      expect([built.kind, (await bench.files.kind(UNSIGNED)).kind]).toEqual(["refused", "missing"])
+    }
+  })
+
+  test("refuses a project whose Gradle would sign the release itself, before building", async () => {
+    const gradle = GENERATED_GRADLE.replace("defaultConfig {", 'signingConfigs { create("release") { storeFile = file(System.getenv("ANDROID_KEYSTORE")) } }\n    defaultConfig {')
+    const { bench, world, ran } = await benched({ gradle })
+    const built = await buildAndroidRelease(world, { repo: REPO, node: NODE, versionCode: "42" })
+    expect([built.kind, ran.some((cmd) => cmd.args.includes("build")), (await bench.files.kind(UNSIGNED)).kind]).toEqual(["refused", false, "missing"])
+  })
+
+  test("refuses an APK whose build record names another app, version, variant or a signed file", async () => {
+    const cases: readonly (readonly [string, string])[] = [
+      [metadataOf({}, { applicationId: "dev.other.app" }), "its application id is dev.other.app, not dev.tend.window"],
+      [metadataOf({}, { variantName: "universalDebug" }), "it is the universalDebug build, not universalRelease"],
+      [metadataOf({ versionCode: 7 }), "its version code is 7, not 42"],
+      [metadataOf({ versionName: "9.9.9" }), `its version name is 9.9.9, not ${VERSION_PIN}`],
+      [metadataOf({ outputFile: "app-universal-release.apk" }), "its APK is app-universal-release.apk, not the unsigned app-universal-release-unsigned.apk"],
+      [metadataOf({}, { elements: [] }), "it lists 0 APKs, not one universal APK"],
+      ["not json", "it is not JSON"],
+    ]
+    for (const [metadata, why] of cases) {
+      const { bench, world } = await benched({ metadata })
+      const built = await buildAndroidRelease(world, { repo: REPO, node: NODE, versionCode: "42" })
+      expect([built.kind === "refused" && built.why.includes(`- ${why}`), (await bench.files.kind(UNSIGNED)).kind]).toEqual([true, "missing"])
+    }
   })
 })
 

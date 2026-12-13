@@ -1,4 +1,5 @@
-import { BUILT_PAGE, confOf, SHELL } from "../../pack/src/app"
+import { BUILT_PAGE, confOf, SHELL, type Conf } from "../../pack/src/app"
+import { VERSION_PIN } from "../../../packages/world/src/install"
 import { handedOn, nameOf, outputWords, succeeded, type Command, type Files, type Output } from "../../../packages/world/src/index"
 import { refused, type Refused } from "./answers"
 import { HANDED_ON, SCHEME, TAURI_CLI, type PhoneWorld } from "./build"
@@ -183,12 +184,14 @@ export const manifestRefusals = (xml: string): readonly string[] => {
 
 const tauri = (node: string, cli: string, cwd: string, args: readonly string[], env: Command["env"]): Command => ({ program: node, args: [cli, ...args], cwd, env, stdin: new Uint8Array() })
 
-export const buildForAndroid = async (world: PhoneWorld, asked: AndroidBuildAsked): Promise<AndroidBuilt> => {
+type Prepared = { readonly kind: "prepared"; readonly conf: Conf; readonly gradle: string; readonly run: (args: readonly string[]) => Promise<Output> }
+
+const preparedProject = async (world: PhoneWorld, asked: AndroidBuildAsked, pageFirst: string): Promise<Prepared | Refused> => {
   const { files, processes } = world
   const { repo } = asked
   const shell = `${repo}/${SHELL}`
   const cli = `${repo}/${TAURI_CLI}`
-  if ((await files.kind(`${repo}/${BUILT_PAGE}/index.html`)).kind !== "file") return refused(`The page is not built at ${repo}/${BUILT_PAGE}: run bun run build:phone-android, which builds it first.`)
+  if ((await files.kind(`${repo}/${BUILT_PAGE}/index.html`)).kind !== "file") return refused(`The page is not built at ${repo}/${BUILT_PAGE}: ${pageFirst}`)
   if ((await files.kind(cli)).kind !== "file") return refused(`The Tauri CLI is not at ${cli}: run bun install.`)
   const node = asked.node
   if (node === null) return refused("The Tauri CLI runs on Node, and node is not on the PATH.")
@@ -221,11 +224,103 @@ export const buildForAndroid = async (world: PhoneWorld, asked: AndroidBuildAske
     const patchedActivity = patchAndroidMainActivity(decoded(await files.read(mainActivityPath)))
     await files.writeAtomic(mainActivityPath, encoded(patchedActivity))
   }
-  const apk = apkOf(repo)
-  const built = await run(["android", "build", "--debug", "--apk", "--target", ANDROID_TARGET, "--ci"])
+  return { kind: "prepared", conf, gradle: patchedGradle, run }
+}
+
+export const buildForAndroid = async (world: PhoneWorld, asked: AndroidBuildAsked): Promise<AndroidBuilt> => {
+  const prepared = await preparedProject(world, asked, "run bun run build:phone-android, which builds it first.")
+  if (prepared.kind === "refused") return prepared
+  const apk = apkOf(asked.repo)
+  const built = await prepared.run(["android", "build", "--debug", "--apk", "--target", ANDROID_TARGET, "--ci"])
   if (!succeeded(built)) return refused(`The app did not build for Android: ${outputWords(built)}`)
-  if ((await files.kind(apk)).kind !== "file") return refused(`The Android build finished, but no APK was written at ${apk}.`)
+  if ((await world.files.kind(apk)).kind !== "file") return refused(`The Android build finished, but no APK was written at ${apk}.`)
   return { kind: "built", apk }
+}
+
+export type AndroidReleaseAsked = AndroidBuildAsked & { readonly versionCode: string }
+
+export type AndroidReleased = { readonly kind: "built"; readonly apk: string; readonly versionCode: number; readonly versionName: string } | Refused
+
+type ReleaseExpected = { readonly identifier: string; readonly versionCode: number; readonly versionName: string }
+
+const MOST_VERSION_CODE = 2_100_000_000
+
+const MOST_APK_BYTES = 1024 * 1024 * 1024
+
+const RELEASE_OUTPUTS = `${ANDROID_GENERATED}/app/build/outputs/apk/universal/release`
+
+const RELEASE_VARIANT = "universalRelease"
+
+const UNSIGNED_APK = "app-universal-release-unsigned.apk"
+
+const ANDROID_ICON = `${SHELL}/icons/icon.png`
+
+const SCRATCH_ICONS = ".cache/phone/android-icons"
+
+const ANDROID_RES = `${ANDROID_GENERATED}/app/src/main/res`
+
+export const ANDROID_UNSIGNED = ".cache/tend/phone/android/unsigned.apk"
+
+export const versionCodeOf = (text: string): number | null => (/^[1-9]\d{0,9}$/.test(text) && Number(text) <= MOST_VERSION_CODE ? Number(text) : null)
+
+export const releaseRecordRefusals = (text: string, expected: ReleaseExpected): readonly string[] => {
+  const record = (() => {
+    try {
+      return JSON.parse(text) as unknown
+    } catch {
+      return null
+    }
+  })()
+  if (typeof record !== "object" || record === null) return ["it is not JSON"]
+  const { applicationId, variantName, elements } = record as { readonly applicationId?: unknown; readonly variantName?: unknown; readonly elements?: unknown }
+  const apks = Array.isArray(elements) ? elements : []
+  if (apks.length !== 1) return [`it lists ${apks.length} APKs, not one universal APK`]
+  const { versionCode, versionName, outputFile } = (apks[0] ?? {}) as { readonly versionCode?: unknown; readonly versionName?: unknown; readonly outputFile?: unknown }
+  const needs: readonly (readonly [boolean, string])[] = [
+    [applicationId === expected.identifier, `its application id is ${String(applicationId)}, not ${expected.identifier}`],
+    [variantName === RELEASE_VARIANT, `it is the ${String(variantName)} build, not ${RELEASE_VARIANT}`],
+    [versionCode === expected.versionCode, `its version code is ${String(versionCode)}, not ${expected.versionCode}`],
+    [versionName === expected.versionName, `its version name is ${String(versionName)}, not ${expected.versionName}`],
+    [outputFile === UNSIGNED_APK, `its APK is ${String(outputFile)}, not the unsigned ${UNSIGNED_APK}`],
+  ]
+  return needs.flatMap(([held, why]) => (held ? [] : [why]))
+}
+
+const withTendIcons = async (files: Files, repo: string): Promise<void> => {
+  for (const folder of await files.list(`${repo}/${SCRATCH_ICONS}/android`)) {
+    for (const icon of await files.list(folder)) await files.writeAtomic(`${repo}/${ANDROID_RES}/${nameOf(folder)}/${nameOf(icon)}`, await files.read(icon))
+  }
+}
+
+export const buildAndroidRelease = async (world: PhoneWorld, asked: AndroidReleaseAsked): Promise<AndroidReleased> => {
+  const { files } = world
+  const { repo } = asked
+  const unsigned = `${repo}/${ANDROID_UNSIGNED}`
+  await files.remove(unsigned)
+  const versionCode = versionCodeOf(asked.versionCode)
+  if (versionCode === null) return refused(`${JSON.stringify(asked.versionCode)} is not an Android version code: give a whole number from 1 to ${MOST_VERSION_CODE}, higher than the last one shipped.`)
+  const prepared = await preparedProject(world, asked, "run bun run build:page first.")
+  if (prepared.kind === "refused") return prepared
+  if (prepared.gradle.includes("signingConfig")) return refused(`${repo}/${ANDROID_GRADLE} signs the release itself, and this build makes an unsigned APK for a separate signing step: remove its signingConfig.`)
+  await files.remove(`${repo}/${SCRATCH_ICONS}`)
+  const drawn = await prepared.run(["icon", `${repo}/${ANDROID_ICON}`, "--output", `${repo}/${SCRATCH_ICONS}`])
+  if (!succeeded(drawn)) return refused(`Tend's icon was not drawn for Android: ${outputWords(drawn)}`)
+  await withTendIcons(files, repo)
+  const outputs = `${repo}/${RELEASE_OUTPUTS}`
+  await files.remove(outputs)
+  const expected: ReleaseExpected = { identifier: prepared.conf.identifier, versionCode, versionName: VERSION_PIN }
+  const config = JSON.stringify({ version: VERSION_PIN, bundle: { android: { versionCode } } })
+  const built = await prepared.run(["android", "build", "--apk", "--ci", "--config", config])
+  if (!succeeded(built)) return refused(`The release did not build for Android: ${outputWords(built)}`)
+  const recordPath = `${outputs}/output-metadata.json`
+  if ((await files.kind(recordPath)).kind !== "file") return refused(`The Android build finished, but wrote no ${recordPath}.`)
+  const refusals = releaseRecordRefusals(decoded(await files.read(recordPath)), expected)
+  if (refusals.length > 0) return refused(`${recordPath} is not the release asked for:\n${refusals.map((why) => `- ${why}`).join("\n")}`)
+  const apk = `${outputs}/${UNSIGNED_APK}`
+  if ((await files.kind(apk)).kind !== "file") return refused(`The Android build finished, but no APK was written at ${apk}.`)
+  const copied = await files.copyPrivate(apk, unsigned, MOST_APK_BYTES)
+  if (copied.kind === "over") return refused(`${apk} is over ${copied.most} bytes, more than any phone app of Tend's should be.`)
+  return { kind: "built", apk: unsigned, versionCode, versionName: VERSION_PIN }
 }
 
 type Adb = (args: readonly string[]) => Promise<Output>
