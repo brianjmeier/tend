@@ -56,7 +56,7 @@ import type { Offered, OfferedCall } from "../../../../packages/tend/src/offer"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, fieldsTaken, pageRefusal, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import { callsPicked } from "./ports"
 import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../../../../packages/tend/src/own-acts"
-import type { HeldTrouble } from "../../../../packages/tend/src/trouble"
+import type { Trouble } from "../../../../packages/tend/src/trouble"
 import { helperParentRefusal, helperTellsRefusal, onceRefusal, tendyStartRefusal } from "../../../../packages/tend/src/starting"
 import { ASKED, type Made } from "../serve/index"
 import { onceOf, startedAgain, type Once, type StartedOnce } from "../../../../packages/tend/src/once"
@@ -142,7 +142,7 @@ export type RuntimeOptions = {
   readonly onMachine: (machine: string, within: ToolkitId, call: CallName, input: Json, signal: AbortSignal) => Promise<Answer>
   readonly proxied: (toolkit: ToolkitId, tool: string, input: Json) => Promise<Answer>
   readonly give: (tendy: TendyId, path: string, label: string | null) => Promise<Answer>
-  readonly raiseOn: (toolkit: ToolkitId, owner: TendyId, trouble: HeldTrouble) => Promise<Answer>
+  readonly raiseOn: (toolkit: ToolkitId, owner: TendyId, trouble: Trouble) => Promise<Answer>
   readonly offer: (toolkit: ToolkitId, by: TendyId, choices: readonly Offered[]) => Promise<Answer>
   readonly offered: (toolkit: ToolkitId, by: TendyId) => readonly Offered[]
   readonly troubles: () => readonly ReportedGroup[]

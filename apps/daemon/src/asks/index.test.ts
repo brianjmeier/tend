@@ -6,7 +6,7 @@ import { askedId, type AskAnswer, type Asked, type AskTaken, type TakenBack, typ
 import { done, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { OfferedCall } from "../../../../packages/tend/src/offer"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
-import { ANSWER_UNDER_WAY, type HeldTrouble } from "../../../../packages/tend/src/trouble"
+import { ANSWER_UNDER_WAY, type Trouble } from "../../../../packages/tend/src/trouble"
 import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
@@ -737,7 +737,7 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
   const SHELF = ToolkitId.spelled("shelf")
   const NIGHTLY: OfferedCall = { tool: "shelf.nightly", input: { at: "midnight" } }
 
-  const troubleOf = (from: RosterEntry): HeldTrouble => {
+  const troubleOf = (from: RosterEntry): Trouble => {
     const { id: _id, from: _from, askedBy: _askedBy, version: _version, changes: _changes, overdue: _overdue, argument: _argument, raisedAt: _raisedAt, questions, ...rest } = askOf(from, BLOCKS)
     return { ...rest, questions: questions.map(({ ownWords: _ownWords, settings: _settings, ...one }) => ({ ...one, options: one.options.map((option, at) => ({ ...option, call: at === 0 ? NIGHTLY : null })) })) }
   }
