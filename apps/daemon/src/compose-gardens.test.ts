@@ -81,7 +81,7 @@ describe("a garden's repository is proposed by asking its Tendy", () => {
     const pressed = await answerCard(daemon, daemon.home, ["Change 1 setting"])
     const chosen = await repositoryOf(daemon, shed)
     await daemon.stop()
-    expect([proposed, card.words[0], dropped?.[2], pressed.kind, chosen]).toEqual([done("proposed", SETTINGS_PROPOSED), `Change 1 setting in ${SHED}?`, false, "done", ["repository", ORCHARD, true]] as never)
+    expect([proposed, card.words[0], dropped?.[2], pressed.kind, chosen]).toEqual([done("proposed", SETTINGS_PROPOSED), `Change 1 setting in ${SHED}`, false, "done", ["repository", ORCHARD, true]] as never)
   })
 
   test("Home's repository, and a garden's that it already has, are the person's: a set naming either is refused and nothing waits", async () => {
@@ -1016,7 +1016,7 @@ describe("a garden hosted on another machine is set up by asking Home's Tendy", 
     await pair.stop()
     const rows = read.kind === "done" ? (read.done.settings as readonly { readonly id: string; readonly here: Json }[]) : []
     expect([chose.kind, rows.find((one) => one.id === "automations")?.here, proposed]).toEqual(["done", null, done("proposed", SETTINGS_PROPOSED)] as never)
-    expect([card.words[0], card.presses.map((one) => one.label), before, pressed.kind]).toEqual([`Change 2 settings in ${ONE_OFF}?`, ["Change 2 settings", "Drop"], [["automations", "off", false], ["roles.carry", [], false]], "done"] as never)
+    expect([card.words[0], card.presses.map((one) => one.label), before, pressed.kind]).toEqual([`Change 2 settings in ${ONE_OFF}`, ["Change 2 settings", "Drop"], [["automations", "off", false], ["roles.carry", [], false]], "done"] as never)
     expect(after).toEqual([["automations", "on", true], ["roles.carry", [{ role: "gardener", toolkit: "shelf" }], true]] as never)
   })
 

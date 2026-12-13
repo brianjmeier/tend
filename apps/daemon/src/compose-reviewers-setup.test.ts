@@ -61,7 +61,7 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
     const after = await settingsOf(home, garden)
     await home.daemon.stop()
     expect(set.kind).toBe("done")
-    expect(card.words[0]).toBe(`Change 5 settings in ${GARDEN}?`)
+    expect(card.words[0]).toBe(`Change 5 settings in ${GARDEN}`)
     expect(after).toEqual([
       ["automations", "on", true],
       ["repository", SHELF, true],
@@ -93,7 +93,7 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
     const card = await settingsCard(home.daemon, home.daemon.home)
     await home.daemon.stop()
     expect(set.kind).toBe("done")
-    expect([gardens, card.words[0]]).toEqual([[GARDEN], `Change 5 settings in ${GARDEN}?`] as never)
+    expect([gardens, card.words[0]]).toEqual([[GARDEN], `Change 5 settings in ${GARDEN}`] as never)
   })
 
   test("a garden of that name that works in another repository is refused, and nothing is proposed", async () => {
