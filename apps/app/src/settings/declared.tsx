@@ -14,7 +14,7 @@ import { ListRows } from "./list-items"
 import type { MachinePicks } from "./machine-picks"
 import { Note } from "./note"
 import { SecretEntry } from "../kit/secret-entry"
-import type { Mark } from "../kit/source-mark"
+import { SET_HERE, type Mark } from "../kit/source-mark"
 import { Fold } from "../kit/fold"
 import { GlyphPress } from "../kit/glyph-press"
 import { MarkedLabel, RowLabel, subLine } from "./row-label"
@@ -84,8 +84,6 @@ const HEAD = cx(ROW_LINE, "flex-wrap")
 function End({ children }: { readonly children: ReactNode }) {
   return <span className="flex min-w-0 max-w-full flex-none justify-end gap-2.5">{children}</span>
 }
-
-export const SET_HERE = "set here"
 
 export const asWords = (name: string): string => `as ${name}`
 

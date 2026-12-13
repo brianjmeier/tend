@@ -18,7 +18,7 @@ export const DrawnRecords = drawn(Records, ({ props, kept }) => (
       <PressButton key={at} look="plain" glyph={one.props.glyph} tells={one.press("does")} />
     ))}
     rows={kept(props.children, Item).map((one, at) => (
-      <RecordLine busy={false} key={at} marks={{}} title={one.props.title} from={one.props.from === "" ? null : describedMark(one.props.from, one.props.tone)} facts={null} ends={one.drawn} under={null} />
+      <RecordLine busy={false} key={at} marks={{}} title={one.props.title} from={one.props.from === "" ? null : describedMark(one.props.from)} facts={null} ends={one.drawn} under={null} />
     ))}
     empty={NOTHING_HERE}
   />

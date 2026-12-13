@@ -4,6 +4,8 @@ import { cx } from "./icons"
 
 export type Mark = { readonly words: string; readonly tone: "accent" | "plain" }
 
+export const SET_HERE = "set here"
+
 const TONES: Readonly<Record<Mark["tone"], string>> = { accent: "bg-accent-wash text-accent-text", plain: "bg-control text-muted" }
 
 export function SourceChip({ mark }: { readonly mark: Mark | null }) {
