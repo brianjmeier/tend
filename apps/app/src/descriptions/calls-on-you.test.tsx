@@ -3,7 +3,7 @@ import { cleanup } from "@testing-library/react"
 
 import { AskId, TendyId, type Revival } from "../../../../packages/protocol/src/index"
 import { asksCalling } from "../../../../packages/view/src/calls"
-import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
+import { ASK_PACE, BACKYARD, FIXTURE_NOW, fixture, snoozedFixture } from "../../../../packages/view/src/fake"
 import { fillBoard, gardenFactsOf, homePoseOf, tendyRowOf } from "../../../../packages/view/src/fill"
 import { boardOf, type Data, type ShapeViews } from "../../../../packages/view/src/index"
 import { drawnLive, drawnLiveAt } from "../../test-support/descriptions/seen-live"
@@ -118,5 +118,44 @@ describe("one meaning of calls on you: the row's state, its leaf and the T key a
   test("a Tendy cut by a restart that has not been revived yet does not call on you", () => {
     const seenUntried = seen(emberStopped({ kind: "untried" }, "on", "on"), EMBER)
     expect([seenUntried.state, seenUntried.look, seenUntried.why, seenUntried.stop]).toEqual(["idle", "stuck", null, null])
+  })
+})
+
+const JUNIPER = at("t-juniper")
+const MOSS = at("t-moss")
+const TIDAL_WREN = at("t-tidal-wren")
+const QUIET_HERON = at("t-quiet-heron")
+const CALM_MOTH = at("t-calm-moth")
+const ASK_CAP = AskId.spelled("ask-cap")
+const ASK_GATE = AskId.spelled("ask-gate")
+
+const woken = (data: Data): Data => ({ ...data, snoozes: [], tendies: data.tendies.map((one) => (one.id === QUIET_HERON ? { ...one, parent: MOSS } : one)) })
+
+const alone = (data: Data): Data => ({ ...data, waiting: [], asks: data.asks.filter((ask) => ask.id !== ASK_CAP), tendies: data.tendies.map((one) => (one.id === TIDAL_WREN ? { ...one, state: { kind: "idle" } } : one)) })
+
+const neededOn = (data: Data, garden: TendyId) => needsYouOn(data, garden).asks.map((ask) => ask.ask)
+
+describe("a garden under the Backyard calls on no one until it wakes", () => {
+  test("an ask under a snoozed garden, its own or a nested child's, gives no row needs, no T stop, no notice and no line on Home's Needs you, while an awake Tendy's still calls", () => {
+    const data = snoozedFixture()
+    expect([seen(data, QUIET_HERON), tendyRowOf(data, FIXTURE_NOW, CALM_MOTH)!.state, seen(data, TIDAL_WREN).state]).toEqual([{ state: "idle", look: "resting", told: null, why: null, stop: TIDAL_WREN }, "idle", "needs"])
+    expect([seen(alone(data), QUIET_HERON).stop, seen(data, QUIET_HERON).stop]).toEqual([null, TIDAL_WREN])
+    expect(asksCalling(data).map((ask) => ask.id)).toEqual([ASK_CAP])
+    expect(neededOn(data, JUNIPER)).toEqual([ASK_CAP])
+    expect(grownOf({ data, now: FIXTURE_NOW, here: JUNIPER, inView: GARDEN_IN_VIEW, act: () => {} }, BACKYARD)!.word).toBe("Idle")
+  })
+
+  test("the snoozed asks are the first thing on the Backyard's board, the one that blocks before the one that went ahead", () => {
+    const { view } = drawnLiveAt(snoozedFixture().descriptions.find((one) => one.tendy === BACKYARD)!.text, snoozedFixture(), BACKYARD)
+    expect(neededOn(snoozedFixture(), BACKYARD)).toEqual([ASK_PACE, ASK_GATE])
+    const text = view.container.textContent ?? ""
+    expect(view.container.querySelector("[data-asks]")?.textContent).toBe("Rowan asks: Ship the notes with the release, or a day after?Maple asks: Let Maple run bun install?")
+    expect(text.indexOf("Rowan asks") < text.indexOf("Snoozed here")).toBe(true)
+  })
+
+  test("after the wake its asks call again: rows need you, T stops there, and Home's Needs you lists them", () => {
+    const data = woken(alone(snoozedFixture()))
+    expect([seen(data, QUIET_HERON), tendyRowOf(data, FIXTURE_NOW, CALM_MOTH)!.state]).toEqual([{ state: "needs", look: "waits", told: "waits on you", why: null, stop: QUIET_HERON }, "needs"])
+    expect([asksCalling(data).map((ask) => ask.id), neededOn(data, JUNIPER)]).toEqual([[ASK_GATE, ASK_PACE], [ASK_PACE, ASK_GATE]])
   })
 })

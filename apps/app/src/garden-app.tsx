@@ -295,7 +295,7 @@ function Shell(props: ShellProps) {
   const { offered, tellsTheLine } = reach
   const reached = lost === null
   const frame = useMemo(() => frameFor(offered, reached), [offered, reached])
-  const calling = useMemo(() => asksCalling(data), [data])
+  const calling = useMemo(() => new Set(asksCalling(data).map((ask) => ask.id)), [data])
   const frameState = useFrameState(layout === "panes" ? "window" : "touch")
   const frameActs = useFrameActs()
   const { boxes, run: runInBox } = useBoxes()
@@ -407,7 +407,8 @@ function Shell(props: ShellProps) {
         <RefusalStrip notice={toast === null ? null : toast.notice} press={toast === null || toast.undo === null ? null : pressOf(toast.undo)} onGone={() => setNotice(null)} />
         {alerts.kind === "none" ? null : (
           <AskNotices
-            asks={calling}
+            asks={data.asks}
+            quiet={(ask) => !calling.has(ask.id)}
             connected={lost === null}
             nameOf={(tendy) => nameIn(data, tendy)}
             inView={new Set(panesOf(tabs.tabs.workspace.panes).flatMap((leaf) => shownTendy(leaf.active, home.id)))}

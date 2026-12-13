@@ -1,6 +1,7 @@
 import { placeWordsOf, type Ask, type TendyId, type WaitingCall } from "../../protocol/src/index"
 import { automationsIn } from "./automations"
 import { faceOf, homeOf, isListed, type Data, type Face, type Tendy } from "./index"
+import { snoozeOf } from "./snooze"
 import { tendyOfCall } from "./waiting"
 
 export type Call =
@@ -27,10 +28,10 @@ export const callsOf = (data: Data, tendy: Tendy): readonly Call[] => [
   ...stateCalls(data, tendy),
 ]
 
-export const callsOnYou = (data: Data, tendy: Tendy): boolean => callsOf(data, tendy).length > 0
+export const callsOnYou = (data: Data, tendy: Tendy): boolean => snoozeOf(data, tendy.id) === null && callsOf(data, tendy).length > 0
 
 export const asksCalling = (data: Data): readonly Ask[] => {
-  const calling = new Set(data.tendies.flatMap((tendy) => callsOf(data, tendy)).flatMap((call) => (call.kind === "ask" ? [call.ask.id] : [])))
+  const calling = new Set(data.tendies.filter((tendy) => snoozeOf(data, tendy.id) === null).flatMap((tendy) => callsOf(data, tendy)).flatMap((call) => (call.kind === "ask" ? [call.ask.id] : [])))
   const known = new Set<string>(data.tendies.map((tendy) => tendy.id))
   return data.asks.filter((ask) => calling.has(ask.id) || !known.has(ask.from))
 }

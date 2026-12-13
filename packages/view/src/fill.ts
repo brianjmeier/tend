@@ -96,6 +96,7 @@ import {
 } from "./index"
 import { ageOf, whenWords } from "./age"
 import { callsOf, callsOnYou, faceIn, stateCallWords } from "./calls"
+import { callsReach } from "./snooze"
 import { piecesOf, presser, type PressedOn, type PressShown } from "./press"
 import { askLineOf, askViewOf } from "./asks"
 import { holdsViewOf } from "./holds"
@@ -403,7 +404,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     refused: call.refused === null ? null : call.refused.why,
     drop: { kind: "dropWaiting", waiting: call.id },
   })
-  const called = members.flatMap((tendy) => callsOf(data, tendy).map((call) => ({ tendy, call })))
+  const called = members.filter((tendy) => callsReach(data, owner.id, tendy.id)).flatMap((tendy) => callsOf(data, tendy).map((call) => ({ tendy, call })))
   const refusedHere = new Set(called.flatMap(({ tendy, call }) => (call.kind === "refused" && ownIds.has(tendy.id) ? [call.call.id] : [])))
   const asks: AsksView = {
     asks: called.flatMap(({ tendy, call }) => (call.kind === "ask" ? [askViewOf(data, tendy, call.ask, now)] : [])),
