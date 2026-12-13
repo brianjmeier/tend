@@ -313,7 +313,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     await changing.change({ kind: "tendy", tendy: MOSS }, sound)
     const withdrawn = await changing.withdraw(tendy)
     const [home, moss] = await Promise.all([changing.choices(HOME), changing.choices(MOSS)])
-    expect([withdrawn, home, moss.map((one) => one.question), writtenHere]).toEqual([done("withdrawn", SETTINGS_WITHDRAWN("Home")), [], ["Change 1 setting in Moss?\nSound: Off → On"], []] as never)
+    expect([withdrawn, home, moss.map((one) => one.question), writtenHere]).toEqual([done("withdrawn", SETTINGS_WITHDRAWN("Home")), [], ["Change 1 setting in Moss\nSound: Off → On"], []] as never)
   })
 
   test("with no set of its own waiting, a Tendy's withdraw is refused, and the page withdraws nothing", async () => {
