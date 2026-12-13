@@ -91,7 +91,7 @@ function HereRow({ moves, machine, nameOf, facts, ours, onHealth }: { readonly m
 function MachineSettings({ sections, owned }: { readonly sections: SectionCalls; readonly owned: Owned }) {
   const here = sections.settingsHere
   const read = useCallback(async () => withoutShownApart(await here.read()), [here])
-  const declared = useDeclared(sections.keepSecret, here.write, THIS_MACHINE, read, useEveryGardenOn("this machine"))
+  const declared = useDeclared(sections.secrets, here.write, THIS_MACHINE, read, useEveryGardenOn("this machine"))
   const none = declared.listing.kind === "read" && declared.listing.listed.length === 0
   return (
     <>
@@ -104,7 +104,7 @@ function MachineSettings({ sections, owned }: { readonly sections: SectionCalls;
 function LinkedMachine({ sections, links, ours, machine, nameOf, owned, facts }: { readonly sections: SectionCalls; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: Choice<string>; readonly nameOf: (machine: string) => string; readonly owned: Owned; readonly facts: DaemonFacts }) {
   const on = useMemo(() => sections.settingsOn(machine.value), [sections, machine.value])
   const read = useCallback(async () => withoutShownApart(await on.read()), [on])
-  const settings = useDeclared(sections.keepSecret, on.write, machine.label, read, useEveryGardenOn(machine.label))
+  const settings = useDeclared(sections.secrets, on.write, machine.label, read, useEveryGardenOn(machine.label))
   const signsIn = useReach().offered.signInMachines
   const home = useMoveHome({ moves: sections.homeMoves, machine: machine.value, nameOf, home: facts.home })
   const reached = facts.entry?.kind !== "notConnected"

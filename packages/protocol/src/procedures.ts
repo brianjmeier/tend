@@ -21,7 +21,7 @@ import { againAnswer, boardAgain } from "./readings"
 import { wordsAsked, wordsFound } from "./live-words"
 import { fact, limitShown, type Fact, type LimitShown } from "./facts"
 import { machineLink, machinePress, machineReports, memoryFloor, programFound, programsOf, sshHosts, storageLine } from "./machines"
-import { listedSetting, rolesCarried, rolesStarted, secretGiving, settingAdded, settingChoice, settingHere } from "./settings"
+import { listedSetting, rolesCarried, rolesStarted, secretGiving, secretNamed, settingAdded, settingChoice, settingHere } from "./settings"
 import { mcpProxyClientSecret, mcpProxyLanding, mcpProxyOn, mcpProxyServerOn, mcpProxyServerRow, mcpProxySignInStarted, mcpProxyToolListed } from "./mcp-proxy"
 import { accountOn, accountSchedule, accountsOn, programAccounts, settingOn, signInCodeOn, signInKeyOn, signInOn, signInOpen, signInStanding, signInStarted } from "./accounts"
 import { yourFolder, yourFolderOn } from "./your-folder"
@@ -379,6 +379,7 @@ export const PROCEDURES = {
   "settings.listHere": procedure(noInput, list(listedSetting), daemon, unkept),
   "settings.writeHere": procedure(settingHere, answer, daemon, unkept),
   "settings.secret": procedure(secretGiving, answer, daemon, unkept),
+  "settings.removeSecret": procedure(secretNamed, answer, daemon, unkept),
   "palette.history": procedure(noInput, paletteHistory, daemon, unkept),
   "palette.record": procedure(paletteRun, doneCodec, daemon, unkept),
   "updates.commit": procedure(committing, answer, daemon, unkept),

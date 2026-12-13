@@ -375,6 +375,28 @@ describe("secrets", () => {
     expect(kindOf(await settings.keepSecret(ZONE, "local"))).toBe("refused invalid")
   })
 
+  test("a kept secret is removed by its id: the store forgets it, it reads as not kept, and it lists as never given; one not kept, a setting, and one the store will not remove are refused", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const kept = fakeSecretStore()
+    const refusing = { now: false }
+    const store: SecretStore = { read: kept.read, keep: kept.keep, remove: async (at) => (refusing.now ? Promise.reject(new Error("the keychain is locked")) : kept.remove(at)) }
+    const writer = await writerOn(fake)
+    const settings = await settingsWith(writer, store, fixture, ALL_HERE)
+    const never = kindOf(await settings.removeSecret(TOKEN))
+    await settings.keepSecret(TOKEN, "s3cret-text")
+    refusing.now = true
+    const locked = kindOf(await settings.removeSecret(TOKEN))
+    const stillKept = settings.secret(TOKEN)
+    refusing.now = false
+    const removed = await settings.removeSecret(TOKEN)
+    const reopened = await settingsWith(writer, store, fixture, ALL_HERE)
+    expect([never, locked, stillKept]).toEqual(["refused invalid", "refused unreachable", { chosen: "s3cret-text", default: null }])
+    expect(removed).toEqual(done("removed", TOKEN))
+    expect([await kept.read(TOKEN), settings.secret(TOKEN), reopened.secret(TOKEN)]).toEqual([null, { chosen: null, default: null }, { chosen: null, default: null }])
+    expect(listing(settings, HOME, TOKEN)).toMatchObject({ chosen: false, from: { kind: "default" } })
+    expect([kindOf(await settings.removeSecret(TOKEN)), kindOf(await settings.removeSecret(ZONE))]).toEqual(["refused invalid", "refused invalid"])
+  })
+
   test("an id that is not a declared secret reads nothing as a secret: an undeclared one, and a setting", async () => {
     const { settings } = await bench()
     expect([settings.secret(id("hours.nothing")), settings.secret(ZONE)]).toEqual([null, null])

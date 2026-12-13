@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from "react"
 
 import { cx } from "./icons"
+import { GlyphPress } from "./glyph-press"
 import { FOCUS_RING, Press } from "./primitives"
 
 export function SecretEntry({ label, onSave, onCancel }: { readonly label: string; readonly onSave: (words: string) => Promise<void>; readonly onCancel: () => void }) {
@@ -23,7 +24,7 @@ export function SecretEntry({ label, onSave, onCancel }: { readonly label: strin
     }
   }
   return (
-    <div className="flex items-center gap-2 py-2" data-secret-entry="">
+    <div className="flex items-center gap-2 pb-2" data-secret-entry="">
       <input
         type="password"
         aria-label={`${label} value`}
@@ -32,18 +33,16 @@ export function SecretEntry({ label, onSave, onCancel }: { readonly label: strin
         placeholder="Paste…"
         value={draft}
         className={cx(
-          "h-6 w-[260px] min-w-0 max-w-full rounded-press border border-line-strong bg-card px-2 font-mono text-fact text-ink placeholder:font-sans placeholder:text-ui placeholder:text-faint",
+          "h-7 min-w-0 flex-1 rounded-press border border-line-strong bg-card px-2 font-mono text-fact text-ink placeholder:font-sans placeholder:text-ui placeholder:text-faint touch:min-h-11",
           FOCUS_RING,
         )}
         onChange={(event) => setDraft(event.currentTarget.value)}
         onKeyDown={onKeyDown}
       />
       <Press kind="primary" icon="check" onClick={save}>
-        Save
+        Keep
       </Press>
-      <Press kind="ghost" icon="x" onClick={onCancel}>
-        Cancel
-      </Press>
+      <GlyphPress glyph="x" words="Cancel" keys="Esc" look="row" current={false} disabled={false} onPress={onCancel} />
     </div>
   )
 }

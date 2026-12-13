@@ -89,6 +89,12 @@
       "kept": "calendar.token"
     }
   },
+  "settings.removeSecret": {
+    "kind": "done",
+    "done": {
+      "removed": "calendar.token"
+    }
+  },
   "palette.history": {
     "rows": [
       {

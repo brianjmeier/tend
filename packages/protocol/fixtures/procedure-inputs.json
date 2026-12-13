@@ -30,6 +30,9 @@
     "id": "calendar.token",
     "value": "made-up-words"
   },
+  "settings.removeSecret": {
+    "id": "calendar.token"
+  },
   "palette.history": {},
   "palette.record": {
     "row": "tendy-t-pairing",

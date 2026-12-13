@@ -98,6 +98,7 @@ const heldIn = (state: DeclaredState, id: string, held: Held, notes: ReadonlyMap
     return null
   },
   replaceSecret: async () => false,
+  removeSecret: async () => false,
   refuse: (setting, why) => note(setting.id, { words: why, tone: "error" }),
 })
 

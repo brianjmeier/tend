@@ -18,7 +18,7 @@ export type SettingsSource = {
   readonly change: (change: SettingChange) => Promise<ChangeAnswer>
 }
 
-export type KeepSecret = (id: SettingId, value: string) => Promise<string | null>
+export type SecretCalls = { readonly keep: (id: SettingId, value: string) => Promise<string | null>; readonly remove: (id: SettingId) => Promise<string | null> }
 
 export type AskedChange = { readonly title: string; readonly why: string | null }
 
@@ -57,7 +57,8 @@ export type SettingsStore = {
   readonly read: (source: SettingsSource) => Promise<void>
   readonly write: (source: SettingsSource, setting: Setting, edit: Edit) => Promise<Notice | null>
   readonly save: (source: SettingsSource, setting: Setting, value: Json) => Promise<Notice | null>
-  readonly replaceSecret: (source: SettingsSource, setting: Setting, value: string, keep: KeepSecret) => Promise<boolean>
+  readonly replaceSecret: (source: SettingsSource, setting: Setting, value: string, secrets: SecretCalls) => Promise<boolean>
+  readonly removeSecret: (source: SettingsSource, setting: Setting, secrets: SecretCalls) => Promise<boolean>
   readonly note: (key: string, id: SettingId, notice: Notice | null) => void
 }
 
@@ -113,6 +114,13 @@ export const settingsStore = (): SettingsStore => {
     await read(source)
     return told
   }
+  const told = async (source: SettingsSource, setting: Setting, call: () => Promise<string | null>): Promise<boolean> => {
+    note(source.key, setting.id, null)
+    const why = await call()
+    if (why !== null) note(source.key, setting.id, { words: why, tone: "error" })
+    await read(source)
+    return why === null
+  }
   return {
     held: (key) => readerOf(key).held,
     subscribe: (key, heard) => {
@@ -139,13 +147,8 @@ export const settingsStore = (): SettingsStore => {
       note(source.key, setting.id, told)
       return null
     },
-    replaceSecret: async (source, setting, value, keep) => {
-      note(source.key, setting.id, null)
-      const why = await keep(setting.id, value)
-      if (why !== null) note(source.key, setting.id, { words: why, tone: "error" })
-      await read(source)
-      return why === null
-    },
+    replaceSecret: (source, setting, value, secrets) => told(source, setting, () => secrets.keep(setting.id, value)),
+    removeSecret: (source, setting, secrets) => told(source, setting, () => secrets.remove(setting.id)),
   }
 }
 
@@ -160,9 +163,11 @@ export const settingsReaders = (ask: () => Ask, asks: AsksFirst): SettingsReader
   }),
 })
 
-export const KEPT_UNDER_SECRETS: KeepSecret = async () => "A secret is replaced under Secrets in Settings."
+const UNDER_SECRETS = async (): Promise<string> => "A secret is replaced or removed under Secrets in Settings."
 
-export const useHeld = (store: SettingsStore, source: SettingsSource, moved: unknown, keep: KeepSecret, asks: AsksFirst): DeclaredState => {
+export const KEPT_UNDER_SECRETS: SecretCalls = { keep: UNDER_SECRETS, remove: UNDER_SECRETS }
+
+export const useHeld = (store: SettingsStore, source: SettingsSource, moved: unknown, secrets: SecretCalls, asks: AsksFirst): DeclaredState => {
   const subscribe = useCallback((heard: () => void) => store.subscribe(source.key, heard), [store, source.key])
   const held = useSyncExternalStore(subscribe, () => store.held(source.key))
   useEffect(() => store.readFor(source, moved), [store, source.key, source.name, moved])
@@ -171,9 +176,10 @@ export const useHeld = (store: SettingsStore, source: SettingsSource, moved: unk
     ...held,
     write: (setting, written) => (written.kind === "confirmed" ? store.write(source, setting, written.edit) : asked(setting, written, () => store.write(source, setting, written))),
     save: (setting, value) => asked(setting, { kind: "value", value }, () => store.save(source, setting, value)),
-    replaceSecret: async (setting, value) => (await asks(async () => replacedIn(held.listing, setting, source.name))) && store.replaceSecret(source, setting, value, keep),
+    replaceSecret: async (setting, value) => (await asks(async () => replacedIn(held.listing, setting, source.name))) && store.replaceSecret(source, setting, value, secrets),
+    removeSecret: (setting) => store.removeSecret(source, setting, secrets),
     refuse: (setting, why) => store.note(source.key, setting.id, { words: why, tone: "error" }),
   }
 }
 
-export const useGardenSettings = (readers: SettingsReaders, at: GardenAt, moved: unknown, keep: KeepSecret): DeclaredState => useHeld(readers.store, readers.sourceOf(at), moved, keep, readers.asks)
+export const useGardenSettings = (readers: SettingsReaders, at: GardenAt, moved: unknown, secrets: SecretCalls): DeclaredState => useHeld(readers.store, readers.sourceOf(at), moved, secrets, readers.asks)

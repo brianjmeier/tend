@@ -54,6 +54,7 @@ const daemon = () =>
     script: {
       "settings.list": () => answered([listedOf("github.token", "GitHub token", { kind: "secret" }, null, { kind: "chosen", at: HOME }, null)]),
       "settings.secret": () => answered({ kind: "done", done: {} }),
+      "settings.removeSecret": () => answered({ kind: "done", done: {} }),
       "settings.listHere": () => answered([listedOf("files.editor", EDITOR, { kind: "text", trims: true }, "", { kind: "default" }, null), listedOf("machines.linked", "Linked machines", { kind: "json" }, { devbox: "tend-devbox" }, { kind: "machine" }, "it lets Tend reach and run on another machine")]),
       "settings.writeHere": (choice) => answered({ kind: "done", done: { written: choice.id } }),
       "settings.listOn": () => answered([]),
@@ -87,7 +88,7 @@ const replaced = async (container: HTMLElement): Promise<void> => {
   })
   await press(within(row).getByRole("button", { name: "Replace GitHub token" }))
   fireEvent.change(within(row).getByLabelText("GitHub token value"), { target: { value: WORDS } })
-  await press(within(row).getByRole("button", { name: "Save" }))
+  await press(within(row).getByRole("button", { name: "Keep" }))
 }
 
 const typedEditor = async (container: HTMLElement): Promise<void> => {
@@ -107,6 +108,18 @@ test("on a board, Replace on a kept secret asks first in words naming the secret
   await press(within(asking).getByRole("button", { name: "Change" }))
   await waitFor(() => expect(asked(client, "settings.secret")).toEqual([{ id: "github.token", value: WORDS }]))
   expect([asking.getAttribute("aria-label"), asking.textContent?.includes("Every garden reads the secrets kept here."), asking.textContent?.includes(WORDS), before]).toEqual(["Replace GitHub token in Home?", true, false, []])
+})
+
+test("on a board, Remove on a kept secret confirms as a critical row does, naming the secret and Home, and removes it only once Remove is pressed", async () => {
+  const client = daemon()
+  const { view } = await onBoard(client, "SecretsSection", null)
+  const row = await waitFor(() => view.container.querySelector<HTMLElement>('[data-setting="github.token"]')!)
+  await press(within(row).getByRole("button", { name: "Remove GitHub token" }))
+  const asking = await askedTitle(view)
+  const before = asked(client, "settings.removeSecret")
+  await press(within(asking).getByRole("button", { name: "Remove" }))
+  await waitFor(() => expect(asked(client, "settings.removeSecret")).toEqual([{ id: "github.token" }]))
+  expect([asking.getAttribute("aria-label"), before, view.queryAllByRole("alertdialog")]).toEqual(["Remove GitHub token from Home?", [], []])
 })
 
 test("on a board, Cancel on that ask keeps no secret", async () => {

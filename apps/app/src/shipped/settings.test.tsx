@@ -37,6 +37,7 @@ const SETTINGS: Script = {
   "settings.list": () => answered([SAFETY, DECISIONS, TOKEN, ...HOME_RUNS]),
   "settings.change": (asked) => answered({ kind: "done", done: { changed: asked.changes.map((change) => change.id) } }),
   "settings.secret": (giving) => answered({ kind: "done", done: { written: giving.id } }),
+  "settings.removeSecret": (named) => answered({ kind: "done", done: { removed: named.id } }),
   "tendies.settings": () => answered([SAFETY]),
   "accounts.list": () => answered(ACCOUNTS),
   "machines.links": () => answered([]),
@@ -138,9 +139,25 @@ describe("Settings opened from the frame", () => {
     const field = within(token).getByLabelText("GitHub token value") as HTMLInputElement
     expect(field.type).toBe("password")
     fireEvent.change(field, { target: { value: WORDS } })
-    await press(within(token).getByRole("button", { name: "Save" }))
+    await press(within(token).getByRole("button", { name: "Keep" }))
     await waitFor(() => expect(callsTo("settings.secret")).toEqual([{ id: "github.token", value: WORDS }]))
     expect([token.querySelector("input"), document.body.innerHTML.includes(WORDS), section("Gardens").querySelector('[data-setting="github.token"]')]).toEqual([null, false, null])
+  })
+
+  test("a kept secret under Secrets says it is kept and what uses it; its trash asks first, naming it and Home, Cancel sends nothing, and Remove sends settings.removeSecret by its id", async () => {
+    const { callsTo } = pageOn(fixture(), SETTINGS)
+    await settingsFromTheFoot()
+    const token = await waitFor(() => section("Secrets").querySelector<HTMLElement>('[data-setting="github.token"]')!)
+    const sub = token.querySelector("[data-row-sub]")?.textContent
+    await press(within(token).getByRole("button", { name: "Remove GitHub token" }))
+    const asked = page().getByRole("alertdialog")
+    const title = asked.getAttribute("aria-label")
+    await press(within(asked).getByRole("button", { name: "Cancel" }))
+    const cancelled = callsTo("settings.removeSecret")
+    await press(within(token).getByRole("button", { name: "Remove GitHub token" }))
+    await press(within(page().getByRole("alertdialog")).getByRole("button", { name: "Remove" }))
+    await waitFor(() => expect(callsTo("settings.removeSecret")).toEqual([{ id: "github.token" }]))
+    expect([sub?.endsWith("used by GitHub"), title, cancelled]).toEqual([true, "Remove GitHub token from Home?", []])
   })
 
   test("Health of every machine opens Health, and The kit under Look and keys opens the kit", async () => {

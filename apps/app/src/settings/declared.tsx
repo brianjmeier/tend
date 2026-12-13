@@ -6,6 +6,7 @@ import { HOME_NAME } from "../../../../packages/view/src/index"
 import { Press, TYPED } from "../kit/primitives"
 import { cx } from "../kit/icons"
 import type { Notice } from "../kit/refusal"
+import { Confirm, type Confirmed } from "../kit/confirm"
 import { useScroll } from "../transcript/scroll"
 import { editOf, isHere, ownEdit, shown, shownItems, type Shown } from "./edits"
 import { FallbackMaps, type KeptMap } from "./fallbacks"
@@ -15,7 +16,7 @@ import { Note } from "./note"
 import { SecretEntry } from "../kit/secret-entry"
 import type { Mark } from "../kit/source-mark"
 import { GlyphPress } from "../kit/glyph-press"
-import { MarkedLabel, RowLabel } from "./row-label"
+import { MarkedLabel, RowLabel, subLine } from "./row-label"
 import { JsonCode } from "./json-code"
 import { pickedField } from "./kind-fields"
 import type { DeclaredState, Listing } from "./use-declared"
@@ -69,7 +70,7 @@ const fieldOf = ({ listed, control, now, state, at }: { readonly listed: ListedS
 const HEAD = cx(ROW_LINE, "flex-wrap")
 
 function End({ children }: { readonly children: ReactNode }) {
-  return <span className="flex min-w-0 max-w-full flex-none justify-end">{children}</span>
+  return <span className="flex min-w-0 max-w-full flex-none justify-end gap-2.5">{children}</span>
 }
 
 export const SET_HERE = "set here"
@@ -107,24 +108,38 @@ function RowNote({ setting, state }: { readonly setting: Setting; readonly state
   return <Note notice={state.notes.get(setting.id) ?? null} />
 }
 
+type SecretPress = "resting" | "replacing" | "removing"
+
+const REMOVED = "Every garden reads it from Home. It is removed from this machine, and a Tendy asks you for it again when one needs it."
+
 export function SecretRow({ listed, state, at }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly at: RowAt }) {
   const { setting } = listed
-  const [replacing, setReplacing] = useState(false)
+  const [pressed, setPressed] = useState<SecretPress>("resting")
   if (!isHere(listed.from, at.here)) return null
   const replace = async (value: string): Promise<void> => {
-    if (await state.replaceSecret(setting, value)) setReplacing(false)
+    if (await state.replaceSecret(setting, value)) setPressed("resting")
+  }
+  const remove = (by: Confirmed): void => {
+    setPressed("resting")
+    void state.removeSecret(setting, by)
   }
   return (
     <div data-setting={setting.id} className={SETTING}>
       <div className={HEAD}>
-        <RowLabel label={setting.label} sub={at.facts.secrets} />
-        {replacing ? null : (
+        <RowLabel label={setting.label} sub={subLine([at.facts.secrets, `used by ${listed.heading}`])} />
+        {pressed === "replacing" ? null : (
           <End>
-            <GlyphPress glyph="swap" words={`Replace ${setting.label}`} keys={null} look="row" current={false} disabled={false} onPress={() => setReplacing(true)} />
+            <GlyphPress glyph="swap" words={`Replace ${setting.label}`} keys={null} look="row" current={false} disabled={false} onPress={() => setPressed("replacing")} />
+            <GlyphPress glyph="trash" words={`Remove ${setting.label}`} keys={null} look="row" current={false} disabled={false} onPress={() => setPressed("removing")} />
           </End>
         )}
       </div>
-      {replacing ? <SecretEntry label={setting.label} onSave={replace} onCancel={() => setReplacing(false)} /> : null}
+      {pressed === "replacing" ? <SecretEntry label={setting.label} onSave={replace} onCancel={() => setPressed("resting")} /> : null}
+      {pressed === "removing" ? (
+        <Confirm title={`Remove ${setting.label} from ${at.name}?`} verb="Remove" icon="trash" press="danger" onConfirm={remove} onCancel={() => setPressed("resting")}>
+          {REMOVED}
+        </Confirm>
+      ) : null}
       <RowNote setting={setting} state={state} />
     </div>
   )

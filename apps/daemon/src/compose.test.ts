@@ -1709,6 +1709,22 @@ describe("a secret is given through settings.secret", () => {
     expect([cleared.status, after?.chosen, after?.from]).toEqual([400, true, { kind: "chosen", at: home }])
     expect([JSON.stringify(bodies).includes(WORDS), JSON.stringify(daemon.reports).includes(WORDS), stored.some((text) => text.includes(WORDS))]).toEqual([false, false, false])
   })
+
+  test("only the person removes a kept secret, by its id: a Tendy is refused, and once removed the listing says not given", async () => {
+    const tool = POST_TOOL.replace("  secrets: [],", '  secrets: [{ id: "post.token", label: "Post sign-in" }],')
+    const daemon = await posted(tool)
+    const home = await homeOf(daemon)
+    await startUnder(daemon, "poster", home)
+    const token = async () => settingsIn((await rpc(daemon, "settings.list", daemon.app, {})).body).find((one) => one.setting.id === "post.token")
+    await rpc(daemon, "settings.secret", daemon.app, { id: "post.token", value: WORDS })
+    const asTendy = await rpc(daemon, "settings.removeSecret", tendyToken(daemon, 0), { id: "post.token" })
+    const kept = await token()
+    const removed = await rpc(daemon, "settings.removeSecret", daemon.app, { id: "post.token" })
+    const after = await token()
+    await daemon.stop()
+    expect([asTendy.status, kept?.chosen, kept?.from]).toEqual([401, true, { kind: "chosen", at: home }])
+    expect([removed.body, after?.chosen, after?.from]).toEqual([{ kind: "done", done: { removed: "post.token" } }, false, { kind: "default" }])
+  })
 })
 
 describe("a tool reads a secret the person gave", () => {

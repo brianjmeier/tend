@@ -12,9 +12,9 @@ import { mcpProxyCalls, type McpProxyCalls } from "../settings/mcp-proxy"
 import { homeMovesOf, type HomeMoves } from "../settings/move-home"
 import { outcomeOf } from "../outcome"
 import { phoneCalls, type Copy, type PhoneCalls } from "../settings/phone-section"
-import { askedChangeOf, settingsReaders, type AskedChange, type AsksFirst, type KeepSecret, type SettingsReaders } from "../settings/readers"
+import { askedChangeOf, settingsReaders, type AskedChange, type AsksFirst, type SecretCalls, type SettingsReaders } from "../settings/readers"
 import { hostingOf, type ReadHosting } from "../settings/reviewers"
-import { secretKept, type ReadListing, type WriteSetting } from "../settings/use-declared"
+import { secretCallsOf, type ReadListing, type WriteSetting } from "../settings/use-declared"
 import { yourFolderOn, type YourFolderPlace } from "../settings/your-folder"
 import type { UpdateSnapshot, UpdatesPort } from "../updates/updates"
 import { linksOf, type ReadLinks } from "../use-machine-links"
@@ -38,7 +38,7 @@ export type MachineSettingsCalls = { readonly read: ReadListing; readonly write:
 
 export type SectionCalls = {
   readonly places: (here: string | null) => PlaceCalls
-  readonly keepSecret: KeepSecret
+  readonly secrets: SecretCalls
   readonly hosting: ReadHosting
   readonly links: ReadLinks
   readonly daemon: DaemonCalls
@@ -55,7 +55,7 @@ export type SectionCalls = {
 
 export const sectionCallsOf = (call: Call): SectionCalls => ({
   places: (here) => placeCallsOn(call, here),
-  keepSecret: secretKept(call),
+  secrets: secretCallsOf(call),
   hosting: hostingOf(call),
   links: linksOf(call),
   daemon: daemonCallsOf(call),
@@ -115,7 +115,7 @@ export const askingSections = (sections: SectionCalls, asks: AsksFirst, named: N
   const asking = askingOf(asks)
   return {
     places: sections.places,
-    keepSecret: sections.keepSecret,
+    secrets: sections.secrets,
     hosting: sections.hosting,
     links: sections.links,
     daemon: {

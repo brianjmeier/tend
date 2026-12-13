@@ -345,6 +345,10 @@ export type SecretGiving = { readonly id: SettingId; readonly value: string }
 
 export const secretGiving = struct<SecretGiving>({ id: SettingId, value: text })
 
+export type SecretNamed = { readonly id: SettingId }
+
+export const secretNamed = struct<SecretNamed>({ id: SettingId })
+
 export const REPOSITORY = SettingId.spelled("repository")
 
 export const AUTOMATIONS_CHOICES = ["off", "on"] as const

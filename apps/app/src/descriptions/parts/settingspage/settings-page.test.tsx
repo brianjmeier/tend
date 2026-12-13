@@ -1090,23 +1090,23 @@ const secretField = (): HTMLInputElement => within(row(TOKEN.id)).getByLabelText
 const LINEAR_KEY: Declared = { id: "tickets.linear.token", heading: "Tickets", label: "Linear API key", control: { kind: "secret" }, default: null }
 
 describe("a secret", () => {
-  test("a kept one says where it is kept and offers Replace alone, and a missing one draws nothing: a Tendy asks for it", async () => {
+  test("a kept one says where it is kept and what uses it and offers Replace and Remove, and a missing one draws nothing: a Tendy asks for it", async () => {
     const shown = daemon([TOKEN, LINEAR_KEY], ALWAYS, ALWAYS, NO_PICKS, NOT_SERVED)
     await pageIn(shown.client, dataOn("devbox", LOCAL))
-    await waitFor(() => expect(within(row(TOKEN.id)).getByText("Kept on this machine")).toBeDefined())
-    expect([within(row(TOKEN.id)).getAllByRole("button").map((one) => one.getAttribute("aria-label")), document.querySelector(`[data-setting="${LINEAR_KEY.id}"]`)]).toEqual([["Replace GitHub token"], null])
+    await waitFor(() => expect(within(row(TOKEN.id)).getByText("Kept on this machine · used by GitHub")).toBeDefined())
+    expect([within(row(TOKEN.id)).getAllByRole("button").map((one) => one.getAttribute("aria-label")), document.querySelector(`[data-setting="${LINEAR_KEY.id}"]`)]).toEqual([["Replace GitHub token", "Remove GitHub token"], null])
   })
 
-  test("Replace opens a password field with Save and Cancel; Save sends it at once and closes the field, and the page holds it nowhere", async () => {
+  test("Replace opens a password field with Keep and Cancel; Keep sends it at once and closes the field, and the page holds it nowhere", async () => {
     const shown = daemon([TOKEN], ALWAYS, ALWAYS, NO_PICKS, NOT_SERVED)
     await openHome(shown.client)
-    expect([mark(TOKEN.id), keptLine(TOKEN.id)]).toEqual(["", "Kept"])
+    expect([mark(TOKEN.id), keptLine(TOKEN.id)]).toEqual(["", "Kept · used by GitHub"])
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace GitHub token" }))
     expect(secretField().type).toBe("password")
     fireEvent.change(secretField(), { target: { value: WORDS } })
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Save" }))
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Keep" }))
     await waitFor(() => expect(row(TOKEN.id).querySelector("input")).toBeNull())
-    expect([shown.secrets(), document.body.innerHTML.includes(WORDS), keptLine(TOKEN.id)]).toEqual([[{ id: SettingId.spelled(TOKEN.id), value: WORDS }], false, "Kept"])
+    expect([shown.secrets(), document.body.innerHTML.includes(WORDS), keptLine(TOKEN.id)]).toEqual([[{ id: SettingId.spelled(TOKEN.id), value: WORDS }], false, "Kept · used by GitHub"])
   })
 
   test("Cancel closes the field and sends nothing; Enter in the field saves, Escape cancels", async () => {
@@ -1131,9 +1131,9 @@ describe("a secret", () => {
     await openHome(shown.client)
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace GitHub token" }))
     fireEvent.change(secretField(), { target: { value: WORDS } })
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Save" }))
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Keep" }))
     await waitFor(() => expect(within(row(TOKEN.id)).getByRole("alert").textContent).toBe("the secret github.token was not kept: the keychain is locked"))
-    expect([keptLine(TOKEN.id), secretField().value, document.body.innerHTML.includes(WORDS)]).toEqual(["Kept", "", false])
+    expect([keptLine(TOKEN.id), secretField().value, document.body.innerHTML.includes(WORDS)]).toEqual(["Kept · used by GitHub", "", false])
   })
 })
 

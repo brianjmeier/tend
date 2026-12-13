@@ -1145,6 +1145,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("settings.listHere", "app", async () => settings.listedHere()),
       procedure("settings.writeHere", "app", (input) => writeHere(input.id, input.path, input.value)),
       procedure("settings.secret", "app", (input) => settings.keepSecret(input.id, input.value)),
+      procedure("settings.removeSecret", "app", (input) => settings.removeSecret(input.id)),
       reading("palette.history", "app", async () => {
         const read = paletteRuns.read()
         return read.kind === "read" ? answered(read.history) : { kind: "refused", error: "invalid", why: read.why }
