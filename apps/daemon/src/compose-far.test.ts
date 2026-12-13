@@ -9,7 +9,7 @@ import type { Data } from "../../../packages/view/src/index"
 import { installUnder } from "../../../packages/world/src/install"
 import { realWorld } from "../../../packages/world/src/real"
 import { type Build } from "./loader/index"
-import { link } from "./link/index"
+import { link, PING_WAIT_MS } from "./link/index"
 import type { ThisMachine } from "./machines/here"
 import { partKey } from "./runtime/stores"
 import { HIDDEN_ANSWER } from "./asks/index"
@@ -471,17 +471,20 @@ describe("Always allow on a Safety ask of a Builder on the far machine keeps the
     expect(patternsOf(kept)).toEqual(['shelf.put {"item":"pickles"}', 'shelf.put {"item":"honey"}', 'shelf.put {"item":"jam"}'])
   })
 
+  const lostByBoth = async (pair: Severable): Promise<void> => {
+    await cutOff(pair)
+    const far = pair.far()
+    const lost = await until(async () => (await rpcAnswer(far, "machines.links", far.app, {})).every((one) => one.link.kind !== "connected"), (gone) => gone)
+    expect(lost).toBe(true)
+    pair.clock.leap(PING_WAIT_MS)
+  }
+
   test("with the link silent between the check and the send, Always allow on the far machine is refused saying Home's machine stopped answering so it may not have been kept, nothing waits to be sent, and Home never keeps it", async () => {
     const { pair, ask } = await refusedOnFar()
     pair.stall()
     const answering = rpc(pair.far(), "asks.answer", pair.far().app, { ask, version: 1, replies: [{ kind: "picked", labels: ["Always allow"], words: "" }] })
-    const settled: { body: Json | null } = { body: null }
-    void answering.then((answered) => {
-      settled.body = answered.body
-    })
     await leapedFor(pair.clock, QUIET_MS)
-    await cutOff(pair)
-    await leapedUntil(pair.clock, async () => settled.body, (body) => body !== null)
+    await lostByBoth(pair)
     const always = await answering
     const waiting = (await firstData(pair.far())).data.waiting
     pair.mend()
@@ -496,14 +499,9 @@ describe("Always allow on a Safety ask of a Builder on the far machine keeps the
     const { pair, ask } = await refusedOnFar()
     pair.silenceAfter('"procedure":"settings.add"')
     const answering = rpc(pair.far(), "asks.answer", pair.far().app, { ask, version: 1, replies: [{ kind: "picked", labels: ["Always allow"], words: "" }] })
-    const settled: { body: Json | null } = { body: null }
-    void answering.then((answered) => {
-      settled.body = answered.body
-    })
     const kept = await until(() => decisionsAt(pair.home), (seen) => patternsOf(seen).length === 1)
-    await leapedFor(pair.clock, QUIET_MS)
-    await cutOff(pair)
-    await leapedUntil(pair.clock, async () => settled.body, (body) => body !== null)
+    await pair.clock.passes(QUIET_MS)
+    await lostByBoth(pair)
     const always = await answering
     await pair.stop()
     expect((always.body as { readonly error: { readonly why: string } }).error.why).toBe(STOPPED_ANSWERING)
