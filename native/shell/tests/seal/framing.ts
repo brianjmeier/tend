@@ -26,7 +26,7 @@ import { WINDOW_REACH } from "../../../../apps/app/src/kit/offered"
 import { pageBook, WHOLE_PAGES } from "../../../../apps/app/src/pages/book"
 import { scriptedFraming, windowNonce, wordsFraming } from "../../../../apps/app/src/descriptions/region-kinds/framing"
 import { browserClock } from "../../../../apps/app/src/browser-clock"
-import { browserScroll, browserVisibility } from "../../../../apps/app/src/browser-window"
+import { browserScroll, browserVisibility, roomOnScreen } from "../../../../apps/app/src/browser-window"
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
 import type { FramedBody } from "../../../../apps/app/src/descriptions/region-kinds/page-frame"
 import { CanvasShown, RENDERS } from "../../../../apps/app/src/descriptions/region-kinds/regions"
@@ -636,6 +636,8 @@ const drawPageOn = async (body: FramedBody, page: string, face: Face) => {
 
 const HOME_OPENING = openingOf([], { kind: "home" })
 
+const onScreenOf = (height: number) => ({ ...WINDOW, scroll: { ...browserScroll, under: roomOnScreen(() => height) } })
+
 const HOME_PANES = [{ width: 1440, height: 900 }, { width: 380, height: 820 }] as const
 
 const STEPS_SEEN = 6
@@ -667,7 +669,7 @@ const measureHomeTendy = async (): Promise<readonly string[]> => {
     const holder = document.createElement("div")
     holder.style.cssText = `position: fixed; right: 0; bottom: 0; width: ${width}px; height: ${height}px; display: flex; z-index: 20; background: white`
     document.body.append(holder)
-    const root = drawnInto(holder, createElement(WindowGiven, { window: WINDOW, children: createElement(HomeShell) }))
+    const root = drawnInto(holder, createElement(WindowGiven, { window: onScreenOf(height), children: createElement(HomeShell) }))
     await settled(ROUNDS, () => holder.querySelector("[data-tendy-press]") !== null)
     await nextTask()
     const panel = holder.querySelector<HTMLElement>('[role="tabpanel"]')
@@ -742,7 +744,7 @@ const measureGardenEdges = async (): Promise<readonly string[]> => {
       const holder = document.createElement("div")
       holder.style.cssText = `position: fixed; right: 0; bottom: 0; width: ${width}px; height: ${height}px; display: flex; z-index: 20; background: white`
       document.body.append(holder)
-      const root = drawnInto(holder, createElement(WindowGiven, { window: WINDOW, children: createElement(EdgedShell, { tab }) }))
+      const root = drawnInto(holder, createElement(WindowGiven, { window: onScreenOf(height), children: createElement(EdgedShell, { tab }) }))
       await settled(ROUNDS, () => holder.querySelector(tab === "home" ? "[data-home-says]" : "[data-conversation]") !== null)
       await settled(ROUNDS, () => {
         const drawnGround = holder.querySelector<HTMLElement>("[data-conversation]")?.getBoundingClientRect()

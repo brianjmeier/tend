@@ -2,10 +2,29 @@ import "../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
 
-import { browserScroll, browserVisibility, curveOf, millisecondsOf } from "./browser-window"
+import { browserScroll, browserVisibility, curveOf, millisecondsOf, roomOnScreen } from "./browser-window"
 import type { Seen } from "./transcript/visibility"
 
 const shownAs = (state: DocumentVisibilityState): void => void Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state })
+
+test("a pane uses its own screen height even when the host of the layout test is shorter", () => {
+  const pane = document.createElement("div")
+  pane.style.overflowY = "auto"
+  Object.defineProperty(pane, "clientHeight", { value: 860 })
+  const canvas = document.createElement("div")
+  pane.append(canvas)
+  document.body.append(pane)
+  const rooms: (number | null)[] = []
+  try {
+    for (const height of [681, 900]) {
+      const stop = roomOnScreen(() => height)(canvas, (room) => rooms.push(room))
+      stop()
+    }
+    expect(rooms).toEqual([681, 860])
+  } finally {
+    pane.remove()
+  }
+})
 
 afterEach(() => shownAs("visible"))
 

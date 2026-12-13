@@ -94,6 +94,19 @@ const glide = (element: HTMLElement): void => {
   frame = requestAnimationFrame(step)
 }
 
+export const roomOnScreen = (height: () => number): Scroll["under"] => (element, changed) => {
+  const scroller = scrollerOf(element)
+  const told = (): void => {
+    if (scroller === null || scroller.clientHeight === 0) return changed(null)
+    changed(Math.min(height(), scroller.clientHeight - (element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop)))
+  }
+  told()
+  const observer = new ResizeObserver(told)
+  observer.observe(element)
+  if (scroller !== null) observer.observe(scroller)
+  return () => observer.disconnect()
+}
+
 export const browserScroll: Scroll = {
   anchor: (log) => {
     const top = log.getBoundingClientRect().top
@@ -149,18 +162,7 @@ export const browserScroll: Scroll = {
     const scroller = scrollerOf(element)
     return scroller === null ? null : element.getBoundingClientRect().top - scroller.getBoundingClientRect().top
   },
-  under: (element, changed) => {
-    const scroller = scrollerOf(element)
-    const told = (): void => {
-      if (scroller === null || scroller.clientHeight === 0) return changed(null)
-      changed(Math.min(window.screen.availHeight, scroller.clientHeight - (element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop)))
-    }
-    told()
-    const observer = new ResizeObserver(told)
-    observer.observe(element)
-    if (scroller !== null) observer.observe(scroller)
-    return () => observer.disconnect()
-  },
+  under: roomOnScreen(() => window.screen.availHeight),
   nearView: (root, elements, marginPx, changed) => {
     if (typeof IntersectionObserver === "undefined") {
       changed(elements.map((element) => ({ element, shown: true })))
