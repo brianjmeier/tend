@@ -2734,16 +2734,15 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
   test("a Builder's board.add proposes a region on its own board: a data frame follows with the proposal by the Builder, and the person's lock puts it on the template", async () => {
     const daemon = await openedAt(await drawingCode(), await scratch())
     const tendy = await startBuilder(daemon)
+    const boardIn = (data: Data) => data.tendies.find((one) => one.id === tendy)!.board
     const stream = await frames(daemon)
     const first = await stream.next()
     const answer = (await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "board.add", input: RUNNING_INPUT })).body
-    const waiting = await stream.next()
+    const waiting = await until(stream.next, (frame) => boardIn(frame.data).proposals.length > 0)
     const locked = await rpc(daemon, "boards.lock", daemon.app, { board: { kind: "tendy", tendy } })
-    let after = await stream.next()
-    while (after.data.tendies.find((one) => one.id === tendy)!.board.proposals.length > 0) after = await stream.next()
+    const after = await until(stream.next, (frame) => boardIn(frame.data).proposals.length === 0)
     await stream.close()
     await daemon.stop()
-    const boardIn = (data: Data) => data.tendies.find((one) => one.id === tendy)!.board
     const proposals = boardIn(waiting.data).proposals
     expect(boardIn(first.data).proposals).toEqual([])
     expect(answer).toEqual(done("proposed", proposals[0]!.id))

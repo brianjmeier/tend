@@ -61,6 +61,10 @@ export type Resting = Clock & {
 
 type Due = { readonly at: number; readonly handle: unknown }
 
+type Flow = { unread: number; reading: "open" | "ended" }
+
+type Flows = { readonly incoming: Flow; readonly outgoing: Flow }
+
 const commandWords = (cmd: Command): string => [cmd.program, ...cmd.args].join(" ")
 
 const loopTurned = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve) })
@@ -69,10 +73,12 @@ export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number
   const open = new Map<number, string>()
   const armed = new Map<number, Due>()
   const quiet: (() => void)[] = []
-  let unread = 0
+  const flows = new Set<Flow>()
+  const dialing = new Map<string, Flows[]>()
   let stirs = 0
   let order = 0
-  const idle = (): boolean => open.size === 0 && unread === 0
+  const unread = (): number => [...flows].reduce((sum, flow) => sum + flow.unread, 0)
+  const idle = (): boolean => open.size === 0 && unread() === 0
   const stirred = (): void => {
     stirs += 1
     if (idle()) for (const wake of quiet.splice(0)) wake()
@@ -108,13 +114,19 @@ export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number
       throw error
     }
   }
-  const wireOf = (wire: Wire): Wire => {
+  const flowOf = (): Flow => {
+    const flow: Flow = { unread: 0, reading: "open" }
+    flows.add(flow)
+    return flow
+  }
+  const elsewhere = (): Flows => ({ incoming: { unread: 0, reading: "open" }, outgoing: { unread: 0, reading: "open" } })
+  const wireOf = (wire: Wire, { incoming: arriving, outgoing: leaving }: Flows): Wire => {
     const reader = wire.incoming.getReader()
-    let closed = false
     const drop = (): void => {
-      if (closed) return
-      closed = true
-      unread = 0
+      if (arriving.reading === "ended") return
+      arriving.reading = "ended"
+      arriving.unread = 0
+      flows.delete(arriving)
       stirred()
     }
     const incoming = new ReadableStream<Uint8Array>(
@@ -126,7 +138,7 @@ export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number
             controller.close()
             return
           }
-          unread = Math.max(0, unread - read.value.length)
+          arriving.unread = Math.max(0, arriving.unread - read.value.length)
           stirred()
           controller.enqueue(read.value)
         },
@@ -138,14 +150,14 @@ export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number
       { highWaterMark: 0 },
     )
     const write = async (bytes: Uint8Array): Promise<boolean> => {
-      if (closed) return wire.write(bytes)
-      unread += bytes.length
+      if (leaving.reading === "ended") return wire.write(bytes)
+      leaving.unread += bytes.length
       const sent = await wire.write(bytes).catch((error: unknown) => {
-        unread = Math.max(0, unread - bytes.length)
+        leaving.unread = Math.max(0, leaving.unread - bytes.length)
         stirred()
         throw error
       })
-      if (!sent || closed) unread = Math.max(0, unread - bytes.length)
+      if (!sent) leaving.unread = Math.max(0, leaving.unread - bytes.length)
       stirred()
       return sent
     }
@@ -209,13 +221,26 @@ export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number
       count(`sockets.accept ${socket}`, async (): Promise<Accepting> => {
         const accepting = await sockets.accept(socket)
         if (accepting.kind !== "accepting") return accepting
-        const wires = accepting.wires.pipeThrough(new TransformStream<Wire, Wire>({ transform: (wire, onward) => onward.enqueue(wireOf(wire)) }))
-        return { kind: "accepting", wires, close: () => accepting.close() }
+        const arrived = new TransformStream<Wire, Wire>({ transform: (wire, onward) => onward.enqueue(wireOf(wire, dialing.get(socket)?.shift() ?? elsewhere())) }, undefined, { highWaterMark: Infinity })
+        return { kind: "accepting", wires: accepting.wires.pipeThrough(arrived), close: () => accepting.close() }
       }),
     dial: (socket) =>
       count(`sockets.dial ${socket}`, async (): Promise<Dialed> => {
-        const dialed = await sockets.dial(socket)
-        return dialed.kind === "dialed" ? { kind: "dialed", wire: wireOf(dialed.wire) } : dialed
+        const near: Flows = { incoming: flowOf(), outgoing: flowOf() }
+        const far: Flows = { incoming: near.outgoing, outgoing: near.incoming }
+        dialing.set(socket, [...(dialing.get(socket) ?? []), far])
+        const withdrawn = (): void => {
+          dialing.set(socket, (dialing.get(socket) ?? []).filter((one) => one !== far))
+          flows.delete(near.incoming)
+          flows.delete(near.outgoing)
+        }
+        const dialed = await sockets.dial(socket).catch((error: unknown) => {
+          withdrawn()
+          throw error
+        })
+        if (dialed.kind === "dialed") return { kind: "dialed", wire: wireOf(dialed.wire, near) }
+        withdrawn()
+        return dialed
       }),
   })
   const tracked: Clock = {
@@ -274,7 +299,10 @@ export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number
     }),
     counted: (name, call) => (...args) => count(name, () => call(...args)),
     rest,
-    unanswered: () => [...open.values(), ...(unread === 0 ? [] : [`${unread} bytes written to a wire and not yet read`])],
+    unanswered: () => {
+      const bytes = unread()
+      return [...open.values(), ...(bytes === 0 ? [] : [`${bytes} bytes written to a wire and not yet read`])]
+    },
     passes: async (spanMs) => {
       const end = clock.now() + spanMs
       await rest()

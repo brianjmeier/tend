@@ -45,7 +45,7 @@ const versioned = (fake: FakeWorld, version: number): void => {
 
 const NO_SDK: Compiler = { sdk: { kind: "carried", root: "/nowhere/code", digest: "0" }, program: "/nowhere/tend-daemon", env: [] }
 
-const prepared = (fake: FakeWorld) => prepare(fake.world, { state: STATE, scratch: SCRATCH, build: BUILD, compiler: NO_SDK, against: { kind: "unnamed" } })
+const prepared = (fake: FakeWorld) => prepare(fake.world, { state: STATE, scratch: SCRATCH, build: BUILD, compiler: NO_SDK, against: { kind: "previous", under: UNDER } })
 
 describe("the dry run of a start (from apps/daemon/src/bootstrap/daemon-prepare.ts)", () => {
   test("kept state opens on a copy: exit 0, and the real folder is untouched", async () => {
@@ -132,7 +132,7 @@ describe("the dry run of a start (from apps/daemon/src/bootstrap/daemon-prepare.
 
   test("an older shell's --under alone and a newer shell's --under with --against are read; anything else is refused before anything is read", () => {
     const RUNNING = "/Applications/Running.app/Contents/Resources/code"
-    expect(prepareArgs(["--under", UNDER])).toEqual({ under: UNDER, against: { kind: "unnamed" } })
+    expect(prepareArgs(["--under", UNDER])).toEqual({ under: UNDER, against: { kind: "previous", under: UNDER } })
     expect(prepareArgs(["--under", UNDER, "--against", RUNNING])).toEqual({ under: UNDER, against: { kind: "against", code: RUNNING } })
     const missingRoot = [[], ["--under", "tend"], ["--under"], ["--under", "tend", "--against", RUNNING], ["--against", RUNNING, "--under", UNDER]]
     for (const args of missingRoot) expect(prepareArgs(args)).toBe(`tend-daemon --prepare needs an absolute --under <data folder>, not ${args.join(" ") || "nothing"}`)

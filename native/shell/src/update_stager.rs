@@ -203,6 +203,10 @@ impl Stager {
     fn unpack(&self, build: &Build, tarball: &[u8]) -> Result<PathBuf, String> {
         let directory = self.directory(build);
         let size = unpacked_size(tarball)?;
+        let unpacking = directory.join("unpacking");
+        let bundle = directory.join(APP);
+        remove_tree(&unpacking)?;
+        remove_tree(&bundle)?;
         let free = (self.io.free_bytes)(&self.layout.data)?;
         if free < size.saturating_mul(2) {
             return Err(format!(
@@ -211,10 +215,6 @@ impl Stager {
                 free / MIB
             ));
         }
-        let unpacking = directory.join("unpacking");
-        let bundle = directory.join(APP);
-        remove_tree(&unpacking)?;
-        remove_tree(&bundle)?;
         let mut archive = archive(tarball);
         archive.set_preserve_permissions(true);
         archive
@@ -679,6 +679,21 @@ mod tests {
         stager.stage(&build(STAGED_ID), &download).unwrap();
         stager.install(&build(STAGED_ID), &download, |_| Ok(())).unwrap();
         assert!(!world.staged(STAGED_ID).exists());
+    }
+
+    #[test]
+    fn refresh_reclaims_the_staged_copy_before_checking_available_space() {
+        let world = World::new();
+        let mut stager = world.stager();
+        let build = build(STAGED_ID);
+        let bytes = application_tarball();
+        let size = unpacked_size(&bytes).unwrap();
+        let download = stager.write_download(&build, "0.0.1-alpha.90", &bytes).unwrap();
+        let bundle = world.staged(STAGED_ID).join(APP);
+        stager.io.free_bytes = Arc::new(move |_| Ok(if bundle.exists() { size } else { 2 * size }));
+        stager.stage(&build, &download).unwrap();
+        stager.install(&build, &download, |_| Ok(())).unwrap();
+        assert!(world.layout.previous().is_dir());
     }
 
     #[test]

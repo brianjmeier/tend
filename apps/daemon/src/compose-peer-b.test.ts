@@ -397,6 +397,7 @@ test("in the choice after devbox took Home, a Leave pressed while an earlier Lea
       pair.holdCallBacksOut()
       const first = stopped(pair.home, "leave")
       await until(async () => pair.callBacksOutHeld(), (held) => held === 1)
+      await pair.clock.rest()
       const armed = pair.clock.armedFor(ASK_DEADLINE_MS)
       const second = stopped(pair.home, "leave")
       await until(async () => pair.clock.armedFor(ASK_DEADLINE_MS), (now) => now === armed + 1)
