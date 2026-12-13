@@ -4,7 +4,7 @@ import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, se
 import { aheadOf, asJson, asked, claimedToLeave, dueToLeave, durationWords, failedLetter, freeBlock, hasRoom, heldOf, heldWords, isWaiting, leasesOf, MINUTE, missingWords, needsWords, readyLetter, released, sameBuild, unremoved, withLease, type Built, type EnvWrite, type Held, type Lease, type Leases, type Mend } from "./lease"
 import { isDue, recorded, sighted, sweepsJson, sweepsOf, SWEEP_GRACE_MS, SWEEP_LOOK_MS, watchOf, withWatch, type Swept, type Watch } from "./sweep"
 import { ASK_AFTER_MS, askedOfThePerson, decided, gardenerLetter, holderLetter, keptWords, personQuestion, releasedWords, sparedFor } from "./room"
-import { activity, BLOCKS, bringUp, heldBlocks, inspect, ourStacks, LINKED, NEEDS, prepare, projectOf, reblock, remove, seed, stopKeeping, takeDown, throughLink, type Connect, type Driver, type Needs, type Up } from "./supabase"
+import { activity, BLOCKS, bringUp, heldBlocks, inspect, ourStacks, LINKED, NEEDS, prepare, projectOf, reblock, remove, seed, serving, stopKeeping, takeDown, throughLink, type Connect, type Driver, type Needs, type Up } from "./supabase"
 
 const LEASES = "leases"
 
@@ -102,9 +102,25 @@ const blockCleared = async (tend: Tend, path: string | null): Promise<string | n
   }
 }
 
-const heldAnswer = async (tend: Tend, tendy: string | null): Promise<Answer> => {
+const heldAnswer = async (tend: Tend, tendy: string | null, intent: "read" | "lease"): Promise<Answer> => {
   const leases = await leasesIn(tend)
   const held: Held = heldOf(tendy === null ? null : (leases[tendy] ?? null), leases, settingOf(tend, MOST, whole), tend.world.clock.now())
+  if (held.kind !== "ready" || tendy === null) return done("lease", held as unknown as Json)
+  const seen = leases[tendy]!
+  const live = await serving(driverOf(tend), projectOf(tendy), held.connect)
+  if (live.kind === "unknown") return refused("unreachable", live.why)
+  if (live.kind === "missing" && intent === "read") return done("lease", { kind: "failed", needs: held.needs, why: `${live.why}. Ask again with databases.lease.` })
+  if (live.kind === "missing") {
+    const now = tend.world.clock.now()
+    const queued = await change(tend, (all) => {
+      const own = all[tendy] ?? null
+      if (!sameReady(own, seen) || own.usedAt !== seen.usedAt) return [all, null]
+      return [withLease(all, tendy, { ...own, built: null, state: { kind: "asked", building: false, since: now, lookedAt: now, toldStuck: false } }), null]
+    })
+    return queued.kind === "written" ? heldAnswer(tend, tendy, "read") : refused("gone", CLOSED)
+  }
+  const current = (await leasesIn(tend))[tendy] ?? null
+  if (!sameReady(current, seen) || current.usedAt !== seen.usedAt) return refused("unreachable", "the lease changed while its ports were checked. Ask again with databases.held.")
   return done("lease", held as unknown as Json)
 }
 
@@ -137,7 +153,7 @@ const lease = async (tend: Tend, needs: Needs): Promise<Answer> => {
     const next = asked(leases[tendy] ?? null, ask)
     return [withLease(leases, tendy, next), next]
   })
-  return changed.kind === "written" ? heldAnswer(tend, tendy) : refused("gone", CLOSED)
+  return changed.kind === "written" ? heldAnswer(tend, tendy, "lease") : refused("gone", CLOSED)
 }
 
 const RELEASED_FOR_THE_PERSON = "databases.releaseFor is the person's Release press on a database's row, or the Gardener's answer for a Tendy in its garden; a Tendy gives its own back with databases.release"
@@ -178,7 +194,7 @@ const usingBy = async (tend: Tend, by: Hand, tendy: string): Promise<Answer> => 
 
 const release = async (tend: Tend): Promise<Answer> => {
   const tendy = callerTendy(tend)
-  return tendy === null ? heldAnswer(tend, null) : leaving(tend, tendy)
+  return tendy === null ? heldAnswer(tend, null, "read") : leaving(tend, tendy)
 }
 
 const markedLeaving = (tend: Tend, tendy: string): Promise<Changed<null>> =>
@@ -187,7 +203,7 @@ const markedLeaving = (tend: Tend, tendy: string): Promise<Changed<null>> =>
     return [own === null ? leases : withLease(leases, tendy, released(own)), null]
   })
 
-const leaving = async (tend: Tend, tendy: string): Promise<Answer> => ((await markedLeaving(tend, tendy)).kind === "written" ? heldAnswer(tend, tendy) : refused("gone", CLOSED))
+const leaving = async (tend: Tend, tendy: string): Promise<Answer> => ((await markedLeaving(tend, tendy)).kind === "written" ? heldAnswer(tend, tendy, "read") : refused("gone", CLOSED))
 
 const ownIn = (tend: Tend, leases: Leases): Lease | null => {
   const tendy = callerTendy(tend)
@@ -247,7 +263,7 @@ const removed = async (tend: Tend, seen: Lease): Promise<Outcome> => {
   return gone.kind === "removed" && gone.cleared !== null ? failedOutcome(gone.cleared) : SETTLED
 }
 
-type Claimed = { readonly lease: Lease; readonly block: number; readonly built: Built }
+type Claimed = { readonly lease: Lease; readonly block: number; readonly built: Built; readonly reuse: boolean }
 
 const claim = (tendy: string, most: number, at: number) => (leases: Leases): readonly [Leases, Claimed | null] => {
   const now = leases[tendy] ?? null
@@ -257,7 +273,7 @@ const claim = (tendy: string, most: number, at: number) => (leases: Leases): rea
   if (block === null) return [leases, null]
   const built: Built = now.built !== null && sameBuild(now.built, now) ? now.built : { digest: now.wanted, needs: now.needs, seeded: null }
   const next: Lease = { ...now, block, built, state: { ...now.state, building: true } }
-  return [withLease(leases, tendy, next), { lease: next, block, built }]
+  return [withLease(leases, tendy, next), { lease: next, block, built, reuse: now.built !== null && sameBuild(now.built, now) }]
 }
 
 const moveBlock = (tendy: string, tried: readonly number[]) => (leases: Leases): readonly [Leases, number | null] => {
@@ -267,16 +283,16 @@ const moveBlock = (tendy: string, tried: readonly number[]) => (leases: Leases):
   return [withLease(leases, tendy, { ...now, block }), block]
 }
 
-const upWithin = async (tend: Tend, driver: Driver, held: Lease, block: number, tried: readonly number[]): Promise<Up> => {
+const upWithin = async (tend: Tend, driver: Driver, held: Lease, block: number, tried: readonly number[], reuse: boolean): Promise<Up> => {
   const project = projectOf(held.tendy)
-  const up = await bringUp(driver, held.workdir, project, held.needs)
+  const up = await bringUp(driver, held.workdir, project, held.needs, reuse)
   if (up.kind !== "port-taken") return up
   if (tried.length + 1 >= PORT_TRIES) return { kind: "failed", why: `its ports were taken in ${PORT_TRIES} blocks in a row: ${up.why}` }
   await takeDown(driver, project)
   const moved = await change(tend, moveBlock(held.tendy, [...tried, block, ...(await heldBlocks(driver))]))
   if (moved.kind !== "written" || moved.value === null) return { kind: "failed", why: `its ports were taken and no other block is free: ${up.why}` }
   await reblock(driver.world, held.workdir, project, moved.value)
-  return upWithin(tend, driver, held, moved.value, [...tried, block])
+  return upWithin(tend, driver, held, moved.value, [...tried, block], false)
 }
 
 const startedUp = async (tend: Tend, driver: Driver, claimed: Claimed): Promise<Up> => {
@@ -285,7 +301,7 @@ const startedUp = async (tend: Tend, driver: Driver, claimed: Claimed): Promise<
   if (worktree === null) return { kind: "failed", why: "the worktree it is built from is no longer known on this machine" }
   try {
     await prepare(driver.world, worktree, held.workdir, projectOf(held.tendy), claimed.block)
-    return await upWithin(tend, driver, held, claimed.block, [])
+    return await upWithin(tend, driver, held, claimed.block, [], claimed.reuse)
   } catch (error) {
     return { kind: "failed", why: wordsOf(error) }
   }
@@ -378,6 +394,8 @@ const checkedOut = async (tend: Tend, driver: Driver, claimed: Claimed, recipe: 
   if (recipe.seed.length === 0 || built.seeded !== null) return { up, env, built }
   const seeded = await seed(driver, worktree, recipe.seed, envLinesOf(recipe, connect))
   if (seeded.kind === "failed") return { up: { kind: "failed", why: seeded.why }, env, built }
+  const live = await serving(driver, projectOf(claimed.lease.tendy), connect)
+  if (live.kind !== "serving") return { up: { kind: "failed", why: live.why }, env, built }
   return { up, env, built: { ...built, seeded: recipe.seed } }
 }
 
@@ -669,7 +687,7 @@ export default defineToolkit({
       says: "Your database as it stands: none, being built (and whether it waits for room), ready with what connects to it, stopped after sitting unused, or failed with why.",
       input: {},
       onlyReads: true,
-      call: (tend) => heldAnswer(tend, callerTendy(tend)),
+      call: (tend) => heldAnswer(tend, callerTendy(tend), "read"),
     },
     release: {
       says: "Gives your database back: it is stopped and removed with its data, and nothing of it is left.",

@@ -418,16 +418,41 @@ const start = async (driver: Driver, workdir: string, project: string, needs: Ne
   }
 }
 
-export const bringUp = async (driver: Driver, workdir: string, project: string, needs: Needs): Promise<Up> => {
+export type Serving = { readonly kind: "serving" } | { readonly kind: "missing" | "unknown"; readonly why: string }
+
+const serves = (rows: readonly string[], container: string, address: string, target: number): boolean => {
+  const url = URL.parse(address)
+  if (url === null || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || !url.port) return false
+  const bindings = rows.find((row) => row.startsWith(`${container}\t`))?.split("\t")[1]
+  if (!bindings) return false
+  const hosts = url.hostname === "[::1]" ? ["::", "[::]", "[::1]"] : ["0.0.0.0", "127.0.0.1"]
+  return bindings.split(", ").some((binding) => hosts.some((host) => binding === `${host}:${url.port}->${target}/tcp`))
+}
+
+export const serving = async (driver: Driver, project: string, connect: Connect): Promise<Serving> => {
+  try {
+    const rows = linesOf(await docker(driver, ["ps", "--filter", labelled(project), "--format", "{{.Names}}\t{{.Ports}}"]))
+    if (!serves(rows, `supabase_db_${project}`, connect.dbUrl, 5432)) return { kind: "missing", why: "your database no longer serves its advertised port" }
+    if (connect.needs !== "db" && !serves(rows, `supabase_kong_${project}`, connect.apiUrl, 8000)) return { kind: "missing", why: "your API no longer serves its advertised port" }
+    return { kind: "serving" }
+  } catch (error) {
+    return { kind: "unknown", why: thrownWords(error) }
+  }
+}
+
+export const bringUp = async (driver: Driver, workdir: string, project: string, needs: Needs, reuse: boolean): Promise<Up> => {
   try {
     const before = await status(driver, workdir, needs)
-    if (before.kind === "short") await takeDown(driver, project)
-    const started = before.kind === "up" ? null : await start(driver, workdir, project, needs)
+    const resume = reuse && before.kind === "up"
+    if (!resume && before.kind !== "down") await takeDown(driver, project)
+    const started = resume ? null : await start(driver, workdir, project, needs)
     if (started !== null) return started
     const ids = await containersOf(driver, project)
     if (ids.length > 0) await docker(driver, ["update", "--restart=no", ...ids])
     const after = await status(driver, workdir, needs)
-    return after.kind === "up" ? after : { kind: "failed", why: `the database started, but ${after.why}` }
+    if (after.kind !== "up") return { kind: "failed", why: `the database started, but ${after.why}` }
+    const live = await serving(driver, project, after.connect)
+    return live.kind === "serving" ? after : { kind: "failed", why: live.why }
   } catch (error) {
     return { kind: "failed", why: thrownWords(error) }
   }
