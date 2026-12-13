@@ -567,13 +567,16 @@ const enqueued = async (tend: Tend, github: Client, ref: PrRef, facts: PrFacts):
   return wrote({ queued: ref.number, head: facts.head, position: read.kind === "decoded" ? (read.value.enqueuePullRequest.mergeQueueEntry?.position ?? null) : null })
 }
 
-export const merge = async (tend: Tend, ref: PrRef, how: MergeHow): Promise<Wrote> => {
+export const headMovedWords = (number: number, asked: string, shown: string): string => `#${number} is at ${shown.slice(0, 7)} now, not ${asked.slice(0, 7)} as asked: read it again with pr.view, and merge the head you mean; nothing was merged`
+
+export const merge = async (tend: Tend, ref: PrRef, how: MergeHow, head: string): Promise<Wrote> => {
   const who = await actRefusal(tend, ref, "merges")
   if (who !== null) return who
   const github = client(tend)
   const press = await pressing(tend, github, ref)
   if (press.kind === "refused") return press
   const { facts, record } = press
+  if (facts.head !== head) return invalid(headMovedWords(ref.number, head, facts.head))
   const refusal = firstOf([blocksRefusal(ref, "land yet", landBlocks(facts, press.rulings, thePerson(tend)).map((one) => one.why)), blockedRefusal(ref.number, record.blocked, facts.head, namesOf(tend))])
   if (refusal !== null) return denied(refusal)
   if (facts.queuePosition !== null) return wrote({ queued: ref.number, head: facts.head, position: facts.queuePosition })

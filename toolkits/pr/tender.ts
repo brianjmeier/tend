@@ -246,6 +246,8 @@ const mayWords = (act: string): string => `only its tender or the person's own p
 const recordedTender = async (tend: Tend, ref: PrRef): Promise<TendyId | null> =>
   (await known(tend)).filter((one) => sameRef(one.tending.pull, ref)).map((one) => tenderOf(tend, one.tending)).find((one) => one !== null) ?? null
 
+const keptGarden = async (tend: Tend, ref: PrRef): Promise<string | null> => (await known(tend)).find((one) => sameRef(one.tending.pull, ref))?.tending.garden ?? null
+
 export const actRefusal = async (tend: Tend, ref: PrRef, act: string): Promise<Refused | null> => {
   const acting = actingOf(tend)
   if (acting.kind === "person") return null
@@ -254,6 +256,7 @@ export const actRefusal = async (tend: Tend, ref: PrRef, act: string): Promise<R
   const tender = await recordedTender(tend, ref)
   if (me !== null && tender === me) return null
   if (me !== null && tender !== null && tend.madeBy.kind === "listener" && getTendy(tend.roster(), tender)?.parent === me) return null
+  if (me !== null && tender === null && tend.madeBy.kind === "offered" && (await keptGarden(tend, ref)) === me) return null
   if (tender === null) return denied(`nobody tends ${named(ref)}, and ${mayWords(act)}: take it first with pr.take`)
   const name = nameOf(tend, tender)
   return denied(`${name} tends ${named(ref)}, and ${mayWords(act)}: write to ${name} with messages.mail`)

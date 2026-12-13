@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import { actsFor, defineRole, defineToolkit, doneAll, refused, type Answer, type GatedCall, type Json, type Tend, type TendyId, type Toolkit } from "tend"
+import { actsFor, defineRole, defineToolkit, doneAll, refused, stampOf, type Answer, type GatedCall, type Json, type Tend, type TendyId, type Toolkit } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { answer, detailOf, handFacts, head, kindOf, ok, pull, signedIn, startOf, status, TEND, why, type Pull } from "../github/fixtures"
 import { allSent, doneOf, graphqlOk, lostAnswer, ONE, writesSent } from "./fixtures"
 import pr from "./index"
+import { headMovedWords } from "./landing"
 import github from "../github/index"
 
 const GRAPHQL = "https://api.github.com/graphql"
@@ -438,7 +439,7 @@ describe("a check blocks a pull request until it passes (39699bf6d, 2d029d9d8)",
     comments(g, 2)
     expect(doneOf(await blockAs(fixer, "check: deploy"))).toMatchObject({ wrote: ["auto-merge off", "draft"], blockedBy: ["check: deploy"] })
     shows(g)
-    const merged = await call(fixer, "pr.merge", { ...ONE, how: "squash" })
+    const merged = await call(fixer, "pr.merge", { ...ONE, how: "squash", head: head(1, 1) })
     shows(g, DRAFT)
     const readied = await call(g.press(g.home), "pr.ready", ONE)
     expect([why(merged), why(readied)]).toEqual([blockedWords("check: deploy"), blockedWords("check: deploy")])
@@ -476,7 +477,7 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     await metAtFirstHead(g, g.wear("fixer"))
     const person = g.press(g.home)
     shows(g, pushed)
-    const merged = await call(person, "pr.merge", { ...ONE, how: "squash" })
+    const merged = await call(person, "pr.merge", { ...ONE, how: "squash", head: head(1, 2) })
     shows(g, pushed, DRAFT)
     const readied = await call(person, "pr.ready", ONE)
     expect([kindOf(merged), why(merged)]).toEqual(["denied", blockedWords("preview")])
@@ -491,7 +492,7 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     await metAtFirstHead(g, fixer)
     shows(g)
     g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: head(1, 1) }))
-    expect(doneOf(await call(fixer, "pr.merge", { ...ONE, how: "squash" }))).toEqual({ merged: 1, head: head(1, 1), how: "squash" })
+    expect(doneOf(await call(fixer, "pr.merge", { ...ONE, how: "squash", head: head(1, 1) }))).toEqual({ merged: 1, head: head(1, 1), how: "squash" })
     expect(allSent(g).at(-1)).toEqual({ method: "PUT", url: MERGE, body: { merge_method: "squash", sha: head(1, 1) } })
   })
 
@@ -505,13 +506,27 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
 
   const QUEUED: Pull = { isMergeQueueEnabled: true }
 
+  test("a merge names the head it merges: once GitHub shows another, it is refused naming both heads, and neither a merge nor the queue is sent", async () => {
+    const { g, fixer } = await tendedAndMet()
+    shows(g, { headRefOid: head(1, 2) })
+    const direct = await call(fixer, "pr.merge", { ...ONE, how: "squash", head: head(1, 1) })
+    shows(g, QUEUED, { headRefOid: head(1, 2) })
+    const queued = await call(fixer, "pr.merge", { ...ONE, how: "squash", head: head(1, 1) })
+    expect([kindOf(direct), why(direct), kindOf(queued), allSent(g).some((sent) => sent.method === "PUT" || queryOf(sent.body).includes("enqueuePullRequest"))]).toEqual([
+      "invalid",
+      headMovedWords(ONE.number, head(1, 1), head(1, 2)),
+      "invalid",
+      false,
+    ] as never)
+  })
+
   test("where the base takes a merge queue, the press joins the queue at that head and never tries the direct merge; what blocked it stays until it lands", async () => {
     const { g } = planted()
     const person = g.press(g.home)
     await metAtFirstHead(g, person)
     shows(g, QUEUED)
     answer(g.world.http, graphqlOk({ enqueuePullRequest: { mergeQueueEntry: { position: 3 } } }))
-    expect(doneOf(await call(person, "pr.merge", { ...ONE, how: "squash" }))).toEqual({ queued: 1, head: head(1, 1), position: 3 })
+    expect(doneOf(await call(person, "pr.merge", { ...ONE, how: "squash", head: head(1, 1) }))).toEqual({ queued: 1, head: head(1, 1), position: 3 })
     expect(allSent(g).at(-1)?.body).toMatchObject({ query: expect.stringContaining("enqueuePullRequest"), variables: { id: NODE, head: head(1, 1) } })
     expect(did(g)).not.toContain("merge")
     expect(await g.keys("pr")).toContain("pr:o/r#1")
@@ -521,7 +536,7 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     const { g, fixer } = await tendedAndMet()
     shows(g, QUEUED, { mergeQueueEntry: { position: 2 } })
     const before = allSent(g).length
-    expect(doneOf(await call(fixer, "pr.merge", { ...ONE, how: "squash" }))).toEqual({ queued: 1, head: head(1, 1), position: 2 })
+    expect(doneOf(await call(fixer, "pr.merge", { ...ONE, how: "squash", head: head(1, 1) }))).toEqual({ queued: 1, head: head(1, 1), position: 2 })
     expect(allSent(g).slice(before).some((sent) => sent.method === "PUT" || queryOf(sent.body).includes("enqueuePullRequest"))).toBe(false)
   })
 
@@ -529,7 +544,7 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     const { g, fixer } = await tendedAndMet()
     shows(g, QUEUED)
     answer(g.world.http, ok({ data: null, errors: [{ type: "UNPROCESSABLE", path: ["enqueuePullRequest"], message: "Pull request is not mergeable" }] }))
-    expect(why(await call(fixer, "pr.merge", { ...ONE, how: "squash" }))).toContain("Pull request is not mergeable")
+    expect(why(await call(fixer, "pr.merge", { ...ONE, how: "squash", head: head(1, 1) }))).toContain("Pull request is not mergeable")
   })
 
   test("a merged pull request is blocked by nothing afterwards: what blocked it is forgotten", async () => {
@@ -538,7 +553,7 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     await metAtFirstHead(g, person)
     shows(g)
     g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: head(1, 1) }))
-    expect(doneOf(await call(person, "pr.merge", { ...ONE, how: "squash" }))).toEqual({ merged: 1, head: head(1, 1), how: "squash" })
+    expect(doneOf(await call(person, "pr.merge", { ...ONE, how: "squash", head: head(1, 1) }))).toEqual({ merged: 1, head: head(1, 1), how: "squash" })
     shows(g)
     expect(doneOf(await call(person, "pr.gates", ONE)).blocked).toEqual([])
     expect(await g.keys("pr")).not.toContain("pr:o/r#1")
@@ -566,9 +581,9 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     comments(g, 1)
     expect(doneOf(await call(person, "pr.draft", { ...ONE, blockedBy: "waiting on legal" }))).toMatchObject({ draft: 1, sent: true, dequeued: false, wrote: ["auto-merge off"], blockedBy: ["the person: waiting on legal"] })
     shows(g)
-    const byTender = await call(fixer, "pr.merge", { ...ONE, how: "squash" })
+    const byTender = await call(fixer, "pr.merge", { ...ONE, how: "squash", head: head(1, 1) })
     shows(g)
-    const byPerson = await call(person, "pr.merge", { ...ONE, how: "squash" })
+    const byPerson = await call(person, "pr.merge", { ...ONE, how: "squash", head: head(1, 1) })
     shows(g, DRAFT)
     const readied = await call(fixer, "pr.ready", ONE)
     expect([why(byTender), why(byPerson), why(readied)]).toEqual([blockedWords("the person: waiting on legal"), blockedWords("the person: waiting on legal"), blockedWords("the person: waiting on legal")])
@@ -738,7 +753,7 @@ describe("who merges a pull request (AFTER-126)", () => {
     const holder = g.wear("fixer")
     const other = g.wear("fixer")
     await call(holder, "pr.take", ONE)
-    const merged = await call(other, "pr.merge", { ...ONE, how: "squash" })
+    const merged = await call(other, "pr.merge", { ...ONE, how: "squash", head: head(1, 1) })
     expect([kindOf(merged), why(merged), g.world.http.sent()]).toEqual([
       "denied",
       `${nameOf(holder)} tends o/r#1, and only its tender or the person's own press merges it: write to ${nameOf(holder)} with messages.mail`,
@@ -748,7 +763,7 @@ describe("who merges a pull request (AFTER-126)", () => {
 
   test("with Safety on, a supervisor allowing a Tendy's merge does not make it the tender: it is refused naming pr.take, and GitHub is not called", async () => {
     const { g } = plantedWith([onWords])
-    const merged = await call(g.wear("fixer"), "pr.merge", { ...ONE, how: "squash" })
+    const merged = await call(g.wear("fixer"), "pr.merge", { ...ONE, how: "squash", head: head(1, 1) })
     expect([kindOf(merged), why(merged), g.world.http.sent()]).toEqual(["denied", "nobody tends o/r#1, and only its tender or the person's own press merges it: take it first with pr.take", []] as never)
   })
 })
@@ -767,7 +782,7 @@ describe("a listener of the Tendy that started a pull request's tender merges it
           every: 60_000,
           when: async () => (heard.length === 0 ? "once" : null),
           then: async (tend: Tend) => {
-            heard.push(await tend.call("pr.merge", { ...ONE, how: "squash" }))
+            heard.push(await tend.call("pr.merge", { ...ONE, how: "squash", head: head(1, 1) }))
             return { kind: "settled" as const }
           },
         },
@@ -791,8 +806,8 @@ describe("a listener of the Tendy that started a pull request's tender merges it
     const started = await starter.start({ role: "fixer", parent: actsFor(starter.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const fixer = g.tendOf((started.kind === "done" ? started.done.started : "") as TendyId)
     await call(fixer, "pr.take", ONE)
-    const own = await call(starter, "pr.merge", { ...ONE, how: "squash" })
-    const other = await call(g.wear("fixer"), "pr.merge", { ...ONE, how: "squash" })
+    const own = await call(starter, "pr.merge", { ...ONE, how: "squash", head: head(1, 1) })
+    const other = await call(g.wear("fixer"), "pr.merge", { ...ONE, how: "squash", head: head(1, 1) })
     shows(g)
     g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: head(1, 1) }))
     await g.advance(60_000)
@@ -881,7 +896,7 @@ describe("pr.resolveBot (bf0247ffd)", () => {
 
 describe("a Tendy that no longer tends a pull request, or never tended it, neither merges nor closes it (AFTER-126)", () => {
   const acts = async (tend: Tend): Promise<readonly (readonly [string, string])[]> => {
-    const merged = await call(tend, "pr.merge", { ...ONE, how: "squash" })
+    const merged = await call(tend, "pr.merge", { ...ONE, how: "squash", head: head(1, 1) })
     const closed = await call(tend, "pr.close", ONE)
     return [
       [kindOf(merged), why(merged)],
@@ -944,7 +959,7 @@ describe("only a tending pr recorded decides a merge or a close, never a pull-re
     `nobody tends o/r#1, and only its tender or the person's own press ${act} it: take it first with pr.take`,
   ]
   const acts = async (tend: Tend): Promise<readonly (readonly [string, string])[]> => {
-    const merged = await call(tend, "pr.merge", { ...ONE, how: "squash" })
+    const merged = await call(tend, "pr.merge", { ...ONE, how: "squash", head: head(1, 1) })
     const closed = await call(tend, "pr.close", ONE)
     return [
       [kindOf(merged), why(merged)],
@@ -1117,5 +1132,100 @@ describe("two keeps racing (fix round)", () => {
       .slice(from)
       .flatMap((sent) => (sent.url === GRAPHQL && !queryOf(sent.body).trimStart().startsWith("query") ? [WRITES.find(([mutation]) => queryOf(sent.body).includes(mutation))?.[1] ?? "?"] : []))
     expect(writes).toEqual(["ready", "autoMergeOn", "autoMergeOff", "draft"])
+  })
+})
+
+describe("an option another toolkit offered on its ask acts in pr as the Tendy it was offered by, never as the person", () => {
+  const picker = defineToolkit({
+    id: "picker",
+    name: "Picker",
+    settings: [],
+    secrets: [],
+    words: {},
+    tools: {
+      raise: {
+        says: "Raises an ask whose one option acts on a pull request.",
+        input: { call: "string" },
+        onlyReads: false,
+        call: async (tend: Tend, input: { readonly call: string }) =>
+          tend.trouble({
+            key: `pick-${input.call}`,
+            holdsUp: null,
+            context: "Pick it.",
+            questions: [{ question: "Do it?", options: [{ label: "Do it", consequence: "It is done.", lean: true, whole: null, call: { tool: "picker.act", input: { call: input.call } } }], several: false }],
+            wait: { kind: "nothing" },
+            answerBy: stampOf(tend.world.clock.now() + 60_000),
+            field: { kind: "choice" },
+          }),
+      },
+      act: {
+        says: "Calls the pr tool its ask offered.",
+        input: { call: "string" },
+        onlyReads: false,
+        call: async (tend: Tend, input: { readonly call: string }) => tend.call(input.call, input.call === "pr.merge" ? { ...ONE, how: "squash", head: head(1, 1) } : ONE),
+      },
+    },
+    listens: [],
+    publishes: {},
+    base: false,
+    supervises: null,
+    skills: [],
+    components: {},
+    results: [],
+    ended: async () => {},
+  })
+  const lead = defineRole({ id: "lead", tools: [...CALLS, "picker.raise"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+  const plantedPicking = (): Garden => {
+    const g = garden({ toolkits: [github, planting, picker], roles: [role("fixer"), lead] })
+    signedIn(g.world.processes, "t0ken")
+    return g
+  }
+  const tookUnder = async (g: Garden, by: Tend): Promise<TendyId> => {
+    const started = await by.start({ role: "fixer", parent: actsFor(by.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const fixer = (started.kind === "done" ? started.done.started : "") as TendyId
+    await call(g.tendOf(fixer), "pr.take", ONE)
+    return fixer
+  }
+  const picked = async (g: Garden, by: Tend, tool: string): Promise<readonly string[]> => {
+    await call(by, "picker.raise", { call: tool })
+    const answered = await g.answer(g.record().asks.at(-1)!.id, "Do it")
+    return answered.kind === "refused" ? [kindOf(answered), why(answered)] : [answered.kind]
+  }
+  const writes = (g: Garden): readonly string[] => allSent(g).filter((sent) => sent.method !== "GET" && !(sent.url === GRAPHQL && queryOf(sent.body).trimStart().startsWith("query"))).map((sent) => sent.method)
+
+  test("on a pull request nobody tends, kept in that Tendy's own garden, it merges and closes", async () => {
+    const merging = plantedPicking()
+    const mergingHead = merging.wear("lead")
+    await merging.leave(await tookUnder(merging, mergingHead), { kind: "person" })
+    shows(merging)
+    merging.world.http.respond("PUT", MERGE, ok({ merged: true, sha: head(1, 1) }))
+    const closing = plantedPicking()
+    const closingHead = closing.wear("lead")
+    await closing.leave(await tookUnder(closing, closingHead), { kind: "person" })
+    closing.world.http.respond("PATCH", `${REST}/pulls/1`, ok({ html_url: "https://github.com/o/r/pull/1" }))
+    expect([await picked(merging, mergingHead, "pr.merge"), writes(merging), await picked(closing, closingHead, "pr.close"), writes(closing)]).toEqual([["done"], ["PUT"], ["done"], ["PATCH"]] as never)
+  })
+
+  test("on a pull request a Tendy tends, even one it started, or one nobody tends kept in another garden, it is refused and GitHub is not written to", async () => {
+    const tended = plantedPicking()
+    const tendedHead = tended.wear("lead")
+    const fixer = await tookUnder(tended, tendedHead)
+    const name = tended.roster.roster().entries.find((one) => one.id === fixer)!.name
+    const elsewhere = plantedPicking()
+    const other = elsewhere.wear("lead")
+    await elsewhere.leave(await tookUnder(elsewhere, other), { kind: "person" })
+    const mine = elsewhere.wear("lead")
+    const refusedAs = (holder: string | null, act: string): readonly string[] => [
+      "denied",
+      holder === null ? `nobody tends o/r#1, and only its tender or the person's own press ${act} it: take it first with pr.take` : `${holder} tends o/r#1, and only its tender or the person's own press ${act} it: write to ${holder} with messages.mail`,
+    ]
+    expect([await picked(tended, tendedHead, "pr.merge"), await picked(tended, tendedHead, "pr.close"), writes(tended), await picked(elsewhere, mine, "pr.merge"), await picked(elsewhere, mine, "pr.close"), writes(elsewhere)]).toEqual([
+      refusedAs(name, "merges"),
+      refusedAs(name, "closes"),
+      [],
+      refusedAs(null, "merges"),
+      refusedAs(null, "closes"),
+      [],
+    ] as never)
   })
 })

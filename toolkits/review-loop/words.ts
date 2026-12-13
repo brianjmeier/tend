@@ -4,19 +4,18 @@ export const ROUNDS_AT_MOST = 3
 
 const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
 
+const shortOf = (head: string): string => head.slice(0, 7)
+
 export const reviewerGoneKey = (tendy: string): string => `reviewer-ended-${tendy}`
 
-export const reviewerGoneTrouble = (name: string, tendy: string, now: number): Trouble => ({
+export const reviewerGoneTrouble = (name: string, tendy: string, head: string, round: number, now: number): Trouble => ({
   key: reviewerGoneKey(tendy),
   holdsUp: `the review of ${name}'s work`,
-  context: `The Reviewer of ${name}'s work ended before it posted its review, so that work is not reviewed.`,
+  context: `The Reviewer of ${name}'s work ended before it posted its review, so that work is not reviewed, and it does not land unreviewed.`,
   questions: [
     {
-      question: `What should ${name} do?`,
-      options: [
-        { label: "Hand it in again", consequence: `${name} hands its work in again, and its Reviewer reads it.`, lean: true, whole: null, call: null },
-        { label: "Go on unreviewed", consequence: `${name} carries on, and no review starts.`, lean: false, whole: null, call: null },
-      ],
+      question: `What should ${name}'s work do?`,
+      options: [{ label: "Hand it in again", consequence: `A new Reviewer reads ${name}'s work at ${shortOf(head)}, round ${round}.`, lean: true, whole: null, call: { tool: "review-loop.reviewAgain", input: { tendy, head, round } } }],
       several: false,
     },
   ],
@@ -34,10 +33,7 @@ export const roundsTrouble = (name: string, tendy: string, now: number): Trouble
   questions: [
     {
       question: `What should ${name} do?`,
-      options: [
-        { label: "Wait for me", consequence: `${name} waits while you read its work yourself.`, lean: true, whole: null, call: null },
-        { label: "Go on unreviewed", consequence: `${name} carries on, and no review starts.`, lean: false, whole: null, call: null },
-      ],
+      options: [{ label: "Wait for me", consequence: `${name}'s work waits while you read it yourself, and it does not land unreviewed.`, lean: true, whole: null, call: null }],
       several: false,
     },
   ],
@@ -51,8 +47,6 @@ export const roundsLetter = (name: string): string => `${name} handed its work i
 export const reviewerGoneLetter = (name: string): string => `The Reviewer of ${name}'s work ended before its review: the person is asked what comes next.`
 
 export const landedLetter = (url: string): string => `${url} landed.`
-
-const shortOf = (head: string): string => head.slice(0, 7)
 
 export const landsByYouTrouble = (url: string, number: number, head: string, reasons: readonly string[], now: number): Trouble => ({
   key: `lands-by-you-${number}-${head}`,
@@ -72,11 +66,13 @@ export const landsByYouTrouble = (url: string, number: number, head: string, rea
 
 const contextOf = (url: string, head: string, approvedAt: string, reasons: readonly string[]): string => {
   if (head !== approvedAt) return `${url} moved to ${shortOf(head)} after it was approved at ${shortOf(approvedAt)}, and its Builder ended, so nobody reviews or merges it. Review it and merge it yourself at ${url}, or leave it.`
-  if (reasons.length === 0) return `${url} is approved at ${shortOf(head)} and nothing holds it, but its Builder ended, so Tend does not merge it. Merge it yourself at ${url}, or leave it.`
+  if (reasons.length === 0) return `${url} is approved at ${shortOf(head)} and nothing holds it, but its Builder ended, so Tend merges it only on your word.`
   return [`${url} is approved at ${shortOf(head)}, but its Builder ended, so Tend does not merge it. Only you can clear what holds it:`, ...reasons.map((one) => `- ${one}`), `Clear them and merge it yourself at ${url}, or leave it.`].join("\n")
 }
 
 export const builderEndedKey = (number: number, head: string): string => `builder-ended-${number}-${head}`
+
+const LEAVE_IT = { label: "Leave it", consequence: "It stays open and unmerged, and Tend asks nothing more about it at this head.", lean: false, whole: null, call: null }
 
 export const builderEndedTrouble = (url: string, number: number, head: string, approvedAt: string, reasons: readonly string[], now: number): Trouble => ({
   key: builderEndedKey(number, head),
@@ -85,10 +81,10 @@ export const builderEndedTrouble = (url: string, number: number, head: string, a
   questions: [
     {
       question: `What becomes of ${url}?`,
-      options: [
-        { label: "I merge it", consequence: `You merge it at ${url}, and the board reads it landed once GitHub has merged it.`, lean: true, whole: null, call: null },
-        { label: "Leave it", consequence: `It stays open and unmerged, and Tend asks nothing more about it at this head.`, lean: false, whole: null, call: null },
-      ],
+      options:
+        head === approvedAt && reasons.length === 0
+          ? [{ label: "Merge it", consequence: `Tend merges it at ${shortOf(head)} by squash, or joins the merge queue there, and the board reads it landed once GitHub has merged it.`, lean: true, whole: null, call: { tool: "review-loop.merge", input: { number, head } } }, LEAVE_IT]
+          : [{ ...LEAVE_IT, lean: true }],
       several: false,
     },
   ],
@@ -96,6 +92,14 @@ export const builderEndedTrouble = (url: string, number: number, head: string, a
   answerBy: stampOf(now + ANSWER_WITHIN_MS),
   field: { kind: "choice" },
 })
+
+export const MOVED_SINCE_ASKED = "the work moved since the person was asked, so nothing was done"
+
+export const HANDED_IN_AGAIN_WHY = "its work was handed in again since, so nothing waits on the Reviewer that ended"
+
+export const NO_REVIEW_WAITS_WHY = "its Builder ended or its pull request is no longer open, so nothing waits on the Reviewer that ended"
+
+export const PICKED_BY_THE_PERSON = "this runs on the person's word, picked on the loop's ask or called by them, never routed by a Tendy"
 
 export const STILL_DRAFT = "it is still a draft: mark it ready for review"
 
@@ -170,6 +174,10 @@ export const START_SAYS = `Starts a Builder in your garden for one ticket of a p
 export const DROP_SAYS = "Drops a ticket of yours that waits, by its key, once the person asks you to: it starts no Builder, leaves your board's graph, and the ask about it closes. A ticket another one waits on is dropped after that one."
 
 export const TAKE_SAYS = "Puts work already in progress in the loop: tendy is a Tendy one level down in your garden that tends the pull request owner/repo#number, such as a Fixer on one that already exists. It keeps its role, and a Reviewer is assigned that pull request now and at each new head it shows, posting its review on it."
+
+export const REVIEW_AGAIN_SAYS = "Runs when the person picks Hand it in again on the ask a Reviewer gone raised: a new Reviewer under your garden reads the work tendy handed in at head, round round. The same again answers the same Reviewer, and work that moved since is refused. It runs on the person's word only, never yours."
+
+export const MERGE_SAYS = "Runs when the person picks Merge it on the ask a Builder that ended raised: the approved pull request number of your garden is merged by squash at head through pr.merge, once nothing holds it. Merged already it answers so, and one that moved since, or that someone tends now, is refused. It runs on the person's word only, never yours."
 
 export const FLOW_NAME = "Who builds what"
 
