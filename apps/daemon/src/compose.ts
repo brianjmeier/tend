@@ -593,7 +593,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
   const automationsFor = (tendy: TendyId): Automations => (lookingFor(tendy).kind === "looks" ? "on" : "off")
   const paced = pacing({
-    sleepers: () => roster.roster().entries.filter((entry) => entry.snooze.kind === "snoozed"),
+    sleepers: () => roster.sleepers(),
     cut: () => new Set(roster.cut().map((one) => one.tendy)),
     atOnce: () => {
       const home = roster.root()

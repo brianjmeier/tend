@@ -261,6 +261,7 @@ export type Tendies = {
   above(tendy: TendyId, at: AboveAt | null): Promise<Above>
   waitsFor(tendy: TendyId, why: HeldWhy): string
   backyard(): TendyId | null
+  sleepers(): readonly Pick<Live, "id" | "helping">[]
   snoozes(): Snoozes
   grewIn(tendy: TendyId): TendyId | null
   snoozeInto(snoozing: SnoozingInto): Promise<SnoozedInto>
@@ -2867,6 +2868,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   return {
     backyard: () => backyardId,
+    sleepers: () => alive().filter((entry) => asleepAbove(entry.id) !== null),
     snoozes: () => snoozed,
     grewIn: grewInto,
     snoozeInto,
