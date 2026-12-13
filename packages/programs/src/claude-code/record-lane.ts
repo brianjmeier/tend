@@ -98,6 +98,7 @@ const lane = async (scenario: Scenario, executable: string): Promise<number> => 
   const world: World = { ...real, env: cleanEnv(real.env), processes: tapped(real.processes, executable, (kept) => { traffic.push(kept) }, inputs) }
   const made = `/tmp/tend-record-${real.ids.mint()}`
   await real.files.createDirAll(`${made}/work`)
+  await real.files.createDirAll(`${made}/run`)
   const root = await real.files.canonicalize(made)
   const program = claudeCode(world, { name: CLAUDE_CODE, executable, homes: `${made}/homes`, spent: NO_SIGNS })
   const heard: ProgramEvent[] = []

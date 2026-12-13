@@ -5,6 +5,7 @@ import { CredentialName, Effort, NONE, resumeToken, tendGuidance, type LaunchPla
 import { serverName } from "../server"
 import { gateSettings, launchArgs, launchEnv, mcpConfig, refusal, toolsAt, versionRefusal } from "./launch"
 import { installUnder } from "../../../world/src/install"
+import { realWorld } from "../../../world/src/real"
 
 const SECRET = "0123456789abcdef0123456789abcdef"
 const SERVER = "tend_00112233445566ff"
@@ -40,7 +41,7 @@ describe("a launch's argument list", () => {
       "--permission-prompt-tool",
       "stdio",
       "--settings",
-      gateSettings(SERVER, HOOK, []),
+      gateSettings(SERVER, HOOK, "/runs/run-1", []),
       "--dangerously-skip-permissions",
     ])
   })
@@ -70,7 +71,7 @@ describe("a launch's argument list", () => {
   test("turns off the .mcp.json servers the person has not approved in the settings that carry the hook, and no other server", () => {
     const args = launchArgs(plan({}), SERVER, ["probe", "shared-db"])
     expect(flag(args, "--settings").map((settings) => JSON.parse(settings).disabledMcpjsonServers)).toEqual([["probe", "shared-db"]])
-    expect(args.filter((arg) => arg.includes("probe"))).toEqual([gateSettings(SERVER, HOOK, ["probe", "shared-db"])])
+    expect(args.filter((arg) => arg.includes("probe"))).toEqual([gateSettings(SERVER, HOOK, "/runs/run-1", ["probe", "shared-db"])])
   })
 
   test("skips Claude Code's own permission prompts only with the hook in place", () => {
@@ -81,17 +82,38 @@ describe("a launch's argument list", () => {
 })
 
 describe("the hook a launch names", () => {
-  const settings = JSON.parse(gateSettings(SERVER, HOOK, [])) as { hooks: { PreToolUse: { matcher: string; hooks: unknown[] }[] } }
+  const settings = JSON.parse(gateSettings(SERVER, HOOK, "/runs/run-1", [])) as { hooks: { PreToolUse: { matcher: string; hooks: unknown[] }[] } }
 
   test("says hooks stay on, so a repository's own settings cannot switch the gate off", () => {
     expect((settings as { disableAllHooks?: unknown }).disableAllHooks).toBe(false)
   })
 
-  test("is one PreToolUse command in exec form, command and args, that blocks the call when it fails or times out", () => {
+  test("is one PreToolUse command in exec form, command and args, that starts the helper in the run's own folder and blocks the call when it fails or times out", () => {
     const [entry] = settings.hooks.PreToolUse
     expect(settings.hooks.PreToolUse).toHaveLength(1)
-    expect(entry?.hooks).toEqual([{ type: "command", command: HOOK.command, args: HOOK.args, timeout: 150, onFailure: "block" }])
+    expect(entry?.hooks).toEqual([{ type: "command", command: "/bin/sh", args: ["-c", 'cd -- "$1" && shift && exec "$@"', "sh", "/runs/run-1", HOOK.command, ...HOOK.args], timeout: 150, onFailure: "block" }])
     expect(JSON.stringify(settings)).not.toContain(SECRET)
+  })
+
+  test("runs the helper in the run's own folder whatever folder Claude Code stands in, passing its input through, and fails when that folder is gone", async () => {
+    const world = realWorld()
+    const run = `${(world.env.var("TMPDIR") ?? "/tmp").replace(/\/+$/, "")}/tend-claude-hook-${world.ids.mint()}`
+    await world.files.createDirAll(run)
+    try {
+      const ran = async (folder: string): Promise<readonly [string, string]> => {
+        const [entry] = (JSON.parse(gateSettings(SERVER, { command: "/bin/sh", args: ["-c", 'printf "%s|" "$(pwd -P)"; cat'], env: {} }, folder, [])) as { hooks: { PreToolUse: { hooks: { command: string; args: string[] }[] }[] } }).hooks.PreToolUse[0]!.hooks
+        const out = await world.processes.run({ program: entry!.command, args: entry!.args, cwd: "/", env: [["PATH", "/usr/bin:/bin"]], stdin: new TextEncoder().encode("the call") }, null)
+        return [out.exit.kind === "code" ? String(out.exit.code) : out.exit.kind, new TextDecoder().decode(out.stdout)]
+      }
+      const [code, said] = await ran(run)
+      expect([code, said.split("|")[1]]).toEqual(["0", "the call"])
+      const real = await world.processes.run({ program: "/bin/sh", args: ["-c", "pwd -P"], cwd: run, env: [], stdin: new Uint8Array() }, null)
+      expect(said.split("|")[0]).toBe(new TextDecoder().decode(real.stdout).trim())
+      const [goneCode] = await ran(`${run}/gone`)
+      expect(goneCode).not.toBe("0")
+    } finally {
+      await world.files.remove(run)
+    }
   })
 
   test("skips exactly the tools of Tend's own server for this launch, and no other tend-named server", () => {

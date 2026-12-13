@@ -27,9 +27,11 @@ const script = (source: string): Hook => ({ command: process.execPath, args: ["-
 
 const printing = (stdout: string, code: number): Hook => script(`process.stdout.write(${JSON.stringify(stdout)}); process.exit(${code})`)
 
-const handlersOf = async (hook: Hook): Promise<ReadonlyMap<string, Handler>> => {
-  const path = `${folder}/${world.ids.mint()}/tend.ts`
-  await world.files.writeAtomic(path, new TextEncoder().encode(addOn(SERVER, MCP, hook, GUIDANCE, PATIENCE_MS)))
+const runFolder = (): string => `${folder}/${world.ids.mint()}`
+
+const handlersOf = async (hook: Hook, run: string = runFolder()): Promise<ReadonlyMap<string, Handler>> => {
+  const path = `${run}/tend.ts`
+  await world.files.writeAtomic(path, new TextEncoder().encode(addOn(SERVER, MCP, hook, run, GUIDANCE, PATIENCE_MS)))
   const handlers = new Map<string, Handler>()
   const pi = { registerMcpServer: () => {}, on: (name: string, handler: Handler) => { handlers.set(name, handler) } }
   const loaded = (await import(path)) as { readonly default: (pi: unknown) => void }
@@ -50,6 +52,13 @@ describe("Tend's add-on holds every one of Pi's tool calls on the plan's hook", 
     const echoed = await asked(script("const q = await Bun.stdin.text(); process.stdout.write(JSON.stringify({ block: true, reason: q }))"))
     expect(JSON.parse(echoed?.reason ?? "")).toEqual({ tool: "bash", input: { command: "true" }, cwd: "/work/tendy" })
     expect(await asked(printing(hookAnswer({ kind: "allow" }).stdout, 0))).toBeUndefined()
+  })
+
+  test("starts the helper in the run's own folder, so a checkout deleted under Pi never takes the gate down, and still names the call's folder", async () => {
+    const run = runFolder()
+    const where = script(`const { realpathSync } = await import("node:fs"); const q = JSON.parse(await Bun.stdin.text()); process.stdout.write(JSON.stringify({ block: true, reason: JSON.stringify([realpathSync(process.cwd()) === realpathSync(${JSON.stringify(run)}), q.cwd]) }))`)
+    const judged = await ((await handlersOf(where, run)).get("tool_call") as ToolCall)(bash("true"), { cwd: "/work/tendy" })
+    expect(JSON.parse(judged?.reason ?? "")).toEqual([true, "/work/tendy"])
   })
 
   test("blocks on the gate's refusal with its reason, which reads as a blocked tool row", async () => {

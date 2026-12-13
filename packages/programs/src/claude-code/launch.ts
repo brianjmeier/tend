@@ -30,13 +30,15 @@ export const mcpConfig = (server: string, mcp: McpServer): string => {
   return JSON.stringify({ mcpServers: { [server]: { type: "stdio", command: mcp.command, args: mcp.args, env, alwaysLoad: true } } })
 }
 
-export const gateSettings = (server: string, hook: Hook, unapproved: readonly string[]): string => {
-  const command = { type: "command", command: hook.command, args: hook.args, timeout: HOOK_TIMEOUT_SECONDS, onFailure: "block" }
+const FROM_FOLDER = 'cd -- "$1" && shift && exec "$@"'
+
+export const gateSettings = (server: string, hook: Hook, runFolder: string, unapproved: readonly string[]): string => {
+  const command = { type: "command", command: "/bin/sh", args: ["-c", FROM_FOLDER, "sh", runFolder, hook.command, ...hook.args], timeout: HOOK_TIMEOUT_SECONDS, onFailure: "block" }
   return JSON.stringify({ disableAllHooks: false, disabledMcpjsonServers: unapproved, hooks: { PreToolUse: [{ matcher: `^(?!mcp__${server}__)`, hooks: [command] }] } })
 }
 
 const gating = (plan: LaunchPlan, server: string, unapproved: readonly string[]): readonly string[] =>
-  plan.hook === null ? [] : ["--settings", gateSettings(server, plan.hook, unapproved), "--dangerously-skip-permissions"]
+  plan.hook === null ? [] : ["--settings", gateSettings(server, plan.hook, plan.folder, unapproved), "--dangerously-skip-permissions"]
 
 const builtIn = (plan: LaunchPlan): readonly string[] => (plan.programTools === "none" ? ["--tools", ""] : [])
 

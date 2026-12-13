@@ -845,8 +845,10 @@ const onStandIn = async (): Promise<{ readonly running: Running; readonly events
   const root = await mkdtemp(`${tmpdir()}/tend-asks-`)
   folders.push(root)
   await writeFile(`${root}/hook.ts`, ALLOWING_HOOK)
+  const run = await mkdtemp(`${tmpdir()}/tend-asks-run-`)
+  folders.push(run)
   const end = new AbortController()
-  const live: LaunchPlan = { ...plan(), cwd: root, folder: `${root}-run`, mcp: { command: "/nonexistent/tend-asks-mcp", args: [], env: { TEND_TENDY_TOKEN: SECRET } }, hook: { command: process.execPath, args: [`${root}/hook.ts`], env: { TEND_TENDY_TOKEN: SECRET } } }
+  const live: LaunchPlan = { ...plan(), cwd: root, folder: run, mcp: { command: "/nonexistent/tend-asks-mcp", args: [], env: { TEND_TENDY_TOKEN: SECRET } }, hook: { command: process.execPath, args: [`${root}/hook.ts`], env: { TEND_TENDY_TOKEN: SECRET } } }
   const launch = await claudeCode(realWorld(), { name: CLAUDE_CODE, executable: STAND_IN, homes: "/homes", spent: NO_SIGNS }).launch(live, end.signal)
   if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
   return { running: launch.running, events: launch.running.events()[Symbol.asyncIterator](), end }

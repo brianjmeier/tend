@@ -48,6 +48,7 @@ const lane = async (executable: string): Promise<number> => {
   const world = { ...real, env: withoutKeys(real.env) }
   const made = `/tmp/tend-steer-lane-${real.ids.mint()}`
   await real.files.createDirAll(`${made}/work`)
+  await real.files.createDirAll(`${made}/run`)
   const root = await real.files.canonicalize(made)
   const program = claudeCode(world, { name: CLAUDE_CODE, executable, homes: `${root}/homes`, spent: NO_SIGNS })
   const route = { program: CLAUDE_CODE, credential: { kind: "own" } as const, model: ModelId.spelled("haiku"), effort: null }

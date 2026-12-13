@@ -99,7 +99,7 @@ export const opencode = (world: World, options: OpencodeOptions): Program => ({
     if (started.kind === "other") return missing(started.why)
     const at = toolsAt(server)
     const launched = { guidance: renderGuidance(plan.guidance, at), toolsAt: at, mcp: plan.mcp, hook: admission.hook }
-    const asking = { world, hook: admission.hook, env: hookEnv(admission.hook, daemon), cwd: plan.cwd }
+    const asking = { world, hook: admission.hook, env: hookEnv(admission.hook, daemon), cwd: plan.cwd, runFolder: plan.folder }
     const talk = conversation(started.piped, launched, asking, signal)
     const named = await opened(talk.rpc, plan, server)
     if (named.kind !== "opened") {
