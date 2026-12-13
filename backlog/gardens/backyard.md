@@ -375,6 +375,13 @@ Each one is written into a slice above, and Brian may overrule any of them. The 
 | Q38 | Do Home's own lists count the Backyard? | No. `startedOf(home)` leaves Backyards out for every reader (4.11), so Home's Running facts and a Home board's `tendies` list agree with the sidebar, where the Backyard stands apart from Home's gardens. |
 | Q39 | Does each Snooze press have a tooltip? | No. A menu row and a dialog press carry their words and the time they land on, and a tooltip would only repeat them; tooltips stay on glyph-only presses, as elsewhere in the kit. |
 | Q40 | In what order does a Backyard hold a garden with no wake of its own? | After every garden that has one. Only a Tendy the Backyard's own role starts could stand there without a snooze. |
+| Q41 | What starts a paced turn once a turn is free? | `Conversation.carry()`, which already starts a held queue once nothing holds it, so there is no `Conversations.release`. The pacer (`apps/daemon/src/snoozes/pace.ts`) recounts on every change the daemon's pulse sees: a turn ends, a program asks, a garden wakes or moves, Tend starts. It then carries the turns held longest while a turn is free, and every held turn of a garden that woke. |
+| Q42 | Which words say a turn waits? | The state, the row and the leaf say "waits for a free turn" (`A_FREE_TURN`), one quiet face beside R27's "waits for the wake". The queue line and the answer to whoever mailed say the longer "a free turn in this machine's Backyard, where 3 run at once". The sleeper's row shows either face on the line it already has under its name. |
+| Q43 | Which held turn starts first? | The one held longest, across the whole Backyard. |
+| Q44 | What do the person's words do while mail waits for a turn? | They start at once and go ahead of the held mail, which waits for the next free turn. |
+| Q45 | What happens to held words of a sleeper that Tend stopped with no turn open? | At start the pacer reads each sleeper's held words and opens their runs one at a time as turns come free, so a restart never opens more than the count. Cut turns are revived as before, and the revival is a delivery that goes through the paced hold. |
+| Q46 | How does `snooze.atOnce` show its values? | "No limit" for `"free"`, and the numbers 1 to 10 as themselves. |
+| Q47 | Does a turn that is still opening count? | Yes. From the moment it is chosen until its program runs, it holds a turn, so two mails that arrive at the same instant cannot both take the last free one. |
 
 ## 8. Risks
 
