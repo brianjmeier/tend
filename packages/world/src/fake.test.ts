@@ -160,6 +160,121 @@ describe("a world at rest", () => {
     await accepting.close()
     expect(bench.unanswered()).toEqual([])
   })
+
+  test("until waits on bytes still unread on one wire while another wire ends with bytes of its own unread, and answers once they are read", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const bench = resting(fake.clock, fake.clock.advance, 1)
+    const world = bench.world(fake.world)
+    const accepting = await world.sockets.accept("/link.sock")
+    if (accepting.kind !== "accepting") throw new Error("expected accepting")
+    const wires = accepting.wires.getReader()
+    const listing = await world.sockets.dial("/link.sock")
+    const other = await world.sockets.dial("/link.sock")
+    if (listing.kind !== "dialed" || other.kind !== "dialed") throw new Error("expected dialed")
+    const listingFar = (await wires.read()).value!
+    const otherFar = (await wires.read()).value!
+    await listing.wire.write(encoded("listing"))
+    await other.wire.write(encoded("gone"))
+    await otherFar.incoming.cancel()
+    let read = ""
+    let settled = false
+    const waiting = bench.until(MINUTE, async () => read, (seen) => seen !== "").then((seen) => { settled = true; return seen })
+    await loopTurns(5)
+    const whileUnread = { settled, unanswered: bench.unanswered() }
+    read = decoded((await listingFar.incoming.getReader().read()).value!)
+    expect([whileUnread, await waiting, bench.unanswered()]).toEqual([{ settled: false, unanswered: ["7 bytes written to a wire and not yet read"] }, "listing", []])
+    await accepting.close()
+  })
+
+  test("bytes a wire dialed from off the bench carries are not counted either way, so they never cancel the count of a wire on the bench", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const bench = resting(fake.clock, fake.clock.advance, 1)
+    const world = bench.world(fake.world)
+    const accepting = await world.sockets.accept("/link.sock")
+    if (accepting.kind !== "accepting") throw new Error("expected accepting")
+    const wires = accepting.wires.getReader()
+    const outside = await fake.world.sockets.dial("/link.sock")
+    if (outside.kind !== "dialed") throw new Error("expected dialed")
+    const outsideFar = (await wires.read()).value!
+    const listing = await world.sockets.dial("/link.sock")
+    if (listing.kind !== "dialed") throw new Error("expected dialed")
+    await wires.read()
+    await listing.wire.write(encoded("listing"))
+    await outside.wire.write(encoded("a request from outside"))
+    await outsideFar.incoming.getReader().read()
+    await outsideFar.write(encoded("its answer"))
+    expect(bench.unanswered()).toEqual(["7 bytes written to a wire and not yet read"])
+    await accepting.close()
+  })
+
+  test("a wire whose far end has finished writing still counts what it writes until the far end reads it", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const bench = resting(fake.clock, fake.clock.advance, 1)
+    const world = bench.world(fake.world)
+    const accepting = await world.sockets.accept("/link.sock")
+    if (accepting.kind !== "accepting") throw new Error("expected accepting")
+    const dialed = await world.sockets.dial("/link.sock")
+    if (dialed.kind !== "dialed") throw new Error("expected dialed")
+    const far = (await accepting.wires.getReader().read()).value!
+    await far.end()
+    const ended = await dialed.wire.incoming.getReader().read()
+    await dialed.wire.write(encoded("last words"))
+    const whileUnread = bench.unanswered()
+    await far.incoming.getReader().read()
+    expect([ended.done, whileUnread, bench.unanswered()]).toEqual([true, ["10 bytes written to a wire and not yet read"], []])
+    await accepting.close()
+  })
+
+  test("a wire dialed from off the bench and one dialed on it, both waiting before either is taken, each keep their own count", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const bench = resting(fake.clock, fake.clock.advance, 1)
+    const world = bench.world(fake.world)
+    const accepting = await world.sockets.accept("/link.sock")
+    if (accepting.kind !== "accepting") throw new Error("expected accepting")
+    const wires = accepting.wires.getReader()
+    const outside = await fake.world.sockets.dial("/link.sock")
+    if (outside.kind !== "dialed") throw new Error("expected dialed")
+    const listing = await world.sockets.dial("/link.sock")
+    if (listing.kind !== "dialed") throw new Error("expected dialed")
+    const outsideFar = (await wires.read()).value!
+    const listingFar = (await wires.read()).value!
+    await listing.wire.write(encoded("listing"))
+    await outside.wire.write(encoded("a request from outside"))
+    await outsideFar.incoming.getReader().read()
+    await outsideFar.write(encoded("its answer"))
+    const whileUnread = bench.unanswered()
+    await listingFar.incoming.getReader().read()
+    expect([whileUnread, bench.unanswered()]).toEqual([["7 bytes written to a wire and not yet read"], []])
+    await accepting.close()
+  })
+
+  test("a dial that throws leaves no count behind for the next wire dialed on the same path", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const bench = resting(fake.clock, fake.clock.advance, 1)
+    let broken = true
+    const world = bench.world({
+      ...fake.world,
+      sockets: {
+        ...fake.world.sockets,
+        dial: async (socket) => {
+          if (!broken) return fake.world.sockets.dial(socket)
+          broken = false
+          throw new Error("the dial broke")
+        },
+      },
+    })
+    const accepting = await world.sockets.accept("/link.sock")
+    if (accepting.kind !== "accepting") throw new Error("expected accepting")
+    const failed = await world.sockets.dial("/link.sock").then(() => "dialed", (error: Error) => error.message)
+    const listing = await world.sockets.dial("/link.sock")
+    if (listing.kind !== "dialed") throw new Error("expected dialed")
+    const listingFar = (await accepting.wires.getReader().read()).value!
+    await listing.wire.write(encoded("listing"))
+    const whileUnread = bench.unanswered()
+    await listingFar.incoming.getReader().read()
+    expect([failed, whileUnread, bench.unanswered()]).toEqual(["the dial broke", ["7 bytes written to a wire and not yet read"], []])
+    await accepting.close()
+  })
 })
 
 describe("a manual clock whose wall time is set back", () => {
