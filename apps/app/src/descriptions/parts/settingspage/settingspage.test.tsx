@@ -115,24 +115,27 @@ const searched = async () => {
   const field = within(view.container).getByRole("searchbox", { name: "Search settings" })
   const rows = (): readonly string[] => [...view.container.querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting")!)
   const status = (): string | null => view.container.querySelector("[data-nothing-found]")?.textContent ?? null
-  return { view, field, rows, status }
+  const shownSections = (): readonly string[] => [...view.container.querySelectorAll<HTMLElement>("[data-settings-section]:not([hidden])")].map((one) => one.dataset["settingsSection"]!)
+  return { view, field, rows, status, shownSections }
 }
 
 test("a word typed in Search settings narrows the page to the settings it finds, by a list field's label too, and the garden over them keeps its eyebrow", async () => {
-  const { view, field, rows } = await searched()
-  const every = rows()
+  const { view, field, rows, shownSections } = await searched()
+  const reviewers = (): boolean => within(view.container).queryByRole("heading", { name: "Safety's reviewers" }) !== null
+  const every = [rows(), reviewers()]
   fireEvent.change(field, { target: { value: "spent" } })
   const spent = rows()
   fireEvent.change(field, { target: { value: "status" } })
   const home = view.container.querySelector<HTMLElement>("[data-garden-settings]")!
-  expect([every, spent, rows(), within(home).getByRole("heading", { level: 3 }).textContent, view.container.querySelector("[data-settings]")!.hasAttribute("data-finding")]).toEqual([["gate.safety", "agents.sound", "models.spent"], ["models.spent"], ["models.spent"], "Home", true])
+  expect([every, spent, rows(), within(home).getByRole("heading", { level: 3 }).textContent, home.hidden, shownSections(), reviewers()]).toEqual([[["gate.safety", "agents.sound", "models.spent"], true], ["models.spent"], ["models.spent"], "Home", false, ["gardens"], false])
 })
 
 test("a word no setting holds says so in plain words, and Esc in the field brings the whole page back", async () => {
-  const { field, rows, status, view } = await searched()
+  const { field, rows, status, shownSections } = await searched()
+  const every = shownSections()
   fireEvent.change(field, { target: { value: "budget" } })
   await waitFor(() => expect(status()).toBe("No setting matches “budget”."))
-  const none = rows()
+  const none = [rows(), shownSections()]
   fireEvent.keyDown(field, { key: "Escape" })
-  expect([none, (field as HTMLInputElement).value, rows(), status(), view.container.querySelector("[data-settings]")!.hasAttribute("data-finding")]).toEqual([[], "", ["gate.safety", "agents.sound", "models.spent"], null, false])
+  expect([none, (field as HTMLInputElement).value, rows(), status(), shownSections()]).toEqual([[[], []], "", ["gate.safety", "agents.sound", "models.spent"], null, every])
 })

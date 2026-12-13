@@ -241,9 +241,6 @@
 }
 
 @utility finds-settings {
-  &[data-finding] :is([data-settings-section], [data-settings-block], [data-garden-settings], [data-machine-group]):not(:has([data-setting])) {
-    display: none;
-  }
   & [data-setting] {
     transition: background-color 600ms ease-out;
   }

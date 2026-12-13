@@ -17,7 +17,7 @@ import { PLACED_READING } from "../../region-kinds/frames"
 import { KEPT_UNDER_SECRETS, useGardenSettings } from "../../../settings/readers"
 import type { GardenRowAt, RowAt } from "../../../settings/row-at"
 import { only, type DeclaredState } from "../../../settings/use-declared"
-import { foundIn, useFinding } from "../../../settings/finding"
+import { FindingContext, foundIn, useFinding, useFindingScope, useFoundHere } from "../../../settings/finding"
 import { drawn } from "../drawing"
 import { ByKind, PlainRow, routesPicks, standsApart } from "../settingrow/by-kind"
 import { FromLive, gardenNamed, Refused, useRouted, type SettingsAt } from "../settingrow/settingrow"
@@ -29,10 +29,9 @@ export type RowOf = (listed: ListedSetting) => ReactNode
 function Listed({ settings, name, children }: { readonly settings: DeclaredState; readonly name: string; readonly children: (listed: readonly ListedSetting[]) => ReactNode }) {
   const { listing } = settings
   const finding = useFinding()
-  if (finding !== "") {
-    const found = listing.kind === "read" ? foundIn(finding, listing.listed) : []
-    return found.length === 0 ? null : children(found)
-  }
+  const found = finding === "" || listing.kind !== "read" ? [] : foundIn(finding, listing.listed)
+  useFoundHere(found.length)
+  if (finding !== "") return found.length === 0 ? null : children(found)
   if (listing.kind === "reading") return <EmptyState icon="settings">{`Reading ${name}'s settings.`}</EmptyState>
   if (listing.kind === "refused") return <Refused why={listing.why} />
   if (listing.listed.length === 0) return <EmptyState icon="settings">{`Nothing declares a setting for ${name}.`}</EmptyState>
@@ -131,11 +130,12 @@ function Unheard({ words }: { readonly words: string | null }) {
 
 function OnPage({ garden, shown }: { readonly garden: TendyId; readonly shown: Shown }) {
   const heading = useId()
+  const scope = useFindingScope()
   return (
-    <div data-garden-settings={garden} className={GROUP}>
+    <div data-garden-settings={garden} hidden={scope.hidden} className={GROUP}>
       <Eyebrow level="h3" id={heading} name={shown.name} note={noteOf(shown.home, shown.rest)} press={shown.more} />
       <Unheard words={shown.unheard} />
-      {shown.rows}
+      <FindingContext.Provider value={scope.within}>{shown.rows}</FindingContext.Provider>
     </div>
   )
 }

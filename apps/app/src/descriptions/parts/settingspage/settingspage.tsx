@@ -16,7 +16,7 @@ import { NAV_GLYPH, navGround, navRowClass } from "../../../kit/primitives"
 import { useShowsMore } from "../../../kit/shows-more"
 import { SearchBox } from "../../../kit/search-box"
 import { useTimers } from "../../../kit/timers"
-import { FindingContext } from "../../../settings/finding"
+import { FindingContext, useFindingScope, useFindingTally } from "../../../settings/finding"
 import { ThisPhoneSection } from "../../../phone/this-phone"
 import { Eyebrow, GROUP, GROUPS, SettingsCard } from "../../../settings/group"
 import { useScroll, type RevealWay, type Scroll } from "../../../transcript/scroll"
@@ -84,8 +84,9 @@ const MEASURE = "min-w-0 @min-[780px]/settings:max-w-[780px]"
 
 export function SettingsSection({ kind, named, note, children }: { readonly kind: NamedSection; readonly named: "seen" | "unseen"; readonly note: string | null; readonly children: ReactNode }) {
   const heading = useId()
+  const scope = useFindingScope()
   return (
-    <section aria-labelledby={heading} data-settings-section={kind} className={cx("flex min-w-0 flex-col gap-1.5", LANDS)}>
+    <section aria-labelledby={heading} data-settings-section={kind} hidden={scope.hidden} className={cx("flex min-w-0 flex-col gap-1.5", LANDS)}>
       {named === "seen" ? (
         <Eyebrow level="h2" id={heading} name={sectionNamed(kind).words} note={note} press={null} />
       ) : (
@@ -93,7 +94,9 @@ export function SettingsSection({ kind, named, note, children }: { readonly kind
           {sectionNamed(kind).words}
         </h2>
       )}
-      <div className={GROUPS}>{children}</div>
+      <FindingContext.Provider value={scope.within}>
+        <div className={GROUPS}>{children}</div>
+      </FindingContext.Provider>
     </section>
   )
 }
@@ -153,7 +156,7 @@ function FindField({ finding, onFind }: Find) {
 function SettingsFrame({ title, sub, rail, watch, find, children }: { readonly title: string; readonly sub: string | null; readonly rail: ReactNode; readonly watch: Watch | null; readonly find: Find | null; readonly children: ReactNode }) {
   const touched = watch?.onTouched
   return (
-    <div ref={watch?.page} data-settings="" data-finding={find === null || find.finding.trim() === "" ? undefined : ""} className="relative min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings finds-settings" onScroll={watch?.onScroll} onWheel={touched} onTouchStart={touched} onPointerDown={touched} onKeyDown={touched}>
+    <div ref={watch?.page} data-settings="" className="relative min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings finds-settings" onScroll={watch?.onScroll} onWheel={touched} onTouchStart={touched} onPointerDown={touched} onKeyDown={touched}>
       <div data-settings-top="" className={cx("scroll-mt-6", rail === null ? "flex flex-col gap-4" : FRAMED)}>
         <div className={cx(MEASURE, "[grid-area:head]")}>
           <SettingsHead title={title} sub={sub} find={find === null ? null : <FindField {...find} />} />
@@ -211,7 +214,6 @@ function SectionedPage({ title, kinds, first, lands, home, onShown, children }: 
   const top = kinds[0]
   const [current, setCurrent] = useState<NamedSection>(() => sectionOf(first))
   const [finding, setFinding] = useState("")
-  const [none, setNone] = useState(false)
   const light = (row: HTMLElement): void => {
     if (lit.current) return
     lit.current = true
@@ -242,15 +244,6 @@ function SectionedPage({ title, kinds, first, lands, home, onShown, children }: 
     hold()
     return measure === null ? undefined : scroll.resized(measure, hold)
   }, [reveal, scroll])
-  const readNone = (): void => setNone(pageRef.current?.querySelector("[data-settings-measure] [data-setting]") === null)
-  useLayoutEffect(readNone)
-  useLayoutEffect(() => {
-    const measure = pageRef.current?.querySelector<HTMLElement>("[data-settings-measure]") ?? null
-    if (measure === null) return
-    const watching = new MutationObserver(readNone)
-    watching.observe(measure, { childList: true, subtree: true })
-    return () => watching.disconnect()
-  }, [])
   const goTo = (kind: NamedSection): void => {
     held.current = { kind: "section", section: kind }
     setCurrent(kind)
@@ -266,14 +259,15 @@ function SectionedPage({ title, kinds, first, lands, home, onShown, children }: 
   }
   const watch: Watch = { page: pageRef, onScroll: scrolled, onTouched: () => void (held.current = null) }
   const found = finding.trim()
+  const tally = useFindingTally(found)
   return (
     <SettingsFrame title={title} sub={SETTINGS_SUB} rail={<Rail sections={kinds} current={current} onGo={goTo} />} watch={watch} find={{ finding, onFind: setFinding }}>
-      {found !== "" && none ? (
+      {found !== "" && tally.found === 0 ? (
         <p role="status" data-nothing-found="" className="m-0 text-meta text-muted">
           {NOTHING_FOUND(found)}
         </p>
       ) : null}
-      <FindingContext.Provider value={found}>
+      <FindingContext.Provider value={tally.within}>
         <div className={GROUPS}>{children}</div>
       </FindingContext.Provider>
     </SettingsFrame>

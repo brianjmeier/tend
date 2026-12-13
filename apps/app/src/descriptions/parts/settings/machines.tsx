@@ -15,6 +15,7 @@ import { RowLabel } from "../../../settings/row-label"
 import { LinkedMachineRows, MACHINES_LINKED, type LinkingPlace } from "../../../settings/linked-machines"
 import { McpProxyRows, MCP_PROXY_SERVERS, type McpProxyPlace } from "../../../settings/mcp-proxy"
 import { useMoveHome, type HomeIs, type HomeMoves } from "../../../settings/move-home"
+import { FindingContext, useFindingScope } from "../../../settings/finding"
 import { shownApart } from "../../../settings/shown-apart"
 import type { MachineRowAt } from "../../../settings/row-at"
 import { ROW } from "../../../settings/row"
@@ -67,11 +68,12 @@ const machineRow = (state: DeclaredState, owned: Owned): RowOf => (listed) => {
 }
 
 function MachineBlock({ machine, name, row, children }: { readonly machine: string; readonly name: string; readonly row: ReactNode; readonly children: ReactNode }) {
+  const scope = useFindingScope()
   return (
-    <section aria-label={name} data-machine-group={machine} className="border-b border-line [&>[data-machine-row]]:border-b-0">
+    <section aria-label={name} data-machine-group={machine} hidden={scope.hidden} className="border-b border-line [&>[data-machine-row]]:border-b-0">
       {row}
       <div data-machine-settings="" className="-mb-px ml-5.5">
-        {children}
+        <FindingContext.Provider value={scope.within}>{children}</FindingContext.Provider>
       </div>
     </section>
   )
