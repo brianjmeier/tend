@@ -2757,13 +2757,14 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const stream = await frames(daemon)
     const first = await stream.next()
     const answer = (await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "board.add", input: RUNNING_INPUT })).body
-    const waiting = await stream.next()
+    const boardIn = (data: Data) => data.tendies.find((one) => one.id === tendy)!.board
+    let waiting = await stream.next()
+    while (boardIn(waiting.data).proposals.length === 0) waiting = await stream.next()
     const locked = await rpc(daemon, "boards.lock", daemon.app, { board: { kind: "tendy", tendy } })
     let after = await stream.next()
-    while (after.data.tendies.find((one) => one.id === tendy)!.board.proposals.length > 0) after = await stream.next()
+    while (boardIn(after.data).proposals.length > 0) after = await stream.next()
     await stream.close()
     await daemon.stop()
-    const boardIn = (data: Data) => data.tendies.find((one) => one.id === tendy)!.board
     const proposals = boardIn(waiting.data).proposals
     expect(boardIn(first.data).proposals).toEqual([])
     expect(answer).toEqual(done("proposed", proposals[0]!.id))
