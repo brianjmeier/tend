@@ -86,7 +86,7 @@ const runs = (...records: readonly (readonly [row: string, query: string, minute
 
 describe("the palette's rows", () => {
   test("it is titled as the jump box is, and asks for a Tendy's name", () => {
-    expect(paletteView("", world())).toMatchObject({ title: "Jump to a garden or a Tendy", placeholder: "A Tendy's name, or Start a Tendy" })
+    expect(paletteView("", world())).toMatchObject({ title: "Jump to a garden, a Tendy or a setting", placeholder: "A Tendy's name, or Start a Tendy" })
   })
 
   test("with nothing typed: the three actions, then Home and every Tendy, each Tendy with its role and the garden it grows in", () => {

@@ -212,7 +212,7 @@ describe("the Archive tab", () => {
     await waitFor(() => expect(strip()?.textContent).toContain("Fern is archived."))
     expect(within(strip()!).getByRole("button", { name: "Restore" })).toBeDefined()
 
-    const jump = () => body().getByRole("combobox", { name: "Jump to a garden or a Tendy" })
+    const jump = () => body().getByRole("combobox", { name: "Jump to a garden, a Tendy or a setting" })
     await act(async () => void fireEvent.keyDown(document.body, { key: "k", metaKey: true }))
     await act(async () => void fireEvent.change(jump(), { target: { value: "> archive" } }))
     await act(async () => void fireEvent.keyDown(jump(), { key: "Enter" }))
@@ -255,7 +255,7 @@ describe("the Archive tab", () => {
 
 describe("the palette", () => {
   const CLOVER = TendyId.spelled("t-clover")
-  const TITLE = "Jump to a garden or a Tendy"
+  const TITLE = "Jump to a garden, a Tendy or a setting"
   const jumpBox = () => within(body().getByRole("navigation", { name: "Gardens" })).getByRole("button", { name: /^Jump/ })
   const palette = () => body().queryByRole("dialog", { name: TITLE })
   const field = () => body().getByRole("combobox", { name: TITLE })
@@ -567,7 +567,7 @@ describe("the garden shell on the daemon's data", () => {
     const sheets = body().getAllByRole("dialog").map((one) => one.getAttribute("aria-label"))
     await act(async () => void fireEvent.keyDown(own, { key: "Escape" }))
     await act(async () => void fireEvent.keyDown(search, { key: "k", metaKey: true }))
-    const jump = body().getByRole("combobox", { name: "Jump to a garden or a Tendy" })
+    const jump = body().getByRole("combobox", { name: "Jump to a garden, a Tendy or a setting" })
     const inJump = [fireEvent.keyDown(jump, { key: "n", metaKey: true }), fireEvent.keyDown(jump, { key: "t", metaKey: true })]
     expect([inSheet, sheets, inJump, body().queryByRole("dialog", { name: "Start a Tendy in Home" }), body().getAllByRole("tab").length]).toEqual([[false, false], ["Start a Tendy in Home"], [false, false], null, 2])
   })
@@ -579,7 +579,7 @@ describe("the garden shell on the daemon's data", () => {
     const tabs = body().getAllByRole("tab").length
     const given: boolean[] = []
     await act(async () => void ["n", "t", "b", "k", "w"].forEach((key) => given.push(fireEvent.keyDown(search, { key, ctrlKey: true }))))
-    const left = [given, body().queryAllByRole("dialog").length, body().queryByRole("combobox", { name: "Jump to a garden or a Tendy" }) !== null, body().queryAllByRole("tab").length, body().queryByRole("navigation", { name: "Gardens" }) !== null]
+    const left = [given, body().queryAllByRole("dialog").length, body().queryByRole("combobox", { name: "Jump to a garden, a Tendy or a setting" }) !== null, body().queryAllByRole("tab").length, body().queryByRole("navigation", { name: "Gardens" }) !== null]
     await act(async () => void fireEvent.keyDown(search, { key: "n", metaKey: true }))
     expect([left, body().queryByRole("dialog", { name: "Start a Tendy in Home" }) !== null]).toEqual([[[true, true, true, true, true], 0, false, tabs, true], true])
   })

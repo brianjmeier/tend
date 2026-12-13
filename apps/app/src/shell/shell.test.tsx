@@ -65,7 +65,7 @@ describe("the garden shell", () => {
     expect(document.querySelector("[data-pane-strip]")).toBeNull()
     expect(tabNames()).toEqual([])
     expect(within(boardShown("Home")).getByRole("heading", { name: "Home" })).toBeDefined()
-    for (const doubled of [/Jump to a garden or a Tendy/, /^Settings$/, /^Start a Tendy$/, /^Split right$/]) expect(within(pane()).queryByRole("button", { name: doubled })).toBeNull()
+    for (const doubled of [/Jump to a garden, a Tendy or a setting/, /^Settings$/, /^Start a Tendy$/, /^Split right$/]) expect(within(pane()).queryByRole("button", { name: doubled })).toBeNull()
     expect(pane().querySelector("nav, aside")).toBeNull()
   })
 
@@ -76,7 +76,7 @@ describe("the garden shell", () => {
     expect(tabNames()).toEqual(["Home", "Moss"])
     const presses = within(strip).getAllByRole("button").filter((press) => press.getAttribute("role") !== "tab" && press.closest('[role="tablist"]') === null)
     expect(presses).toEqual([])
-    for (const doubled of [/Jump to a garden or a Tendy/, /^Settings$/, /^Start a Tendy$/]) expect(within(pane()).queryByRole("button", { name: doubled })).toBeNull()
+    for (const doubled of [/Jump to a garden, a Tendy or a setting/, /^Settings$/, /^Start a Tendy$/]) expect(within(pane()).queryByRole("button", { name: doubled })).toBeNull()
   })
 
   test("pressing a Tendy's row on Home steps into its garden in place, with no strip; with its tab already open it goes back to that tab, not a second one", async () => {

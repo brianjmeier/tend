@@ -6,7 +6,7 @@ import { compareMatches, exactIdentity, labelParts, searchScorer, type LabelPart
 import type { Offer, Offered } from "./offered"
 import { findableSetting, findScorer } from "./settings-find"
 
-export const PALETTE_TITLE = "Jump to a garden or a Tendy"
+export const PALETTE_TITLE = "Jump to a garden, a Tendy or a setting"
 
 export const PALETTE_PLACEHOLDER = "A Tendy's name, or Start a Tendy"
 

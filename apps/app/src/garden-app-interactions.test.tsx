@@ -307,8 +307,8 @@ describe("the design's keys", () => {
     expect(body().getByRole("dialog", { name: "Start a Tendy in Home" })).toBeDefined()
     fireEvent.click(within(body().getByRole("dialog", { name: "Start a Tendy in Home" })).getByRole("button", { name: /Cancel/ }))
     await pressed("/", gardenOf())
-    expect(body().getByRole("dialog", { name: "Jump to a garden or a Tendy" })).toBeDefined()
-    await pressed("Escape", body().getByRole("combobox", { name: "Jump to a garden or a Tendy" }))
+    expect(body().getByRole("dialog", { name: "Jump to a garden, a Tendy or a setting" })).toBeDefined()
+    await pressed("Escape", body().getByRole("combobox", { name: "Jump to a garden, a Tendy or a setting" }))
     await pressed("k", gardenOf())
     expect(selected()).toBe("The kit")
   })
@@ -823,7 +823,7 @@ describe("the design's keys", () => {
     mounted({ script: NO_TRANSCRIPT })
     await waitFor(frameOf)
     await pressed("/", gardenOf())
-    const field = body().getByRole("combobox", { name: "Jump to a garden or a Tendy" })
+    const field = body().getByRole("combobox", { name: "Jump to a garden, a Tendy or a setting" })
     await act(async () => void fireEvent.change(field, { target: { value: "> the kit" } }))
     await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
     expect(selected()).toBe("The kit")
@@ -853,7 +853,7 @@ describe("the design's keys", () => {
       written,
       value: box.value,
       where: selected(),
-      opened: [body().queryByRole("dialog", { name: "Start a Tendy in Home" }), body().queryByRole("dialog", { name: "Tend" }), body().queryByRole("dialog", { name: "Jump to a garden or a Tendy" })],
+      opened: [body().queryByRole("dialog", { name: "Start a Tendy in Home" }), body().queryByRole("dialog", { name: "Tend" }), body().queryByRole("dialog", { name: "Jump to a garden, a Tendy or a setting" })],
       side: frameOf().querySelector("[data-side]")!.getAttribute("data-side"),
       focus: document.activeElement === box,
     }).toEqual({ written: LETTERS.map(() => true), value: "tcsrkl[/", where: "Home", opened: [null, null, null], side: "by width", focus: true })
@@ -1259,7 +1259,7 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
     mountedIn(MOSS, { stream: [templated(fixture())], script: RENAMES })
     await waitFor(() => within(head()).getByRole("heading", { level: 1, name: "Moss" }))
     await act(async () => fireEvent.keyDown(document.body, { key: "k", metaKey: true }))
-    await act(async () => fireEvent.change(body().getByRole("combobox", { name: "Jump to a garden or a Tendy" }), { target: { value: "rename" } }))
+    await act(async () => fireEvent.change(body().getByRole("combobox", { name: "Jump to a garden, a Tendy or a setting" }), { target: { value: "rename" } }))
     const option = body().getAllByRole("option").find((one) => one.textContent?.startsWith("Rename"))!
     expect(hintOf(option)).toBe("R")
     await act(async () => fireEvent.click(option))
@@ -1518,8 +1518,8 @@ describe("each pane says where it is, under its tabs", () => {
     await commandB()
     seen.push([hidden(), selected()])
     await act(async () => void fireEvent.keyDown(document.body, { key: "k", metaKey: true }))
-    const jump = body().queryByRole("combobox", { name: "Jump to a garden or a Tendy" }) !== null
-    await act(async () => void fireEvent.keyDown(body().getByRole("combobox", { name: "Jump to a garden or a Tendy" }), { key: "Escape" }))
+    const jump = body().queryByRole("combobox", { name: "Jump to a garden, a Tendy or a setting" }) !== null
+    await act(async () => void fireEvent.keyDown(body().getByRole("combobox", { name: "Jump to a garden, a Tendy or a setting" }), { key: "Escape" }))
     await act(async () => void fireEvent.keyDown(document.body, { key: "{", metaKey: true, shiftKey: true }))
     seen.push([hidden(), selected()])
     await commandB()
