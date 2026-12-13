@@ -16,6 +16,7 @@ import {
   type GardenAutomations,
   type GardenBackyard,
   type GardenSnooze,
+  type SnoozeUntil,
   type GardenRepository,
   type GardenBoard,
   type MachineEntry,
@@ -309,8 +310,11 @@ export type TendyRowHead = {
   readonly callsHeld: readonly string[]
   readonly unrevived: string | null
   readonly wake: string | null
+  readonly snooze: RowSnooze
   readonly moves: Moves
 }
+
+export type RowSnooze = { readonly kind: "snoozable"; readonly backyard: TendyId | null } | { readonly kind: "snoozed"; readonly until: At; readonly wakesInto: readonly GardenChoice[] } | { readonly kind: "backyard" } | { readonly kind: "never" }
 
 export type TendyRowView = TendyRowHead & { readonly started: readonly TendyRowView[] }
 
@@ -399,6 +403,8 @@ export type Act =
   | { readonly kind: "takeRole"; readonly tendy: TendyId; readonly role: RoleId }
   | { readonly kind: "move"; readonly tendy: TendyId; readonly parent: TendyId; readonly why: string }
   | { readonly kind: "order"; readonly tendy: TendyId; readonly after: After }
+  | { readonly kind: "snooze"; readonly tendy: TendyId; readonly until: SnoozeUntil }
+  | { readonly kind: "wakeInto"; readonly tendy: TendyId; readonly parent: TendyId; readonly why: string }
   | { readonly kind: "answerMove"; readonly tendy: TendyId; readonly head: TendyId; readonly answer: MoveAnswer; readonly words: string }
   | { readonly kind: "restart"; readonly tendy: TendyId }
   | { readonly kind: "archive"; readonly tendy: TendyId }

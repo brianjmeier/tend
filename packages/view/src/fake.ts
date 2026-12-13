@@ -30,6 +30,7 @@ const REED = TendyId.spelled("t-reed")
 const STILL_SEDGE = TendyId.spelled("t-still-sedge")
 const PALE_RUSH = TendyId.spelled("t-pale-rush")
 export const BACKYARD = TendyId.spelled("t-backyard")
+export const DEVBOX_BACKYARD = TendyId.spelled("t-backyard-devbox")
 
 const leaseRow = (tendy: TendyId, name: string, end: string, word: string, tone: RowTone, address: string | null): Json => ({
   id: tendy,
@@ -133,6 +134,7 @@ const NAMED: Readonly<Record<string, string>> = {
   "t-pale-rush": "Tansy",
   "t-hazel": "Hazel",
   "t-backyard": "Backyard",
+  "t-backyard-devbox": "Backyard",
 }
 
 export const standInName = (id: TendyId): string => {
@@ -222,7 +224,7 @@ export const SNOOZED_DESCRIPTION = [
 
 const describedAs = (tendy: Tendy): string => {
   if (tendy.parent === null) return HOME_DESCRIPTION
-  if (tendy.id === BACKYARD) return SNOOZED_DESCRIPTION
+  if (tendy.id === BACKYARD || tendy.id === DEVBOX_BACKYARD) return SNOOZED_DESCRIPTION
   if (tendy.role === GARDENER) return LEAD_DESCRIPTION
   return GARDEN_DESCRIPTION
 }
@@ -577,6 +579,20 @@ export const snoozedIn = (data: Data): Data => {
 }
 
 export const snoozedFixture = (): Data => snoozedIn(fixture())
+
+const ROWAN_WAKES: At = "2026-11-13T09:00:00.000Z" as At
+const FERN_WAKES: At = "2026-11-25T09:00:00.000Z" as At
+const EMBER_WAKES: At = "2026-11-12T09:00:00.000Z" as At
+
+export const backyardsIn = (data: Data): Data => {
+  const asleep = snoozedIn(data)
+  const moved = asleep.tendies.map((tendy) => (tendy.id === FERN ? { ...tendy, parent: BACKYARD } : tendy.id === EMBER ? { ...tendy, parent: DEVBOX_BACKYARD } : tendy))
+  const yard = tendyOf({ ...plant(DEVBOX_BACKYARD, GARDENER, JUNIPER, { kind: "idle" }), machine: "devbox", board: shippedBoard("snoozed") })
+  const snoozes = [{ garden: QUIET_HERON, until: ROWAN_WAKES }, { garden: FERN, until: FERN_WAKES }, { garden: EMBER, until: EMBER_WAKES }]
+  return planted({ ...asleep, tendies: moved, snoozes, backyards: [...asleep.backyards, { machine: "devbox", garden: DEVBOX_BACKYARD }] }, [yard])
+}
+
+export const backyardsFixture = (): Data => backyardsIn(fixture())
 
 export const gardenerInsideFixture = (): Data => {
   const data = fixture()

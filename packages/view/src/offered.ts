@@ -107,6 +107,8 @@ const ACT_NEEDS: Readonly<Record<Exclude<Act["kind"], "open">, Offer | null>> = 
   takeRole: "tendTendies",
   move: "tendTendies",
   order: "tendTendies",
+  snooze: "tendTendies",
+  wakeInto: "tendTendies",
   answerMove: "tendTendies",
   restart: "tendTendies",
   archive: "tendTendies",

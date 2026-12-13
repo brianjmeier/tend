@@ -510,6 +510,8 @@ function Shell(props: ShellProps) {
       ordering(act.tendy, act.after, answer.then((called) => toldOf(called, wordsOf("tendies.order", act.tendy)) === null))
       return answer.then(told("tendies.order", act.tendy))
     }
+    if (act.kind === "snooze") return client.call("tendies.snooze", { of: act.tendy, until: act.until, why: "" }).then(told("tendies.snooze", act.tendy))
+    if (act.kind === "wakeInto") return wakeInto(act.tendy, act.parent, act.why)
     if (act.kind === "answerMove") return client.call("tendies.answerMove", { tendy: act.tendy, head: act.head, answer: act.answer, words: act.words }).then(told("tendies.answerMove", act.tendy))
     if (act.kind === "restart") return startOver(act.tendy)
     if (act.kind === "archive") return archive(act.tendy, "Archived from its row's menu.")
@@ -561,6 +563,14 @@ function Shell(props: ShellProps) {
       void stored.write(seenKey(tendy), null)
       offer({ words: `${name} is archived.`, tone: "info" }, { kind: "restore", tendy, name })
     })
+  }
+
+  const wakeInto = async (tendy: TendyId, parent: TendyId, why: string): Promise<void> => {
+    const woke = await client.call("tendies.snooze", { of: tendy, until: { kind: "awake" }, why: "" })
+    const outcome = outcomeOf(woke)
+    if (outcome.kind !== "answer" || outcome.answer.kind !== "done") return told("tendies.snooze", tendy)(woke)
+    if (outcome.answer.done["woken"] === parent) return
+    return client.call("tendies.move", { tendy, parent, why }).then(told("tendies.move", tendy))
   }
 
   const startOver = (tendy: TendyId): Promise<void> => {
