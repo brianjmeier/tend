@@ -737,7 +737,7 @@ describe("a file a Tendy gives the person, through the composed daemons", () => 
     expect(farHas).toEqual({ error: { kind: "invalid", why: "downloads run on the machine the person sits at, and this daemon is one it links" } })
   })
 
-  test("a Tendy on this machine gives a file, it is copied here with no call, and a second give of the same name takes (2)", async () => {
+  test("a Tendy on this machine gives a file, it is copied here with no call, and two gives of the same name land side by side, one under (2), each with its own bytes", async () => {
     const daemon = await started("yolo")
     const tendy = await startBuilder(daemon)
     const token = lastToken(daemon)
@@ -748,10 +748,11 @@ describe("a file a Tendy gives the person, through the composed daemons", () => 
     await gaveFrom(daemon, token, join(work, "notes.txt"), "two")
     const landed = await until(() => downloadsOn(daemon), (seen) => seen.filter((one) => one.kind === "done").length === 2)
     const named = await nameOn(daemon, tendy)
-    const read = await Promise.all(landed.map((one) => readFile(pathOf(one), "utf8")))
+    const byGive = [...landed].sort((one, other) => String(one.label).localeCompare(String(other.label)))
+    const read = await Promise.all(byGive.map(async (one) => [one.label, await readFile(pathOf(one), "utf8")]))
     await daemon.stop()
-    expect(landed.map((one) => pathOf(one).slice(pathOf(one).indexOf("/Downloads/Tend/")))).toEqual([`/Downloads/Tend/${named}/notes.txt`, `/Downloads/Tend/${named}/notes (2).txt`])
-    expect(read).toEqual(["first", "second"])
+    expect(landed.map((one) => pathOf(one).slice(pathOf(one).indexOf("/Downloads/Tend/"))).sort()).toEqual([`/Downloads/Tend/${named}/notes (2).txt`, `/Downloads/Tend/${named}/notes.txt`])
+    expect(read).toEqual([["one", "first"], ["two", "second"]])
   })
 
   test("over its link a daemon lists and reads its gives only in Tend's hand: in the person's it is refused at the door, in a Tendy's by the handler", async () => {
