@@ -1,11 +1,12 @@
 # CS-25 — Tests that fail only under the full suite's load are made deterministic and fast
 
 ID: CS-25
-Status: ready-for-agent
+Status: done
 Type: bug
 Created: 2026-12-07
 Project: core-stability
 Spec: [Core stability](../spec.md)
+Landed: 542f31c7a8, ab6c313877
 
 ## Why
 
@@ -71,6 +72,7 @@ On 7 Dec, during the landings that removed handing (`backlog/own-toolkits/remove
 - Ruled on 9 Dec, no cause beyond the load: "three deletions Home's Tendy proposed…" (`compose-gardens.test.ts`) is 0.18 s alone with the machine's load at 60 from other work, spread over its steps with none above 0.07 s: Home's Tendy set up (the code copied 0.02 s, the daemon composed 0.03 s, Home's first turn and the garden 0.02 s), three starts, ends and proposals (0.02 to 0.04 s each round), the answer 0.015 s. It waits on no timer: its one real-time wait is the setup's look for Home's first answer, which holds on the first or second look. Run 16 at a time beside 24 busy loops (load about 100) it took 0.95 to 1.95 s when not first in its process, none failed; first in its process it pays the module loads and fails at 5 s under that load, as any first test would. The kit-dev tests (`apps/app/kit-dev/kit-dev.test.ts`) take 1 to 18 ms each; the file is 0.25 to 0.4 s, most of it loading Vite and its plugins in `beforeAll` (the config file's bundling 0.01 to 0.1 s), and with no warm cache Vite's dependency scan starts and is cut off by the close. Run 24 at a time beside 24 busy loops (load about 100): none failed, the slowest test 0.18 s, the slowest file 1.36 s.
 - Seen in one full run on 9 Dec beside the SDK's type shapes (260 s), each at the 5 s timeout and passing in their files alone (189 tests): "past the bound on how many facts there are…" (`apps/daemon/src/stored.test.ts`), "a letter with no key cut off on devbox after it landed…" (`apps/daemon/src/compose-far.test.ts`), and three review-loop joins in `apps/daemon/src/compose-listeners.test.ts` ("an approved Builder's draft pull request is not marked ready while its check runs…", "an approved Builder's stacked draft stays a draft…", "a daemon stop while the approved Builder's check… waits on GitHub settles nothing…").
 - Seen again in one full run on 9 Dec beside the fixes above (307 s, the machine's load 58 to 120 from other work), each at the 5 s timeout, passing in their files alone (94 tests) and in the rerun (13,222 and the lane's 105 pass, 107 s): "past the bound on how many facts there are…" (`stored.test.ts`), the same three review-loop joins in `compose-listeners.test.ts`, and "a Fixer the person started, with no review behind it, is never marked ready" in the same describe. These and the row above stay open.
+- The step back, ruled on 9 Dec: each full run at the machine's load of 58 to 120 turned up new tests at the 5 s timeout, all passing alone, so the cause was treated, not each test. (1) The resting bench (`packages/world/src/fake.ts`) kept one unread count for every wire, so a wire ending, or bytes read from a wire dialed from off the bench, could zero it while another wire's bytes were still unread, and `until` stepped to its give-up with a read in flight (the gap found with the devbox restore test). Each wire is now counted on its own, both ways; `fake.test.ts` proves a pending read on one wire keeps `until` waiting while another wire ends. Landed: 542f31c7a8. (2) `bun run test`, the lane and install's tests no longer run 8 files at a time whatever the machine carries: `tooling/test-parallel.ts` runs as many as the machine has cores free when the run starts (cores less the minute's load, at least 1, at most 8 for the suite and 2 for the lane), through an injected machine its test controls, and prints the number it chose. Landed: ab6c313877. On 13 Dec, at load 11, the rows above that stayed open each pass alone well under 2 s: "past the bound on how many facts there are…" 0.24 s, the review-loop joins 0.14 to 0.64 s, "a Fixer the person started, with no review behind it…" 0.14 s. Further failures that pass alone are recorded as a new ticket only if they fail at normal load.
 
 ## Ref
 

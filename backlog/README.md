@@ -1636,7 +1636,7 @@ idiom, and a fault harness. Brian's focus after the audit.
 | [CS-22 — No test races its result against a short real sleep](core-stability/issues/22-tests-race-short-real-sleeps.md) | bug | done |
 | [CS-23 — Mail committed just before a restart is never delivered](core-stability/issues/23-committed-mail-stranded-across-restart.md) | bug | needs-triage |
 | [CS-24 — Agents' scratch files and clones pile up in the devbox home folder](core-stability/issues/24-agent-scratch-piles-up-in-home.md) | bug | needs-triage |
-| [CS-25 — Tests that fail only under the full suite's load are made deterministic and fast](core-stability/issues/25-tests-flaky-under-full-suite-load.md) | bug | ready-for-agent |
+| [CS-25 — Tests that fail only under the full suite's load are made deterministic and fast](core-stability/issues/25-tests-flaky-under-full-suite-load.md) | bug | done |
 
 ## Launch decoupling
 
