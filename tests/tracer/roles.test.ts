@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
@@ -13,15 +13,15 @@ let says = 0
 const nextSay = (): string => `say-${(says += 1)}`
 
 const ROOT = resolve(import.meta.dir, "../..")
-const BUILDER_SKILLS = ["role", "pull-requests", "fixing", "saving"] as const
-const FIXER_SKILLS = ["role"] as const
+
+type Skills = Readonly<Record<string, string>>
 
 type Builder = {
   readonly unchosen: Sent
   readonly line: TendyLine | null
   readonly launched: boolean
   readonly worktree: string
-  readonly skills: readonly string[]
+  readonly skills: Skills
   readonly viewed: Sent
   readonly first: readonly TranscriptRow[]
 }
@@ -30,7 +30,7 @@ type Fixer = {
   readonly line: TendyLine | null
   readonly launched: boolean
   readonly worktree: string
-  readonly skills: readonly string[]
+  readonly skills: Skills
 }
 
 type Seen = {
@@ -57,10 +57,11 @@ const exists = (path: string): Promise<boolean> => stat(path).then(() => true, (
 
 const appeared = (waits: Waiting, path: string): Promise<boolean> => waits.until(path, () => exists(path), (there) => there)
 
-const skillsAt = async (work: string, names: readonly string[]): Promise<readonly string[]> => {
+const skillsAt = async (work: string): Promise<Skills> => {
   const args = (await readFile(`${work}/args`, "utf8")).split("\n")
   const plugin = args[args.indexOf("--plugin-dir") + 1]!
-  return Promise.all(names.map((name) => readFile(`${plugin}/skills/${name}/SKILL.md`, "utf8").catch(() => "")))
+  const names = await readdir(`${plugin}/skills`)
+  return Object.fromEntries(await Promise.all(names.map(async (name) => [name, await readFile(`${plugin}/skills/${name}/SKILL.md`, "utf8")])))
 }
 
 const git = async (args: readonly string[], cwd: string): Promise<void> => {
@@ -158,7 +159,7 @@ const ran = async (root: string): Promise<Seen> => {
         worktree: builderWork,
         line: ((await rpc("tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.id === builderId) ?? null,
         launched,
-        skills: launched ? await skillsAt(builderWork, BUILDER_SKILLS) : [],
+        skills: launched ? await skillsAt(builderWork) : {},
         viewed: await rpc("tools.call", builderToken, { call: "pr.view", input: { owner: "acme", repo: "shelf", number: 1 } }),
         first: launched ? await builderRows() : [],
       },
@@ -166,7 +167,7 @@ const ran = async (root: string): Promise<Seen> => {
         line: ((await rpc("tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.id === fixerId) ?? null,
         launched: fixerLaunched,
         worktree: fixerWork,
-        skills: fixerLaunched ? await skillsAt(fixerWork, FIXER_SKILLS) : [],
+        skills: fixerLaunched ? await skillsAt(fixerWork) : {},
       },
       words: await rpc("roles.words", app, { role: "builder" }),
       unknownWords: await rpc("roles.words", app, { role: "builders" }),
@@ -205,18 +206,26 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect([seen.settings.includes("tickets.linear.token"), seen.settings.filter((id) => id.startsWith("github."))]).toEqual([true, []])
   })
 
-  test("a Builder started from Home is listed under Home's Tendy, wearing the Builder, and is launched in its worktree with its four skills, role, pull-requests, fixing and saving, where its program reads them", () => {
+  test("a Builder started from Home is listed under Home's Tendy, wearing the Builder, and is launched in its worktree with its own and its toolkits' skills where its program reads them", () => {
     expect(seen.builder.line).toMatchObject({ role: "builder", parent: seen.home.id })
     expect(seen.builder.launched).toBe(true)
     expect(seen.builder.worktree).toEndWith(`/u/worktrees/${seen.builder.line?.id}`)
-    expect(seen.builder.skills.map((body, at) => body.includes(["You are a Builder. Your brief says what the work is for", "Your work ends only when your change is pushed and handed in", "Treat every finding as a hypothesis", "Generalise first."][at]!))).toEqual([true, true, true, true])
+    expect(seen.builder.skills).toEqual({
+      role: expect.stringContaining("You are a Builder. Your brief says what the work is for"),
+      "pull-requests": expect.stringContaining("Your work ends only when your change is pushed and handed in"),
+      fixing: expect.stringContaining("Treat every finding as a hypothesis"),
+      saving: expect.stringContaining("Generalise first."),
+      "relay-on-cloudflare": expect.stringContaining("tend-phone-relay"),
+      "speaking-as-tendy": expect.stringContaining("In Slack"),
+      "visual-kit": expect.stringContaining("Diagram("),
+    })
   })
 
   test("a Fixer started from Home is listed under Home's Tendy, wearing the Fixer, and is launched in its worktree of the garden's repository with its skill role where its program reads it", () => {
     expect(seen.fixer.line).toMatchObject({ role: "fixer", parent: seen.home.id })
     expect(seen.fixer.launched).toBe(true)
     expect(seen.fixer.worktree).toEndWith(`/u/worktrees/${seen.fixer.line?.id}`)
-    expect(seen.fixer.skills.map((body) => body.includes("You are a Fixer. You are handed one fix round on a pull request."))).toEqual([true])
+    expect(seen.fixer.skills.role).toContain("You are a Fixer. You are handed one fix round on a pull request.")
   })
 
   test("a Builder started from the app's procedure answers its brief with nothing said: the brief is the person's first words in its transcript", () => {

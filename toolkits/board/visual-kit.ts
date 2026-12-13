@@ -143,7 +143,7 @@ ${kitReferenceFor("all")}`
 
 export const VISUAL_KIT_SKILL = {
   name: "visual-kit",
-  description: 'How to compose visual boards with `board.note`: `Diagram` for flows/ERDs/modules, `Code`+`Split` for diffs/pseudocode, `Compare` for before/after, `Branches` for weighing options/trade-offs ("X or Y?") or versions (not `Explain`), and live work status. Open before your first `board.note` call.',
+  description: 'How to compose visual boards with `board.note`: `Diagram` for flows/ERDs/modules, `Code`+`Split` for diffs/pseudocode, `Compare` for before/after, `Branches` for weighing options/trade-offs ("X or Y?") or versions (not `Explain`), and live work status. Read before your first `board.note` call.',
   body: SKILL_BODY,
   withTools: ["note", "describe"] as readonly string[],
 }

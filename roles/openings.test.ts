@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { tendGuidance } from "../packages/programs/src/index"
-import { skillDescription } from "../packages/tend/src/role"
+import { isOpening, skillDescription, skillText } from "../packages/tend/src/role"
 import builder from "./builder/index"
 import fixer from "./fixer/index"
 import gardener from "./gardener/index"
@@ -12,8 +12,8 @@ import safetyReviewer from "./safety-reviewer/index"
 type Shipped = typeof gardener
 
 const opening = (role: Shipped): { readonly description: string; readonly body: string } | null => {
-  const skill = role.skills.find((one) => one.name === "role")
-  return skill === undefined ? null : { description: skillDescription(skill), body: skill.body.slice(skill.body.indexOf("\n---\n\n") + 6) }
+  const skill = role.skills.find(isOpening)
+  return skill === undefined ? null : { description: skillDescription(skill), body: skillText(skill) }
 }
 
 const GARDENER = [
@@ -31,13 +31,6 @@ const BUILDER = [
   "Set `tendy.standing` whenever where you stand changes, the end included: it is what the boards show of you. Ask the person with `messages.ask` only what you cannot find out yourself.",
   "When your change is pushed, hand it in with `build.handIn`. When you cannot go on, or the work opens no pull request, end with `build.stop` and why. Say it in one of these calls, never only in this chat.",
   "When a test, a seed or a run needs a database, read what `databases.lease` says first, and do as it says.",
-  [
-    "Your other skills, each to open at the moment named here, since your program's list may show their names alone:",
-    "- `pull-requests`: as soon as your change is made, and before you touch a pull request that is open.",
-    "- `fixing`: before you act on a finding, in a letter or on your pull request.",
-    "- `saving`: when the person asks you to save something that worked, before you write.",
-    "- `relay-on-cloudflare`: when the person wants the phone's relay on their own Cloudflare account, before the first step. That work ends with `build.stop`, not a pull request.",
-  ].join("\n"),
 ].join("\n\n")
 
 describe("each role's opening, the skill named role a Tendy opens before its first act", () => {
@@ -49,13 +42,25 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
     ])
   })
 
-  test("the Builder's comes first, beside its four other skills, and says when to open each of them, leaving where its work ends to pull-requests' description alone", () => {
+  test("the Builder's comes first and leaves the other skills to the launch list, including how relay work ends", () => {
+    const relay = builder.skills.find((one) => one.name === "relay-on-cloudflare")!
+    expect(skillDescription(relay)).toContain("without leaving a computer on")
+    expect(skillDescription(relay)).toContain("build.stop")
+    expect(skillDescription(relay)).toContain("before the first step")
     const ends = "Your work ends only when your change is pushed and handed in"
     expect([builder.skills.map((skill) => String(skill.name)), opening(builder), builder.skills.filter((skill) => skill.body.includes(ends)).map((skill) => String(skill.name))]).toEqual([
       ["role", "pull-requests", "fixing", "saving", "relay-on-cloudflare"],
       { description: "You are a Builder: one piece of work in your own worktree, handed in with build.handIn once it is pushed.", body: BUILDER },
       ["pull-requests"],
     ])
+  })
+
+  test("the opening summaries leave rebase conditions to the full instructions", () => {
+    const fixing = builder.skills.find((one) => one.name === "fixing")!
+    for (const skill of [fixing, fixer.skills.find(isOpening)!]) {
+      expect(skillDescription(skill)).not.toContain("rebase only for a conflict")
+      expect(skillText(skill)).toContain("a conflict, a stacked base that moved, a rebase GitHub refused or a squash the person asks for")
+    }
   })
 
   test("the Fixer's is its one skill: it is a Fixer, then the lead for its round, then its standing, then the Builder's words on findings, save how each leaves its result", () => {
@@ -68,7 +73,7 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
       body.includes("\n\nSet `tendy.standing` whenever where you stand changes, the end included.\n\nTreat every finding as a hypothesis"),
       body.includes(builderFixing.slice(builderFixing.indexOf(" where it was made"), builderFixing.indexOf(" When every finding is answered"))),
       body.endsWith(builderFixing.slice(builderFixing.lastIndexOf("\n\n"))),
-    ]).toEqual([["role"], "You are a Fixer: one fix round on a pull request you are handed. Check each finding against the code before you change anything, and rebase only for a conflict.", true, true, true, true])
+    ]).toEqual([["role"], "You are a Fixer: one fix round on a pull request you are handed. Check each finding against the code before you change anything.", true, true, true, true])
   })
 
   test("the Reviewer's is its one skill: it is a Reviewer, then how it reviews", () => {

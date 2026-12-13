@@ -74,6 +74,17 @@ describe("garden.about", () => {
     expect([aboutOf(await builder.call("garden.about", { word: "garden" })), aboutOf(await builder.call("garden.about", { word: " Garden " }))]).toEqual([garden.says, garden.says])
   })
 
+  test("a Tendy can look up the assignment, what to read and what an open question means", async () => {
+    const tend = planted().wear("helper")
+    const look = async (word: string) => aboutOf(await tend.call("garden.about", { word }))
+    expect(await look("brief")).toContain("assignment")
+    const skill = await look("skill")
+    expect(skill).toContain("`role`")
+    expect(skill).toContain("in full")
+    const ask = await look("ask")
+    for (const word of ["blocks", "assumption", "lean", "recommendation"]) expect(ask).toContain(word)
+  })
+
   test("you answers the caller's name and role with no id, the Tendies above it nearest first by their names, and the roles it can start, one a line, each with what its skill role says it is for, or its name alone when it has none", async () => {
     const g = planted()
     const builder = g.wear("builder")

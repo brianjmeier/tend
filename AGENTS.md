@@ -104,13 +104,21 @@ paths with that prefix.
 
 ## What a Tendy reads
 
-Every text an agent inside Tend reads follows the `writing-skills` skill. Put a fact on the first rung that fits:
+Use the `writing-skills` skill for every text an agent inside Tend reads.
+Run `bun run guidance` for the shipped roles and skills. Inspect a launch
+with `bun run guidance builder`, a skill with `bun run guidance builder role`
+or a tool with `bun run guidance messages.ask`. See
+[how a Tendy gets its instructions](docs/agents/guidance.md).
 
-1. Nothing, when the agent can work it out.
-2. A tool's own `says`, its answer or its refusal, which arrive when the question is live.
-3. The glossary `toolkits/garden/words.ts`, which `garden.about` answers word by word.
-4. The first words every Tendy is launched with (`tendGuidance` in `packages/programs/src/index.ts`).
-5. Only last, a role's skill, and on Claude Code only its description is always read.
+Put each fact on the first rung that fits.
+
+1. Leave it out when the Tendy can work it out.
+2. A tool's own `says`, answer or refusal.
+3. A word in `toolkits/garden/words.ts`, available through `garden.about`.
+4. Shared launch instructions in `packages/programs/src/guidance.ts`.
+5. A skill in `roles/<role>/skills.ts` or beside the toolkit that gives it.
+   The launch points to `role` when present and lists the other skills by
+   name and description. Roles without program tools get their skills in full.
 
 ## Checks
 

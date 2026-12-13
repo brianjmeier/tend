@@ -25,7 +25,7 @@ import { reviveCut } from "./boot/revive"
 import { madeHere, refusedUnder } from "./boot/folder"
 import { catalogs, type Catalogs } from "./catalogs/index"
 import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, forgetSavedTemplates, heldShown, type Place } from "./boards/index"
-import { views, viewsToolkit } from "./boards/views"
+import { views } from "./boards/views"
 import { comments } from "./comments/index"
 import type { Diagnostics, LogGroup, Stamp } from "./diagnostics/index"
 import { isStartPhase, reportedGroupsOf, reportOf, stepsOf, type Steps } from "./diagnostics/start-phases"
@@ -86,24 +86,20 @@ import { chosenHere, declarationsOf, settingsOn, type Chosen as SettingChosen, t
 import { SNOOZE_ROLE, SNOOZE_ROLE_SETTING, snoozeRoleOf, APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying, type SecretCarrier } from "./mcp-proxy/index"
 import { redefining } from "./mcp-proxy/redefined"
-import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
+import { providedToolkits } from "./registry/provided"
 import { gitReach } from "./git-reach"
 import { carriersIn } from "./plugins/carriers"
 import { gitFetch, GIT_TRANSPORTS } from "./plugins/git"
 import type { HeldRepositories } from "./tendies/place"
 import { linesKept, NO_FOLDER_FOR_PLUGINS, pluginsOf, PLUGINS_WHERE_YOU_SIT, type HeldId, type Serving, type YourPlace } from "./plugins/index"
-import { pluginsToolkit } from "./plugins/toolkit"
-import { derivedToolkit } from "../../../packages/tend/src/derived"
-import { moveToolkits } from "../../../packages/tend/src/moves"
 import { asItsTendy } from "../../../packages/tend/src/tend"
-import { settingsChanging, settingsToolkits, type Changing } from "./settings/change"
+import { settingsChanging, type Changing } from "./settings/change"
 import { secretHandles } from "./settings/handles"
 import { openProposals } from "./proposals/index"
 import { toolkitOffers } from "./proposals/toolkits"
 import { regionsProposed, type Garden } from "./proposals/boards"
 import { deletionsProposed, namesProposed } from "./proposals/tendies"
 import { picksRead, roleRuns } from "./settings/roles"
-import { startsByTheTool } from "../../../packages/tend/src/starting"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { fellBackWords, importedWords, keptWords, namedLandings, openBuildWriter, type PartKey } from "./state/index"
 import { openTendies, type Tendies } from "./tendies/index"
@@ -126,8 +122,8 @@ import { SNOOZING, snoozesOn } from "./snoozes/index"
 import { worktreeActs } from "./worktrees/acts"
 import { fetchedRepo } from "./worktrees/fetched"
 import { faultWords, strays, sweepEvery, worktrees } from "./worktrees/index"
-import { givenAnswer, strayGroups, worktreesToolkit } from "./worktrees/give-up"
-import { askedAgainAnswer, modelsToolkit } from "./catalogs/again"
+import { givenAnswer, strayGroups } from "./worktrees/give-up"
+import { askedAgainAnswer } from "./catalogs/again"
 import { terminals } from "./terminals/index"
 import { terminalVerbs } from "./terminals/verbs"
 import { terminalFollow } from "./terminals/stream"
@@ -342,7 +338,22 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return line.kind === "refused" ? { kind: "refused", why: line.why } : { kind: "served", toolkits: line.toolkits, roles: line.holds.roles, refused: line.refused }
   }
   const plugins = pluginsOf({ hashing, files: world.files, ids: world.ids, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env), GIT_TRANSPORTS), place: pluginPlace, held: pluginIdsHeld, carriers: (line) => carriersIn(registry(), roster.roster().entries.map((entry) => ({ entry, kept: keptIn(settings.items(entry.id, ROLES_CARRY)) })), line), served: pluginServed })
-  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying, redefined.route), pluginsToolkit(plugins), startsByTheTool((tend, input) => running.startBy(tend, input)), derivedToolkit("tendies.order", "Garden", "anyRole", (_tend, input) => roster.order(input)), derivedToolkit("tendies.snooze", "Garden", "anyRole", (tend, input) => asItsTendy(tend, SNOOZING, null, (by) => snoozing.act(input, by))), ...moveToolkits(() => agreed), derivedToolkit("machines.held", "Garden", "anyRole", () => machinesListed(unrouting.signal)), ...settingsToolkits(() => changing), worktreesToolkit(() => unowned, machine), modelsToolkit(async (input) => linkWaited(outcomeIn(await asked("models.askAgain", input, PERSON)))), viewsToolkit(() => viewing)], loading.signal)
+  const provided = providedToolkits({
+    proxying,
+    route: redefined.route,
+    plugins,
+    start: (tend, input) => running.startBy(tend, input),
+    order: (_tend, input) => roster.order(input),
+    snooze: (tend, input) => asItsTendy(tend, SNOOZING, null, (by) => snoozing.act(input, by)),
+    moves: () => agreed,
+    machines: () => machinesListed(unrouting.signal),
+    changing: () => changing,
+    strays: () => unowned,
+    machine,
+    again: async (input) => linkWaited(outcomeIn(await asked("models.askAgain", input, PERSON))),
+    views: () => viewing,
+  })
+  const loaded = await loadCode(world, build, codeAsked, provided, loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const pluginLines = linesKept(hashing)
   const pluginsIn = async (folders: readonly string[]): Promise<readonly PluginLine[]> => (folders[0] === undefined ? [] : pluginLines(folders[0]))
