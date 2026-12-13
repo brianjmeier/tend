@@ -7,10 +7,12 @@ import type { Files } from "../../../../packages/world/src/index"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import { attached } from "../attached/index"
 import { pulse } from "../serve/pulse"
+import { ToolkitId } from "../../../../packages/tend/src/ids"
 import { NO_NOTICE } from "../turns/hand-off"
 import { writeHeld } from "../turns/held"
 import { conversations, routeNamesOf, type Conversation, type Delivered, type Delivery } from "../turns/index"
-import { pacedWords, pacing, type AtOnce, type Pacer, type Placed } from "./pace"
+import type { AtOnce } from "../settings/tend"
+import { pacedWords, pacing, type Pacer } from "./pace"
 
 const UNDER = "/tend/turns"
 const HOME = TendyId.spelled("t-home")
@@ -34,6 +36,12 @@ const quiet = async (): Promise<void> => {
   for (let tries = 0; tries < 10; tries += 1) await settle()
 }
 
+type Placed = { readonly id: TendyId; readonly parent: TendyId | null; readonly helping: ToolkitId | null }
+
+type BenchParts = { readonly cut: ReadonlySet<TendyId>; readonly unreadable: boolean; readonly asleepOnce: ReadonlySet<TendyId> }
+
+const PLAIN: BenchParts = { cut: new Set(), unreadable: false, asleepOnce: new Set() }
+
 const sleepersNamed = (count: number): readonly TendyId[] => Array.from({ length: count }, (_, at) => TendyId.spelled(`t-sleeper-${at + 1}`))
 
 type Bench = {
@@ -51,12 +59,12 @@ type Bench = {
   stop(): void
 }
 
-const bench = (atOnce: AtOnce, count: number): Bench => {
+const bench = (atOnce: AtOnce, count: number, parts: BenchParts): Bench => {
   const w = fakeWorld(FAKE_START)
   const life = new AbortController()
   const changes = pulse()
   const sleepers = sleepersNamed(count)
-  const placed: Placed[] = [{ id: HOME, parent: null }, { id: YARD, parent: HOME }, ...sleepers.map((id) => ({ id, parent: YARD }))]
+  const placed: Placed[] = [{ id: HOME, parent: null, helping: null }, { id: YARD, parent: HOME, helping: null }, ...sleepers.map((id) => ({ id, parent: YARD, helping: null }))]
   const reported: string[] = []
   const report = (what: string, error: unknown): void => {
     reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`)
@@ -83,6 +91,7 @@ const bench = (atOnce: AtOnce, count: number): Bench => {
     for await (const { tendy, event } of kept.events.subscribe(life.signal)) {
       if (event.kind === "asked") asking.add(tendy)
       if (event.kind === "started" || event.kind === "ended" || event.kind === "ask-taken-back") asking.delete(tendy)
+      changes.touch()
     }
   })()
   const program = (tendy: TendyId): FakeProgram => {
@@ -98,15 +107,27 @@ const bench = (atOnce: AtOnce, count: number): Bench => {
     await settle()
     return conversation
   }
+  const under = (tendy: TendyId): boolean => {
+    const parent = placed.find((one) => one.id === tendy)?.parent ?? null
+    return parent !== null && (parent === YARD || under(parent))
+  }
+  const asleepOnce = new Set(parts.asleepOnce)
   const made = pacing({
-    backyard: () => YARD,
-    placed: () => placed,
+    sleepers: () => placed.filter((one) => under(one.id)),
+    cut: () => parts.cut,
     atOnce: () => atOnce,
     talk: (tendy) => kept.of(tendy),
     live: (tendy) => kept.of(tendy) !== null,
     heldByProgram: (tendy) => asking.has(tendy),
-    wordsWaiting: (tendy) => kept.wordsWaiting(tendy),
-    wake: open,
+    wordsWaiting: async (tendy) => {
+      if (parts.unreadable) throw new Error(`${tendy}'s held words could not be read`)
+      return kept.wordsWaiting(tendy)
+    },
+    wake: async (tendy) => {
+      if (asleepOnce.delete(tendy)) return "asleep"
+      await open(tendy)
+      return "awake"
+    },
     report,
   })
   pacer = made
@@ -150,7 +171,7 @@ const kinds = (answers: readonly Delivered[]): readonly string[] => answers.map(
 
 describe("a snoozed garden takes turns from this machine's Backyard, a few at once", () => {
   test("five Tendies under a Backyard with 3 at once are mailed together: three start, two wait for a free turn, and each turn end starts the next", async () => {
-    const b = bench(3, 5)
+    const b = bench(3, 5, PLAIN)
     await opened(b, WORKS)
     const answers = await Promise.all(b.sleepers.map((tendy) => b.talk(tendy).deliver(mail("tidy the shelf"))))
     await quiet()
@@ -181,7 +202,7 @@ describe("a snoozed garden takes turns from this machine's Backyard, a few at on
   })
 
   test("three Tendies held on their program's asks do not stop a fourth from starting", async () => {
-    const b = bench(3, 4)
+    const b = bench(3, 4, PLAIN)
     await opened(b, ASKS)
     await Promise.all(b.sleepers.slice(0, 3).map((tendy) => b.talk(tendy).deliver(mail("which shelf?"))))
     await settle()
@@ -191,7 +212,7 @@ describe("a snoozed garden takes turns from this machine's Backyard, a few at on
   })
 
   test("the person's words start at once, though every free turn is taken", async () => {
-    const b = bench(3, 4)
+    const b = bench(3, 4, PLAIN)
     await opened(b, WORKS)
     await Promise.all(b.sleepers.slice(0, 3).map((tendy) => b.talk(tendy).deliver(mail("tidy the shelf"))))
     const mailed = await b.talk(sleeper(b, 3)).deliver(mail("tidy the shelf"))
@@ -201,11 +222,11 @@ describe("a snoozed garden takes turns from this machine's Backyard, a few at on
   })
 
   test("a garden that wakes releases its held turns, though every free turn is taken", async () => {
-    const b = bench(3, 4)
+    const b = bench(3, 4, PLAIN)
     await opened(b, WORKS)
     await Promise.all(b.sleepers.map((tendy) => b.talk(tendy).deliver(mail("tidy the shelf"))))
     const before = b.paces()
-    b.placed.splice(b.placed.findIndex((one) => one.id === sleeper(b, 3)), 1, { id: sleeper(b, 3), parent: HOME })
+    b.placed.splice(b.placed.findIndex((one) => one.id === sleeper(b, 3)), 1, { id: sleeper(b, 3), parent: HOME, helping: null })
     b.touch()
     await settled(() => b.paces()[3] === "runs")
     const after = b.paces()
@@ -214,11 +235,82 @@ describe("a snoozed garden takes turns from this machine's Backyard, a few at on
   })
 
   test("with no limit nothing waits", async () => {
-    const b = bench("free", 5)
+    const b = bench("free", 5, PLAIN)
     await opened(b, WORKS)
     const answers = await Promise.all(b.sleepers.map((tendy) => b.talk(tendy).deliver(mail("tidy the shelf"))))
     b.stop()
     expect(kinds(answers)).toEqual(["started", "started", "started", "started", "started"])
+  })
+
+  test("the turn held longest starts first, whichever Tendy it belongs to", async () => {
+    const b = bench(1, 3, PLAIN)
+    await opened(b, WORKS)
+    await b.talk(sleeper(b, 0)).deliver(mail("tidy the shelf"))
+    await b.talk(sleeper(b, 2)).deliver(mail("sort the jars"))
+    await b.talk(sleeper(b, 1)).deliver(mail("dust the lamp"))
+    await quiet()
+    b.program(sleeper(b, 0)).carryOn()
+    await settled(() => b.paces().includes("runs"))
+    await quiet()
+    const after = b.paces()
+    b.stop()
+    expect(after).toEqual(["none", "waits", "runs"])
+  })
+
+  test("the person's words leave that Tendy's held mail its place in the queue", async () => {
+    const b = bench(1, 3, PLAIN)
+    await opened(b, WORKS)
+    b.program(sleeper(b, 1)).play(WORKS)
+    await b.talk(sleeper(b, 0)).deliver(mail("tidy the shelf"))
+    await b.talk(sleeper(b, 1)).deliver(mail("dust the lamp"))
+    await b.talk(sleeper(b, 2)).deliver(mail("sort the jars"))
+    const said = await b.talk(sleeper(b, 1)).deliver(person("start now"))
+    await quiet()
+    b.program(sleeper(b, 0)).carryOn()
+    await settled(() => b.paces()[0] === "none")
+    await quiet()
+    const whileHeSpeaks = b.paces()
+    await quiet()
+    b.program(sleeper(b, 1)).carryOn()
+    await settled(() => b.talk(sleeper(b, 1)).pace().kind === "runs" && b.program(sleeper(b, 1)).deliveries().length === 2)
+    await quiet()
+    const after = b.paces()
+    b.stop()
+    expect([said.kind, whileHeSpeaks, after]).toEqual(["started", ["none", "runs", "waits"], ["none", "runs", "waits"]])
+  })
+
+  test("a helper's turn serves the turn it helps: it is never held and never counted", async () => {
+    const b = bench(1, 2, PLAIN)
+    const helper = TendyId.spelled("t-helper")
+    b.placed.push({ id: helper, parent: sleeper(b, 0), helping: ToolkitId.spelled("safety-rules") })
+    await b.open(helper)
+    b.program(helper).play(WORKS)
+    await opened(b, WORKS)
+    const first = await b.talk(sleeper(b, 0)).deliver(mail("tidy the shelf"))
+    const helped = await b.talk(helper).deliver(mail("judge this call"))
+    await quiet()
+    b.program(sleeper(b, 0)).carryOn()
+    await settled(() => b.paces()[0] === "none")
+    const second = await b.talk(sleeper(b, 1)).deliver(mail("sort the jars"))
+    b.stop()
+    expect(kinds([first, helped, second])).toEqual(["started", "started", "started"])
+  })
+
+  test("a running turn that comes to wait on its program's ask frees its turn for one held", async () => {
+    const b = bench(1, 2, PLAIN)
+    await b.open(sleeper(b, 0))
+    b.program(sleeper(b, 0)).play([{ kind: "pause" }, ...ASKS])
+    await b.open(sleeper(b, 1))
+    b.program(sleeper(b, 1)).play(WORKS)
+    b.follow()
+    await b.talk(sleeper(b, 0)).deliver(mail("which shelf?"))
+    const held = await b.talk(sleeper(b, 1)).deliver(mail("tidy the shelf"))
+    await quiet()
+    b.program(sleeper(b, 0)).carryOn()
+    await settled(() => b.paces()[1] === "runs")
+    const after = b.paces()
+    b.stop()
+    expect([kinds([held]), after]).toEqual([["held paced"], ["runs", "runs"]])
   })
 })
 
@@ -226,7 +318,7 @@ describe("as Tend starts again", () => {
   const heldMail = (b: Bench, tendy: TendyId): Promise<void> => writeHeld(b.files, `${UNDER}/${tendy}/held.json`, { stopped: false, words: [mail("tidy the shelf")], notice: NO_NOTICE, keep: null, fyis: [], putBack: null })
 
   test("cut and held turns run at most 3, and the held ones start with nothing else running", async () => {
-    const b = bench(3, 5)
+    const b = bench(3, 5, PLAIN)
     for (const tendy of b.sleepers) b.program(tendy).play(WORKS)
     await Promise.all(b.sleepers.slice(2).map((tendy) => heldMail(b, tendy)))
     const cut = await Promise.all(b.sleepers.slice(0, 2).map(async (tendy) => (await b.open(tendy)).deliver(wake("Continue the interrupted work."))))
@@ -234,7 +326,9 @@ describe("as Tend starts again", () => {
     await settled(() => b.paces().filter((pace) => pace === "runs").length === 3)
     await quiet()
     const atStart = b.paces()
+    await quiet()
     b.program(sleeper(b, 0)).carryOn()
+    await quiet()
     b.program(sleeper(b, 1)).carryOn()
     await settled(() => b.paces().filter((pace) => pace === "runs").length === 3 && b.paces()[4] === "runs")
     const afterCut = b.paces()
@@ -245,5 +339,58 @@ describe("as Tend starts again", () => {
       ["none", "none", "runs", "runs", "runs"],
       [],
     ])
+  })
+
+  test("a Tendy the restart cut is left to revival, which reads Automations, and its held words are not started here", async () => {
+    const b = bench(3, 2, { ...PLAIN, cut: new Set([sleepersNamed(1)[0]!]) })
+    for (const tendy of b.sleepers) b.program(tendy).play(WORKS)
+    await Promise.all(b.sleepers.map((tendy) => heldMail(b, tendy)))
+    b.follow()
+    await settled(() => b.paces()[1] === "runs")
+    await quiet()
+    const after = b.paces()
+    b.stop()
+    expect(after).toEqual(["closed", "runs"])
+  })
+
+  test("held words reloaded into a conversation already open wait for a free turn and say so", async () => {
+    const b = bench(1, 2, PLAIN)
+    for (const tendy of b.sleepers) b.program(tendy).play(WORKS)
+    await Promise.all(b.sleepers.map((tendy) => heldMail(b, tendy)))
+    for (const tendy of b.sleepers) await b.open(tendy)
+    await quiet()
+    const before = b.paces()
+    b.follow()
+    await settled(() => b.paces().join() === "runs,waits")
+    const after = b.paces()
+    b.stop()
+    expect([before, after]).toEqual([["none", "none"], ["runs", "waits"]])
+  })
+
+  test("a sleeper that cannot be opened yet keeps its held words and is opened on a later change", async () => {
+    const b = bench(3, 1, { ...PLAIN, asleepOnce: new Set([sleepersNamed(1)[0]!]) })
+    b.program(sleeper(b, 0)).play(WORKS)
+    await heldMail(b, sleeper(b, 0))
+    b.follow()
+    await quiet()
+    const first = b.paces()
+    b.touch()
+    await settled(() => b.paces()[0] === "runs")
+    const after = b.paces()
+    b.stop()
+    expect([first, after]).toEqual([["closed"], ["runs"]])
+  })
+
+  test("held words that cannot be read are reported, and turns held later still start as turns come free", async () => {
+    const b = bench(1, 2, { ...PLAIN, unreadable: true })
+    await opened(b, WORKS)
+    await b.talk(sleeper(b, 0)).deliver(mail("tidy the shelf"))
+    const held = await b.talk(sleeper(b, 1)).deliver(mail("sort the jars"))
+    await quiet()
+    b.program(sleeper(b, 0)).carryOn()
+    await settled(() => b.paces()[1] === "runs")
+    const after = b.paces()
+    b.stop()
+    expect([kinds([held]), after, b.reported.length > 0]).toEqual([["held paced"], ["none", "runs"], true])
   })
 })

@@ -425,7 +425,7 @@ describe("a snoozed garden's held turns as Tend starts again", () => {
     again.program.play([{ kind: "say", text: "the jars are sorted" }])
     const rows = await until(() => rowsOf(again, g), (seen) => seen.some((row) => row.kind === "agent" && row.words === "the jars are sorted"))
     await again.stop()
-    expect(rows.filter((row) => row.kind === "mail").length).toBe(1)
+    expect(rows.filter((row) => row.kind === "mail" && row.words === "sort the jars").length).toBe(1)
   })
 })
 

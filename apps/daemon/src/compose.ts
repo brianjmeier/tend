@@ -592,6 +592,21 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return automationsOf(settings.read(standing.garden, AUTOMATIONS)) === "on" ? { kind: "looks" } : { kind: "stopped", garden: standing.garden }
   }
   const automationsFor = (tendy: TendyId): Automations => (lookingFor(tendy).kind === "looks" ? "on" : "off")
+  const paced = pacing({
+    sleepers: () => roster.roster().entries.filter((entry) => entry.snooze.kind === "snoozed"),
+    cut: () => new Set(roster.cut().map((one) => one.tendy)),
+    atOnce: () => {
+      const home = roster.root()
+      return atOnceOf(home === null ? null : settings.read(home, SNOOZE_AT_ONCE))
+    },
+    talk: (tendy) => talks.of(tendy),
+    live: (tendy) => ran.live(tendy) !== null,
+    heldByProgram: (tendy) => asking?.waiting(tendy)?.program === true,
+    wordsWaiting: (tendy) => talks.wordsWaiting(tendy),
+    wake: async (tendy) => (await roster.wake(tendy)).kind,
+    report,
+  })
+  pacer = paced
   const layouts = boards({ writer, world, root: roster.root, place: placeOf, catalogue: () => catalogueOf(registry(), toolkitsInUse(registry(), held, roster.roster().entries)), touched: changes.touch, forget: forgotten, drawnIn, proposed: (tendies) => tendies.forEach(proposals.later) })
   const erasing = eraser({ describe: describing.write, boards: layouts, draws: drawing, roster: roster.roster, note: talks.note })
   const placing = placer({ boards: layouts, described: describing.read })
@@ -1543,12 +1558,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   await asks.resume()
   await proposals.resume()
   await steps.next("the revive")
-  const atOnceAtHome = (): ReturnType<typeof atOnceOf> => {
-    const home = roster.root()
-    return atOnceOf(home === null ? null : settings.read(home, SNOOZE_AT_ONCE))
-  }
-  const paced = pacing({ backyard: () => roster.backyard(), placed: () => roster.lines(), atOnce: atOnceAtHome, talk: (tendy) => talks.of(tendy), live: (tendy) => ran.live(tendy) !== null, heldByProgram: (tendy) => asking?.waiting(tendy)?.program === true, wordsWaiting: (tendy) => talks.wordsWaiting(tendy), wake: (tendy) => roster.wake(tendy), report })
-  pacer = paced
   await shelf?.start()
   await snoozing.wakeDue()
   ownTask(runtime.scope("serve"), "waking snoozed gardens", report, (signal) => snoozing.follow(signal))

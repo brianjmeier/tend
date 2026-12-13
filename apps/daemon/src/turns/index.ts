@@ -51,7 +51,7 @@ export type HeldWhy = "stopped" | "stopping" | "compacting" | "switching" | "for
 
 export type Holding = { readonly forking: (tendy: TendyId) => boolean; readonly signedOut: (on: Route) => boolean; readonly paced: (tendy: TendyId) => boolean; readonly waitsFor: (tendy: TendyId, why: HeldWhy) => string }
 
-export type Pace = { readonly kind: "runs" } | { readonly kind: "waits"; readonly since: number } | { readonly kind: "none" }
+export type Pace = { readonly kind: "runs" } | { readonly kind: "waits"; readonly order: number } | { readonly kind: "none" }
 
 const RUNS: Pace = { kind: "runs" }
 
@@ -378,6 +378,7 @@ type Parts = {
   readonly report: Report
   readonly names: () => RouteNames
   readonly timed: Diagnostics["held"]
+  readonly heldNext: () => number
 }
 
 const STEERING: SayWaits = { kind: "steering" }
@@ -424,7 +425,7 @@ export const routeWords = (route: Route, names: RouteNames): string => {
   return `${names.program(route.program)} on ${credentialWords(route.credential)}${tuned.length === 0 ? "" : ` (${tuned.join(" · ")})`}`
 }
 
-const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, end, report, names, timed }: Parts): Owned => {
+const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, end, report, names, timed, heldNext }: Parts): Owned => {
   const { clock, files } = world
   const items = assembler(callOf, clock)
   let loaded = false
@@ -499,7 +500,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
 
   const heldForPace = (): boolean => {
     if (!holding.paced(tendy)) return false
-    pacedAt ??= clock.now()
+    pacedAt ??= heldNext()
     return true
   }
 
@@ -877,7 +878,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     const live: Live = { stops: since, of: "work", begun: delivery.by, aborted: false, interrupted: false, seen: false, unanswered: isPerson(delivery) ? returnedOf(delivery) : null, grace: null, given: { delivery, fyis: [...(carried?.fyis ?? []), ...reading], notice: { handOff, words: joined([carried?.notice.words ?? null, told.words]) }, again } }
     compactionAsked = false
     turn = live
-    pacedAt = null
+    if (!isPersonsWords(delivery)) pacedAt = null
     tell(tendy, { kind: "started" })
     listen()
     showQueue()
@@ -1363,7 +1364,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     },
     pace: () => {
       if (turn !== null || opening) return RUNS
-      return pacedAt !== null && queue.length > 0 && otherHold() === null ? { kind: "waits", since: pacedAt } : NOT_PACED
+      return pacedAt !== null && queue.length > 0 && otherHold() === null ? { kind: "waits", order: pacedAt } : NOT_PACED
     },
     background: () => background,
     settled: () => !rested && !gone && turn === null && draining === null && !closing && !compacting && switching === null && retiring === null && writing === null && delivering === 0 && queue.length === 0,
@@ -1473,6 +1474,8 @@ export const conversations = (
   const listeners = new Set<Listener>()
   const owners = new Map<TendyId, Owner>()
   const spoken = new Map<TendyId, string>()
+  let heldLast = 0
+  const heldNext = (): number => (heldLast += 1)
 
   const tell = (tendy: TendyId, event: TurnEvent): void => {
     for (const listener of listeners) listener({ tendy, event })
@@ -1594,7 +1597,7 @@ export const conversations = (
       const owner = ownerOf(tendy)
       owner.current?.supersede()
       hub.reset(tendy)
-      const made = owned({ world, tendy, running, on, can, limits, prepare, ready, holding, callOf, life, owner, heldAt: heldAt(tendy), tell, touched, appended, grew: heard, launch, end, report, names: () => names(tendy), timed })
+      const made = owned({ world, tendy, running, on, can, limits, prepare, ready, holding, callOf, life, owner, heldAt: heldAt(tendy), tell, touched, appended, grew: heard, launch, end, report, names: () => names(tendy), timed, heldNext })
       owner.current = made
       return made.conversation
     },
