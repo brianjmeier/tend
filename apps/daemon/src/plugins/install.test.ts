@@ -4,6 +4,7 @@ import { decodeWith, pluginAsking, type PluginSheet } from "../../../../packages
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import { systemCryptography } from "../../../../packages/world/src/post-quantum"
+import { seqIds } from "../../../../packages/world/src/seq-ids"
 import { servedIn } from "./test-support/served"
 import type { Files } from "../../../../packages/world/src/index"
 import { linesKept, placedSha256, pluginsOf, type Fetch, type HeldId, type PluginPorts, type YourPlace } from "./index"
@@ -43,7 +44,7 @@ const benchOf = (files: Files, place: YourPlace, held: readonly HeldId[]): Bench
     if (address !== ADDRESS) return { kind: "refused", why: `${address} could not be fetched` }
     return { kind: "fetched", folder: SOURCE, revision: revision ?? COMMIT, done: async () => {} }
   }
-  return { files, fetched, ports: { hashing: { files, digest: systemCryptography.digest }, files, fetch, place: async () => place, held: () => held, carriers: () => [], served: servedIn(files) } }
+  return { files, fetched, ports: { hashing: { files, digest: systemCryptography.digest }, files, ids: seqIds(), fetch, place: async () => place, held: () => held, carriers: () => [], served: servedIn(files) } }
 }
 
 const MINE: YourPlace = { kind: "named", folder: "/mine" }

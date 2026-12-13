@@ -1,7 +1,7 @@
 import { placeable, pluginManifestOf, pluginsLockOf, PLUGIN_MANIFEST, PLUGINS_LOCK, writtenForWords, type Answer, type FolderRefusal, type Json, type LockLine, type PluginAsking, type PluginLine, type PluginManifest, type PlacedChange, type PluginPressing, type PluginSheet, type PluginSource, type Wanted } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version"
-import { hexOf, nameOf, thrownWords, type Files } from "../../../../packages/world/src/index"
+import { hexOf, nameOf, thrownWords, type Files, type Ids } from "../../../../packages/world/src/index"
 
 export type Hashing = { readonly files: Pick<Files, "read" | "kind" | "stamp">; readonly digest: (bytes: Uint8Array) => Promise<Uint8Array> }
 
@@ -46,13 +46,24 @@ const keptHex = async (hashing: Hashing, kept: Map<string, { readonly stamp: str
   return hex
 }
 
+const copyHexes = (hashing: Hashing, kept: Map<string, { readonly stamp: string; readonly hex: string }>, folder: string, files: readonly string[]): Promise<readonly { readonly file: string; readonly hex: string | null }[]> =>
+  Promise.all(files.map(async (file) => ({ file, hex: await keptHex(hashing, kept, `${folder}/${file}`).catch(() => null) })))
+
 const keptSha256 = async (hashing: Hashing, kept: Map<string, { readonly stamp: string; readonly hex: string }>, folder: string, files: readonly string[]): Promise<string | null> => {
-  const each = await Promise.all(files.map(async (file) => ({ file, hex: await keptHex(hashing, kept, `${folder}/${file}`).catch(() => null) })))
+  const each = await copyHexes(hashing, kept, folder, files)
   if (each.some((one) => one.hex === null)) return null
   return joinedSha256(hashing, each.flatMap((one) => (one.hex === null ? [] : [{ file: one.file, hex: one.hex }])))
 }
 
 export const placedSha256 = (hashing: Hashing, folder: string, files: readonly string[]): Promise<string | null> => keptSha256(hashing, new Map(), folder, files)
+
+const copySha256 = async (hashing: Hashing, folder: string, files: readonly string[]): Promise<string> =>
+  joinedSha256(hashing, (await copyHexes(hashing, new Map(), folder, files)).map((one) => ({ file: one.file, hex: one.hex ?? "missing" })))
+
+const keysSorted = (_key: string, value: unknown): unknown =>
+  value !== null && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([one], [other]) => one.localeCompare(other))) : value
+
+const lookedSha256 = async (hashing: Hashing, line: LockLine, seen: string): Promise<string> => hexOf(await hashing.digest(encoded(`${JSON.stringify(line, keysSorted)}\n${seen}`)))
 
 export const linesKept = (hashing: Hashing): ((folder: string) => Promise<readonly PluginLine[]>) => {
   const kept = new Map<string, { readonly stamp: string; readonly hex: string }>()
@@ -75,7 +86,7 @@ export type YourPlace = { readonly kind: "named"; readonly folder: string } | { 
 
 export type Serving = { readonly kind: "served"; readonly toolkits: readonly string[]; readonly roles: readonly string[]; readonly refused: readonly FolderRefusal[] } | { readonly kind: "refused"; readonly why: string }
 
-export type PluginPorts = { readonly hashing: Hashing; readonly files: Files; readonly fetch: Fetch; readonly place: () => Promise<YourPlace>; readonly held: () => readonly HeldId[]; readonly carriers: (line: LockLine) => readonly string[]; readonly served: (folder: string) => Promise<Serving> }
+export type PluginPorts = { readonly hashing: Hashing; readonly files: Files; readonly ids: Ids; readonly fetch: Fetch; readonly place: () => Promise<YourPlace>; readonly held: () => readonly HeldId[]; readonly carriers: (line: LockLine) => readonly string[]; readonly served: (folder: string) => Promise<Serving> }
 
 export type Plugins = {
   look(asking: PluginAsking, signal: AbortSignal): Promise<Answer>
@@ -133,12 +144,19 @@ const sourceRead = async (ports: PluginPorts, root: string, source: PluginSource
   return { manifest, placed, sha256: await joinedSha256(ports.hashing, hexes), shown: await joinedSha256(ports.hashing, [...hexes, ...manifestHex]), source }
 }
 
-const unlinkedIn = async (files: Files, root: string, folder: string, address: string): Promise<void> => {
-  const segments = folder === "." ? [] : folder.split("/")
+const linkAlong = async (files: Files, root: string, segments: readonly string[]): Promise<string | null> => {
   for (const at of segments.keys()) {
     const prefix = segments.slice(0, at + 1).join("/")
-    if ((await files.kind(`${root}/${prefix}`)).kind === "symlink") refuse(`${prefix} in ${address} is a link: a plugin is a real folder inside its repository, so Tend places nothing of it`)
+    if ((await files.kind(`${root}/${prefix}`)).kind === "symlink") return prefix
   }
+  return null
+}
+
+const linkAbove = (files: Files, folder: string, file: string): Promise<string | null> => linkAlong(files, folder, file.split("/").slice(0, -1))
+
+const unlinkedIn = async (files: Files, root: string, folder: string, address: string): Promise<void> => {
+  const link = await linkAlong(files, root, folder === "." ? [] : folder.split("/"))
+  if (link !== null) refuse(`${link} in ${address} is a link: a plugin is a real folder inside its repository, so Tend places nothing of it`)
 }
 
 const opened = async <T>(ports: PluginPorts, opening: Opening, signal: AbortSignal, use: (read: Read) => Promise<T>): Promise<T> => {
@@ -163,8 +181,8 @@ const yoursOf = async (ports: PluginPorts): Promise<string> => {
   return place.kind === "named" ? place.folder : refuse(place.why)
 }
 
-const lockOf = async (ports: PluginPorts, folder: string): Promise<readonly LockLine[]> => {
-  const lines = await lockIn(ports.files, folder)
+const lockOf = async (files: Files, folder: string): Promise<readonly LockLine[]> => {
+  const lines = await lockIn(files, folder)
   return typeof lines === "string" ? refuse(`${lines}: put it right before installing, updating or removing a plugin`) : lines
 }
 
@@ -176,13 +194,12 @@ const idsClash = (ports: PluginPorts, manifest: PluginManifest, own: readonly st
   if (clash !== undefined) refuse(`${manifest.name} brings the ${clash.one.kind} ${clash.one.id}, and ${heldBy(clash.held)}, has that id: Tend places nothing of it, so give one of them an id of its own`)
 }
 
+const yoursAlready = (file: string): string => `${file} is in your folder already, and the plugin places a file there: Tend writes over nothing of yours, so move yours first`
+
 const landing = async (files: Files, folder: string, file: string, own: readonly string[]): Promise<void> => {
-  const segments = file.split("/")
-  for (const at of segments.slice(1).keys()) {
-    const prefix = segments.slice(0, at + 1).join("/")
-    if ((await files.kind(`${folder}/${prefix}`)).kind === "symlink") refuse(`${prefix} in your folder is a link, so ${file} would land outside your folder: Tend writes nothing`)
-  }
-  if (!own.includes(file) && (await files.kind(`${folder}/${file}`)).kind !== "missing") refuse(`${file} is in your folder already, and the plugin places a file there: Tend writes over nothing of yours, so move yours first`)
+  const link = await linkAbove(files, folder, file)
+  if (link !== null) refuse(`${link} in your folder is a link, so ${file} would land outside your folder: Tend writes nothing`)
+  if (!own.includes(file) && (await files.kind(`${folder}/${file}`)).kind !== "missing") refuse(yoursAlready(file))
 }
 
 const checked = async (ports: PluginPorts, folder: string, read: Read, own: LockLine | null): Promise<void> => {
@@ -195,13 +212,6 @@ const lineOf = (read: Read): LockLine => ({ name: read.manifest.name, version: r
 const lockWritten = (files: Files, folder: string, lines: readonly LockLine[]): Promise<void> => files.writeAtomic(`${folder}/${PLUGINS_LOCK}`, encoded(`${JSON.stringify({ plugins: lines }, null, 2)}\n`))
 
 const parentOf = (path: string): string => path.slice(0, path.lastIndexOf("/"))
-
-const placedIn = async (files: Files, folder: string, placed: readonly Placed[]): Promise<void> => {
-  for (const one of placed) {
-    await files.createDirAll(parentOf(`${folder}/${one.file}`))
-    await files.writeAtomic(`${folder}/${one.file}`, one.bytes)
-  }
-}
 
 const sheetOf = (read: Read): PluginSheet => ({
   kind: "install",
@@ -234,7 +244,7 @@ const answered = async (work: () => Promise<Answer>): Promise<Answer> => {
 const installLook = (ports: PluginPorts, wanted: Wanted, signal: AbortSignal): Promise<Answer> =>
   answered(async () => {
     const folder = await yoursOf(ports)
-    const lines = await lockOf(ports, folder)
+    const lines = await lockOf(ports.files, folder)
     return opened(ports, wantedOpening(wanted), signal, async (read) => {
       installedAlready(lines, read.manifest.name)
       await checked(ports, folder, read, null)
@@ -242,9 +252,9 @@ const installLook = (ports: PluginPorts, wanted: Wanted, signal: AbortSignal): P
     })
   })
 
-type Ids = { readonly toolkits: readonly string[]; readonly roles: readonly string[] }
+type Served = { readonly toolkits: readonly string[]; readonly roles: readonly string[] }
 
-const idsOf = (serving: Serving): Ids => (serving.kind === "served" ? serving : { toolkits: [], roles: [] })
+const idsOf = (serving: Serving): Served => (serving.kind === "served" ? serving : { toolkits: [], roles: [] })
 
 const outside = (ids: readonly string[], others: readonly string[]): readonly string[] => ids.filter((id) => !others.includes(id))
 
@@ -252,7 +262,7 @@ const ownRefused = (after: Extract<Serving, { readonly kind: "served" }>, placed
   after.refused.filter((one) => placed.includes(one.name) || placed.includes(`${one.name}/index.ts`)).map((one) => `Tend refused its ${one.name}, which ${one.why}`)
 
 const definedWords = (manifest: PluginManifest, placed: readonly string[], before: Serving, after: Serving): string | null => {
-  if (after.kind === "refused") return `Once ${manifest.name} was placed, your folder did not load: ${after.why}. Tend took out what it placed, so your folder is as it was.`
+  if (after.kind === "refused") return `Once ${manifest.name} was placed, your folder did not load: ${after.why}`
   const was = idsOf(before)
   const parts = (["toolkit", "role"] as const).flatMap((kind) => {
     const [had, now, listed] = kind === "toolkit" ? [was.toolkits, after.toolkits, manifest.toolkits] : [was.roles, after.roles, manifest.roles]
@@ -264,12 +274,159 @@ const definedWords = (manifest: PluginManifest, placed: readonly string[], befor
   })
   const wrong = [...ownRefused(after, placed), ...parts]
   if (wrong.length === 0) return null
-  return `Once ${manifest.name} was placed, its code did not load as it should beside yours: ${wrong.join(", and ")}. Tend took out what it placed, so your folder is as it was.`
+  return `Once ${manifest.name} was placed, its code did not load as it should beside yours: ${wrong.join(", and ")}`
 }
 
-const lockBack = async (files: Files, folder: string, had: boolean, lines: readonly LockLine[]): Promise<void> => {
-  if (had) return lockWritten(files, folder, lines)
-  await files.remove(`${folder}/${PLUGINS_LOCK}`)
+const lineIn = (lines: readonly LockLine[], name: string): LockLine | null => lines.find((line) => line.name === name) ?? null
+
+const withLine = (lines: readonly LockLine[], name: string, line: LockLine | null): readonly LockLine[] => {
+  const kept = line === null ? [] : [line]
+  return lineIn(lines, name) === null ? [...lines, ...kept] : lines.flatMap((one) => (one.name === name ? kept : [one]))
+}
+
+const lockWith = async (files: Files, folder: string, name: string, line: LockLine | null): Promise<void> => lockWritten(files, folder, withLine(await lockOf(files, folder), name, line))
+
+const isSameLine = (one: LockLine | null, other: LockLine | null): boolean => JSON.stringify(one, keysSorted) === JSON.stringify(other, keysSorted)
+
+const lineStill = (lines: readonly LockLine[], name: string, was: LockLine | null): void => {
+  if (was === null) installedAlready(lines, name)
+  if (was !== null && !isSameLine(lineIn(lines, name), was)) refuse(`${name} changed in your ${PLUGINS_LOCK} after you pressed Update: look at it again`)
+}
+
+const handWords = (name: string): string => `you changed ${name} by hand since it was placed, so Tend keeps your edit and updates nothing of it`
+
+const keptCopy = async (ports: PluginPorts, folder: string, line: LockLine | null): Promise<readonly Placed[]> => {
+  if (line === null) return []
+  const kept = await Promise.all(line.files.map(async (file): Promise<Placed> => ({ file, bytes: await ports.files.read(`${folder}/${file}`) }))).catch(() => null)
+  if (kept === null || (await joinedSha256(ports.hashing, await hexesOf(ports.hashing, kept))) !== line.sha256) return refuse(handWords(line.name))
+  return kept
+}
+
+type Seen = { readonly had: boolean; readonly kept: readonly Placed[] }
+
+const stillAsLooked = async (ports: PluginPorts, folder: string, read: Read, was: LockLine | null): Promise<Seen> => {
+  const had = (await ports.files.kind(`${folder}/${PLUGINS_LOCK}`)).kind === "file"
+  lineStill(await lockOf(ports.files, folder), read.manifest.name, was)
+  await checked(ports, folder, read, was)
+  const placed = new Set(read.placed.map((one) => one.file))
+  await deletableOf(ports.files, folder, (was === null ? [] : was.files).filter((file) => !placed.has(file)))
+  return { had, kept: await keptCopy(ports, folder, was) }
+}
+
+type Step =
+  | { readonly kind: "added"; readonly file: string; readonly bytes: Uint8Array }
+  | { readonly kind: "swapped"; readonly file: string; readonly was: Uint8Array; readonly now: Uint8Array }
+  | { readonly kind: "removed"; readonly file: string; readonly was: Uint8Array }
+  | { readonly kind: "locked"; readonly was: LockLine | null; readonly now: LockLine; readonly had: boolean }
+
+const bytesAt = async (files: Files, path: string): Promise<Uint8Array | null> => ((await files.kind(path)).kind === "file" ? files.read(path) : null)
+
+const placedNew = async (files: Files, stage: string, folder: string, file: string, bytes: Uint8Array): Promise<boolean> => {
+  const part = `${stage}/${file}`
+  await files.createDirAll(parentOf(part))
+  await files.writeAtomic(part, bytes)
+  await files.createDirAll(parentOf(`${folder}/${file}`))
+  const placed = await files.placeNew(part, `${folder}/${file}`)
+  if (placed.kind === "taken") await files.remove(part)
+  return placed.kind === "placed"
+}
+
+const unchangedAt = async (files: Files, folder: string, file: string, bytes: Uint8Array, name: string): Promise<void> => {
+  const now = await bytesAt(files, `${folder}/${file}`)
+  if (now === null || !sameBytes(now, bytes)) refuse(handWords(name))
+}
+
+const replaced = async (files: Files, folder: string, old: Placed, now: Uint8Array | null): Promise<Step> => {
+  const at = `${folder}/${old.file}`
+  if (now !== null) {
+    await files.writeAtomic(at, now)
+    return { kind: "swapped", file: old.file, was: old.bytes, now }
+  }
+  await files.remove(at)
+  return { kind: "removed", file: old.file, was: old.bytes }
+}
+
+const placed = async (files: Files, folder: string, stage: string, read: Read, seen: Seen, was: LockLine | null, done: Step[]): Promise<void> => {
+  const name = read.manifest.name
+  const fresh = new Map(read.placed.map((one) => [one.file, one.bytes]))
+  const kept = new Set(seen.kept.map((one) => one.file))
+  for (const one of read.placed.filter((each) => !kept.has(each.file))) {
+    if (!(await placedNew(files, stage, folder, one.file, one.bytes))) refuse(yoursAlready(one.file))
+    done.push({ kind: "added", file: one.file, bytes: one.bytes })
+  }
+  for (const old of seen.kept) {
+    await unchangedAt(files, folder, old.file, old.bytes, name)
+    done.push(await replaced(files, folder, old, fresh.get(old.file) ?? null))
+    if (!fresh.has(old.file)) await emptied(files, folder, old.file)
+  }
+  const lines = await lockOf(files, folder)
+  lineStill(lines, name, was)
+  const line = lineOf(read)
+  await lockWritten(files, folder, withLine(lines, name, line))
+  done.push({ kind: "locked", was, now: line, had: seen.had })
+}
+
+type StepOf<K extends Step["kind"]> = Extract<Step, { readonly kind: K }>
+
+const lockUndone = async (files: Files, folder: string, name: string, step: StepOf<"locked">): Promise<readonly string[]> => {
+  const lines = await lockOf(files, folder)
+  if (!isSameLine(lineIn(lines, name), step.now)) return [PLUGINS_LOCK]
+  const back = withLine(lines, name, step.was)
+  if (!step.had && back.length === 0) await files.remove(`${folder}/${PLUGINS_LOCK}`)
+  else await lockWritten(files, folder, back)
+  return []
+}
+
+const addedUndone = async (files: Files, folder: string, step: StepOf<"added">): Promise<readonly string[]> => {
+  const at = `${folder}/${step.file}`
+  if ((await files.kind(at)).kind === "missing") return []
+  const now = await bytesAt(files, at)
+  if (now === null || !sameBytes(now, step.bytes)) return [step.file]
+  await files.remove(at)
+  await emptied(files, folder, step.file)
+  return []
+}
+
+const swappedUndone = async (files: Files, folder: string, step: StepOf<"swapped">): Promise<readonly string[]> => {
+  const now = await bytesAt(files, `${folder}/${step.file}`)
+  if (now !== null && sameBytes(now, step.was)) return []
+  if (now === null || !sameBytes(now, step.now)) return [step.file]
+  await files.writeAtomic(`${folder}/${step.file}`, step.was)
+  return []
+}
+
+const removedUndone = async (files: Files, folder: string, stage: string, step: StepOf<"removed">): Promise<readonly string[]> => {
+  const now = await bytesAt(files, `${folder}/${step.file}`)
+  if (now !== null) return sameBytes(now, step.was) ? [] : [step.file]
+  return (await placedNew(files, stage, folder, step.file, step.was)) ? [] : [step.file]
+}
+
+const fileUndone = async (files: Files, folder: string, stage: string, step: Exclude<Step, StepOf<"locked">>): Promise<readonly string[]> => {
+  if ((await linkAbove(files, folder, step.file)) !== null) return [step.file]
+  if (step.kind === "added") return addedUndone(files, folder, step)
+  if (step.kind === "swapped") return swappedUndone(files, folder, step)
+  return removedUndone(files, folder, stage, step)
+}
+
+type Undone = { readonly left: readonly string[]; readonly failed: readonly string[] }
+
+const undone = async (files: Files, folder: string, stage: string, name: string, done: readonly Step[]): Promise<Undone> => {
+  const left: string[] = []
+  const failed: string[] = []
+  for (const step of [...done].reverse()) {
+    try {
+      left.push(...(step.kind === "locked" ? await lockUndone(files, folder, name, step) : await fileUndone(files, folder, stage, step)))
+    } catch (error) {
+      failed.push(thrownWords(error))
+    }
+  }
+  return { left: left.sort(), failed }
+}
+
+const undoneWords = (outcome: Undone): string => {
+  if (outcome.failed.length > 0) return `Tend could not take out all it placed: ${outcome.failed.join(", and ")}`
+  if (outcome.left.length > 0) return `Tend took out what it placed, except what you changed while it loaded, which it kept as you wrote it: ${outcome.left.join(", ")}.`
+  return "Tend took out what it placed, so your folder is as it was."
 }
 
 const holdsParts = async (files: Files, folder: string): Promise<boolean> => (await Promise.all(PARTS.map((part) => files.kind(`${folder}/${part}`)))).some((one) => one.kind === "folder")
@@ -279,46 +436,46 @@ const withoutOwn = (serving: Serving, was: LockLine | null): Serving => {
   return { ...serving, toolkits: outside(serving.toolkits, was.toolkits), roles: outside(serving.roles, was.roles) }
 }
 
-const placedChecked = async (ports: PluginPorts, folder: string, read: Read, lines: readonly LockLine[], was: LockLine | null): Promise<void> => {
-  const had = (await ports.files.kind(`${folder}/${PLUGINS_LOCK}`)).kind === "file"
+const placedChecked = async (ports: PluginPorts, folder: string, read: Read, was: LockLine | null): Promise<void> => {
   const before = await ports.served(folder)
   if (before.kind === "refused" && (await holdsParts(ports.files, folder))) refuse(`your folder does not load as it is: ${before.why}. Put that right, then press again: Tend placed nothing of ${read.manifest.name}`)
-  const wasFiles = was === null ? [] : was.files
-  const placedFiles = read.placed.map((one) => one.file)
-  const gone = await deletableOf(ports.files, folder, wasFiles.filter((file) => !placedFiles.includes(file)))
-  const kept = await Promise.all(wasFiles.map(async (file): Promise<Placed> => ({ file, bytes: await ports.files.read(`${folder}/${file}`) })))
-  await placedIn(ports.files, folder, read.placed)
-  await deleted(ports.files, folder, gone)
-  await lockWritten(ports.files, folder, was === null ? [...lines, lineOf(read)] : lines.map((one) => (one.name === was.name ? lineOf(read) : one)))
-  const wrong = definedWords(read.manifest, placedFiles, withoutOwn(before, was), await ports.served(folder))
-  if (wrong === null) return
-  await deleted(ports.files, folder, await deletableOf(ports.files, folder, placedFiles.filter((file) => !wasFiles.includes(file))))
-  await placedIn(ports.files, folder, kept)
-  await lockBack(ports.files, folder, had, lines)
-  await ports.served(folder)
-  refuse(wrong)
+  const seen = await stillAsLooked(ports, folder, read, was)
+  const stage = `${folder}/.tend-staging-${ports.ids.mint()}`
+  if ((await ports.files.kind(stage)).kind !== "missing") refuse(`${stage} already exists. Tend left it alone. Try again.`)
+  const done: Step[] = []
+  try {
+    await placed(ports.files, folder, stage, read, seen, was, done)
+    const wrong = definedWords(read.manifest, read.placed.map((one) => one.file), withoutOwn(before, was), await ports.served(folder))
+    if (wrong !== null) refuse(wrong)
+  } catch (error) {
+    if (done.length === 0) throw error
+    const outcome = await undone(ports.files, folder, stage, read.manifest.name, done)
+    const reloaded = await ports.served(folder).then(
+      () => [],
+      (problem: unknown) => [`loading your folder again failed: ${thrownWords(problem)}`],
+    )
+    refuse(`${thrownWords(error)}. ${undoneWords({ left: outcome.left, failed: [...outcome.failed, ...reloaded] })}`)
+  } finally {
+    await ports.files.remove(stage).catch(() => undefined)
+  }
 }
 
 const installPress = (ports: PluginPorts, source: PluginSource, sha256: string, signal: AbortSignal): Promise<Answer> =>
   answered(async () => {
     const folder = await yoursOf(ports)
-    const lines = await lockOf(ports, folder)
     return opened(ports, sourceOpening(source), signal, async (read) => {
       if (read.shown !== sha256) refuse(`The files in ${shortSourceWords(read.source)} are not the ones you were shown: look at the plugin again before installing it`)
-      installedAlready(lines, read.manifest.name)
-      await checked(ports, folder, read, null)
-      await placedChecked(ports, folder, read, lines, null)
+      await placedChecked(ports, folder, read, null)
       return done("installed", { name: read.manifest.name, version: read.manifest.version, files: read.placed.map((one) => one.file) })
     })
   })
 
-const lineNamed = (lines: readonly LockLine[], name: string): LockLine => lines.find((line) => line.name === name) ?? refuse(`no plugin named ${name} is in your folder`)
+const lineNamed = (lines: readonly LockLine[], name: string): LockLine => lineIn(lines, name) ?? refuse(`no plugin named ${name} is in your folder`)
 
 const asPlaced = async (ports: PluginPorts, folder: string, line: LockLine): Promise<boolean> => (await placedSha256(ports.hashing, folder, line.files)) === line.sha256
 
 const keptByHand = async (ports: PluginPorts, folder: string, line: LockLine): Promise<void> => {
-  if (!(await asPlaced(ports, folder, line)))
-    refuse(`you changed ${line.name} by hand since it was placed, so Tend keeps your edit and does not update it: remove it and install it again to take its source's files, which deletes your edit`)
+  if (!(await asPlaced(ports, folder, line))) refuse(handWords(line.name))
 }
 
 const sameName = (read: Read, line: LockLine): void => {
@@ -343,13 +500,13 @@ const lineSource = (line: LockLine): Opening => (line.source.kind === "folder" ?
 const updateLook = (ports: PluginPorts, name: string, signal: AbortSignal): Promise<Answer> =>
   answered(async () => {
     const folder = await yoursOf(ports)
-    const line = lineNamed(await lockOf(ports, folder), name)
+    const line = lineNamed(await lockOf(ports.files, folder), name)
     await keptByHand(ports, folder, line)
     return opened(ports, lineSource(line), signal, async (read) => {
       sameName(read, line)
       if (read.sha256 === line.sha256) refuse(`${line.name} is as its source has it: there is nothing to update`)
       await checked(ports, folder, read, line)
-      const sheet: PluginSheet = { kind: "update", name: line.name, was: line.version, version: read.manifest.version, from: sourceWords(read.source), changes: await changesIn(ports.files, folder, line, read), press: { kind: "update", name: line.name, source: read.source, sha256: read.shown } }
+      const sheet: PluginSheet = { kind: "update", name: line.name, was: line.version, version: read.manifest.version, from: sourceWords(read.source), changes: await changesIn(ports.files, folder, line, read), press: { kind: "update", name: line.name, source: read.source, sha256: await lookedSha256(ports.hashing, line, read.shown) } }
       return done("sheet", sheet)
     })
   })
@@ -364,11 +521,8 @@ const emptied = async (files: Files, folder: string, file: string): Promise<void
 }
 
 const deletable = async (files: Files, folder: string, file: string): Promise<boolean> => {
-  const segments = file.split("/")
-  for (const at of segments.keys()) {
-    const prefix = segments.slice(0, at + 1).join("/")
-    if ((await files.kind(`${folder}/${prefix}`)).kind === "symlink") refuse(`${prefix} in your folder is a link, so ${file} is not a file in your folder: Tend deletes nothing`)
-  }
+  const link = await linkAlong(files, folder, file.split("/"))
+  if (link !== null) refuse(`${link} in your folder is a link, so ${file} is not a file in your folder: Tend deletes nothing`)
   const kind = (await files.kind(`${folder}/${file}`)).kind
   if (kind !== "file" && kind !== "missing") refuse(`${file} in your folder is not a file, so Tend deletes nothing`)
   return kind === "file"
@@ -388,34 +542,34 @@ const deleted = async (files: Files, folder: string, gone: readonly string[]): P
 const updatePress = (ports: PluginPorts, name: string, source: PluginSource, sha256: string, signal: AbortSignal): Promise<Answer> =>
   answered(async () => {
     const folder = await yoursOf(ports)
-    const lines = await lockOf(ports, folder)
-    const line = lineNamed(lines, name)
+    const line = lineNamed(await lockOf(ports.files, folder), name)
     await keptByHand(ports, folder, line)
     return opened(ports, sourceOpening(source), signal, async (read) => {
-      if (read.shown !== sha256) refuse(`The files in ${shortSourceWords(read.source)} are not the ones you were shown: look at the plugin again before updating it`)
+      if ((await lookedSha256(ports.hashing, line, read.shown)) !== sha256) refuse(`${line.name} in your folder, or its source, changed since you were shown the update: look at it again before updating it`)
       sameName(read, line)
-      await checked(ports, folder, read, line)
-      await placedChecked(ports, folder, read, lines, line)
+      await placedChecked(ports, folder, read, line)
       return done("updated", { name: line.name, version: read.manifest.version })
     })
   })
 
+const removalSha256 = async (hashing: Hashing, folder: string, line: LockLine): Promise<string> => lookedSha256(hashing, line, await copySha256(hashing, folder, line.files))
+
 const removeLook = (ports: PluginPorts, name: string): Promise<Answer> =>
   answered(async () => {
     const folder = await yoursOf(ports)
-    const line = lineNamed(await lockOf(ports, folder), name)
-    const sheet: PluginSheet = { kind: "remove", name: line.name, version: line.version, files: line.files, carried: ports.carriers(line), changed: !(await asPlaced(ports, folder, line)), press: { kind: "remove", name: line.name, sha256: line.sha256 } }
+    const line = lineNamed(await lockOf(ports.files, folder), name)
+    const sheet: PluginSheet = { kind: "remove", name: line.name, version: line.version, files: line.files, carried: ports.carriers(line), changed: !(await asPlaced(ports, folder, line)), press: { kind: "remove", name: line.name, sha256: await removalSha256(ports.hashing, folder, line) } }
     return done("sheet", sheet)
   })
 
 const removePress = (ports: PluginPorts, name: string, sha256: string): Promise<Answer> =>
   answered(async () => {
     const folder = await yoursOf(ports)
-    const lines = await lockOf(ports, folder)
-    const line = lineNamed(lines, name)
-    if (line.sha256 !== sha256) refuse(`${line.name} was placed again since you looked at it: look at it again before removing it`)
-    await deleted(ports.files, folder, await deletableOf(ports.files, folder, line.files))
-    await lockWritten(ports.files, folder, lines.filter((one) => one.name !== line.name))
+    const line = lineNamed(await lockOf(ports.files, folder), name)
+    const gone = await deletableOf(ports.files, folder, line.files)
+    if ((await removalSha256(ports.hashing, folder, line)) !== sha256) refuse(`${line.name} changed since you looked at it: look at it again before removing it`)
+    await deleted(ports.files, folder, gone)
+    await lockWith(ports.files, folder, line.name, null)
     return done("removed", { name: line.name, files: [...line.files] })
   })
 

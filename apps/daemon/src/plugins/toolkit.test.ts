@@ -6,6 +6,7 @@ import { defineRole } from "../../../../packages/tend/src/role"
 import { garden } from "../../../../packages/tend/src/testing/index"
 import type { Tend } from "../../../../packages/tend/src/tend"
 import { systemCryptography } from "../../../../packages/world/src/post-quantum"
+import { seqIds } from "../../../../packages/world/src/seq-ids"
 import { servedIn } from "./test-support/served"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import type { Files } from "../../../../packages/world/src/index"
@@ -25,7 +26,7 @@ const planted = async () => {
   await write(files, `${SOURCE}/plugin.json`, JSON.stringify({ name: "Lamps", version: "1.0.0", writtenFor: 1, toolkits: ["lamp"], roles: [] }))
   await write(files, `${SOURCE}/toolkits/lamp.ts`, "export default lamp")
   await write(files, "/mine/roles/lighter.ts", "export default lighter")
-  const plugins = pluginsOf({ hashing: { files, digest: systemCryptography.digest }, files, fetch: async () => ({ kind: "refused", why: "no network here" }), place: async () => ({ kind: "named", folder: "/mine" }), held: () => [], carriers: () => [], served: servedIn(files) })
+  const plugins = pluginsOf({ hashing: { files, digest: systemCryptography.digest }, files, ids: seqIds(), fetch: async () => ({ kind: "refused", why: "no network here" }), place: async () => ({ kind: "named", folder: "/mine" }), held: () => [], carriers: () => [], served: servedIn(files) })
   const g = garden({ toolkits: [pluginsToolkit(plugins)], roles: [PROPOSER] })
   const proposer = g.wear("proposer")
   return { files, plugins, g, proposer }

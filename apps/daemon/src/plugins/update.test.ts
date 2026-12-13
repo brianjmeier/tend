@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import type { PluginSheet } from "../../../../packages/protocol/src/index"
 import { systemCryptography } from "../../../../packages/world/src/post-quantum"
+import { seqIds } from "../../../../packages/world/src/seq-ids"
 import { servedIn } from "./test-support/served"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import type { Files } from "../../../../packages/world/src/index"
@@ -53,6 +54,7 @@ const installed = async () => {
   const ports: PluginPorts = {
     hashing: { files, digest: systemCryptography.digest },
     files,
+    ids: seqIds(),
     fetch: async () => ({ kind: "refused", why: "no network here" }),
     place: async () => ({ kind: "named", folder: "/mine" }),
     held: () => [],
@@ -121,7 +123,7 @@ describe("updating a plugin when you ask", () => {
     await movedOn(files)
     const sheet = sheetIn(await plugins.look({ kind: "update", name: "Reviewers" }, signal))
     await write(files, "/mine/toolkits/reviewers/words.ts", "export const words = 'mine'")
-    const handWords = "you changed Reviewers by hand since it was placed, so Tend keeps your edit and does not update it: remove it and install it again to take its source's files, which deletes your edit"
+    const handWords = "you changed Reviewers by hand since it was placed, so Tend keeps your edit and updates nothing of it"
     expect([pressed.kind, await refusedWritingNothing(files, () => plugins.look({ kind: "update", name: "Reviewers" }, signal)), await refusedWritingNothing(files, () => plugins.press(sheet.press, signal)), (await linesKept(hashing(files))("/mine")).map((line) => line.state)]).toEqual([
       "remove",
       [handWords, true],
@@ -140,7 +142,7 @@ describe("updating a plugin when you ask", () => {
     expect([same, none, await refusedWritingNothing(files, () => plugins.press(sheet.press, signal))]).toEqual([
       ["Reviewers is as its source has it: there is nothing to update", true],
       ["no plugin named Lamps is in your folder", true],
-      ["The files in the folder garden-tools are not the ones you were shown: look at the plugin again before updating it", true],
+      ["Reviewers in your folder, or its source, changed since you were shown the update: look at it again before updating it", true],
     ])
   })
 
