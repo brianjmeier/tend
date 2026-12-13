@@ -26,13 +26,15 @@ export type SnoozesOptions = {
   readonly report: Report
 }
 
+export type Wake = { readonly name: string; readonly when: string }
+
 export type Snoozer = {
   act(snoozing: Snoozing, by: Hand): Promise<Answer>
   proposals: Source
   wakeDue(): Promise<void>
   follow(signal: AbortSignal): Promise<void>
   roleFollows(): Promise<void>
-  wakes(tendy: TendyId): { readonly name: string; readonly when: string } | null
+  wakes(tendy: TendyId): Wake | null
 }
 
 type Asked = { readonly id: string; readonly by: TendyId; readonly of: TendyId; readonly until: At | null; readonly why: string; readonly at: At }

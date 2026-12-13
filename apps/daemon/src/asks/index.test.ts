@@ -1171,6 +1171,12 @@ describe("an ask from a Tendy in a snoozed garden", () => {
     expect(awake).toEqual({ kind: "queued", condition: { waitsFor: "the person to answer", on: { kind: "asks", asks: [idOf(awake)] } } })
   })
 
+  test("asking for secrets, its answer says when the person sees them, with no choice to go on with", async () => {
+    const b = await asleep(fakeWorld(FAKE_START))
+    const asked = await b.asks.raiseSecrets(FERN.id, SECRETS)
+    expect(asked).toEqual({ kind: "queued", condition: { waitsFor: "the person, who sees them when Theo PRs wakes at Fri 9:00.", on: { kind: "asks", asks: [idOf(asked)] } } })
+  })
+
   test("revised, its answer names the wake for the changed question", async () => {
     const b = await asleep(fakeWorld(FAKE_START))
     const asked = askOf(FERN, BLOCKS)

@@ -74,6 +74,7 @@ import { getTendy, HOME_NAME, type Roster, type TendyLookup } from "../../../../
 import { nowAt, stampOf, thrownWords, type World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 import { parsePartKey, type Doc, type PartKey, type Writer } from "../state/index"
+import type { Wake } from "../snoozes/index"
 
 export const ASKS_KEPT = 100
 
@@ -94,7 +95,9 @@ export const PAST_DEADLINE = "Its program's deadline passed with no answer, so i
 
 const SAFE_CHOICE = "Where a choice is safe and can be undone, revise this ask with wait assumption naming it, and go on; where none is, wait."
 
-export const asleepWaitsFor = (wake: Wake, what: string, wait: Ask["wait"]): string => [`the person, who sees ${what} when ${wake.name} wakes at ${wake.when}.`, ...(wait.kind === "blocks" ? [SAFE_CHOICE] : [])].join(" ")
+const asleepWaitsFor = (wake: Wake, what: string, safeChoice: "offered" | "none"): string => [`the person, who sees ${what} when ${wake.name} wakes at ${wake.when}.`, ...(safeChoice === "offered" ? [SAFE_CHOICE] : [])].join(" ")
+
+const safeChoiceOf = (wait: Ask["wait"]): "offered" | "none" => (wait.kind === "blocks" ? "offered" : "none")
 
 const ASKED_IN_WORDS = "it asked for words alone, and every question now offers options the person picks and writes under: ask again with options"
 
@@ -113,8 +116,6 @@ export type Taken = { readonly kind: "taken"; readonly said: readonly (readonly 
 export const takenOf = (refused: Refusal | null): Taken => (refused === null ? { kind: "taken", said: [] } : { kind: "refused", refusal: refused })
 
 export type Stated = Omit<Trouble, "questions"> & { readonly questions: readonly StatedQuestion[] }
-
-export type Wake = { readonly name: string; readonly when: string }
 
 export type AsksOptions = {
   readonly world: Pick<World, "clock" | "ids">
@@ -652,9 +653,9 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     return queued(waitsFor, { kind: "asks", asks: [id] })
   }
 
-  const waitsForOwn = (tendy: TendyId, what: string, wait: Ask["wait"], awake: string): string => {
+  const waitsForOwn = (tendy: TendyId, what: string, safeChoice: "offered" | "none", awake: string): string => {
     const wake = options.wakes(tendy)
-    return wake === null ? awake : asleepWaitsFor(wake, what, wait)
+    return wake === null ? awake : asleepWaitsFor(wake, what, safeChoice)
   }
 
   const raising = async (tendy: TendyId, raised: Raised, raisedBy: RaisedBy, askedBy: AskedBy, waitsFor: string): Promise<Answer> => {
@@ -674,7 +675,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
         { askedBy: "tendy", key: null, holdsUp: null, argument: { kind: "none" }, context: asking.context, questions: asking.secrets.map((one) => ({ question: one.label, options: [], several: false, ownWords: "masked", settings: null })), wait: { kind: "blocks" }, answerBy: stampOf(world.clock.now() + SECRETS_ANSWER_WITHIN_MS), field: { kind: "secret", signIn: null } },
         "code",
         { garden: asking.garden, ids: asking.secrets.map((one) => one.id) },
-        "the person to type them",
+        waitsForOwn(tendy, "them", "none", "the person to type them"),
       ),
     )
 
@@ -719,7 +720,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       const pageless = argumentRefusal(tendy, asked.argument)
       if (pageless !== null) return pageless
       const raised = raisedOf(asked)
-      return raising(tendy, raised, "itself", "tendy", waitsForOwn(tendy, "it", raised.wait, "the person to answer"))
+      return raising(tendy, raised, "itself", "tendy", waitsForOwn(tendy, "it", safeChoiceOf(raised.wait), "the person to answer"))
     })
 
   const raise = (by: Hand, asked: Raising): Promise<Answer> => (by.kind === "tendy" ? raiseOwn(by.tendy, asked) : Promise.resolve(refused("denied", "an ask is raised by a Tendy, as its own")))
@@ -733,7 +734,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       const pageless = argumentRefusal(by.tendy, revision.argument)
       if (pageless !== null) return pageless
       await revisedTo(part, revision)
-      return queued(waitsForOwn(by.tendy, "the changed question", revision.wait, "the person to answer the changed question"), { kind: "asks", asks: [part.ask.id] })
+      return queued(waitsForOwn(by.tendy, "the changed question", safeChoiceOf(revision.wait), "the person to answer the changed question"), { kind: "asks", asks: [part.ask.id] })
     })
 
   const changedSince = (part: Part): string => {

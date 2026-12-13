@@ -6,7 +6,6 @@ import { NONE } from "../../../packages/programs/src/index"
 import { done } from "../../../packages/tend/src/answers"
 import { backyardStaysWords, BACKYARD_ROLE_WORDS, intoBackyardWords, snoozedWithMovesWords } from "./tendies/index"
 import { openAgainWords } from "./tendies/forks"
-import { asleepWaitsFor } from "./asks/index"
 import { awakeWords, wakesWithWords, insideWords, lateWords, nestedWords, newEndFyi, snoozedFyi, wokeFyi } from "./snoozes/index"
 import { answerCard, cutOff, leapedUntil, shelfAsk, buildersAtHome, buildersOn, cleanupScratch, doneWith, firstData, realRolesCode, scratch, farBuilder, homeTendyIn, kindOfBody, launched, linesOf, linkedPair, listedOf, proposalsOf, refusedWhy, rowsOf, rpc, rpcAnswer, sayOf, SHED, startUnder, tendyToken, until, type Builders, type Daemon } from "./test-support/compose-harness"
 
@@ -305,8 +304,20 @@ describe("a Tendy in a snoozed garden asks the person", () => {
     await daemon.stop()
     expect(seen.snoozes).toEqual([{ garden: shed, until: "2026-01-06T09:00:00.000Z" }])
     expect(seen.backyards.map((one) => one.garden)).toEqual(seen.tendies.filter((one) => one.name === "Backyard").map((one) => one.id))
-    expect(asked.kind === "queued" ? asked.condition.waitsFor : asked).toBe(asleepWaitsFor({ name: SHED, when: "Tue 9:00" }, "it", { kind: "blocks" }))
+    expect(asked.kind === "queued" ? asked.condition.waitsFor : asked).toBe(`the person, who sees it when ${SHED} wakes at Tue 9:00. Where a choice is safe and can be undone, revise this ask with wait assumption naming it, and go on; where none is, wait.`)
     expect(asks.length).toBe(1)
+  })
+})
+
+describe("a Tendy nested in a snoozed garden asks the person", () => {
+  test("its answer names the snoozed garden it wakes with and that garden's wake time", async () => {
+    const { daemon, shed } = await homeTendyIn()
+    await inUtc(daemon)
+    const nested = await startUnder(daemon, "builder", shed)
+    await snooze(daemon, shed, TOMORROW)
+    const asked = await rpcAnswer(daemon, "tools.call", await tokenOf(daemon, nested), { call: "messages.ask", input: shelfAsk() })
+    await daemon.stop()
+    expect(asked.kind === "queued" ? asked.condition.waitsFor : asked).toBe(`the person, who sees it when ${SHED} wakes at Tue 9:00. Where a choice is safe and can be undone, revise this ask with wait assumption naming it, and go on; where none is, wait.`)
   })
 })
 
