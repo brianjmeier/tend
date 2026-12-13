@@ -13,6 +13,7 @@ import { PhoneSection, phoneCalls, type Copy, type PhoneCalls } from "./phone-se
 import { RELAY_IN_THE_CLEAR } from "../../../../packages/protocol/src/phone"
 import { PAIR_HELD, RELAY_ELSEWHERE, RELAY_HTTPS, RELAY_SHOWN, relayOnlyHereOf, RELAY_UNSET } from "../../../../packages/view/src/phone"
 import { WordsContext, type Words } from "../transcript/markdown"
+import { chooseIn } from "../../test-support/menus"
 import { NO_TENDY_REFS } from "../transcript/tendy-refs"
 import { VisibilityContext } from "../transcript/visibility"
 import { fakeVisibility } from "../../test-support/visibility"
@@ -284,29 +285,50 @@ describe("the phone under a machine in settings", () => {
     ])
   })
 
-  test("a device is revoked only after a confirmation, and keeping it sends nothing", async () => {
+  test("a paired phone is one row saying what it watches and when it was last seen, with paired as its status, and the phone's own settings fold closed under one row once it is set up", async () => {
+    const { calls } = keptPhone({ kind: "up" }, [PHONE], CLIPBOARD, "https://relay.example")
+    const view = await shownWith(calls)
+    const row = view.container.querySelector<HTMLElement>(`[data-phone-device="${PHONE.id}"]`)!
+    const fold = view.container.querySelector<HTMLDetailsElement>("details[data-phone-setup]")!
+    const relay = view.getByLabelText("The relay's address")
+    expect([within(row).getByText("Brian's phone") !== null, row.querySelector("[data-row-sub]")?.textContent, row.querySelector("[data-status]")?.textContent, fold.open, fold.querySelector("summary")?.textContent, relay.closest("details") === fold, row.closest("details")]).toEqual([
+      true,
+      "Watches and answers this machine · last seen 3m ago",
+      "paired",
+      false,
+      "Reach this machine from a phoneon",
+      true,
+      null,
+    ])
+    await press(fold.querySelector("summary")!)
+    expect(fold.open).toBe(true)
+  })
+
+  test("off, the phone's settings fold closed, and while it is being set up they stand open", async () => {
+    const off = await shownWith(keptPhone({ kind: "off" }, [], CLIPBOARD).calls)
+    const closed = off.container.querySelector<HTMLDetailsElement>("details[data-phone-setup]")!.open
+    cleanup()
+    const waiting = await shownWith(keptPhone({ kind: "up" }, [], CLIPBOARD, "https://relay.example").calls)
+    expect([closed, waiting.container.querySelector<HTMLDetailsElement>("details[data-phone-setup]")!.open]).toEqual([false, true])
+  })
+
+  test("a phone is unpaired from its row's menu only after a confirmation, and keeping it sends nothing", async () => {
     const { calls, sent } = keptPhone({ kind: "up" }, [PHONE], CLIPBOARD)
     const view = await shownWith(calls)
     const row = view.container.querySelector(`[data-phone-device="${PHONE.id}"]`) as HTMLElement
-    const before = [view.getByText("Paired with 1 phone.").textContent, within(row).getByText("Brian's phone").textContent, within(row).getByText("Last seen 3m ago").textContent, within(row).getByText("Paired 2d ago").textContent]
-    await press(within(row).getByRole("button", { name: "Revoke Brian's phone" }))
+    await chooseIn(row, "Brian's phone", "Unpair")
     await press(within(row).getByRole("button", { name: "Keep it" }))
     const kept = [...sent]
-    await press(within(row).getByRole("button", { name: "Revoke Brian's phone" }))
-    await press(within(row).getByRole("button", { name: "Revoke Brian's phone" }))
-    expect([before, kept, sent, view.container.querySelector("[data-phone-device]"), view.getByText("Waiting for a phone.").textContent]).toEqual([
-      ["Paired with 1 phone.", "Brian's phone", "Last seen 3m ago", "Paired 2d ago"],
-      [],
-      [`revoke ${PHONE.id}`],
-      null,
-      "Waiting for a phone.",
-    ])
+    await chooseIn(row, "Brian's phone", "Unpair")
+    await press(within(row).getByRole("button", { name: "Unpair Brian's phone" }))
+    expect([kept, sent, view.container.querySelector("[data-phone-device]"), view.getByText("Waiting for a phone.").textContent]).toEqual([[], [`revoke ${PHONE.id}`], null, "Waiting for a phone."])
   })
 
-  test("a new key is made only after a confirmation that says every phone pairs again", async () => {
+  test("a new key is made from a phone's menu only after a confirmation that says every phone pairs again", async () => {
     const { calls, sent } = keptPhone({ kind: "up" }, [PHONE], CLIPBOARD)
     const view = await shownWith(calls)
-    await press(view.getByRole("button", { name: "New key" }))
+    const row = view.container.querySelector(`[data-phone-device="${PHONE.id}"]`) as HTMLElement
+    await chooseIn(row, "Brian's phone", "New key")
     const asked = [view.getByText("A new key forgets every paired phone: each pairs again.").textContent, [...sent]]
     await press(view.getByRole("button", { name: "Make a new key" }))
     expect([asked, sent]).toEqual([["A new key forgets every paired phone: each pairs again.", []], ["rekey"]])

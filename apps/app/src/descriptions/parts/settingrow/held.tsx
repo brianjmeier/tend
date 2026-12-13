@@ -52,7 +52,7 @@ function Under({ listed, row, changed, stays }: { readonly listed: ListedSetting
     ) : null
   if (isJson(listed))
     return (
-      <Fold summary="Was" voice="meta" className="row-inset pb-2" marks={{}}>
+      <Fold summary="Was" voice="meta" className="row-inset pb-2" marks={{}} opens={false}>
         <div className="pt-1">
           <JsonCode value={listed.setting.value} />
         </div>

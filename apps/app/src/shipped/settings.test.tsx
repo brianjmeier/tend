@@ -66,8 +66,6 @@ const settingsFromTheFoot = async (): Promise<HTMLElement> => {
 
 const kitPress = (): HTMLElement => within(section("Look and keys")).getByRole("button", { name: /^The kit/ })
 
-const dividers = (name: string): readonly string[] => [...section(name).querySelectorAll("[data-card-divider]")].map((one) => one.textContent ?? "")
-
 const sectionWords = (name: string): readonly string[] => [...section(name).querySelectorAll("h3, button, [role=radio], summary")].map((one) => one.textContent!.replace(/\d+$/, "").trim())
 
 describe("Settings opened from the frame", () => {
@@ -93,7 +91,7 @@ describe("Settings opened from the frame", () => {
       secrets: [...section("Secrets").querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting")),
       gardens: [...section("Gardens").querySelectorAll("h3")].map((one) => one.textContent),
       machines: [...section("Machines").querySelectorAll("[data-machine-row] [data-row-label]")].map((one) => one.firstChild?.textContent),
-      phone: dividers("Phone"),
+      phone: [...section("Phone").querySelectorAll("[data-phone]")].map((one) => one.getAttribute("data-phone")),
       look: sectionWords("Look and keys"),
       listed: callsTo("settings.list").length - listedBefore,
       links: callsTo("machines.links").length > 0,
@@ -107,7 +105,7 @@ describe("Settings opened from the frame", () => {
       secrets: ["github.token"],
       gardens: ["Home", "Safety's reviewers"],
       machines: ["This machine", "devbox"],
-      phone: ["This machine", "devbox"],
+      phone: ["local", "devbox"],
       look: ["Light", "Dark", "System", "Keyboard shortcuts", "The kitK"],
       listed: 1,
       links: true,

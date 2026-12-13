@@ -38,6 +38,7 @@ export function KeyboardSection({ overlay }: { readonly overlay: OverlaySwitch |
         voice="row"
         className="border-b border-line"
         marks={{ "data-key-shortcuts": "" }}
+        opens={false}
       >
         {KEY_GROUPS.map((group) => (
           <KeyGroup key={group} group={group} />

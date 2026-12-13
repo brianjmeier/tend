@@ -18,9 +18,12 @@ import { Markdown } from "../transcript/markdown"
 import { LeadLine, Note } from "./note"
 import { PairingCode } from "./pairing-code"
 import { LABEL, MARK, ROW, ROW_LINE, SETTING, WIDE_FIELD, WRAPPED_LABEL } from "./row"
-import { RecordLine, Records } from "../kit/records"
 import { Switch } from "../kit/switch"
-import { GlyphPress } from "../kit/glyph-press"
+import { Fold } from "../kit/fold"
+import { MenuButton, menuGroups } from "../kit/menu"
+import { Status } from "../kit/status"
+import { RowLabel, subLine } from "./row-label"
+import { StatusRow, type RowStatus } from "./status-row"
 
 export const PHONE_SETTINGS = new Set<string>([PHONE_ON_SETTING, PHONE_RELAY_SETTING, PHONE_RELAY_HERE_SETTING])
 
@@ -70,7 +73,7 @@ const INPUT = cx(WIDE_FIELD, "font-mono placeholder:text-faint")
 
 function PairingShown({ pairing, copy }: { readonly pairing: PhonePairingView; readonly copy: Copy }) {
   return (
-    <div data-phone-pairing="" className="flex flex-col gap-2 py-2">
+    <div data-phone-pairing="" className="flex flex-col gap-2 py-2 row-inset">
       <QrCode text={pairing.link} label="The pairing code, to scan with the phone" />
       <PairingCode code={pairing.code} />
       <div data-phone-link="">
@@ -83,74 +86,57 @@ function PairingShown({ pairing, copy }: { readonly pairing: PhonePairingView; r
 
 type Shown = PhoneDeviceView & { readonly revoke: () => Promise<Answer | Refused | Waits> }
 
-function Device({ device, act }: { readonly device: Shown; readonly act: (call: () => Promise<Answer | Refused | Waits>) => Promise<void> }) {
-  const [asking, setAsking] = useState(false)
+type Act = (call: () => Promise<Answer | Refused | Waits>) => Promise<void>
+
+type Asking = "nothing" | "unpair" | "rekey"
+
+const PAIRED: RowStatus = { tone: "fine", words: "paired" }
+
+function Device({ device, name, act, rekey }: { readonly device: Shown; readonly name: string; readonly act: Act; readonly rekey: () => Promise<Answer | Refused | Waits> }) {
+  const [asking, setAsking] = useState<Asking>("nothing")
+  const items = menuGroups([
+    { kind: "danger", label: "Unpair", icon: "trash", onSelect: () => setAsking("unpair") },
+    { kind: "glyph", label: "New key", icon: "retry", onSelect: () => setAsking("rekey") },
+  ])
+  const keep = (): void => setAsking("nothing")
   return (
-    <RecordLine busy={false}
+    <StatusRow
       marks={{ "data-phone-device": device.id }}
-      title={
-        <>
-          <span className="text-faint">
-            <Icon name="phone" size={13} />
-          </span>
-          <span className="font-medium">{device.name}</span>
-        </>
-      }
-      from={null}
-      facts={
-        <>
-          <span className={MARK}>{device.seen}</span>
-          <span className={MARK}>{device.paired}</span>
-        </>
-      }
-      ends={
-        <>
-          {asking ? null : <GlyphPress glyph="trash" words={`Revoke ${device.name}`} keys={null} look="row" current={false} disabled={false} onPress={() => setAsking(true)} />}
-        </>
-      }
+      title={<RowLabel label={device.name} sub={subLine([`Watches and answers ${name}`, device.seen.toLowerCase()])} />}
+      status={PAIRED}
+      markInset={false}
+      press={null}
+      more={<MenuButton items={items} label={`More for ${device.name}`} width={220} disabled={false} />}
       under={
-        asking ? (
-          <div data-phone-confirm="" className="flex flex-wrap items-center gap-2">
-            <span className="break-words text-meta text-ink">{`${device.name} will no longer reach this daemon, and its open line ends now.`}</span>
+        asking === "unpair" ? (
+          <Asked words={`${device.name} will no longer reach this daemon, and its open line ends now.`}>
             <Press kind="danger" icon="trash" onClick={() => void act(() => device.revoke())}>
-              {`Revoke ${device.name}`}
+              {`Unpair ${device.name}`}
             </Press>
-            <Press kind="ghost" icon="x" onClick={() => setAsking(false)}>
+            <Press kind="ghost" icon="x" onClick={keep}>
               Keep it
             </Press>
-          </div>
+          </Asked>
+        ) : asking === "rekey" ? (
+          <Asked words="A new key forgets every paired phone: each pairs again.">
+            <Press kind="danger" icon="retry" onClick={() => void act(rekey).finally(keep)}>
+              Make a new key
+            </Press>
+            <Press kind="ghost" icon="x" onClick={keep}>
+              Keep the key
+            </Press>
+          </Asked>
         ) : null
       }
     />
   )
 }
 
-function Rekey({ act, rekey }: { readonly act: (call: () => Promise<Answer | Refused | Waits>) => Promise<void>; readonly rekey: () => Promise<Answer | Refused | Waits> }) {
-  const [asking, setAsking] = useState(false)
-  if (!asking)
-    return (
-      <Press kind="ghost" icon="retry" onClick={() => setAsking(true)}>
-        New key
-      </Press>
-    )
+function Asked({ words, children }: { readonly words: string; readonly children: ReactNode }) {
   return (
     <div data-phone-confirm="" className="flex flex-wrap items-center gap-2">
-      <span className="break-words text-meta text-ink">A new key forgets every paired phone: each pairs again.</span>
-      <Press
-        kind="danger"
-        icon="retry"
-        onClick={() =>
-          void act(rekey).then(
-            () => setAsking(false),
-            () => setAsking(false),
-          )
-        }
-      >
-        Make a new key
-      </Press>
-      <Press kind="ghost" icon="x" onClick={() => setAsking(false)}>
-        Keep the key
-      </Press>
+      <span className="break-words text-meta text-ink">{words}</span>
+      {children}
     </div>
   )
 }
@@ -206,7 +192,7 @@ function Advice({ advice, refused, name }: { readonly advice: RelayAdvice | null
   const why = refused ?? (advice?.kind === "refused" ? advice.why : null)
   if (why === null && advice === null) return null
   return (
-    <div className="flex flex-col items-start gap-2 py-2">
+    <div className="flex flex-col items-start gap-2 py-2 row-inset">
       {why === null && advice?.kind === "unset" ? <p className={ADVICE}>{RELAY_UNSET}</p> : null}
       {why === null && advice?.kind === "this-computer-only" ? <p className={ADVICE}>{relayOnlyHereOf(name)}</p> : null}
       {why === null ? null : <Note notice={{ words: why, tone: "error" }} />}
@@ -297,14 +283,16 @@ function PairButton({ press, words, onPair }: { readonly press: PairPress; reado
   )
 }
 
-function PairPresses({ view, onPair, rekey }: { readonly view: PhoneView; readonly onPair: () => void; readonly rekey: ReactNode }) {
-  return (
-    <>
-      {view.ended === null ? <PairButton press={view.pair} words={view.pairing === null ? "Pair a phone" : "A new pairing code"} onPair={onPair} /> : null}
-      {rekey}
-    </>
-  )
+const SET_UP: Readonly<Record<"on" | "off" | "needs", RowStatus>> = { on: { tone: "fine", words: "on" }, off: { tone: "off", words: "off" }, needs: { tone: "needs", words: "needs you" } }
+
+const standing = (view: PhoneView, on: boolean): RowStatus => {
+  if (view.tone === "refused") return SET_UP.needs
+  return on ? SET_UP.on : SET_UP.off
 }
+
+const settingUp = (view: PhoneView, on: boolean): boolean => on && (view.devices.length === 0 || view.relay !== null || view.tone === "refused" || view.pairing !== null || view.ended !== null)
+
+export const reachWords = (name: string): string => `Reach ${name} from a phone`
 
 export function PhoneSection({ calls, machine, name, now }: { readonly calls: PhoneCalls; readonly machine: string; readonly name: string; readonly now: number }) {
   const [box, setBox] = useState<HTMLElement | null>(null)
@@ -330,35 +318,53 @@ export function PhoneSection({ calls, machine, name, now }: { readonly calls: Ph
     await act(() => calls.write(id, value))
   }
   const devices: readonly Shown[] = view.devices.map((device) => ({ ...device, revoke: () => calls.revoke(device.id) }))
+  const { setting } = view
+  if (setting === null)
+    return (
+      <section ref={setBox} aria-label="The phone" data-phone={machine} className="border-b border-line [&>p]:min-h-0 [&>p]:pt-0 [&>p]:pb-2.5">
+        <div className={cx(ROW_LINE, "row-inset")}>
+          <span className={LABEL}>{reachWords(name)}</span>
+        </div>
+        <Said view={view} />
+      </section>
+    )
   return (
     <section ref={setBox} aria-label="The phone" data-phone={machine}>
-      {view.relay?.kind === "refused" ? null : <Said view={view} />}
-      {view.setting === null ? null : (
-        <>
-          <SwitchRow row={ROW} label={phoneReachesOf(name)} on={view.setting.on} onFlip={(on) => void flip(PHONE_ON_SETTING, on)} />
-          {view.relayHere === null ? null : <RelayHereRow here={view.relayHere} name={name} onFlip={(on) => void flip(PHONE_RELAY_HERE_SETTING, on)} />}
-          <Relay written={view.setting.relay} advice={view.relay} name={name} onSave={saveRelay} />
-        </>
-      )}
-      {view.pair.kind !== "none" || devices.length > 0 ? (
-        <Records
-          name="Paired phones"
-          mark={null}
-          head={view.pair.kind !== "none" ? <PairPresses view={view} onPair={() => void pair()} rekey={view.devices.length === 0 ? null : <Rekey act={act} rekey={calls.rekey} />} /> : null}
-          rows={devices.map((device) => (
-            <Device key={device.id} device={device} act={act} />
-          ))}
-          empty="No phone is paired yet."
-        />
-      ) : null}
-      <Note notice={why === null ? null : { words: why, tone: "error" }} />
-      {view.pairing === null ? null : <PairingShown pairing={view.pairing} copy={calls.copy} />}
-      {view.pairing === null && view.ended !== null ? (
-        <div data-phone-ended="" className="flex flex-col items-start gap-2 py-2">
-          <p className="m-0 break-words text-meta text-ink">{view.ended}</p>
-          <PairButton press={view.pair} words="A new pairing code" onPair={() => void pair()} />
-        </div>
-      ) : null}
+      {devices.map((device) => (
+        <Device key={device.id} device={device} name={name} act={act} rekey={calls.rekey} />
+      ))}
+      <Fold
+        summary={
+          <>
+            <span className="min-w-0 flex-1">{reachWords(name)}</span>
+            <span className="flex-none font-normal">
+              <Status tone={standing(view, setting.on).tone} words={standing(view, setting.on).words} />
+            </span>
+          </>
+        }
+        voice="row"
+        className="border-b border-line [&>:last-child]:border-b-0"
+        marks={{ "data-phone-setup": machine }}
+        opens={settingUp(view, setting.on)}
+      >
+        {view.relay?.kind === "refused" || (view.tone === "quiet" && devices.length > 0) ? null : <Said view={view} />}
+        <SwitchRow row={ROW} label={phoneReachesOf(name)} on={setting.on} onFlip={(on) => void flip(PHONE_ON_SETTING, on)} />
+        {view.relayHere === null ? null : <RelayHereRow here={view.relayHere} name={name} onFlip={(on) => void flip(PHONE_RELAY_HERE_SETTING, on)} />}
+        <Relay written={setting.relay} advice={view.relay} name={name} onSave={saveRelay} />
+        {view.pair.kind === "none" || view.ended !== null ? null : (
+          <div className={cx(ROW, "flex-wrap")}>
+            <PairButton press={view.pair} words={view.pairing === null ? "Pair a phone" : "A new pairing code"} onPair={() => void pair()} />
+          </div>
+        )}
+        <Note notice={why === null ? null : { words: why, tone: "error" }} />
+        {view.pairing === null ? null : <PairingShown pairing={view.pairing} copy={calls.copy} />}
+        {view.pairing === null && view.ended !== null ? (
+          <div data-phone-ended="" className="flex flex-col items-start gap-2 py-2 row-inset">
+            <p className="m-0 break-words text-meta text-ink">{view.ended}</p>
+            <PairButton press={view.pair} words="A new pairing code" onPair={() => void pair()} />
+          </div>
+        ) : null}
+      </Fold>
     </section>
   )
 }
