@@ -1,4 +1,4 @@
-import { decodeWith, flag, json, list, stampOf as stamp, text, whole, type Decoder, type Json, type Tend } from "tend"
+import { decodeWith, flag, json, list, stampOf as stamp, text, whole, type Decoder, type Json, type Tend, type World } from "tend"
 
 import { client, faultWords, type Client, type Fault, type Read } from "./client"
 import {
@@ -159,29 +159,39 @@ const detailWithin = async (tend: Tend, github: Client, query: Query, number: nu
   return read
 }
 
-type Detail = { readonly listed: Json; readonly at: number; readonly facts: Json }
+type Kept = { readonly listed: string; readonly at: number; readonly facts: PrFacts }
 
-const detail = shape<Detail>({ listed: json, at: whole, facts: json })
+const keptBy = new WeakMap<World, Map<string, Kept>>()
 
-const keyPrefix = (query: Query): string => `facts:${query.owner}/${query.repo}#`
+const keptIn = (world: World): Map<string, Kept> => {
+  const found = keptBy.get(world)
+  if (found !== undefined) return found
+  const made = new Map<string, Kept>()
+  keptBy.set(world, made)
+  return made
+}
+
+const LEFT_BY_EARLIER_BUILDS = "facts:"
+
+const keyPrefix = (query: Query): string => `${query.owner}/${query.repo}#`
 
 const numbered = shape<{ readonly number: number }>({ number: whole })
 
-const itemOf = async (tend: Tend, github: Client, query: Query, node: Json, now: number, by: number): Promise<Item | null> => {
+const itemOf = async (tend: Tend, github: Client, query: Query, kept: Map<string, Kept>, node: Json, now: number, by: number): Promise<Item | null> => {
   const named = decodeWith(numbered, node)
   if (named.kind === "refused") return { item: "failed", number: 0, fault: { kind: "decode", why: "a listed pull request has no number" }, why: "a listed pull request has no number" }
   const number = named.value.number
   const key = `${keyPrefix(query)}${number}`
-  const stored = decodeWith(detail, await tend.store.get(key))
-  const kept = stored.kind === "decoded" ? stored.value : null
-  if (kept !== null && JSON.stringify(kept.listed) === JSON.stringify(node) && now - kept.at < DETAIL_MAX_AGE_MS) return { item: "read", facts: kept.facts as PrFacts, readAt: stamp(now) }
+  const listedAs = JSON.stringify(node)
+  const last = kept.get(key) ?? null
+  if (last !== null && last.listed === listedAs) return { item: "read", facts: last.facts, readAt: stamp(now) }
   const read = await detailWithin(tend, github, query, number, by)
   if (read.kind === "read") {
     if (read.value === null) return null
-    await tend.store.put(key, { listed: node, at: now, facts: read.value })
+    kept.set(key, { listed: listedAs, at: now, facts: read.value })
     return { item: "read", facts: read.value, readAt: stamp(now) }
   }
-  if (kept !== null) return { item: "read", facts: kept.facts as PrFacts, readAt: stamp(kept.at) }
+  if (last !== null) return { item: "read", facts: last.facts, readAt: stamp(last.at) }
   return { item: "failed", number, fault: read.fault, why: faultWords(read.fault) }
 }
 
@@ -200,12 +210,16 @@ const inFours = async <T, U>(all: readonly T[], each: (one: T) => Promise<U>): P
 }
 
 export const readPulls = async (tend: Tend, query: Query): Promise<Read<Pass>> => {
+  const earlier = (await tend.store.keys()).filter((key) => key.startsWith(LEFT_BY_EARLIER_BUILDS))
+  await Promise.all(earlier.map((key) => tend.store.remove(key)))
   const github = client(tend)
   const by = tend.world.clock.now() + DETAILS_DEADLINE_MS
   const open = await listed(github, query, null, [])
   if (open.kind === "fault") return open
   const now = tend.world.clock.now()
-  const items = await inFours(open.value, (node) => itemOf(tend, github, query, node, now, by))
+  const kept = keptIn(tend.world)
+  for (const [key, one] of kept) if (now - one.at >= DETAIL_MAX_AGE_MS) kept.delete(key)
+  const items = await inFours(open.value, (node) => itemOf(tend, github, query, kept, node, now, by))
   if (github.signInRefused()) return faulted({ kind: "sign-in-refused", status: 401 })
   if (tend.signal.aborted) return faulted({ kind: "cancelled" })
   const prefix = keyPrefix(query)
@@ -213,7 +227,6 @@ export const readPulls = async (tend: Tend, query: Query): Promise<Read<Pass>> =
     const named = decodeWith(numbered, node)
     return named.kind === "decoded" ? [`${prefix}${named.value.number}`] : []
   }))
-  const gone = (await tend.store.keys()).filter((key) => key.startsWith(prefix) && !still.has(key))
-  await Promise.all(gone.map((key) => tend.store.remove(key)))
+  for (const key of kept.keys()) if (key.startsWith(prefix) && !still.has(key)) kept.delete(key)
   return { kind: "read", value: { items: items.filter((item): item is Item => item !== null), spent: github.spent() } }
 }

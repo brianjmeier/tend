@@ -13,7 +13,7 @@ export type Http = FakeWorld["http"]
 
 export type Answered = Parameters<Http["respond"]>[2]
 
-const picks = (id: string) => defineRole({ id, tools: ["github.pulls"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+export const picks = (id: string) => defineRole({ id, tools: ["github.pulls"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const bytes = (body: string): Uint8Array => new TextEncoder().encode(body)
 
