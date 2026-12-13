@@ -1,6 +1,6 @@
 import { openMenu, ringOf } from "../../../../test-support/dom"
 
-import { chooseForAccount } from "../../../../test-support/accounts"
+import { chooseForAccount, chooseIn, offeredIn } from "../../../../test-support/menus"
 import { changedChoices, changedThrough } from "../../../../test-support/settings-change"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
@@ -796,16 +796,22 @@ describe("each linked machine's daemon line", () => {
 })
 
 describe("Home's row on each linked machine", () => {
-  test("a linked machine Home is not on offers Move Home here in its group, and one Home runs on names it, never here", async () => {
+  test("a linked machine Home is not on offers Move Home here in its row's ⋯, and the one Home runs on says Home lives here and offers no move", async () => {
     const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "machines.links": () => answered([]) } })
     await drawnIn(homeOn("studio", dataOn("local", [{ value: "devbox", label: "devbox" }, { value: "studio", label: "studio" }])), client, "signins", null, () => {})
-    const group = (machine: string): HTMLElement => document.querySelector(`[data-machine-group="${machine}"]`) as HTMLElement
-    expect([within(group("devbox")).getByText("Home runs on studio, not on devbox.").textContent, within(group("devbox")).getByRole("button", { name: "Move Home here" }).textContent, within(group("studio")).getByText("Home runs on studio.").textContent, within(group("studio")).queryByRole("button", { name: "Move Home here" })]).toEqual([
-      "Home runs on studio, not on devbox.",
-      "Move Home here",
-      "Home runs on studio.",
-      null,
-    ])
+    const rowOn = (machine: string): HTMLElement => document.querySelector(`[data-machine-row="${machine}"]`) as HTMLElement
+    expect([await offeredIn(rowOn("devbox"), "devbox"), rowOn("studio").querySelector("[data-row-sub]")?.textContent, await offeredIn(rowOn("studio"), "studio")]).toEqual([["Move Home here"], "Home lives here", []])
+  })
+})
+
+describe("each machine is one row", () => {
+  test("a machine's row counts the Tendies at work on it in its sub-line, and says nothing of them when none are", async () => {
+    const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "machines.links": () => answered([]) } })
+    const data = dataOn("local", [{ value: "devbox", label: "devbox" }])
+    const working: Data = { ...data, tendies: data.tendies.map((one) => (one.id === HOME ? { ...one, machine: "devbox", state: { kind: "working", verb: "Writing" } } : one)) }
+    await drawnIn(working, client, "signins", null, () => {})
+    const sub = (machine: string) => document.querySelector(`[data-machine-row="${machine}"] [data-row-sub]`)?.textContent ?? null
+    expect([sub("devbox"), sub("local")]).toEqual(["Home lives here · 1 Tendy at work", null])
   })
 })
 
@@ -813,11 +819,12 @@ describe("Home's row for this machine", () => {
   test("with Home on a linked machine, Machines offers to move Home here first, and the move names this machine", async () => {
     const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "machines.links": () => answered([]), "tendies.moveHome": () => answered({ kind: "done", done: { moved: "local" } }) } })
     const { view } = await drawnIn(homeOn("devbox", dataOn("local", [{ value: "devbox", label: "devbox" }])), client, "signins", null, () => {})
-    const row = document.querySelector('[data-move-home="local"]') as HTMLElement
-    await press(within(row).getByRole("button", { name: "Move Home here" }))
+    const row = document.querySelector('[data-machine-row="local"]') as HTMLElement
+    const first = document.querySelector('[data-settings-section="machines"] [data-machine-row]')
+    await chooseIn(row, "This machine", "Move Home here")
     const titled = view.queryByRole("alertdialog", { name: "Move Home to this machine?" }) !== null
     await press(view.getByRole("button", { name: "Move Home" }))
-    expect([titled, within(row).getByText("Home runs on devbox, not on this machine.").textContent, client.calls.filter((one) => one.name === "tendies.moveHome").map((one) => one.input)]).toEqual([true, "Home runs on devbox, not on this machine.", [{ machine: "local" }]])
+    expect([first === row, titled, client.calls.filter((one) => one.name === "tendies.moveHome").map((one) => one.input)]).toEqual([true, true, [{ machine: "local" }]])
   })
 })
 
@@ -1628,7 +1635,8 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     })
     await openOn(client)
     await waitFor(() => expect(row(REPOSITORY.id)).not.toBeNull())
-    expect([[...document.querySelectorAll('[data-settings-section="machines"] h3')].length, [...document.querySelectorAll('[data-settings-section="machines"] [data-card-divider]')].map((heading) => heading.textContent), [...document.querySelectorAll('[data-settings-section="machines"] [data-settings-card]')].length]).toEqual([0, ["This machine", "devbox"], 1])
+    const groups = [...document.querySelectorAll('[data-settings-section="machines"] [data-machine-group]')].map((group) => [group.querySelector("[data-machine-row] [data-row-label]")?.firstChild?.textContent, [...group.querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting"))])
+    expect([[...document.querySelectorAll('[data-settings-section="machines"] h3')].length, groups, [...document.querySelectorAll('[data-settings-section="machines"] [data-settings-card]')].length]).toEqual([0, [["This machine", ["agents.loud", "agents.sound"]], ["devbox", [REPOSITORY.id]]], 1])
   })
 
   test("one list of links answers the page: it is asked once a beat, and a linked machine's daemon row picks its own from it without asking again", async () => {
@@ -1651,8 +1659,8 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     await waitFor(() => expect(document.querySelector('[data-linked-machine="devbox"]')?.textContent).toContain("connected"))
     await act(async () => clock.advance(LINKS_EVERY_MS))
     await waitFor(() => expect(asked()).toBe(2))
-    const daemon = document.querySelector('[data-daemon-row="devbox"]') as HTMLElement
-    expect([within(daemon).getAllByRole("button").map((one) => one.textContent), asked()]).toEqual([["Stop", "Restart"], 2])
+    const daemon = document.querySelector('[data-machine-row="devbox"]') as HTMLElement
+    expect([await offeredIn(daemon, "devbox"), asked()]).toEqual([["Stop", "Restart", "Move Home here"], 2])
     await act(async () => clock.advance(LINKS_EVERY_MS))
     await waitFor(() => expect(asked()).toBe(3))
   })

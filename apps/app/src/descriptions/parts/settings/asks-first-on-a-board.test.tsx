@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react
 
 import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
 import { ProgramName, SettingId, TendyId, type Control, type From, type Json, type ListedSetting, type ProgramAccounts } from "../../../../../../packages/protocol/src/index"
-import { chooseForAccount } from "../../../../test-support/accounts"
+import { chooseForAccount } from "../../../../test-support/menus"
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
 import { drawnOnBoard } from "../../../../test-support/descriptions/seen-live"
 import { boardOf, drawnSettings, settingsData } from "../../../../test-support/settings-page"

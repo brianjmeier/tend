@@ -7,7 +7,7 @@ import { answered, type Script } from "../../../../packages/client/src/fake"
 import { ProgramName, REPOSITORY, SettingId, TendyId, type Control, type Json, type ListedSetting, type ProgramAccounts } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line"
-import { chooseForAccount } from "../../test-support/accounts"
+import { chooseForAccount, chooseIn } from "../../test-support/menus"
 import { HOME_RUNS } from "../../test-support/home-runs"
 import { frameShown, glyphed, jumpedTo, pageAs, pageOn } from "../../test-support/page"
 import { revealedSections } from "../../test-support/scrolled-sections"
@@ -91,7 +91,7 @@ describe("Settings opened from the frame", () => {
       signins: dividers("Sign-ins"),
       secrets: [...section("Secrets").querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting")),
       gardens: [...section("Gardens").querySelectorAll("h3")].map((one) => one.textContent),
-      machines: [...dividers("Machines"), ...["Health of every machine", "Move Home here"].filter((name) => within(section("Machines")).queryByRole("button", { name }) !== null)],
+      machines: [...section("Machines").querySelectorAll("[data-machine-row] [data-row-label]")].map((one) => one.firstChild?.textContent),
       phone: dividers("Phone"),
       look: sectionWords("Look and keys"),
       listed: callsTo("settings.list").length - listedBefore,
@@ -105,7 +105,7 @@ describe("Settings opened from the frame", () => {
       signins: ["This machine", "devbox"],
       secrets: ["github.token"],
       gardens: ["Home", "Safety's reviewers"],
-      machines: ["This machine", "devbox", "Health of every machine", "Move Home here"],
+      machines: ["This machine", "devbox"],
       phone: ["This machine", "devbox"],
       look: ["Light", "Dark", "System", "Shell", "Garden", "Composer", "The kitK"],
       listed: 1,
@@ -150,7 +150,7 @@ describe("Settings opened from the frame", () => {
     await press(kitPress())
     await waitFor(() => expect(page().queryByRole("tabpanel", { name: "The kit" })).not.toBeNull())
     await settingsFromTheFoot()
-    await press(within(panel()).getByRole("button", { name: "Health of every machine" }))
+    await chooseIn(panel().querySelector<HTMLElement>('[data-machine-row="local"]')!, "This machine", "Health of every machine")
     await waitFor(() => expect(page().queryByRole("tabpanel", { name: "Health" })).not.toBeNull())
   })
 

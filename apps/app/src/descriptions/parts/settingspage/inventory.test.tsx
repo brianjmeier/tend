@@ -1,5 +1,6 @@
 import { changedChoices, changedThrough } from "../../../../test-support/settings-change"
 import { everyRowOf } from "../../../../test-support/garden-settings"
+import { offeredIn } from "../../../../test-support/menus"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
@@ -123,7 +124,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
       secrets: inSection("secrets"),
       gardens: inSection("gardens"),
       machines: inSection("machines"),
-      health: within(document.querySelector('[data-settings-section="machines"]') as HTMLElement).getByRole("button", { name: "Health of every machine" }) !== null,
+      health: (await offeredIn(document.querySelector('[data-settings-section="machines"] [data-machine-row="local"]') as HTMLElement, "This machine")).includes("Health of every machine"),
       phone: document.querySelector('[data-settings-section="phone"] [data-phone="local"]') !== null,
       look: [within(document.querySelector('[data-settings-section="look"]') as HTMLElement).getByRole("radiogroup", { name: "Theme" }) !== null, document.querySelectorAll('[data-settings-section="look"] [data-key-row]').length, within(document.querySelector('[data-settings-section="look"]') as HTMLElement).getByRole("button", { name: /^The kit/ }) !== null],
     }).toEqual({

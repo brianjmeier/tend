@@ -10,7 +10,8 @@ import { IN_THE_WINDOW, OverlaysIn } from "../../place"
 import { noticeOf } from "../../../outcome"
 import { instantWords, type ViewerClock } from "../../../transcript/turn-time"
 import { LeadLine, Note } from "../../../settings/note"
-import { ROW, ROW_LINE, SUB } from "../../../settings/row"
+import { ROW_LINE, SUB } from "../../../settings/row"
+import { StatusRow, type RowStatus } from "../../../settings/status-row"
 import { RowLabel } from "../../../settings/row-label"
 import { ProgramMark } from "../../../kit/program-mark"
 import { RecordLine } from "../../../kit/records"
@@ -58,8 +59,6 @@ export const spentWords = (spent: AccountSpent, clock: Clock): string | null => 
 
 const spentStatus = (spent: AccountSpent): string => (spent.window === SIGNED_OUT ? STATE_WORDS.signedOut : (spent.reason ?? "limit reached"))
 
-type Said = { readonly tone: StatusTone; readonly words: string }
-
 type Need = { readonly who: string | null; readonly what: string }
 
 const needOf = (row: AccountRow): readonly Need[] => {
@@ -68,7 +67,7 @@ const needOf = (row: AccountRow): readonly Need[] => {
   return row.kind === "home" && row.state === "signedOut" ? [{ who, what: STATE_WORDS.signedOut }] : []
 }
 
-const programStanding = (rows: readonly AccountRow[]): Said | null => {
+const programStanding = (rows: readonly AccountRow[]): RowStatus | null => {
   const needs = rows.flatMap(needOf)
   const [one] = needs
   if (needs.length > 1) return { tone: "needs", words: `${needs.length} need you` }
@@ -270,7 +269,6 @@ function TagAccount({ row, program, spent, calls, act }: { readonly row: Extract
 const shownRow = (accounts: ProgramAccounts) => (row: AccountRow): boolean => row.kind !== "own" || row.spent !== null || accounts.underWay.some((one) => one.account.kind === "own")
 
 function ProgramHead({ accounts, open, list, onOpen, items }: { readonly accounts: ProgramAccounts; readonly open: boolean | null; readonly list: string; readonly onOpen: () => void; readonly items: readonly MenuItem[] }) {
-  const standing = programStanding(accounts.accounts)
   const head = (
     <>
       <span className="flex min-w-0 items-center gap-2">
@@ -290,23 +288,22 @@ function ProgramHead({ accounts, open, list, onOpen, items }: { readonly account
     </>
   )
   return (
-    <div data-program-row="" className={ROW}>
-      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
-        {open === null ? (
+    <StatusRow
+      marks={{ "data-program-row": accounts.program }}
+      title={
+        open === null ? (
           <span className="flex min-w-[180px] flex-1 flex-col">{head}</span>
         ) : (
           <button type="button" aria-expanded={open} aria-controls={list} className={cx("-my-1 flex min-w-[180px] flex-1 cursor-pointer flex-col rounded-row py-1 text-left", FOCUS_RING)} onClick={onOpen}>
             {head}
           </button>
-        )}
-        {standing === null ? null : (
-          <span className="pl-[22px]">
-            <Status tone={standing.tone} words={standing.words} />
-          </span>
-        )}
-      </span>
-      {items.length === 0 ? null : <More name={accounts.shown} items={[[...items]]} />}
-    </div>
+        )
+      }
+      status={programStanding(accounts.accounts)}
+      under={null}
+      markInset={true}
+      ends={items.length === 0 ? null : <More name={accounts.shown} items={[[...items]]} />}
+    />
   )
 }
 
