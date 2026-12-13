@@ -395,6 +395,7 @@ const checkedOut = async (tend: Tend, driver: Driver, claimed: Claimed, recipe: 
   const seeded = await seed(driver, worktree, recipe.seed, envLinesOf(recipe, connect))
   if (seeded.kind === "failed") return { up: { kind: "failed", why: seeded.why }, env, built }
   const live = await serving(driver, projectOf(claimed.lease.tendy), connect)
+  if (live.kind === "unknown") return { up: { kind: "uncertain", why: live.why }, env, built: { ...built, seeded: recipe.seed } }
   if (live.kind !== "serving") return { up: { kind: "failed", why: live.why }, env, built }
   return { up, env, built: { ...built, seeded: recipe.seed } }
 }
@@ -402,6 +403,8 @@ const checkedOut = async (tend: Tend, driver: Driver, claimed: Claimed, recipe: 
 const failedTold = async (tend: Tend, why: string, path: string | null, mend: Mend): Promise<Outcome> => tell(tend, failedLetter(why, await blockCleared(tend, path), mend))
 
 const build = async (tend: Tend, own: Lease): Promise<Outcome> => {
+  const watch = watchOf(sweepsOf(await tend.store.get(SWEEPS)), tend.machine)
+  if (watch.removing === projectOf(own.tendy)) return SETTLED
   const driver = driverOf(tend)
   const recipe = settingOf(tend, CHECKOUT, recipeDecoder)
   const first = await takenDownFirst(tend, driver, own, recipe)
@@ -411,6 +414,14 @@ const build = async (tend: Tend, own: Lease): Promise<Outcome> => {
   const up = await startedUp(tend, driver, claimed.value)
   const wanted = up.kind === "up" && (await stillWanted(tend, claimed.value))
   const checked: CheckedOut = wanted && up.kind === "up" ? await checkedOut(tend, driver, claimed.value, recipe, up.connect) : { up, env: NO_ENV, built: claimed.value.built }
+  if (checked.up.kind === "uncertain") {
+    await change(tend, (leases) => {
+      const held = leases[own.tendy] ?? null
+      if (held === null || held.state.kind !== "asked") return [leases, null]
+      return [withLease(leases, own.tendy, { ...held, built: checked.built }), null]
+    })
+    return failedOutcome(checked.up.why)
+  }
   const stays = checked.up.kind === "up" && (await stillWanted(tend, claimed.value))
   const downWhy = stays || nothingStarted(checked.up) ? null : await tookDown(driver, claimed.value.lease)
   const after = await change(tend, settle(own.tendy, checked, tend.world.clock.now(), downWhy, { cli: driver.cli, machine: placeWordsOf(tend.machine) }))
@@ -440,6 +451,16 @@ const watch = async (tend: Tend, seen: Lease): Promise<Outcome> => {
   const counted = seen.state.counted
   const atRest = entryOf(tend, seen.tendy)?.state.kind === "idle"
   const read = await activity(driver, projectOf(seen.tendy), seen.state.connect)
+  const live = await serving(driver, projectOf(seen.tendy), seen.state.connect)
+  if (live.kind === "unknown") return SETTLED
+  if (live.kind === "missing") {
+    await change(tend, (leases) => {
+      const held = leases[seen.tendy] ?? null
+      if (!sameReady(held, seen) || held.usedAt !== seen.usedAt) return [leases, null]
+      return [withLease(leases, seen.tendy, { ...held, state: { kind: "failed", why: live.why } }), null]
+    })
+    return SETTLED
+  }
   const now = tend.world.clock.now()
   const touched = typeof read !== "string" && (read.connections > 0 || (counted !== null && read.transactions !== counted))
   const used = typeof read === "string" || touched || !atRest
@@ -531,7 +552,7 @@ const sweep = async (tend: Tend): Promise<Outcome> => {
     const sweeps = sweepsOf(kept)
     const watch = watchOf(sweeps, machine)
     won.unnamed = isDue(watch, now) ? watch.unnamed : null
-    return sweepsJson(won.unnamed === null ? sweeps : withWatch(sweeps, machine, { ...watch, lookedAt: now }))
+    return sweepsJson(won.unnamed === null ? sweeps : withWatch(sweeps, machine, { ...watch, lookedAt: now, removing: null }))
   })
   if (claimed.kind !== "written" || won.unnamed === null) return SETTLED
   const driver = driverOf(tend)
@@ -542,9 +563,16 @@ const sweep = async (tend: Tend): Promise<Outcome> => {
   const swept: Swept[] = []
   const failures: string[] = []
   for (const project of seen.due) {
+    const reserved = await tend.store.update(SWEEPS, (kept) => {
+      const sweeps = sweepsOf(kept)
+      return sweepsJson(withWatch(sweeps, machine, { ...watchOf(sweeps, machine), removing: project }))
+    })
+    if (reserved.kind !== "written") return SETTLED
     try {
-      await takeDown(driver, project)
-      swept.push({ project, machine, at: now, unnamedFor: now - seen.unnamed[project]! })
+      if (!Object.values(await leasesIn(tend)).some((lease) => projectOf(lease.tendy) === project)) {
+        await takeDown(driver, project)
+        swept.push({ project, machine, at: now, unnamedFor: now - seen.unnamed[project]! })
+      }
     } catch (error) {
       failures.push(`${project} could not be taken down: ${wordsOf(error)}`)
     }

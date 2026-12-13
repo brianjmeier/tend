@@ -177,7 +177,7 @@ export const asked = (before: Lease | null, ask: Ask): Lease => {
   const fresh: Lease = { tendy: ask.tendy, needs: ask.needs, wanted: ask.wanted, built: null, block: null, workdir: ask.workdir, envFile: null, usedAt: ask.at, touchedAt: ask.at, kept: false, asking: null, askedTimes: 0, sparedUntil: 0, state: waiting }
   if (before === null) return fresh
   if (before.state.kind === "leaving") return before
-  if (before.state.kind === "failed") return { ...fresh, built: before.built, block: before.block, workdir: before.workdir, envFile: before.envFile, kept: before.kept }
+  if (before.state.kind === "failed") return { ...fresh, block: before.block, workdir: before.workdir, envFile: before.envFile, kept: before.kept }
   const same = before.wanted === ask.wanted && before.needs === ask.needs
   if (same && before.state.kind === "stopped") return { ...before, usedAt: ask.at, touchedAt: ask.at, asking: null, state: waiting }
   if (same) return before

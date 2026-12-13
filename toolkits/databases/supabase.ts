@@ -14,7 +14,7 @@ export type Activity = { readonly transactions: number; readonly connections: nu
 
 export type Missing = "program" | "runtime" | "denied" | "room"
 
-export type Up = { readonly kind: "up"; readonly connect: Connect } | { readonly kind: "port-taken"; readonly why: string } | { readonly kind: "failed"; readonly why: string } | { readonly kind: "missing"; readonly missing: Missing }
+export type Up = { readonly kind: "uncertain"; readonly why: string } | { readonly kind: "up"; readonly connect: Connect } | { readonly kind: "port-taken"; readonly why: string } | { readonly kind: "failed"; readonly why: string } | { readonly kind: "missing"; readonly missing: Missing }
 
 export type Inspected = { readonly kind: "inspected"; readonly digest: string } | { readonly kind: "refused"; readonly why: string }
 
@@ -444,7 +444,7 @@ export const bringUp = async (driver: Driver, workdir: string, project: string, 
   try {
     const before = await status(driver, workdir, needs)
     const resume = reuse && before.kind === "up"
-    if (!resume && before.kind !== "down") await takeDown(driver, project)
+    if (!resume && (before.kind !== "down" || (!reuse && await hasResources(driver, project)))) await takeDown(driver, project)
     const started = resume ? null : await start(driver, workdir, project, needs)
     if (started !== null) return started
     const ids = await containersOf(driver, project)
@@ -452,6 +452,7 @@ export const bringUp = async (driver: Driver, workdir: string, project: string, 
     const after = await status(driver, workdir, needs)
     if (after.kind !== "up") return { kind: "failed", why: `the database started, but ${after.why}` }
     const live = await serving(driver, project, after.connect)
+    if (live.kind === "unknown") return { kind: "uncertain", why: live.why }
     return live.kind === "serving" ? after : { kind: "failed", why: live.why }
   } catch (error) {
     return { kind: "failed", why: thrownWords(error) }
@@ -463,6 +464,12 @@ export const stopKeeping = async (driver: Driver, workdir: string): Promise<void
   if (!succeeded(output)) throw new Error(`supabase stop failed: ${causeOf(saidBy(output))}`)
 }
 
+const hasResources = async (driver: Driver, project: string): Promise<boolean> => {
+  const filter = labelled(project)
+  if ((await docker(driver, ["container", "ls", "-aq", "--filter", filter])).trim() !== "") return true
+  return (await docker(driver, ["volume", "ls", "--filter", filter, "-q"])).trim() !== ""
+}
+
 export const takeDown = async (driver: Driver, project: string): Promise<void> => {
   const containers = await containersOf(driver, project)
   if (containers.length > 0) await docker(driver, ["rm", "-f", ...containers])
@@ -470,6 +477,7 @@ export const takeDown = async (driver: Driver, project: string): Promise<void> =
   if (volumes.length > 0) await docker(driver, ["volume", "rm", ...volumes])
   const networks = linesOf(await docker(driver, ["network", "ls", "-q", "--filter", labelled(project)]))
   if (networks.length > 0) await docker(driver, ["network", "rm", ...networks])
+  if (await hasResources(driver, project)) throw new Error("the database still has containers or volumes after removal")
 }
 
 const HOST_PORT = /:(\d+)->/g
