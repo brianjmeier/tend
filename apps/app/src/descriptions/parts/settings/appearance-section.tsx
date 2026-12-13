@@ -14,9 +14,9 @@ export function AppearanceSection({ appearance }: { readonly appearance: Appeara
   const chosen = useSyncExternalStore(appearance.watch, appearance.chosen)
   const [refusal, setRefusal] = useState<string | null>(null)
   return (
-    <FieldRow name="Theme">
+    <FieldRow name="Appearance">
       <Segmented
-        label="Theme"
+        label="Appearance"
         value={chosen}
         options={APPEARANCE_OPTIONS}
         onChange={(next) => {

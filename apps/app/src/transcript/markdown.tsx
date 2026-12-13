@@ -208,7 +208,7 @@ const blockOf = (block: MarkdownBlock, key: string, links: Links, drawnIn: Drawn
       )
     case "fold":
       return (
-        <Fold key={key} summary={renderMarkdownInline(block.summary, `${key}-summary`, links)} voice="heading" className="my-2">
+        <Fold key={key} summary={renderMarkdownInline(block.summary, `${key}-summary`, links)} voice="heading" className="my-2" marks={{}}>
           {block.blocks.map((inner, index) => blockOf(inner, `${key}-${index}`, links, drawnIn))}
         </Fold>
       )

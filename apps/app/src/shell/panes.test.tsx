@@ -257,6 +257,15 @@ describe("every key of the table, answered in the app", () => {
 })
 
 describe("one table, read three times", () => {
+  test("the shortcuts fold behind one closed row saying how many there are, and pressing it shows them grouped under their names", () => {
+    render(<KeyboardSection overlay={null} />)
+    const fold = document.querySelector<HTMLDetailsElement>("details[data-key-shortcuts]")!
+    const summary = fold.querySelector("summary")!
+    const closed = [fold.open, summary.textContent, [...document.querySelectorAll("[data-key-row]")].every((row) => row.closest("details") === fold)]
+    fireEvent.click(summary)
+    expect([closed, fold.open, [...fold.querySelectorAll("[data-card-divider]")].map((one) => one.textContent)]).toEqual([[false, `Keyboard shortcuts${KEY_ROWS.length}`, true], true, [...KEY_GROUPS]])
+  })
+
   test("the Keyboard section lists every row of the table, grouped, in the table's order", () => {
     render(<KeyboardSection overlay={null} />)
     for (const group of KEY_GROUPS) {

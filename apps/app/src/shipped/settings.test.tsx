@@ -68,7 +68,7 @@ const kitPress = (): HTMLElement => within(section("Look and keys")).getByRole("
 
 const dividers = (name: string): readonly string[] => [...section(name).querySelectorAll("[data-card-divider]")].map((one) => one.textContent ?? "")
 
-const sectionWords = (name: string): readonly string[] => [...section(name).querySelectorAll("h3, button, [role=radio]")].map((one) => one.textContent!.trim())
+const sectionWords = (name: string): readonly string[] => [...section(name).querySelectorAll("h3, button, [role=radio], summary")].map((one) => one.textContent!.replace(/\d+$/, "").trim())
 
 describe("Settings opened from the frame", () => {
   test("its foot press opens one page headed Settings: seven sections in order, named again down the side, and no tabs; without an updates port Updates is left out", async () => {
@@ -108,7 +108,7 @@ describe("Settings opened from the frame", () => {
       gardens: ["Home", "Safety's reviewers"],
       machines: ["This machine", "devbox"],
       phone: ["This machine", "devbox"],
-      look: ["Light", "Dark", "System", "Shell", "Garden", "Composer", "The kitK"],
+      look: ["Light", "Dark", "System", "Keyboard shortcuts", "The kitK"],
       listed: 1,
       links: true,
       accounts: [{ machine: "local" }, { machine: "devbox" }],

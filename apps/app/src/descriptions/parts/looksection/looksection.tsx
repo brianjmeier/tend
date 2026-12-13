@@ -12,18 +12,14 @@ import { SettingsSection } from "../settingspage/settingspage"
 
 function Look({ appearance, overlay }: { readonly appearance: Appearances; readonly overlay: OverlaySwitch | null }) {
   return (
-    <>
-      <SettingsCard>
-        <AppearanceSection appearance={appearance} />
-      </SettingsCard>
+    <SettingsCard>
+      <AppearanceSection appearance={appearance} />
       <KeyboardSection overlay={overlay} />
-      <SettingsCard>
-        <div className={ROW}>
-          <span className={LABEL}>Every part Tend draws with</span>
-          <OpenPress word="The kit" glyph="list" page="kit" />
-        </div>
-      </SettingsCard>
-    </>
+      <div className={ROW}>
+        <span className={LABEL}>Every part Tend draws with</span>
+        <OpenPress word="The kit" glyph="list" page="kit" />
+      </div>
+    </SettingsCard>
   )
 }
 

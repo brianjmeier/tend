@@ -442,7 +442,7 @@ describe("the one page", () => {
     for (const shown of document.querySelectorAll<HTMLElement>("[data-settings-section]")) {
       const name = shown.querySelector("h2")?.textContent ?? ""
       const headings = [...shown.querySelectorAll("h3")].map((one) => one.textContent ?? "")
-      const rows = [...shown.querySelectorAll("[data-settings-card] > div > *")]
+      const rows = [...shown.querySelectorAll("[data-settings-card] > div > :not(details), [data-settings-card] details [data-key-row]")]
       twice.push(...headings.filter((heading) => heading === name).map((heading) => `${name}: heading ${heading}`))
       twice.push(...rows.flatMap((row) => leaves(row).filter((words, at, all) => all.indexOf(words) !== at).map((words) => `${name}: ${words}`)))
     }
@@ -460,7 +460,7 @@ describe("the Phone section", () => {
 describe("appearance", () => {
   test("Light, Dark and System, with the kept choice checked, and a choice paints and is kept", async () => {
     const { view, edge } = await page(atHome([], ALWAYS).client)
-    const group = view.getByRole("radiogroup", { name: "Theme" })
+    const group = view.getByRole("radiogroup", { name: "Appearance" })
     expect(within(group).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["Light", "Dark", "System"])
     expect(view.getByRole("radio", { name: "System" }).getAttribute("aria-checked")).toBe("true")
     await press(view.getByRole("radio", { name: "Dark" }))

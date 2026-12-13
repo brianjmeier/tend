@@ -126,7 +126,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
       machines: inSection("machines"),
       health: (await offeredIn(document.querySelector('[data-settings-section="machines"] [data-machine-row="local"]') as HTMLElement, "This machine")).includes("Health of every machine"),
       phone: document.querySelector('[data-settings-section="phone"] [data-phone="local"]') !== null,
-      look: [within(document.querySelector('[data-settings-section="look"]') as HTMLElement).getByRole("radiogroup", { name: "Theme" }) !== null, document.querySelectorAll('[data-settings-section="look"] [data-key-row]').length, within(document.querySelector('[data-settings-section="look"]') as HTMLElement).getByRole("button", { name: /^The kit/ }) !== null],
+      look: [within(document.querySelector('[data-settings-section="look"]') as HTMLElement).getByRole("radiogroup", { name: "Appearance" }) !== null, document.querySelectorAll('[data-settings-section="look"] [data-key-row]').length, within(document.querySelector('[data-settings-section="look"]') as HTMLElement).getByRole("button", { name: /^The kit/ }) !== null],
     }).toEqual({
       tabs: 0,
       signins: true,
