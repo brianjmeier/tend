@@ -1,0 +1,2066 @@
+import "../../test-support/dom"
+
+import { OnTheMac } from "../../test-support/reach"
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { useEffect, useState } from "react"
+
+import type { Call } from "../../../../packages/client/src/index"
+import { answered, failed, fakeClient, waiting, type Frame, type Script } from "../../../../packages/client/src/fake"
+import { AskId, Effort, LadderName, ModelId, ProgramName, RoleId, SayId, TendyId, type Ask, type LiveLine, type Pickable, type Pointed, type QueuedSay, type Row, type TendyHosting, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import type { Act, Data } from "../../../../packages/view/src/index"
+import { fixture } from "../../../../packages/view/src/fake"
+import { manualClock, seqIds } from "../../../../packages/world/src/fake"
+import type { Ids } from "../../../../packages/world/src/index"
+import type { Notice } from "../kit/refusal"
+import { TimersContext } from "../kit/tip"
+import { NOWHERE, type Place } from "../shell/tabs"
+import { LOST_WORDS, NOT_POINTING, NOTHING_HELD, Talk, type Boxes, type Pointing, type Held, ANSWER_TAKES_WORDS } from "./conversation"
+import { LOST_AFTER_MS } from "./live"
+import { stopsOf } from "./stop"
+import { ScrollContext } from "../transcript/scroll"
+import { fakeScroll } from "../../test-support/scroll"
+import { pickingNothing } from "../../test-support/files"
+import { UNSAID } from "../../test-support/picker"
+import { VisibilityContext } from "../transcript/visibility"
+import { fakeVisibility } from "../../test-support/visibility"
+import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
+
+afterEach(cleanup)
+
+const NO_BOXES: Boxes = { hold: () => () => {} }
+
+const body = () => within(document.body)
+
+const MOSS = TendyId.spelled("t-moss")
+const REED = TendyId.spelled("t-reed")
+const FERN = TendyId.spelled("t-fern")
+
+const ROWS: readonly TranscriptRow[] = [
+  { kind: "person", words: "put jam on the shelf", id: null, files: [], pointed: [], how: { kind: "typed" } },
+  { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+  { kind: "mail", from: { kind: "tendy", tendy: FERN }, words: "the shelf is full", about: { kind: "nothing" } },
+  { kind: "tool", tool: "shelf.drop", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "blocked", why: "the gate refused it" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+  { kind: "agent", words: "Jam is on the shelf.", ended: { kind: "whole" } },
+  { kind: "note", words: "Stopped.", detail: null },
+]
+
+const rowsOf = (rows: readonly TranscriptRow[]): readonly Row[] => rows.map((row, n) => ({ n, at: "2026-11-11T11:30:00.000Z", row }))
+
+const HOSTING: TendyHosting = {
+  displayName: "Moss",
+  alive: true,
+  role: RoleId.spelled("builder"),
+  pinned: null,
+  ladders: [LadderName.spelled("us-only"), LadderName.spelled("default")],
+  worktree: false,
+  facts: [],
+  limit: null,
+  runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:"litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high" },
+  programs: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", shown: "Claude Code" }],
+  can: { steer: false, compact: true },
+  commands: [],
+  widgets: [],
+  continues: false,
+}
+
+const hostingScript = (hosting: TendyHosting): Script => ({ "tendies.hosting": () => answered(hosting) })
+
+const resting = (data: Data, tendy: TendyId, state: Data["tendies"][number]["state"]): Data => ({
+  ...data,
+  tendies: data.tendies.map((each) => (each.id === tendy ? { ...each, state } : each)),
+})
+
+const standOf = (rows: readonly TranscriptRow[], queued: readonly QueuedSay[] = []): LiveLine => ({ kind: "stand", epoch: "e-1", n: rows.length, page: { rows: rowsOf(rows), older: null, newer: null }, open: [], queued })
+
+const ID_1 = SayId.spelled("id-1")
+const ID_2 = SayId.spelled("id-2")
+
+const QUEUED_ANSWER = { kind: "queued", condition: { waitsFor: "Thistle's turn running now to end", on: { kind: "delivery" } } } as const
+
+type Through = (call: Call) => Call
+
+const straight: Through = (call) => call
+
+const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[] = []) => talkingThrough(script, straight, tendy, first, rows, queued, NOWHERE)
+
+const talkingThrough = (script: Script, through: Through, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[], sendsAt: Place) =>
+  talkingWith(script, through, tendy, first, rows, queued, sendsAt, seqIds(), NOT_POINTING)
+
+const talkingWith = (script: Script, through: Through, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[], sendsAt: Place, ids: Ids, pointing: Pointing) => {
+  const client = fakeClient({ live: [standOf(rows, queued)], reachable: true, script, stream: [] })
+  const reached = { ...client, call: through(client.call) }
+  const clock = manualClock(0)
+  const scroll = fakeScroll()
+  const notices: Notice[] = []
+  const settings: TendyId[] = []
+  const acts: Act[] = []
+  const refusing: { current: string | null } = { current: null }
+  const shown: { current: (data: Data) => void } = { current: () => {} }
+  const mounts: { current: () => void } = { current: () => {} }
+  const stops = stopsOf()
+  const Held = () => {
+    const [data, setData] = useState(first)
+    const [held, setHeld] = useState<Held>(NOTHING_HELD)
+    const [mount, setMount] = useState(0)
+    useEffect(() => {
+      shown.current = setData
+      mounts.current = () => setMount((now) => now + 1)
+    }, [])
+    return (
+      <TimersContext.Provider value={clock}>
+        <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
+          <OnTheMac><Talk platform="other" pointing={pointing} asked="shown" transcript="shown" stops={stops}
+            key={mount}
+            client={reached}
+            ids={ids}
+            data={data}
+            tendy={data.tendies.find((each) => each.id === tendy)!}
+            now={Date.parse("2026-11-11T12:00:00.000Z")}
+            viewer={{ timeZone: "UTC", locale: "en-US" }}
+            outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
+            leaves={{ random: () => 0, still: () => true }}
+            notice={(notice) => notices.push(notice)}
+            held={held}
+            onHeld={(change) => setHeld(change)}
+            onSettings={(garden) => settings.push(garden)}
+            stashAt={NOWHERE}
+            sendsAt={sendsAt}
+            readingAt={NOWHERE}
+            boxes={NO_BOXES}
+            onAct={async (each) => {
+              acts.push(each)
+              if (refusing.current !== null) throw new Error(refusing.current)
+            }}
+            files={pickingNothing}
+          /></OnTheMac>
+        </VisibilityContext.Provider></ScrollContext.Provider>
+      </TimersContext.Provider>
+    )
+  }
+  const view = render(<Held />)
+  return { view, client, clock, notices, settings, acts, refusing, show: (data: Data) => act(() => shown.current(data)), remount: () => act(() => mounts.current()) }
+}
+
+const takenBack = (): Promise<HTMLElement> =>
+  waitFor(() => {
+    const line = document.querySelector<HTMLElement>("[data-taken-back]")
+    if (line === null) throw new Error("no Taken back line")
+    return line
+  })
+
+const callsOf = (calls: readonly { readonly name: string }[], name: string): number => calls.filter((call) => call.name === name).length
+
+const box = async (): Promise<HTMLTextAreaElement> => (await body().findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
+
+const typed = async (words: string): Promise<HTMLTextAreaElement> => {
+  const field = await box()
+  fireEvent.change(field, { target: { value: words } })
+  return field
+}
+
+const programAsk = (id: string, questions: Ask["questions"]): Ask => ({
+  id: AskId.spelled(id),
+  from: REED,
+  askedBy: "program",
+  key: null,
+  holdsUp: null,
+  version: 1,
+  changes: [],
+  overdue: false,
+  argument: { kind: "none" },
+  context: "Claude Code asks",
+  questions,
+  wait: { kind: "blocks" },
+  raisedAt: "2026-11-11T11:58:00.000Z",
+  answerBy: "2026-11-11T12:58:00.000Z",
+  field: { kind: "choice" },
+})
+
+const GO_ON = programAsk("ask-go-on", [{ question: "Go on?", options: [{ label: "Yes", consequence: "", lean: true, whole: null }, { label: "No", consequence: "", lean: false, whole: null }, { label: "Later", consequence: "", lean: false, whole: null }], several: false, ownWords: "none", settings: null }])
+
+const BRANCH = programAsk("ask-branch", [{ question: "Name the branch", options: [], several: false, ownWords: "shown", settings: null }])
+
+const asking = (asks: readonly Ask[]): Data => ({ ...fixture(), asks: [...fixture().asks, ...asks] })
+
+describe("a program's question in the conversation", () => {
+  test("is drawn after the last row as the same card Needs you draws, answers through the page's acts, and is gone once the data drops it", async () => {
+    const { acts, show } = talking({}, REED, asking([GO_ON]), ROWS)
+    const card = await waitFor(() => body().getByRole("region", { name: "Conversation with Thistle" }).querySelector(`[data-conversation-asks] [data-ask="${GO_ON.id}"]`) as HTMLElement)
+    expect(within(card).getAllByRole("button").map((button) => button.textContent)).toEqual(["A · Yes", "B · No", "C · Later", "Clear"])
+    for (const key of ["ArrowRight", "ArrowRight", "Enter"]) {
+      await act(async () => {
+        fireEvent.keyDown(card, { key })
+      })
+    }
+    expect(acts).toEqual([{ kind: "answer", ask: GO_ON.id, version: 1, replies: [{ kind: "picked", labels: ["No"], words: "" }] }])
+    show(fixture())
+    expect(body().getByRole("region", { name: "Conversation with Thistle" }).querySelector("[data-conversation-asks]")).toBeNull()
+  })
+
+  test("when the asks are shown in the foot as cards, one press above them clears the Tendy's Safety asks together", async () => {
+    const safety = (id: string) => ({ ...BRANCH, id: AskId.spelled(id), from: GO_ON.from, askedBy: "safety" as const })
+    talking({}, REED, asking([safety("ask-jam"), safety("ask-fig")]), [])
+    const cards = await waitFor(() => document.querySelector("[data-conversation-asks]") as HTMLElement)
+    const all = within(cards).getByRole("button", { name: "Clear the 2 Safety asks" })
+    expect(all.compareDocumentPosition(cards.querySelector("[data-ask]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  test("Clear sends one dismissal of the ask", async () => {
+    const { acts } = talking({}, REED, asking([GO_ON]), [])
+    const card = await waitFor(() => document.querySelector(`[data-ask="${GO_ON.id}"]`) as HTMLElement)
+    await act(async () => {
+      fireEvent.click(within(card).getByRole("button", { name: /^Clear without answering/ }))
+    })
+    await act(async () => {
+      fireEvent.click(within(body().getByRole("alertdialog", { name: "Clear Thistle's question?" })).getByRole("button", { name: "Clear" }))
+    })
+    expect(acts).toEqual([{ kind: "dismiss", ask: GO_ON.id }])
+  })
+
+  test("while one question that takes words is open, the placeholder names it and ⏎ answers it with the box's words instead of saying them; a refusal keeps the words", async () => {
+    const { client, acts, refusing } = talking({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, REED, asking([BRANCH]), [])
+    const field = await box()
+    expect(field.getAttribute("placeholder")).toBe("Enter answers “Name the branch”…")
+    refusing.current = "That ask was already answered."
+    fireEvent.change(field, { target: { value: "fix/refunds" } })
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" })
+    })
+    expect(field.value).toBe("fix/refunds")
+    refusing.current = null
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" })
+    })
+    await waitFor(() => expect(field.value).toBe(""))
+    const answer: Act = { kind: "answer", ask: BRANCH.id, version: 1, replies: [{ kind: "words", words: "fix/refunds" }] }
+    expect([acts, callsOf(client.calls, "tendies.say")]).toEqual([[answer, answer], 0])
+  })
+
+  test("words typed while a question showed one version answer that version; once it changed they are refused and stay, and ⏎ again answers the question as it stands", async () => {
+    const { acts, refusing, show } = talking({}, REED, asking([BRANCH]), [])
+    const field = await box()
+    fireEvent.change(field, { target: { value: "fix/refunds" } })
+    show(asking([{ ...BRANCH, version: 2, questions: [{ ...BRANCH.questions[0]!, question: "Name the release branch" }] }]))
+    refusing.current = "Your answer was not sent, because Thistle changed this question since you read it."
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" })
+    })
+    expect(field.value).toBe("fix/refunds")
+    refusing.current = null
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" })
+    })
+    await waitFor(() => expect(field.value).toBe(""))
+    expect(acts.map((each) => (each.kind === "answer" ? each.version : null))).toEqual([1, 2])
+  })
+
+  test("with a file in the box, ⏎ on an open question that takes words is refused in the old words: nothing is answered or said, and the words and the file stay", async () => {
+    const { client, acts, notices } = talking(
+      {
+        "files.begin": () => answered({ kind: "begun", upload: "u-1" }),
+        "files.append": (input) => answered({ kind: "appended", received: Buffer.from(input.data, "base64").length }),
+        "files.complete": () => answered({ kind: "kept", file: { id: "f-1", name: "shot.png", mimeType: "image/png", sizeBytes: 3 } }),
+        "tendies.say": () => answered({ kind: "done", done: { said: true } }),
+      },
+      REED,
+      asking([BRANCH]),
+      [],
+    )
+    const chips = (): number => document.querySelectorAll("[data-box-files] [data-file-chip]").length
+    const field = await box()
+    fireEvent.paste(field, { clipboardData: { items: [{ kind: "file", getAsFile: () => new File(["png"], "shot.png", { type: "image/png" }) }] } })
+    await waitFor(() => expect(chips()).toBe(1))
+    fireEvent.change(field, { target: { value: "fix/refunds" } })
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" })
+    })
+    expect([acts, callsOf(client.calls, "tendies.say"), field.value, chips()]).toEqual([[], 0, "fix/refunds", 1])
+    expect(JSON.stringify(notices)).toContain(ANSWER_TAKES_WORDS)
+  })
+
+  const leftToTheGarden = async (asks: readonly Ask[], acts: Act[]): Promise<HTMLElement> => {
+    const data = asking(asks)
+    const client = fakeClient({ live: [standOf([], [])], reachable: true, script: {}, stream: [] })
+    const clock = manualClock(0)
+    const scroll = fakeScroll()
+    const stops = stopsOf()
+    render(
+      <TimersContext.Provider value={clock}>
+        <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
+          <OnTheMac>
+            <div role="tabpanel">
+              <div data-ask={GO_ON.id} />
+              <Talk
+                pointing={NOT_POINTING}
+                platform="other"
+                asked="left to the garden"
+                transcript="shown"
+                stops={stops}
+                client={client}
+                ids={seqIds()}
+                data={data}
+                tendy={data.tendies.find((each) => each.id === REED)!}
+                now={Date.parse("2026-11-11T12:00:00.000Z")}
+                viewer={{ timeZone: "UTC", locale: "en-US" }}
+                outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
+                leaves={{ random: () => 0, still: () => true }}
+                notice={() => {}}
+                held={NOTHING_HELD}
+                onHeld={() => {}}
+                onSettings={() => {}}
+                stashAt={NOWHERE}
+                sendsAt={NOWHERE}
+                readingAt={NOWHERE}
+                boxes={NO_BOXES}
+                onAct={async (act) => {
+                  acts.push(act)
+                }}
+                files={pickingNothing}
+              />
+            </div>
+          </OnTheMac>
+        </VisibilityContext.Provider></ScrollContext.Provider>
+      </TimersContext.Provider>,
+    )
+    return await waitFor(() => body().getByRole("region", { name: "Conversation with Thistle" }))
+  }
+
+  test("when asks are left to the garden, Talk repeats no ask card and instead draws one line with a glyph that leads focus to the board's card", async () => {
+    const talkRegion = await leftToTheGarden([GO_ON], [])
+    expect(talkRegion.querySelector("[data-conversation-asks]")).toBeNull()
+    expect(talkRegion.querySelector(`[data-ask="${GO_ON.id}"]`)).toBeNull()
+    const link = within(talkRegion).getByRole("button", { name: "Go on?" })
+    expect(link.querySelector("[data-glyph]")).not.toBeNull()
+    fireEvent.click(link)
+    expect(document.activeElement).toBe(document.querySelector(`[data-ask="${GO_ON.id}"]`))
+  })
+
+  test("the line leading to the board's ask is as tall as the foot's presses on a phone", async () => {
+    const talkRegion = await leftToTheGarden([GO_ON], [])
+    const link = within(talkRegion).getByRole("button", { name: "Go on?" })
+    expect(link.className.split(" ")).toContain("touch:min-h-11")
+  })
+
+  test("beside each line leading to the board's ask is Clear with a glyph, as tall as the foot's presses on a phone; above the lines, one press clears the Safety asks together, asking first, and leaves the Tendy's own question", async () => {
+    const safety = (id: string) => ({ ...BRANCH, id: AskId.spelled(id), from: GO_ON.from, askedBy: "safety" as const })
+    const [jam, fig] = [safety("ask-jam"), safety("ask-fig")]
+    const acts: Act[] = []
+    const talkRegion = await leftToTheGarden([GO_ON, jam, fig], acts)
+    const row = talkRegion.querySelector<HTMLElement>(`[data-ask-link="${jam.id}"]`)!.parentElement!
+    const clear = within(row).getByRole("button", { name: "Clear without answering: the call stays refused and Thistle is not told" })
+    const all = within(talkRegion).getByRole("button", { name: "Clear the 2 Safety asks" })
+    expect(all.compareDocumentPosition(talkRegion.querySelector("[data-ask-link]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(clear)
+    fireEvent.click(all)
+    const confirm = within(body().getByRole("alertdialog", { name: "Clear these 2 Safety asks?" }))
+    expect(confirm.getByText(/the calls Safety refused stay refused/)).toBeTruthy()
+    fireEvent.click(confirm.getByRole("button", { name: "Clear the 2 Safety asks" }))
+    await waitFor(() => expect(acts).toEqual([{ kind: "dismiss", ask: jam.id }, { kind: "dismiss", ask: jam.id }, { kind: "dismiss", ask: fig.id }]))
+    expect([clear.querySelectorAll("svg").length, clear.className.split(" ").includes("touch:min-h-11")]).toEqual([1, true])
+  })
+
+  test("Clear beside the line of the Tendy's own question states its whole message and asks first, then clears it", async () => {
+    const acts: Act[] = []
+    const talkRegion = await leftToTheGarden([GO_ON], acts)
+    fireEvent.click(within(talkRegion).getByRole("button", { name: "Clear without answering: Thistle is told you cleared it" }))
+    const asked = within(body().getByRole("alertdialog", { name: "Clear Thistle's question?" }))
+    expect(acts).toEqual([])
+    fireEvent.click(asked.getByRole("button", { name: "Clear" }))
+    await waitFor(() => expect(acts).toEqual([{ kind: "dismiss", ask: GO_ON.id }]))
+  })
+
+  test("with only the Tendy's own questions open, the foot offers no press clearing several", async () => {
+    const talkRegion = await leftToTheGarden([GO_ON, { ...BRANCH, from: GO_ON.from }], [])
+    expect([within(talkRegion).getAllByRole("button", { name: /^Clear without answering/ }).length, within(talkRegion).queryByRole("button", { name: /^Clear (the|all)/ })]).toEqual([2, null])
+  })
+
+
+  test("when the bubble hides its transcript (composer alone), left-to-the-garden ask link lines are omitted too", async () => {
+    const data = asking([GO_ON])
+    const client = fakeClient({ live: [standOf([], [])], reachable: true, script: {}, stream: [] })
+    const clock = manualClock(0)
+    const scroll = fakeScroll()
+    const stops = stopsOf()
+    render(
+      <TimersContext.Provider value={clock}>
+        <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
+          <OnTheMac>
+            <Talk
+              pointing={NOT_POINTING}
+              platform="other"
+              asked="left to the garden"
+              transcript="hidden"
+              stops={stops}
+              client={client}
+              ids={seqIds()}
+              data={data}
+              tendy={data.tendies.find((each) => each.id === REED)!}
+              now={Date.parse("2026-11-11T12:00:00.000Z")}
+              viewer={{ timeZone: "UTC", locale: "en-US" }}
+              outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
+              leaves={{ random: () => 0, still: () => true }}
+              notice={() => {}}
+              held={NOTHING_HELD}
+              onHeld={() => {}}
+              onSettings={() => {}}
+              stashAt={NOWHERE}
+              sendsAt={NOWHERE}
+              readingAt={NOWHERE}
+              boxes={NO_BOXES}
+              onAct={async () => {}}
+              files={pickingNothing}
+            />
+          </OnTheMac>
+        </VisibilityContext.Provider></ScrollContext.Provider>
+      </TimersContext.Provider>,
+    )
+    const talkRegion = await waitFor(() => body().getByRole("region", { name: "Conversation with Thistle" }))
+    expect(talkRegion.querySelector("[data-conversation-ask-links]")).toBeNull()
+    expect(talkRegion.querySelector("[data-conversation-asks]")).toBeNull()
+  })
+})
+
+describe("the conversation region", () => {
+  test("the conversation's one column is bounded by the room it is given, so a long unbroken line cannot widen the transcript past what is shown", async () => {
+    talking({}, REED, asking([]), ROWS)
+    const surface = await waitFor(() => body().getByRole("region", { name: "Conversation with Thistle" }))
+    expect(surface.className.split(" ")).toContain("grid-cols-[minmax(0,1fr)]")
+  })
+
+  test("the column holding the asks and the composer is bounded by the room it is given, so a long unbroken draft cannot push the ask, the field or Send past its edge", async () => {
+    talking({}, REED, fixture(), ROWS)
+    await waitFor(() => body().getByRole("region", { name: "Conversation with Thistle" }))
+    expect(document.querySelector("[data-composer-column]")!.className.split(" ")).toContain("grid-cols-[minmax(0,1fr)]")
+  })
+
+  test("draws the newest page's person, tool, mail, agent and note rows in order, above the composer", async () => {
+    const { client } = talking({}, REED, fixture(), ROWS)
+    const log = await body().findByRole("log", { name: "Transcript with Thistle" })
+    await waitFor(() => expect(log.querySelectorAll("[data-entry-key]").length).toBe(6))
+    expect([...log.querySelectorAll("[data-entry-key]")].map((row) => row.textContent)).toEqual([
+      "11:30 AMput jam on the shelf",
+      "11:30 AMshelf.putdone",
+      "11:30 AMMessage fromFernthe shelf is full",
+      "11:30 AMshelf.dropblockedthe gate refused it",
+      "Jam is on the shelf.",
+      "Stopped.",
+    ])
+    const column = body().getByRole("region", { name: "Conversation with Thistle" }).querySelector("[data-composer-column]")!
+    expect(column.querySelector("[data-composer]")).not.toBeNull()
+    expect([client.follows, callsOf(client.calls, "tendies.transcript")]).toEqual([[{ tendy: REED, since: null }], 0])
+  })
+
+  test("⏎ says the trimmed words through tendies.say once under a new id, and clears the box", async () => {
+    const { client } = talking({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, REED, fixture(), [])
+    const field = await typed("  put jam on the shelf  ")
+    fireEvent.keyDown(field, { key: "Enter" })
+    fireEvent.keyDown(field, { key: "Enter" })
+    await waitFor(() => expect(field.value).toBe(""))
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now", files: [], pointed: [] }])
+    expect(body().queryByText("Waits for the turn to end")).toBeNull()
+  })
+
+  test("cards picked on the board go with the words as their own field, the words left as typed, and the row shows each card the agent was given", async () => {
+    const pointing: readonly Pointed[] = [{ tendy: REED, about: { kind: "part", name: "Plan", on: { kind: "page" } } }]
+    const { client } = talkingWith({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, straight, REED, fixture(), [], [], NOWHERE, seqIds(), { cards: pointing, putBack: () => {} })
+    const field = await typed("what is this?")
+    fireEvent.keyDown(field, { key: "Enter" })
+    await waitFor(() => expect(field.value).toBe(""))
+    act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "what is this?", id: ID_1, files: [], pointed: ["Plan"], how: { kind: "typed" } } } } }))
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "what is this?", id: ID_1, goes: "now", files: [], pointed: pointing }])
+    await waitFor(() => expect(document.querySelector('[data-pointed] [aria-label="Plan"]')).not.toBeNull())
+  })
+
+  test("the box shows each picked card before the send, and its × puts the card back", async () => {
+    const pointing: readonly Pointed[] = [{ tendy: REED, about: { kind: "part", name: "Plan", on: { kind: "page" } } }, { tendy: REED, about: { kind: "part", name: "Notes", on: { kind: "page" } } }]
+    const putBack: number[] = []
+    talkingWith({}, straight, REED, fixture(), [], [], NOWHERE, seqIds(), { cards: pointing, putBack: (at) => void putBack.push(at) })
+    await typed("")
+    const shown = [...document.querySelectorAll("[data-box-card] [data-file-chip]")].map((chip) => chip.getAttribute("aria-label"))
+    fireEvent.click(body().getByRole("button", { name: "Put back Notes" }))
+    expect([shown, putBack]).toEqual([["Plan", "Notes"], [1]])
+  })
+
+  test("a command line goes without the picked cards, so the program still reads it as its command", async () => {
+    const pointing: readonly Pointed[] = [{ tendy: REED, about: { kind: "part", name: "Plan", on: { kind: "page" } } }]
+    const { client } = talkingWith({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, straight, REED, fixture(), [], [], NOWHERE, seqIds(), { cards: pointing, putBack: () => {} })
+    const field = await typed("/review the branch")
+    fireEvent.keyDown(field, { key: "Enter" })
+    await waitFor(() => expect(field.value).toBe(""))
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "/review the branch", id: ID_1, goes: "now", files: [], pointed: [] }])
+  })
+
+  test("the words stand as the person's own bubble with a clock the moment send is pressed, and the box clears before the call answers", async () => {
+    const { client } = talking({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, REED, fixture(), [])
+    const field = await typed("put jam on the shelf")
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(field.value).toBe("")
+    const clock = body().getByRole("status", { name: "Sending" })
+    expect(clock.closest("[data-queued]")).toBeNull()
+    expect(clock.parentElement!.parentElement!.textContent).toBe("put jam on the shelf")
+    expect(callsOf(client.calls, "tendies.say")).toBe(1)
+    await waitFor(() => expect(body().queryByRole("status", { name: "Sending" })).toBeNull())
+    expect(body().getByText("put jam on the shelf")).toBeDefined()
+    act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "put jam on the shelf", id: ID_1, files: [], pointed: [], how: { kind: "typed" } } } } }))
+    await waitFor(() => expect(body().getAllByText("put jam on the shelf").length).toBe(1))
+    expect(body().getByText("put jam on the shelf").closest("[data-entry-key]")).not.toBeNull()
+  })
+
+  test("a send nothing answers is tried again at 1, 2, 4, 8 and 15 s under the same id every time, with the clock and Trying again… under it", async () => {
+    const { client, clock } = talking({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, REED, fixture(), [])
+    const field = await typed("put jam on the shelf")
+    act(() => client.reaches(false))
+    fireEvent.keyDown(field, { key: "Enter" })
+    const waits: number[] = []
+    for (const wait of [1_000, 2_000, 4_000, 8_000]) {
+      await waitFor(() => expect(clock.pending()).toEqual([wait]))
+      expect(body().getByText("Trying again…")).toBeDefined()
+      expect(body().getByRole("status", { name: "Sending" }).getAttribute("title")).toBe("nothing answers at the daemon's address")
+      waits.push(wait)
+      act(() => clock.advance(wait))
+    }
+    await waitFor(() => expect(clock.pending()).toEqual([15_000]))
+    act(() => client.reaches(true))
+    act(() => clock.advance(15_000))
+    await waitFor(() => expect(body().queryByText("Trying again…")).toBeNull())
+    expect(waits).toEqual([1_000, 2_000, 4_000, 8_000])
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual(Array.from({ length: 6 }, () => ({ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now", files: [], pointed: [] })))
+    expect(body().queryByText("Not delivered")).toBeNull()
+  })
+
+  test("a send Tend never answers is given up after 30 s, tried again on the same ladder under the same id, and ends as Not delivered saying Tend did not answer", async () => {
+    const says: SayId[] = []
+    const { clock } = talkingThrough({}, (call) => (name, input) => {
+      if (name !== "tendies.say") return call(name, input)
+      says.push((input as { readonly id: SayId }).id)
+      return new Promise(() => {})
+    }, REED, fixture(), [], [], NOWHERE)
+    fireEvent.keyDown(await typed("put jam on the shelf"), { key: "Enter" })
+    for (const wait of [1_000, 2_000, 4_000, 8_000, 15_000]) {
+      await waitFor(() => expect(clock.pending()).toEqual([30_000]))
+      act(() => clock.advance(30_000))
+      await waitFor(() => expect(clock.pending()).toEqual([wait]))
+      expect(body().getByText("Trying again…")).toBeDefined()
+      expect(body().getByRole("status", { name: "Sending" }).getAttribute("title")).toBe("Tend did not answer.")
+      act(() => clock.advance(wait))
+    }
+    await waitFor(() => expect(clock.pending()).toEqual([30_000]))
+    act(() => clock.advance(30_000))
+    const failed_ = (await body().findByText("Not delivered")).closest("[data-not-delivered]")!
+    expect(failed_.textContent).toBe("Not deliveredTend did not answer.RetryDelete")
+    expect(says).toEqual(Array.from({ length: 6 }, () => ID_1))
+    expect(clock.pending()).toEqual([])
+  })
+
+  test("a link that drops while a line is on its way and comes back delivers the line once", async () => {
+    const tries: { current: number } = { current: 0 }
+    const { client, clock } = talkingThrough({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, (call) => (name, input) => {
+      if (name !== "tendies.say") return call(name, input)
+      tries.current += 1
+      return tries.current === 1 ? new Promise(() => {}) : call(name, input)
+    }, REED, fixture(), [], [], NOWHERE)
+    fireEvent.keyDown(await typed("put jam on the shelf"), { key: "Enter" })
+    act(() => client.reaches(false))
+    await waitFor(() => expect(clock.pending()).toEqual([30_000]))
+    act(() => clock.advance(30_000))
+    await waitFor(() => expect(clock.pending()).toEqual([1_000]))
+    act(() => client.reaches(true))
+    act(() => clock.advance(1_000))
+    await waitFor(() => expect(body().queryByRole("status", { name: "Sending" })).toBeNull())
+    act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "put jam on the shelf", id: ID_1, files: [], pointed: [], how: { kind: "typed" } } } } }))
+    await waitFor(() => expect(body().getAllByText("put jam on the shelf").length).toBe(1))
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now", files: [], pointed: [] }])
+    expect(body().queryByText("Not delivered")).toBeNull()
+  })
+
+  const keptIn = (kept: Map<string, string>): Place => ({ read: () => kept.get("sends") ?? null, write: (text) => void kept.set("sends", text) })
+
+  const hangingSays: Through = (call) => (name, input) => (name === "tendies.say" ? new Promise(() => {}) : call(name, input))
+
+  const JAM_ROW: TranscriptRow = { kind: "person", words: "put jam on the shelf", id: ID_1, files: [], pointed: [], how: { kind: "typed" } }
+
+  test("a line still on its way when the page closes comes back after a reload as Not delivered; Retry sends it once under the same id, and once it lands it is gone for good", async () => {
+    const kept = new Map<string, string>()
+    talkingThrough({}, hangingSays, REED, fixture(), [], [], keptIn(kept))
+    fireEvent.keyDown(await typed("put jam on the shelf"), { key: "Enter" })
+    await body().findByRole("status", { name: "Sending" })
+    cleanup()
+    const { client } = talkingThrough({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, straight, REED, fixture(), [], [], keptIn(kept))
+    const failed_ = (await body().findByText("Not delivered")).closest("[data-not-delivered]") as HTMLElement
+    expect(failed_.textContent).toBe("Not deliveredThe page closed before Tend answered.RetryDelete")
+    fireEvent.click(within(failed_).getByRole("button", { name: "Retry" }))
+    await waitFor(() => expect(body().queryByText("Not delivered")).toBeNull())
+    act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: JAM_ROW } } }))
+    await waitFor(() => expect(body().getByText("put jam on the shelf").closest("[data-entry-key]")).not.toBeNull())
+    expect(body().getAllByText("put jam on the shelf").length).toBe(1)
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "put jam on the shelf", id: ID_1, goes: "now", files: [], pointed: [] }])
+    cleanup()
+    talking({}, REED, fixture(), [])
+    await box()
+    expect(body().queryByText("put jam on the shelf")).toBeNull()
+    cleanup()
+    talkingThrough({}, straight, REED, fixture(), [], [], keptIn(kept))
+    await box()
+    expect(body().queryByText("Not delivered")).toBeNull()
+  })
+
+  test("a kept line whose row already arrived clears by itself after a reload and is not sent again", async () => {
+    const kept = new Map<string, string>()
+    talkingThrough({}, hangingSays, REED, fixture(), [], [], keptIn(kept))
+    fireEvent.keyDown(await typed("put jam on the shelf"), { key: "Enter" })
+    await body().findByRole("status", { name: "Sending" })
+    cleanup()
+    const { client } = talkingThrough({}, straight, REED, fixture(), [JAM_ROW], [], keptIn(kept))
+    await waitFor(() => expect(body().getByText("put jam on the shelf").closest("[data-entry-key]")).not.toBeNull())
+    await waitFor(() => expect(body().queryByText("Not delivered")).toBeNull())
+    expect(body().getAllByText("put jam on the shelf").length).toBe(1)
+    expect(callsOf(client.calls, "tendies.say")).toBe(0)
+  })
+
+  const pageIds = (page: string): Ids => {
+    const minted = { current: 0 }
+    return {
+      mint: () => {
+        minted.current += 1
+        return `${page}-${minted.current}`
+      },
+    }
+  }
+
+  const sharedPlace = (kept: Map<string, string>): Place => ({ read: () => kept.get("sends") ?? null, write: (text) => void kept.set("sends", text) })
+
+  const keptWords = (kept: Map<string, string>): readonly string[] => (JSON.parse(kept.get("sends") ?? "[]") as readonly { readonly words: string }[]).map((one) => one.words)
+
+  const typedIn = async (view: ReturnType<typeof render>, words: string): Promise<HTMLTextAreaElement> => {
+    const field = (await within(view.container).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
+    fireEvent.change(field, { target: { value: words } })
+    return field
+  }
+
+  const REFUSING_SAYS: Script = { "tendies.say": () => answered({ kind: "refused", refusal: { kind: { kind: "gone" }, why: "Thistle has ended" } }) }
+
+  test("two windows on one Tendy keep each other's unlanded lines: the second's save keeps the first's line", async () => {
+    const kept = new Map<string, string>()
+    const first = talkingWith({}, hangingSays, REED, fixture(), [], [], sharedPlace(kept), pageIds("a"), NOT_POINTING)
+    const second = talkingWith({}, hangingSays, REED, fixture(), [], [], sharedPlace(kept), pageIds("b"), NOT_POINTING)
+    await within(second.view.container).findByRole("textbox", { name: "Message" })
+    fireEvent.keyDown(await typedIn(first.view, "put jam on the shelf"), { key: "Enter" })
+    await within(first.view.container).findByRole("status", { name: "Sending" })
+    fireEvent.keyDown(await typedIn(second.view, "fetch the bread"), { key: "Enter" })
+    await within(second.view.container).findByRole("status", { name: "Sending" })
+    expect(keptWords(kept)).toEqual(["put jam on the shelf", "fetch the bread"])
+    cleanup()
+    talkingWith({}, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("c"), NOT_POINTING)
+    await waitFor(() => expect(body().getAllByText("Not delivered").length).toBe(2))
+  })
+
+  test("a line deleted in one window is gone from what is kept and does not come back on a reload of either", async () => {
+    const kept = new Map<string, string>()
+    const first = talkingWith(REFUSING_SAYS, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("a"), NOT_POINTING)
+    fireEvent.keyDown(await typedIn(first.view, "put jam on the shelf"), { key: "Enter" })
+    await within(first.view.container).findByText("Not delivered")
+    const second = talkingWith(REFUSING_SAYS, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("b"), NOT_POINTING)
+    await within(second.view.container).findByText("Not delivered")
+    fireEvent.keyDown(await typedIn(second.view, "fetch the bread"), { key: "Enter" })
+    await waitFor(() => expect(within(second.view.container).getAllByText("Not delivered").length).toBe(2))
+    const jam = within(first.view.container).getByText("Not delivered").closest("[data-not-delivered]") as HTMLElement
+    fireEvent.click(within(jam).getByRole("button", { name: "Delete" }))
+    await waitFor(() => expect(within(first.view.container).queryByText("Not delivered")).toBeNull())
+    expect(keptWords(kept)).toEqual(["fetch the bread"])
+    cleanup()
+    talkingWith({}, straight, REED, fixture(), [], [], sharedPlace(kept), pageIds("c"), NOT_POINTING)
+    await waitFor(() => expect(body().getAllByText("Not delivered").length).toBe(1))
+    expect(body().queryByText("put jam on the shelf")).toBeNull()
+  })
+
+  test("after the last wait the send stands as Not delivered with why; a refusal that is not passing is not tried again", async () => {
+    const { client, clock } = talking({}, REED, fixture(), [])
+    const field = await typed("put jam on the shelf")
+    act(() => client.reaches(false))
+    fireEvent.keyDown(field, { key: "Enter" })
+    for (const wait of [1_000, 2_000, 4_000, 8_000, 15_000]) {
+      await waitFor(() => expect(clock.pending()).toEqual([wait]))
+      act(() => clock.advance(wait))
+    }
+    const failed_ = (await body().findByText("Not delivered")).closest("[data-not-delivered]")!
+    expect(failed_.textContent).toBe("Not deliverednothing answers at the daemon's addressRetryDelete")
+    expect(clock.pending()).toEqual([])
+    cleanup()
+    const refused = talking({ "tendies.say": () => failed(400, "invalid", "words must not be empty") }, REED, fixture(), [])
+    fireEvent.keyDown(await typed("hello"), { key: "Enter" })
+    expect((await body().findByText("Not delivered")).closest("[data-not-delivered]")!.textContent).toBe("Not deliveredwords must not be emptyRetryDelete")
+    expect([callsOf(refused.client.calls, "tendies.say"), refused.clock.pending()]).toEqual([1, []])
+  })
+
+  test("Not delivered stands on the message's own row with why; Retry says it again under the same id and Delete drops it, and it is kept when the conversation is mounted anew", async () => {
+    const answers: { current: "refuse" | "take" } = { current: "refuse" }
+    const { client, remount } = talking(
+      {
+        "tendies.say": () =>
+          answers.current === "refuse" ? answered({ kind: "refused", refusal: { kind: { kind: "gone" }, why: "Thistle has ended" } }) : answered({ kind: "done", done: { said: true } }),
+      },
+      REED,
+      fixture(),
+      [],
+    )
+    const field = await typed("hello")
+    fireEvent.click(body().getByRole("button", { name: "Send" }))
+    expect((await body().findByText("Not delivered")).closest("[data-not-delivered]")!.textContent).toBe("Not deliveredThistle has endedRetryDelete")
+    expect(field.value).toBe("")
+    expect(body().queryByRole("alert")).toBeNull()
+    remount()
+    expect(await body().findByText("Not delivered")).toBeDefined()
+    answers.current = "take"
+    fireEvent.click(body().getByRole("button", { name: "Retry" }))
+    await waitFor(() => expect(body().queryByText("Not delivered")).toBeNull())
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([
+      { tendy: REED, words: "hello", id: ID_1, goes: "now", files: [], pointed: [] },
+      { tendy: REED, words: "hello", id: ID_1, goes: "now", files: [], pointed: [] },
+    ])
+    answers.current = "refuse"
+    fireEvent.keyDown(await typed("goodbye"), { key: "Enter" })
+    await body().findByText("Not delivered")
+    fireEvent.click(body().getByRole("button", { name: "Delete" }))
+    await waitFor(() => expect(body().queryByText("goodbye")).toBeNull())
+    expect(body().getByText("hello")).toBeDefined()
+  })
+
+  test("a message settles by its id: of two sends with the same words, the row with the first's id settles only the first", async () => {
+    const { client } = talking({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, REED, fixture(), [])
+    fireEvent.keyDown(await typed("again"), { key: "Enter" })
+    fireEvent.keyDown(await typed("again"), { key: "Enter" })
+    await waitFor(() => expect(body().queryByRole("status", { name: "Sending" })).toBeNull())
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => (call.input as { readonly id: SayId }).id)).toEqual([ID_1, ID_2])
+    act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "again", id: ID_1, files: [], pointed: [], how: { kind: "typed" } } } } }))
+    await waitFor(() => expect(document.querySelectorAll("[data-entry-key]").length).toBe(1))
+    expect(body().getAllByText("again").length).toBe(2)
+    act(() => client.tell({ kind: "change", n: 2, change: { kind: "row", row: { n: 1, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "again", id: ID_2, files: [], pointed: [], how: { kind: "typed" } } } } }))
+    await waitFor(() => expect(document.querySelectorAll("[data-entry-key]").length).toBe(2))
+    expect(body().getAllByText("again").length).toBe(2)
+  })
+
+  test("what the daemon says is queued shows as a queued row with Waits for the turn to end, Steer now and Take back, until the line brings it as the person's row", async () => {
+    const { client } = talking({ "tendies.say": () => answered(QUEUED_ANSWER) }, REED, fixture(), [{ kind: "agent", words: "working on it", ended: { kind: "whole" } }])
+    const field = await typed("and also this")
+    fireEvent.keyDown(field, { key: "Enter" })
+    await waitFor(() => expect(body().queryByRole("status", { name: "Sending" })).toBeNull())
+    act(() => client.tell({ kind: "change", n: 2, change: { kind: "queued", queued: [{ id: ID_1, words: "and also this", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }] } }))
+    const queued = await body().findByText("Waits for the turn to end")
+    expect(queued.closest("[data-queued]")!.textContent).toBe("and also thisWaits for the turn to endSteer nowTake back")
+    expect(body().getAllByText("and also this").length).toBe(1)
+    expect(body().getByRole("status", { name: "working" })).toBeDefined()
+    act(() => {
+      client.tell({ kind: "change", n: 3, change: { kind: "queued", queued: [] } })
+      client.tell({ kind: "change", n: 4, change: { kind: "row", row: { n: 1, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "and also this", id: ID_1, files: [], pointed: [], how: { kind: "typed" } } } } })
+    })
+    await waitFor(() => expect(body().queryByText("Waits for the turn to end")).toBeNull())
+    expect(body().getByText("and also this").closest("[data-queued]")).toBeNull()
+  })
+
+  const FORK_WORDS = "Crocus to start as a fork of Thistle's conversation"
+  const HELD_FOR_FORK = { kind: "queued", condition: { waitsFor: FORK_WORDS, on: { kind: "delivery" } } } as const
+  const queuedOne = (id: SayId, words: string, waits: QueuedSay["waits"]): QueuedSay => ({ id, words, files: [], pointed: [], waits, from: { kind: "person" }, about: { kind: "nothing" } })
+  const rowsQueued = (): readonly (string | null)[] => [...document.querySelectorAll("[data-queued]")].map((row) => row.textContent)
+
+  test("a message the daemon holds for a fork reads the hold's words whole on its queued row and offers no Steer now, whether the answer or the line comes first", async () => {
+    const gate: { open: () => void } = { open: () => {} }
+    const opened = new Promise<void>((resolve) => (gate.open = resolve))
+    const { client } = talkingThrough(
+      { "tendies.say": () => answered(HELD_FOR_FORK) },
+      (call) => async (name, input) => {
+        if (name === "tendies.say") await opened
+        return call(name, input)
+      },
+      REED,
+      fixture(),
+      [{ kind: "agent", words: "working on it", ended: { kind: "whole" } }],
+      [],
+      NOWHERE,
+    )
+    fireEvent.keyDown(await typed("and also this"), { key: "Enter" })
+    act(() => client.tell({ kind: "change", n: 2, change: { kind: "queued", queued: [queuedOne(ID_1, "and also this", { kind: "held", waitsFor: FORK_WORDS })] } }))
+    await waitFor(() => expect(rowsQueued()).toEqual([`and also thisWaits for ${FORK_WORDS}Take back`]))
+    await act(async () => gate.open())
+    await waitFor(() => expect(body().queryByRole("status", { name: "Sending" })).toBeNull())
+    expect([rowsQueued(), body().getAllByText("and also this").length, body().queryByRole("button", { name: "Steer now" })]).toEqual([[`and also thisWaits for ${FORK_WORDS}Take back`], 1, null])
+    act(() => client.tell({ kind: "change", n: 3, change: { kind: "queued", queued: [] } }))
+    await waitFor(() => expect(rowsQueued()).toEqual([]))
+  })
+
+  test("two messages held for a fork: once the fork has begun and the first starts a turn, the second reads Waits for the turn to end with Steer now", async () => {
+    const held = { kind: "held", waitsFor: FORK_WORDS } as const
+    const { client } = talking({}, REED, fixture(), [], [queuedOne(ID_1, "and also this", held), queuedOne(ID_2, "and the honey", held)])
+    await waitFor(() => expect(rowsQueued()).toEqual([`and also thisWaits for ${FORK_WORDS}Take back`, `and the honeyWaits for ${FORK_WORDS}Take back`]))
+    expect(body().queryByRole("button", { name: "Steer now" })).toBeNull()
+    act(() => client.tell({ kind: "change", n: 1, change: { kind: "queued", queued: [queuedOne(ID_2, "and the honey", { kind: "queued" })] } }))
+    await waitFor(() => expect(rowsQueued()).toEqual(["and the honeyWaits for the turn to endSteer nowTake back"]))
+  })
+
+  test("a message held for a fork, on a page mounted afresh as after a reload, still reads the hold's words and has no Steer now", async () => {
+    const { remount } = talking({}, REED, fixture(), [], [queuedOne(ID_1, "and also this", { kind: "held", waitsFor: FORK_WORDS })])
+    await waitFor(() => expect(rowsQueued()).toEqual([`and also thisWaits for ${FORK_WORDS}Take back`]))
+    remount()
+    await waitFor(() => expect(rowsQueued()).toEqual([`and also thisWaits for ${FORK_WORDS}Take back`]))
+    expect(body().queryByRole("button", { name: "Steer now" })).toBeNull()
+  })
+
+  test.each([
+    ["stopped", "you to resume Reed, which you stopped"],
+    ["stopping", "Reed's turn to finish stopping"],
+    ["compacting", "Reed to finish compacting its conversation"],
+    ["switching", "Reed to finish switching its program"],
+  ])("a message held while its Tendy is %s reads the daemon's words and has no Steer now", async (_why, waitsFor) => {
+    talking({}, REED, fixture(), [], [queuedOne(ID_1, "and also this", { kind: "held", waitsFor })])
+    await waitFor(() => expect(rowsQueued()).toEqual([`and also thisWaits for ${waitsFor}Take back`]))
+    expect(body().queryByRole("button", { name: "Steer now" })).toBeNull()
+  })
+
+  test("a queued row the daemon holds is drawn from its line, so it is still there when the page mounts anew; one being steered says Steering… with nothing to press", async () => {
+    const queued: readonly QueuedSay[] = [
+      { id: ID_1, words: "and also this", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } },
+      { id: ID_2, words: "and the honey", files: [], pointed: [], waits: { kind: "steering" }, from: { kind: "person" }, about: { kind: "nothing" } },
+    ]
+    const { remount } = talking({}, REED, fixture(), [], queued)
+    expect((await body().findByText("Waits for the turn to end")).closest("[data-queued]")!.textContent).toBe("and also thisWaits for the turn to endSteer nowTake back")
+    remount()
+    expect((await body().findByText("Waits for the turn to end")).closest("[data-queued]")!.textContent).toBe("and also thisWaits for the turn to endSteer nowTake back")
+    const steering = body().getByText("Steering…").closest("[data-queued]")!
+    expect([steering.textContent, steering.getAttribute("data-queued"), steering.querySelectorAll("button").length]).toEqual(["and the honeySteering…", "steer", 0])
+    expect([...document.querySelectorAll("[data-queued]")].map((row) => row.getAttribute("data-queued"))).toEqual(["steer", "queue"])
+  })
+
+  test("his message and a Tendy's letter being steered say Steering… in one face with one ellipsis; a waiting message's two presses stand together, apart from its words", async () => {
+    const queued: readonly QueuedSay[] = [
+      { id: ID_1, words: "and also this", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } },
+      { id: ID_2, words: "and the honey", files: [], pointed: [], waits: { kind: "steering" }, from: { kind: "person" }, about: { kind: "nothing" } },
+      { id: SayId.spelled("mail-1"), words: "the shelf is ready", files: [], pointed: [], waits: { kind: "steering" }, from: { kind: "tendy", tendy: FERN }, about: { kind: "nothing" } },
+    ]
+    talking({}, REED, fixture(), [], queued)
+    const steering = await waitFor(() => {
+      const both = body().getAllByText("Steering…")
+      expect(both.length).toBe(2)
+      return both
+    })
+    expect([new Set(steering.map((caption) => caption.className)).size, steering.some((caption) => caption.className.includes("font-mono"))]).toEqual([1, false])
+    const words = body().getByText("Waits for the turn to end")
+    const presses = words.parentElement!.querySelector("[data-queued-presses]") as HTMLElement
+    expect([within(presses).getAllByRole("button").map((press) => press.textContent), presses.contains(words)]).toEqual([["Steer now", "Take back"], false])
+  })
+
+  test("Steer now asks the daemon to steer that one message by its id; a refusal is said in its words", async () => {
+    const steer: { current: "steer" | "refuse" } = { current: "steer" }
+    const { client, notices } = talking(
+      {
+        "tendies.steer": () =>
+          steer.current === "steer" ? answered({ kind: "done", done: { steered: REED } }) : answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "This program cannot take a message mid-turn; it goes when the turn ends." } }),
+      },
+      REED,
+      fixture(),
+      [],
+      [{ id: ID_1, words: "and also this", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }],
+    )
+    fireEvent.click(await body().findByRole("button", { name: "Steer now" }))
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.steer").map((call) => call.input)).toEqual([{ tendy: REED, id: ID_1 }]))
+    expect(notices).toEqual([])
+    steer.current = "refuse"
+    fireEvent.click(body().getByRole("button", { name: "Steer now" }))
+    await waitFor(() => expect(notices).toEqual([{ words: "This program cannot take a message mid-turn; it goes when the turn ends.", tone: "error" }]))
+  })
+
+  test("a letter in the queue is drawn as a letter from its sender that waits for the turn to end, its Steer now steers it by its id, it has no Take back, and where the program cannot steer it offers no Steer now", async () => {
+    const letter: QueuedSay = { id: SayId.spelled("mail-1"), words: "the shelf is ready", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "tendy", tendy: FERN }, about: { kind: "nothing" } }
+    const { client } = talking({ "tendies.steer": () => answered({ kind: "done", done: { steered: REED } }) }, REED, fixture(), [], [letter])
+    const said = await waitFor(() => document.querySelector("[data-turn='said']") as HTMLElement)
+    expect([said.textContent, document.querySelector("[data-queued]")]).toEqual(["Message fromFernthe shelf is readyWaits for the turn to endSteer now", null])
+    fireEvent.click(within(said).getByRole("button", { name: "Steer now" }))
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.steer").map((call) => call.input)).toEqual([{ tendy: REED, id: SayId.spelled("mail-1") }]))
+    cleanup()
+    const quiet = talking(hostingScript(HOSTING), REED, fixture(), [], [letter])
+    await waitFor(() => expect(quiet.client.calls.some((call) => call.name === "tendies.hosting")).toBe(true))
+    await waitFor(() => expect((document.querySelector("[data-turn='said']") as HTMLElement | null)?.textContent).toBe("Message fromFernthe shelf is readyWaits for the turn to end"))
+  })
+
+  test("a letter being steered into the run says Steering… once, with nothing to press", async () => {
+    const letter: QueuedSay = { id: SayId.spelled("mail-1"), words: "the shelf is ready", files: [], pointed: [], waits: { kind: "steering" }, from: { kind: "tendy", tendy: FERN }, about: { kind: "nothing" } }
+    talking({}, REED, fixture(), [], [letter])
+    const said = await waitFor(() => document.querySelector("[data-turn='said']") as HTMLElement)
+    expect([said.textContent, [...said.querySelectorAll("button")].map((press) => press.getAttribute("aria-label"))]).toEqual(["Message fromFernthe shelf is readySteering…", ["Open Fern's garden"]])
+  })
+
+  test("Take back withdraws one queued message by its id: into an empty box, or into a Taken back line over words already typed, which Restore puts above them", async () => {
+    const { client, notices } = talking(
+      { "tendies.withdraw": ({ id }) => (id === ID_1 ? answered({ kind: "taken", words: "and also this", files: [] }) : answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That message is no longer queued; it may have been sent already." } })) },
+      REED,
+      fixture(),
+      [],
+      [{ id: ID_1, words: "and also this", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }],
+    )
+    fireEvent.click(await body().findByRole("button", { name: "Take back" }))
+    await waitFor(async () => expect((await box()).value).toBe("and also this"))
+    expect(client.calls.filter((call) => call.name === "tendies.withdraw").map((call) => call.input)).toEqual([{ tendy: REED, id: ID_1 }])
+    expect(document.querySelector("[data-taken-back]")).toBeNull()
+    const field = await typed("one more thing")
+    fireEvent.click(body().getByRole("button", { name: "Take back" }))
+    const line = await takenBack()
+    expect([line.textContent, field.value]).toEqual(["Taken back: “and also this”Restore", "one more thing"])
+    fireEvent.click(within(line).getByRole("button", { name: "Restore" }))
+    expect(field.value).toBe("and also this\n\none more thing")
+    expect(document.querySelector("[data-taken-back]")).toBeNull()
+    expect(notices).toEqual([])
+    cleanup()
+    const gone = talking({ "tendies.withdraw": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That message is no longer queued; it may have been sent already." } }) }, REED, fixture(), [], [{ id: ID_2, words: "x", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }])
+    fireEvent.click(await body().findByRole("button", { name: "Take back" }))
+    await waitFor(() => expect(gone.notices).toEqual([{ words: "That message is no longer queued; it may have been sent already.", tone: "error" }]))
+  })
+
+  test("words whose say waits for a link leave the box, wait on their own row for that link, are not said again, and do not show the Tendy as working", async () => {
+    const quiet: Data = { ...fixture(), waiting: [] }
+    const { client, show } = talking({ "tendies.say": () => waiting("call-1", "devbox") }, REED, quiet, [])
+    const field = await typed("and also this")
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(field.value).toBe("")
+    const caption = await body().findByText("Waits for the link to devbox")
+    expect(caption.closest("[data-queued]")!.textContent).toBe("and also thisWaits for the link to devbox")
+    expect(body().queryByRole("alert")).toBeNull()
+    expect(body().queryByRole("status", { name: "working" })).toBeNull()
+    fireEvent.keyDown(field, { key: "Enter" })
+    fireEvent.keyDown(field, { key: "Escape" })
+    expect(callsOf(client.calls, "tendies.stop")).toBe(0)
+    show(fixture())
+    expect(body().getByText("Waits for the link to devbox")).toBeDefined()
+    expect(document.querySelector("[data-waiting-says]")).toBeNull()
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "and also this", id: ID_1, goes: "now", files: [], pointed: [] }])
+    show({ ...fixture(), waiting: [] })
+    await waitFor(() => expect(body().queryByText("Waits for the link to devbox")).toBeNull())
+    expect(body().getByText("and also this")).toBeDefined()
+  })
+
+  test("words whose say was refused when it landed stand as Not delivered with the frame's why", async () => {
+    const { show } = talking({ "tendies.say": () => waiting("call-1", "devbox") }, REED, fixture(), [])
+    const field = await typed("and also this")
+    fireEvent.keyDown(field, { key: "Enter" })
+    await body().findByText("Waits for the link to devbox")
+    const data = fixture()
+    show({ ...data, waiting: data.waiting.map((call) => (call.id === "call-1" ? { ...call, refused: { kind: { kind: "gone" }, why: "Thistle has ended on devbox" } } : call)) })
+    expect((await body().findByText("Not delivered")).closest("[data-not-delivered]")!.textContent).toBe("Not deliveredThistle has ended on devboxRetryDelete")
+    expect(document.querySelector("[data-waiting-says]")).toBeNull()
+  })
+
+  test("says that wait with no words held for them, as after a reload, are counted with the link they wait for, without the words", async () => {
+    const data = fixture()
+    const say = data.waiting[0]!
+    const { show } = talking({}, REED, data, [])
+    await box()
+    expect(document.querySelector("[data-waiting-says]")!.textContent).toBe("1 message waits for the link to devbox.")
+    expect(body().queryByText("Waits for the turn to end")).toBeNull()
+    expect(body().queryByRole("status", { name: "working" })).toBeNull()
+    show({ ...data, waiting: [...data.waiting, { ...say, id: "call-8" }] })
+    expect(document.querySelector("[data-waiting-says]")!.textContent).toBe("2 messages wait for the link to devbox.")
+    show({ ...data, waiting: [] })
+    expect(document.querySelector("[data-waiting-says]")).toBeNull()
+  })
+
+  test("while the Tendy works the leaf says so; Attach opens the picker and, with nothing picked, says nothing", async () => {
+    const { notices } = talking({ ...hostingScript(HOSTING) }, MOSS, fixture(), [])
+    await box()
+    expect(body().getByRole("status", { name: "working" })).toBeDefined()
+    expect(body().getByRole("button", { name: /^Stop .+$/ })).toBeDefined()
+    fireEvent.click(body().getByRole("button", { name: "Attach a file" }))
+    await act(async () => {})
+    expect(notices).toEqual([])
+  })
+
+  test("while the program compacts the leaf reads Compacting…, standing still, and says so to a reader", async () => {
+    talking({ ...hostingScript(HOSTING) }, MOSS, resting(fixture(), MOSS, { kind: "working", verb: "compacting" }), [])
+    await box()
+    expect([body().getByRole("status", { name: "compacting" }).textContent, body().queryByRole("status", { name: "working" })]).toEqual(["Compacting…", null])
+  })
+
+  test("the line under the box prints the facts and the usage limit the Tendy's hosting carries, read again each time the data moves, with the reset on the viewer's clock", async () => {
+    const facts = [{ id: "context", label: "context", value: "12k / 200k (6%)" }, { id: "cost", label: "cost", value: "$0.04" }]
+    const hosted: { current: TendyHosting } = { current: { ...HOSTING, facts, limit: { kind: "spent", account: "work", limit: "five-hour window", frees: "2026-11-11T13:20:00.000Z", reason: null, then: { kind: "moved", to: "codex" } } } }
+    const { show } = talking({ "tendies.hosting": () => answered(hosted.current) }, MOSS, fixture(), [])
+    await box()
+    const line = (): string => document.querySelector("[data-print-line]")!.textContent ?? ""
+    await waitFor(() => expect(line()).toBe("context 12k / 200k (6%) · cost $0.04work · five-hour window · free again at 13:20moved to codex"))
+    hosted.current = { ...HOSTING, facts: [], limit: { kind: "warning", window: "seven_day", utilization: 0.82 } }
+    show({ ...fixture() })
+    await waitFor(() => expect(line()).toBe("seven-day limit 82% used"))
+    hosted.current = HOSTING
+    show({ ...fixture() })
+    await waitFor(() => expect(line()).toBe(""))
+  })
+
+  test("the route press names the program, model and effort the Tendy runs on, read from its hosting each time the data moves", async () => {
+    const hosted: { current: TendyHosting } = { current: HOSTING }
+    const { client, show } = talking({ "tendies.hosting": () => answered(hosted.current) }, REED, fixture(), [])
+    expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · Claude Opus 5 · high." })).toBeDefined()
+    expect(client.calls.filter((call) => call.name === "tendies.hosting").map((call) => call.input)).toContainEqual({ tendy: REED })
+    hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), credential: null, model:"moonshot/Kimi K3", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" }] }
+    show(fixture())
+    expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Pi · Kimi K3." })).toBeDefined()
+    hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:null, effort: null } }
+    show(fixture())
+    expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · the program's own choice." })).toBeDefined()
+    hosted.current = { ...HOSTING, runsOn: null }
+    show(fixture())
+    expect(await body().findByRole("button", { name: "Choose the program and model." })).toBeDefined()
+  })
+
+  test("after a move the press draws the model the next message runs on, read from the hosting the move changed", async () => {
+    const hosted: { current: TendyHosting } = { current: HOSTING }
+    const { show } = talking({ "tendies.hosting": () => answered(hosted.current) }, REED, fixture(), [])
+    const drawn = (press: HTMLElement): readonly (string | null)[] => [press.querySelector("[data-route-model]")?.textContent ?? null, press.querySelector("[data-route-effort]")?.textContent ?? null]
+    expect(drawn(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · Claude Opus 5 · high." }))).toEqual(["Claude Opus 5", "high"])
+    hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), credential: null, model:"moonshot/Kimi K3", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" }] }
+    show(fixture())
+    expect(drawn(await body().findByRole("button", { name: "Choose the program and model. Runs on Pi · Kimi K3." }))).toEqual(["Kimi K3", null])
+  })
+
+  test("a hosting that was never read says under the press that the program could not be read, and why, and says nothing else", async () => {
+    const { notices } = talking({ "tendies.hosting": () => failed(410, "gone", "Thistle has ended") }, REED, fixture(), [])
+    const press = await body().findByRole("button", { name: "Choose the program and model. Runs on an unknown program." })
+    expect([press.getAttribute("aria-label"), press.getAttribute("title")]).toEqual(["Choose the program and model. Runs on an unknown program.", null])
+    expect(document.querySelector("[data-route-unread]")?.textContent).toBe("The program could not be read: Thistle has ended.")
+    expect(body().queryByRole("alert")).toBeNull()
+    expect(notices).toEqual([])
+  })
+
+  test("while the first read of the hosting has not answered, the route press says it is reading, not Choose a program", async () => {
+    talkingThrough({}, (call) => (name, input) => (name === "tendies.hosting" ? new Promise(() => {}) : call(name, input)), REED, fixture(), [], [], NOWHERE)
+    const press = await body().findByRole("button", { name: "Choose the program and model. Reading the program…" })
+    expect(press.getAttribute("aria-label")).toBe("Choose the program and model. Reading the program…")
+    expect(body().queryByRole("button", { name: "Choose the program and model." })).toBeNull()
+  })
+
+  test("a read that fails after a good one keeps the program it read and says under the press that it was not read again, and why", async () => {
+    const reading: { current: "answers" | "unreachable" } = { current: "answers" }
+    const { show } = talking({ "tendies.hosting": () => (reading.current === "answers" ? answered({ ...HOSTING, runsOn: { program: ProgramName.spelled("pi-stand-in"), credential: null, model:null, effort: null } }) : failed(503, "unreachable", "nothing answers at the daemon's address")) }, REED, fixture(), [])
+    const press = await body().findByRole("button", { name: "Choose the program and model. Runs on pi-stand-in · the program's own choice." })
+    expect(press.getAttribute("title")).toBeNull()
+    reading.current = "unreachable"
+    show(fixture())
+    await waitFor(() => expect(document.querySelector("[data-route-unread]")?.textContent).toBe("The program was not read again: nothing answers at the daemon's address."))
+    expect([press.getAttribute("aria-label"), press.getAttribute("title")]).toEqual(["Choose the program and model. Runs on pi-stand-in · the program's own choice.", null])
+  })
+
+  test("two reads that answer out of order leave the press on the newer one", async () => {
+    const answers: ((hosting: TendyHosting) => void)[] = []
+    const { show } = talkingThrough(
+      {},
+      (call) => (name, input) => (name === "tendies.hosting" ? (new Promise((resolve) => answers.push(resolve)) as ReturnType<typeof call>) : call(name, input)),
+      REED,
+      fixture(),
+      [],
+      [],
+      NOWHERE,
+    )
+    await waitFor(() => expect(answers.length).toBe(1))
+    show(fixture())
+    await waitFor(() => expect(answers.length).toBe(2))
+    await act(async () => answers[1]!({ ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), credential: null, model:"moonshot/Kimi K3", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" }] }))
+    expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Pi · Kimi K3." })).toBeDefined()
+    await act(async () => answers[0]!({ ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:null, effort: null } }))
+    expect(body().getByRole("button", { name: "Choose the program and model. Runs on Pi · Kimi K3." })).toBeDefined()
+  })
+
+  const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: null, preferred: true, ...UNSAID }
+
+  const PICKS: Pickable = {
+    entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", shown: "Claude Code", on: true, models: { listed: { models: [OPUS], at: "2026-11-18T09:00:00.000Z" }, failed: null }, accounts: [] }],
+    ladders: [LadderName.spelled("us-only"), LadderName.spelled("default")], maps: [], banned: [],
+  }
+
+  const pinning = (hosted: { current: TendyHosting }): Script => ({
+    "tendies.hosting": () => answered(hosted.current),
+    "tendies.picks": () => answered(PICKS),
+    "tendies.pin": ({ on }) => {
+      hosted.current = { ...hosted.current, pinned: on, runsOn: on.kind === "route" ? { program: on.route.program, credential: on.route.credential, model: on.route.model, effort: on.route.effort } : hosted.current.runsOn }
+      return answered({ kind: "done", done: { pinned: on.kind === "ladder" ? on.ladder : on.route.program } })
+    },
+    "tendies.unpin": () => {
+      hosted.current = { ...hosted.current, pinned: null }
+      return answered({ kind: "done", done: { unpinned: true } })
+    },
+  })
+
+  const picker = async () => {
+    fireEvent.click(await body().findByRole("button", { name: /^Choose the program and model\./ }))
+    return within(await body().findByRole("dialog", { name: "What Thistle runs on" }))
+  }
+
+  const follow = async (open: Awaited<ReturnType<typeof picker>>, press: string): Promise<void> => {
+    fireEvent.click(await open.findByRole("option", { name: "Fallbacks" }))
+    fireEvent.click(open.getByRole("option", { name: press }))
+  }
+
+  test("the route press opens the picker on what the Tendy may pick; a level picked pins that route through tendies.pin and the press names it", async () => {
+    const hosted: { current: TendyHosting } = { current: HOSTING }
+    const { client } = talking(pinning(hosted), REED, fixture(), [])
+    const open = await picker()
+    expect(client.calls.filter((call) => call.name === "tendies.picks").map((call) => call.input)).toEqual([{ kind: "tendy", tendy: REED }])
+    expect((await open.findByRole("option", { name: "Fallbacks" })).getAttribute("data-chosen")).toBe("")
+    fireEvent.click(open.getByRole("option", { name: "Claude Code" }))
+    fireEvent.click(open.getByRole("option", { name: "Opus X" }))
+    fireEvent.click(open.getByRole("option", { name: "low" }))
+    expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · the machine's own sign-in · opus-x · low." })).toBeDefined()
+    expect(body().queryByRole("dialog", { name: "What Thistle runs on" })).toBeNull()
+    expect(client.calls.filter((call) => call.name === "tendies.pin").map((call) => call.input)).toEqual([{ tendy: REED, on: { kind: "route", route: { program: "claude-code", credential: { kind: "own" }, model: "opus-x", effort: "low" } } }])
+  })
+
+  test("opened again, the picker draws the list it read last while it reads the list again", async () => {
+    const reads = { count: 0 }
+    talkingThrough(
+      pinning({ current: HOSTING }),
+      (call) => (name, input) => {
+        if (name !== "tendies.picks") return call(name, input)
+        reads.count += 1
+        return reads.count === 1 ? call(name, input) : (new Promise(() => {}) as ReturnType<typeof call>)
+      },
+      REED,
+      fixture(),
+      [],
+      [],
+      NOWHERE,
+    )
+    const first = await picker()
+    await first.findByRole("option", { name: "Claude Code" })
+    fireEvent.keyDown(body().getByRole("dialog", { name: "What Thistle runs on" }), { key: "Escape" })
+    await waitFor(() => expect(body().queryByRole("dialog", { name: "What Thistle runs on" })).toBeNull())
+    const again = await picker()
+    expect([again.getByRole("option", { name: "Claude Code" }) !== null, reads.count]).toEqual([true, 2])
+  })
+
+  test("of two reads of what may be picked, the later one is drawn, whichever answers first", async () => {
+    const answers: ((pickable: Pickable) => void)[] = []
+    const ON_NOTHING: Pickable = { entries: [], ladders: [], maps: [], banned: [] }
+    talkingThrough(
+      pinning({ current: HOSTING }),
+      (call) => (name, input) => (name === "tendies.picks" ? (new Promise((resolve) => answers.push(resolve)) as ReturnType<typeof call>) : call(name, input)),
+      REED,
+      fixture(),
+      [],
+      [],
+      NOWHERE,
+    )
+    const press = await body().findByRole("button", { name: /^Choose the program and model\./ })
+    fireEvent.click(press)
+    await waitFor(() => expect(answers.length).toBe(1))
+    fireEvent.click(press)
+    fireEvent.click(press)
+    await waitFor(() => expect(answers.length).toBe(2))
+    await act(async () => answers[1]!(PICKS))
+    await act(async () => answers[0]!(ON_NOTHING))
+    const open = within(body().getByRole("dialog", { name: "What Thistle runs on" }))
+    expect(open.getByRole("option", { name: "Claude Code" })).toBeDefined()
+  })
+
+  test("a model picked is recorded as recent through models.recent, beside the pin; the recents are read when the picker opens", async () => {
+    const hosted: { current: TendyHosting } = { current: HOSTING }
+    const { client } = talking({ ...pinning(hosted), "models.recents": () => answered([]), "models.recent": () => answered({ kept: "claude-code opus-x" }) }, REED, fixture(), [])
+    const open = await picker()
+    fireEvent.click(await open.findByRole("option", { name: "Claude Code" }))
+    fireEvent.click(open.getByRole("option", { name: "Opus X" }))
+    fireEvent.click(open.getByRole("option", { name: "low" }))
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.pin")).toHaveLength(1))
+    expect(client.calls.filter((call) => call.name.startsWith("models.")).map((call) => [call.name, call.input])).toEqual([["models.recents", {}], ["models.recent", { program: "claude-code", model: "opus-x" }]])
+  })
+
+  test("the route press says what the Tendy runs on now, and the picker hanging from it does not say it again, nor when a change lands", async () => {
+    talking({ ...pinning({ current: HOSTING }) }, MOSS, fixture(), [])
+    fireEvent.click(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · Claude Opus 5 · high." }))
+    const dialog = await body().findByRole("dialog", { name: /runs on$/ })
+    await within(dialog).findByRole("option", { name: "Claude Code" })
+    expect([dialog.querySelector("[data-runs-now]"), within(dialog).queryByText("Claude Code · Claude Opus 5 · high"), within(dialog).queryByText(/next turn/)]).toEqual([null, null, null])
+  })
+
+  test("the route press names the account the Tendy stands on now, and the picker does not repeat it", async () => {
+    const onSeat: TendyHosting = { ...HOSTING, runsOn: { ...HOSTING.runsOn!, credential: { kind: "home", name: "seat one" } } }
+    talking({ ...pinning({ current: onSeat }) }, MOSS, fixture(), [])
+    fireEvent.click(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · seat one · Claude Opus 5 · high." }))
+    const dialog = await body().findByRole("dialog", { name: /runs on$/ })
+    await within(dialog).findByRole("option", { name: "Claude Code" })
+    expect(within(dialog).queryByText("Claude Code · seat one · Claude Opus 5 · high")).toBeNull()
+  })
+
+  test("following its fallbacks, the picker checks the model and the level the Tendy runs on now", async () => {
+    const onOpus: TendyHosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model: "opus-x", effort: "high" } }
+    talking({ ...pinning({ current: onOpus }) }, MOSS, fixture(), [])
+    fireEvent.click(await body().findByRole("button", { name: /^Choose the program and model\./ }))
+    const dialog = await body().findByRole("dialog", { name: /runs on$/ })
+    fireEvent.click(await within(dialog).findByRole("option", { name: "Claude Code" }))
+    expect(within(dialog).getAllByRole("option").filter((one) => one.getAttribute("data-chosen") !== null).map((one) => one.getAttribute("aria-label"))).toEqual(["Fallbacks", "Opus X", "high"])
+  })
+
+  test("the picker hangs from the route press as a dropdown: the press shows it open, and Escape gives it the focus back", async () => {
+    talking({ ...pinning({ current: HOSTING }) }, MOSS, fixture(), [])
+    const press = await body().findByRole("button", { name: /^Choose the program and model\./ })
+    fireEvent.click(press)
+    const dialog = await body().findByRole("dialog", { name: /runs on$/ })
+    expect([press.getAttribute("aria-expanded"), dialog.getAttribute("aria-modal")]).toEqual(["true", null])
+    fireEvent.keyDown(dialog, { key: "Escape" })
+    await waitFor(() => expect(body().queryByRole("dialog", { name: /runs on$/ })).toBeNull())
+    expect(document.activeElement === body().getByRole("button", { name: /^Choose the program and model\./ })).toBe(true)
+  })
+
+  test("held by a limit, the picker says it in one plain sentence with the Fallbacks map's name for the limit and the conversation's words for when it frees", async () => {
+    const held: TendyHosting = { ...HOSTING, limit: { kind: "spent", account: "seat one", limit: "five-hour window", frees: "2026-11-11T13:20:00.000Z", reason: "You've hit your limit", then: { kind: "held", until: { kind: "at", at: "2026-11-11T13:20:00.000Z" } } } }
+    talking({ ...pinning({ current: held }) }, MOSS, fixture(), [])
+    fireEvent.click(await body().findByRole("button", { name: /^Choose the program and model\./ }))
+    const dialog = await body().findByRole("dialog", { name: /runs on$/ })
+    await within(dialog).findByRole("option", { name: "Claude Code" })
+    expect(dialog.querySelector("[data-runs-now]")?.textContent).toBe("seat one reached its 5h limit and is free again at 13:20.")
+  })
+
+  test("a ladder picked pins it through tendies.pin; following the garden's ladder unpins through tendies.unpin", async () => {
+    const hosted: { current: TendyHosting } = { current: HOSTING }
+    const { client } = talking(pinning(hosted), REED, fixture(), [])
+    await follow(await picker(), "us-only")
+    await waitFor(() => expect(hosted.current.pinned).toEqual({ kind: "ladder", ladder: LadderName.spelled("us-only") }))
+    const again = await picker()
+    expect((await again.findByRole("option", { name: "Fallbacks" })).getAttribute("data-chosen")).toBe("")
+    expect(again.getByRole("option", { name: "us-only" }).getAttribute("data-chosen")).toBe("")
+    await follow(again, "The garden's fallbacks")
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.unpin").map((call) => call.input)).toEqual([{ tendy: REED }]))
+    expect(client.calls.filter((call) => call.name === "tendies.pin").map((call) => call.input)).toEqual([{ tendy: REED, on: { kind: "ladder", ladder: "us-only" } }])
+  })
+
+  test("a refused pin shows its words under the route press, where the choice was made, and changes nothing", async () => {
+    const { client, notices } = talking({ ...pinning({ current: HOSTING }), "tendies.pin": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "us-only is not a ladder of this role" } }) }, REED, fixture(), [])
+    const open = await picker()
+    const hostingReads = callsOf(client.calls, "tendies.hosting")
+    await follow(open, "us-only")
+    const alert = await body().findByRole("alert")
+    expect([alert.textContent, alert.getAttribute("data-route-refusal"), notices]).toEqual(["us-only is not a ladder of this role", "", []])
+    expect(callsOf(client.calls, "tendies.hosting")).toBe(hostingReads)
+    expect(body().getByRole("button", { name: "Choose the program and model. Runs on Claude Code · Claude Opus 5 · high." })).toBeDefined()
+  })
+
+  test("a pin that waits for a link informs on the strip with what waits, not as an error", async () => {
+    const { notices } = talking({ ...pinning({ current: HOSTING }), "tendies.pin": () => waiting("call-7", "devbox") }, REED, fixture(), [])
+    await follow(await picker(), "us-only")
+    await waitFor(() => expect(notices).toEqual([{ words: "Pin Thistle to an Accounts map waits for the link to devbox.", tone: "info" }]))
+  })
+
+  test("with no program on, the picker's one press opens the settings of the garden the Tendy stands in", async () => {
+    const { settings } = talking({ ...pinning({ current: HOSTING }), "tendies.picks": () => answered({ entries: [], ladders: [] }) }, REED, fixture(), [])
+    fireEvent.click(await (await picker()).findByRole("button", { name: "Open the garden's settings" }))
+    expect(settings).toEqual([fixture().tendies.find((each) => each.id === REED)!.parent!])
+    expect(body().queryByRole("dialog", { name: "What Thistle runs on" })).toBeNull()
+  })
+
+  test("a Stop whose answer waits on the program shows at the press: Stop is taken at once, a second press asks nothing, the box takes words, and what the answer brings back goes above them, nothing overwritten", async () => {
+    const { client } = talking({ ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", withdrawn: [{ words: "and the pears", files: [] }] }) }, MOSS, fixture(), [])
+    const field = await box()
+    const release = client.holds()
+    fireEvent.click(body().getByRole("button", { name: /^Stop Moss/ }))
+    const atThePress = body().getByRole("button", { name: /^Stop Moss/ }).getAttribute("aria-disabled")
+    fireEvent.click(body().getByRole("button", { name: /^Stop Moss/ }))
+    fireEvent.change(field, { target: { value: "one more thing" } })
+    const whileWaiting = [field.value, callsOf(client.calls, "tendies.stop"), document.querySelector("[data-taken-back]")]
+    release()
+    const line = await takenBack()
+    expect([atThePress, whileWaiting, line.textContent, field.value]).toEqual(["true", ["one more thing", 1, null], "Taken back: “and the pears”Restore", "one more thing"])
+    fireEvent.click(within(line).getByRole("button", { name: "Restore" }))
+    expect(field.value).toBe("and the pears\n\none more thing")
+  })
+
+  test("the red square stops the turn at the press: no step says stopping, and the Tendy reads at rest once the daemon says so", async () => {
+    const { client, show } = talking(
+      { ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", withdrawn: [] }) },
+      MOSS,
+      fixture(), []
+    )
+    await box()
+    fireEvent.click(body().getByRole("button", { name: /^Stop .+$/ }))
+    const atThePress = body().queryByText(/stopping/i) !== null
+    await waitFor(() => expect(callsOf(client.calls, "tendies.stop")).toBe(1))
+    await act(async () => {})
+    const afterAnswer = [body().queryByText(/stopping/i) !== null, body().queryByRole("button", { name: /stopping/i }) !== null]
+    show(resting(fixture(), MOSS, { kind: "idle" }))
+    await waitFor(() => expect(body().queryByRole("button", { name: /^Stop Moss/ })).toBeNull())
+    expect([atThePress, afterAnswer, body().getByRole("button", { name: "Send" }) !== null]).toEqual([false, [false, false], true])
+  })
+
+  test("Escape in the conversation stops and takes back everything queued: into the box when it is empty, or into the Taken back line over what was typed since", async () => {
+    const { client } = talking(
+      {
+        ...hostingScript(HOSTING),
+        "tendies.stop": () => answered({ kind: "stopped", withdrawn: [{ words: "put jam on the shelf", files: [] }, { words: "and also this", files: [] }] }),
+      },
+      MOSS,
+      fixture(),
+      [],
+      [{ id: ID_1, words: "and also this", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }],
+    )
+    const field = await typed("one more thing")
+    expect(await body().findByText("Waits for the turn to end")).toBeDefined()
+    fireEvent.keyDown(field, { key: "Escape" })
+    const line = await takenBack()
+    expect([line.textContent, field.value]).toEqual(["Taken back: “put jam on the shelf\n\nand also this”Restore", "one more thing"])
+    act(() => client.tell({ kind: "change", n: 1, change: { kind: "queued", queued: [] } }))
+    await waitFor(() => expect(body().queryByText("Waits for the turn to end")).toBeNull())
+    fireEvent.click(within(line).getByRole("button", { name: "Restore" }))
+    expect(field.value).toBe("put jam on the shelf\n\nand also this\n\none more thing")
+    expect(callsOf(client.calls, "tendies.stop")).toBe(1)
+    cleanup()
+    talking({ ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", withdrawn: [{ words: "and also this", files: [] }] }) }, MOSS, fixture(), [])
+    fireEvent.keyDown(await box(), { key: "Escape" })
+    await waitFor(async () => expect((await box()).value).toBe("and also this"))
+    expect(document.querySelector("[data-taken-back]")).toBeNull()
+  })
+
+  test("Escape while a stop is under way is left to what Esc does when nothing runs, so the bubble around the conversation can fold, and asks for no second stop", async () => {
+    const { client } = talking({ ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", withdrawn: [] }) }, MOSS, fixture(), [])
+    const field = await box()
+    const first = fireEvent.keyDown(field, { key: "Escape" })
+    expect((await body().findByRole("button", { name: "Stop Moss" })).getAttribute("aria-disabled")).toBe("true")
+    const second = fireEvent.keyDown(field, { key: "Escape" })
+    expect([first, second, callsOf(client.calls, "tendies.stop")]).toEqual([false, true, 1])
+  })
+
+  test("Escape on a stalled Tendy with a message queued is left to the bubble and withdraws nothing; its Stop takes the queue back", async () => {
+    const { client } = talking(
+      { ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", withdrawn: [{ words: "and also this", files: [] }] }) },
+      MOSS,
+      resting(fixture(), MOSS, { kind: "stalled", silentFor: 18 * 60_000 }),
+      [],
+      [{ id: ID_1, words: "and also this", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }],
+    )
+    const field = await box()
+    expect(await body().findByText("Waits for the turn to end")).toBeDefined()
+    const left = fireEvent.keyDown(field, { key: "Escape" })
+    const afterEsc = callsOf(client.calls, "tendies.stop")
+    fireEvent.click(body().getByRole("button", { name: "Stop Moss" }))
+    await waitFor(() => expect(field.value).toBe("and also this"))
+    expect([left, afterEsc, callsOf(client.calls, "tendies.stop")]).toEqual([true, 0, 1])
+  })
+
+  test("Escape on a resting Tendy with nothing queued stops nothing", async () => {
+    const { client } = talking({ ...hostingScript(HOSTING) }, REED, resting(fixture(), REED, { kind: "idle" }), [])
+    fireEvent.keyDown(await box(), { key: "Escape" })
+    expect(callsOf(client.calls, "tendies.stop")).toBe(0)
+  })
+
+  test("a refused stop shows its words on the strip and leaves the press a Stop", async () => {
+    const { notices } = talking(
+      { ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "refused", refusal: { kind: { kind: "gone" }, why: "Moss has ended" } }) },
+      MOSS,
+      fixture(), []
+    )
+    await box()
+    fireEvent.click(body().getByRole("button", { name: /^Stop .+$/ }))
+    await waitFor(() => expect(notices).toEqual([{ words: "Moss has ended", tone: "error" }]))
+    expect(body().getByRole("button", { name: /^Stop .+$/ })).toBeDefined()
+    cleanup()
+    const unreachable = talking({ ...hostingScript(HOSTING), "tendies.stop": () => failed(410, "gone", "Moss has ended") }, MOSS, fixture(), [])
+    await box()
+    fireEvent.click(body().getByRole("button", { name: /^Stop .+$/ }))
+    await waitFor(() => expect(unreachable.notices).toEqual([{ words: "Moss has ended", tone: "error" }]))
+  })
+
+  test("a resting Tendy draws no leaf; one that needs the person asks for an answer in the box", async () => {
+    talking({}, REED, resting(fixture(), REED, { kind: "idle" }), [])
+    expect((await box()).getAttribute("placeholder")).toBe("Message…")
+    expect(body().queryByRole("status", { name: "working" })).toBeNull()
+    cleanup()
+    talking({}, REED, resting(fixture(), REED, { kind: "waitingOnYou", ask: fixture().asks[0]!.id, since: "2026-11-11T11:30:00.000Z" }), [])
+    expect((await box()).getAttribute("placeholder")).toBe("Answer, or steer…")
+  })
+
+  test("a reply paints as it is written from the line, with its thinking and a running tool, and no transcript read is asked while lines arrive", async () => {
+    const { client, show } = talking({}, MOSS, fixture(), [{ kind: "person", words: "put jam on the shelf", id: null, files: [], pointed: [], how: { kind: "typed" } }])
+    const log = await body().findByRole("log", { name: "Transcript with Moss" })
+    await waitFor(() => expect(log.querySelectorAll("[data-entry-key]").length).toBe(1))
+    act(() => {
+      client.tell({ kind: "change", n: 2, change: { kind: "opened", open: { kind: "thinking", item: "t", words: "" } } })
+      client.tell({ kind: "change", n: 3, change: { kind: "grew", item: "t", grown: { kind: "words", text: "Reading the ask" } } })
+      client.tell({ kind: "change", n: 4, change: { kind: "opened", open: { kind: "tool", item: "c", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls" }, input: { kind: "said", input: { command: "ls" } }, output: "" } } })
+      client.tell({ kind: "change", n: 5, change: { kind: "grew", item: "c", grown: { kind: "output", text: "jam.txt" } } })
+      client.tell({ kind: "change", n: 6, change: { kind: "opened", open: { kind: "message", item: "m", words: "" } } })
+      client.tell({ kind: "change", n: 7, change: { kind: "grew", item: "m", grown: { kind: "words", text: "Jam is" } } })
+    })
+    await waitFor(() => expect(log.querySelector("[data-open-item='message']")?.textContent).toBe("Jam is"))
+    expect(log.querySelector("[data-open-item='tool']")!.textContent).toContain("jam.txt")
+    fireEvent.click(log.querySelector("[data-open-item='thinking'] [aria-expanded]")!)
+    expect(log.querySelector("[data-open-item='thinking']")!.textContent).toBe("ThinkingReading the ask")
+    show(fixture())
+    act(() => client.tell({ kind: "change", n: 8, change: { kind: "grew", item: "m", grown: { kind: "words", text: " on the shelf." } } }))
+    await waitFor(() => expect(log.querySelector("[data-open-item='message']")?.textContent).toBe("Jam is on the shelf."))
+    expect(callsOf(client.calls, "tendies.transcript")).toBe(0)
+  })
+
+  test("a line away two minutes says the connection dropped, and Retry dials again at once", async () => {
+    const { client, clock } = talking({}, REED, fixture(), [])
+    await box()
+    act(() => client.reaches(false))
+    act(() => client.cuts("the daemon went away"))
+    await act(async () => {})
+    let away = 0
+    while (away < LOST_AFTER_MS) {
+      const next = clock.pending()[0]!
+      expect(body().queryByText(LOST_WORDS)).toBeNull()
+      act(() => clock.advance(next))
+      await act(async () => {})
+      away += next
+    }
+    expect(await body().findByText(LOST_WORDS)).toBeDefined()
+    const dials = client.follows.length
+    act(() => client.reaches(true))
+    fireEvent.click(body().getByRole("button", { name: "Retry" }))
+    act(() => client.tell({ kind: "stand", epoch: "e-1", n: 0, page: { rows: [], older: null, newer: null }, open: [], queued: [] }))
+    await waitFor(() => expect(body().queryByText(LOST_WORDS)).toBeNull())
+    expect(client.follows.length).toBe(dials + 1)
+  })
+
+  test("a line that cannot be followed before anything stands says why", async () => {
+    const client = fakeClient({ live: [], reachable: true, script: {}, stream: [] })
+    render(
+      <TimersContext.Provider value={manualClock(0)}>
+        <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
+          <OnTheMac><Talk platform="other" pointing={NOT_POINTING} asked="shown" transcript="shown" stops={stopsOf()} client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} sendsAt={NOWHERE} readingAt={NOWHERE} boxes={NO_BOXES} onAct={() => {}} files={pickingNothing} /></OnTheMac>
+        </VisibilityContext.Provider></ScrollContext.Provider>
+      </TimersContext.Provider>,
+    )
+    await box()
+    act(() => client.cuts("Thistle has ended"))
+    expect((await body().findByRole("alert")).textContent).toBe("The transcript could not be read: Thistle has ended")
+  })
+})
+
+describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalCommand and chat-session.ts reload)", () => {
+  const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: null, preferred: true, ...UNSAID }
+  const ON_OPUS: TendyHosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:"opus-x", effort: "high" } }
+  const PICKS: Pickable = {
+    entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", shown: "Claude Code", on: true, models: { listed: { models: [OPUS, { ...OPUS, id: ModelId.spelled("plain-x"), name: "Plain X", efforts: [] }], at: "2026-11-18T09:00:00.000Z" }, failed: null }, accounts: [] }],
+    ladders: [], maps: [], banned: [],
+  }
+  const RELOADS: TendyHosting = { ...HOSTING, can: { steer: true, compact: true }, commands: [{ name: "reload", description: "Reload the extensions", kind: "command" }, { name: "review", description: null, kind: "command" }] }
+  const SAID = { kind: "done", done: { said: true } } as const
+
+  const sentAs = async (words: string): Promise<HTMLTextAreaElement> => {
+    const field = await typed(words)
+    if (body().queryByRole("listbox", { name: "Commands" }) !== null) fireEvent.keyDown(field, { key: "Enter" })
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" })
+    })
+    return field
+  }
+
+  const menuRows = (): readonly string[] => [...(body().queryByRole("listbox", { name: "Commands" })?.querySelectorAll("[role=option]") ?? [])].map((row) => row.textContent ?? "")
+
+  test("/ lists Tend's rows and then the commands the program lists, from tendies.hosting; /compact is left out where the program cannot compact", async () => {
+    talking(hostingScript(RELOADS), REED, fixture(), [])
+    await typed("/")
+    await waitFor(() => expect(menuRows()).toEqual(["/compactCompact the context", "/modelChoose the model", "/effortSet the thinking level", "/forkReturn to a previous message to edit it", "/reloadReload the extensions", "/review"]))
+    cleanup()
+    talking(hostingScript({ ...RELOADS, can: { steer: true, compact: false } }), REED, fixture(), [])
+    await typed("/")
+    await waitFor(() => expect(menuRows()).toEqual(["/modelChoose the model", "/effortSet the thinking level", "/forkReturn to a previous message to edit it", "/reloadReload the extensions", "/review"]))
+  })
+
+  test("a read that fails after a good one keeps the program's commands, its widgets and Steer now as they were", async () => {
+    const reading: { current: "answers" | "unreachable" } = { current: "answers" }
+    const queued: readonly QueuedSay[] = [{ id: ID_1, words: "and also this", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }]
+    const planned: TendyHosting = { ...RELOADS, widgets: [{ key: "plan", placement: "above", lines: ["Plan (1 step)", "○ next stock the jars"] }] }
+    const { show } = talking({ "tendies.hosting": () => (reading.current === "answers" ? answered(planned) : failed(503, "unreachable", "nothing answers at the daemon's address")) }, REED, fixture(), [], queued)
+    const queuedRow = () => (document.querySelector("[data-queued]") as HTMLElement).textContent
+    await body().findByRole("region", { name: "Plan" })
+    await waitFor(() => expect(queuedRow()).toBe("and also thisWaits for the turn to endSteer nowTake back"))
+    reading.current = "unreachable"
+    show(fixture())
+    await waitFor(() => expect(document.querySelector("[data-route-unread]")).not.toBeNull())
+    expect([queuedRow(), body().queryByRole("region", { name: "Plan" }) !== null]).toEqual(["and also thisWaits for the turn to endSteer nowTake back", true])
+    await typed("/")
+    await waitFor(() => expect(menuRows()).toEqual(["/compactCompact the context", "/modelChoose the model", "/effortSet the thinking level", "/forkReturn to a previous message to edit it", "/reloadReload the extensions", "/review"]))
+  })
+
+  test("/model alone opens the route picker and says nothing; words after it go to the program as words", async () => {
+    const { client } = talking({ ...hostingScript(HOSTING), "tendies.picks": () => answered(PICKS), "tendies.say": () => answered(SAID) }, REED, fixture(), [])
+    const field = await sentAs("/model")
+    const dialog = await body().findByRole("dialog", { name: "What Thistle runs on" })
+    expect([field.value, callsOf(client.calls, "tendies.say")]).toEqual(["", 0])
+    fireEvent.keyDown(dialog, { key: "Escape" })
+    await sentAs("/model gpt please")
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => (call.input as { words: string }).words)).toEqual(["/model gpt please"]))
+  })
+
+  test("/effort opens the picker on the levels of the model in use with its level under the cursor; with none described it is refused in the old words", async () => {
+    talking({ ...hostingScript(ON_OPUS), "tendies.picks": () => answered(PICKS) }, REED, fixture(), [])
+    await waitFor(() => expect(body().getByRole("button", { name: "Choose the program and model. Runs on Claude Code · opus-x · high." })).toBeDefined())
+    await sentAs("/effort")
+    const dialog = within(await body().findByRole("dialog", { name: "What Thistle runs on" }))
+    expect(dialog.getAllByRole("option", { selected: true }).map((one) => one.textContent)).toEqual(["high"])
+    expect(within(dialog.getByRole("listbox", { name: "Effort of Opus X" })).getAllByRole("option").map((one) => one.textContent)).toEqual(["the model's own", "low", "high"])
+    cleanup()
+    const plain = talking({ ...hostingScript({ ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:"plain-x", effort: null } }), "tendies.picks": () => answered(PICKS) }, REED, fixture(), [])
+    await waitFor(() => expect(body().getByRole("button", { name: "Choose the program and model. Runs on Claude Code · plain-x." })).toBeDefined())
+    const field = await sentAs("/effort")
+    await waitFor(() => expect(plain.notices).toEqual([{ words: "The program has not described its effort yet.", tone: "error" }]))
+    expect([field.value, body().queryByRole("dialog", { name: "What Thistle runs on" })]).toEqual(["", null])
+  })
+
+  test("/compact asks the daemon to compact the Tendy and clears the box; the daemon's refusal is said in its words; /compact with words after it goes to the program", async () => {
+    const answer: { current: "done" | "refuse" } = { current: "done" }
+    const { client, notices } = talking(
+      {
+        ...hostingScript(HOSTING),
+        "tendies.say": () => answered(SAID),
+        "tendies.compact": () => (answer.current === "done" ? answered({ kind: "done", done: { compacting: REED } }) : answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Wait for the conversation to settle before compacting it." } })),
+      },
+      REED,
+      fixture(),
+      [],
+    )
+    const field = await sentAs("/compact")
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.compact").map((call) => call.input)).toEqual([{ tendy: REED }]))
+    expect([field.value, notices, callsOf(client.calls, "tendies.say")]).toEqual(["", [], 0])
+    answer.current = "refuse"
+    await sentAs("/compact")
+    await waitFor(() => expect(notices).toEqual([{ words: "Wait for the conversation to settle before compacting it.", tone: "error" }]))
+    await sentAs("/compact keep the plan")
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => (call.input as { words: string }).words)).toEqual(["/compact keep the plan"]))
+    expect(callsOf(client.calls, "tendies.compact")).toBe(2)
+  })
+
+  test("/compact while a run goes is refused on the page in the old words and nothing is asked", async () => {
+    const { client, notices } = talking({ ...hostingScript(HOSTING), "tendies.compact": () => answered({ kind: "done", done: { compacting: MOSS } }) }, MOSS, fixture(), [])
+    await sentAs("/compact")
+    await waitFor(() => expect(notices).toEqual([{ words: "Compact after the current run settles.", tone: "error" }]))
+    expect(callsOf(client.calls, "tendies.compact")).toBe(0)
+  })
+
+  test("/reload goes to the program as the person's words after the run when its list holds reload; it is refused in the old words when the list lacks it, while a run goes, and while the program compacts", async () => {
+    const { client } = talking({ ...hostingScript(RELOADS), "tendies.say": () => answered(SAID) }, REED, fixture(), [])
+    await waitFor(() => expect(callsOf(client.calls, "tendies.hosting")).toBeGreaterThan(0))
+    await act(async () => {})
+    const field = await sentAs("/reload")
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "/reload", id: SayId.spelled("id-1"), goes: "after", files: [], pointed: [] }]))
+    expect(field.value).toBe("")
+    cleanup()
+    const refusals = async (hosting: TendyHosting, tendy: TendyId, data: Data): Promise<readonly Notice[]> => {
+      const { client: asked, notices } = talking({ ...hostingScript(hosting), "tendies.say": () => answered(SAID) }, tendy, data, [])
+      await waitFor(() => expect(callsOf(asked.calls, "tendies.hosting")).toBeGreaterThan(0))
+      await act(async () => {})
+      await sentAs("/reload")
+      await waitFor(() => expect(notices.length).toBe(1))
+      expect(callsOf(asked.calls, "tendies.say")).toBe(0)
+      cleanup()
+      return notices
+    }
+    expect([
+      await refusals(HOSTING, REED, fixture()),
+      await refusals(RELOADS, MOSS, fixture()),
+      await refusals(RELOADS, REED, resting(fixture(), REED, { kind: "working", verb: "compacting" })),
+    ]).toEqual([
+      [{ words: "The program declares no reload command.", tone: "error" }],
+      [{ words: "Reload after the current run settles.", tone: "error" }],
+      [{ words: "Wait for the program to finish compacting before reloading.", tone: "error" }],
+    ])
+  })
+
+  test("Steer now is left off a queued row where the program cannot steer, and offered where it can", async () => {
+    const queued: readonly QueuedSay[] = [{ id: ID_1, words: "and also this", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }]
+    const { client } = talking(hostingScript(HOSTING), REED, fixture(), [], queued)
+    await waitFor(() => expect(callsOf(client.calls, "tendies.hosting")).toBeGreaterThan(0))
+    await waitFor(() => expect((document.querySelector("[data-queued]") as HTMLElement).textContent).toBe("and also thisWaits for the turn to endTake back"))
+    cleanup()
+    const steers = talking(hostingScript({ ...HOSTING, runsOn: { program: ProgramName.spelled("pi"), credential: null, model:null, effort: null }, programs: [{ name: ProgramName.spelled("pi"), kind: "pi", shown: "Pi" }], can: { steer: true, compact: true } }), REED, fixture(), [], queued)
+    await waitFor(() => expect(callsOf(steers.client.calls, "tendies.hosting")).toBeGreaterThan(0))
+    await waitFor(() => expect((document.querySelector("[data-queued]") as HTMLElement).textContent).toBe("and also thisWaits for the turn to endSteer nowTake back"))
+  })
+
+  test("@ lists the other Tendies on the page by name, never the one typing, and completes the name at the caret", async () => {
+    talking(hostingScript(HOSTING), REED, fixture(), [])
+    const field = await typed("ask @l")
+    const names = [...body().getByRole("listbox", { name: "Tendies" }).querySelectorAll("[role=option]")].map((row) => row.textContent)
+    expect(names).toEqual(["@Linden", "@Maple", "@Willow"])
+    fireEvent.keyDown(field, { key: "ArrowDown" })
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(field.value).toBe("ask @Maple ")
+  })
+})
+
+describe("Tendies named in the conversation's replies (from chat-session-refs.tsx)", () => {
+  test("a reply naming a Tendy on the page draws its chip, and a click or a ⌘ click opens it as a board row's click does", async () => {
+    const { acts } = talking(hostingScript(HOSTING), REED, fixture(), [{ kind: "agent", words: "Ask Fern, then t-moss.", ended: { kind: "whole" } }])
+    const chips = await waitFor(() => {
+      const found = [...document.querySelectorAll<HTMLElement>("[data-tendy-ref]")]
+      if (found.length < 2) throw new Error("no chips yet")
+      return found
+    })
+    expect(chips.map((chip) => chip.textContent)).toEqual(["Fern", "Moss"])
+    fireEvent.click(chips[0]!)
+    fireEvent.click(chips[1]!, { metaKey: true })
+    expect(acts).toEqual([
+      { kind: "open", subject: { kind: "tendy", tendy: FERN } },
+      { kind: "open", subject: { kind: "tendy", tendy: MOSS } },
+    ])
+  })
+})
+
+describe("going back to an earlier message (from SessionSurface.tsx forkAt and kit chat.tsx UserTurn)", () => {
+  const TALK: readonly TranscriptRow[] = [
+    { kind: "person", words: "put jam on the shelf", id: null, files: [], pointed: [], how: { kind: "typed" } },
+    { kind: "agent", words: "Jam is on the shelf.", ended: { kind: "whole" } },
+    { kind: "mail", from: { kind: "person" }, words: "and the honey", about: { kind: "nothing" } },
+    { kind: "person", words: "now the honey", id: null, files: [], pointed: [], how: { kind: "typed" } },
+    { kind: "agent", words: "Honey is up.", ended: { kind: "whole" } },
+  ]
+  const WENT: Frame = answered({ kind: "done", done: { wentBack: "now the honey" } })
+  const NOT_BACK = "That message no longer stands: the conversation already went back before it."
+  const REFUSED: Frame = answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: NOT_BACK } })
+  const SAID: Frame = answered({ kind: "done", done: { said: true } })
+  const AFTER: LiveLine = {
+    kind: "stand",
+    epoch: "e-2",
+    n: 6,
+    page: { rows: [...rowsOf(TALK.slice(0, 3)), { n: 5, at: "2026-11-11T11:40:00.000Z", row: { kind: "wentBack", before: 3 } }], older: null, newer: null },
+    open: [],
+    queued: [],
+  }
+
+  const pencils = (): readonly string[] => [...document.querySelectorAll<HTMLElement>("[data-entry-key]")].filter((row) => within(row).queryByRole("button", { name: "Edit message" }) !== null).map((row) => row.getAttribute("data-entry-key")!)
+  const entries = (): readonly string[] => [...document.querySelectorAll<HTMLElement>("[data-entry-key]")].map((row) => row.getAttribute("data-entry-key")!)
+  const press = (n: string): void => {
+    fireEvent.click(within(document.querySelector<HTMLElement>(`[data-entry-key="${n}"]`)!).getByRole("button", { name: "Edit message" }))
+  }
+  const restoring = (): boolean => body().queryByText("Restoring earlier message…") !== null
+  const saidWords = (calls: readonly { readonly name: string; readonly input: unknown }[]): readonly string[] => calls.filter((call) => call.name === "tendies.say").map((call) => (call.input as { words: string }).words)
+
+  test("the pencil stands on the person's own messages only, never on mail, never before the last start over, and on none while the Tendy works", async () => {
+    const { show } = talking({}, REED, fixture(), [{ kind: "person", words: "before", id: null, files: [], pointed: [], how: { kind: "typed" } }, { kind: "startedOver" }, ...TALK])
+    await waitFor(() => expect(pencils()).toEqual(["2", "5"]))
+    show(resting(fixture(), REED, { kind: "working", verb: "shelving" }))
+    await waitFor(() => expect(pencils()).toEqual([]))
+    show(resting(fixture(), REED, { kind: "waitingOnYou", ask: GO_ON.id, since: "2026-11-11T11:00:00.000Z" }))
+    expect(pencils()).toEqual([])
+    show(fixture())
+    await waitFor(() => expect(pencils()).toEqual(["2", "5"]))
+  })
+
+  test("a press takes the later rows out of view at once, says Restoring earlier message… over the box, puts the message's words in the box, and a second press asks nothing more", async () => {
+    const { client, notices } = talking({ "tendies.goBack": () => WENT }, REED, fixture(), TALK)
+    await waitFor(() => expect(pencils()).toEqual(["0", "3"]))
+    const release = client.holds()
+    const pencil = within(document.querySelector<HTMLElement>(`[data-entry-key="3"]`)!).getByRole("button", { name: "Edit message" })
+    act(() => {
+      fireEvent.click(pencil)
+      fireEvent.click(pencil)
+    })
+    expect([entries(), restoring(), (await box()).value, pencils()]).toEqual([["0", "1", "2"], true, "now the honey", []])
+    const field = await typed("/fork")
+    fireEvent.keyDown(field, { key: "Enter" })
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" })
+    })
+    expect(notices).toEqual([{ words: "Edit after the current run settles.", tone: "error" }])
+    release()
+    await waitFor(() => expect(restoring()).toBe(false))
+    expect(client.calls.filter((call) => call.name === "tendies.goBack").map((call) => call.input)).toEqual([{ tendy: REED, row: 3 }])
+    expect(entries()).toEqual(["0", "1", "2"])
+    act(() => client.tell(AFTER))
+    await waitFor(() => expect(entries()).toEqual(["0", "1", "2", "5"]))
+    expect([body().getByText("Went back to an earlier point in the conversation").closest("[data-entry-key]")?.getAttribute("data-entry-key"), pencils()]).toEqual(["5", ["0"]])
+  })
+
+  test("words sent while it goes back wait in the page and go, in order, once the call is answered", async () => {
+    const { client } = talking({ "tendies.goBack": () => WENT, "tendies.say": () => SAID }, REED, fixture(), TALK)
+    await waitFor(() => expect(pencils()).toEqual(["0", "3"]))
+    const release = client.holds()
+    press("3")
+    for (const words of ["the honey, but runny", "and a spoon"]) {
+      const field = await typed(words)
+      fireEvent.keyDown(field, { key: "Enter" })
+    }
+    expect([saidWords(client.calls), body().getByText("and a spoon").closest("[data-entry-key]"), (await box()).value]).toEqual([[], null, ""])
+    release()
+    await waitFor(() => expect(saidWords(client.calls)).toEqual(["the honey, but runny", "and a spoon"]))
+    expect(client.calls.map((call) => call.name).filter((name) => name === "tendies.goBack" || name === "tendies.say")).toEqual(["tendies.goBack", "tendies.say", "tendies.say"])
+  })
+
+  test("a refusal brings the rows back, says the daemon's words in the old place, and returns the old draft and the words sent meanwhile to the box", async () => {
+    const { client } = talking(
+      {
+        "tendies.goBack": () => REFUSED,
+        "tendies.say": () => SAID,
+        "files.begin": () => answered({ kind: "begun", upload: "u-1" }),
+        "files.append": (input) => answered({ kind: "appended", received: Buffer.from(input.data, "base64").length }),
+        "files.complete": () => answered({ kind: "kept", file: { id: "f-1", name: "shot.png", mimeType: "image/png", sizeBytes: 3 } }),
+      },
+      REED,
+      fixture(),
+      TALK,
+    )
+    const chips = (): number => document.querySelectorAll("[data-box-files] [data-file-chip]").length
+    await waitFor(() => expect(pencils()).toEqual(["0", "3"]))
+    fireEvent.paste(await typed("half a thought"), { clipboardData: { items: [{ kind: "file", getAsFile: () => new File(["png"], "shot.png", { type: "image/png" }) }] } })
+    await waitFor(() => expect(chips()).toBe(1))
+    const release = client.holds()
+    press("3")
+    const field = await typed("the honey, but runny")
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(chips()).toBe(0)
+    release()
+    await waitFor(() => expect(body().getByRole("alert").textContent).toBe(NOT_BACK))
+    expect([entries(), restoring(), field.value, chips(), saidWords(client.calls), pencils()]).toEqual([["0", "1", "2", "3", "4"], false, "half a thought\n\nthe honey, but runny", 1, [], ["0", "3"]])
+  })
+
+  test("a draft in the box is stashed, not lost, and words typed while it goes back win over the message's", async () => {
+    const { client } = talking({ "tendies.goBack": () => WENT, "tendies.keepDraft": () => answered({ kind: "done", done: { kept: true } }) }, REED, fixture(), TALK)
+    await waitFor(() => expect(pencils()).toEqual(["0", "3"]))
+    await typed("half a thought")
+    press("3")
+    await waitFor(() => expect(restoring()).toBe(false))
+    expect([(await box()).value, [...document.querySelectorAll("[data-stashed]")].map((chip) => chip.textContent)]).toEqual(["now the honey", ["stashed · half a thought"]])
+    act(() => client.tell(AFTER))
+    await waitFor(() => expect(pencils()).toEqual(["0"]))
+    const release = client.holds()
+    press("0")
+    await typed("jam, but apricot")
+    release()
+    await waitFor(() => expect(restoring()).toBe(false))
+    expect((await box()).value).toBe("jam, but apricot")
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.keepDraft").map((call) => (call.input as { draft: string }).draft)).toContain("jam, but apricot"))
+  })
+
+  test("/fork opens Fork from a message on the messages a pencil stands on, newest first and none before the last start over, and choosing one goes back to it", async () => {
+    const { client } = talking({ "tendies.goBack": () => WENT }, REED, fixture(), [{ kind: "person", words: "before", id: null, files: [], pointed: [], how: { kind: "typed" } }, { kind: "startedOver" }, ...TALK])
+    await waitFor(() => expect(pencils()).toEqual(["2", "5"]))
+    const field = await typed("/fork")
+    if (body().queryByRole("listbox", { name: "Commands" }) !== null) fireEvent.keyDown(field, { key: "Enter" })
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" })
+    })
+    const list = await body().findByRole("listbox", { name: "Fork from a message" })
+    expect(within(list).getAllByRole("option").map((one) => one.textContent)).toEqual(["now the honey", "put jam on the shelf"])
+    fireEvent.keyDown(field, { key: "ArrowDown" })
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" })
+    })
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.goBack").map((call) => call.input)).toEqual([{ tendy: REED, row: 2 }]))
+    expect([body().queryByRole("listbox", { name: "Fork from a message" }), saidWords(client.calls)]).toEqual([null, []])
+  })
+
+  test("/fork is refused in the old words while the Tendy works and where there is no message yet, and asks nothing", async () => {
+    const working = talking({}, MOSS, fixture(), TALK)
+    const sent = async (): Promise<void> => {
+      const field = await typed("/fork")
+      if (body().queryByRole("listbox", { name: "Commands" }) !== null) fireEvent.keyDown(field, { key: "Enter" })
+      await act(async () => {
+        fireEvent.keyDown(field, { key: "Enter" })
+      })
+    }
+    await sent()
+    await waitFor(() => expect(working.notices).toEqual([{ words: "Edit after the current run settles.", tone: "error" }]))
+    cleanup()
+    const empty = talking({}, REED, fixture(), [{ kind: "agent", words: "Hello.", ended: { kind: "whole" } }])
+    await waitFor(() => expect(entries()).toEqual(["0"]))
+    await sent()
+    await waitFor(() => expect(empty.notices).toEqual([{ words: "There is no previous message to fork from yet.", tone: "error" }]))
+    expect([callsOf(working.client.calls, "tendies.goBack"), callsOf(empty.client.calls, "tendies.goBack"), body().queryByRole("listbox", { name: "Fork from a message" })]).toEqual([0, 0, null])
+  })
+})
+
+describe("a program's widgets above and below the box (from ConversationWidgets.tsx and the kit's DefaultConversationWidget)", () => {
+  const PLAN = { key: "plan", placement: "above", lines: ["Plan (2 steps)", "✓ done read the shelf", "○ next stock the jars"] } as const
+  const CLOCK = { key: "clock", placement: "below", lines: ["09:12 tick"] } as const
+  const LONG = { key: "log", placement: "above", lines: Array.from({ length: 14 }, (_, at) => `line ${at + 1}`) } as const
+
+  const widgetNamed = (name: string): Promise<HTMLElement> => body().findByRole("region", { name })
+
+  test("each sits on its side of the box, titled by its heading with its count or else by its key, its lines read as states and stamps", async () => {
+    talking(hostingScript({ ...HOSTING, widgets: [PLAN, CLOCK] }), REED, fixture(), [])
+    const plan = await widgetNamed("Plan")
+    const clock = await widgetNamed("clock")
+    const composer = document.querySelector("[data-composer]")!
+    expect([Boolean(plan.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING), Boolean(clock.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_PRECEDING)]).toEqual([true, true])
+    expect([within(plan).getByRole("button").textContent, [...plan.querySelectorAll("[data-line-state]")].map((one) => one.getAttribute("data-line-state")), clock.textContent]).toEqual(["Plansteps 2", ["returned", "queued"], "clock09:12tick"])
+  })
+
+  test("a fold is kept by its key and outlasts a new reading of the widgets", async () => {
+    let widgets: TendyHosting["widgets"] = [PLAN]
+    const { show } = talking({ "tendies.hosting": () => answered({ ...HOSTING, widgets }) }, REED, fixture(), [])
+    fireEvent.click(within(await widgetNamed("Plan")).getByRole("button"))
+    widgets = [{ ...PLAN, lines: [...PLAN.lines, "◉ working on the lids"] }, CLOCK]
+    show({ ...fixture() })
+    await widgetNamed("clock")
+    const plan = await widgetNamed("Plan")
+    expect([plan.getAttribute("data-widget-fold"), plan.querySelector("[data-widget-lines]")]).toEqual(["folded", null])
+  })
+
+  test("past ten lines it shows ten and opens to the whole and back", async () => {
+    talking(hostingScript({ ...HOSTING, widgets: [LONG] }), REED, fixture(), [])
+    const log = await widgetNamed("log")
+    const lines = () => [...log.querySelectorAll("[data-widget-lines] pre")].length
+    const ten = lines()
+    fireEvent.click(within(log).getByRole("button", { name: "Show complete widget" }))
+    const all = lines()
+    fireEvent.click(within(log).getByRole("button", { name: "Show fewer widget lines" }))
+    expect([ten, all, lines()]).toEqual([10, 14, 10])
+  })
+
+  test("a Tendy whose program printed none shows no widget block", async () => {
+    talking(hostingScript(HOSTING), REED, fixture(), [])
+    await box()
+    expect(document.querySelector("[data-widget-placement]")).toBeNull()
+  })
+})
+
+describe("the skills line at the foot of the / menu (from SessionSurface.tsx's guidance fact)", () => {
+  const PI = ProgramName.spelled("pi")
+  const foot = (): string => document.querySelector("[data-menu] [data-menu-foot]")?.textContent ?? ""
+
+  test("names Tend's skills and the program's own by the program's name, and says nothing for a program that does not tell them apart", async () => {
+    const commands: TendyHosting["commands"] = [
+      { name: "reload", description: null, kind: "command" },
+      { name: "skill:gardening", description: null, kind: "tendSkill" },
+      { name: "skill:tidy", description: null, kind: "ownSkill" },
+    ]
+    talking(hostingScript({ ...HOSTING, runsOn: { program: PI, credential: null, model: null, effort: null }, commands }), REED, fixture(), [])
+    await typed("/")
+    await waitFor(() => expect(foot()).toBe("Guidance this process registered from Tend: gardening; pi's own skills: tidy — registration only, not proof a model read or followed it."))
+    cleanup()
+    talking(hostingScript({ ...HOSTING, commands: [{ name: "review", description: null, kind: "unsaid" }] }), REED, fixture(), [])
+    await typed("/")
+    await body().findByRole("listbox", { name: "Commands" })
+    expect(foot()).toBe("")
+  })
+})
+
+describe("carrying an interrupted turn on (from SessionSurface.tsx continueRun and the kit's chat.tsx send press)", () => {
+  const STOPPED: TendyHosting = { ...HOSTING, continues: true }
+  const CONTINUED = { kind: "done", done: { continued: REED } } as const
+  const quiet = (): Data => ({ ...fixture(), waiting: [] })
+  const press = (): HTMLButtonElement => body().getByRole("button", { name: "Continue interrupted turn" }) as HTMLButtonElement
+
+  test("the send press reads Continue with its title while the box is empty, and pressing it calls tendies.continue once even when pressed again while it goes", async () => {
+    const { client } = talking({ ...hostingScript(STOPPED), "tendies.continue": () => answered(CONTINUED) }, REED, quiet(), [])
+    await waitFor(() => expect(press().getAttribute("aria-label")).toBe("Continue interrupted turn"))
+    const release = client.holds()
+    fireEvent.click(press())
+    await waitFor(() => expect(press().disabled).toBe(true))
+    fireEvent.click(press())
+    await act(async () => release())
+    await waitFor(() => expect(callsOf(client.calls, "tendies.continue")).toBe(1))
+    expect(client.calls.find((call) => call.name === "tendies.continue")?.input).toEqual({ tendy: REED })
+  })
+
+  test("Continue says its whole action in the kit's tooltip and its name, Continue interrupted turn, with no key since none continues a turn, and no native title", async () => {
+    talking(hostingScript(STOPPED), REED, quiet(), [])
+    const shown = await waitFor(() => body().getByRole("button", { name: "Continue interrupted turn" }))
+    fireEvent.focus(shown)
+    expect([(await body().findByRole("tooltip")).textContent, shown.getAttribute("title")]).toEqual(["Continue interrupted turn", null])
+  })
+
+  test("a Tendy whose turn the restart cut off is offered Continue, though no stop of a hand interrupted it", async () => {
+    talking(hostingScript(STOPPED), REED, resting(quiet(), REED, { kind: "stoppedByDaemon", revival: { kind: "untried" } }), [])
+    await waitFor(() => expect(press().getAttribute("aria-label")).toBe("Continue interrupted turn"))
+  })
+
+  test("with words in the box it is the send press again", async () => {
+    talking(hostingScript(STOPPED), REED, quiet(), [])
+    await waitFor(() => press())
+    await typed("the honey first")
+    expect([body().queryByRole("button", { name: "Continue interrupted turn" }), body().getByRole("button", { name: "Send" }) !== null]).toEqual([null, true])
+  })
+
+  test("is not offered when nothing was interrupted, while the Tendy works, while an ask of it is open, or while a message to it waits", async () => {
+    talking(hostingScript(HOSTING), REED, quiet(), [])
+    await box()
+    const nothing = body().queryByRole("button", { name: "Continue interrupted turn" })
+    cleanup()
+    talking(hostingScript(STOPPED), REED, resting(quiet(), REED, { kind: "working", verb: "working" }), [])
+    await box()
+    const working = body().queryByRole("button", { name: "Continue interrupted turn" })
+    cleanup()
+    talking(hostingScript(STOPPED), REED, { ...asking([GO_ON]), waiting: [] }, [])
+    await box()
+    const asked = body().queryByRole("button", { name: "Continue interrupted turn" })
+    cleanup()
+    talking(hostingScript(STOPPED), REED, fixture(), [])
+    await box()
+    expect([nothing, working, asked, body().queryByRole("button", { name: "Continue interrupted turn" })].map((one) => one === null)).toEqual([true, true, true, true])
+  })
+
+  test("a refusal is told as a notice", async () => {
+    const { notices } = talking({ ...hostingScript(STOPPED), "tendies.continue": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "No turn of Thistle was interrupted, so there is nothing to continue." } }) }, REED, quiet(), [])
+    await waitFor(() => press())
+    fireEvent.click(press())
+    await waitFor(() => expect(notices).toEqual([{ words: "No turn of Thistle was interrupted, so there is nothing to continue.", tone: "error" }]))
+  })
+})
+
+describe("a Tendy held with every rung of its ladder spent", () => {
+  test("says it waits for an agent and until when, or for a sign-in of the account on the Tendy's machine, under the rows, and says nothing of it once it moves on", async () => {
+    const waited = []
+    for (const until of [{ kind: "at", at: "2026-11-11T21:00:00.000Z" }, { kind: "checking" }, { kind: "signIn", account: "moss" }] as const) {
+      talking(hostingScript(HOSTING), REED, resting(fixture(), REED, { kind: "held", until }), [])
+      await box()
+      waited.push(document.querySelector("[data-waiting-for-agent]")?.textContent ?? null)
+      cleanup()
+    }
+    talking(hostingScript(HOSTING), REED, fixture(), [])
+    await box()
+    waited.push(document.querySelector("[data-waiting-for-agent]"))
+    expect(waited).toEqual(["Waiting for an agent: free again at 21:00", "Waiting for an agent: no end known", "Waiting for a sign-in: moss is signed out on the machine you sit at. Settings › Accounts signs it in.", null])
+  })
+})
+
+describe("a Tendy Tend stopped mid-turn (from SessionSurface.tsx's interrupted turn)", () => {
+  const line = (): string | null => document.querySelector("[data-stopped-by-daemon]")?.textContent ?? null
+
+  test("says the same line whether Continue is there or words are in the box, and says nothing of it otherwise", async () => {
+    talking(hostingScript({ ...HOSTING, continues: true }), REED, resting({ ...fixture(), waiting: [] }, REED, { kind: "stoppedByDaemon", revival: { kind: "untried" } }), [])
+    await waitFor(() => body().getByRole("button", { name: "Continue interrupted turn" }))
+    const offered = line()
+    await typed("the honey first")
+    const typing = line()
+    cleanup()
+    talking(hostingScript(HOSTING), REED, fixture(), [])
+    await box()
+    expect([offered !== null, typing === offered, line()]).toEqual([true, true, null])
+  })
+})
+
+describe("the conversation draws each program's mark from the kinds its hosting lists for the garden's programs", () => {
+  const KEPT = [
+    { name: ProgramName.spelled("old-claude"), kind: "claude-code", shown: "Claude Code" },
+    { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" },
+  ]
+  const on = (program: string) => ({ program: ProgramName.spelled(program), credential: null, model: null, effort: null })
+  const ON_PI: TendyHosting = { ...HOSTING, runsOn: on("work-pi"), programs: KEPT }
+  const BACK_ON_CLAUDE: TendyHosting = { ...HOSTING, runsOn: on("old-claude"), programs: KEPT }
+  const switchMarks = async (): Promise<readonly string[]> => {
+    await waitFor(() => expect(document.querySelectorAll("[data-switch-routes] [data-route-said]").length).toBe(2))
+    return [...document.querySelectorAll("[data-switch-routes] [data-route-said]")].map(markBeside)
+  }
+
+  test("the route press draws the mark of the kind the hosting lists for its program, before the program's name, and is still read by it; opening the conversation asks for no picks", async () => {
+    const { client } = talking(hostingScript(ON_PI), REED, fixture(), [])
+    const press = await body().findByRole("button", { name: /^Choose the program and model\. Runs on Pi/ })
+    await waitFor(() => expect(markBeside(press)).toBe(markOf("pi")))
+    expect(client.calls.filter((call) => call.name === "tendies.picks")).toEqual([])
+  })
+
+  test("both sides of a switch between two kept programs carry their own marks, the same before and after the Tendy moves back", async () => {
+    const switched: TranscriptRow = { kind: "switched", from: on("old-claude"), to: on("work-pi"), caveats: [] }
+    talking(hostingScript(ON_PI), REED, fixture(), [switched])
+    await waitFor(async () => expect(await switchMarks()).toEqual([markOf("claude-code"), markOf("pi")]))
+    cleanup()
+    talking(hostingScript(BACK_ON_CLAUDE), REED, fixture(), [switched])
+    await waitFor(async () => expect(await switchMarks()).toEqual([markOf("claude-code"), markOf("pi")]))
+  })
+
+  test("a side naming a program the garden no longer keeps draws the plain glyph beside its name", async () => {
+    talking(hostingScript(ON_PI), REED, fixture(), [{ kind: "switched", from: on("gone-codex"), to: on("work-pi"), caveats: [] }])
+    await waitFor(async () => expect(await switchMarks()).toEqual([PLAIN, markOf("pi")]))
+    expect(document.querySelector("[data-switch-routes]")?.textContent).toContain("gone-codex")
+  })
+})
+
+describe("a row that cannot draw", () => {
+  const BROKEN = { kind: "mail", from: null, words: "the crate went missing", about: { kind: "nothing" } } as unknown as TranscriptRow
+
+  test("costs only its own line: the other rows and the asks draw, and the box still takes words and sends them", async () => {
+    const { client } = talking({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, REED, asking([GO_ON]), [ROWS[0]!, BROKEN, ROWS[4]!])
+    const field = await box()
+    const shown = [body().getByText("put jam on the shelf") !== null, body().getByText("Jam is on the shelf.") !== null, document.querySelector(`[data-conversation-asks] [data-ask="${GO_ON.id}"]`) !== null, body().getAllByRole("alert").map((alert) => alert.textContent?.startsWith("This row could not draw: ") ?? false)]
+    fireEvent.change(field, { target: { value: "where is the crate" } })
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" })
+    })
+
+    expect([shown, callsOf(client.calls, "tendies.say")]).toEqual([[true, true, true, [true]], 1])
+  })
+})
+
+test("@ in a Tendy's box offers the Tendies a person reads, never a Safety reviewer", async () => {
+  talking({}, FERN, fixture(), [])
+  const field = await box()
+  const offered = async (typed: string): Promise<readonly string[]> => {
+    await act(async () => void fireEvent.input(field, { target: { value: typed, selectionStart: typed.length, selectionEnd: typed.length } }))
+    return [...(body().queryByRole("listbox", { name: "Tendies" })?.querySelectorAll("[role=option]") ?? [])].map((row) => row.textContent ?? "")
+  }
+  expect([await offered("ask @po"), await offered("ask @al"), await offered("ask @ta")]).toEqual([["@Poppy"], [], []])
+})
+
+describe("a forked Tendy's conversation shows the conversation it was forked from", () => {
+  const POPPY = TendyId.spelled("t-poppy")
+  const FERNS: readonly TranscriptRow[] = [
+    { kind: "person", words: "plan the shelves", id: null, files: [], pointed: [], how: { kind: "typed" } },
+    { kind: "agent", words: "The plan has three shelves.", ended: { kind: "whole" } },
+  ]
+  const MOSSES: readonly TranscriptRow[] = [
+    { kind: "agent", words: "I build the first shelf.", ended: { kind: "whole" } },
+  ]
+  const FORKED_AT = "2026-11-11T11:00:00.000Z"
+  const pageOf = (starter: TendyId, name: string, rows: readonly TranscriptRow[], from: number, older: { readonly fork: TendyId; readonly row: number } | null) =>
+    answered({ kind: "read", starter, name, at: FORKED_AT, rows: rows.map((row, n) => ({ n: from + n, at: "2026-11-11T10:30:00.000Z", row })), older })
+  const entries = (within: Element): readonly string[] => [...within.querySelectorAll("[data-entry-key]")].map((one) => one.textContent ?? "")
+  const own = (log: HTMLElement): Element => [...log.querySelectorAll("[data-entry-key]")].find((one) => one.closest("[data-above]") === null)!
+
+  test("Fern's turns are drawn above Moss's first message, quieter, ending on one line at the join that names Fern and when Moss was forked, and nothing at the part's top; Fern's name opens Fern", async () => {
+    const { acts } = talking({ "tendies.above": () => pageOf(FERN, "Fern", FERNS, 0, null) }, MOSS, fixture(), MOSSES)
+    const part = await body().findByRole("region", { name: "Fern's conversation" })
+    const log = body().getByRole("log", { name: "Transcript with Moss" })
+    const line = part.querySelector("[data-above-line]")!
+    expect([line.textContent, part.lastElementChild === line, part.firstElementChild === line, entries(part), part.compareDocumentPosition(own(log)) & Node.DOCUMENT_POSITION_FOLLOWING, part.querySelector("[data-above-rows]")?.className.includes("opacity")]).toEqual(["Forked from Fern at 11:00 AM", true, false, ["10:30 AMplan the shelves", "10:30 AMThe plan has three shelves."], Node.DOCUMENT_POSITION_FOLLOWING, true])
+    fireEvent.click(within(part).getByRole("button", { name: "Fern" }))
+    expect(acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: FERN } }])
+  })
+
+  test("when Fern has ended, its name opens Fern's ended conversation", async () => {
+    const BRACKEN = TendyId.spelled("t-bracken")
+    const { acts } = talking({ "tendies.above": () => pageOf(BRACKEN, "Bracken", FERNS, 0, null) }, MOSS, fixture(), MOSSES)
+    const part = await body().findByRole("region", { name: "Bracken's conversation" })
+    fireEvent.click(within(part).getByRole("button", { name: "Bracken" }))
+    expect(acts).toEqual([{ kind: "readEnded", tendy: BRACKEN, name: "Bracken" }])
+  })
+
+  test("a Tendy that started fresh draws nothing above its own first message", async () => {
+    const { client } = talking({ "tendies.above": () => answered({ kind: "none" }) }, MOSS, fixture(), MOSSES)
+    await waitFor(() => expect(callsOf(client.calls, "tendies.above")).toBe(1))
+    expect([document.querySelector("[data-above]"), document.querySelector("[data-above-unreadable]"), body().queryByText("Load earlier messages")]).toEqual([null, null, null])
+  })
+
+  test("when the conversation it was forked from cannot be read, one line says so and Moss's own turns are drawn", async () => {
+    talking({ "tendies.above": () => answered({ kind: "unreadable", why: "Fern's conversation could not be read, so what Moss was forked from is not shown." }) }, MOSS, fixture(), MOSSES)
+    const line = await waitFor(() => {
+      const found = document.querySelector("[data-above-unreadable]")
+      if (found === null) throw new Error("no line")
+      return found
+    })
+    expect([line.textContent, entries(body().getByRole("log", { name: "Transcript with Moss" }))]).toEqual(["Fern's conversation could not be read, so what Moss was forked from is not shown.", ["11:30 AMI build the first shelf."]])
+  })
+
+  test("a long conversation above comes a page on open; Load earlier messages asks the next page by the older the daemon gave", async () => {
+    const asked: unknown[] = []
+    const script: Script = {
+      "tendies.above": (input) => {
+        asked.push((input as { readonly at: unknown }).at)
+        return asked.length === 1 ? pageOf(FERN, "Fern", FERNS, 60, { fork: MOSS, row: 60 }) : pageOf(FERN, "Fern", [{ kind: "agent", words: "Shelves come first.", ended: { kind: "whole" } }], 59, null)
+      },
+    }
+    talking(script, MOSS, fixture(), MOSSES)
+    const part = await body().findByRole("region", { name: "Fern's conversation" })
+    const before = [...asked]
+    fireEvent.click(await body().findByRole("button", { name: "Load earlier messages" }))
+    await waitFor(() => expect(entries(part).length).toBe(3))
+    expect([before, asked, entries(part), body().queryByRole("button", { name: "Load earlier messages" })]).toEqual([[null], [null, { fork: MOSS, row: 60 }], ["10:30 AMShelves come first.", "10:30 AMplan the shelves", "10:30 AMThe plan has three shelves."], null])
+  })
+
+  test("a fork of a fork draws Fern's part, then Moss's part, then its own, each join with its own line, and each name opens its Tendy", async () => {
+    const script: Script = {
+      "tendies.above": (input) => ((input as { readonly at: unknown }).at === null ? pageOf(MOSS, "Moss", MOSSES, 0, { fork: MOSS, row: 2 }) : pageOf(FERN, "Fern", FERNS, 0, null)),
+    }
+    talking(script, POPPY, { ...fixture(), tendies: [...fixture().tendies, { ...fixture().tendies.find((one) => one.id === MOSS)!, id: POPPY, name: "Poppy" }] }, [{ kind: "agent", words: "I split the honey shelf.", ended: { kind: "whole" } }])
+    await body().findByRole("region", { name: "Moss's conversation" })
+    fireEvent.click(await body().findByRole("button", { name: "Load earlier messages" }))
+    await body().findByRole("region", { name: "Fern's conversation" })
+    const parts = [...document.querySelectorAll("[data-above]")].map((one) => one.getAttribute("aria-label"))
+    const lines = [...document.querySelectorAll("[data-above-line]")].map((one) => one.textContent)
+    expect([parts, lines]).toEqual([["Fern's conversation", "Moss's conversation"], ["Moss forked from Fern at 11:00 AM", "Forked from Moss at 11:00 AM"]])
+  })
+})

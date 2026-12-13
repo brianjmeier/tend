@@ -1,0 +1,175 @@
+import { closest, declaredIn, RoleId, type Answer, type CarryFault, type Carrying, type GateAnswer, type HeldFrom, type ProgramTools, type Skill, type TendyId } from "../../protocol/src/index"
+import { refused } from "./answers"
+import type { Listener } from "./declare"
+import { carriedByOf } from "./derived"
+import { callName, toolkitOf, toolOf, type CallName, type ToolkitId, type ToolName } from "./ids"
+import { getTendy, type Gated, type Roster, type RosterEntry } from "./ports"
+import type { Role } from "./role"
+import type { Tool } from "./tool"
+import type { Toolkit } from "./toolkit"
+
+export type HeldTool = { readonly call: CallName; readonly tool: Tool | null }
+
+export type HeldListener = { readonly toolkit: ToolkitId; readonly listener: Listener }
+
+export type Described = Pick<Tool, "says" | "input" | "onlyReads">
+
+export type HeldWhy = { readonly toolkit: ToolkitId; readonly from: HeldFrom }
+
+export type Held = { readonly toolkits: readonly ToolkitId[]; readonly why: readonly HeldWhy[]; readonly tools: readonly HeldTool[]; readonly listens: readonly HeldListener[]; readonly skills: readonly Skill[] }
+
+export type Holding = {
+  holds(entry: RosterEntry): Held
+  starting(role: RoleId, under: RosterEntry | null): Held
+  everyRoleReads(call: CallName): boolean
+}
+
+export type Code = {
+  role(id: RoleId): Role | null
+  toolkit(id: ToolkitId): Toolkit | null
+}
+
+export const NOTHING_HELD: Held = { toolkits: [], why: [], tools: [], listens: [], skills: [] }
+
+const toolsOf = (toolkit: Toolkit): readonly HeldTool[] => Object.keys(toolkit.tools).map((name) => ({ call: callName(toolkit.id, name as ToolName), tool: toolkit.tools[name]! }))
+
+type Toolkits = Pick<Code, "toolkit">
+
+export const toolOfCall = (code: Toolkits, call: CallName): Tool | null => declaredIn<Tool>(code.toolkit(toolkitOf(call))?.tools ?? {}, toolOf(call))
+
+const picked = (code: Code, call: CallName): HeldTool => ({ call, tool: toolOfCall(code, call) })
+
+export const toolsHeld = (held: Held): readonly { readonly call: CallName; readonly tool: Described }[] => held.tools.flatMap(({ call, tool }) => (tool === null ? [] : [{ call, tool }]))
+
+const pickedFrom = (code: Code, toolkit: ToolkitId): HeldFrom => ((code.toolkit(toolkit)?.base ?? false) === false ? { kind: "role" } : { kind: "base" })
+
+const carryFrom = (carrying: Carrying): HeldFrom => (carrying.from.kind === "garden" ? { kind: "garden", at: carrying.from.at } : { kind: "role" })
+
+const heldOf = (code: Code, worn: Role, carries: readonly HeldWhy[]): Held => {
+  const picks = worn.tools
+  const carried = carries.flatMap((why) => {
+    const toolkit = code.toolkit(why.toolkit)
+    return toolkit === null ? [] : [{ toolkit, why }]
+  })
+  const why = firstBy(
+    [...picks.map(toolkitOf).map((toolkit): HeldWhy => ({ toolkit, from: pickedFrom(code, toolkit) })), ...carried.map((one) => one.why)],
+    (one) => one.toolkit,
+  )
+  const toolkits = why.map((one) => one.toolkit)
+  const listening = toolkits.flatMap((id) => (code.toolkit(id)?.listens ?? []).map((listener): HeldListener => ({ toolkit: id, listener })))
+  const based = why.filter((one) => one.from.kind === "base").flatMap((one) => code.toolkit(one.toolkit)?.skills ?? [])
+  const heldCalls = new Set<CallName>([...picks, ...carried.flatMap((one) => toolsOf(one.toolkit).map((item) => item.call))])
+  const pickedSkills = why.flatMap((one) => (code.toolkit(one.toolkit)?.toolSkills ?? []).filter((ts) => ts.tools.some((call) => heldCalls.has(call))).map((ts) => ts.skill))
+  const allSkills = firstBy([...worn.skills, ...based, ...carried.flatMap((one) => one.toolkit.skills), ...pickedSkills], (skill) => skill.name)
+  return { toolkits, why, tools: [...picks.map((call) => picked(code, call)), ...carried.flatMap((one) => toolsOf(one.toolkit))], listens: listening, skills: allSkills }
+}
+
+const carriedBy = (code: Code, role: RoleId, kept: readonly KeptCarry[]): readonly HeldWhy[] =>
+  carriedWhy(code, [role], kept)
+    .filter((one) => one.role === role && one.fault === null)
+    .map((one) => ({ toolkit: one.toolkit, from: carryFrom(one) }))
+
+const wornHeld = (code: Code, role: RoleId, kept: readonly KeptCarry[]): Held => {
+  const worn = code.role(role)
+  return worn === null ? NOTHING_HELD : heldOf(code, worn, carriedBy(code, role, kept))
+}
+
+export const roleHeld = (code: Code, role: RoleId): Held => wornHeld(code, role, [])
+
+const firstBy = <T>(items: readonly T[], key: (item: T) => string): readonly T[] => {
+  const seen = new Set<string>()
+  return items.filter((item) => {
+    const named = key(item)
+    if (seen.has(named)) return false
+    seen.add(named)
+    return true
+  })
+}
+
+export type Carried = { readonly role: RoleId; readonly toolkit: ToolkitId }
+
+export const ROLES_CARRY_TITLE = "Each role's toolkits here"
+
+export const carriedRefusal = (roles: readonly Role[], toolkits: readonly Toolkit[], pair: Carried): string | null => {
+  const role = roles.find((one) => one.id === pair.role)
+  if (role === undefined) return `no role is called ${JSON.stringify(pair.role)} to carry ${pair.toolkit}: the closest are ${closest(pair.role, roles.map((one) => one.id)).join(", ")}`
+  if (role.carries.includes(pair.toolkit)) return `${role.id} always carries ${toolkits.find((one) => one.id === pair.toolkit)?.name ?? pair.toolkit}, so a garden does not add it`
+  const toolkit = toolkits.find((one) => one.id === pair.toolkit)
+  if (toolkit === undefined) return `no toolkit called ${JSON.stringify(pair.toolkit)} is loaded, and the loaded ones closest to it are ${closest(pair.toolkit, toolkits.filter(carriable).map((one) => one.id)).join(", ")}`
+  if (toolkit.base) return `every role has ${toolkit.name} already, so a garden does not add it to ${pair.role}`
+  return carriedByOf(toolkit) === "gardenHead" ? `${toolkit.name} is carried only by the head of a garden, as its declaration says, so a garden does not add it to ${pair.role}` : null
+}
+
+export const carriable = (toolkit: Toolkit): boolean => !toolkit.base && carriedByOf(toolkit) === "anyRole" && (Object.keys(toolkit.tools).length > 0 || toolkit.listens.length > 0)
+
+export type KeptCarry = Carried & { readonly at: TendyId }
+
+const faultOf = (code: Code, pair: Carried): CarryFault | null => {
+  const role = code.role(pair.role)
+  if (role === null) return "role"
+  const toolkit = code.toolkit(pair.toolkit)
+  if (toolkit === null) return "toolkit"
+  if (toolkit.base) return "base"
+  return role.carries.includes(pair.toolkit) ? "always" : null
+}
+
+const nameOf = (code: Code, toolkit: ToolkitId): string => code.toolkit(toolkit)?.name ?? toolkit
+
+export const carriedWhy = (code: Code, roles: readonly RoleId[], kept: readonly KeptCarry[]): readonly Carrying[] => {
+  const own = roles.flatMap((role) => (code.role(role)?.carries ?? []).map((toolkit): Carrying => ({ role, toolkit, name: nameOf(code, toolkit), from: { kind: "role" }, fault: null })))
+  const keyOf = (pair: Carried): string => `${pair.role} ${pair.toolkit}`
+  const also = (pair: KeptCarry): readonly TendyId[] => [...new Set(kept.filter((one) => keyOf(one) === keyOf(pair) && one.at !== pair.at).map((one) => one.at))]
+  const added = firstBy(kept, keyOf).map((pair): Carrying => ({ role: pair.role, toolkit: pair.toolkit, name: nameOf(code, pair.toolkit), from: { kind: "garden", at: pair.at, also: also(pair) }, fault: faultOf(code, pair) }))
+  return [...own, ...added]
+}
+
+export const holding = (code: () => Code, carried: (entry: RosterEntry) => readonly KeptCarry[]): Holding => ({
+  holds: (entry) => wornHeld(code(), entry.role, carried(entry)),
+  starting: (role, under) => wornHeld(code(), role, under === null ? [] : carried({ ...under, role })),
+  everyRoleReads: (call) => {
+    const now = code()
+    return now.toolkit(toolkitOf(call))?.base === true && toolOfCall(now, call)?.onlyReads === true
+  },
+})
+
+const ownCallWords = (gated: Exclude<Gated, { readonly kind: "tool" }>): string => (gated.kind === "command" ? `the command \`${gated.line}\`` : `its ${gated.tool}`)
+
+export const programToolsOf = (code: Pick<Code, "role">, role: RoleId): ProgramTools => code.role(role)?.programTools ?? "none"
+
+export const programToolsFor = (code: Pick<Code, "role">, roster: Roster, tendy: TendyId): ProgramTools => {
+  const entry = getTendy(roster, tendy)
+  return entry === null ? "none" : programToolsOf(code, entry.role)
+}
+
+export type RepositoryChosen = (garden: TendyId) => boolean
+
+const readerWords = (entry: RosterEntry, tool: string, chosen: RepositoryChosen): string => {
+  if (chosen(entry.id)) return `${entry.name} reads the code and does not change it, so its ${tool} did not run. Start a Tendy that works in a worktree for the change.`
+  return `${entry.name}'s folder becomes a checkout of its garden's repository once one is chosen, and what is written there does not stay, so its ${tool} did not run. Choose a repository on ${entry.name}'s board, then start a Tendy that works in a worktree for the change.`
+}
+
+export const programToolRefusal = (code: Pick<Code, "role">, entry: RosterEntry, gated: Gated, chosen: RepositoryChosen): string | null => {
+  if (gated.kind === "tool") return null
+  const role = code.role(entry.role)
+  if (role === null) return `this Tendy's role, ${entry.role}, is not in the loaded code, so ${ownCallWords(gated)} did not run: it runs its program's own tools only while its role is loaded and holds them`
+  if (role.worksIn.kind === "reading" && entry.worktree !== null && gated.kind === "program" && gated.callKind === "edit") return readerWords(entry, gated.tool, chosen)
+  if (role.programTools === "all") return null
+  return `this Tendy's role, ${entry.role}, holds none of its program's own tools, so ${ownCallWords(gated)} did not run: it calls only Tend's tools, and this stands until its role changes`
+}
+
+export const givenRoleRefusal = (code: Pick<Code, "role">, by: RoleId, role: RoleId): Answer | null => {
+  if (programToolsOf(code, by) === "all" || programToolsOf(code, role) === "none") return null
+  return refused("denied", `a Tendy wearing ${by} holds none of its program's own tools, so it starts, or changes a Tendy to, only a role that also holds none, and ${role} holds them`)
+}
+
+export const notOnRoster = (tendy: TendyId): string => `no Tendy ${tendy} is on the roster, so nobody may make this call`
+
+export const stillHeld = (code: Pick<Code, "role">, roster: Roster, tendy: TendyId, gated: Gated, chosen: RepositoryChosen): GateAnswer => {
+  const entry = getTendy(roster, tendy)
+  const refusing = entry === null ? notOnRoster(tendy) : programToolRefusal(code, entry, gated, chosen)
+  return refusing === null ? { kind: "allow" } : { kind: "refuse", reason: refusing }
+}
+
+export const callsOf = (toolkit: Toolkit): readonly CallName[] => Object.keys(toolkit.tools).map((name) => callName(toolkit.id, name as ToolName))
+
+export type Forking = { readonly starter: TendyId } | null

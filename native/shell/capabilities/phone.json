@@ -1,0 +1,15 @@
+{
+  "identifier": "phone",
+  "description": "The phone app's one window learns that it is the phone app and takes the link the app was opened with, and reaches nothing else of the shell's.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-shell-kind",
+    "allow-opened-link"
+  ],
+  "platforms": [
+    "iOS",
+    "android"
+  ]
+}

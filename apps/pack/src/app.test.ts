@@ -1,0 +1,237 @@
+import { describe, expect, test } from "bun:test"
+
+import { BuildId } from "../../../packages/protocol/src/index"
+import { FAKE_START, fakeWorld, type FakeWorld } from "../../../packages/world/src/fake"
+import type { Command, Output, Processes } from "../../../packages/world/src/index"
+import { appBuildMetadata, appBundleName, appName, BUILD_FILE, BUILD_KEY, infoPlist, packApp, packAppFor, plistValue, SIGN, VERIFY, windowBuild, type AppAsked, type Built, type Updates } from "./app"
+import type { Manifest, PackWorld } from "./index"
+
+const REPO = "/checkout"
+const AT = "/checkout/.cache/tend/build/abc1234"
+const CARGO = "/home/.cargo/bin/cargo"
+const CODESIGN = "/usr/bin/codesign"
+const APP = `${AT}/Tend.app`
+const ENV = [["PATH", "/usr/bin:/bin"], ["HOME", "/Users/someone"]] as const
+const LOCAL: Updates = { kind: "local" }
+const FEED = "https://github.com/someone/tend/releases/latest/download/latest.json"
+const RELEASE: Updates = { kind: "release", feed: FEED }
+const ASKED: AppAsked = { repo: REPO, target: "macos-arm64", cargo: CARGO, codesign: CODESIGN }
+const SMUGGLED = JSON.stringify({ plugins: { updater: { endpoints: ["http://evil.invalid/latest.json"] } } })
+const CONF = { name: "Tend", identifier: "dev.tend.window" }
+
+const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
+
+const said = (text: string, code = 0): Output => ({ exit: { kind: "code", code }, stdout: new Uint8Array(), stderr: encoded(text) })
+
+const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
+
+const shipped = (path: string, bytes: Uint8Array) => ({ path, bytes: bytes.length, sha256: sha256(bytes) })
+
+const MAC_DAEMON = encoded("the Mac's tend-daemon")
+const LINUX_ARCHIVE = encoded("the Linux archive")
+const ROLE = encoded("export default 1\n")
+const RELAY = encoded('import { startRelay } from "./program"\n')
+
+const MANIFEST: Manifest = {
+  build: BuildId.spelled("abc1234"),
+  files: [shipped("code/apps/relay/src/main.ts", RELAY), shipped("code/roles/builder/index.ts", ROLE), shipped("linux-x64/tend-daemon", encoded("linux")), shipped("macos-arm64/tend-daemon", MAC_DAEMON)],
+  archives: [{ system: "linux-x64", ...shipped("linux-x64.tar.gz", LINUX_ARCHIVE) }, { system: "macos-arm64", ...shipped("macos-arm64.tar.gz", encoded("mac archive")) }],
+}
+
+const BUILT: Built = { at: AT, manifest: MANIFEST, failed: [] }
+
+type Bench = { readonly bench: FakeWorld; readonly world: PackWorld; readonly ran: Command[] }
+
+type Fails = { readonly cargo: boolean; readonly sign: boolean; readonly verify: boolean }
+
+const NONE: Fails = { cargo: false, sign: false, verify: false }
+
+const benched = async (fails: Fails = NONE): Promise<Bench> => {
+  const bench = fakeWorld(FAKE_START)
+  for (const [name, value] of ENV) bench.env.set(name, value)
+  const write = (path: string, bytes: Uint8Array) => bench.files.writeAtomic(path, bytes)
+  await write(`${REPO}/native/shell/tauri.conf.json`, encoded(JSON.stringify({ productName: CONF.name, identifier: CONF.identifier })))
+  await write(`${REPO}/.cache/tend/page/index.html`, encoded("<!doctype html>"))
+  await write(`${REPO}/native/shell/icons/icon.icns`, encoded("an icon"))
+  await write(`${REPO}/native/shell/icons/icon.png`, encoded("a linux icon"))
+  await bench.files.writeProgram(`${AT}/macos-arm64/tend-daemon`, MAC_DAEMON)
+  await bench.files.writeProgram(`${AT}/linux-x64/tend-daemon`, encoded("linux"))
+  await write(`${AT}/linux-x64.tar.gz`, LINUX_ARCHIVE)
+  await write(`${AT}/macos-arm64.tar.gz`, encoded("mac archive"))
+  await write(`${AT}/code/roles/builder/index.ts`, ROLE)
+  await write(`${AT}/code/apps/relay/src/main.ts`, RELAY)
+  const ran: Command[] = []
+  const processes: Processes = {
+    ...bench.processes,
+    run: async (cmd) => {
+      ran.push(cmd)
+      if (cmd.program === CARGO) {
+        if (fails.cargo) return said("error[E0425]: cannot find value `x`", 101)
+        const targetDir = cmd.args[cmd.args.indexOf("--target-dir") + 1]!
+        await bench.files.writeProgram(`${targetDir}/release/tend-window`, encoded(targetDir.endsWith("-release") ? "the release window" : "the window"))
+        return said("")
+      }
+      if (cmd.args[0] === "--force") return fails.sign ? said("codesign: cannot sign", 1) : said("")
+      return fails.verify ? said("a sealed resource is missing or invalid", 3) : said("")
+    },
+  }
+  return { bench, world: { files: bench.files, processes, env: bench.env }, ran }
+}
+
+const read = async (bench: FakeWorld, path: string): Promise<string> => new TextDecoder().decode(await bench.files.read(path))
+
+describe("the app the build command makes", () => {
+  test("Tend.app holds the window, the Mac's tend-daemon, the code folder, the Linux archive with its manifest, the place file and the icon", async () => {
+    const { bench, world } = await benched()
+    const answer = await packApp(world, BUILT, ASKED)
+    expect(answer.kind).toBe("packed")
+    const contents = `${APP}/Contents`
+    expect(await read(bench, `${contents}/MacOS/tend-window`)).toBe("the window")
+    expect(await bench.files.isProgram(`${contents}/MacOS/tend-window`)).toBe(true)
+    expect(await bench.files.read(`${contents}/MacOS/tend-daemon`)).toEqual(MAC_DAEMON)
+    expect(await bench.files.isProgram(`${contents}/MacOS/tend-daemon`)).toBe(true)
+    expect(await bench.files.read(`${contents}/Resources/code/roles/builder/index.ts`)).toEqual(ROLE)
+    expect(await bench.files.read(`${contents}/Resources/code/apps/relay/src/main.ts`)).toEqual(RELAY)
+    expect(await bench.files.read(`${contents}/Resources/ships/linux-x64.tar.gz`)).toEqual(LINUX_ARCHIVE)
+    expect(JSON.parse(await read(bench, `${contents}/Resources/ships/manifest.json`))).toEqual({ build: "abc1234", files: [], archives: [{ system: "linux-x64", ...shipped("linux-x64.tar.gz", LINUX_ARCHIVE) }] })
+    expect(await bench.files.kind(`${contents}/Resources/ships/macos-arm64.tar.gz`)).toEqual({ kind: "missing" })
+    expect(JSON.parse(await read(bench, `${contents}/Resources/place.json`))).toEqual({ data: "Library/Application Support/dev.tend", socket: "daemon.sock", credential: "credentials/app" })
+    expect(await read(bench, `${contents}/Resources/icon.icns`)).toBe("an icon")
+    const plist = await read(bench, `${contents}/Info.plist`)
+    expect([plistValue(plist, "CFBundleIdentifier"), plistValue(plist, "CFBundleExecutable"), plistValue(plist, "CFBundleName"), plistValue(plist, BUILD_KEY)]).toEqual(["dev.tend.window", "tend-window", "Tend", "abc1234"])
+  })
+
+  test("the window is built by cargo in release from the shell's crate into the cache, then the app is signed ad hoc and verified deep and strict", async () => {
+    const { world, ran } = await benched()
+    await packApp(world, BUILT, ASKED)
+    expect(ran.map((one) => [one.program, one.args])).toEqual([
+      [CARGO, ["build", "--release", "--locked", "--manifest-path", `${REPO}/native/shell/Cargo.toml`, "--target-dir", `${REPO}/.cache/cargo`]],
+      [CODESIGN, [...SIGN, APP]],
+      [CODESIGN, [...VERIFY, APP]],
+    ])
+    expect(SIGN).toEqual(["--force", "--deep", "--sign", "-"])
+    expect(VERIFY).toEqual(["--verify", "--deep", "--strict"])
+    expect(windowBuild(REPO, CARGO, ENV, LOCAL).env).toEqual(ENV)
+  })
+
+  test("a release window is built into its own cargo folder, told only where its updates come from, over HTTPS; the key and policy stay the shell's own", async () => {
+    const { bench, world, ran } = await benched()
+    bench.env.set("TAURI_CONFIG", SMUGGLED)
+    expect((await packAppFor(world, BUILT, { ...ASKED, updates: RELEASE })).kind).toBe("packed")
+    const cargo = ran.find((one) => one.program === CARGO)!
+    expect(cargo.args).toEqual(["build", "--release", "--locked", "--manifest-path", `${REPO}/native/shell/Cargo.toml`, "--target-dir", `${REPO}/.cache/cargo-release`])
+    expect(cargo.env).toEqual([...ENV, ["TAURI_CONFIG", JSON.stringify({ plugins: { updater: { endpoints: [FEED], dangerousInsecureTransportProtocol: false } } })]])
+    expect(await read(bench, `${APP}/Contents/MacOS/tend-window`)).toBe("the release window")
+  })
+
+  test("the local window never takes a TAURI_CONFIG, not even one in the environment, and keeps its cargo folder", async () => {
+    const { bench, world, ran } = await benched()
+    bench.env.set("TAURI_CONFIG", SMUGGLED)
+    await packApp(world, BUILT, ASKED)
+    const cargo = ran.find((one) => one.program === CARGO)!
+    expect([cargo.args.at(-1), cargo.env]).toEqual([`${REPO}/.cache/cargo`, ENV])
+    expect(await read(bench, `${APP}/Contents/MacOS/tend-window`)).toBe("the window")
+  })
+
+  test("the manifest lists every file of the app with its size and hash, beside what was there", async () => {
+    const { bench, world } = await benched()
+    const answer = await packApp(world, BUILT, ASKED)
+    const listed = JSON.parse(await read(bench, `${AT}/manifest.json`)) as Manifest
+    expect(answer.kind === "packed" ? answer.manifest : answer).toEqual(listed)
+    const inApp = listed.files.filter((file) => file.path.startsWith("Tend.app/"))
+    expect(inApp.map((file) => file.path).sort()).toEqual([
+      "Tend.app/Contents/Info.plist",
+      "Tend.app/Contents/MacOS/tend-daemon",
+      "Tend.app/Contents/MacOS/tend-window",
+      "Tend.app/Contents/Resources/code/apps/relay/src/main.ts",
+      "Tend.app/Contents/Resources/code/roles/builder/index.ts",
+      "Tend.app/Contents/Resources/icon.icns",
+      "Tend.app/Contents/Resources/place.json",
+      "Tend.app/Contents/Resources/ships/linux-x64.tar.gz",
+      "Tend.app/Contents/Resources/ships/manifest.json",
+    ])
+    expect(inApp.find((file) => file.path.endsWith("MacOS/tend-daemon"))).toEqual(shipped("Tend.app/Contents/MacOS/tend-daemon", MAC_DAEMON))
+    expect(listed.files.filter((file) => !file.path.startsWith("Tend.app/"))).toEqual([...MANIFEST.files])
+    expect(listed.archives).toEqual(MANIFEST.archives)
+  })
+
+  test("an app built again holds nothing of the last one", async () => {
+    const { bench, world } = await benched()
+    await bench.files.writeAtomic(`${APP}/Contents/Resources/stale.txt`, encoded("old"))
+    await packApp(world, BUILT, ASKED)
+    expect(await bench.files.kind(`${APP}/Contents/Resources/stale.txt`)).toEqual({ kind: "missing" })
+  })
+
+  test("the name of the app and its identifier are the shell's own, read from its tauri.conf.json", () => {
+    expect(appName(CONF)).toBe("Tend.app")
+    expect(appBundleName(CONF, "linux-x64")).toBe("Tend")
+    expect(plistValue(infoPlist({ name: 'A & "B"', identifier: "x.y" }, "b1"), "CFBundleName")).toBe('A & "B"')
+  })
+
+  test("on Linux, Tend holds bin/tend-window, bin/tend-daemon, share/tend/place.json, share/tend/build.json, code and ships without codesign", async () => {
+    const { bench, world, ran } = await benched()
+    const answer = await packApp(world, BUILT, { ...ASKED, target: "linux-x64" })
+    expect(answer.kind).toBe("packed")
+    const linuxApp = `${AT}/Tend`
+    expect(ran.map((one) => one.program)).toEqual([CARGO])
+    expect(await read(bench, `${linuxApp}/bin/tend-window`)).toBe("the window")
+    expect(await bench.files.isProgram(`${linuxApp}/bin/tend-window`)).toBe(true)
+    expect(await read(bench, `${linuxApp}/bin/tend-daemon`)).toBe("linux")
+    expect(await bench.files.isProgram(`${linuxApp}/bin/tend-daemon`)).toBe(true)
+    expect(JSON.parse(await read(bench, `${linuxApp}/share/tend/place.json`))).toEqual({ data: ".local/share/dev.tend", socket: "daemon.sock", credential: "credentials/app" })
+    expect(await appBuildMetadata(bench.files, linuxApp)).toEqual({ name: "Tend", identifier: "dev.tend.window", version: expect.any(String), build: "abc1234" })
+    expect(await read(bench, `${linuxApp}/share/tend/icon.png`)).toBe("a linux icon")
+    expect(await read(bench, `${linuxApp}/share/tend/code/roles/builder/index.ts`)).toBe("export default 1\n")
+    expect(await bench.files.read(`${linuxApp}/share/tend/ships/linux-x64.tar.gz`)).toEqual(LINUX_ARCHIVE)
+    expect(BUILD_FILE).toBe("build.json")
+  })
+})
+
+describe("what stops the build command from making the app", () => {
+  const refusalOf = async (asked: AppAsked, built: Built, fails: Fails = NONE, change: (bench: FakeWorld) => Promise<void> = async () => {}) => {
+    const { bench, world, ran } = await benched(fails)
+    await change(bench)
+    const answer = await packApp(world, built, asked)
+    return { answer, ran, bench }
+  }
+
+  test("no Rust toolchain is refused in words, and nothing is built", async () => {
+    const { answer, ran } = await refusalOf({ ...ASKED, cargo: null }, BUILT)
+    expect([answer, ran]).toEqual([{ kind: "refused", why: "No Rust toolchain: cargo is not on the PATH, and the window of Tend is built with it." }, []])
+  })
+
+  test("a page not built is refused in words, and nothing is built", async () => {
+    const { answer, ran } = await refusalOf(ASKED, BUILT, NONE, (bench) => bench.files.remove(`${REPO}/.cache/tend/page`))
+    expect([answer, ran]).toEqual([{ kind: "refused", why: "The page is not built at /checkout/.cache/tend/page: run bun run build:page, or bun run build, which runs it first." }, []])
+  })
+
+  test("a Mac daemon or a Linux archive not built is refused, naming it", async () => {
+    const mac = await refusalOf(ASKED, { ...BUILT, failed: [{ folder: "macos-arm64" }] })
+    expect(mac.answer).toEqual({ kind: "refused", why: "Tend.app holds the Mac's tend-daemon and the Linux archive, and macos-arm64 was not built." })
+    const linux = await refusalOf(ASKED, { ...BUILT, manifest: { ...MANIFEST, archives: MANIFEST.archives.filter((archive) => archive.system !== "linux-x64") } })
+    expect(linux.answer).toEqual({ kind: "refused", why: "Tend.app holds the Mac's tend-daemon and the Linux archive, and linux-x64 was not built." })
+    expect([mac.ran, linux.ran]).toEqual([[], []])
+  })
+
+  test("a window that does not build is refused with cargo's words, and no app is made", async () => {
+    const { answer, bench } = await refusalOf(ASKED, BUILT, { ...NONE, cargo: true })
+    expect(answer).toEqual({ kind: "refused", why: "The window of Tend did not build: error[E0425]: cannot find value `x`" })
+    expect(await bench.files.kind(APP)).toEqual({ kind: "missing" })
+  })
+
+  test("a signature codesign will not make, or will not verify, is refused with its words", async () => {
+    expect((await refusalOf(ASKED, BUILT, { ...NONE, sign: true })).answer).toEqual({ kind: "refused", why: "Tend.app was not signed: codesign: cannot sign" })
+    expect((await refusalOf(ASKED, BUILT, { ...NONE, verify: true })).answer).toEqual({ kind: "refused", why: "Tend.app was signed, and codesign --verify --deep --strict refused it: a sealed resource is missing or invalid" })
+  })
+
+  test("a release whose updates are not over HTTPS is refused, and nothing is built", async () => {
+    const { world, ran } = await benched()
+    const answer = await packAppFor(world, BUILT, { ...ASKED, updates: { kind: "release", feed: "http://127.0.0.1:5197/latest.json" } })
+    expect([answer, ran]).toEqual([{ kind: "refused", why: "A released Tend checks for updates over HTTPS, and http://127.0.0.1:5197/latest.json is not." }, []])
+  })
+
+  test("a shell configuration with no name is refused, naming the file", async () => {
+    const { answer } = await refusalOf(ASKED, BUILT, NONE, (bench) => bench.files.writeAtomic(`${REPO}/native/shell/tauri.conf.json`, encoded("{}")))
+    expect(answer).toEqual({ kind: "refused", why: "/checkout/native/shell/tauri.conf.json names no productName and identifier" })
+  })
+})

@@ -1,0 +1,296 @@
+import { keptReplyOf, raisedInName, sameJson, shownRegions, type AnsweredAsk, type RaisedInName, type Ask, type AskClosed, type AskReply, type Json, type KeptReply, type ProposedRow, type ProposedSettings, type Question, type SettingEdit, type TendyId } from "../../protocol/src/index"
+import { HOME_NAME, homeOf, roleWordsIn, isListed, shownNameOf, type Act, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type ClearAll, type ClearOne, type Data, type ShownPage, type Tendy } from "./index"
+import { partsIn } from "../../kit/src/presses"
+import { ageOf, whenWords } from "./age"
+import { isAboutKept, isWaiting } from "./waiting"
+
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+export const letterOf = (index: number): string => LETTERS[index] ?? String(index + 1)
+
+const placeOf = (data: Data, tendy: Tendy): string => {
+  const home = homeOf(data)
+  if (tendy.parent === null || tendy.parent === home?.id) return HOME_NAME
+  return data.tendies.find((one) => one.id === tendy.parent)?.name ?? tendy.parent
+}
+
+export const askWhoOf = (data: Data, tendy: Tendy): AskWho => {
+  const role = roleWordsIn(data, tendy)
+  return { id: tendy.id, name: shownNameOf(data, tendy), role: isListed(tendy) ? role.name : null, palette: role.palette, garden: placeOf(data, tendy) }
+}
+
+const optionView = (option: Question["options"][number], index: number): AskOptionView => ({ key: letterOf(index), label: option.label, consequence: option.consequence, lean: option.lean })
+
+const questionView = (ask: Ask, question: Question, index: number): AskQuestionView => ({
+  key: `${ask.id}-${index}`,
+  words: question.question,
+  options: ask.field.kind === "choice" ? question.options.map(optionView) : [],
+  several: question.several,
+  ownWords: question.ownWords,
+  settings: question.settings,
+})
+
+const sendsOnPick = (ask: Ask): boolean => {
+  const [only] = ask.questions
+  return ask.questions.length === 1 && only !== undefined && !only.several && (only.ownWords === "none" || only.ownWords === "each option") && only.options.length > 0
+}
+
+export const askerWords = (name: string): string => `${name} asks`
+
+const titleOf = (ask: Ask): string => {
+  const [first, ...rest] = ask.questions
+  if (first === undefined) return ask.context
+  return rest.length === 0 ? firstLine(first.question) : `${capitalised(countedWord(ask.questions.length))} questions`
+}
+
+const toldOf = (ask: Ask): string => (ask.askedBy === "program" && ask.questions.length > 0 ? "" : ask.context)
+
+const whyOf = (ask: Ask): string | null => {
+  const told = toldOf(ask)
+  return told === titleOf(ask) || told.trim() === "" ? null : told
+}
+
+const firstLine = (words: string): string => words.split("\n")[0] ?? ""
+
+const COUNTED = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+
+const countedWord = (count: number): string => COUNTED[count - 1] ?? String(count)
+
+const capitalised = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
+
+const moreWords = (more: number): string => `And ${countedWord(more)} more ${more === 1 ? "question" : "questions"}.`
+
+export const turnOpen = (data: Data, tendy: TendyId): boolean => {
+  const state = data.tendies.find((one) => one.id === tendy)?.state
+  if (state?.kind === "working") return true
+  return state?.kind === "waitingOnYou" && data.asks.some((ask) => ask.id === state.ask && ask.askedBy === "program")
+}
+
+export const askLineOf = (ask: Ask): string => {
+  const [first, ...rest] = ask.questions
+  if (first === undefined) return firstLine(ask.context)
+  return rest.length === 0 ? firstLine(first.question) : `${firstLine(first.question)} ${moreWords(rest.length)}`
+}
+
+const waitsFor = (data: Data, ask: Ask): string | null =>
+  data.waiting.find((call) => isWaiting(call) && (call.procedure === "asks.answer" || call.procedure === "asks.dismiss") && isAboutKept(call, "ask", ask.id))?.machine ?? null
+
+const changedOf = (ask: Ask, now: number): string | null => {
+  const last = ask.changes.at(-1)
+  return last === undefined ? null : `Changed ${ageOf(last.at, now)} ago: ${last.why}`
+}
+
+const drawsCanvas = (data: Data, tendy: Tendy): boolean => {
+  const described = data.descriptions.find((one) => one.tendy === tendy.id)
+  return described === undefined || partsIn(described.text).some((one) => one.part === "Conversation")
+}
+
+const shownPageOf = (data: Data, tendy: Tendy, ask: Ask): ShownPage | null => {
+  if (ask.argument.kind === "none" || !drawsCanvas(data, tendy)) return null
+  const { region } = ask.argument
+  const shown = shownRegions(tendy.board).find((one) => one.id === region)
+  const drawn = data.drawn.find((one) => one.by === tendy.id && one.region === region)
+  if (shown === undefined || drawn === undefined || drawn.view.kind !== "page") return null
+  return { show: { kind: "show", tendy: tendy.id, region }, title: shown.title, page: { tendy: drawn.view.tendy, page: drawn.view.page } }
+}
+
+const clearing = (ask: Ask): Act => ({ kind: "dismiss", ask: ask.id })
+
+
+const IN_NAME: { readonly [K in RaisedInName]: { readonly count: (count: number) => string; readonly after: (name: string) => string; readonly alone: (name: string) => string } } = {
+  safety: {
+    count: (count) => `${count} Safety asks`,
+    after: (name) => `They close without an answer, ${name} is not told, and the calls Safety refused stay refused.`,
+    alone: (name) => `Clear without answering: the call stays refused and ${name} is not told`,
+  },
+  reminder: {
+    count: (count) => `${count} reminders`,
+    after: (name) => `They close without an answer, and ${name} is not told.`,
+    alone: (name) => `Clear without answering: ${name} is not told`,
+  },
+  proposal: {
+    count: (count) => `${count} proposals`,
+    after: (name) => `Each proposal is dropped, nothing of it is done, and ${name} is told.`,
+    alone: (name) => `Clear without answering: each proposal is dropped and ${name} is told`,
+  },
+}
+
+const clearAllOf = (data: Data, tendy: Tendy, ask: Ask): ClearAll | null => {
+  const kind = raisedInName(ask.askedBy)
+  if (kind === null) return null
+  const together = data.asks.filter((one) => one.from === ask.from && one.askedBy === kind)
+  if (together.length < 2 || together[0]?.id !== ask.id) return null
+  const what = IN_NAME[kind].count(together.length)
+  return { press: `Clear the ${what}`, named: `Clear ${tendy.name}'s ${what}`, title: `Clear these ${what}?`, body: IN_NAME[kind].after(tendy.name), acts: together.map(clearing) }
+}
+
+const clearOne = (tendy: Tendy, ask: Ask): ClearOne => {
+  const kind = raisedInName(ask.askedBy)
+  if (kind !== null) return { act: clearing(ask), says: IN_NAME[kind].alone(tendy.name), asks: null }
+  return { act: clearing(ask), says: `Clear without answering: ${tendy.name} is told you cleared it`, asks: { title: `Clear ${tendy.name}'s question?`, body: `It closes without an answer, and ${tendy.name} is told you cleared it.` } }
+}
+
+export const clearAllsOf = (asks: readonly AskView[]): readonly ClearAll[] => asks.flatMap((ask) => (ask.clearAll === null ? [] : [ask.clearAll]))
+
+export const askViewOf = (data: Data, tendy: Tendy, ask: Ask, now: number): AskView => ({
+  key: ask.id,
+  ask: ask.id,
+  who: askWhoOf(data, tendy),
+  at: ageOf(ask.raisedAt, now),
+  version: ask.version,
+  holdsUp: ask.holdsUp,
+  changed: changedOf(ask, now),
+  overdue: ask.overdue ? `Past its time by ${ageOf(ask.answerBy, now)}, and still waiting` : null,
+  title: titleOf(ask),
+  line: askLineOf(ask),
+  why: whyOf(ask),
+  questions: ask.questions.map((question, index) => questionView(ask, question, index)),
+  sendsOnPick: sendsOnPick(ask),
+  raisedBy: raisedInName(ask.askedBy) === null ? "itself" : "tend",
+  clear: clearOne(tendy, ask),
+  clearAll: clearAllOf(data, tendy, ask),
+  open: { kind: "open", subject: { kind: "tendy", tendy: tendy.id } },
+  argument: shownPageOf(data, tendy, ask),
+  waitsFor: waitsFor(data, ask),
+  wentAheadOn: ask.wait.kind === "assumption" ? ask.wait.assumption : null,
+})
+
+export const tendyAsks = (data: Data, tendy: TendyId, now: number): readonly AskView[] => {
+  const found = data.tendies.find((one) => one.id === tendy)
+  if (found === undefined) return []
+  return data.asks.filter((ask) => ask.from === tendy).map((ask) => askViewOf(data, found, ask, now))
+}
+
+export type Chosen = { readonly picked: readonly string[]; readonly words: string; readonly underOptions: Readonly<Record<string, string>>; readonly edits: readonly SettingEdit[] }
+
+export const NOTHING_CHOSEN: Chosen = { picked: [], words: "", underOptions: {}, edits: [] }
+
+type SettingRow = Extract<ProposedRow, { readonly kind: "setting" }>
+
+const isProposed = (row: ProposedRow, value: Json): boolean => (row.kind === "secret" ? value !== null : sameJson(value, row.value))
+
+export const heldTo = (chosen: Chosen, row: ProposedRow, value: Json): Chosen => {
+  const rest = chosen.edits.filter((edit) => edit.id !== row.id)
+  return { ...chosen, edits: isProposed(row, value) ? rest : [...rest, { id: row.id, value }] }
+}
+
+export const isLeftOut = (chosen: Chosen, row: Extract<ProposedRow, { readonly kind: "secret" }>): boolean => chosen.edits.some((edit) => edit.id === row.id)
+
+export const heldWords = (question: AskQuestionView): string => (question.settings === null ? question.words : firstLine(question.words))
+
+export const heldOf = (chosen: Chosen, row: SettingRow): Json => {
+  const edit = chosen.edits.find((one) => one.id === row.id)
+  return edit === undefined ? row.value : edit.value
+}
+
+const proposedIn = (settings: ProposedSettings | null, edit: SettingEdit): ProposedRow | undefined => settings?.rows.find((row) => row.id === edit.id)
+
+const sameProposal = (row: ProposedRow, proposed: ProposedRow): boolean => (row.kind === "setting" && proposed.kind === "setting" ? sameJson(row.value, proposed.value) : row.kind === proposed.kind)
+
+export const editsKept = (was: readonly Chosen[], before: readonly AskQuestionView[], now: AskQuestionView): readonly SettingEdit[] => {
+  const settings = now.settings
+  if (settings === null) return []
+  const at = before.findIndex((one) => one.settings?.garden === settings.garden)
+  const then = before[at]?.settings ?? null
+  return (was[at]?.edits ?? []).filter((edit) => {
+    const row = proposedIn(settings, edit)
+    const proposed = proposedIn(then, edit)
+    return row !== undefined && proposed !== undefined && sameProposal(row, proposed)
+  })
+}
+
+const pickOf = (labels: readonly string[], words: string, edits: readonly SettingEdit[]): AskReply => (edits.length === 0 ? { kind: "picked", labels, words } : { kind: "edited", labels, words, edits })
+
+export const wordsUnder = (chosen: Chosen, label: string): string => chosen.underOptions[label] ?? ""
+
+const replyOf = (question: AskQuestionView, chosen: Chosen): AskReply | null => {
+  const [label] = chosen.picked
+  if (question.ownWords === "each option") return label === undefined ? null : pickOf([label], wordsUnder(chosen, label), chosen.edits)
+  if (question.ownWords !== "none" && chosen.words.trim() !== "") return { kind: "words", words: chosen.words }
+  if (chosen.picked.length > 0) return pickOf(chosen.picked, "", chosen.edits)
+  return null
+}
+
+export const leftOf = (view: AskView, chosen: readonly Chosen[]): number => view.questions.filter((question, index) => replyOf(question, chosen[index] ?? NOTHING_CHOSEN) === null).length
+
+export const repliesOf = (view: AskView, chosen: readonly Chosen[]): readonly AskReply[] | null => {
+  if (view.questions.length === 0) return null
+  const replies = view.questions.map((question, index) => replyOf(question, chosen[index] ?? NOTHING_CHOSEN))
+  return replies.every((reply): reply is AskReply => reply !== null) ? replies : null
+}
+
+export const chose = (question: AskQuestionView, chosen: Chosen, label: string): Chosen => {
+  if (!question.several) return { ...chosen, picked: [label], words: "" }
+  const picked = chosen.picked.includes(label) ? chosen.picked.filter((one) => one !== label) : [...chosen.picked, label]
+  return { ...chosen, picked }
+}
+
+export const wroteUnder = (chosen: Chosen, label: string, words: string): Chosen => ({ ...chosen, picked: [label], underOptions: { ...chosen.underOptions, [label]: words } })
+
+export const boxAnswerOf = (data: Data, tendy: TendyId): BoxAnswer | null => {
+  const open = data.asks.filter((ask) => ask.from === tendy && ask.askedBy === "program")
+  const [only] = open
+  if (open.length !== 1 || only === undefined) return null
+  const [question] = only.questions
+  if (only.questions.length !== 1 || question === undefined || question.ownWords !== "shown") return null
+  return { ask: only.id, version: only.version, placeholder: `Enter answers “${question.question}”…` }
+}
+
+export const HIDDEN_WORDS = "your own words, kept hidden"
+
+export type AnsweredOptionView = { readonly key: string; readonly label: string; readonly consequence: string; readonly picked: boolean }
+
+export type AnsweredQuestionView = { readonly key: string; readonly words: string; readonly options: readonly AnsweredOptionView[]; readonly reply: string | null }
+
+export type AnsweredView = { readonly key: string; readonly who: AskWho; readonly title: string; readonly why: string | null; readonly said: string; readonly at: string; readonly questions: readonly AnsweredQuestionView[] }
+
+const CLEARED: Readonly<Record<Exclude<AskClosed, "answered">, string>> = { cleared: "Cleared by you", wrote: "Cleared when you wrote again", ran: "Cleared: Safety let the same call through" }
+
+const saidOf = (answered: AnsweredAsk): string =>
+  answered.closed === "answered" ? `You answered: ${answered.replies.map(replyWords).filter((words) => words !== "").join("; ")}` : CLEARED[answered.closed]
+
+const atOf = (answered: AnsweredAsk, now: number): string => (answered.closed === "answered" ? `answered ${whenWords(answered.at, now)}` : whenWords(answered.at, now))
+
+const ownWordsOf = (reply: KeptReply): string | null => {
+  if (reply.kind === "withheld") return HIDDEN_WORDS
+  const words = reply.words.trim()
+  return words === "" ? null : words
+}
+
+export const replyWords = (reply: KeptReply): string => {
+  const words = ownWordsOf(reply)
+  if (reply.kind === "words" || reply.kind === "withheld") return words ?? ""
+  const labels = reply.labels.join(", ")
+  return words === null ? labels : `${labels}, “${words}”`
+}
+
+export const answeredWords = (view: AskView, replies: readonly AskReply[]): string => replies.map((reply, at) => replyWords(keptReplyOf(view.questions[at]!.ownWords, reply))).join("; ")
+
+const pickedIn = (reply: KeptReply | undefined, label: string): boolean => (reply?.kind === "picked" || reply?.kind === "edited") && reply.labels.includes(label)
+
+const answeredReply = (reply: KeptReply | undefined): string | null => (reply === undefined ? null : ownWordsOf(reply))
+
+const answeredQuestionOf = (ask: Ask, question: Question, index: number, reply: KeptReply | undefined): AnsweredQuestionView => ({
+  key: `${ask.id}-${index}`,
+  words: question.question,
+  options: question.options.map((option, at) => ({ key: letterOf(at), label: option.label, consequence: option.consequence, picked: pickedIn(reply, option.label) })),
+  reply: answeredReply(reply),
+})
+
+const answeredViewOf = (data: Data, tendy: Tendy, answered: AnsweredAsk, now: number): AnsweredView => ({
+  key: answered.ask.id,
+  who: askWhoOf(data, tendy),
+  title: titleOf(answered.ask),
+  why: whyOf(answered.ask),
+  said: saidOf(answered),
+  at: atOf(answered, now),
+  questions: answered.ask.questions.map((question, index) => answeredQuestionOf(answered.ask, question, index, answered.replies[index])),
+})
+
+export const answeredBy = (data: Data, tendies: readonly TendyId[], now: number): readonly AnsweredView[] =>
+  [...data.answered]
+    .sort((one, other) => Date.parse(other.at) - Date.parse(one.at))
+    .flatMap((answered) => {
+      const tendy = tendies.includes(answered.ask.from) ? data.tendies.find((one) => one.id === answered.ask.from) : undefined
+      return tendy === undefined ? [] : [answeredViewOf(data, tendy, answered, now)]
+    })

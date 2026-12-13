@@ -1,0 +1,441 @@
+import { afterAll, describe, expect, test } from "bun:test"
+import { chmod, mkdir, mkdtemp, readdir, readFile, readlink, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+
+import { RoleId } from "../../../../packages/protocol/src/index"
+import { CallName } from "../../../../packages/tend/src/ids"
+import * as sdk from "../../../../packages/tend/src/index"
+import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
+import { realWorld } from "../../../../packages/world/src/real"
+import { loadCode, type CodeState } from "./index"
+import { realBuild } from "./real"
+import { POINTER_TEXT, pointsAt, type HeldSdk } from "./sdk"
+import type { Files } from "../../../../packages/world/src/index"
+
+const TREE: HeldSdk = { kind: "tree", root: resolve(import.meta.dir, "../../../..") }
+const SDK = { modules: { tend: sdk }, point: pointsAt(realWorld().files, TREE) }
+const never = new AbortController().signal
+const folders: string[] = []
+
+afterAll(async () => {
+  await Promise.all(folders.map((folder) => rm(folder, { recursive: true, force: true })))
+})
+
+const scratch = async (): Promise<string> => {
+  const folder = await mkdtemp(join(tmpdir(), "tend-loader-"))
+  folders.push(folder)
+  await mkdir(join(folder, "code/toolkits"), { recursive: true })
+  await mkdir(join(folder, "code/lib"), { recursive: true })
+  return folder
+}
+
+const TOOL = `import { defineToolkit, done } from "tend"
+import { says } from "../lib/says"
+
+export default defineToolkit({
+  id: "shelf",
+  name: "Shelf",
+  needs: "Needs nothing beside it.",
+  settings: [],
+  secrets: [],
+  tools: { count: { says, input: {}, onlyReads: true, call: async () => done("count", 0) } },
+  listens: [],
+  words: {}, publishes: {},
+  base: false,
+  supervises: null,
+  skills: [],
+  components: { desk: [] },
+  ended: async () => {},
+})
+`
+
+const helper = (says: string): string => `export const says = ${JSON.stringify(says)}\n`
+
+type Shelf = { readonly default: { readonly id: string; readonly tools: { readonly count: { readonly says: string } } }; readonly marker: unknown }
+
+const built = async (build: ReturnType<typeof realBuild>, entry: string): Promise<Shelf> => {
+  const answer = await build({ kind: "shipped", path: entry.slice(0, entry.indexOf("/toolkits/")) }, [entry], never)
+  if (answer.kind === "refused") throw new Error(answer.why)
+  const found = answer.entries.get(entry)
+  if (found?.kind !== "built") throw new Error(`${entry} was not built`)
+  return found.module as Shelf
+}
+
+const refusedIn = (state: CodeState): readonly string[] => state.folders.flatMap((folder) => (folder.kind === "refused" ? [folder.why] : folder.refused.map((one) => `${folder.folder.path}/${one.name}: ${one.why}`)))
+
+const filesIn = async (folder: string): Promise<readonly string[]> =>
+  (await readdir(folder, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()
+
+describe("the real build", () => {
+  test("a changed helper reloads the tool that imports it, under the same id", async () => {
+    const root = await scratch()
+    const entry = join(root, "code/toolkits/shelf.ts")
+    await writeFile(entry, TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    const build = realBuild(join(root, "builds"), SDK)
+    const first = await built(build, entry)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts every item."))
+    const second = await built(build, entry)
+    expect([first.default.tools.count.says, second.default.id, second.default.tools.count.says]).toEqual(["Counts.", "shelf", "Counts every item."])
+  })
+
+  test("the tend a built tool imports is the daemon's own copy, so its values pass the daemon's checks", async () => {
+    const root = await scratch()
+    const entry = join(root, "code/toolkits/shelf.ts")
+    await writeFile(entry, `${TOOL}export { defineToolkit as marker } from "tend"\n`)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    const shelf = await built(realBuild(join(root, "builds"), SDK), entry)
+    expect(shelf.marker).toBe(sdk.defineToolkit)
+  })
+
+  test("tend is what the running program holds, not a file: a toolkit built in a folder with no path to packages/tend gets the values it is handed, and its output names no file of the SDK", async () => {
+    const root = await scratch()
+    const entry = join(root, "code/toolkits/shelf.ts")
+    await writeFile(entry, `${TOOL}export { defineToolkit as marker } from "tend"\n`)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    const held = { ...sdk, defineToolkit: (tool: unknown) => ({ ...(tool as object), heldBy: "the running program" }) }
+    const shelf = await built(realBuild(join(root, "builds"), { ...SDK, modules: { tend: held } }), entry)
+    const outputs = (await readdir(join(root, "builds"), { recursive: true, withFileTypes: true })).filter((one) => one.isFile())
+    const texts = await Promise.all(outputs.map((one) => readFile(join(one.parentPath, one.name), "utf8")))
+    expect([shelf.marker === held.defineToolkit, shelf.default]).toMatchObject([true, { heldBy: "the running program" }])
+    expect(texts.filter((text) => text.includes("packages/tend") || text.includes(resolve(import.meta.dir, "../../../..")))).toEqual([])
+  })
+
+  test("a specifier under tend that the program does not hold is refused at the build, naming it", async () => {
+    const root = await scratch()
+    const entry = join(root, "code/toolkits/shelf.ts")
+    await writeFile(entry, `${TOOL}export { garden } from "tend/testing"\n`)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    const answer = await realBuild(join(root, "builds"), SDK)({ kind: "shipped", path: join(root, "code") }, [entry], never)
+    expect(answer.kind === "refused" ? answer.why.includes("tend/testing") : answer.kind).toBe(true)
+  })
+
+  test("a folder of yours that is built gets its tsconfig.json and this machine's .tend, and built again nothing in it is written", async () => {
+    const root = await scratch()
+    const entry = join(root, "code/toolkits/shelf.ts")
+    await writeFile(entry, TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    const real = realWorld().files
+    const touched: string[] = []
+    const files: Files = {
+      ...real,
+      writeAtomic: async (path, bytes) => { touched.push(path); await real.writeAtomic(path, bytes) },
+      placeNew: async (from, to) => { touched.push(to); return real.placeNew(from, to) },
+      symlink: async (original, link) => { touched.push(link); await real.symlink(original, link) },
+    }
+    const build = realBuild(join(root, "builds"), { ...SDK, point: pointsAt(files, TREE) })
+    const yours = { kind: "yours", path: join(root, "code") } as const
+    const first = await build(yours, [entry], never)
+    const once = touched.splice(0)
+    const second = await build(yours, [entry], never)
+    expect([first.kind, second.kind, once.length > 0, touched, await readFile(join(root, "code/tsconfig.json"), "utf8"), await readlink(join(root, "code/.tend/sdk"))]).toEqual(["built", "built", true, [], POINTER_TEXT, TREE.root])
+  })
+
+  test("a toolkit of yours that imports tend/testing is refused in words, though your folder's tsconfig points tend/testing at the SDK's files: a loaded toolkit gets tend alone, from the daemon", async () => {
+    const root = await scratch()
+    const entry = join(root, "code/toolkits/shelf.ts")
+    await writeFile(entry, `${TOOL}export { garden } from "tend/testing"\n`)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    const answer = await realBuild(join(root, "builds"), SDK)({ kind: "yours", path: join(root, "code") }, [entry], never)
+    const refused = answer.kind === "built" ? answer.entries.get(entry) : undefined
+    expect(refused?.kind === "refused" ? refused.why : answer.kind).toContain('tend/testing is not loaded with a toolkit or a role: they import from "tend", and "tend/testing" is for their tests')
+  })
+
+  test("a tsconfig.json of your own is left as it is, and one naming an SDK that is not on this machine, as a folder handed to another machine does, still builds against the tend the daemon holds", async () => {
+    const root = await scratch()
+    const entry = join(root, "code/toolkits/shelf.ts")
+    const yours = `{ "extends": "/Applications/Elsewhere.app/Contents/Resources/code/tsconfig.json" }\n`
+    await writeFile(entry, `${TOOL}export { defineToolkit as marker } from "tend"\n`)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await writeFile(join(root, "code/tsconfig.json"), yours)
+    const answer = await realBuild(join(root, "builds"), SDK)({ kind: "yours", path: join(root, "code") }, [entry], never)
+    const found = answer.kind === "built" ? answer.entries.get(entry) : undefined
+    const shelf = found?.kind === "built" ? (found.module as Shelf) : null
+    expect([shelf?.marker === sdk.defineToolkit, await readFile(join(root, "code/tsconfig.json"), "utf8")]).toEqual([true, yours])
+  })
+
+  test("an SDK carried beside the daemon that is not the one it was built with does not decide the load: your folder builds against the daemon's tend, and the build says what happened", async () => {
+    const root = await scratch()
+    const entry = join(root, "code/toolkits/shelf.ts")
+    await writeFile(entry, TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await mkdir(join(root, "app/code"), { recursive: true })
+    await writeFile(join(root, "app/code/tsconfig.json"), "{}\n")
+    const carried: HeldSdk = { kind: "carried", root: join(root, "app/code"), digest: "another" }
+    const answer = await realBuild(join(root, "builds"), { ...SDK, point: pointsAt(realWorld().files, carried) })({ kind: "yours", path: join(root, "code") }, [entry], never)
+    expect(answer.kind === "built" ? [answer.entries.get(entry)?.kind === "built", answer.notes] : answer).toEqual([true, [expect.stringContaining(`the SDK carried in ${join(root, "app/code")} is not the one this daemon was built with`)]])
+  })
+
+  test("a folder of yours Tend may not write in loads as it did, and the build says it could not be readied for tests", async () => {
+    const root = await scratch()
+    const entry = join(root, "code/toolkits/shelf.ts")
+    await writeFile(entry, TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await chmod(join(root, "code"), 0o555)
+    try {
+      const answer = await realBuild(join(root, "builds"), SDK)({ kind: "yours", path: join(root, "code") }, [entry], never)
+      expect(answer.kind === "built" ? [answer.entries.get(entry)?.kind === "built", answer.notes] : answer).toEqual([true, [expect.stringMatching(/^your folder could not be readied for tests: /)]])
+    } finally {
+      await chmod(join(root, "code"), 0o755)
+    }
+  })
+
+  test("a tool in a folder of its own is built from its index.ts with the files beside it, and answered under that path", async () => {
+    const root = await scratch()
+    const entry = join(root, "code/toolkits/shelf/index.ts")
+    await mkdir(join(root, "code/toolkits/shelf"), { recursive: true })
+    await writeFile(entry, TOOL.replace("../lib/says", "./says"))
+    await writeFile(join(root, "code/toolkits/shelf/says.ts"), helper("Counts the folder's items."))
+    const shelf = await built(realBuild(join(root, "builds"), SDK), entry)
+    expect([shelf.default.id, shelf.default.tools.count.says]).toEqual(["shelf", "Counts the folder's items."])
+  })
+
+  test("keeps only the last build's output", async () => {
+    const root = await scratch()
+    const entry = join(root, "code/toolkits/shelf.ts")
+    await writeFile(entry, TOOL)
+    const build = realBuild(join(root, "builds"), SDK)
+    for (const says of ["One.", "Two.", "Three."]) {
+      await writeFile(join(root, "code/lib/says.ts"), helper(says))
+      await built(build, entry)
+    }
+    const left = await filesIn(join(root, "builds"))
+    expect(left.length).toBe(1)
+    expect(left[0]!.startsWith("shelf-")).toBe(true)
+  })
+
+  test("the output of a folder that is gone, and output left by a daemon before this one, is removed at the next build; a folder still there keeps its own", async () => {
+    const root = await scratch()
+    const folderOf = async (name: string): Promise<string> => {
+      await mkdir(join(root, name, "toolkits"), { recursive: true })
+      await mkdir(join(root, name, "lib"), { recursive: true })
+      await writeFile(join(root, name, "toolkits", `${name}.ts`), TOOL)
+      await writeFile(join(root, name, "lib/says.ts"), helper("Counts."))
+      return join(root, name, "toolkits", `${name}.ts`)
+    }
+    const [first, second, kept] = [await folderOf("first"), await folderOf("second"), await folderOf("kept")]
+    await mkdir(join(root, "builds/left"), { recursive: true })
+    await writeFile(join(root, "builds/left/old-abc.js"), "export {}\n")
+    const build = realBuild(join(root, "builds"), SDK)
+    await built(build, kept)
+    await built(build, first)
+    const withFirst = await filesIn(join(root, "builds"))
+    await rm(join(root, "first"), { recursive: true })
+    await built(build, second)
+    expect([withFirst, await filesIn(join(root, "builds"))]).toEqual([
+      [expect.stringMatching(/^first-/), expect.stringMatching(/^kept-/)],
+      [expect.stringMatching(/^kept-/), expect.stringMatching(/^second-/)],
+    ])
+  })
+
+  test("a syntax error is refused naming the file it is in", async () => {
+    const root = await scratch()
+    const entry = join(root, "code/toolkits/shelf.ts")
+    await writeFile(entry, TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), "export const says = ")
+    const answer = await realBuild(join(root, "builds"), SDK)({ kind: "shipped", path: join(root, "code") }, [entry], never)
+    expect(answer.kind === "refused" ? answer.why.includes("/code/lib/says.ts:") : answer.kind).toBe(true)
+  })
+
+  test("your folder written before skills and carries: the refusal names each file and what to write in it", async () => {
+    const root = await scratch()
+    await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await mkdir(join(root, "code/roles"), { recursive: true })
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`)
+    await mkdir(join(root, "old/roles"), { recursive: true })
+    await writeFile(join(root, "old/roles/counter.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "counter", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })\n`)
+    await mkdir(join(root, "older/toolkits"), { recursive: true })
+    await writeFile(join(root, "older/toolkits/lamp.ts"), `import { defineToolkit, done } from "tend"\nexport default defineToolkit({ id: "lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, ended: async () => {} })\n`)
+    const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
+    const stop = new AbortController()
+    const loaded = await loadCode(world, realBuild(join(root, "builds"), SDK), async () => [join(root, "code"), join(root, "old"), join(root, "older")], [], stop.signal)
+    stop.abort()
+    if (loaded.kind === "refused") throw new Error("the shipped code did not load")
+    const refused = refusedIn(loaded.code.state())
+    expect(refused).toEqual([
+      `${join(root, "old/roles/counter.ts")}: role "counter": carries must be a list of the toolkits the role carries whole: [] when it carries none`,
+      `${join(root, "older/toolkits/lamp.ts")}: toolkit "lamp": skills must be a list of the skills every Tendy that carries this toolkit, or holds it as a base toolkit, holds, each { name, description, body }: [] when the toolkit gives none`,
+    ])
+  })
+
+  test("your folder written before components: the refusal names the file and what to write in it", async () => {
+    const root = await scratch()
+    await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await writeFile(join(root, "code/toolkits/board.ts"), `import { defineToolkit } from "tend"\nexport default defineToolkit({ id: "board", name: "Board", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: { garden: [] }, ended: async () => {} })\n`)
+    await mkdir(join(root, "code/roles"), { recursive: true })
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`)
+    await mkdir(join(root, "older/toolkits"), { recursive: true })
+    await writeFile(join(root, "older/toolkits/lamp.ts"), `import { defineToolkit, done } from "tend"\nexport default defineToolkit({ id: "lamp", name: "Lamp", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], ended: async () => {} })\n`)
+    await mkdir(join(root, "oldest/roles"), { recursive: true })
+    await writeFile(join(root, "oldest/roles/counter.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "counter", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })\n`)
+    const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
+    const stop = new AbortController()
+    const loaded = await loadCode(world, realBuild(join(root, "builds"), SDK), async () => [join(root, "code"), join(root, "older"), join(root, "oldest")], [], stop.signal)
+    stop.abort()
+    if (loaded.kind === "refused") throw new Error("the shipped code did not load")
+    expect(refusedIn(loaded.code.state())).toEqual([
+      `${join(root, "older/toolkits/lamp.ts")}: toolkit "lamp": components must be a record of components, each a list of regions: {} when the toolkit declares none`,
+      `${join(root, "oldest/roles/counter.ts")}: role "counter": template is named board now, and names the component the board starts from with its toolkit: write board: "board.garden" where you wrote template: "garden"`,
+    ])
+  })
+
+  test("a wrong region in a toolkit that was really built is refused in words naming its file, the toolkit, the component and the region", async () => {
+    const root = await scratch()
+    await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await mkdir(join(root, "code/roles"), { recursive: true })
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`)
+    await mkdir(join(root, "mine/toolkits"), { recursive: true })
+    const inner = `{ params: ["kind"], regions: [{ id: null, title: null, component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }] }`
+    const desk = `[{ id: "middle", title: null, component: "notes.inner", params: { kind: "todo" } }]`
+    await writeFile(join(root, "mine/toolkits/notes.ts"), `import { defineToolkit } from "tend"\nexport default defineToolkit({ id: "notes", name: "Notes", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: { kept: { shape: "list", every: 60000, params: ["kind"], read: async () => ({ from: "notes", items: [] }) } }, base: false, supervises: null, skills: [], components: { inner: ${inner}, desk: ${desk} }, ended: async () => {} })\n`)
+    const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
+    const stop = new AbortController()
+    const loaded = await loadCode(world, realBuild(join(root, "builds"), { ...SDK, point: async () => [] }), async () => [join(root, "code"), join(root, "mine")], [], stop.signal)
+    stop.abort()
+    if (loaded.kind === "refused") throw new Error(`the code did not load: ${loaded.why}`)
+    expect(refusedIn(loaded.code.state())).toEqual([`${join(root, "mine/toolkits/notes.ts")}: toolkit "notes": components.inner.regions holds region 1, where its id is written as words, not null`])
+  })
+
+  test("your folder written before a toolkit named itself in words: the refusal names the file and what to write in it", async () => {
+    const root = await scratch()
+    await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await mkdir(join(root, "code/roles"), { recursive: true })
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`)
+    await mkdir(join(root, "older/toolkits"), { recursive: true })
+    await writeFile(join(root, "older/toolkits/lamp.ts"), `import { defineToolkit, done } from "tend"\nexport default defineToolkit({ id: "lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })\n`)
+    const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
+    const stop = new AbortController()
+    const loaded = await loadCode(world, realBuild(join(root, "builds"), SDK), async () => [join(root, "code"), join(root, "older")], [], stop.signal)
+    stop.abort()
+    if (loaded.kind === "refused") throw new Error("the shipped code did not load")
+    expect(refusedIn(loaded.code.state())).toEqual([
+      `${join(root, "older/toolkits/lamp.ts")}: toolkit "lamp": name must be the toolkit's name in the words a person reads, as name: "Pull requests" for a toolkit with the id pr`,
+    ])
+  })
+
+  test("your folder written before a toolkit said what it needs: the refusal names its folder and what to write in it", async () => {
+    const root = await scratch()
+    await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await mkdir(join(root, "code/roles"), { recursive: true })
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`)
+    await mkdir(join(root, "older/toolkits/lamp"), { recursive: true })
+    await writeFile(join(root, "older/toolkits/lamp/index.ts"), `import { defineToolkit, done } from "tend"\nexport default defineToolkit({ id: "lamp", name: "Lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })\n`)
+    const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
+    const stop = new AbortController()
+    const loaded = await loadCode(world, realBuild(join(root, "builds"), SDK), async () => [join(root, "code"), join(root, "older")], [], stop.signal)
+    stop.abort()
+    if (loaded.kind === "refused") throw new Error("the shipped code did not load")
+    expect(refusedIn(loaded.code.state())).toEqual([
+      `${join(root, "older/toolkits/lamp")}: toolkit "lamp": needs must say in a sentence what this toolkit needs beside it to work, which another Tendy reads before it sets the toolkit up, as needs: "Carried by the head of a garden with pr and github; the garden needs a repository and Automations on", or needs: "Needs nothing beside it."`,
+    ])
+  })
+
+  test("your folder written before a list's fields had words, when and trims: the refusal names each file and what to write in it", async () => {
+    const root = await scratch()
+    await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await mkdir(join(root, "code/roles"), { recursive: true })
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`)
+    const listing = (id: string, field: string): string =>
+      `import { defineToolkit } from "tend"\nexport default defineToolkit({ id: "${id}", name: "Lamp", needs: "Needs nothing beside it.", settings: [{ id: "${id}.shades", label: "Shades", default: [], control: { kind: "list", titledBy: "tone", shows: [], starts: { tone: "" }, fields: [${field}] }, refuses: () => null, critical: null }], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })\n`
+    const older = {
+      worded: listing("worded", `{ path: ["tone"], label: "Tone", control: { kind: "select", options: ["warm", "cold"] }, when: null }`),
+      whened: listing("whened", `{ path: ["tone"], label: "Tone", control: { kind: "text", trims: true } }`),
+      trimmed: listing("trimmed", `{ path: ["tone"], label: "Tone", control: { kind: "text" }, when: null }`),
+    }
+    await Promise.all(
+      Object.entries(older).map(async ([folder, source]) => {
+        await mkdir(join(root, `${folder}/toolkits`), { recursive: true })
+        await writeFile(join(root, `${folder}/toolkits/lamp.ts`), source)
+      }),
+    )
+    const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
+    const stop = new AbortController()
+    const loaded = await loadCode(world, realBuild(join(root, "builds"), SDK), async () => [join(root, "code"), ...Object.keys(older).map((folder) => join(root, folder))], [], stop.signal)
+    stop.abort()
+    if (loaded.kind === "refused") throw new Error("the shipped code did not load")
+    const refused = refusedIn(loaded.code.state())
+    expect(refused).toEqual([
+      `${join(root, "worded/toolkits/lamp.ts")}: toolkit "worded": settings[0].control.fields[0].control.options[0] has no words: a select says what a person calls each option, like options: [{ value: "readOnlyGit", words: "Read-only git" }]`,
+      `${join(root, "whened/toolkits/lamp.ts")}: toolkit "whened": settings[0].control.fields[0].when is missing: a field says when it applies, null for always, or the field and values it applies at, like when: { path: ["grants", "kind"], is: ["allow", "refuse"] }`,
+      `${join(root, "trimmed/toolkits/lamp.ts")}: toolkit "trimmed": settings[0].control.fields[0].control.trims is missing: a text field says whether what is typed is trimmed, true for a name, an address or a path and false for a person's own words, like control: { kind: "text", trims: true }`,
+    ])
+  })
+
+  test("your folder with one toolkit that does not build beside one that does: the one that builds serves its tool, and the other is listed refused by name with the build's words", async () => {
+    const root = await scratch()
+    await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await mkdir(join(root, "code/roles"), { recursive: true })
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`)
+    await mkdir(join(root, "mine/toolkits/lamp"), { recursive: true })
+    await writeFile(join(root, "mine/toolkits/lamp/index.ts"), `import { defineToolkit, done } from "tend"\nexport default defineToolkit({ id: "lamp", name: "Lamp", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })\n`)
+    await writeFile(join(root, "mine/toolkits/kettle.ts"), "export default defineToolkit({ id: \n")
+    const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
+    const stop = new AbortController()
+    const loaded = await loadCode(world, realBuild(join(root, "builds"), { ...SDK, point: async () => [] }), async () => [join(root, "code"), join(root, "mine")], [], stop.signal)
+    stop.abort()
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    const line = loaded.code.state().folders[1]
+    const said = line?.kind === "current" ? line.refused.map((one) => [one.name, one.why.includes(`${join(root, "mine/toolkits/kettle.ts")}:`)]) : line?.why
+    expect([line?.kind, said, await loaded.code.now().tool(CallName.spelled("lamp.light"))?.call({} as never, {})]).toEqual(["current", [["toolkits/kettle.ts", true]], sdk.done("lit", true)] as never)
+  })
+
+  test("a toolkit of yours that imports a refused sibling by path is refused naming it, whether the sibling does not build or declares something faulty, and a toolkit that imports none still serves", async () => {
+    const root = await scratch()
+    await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await mkdir(join(root, "code/roles"), { recursive: true })
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`)
+    const kit = (id: string, name: string, head: string) => `import { defineToolkit, done } from "tend"\n${head}\nexport default defineToolkit({ id: "${id}", name: "${name}", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { ask: { says: "Asks.", input: {}, onlyReads: true, call: async () => done("asked", true) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })\n`
+    for (const id of ["broken", "nameless", "plans", "tasks", "lamp"]) await mkdir(join(root, `mine/toolkits/${id}`), { recursive: true })
+    await writeFile(join(root, "mine/toolkits/broken/index.ts"), "export const asked = \n")
+    await writeFile(join(root, "mine/toolkits/nameless/index.ts"), kit("nameless", "", "export const asked = true"))
+    await writeFile(join(root, "mine/toolkits/plans/index.ts"), kit("plans", "Plans", `import { asked } from "../broken/index"\nexport const again = asked`))
+    await writeFile(join(root, "mine/toolkits/tasks/index.ts"), kit("tasks", "Tasks", `import { asked } from "../nameless/index"\nexport const again = asked`))
+    await writeFile(join(root, "mine/toolkits/lamp/index.ts"), kit("lamp", "Lamp", ""))
+    const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
+    const stop = new AbortController()
+    const loaded = await loadCode(world, realBuild(join(root, "builds"), { ...SDK, point: async () => [] }), async () => [join(root, "code"), join(root, "mine")], [], stop.signal)
+    stop.abort()
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    const line = loaded.code.state().folders[1]
+    expect([line?.kind === "current" ? line.refused.map((one) => [one.name, one.name === "toolkits/broken" || one.name === "toolkits/nameless" ? "its own" : one.why]) : line?.why, loaded.code.now().toolkits().map((toolkit) => toolkit.id)]).toEqual([
+      [
+        ["toolkits/broken", "its own"],
+        ["toolkits/nameless", "its own"],
+        ["toolkits/plans", "imports toolkits/broken, which is refused"],
+        ["toolkits/tasks", "imports toolkits/nameless, which is refused"],
+      ],
+      ["lamp", "shelf"],
+    ] as never)
+  })
+
+  test("your folder beside the shipped one: with one entry broken, the shipped code and the entry beside it load and the refusal names the file and line; built, each folder keeps its own output", async () => {
+    const root = await scratch()
+    await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await mkdir(join(root, "code/roles"), { recursive: true })
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`)
+    await mkdir(join(root, "mine/roles"), { recursive: true })
+    await writeFile(join(root, "mine/roles/counter.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "counter", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })\n`)
+    await writeFile(join(root, "mine/roles/broken.ts"), "export default defineRole({ id: \n")
+    const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
+    const stop = new AbortController()
+    const broken = await loadCode(world, realBuild(join(root, "builds"), SDK), async () => [join(root, "code"), join(root, "mine")], [], stop.signal)
+    await rm(join(root, "mine/roles/broken.ts"))
+    const built = await loadCode(world, realBuild(join(root, "builds"), SDK), async () => [join(root, "code"), join(root, "mine")], [], stop.signal)
+    stop.abort()
+    if (broken.kind === "refused" || built.kind === "refused") throw new Error("the shipped code did not load")
+    const refused = refusedIn(broken.code.state())
+    expect([broken.code.now().roles().map((role) => role.id), refused.length, refused[0]?.includes(`${join(root, "mine/roles/broken.ts")}:`)]).toEqual([["gardener", "counter"], 1, true] as never)
+    expect([built.code.state().kind, built.code.now().listing(RoleId.spelled("counter")).map((one) => one.call)]).toEqual(["current", ["shelf.count"]] as never)
+    expect(await filesIn(join(root, "builds"))).toEqual([expect.stringMatching(/^counter-/), expect.stringMatching(/^gardener-/), expect.stringMatching(/^shelf-/)])
+  })
+})

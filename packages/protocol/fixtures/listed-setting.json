@@ -1,0 +1,344 @@
+[
+  {
+    "setting": {
+      "id": "appearance.theme",
+      "path": [],
+      "label": "Theme",
+      "value": "dark",
+      "control": {
+        "kind": "select",
+        "options": [
+          {
+            "value": "light",
+            "words": "Light"
+          },
+          {
+            "value": "dark",
+            "words": "Dark"
+          }
+        ]
+      }
+    },
+    "heading": "Tend",
+    "chosen": true,
+    "from": {
+      "kind": "chosen",
+      "at": "home"
+    },
+    "above": {
+      "kind": "default"
+    },
+    "critical": null,
+    "aboveValue": "light",
+    "default": "light",
+    "items": null
+  },
+  {
+    "setting": {
+      "id": "agents.sound",
+      "path": [],
+      "label": "Sound",
+      "value": true,
+      "control": {
+        "kind": "toggle"
+      }
+    },
+    "heading": "Agents",
+    "chosen": false,
+    "from": {
+      "kind": "chosen",
+      "at": "payments"
+    },
+    "above": {
+      "kind": "chosen",
+      "at": "home"
+    },
+    "critical": null,
+    "aboveValue": true,
+    "default": false,
+    "items": null
+  },
+  {
+    "setting": {
+      "id": "calendar.token",
+      "path": [],
+      "label": "Calendar token",
+      "value": null,
+      "control": {
+        "kind": "secret"
+      }
+    },
+    "heading": "Calendar",
+    "chosen": true,
+    "from": {
+      "kind": "chosen",
+      "at": "home"
+    },
+    "above": {
+      "kind": "default"
+    },
+    "critical": null,
+    "aboveValue": null,
+    "default": null,
+    "items": null
+  },
+  {
+    "setting": {
+      "id": "hours.token",
+      "path": [],
+      "label": "Hours token",
+      "value": null,
+      "control": {
+        "kind": "secret"
+      }
+    },
+    "heading": "Working hours",
+    "chosen": false,
+    "from": {
+      "kind": "default"
+    },
+    "above": {
+      "kind": "default"
+    },
+    "critical": null,
+    "aboveValue": null,
+    "default": null,
+    "items": null
+  },
+  {
+    "setting": {
+      "id": "fence.builder",
+      "path": [],
+      "label": "builder's fence",
+      "value": null,
+      "control": {
+        "kind": "json"
+      }
+    },
+    "heading": "Builder",
+    "chosen": false,
+    "from": {
+      "kind": "default"
+    },
+    "above": {
+      "kind": "default"
+    },
+    "critical": null,
+    "aboveValue": null,
+    "default": null,
+    "items": null
+  },
+  {
+    "setting": {
+      "id": "safety-rules.decisions",
+      "path": [],
+      "label": "What Safety allows or refuses",
+      "value": [
+        {
+          "says": "Run the tests"
+        },
+        {
+          "says": "Read the docs"
+        }
+      ],
+      "control": {
+        "kind": "list",
+        "titledBy": "says",
+        "shows": [],
+        "starts": {
+          "says": "",
+          "role": null,
+          "until": ""
+        },
+        "fields": [
+          {
+            "path": ["says"],
+            "label": "Says",
+            "control": {
+              "kind": "text",
+              "trims": false
+            },
+            "when": null
+          },
+          {
+            "path": ["role"],
+            "label": "Role",
+            "control": {
+              "kind": "role",
+              "none": "Every role"
+            },
+            "when": null
+          },
+          {
+            "path": ["until"],
+            "label": "Until",
+            "control": {
+              "kind": "moment"
+            },
+            "when": null
+          }
+        ]
+      }
+    },
+    "heading": "Safety rules",
+    "chosen": true,
+    "from": {
+      "kind": "chosen",
+      "at": "payments"
+    },
+    "above": {
+      "kind": "chosen",
+      "at": "home"
+    },
+    "critical": null,
+    "aboveValue": [
+      {
+        "says": "Read the docs"
+      }
+    ],
+    "default": [],
+    "items": [
+      {
+        "value": {
+          "says": "Run the tests"
+        },
+        "from": {
+          "kind": "chosen",
+          "at": "payments"
+        }
+      },
+      {
+        "value": {
+          "says": "Read the docs"
+        },
+        "from": {
+          "kind": "chosen",
+          "at": "home"
+        }
+      }
+    ]
+  },
+  {
+    "setting": {
+      "id": "code.own",
+      "path": [],
+      "label": "Your folder",
+      "value": "/Users/you/tend-code",
+      "control": {
+        "kind": "folder"
+      }
+    },
+    "heading": "Tend",
+    "chosen": true,
+    "from": {
+      "kind": "chosen",
+      "at": "home"
+    },
+    "above": {
+      "kind": "default"
+    },
+    "critical": null,
+    "aboveValue": "",
+    "default": "",
+    "items": null
+  },
+  {
+    "setting": {
+      "id": "builder.repository",
+      "path": [],
+      "label": "Repository",
+      "value": "git@github.com:you/shelf.git",
+      "control": {
+        "kind": "repository"
+      }
+    },
+    "heading": "Builder",
+    "chosen": true,
+    "from": {
+      "kind": "chosen",
+      "at": "home"
+    },
+    "above": {
+      "kind": "default"
+    },
+    "critical": null,
+    "aboveValue": "",
+    "default": "",
+    "items": null
+  },
+  {
+    "setting": {
+      "id": "databases.maxRunning",
+      "path": [],
+      "label": "Most databases",
+      "value": 8,
+      "control": {
+        "kind": "count",
+        "least": 1,
+        "most": 100
+      }
+    },
+    "heading": "Databases",
+    "chosen": true,
+    "from": {
+      "kind": "chosen",
+      "at": "home"
+    },
+    "above": {
+      "kind": "default"
+    },
+    "critical": null,
+    "aboveValue": 8,
+    "default": 8,
+    "items": null
+  },
+  {
+    "setting": {
+      "id": "databases.idleLimit",
+      "path": [],
+      "label": "Idle limit",
+      "value": 7200000,
+      "control": {
+        "kind": "duration",
+        "least": 60000
+      }
+    },
+    "heading": "Databases",
+    "chosen": true,
+    "from": {
+      "kind": "chosen",
+      "at": "home"
+    },
+    "above": {
+      "kind": "default"
+    },
+    "critical": null,
+    "aboveValue": 7200000,
+    "default": 7200000,
+    "items": null
+  },
+  {
+    "setting": {
+      "id": "tunnels.host",
+      "path": [],
+      "label": "Remote machine",
+      "value": "devbox",
+      "control": {
+        "kind": "sshHost"
+      }
+    },
+    "heading": "Tunnels",
+    "chosen": true,
+    "from": {
+      "kind": "chosen",
+      "at": "home"
+    },
+    "above": {
+      "kind": "default"
+    },
+    "critical": null,
+    "aboveValue": "",
+    "default": "",
+    "items": null
+  }
+]

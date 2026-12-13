@@ -1,0 +1,17 @@
+[
+  {
+    "tendy": "home",
+    "id": "appearance.theme",
+    "path": [],
+    "value": "light"
+  },
+  {
+    "tendy": "payments",
+    "id": "plan.columns",
+    "path": [
+      "build",
+      "auto"
+    ],
+    "value": false
+  }
+]

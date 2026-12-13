@@ -1,0 +1,30 @@
+{
+  "drawings": [
+    "apps/app/src/descriptions/place.tsx -> apps/app/src/descriptions/parts/menu/listed.tsx",
+    "apps/app/src/descriptions/place.tsx -> apps/app/src/descriptions/parts/overlay/covering.tsx",
+    "apps/app/src/frame/next-dialog.tsx -> apps/app/src/descriptions/parts/press/press.tsx",
+    "apps/app/src/frame/theme-press.tsx -> apps/app/src/descriptions/parts/press/press.tsx",
+    "apps/app/src/kit-page/box.tsx -> apps/app/src/descriptions/parts/fields.tsx",
+    "apps/app/src/kit-page/box.tsx -> apps/app/src/descriptions/parts/menu/listed.tsx",
+    "apps/app/src/kit-page/box.tsx -> apps/app/src/descriptions/parts/overlay/covering.tsx",
+    "apps/app/src/kit-page/box.tsx -> apps/app/src/descriptions/parts/press/press.tsx",
+    "apps/app/src/kit-page/kit-page.tsx -> apps/app/src/descriptions/parts/press/press.tsx",
+    "apps/app/src/kit-page/kit-page.tsx -> apps/app/src/descriptions/parts/routefield/routefield.tsx",
+    "apps/app/src/overlay/overlay-settings.tsx -> apps/app/src/descriptions/parts/fields.tsx"
+  ],
+  "host": [
+    "apps/app/src/garden-app.tsx -> apps/app/src/archive/restore.ts",
+    "apps/app/src/garden-app.tsx -> apps/app/src/archive/use-archived-while-open.ts",
+    "apps/app/src/garden-app.tsx -> apps/app/src/kit-page/kit-page.tsx",
+    "apps/app/src/garden-app.tsx -> apps/app/src/kit/folder-picker.tsx",
+    "apps/app/src/garden-app.tsx -> apps/app/src/kit/icons.tsx",
+    "apps/app/src/garden-app.tsx -> apps/app/src/kit/offered.ts",
+    "apps/app/src/garden-app.tsx -> apps/app/src/kit/primitives.tsx",
+    "apps/app/src/garden-app.tsx -> apps/app/src/kit/refusal.tsx",
+    "apps/app/src/garden-app.tsx -> apps/app/src/kit/timers.ts",
+    "apps/app/src/garden-app.tsx -> apps/app/src/palette/palette.tsx",
+    "apps/app/src/garden-app.tsx -> apps/app/src/palette/use-palette-history.ts",
+    "apps/app/src/garden-app.tsx -> apps/app/src/settings/appearance.ts",
+    "apps/app/src/garden-app.tsx -> apps/app/src/spawn/spawn.tsx"
+  ]
+}

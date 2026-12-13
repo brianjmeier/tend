@@ -1,0 +1,316 @@
+import { decodeWith, flag, list, nullable, outcomeOf, refusal, refusesNothing, struct, text, whole, words, type Json, type Outcome, type SettingDeclaration, type Tend } from "tend"
+
+import { client, type Client } from "../github/client"
+import { loginKey, sameLogin, tends, type Author, type CheckSeen, type PrFacts, type Review } from "../github/facts"
+import { reviewsBy } from "../github/pulls"
+import type { Tended } from "./tender"
+import { askedSince, BOT_NUDGE, short } from "./landing"
+import { fresh, readRefusal, type PrRef, type Refused } from "./reads"
+import { change, readRecord, type PrRecord } from "./record"
+import { blank, commentsPath, invalid, lost, sentOnce, urlOf, wrote, wroteRefusal, type Wrote } from "./send"
+
+export const NUDGE_AFTER_MINUTES = ["15", "30", "60"] as const
+
+type NudgeAfter = (typeof NUDGE_AFTER_MINUTES)[number]
+
+const NUDGE_AFTER_WORDS: Readonly<Record<NudgeAfter, string>> = { "15": "15 minutes", "30": "30 minutes", "60": "An hour" }
+
+export const NUDGE_AFTER = "pr.botNudgeAfter"
+
+export const NUDGE_AFTER_SETTING: SettingDeclaration = {
+  id: NUDGE_AFTER,
+  label: "How old a head is, its checks green, before the review bot is asked",
+  default: "15",
+  control: { kind: "select", options: NUDGE_AFTER_MINUTES.map((value) => ({ value, words: NUDGE_AFTER_WORDS[value] })) },
+  refuses: refusesNothing,
+  critical: null,
+}
+
+const MINUTE_MS = 60_000
+
+const AT_WORK = /\b(review in progress|reviewing|currently processing|is working|working on it|nothing to review|no (?:new )?(?:changes|files) to review|review (?:was )?skipped)\b/i
+
+const NAMED = /(?<![\p{L}\p{N}._-])@([a-z\d](?:[a-z\d-]*[a-z\d])?(?:\[bot\])?)/giu
+
+export const RETRY_AFTER_MS = 15 * MINUTE_MS
+
+export const MOST_ASKS = 3
+
+const SETTLED: Outcome = { kind: "settled" }
+
+const RESOLVE_BOT = "pr.resolveBot"
+
+const ASK_BOT = "pr.askBot"
+
+export const BOT_ASK = "pr.botAsk"
+
+const NAME_THE_BOT = 'Name the review bot once with @, as in "@lint-owl review".'
+
+const namedIn = (ask: string): readonly string[] => [...ask.matchAll(NAMED)].map((one) => one[1] ?? "")
+
+const refusesUnnamed = (value: Json): string | null => {
+  if (typeof value !== "string") return NAME_THE_BOT
+  return value.trim() === "" || namedIn(value).length === 1 ? null : NAME_THE_BOT
+}
+
+export const BOT_ASK_SETTING: SettingDeclaration = { id: BOT_ASK, label: "The comment that asks the review bot to review a head, up to three times, 15 minutes apart", default: "", control: { kind: "text", trims: true }, refuses: refusesUnnamed, critical: { why: "it is posted on pull requests in your name" } }
+
+const isBot = (facts: PrFacts, who: Author): boolean => who.bot && !tends(facts, who)
+
+const lastOfEachBot = (facts: PrFacts): readonly string[] => [...new Map(facts.comments.filter((one) => isBot(facts, one.by)).map((one) => [loginKey(one.by.login), one.body])).values()]
+
+export const nudgeStop = (facts: PrFacts, record: PrRecord, nudge: string, now: number, afterMs: number): string | null => {
+  if (facts.state !== "open") return `it is ${facts.state}`
+  if (facts.ci !== "green") return "its checks are not green at the head"
+  if (facts.headAt === null || now - Date.parse(facts.headAt) < afterMs) return "its head is younger than the age that asks again"
+  const review = [...facts.reviews].reverse().find((one) => isBot(facts, one.by)) ?? null
+  if (review !== null && review.head === facts.head) return "the review bot already reviewed the head"
+  if (lastOfEachBot(facts).some((body) => AT_WORK.test(body))) return "a review bot's last comment says it is at work or has nothing to review"
+  if (record.nudged === facts.head || askedSince(facts, nudge)) return "someone asked the review bot since the push"
+  if (record.nudgeRefused === facts.head) return "the ask was refused at this head, and the Tendy it was made for was told"
+  return null
+}
+
+export const afterMsOf = (tend: Tend): number | null => {
+  const read = tend.setting(NUDGE_AFTER, words(NUDGE_AFTER_MINUTES))
+  return read.kind === "value" ? Number(read.value) * MINUTE_MS : null
+}
+
+export const refusedLetter = (tended: Tended, head: string, why: string): string => `The review bot was not asked again on ${tended.link} at ${short(head)}: ${why}`
+
+const callOnClock = async (tend: Tend, tended: Tended, head: string, call: string, letter: (why: string) => string): Promise<Outcome> => {
+  const asked = await tend.call(call, { owner: tended.owner, repo: tended.repo, number: tended.number })
+  if (asked.kind !== "refused") return outcomeOf(asked)
+  if (tend.caller.who.kind !== "tendy") return SETTLED
+  const told = await tend.mail(tend.caller.who.tendy, letter(asked.refusal.why))
+  if (told.kind !== "done") return outcomeOf(told)
+  await change(tend, tended, (now) => ({ record: { ...now, nudgeRefused: head }, value: null }))
+  return SETTLED
+}
+
+export const nudgeOnClock = async (tend: Tend, tended: Tended, facts: PrFacts, record: PrRecord, nudge: string): Promise<Outcome> => {
+  const afterMs = afterMsOf(tend)
+  if (afterMs === null || nudgeStop(facts, record, nudge, tend.world.clock.now(), afterMs) !== null) return SETTLED
+  return callOnClock(tend, tended, facts.head, RESOLVE_BOT, (why) => refusedLetter(tended, facts.head, why))
+}
+
+export const botOf = (ask: string): string | null => {
+  const named = namedIn(ask)
+  return named.length === 1 ? (named[0] ?? null) : null
+}
+
+type Due = Omit<PrFacts, "comments" | "threads" | "reviews">
+
+type BotSeen = { readonly whole: boolean; readonly heads: readonly string[] }
+
+type Slot = { readonly at: number; readonly sent: boolean }
+
+export type Asks = { readonly head: string; readonly slots: readonly Slot[] }
+
+const ASKS_PREFIX = "bot-asks:"
+
+const asksKey = (ref: PrRef): string => `${ASKS_PREFIX}${ref.owner.toLowerCase()}/${ref.repo.toLowerCase()}#${ref.number}`
+
+const keptAsks = nullable(struct<Asks>({ head: text, slots: list(struct<Slot>({ at: whole, sent: flag })) }))
+
+type Moved<T> = { readonly kind: "moved"; readonly value: T } | Refused
+
+const unreadable = (key: string, why: string): Refused => ({ kind: "refused", refusing: "invalid", why: `what pr keeps under ${key} does not read as this version's asks (${why}), so it is left as it is` })
+
+const readAsks = async (tend: Pick<Tend, "store">, ref: PrRef): Promise<Moved<Asks | null>> => {
+  const key = asksKey(ref)
+  const read = decodeWith(keptAsks, await tend.store.get(key))
+  return read.kind === "decoded" ? { kind: "moved", value: read.value } : unreadable(key, read.why)
+}
+
+const changeAsks = async <T>(tend: Pick<Tend, "store">, ref: PrRef, move: (asks: Asks | null) => { readonly asks: Asks | null; readonly value: T }): Promise<Moved<T>> => {
+  const key = asksKey(ref)
+  const outcome: { moved: Moved<T> | null } = { moved: null }
+  const written = await tend.store.update(key, (now) => {
+    const read = decodeWith(keptAsks, now)
+    if (read.kind !== "decoded") {
+      outcome.moved = unreadable(key, read.why)
+      return now
+    }
+    const moved = move(read.value)
+    outcome.moved = { kind: "moved", value: moved.value }
+    return moved.asks
+  })
+  if (written.kind === "closed") return { kind: "refused", refusing: "unreachable", why: `the call ended before pr could keep ${key}; nothing was kept` }
+  return outcome.moved ?? { kind: "refused", refusing: "unreachable", why: `the store did not change ${key}` }
+}
+
+const slotsAt = (asks: Asks | null, head: string): readonly Slot[] => (asks !== null && asks.head === head ? asks.slots : [])
+
+const lastAskYoung = (slots: readonly Slot[], now: number): boolean => slots.length > 0 && now - (slots.at(-1)?.at ?? now) < RETRY_AFTER_MS
+
+const othersGreen = (checks: readonly CheckSeen[], bot: string): boolean => checks.every((one) => one.ci === "green" || (one.by !== null && sameLogin(one.by, bot)))
+
+const botRunning = (checks: readonly CheckSeen[], bot: string): boolean => checks.some((one) => one.ci === "running" && one.by !== null && sameLogin(one.by, bot))
+
+const botStop = (facts: Due, seen: BotSeen, bot: string): string | null => {
+  const at = short(facts.head)
+  if (facts.state !== "open") return `it is ${facts.state}`
+  if (!seen.whole) return `GitHub lists only part of the review bot's reviews at ${at}, so a review by the bot there cannot be ruled out`
+  if (facts.checks === null) return `it has more checks than GitHub lists at ${at}, so the review bot's own cannot be told apart from the others`
+  if (botRunning(facts.checks, bot)) return `the review bot's own check is running at ${at}`
+  if (!othersGreen(facts.checks, bot)) return `a check other than the review bot's own is not done and green at ${at}`
+  if (seen.heads.includes(facts.head)) return `the review bot already reviewed ${at}`
+  return null
+}
+
+const askGates = (facts: Due, seen: BotSeen, bot: string, now: number, afterMs: number): string | null => {
+  const at = short(facts.head)
+  const stop = botStop(facts, seen, bot)
+  if (stop !== null) return stop
+  if (facts.draft) return `it is a draft at ${at}`
+  if (facts.mergeable === "CONFLICTING") return `it has conflicts at ${at}`
+  if (facts.headAt === null || now - Date.parse(facts.headAt) < afterMs) return `its head ${at} is younger than the age that asks the review bot`
+  return null
+}
+
+const askCount = (head: string, slots: readonly Slot[], now: number): string | null => {
+  if (slots.length >= MOST_ASKS) return `the review bot was asked three times at ${short(head)}`
+  if (lastAskYoung(slots, now)) return `the last ask at ${short(head)} is less than 15 minutes old`
+  return null
+}
+
+const resolveDue = (facts: Due, seen: BotSeen, asks: Asks | null, bot: string, now: number): boolean => {
+  const slots = slotsAt(asks, facts.head)
+  return slots.filter((one) => one.sent).length >= MOST_ASKS && !lastAskYoung(slots, now) && botStop(facts, seen, bot) === null
+}
+
+const atWork = (facts: PrFacts): boolean => lastOfEachBot(facts).some((body) => AT_WORK.test(body))
+
+const theBot = (bot: string) => (one: Review): boolean => one.by.bot && sameLogin(one.by.login, bot)
+
+const botHeads = (reviews: readonly Review[], bot: string): readonly string[] => reviews.filter(theBot(bot)).flatMap((one) => (one.head === null ? [] : [one.head]))
+
+const seenOf = async (github: Client, ref: PrRef, facts: PrFacts, bot: string): Promise<{ readonly kind: "seen"; readonly seen: BotSeen } | Refused> => {
+  const read = await reviewsBy(github, ref, ref.number, loginKey(bot))
+  if (read.kind === "fault") return readRefusal(ref, read.fault)
+  return { kind: "seen", seen: { whole: read.value.whole && (read.value.reviews.some(theBot(bot)) || facts.whole), heads: botHeads([...read.value.reviews, ...facts.reviews], bot) } }
+}
+
+export type BotNext =
+  | { readonly kind: "reviewed" }
+  | { readonly kind: "young"; readonly asked: number; readonly ms: number }
+  | { readonly kind: "resolves"; readonly asked: number }
+  | { readonly kind: "used"; readonly asked: number }
+  | { readonly kind: "asks"; readonly asked: number; readonly stop: string | null }
+
+export type BotLook = { readonly bot: string; readonly next: BotNext }
+
+const resolvingOf = (facts: PrFacts, record: PrRecord, resolve: string): boolean => resolve !== "" && record.nudged !== facts.head && !askedSince(facts, resolve) && !atWork(facts)
+
+const botNext = (facts: PrFacts, seen: BotSeen, asks: Asks | null, bot: string, now: number, afterMs: number, resolving: boolean): BotNext => {
+  if (seen.heads.includes(facts.head)) return { kind: "reviewed" }
+  const slots = slotsAt(asks, facts.head)
+  const last = slots.at(-1)?.at ?? null
+  if (last !== null && lastAskYoung(slots, now)) return { kind: "young", asked: slots.length, ms: last + RETRY_AFTER_MS - now }
+  if (slots.length >= MOST_ASKS) return resolving && resolveDue(facts, seen, asks, bot, now) ? { kind: "resolves", asked: slots.length } : { kind: "used", asked: slots.length }
+  return { kind: "asks", asked: slots.length, stop: askGates(facts, seen, bot, now, afterMs) }
+}
+
+export const botLookAt = (facts: PrFacts, record: PrRecord, bot: string, asks: Asks | null, now: number, afterMs: number, resolve: string): BotLook => ({
+  bot: loginKey(bot),
+  next: botNext(facts, { whole: facts.whole, heads: botHeads(facts.reviews, bot) }, asks, bot, now, afterMs, resolvingOf(facts, record, resolve)),
+})
+
+export const botLookOf = async (tend: Tend, ref: PrRef, facts: PrFacts, record: PrRecord): Promise<BotLook | null> => {
+  const bot = botOf(settingOf(tend, BOT_ASK))
+  const afterMs = afterMsOf(tend)
+  if (bot === null || afterMs === null) return null
+  const asks = await readAsks(tend, ref)
+  return botLookAt(facts, record, bot, asks.kind === "moved" ? asks.value : null, tend.world.clock.now(), afterMs, settingOf(tend, BOT_NUDGE))
+}
+
+export const settingOf = (tend: Tend, id: string): string => {
+  const read = tend.setting(id, text)
+  return read.kind === "value" ? read.value.trim() : ""
+}
+
+const nothing = (ref: PrRef, why: string): Wrote => wrote({ posted: null, done: `#${ref.number}: ${why}; nothing was posted` })
+
+const claimed = (asks: Asks | null, head: string, now: number): Asks => ({ head, slots: [...slotsAt(asks, head), { at: now, sent: false }] })
+
+const sentAt = (slot: Slot, now: number): Slot => ({ at: slot.at, sent: slot.sent || slot.at === now })
+
+const marked = (asks: Asks | null, head: string, now: number): Asks | null => (asks !== null && asks.head === head ? { head, slots: asks.slots.map((one) => sentAt(one, now)) } : asks)
+
+const released = (asks: Asks | null, head: string, now: number): Asks | null => (asks !== null && asks.head === head ? { head, slots: asks.slots.filter((one) => one.at !== now) } : asks)
+
+const ASK_WHAT = "the comment asking the review bot for a review"
+
+export const askBot = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
+  const ask = settingOf(tend, BOT_ASK)
+  if (blank(ask)) return invalid(`${BOT_ASK} is empty: no comment asks the review bot for a review; the person sets it in settings`)
+  const bot = botOf(ask)
+  const afterMs = afterMsOf(tend)
+  if (bot === null) return invalid(`${BOT_ASK} does not name one review bot with @; the person sets it in settings`)
+  if (afterMs === null) return invalid(`the value chosen for ${NUDGE_AFTER} is not one of ${NUDGE_AFTER_MINUTES.join(", ")}; choose it again in settings`)
+  const github = client(tend)
+  const before = await fresh(github, ref)
+  if (before.kind !== "found") return before
+  const facts = before.facts
+  const seen = await seenOf(github, ref, facts, bot)
+  if (seen.kind === "refused") return seen
+  const now = tend.world.clock.now()
+  const stop = askGates(facts, seen.seen, bot, now, afterMs)
+  if (stop !== null) return nothing(ref, stop)
+  const claim = await changeAsks(tend, ref, (asks) => {
+    const why = askCount(facts.head, slotsAt(asks, facts.head), now)
+    return why === null ? { asks: claimed(asks, facts.head, now), value: null } : { asks, value: why }
+  })
+  if (claim.kind === "refused") return claim
+  if (claim.value !== null) return nothing(ref, claim.value)
+  const sent = await sentOnce(tend, github, (within) => within.rest("POST", commentsPath(ref), { body: ask }))
+  if (sent.kind === "read") {
+    const sentMarked = await changeAsks(tend, ref, (asks) => ({ asks: marked(asks, facts.head, now), value: null }))
+    const done = `Asked the review bot for a review on #${ref.number} at ${short(facts.head)}`
+    return wrote({ posted: urlOf(sent.value), done: sentMarked.kind === "refused" ? `${done}; it could not be kept as taken by GitHub, so it counts toward three asks and not toward the resolve` : done })
+  }
+  if (lost(sent.fault)) return wroteRefusal(sent.fault, ref, ASK_WHAT)
+  const given = await changeAsks(tend, ref, (asks) => ({ asks: released(asks, facts.head, now), value: null }))
+  return given.kind === "refused" ? given : wroteRefusal(sent.fault, ref, ASK_WHAT)
+}
+
+export const askedLetter = (tended: Tended, head: string, why: string): string => `The review bot was not asked for a review on ${tended.link} at ${short(head)}: ${why}`
+
+type Looked = { readonly kind: "looked"; readonly seen: BotSeen; readonly asks: Asks | null } | Refused
+
+const lookOf = async (tend: Tend, ref: PrRef, facts: PrFacts, bot: string): Promise<Looked> => {
+  const seen = await seenOf(client(tend), ref, facts, bot)
+  if (seen.kind === "refused") return seen
+  const asks = await readAsks(tend, ref)
+  return asks.kind === "refused" ? asks : { kind: "looked", seen: seen.seen, asks: asks.value }
+}
+
+const resolveOn = (facts: PrFacts, record: PrRecord, looked: Exclude<Looked, Refused>, bot: string, resolve: string, now: number): boolean =>
+  resolvingOf(facts, record, resolve) && resolveDue(facts, looked.seen, looked.asks, bot, now)
+
+const failed = (refused: Refused): Outcome => ({ kind: "failed", refusal: refusal(refused.refusing, refused.why) })
+
+const resolveOnClock = async (tend: Tend, tended: Tended, bot: string, resolve: string): Promise<Outcome> => {
+  const again = await fresh(client(tend), tended)
+  if (again.kind !== "found") return failed(again)
+  const kept = await readRecord(tend, tended)
+  if (kept.kind === "refused") return failed(kept)
+  const looked = await lookOf(tend, tended, again.facts, bot)
+  if (looked.kind === "refused") return failed(looked)
+  if (!resolveOn(again.facts, kept.record, looked, bot, resolve, tend.world.clock.now())) return SETTLED
+  return callOnClock(tend, tended, again.facts.head, RESOLVE_BOT, (why) => refusedLetter(tended, again.facts.head, why))
+}
+
+export const askOnClock = async (tend: Tend, tended: Tended, facts: PrFacts, record: PrRecord, ask: string, resolve: string): Promise<Outcome> => {
+  const afterMs = afterMsOf(tend)
+  if (afterMs === null || record.nudgeRefused === facts.head) return SETTLED
+  const letter = (why: string): string => askedLetter(tended, facts.head, why)
+  const bot = botOf(ask)
+  if (bot === null) return callOnClock(tend, tended, facts.head, ASK_BOT, letter)
+  const looked = await lookOf(tend, tended, facts, bot)
+  if (looked.kind === "refused") return failed(looked)
+  const next = botNext(facts, looked.seen, looked.asks, bot, tend.world.clock.now(), afterMs, resolvingOf(facts, record, resolve))
+  if (next.kind === "resolves") return resolveOnClock(tend, tended, bot, resolve)
+  return next.kind === "asks" && next.stop === null ? callOnClock(tend, tended, facts.head, ASK_BOT, letter) : SETTLED
+}

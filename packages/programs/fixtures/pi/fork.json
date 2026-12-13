@@ -1,0 +1,190 @@
+{
+  "program": "pi",
+  "version": "1.4.0",
+  "scenario": "fork",
+  "recorded": "2026-10-30T10:14:13.844182Z",
+  "traffic": [
+    {
+      "sent": "{\"id\":\"tend-1\",\"message\":\"Remember the word otter. Reply with OK only.\",\"type\":\"prompt\"}"
+    },
+    {
+      "received": "{\"type\":\"extension_error\",\"extensionPath\":\"[redacted]/conversation/pi/tend.ts\",\"event\":\"register_mcp_server\",\"error\":\"MCP server \\\"tend\\\" is registered, but no loaded extension connects MCP servers; another extension may have replaced the built-in MCP support\"}"
+    },
+    {
+      "received": "{\"id\":\"tend-1\",\"type\":\"response\",\"command\":\"prompt\",\"success\":true,\"data\":{\"disposition\":\"started\"}}"
+    },
+    {
+      "received": "{\"type\":\"agent_start\"}"
+    },
+    {
+      "received": "{\"type\":\"turn_start\"}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"system\",\"content\":\"\",\"sections\":{\"preamble\":\"Example preamble\",\"tools\":\"Example tools\",\"rules\":\"Example rules\",\"docs\":\"Example docs\",\"addendum\":\"Example addendum\",\"cwd\":\"Example cwd\"},\"timestamp\":1793355229608,\"toolsAdded\":[{\"name\":\"read\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"offset\":{\"type\":\"number\",\"description\":\"Example parameter\"},\"limit\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"bash\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"command\"],\"properties\":{\"command\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"timeout\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"edit\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"edits\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"edits\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"oldText\",\"newText\"],\"properties\":{\"oldText\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"newText\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"write\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"content\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"content\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}}]}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"system\",\"content\":\"\",\"sections\":{\"preamble\":\"Example preamble\",\"tools\":\"Example tools\",\"rules\":\"Example rules\",\"docs\":\"Example docs\",\"addendum\":\"Example addendum\",\"cwd\":\"Example cwd\"},\"timestamp\":1793355229608,\"toolsAdded\":[{\"name\":\"read\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"offset\":{\"type\":\"number\",\"description\":\"Example parameter\"},\"limit\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"bash\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"command\"],\"properties\":{\"command\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"timeout\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"edit\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"edits\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"edits\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"oldText\",\"newText\"],\"properties\":{\"oldText\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"newText\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"write\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"content\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"content\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}}]}}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Remember the word otter. Reply with OK only.\"}],\"timestamp\":1793355229607}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Remember the word otter. Reply with OK only.\"}],\"timestamp\":1793355229607}}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"assistant\",\"content\":[],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"pending\",\"timestamp\":1793355229644}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_start\",\"contentIndex\":0}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":0,\"delta\":\"OK\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":1079,\"output\":3,\"cacheRead\":626,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":1708,\"cost\":{\"input\":0.00023738,\"output\":1.98e-06,\"cacheRead\":4.382e-06,\"cacheWrite\":0,\"total\":0.00024374200000000003}},\"assistantMessageEvent\":{\"type\":\"text_end\",\"contentIndex\":0,\"content\":\"OK\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"OK\"}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1079,\"output\":3,\"cacheRead\":626,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":1708,\"cost\":{\"input\":0.00023738,\"output\":1.98e-06,\"cacheRead\":4.382e-06,\"cacheWrite\":0,\"total\":0.00024374200000000003}},\"stopReason\":\"stop\",\"timestamp\":1793355229644,\"responseId\":\"chatcmpl-cd66dc7c\",\"rawStopReason\":\"stop\",\"durationMs\":1064,\"thinkingLevel\":\"low\"}}"
+    },
+    {
+      "received": "{\"type\":\"turn_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"OK\"}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1079,\"output\":3,\"cacheRead\":626,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":1708,\"cost\":{\"input\":0.00023738,\"output\":1.98e-06,\"cacheRead\":4.382e-06,\"cacheWrite\":0,\"total\":0.00024374200000000003}},\"stopReason\":\"stop\",\"timestamp\":1793355229644,\"responseId\":\"chatcmpl-cd66dc7c\",\"rawStopReason\":\"stop\",\"durationMs\":1064,\"thinkingLevel\":\"low\"},\"toolResults\":[]}"
+    },
+    {
+      "received": "{\"type\":\"agent_end\",\"messages\":[{\"role\":\"system\",\"content\":\"\",\"sections\":{\"preamble\":\"Example preamble\",\"tools\":\"Example tools\",\"rules\":\"Example rules\",\"docs\":\"Example docs\",\"addendum\":\"Example addendum\",\"cwd\":\"Example cwd\"},\"timestamp\":1793355229608,\"toolsAdded\":[{\"name\":\"read\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"offset\":{\"type\":\"number\",\"description\":\"Example parameter\"},\"limit\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"bash\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"command\"],\"properties\":{\"command\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"timeout\":{\"type\":\"number\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"edit\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"edits\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"edits\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"oldText\",\"newText\"],\"properties\":{\"oldText\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"newText\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"write\",\"description\":\"Example parameter\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"content\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Example parameter\"},\"content\":{\"type\":\"string\",\"description\":\"Example parameter\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Remember the word otter. Reply with OK only.\"}],\"timestamp\":1793355229607},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"OK\"}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1079,\"output\":3,\"cacheRead\":626,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":1708,\"cost\":{\"input\":0.00023738,\"output\":1.98e-06,\"cacheRead\":4.382e-06,\"cacheWrite\":0,\"total\":0.00024374200000000003}},\"stopReason\":\"stop\",\"timestamp\":1793355229644,\"responseId\":\"chatcmpl-cd66dc7c\",\"rawStopReason\":\"stop\",\"durationMs\":1064,\"thinkingLevel\":\"low\"}],\"willRetry\":false}"
+    },
+    {
+      "received": "{\"type\":\"agent_settled\",\"aborted\":false}"
+    },
+    {
+      "sent": "{\"id\":\"tend-1\",\"message\":\"Which word did I ask you to remember? Reply with that word only.\",\"type\":\"prompt\"}"
+    },
+    {
+      "received": "{\"type\":\"extension_error\",\"extensionPath\":\"[redacted]/conversation/pi/tend.ts\",\"event\":\"register_mcp_server\",\"error\":\"MCP server \\\"tend\\\" is registered, but no loaded extension connects MCP servers; another extension may have replaced the built-in MCP support\"}"
+    },
+    {
+      "received": "{\"id\":\"tend-1\",\"type\":\"response\",\"command\":\"prompt\",\"success\":true,\"data\":{\"disposition\":\"started\"}}"
+    },
+    {
+      "received": "{\"type\":\"agent_start\"}"
+    },
+    {
+      "received": "{\"type\":\"turn_start\"}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Which word did I ask you to remember? Reply with that word only.\"}],\"timestamp\":1793355244494}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Which word did I ask you to remember? Reply with that word only.\"}],\"timestamp\":1793355244494}}"
+    },
+    {
+      "received": "{\"type\":\"message_start\",\"message\":{\"role\":\"assistant\",\"content\":[],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"pending\",\"timestamp\":1793355244519}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_start\",\"contentIndex\":0}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":0,\"delta\":\"ot\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":0,\"delta\":\"ter\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_update\",\"usage\":{\"input\":1726,\"output\":4,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":1730,\"cost\":{\"input\":0.00037972,\"output\":2.64e-06,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00038236}},\"assistantMessageEvent\":{\"type\":\"text_end\",\"contentIndex\":0,\"content\":\"otter\"}}"
+    },
+    {
+      "received": "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"otter\"}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1726,\"output\":4,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":1730,\"cost\":{\"input\":0.00037972,\"output\":2.64e-06,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00038236}},\"stopReason\":\"stop\",\"timestamp\":1793355244519,\"responseId\":\"chatcmpl-9e341270\",\"rawStopReason\":\"stop\",\"durationMs\":699,\"thinkingLevel\":\"low\"}}"
+    },
+    {
+      "received": "{\"type\":\"turn_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"otter\"}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1726,\"output\":4,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":1730,\"cost\":{\"input\":0.00037972,\"output\":2.64e-06,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00038236}},\"stopReason\":\"stop\",\"timestamp\":1793355244519,\"responseId\":\"chatcmpl-9e341270\",\"rawStopReason\":\"stop\",\"durationMs\":699,\"thinkingLevel\":\"low\"},\"toolResults\":[]}"
+    },
+    {
+      "received": "{\"type\":\"agent_end\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Which word did I ask you to remember? Reply with that word only.\"}],\"timestamp\":1793355244494},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"otter\"}],\"api\":\"openai-completions\",\"provider\":\"litellm\",\"model\":\"fireworks/global/deepseek-v4-1-flash\",\"usage\":{\"input\":1726,\"output\":4,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":1730,\"cost\":{\"input\":0.00037972,\"output\":2.64e-06,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.00038236}},\"stopReason\":\"stop\",\"timestamp\":1793355244519,\"responseId\":\"chatcmpl-9e341270\",\"rawStopReason\":\"stop\",\"durationMs\":699,\"thinkingLevel\":\"low\"}],\"willRetry\":false}"
+    },
+    {
+      "received": "{\"type\":\"agent_settled\",\"aborted\":false}"
+    }
+  ],
+  "events": [
+    "turnStarted",
+    {
+      "itemOpened": {
+        "item": "chatcmpl-cd66dc7c",
+        "kind": "message"
+      }
+    },
+    {
+      "textDelta": {
+        "item": "chatcmpl-cd66dc7c",
+        "text": "OK"
+      }
+    },
+    {
+      "itemClosed": {
+        "item": "chatcmpl-cd66dc7c",
+        "outcome": "done"
+      }
+    },
+    {
+      "usage": {
+        "inputTokens": 1079,
+        "outputTokens": 3
+      }
+    },
+    "turnEnded",
+    "turnStarted",
+    {
+      "itemOpened": {
+        "item": "chatcmpl-9e341270",
+        "kind": "message"
+      }
+    },
+    {
+      "textDelta": {
+        "item": "chatcmpl-9e341270",
+        "text": "otter"
+      }
+    },
+    {
+      "itemClosed": {
+        "item": "chatcmpl-9e341270",
+        "outcome": "done"
+      }
+    },
+    {
+      "usage": {
+        "inputTokens": 1726,
+        "outputTokens": 4
+      }
+    },
+    "turnEnded"
+  ],
+  "transcript": [
+    {
+      "item": {
+        "role": "agent",
+        "parts": [
+          {
+            "kind": "text",
+            "text": "OK"
+          }
+        ],
+        "at": "2026-10-30T10:14:13.844182Z"
+      },
+      "cursor": "0"
+    },
+    {
+      "item": {
+        "role": "agent",
+        "parts": [
+          {
+            "kind": "text",
+            "text": "otter"
+          }
+        ],
+        "at": "2026-10-30T10:14:13.844182Z"
+      },
+      "cursor": "1"
+    }
+  ],
+  "checksum": "sha256:d0ae197d0e8d370dcb7ce3d7887b765b246c7bed4487661de26245cd36a1d036"
+}

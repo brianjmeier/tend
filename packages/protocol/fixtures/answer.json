@@ -1,0 +1,154 @@
+[
+  {
+    "kind": "done",
+    "done": {
+      "sent": "3 files"
+    }
+  },
+  {
+    "kind": "queued",
+    "condition": {
+      "waitsFor": "the reviewer to free a slot",
+      "on": {
+        "kind": "authored"
+      }
+    }
+  },
+  {
+    "kind": "queued",
+    "condition": {
+      "waitsFor": "Automations are off",
+      "on": {
+        "kind": "automations"
+      }
+    }
+  },
+  {
+    "kind": "queued",
+    "condition": {
+      "waitsFor": "the person to answer",
+      "on": {
+        "kind": "asks",
+        "asks": ["ask-7"]
+      }
+    }
+  },
+  {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "unknown",
+        "closest": [
+          "quiet-heron",
+          "quiet-hare"
+        ]
+      },
+      "why": "no Tendy is called quiet-hero"
+    }
+  },
+  {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "gone"
+      },
+      "why": "the Tendy ended at 10:04"
+    }
+  },
+  {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "denied"
+      },
+      "why": "the gate refused it"
+    }
+  },
+  {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "unreachable"
+      },
+      "why": "the devbox is unreachable"
+    }
+  },
+  {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "invalid"
+      },
+      "why": "the branch name has a space"
+    }
+  },
+  {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "machine",
+        "fault": {
+          "id": "devbox",
+          "procedure": "tendies.say",
+          "reason": {
+            "kind": "signedOut"
+          },
+          "waited": 0
+        }
+      },
+      "why": "devbox is signed out, so tendies.say did not reach it; sign in to devbox again"
+    }
+  },
+  {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "machine",
+        "fault": {
+          "id": "devbox",
+          "procedure": "tendies.say",
+          "reason": {
+            "kind": "unreachable"
+          },
+          "waited": 1200
+        }
+      },
+      "why": "the link to devbox is down, so tendies.say got no answer"
+    }
+  },
+  {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "machine",
+        "fault": {
+          "id": "devbox",
+          "procedure": "tendies.holdings",
+          "reason": {
+            "kind": "refused",
+            "why": "the checkout is gone"
+          },
+          "waited": 340
+        }
+      },
+      "why": "devbox refused tendies.holdings: the checkout is gone"
+    }
+  },
+  {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "machine",
+        "fault": {
+          "id": "devbox",
+          "procedure": "boards.present",
+          "reason": {
+            "kind": "deadline"
+          },
+          "waited": 30000
+        }
+      },
+      "why": "devbox did not answer boards.present within 30 s; it may have run"
+    }
+  }
+]

@@ -1,0 +1,105 @@
+import { Fragment, useState, type ReactNode } from "react"
+
+import { GardenSettings, type GARDEN_SHOWS } from "../../../../../../packages/kit/src/parts/gardensettings/gardensettings"
+import { plainOf, type ListedSetting, type SettingId, type TendyId } from "../../../../../../packages/protocol/src/index"
+import { HOME_NAME } from "../../../../../../packages/view/src/index"
+import { EmptyState, Press } from "../../../kit/primitives"
+import { asWords, tendFirst, TENDS_OWN } from "../../../settings/declared"
+import { groupsOf, isHere } from "../../../settings/edits"
+import { Group, GROUP, GROUPS, SettingsCard } from "../../../settings/group"
+import { KEPT_UNDER_SECRETS, useGardenSettings } from "../../../settings/readers"
+import type { GardenRowAt, RowAt } from "../../../settings/row-at"
+import { only, type DeclaredState } from "../../../settings/use-declared"
+import { drawn } from "../drawing"
+import { ByKind, PlainRow, routesPicks, standsApart } from "../settingrow/by-kind"
+import { FromLive, gardenNamed, Refused, useRouted, type SettingsAt } from "../settingrow/settingrow"
+
+export type Shows = (typeof GARDEN_SHOWS)[number]
+
+export type RowOf = (listed: ListedSetting) => ReactNode
+
+export function SettingGroups({ settings, name, tendIs, row }: { readonly settings: DeclaredState; readonly name: string; readonly tendIs: string; readonly row: RowOf }) {
+  const { listing } = settings
+  if (listing.kind === "reading") return <EmptyState icon="settings">{`Reading ${name}'s settings.`}</EmptyState>
+  if (listing.kind === "refused") return <Refused why={listing.why} />
+  if (listing.listed.length === 0) return <EmptyState icon="settings">{`Nothing declares a setting for ${name}.`}</EmptyState>
+  return (
+    <>
+      {tendFirst(groupsOf(listing.listed)).map((group) => (
+        <Fragment key={group.name}>
+          <section aria-label={group.name} data-setting-group={group.name} className={GROUP}>
+            <h3 className="m-0 text-row-title font-semibold text-ink">{group.name === TENDS_OWN ? tendIs : group.name}</h3>
+            <SettingsCard>
+              {group.listed.filter((listed) => !standsApart(listed)).map((listed) => (
+                <Fragment key={listed.setting.id}>{row(listed)}</Fragment>
+              ))}
+            </SettingsCard>
+          </section>
+          {group.listed.filter(standsApart).map((listed) => (
+            <Group key={listed.setting.id} name={listed.setting.label}>
+              {row(listed)}
+            </Group>
+          ))}
+        </Fragment>
+      ))}
+    </>
+  )
+}
+
+export const plainIn = (settings: DeclaredState, at: RowAt): RowOf => (listed) => <PlainRow listed={listed} control={plainOf(listed.setting.control)} state={settings} at={at} />
+
+function GardenGroups({ settings, at, tendIs }: { readonly settings: DeclaredState; readonly at: GardenRowAt; readonly tendIs: string }) {
+  const picks = useRouted(settings, at, settings.listing.kind === "read" && settings.listing.listed.some(routesPicks))
+  return <SettingGroups settings={settings} name={at.name} tendIs={tendIs} row={(listed) => <ByKind listed={listed} state={settings} at={at} picks={picks} />} />
+}
+
+type Held = { readonly kind: "own"; readonly ids: ReadonlySet<SettingId> } | { readonly kind: "all" }
+
+const isSecret = (listed: ListedSetting): boolean => listed.setting.control.kind === "secret"
+
+const unheardWords = (listed: readonly ListedSetting[], at: RowAt): string | null => {
+  const far = listed.find((one) => one.from.kind === "unheard")?.from
+  return far === undefined || far.kind !== "unheard" ? null : `${at.nameOf(far.at)} is on a machine not heard from, so these are the defaults until it answers.`
+}
+
+function GardenIn({ at, garden, shows }: { readonly at: SettingsAt; readonly garden: TendyId; readonly shows: Shows }) {
+  const named = at.places.atOf(garden)
+  const rowAt = at.places.rowAtOf(garden)
+  const settings = only(useGardenSettings(at.readers, named, at.moved, KEPT_UNDER_SECRETS), (listed) => !isSecret(listed))
+  const [held, setHeld] = useState<Held>(shows === "all" ? { kind: "all" } : { kind: "own", ids: new Set() })
+  const listed = settings.listing.kind === "read" ? settings.listing.listed : []
+  const fresh = held.kind === "own" ? listed.filter((one) => isHere(one.from, rowAt.here) && !held.ids.has(one.setting.id)) : []
+  if (held.kind === "own" && fresh.length > 0) setHeld({ kind: "own", ids: new Set([...held.ids, ...fresh.map((one) => one.setting.id)]) })
+  const shown = held.kind === "all" ? settings : only(settings, (one) => held.ids.has(one.setting.id) || isHere(one.from, rowAt.here))
+  const count = shown.listing.kind === "read" ? shown.listing.listed.length : 0
+  const rest = listed.length - count
+  const unheard = unheardWords(listed, rowAt)
+  const headed = !named.home || shows === "set here"
+  return (
+    <div data-garden-settings={garden} className={GROUPS}>
+      {headed ? (
+        <header className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <h3 className="m-0 min-w-0 break-words text-row-title font-semibold text-ink">{named.name}</h3>
+          {rest === 0 ? null : (
+            <Press kind="quiet" icon="chevron_d" onClick={() => setHeld({ kind: "all" })}>
+              {`${rest} more ${asWords(HOME_NAME)}`}
+            </Press>
+          )}
+        </header>
+      ) : null}
+      {unheard === null ? null : (
+        <p role="status" className="m-0 break-words text-meta text-muted">
+          {unheard}
+        </p>
+      )}
+      {held.kind === "own" && settings.listing.kind === "read" && count === 0 ? null : <GardenGroups settings={shown} at={rowAt} tendIs={headed ? TENDS_OWN : HOME_NAME} />}
+    </div>
+  )
+}
+
+export function GardenSettingsAt({ at, garden, shows }: { readonly at: SettingsAt; readonly garden: string; readonly shows: Shows }) {
+  const named = gardenNamed(at.places, garden)
+  return named.kind === "refused" ? <Refused why={named.why} /> : <GardenIn key={`${named.garden} ${shows}`} at={at} garden={named.garden} shows={shows} />
+}
+
+export const DrawnGardenSettings = drawn(GardenSettings, ({ props }) => <FromLive>{(at) => <GardenSettingsAt at={at} garden={props.garden} shows={props.shows} />}</FromLive>)

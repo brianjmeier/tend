@@ -1,0 +1,397 @@
+[
+  {
+    "kind": "person",
+    "words": "Start with the slowest query.",
+    "id": "say-1",
+    "files": [
+      {
+        "name": "plan.md",
+        "mimeType": "text/markdown",
+        "sizeBytes": 2048
+      },
+      {
+        "name": "chart.png",
+        "mimeType": "image/png",
+        "sizeBytes": 40960
+      }
+    ],
+    "pointed": [],
+    "how": {
+      "kind": "typed"
+    }
+  },
+  {
+    "kind": "agent",
+    "words": "Looking at the query plan.",
+    "ended": {
+      "kind": "whole"
+    }
+  },
+  {
+    "kind": "thinking",
+    "words": "The plan scans the whole table.",
+    "cut": {
+      "kind": "whole"
+    }
+  },
+  {
+    "kind": "tool",
+    "tool": "crew.mail",
+    "called": {
+      "kind": "tend"
+    },
+    "input": {
+      "kind": "said",
+      "input": {
+        "to": "t-reviewer-2"
+      }
+    },
+    "output": "sent",
+    "outcome": {
+      "kind": "done"
+    },
+    "cut": {
+      "kind": "whole"
+    },
+    "edits": {
+      "files": [],
+      "cut": {
+        "kind": "whole"
+      },
+      "added": 0,
+      "removed": 0
+    }
+  },
+  {
+    "kind": "tool",
+    "tool": "Bash",
+    "called": {
+      "kind": "program",
+      "does": "shell",
+      "title": "Bash",
+      "gist": "false"
+    },
+    "input": {
+      "kind": "said",
+      "input": {
+        "command": "false"
+      }
+    },
+    "output": "Exit code 1",
+    "outcome": {
+      "kind": "failed",
+      "why": "Exit code 1"
+    },
+    "cut": {
+      "kind": "whole"
+    },
+    "edits": {
+      "files": [],
+      "cut": {
+        "kind": "whole"
+      },
+      "added": 0,
+      "removed": 0
+    }
+  },
+  {
+    "kind": "tool",
+    "tool": "shelf.drop",
+    "called": {
+      "kind": "tend"
+    },
+    "input": {
+      "kind": "said",
+      "input": {
+        "command": "false"
+      }
+    },
+    "output": "the gate refused it",
+    "outcome": {
+      "kind": "blocked",
+      "why": "the gate refused it"
+    },
+    "cut": {
+      "kind": "whole"
+    },
+    "edits": {
+      "files": [],
+      "cut": {
+        "kind": "whole"
+      },
+      "added": 0,
+      "removed": 0
+    }
+  },
+  {
+    "kind": "tool",
+    "tool": "Bash",
+    "called": {
+      "kind": "program",
+      "does": "shell",
+      "title": "Bash",
+      "gist": ""
+    },
+    "input": {
+      "kind": "unsaid"
+    },
+    "output": "",
+    "outcome": {
+      "kind": "stopped"
+    },
+    "cut": {
+      "kind": "cut",
+      "bytes": 9000,
+      "lines": 120,
+      "rest": {
+        "kind": "kept",
+        "bytes": 13096
+      }
+    },
+    "edits": {
+      "files": [],
+      "cut": {
+        "kind": "whole"
+      },
+      "added": 0,
+      "removed": 0
+    }
+  },
+  {
+    "kind": "mail",
+    "from": {
+      "kind": "tendy",
+      "tendy": "t-reviewer-2"
+    },
+    "words": "Looks good.",
+    "about": {
+      "kind": "nothing"
+    }
+  },
+  {
+    "kind": "note",
+    "words": "Stopped.",
+    "detail": null
+  },
+  {
+    "kind": "note",
+    "words": "checked out the branch",
+    "detail": {
+      "branch": "brian/jam"
+    }
+  },
+  {
+    "kind": "startedOver"
+  },
+  {
+    "kind": "switched",
+    "from": {
+      "program": "pi",
+      "credential": {
+        "kind": "home",
+        "name": "seat one"
+      },
+      "model": "deepseek-v4",
+      "effort": "low"
+    },
+    "to": {
+      "program": "claude-code",
+      "credential": {
+        "kind": "own"
+      },
+      "model": null,
+      "effort": null
+    },
+    "caveats": [
+      "pi is spent.",
+      "claude-code gets this conversation's history with the next message."
+    ]
+  },
+  {
+    "kind": "compacted",
+    "summary": {
+      "kind": "said",
+      "words": "The plan scans the whole table.",
+      "cut": {
+        "kind": "cut",
+        "bytes": 2000,
+        "lines": 40,
+        "rest": {
+          "kind": "lost",
+          "why": "it is past the 16 MiB Tend keeps of one text"
+        }
+      }
+    }
+  },
+  {
+    "kind": "compacted",
+    "summary": {
+      "kind": "unsaid"
+    }
+  },
+  {
+    "kind": "tool",
+    "tool": "Bash",
+    "called": {
+      "kind": "program",
+      "does": "shell",
+      "title": "Bash",
+      "gist": ""
+    },
+    "input": {
+      "kind": "said",
+      "input": {
+        "path": "src/shelf.ts"
+      }
+    },
+    "output": "Edited src/shelf.ts",
+    "outcome": {
+      "kind": "done"
+    },
+    "cut": {
+      "kind": "whole"
+    },
+    "edits": {
+      "files": [
+        {
+          "kind": "numbered",
+          "path": "src/shelf.ts",
+          "diff": "@@ -4,2 +4,2 @@\n-const jam = 1\n+const jam = 2"
+        },
+        {
+          "kind": "unnumbered",
+          "path": "src/plan.md",
+          "diff": "-old\n+new"
+        }
+      ],
+      "cut": {
+        "kind": "cut",
+        "bytes": 9000,
+        "lines": 120,
+        "rest": {
+          "kind": "kept",
+          "bytes": 13096
+        }
+      },
+      "added": 2,
+      "removed": 2
+    }
+  },
+  {
+    "kind": "mail",
+    "from": {
+      "kind": "tend"
+    },
+    "words": "The person left 2 comments on your page \"plan\".",
+    "about": {
+      "kind": "comments",
+      "threads": [
+        {
+          "id": "th-1",
+          "about": {
+            "kind": "page",
+            "page": "plan",
+            "on": {
+              "kind": "page"
+            }
+          },
+          "body": "Looks good."
+        },
+        {
+          "id": "th-2",
+          "about": {
+            "kind": "page",
+            "page": "plan",
+            "on": {
+              "kind": "element",
+              "selector": "p:nth-of-type(2)",
+              "quote": "the second step"
+            }
+          },
+          "body": "Why this order?"
+        }
+      ]
+    }
+  },
+  {
+    "kind": "mail",
+    "from": {
+      "kind": "tend"
+    },
+    "words": "The person replied on thread th-2.",
+    "about": {
+      "kind": "reply",
+      "thread": {
+        "id": "th-2",
+        "about": {
+          "kind": "page",
+          "page": "plan",
+          "on": {
+            "kind": "element",
+            "selector": "p:nth-of-type(2)",
+            "quote": "the second step"
+          }
+        },
+        "body": "Why this order?"
+      },
+      "reply": "Never mind, it is right."
+    }
+  },
+  {
+    "kind": "answer",
+    "picks": [
+      {
+        "line": "Nightly",
+        "how": {
+          "kind": "answered",
+          "ask": "ask-7",
+          "context": "choosing when refunds go out",
+          "question": "Ship the refunds page nightly?",
+          "options": [
+            {
+              "label": "Nightly",
+              "consequence": "it runs at midnight"
+            },
+            {
+              "label": "Hourly",
+              "consequence": "it runs every hour"
+            }
+          ],
+          "picked": [
+            "Nightly"
+          ],
+          "words": "after the backup ends",
+          "page": {
+            "kind": "none"
+          }
+        }
+      },
+      {
+        "line": "Moss",
+        "how": {
+          "kind": "answered",
+          "ask": "ask-7",
+          "context": "choosing when refunds go out",
+          "question": "Who reviews it?",
+          "options": [
+            {
+              "label": "Fern",
+              "consequence": "Fern reviews"
+            },
+            {
+              "label": "Moss",
+              "consequence": "Moss reviews"
+            }
+          ],
+          "picked": [
+            "Moss"
+          ],
+          "words": "",
+          "page": {
+            "kind": "none"
+          }
+        }
+      }
+    ]
+  }
+]

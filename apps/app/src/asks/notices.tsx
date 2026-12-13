@@ -1,0 +1,140 @@
+import { useEffect, useRef, useState } from "react"
+
+import type { Ask, TendyId } from "../../../../packages/protocol/src/index"
+import { askLineOf } from "../../../../packages/view/src/asks"
+import { Suggestion, SUGGESTION_MS } from "../kit/suggestion"
+import type { AskNote, AskNotifier, WindowFocus } from "./alerts"
+
+export const NOTE_LINE_AT_MOST = 1_000
+
+type AskRow = { readonly key: string; readonly tendy: TendyId; readonly name: string; readonly ask: Ask }
+
+const noticeKeyOf = (ask: Ask): string => `${ask.id} ${ask.changes.filter((change) => change.options === "changed").length}`
+
+type AskNotice = { readonly kind: "one"; readonly key: string; readonly row: AskRow } | { readonly kind: "many"; readonly key: string; readonly rows: readonly AskRow[] }
+
+const waits = (row: AskRow): boolean => row.ask.wait.kind === "blocks"
+
+const cut = (line: string): string => ([...line].length > NOTE_LINE_AT_MOST ? `${[...line].slice(0, NOTE_LINE_AT_MOST - 1).join("")}…` : line)
+
+export const pastTimeNoteOf = (name: string, ask: Ask): AskNote => ({ title: name, body: `Past its time, still waiting: ${cut(askLineOf(ask))}` })
+
+export const askNoteOf = (name: string, ask: Ask): AskNote => {
+  const line = cut(askLineOf(ask))
+  return { title: name, body: ask.wait.kind === "blocks" ? `Waiting: ${line}` : line }
+}
+
+const noticeOf = (rows: readonly AskRow[]): AskNotice => {
+  const [only] = rows
+  if (rows.length === 1 && only !== undefined) return { kind: "one", key: only.key, row: only }
+  return { kind: "many", key: rows.map((row) => row.key).join("\n"), rows }
+}
+
+const rowsOf = (notice: AskNotice): readonly AskRow[] => (notice.kind === "one" ? [notice.row] : notice.rows)
+
+const noticeKeys = (notice: AskNotice): readonly string[] => rowsOf(notice).map((row) => row.key)
+
+const standingWith = (current: readonly AskNotice[], rows: readonly AskRow[], fresh: readonly AskRow[], inView: ReadonlySet<TendyId>): readonly AskNotice[] => {
+  const standing = new Set(current.flatMap(noticeKeys))
+  const kept = rows.filter((row) => standing.has(row.key) && !inView.has(row.tendy))
+  if (fresh.length === 0 && kept.length === standing.size) return current
+  const merged = [...kept, ...fresh]
+  return merged.length === 0 ? [] : [noticeOf(merged)]
+}
+
+export type AskNoticesProps = {
+  readonly asks: readonly Ask[]
+  readonly connected: boolean
+  readonly nameOf: (tendy: TendyId) => string
+  readonly inView: ReadonlySet<TendyId>
+  readonly notifier: AskNotifier
+  readonly focus: WindowFocus
+  readonly still: boolean
+  readonly onOpenTendy: (tendy: TendyId) => void
+  readonly onOpenAll: () => void
+}
+
+export function AskNotices({ asks, connected, nameOf, inView, notifier, focus, still, onOpenTendy, onOpenAll }: AskNoticesProps) {
+  const [notices, setNotices] = useState<readonly AskNotice[]>([])
+  const known = useRef(new Set<string>())
+  const pastTime = useRef(new Set<string>())
+  const pastTimeTaken = useRef(false)
+  const primed = useRef(false)
+  const away = useRef<readonly AskRow[]>([])
+  const latest = useRef({ nameOf, inView, notifier, focus, onOpenTendy, onOpenAll })
+  latest.current = { nameOf, inView, notifier, focus, onOpenTendy, onOpenAll }
+
+  const viewing = [...inView].sort().join(" ")
+
+  const drop = (keys: readonly string[]) => setNotices((current) => current.filter((notice) => !noticeKeys(notice).some((key) => keys.includes(key))))
+
+  useEffect(() => {
+    if (!connected) {
+      primed.current = false
+      return
+    }
+    const now = latest.current
+    const rows = asks.map((ask): AskRow => ({ key: noticeKeyOf(ask), tendy: ask.from, name: now.nameOf(ask.from), ask }))
+    const unknown = rows.filter((row) => !known.current.has(row.key))
+    rows.forEach((row) => known.current.add(row.key))
+    const late = asks.filter((one) => one.overdue && !pastTime.current.has(one.id))
+    late.forEach((one) => pastTime.current.add(one.id))
+    if (pastTimeTaken.current) late.forEach((one) => void now.notifier.notify(pastTimeNoteOf(now.nameOf(one.from), one)).catch(() => {}))
+    pastTimeTaken.current = true
+    if (!primed.current) {
+      primed.current = true
+      return
+    }
+    const fresh = unknown.filter((row) => !now.inView.has(row.tendy))
+    setNotices((current) => standingWith(current, rows, fresh, now.inView))
+    if (fresh.length === 0 || now.focus.focused()) return
+    away.current = [...away.current, ...fresh]
+    fresh.forEach((row) => void now.notifier.notify(askNoteOf(row.name, row.ask)).catch(() => {}))
+  }, [asks, connected, viewing])
+
+  useEffect(
+    () =>
+      focus.onFocus(() => {
+        const held = away.current
+        away.current = []
+        const [only] = held
+        if (only === undefined) return
+        if (held.length === 1) latest.current.onOpenTendy(only.tendy)
+        else latest.current.onOpenAll()
+        drop(held.map((row) => row.key))
+      }),
+    [focus],
+  )
+
+  return (
+    <div data-ask-notices="" className="pointer-events-none mr-3 flex max-h-full min-h-0 max-w-[min(480px,calc(100%-24px))] flex-col items-end gap-2 self-end">
+      {notices.map((notice) => {
+        const open = () => {
+          if (notice.kind === "one") onOpenTendy(notice.row.tendy)
+          else onOpenAll()
+          drop(noticeKeys(notice))
+        }
+        const waiting = rowsOf(notice).some(waits)
+        return (
+          <div key={notice.key} data-ask-notice="" className="pointer-events-auto flex min-h-0 max-w-full flex-col">
+            <Suggestion
+              ms={waiting ? null : SUGGESTION_MS}
+              dismissLabel="Dismiss"
+              still={still}
+              action={{ label: "Open", icon: "arrow_ur", onPress: open }}
+              onDismiss={() => drop(noticeKeys(notice))}
+              head={
+                <>
+                  {notice.kind === "one" ? <span className="mr-2 font-medium">{notice.row.name}</span> : <span className="mr-2">{`${notice.rows.length} new questions`}</span>}
+                  {waiting ? <span className="inline-flex h-[18px] items-center rounded-chip px-[6px] align-middle text-fact text-waits-text">waiting</span> : null}
+                </>
+              }
+            >
+              {notice.kind === "one" ? askLineOf(notice.row.ask) : null}
+            </Suggestion>
+          </div>
+        )
+      })}
+    </div>
+  )
+}

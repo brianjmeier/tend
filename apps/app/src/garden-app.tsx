@@ -1,0 +1,1135 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { namingIn } from "./comments/naming"
+import { useTouchBack } from "./screen/back"
+
+import { isWaits, type Client, type Refused, type Waits } from "../../../packages/client/src/index"
+import { REPOSITORY, SayId, startedBy, type Answer, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, TendyId } from "../../../packages/protocol/src/index"
+import { onCanvas } from "../../../packages/kit/src/presses"
+import { fillBoard } from "../../../packages/view/src/fill"
+import { asksCalling } from "../../../packages/view/src/calls"
+import { machineChoices, machineWords } from "../../../packages/view/src/machines"
+import { HomeOutScreen } from "./home-out"
+import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords, type HomeKnown, type HomeOut } from "../../../packages/view/src/set-up"
+import { actOffered, boardOffered, DONE_ON_THE_COMPUTER } from "../../../packages/view/src/offered"
+import { boardOf, HOME_NAME, homeOf, offeredOn, shownNameOf, type Act, type Board, type Data, type Tendy } from "../../../packages/view/src/index"
+import { nameIn, procedureWords, waitsWords } from "../../../packages/view/src/waiting"
+import { paletteView, type Arrange, type PaletteRow } from "../../../packages/view/src/palette"
+import { spawnRepositoryOf } from "../../../packages/view/src/repository"
+import type { Clock, Ids } from "../../../packages/world/src/index"
+import type { Alerts } from "./asks/alerts"
+import { AskNotices } from "./asks/notices"
+import { turnOpen } from "../../../packages/view/src/asks"
+import { KitPage } from "./kit-page/kit-page"
+import { footOf, GARDEN_IN_VIEW, inViewOf, type InView, type Moment } from "./descriptions/live"
+import { NOTHING_BESIDE, type Beside, type Seats, type Shown, type Talking } from "./descriptions/seats"
+import { NO_SETTINGS, openedFor, sectionCallsOf, Surface, type FirstSection, type FrameHeld, type SettingsPort, type Offers, type Ports, type Pressed, type Writer } from "./descriptions/description"
+import { BoardHolds } from "./descriptions/canvas-holds"
+import { coveredBy, namesHead, NOTHING_COVERED, standardAfter, type Covered } from "./descriptions/covered"
+import { IN_THE_GARDEN, IN_THE_WINDOW, type Place } from "./descriptions/place"
+import { frameFor } from "./shipped/frame"
+import { HEALTH } from "./shipped/health"
+import { ARCHIVE } from "./shipped/archive"
+import { GARDEN, GARDEN_WITHOUT_ASKS, HEAD_ALONE } from "./shipped/garden"
+import { MACHINE_SETTINGS, SETTINGS } from "./shipped/settings"
+import { useDrafting, type Drafting } from "./comments/book"
+import { useDownloadsFeed, type Reveal } from "./files/downloads"
+import type { Aim, Commenting } from "./comments/context"
+import type { StartNotes } from "./descriptions/starts"
+import { pressesOf, type Presses, type Send } from "./descriptions/acts"
+import { answersOn } from "./answers"
+import { usePageBook } from "./pages/context"
+import type { PageBook } from "./pages/book"
+import { useFolds, type Listing } from "./descriptions/listing"
+import { windowOf, WindowGiven, type WindowFacts, type WindowPorts } from "./descriptions/window"
+import { Guard, IN_PLACE } from "./descriptions/could-not-draw"
+import { OutOfReachBanners, OutOfReachNotes, reconnect, type Naming } from "./reach/out-of-reach"
+import { machineSignInCalls } from "./reach/sign-in"
+import { restoreTendy } from "./archive/restore"
+import type { ComposerCommand } from "./composer/keys"
+import type { FilePorts } from "./composer/attachments"
+import { draftsKey, sendsKey, stashKey, type Stashes } from "./composer/stash"
+import type { Stored } from "./stored/stored"
+import { seenKey } from "./descriptions/seen-key"
+import { intoBox, NOTHING_HELD, PointingTalk, together, type Boxes, type Held } from "./conversation/conversation"
+import { escStops, stopsOf, useStop, type Stops } from "./conversation/stop"
+import { askView, showsOf, type Shows } from "./descriptions/shows"
+import { EndedOr, EndedTalk } from "./conversation/ended"
+import type { Every } from "./conversation/transcript"
+import { cx, Icon } from "./kit/icons"
+import { EmptyState, pressClass } from "./kit/primitives"
+import { RefusalStrip, type Notice, type ToastPress } from "./kit/refusal"
+import { asked, FAILED } from "./asked"
+import { noticeOf, outcomeOf, pickerHostOf, readPicks, toldOf, waitsForOf } from "./outcome"
+import { TimersContext } from "./kit/timers"
+import type { Platform } from "./shell/keys"
+import { ReachContext, useReach, type GardenReach } from "./kit/offered"
+import type { Appearances, Face } from "./settings/appearance"
+import { JumpPalette, type Opens } from "./palette/palette"
+import { HEAD_SPOT, type Renaming } from "./descriptions/name-in-place"
+import { foldersOnMachine } from "./kit/folder-picker"
+import { FirstPage } from "./first-page"
+import { AboveTheFrame, WindowRoom } from "./window-room"
+import { homeNeedsSetUp } from "./use-set-up"
+import type { ShellCommand } from "./shell/keys"
+import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands"
+import { alongFrom, moveFrom, nextNeedFrom, openStop } from "./frame/reach"
+import { useFrameActs, useFrameState } from "./descriptions/frame-state"
+import { nearestWaiting, type Waiting } from "./frame/next"
+import { NextDialog } from "./frame/next-dialog"
+import { ThemePress } from "./frame/theme-press"
+import { dataOf, useDaemon } from "./use-daemon"
+import { useNow } from "./use-now"
+import { usePaletteHistory } from "./palette/use-palette-history"
+import { useArchivedWhileOpen } from "./archive/use-archived-while-open"
+import { besideFocused, closedIn, focusedAt, focusedLeaf, HOME, leaves as panesOf, sameTab, split, tabKey, tabsOf, steppedFrom, tabStepped, walked, type BehindTheStart, type Leaf, type PaneId } from "./shell/layout"
+import { FocusedSteps, GardenShell, KEYED_STEPS, UNKEYED_STEPS, NARROW_WORDS, roomOf, SAFE_EDGES, type StepsPlace } from "./shell/shell"
+import { useLeaving, type Archiving } from "./shell/leaving"
+import { useOrdering, type Ordering } from "./shell/ordering"
+import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
+import { SpawnTendyDialog, type Draft, type ReadPicks, type Unstarted } from "./spawn/spawn"
+import { TerminalKeep, TerminalSeat, useTerminalHosts } from "./terminal/keep"
+import { TerminalPanel, type TerminalOutside } from "./terminal/panel"
+import { couldNotOpen, fileMachineOf, noHostFor, opensFromTheDesktop, type FileOpened, type Outside } from "./transcript/markdown"
+import { terminalPort } from "./terminal/port"
+import type { Leaves } from "./transcript/tail-loader"
+import { instantWords, type ViewerClock } from "./transcript/turn-time"
+import type { Scroll } from "./transcript/scroll"
+import type { Visibility } from "./transcript/visibility"
+import type { Layout, ScreenKind, Screens } from "./screen/screen"
+import { BuildsGate, UpdateSlot } from "./updates/update-settings"
+import type { UpdatesPort } from "./updates/updates"
+import type { OverlaySwitch } from "./overlay/switch"
+import { readingKey } from "./transcript/reading"
+
+export { NOW_EVERY_MS } from "./use-now"
+
+export const HOME_OPENING: Opening = openingOf([], { kind: "home" })
+
+export type Lost = { readonly since: number; readonly redial: () => void }
+
+function LostLine({ lost, now, viewer }: { readonly lost: Lost; readonly now: number; readonly viewer: ViewerClock }) {
+  return (
+    <div data-board-lost="" className="flex flex-none items-center justify-center gap-3 border-t border-line bg-surface px-3 py-1.5 text-ui text-muted">
+      <span role="status">Tend has not been reachable since {instantWords(lost.since, now, viewer)}. Trying again.</span>
+      <button type="button" className={pressClass("quiet")} onClick={lost.redial}>
+        <Icon name="retry" size={14} />
+        Try now
+      </button>
+    </div>
+  )
+}
+
+const changeNoticeOf = (called: BoardChanged | Refused | Waits, what: string): Notice | null => {
+  const outcome = outcomeOf(called)
+  if (outcome.kind === "waits") return { words: `${what} waits for the link to ${outcome.machine}.`, tone: "info" }
+  if (outcome.kind === "refused") return { words: outcome.why, tone: "error" }
+  return outcome.answer.kind === "refused" ? { words: outcome.answer.reasons.join(" "), tone: "error" } : null
+}
+
+export type GardenAppProps = {
+  readonly stashes: Stashes
+  readonly stored: Stored
+  readonly starts: StartNotes
+  readonly client: Client
+  readonly clock: Clock
+  readonly every: Every
+  readonly opening: Opening
+  readonly viewer: ViewerClock
+  readonly outside: Outside
+  readonly leaves: Leaves
+  readonly appearance: Appearances
+  readonly ids: Ids
+  readonly scroll: Scroll
+  readonly visibility: Visibility
+  readonly files: FilePorts
+  readonly reveal: Reveal
+  readonly alerts: Alerts
+  readonly updates: UpdatesPort | null
+  readonly overlay: OverlaySwitch | null
+  readonly screens: Screens
+  readonly reach: GardenReach
+  readonly platform: Platform
+}
+
+type Holds = ReadonlyMap<TendyId, Held>
+
+const NO_TENDIES: Data["tendies"] = []
+
+const NO_PAGES: Data["pages"] = []
+
+const shownTendy = (tab: Subject, home: TendyId): readonly TendyId[] => {
+  if (tab.kind === "home") return [home]
+  return tab.kind === "tendy" ? [tab.tendy] : []
+}
+
+const NOTHING_TOLD = (): void => {}
+
+const NOTHING_OFFERED: Offers = { folders: null, routes: null }
+
+type Nexting = { readonly kind: "closed" } | { readonly kind: "open"; readonly waiting: Waiting | null }
+
+const NOT_NEXTING: Nexting = { kind: "closed" }
+
+type Undo = { readonly kind: "callBack"; readonly tendy: TendyId } | { readonly kind: "restore"; readonly tendy: TendyId; readonly name: string } | { readonly kind: "bringBack"; readonly tendy: TendyId } | { readonly kind: "takeBack"; readonly asker: TendyId; readonly question: string }
+
+type Toasted = { readonly notice: Notice; readonly undo: Undo | null }
+const SEATS_NOTHING = (): ReactNode => null
+
+const ASKS_REGION = "asks"
+
+const INERT_SEATS: Seats = { beside: NOTHING_BESIDE, outlet: SEATS_NOTHING, theme: SEATS_NOTHING, steps: SEATS_NOTHING, toast: SEATS_NOTHING }
+
+type Screen = { readonly reach: GardenReach; readonly data: Data; readonly now: number; readonly drafting: Drafting; readonly pages: PageBook; readonly face: Face; readonly stops: Stops; readonly shows: Shows }
+
+const windowFactsOf = (app: GardenAppProps, screen: Screen, own: Pick<WindowFacts, "notice" | "aims" | "downloads">): WindowFacts => ({
+  platform: app.platform,
+  granted: screen.reach,
+  timers: app.clock,
+  outside: app.outside,
+  notice: own.notice,
+  comments: { drafting: screen.drafting, threads: screen.data.threads, waiting: screen.data.waiting, whoOf: whoIn(screen.data), naming: namingIn(screen.data), now: screen.now },
+  viewer: app.viewer,
+  aims: own.aims,
+  downloads: own.downloads,
+  scroll: app.scroll,
+  visibility: app.visibility,
+  pages: screen.pages,
+  startNotes: app.starts,
+  stashes: app.stashes,
+  stored: app.stored,
+  face: screen.face,
+  stops: screen.stops,
+  shows: screen.shows,
+})
+
+type Drawing = { readonly window: WindowPorts; readonly presses: Presses; readonly renaming: Renaming | null }
+
+const portsOf = (drawing: Drawing, writer: Writer, live: Moment, toTendy: (pressed: Pressed) => void, seated: Seats, place: Place, covered: Covered, held: FrameHeld, listing: Listing, settings: SettingsPort): Ports => ({
+  writer,
+  window: drawing.window,
+  live,
+  presses: drawing.presses,
+  toTendy,
+  seats: seated,
+  place,
+  covered,
+  frame: held,
+  offers: NOTHING_OFFERED,
+  listing,
+  renaming: drawing.renaming,
+  settings,
+})
+
+const shippedPortsOf = (drawing: Drawing, live: Moment, place: Place, held: FrameHeld, listing: Listing, settings: SettingsPort): Ports => portsOf(drawing, "tend", live, NOTHING_TOLD, INERT_SEATS, place, NOTHING_COVERED, held, listing, settings)
+
+const arrangeOf = (layout: Layout, shown: Subject): Arrange => ({ split: layout === "panes", window: layout === "panes" && (shown.kind === "home" || shown.kind === "tendy") })
+
+const BESIDE_NARROW = "This pane is too narrow to open beside."
+
+type Holding = (tendy: TendyId) => (change: (held: Held) => Held) => void
+
+type ShellProps = GardenAppProps & {
+  readonly pages: PageBook
+  readonly drafting: Drafting
+  readonly data: Data
+  readonly home: Tendy
+  readonly tabs: HeldTabs
+  readonly holds: Holds
+  readonly holding: Holding
+  readonly lost: Lost | null
+  readonly archiving: Archiving
+  readonly ordering: Ordering
+  readonly layout: Layout
+  readonly steps: StepsPlace
+  readonly behind: BehindTheStart
+}
+
+const whoIn =
+  (data: Data): Commenting["whoOf"] =>
+  (hand) => {
+    if (hand.kind === "person") return "you"
+    if (hand.kind === "tend") return "Tend"
+    return data.tendies.find((each) => each.id === hand.tendy)?.name ?? hand.tendy
+  }
+
+const useBoxes = (): { readonly boxes: Boxes; readonly run: (tendy: TendyId, command: ComposerCommand) => boolean } => {
+  const held = useRef(new Map<TendyId, (command: ComposerCommand) => boolean>())
+  const boxes = useMemo<Boxes>(
+    () => ({
+      hold: (tendy, run) => {
+        held.current.set(tendy, run)
+        return () => {
+          if (held.current.get(tendy) === run) held.current.delete(tendy)
+        }
+      },
+    }),
+    [],
+  )
+  return { boxes, run: (tendy, command) => held.current.get(tendy)?.(command) ?? false }
+}
+
+const ended = (called: Answer | Refused | Waits): boolean => {
+  const outcome = outcomeOf(called)
+  return outcome.kind === "answer" && outcome.answer.kind === "done"
+}
+
+const setAsideBy = (called: Answer | Refused | Waits): boolean => {
+  const outcome = outcomeOf(called)
+  return outcome.kind === "answer" && outcome.answer.kind === "done" && outcome.answer.done["setAside"] === true
+}
+
+const NEW_TENDY = "New Tendy"
+
+type Walking = { readonly steps: StepsPlace; readonly behind: BehindTheStart }
+
+const WALKING_ON: Readonly<Record<ScreenKind, Walking>> = {
+  phone: { steps: "in the bar", behind: "Home" },
+  tablet: { steps: "in each pane", behind: "nothing" },
+  desktop: { steps: "in each pane", behind: "nothing" },
+}
+
+
+function Shell(props: ShellProps) {
+  const { client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, ordering, layout, steps, behind, platform } = props
+  const reach = useReach()
+  const { offered, tellsTheLine } = reach
+  const reached = lost === null
+  const frame = useMemo(() => frameFor(offered, reached), [offered, reached])
+  const calling = useMemo(() => asksCalling(data), [data])
+  const frameState = useFrameState(layout === "panes" ? "window" : "touch")
+  const frameActs = useFrameActs()
+  const { boxes, run: runInBox } = useBoxes()
+  const terminalHosts = useTerminalHosts()
+  const now = useNow(clock, every)
+  const [toast, setToast] = useState<Toasted | null>(null)
+  const setNotice = useCallback((notice: Notice | null): void => setToast(notice === null ? null : { notice, undo: null }), [])
+  const offer = (notice: Notice, undo: Undo): void => setToast({ notice, undo })
+  const downloads = useDownloadsFeed({ call: client.call, timers: clock, changed: data, reveal, told: setNotice, reads: offered.readDownloads })
+  const setRefusal = (words: string | null): void => setNotice(words === null ? null : { words, tone: "error" })
+  const [starting, setStarting] = useState<{ readonly parent: TendyId; readonly unstarted: Unstarted | null } | null>(null)
+  const [renaming, setRenaming] = useState<Renaming | null>(null)
+  const sendingName = useRef(false)
+  const [jumping, setJumping] = useState<{ readonly query: string } | null>(null)
+  const [nexting, setNexting] = useState<Nexting>(NOT_NEXTING)
+  const [settingsAt, setSettingsAt] = useState<{ readonly first: FirstSection; readonly times: number }>({ first: "signins", times: 0 })
+  const [aim, setAim] = useState<Aim | null>(null)
+  const frameListing = useFolds(null)
+  const sections = useMemo(() => sectionCallsOf(client.call), [client])
+  const archived = useArchivedWhileOpen(client, jumping !== null && offered.readArchive)
+  const remembered = usePaletteHistory(client, jumping !== null, setRefusal, offered.rememberJumps)
+  const filled = new Map<string, Board | null>()
+  const boardFor = (subject: Subject): Board | null => {
+    const key = tabKey(subject)
+    const known = filled.get(key)
+    if (known !== undefined) return known
+    const garden = boardOf(data, subject)
+    const board = garden === null ? null : boardOffered(fillBoard(subject, garden, data, now), offered)
+    filled.set(key, board)
+    return board
+  }
+  const board = boardFor(tabs.tabs.active)
+  const onScreen = board === null ? home.id : board.of
+  const inView: InView = inViewOf(tabs.tabs.active, board !== null)
+  const foot = footOf({ data, now, here: onScreen, inView })
+  const footLive = foot !== null && offered.stopTurns && turnOpen(data, foot)
+  const [stops] = useState(stopsOf)
+  const [shows] = useState(showsOf)
+  useEffect(() => shows.keepOnly(shownTendy(tabs.tabs.active, home.id)), [tabs.tabs.workspace])
+  const [toldViews] = useState(() => new Set<string>())
+  const heardMachines = useRef<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    const machineOf = new Map(data.tendies.map((one) => [one.id, one.machine]))
+    data.views.filter((one) => !toldViews.has(one.id)).forEach((one) => {
+      toldViews.add(one.id)
+      if (one.by.kind !== "person" && heardMachines.current.has(machineOf.get(one.garden) ?? "")) shows.want({ tendy: one.garden, view: one.view })
+    })
+    heardMachines.current = new Set([...heardMachines.current, ...machineOf.values()])
+  }, [data])
+  const [canvases] = useState(() => new Map<TendyId, { readonly text: string; readonly drawn: string }>())
+  const canvasOf = (tendy: TendyId, text: string): string => {
+    const kept = canvases.get(tendy)
+    if (kept !== undefined && kept.text === text) return kept.drawn
+    const drawn = onCanvas(text)
+    canvases.set(tendy, { text, drawn })
+    return drawn
+  }
+  const footStop = useStop(stops, client, foot ?? home.id, footLive, (withdrawn) => (foot === null ? undefined : holding(foot)((was) => intoBox(was, together(withdrawn)))), setRefusal)
+  const [besides, setBesides] = useState<ReadonlyMap<TendyId, Talking>>(new Map())
+  const drawnBeside = useCallback((tendy: TendyId, talking: Talking): (() => void) => {
+    setBesides((was) => new Map(was).set(tendy, talking))
+    return () =>
+      setBesides((was) => {
+        if (was.get(tendy) !== talking) return was
+        const left = new Map(was)
+        left.delete(tendy)
+        return left
+      })
+  }, [])
+  const beside: Beside = { talk: (tendy, asked) => conversation(tendy, asked), drawn: drawnBeside }
+  const [talkWanted, setTalkWanted] = useState<TendyId | null>(null)
+  const wantedTalk = talkWanted === null ? undefined : besides.get(talkWanted)
+  useLayoutEffect(() => {
+    if (wantedTalk === undefined) return
+    setTalkWanted(null)
+    wantedTalk.open()
+  }, [wantedTalk])
+  const startingIn = starting === null ? null : (data.tendies.find((each) => each.id === starting.parent) ?? null)
+
+  const said = (called: Answer | Refused | Waits): void => setRefusal(noticeOf(called))
+
+  const naming: Naming = { nameOf: (machine) => machineWords(machine), now, viewer }
+
+  const redial = (machine: string): Promise<string | null> => reconnect(client.call, machine)
+
+  const wordsOf = (procedure: KeptName, tendy: TendyId): string => procedureWords(procedure, nameIn(data, tendy))
+
+  const told =
+    (procedure: KeptName, tendy: TendyId) =>
+    (called: Answer | Refused | Waits): void =>
+      setNotice(toldOf(called, wordsOf(procedure, tendy)))
+
+  const saidOrThrown = (called: Answer | Refused | Waits): void => {
+    const why = noticeOf(called)
+    setRefusal(why)
+    if (why !== null) throw new Error(why)
+  }
+
+  const press = (tendy: TendyId, pressed: Pressed): void => void client.call("gardens.press", { tendy, ...pressed }).then(said)
+
+  const seats: Seats = {
+    beside: NOTHING_BESIDE,
+    outlet: SEATS_NOTHING,
+    theme: () => <ThemePress appearance={appearance} onRefused={setRefusal} />,
+    steps: (at) => (at === "folded" && steps !== "in the bar" ? null : <FocusedSteps held={tabs} stepOf={stepOf} onCommand={(order) => command(order, null)} printed={at === "peeking" ? KEYED_STEPS : UNKEYED_STEPS} />),
+    toast: () => (
+      <>
+        <RefusalStrip notice={toast === null ? null : toast.notice} press={toast === null || toast.undo === null ? null : pressOf(toast.undo)} onGone={() => setNotice(null)} />
+        {alerts.kind === "none" ? null : (
+          <AskNotices
+            asks={calling}
+            connected={lost === null}
+            nameOf={(tendy) => nameIn(data, tendy)}
+            inView={new Set(panesOf(tabs.tabs.workspace.panes).flatMap((leaf) => shownTendy(leaf.active, home.id)))}
+            notifier={alerts.notifier}
+            focus={alerts.focus}
+            still={leaves.still()}
+            onOpenTendy={(tendy) => tabs.open(tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy })}
+            onOpenAll={() => tabs.open({ kind: "home" })}
+          />
+        )}
+      </>
+    ),
+  }
+
+  const drawnOf = (writer: Writer, live: Moment, toTendy: (pressed: Pressed) => void, seated: Seats, place: Place, covered: Covered, held: FrameHeld, listing: Listing, settings: SettingsPort): Ports =>
+    portsOf({ window: windowPorts, presses, renaming }, writer, live, toTendy, seated, place, covered, held, listing, settings)
+
+  const boardSettings = (garden: TendyId): SettingsPort => ({ kind: "open", sections, appearance, updates, overlay, opensAt: "signins", onShown: () => {}, garden, critical: "asks first" })
+
+  const describedOf = (tab: Subject, listing: Listing): ReactNode | null => {
+    const [tendy] = shownTendy(tab, home.id)
+    if (tendy === undefined) return null
+    const board = boardFor(tab)
+    const holdsAsks = board?.regions.some((shown) => shown.region.id === ASKS_REGION) ?? false
+    const shipped = holdsAsks ? GARDEN : GARDEN_WITHOUT_ASKS
+    const text = data.descriptions.find((one) => one.tendy === tendy)?.text ?? (board === null ? null : shipped)
+    if (text === null) return null
+    const after = standardAfter(text, holdsAsks)
+    const live: Moment = { data, now, here: tendy, inView: GARDEN_IN_VIEW }
+    const covered = coveredBy(text)
+    const inside: FrameHeld = { kind: "inside", acts: frameActs, screen: frameState.screen }
+    const talking: Seats = { ...INERT_SEATS, beside }
+    const settings = boardSettings(tendy)
+    return (
+      <BoardHolds>
+        {namesHead(text) ? null : <Surface text={HEAD_ALONE} ports={drawnOf("tend", live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing, settings)} />}
+        <Surface text={canvasOf(tendy, text)} ports={drawnOf("garden", live, (pressed) => press(tendy, pressed), talking, IN_THE_GARDEN, covered, inside, listing, settings)} />
+        {after === null ? null : <Surface text={after} ports={drawnOf("tend", live, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, covered, inside, listing, settings)} />}
+      </BoardHolds>
+    )
+  }
+
+  const shippedPorts = (settings: SettingsPort): Ports => shippedPortsOf({ window: windowPorts, presses, renaming }, { data, now, here: home.id, inView: GARDEN_IN_VIEW }, IN_THE_GARDEN, { kind: "inside", acts: frameActs, screen: frameState.screen }, frameListing, settings)
+
+  const shippedOf = (text: string): ReactNode => <Surface text={text} ports={shippedPorts(NO_SETTINGS)} />
+
+  const changed =
+    (tendy: TendyId) =>
+    (called: BoardChanged | Refused | Waits): void =>
+      setNotice(changeNoticeOf(called, wordsOf("boards.drop", tendy)))
+
+  const doing = (act: Act): Promise<void> | void => {
+    if (!actOffered(act, offered)) return setRefusal(DONE_ON_THE_COMPUTER)
+    if (act.kind === "open") return tabs.open(act.subject)
+    if (act.kind === "show") {
+      askView(shows, presses.ask, { tendy: act.tendy, view: { kind: "bring", region: act.region } })
+      return tabs.open(act.tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy: act.tendy })
+    }
+    if (act.kind === "close") return tabs.close(act.subject)
+    if (act.kind === "readEnded") return tabs.openNamed(act.tendy, act.name)
+    setRefusal(null)
+    if (act.kind === "spawn") return setStarting({ parent: act.parent, unstarted: null })
+    if (act.kind === "jump") {
+      if (starting === null) toggle.current()
+      return
+    }
+    if (act.kind === "next") return nextThatNeedsYou(null)
+    if (act.kind === "rename") return setRenaming({ tendy: act.tendy, spot: act.spot, refusal: null })
+    if (act.kind === "name") return nameTendy(act.tendy, act.name)
+    if (act.kind === "takeRole") return client.call("tendies.takeRole", { tendy: act.tendy, role: act.role }).then(told("tendies.takeRole", act.tendy))
+    if (act.kind === "move") return client.call("tendies.move", { tendy: act.tendy, parent: act.parent, why: act.why }).then(told("tendies.move", act.tendy))
+    if (act.kind === "order") {
+      const answer = client.call("tendies.order", { tendy: act.tendy, after: act.after })
+      ordering(act.tendy, act.after, answer.then((called) => toldOf(called, wordsOf("tendies.order", act.tendy)) === null))
+      return answer.then(told("tendies.order", act.tendy))
+    }
+    if (act.kind === "answerMove") return client.call("tendies.answerMove", { tendy: act.tendy, head: act.head, answer: act.answer, words: act.words }).then(told("tendies.answerMove", act.tendy))
+    if (act.kind === "restart") return startOver(act.tendy)
+    if (act.kind === "archive") return archive(act.tendy, "Archived from its row's menu.")
+    if (act.kind === "answer")
+      return client.call("asks.answer", { ask: act.ask, version: act.version, replies: act.replies }).then((called) => {
+        answeredWithUndo(act.ask, called)
+        if (outcomeOf(called).kind === "answer") drafting.sendOn({ kind: "ask", ask: act.ask })
+      })
+    if (act.kind === "dismiss") return client.call("asks.dismiss", { ask: act.ask }).then(answeredOrRefused)
+    if (act.kind === "forget") return client.call("tendies.forget", { tendy: act.tendy }).then(saidOrThrown)
+    if (act.kind === "dropWaiting") return client.call("waiting.drop", { id: act.waiting }).then(saidOrThrown)
+    if (act.kind === "erase") return client.call("boards.erase", { tendy: act.tendy, card: act.card }).then(saidOrThrown)
+    if (act.kind === "place") return client.call("boards.place", { tendy: act.tendy, place: act.place }).then(saidOrThrown)
+    if (act.kind === "settings") return settingsOn(act.garden === home.id ? "gardens" : act.garden)
+    const board = { kind: "tendy", tendy: act.tendy } as const
+    if (act.kind === "discard") return client.call("boards.discard", { board }).then(changed(act.tendy))
+    act.kind satisfies "lock"
+    return client.call("boards.lock", { board }).then(changed(act.tendy))
+  }
+
+  const presses = pressesOf(doing, answersOn(client.call), ids)
+
+  const onAct: Send = presses.send
+
+  const settingsOn = (first: FirstSection): void => {
+    setSettingsAt((was) => ({ first, times: was.times + 1 }))
+    tabs.open({ kind: "settings" })
+  }
+
+  const programsOf = (garden: TendyId): void => {
+    if (!actOffered({ kind: "settings", garden }, offered)) return setRefusal(DONE_ON_THE_COMPUTER)
+    settingsOn(garden === home.id ? "gardens" : garden)
+  }
+
+  const archive = (tendy: TendyId, why: string): Promise<void> => {
+    const words = wordsOf("tendies.end", tendy)
+    const name = nameIn(data, tendy)
+    tabs.archived(tendy, data.tendies.find((each) => each.id === tendy)?.parent ?? null)
+    const answer = client.call("tendies.end", { tendy, why })
+    archiving(tendy, answer.then(ended))
+    return answer.then((called) => {
+      const told = toldOf(called, words)
+      if (told !== null) return setNotice(told)
+      void stored.write(seenKey(tendy), null)
+      offer({ words: `${name} is archived.`, tone: "info" }, { kind: "restore", tendy, name })
+    })
+  }
+
+  const startOver = (tendy: TendyId): Promise<void> => {
+    const name = nameIn(data, tendy)
+    return client.call("tendies.startOver", { tendy }).then((called) => {
+      const why = noticeOf(called)
+      if (why !== null) return setRefusal(why)
+      const notice: Notice = { words: `${name} started over in a new conversation.`, tone: "info" }
+      if (!setAsideBy(called)) return setNotice(notice)
+      offer(notice, { kind: "bringBack", tendy })
+    })
+  }
+
+  const answeredWithUndo = (ask: AskId, called: Answered | Refused | Waits): void => {
+    answeredOrRefused(called)
+    const found = data.asks.find((one) => one.id === ask)
+    if (found === undefined || outcomeOf(called).kind !== "answer") return
+    const words: Notice = { words: `You answered ${nameIn(data, found.from)}.`, tone: "info" }
+    if (found.askedBy === "program") return setNotice(words)
+    offer(words, { kind: "takeBack", asker: found.from, question: found.questions.map((one) => one.question).join(" ") })
+  }
+
+  const takeBack = (asker: TendyId, question: string): void => {
+    const words = `I take back my answer to "${question}". Treat it as unanswered, and ask me again if you still need it.`
+    const name = nameIn(data, asker)
+    void client.call("tendies.say", { tendy: asker, words, id: SayId.spelled(ids.mint()), goes: "now", files: [], pointed: [] }).then((called) => setNotice(toldOf(called, wordsOf("tendies.say", asker)) ?? { words: `Told ${name} you took the answer back.`, tone: "info" }))
+  }
+
+  const pressOf = (undo: Undo): ToastPress => {
+    if (undo.kind === "callBack") return { word: "Call back", glyph: "archive", onPress: () => void archive(undo.tendy, "Called back from the toast after it started.") }
+    if (undo.kind === "restore") return { word: "Restore", glyph: "restore", onPress: () => restoreFrom(undo.tendy, undo.name, () => {}) }
+    if (undo.kind === "bringBack") return { word: "Bring back the earlier conversation", glyph: "restore", onPress: () => void client.call("tendies.bringBack", { tendy: undo.tendy }).then(said) }
+    return { word: "Take back", glyph: "undo", onPress: () => takeBack(undo.asker, undo.question) }
+  }
+
+  const toggle = useRef(() => {})
+  toggle.current = () => setJumping((was) => (was === null ? { query: "" } : null))
+
+  const live = (tab: Subject): boolean => (tab.kind !== "tendy" && tab.kind !== "terminal") || data.tendies.some((each) => each.id === tab.tendy)
+  const stepOf = (leaf: Leaf, delta: -1 | 1): Subject | null => steppedFrom(leaf, delta, live, behind)?.entry ?? null
+  const tendyHere = (target: EventTarget | null): TendyId | null => {
+    const row = rowTendyOf(target)
+    if (row !== null) return row
+    const shown = focusedLeaf(tabs.tabs.workspace).active
+    return shown.kind === "tendy" && live(shown) ? shown.tendy : null
+  }
+  const openBeside = (subject: Subject): void => {
+    const beside = besideFocused(tabs.tabs.workspace, subject, roomOf(focusedLeaf(tabs.tabs.workspace).id))
+    if (beside.kind === "narrow") setRefusal(BESIDE_NARROW)
+    tabs.change(() => beside.workspace)
+  }
+  const command = (order: ShellCommand, target: EventTarget | null): void => {
+    const workspace = tabs.tabs.workspace
+    const leaf = focusedLeaf(workspace)
+    if (order.kind === "palette") return void onAct({ kind: "jump", tendy: onScreen })
+    if (order.kind === "close-tab") return tabs.change((held) => closedIn(held, leaf.id, leaf.active))
+    if (order.kind === "new-tab") return sameTab(leaf.active, HOME) ? setNotice({ words: "Home is already open in this tab.", tone: "info" }) : tabs.openNew(HOME)
+    if (order.kind === "focus-pane") return tabs.change((held) => focusedAt(held, order.index))
+    if (order.kind === "tab") return tabs.change((held) => tabStepped(held, order.delta))
+    if (order.kind === "history") return tabs.change((held) => walked(held, order.delta, live, behind))
+    if (order.kind === "settings") return tabs.open({ kind: "settings" })
+    if (order.kind === "reload") return opening.reload()
+    if (order.kind === "split") {
+      const splitting = split(workspace, order.edge, roomOf(leaf.id))
+      if (splitting.kind === "narrow") return setRefusal(NARROW_WORDS)
+      return tabs.change(() => splitting.workspace)
+    }
+    if (order.kind === "talk") return foot === null ? undefined : talkTo(foot)
+    if (order.kind === "start") return startFrom(order.noGarden)
+    if (order.kind === "kit") return tabs.open({ kind: "kit" })
+    if (order.kind === "sidebar") return frameState.turnSide("keys")
+    if (order.kind === "move") return moveFrom(target, order.direction)
+    if (order.kind === "open") return openStop(target, frameActs)
+    if (order.kind === "along") return alongFrom(target, frameActs)
+    if (order.kind === "next") return foot === null ? undefined : nextThatNeedsYou(target)
+    if (order.kind === "out") return stepOut()
+    const tendy = tendyHere(target)
+    if (order.kind === "composer") return tendy === null ? undefined : void runInBox(tendy, order.command)
+    if (order.kind === "beside") return tendy === null ? undefined : openBeside({ kind: "tendy", tendy })
+    if (order.kind === "rename") return renameHere(target)
+    if (tendy === null) return
+    if (order.kind === "archive" && tendy !== home.id) void onAct({ kind: "archive", tendy })
+  }
+  const startFrom = (noGarden: "home" | "nothing"): void => {
+    const parent = foot ?? (noGarden === "home" ? home.id : null)
+    if (parent !== null) void onAct({ kind: "spawn", parent })
+  }
+  const talkTo = (tendy: TendyId): void => {
+    const talking = besides.get(tendy)
+    if (talking !== undefined) return talking.open()
+    setTalkWanted(tendy)
+    gardenOpened(tendy)
+  }
+  const renameHere = (target: EventTarget | null): void => {
+    const row = rowTendyOf(target)
+    const spot = target instanceof Element ? (target.closest("[data-name-spot]")?.getAttribute("data-name-spot") ?? null) : null
+    if (row !== null && spot !== null) return void onAct({ kind: "rename", tendy: row, spot })
+    if (board !== null) void onAct({ kind: "rename", tendy: board.of, spot: HEAD_SPOT })
+  }
+  const gardenOpened = (tendy: TendyId): void => void onAct({ kind: "open", subject: tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy } })
+  const nextThatNeedsYou = (target: EventTarget | null): void => {
+    if (nextNeedFrom(target)) return
+    const waiting = nearestWaiting({ data, now, here: foot ?? onScreen, inView, act: onAct })
+    if (waiting !== null && waiting.inside) return gardenOpened(waiting.asker.id)
+    setNexting({ kind: "open", waiting })
+  }
+  const stepOut = (): void => {
+    if (foot !== null && runInBox(foot, { kind: "abort" })) return
+    if (foot !== null && escStops(offered.stopTurns, data, foot, stops.now(foot))) return footStop.press()
+    const fold = foot === null ? null : (besides.get(foot)?.fold ?? null)
+    if (fold !== null) return fold()
+    const around = data.tendies.find((one) => one.id === onScreen)?.parent ?? null
+    if (around !== null) gardenOpened(around)
+  }
+  useShellCommands(platform, command)
+
+  const activeSubject = focusedLeaf(tabs.tabs.workspace).active
+  const openBubbleFold = foot === null ? null : (besides.get(foot)?.fold ?? null)
+  const layersOpen =
+    Number(jumping !== null) +
+    Number(nexting.kind !== "closed") +
+    Number(startingIn !== null) +
+    Number(frameState.side === "turned") +
+    Number(openBubbleFold !== null) +
+    Number(!sameTab(activeSubject, HOME))
+  useTouchBack(layout !== "panes", layersOpen, () => {
+    if (jumping !== null) return setJumping(null)
+    if (nexting.kind !== "closed") return setNexting(NOT_NEXTING)
+    if (startingIn !== null) return setStarting(null)
+    if (frameState.side === "turned") return frameState.restSide("press")
+    if (openBubbleFold !== null) return openBubbleFold()
+    const back = stepOf(focusedLeaf(tabs.tabs.workspace), -1)
+    if (back !== null) return command({ kind: "history", delta: -1 }, null)
+    if (!sameTab(activeSubject, HOME)) tabs.open(HOME)
+  })
+
+  const openFrom = (subject: Subject, opens: Opens): void => (opens === "beside" ? openBeside(subject) : tabs.open(subject))
+
+  const runPalette = (row: PaletteRow, opens: Opens): void => {
+    remembered.record(row.id, jumping?.query ?? "")
+    setJumping(null)
+    const { run } = row
+    if (run.kind === "open") return openFrom(run.subject, opens)
+    if (run.kind === "spawn") return void onAct({ kind: "spawn", parent: run.parent })
+    if (run.kind === "split") return command({ kind: "split", edge: "right" }, null)
+    const focused = focusedLeaf(tabs.tabs.workspace)
+    if (run.kind === "window") return openWindow(focused.active, focused.id)
+    restoreFrom(run.tendy, run.name, () => {
+      if (opens === "beside") openBeside({ kind: "tendy", tendy: run.tendy })
+    })
+  }
+
+  const restoreFrom = (tendy: TendyId, name: string, then: () => void): void => {
+    setRefusal(null)
+    void restoreTendy(client, tendy).then((refusal) => {
+      if (refusal !== null) return setRefusal(refusal)
+      tabs.openNamed(tendy, name)
+      then()
+    })
+  }
+
+  const openWindow = (subject: Subject, from: PaneId): void =>
+    void opening.windows.open(subject, tabs.tabs.labelOf(subject)).then((refusal) => {
+      setRefusal(refusal)
+      if (refusal === null) tabs.change((held) => closedIn(held, from, subject))
+    })
+
+  const answeredOrRefused = <A,>(called: A | Refused | Waits): void => {
+    const outcome = outcomeOf(called)
+    if (outcome.kind !== "refused") return
+    setRefusal(outcome.why)
+    throw new Error(outcome.why)
+  }
+
+  const startingId = startingIn?.id ?? null
+  const readStartPicks = useCallback<ReadPicks>(async (role, machine) => (startingId === null ? { kind: "reading" } : readPicks(client.call, { kind: "start", parent: startingId, role, machine })), [client, startingId])
+
+  const started = async (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null): Promise<Notice | null> => {
+    const kept = repository === null ? null : await client.call("settings.write", { tendy: parent.id, id: REPOSITORY, path: [], value: repository })
+    if (kept !== null && isWaits(kept)) return { words: `${waitsWords("The repository", kept.machine)}, so nothing was started: start it again once ${kept.machine} is linked.`, tone: "info" }
+    const unkept = kept === null ? null : noticeOf(kept)
+    if (unkept !== null) return { words: unkept, tone: "error" }
+    const outcome = outcomeOf(await client.call("tendies.start", { role, parent: parent.id, name, brief, machine, route, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))
+    if (outcome.kind === "refused") return { words: outcome.why, tone: "error" }
+    if (outcome.kind === "answer" && outcome.answer.kind === "refused") return { words: outcome.answer.refusal.why, tone: "error" }
+    const waitsFor = waitsForOf(outcome)
+    if (waitsFor !== null) {
+      setRefusal(`The new Tendy waits for ${waitsFor}.`)
+      return null
+    }
+    const tendy = outcome.kind === "answer" ? startedBy(outcome.answer) : null
+    if (tendy === null) {
+      setRefusal("The daemon did not name the Tendy it started.")
+      return null
+    }
+    tabs.openStarted(tendy, name ?? NEW_TENDY)
+    const where = nameIn(data, parent.id)
+    offer({ words: name === null ? `Started a Tendy in ${where}.` : `Started ${name} in ${where}.`, tone: "info" }, { kind: "callBack", tendy })
+    return null
+  }
+
+  const start = (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null, draft: Draft): void => {
+    setStarting(null)
+    const reopen = (notice: Notice): void => setStarting((now) => (now === null ? { parent: parent.id, unstarted: { draft, notice } } : now))
+    void asked(
+      () => started(parent, role, name, brief, machine, route, repository),
+      (notice) => notice,
+      (why): Notice => ({ words: `Nothing was started: ${FAILED}: ${why}`, tone: "error" }),
+    ).then((notice) => {
+      if (notice !== null) reopen(notice)
+    })
+  }
+
+  const refusalOf = (called: Answer | Refused | Waits): string | null => {
+    const outcome = outcomeOf(called)
+    if (outcome.kind === "refused") return outcome.why
+    if (outcome.kind === "answer" && outcome.answer.kind === "refused") return outcome.answer.refusal.why
+    return null
+  }
+
+  const nameTendy = async (tendy: TendyId, name: string): Promise<void> => {
+    if (renaming === null || renaming.tendy !== tendy || sendingName.current) return
+    if (data.tendies.some((one) => one.id === tendy && one.name === name)) return setRenaming(null)
+    sendingName.current = true
+    const shown = await asked(
+      () => client.call("tendies.rename", { tendy, name }),
+      (called) => ({ refusal: refusalOf(called), notice: toldOf(called, wordsOf("tendies.rename", renaming.tendy)) }),
+      (why) => ({ refusal: `The name was not sent: ${FAILED}: ${why}`, notice: null }),
+    )
+    sendingName.current = false
+    const refusal = shown.refusal
+    const sentFrom = (now: Renaming | null): now is Renaming => now !== null && now.tendy === tendy && now.spot === renaming.spot
+    if (refusal !== null) return setRenaming((now) => (sentFrom(now) ? { ...now, refusal } : now))
+    setNotice(shown.notice)
+    setRenaming((now) => (sentFrom(now) ? null : now))
+  }
+
+  const conversation = (tendy: TendyId, shown: Shown): ReactNode => {
+    const found = data.tendies.find((each) => each.id === tendy)
+    if (found === undefined) return null
+    return (
+      <PointingTalk
+        key={tendy}
+        platform={platform}
+        asked={shown.asks}
+        transcript={shown.transcript}
+        client={client}
+        ids={ids}
+        data={data}
+        tendy={found}
+        now={now}
+        viewer={viewer}
+        outside={outside}
+        leaves={leaves}
+        notice={setNotice}
+        held={holds.get(tendy) ?? NOTHING_HELD}
+        onHeld={holding(tendy)}
+        onSettings={programsOf}
+        stashAt={stashes(stashKey(tendy))}
+        sendsAt={stashes(sendsKey(tendy, "window"))}
+        readingAt={stashes(readingKey(tendy))}
+        boxes={boxes}
+        stops={stops}
+        onAct={onAct}
+        files={files}
+      />
+    )
+  }
+
+  const tabDrawn = (tab: Subject, listing: Listing): ReactNode | null => {
+    if (tab.kind === "settings") return <Surface key={settingsAt.times} text={SETTINGS} ports={shippedPorts({ kind: "open", sections, appearance, updates, overlay, opensAt: settingsAt.first, onShown: (first) => setSettingsAt((was) => ({ first, times: was.times })), garden: openedFor(settingsAt.first), critical: "writes at once" })} />
+    if (tab.kind === "archive") return shippedOf(ARCHIVE)
+    if (tab.kind === "health") return shippedOf(HEALTH)
+    if (tab.kind === "kit") return <KitPage />
+    if (tab.kind === "terminal") return <TerminalSeat hosts={terminalHosts} tendy={tab.tendy} />
+    return describedOf(tab, listing)
+  }
+
+  const gardens = (): ReactNode => (
+                <GardenShell
+                  layout={layout}
+                  held={tabs}
+                  drawnOf={tabDrawn}
+                  presses={presses}
+                  onWindow={openWindow}
+                  onNotice={setRefusal}
+                  stepOf={stepOf}
+                  onCommand={(order) => command(order, null)}
+                  steps={steps}
+                  ended={(tendy, gone) => (
+                    <EndedOr
+                      key={tendy}
+                      client={client}
+                      tendy={tendy}
+                      gone={gone}
+                      shown={(line) => (
+                        <div role="tabpanel" aria-label={line.name} className="flex min-h-0 flex-1 flex-col">
+                          <EndedTalk client={client} line={line} data={data} now={now} viewer={viewer} onRestore={() => restoreFrom(line.id, line.name, () => {})} onAct={onAct} />
+                        </div>
+                      )}
+                    />
+                  )}
+                />
+  )
+
+  const face = useSyncExternalStore(appearance.watch, appearance.face)
+  const windowPorts = windowOf(windowFactsOf(props, { reach, data, now, drafting, pages, face, stops, shows }, { notice: setNotice, aims: { kind: "kept", aim, keep: setAim }, downloads }))
+
+  return (
+    <WindowGiven window={windowPorts}>
+    <div className={cx("relative flex h-full flex-col", layout === "panes" ? "" : SAFE_EDGES)} data-app="">
+      <AboveTheFrame at={layout === "panes" ? "in the strip" : "in the page"}>
+        {updates === null ? null : (
+          <Guard name="The update line" given={[updates]} failing={IN_PLACE}>
+            <UpdateSlot port={updates} daemon="up" />
+          </Guard>
+        )}
+        {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={offered.reconnectMachines ? redial : null} signIn={offered.signInMachines ? (machine) => machineSignInCalls(client.call, machine) : null} onRefuse={setRefusal} /> : null}
+      </AboveTheFrame>
+            <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">
+              <Surface text={frame} ports={drawnOf("tend", { data, now, here: onScreen, inView }, NOTHING_TOLD, { ...seats, outlet: gardens }, IN_THE_WINDOW, NOTHING_COVERED, { kind: "shared", acts: frameActs, state: frameState }, frameListing, NO_SETTINGS)} />
+            </div>
+            <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} outside={outside} notice={setNotice} opensFiles={offered.openFiles} />} />
+      {jumping === null ? null : (
+        <JumpPalette
+          platform={platform}
+          layout={layout}
+          offered={offered}
+          view={paletteView(jumping.query, { data, home, onScreen, history: remembered.history, archived, now, offered, arrange: arrangeOf(layout, focusedLeaf(tabs.tabs.workspace).active) })}
+          query={jumping.query}
+          onQuery={(query) => setJumping({ query })}
+          onRun={runPalette}
+          onCommand={(order) => {
+            setJumping(null)
+            command(order, null)
+          }}
+          onClose={() => setJumping(null)}
+        />
+      )}
+      {nexting.kind === "closed" ? null : (
+        <NextDialog
+          waiting={nexting.waiting}
+          onGo={(waiting) => {
+            setNexting(NOT_NEXTING)
+            gardenOpened(waiting.asker.id)
+          }}
+          onStay={() => setNexting(NOT_NEXTING)}
+        />
+      )}
+      {startingIn === null ? null : (
+        <SpawnTendyDialog
+          key={startingIn.id}
+          garden={startingIn.id === home.id ? HOME_NAME : startingIn.name}
+          rolesOf={(machine) => offeredOn(data, machine)}
+          machines={machineChoices(data, now)}
+          machine={startingIn.machine}
+          unstarted={starting?.unstarted ?? null}
+          readPicks={readStartPicks}
+          host={pickerHostOf(client.call)}
+          repositoryOf={(on) => spawnRepositoryOf(data, startingIn.id, on)}
+          foldersOn={(machine) => foldersOnMachine(client.call, machine, machineWords(machine))}
+          onSettings={() => {
+            setStarting(null)
+            programsOf(startingIn.id)
+          }}
+          onStart={(role, name, brief, machine, route, repository, draft) => start(startingIn, role, name, brief, machine, route, repository, draft)}
+          onCancel={() => setStarting(null)}
+        />
+      )}
+      {lost === null || !tellsTheLine ? null : <LostLine lost={lost} now={now} viewer={viewer} />}
+      {alerts.kind === "none" ? null : <OutOfReachNotes machines={data.machines} notifier={alerts.notifier} naming={naming} />}
+    </div>
+    </WindowGiven>
+  )
+}
+
+const terminalsOpen = (tabs: readonly Subject[]): readonly TendyId[] => [...new Set(tabs.flatMap((tab) => (tab.kind === "terminal" ? [tab.tendy] : [])))]
+
+const GONE_MACHINE = "the machine it ran on"
+
+const fileOpenNotice = (machine: string, path: string, opened: FileOpened): Notice | null => {
+  if (opened.kind === "desktop") return { words: opensFromTheDesktop(machine), tone: "info" }
+  if (opened.kind === "refused") return { words: opened.why === "" ? couldNotOpen(path) : opened.why, tone: "error" }
+  return null
+}
+
+function TendyTerminal({
+  client,
+  ids,
+  data,
+  tendy,
+  appearance,
+  still,
+  outside,
+  notice,
+  opensFiles,
+}: {
+  readonly client: Client
+  readonly ids: Ids
+  readonly data: Data
+  readonly tendy: TendyId
+  readonly appearance: Appearances
+  readonly still: boolean
+  readonly outside: Outside
+  readonly notice: (note: Notice) => void
+  readonly opensFiles: boolean
+}) {
+  const port = useMemo(() => terminalPort(client, tendy), [client, tendy])
+  const lease = useCallback(() => ids.mint(), [ids])
+  const found = data.tendies.find((each) => each.id === tendy)
+  const machineId = found?.machine ?? null
+  const here = machineId !== null && data.machines.some((one) => one.kind === "here" && one.machine === machineId)
+  const fileMachine = useMemo(
+    () =>
+      opensFiles && machineId !== null
+        ? fileMachineOf(machineId, here, async () => {
+            const outcome = outcomeOf(await client.call("machines.links", {}))
+            return outcome.kind === "answer" ? outcome.answer : []
+          })
+        : null,
+    [client, machineId, here, opensFiles],
+  )
+  const terminalOutside = useMemo<TerminalOutside>(
+    () => ({
+      open: outside.open,
+      copy: outside.copy,
+      readClipboard: () => navigator.clipboard.readText(),
+      openFile: async (file) => {
+        if (fileMachine === null) return
+        const host = await fileMachine.host()
+        if (host === null) return notice({ words: noHostFor(fileMachine.name, file.path), tone: "error" })
+        const opened = await outside.file({ machine: fileMachine.name, host, path: file.path, position: file.position })
+        const note = fileOpenNotice(fileMachine.name, file.path, opened)
+        if (note !== null) notice(note)
+      },
+      notice,
+    }),
+    [outside, fileMachine, notice],
+  )
+  return <TerminalPanel port={port} lease={lease} appearance={appearance} still={still} machine={found === undefined ? GONE_MACHINE : machineWords(found.machine)} outside={terminalOutside} />
+}
+
+type SetUp = "unseen" | "shown" | "again" | "left"
+
+type SetUpEvent = "needed" | "again" | "left"
+
+const setUpAfter = (was: SetUp, event: SetUpEvent): SetUp => {
+  if (event !== "needed") return event
+  return was === "unseen" ? "shown" : was
+}
+
+function HomeElsewhere({ shown }: { readonly shown: HomeElsewhereWords }) {
+  return (
+    <main data-app="" data-home-elsewhere="" className="flex h-full flex-col justify-center gap-3 bg-paper pt-[max(env(safe-area-inset-top),24px)] pr-[max(env(safe-area-inset-right),20px)] pb-[max(env(safe-area-inset-bottom),24px)] pl-[max(env(safe-area-inset-left),20px)] text-ink">
+      <h1 className="m-0 text-page-heading font-semibold">{shown.title}</h1>
+      <p className="m-0 text-ui">{shown.words}</p>
+    </main>
+  )
+}
+
+const NO_GARDEN_OUT = TendyId.spelled("t-home-out")
+
+const SETTINGS_IN_VIEW: InView = { kind: "page", page: "settings" }
+
+function OutSettings({ app, data, now, drafting, pages, onOpen }: { readonly app: GardenAppProps; readonly data: Data; readonly now: number; readonly drafting: Drafting; readonly pages: PageBook; readonly onOpen: (subject: Subject) => void }) {
+  const { client, appearance } = app
+  const face = useSyncExternalStore(appearance.watch, appearance.face)
+  const [stops] = useState(stopsOf)
+  const [shows] = useState(showsOf)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const listing = useFolds(null)
+  const sections = useMemo(() => sectionCallsOf(client.call), [client])
+  const window = windowOf(windowFactsOf(app, { reach: useReach(), data, now, drafting, pages, face, stops, shows }, { notice: setNotice, aims: { kind: "none" }, downloads: null }))
+  const presses = pressesOf((act) => (act.kind === "open" ? onOpen(act.subject) : undefined), answersOn(client.call), app.ids)
+  const settings: SettingsPort = { kind: "open", sections, appearance, updates: app.updates, overlay: app.overlay, opensAt: "machines", onShown: () => {}, garden: null, critical: "writes at once" }
+  return (
+    <>
+      <Surface text={MACHINE_SETTINGS} ports={shippedPortsOf({ window, presses, renaming: null }, { data, now, here: NO_GARDEN_OUT, inView: SETTINGS_IN_VIEW }, IN_THE_WINDOW, { kind: "own", screen: "window" }, listing, settings)} />
+      <RefusalStrip notice={notice} press={null} onGone={() => setNotice(null)} />
+    </>
+  )
+}
+
+type HomeShown = { readonly kind: "shell"; readonly home: Tendy } | { readonly kind: "out"; readonly out: HomeOut }
+
+const shownOf = (known: Exclude<HomeKnown, { readonly kind: "place" }>, data: Data, active: Subject): HomeShown => {
+  if (known.kind === "home") return { kind: "shell", home: known.home }
+  const home = homeOf(data)
+  return known.kind === "unreached" && active.kind !== "home" && home !== null ? { kind: "shell", home } : { kind: "out", out: known }
+}
+
+const WAITING_FRAME = "flex h-full min-h-dvh items-center justify-center bg-paper px-5 text-center text-ink"
+
+export function GardenApp(props: GardenAppProps) {
+  const { daemon, redial, older } = useDaemon(props.client, props.clock)
+  const screen = useSyncExternalStore(props.screens.watch, props.screens.now)
+  const now = useNow(props.clock, props.every)
+  const listed = dataOf(daemon)
+  const { shown: ordered, ordering } = useOrdering(listed)
+  const { shown: data, archiving } = useLeaving(ordered)
+  const tendies = listed === null ? NO_TENDIES : listed.tendies
+  const nameOf = useCallback(
+    (tendy: TendyId): string | null => {
+      const named = listed === null ? undefined : listed.tendies.find((each) => each.id === tendy)
+      return listed === null || named === undefined ? null : shownNameOf(listed, named)
+    },
+    [listed],
+  )
+  const tabs = useTabs(props.opening, nameOf, tendies.find((tendy) => tendy.parent === null)?.id ?? null, data !== null, screen === null ? null : screen.layout, props.reach.offered)
+  const [holds, setHolds] = useState<Holds>(new Map())
+  const draftsAt = useMemo(() => props.stashes(draftsKey("window")), [props.stashes])
+  const drafting = useDrafting(props.client.call, props.ids, data, draftsAt)
+  const pages = usePageBook(props.client.call, props.reach.pages, data === null ? NO_PAGES : data.pages)
+  const [setUp, setUpBy] = useReducer(setUpAfter, "unseen")
+  const homeId = listed === null ? null : (homeOf(listed)?.id ?? null)
+  const known = data === null ? null : homeKnownOf(data)
+  const returned = known?.kind === "home" && data !== null && data.homesAway.some((away) => away.home === known.home.id)
+  useEffect(() => {
+    if (known?.kind === "place" && props.reach.homeElsewhere === null) setUpBy("needed")
+    if (returned && setUp === "again") setUpBy("left")
+  }, [known?.kind, returned, setUp, props.reach.homeElsewhere])
+  useEffect(() => {
+    if (homeId === null || setUp !== "unseen" || props.reach.homeElsewhere !== null) return
+    let live = true
+    void homeNeedsSetUp(props.client).then((needs) => {
+      if (live && needs) setUpBy("needed")
+    })
+    return () => {
+      live = false
+    }
+  }, [homeId, setUp, props.client, props.reach.homeElsewhere])
+  const holding: Holding = useCallback(
+    (tendy: TendyId) => (change: (held: Held) => Held) => setHolds((now) => new Map(now).set(tendy, change(now.get(tendy) ?? NOTHING_HELD))),
+    [],
+  )
+  const page = (): ReactNode => {
+    if (daemon.kind === "down")
+      return (
+        <div className="flex h-full flex-col items-center justify-center gap-3 bg-paper text-ink" data-app="">
+          {props.updates === null ? null : (
+            <div className="absolute inset-x-0 top-0">
+              <UpdateSlot port={props.updates} daemon="down" />
+            </div>
+          )}
+          <h1 className="m-0 text-pane-title font-semibold">The daemon is not reachable</h1>
+          <p role="alert" className="m-0 text-ui text-muted">
+            {daemon.why}
+          </p>
+          <p role="status" className="m-0 text-ui text-muted">
+            Trying again.
+          </p>
+          <button type="button" className={pressClass("quiet")} onClick={redial}>
+            <Icon name="retry" size={14} />
+            Try now
+          </button>
+        </div>
+      )
+    if (data === null || known === null || screen === null)
+      return (
+        <div className={WAITING_FRAME} data-app="">
+          <EmptyState icon="sprout">Connecting to Tend.</EmptyState>
+        </div>
+      )
+    const elsewhere = props.reach.homeElsewhere === null ? null : homeElsewhereShown(data, props.reach.homeElsewhere)
+    if (elsewhere !== null) return <HomeElsewhere shown={elsewhere} />
+    const first = <FirstPage client={props.client} data={data} now={now} every={props.every} onOpen={() => setUpBy("left")} />
+    if (known.kind === "place") return first
+    const shown = shownOf(known, data, tabs.tabs.active)
+    if (shown.kind === "out")
+      return setUp === "again" ? (
+        first
+      ) : (
+        <HomeOutScreen
+          client={props.client}
+          data={data}
+          out={shown.out}
+          now={now}
+          every={props.every}
+          settings={<OutSettings app={props} data={data} now={now} drafting={drafting} pages={pages} onOpen={tabs.open} />}
+          outside={props.outside}
+          onSetUp={() => setUpBy("again")}
+          onOpen={(tendy) => tabs.open({ kind: "tendy", tendy })}
+        />
+      )
+    if ((setUp === "shown" || setUp === "again") && !returned) return first
+    const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
+    return <Shell {...props} pages={pages} drafting={drafting} data={data} home={shown.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} ordering={ordering} layout={screen.layout} {...WALKING_ON[screen.kind]} />
+  }
+  return (
+    <ReachContext.Provider value={props.reach}>
+    <TimersContext.Provider value={props.clock}>
+          <WindowRoom>
+            {props.updates === null ? (
+              page()
+            ) : (
+              <BuildsGate builds={props.updates.builds} restart={props.updates.restart} clock={props.clock} again={older}>
+                {page()}
+              </BuildsGate>
+            )}
+          </WindowRoom>
+    </TimersContext.Provider>
+    </ReachContext.Provider>
+  )
+}

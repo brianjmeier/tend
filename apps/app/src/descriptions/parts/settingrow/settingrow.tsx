@@ -1,0 +1,147 @@
+import { useMemo, useState, type ReactNode } from "react"
+
+import { SettingRow } from "../../../../../../packages/kit/src/parts/settingrow/settingrow"
+import { idRefusalWords, TendyId, type ListedSetting, type RoleId, type SettingId } from "../../../../../../packages/protocol/src/index"
+import { homeOf, type Choice, type Data, type Tendy } from "../../../../../../packages/view/src/index"
+import { machineWords, namedMachinesOf, secretWords } from "../../../../../../packages/view/src/machines"
+import { programItems } from "../../../settings/declared"
+import { mapRolesOf } from "../../../settings/fallbacks"
+import { gardensOf } from "../../../settings/gardens"
+import { machinesNamed, useMachineReads } from "../../../settings/machine-picks"
+import { KEPT_UNDER_SECRETS, useGardenSettings, type SettingsReaders } from "../../../settings/readers"
+import type { GardenRowAt } from "../../../settings/row-at"
+import type { Edit } from "../../../settings/edits"
+import type { Notice } from "../../../kit/refusal"
+import type { DeclaredState } from "../../../settings/use-declared"
+import type { ViewerClock } from "../../../transcript/turn-time"
+import { Reading, type Live } from "../../live"
+import { useSettingsPort, useSettingsReaders, type SectionCalls } from "../../settings-port"
+import { useWindowPorts } from "../../window"
+import { drawn } from "../drawing"
+import { gardenPlaces, PLACE_CALLS_NONE, type GardenPlaces, type PlaceFacts } from "../settings/places"
+import { ByKind, routesPicks, standsApart } from "./by-kind"
+
+export type SettingsAt = { readonly readers: SettingsReaders; readonly facts: PlaceFacts; readonly places: GardenPlaces; readonly moved: unknown; readonly here: TendyId | null }
+
+const NO_HOME = { words: "Settings appear once Home is here." }
+
+const homeIn = (live: Live): Tendy | null => homeOf(live.data)
+
+const factsOf = (data: Data, home: Tendy, now: number, viewer: ViewerClock): PlaceFacts => {
+  const roles: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
+  return {
+    home: home.id,
+    homeOn: machineWords(home.machine),
+    gardens: gardensOf(data),
+    secrets: secretWords(data),
+    machines: namedMachinesOf(data),
+    roles,
+    mapRoles: mapRolesOf(data.roles),
+    now,
+    viewer,
+  }
+}
+
+const useSettingsAt = (sections: SectionCalls | null, machine: string | null, facts: PlaceFacts, moved: unknown, here: TendyId | null): SettingsAt => {
+  const readers = useSettingsReaders()
+  const calls = useMemo(() => (sections === null ? PLACE_CALLS_NONE : sections.places(machine)), [sections, machine])
+  return { readers, facts, places: gardenPlaces(calls, facts, readers), moved, here }
+}
+
+function LiveAt({ home, live, children }: { readonly home: Tendy; readonly live: Live; readonly children: (at: SettingsAt) => ReactNode }) {
+  const port = useSettingsPort()
+  const { viewer } = useWindowPorts()
+  const machine = live.data.machines.find((one) => one.kind === "here")?.machine ?? null
+  return children(useSettingsAt(port.kind === "open" ? port.sections : null, machine, factsOf(live.data, home, live.now, viewer), live.data, live.here))
+}
+
+export function FromLive({ children }: { readonly children: (at: SettingsAt) => ReactNode }) {
+  return <Reading find={homeIn} missing={NO_HOME}>{(home, live) => <LiveAt home={home} live={live}>{children}</LiveAt>}</Reading>
+}
+
+export const HOME_GARDEN = "home"
+
+export type GardenNamed = { readonly kind: "garden"; readonly garden: TendyId } | { readonly kind: "refused"; readonly why: string }
+
+export const gardenNamed = (places: GardenPlaces, garden: string): GardenNamed => {
+  if (garden === HOME_GARDEN) return { kind: "garden", garden: places.home }
+  const parsed = TendyId.parse(garden)
+  return parsed.kind === "id" ? { kind: "garden", garden: parsed.id } : { kind: "refused", why: `This names no garden: ${idRefusalWords(parsed.refusal)}.` }
+}
+
+export function Refused({ why }: { readonly why: string }) {
+  return (
+    <p role="alert" className="m-0 py-1 break-words text-meta text-red">
+      {why}
+    </p>
+  )
+}
+
+export const useRouted = (state: DeclaredState, at: GardenRowAt, routes: boolean) => useMachineReads(at.garden.readPicks, routes ? machinesNamed(at.facts.machines.map((one) => one.value), programItems(state.listing)) : [], state.listing)
+
+export type Held = { readonly edit: Edit; readonly onEdit: (edit: Edit) => void }
+
+const REVIEWER_ON_THE_PAGE = "A reviewer is chosen on the settings page: this card changes only the settings it proposes."
+
+const heldAt = (at: GardenRowAt, refuse: () => void): GardenRowAt => ({ ...at, garden: { ...at.garden, reviewer: { ...at.garden.reviewer, keep: async () => refuse() } } })
+
+const heldIn = (state: DeclaredState, id: string, held: Held, notes: ReadonlyMap<SettingId, Notice>, note: (id: SettingId, notice: Notice) => void): DeclaredState => ({
+  ...state,
+  edits: new Map(state.edits).set(id as SettingId, held.edit),
+  notes,
+  write: async (_setting, written) => {
+    held.onEdit(written.kind === "confirmed" ? written.edit : written)
+    return null
+  },
+  save: async (_setting, value) => {
+    held.onEdit({ kind: "value", value })
+    return null
+  },
+  replaceSecret: async () => false,
+  refuse: (setting, why) => note(setting.id, { words: why, tone: "error" }),
+})
+
+const listedIn = (state: DeclaredState, id: string): ListedSetting | null => (state.listing.kind === "read" ? (state.listing.listed.find((one) => one.setting.id === id) ?? null) : null)
+
+export const useListed = (at: SettingsAt, garden: TendyId, id: string): ListedSetting | null => listedIn(useGardenSettings(at.readers, at.places.atOf(garden), at.moved, KEPT_UNDER_SECRETS), id)
+
+function RowIn({ at, garden, id, held }: { readonly at: SettingsAt; readonly garden: TendyId; readonly id: string; readonly held: Held | null }) {
+  const named = at.places.atOf(garden)
+  const live = useGardenSettings(at.readers, named, at.moved, KEPT_UNDER_SECRETS)
+  const [notes, setNotes] = useState<ReadonlyMap<SettingId, Notice>>(new Map())
+  const note = (one: SettingId, notice: Notice) => setNotes(new Map(notes).set(one, notice))
+  const state = held === null ? live : heldIn(live, id, held, notes, note)
+  const rowAt = held === null ? at.places.rowAtOf(garden) : heldAt(at.places.rowAtOf(garden), () => note(id as SettingId, { words: REVIEWER_ON_THE_PAGE, tone: "error" }))
+  const listed = listedIn(state, id)
+  const picks = useRouted(state, rowAt, listed !== null && routesPicks(listed))
+  const body = (): ReactNode => {
+    if (state.listing.kind === "reading") return <p className="m-0 py-2 text-meta text-muted">{`Reading ${named.name}'s settings.`}</p>
+    if (state.listing.kind === "refused") return <Refused why={state.listing.why} />
+    if (listed === null) return <p className="m-0 py-2 break-words text-meta text-muted">{`${named.name} declares no setting ${id}.`}</p>
+    const row = <ByKind listed={listed} state={state} at={rowAt} picks={picks} />
+    if (!standsApart(listed)) return row
+    return (
+      <>
+        <span className="pt-2 text-ui font-semibold text-ink">{listed.setting.label}</span>
+        {row}
+      </>
+    )
+  }
+  return (
+    <div data-setting-row={id} data-setting-garden={garden} className="flex w-full min-w-0 flex-col [&:last-child_[data-setting]]:border-b-0">
+      {held !== null || at.here === null || at.here === garden ? null : <p className="m-0 pt-1 break-words text-meta text-muted">{named.name}</p>}
+      {body()}
+    </div>
+  )
+}
+
+export function SettingRowAt({ at, garden, id }: { readonly at: SettingsAt; readonly garden: string; readonly id: string }) {
+  const named = gardenNamed(at.places, garden)
+  return named.kind === "refused" ? <Refused why={named.why} /> : <RowIn at={at} garden={named.garden} id={id} held={null} />
+}
+
+export function HeldSettingRow({ at, garden, id, held }: { readonly at: SettingsAt; readonly garden: TendyId; readonly id: string; readonly held: Held }) {
+  return <RowIn at={at} garden={garden} id={id} held={held} />
+}
+
+export const DrawnSettingRow = drawn(SettingRow, ({ props }) => <FromLive>{(at) => <SettingRowAt at={at} garden={props.garden} id={props.id} />}</FromLive>)

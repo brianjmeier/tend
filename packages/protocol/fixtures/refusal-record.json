@@ -1,0 +1,22 @@
+[
+  {
+    "check": "check-31",
+    "tendy": "quiet-heron",
+    "role": "builder",
+    "kind": "command",
+    "subject": "rm -r ~/.ssh",
+    "reason": "deletes your keys",
+    "at": "2026-10-28T10:11:00Z",
+    "dismissed": false
+  },
+  {
+    "check": "check-32",
+    "tendy": "bold-finch",
+    "role": "reviewer",
+    "kind": "tool",
+    "subject": "files.write /etc/hosts",
+    "reason": "outside the worktree",
+    "at": "2026-10-28T10:12:00Z",
+    "dismissed": true
+  }
+]

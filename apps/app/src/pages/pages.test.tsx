@@ -1,0 +1,405 @@
+import "../../test-support/dom"
+import { WINDOW_REACH, type GardenReach } from "../kit/offered"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+
+import { answered, failed, fakeClient, type FakeClient, type Frame } from "../../../../packages/client/src/fake"
+import { PageId, TendyId, ThreadId, type PageBody, type Thread } from "../../../../packages/protocol/src/index"
+import type { Data, DrawingView, DrawnPage } from "../../../../packages/view/src/index"
+import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
+import { manualClock, seqIds } from "../../../../packages/world/src/fake"
+import { RESTING_APPEARANCE } from "../../test-support/appearance"
+import { DESK_SCREENS } from "../../test-support/screens"
+import { drawnWith } from "../../test-support/boards"
+import { CommentsGiven } from "../../test-support/comments"
+import { answersBodies } from "../../test-support/pages"
+import { GardenApp, HOME_OPENING } from "../garden-app"
+import { RENDERS } from "../descriptions/region-kinds/regions"
+import { fakeScroll } from "../../test-support/scroll"
+import { pickingNothing } from "../../test-support/files"
+import { NOWHERE } from "../shell/tabs"
+import { revealInBrowser } from "../files/downloads"
+import { NO_ALERTS } from "../asks/alerts"
+import { fakeVisibility } from "../../test-support/visibility"
+import { memoryNotes } from "../../test-support/starts"
+import { fakeStored } from "../stored/fake"
+
+afterEach(cleanup)
+
+const OTTER = TendyId.spelled("t-dusk-otter")
+const HANDOFF = PageId.spelled("handoff")
+
+const md = (markdown: string): PageBody => ({ kind: "markdown", markdown })
+
+const FIRST = md("The first words.")
+const SECOND = md("The second words.")
+
+const named = (revision: number): readonly DrawnPage[] => [{ tendy: OTTER, page: HANDOFF, format: "markdown", revision }]
+
+const drawing = (revision: number): DrawingView => ({ by: "Willow", maker: "Willow", line: "Drawn by Willow just now.", drawing: { kind: "page", tendy: OTTER, page: HANDOFF, format: "markdown", revision, on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never } } })
+
+type Shows = { readonly revision: number; readonly regions: "canvas" | "both" | "none"; readonly threads: readonly Thread[] }
+
+const read = (revision: number, body: PageBody): Frame => answered({ revision, body })
+
+const board = (frames: () => Frame) => {
+  const client = fakeClient({ live: [], reachable: true, script: { "boards.page": () => frames() }, stream: [] })
+  const Canvas = RENDERS.canvas
+  const Drawn = RENDERS.drawn
+  const ui = ({ revision, regions, threads }: Shows) => (
+    <CommentsGiven call={client.call} ids={seqIds()} threads={threads} waiting={[]} named={regions === "none" ? [] : named(revision)} now={FIXTURE_NOW}>
+      {regions === "none" ? null : <Canvas title={null} view={{ tendy: OTTER, drawn: drawing(revision), emptyLine: "" }} />}
+      {regions === "both" ? <Drawn title="Handoff" view={drawing(revision)} /> : null}
+    </CommentsGiven>
+  )
+  const { view } = drawnWith(ui({ revision: 1, regions: "none", threads: [] }))
+  const calls = (): number => client.calls.filter((call) => call.name === "boards.page").length
+  return { client, view, calls, show: (shows: Shows) => view.rerender(ui(shows)), text: () => view.container.textContent ?? "" }
+}
+
+const comment = (view: ReturnType<typeof board>["view"]) => {
+  const card = view.container.querySelector<HTMLElement>("[data-card]")
+  if (card !== null && !card.hasAttribute("data-selected")) fireEvent.click(card)
+  return within(view.container).queryByRole("button", { name: /^Comment on / })
+}
+
+const released = async (release: () => void): Promise<void> => {
+  await act(async () => release())
+}
+
+const firstShown = async (page: ReturnType<typeof board>): Promise<void> => {
+  page.show({ revision: 1, regions: "canvas", threads: [] })
+  await waitFor(() => expect(page.text()).toContain("The first words."))
+}
+
+describe("a page's words are fetched while a region shows it", () => {
+  test("while the first body is on its way the region shows the kit's loader with a visible name, no page text and no Comment press; then the page", async () => {
+    const page = board(() => read(1, FIRST))
+    const release = page.client.holds()
+    page.show({ revision: 1, regions: "canvas", threads: [] })
+    const status = within(page.view.container).getByRole("status")
+    const waiting = [status.textContent, status.querySelector("[data-loader]") !== null, page.text().includes("The first words."), comment(page.view)]
+    await released(release)
+    await waitFor(() => expect(page.text()).toContain("The first words."))
+    expect(waiting).toEqual(["Loading the page handoff", true, false, null])
+    expect(within(page.view.container).queryByRole("status")).toBeNull()
+    expect(comment(page.view)).not.toBeNull()
+  })
+
+  test("two regions showing one page make one call", async () => {
+    const page = board(() => read(1, FIRST))
+    page.show({ revision: 1, regions: "both", threads: [] })
+    await waitFor(() => expect(page.view.container.querySelectorAll("[data-page]").length).toBe(2))
+    expect(page.calls()).toBe(1)
+  })
+
+  test("a page the data names that no region shows is not fetched", async () => {
+    const page = board(() => read(1, FIRST))
+    await act(async () => {})
+    expect(page.calls()).toBe(0)
+  })
+
+  test("a redraw keeps the old words on screen, with no loader over them, until the new ones arrive, then swaps", async () => {
+    let now = read(1, FIRST)
+    const page = board(() => now)
+    await firstShown(page)
+    now = read(2, SECOND)
+    const release = page.client.holds()
+    page.show({ revision: 2, regions: "canvas", threads: [] })
+    const between = [page.text().includes("The first words."), within(page.view.container).queryByRole("status")]
+    await released(release)
+    await waitFor(() => expect(page.text()).toContain("The second words."))
+    expect(between).toEqual([true, null])
+    expect(page.text()).not.toContain("The first words.")
+    expect(page.calls()).toBe(2)
+  })
+
+  test("an answer older than the newest revision asked for is dropped when it arrives late", async () => {
+    const answers = [read(2, SECOND), read(1, FIRST)]
+    const page = board(() => answers.shift()!)
+    const first = page.client.holds()
+    page.show({ revision: 1, regions: "canvas", threads: [] })
+    const second = page.client.holds()
+    page.show({ revision: 2, regions: "canvas", threads: [] })
+    await released(second)
+    await waitFor(() => expect(page.text()).toContain("The second words."))
+    await released(first)
+    expect(page.text()).toContain("The second words.")
+    expect(page.text()).not.toContain("The first words.")
+  })
+
+  test("an answer older than the newest revision asked for is dropped when it arrives first: the loader stays until the newer words come", async () => {
+    const answers = [read(1, FIRST), read(2, SECOND)]
+    const page = board(() => answers.shift()!)
+    const first = page.client.holds()
+    page.show({ revision: 1, regions: "canvas", threads: [] })
+    const second = page.client.holds()
+    page.show({ revision: 2, regions: "canvas", threads: [] })
+    await released(first)
+    const between = [page.text().includes("The first words."), within(page.view.container).queryByRole("status")?.textContent]
+    await released(second)
+    await waitFor(() => expect(page.text()).toContain("The second words."))
+    expect(between).toEqual([false, "Loading the page handoff"])
+  })
+
+  test("an answer older than the words already held is dropped, even when it is the revision asked for", async () => {
+    const answers = [read(3, md("The third words.")), read(2, SECOND)]
+    const page = board(() => answers.shift()!)
+    const first = page.client.holds()
+    page.show({ revision: 1, regions: "canvas", threads: [] })
+    const second = page.client.holds()
+    page.show({ revision: 2, regions: "canvas", threads: [] })
+    await released(second)
+    await waitFor(() => expect(page.text()).toContain("The third words."))
+    await released(first)
+    expect(page.text()).toContain("The third words.")
+  })
+
+  test("an answer newer than asked is kept, and the data naming that revision later fetches nothing more", async () => {
+    const page = board(() => read(2, SECOND))
+    page.show({ revision: 1, regions: "canvas", threads: [] })
+    await waitFor(() => expect(page.text()).toContain("The second words."))
+    page.show({ revision: 2, regions: "canvas", threads: [] })
+    expect(page.calls()).toBe(1)
+  })
+})
+
+describe("a page whose words were refused", () => {
+  test("with nothing to show says the refusal's words in one line with Try again carrying the retry glyph, and Try again calls again", async () => {
+    let now = failed(404, "unknown", 'Willow does not show a page "handoff" now')
+    const page = board(() => now)
+    page.show({ revision: 1, regions: "canvas", threads: [] })
+    const alert = await within(page.view.container).findByRole("alert")
+    const press = within(page.view.container).getByRole("button", { name: "Try again" })
+    const shown = [alert.textContent, press.querySelector("svg") !== null, page.text().includes("Loading"), comment(page.view)]
+    now = read(1, FIRST)
+    fireEvent.click(press)
+    await waitFor(() => expect(page.text()).toContain("The first words."))
+    expect(shown).toEqual(['Willow does not show a page "handoff" now', true, false, null])
+    expect(within(page.view.container).queryByRole("alert")).toBeNull()
+    expect(page.calls()).toBe(2)
+  })
+
+  test("a refusal for a revision older than the newest asked for draws no line", async () => {
+    const answers = [read(2, SECOND), failed(404, "unknown", "gone by now")]
+    const page = board(() => answers.shift()!)
+    const first = page.client.holds()
+    page.show({ revision: 1, regions: "canvas", threads: [] })
+    const second = page.client.holds()
+    page.show({ revision: 2, regions: "canvas", threads: [] })
+    await released(second)
+    await waitFor(() => expect(page.text()).toContain("The second words."))
+    await released(first)
+    expect(within(page.view.container).queryByRole("alert")).toBeNull()
+  })
+
+  test("with an older body on screen keeps that body, with the same line above it", async () => {
+    let now = read(1, FIRST)
+    const page = board(() => now)
+    await firstShown(page)
+    now = failed(503, "unreachable", "nothing answers at the daemon's address")
+    page.show({ revision: 2, regions: "canvas", threads: [] })
+    const alert = await within(page.view.container).findByRole("alert")
+    const line = alert.closest("[data-page-refused]")!
+    const words = page.view.container.querySelector("[data-page]")!
+    expect(alert.textContent).toBe("nothing answers at the daemon's address")
+    expect(page.text()).toContain("The first words.")
+    expect(line.compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(page.view.container).getByRole("button", { name: "Try again" })).toBeDefined()
+  })
+})
+
+describe("a page refused while Tend could not be reached", () => {
+  test("is fetched again by itself when data arrives again, and the line goes", async () => {
+    let now = failed(503, "unreachable", "nothing answers at the daemon's address")
+    const page = board(() => now)
+    page.show({ revision: 1, regions: "canvas", threads: [] })
+    await within(page.view.container).findByRole("alert")
+    now = read(1, FIRST)
+    page.show({ revision: 1, regions: "canvas", threads: [] })
+    await waitFor(() => expect(page.text()).toContain("The first words."))
+    expect(within(page.view.container).queryByRole("alert")).toBeNull()
+    expect(page.calls()).toBe(2)
+  })
+
+  test("is not asked for twice while its second try is still going", async () => {
+    let now = failed(503, "unreachable", "nothing answers at the daemon's address")
+    const page = board(() => now)
+    page.show({ revision: 1, regions: "canvas", threads: [] })
+    await within(page.view.container).findByRole("alert")
+    now = read(1, FIRST)
+    const release = page.client.holds()
+    page.show({ revision: 1, regions: "canvas", threads: [] })
+    page.show({ revision: 1, regions: "canvas", threads: [] })
+    await released(release)
+    await waitFor(() => expect(page.text()).toContain("The first words."))
+    expect(page.calls()).toBe(2)
+  })
+
+  test("any other refusal waits for Try again, however much data arrives", async () => {
+    const page = board(() => failed(404, "unknown", 'Willow does not show a page "handoff" now'))
+    page.show({ revision: 1, regions: "canvas", threads: [] })
+    await within(page.view.container).findByRole("alert")
+    page.show({ revision: 1, regions: "canvas", threads: [] })
+    page.show({ revision: 1, regions: "canvas", threads: [] })
+    await act(async () => {})
+    expect(within(page.view.container).getByRole("alert").textContent).toBe('Willow does not show a page "handoff" now')
+    expect(page.calls()).toBe(1)
+  })
+})
+
+describe("an html page on a canvas, in its card", () => {
+  const CHART = PageId.spelled("chart")
+  const htmlCanvas = (frames: () => Frame) => {
+    const client = fakeClient({ live: [], reachable: true, script: { "boards.page": () => frames() }, stream: [] })
+    const Canvas = RENDERS.canvas
+    const { view } = drawnWith(
+      <CommentsGiven call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={[{ tendy: OTTER, page: CHART, format: "html", revision: 1 }]} now={FIXTURE_NOW}>
+        <Canvas title={null} view={{ tendy: OTTER, drawn: { by: "Willow", maker: "Willow", line: "Willow drew this · just now", drawing: { kind: "page", tendy: OTTER, page: CHART, format: "html", revision: 1, on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never } } }, emptyLine: "" }} />
+      </CommentsGiven>,
+    )
+    return { client, view }
+  }
+  const inset = (element: Element): boolean => element.closest("[data-drawing-card]") !== null
+
+  test("keeps the loader, the refusal line, what sits over the frame and the frame itself inside the one card", async () => {
+    let now = failed(404, "unknown", 'Willow does not show a page "chart" now')
+    const { client, view } = htmlCanvas(() => now)
+    const release = client.holds()
+    const loading = inset(within(view.container).getByRole("status"))
+    await released(release)
+    const alert = await within(view.container).findByRole("alert")
+    const refused = inset(alert)
+    now = answered({ revision: 1, body: { kind: "html", html: "<h1>Spend by week</h1>" } })
+    fireEvent.click(within(view.container).getByRole("button", { name: "Try again" }))
+    const frame = await waitFor(() => {
+      const found = view.container.querySelector("iframe")
+      expect(found).not.toBeNull()
+      return found!
+    })
+    fireEvent.click(view.container.querySelector<HTMLElement>("[data-card]")!)
+    fireEvent.click(within(view.container).getByRole("button", { name: /^Comment on / }), { detail: 1 })
+    fireEvent.keyDown(view.container.querySelector<HTMLElement>("[data-spot-layer]")!, { key: "Escape" })
+    const composer = within(view.container).getByRole("textbox", { name: "Comment" })
+    expect([loading, refused, inset(composer), inset(frame)]).toEqual([true, true, true, true])
+  })
+})
+
+describe("a page the data no longer names", () => {
+  test("is let go: drawn again later at the same revision, it is fetched again", async () => {
+    const page = board(() => read(1, FIRST))
+    await firstShown(page)
+    page.show({ revision: 1, regions: "none", threads: [] })
+    page.show({ revision: 1, regions: "canvas", threads: [] })
+    await waitFor(() => expect(page.text()).toContain("The first words."))
+    expect(page.calls()).toBe(2)
+  })
+
+  test("while it is still named, a region shown again uses the words held and makes no call", async () => {
+    const page = board(() => read(1, FIRST))
+    await firstShown(page)
+    page.show({ revision: 1, regions: "both", threads: [] })
+    expect(page.calls()).toBe(1)
+  })
+})
+
+describe("comments wait for the page's words", () => {
+  const thread: Thread = {
+    id: ThreadId.spelled("th-first"),
+    tendy: OTTER,
+    from: { kind: "person" },
+    about: { kind: "page", page: HANDOFF, on: { kind: "element", selector: "p:nth-of-type(1)", quote: "first words" } },
+    body: "Which words?",
+    at: "2026-11-11T11:20:00.000Z",
+    replies: [],
+    resolved: null,
+  }
+
+  test("no Comment press and no thread before the body is there, and the thread is placed on its block once it arrives", async () => {
+    const held = board(() => read(1, FIRST))
+    const release = held.client.holds()
+    held.show({ revision: 1, regions: "canvas", threads: [thread] })
+    const before = [comment(held.view), held.view.container.querySelector("[data-pin]"), held.text().includes("Which words?")]
+    await released(release)
+    await waitFor(() => expect(held.view.container.querySelector('[data-block="p:nth-of-type(1)"] [data-pin]')).not.toBeNull())
+    expect(before).toEqual([null, null, false])
+    expect(comment(held.view)).not.toBeNull()
+    expect(held.calls()).toBe(1)
+  })
+})
+
+describe("the words held, across the app", () => {
+  const mounted = (client: FakeClient) => mountedWith(client, WINDOW_REACH)
+
+  const mountedWith = (client: FakeClient, reach: GardenReach) =>
+    render(
+      <GardenApp
+        stashes={() => NOWHERE}
+        stored={fakeStored()}
+        starts={memoryNotes().notes}
+        client={client}
+        clock={manualClock(FIXTURE_NOW)}
+        every={() => () => {}}
+        opening={HOME_OPENING}
+        viewer={{ timeZone: "UTC", locale: "en-US" }}
+        outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
+        leaves={{ random: () => 0, still: () => false }}
+        appearance={RESTING_APPEARANCE}
+        ids={seqIds()}
+        scroll={fakeScroll()} visibility={fakeVisibility()}
+        files={pickingNothing}
+        reveal={revealInBrowser}
+        alerts={NO_ALERTS}
+        updates={null} overlay={null}
+        screens={DESK_SCREENS}
+        reach={reach}
+        platform="other"
+      />,
+    )
+
+  const canvas = (): HTMLElement => within(document.body).getByRole("tabpanel", { name: "Willow" })
+  const willow = (): HTMLElement => {
+    const line = within(document.body).getAllByRole("tree", { name: "Gardens" }).reverse().map((tree) => within(tree).queryByRole("treeitem", { name: /Willow/ })).find((one) => one !== null)
+    if (line === undefined || line === null) throw new Error("no tree named Gardens lists Willow yet")
+    return line
+  }
+
+  const openOtter = async () => {
+    fireEvent.click(await waitFor(() => willow()))
+    await waitFor(() => expect(canvas().querySelector("[data-drawing-card] header h3")?.textContent).toBe("Rounding handed to review"))
+  }
+
+  test("a client that reads pages but may not comment draws the page with no Comment press, no threads and no drafts to send, and asks nothing of comments", async () => {
+    const client = fakeClient({ live: [], reachable: true, script: { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "boards.page": answersBodies(fixtureBodies()) }, stream: [fixture()] })
+    mountedWith(client, { ...WINDOW_REACH, offered: { ...WINDOW_REACH.offered, commentPages: false } })
+    await openOtter()
+    const page = canvas().querySelector("[data-commentable]") as HTMLElement
+    fireEvent.click(page.closest<HTMLElement>("[data-card]")!)
+    fireEvent.keyDown(page.closest<HTMLElement>("[data-card]")!, { key: "m" })
+    expect([within(canvas()).queryByRole("button", { name: /Comment/ }), within(canvas()).queryByRole("textbox", { name: "Comment" }), canvas().querySelectorAll("[data-thread]").length, client.calls.filter((call) => call.name.startsWith("comments.")).length]).toEqual([null, null, 0, 0])
+  })
+
+  test("a lost connection changes nothing: the body already held stays shown, and nothing is fetched again", async () => {
+    const client = fakeClient({ live: [], reachable: true, script: { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "boards.page": answersBodies(fixtureBodies()) }, stream: [fixture()] })
+    mounted(client)
+    await openOtter()
+    await act(async () => client.breaks("the line went quiet"))
+    await waitFor(() => expect(document.querySelector("[data-board-lost]")).not.toBeNull())
+    expect(canvas().querySelector("[data-drawing-card] header h3")?.textContent).toBe("Rounding handed to review")
+    expect(client.calls.filter((call) => call.name === "boards.page")).toHaveLength(1)
+  })
+
+  test("a page the data stops naming is let go at the root, and fetched again once the data names it again", async () => {
+    const whole = fixture()
+    const without: Data = { ...whole, drawn: whole.drawn.filter((one) => one.by !== OTTER), pages: whole.pages.filter((one) => one.tendy !== OTTER) }
+    const client = fakeClient({ live: [], reachable: true, script: { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "boards.page": answersBodies(fixtureBodies()) }, stream: [whole] })
+    mounted(client)
+    await openOtter()
+    await act(async () => client.show(without))
+    await waitFor(() => expect(canvas().querySelector("[data-page]")).toBeNull())
+    await act(async () => client.show(whole))
+    await waitFor(() => expect(canvas().querySelector("[data-drawing-card] header h3")?.textContent).toBe("Rounding handed to review"))
+    expect(client.calls.filter((call) => call.name === "boards.page")).toHaveLength(2)
+  })
+})

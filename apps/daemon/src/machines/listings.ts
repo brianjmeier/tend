@@ -1,0 +1,406 @@
+import { type GardenDescription, type ViewAsked, viewAsked, type MachineRoles, type RoleInfo, roleInfo, archivedLine, ask, answeredAsk, at, decodeGardenBoard, gardenDescription, listedComponent, reading, regionTrouble, standing, NO_STANDING, tendyHolds, decodeWith, filledSince, from, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type AnsweredAsk, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
+import { tendiesNamed, type RosterEntry } from "../../../../packages/tend/src/ports"
+import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
+import { sleep, type Ids, type MachineId, type Timers } from "../../../../packages/world/src/index"
+import { listedAt, type Link, type ListedAt } from "../link/index"
+import { partKey } from "../runtime/stores"
+import type { Report } from "../scope/task"
+import type { GardenValue, GardenValues } from "../settings/index"
+import type { PartKey, Writer } from "../state/index"
+
+export const FAR_LISTED = "tendies.listed"
+
+export const READ_AGAIN_MS = 5_000
+
+export const LISTED_WAIT_MS = 10_000
+
+export type FarTendy = Tendy & { readonly turns: number; readonly result: TendyResult | null }
+
+export type FarArchived = ArchivedLine
+
+export type Relayed = { readonly line: FarTendy; readonly settings: readonly GardenValue[] }
+
+export type FarOffer = { readonly id: string; readonly name: string }
+
+export type FarOffered = { readonly roles: readonly FarOffer[]; readonly toolkits: readonly (FarOffer & { readonly needs: string })[]; readonly boards: readonly FarOffer[] }
+
+export type FarListing = {
+  readonly live: readonly FarTendy[]
+  readonly archived: readonly FarArchived[]
+  readonly settings: readonly GardenValues[]
+  readonly asks: readonly Ask[]
+  readonly answered: readonly AnsweredAsk[]
+  readonly drawn: readonly Drawn[]
+  readonly pages: readonly DrawnPage[]
+  readonly threads: readonly Thread[]
+  readonly descriptions: readonly GardenDescription[]
+  readonly views: readonly ViewAsked[]
+  readonly roles: readonly RoleInfo[]
+  readonly offered: FarOffered
+  readonly relayed: Relayed | null
+  readonly listed: ListedAt
+}
+
+export type KeptByTendy = "ask" | "thread"
+
+export type FarArchivedOn = FarArchived & { readonly machine: MachineId }
+
+export type FarEnded = { readonly machine: MachineId; readonly name: string }
+
+export type Listed = {
+  tendies(): readonly FarTendy[]
+  archived(): readonly FarArchivedOn[]
+  ended(tendy: TendyId): FarEnded | null
+  endedNamed(ref: string): boolean
+  settings(garden: TendyId): readonly GardenValue[] | null
+  asks(): readonly Ask[]
+  answered(): readonly AnsweredAsk[]
+  drawn(): readonly Drawn[]
+  pages(): readonly DrawnPage[]
+  threads(): readonly Thread[]
+  descriptions(): readonly GardenDescription[]
+  views(): readonly ViewAsked[]
+  roles(): readonly MachineRoles[]
+  offered(machine: MachineId): FarOffered | null
+  keeping(what: KeptByTendy, id: string): MachineId | null
+  relayable(): Relayed | null
+}
+
+export type Listings = Listed & {
+  follow(machine: MachineId, link: Link, signal: AbortSignal): void
+  homeAnswered(machine: MachineId): boolean
+  keepOnly(machines: readonly MachineId[]): Promise<void>
+  caughtUp(machine: MachineId, listed: ListedAt, signal: AbortSignal): Promise<boolean>
+  readAfter(machine: MachineId, signal: AbortSignal): Promise<boolean>
+  placed(machine: MachineId, root: Relayed): Promise<void>
+}
+
+export type ListingsOptions = {
+  readonly writer: Writer
+  readonly clock: Timers
+  readonly ids: Ids
+  readonly report: Report
+  readonly touched: () => void
+  readonly stopping: AbortSignal
+  readonly holdsRoot: (listed: TendyId) => boolean
+}
+
+type Kept = FarListing & { readonly machine: string }
+
+const lineFields = {
+  id: TendyId,
+  name: text,
+  role: RoleId,
+  parent: nullable(TendyId),
+  machine: text,
+  helping: nullable(ToolkitId),
+  state: workState,
+  turns: whole,
+  result: nullable(tendyResult),
+  line: text,
+  standing,
+  startedAt: at,
+  activeAt: at,
+}
+
+const farTendyLine = struct<FarTendy>({ ...lineFields, board: { decode: decodeGardenBoard } as Decoder<GardenBoard>, troubles: list(regionTrouble), components: list(listedComponent), holds: nullable(tendyHolds), readings: nullable(list(reading)), knownBy: list(text) })
+
+const LISTED_SINCE = { troubles: [], components: [], holds: null, readings: null, standing: NO_STANDING, knownBy: [] } as const
+
+const NOTHING_OFFERED: FarOffered = { roles: [], toolkits: [], boards: [] }
+
+const LISTING_SINCE = { descriptions: [], views: [], roles: [], answered: [], offered: NOTHING_OFFERED } as const
+
+const farOffer = struct<FarOffer>({ id: text, name: text })
+
+const farOffered = struct<FarOffered>({ roles: list(farOffer), toolkits: list(struct<FarOffer & { readonly needs: string }>({ id: text, name: text, needs: text })), boards: list(farOffer) })
+
+export const farTendy: Decoder<FarTendy> = filledSince(LISTED_SINCE, farTendyLine)
+
+const gardenValue = list(struct<GardenValue>({ id: SettingId, value: json, from, items: nullable(list(listItem)) }))
+
+const gardenValues = struct<GardenValues>({ garden: TendyId, values: gardenValue })
+
+const relayed = struct<Relayed>({ line: farTendy, settings: gardenValue })
+
+const drawn = drawnFromBefore(struct<Drawn>({ by: TendyId, region: RegionId, view, made: maker, at: nullable(at) }))
+
+const drawnPage = struct<DrawnPage>({ tendy: TendyId, page: PageId, format: pageFormat, revision: whole })
+
+const listingFields = { live: list(farTendy), archived: list(archivedLine), settings: list(gardenValues), asks: list(ask), answered: list(answeredAsk), drawn: list(drawn), pages: list(drawnPage), threads: list(thread), descriptions: list(gardenDescription), views: list(viewAsked), roles: list(roleInfo), offered: farOffered, relayed: nullable(relayed), listed: listedAt }
+
+export const farListing = filledSince(LISTING_SINCE, struct<FarListing>(listingFields))
+
+const keptCodec = filledSince(LISTING_SINCE, struct<Kept>({ machine: text, ...listingFields }))
+
+export const farLine = (one: Tendy, entry: RosterEntry): FarTendy => ({ ...one, turns: entry.turns, result: entry.result })
+
+export const listingOf = (listing: FarListing): FarListing => {
+  const lists = (tendy: TendyId): boolean => listing.live.some((one) => one.id === tendy)
+  return {
+    ...listing,
+    asks: listing.asks.filter((one) => lists(one.from)),
+    answered: listing.answered.filter((one) => lists(one.ask.from)),
+    drawn: listing.drawn.filter((one) => lists(one.by)),
+    pages: listing.pages.filter((one) => lists(one.tendy)),
+    threads: listing.threads.filter((one) => lists(one.tendy)),
+    descriptions: listing.descriptions.filter((one) => lists(one.tendy)),
+    views: listing.views.filter((one) => lists(one.garden)),
+  }
+}
+
+const relayedRoot = (machine: MachineId, relaying: Relayed | null): Relayed | null => (relaying !== null && relaying.line.parent === null && relaying.line.machine !== machine ? relaying : null)
+
+const listedBy = (machine: MachineId, listing: FarListing): FarListing => listingOf({ ...listing, live: listing.live.filter((one) => one.machine === machine), relayed: relayedRoot(machine, listing.relayed) })
+
+const rootless = (listing: FarListing): FarListing => listingOf({ ...listing, live: listing.live.filter((one) => one.parent !== null), relayed: null })
+
+const linesOf = (listing: FarListing): readonly FarTendy[] => (listing.relayed === null ? listing.live : [...listing.live, listing.relayed.line])
+
+const valuesOf = (listing: FarListing): readonly GardenValues[] => (listing.relayed === null ? listing.settings : [...listing.settings, { garden: listing.relayed.line.id, values: listing.relayed.settings }])
+
+const relayableIn = (listing: FarListing): Relayed | null => {
+  const line = listing.live.find((one) => one.parent === null)
+  return line === undefined ? null : { line, settings: listing.settings.find((one) => one.garden === line.id)?.values ?? [] }
+}
+
+const LISTED = ["machines", "listed"]
+
+const PREFIX = `${partKey(LISTED)}/`
+
+const keyOf = (machine: MachineId): PartKey => partKey([...LISTED, machine])
+
+const HOME_READS: Hand = { kind: "tend" }
+
+type LinkRead = { readonly link: number; readonly heard: "down" | "unread" | "read" }
+
+const FIRST_LINK: LinkRead = { link: 0, heard: "down" }
+
+const UNREAD: FarListing ={ live: [], archived: [], settings: [], asks: [], answered: [], drawn: [], pages: [], threads: [], descriptions: [], views: [], roles: [], offered: NOTHING_OFFERED, relayed: null, listed: { instance: "", revision: 0 } }
+
+export const listings = (options: ListingsOptions): Listings => {
+  const { writer, clock, ids, report, touched, stopping, holdsRoot } = options
+  const held = new Map<MachineId, FarListing>()
+  const toldRoots = new Set<TendyId>()
+  const reads = new Map<MachineId, () => void>()
+  const listenedFor = new Set<() => void>()
+  const begun = new Map<MachineId, number>()
+  const kept = new Map<MachineId, number>()
+  const links = new Map<MachineId, LinkRead>()
+
+  const linkOf = (machine: MachineId): LinkRead => links.get(machine) ?? FIRST_LINK
+
+  const dropped = (machine: MachineId): void => {
+    links.set(machine, { link: linkOf(machine).link + 1, heard: "down" })
+  }
+
+  const connected = (machine: MachineId): void => {
+    const was = linkOf(machine)
+    if (was.heard === "down") links.set(machine, { link: was.link, heard: "unread" })
+  }
+
+  const doc = writer.doc()
+  doc.keys().filter((key) => key.startsWith(PREFIX)).forEach((key) => {
+    const read = decodeWith(keptCodec, doc.part(key))
+    if (read.kind === "decoded") {
+      const { machine, ...listing } = read.value
+      held.set(machine as MachineId, listing)
+    }
+    else report(`the last listing kept at ${key} does not read, so it is not shown`, new Error(read.why))
+  })
+
+  const heardUpTo = (): void => {
+    for (const heard of [...listenedFor]) heard()
+  }
+
+  const sameBut = (listing: FarListing): string => JSON.stringify({ ...listing, listed: null })
+
+  const keep = async (machine: MachineId, listing: FarListing, firstRead: boolean): Promise<void> => {
+    const was = held.get(machine)
+    if (was !== undefined && sameBut(was) === sameBut(listing)) {
+      held.set(machine, { ...was, listed: listing.listed })
+      if (firstRead) touched()
+      heardUpTo()
+      return
+    }
+    await writer.commit(() => new Map<PartKey, Json | null>([[keyOf(machine), { machine, ...listing }]]))
+    held.set(machine, listing)
+    touched()
+    heardUpTo()
+  }
+
+  const reached = (machine: MachineId, listed: ListedAt): boolean => {
+    const at = held.get(machine)?.listed
+    return at !== undefined && at.instance === listed.instance && at.revision >= listed.revision
+  }
+
+  const waited = (machine: MachineId, reached: () => boolean, signal: AbortSignal): Promise<boolean> => {
+    if (reached()) return Promise.resolve(true)
+    return new Promise<boolean>((resolve) => {
+      const bound = new AbortController()
+      let settled = false
+      const settle = (): void => {
+        if (settled) return
+        settled = true
+        listenedFor.delete(look)
+        bound.abort()
+        resolve(reached())
+      }
+      const look = (): void => {
+        if (reached()) settle()
+      }
+      listenedFor.add(look)
+      void sleep(clock, LISTED_WAIT_MS, AbortSignal.any([signal, stopping, bound.signal])).then(settle, settle)
+      reads.get(machine)?.()
+    })
+  }
+
+  const caughtUp = (machine: MachineId, listed: ListedAt, signal: AbortSignal): Promise<boolean> => waited(machine, () => reached(machine, listed), signal)
+
+  const readAfter = (machine: MachineId, signal: AbortSignal): Promise<boolean> => {
+    const after = begun.get(machine) ?? 0
+    return waited(machine, () => (kept.get(machine) ?? 0) > after, signal)
+  }
+
+  const readOnce = async (machine: MachineId, link: Link, signal: AbortSignal): Promise<boolean> => {
+    const mine = (begun.get(machine) ?? 0) + 1
+    begun.set(machine, mine)
+    const over = linkOf(machine).link
+    const forwarded = await link.request(ids.mint(), HOME_READS, FAR_LISTED, {}, signal).catch(() => null)
+    if (forwarded === null || forwarded.kind === "fault" || signal.aborted) return signal.aborted
+    const read = decodeWith(farListing, forwarded.value)
+    if (read.kind === "refused") {
+      report(`${machine} listed its Tendies in a shape this daemon does not read`, new Error(read.why))
+      return false
+    }
+    const listed = listedBy(machine, read.value)
+    const others = linesOf(listed).filter((one) => one.parent === null && holdsRoot(one.id))
+    const rooted = others.length > 0
+    const roots = others.filter((one) => !toldRoots.has(one.id))
+    roots.forEach((one) => toldRoots.add(one.id))
+    roots.forEach((one) => report(`${machine} listed ${one.id}, which stands under nothing, and the root runs on this machine, so it is not kept`, new Error("there is one root")))
+    const now = linkOf(machine)
+    const firstRead = now.link === over && now.heard !== "read"
+    if (firstRead) links.set(machine, { link: over, heard: "read" })
+    await keep(machine, rooted ? rootless(listed) : listed, firstRead)
+    kept.set(machine, mine)
+    heardUpTo()
+    return true
+  }
+
+  const placed = async (machine: MachineId, root: Relayed): Promise<void> => {
+    const was = held.get(machine) ?? UNREAD
+    const id = root.line.id
+    await keep(machine, listingOf({ ...was, live: [...was.live.filter((one) => one.id !== id), root.line], settings: [...was.settings.filter((one) => one.garden !== id), { garden: id, values: root.settings }] }), false)
+  }
+
+  const follow = (machine: MachineId, link: Link, linked: AbortSignal): void => {
+    const signal = AbortSignal.any([linked, stopping])
+    let wanted = false
+    let reading = false
+    let waiting: AbortController | null = null
+    let streaming: AbortController | null = null
+
+    const readAll = async (): Promise<void> => {
+      reading = true
+      try {
+        while (wanted && !signal.aborted) {
+          wanted = false
+          if (!(await readOnce(machine, link, signal))) {
+            wanted = true
+            const wait = new AbortController()
+            waiting = wait
+            await sleep(clock, READ_AGAIN_MS, AbortSignal.any([signal, wait.signal])).catch(() => undefined)
+            waiting = null
+          }
+        }
+      } finally {
+        reading = false
+      }
+    }
+
+    const want = (): void => {
+      wanted = true
+      waiting?.abort()
+      if (!reading) void readAll().catch((error: unknown) => report(`reading the Tendies of ${machine} failed`, error))
+    }
+
+    const stream = (): void => {
+      streaming?.abort()
+      const mine = new AbortController()
+      streaming = mine
+      const both = AbortSignal.any([signal, mine.signal])
+      void (async () => {
+        for await (const _frame of link.frames(0, both)) want()
+      })().catch((error: unknown) => report(`following the Tendies of ${machine} failed`, error))
+    }
+
+    reads.set(machine, want)
+    signal.addEventListener("abort", () => {
+      if (reads.get(machine) === want) reads.delete(machine)
+      dropped(machine)
+    }, { once: true })
+    link.watch((state) => {
+      if (state.kind !== "connected") {
+        dropped(machine)
+        return
+      }
+      connected(machine)
+      want()
+      stream()
+    }, signal)
+    if (link.state().kind === "connected") connected(machine)
+    want()
+    stream()
+  }
+
+  const keepOnly = async (machines: readonly MachineId[]): Promise<void> => {
+    const dropped = [...held.keys()].filter((machine) => !machines.includes(machine))
+    if (dropped.length === 0) return
+    await writer.commit(() => new Map<PartKey, Json | null>(dropped.map((machine) => [keyOf(machine), null])))
+    dropped.forEach((machine) => held.delete(machine))
+    touched()
+  }
+
+  const archived = (): readonly FarArchivedOn[] =>
+    [...held].flatMap(([machine, listing]) => listing.archived.map((one) => ({ ...one, machine }))).sort((one, other) => other.endedAt.localeCompare(one.endedAt))
+
+  const all = (): readonly FarListing[] => [...held.values()]
+
+  const keepsIt = (listing: FarListing, what: KeptByTendy, id: string): boolean => (what === "ask" ? listing.asks.some((one) => one.id === id) : listing.threads.some((one) => one.id === id))
+
+  return {
+    tendies: () => all().flatMap(linesOf),
+    asks: () => all().flatMap((listing) => listing.asks),
+    answered: () => all().flatMap((listing) => listing.answered),
+    drawn: () => all().flatMap((listing) => listing.drawn),
+    pages: () => all().flatMap((listing) => listing.pages),
+    threads: () => all().flatMap((listing) => listing.threads),
+    descriptions: () => all().flatMap((listing) => listing.descriptions),
+    views: () => all().flatMap((listing) => listing.views),
+    roles: () => [...held].map(([machine, listing]) => ({ machine, roles: listing.roles })),
+    offered: (machine) => held.get(machine)?.offered ?? null,
+    keeping: (what, id) => [...held].find(([, listing]) => keepsIt(listing, what, id))?.[0] ?? null,
+    archived,
+    ended: (tendy) => {
+      const found = archived().find((one) => one.id === tendy)
+      return found === undefined ? null : { machine: found.machine, name: found.name }
+    },
+    endedNamed: (ref) => tendiesNamed(ref, archived()).length > 0,
+    settings: (garden) => {
+      const hosting = all().filter((one) => linesOf(one).some((tendy) => tendy.id === garden))
+      const speaking = hosting.length > 0 ? hosting : all().filter((one) => one.settings.some((listed) => listed.garden === garden))
+      return speaking.length === 1 ? valuesOf(speaking[0]!).find((one) => one.garden === garden)?.values ?? null : null
+    },
+    relayable: () => all().map(relayableIn).find((one) => one !== null) ?? null,
+    follow,
+    homeAnswered: (machine) => {
+      const { heard } = linkOf(machine)
+      return heard === "read" || (heard === "down" && held.has(machine))
+    },
+    keepOnly,
+    caughtUp,
+    readAfter,
+    placed,
+  }
+}

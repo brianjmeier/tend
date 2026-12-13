@@ -1,0 +1,64 @@
+[
+  {
+    "id": "t-sorrel",
+    "name": "Sorrel",
+    "role": "builder",
+    "parent": "t-juniper",
+    "startedAt": "2026-11-14T09:00:00.000Z",
+    "endedAt": "2026-11-15T10:30:00.000Z",
+    "endedBy": {
+      "kind": "person"
+    },
+    "why": "Archived from its row's menu.",
+    "kept": true,
+    "machine": "local",
+    "deletion": null,
+    "leaves": {
+      "kind": "nothing"
+    }
+  },
+  {
+    "id": "t-yarrow",
+    "name": "Yarrow",
+    "role": "fixer",
+    "parent": "t-sorrel",
+    "startedAt": "2026-11-14T09:05:00.000Z",
+    "endedAt": "2026-11-14T18:00:00.000Z",
+    "endedBy": {
+      "kind": "tendy",
+      "tendy": "t-sorrel"
+    },
+    "why": "the fix landed",
+    "kept": true,
+    "machine": "devbox",
+    "deletion": {
+      "by": "t-sorrel",
+      "why": "the fix landed and nothing in it is needed again",
+      "at": "2026-11-14T18:05:00.000Z"
+    },
+    "leaves": {
+      "kind": "checkout",
+      "at": "/worktrees/t-yarrow",
+      "why": "2 commits are still not pushed"
+    }
+  },
+  {
+    "id": "t-quiet-heron",
+    "name": "Rowan",
+    "role": "builder",
+    "parent": "t-juniper",
+    "startedAt": "2026-11-10T08:00:00.000Z",
+    "endedAt": "2026-11-11T08:00:00.000Z",
+    "endedBy": {
+      "kind": "tend"
+    },
+    "why": null,
+    "kept": false,
+    "machine": "local",
+    "deletion": null,
+    "leaves": {
+      "kind": "commits",
+      "ref": "refs/tend/archive/t-quiet-heron"
+    }
+  }
+]

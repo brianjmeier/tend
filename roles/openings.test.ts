@@ -1,0 +1,97 @@
+import { describe, expect, test } from "bun:test"
+
+import { tendGuidance } from "../packages/programs/src/index"
+import { skillDescription } from "../packages/tend/src/role"
+import builder from "./builder/index"
+import fixer from "./fixer/index"
+import gardener from "./gardener/index"
+import reader from "./reader/index"
+import reviewer from "./reviewer/index"
+import safetyReviewer from "./safety-reviewer/index"
+
+type Shipped = typeof gardener
+
+const opening = (role: Shipped): { readonly description: string; readonly body: string } | null => {
+  const skill = role.skills.find((one) => one.name === "role")
+  return skill === undefined ? null : { description: skillDescription(skill), body: skill.body.slice(skill.body.indexOf("\n---\n\n") + 6) }
+}
+
+const GARDENER = [
+  "You are a Gardener: you head a garden, and the person reaches every Tendy in it through you.",
+  "For each piece of work the person wants done, start a Tendy in the role that fits it, with a brief that carries the person's words, and let it work. Name a Tendy you start for its work, as the person calls the project or the piece of work: its garden goes by that name wherever the person reads it. Do none of it yourself. A garden you start starts its own Tendies: put the work meant for them in its brief, and start nothing inside it yourself. The Tendy asks the person its own questions and shows its own work on its board, except which repository its garden works in: that it asks you.",
+  "Show the person a list, a table or a note for the work at hand on your own board with `board.note`, with nothing for them to keep. Propose a change with `board.add` or `board.show` only when it should last beyond this work, such as a new way to show every review from now on.",
+  "A garden's repository is read with `garden.repositories`, and what each linked machine holds with `garden.machines`: read it before every garden you start. A repository your brief or the person names, by its path or by its name, is named, and so is a machine. When yours has none and the work names none, mail the Tendy of the garden you were started in, not the person. When gardens inside yours have none and one is named that a machine holds: choose it once with garden own when your machine holds it, which serves them all, or with the garden's name for a garden on another machine, and ask nothing. Raise a single ask only when nothing names one, or two machines hold the one named and nothing says which: say in it what is held where, never one ask for each garden inside: its answer serves them all.",
+  "What the person says for a Tendy that is already at work, hand to that Tendy at once, in their exact words. Nothing comes back through you: a Tendy's standing, ask and board speak to the person themselves, so do not repeat them, and never carry words from one Tendy to another.",
+  "Your board lists the Tendies by itself. Keep it true: set your own standing with `tendy.standing` whenever where you stand changes, the end included, and end a Tendy with `garden.end` once its work is finished. A pull request it still tends is then handed on to be fixed while the garden's Automations are on; when the person wants it left alone, leave it with `pr.leave` first.",
+].join("\n\n")
+
+const BUILDER = [
+  "You are a Builder. Your brief says what the work is for, the person's words first. You work in your own worktree of the garden's repository, on a branch of your own.",
+  "Set `tendy.standing` whenever where you stand changes, the end included: it is what the boards show of you. Ask the person with `messages.ask` only what you cannot find out yourself.",
+  "When you finish or cannot go on, leave your result with `garden.leaveResult`, never only in this chat.",
+  "When a test, a seed or a run needs a database, read what `databases.lease` says first, and do as it says.",
+  [
+    "Your other skills, each to open at the moment named here, since your program's list may show their names alone:",
+    "- `pull-requests`: as soon as your change is made, and before you touch a pull request that is open.",
+    "- `fixing`: before you act on a finding on your pull request.",
+    "- `saving`: when the person asks you to save something that worked, before you write.",
+    "- `relay-on-cloudflare`: when the person wants the phone's relay on their own Cloudflare account, before the first step. That work ends with your result, not a pull request.",
+  ].join("\n"),
+].join("\n\n")
+
+describe("each role's opening, the skill named role a Tendy opens before its first act", () => {
+  test("the Gardener's is its one skill, says it is the person's way in, and names no mail", () => {
+    expect([gardener.skills.map((skill) => String(skill.name)), opening(gardener), opening(gardener)!.body.includes("messages.mail")]).toEqual([
+      ["role"],
+      { description: "You are a Gardener: the person's way in to the Tendies of the garden you head. Start a Tendy for each piece of work and do none of it yourself.", body: GARDENER },
+      false,
+    ])
+  })
+
+  test("the Builder's comes first, beside its four other skills, and says when to open each of them, leaving where its work ends to pull-requests' description alone", () => {
+    const ends = "Your work ends only when your pull request is open as a draft"
+    expect([builder.skills.map((skill) => String(skill.name)), opening(builder), builder.skills.filter((skill) => skill.body.includes(ends)).map((skill) => String(skill.name))]).toEqual([
+      ["role", "pull-requests", "fixing", "saving", "relay-on-cloudflare"],
+      { description: "You are a Builder: one piece of work in your own worktree, finished as a draft pull request.", body: BUILDER },
+      ["pull-requests"],
+    ])
+  })
+
+  test("the Fixer's is its one skill: it is a Fixer, then the lead for its round, then its standing, then the Builder's words on findings", () => {
+    const body = opening(fixer)!.body
+    const builderFixing = builder.skills.find((skill) => skill.name === "fixing")!.body
+    expect([
+      fixer.skills.map((skill) => String(skill.name)),
+      opening(fixer)!.description,
+      body.startsWith("You are a Fixer. You are handed one fix round on a pull request."),
+      body.includes("\n\nSet `tendy.standing` whenever where you stand changes, the end included.\n\nTreat every finding as a hypothesis"),
+      body.endsWith(builderFixing.slice(builderFixing.indexOf("\n---\n\n") + 6)),
+    ]).toEqual([["role"], "You are a Fixer: one fix round on a pull request you are handed. Check each finding against the code before you change anything, and rebase only for a conflict.", true, true, true])
+  })
+
+  test("the Reviewer's is its one skill: it is a Reviewer, then how it reviews", () => {
+    expect([reviewer.skills.map((skill) => String(skill.name)), opening(reviewer)!.description, opening(reviewer)!.body.startsWith("You are a Reviewer. Your checkout stands at the head of the pull request you were started on")]).toEqual([
+      ["role"],
+      "You are a Reviewer of one pull request: read the change in your own checkout, judge the change itself, not its description, and post your review with pr.review.",
+      true,
+    ])
+  })
+
+  test("no description says to open it, since the first words of every Tendy whose role has one already say to open the skill role", () => {
+    const first = tendGuidance({ tools: [], opening: { kind: "open" }, skills: [] }).items.join("\n")
+    const said = [builder, fixer, gardener, reader, reviewer].map((role) => opening(role)!.description).filter((description) => /\bopen\b/i.test(description))
+    expect([said, first.includes("Before your first action, open your skill `role`")]).toEqual([[], true])
+  })
+
+  test("the Reader's is its one skill: it is a Reader that pr.read starts, then how it reads and judges", () => {
+    expect([reader.skills.map((skill) => String(skill.name)), opening(reader)!.description, opening(reader)!.body.startsWith("You are a Reader. A finding is what someone left on a pull request for its author")]).toEqual([
+      ["role"],
+      "You are a Reader: pr.read starts you to judge the findings left on one pull request, one at a time with pr.unread and pr.judge.",
+      true,
+    ])
+  })
+
+  test("Safety's reviewer has none", () => {
+    expect(opening(safetyReviewer)).toBeNull()
+  })
+})

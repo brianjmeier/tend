@@ -1,0 +1,26 @@
+[
+  {
+    "id": "builder",
+    "name": "Builder",
+    "palette": "role-1",
+    "offeredFirst": true,
+    "pickable": true,
+    "worksIn": "worktree"
+  },
+  {
+    "id": "home",
+    "name": "Home",
+    "palette": "home",
+    "offeredFirst": false,
+    "pickable": false,
+    "worksIn": "folder"
+  },
+  {
+    "id": "refund-checker",
+    "name": "Refund checker",
+    "palette": "role-5",
+    "offeredFirst": false,
+    "pickable": true,
+    "worksIn": "folder"
+  }
+]

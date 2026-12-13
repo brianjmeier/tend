@@ -1,0 +1,88 @@
+import { defineTool, refused, text, type Tend } from "tend"
+
+import { BLOCK_FORMS } from "../blocks"
+import { autoMerge, blockBy, BOT_NUDGE, draft, keepBlocks, merge, MERGE_HOWS, proved, ready, resolveBot, unblock } from "../landing"
+import { askBot } from "../nudge"
+import type { Refused } from "../reads"
+import { edgesFollowBlocks } from "../train"
+import { answered, PR, refOf } from "./answers"
+
+const edgeLeft = (left: Refused): Refused => ({ kind: "refused", refusing: "unreachable", why: `the block is removed, but the train's edge for it is still drawn: ${left.why}` })
+
+const nudgeOf = (tend: Tend): string | null => {
+  const read = tend.setting(BOT_NUDGE, text)
+  return read.kind === "value" ? read.value : null
+}
+
+const BY = { type: "string", description: `What blocks it: ${BLOCK_FORMS}.` } as const
+
+export const landingTools = {
+  block: defineTool({
+    says: `Block a pull request by one thing, written in by as ${BLOCK_FORMS}. While anything blocks it Tend takes it out of the merge queue, turns auto-merge off and keeps it a draft, and no one merges, closes or readies it, the person included; once nothing blocks it Tend marks the draft it made ready and turns auto-merge on again. A pull request blocks until it merges, a ticket until it closes, a check until it passes at the head, an action until its doer or the person marks it done with pr.unblock. A ticket already closed or unknown is refused.`,
+    input: { ...PR, by: BY },
+    onlyReads: false,
+    call: async (tend, input) => answered(await blockBy(tend, refOf(input), input.by)),
+  }),
+  unblock: defineTool({
+    says: "Remove one thing a pull request is blocked by, written as pr.view lists it. An action is removed by its doer or the person; a check by the person, or by itself when it passes; anything else by the person, whoever set it or the Tendy that started its setter.",
+    input: { ...PR, by: BY },
+    onlyReads: false,
+    call: async (tend, input) => {
+      const ref = refOf(input)
+      const removed = await unblock(tend, ref, input.by)
+      const edges = await edgesFollowBlocks(tend, ref)
+      return answered(edges === null || removed.kind === "refused" ? removed : edgeLeft(edges))
+    },
+  }),
+  proved: defineTool({
+    says: "Record that a pull request's preview or testRecord block ended at its head as GitHub shows it now, with the link to the comment on that pull request that shows it; a new head blocks it again.",
+    input: { ...PR, block: { type: "string", enum: ["preview", "testRecord"] }, link: "string" },
+    onlyReads: false,
+    call: async (tend, input) => answered(await proved(tend, refOf(input), input.block, input.link)),
+  }),
+  keepBlocks: defineTool({
+    says: "Judge what blocks a pull request at its head now and write what that asks: out of the merge queue, draft or ready, auto-merge off or on, one comment saying why; a check that passed or a ticket that closed stops blocking it and its setter is told. facts (github.pulls' facts as JSON) and open (its repository's open pull request numbers) are read again by no one only when Tend's own code passes them; from a Tendy they are ignored and GitHub is read.",
+    input: { ...PR, facts: { type: "string", optional: true }, open: { type: "array", items: "number", optional: true } },
+    onlyReads: false,
+    call: async (tend, input) => answered(await keepBlocks(tend, refOf(input), { facts: input.facts ?? null, open: input.open ?? [] })),
+  }),
+  merge: defineTool({
+    says: "Merge a pull request at the head GitHub shows now, by squash, merge or rebase. Only its tender (pr.tended) or the person's own press merges it. Refused while a gate GitHub judges is unmet or anything blocks it at that head, the person included. Where its base branch takes a merge queue, it joins the queue at that head instead and answers queued with its position: the queue lands it with its own method, so that is done.",
+    input: { ...PR, how: { type: "string", enum: MERGE_HOWS } },
+    onlyReads: false,
+    call: async (tend, input) => answered(await merge(tend, refOf(input), input.how)),
+  }),
+  ready: defineTool({
+    says: "Mark a draft pull request ready for review. Refused while CI is not green, it is stacked, it is an ADR (only the person readies one), or anything blocks it at its head, the person included.",
+    input: PR,
+    onlyReads: false,
+    call: async (tend, input) => answered(await ready(tend, refOf(input))),
+  }),
+  draft: defineTool({
+    says: `Put a pull request back to draft, out of the merge queue first. With blockedBy blank that is all. Otherwise it is blocked by what blockedBy says, written as ${BLOCK_FORMS}; any other words become an action for you, and it stays blocked until you mark it done with pr.unblock.`,
+    input: { ...PR, blockedBy: "string" },
+    onlyReads: false,
+    call: async (tend, input) => answered(await draft(tend, refOf(input), input.blockedBy)),
+  }),
+  autoMerge: defineTool({
+    says: "The person's Auto merge press: GitHub merges the pull request once it may, or no longer does. Refused to anyone but the person, and turning on is refused to a draft or one anything blocks.",
+    input: { ...PR, on: "boolean" },
+    onlyReads: false,
+    call: async (tend, input) => answered(await autoMerge(tend, refOf(input), input.on)),
+  }),
+  askBot: defineTool({
+    says: "Ask the review bot for a review: posts exactly the comment the person's pr.botAsk setting names, which names the bot with @. Up to three asks a head, at least 15 minutes apart, counted from Tend's own record; only while the pull request is open, not a draft, has no conflicts, every check but the bot's own is green, the bot's own check is not running, the head is as old as pr.botNudgeAfter and the bot has left no review on that commit. Called by hand or by Tend's clock, the rule decides: where no ask is due it posts nothing and says why in one line, because each ask spends one of the three. After three asks with no review on the commit, Tend's clock asks the bot to resolve its threads.",
+    input: PR,
+    onlyReads: false,
+    call: async (tend, input) => answered(await askBot(tend, refOf(input))),
+  }),
+  resolveBot: defineTool({
+    says: "Ask the review bot to resolve its threads: posts exactly the comment the person's pr.botNudge setting names, once per head; asked again at the same head it posts nothing and says so.",
+    input: PR,
+    onlyReads: false,
+    call: async (tend, input) => {
+      const nudge = nudgeOf(tend)
+      return nudge === null ? refused("invalid", `the value chosen for ${BOT_NUDGE} does not read as text; choose it again in settings`) : answered(await resolveBot(tend, refOf(input), nudge))
+    },
+  }),
+}

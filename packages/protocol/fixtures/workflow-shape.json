@@ -1,0 +1,69 @@
+[
+  {
+    "phases": [
+      {
+        "name": "spec",
+        "reached": true
+      },
+      {
+        "name": "build",
+        "reached": false
+      }
+    ],
+    "nodes": [
+      {
+        "step": 0,
+        "role": "plan",
+        "state": {
+          "kind": "replayed",
+          "tendy": "t-calm-otter"
+        }
+      },
+      {
+        "step": 1,
+        "role": "builder",
+        "state": {
+          "kind": "started",
+          "tendy": "t-bold-finch"
+        }
+      },
+      {
+        "step": 2,
+        "role": "reviewer",
+        "state": {
+          "kind": "starting"
+        }
+      },
+      {
+        "step": 3,
+        "role": "fixer",
+        "state": {
+          "kind": "refused",
+          "answer": {
+            "kind": "refused",
+            "refusal": {
+              "kind": {
+                "kind": "denied"
+              },
+              "why": "the gate refused it"
+            }
+          }
+        }
+      }
+    ],
+    "edges": [
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        3
+      ]
+    ]
+  }
+]

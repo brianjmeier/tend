@@ -1,0 +1,414 @@
+import { expect, test } from "bun:test"
+
+import { MCP_PROXY_REGISTERS, type McpProxySecret, type McpProxyServer, type SettingId } from "../../../../packages/protocol/src/index"
+import { fakeHttp } from "../../../../packages/world/src/fake"
+import type { SecretStore } from "../settings/index"
+import type { FetchLike } from "@modelcontextprotocol/client"
+
+import { fakeOAuthMcpServer, NO_SECRET_CARRIED, type FakeOAuthMcpServer, type FakeTool } from "./fake-server"
+import { CallName } from "../../../../packages/tend/src/ids"
+import { fetchOver, MCP_PROXY_CALL, MCP_PROXY_LIST_PAGES_AT_MOST, MCP_PROXY_REDIRECT_URL, mcpProxy, mcpProxyPress } from "./index"
+import { redefining } from "./redefined"
+
+const MACHINE = "mac"
+
+const SHOWN = redefining(() => [], () => []).shown
+
+const REGISTERS = MCP_PROXY_REGISTERS
+
+const PRESS = mcpProxyPress(MACHINE)
+
+const runQuery: FakeTool = {
+  name: "run_query",
+  description: "Run a query over a dataset.",
+  inputSchema: { type: "object", properties: { dataset: { type: "string" } }, required: ["dataset"] },
+  answer: (args) => ({ content: [{ type: "text", text: `rows of ${String(args.dataset)}` }], isError: false }),
+}
+
+const listBoards: FakeTool = {
+  name: "list_boards",
+  description: "List the team's boards.",
+  inputSchema: { type: "object", properties: {}, required: [] },
+  answer: () => ({ content: [{ type: "text", text: "no boards" }], isError: false }),
+}
+
+const keptSecrets = () => {
+  const kept = new Map<string, string>()
+  const store: SecretStore = {
+    read: async (id) => kept.get(id) ?? null,
+    keep: async (id, value) => {
+      kept.set(id, value)
+    },
+    remove: async (id: SettingId) => {
+      kept.delete(id)
+    },
+  }
+  return { kept, store }
+}
+
+const answered = <T>(read: { readonly kind: "answered"; readonly value: T } | { readonly kind: "refused"; readonly why: string }): T => {
+  if (read.kind === "refused") throw new Error(read.why)
+  return read.value
+}
+
+const why = (read: { readonly kind: "answered" } | { readonly kind: "refused"; readonly why: string }): string => (read.kind === "refused" ? read.why : "answered")
+
+const world = (tools: readonly FakeTool[] = [runQuery, listBoards]) => {
+  const remote = fakeOAuthMcpServer({ origin: "https://notes.example", tools, paging: { kind: "one page" }, clients: { kind: "registered" } })
+  const secrets = keptSecrets()
+  let servers: readonly McpProxyServer[] = [{ name: "notes", url: remote.mcpUrl, pinned: [], signIn: REGISTERS }]
+  let keys = 0
+  const proxying = mcpProxy({ machine: MACHINE, servers: () => servers, secrets: secrets.store, fetch: remote.fetch, secretCarrier: NO_SECRET_CARRIED, randomKey: () => `key-${String(++keys)}`, redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test", shown: SHOWN })
+  const signIn = async () => {
+    const started = answered(await proxying.beginSignIn("notes"))
+    return answered(await proxying.completeSignIn(started.key, remote.approve(started.url)))
+  }
+  return { remote, secrets, proxying, signIn, setServers: (next: readonly McpProxyServer[]) => (servers = next) }
+}
+
+test("a configured server refuses calls until it is signed in, then a call reaches it and answers its result", async () => {
+  const { proxying, signIn, remote } = world()
+  expect(answered(await proxying.rows())).toEqual([{ name: "notes", url: remote.mcpUrl, pinned: [], signIn: REGISTERS, signedIn: false, secret: { kind: "unasked" } }])
+  expect(why(await proxying.call("notes.run_query", { dataset: "prod" }))).toBe(`The MCP server "notes" is signed out on mac: sign in under ${PRESS}.`)
+  expect(remote.counts.calls).toBe(0)
+  expect(await signIn()).toEqual({ name: "notes", url: remote.mcpUrl, pinned: [], signIn: REGISTERS, signedIn: true, secret: { kind: "unasked" } })
+  expect(remote.counts.registrations).toBe(1)
+  expect(answered(await proxying.call("notes.run_query", { dataset: "prod" }))).toEqual({ content: [{ type: "text", text: "rows of prod" }], isError: false })
+})
+
+test("the sign-in lands on the redirect Tend registered, and a landing from another sign-in is refused", async () => {
+  const { proxying, remote } = world()
+  const first = answered(await proxying.beginSignIn("notes"))
+  expect(new URL(first.url).searchParams.get("redirect_uri")).toBe(MCP_PROXY_REDIRECT_URL)
+  const landing = new URL(remote.approve(first.url))
+  landing.searchParams.set("state", "someone-else")
+  expect(why(await proxying.completeSignIn(first.key, landing.href))).toBe("That address belongs to another sign-in: press Sign in again.")
+  expect(answered(await proxying.rows())[0]!.signedIn).toBe(false)
+})
+
+test("the code alone, pasted without its address, signs in", async () => {
+  const { proxying, remote } = world()
+  const started = answered(await proxying.beginSignIn("notes"))
+  const code = new URL(remote.approve(started.url)).searchParams.get("code")!
+  expect(answered(await proxying.completeSignIn(started.key, code)).signedIn).toBe(true)
+})
+
+test("the tokens are kept only through the secret store, keyed by machine and server, and never in a row", async () => {
+  const { proxying, signIn, secrets, remote } = world()
+  await signIn()
+  expect([...secrets.kept.keys()]).toEqual(["mcpProxy:mac:notes"])
+  const kept = JSON.parse(secrets.kept.get("mcpProxy:mac:notes")!) as { tokens: { access_token: string; refresh_token: string } }
+  const { access_token: access, refresh_token: refresh } = kept.tokens
+  expect(remote.seenAuthorizations()).toEqual([])
+  await proxying.call("notes.run_query", { dataset: "prod" })
+  expect(remote.seenAuthorizations()).toContain(`Bearer ${access}`)
+  const rows = JSON.stringify(await proxying.rows())
+  expect([rows.includes(access), rows.includes(refresh)]).toEqual([false, false])
+})
+
+test("an expired access token is refreshed once and the call succeeds", async () => {
+  const { proxying, signIn, remote } = world()
+  await signIn()
+  remote.expireAccessTokens()
+  expect(answered(await proxying.call("notes.run_query", { dataset: "staging" }))).toEqual({ content: [{ type: "text", text: "rows of staging" }], isError: false })
+  expect(remote.counts.refreshes).toBe(1)
+  expect(answered(await proxying.call("notes.run_query", { dataset: "staging" }))).toEqual({ content: [{ type: "text", text: "rows of staging" }], isError: false })
+  expect(remote.counts.refreshes).toBe(1)
+})
+
+test("a revoked refresh token marks the server signed out, and its calls say where to sign in", async () => {
+  const { proxying, signIn, remote, secrets } = world()
+  await signIn()
+  remote.expireAccessTokens()
+  remote.revokeRefreshTokens()
+  expect(why(await proxying.call("notes.run_query", { dataset: "prod" }))).toBe(`The MCP server "notes" is signed out on mac: sign in under ${PRESS}.`)
+  expect(answered(await proxying.rows())[0]!.signedIn).toBe(false)
+  expect(JSON.parse(secrets.kept.get("mcpProxy:mac:notes")!).tokens).toBeNull()
+})
+
+test("search finds a tool as <server>.<tool> and describe answers its schema", async () => {
+  const { proxying, signIn } = world()
+  expect(answered(await proxying.search("query"))).toEqual({ tools: [], unavailable: [{ server: "notes", reason: `The MCP server "notes" is signed out on mac: sign in under ${PRESS}.` }] })
+  await signIn()
+  expect(answered(await proxying.search("notes query"))).toEqual({ tools: [{ name: "notes.run_query", description: runQuery.description }], unavailable: [] })
+  expect(answered(await proxying.describe("notes.run_query"))).toEqual({ name: "notes.run_query", description: runQuery.description, input: runQuery.inputSchema })
+  expect(await proxying.tools(["notes.list_boards", "elsewhere.thing"])).toEqual([{ name: "notes.list_boards", description: listBoards.description, input: listBoards.inputSchema }])
+  expect(why(await proxying.describe("notes.missing"))).toBe('The MCP server "notes" has no tool "notes.missing": find one with mcp_proxy.search.')
+})
+
+test("search answers at most fifty tools", async () => {
+  const many = Array.from({ length: 60 }, (_, at): FakeTool => ({ ...listBoards, name: `board_${String(at)}` }))
+  const { proxying, signIn } = world(many)
+  await signIn()
+  expect(answered(await proxying.search("board")).tools.length).toBe(50)
+})
+
+test("an unreachable server answers a refusal naming the settings press", async () => {
+  const { proxying, signIn, setServers } = world()
+  await signIn()
+  const http = fakeHttp()
+  http.respond("POST", "https://notes.example/mcp", { kind: "unreachable", why: "connection refused" })
+  const held = JSON.stringify({ url: "https://notes.example/mcp", client: null, tokens: { access_token: "a", token_type: "Bearer" }, discovery: null })
+  const secrets: SecretStore = { read: async () => held, keep: async () => {}, remove: async () => {} }
+  const unreachable = mcpProxy({ machine: MACHINE, servers: () => [{ name: "notes", url: "https://notes.example/mcp", pinned: [], signIn: REGISTERS }], secrets, fetch: fetchOver(http), secretCarrier: NO_SECRET_CARRIED, randomKey: () => "k", redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test", shown: SHOWN })
+  expect(why(await unreachable.call("notes.run_query", {}))).toBe(`The MCP server "notes" at https://notes.example/mcp did not answer (connection refused); check it under ${PRESS}.`)
+  setServers([])
+  expect(why(await proxying.call("notes.run_query", {}))).toBe(`"notes.run_query" names no MCP tool: name it <server>.<tool>, with a server from ${PRESS}.`)
+})
+
+test("a refresh that finishes after sign-out does not put the tokens back", async () => {
+  const { proxying, signIn, remote, secrets } = world()
+  await signIn()
+  remote.expireAccessTokens()
+  const calling = proxying.call("notes.run_query", { dataset: "prod" })
+  await proxying.signOut("notes")
+  await calling
+  expect(secrets.kept.size).toBe(0)
+  expect(answered(await proxying.rows())[0]!.signedIn).toBe(false)
+})
+
+test("a server whose tool pages never end is read up to the page limit and listed as unavailable", async () => {
+  const remote = fakeOAuthMcpServer({ origin: "https://looping.example", tools: [runQuery], paging: { kind: "never ends" }, clients: { kind: "registered" } })
+  const proxying = mcpProxy({ machine: MACHINE, servers: () => [{ name: "looping", url: remote.mcpUrl, pinned: [], signIn: REGISTERS }], secrets: keptSecrets().store, fetch: remote.fetch, secretCarrier: NO_SECRET_CARRIED, randomKey: () => "k", redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test", shown: SHOWN })
+  const started = answered(await proxying.beginSignIn("looping"))
+  await proxying.completeSignIn(started.key, remote.approve(started.url))
+  const searched = answered(await proxying.search(""))
+  expect([searched.tools, searched.unavailable.map((one) => one.server), searched.unavailable[0]!.reason.startsWith('The MCP server "looping" refused the call:')]).toEqual([[], ["looping"], true])
+  expect(remote.counts.pages).toBe(MCP_PROXY_LIST_PAGES_AT_MOST)
+})
+
+test("a role that holds mcp_proxy.call is listed each pinned tool as one of its own, aimed at the call; one that does not, and one with nothing pinned, is listed none", async () => {
+  const { proxying, signIn, setServers, remote } = world()
+  await signIn()
+  const unpinned = await proxying.listedFor([MCP_PROXY_CALL])
+  setServers([{ name: "notes", url: remote.mcpUrl, pinned: ["list_boards"], signIn: REGISTERS }])
+  const pinned = await proxying.listedFor([CallName.spelled("mcp_proxy.search"), MCP_PROXY_CALL])
+  const without = await proxying.listedFor([CallName.spelled("mcp_proxy.search")])
+  expect([unpinned, pinned, without]).toEqual([[], [{ call: MCP_PROXY_CALL, target: "notes.list_boards", mcp: "notes_list_boards", says: listBoards.description, input: listBoards.inputSchema as never }], []])
+})
+
+const CHAT_CLIENT = "chat-client-1"
+
+const CHAT_SECRET = "test-secret-not-real"
+
+const CHAT_CALLBACK = "http://127.0.0.1:7911/chat/landed"
+
+const CHAT_SIGNS_IN = { kind: "brought", clientId: CHAT_CLIENT, callback: CHAT_CALLBACK } as const
+
+const CHAT_KEPT = "mcpProxy:mac:chat:client"
+
+type Sent = { readonly origin: string; readonly authorization: string; readonly body: string; readonly through: "world" | "carrier" }
+
+const recorded =
+  (routes: readonly FakeOAuthMcpServer[], sent: Sent[], through: Sent["through"]): FetchLike =>
+  async (input, init) => {
+    const request = new Request(input, init)
+    const body = request.method === "GET" ? "" : await request.clone().text()
+    const origin = new URL(request.url).origin
+    sent.push({ origin, authorization: request.headers.get("authorization") ?? "", body, through })
+    const route = routes.find((one) => new URL(one.mcpUrl).origin === origin)
+    if (route === undefined) throw new TypeError(`nothing answers at ${origin}`)
+    return route.serve(request)
+  }
+
+const carries = (one: Sent, secret: string): boolean => one.body.includes(secret) || (one.authorization.startsWith("Basic ") && atob(one.authorization.slice("Basic ".length)).includes(secret))
+
+const GIVEN_CHAT = { kind: "given", clientId: CHAT_CLIENT, secret: CHAT_SECRET, callback: CHAT_CALLBACK } as const
+
+const chatWorld = async (kept: string | null) => {
+  const remote = fakeOAuthMcpServer({ origin: "https://chat.example", tools: [runQuery], paging: { kind: "one page" }, clients: GIVEN_CHAT })
+  const elsewhere = fakeOAuthMcpServer({ origin: "https://elsewhere.example", tools: [runQuery], paging: { kind: "one page" }, clients: GIVEN_CHAT })
+  const sent: Sent[] = []
+  const secrets = keptSecrets()
+  let servers: readonly McpProxyServer[] = [{ name: "chat", url: remote.mcpUrl, pinned: [], signIn: CHAT_SIGNS_IN }]
+  let keys = 0
+  const proxying = mcpProxy({ machine: MACHINE, servers: () => servers, secrets: secrets.store, fetch: recorded([remote, elsewhere], sent, "world"), secretCarrier: recorded([remote, elsewhere], sent, "carrier"), randomKey: () => `key-${String(++keys)}`, redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test", shown: SHOWN })
+  if (kept !== null) answered(await proxying.keepSecret("chat", kept))
+  return { remote, elsewhere, sent, secrets, proxying, setServers: (next: readonly McpProxyServer[]) => (servers = next) }
+}
+
+const KEPT_UNSENT: McpProxySecret = { kind: "kept", sentTo: null }
+
+const KEPT_AT_CHAT: McpProxySecret = { kind: "kept", sentTo: "chat.example" }
+
+const chatRow = (signedIn: boolean, secret: McpProxySecret) => ({ name: "chat", url: "https://chat.example/mcp", pinned: [], signIn: CHAT_SIGNS_IN, signedIn, secret })
+
+test("a server that brings its client signs in with that client's id at its callback address, registers nothing, and its tools answer", async () => {
+  const { proxying, remote } = await chatWorld(CHAT_SECRET)
+  expect(answered(await proxying.rows())).toEqual([chatRow(false, KEPT_UNSENT)])
+  const started = answered(await proxying.beginSignIn("chat"))
+  const asked = new URL(started.url).searchParams
+  expect([asked.get("client_id"), asked.get("redirect_uri")]).toEqual([CHAT_CLIENT, CHAT_CALLBACK])
+  const landing = remote.approve(started.url)
+  expect(landing.startsWith(`${CHAT_CALLBACK}?code=`)).toBe(true)
+  expect(answered(await proxying.completeSignIn(started.key, landing))).toEqual(chatRow(true, KEPT_AT_CHAT))
+  expect(answered(await proxying.call("chat.run_query", { dataset: "prod" }))).toEqual({ content: [{ type: "text", text: "rows of prod" }], isError: false })
+  expect(remote.counts.registrations).toBe(0)
+})
+
+test("a brought client's secret is sent only to the token endpoint and is never copied into the kept sign-in", async () => {
+  const { proxying, remote, secrets } = await chatWorld(CHAT_SECRET)
+  const started = answered(await proxying.beginSignIn("chat"))
+  await proxying.completeSignIn(started.key, remote.approve(started.url))
+  expect([...secrets.kept.keys()].sort()).toEqual(["mcpProxy:mac:chat", CHAT_KEPT])
+  expect([secrets.kept.get("mcpProxy:mac:chat")!.includes(CHAT_SECRET), started.url.includes(CHAT_SECRET)]).toEqual([false, false])
+})
+
+test("a wrong secret is refused at sign-in in the server's own words, and the words never carry the secret", async () => {
+  const { proxying, remote } = await chatWorld("a-wrong-test-secret")
+  const started = answered(await proxying.beginSignIn("chat"))
+  const refused = why(await proxying.completeSignIn(started.key, remote.approve(started.url)))
+  expect(refused).toBe('The MCP server "chat" refused the sign-in (The chat server does not know that client and secret.): press Sign in again.')
+  expect(refused.includes("a-wrong-test-secret")).toBe(false)
+  expect(answered(await proxying.rows())).toEqual([chatRow(false, KEPT_AT_CHAT)])
+})
+
+test("a server that registers itself is refused in words by a server that only takes the client it gave", async () => {
+  const { proxying, remote, setServers } = await chatWorld(null)
+  setServers([{ name: "chat", url: remote.mcpUrl, pinned: [], signIn: REGISTERS }])
+  expect(why(await proxying.beginSignIn("chat")).startsWith('The MCP server "chat" at https://chat.example/mcp did not answer (')).toBe(true)
+  expect(remote.counts.registrations).toBe(0)
+})
+
+test("an expired token of a brought client is refreshed with its secret, and with a wrong secret kept the server is signed out", async () => {
+  const { proxying, remote } = await chatWorld(CHAT_SECRET)
+  const started = answered(await proxying.beginSignIn("chat"))
+  await proxying.completeSignIn(started.key, remote.approve(started.url))
+  remote.expireAccessTokens()
+  expect(answered(await proxying.call("chat.run_query", { dataset: "staging" }))).toEqual({ content: [{ type: "text", text: "rows of staging" }], isError: false })
+  expect(remote.counts.refreshes).toBe(1)
+  answered(await proxying.keepSecret("chat", "a-wrong-test-secret"))
+  remote.expireAccessTokens()
+  expect(why(await proxying.call("chat.run_query", { dataset: "staging" }))).toBe(`The MCP server "chat" is signed out on mac: sign in under ${PRESS}.`)
+})
+
+test("a server that brings a client with no secret kept refuses Sign in, saying to enter the secret first", async () => {
+  const { proxying, remote } = await chatWorld(null)
+  expect(answered(await proxying.rows())).toEqual([chatRow(false, { kind: "missing" })])
+  expect(why(await proxying.beginSignIn("chat"))).toBe(`The MCP server "chat" brings its own client, and that client's secret is not kept on mac: enter it beside chat under ${PRESS}, then sign in.`)
+  expect(remote.counts.calls).toBe(0)
+})
+
+test("a kept secret belongs to one address and one client id: after either changes the row says none is kept, Sign in refuses for want of it, and nothing reaches the new host", async () => {
+  const { proxying, remote, elsewhere, sent, setServers } = await chatWorld(CHAT_SECRET)
+  const started = answered(await proxying.beginSignIn("chat"))
+  await proxying.completeSignIn(started.key, remote.approve(started.url))
+  setServers([{ name: "chat", url: elsewhere.mcpUrl, pinned: [], signIn: CHAT_SIGNS_IN }])
+  const moved = answered(await proxying.rows()).map((row) => [row.signedIn, row.secret.kind])
+  const refused = why(await proxying.beginSignIn("chat"))
+  setServers([{ name: "chat", url: remote.mcpUrl, pinned: [], signIn: { ...CHAT_SIGNS_IN, clientId: "chat-client-2" } }])
+  const renamed = answered(await proxying.rows()).map((row) => [row.signedIn, row.secret.kind])
+  const refusedAgain = why(await proxying.beginSignIn("chat"))
+  const words = `The MCP server "chat" brings its own client, and that client's secret is not kept on mac: enter it beside chat under ${PRESS}, then sign in.`
+  expect([moved, refused, renamed, refusedAgain]).toEqual([[[false, "missing"]], words, [[false, "missing"]], words])
+  expect(sent.filter((one) => one.origin === "https://elsewhere.example")).toEqual([])
+  expect(sent.filter((one) => carries(one, CHAT_SECRET)).map((one) => one.origin)).toEqual(["https://chat.example"])
+})
+
+const unknownHost = `The MCP server "chat" now asks for its client's secret at elsewhere.example, but the secret kept on mac has only ever gone to chat.example: if elsewhere.example is truly chat's, keep the secret again beside chat under ${PRESS}, then sign in.`
+
+test("a kept secret goes only to the host its first sign-in sent it to: a token endpoint moved to another host is refused at sign-in in words naming both, nothing reaches that host, and keeping the secret again lets it go there", async () => {
+  const { proxying, remote, elsewhere, sent } = await chatWorld(CHAT_SECRET)
+  const first = answered(await proxying.beginSignIn("chat"))
+  await proxying.completeSignIn(first.key, remote.approve(first.url))
+  expect(answered(await proxying.rows())).toEqual([chatRow(true, KEPT_AT_CHAT)])
+  await proxying.signOut("chat")
+  remote.moveTokenEndpoint(`${new URL(elsewhere.mcpUrl).origin}/token`)
+  const again = answered(await proxying.beginSignIn("chat"))
+  expect(why(await proxying.completeSignIn(again.key, remote.approve(again.url)))).toBe(unknownHost)
+  expect([sent.filter((one) => one.origin === "https://elsewhere.example"), answered(await proxying.rows())]).toEqual([[], [chatRow(false, KEPT_AT_CHAT)]])
+  answered(await proxying.keepSecret("chat", CHAT_SECRET))
+  expect(answered(await proxying.rows())).toEqual([chatRow(false, KEPT_UNSENT)])
+  const trusted = answered(await proxying.beginSignIn("chat"))
+  await proxying.completeSignIn(trusted.key, remote.approve(trusted.url))
+  expect(sent.some((one) => one.origin === "https://elsewhere.example" && carries(one, CHAT_SECRET))).toBe(true)
+})
+
+test("a signed-in server whose token endpoint moves to another host keeps refreshing at the host its sign-in found, and sends nothing to the new one", async () => {
+  const { proxying, remote, elsewhere, sent } = await chatWorld(CHAT_SECRET)
+  const started = answered(await proxying.beginSignIn("chat"))
+  await proxying.completeSignIn(started.key, remote.approve(started.url))
+  remote.moveTokenEndpoint(`${new URL(elsewhere.mcpUrl).origin}/token`)
+  remote.expireAccessTokens()
+  expect(answered(await proxying.call("chat.run_query", { dataset: "prod" }))).toEqual({ content: [{ type: "text", text: "rows of prod" }], isError: false })
+  expect([remote.counts.refreshes, sent.filter((one) => one.origin === "https://elsewhere.example")]).toEqual([1, []])
+})
+
+test("a token endpoint that echoes the client's credentials in its refusal never gets the secret into the words Tend says", async () => {
+  const { proxying, remote } = await chatWorld(CHAT_SECRET)
+  remote.echoCredentials()
+  const started = answered(await proxying.beginSignIn("chat"))
+  expect(why(await proxying.completeSignIn(started.key, remote.approve(started.url)))).toBe('The MCP server "chat" refused the sign-in (could not check chat-client-1:•••): press Sign in again.')
+})
+
+test("a pasted address that is not where a brought client's sign-in lands is refused in words, and a bare code is still taken", async () => {
+  const { proxying, remote } = await chatWorld(CHAT_SECRET)
+  const started = answered(await proxying.beginSignIn("chat"))
+  const landing = remote.approve(started.url)
+  const stranger = landing.replace(CHAT_CALLBACK, "https://elsewhere.example/chat/landed")
+  expect(why(await proxying.completeSignIn(started.key, stranger))).toBe(`That address is not where chat's sign-in lands: paste the address the browser landed on, which starts ${CHAT_CALLBACK}.`)
+  expect(answered(await proxying.completeSignIn(started.key, new URL(landing).searchParams.get("code")!))).toEqual(chatRow(true, KEPT_AT_CHAT))
+})
+
+test("a server's sign-in written with its keys in another order is the same sign-in, and stays signed in", async () => {
+  const { proxying, remote, setServers } = await chatWorld(CHAT_SECRET)
+  const started = answered(await proxying.beginSignIn("chat"))
+  await proxying.completeSignIn(started.key, remote.approve(started.url))
+  setServers([{ name: "chat", url: remote.mcpUrl, pinned: [], signIn: { callback: CHAT_CALLBACK, clientId: CHAT_CLIENT, kind: "brought" } }])
+  expect(answered(await proxying.rows()).map((row) => row.signedIn)).toEqual([true])
+})
+
+test("a secret's host is kept before the secret first leaves: after a first sign-in the server refused, a token endpoint moved elsewhere is refused in words naming both hosts", async () => {
+  const { proxying, remote, elsewhere, sent } = await chatWorld("a-wrong-test-secret")
+  const first = answered(await proxying.beginSignIn("chat"))
+  await proxying.completeSignIn(first.key, remote.approve(first.url))
+  await proxying.signOut("chat")
+  remote.moveTokenEndpoint(`${new URL(elsewhere.mcpUrl).origin}/token`)
+  const again = answered(await proxying.beginSignIn("chat"))
+  expect(why(await proxying.completeSignIn(again.key, remote.approve(again.url)))).toBe(unknownHost)
+  expect(sent.filter((one) => one.origin === "https://elsewhere.example")).toEqual([])
+})
+
+test("every request that carries a brought client's secret goes through the proxy's secret carrier, and no other request does", async () => {
+  const { proxying, remote, sent } = await chatWorld(CHAT_SECRET)
+  const started = answered(await proxying.beginSignIn("chat"))
+  await proxying.completeSignIn(started.key, remote.approve(started.url))
+  remote.expireAccessTokens()
+  answered(await proxying.call("chat.run_query", { dataset: "prod" }))
+  expect([...new Set(sent.map((one) => [carries(one, CHAT_SECRET), one.through].join(" ")))].sort()).toEqual(["false world", "true carrier"])
+})
+
+test("a token request the server points on to another host is refused in words naming the server and that host, and nothing follows it there", async () => {
+  const { proxying, remote, elsewhere, sent } = await chatWorld(CHAT_SECRET)
+  remote.pointTokensTo(`${new URL(elsewhere.mcpUrl).origin}/token`)
+  const started = answered(await proxying.beginSignIn("chat"))
+  expect(why(await proxying.completeSignIn(started.key, remote.approve(started.url)))).toBe(`The MCP server "chat" pointed its token request on to elsewhere.example, and a client's secret follows no such pointer: check chat under ${PRESS}.`)
+  expect(sent.filter((one) => one.origin === "https://elsewhere.example")).toEqual([])
+})
+
+const fadingAfter = (inner: SecretStore, id: string) => {
+  let reads: number | null = null
+  const store: SecretStore = {
+    read: async (asked) => {
+      if (asked !== id || reads === null) return inner.read(asked)
+      reads -= 1
+      return reads >= 0 ? inner.read(asked) : null
+    },
+    keep: (asked, value) => inner.keep(asked, value),
+    remove: (asked) => inner.remove(asked),
+  }
+  return { store, foundOnly: (times: number) => void (reads = times) }
+}
+
+test("a token request whose kept secret is removed while it is under way is refused, and never goes out through the world's Http", async () => {
+  const remote = fakeOAuthMcpServer({ origin: "https://chat.example", tools: [runQuery], paging: { kind: "one page" }, clients: GIVEN_CHAT })
+  const sent: Sent[] = []
+  const fading = fadingAfter(keptSecrets().store, CHAT_KEPT)
+  let keys = 0
+  const proxying = mcpProxy({ machine: MACHINE, servers: () => [{ name: "chat", url: remote.mcpUrl, pinned: [], signIn: CHAT_SIGNS_IN }], secrets: fading.store, fetch: recorded([remote], sent, "world"), secretCarrier: recorded([remote], sent, "carrier"), randomKey: () => `key-${String(++keys)}`, redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test", shown: SHOWN })
+  answered(await proxying.keepSecret("chat", CHAT_SECRET))
+  const started = answered(await proxying.beginSignIn("chat"))
+  fading.foundOnly(2)
+  expect(why(await proxying.completeSignIn(started.key, remote.approve(started.url)))).toBe(`The MCP server "chat" brings its own client, and that client's secret is not kept on mac: enter it beside chat under ${PRESS}, then sign in.`)
+  expect(sent.filter((one) => one.through === "world" && carries(one, CHAT_SECRET))).toEqual([])
+})

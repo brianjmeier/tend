@@ -1,0 +1,98 @@
+[
+  {
+    "machine": "devbox",
+    "host": "devbox-host",
+    "link": {
+      "kind": "connected"
+    },
+    "seen": "2026-01-05T09:00:00Z",
+    "build": "devbox-build.3",
+    "start": {
+      "kind": "steady"
+    },
+    "ownHandOff": {
+      "kind": "failed",
+      "why": "your folder /Users/ada/tend could not be put on devbox: devbox is out of reach"
+    }
+  },
+  {
+    "machine": "build-box",
+    "host": "build-box-host",
+    "link": {
+      "kind": "signedOut"
+    },
+    "seen": null,
+    "build": null,
+    "start": {
+      "kind": "failed",
+      "why": "build-box is signed out"
+    },
+    "ownHandOff": {
+      "kind": "clear"
+    }
+  },
+  {
+    "machine": "lab",
+    "host": "lab-host",
+    "link": {
+      "kind": "down",
+      "since": "2026-10-28T09:30:00Z"
+    },
+    "seen": null,
+    "build": null,
+    "start": {
+      "kind": "placing",
+      "build": "home-build.3"
+    },
+    "ownHandOff": {
+      "kind": "clear"
+    }
+  },
+  {
+    "machine": "spare",
+    "host": "spare-host",
+    "link": {
+      "kind": "down",
+      "since": "2026-10-28T09:30:00Z"
+    },
+    "seen": null,
+    "build": null,
+    "start": {
+      "kind": "nothingToPlace"
+    },
+    "ownHandOff": {
+      "kind": "clear"
+    }
+  },
+  {
+    "machine": "lab-two",
+    "host": "lab-two-host",
+    "link": {
+      "kind": "connected"
+    },
+    "seen": null,
+    "build": null,
+    "start": {
+      "kind": "starting"
+    },
+    "ownHandOff": {
+      "kind": "clear"
+    }
+  },
+  {
+    "machine": "attic",
+    "host": "attic-host",
+    "link": {
+      "kind": "down",
+      "since": "2026-10-28T09:30:00Z"
+    },
+    "seen": null,
+    "build": null,
+    "start": {
+      "kind": "asking"
+    },
+    "ownHandOff": {
+      "kind": "clear"
+    }
+  }
+]

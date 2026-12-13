@@ -1,0 +1,47 @@
+import { decodeWith, isRecord, mailAbout, flag, goes, hand, keptFile, list, nullable, pressed, SayId, struct, text, words, type Decoder } from "../../../../packages/protocol/src/index"
+import { FileError, type Files } from "../../../../packages/world/src/index"
+import { NO_NOTICE, notice, type Notice } from "./hand-off"
+import type { Delivery, LetterRow } from "./index"
+
+export type PutBack = { readonly words: Delivery; readonly fyis: readonly Delivery[]; readonly notice: Notice }
+
+export type Held = { readonly stopped: boolean; readonly words: readonly Delivery[]; readonly notice: Notice; readonly keep: string | null; readonly fyis: readonly Delivery[]; readonly putBack: PutBack | null }
+
+export const NOTHING_HELD: Held = { stopped: false, words: [], notice: NO_NOTICE, keep: null, fyis: [], putBack: null }
+
+const letterRow = struct<LetterRow>({ words: text, about: mailAbout })
+
+const fields = struct<Delivery>({ by: hand, words: text, kind: words<Delivery["kind"]>(["words", "mail", "wake", "fyi"]), id: nullable(SayId), goes, files: list(keptFile), pointed: list(text), letter: nullable(letterRow), pressed: nullable(pressed) })
+
+const delivery: Decoder<Delivery> = { decode: (value, where, refuse) => fields.decode(isRecord(value) ? { pressed: null, pointed: [], ...value } : value, where, refuse) }
+
+const putBack = struct<PutBack>({ words: delivery, fyis: list(delivery), notice })
+
+const heldNow = struct<Held>({ stopped: flag, words: list(delivery), notice, keep: nullable(text), fyis: list(delivery), putBack: nullable(putBack) })
+
+const ADDED_SINCE_FIRST: Pick<Held, "keep" | "fyis" | "putBack"> = { keep: null, fyis: [], putBack: null }
+
+const held: Decoder<Held> = { decode: (value, where, refuse) => heldNow.decode(isRecord(value) ? { ...ADDED_SINCE_FIRST, ...value } : value, where, refuse) }
+
+export type ReadHeld = { readonly kind: "read"; readonly held: Held } | { readonly kind: "unreadable"; readonly why: string }
+
+export const heldText = (kept: Held): string => JSON.stringify(kept)
+
+export const readHeld = async (files: Files, path: string): Promise<ReadHeld> => {
+  let bytes: Uint8Array
+  try {
+    bytes = await files.read(path)
+  } catch (error) {
+    if (error instanceof FileError && error.kind === "missing") return { kind: "read", held: NOTHING_HELD }
+    throw error
+  }
+  try {
+    const read = decodeWith(held, JSON.parse(new TextDecoder().decode(bytes)))
+    return read.kind === "decoded" ? { kind: "read", held: read.value } : { kind: "unreadable", why: read.why }
+  } catch (error) {
+    if (error instanceof SyntaxError) return { kind: "unreadable", why: error.message }
+    throw error
+  }
+}
+
+export const writeHeld = (files: Files, path: string, kept: Held): Promise<void> => files.writePrivate(path, new TextEncoder().encode(heldText(kept)))

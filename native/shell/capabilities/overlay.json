@@ -1,0 +1,20 @@
+{
+  "identifier": "overlay",
+  "description": "Home's Tendy over your other windows reaches the daemon, is dragged, and opens and puts away its tray, only through the shell's commands. It sends no system alert and checks for no update.",
+  "windows": [
+    "tend-overlay"
+  ],
+  "permissions": [
+    "allow-daemon-call",
+    "allow-daemon-stream",
+    "allow-daemon-stream-stop",
+    "allow-overlay-press",
+    "allow-overlay-put-away",
+    "allow-overlay-drag",
+    "allow-overlay-holds",
+    "allow-overlay-watch"
+  ],
+  "platforms": [
+    "macOS"
+  ]
+}

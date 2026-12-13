@@ -1,0 +1,100 @@
+[
+  {
+    "rows": [],
+    "older": null,
+    "newer": null
+  },
+  {
+    "rows": [
+      {
+        "n": 70,
+        "at": "2026-11-14T09:00:00.000Z",
+        "row": {
+          "kind": "person",
+          "words": "Start with the slowest query.",
+          "id": "say-1",
+          "files": [],
+          "pointed": [],
+          "how": {
+            "kind": "typed"
+          }
+        }
+      },
+      {
+        "n": 71,
+        "at": "2026-11-14T09:01:00.000Z",
+        "row": {
+          "kind": "agent",
+          "words": "Looking at the query plan.",
+          "ended": {
+            "kind": "whole"
+          }
+        }
+      },
+      {
+        "n": 72,
+        "at": "2026-11-14T09:02:00.000Z",
+        "row": {
+          "kind": "tool",
+          "tool": "crew.mail",
+          "called": {
+            "kind": "tend"
+          },
+          "input": {
+            "kind": "said",
+            "input": {
+              "to": "t-reviewer-2"
+            }
+          },
+          "output": "sent",
+          "outcome": {
+            "kind": "done"
+          },
+          "cut": {
+            "kind": "whole"
+          },
+          "edits": {
+            "files": [],
+            "cut": {
+              "kind": "whole"
+            },
+            "added": 0,
+            "removed": 0
+          }
+        }
+      },
+      {
+        "n": 73,
+        "at": "2026-11-14T09:03:00.000Z",
+        "row": {
+          "kind": "mail",
+          "from": {
+            "kind": "tendy",
+            "tendy": "t-reviewer-2"
+          },
+          "words": "Looks good.",
+          "about": {
+            "kind": "nothing"
+          }
+        }
+      },
+      {
+        "n": 74,
+        "at": "2026-11-14T09:04:00.000Z",
+        "row": {
+          "kind": "note",
+          "words": "Stopped.",
+          "detail": null
+        }
+      }
+    ],
+    "older": {
+      "kind": "before",
+      "row": 70
+    },
+    "newer": {
+      "kind": "after",
+      "row": 74
+    }
+  }
+]

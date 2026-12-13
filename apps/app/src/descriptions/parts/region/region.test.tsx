@@ -1,0 +1,72 @@
+import "../../../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, within } from "@testing-library/react"
+
+import { RegionId, TendyId } from "../../../../../../packages/protocol/src/index"
+import { fixture } from "../../../../../../packages/view/src/fake"
+import type { Data } from "../../../../../../packages/view/src/index"
+import { drawnLive, drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
+
+afterEach(cleanup)
+
+const FERN = TendyId.spelled("t-fern")
+
+test("Region draws one region of the garden in view as its board draws it: Needs you with its waiting calls", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Region("asks")])', fixture(), TendyId.spelled("t-reed"))
+  expect(view.getByRole("heading", { name: /Needs you/ })).toBeTruthy()
+  expect(view.container.querySelectorAll("[data-waiting-call]").length).toBe(2)
+})
+
+const proposalCard = (view: { container: HTMLElement }) => view.container.querySelector("[data-proposal]")!.closest<HTMLElement>("[data-card]")!
+
+test("Region shows each change proposed to it in its card as the board would stand, and its bar holds no Keep, no Drop and no Delete while a change waits: the change is answered on its proposer's card", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Region("canvas")])', fixture(), FERN)
+  const proposal = view.container.querySelector("[data-proposal]")!
+  const card = proposalCard(view)
+  fireEvent.click(card)
+  const bar = within(view.getByRole("toolbar", { name: "What you can do with Page" }))
+  expect([proposal.textContent, bar.getAllByRole("button").map((press) => press.getAttribute("aria-label"))]).toEqual(['Proposed by Fern · removes "Page"', ["Comment on Page"]])
+})
+
+test("Region's bar on a region drawn in deletes what is drawn: Delete sends the erase of the drawing in that region, the same erase an agent's board.erase makes", () => {
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Region("plan")])', fixture(), TendyId.spelled("t-moss"))
+  fireEvent.click(view.container.querySelector<HTMLElement>('[data-card="plan"]')!)
+  fireEvent.click(view.getByRole("button", { name: /^Delete / }))
+  expect(seen.acts).toEqual([{ kind: "erase", tendy: TendyId.spelled("t-moss"), card: { kind: "drawn", region: RegionId.spelled("plan") } }])
+})
+
+test("Region's bar on a region with nothing drawn in it deletes the region: Delete sends the erase of that region", () => {
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Region("asks")])', fixture(), TendyId.spelled("t-reed"))
+  fireEvent.click(view.container.querySelector<HTMLElement>('[data-card="asks"]')!)
+  fireEvent.click(view.getByRole("button", { name: /^Delete / }))
+  expect(seen.acts).toEqual([{ kind: "erase", tendy: TendyId.spelled("t-reed"), card: { kind: "region", region: RegionId.spelled("asks") } }])
+})
+
+test("Region lists each change waiting on one region on its card", () => {
+  const given = fixture()
+  const twice: Data = { ...given, tendies: given.tendies.map((one) => (one.id === FERN ? { ...one, board: { ...one.board, proposals: [...one.board.proposals, { ...one.board.proposals[0]!, id: "p-pairing-2" }] } } : one)) }
+  const { view } = drawnLiveAt('root = Stack("stack", [Region("canvas")])', twice, FERN)
+  expect([...view.container.querySelectorAll("[data-proposal]")].map((one) => one.getAttribute("data-proposal"))).toEqual(["p-pairing-1", "p-pairing-2"])
+})
+
+test("Region of a region the garden lacks draws nothing", () => {
+  const { view } = drawnLive('root = Stack("stack", [Region("canvas")])', fixture())
+  expect(view.container.textContent).toBe("")
+})
+
+test("Region's press sends the board's press as an act of the garden in view, with its place, its label, its tool and its input", async () => {
+  const data = fixture()
+  const ping = { kind: "press", label: "Ping", tool: "pr.ping", input: { pr: 7 }, open: [], glyph: null } as const
+  const pressing: Data = { ...data, drawn: data.drawn.map((one) => (one.region === "plan" ? { ...one, view: { kind: "stack", items: [ping] } } : one)) }
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Region("plan")])', pressing, TendyId.spelled("t-moss"))
+  await act(async () => fireEvent.click(view.getByRole("button", { name: "Ping" })))
+  expect(seen.acts.map((one) => (one.kind === "pressBoard" ? [one.on, one.press.at, one.press.label, one.press.tool, one.input] : one.kind))).toEqual([[{ board: { kind: "tendy", tendy: "t-moss" }, region: "plan" }, 0, "Ping", "pr.ping", { pr: 7 }]])
+})
+
+test("a board's conversation region draws no box, since the talk is drawn in the frame's foot, and the regions around it draw as before", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Region("canvas"), Region("conversation"), Region("plan")])', fixture(), TendyId.spelled("t-moss"))
+  const parts = [...view.container.querySelectorAll("[data-region-part]")]
+  expect(parts.map((part) => [part.getAttribute("data-region-part"), part.childElementCount > 0])).toEqual([["canvas", true], ["conversation", false], ["plan", true]])
+  expect(view.getAllByRole("heading", { name: "Plan" }).length).toBeGreaterThan(0)
+})

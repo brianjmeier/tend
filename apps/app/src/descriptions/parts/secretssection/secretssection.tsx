@@ -1,0 +1,38 @@
+import { SecretsSection } from "../../../../../../packages/kit/src/parts/secretssection/secretssection"
+import { TENDS_OWN } from "../../../settings/declared"
+import { isHere } from "../../../settings/edits"
+import { reaching, useHeld, type KeepSecret } from "../../../settings/readers"
+import { only } from "../../../settings/use-declared"
+import { drawn } from "../drawing"
+import { plainIn, SettingGroups } from "../gardensettings/gardensettings"
+import type { SettingsAt } from "../settingrow/settingrow"
+import { InSettings } from "../settings/opened"
+import { SettingsSection } from "../settingspage/settingspage"
+
+const EVERY_GARDEN_READS = "every garden reads the secrets kept here"
+
+export const NONE_KEPT = "No secret is kept yet. A Tendy asks you for one when a garden needs it."
+
+function Secrets({ keep, at }: { readonly keep: KeepSecret; readonly at: SettingsAt }) {
+  const { home } = at.facts
+  const rowAt = at.places.rowAtOf(home)
+  const { readers } = at
+  const settings = only(useHeld(readers.store, readers.sourceOf(at.places.atOf(home)), at.moved, keep, reaching(readers.asks, EVERY_GARDEN_READS)), (listed) => listed.setting.control.kind === "secret" && isHere(listed.from, rowAt.here))
+  if (settings.listing.kind === "read" && settings.listing.listed.length === 0)
+    return (
+      <p role="status" className="m-0 break-words text-meta text-muted">
+        {NONE_KEPT}
+      </p>
+    )
+  return <SettingGroups settings={settings} name={rowAt.name} tendIs={TENDS_OWN} row={plainIn(settings, rowAt)} />
+}
+
+export const DrawnSecretsSection = drawn(SecretsSection, () => (
+  <InSettings>
+    {({ port, at }) => (
+      <SettingsSection kind="secrets">
+        <Secrets keep={port.sections.keepSecret} at={at} />
+      </SettingsSection>
+    )}
+  </InSettings>
+))

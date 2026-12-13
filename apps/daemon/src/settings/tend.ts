@@ -1,0 +1,376 @@
+import { APPEARANCE_CHOICES, ComponentId, isRecord, ModelId, REPOSITORY, RoleId, SettingId, writeAt, type Answer, type Appearance, type Automations, type From, type GardenRepository, type ProgramName, type Json, type ListControl, type ListedSetting, type ListItem, type MovedSetting, type CarryRole, type RolesCarried, type RolesStarted, type TendyId, type ToolkitFrom } from "../../../../packages/protocol/src/index"
+import { keysRefusal, OVERLAY_KEYS_DEFAULT, OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING, overlayOnRefusal, spelledKeys } from "../../../../packages/protocol/src/overlay"
+import type { ProgramEntry } from "../../../../packages/programs/src/entries"
+import type { SpentSign } from "../../../../packages/programs/src/spent"
+import { gardenCalled, getTendy, type Roster } from "../../../../packages/tend/src/ports"
+import { parseRemote } from "../../../../packages/repo/src/index"
+import { refused } from "../../../../packages/tend/src/answers"
+import { cannotTake, refusesNothing, type SettingDecl } from "../../../../packages/tend/src/declare"
+import { carriedByOf } from "../../../../packages/tend/src/derived"
+import { carriable, carriedRefusal, carriedWhy, ROLES_CARRY_TITLE, type Carried, type KeptCarry } from "../../../../packages/tend/src/holding"
+import { ToolkitId } from "../../../../packages/tend/src/ids"
+import { declaredComponents, ROLES_BOARD_TITLE, startOf, startRefusal, type KeptStart, type Starts } from "../../../../packages/tend/src/starts"
+import type { SettingValue } from "../../../../packages/tend/src/tend"
+import type { Safety } from "../gate/index"
+import { BANNED_MODELS_TITLE, LADDERS_LIST, laddersIn, laddersRefusal, laddersRefusalIn, unlistedRefusal } from "../models/index"
+import type { Registry } from "../registry/index"
+import type { Offered } from "./change"
+import type { Scope, Settings } from "./index"
+
+export const GATE_SAFETY = SettingId.spelled("gate.safety")
+
+const SAFETY_WORDS: { readonly [S in Safety]: string } = { reviewing: "Reviews each call", yolo: "Lets every call through" }
+
+export const GATE_SAFETY_SETTING: SettingDecl = { id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "gate", options: [{ value: "reviewing", words: SAFETY_WORDS.reviewing }, { value: "yolo", words: SAFETY_WORDS.yolo }] }, refuses: refusesNothing, critical: { why: "it is the fence every call of a Tendy passes" } }
+
+const fromWords = (from: From, garden: (id: TendyId) => string): string => {
+  if (from.kind === "chosen") return `from ${garden(from.at)}`
+  if (from.kind === "unheard") return `from ${garden(from.at)}, not heard from`
+  return from.kind === "machine" ? "from this machine" : "its default"
+}
+
+const sameFrom = (a: From, b: From): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+const movedSettings = (settings: Pick<Settings, "listed" | "declared">, garden: (id: TendyId) => string, from: TendyId, to: TendyId): readonly MovedSetting[] => {
+  const after = new Map(settings.listed(to).map((one) => [one.setting.id, one.from]))
+  return settings.listed(from).flatMap((one) => {
+    const becomes = after.get(one.setting.id)
+    if (becomes === undefined || sameFrom(one.from, becomes)) return []
+    return [{ id: one.setting.id, label: one.setting.label, critical: (settings.declared(one.setting.id)?.critical ?? null) !== null, was: fromWords(one.from, garden), becomes: fromWords(becomes, garden) }]
+  })
+}
+
+const safetyMoved = (was: Safety, becomes: Safety): MovedSetting => ({ id: GATE_SAFETY, label: GATE_SAFETY_SETTING.label, critical: GATE_SAFETY_SETTING.critical !== null, was: SAFETY_WORDS[was].toLowerCase(), becomes: SAFETY_WORDS[becomes].toLowerCase() })
+
+export const moveChanges =
+  (settings: Pick<Settings, "listed" | "declared">, roster: () => Roster, safety: (garden: TendyId) => Safety) =>
+  (from: TendyId, to: TendyId): readonly MovedSetting[] => {
+    const garden = (id: TendyId): string => {
+      const entry = getTendy(roster(), id)
+      return entry === null ? "a garden no longer listed" : gardenCalled(entry)
+    }
+    const moved = movedSettings(settings, garden, from, to)
+    const [was, becomes] = [safety(from), safety(to)]
+    return was === becomes ? moved : [safetyMoved(was, becomes), ...moved.filter((one) => one.id !== GATE_SAFETY)]
+  }
+
+export const FIRST_RUN = SettingId.spelled("first-run")
+
+export const FIRST_RUN_SETTING: SettingDecl = { id: FIRST_RUN, label: "First run", default: "asks", control: { kind: "select", options: [{ value: "asks", words: "Asks which programs Tendies use and whether Safety checks each call" }, { value: "answered", words: "Answered" }] }, refuses: refusesNothing, critical: { why: "it skips the first questions about programs and Safety" } }
+
+export const AUTOMATIONS = SettingId.spelled("automations")
+
+export const PROGRAMS = SettingId.spelled("programs")
+
+export const MODELS_LADDERS = SettingId.spelled("models.ladders")
+
+export const MODELS_LADDERS_SETTING: SettingDecl = { id: MODELS_LADDERS, label: "Fallbacks", default: [], control: { kind: "fallbacks", list: LADDERS_LIST }, refuses: laddersRefusal, critical: { why: "it spends your seats and names your accounts" } }
+
+export const MODELS_BANNED = SettingId.spelled("models.banned")
+
+const BANNED_WORDS = "each item names one model by the id its program lists it under, as { model }"
+
+const bannedOf = (item: Json): ModelId | null => {
+  if (!isRecord(item) || Object.keys(item).length !== 1 || typeof item.model !== "string") return null
+  const model = ModelId.parse(item.model)
+  return model.kind === "id" ? model.id : null
+}
+
+const bannedRefusal = (value: Json): string | null => {
+  if (!Array.isArray(value)) return `${MODELS_BANNED} is a list of models: ${BANNED_WORDS}`
+  const bad = value.findIndex((item) => bannedOf(item) === null)
+  return bad === -1 ? null : `item ${bad + 1} is not one: ${BANNED_WORDS}`
+}
+
+const BANNED_LIST: ListControl = { kind: "list", titledBy: "model", shows: [], starts: { model: "" }, fields: [{ path: ["model"], label: "Model", control: { kind: "text", trims: true }, when: null }] }
+
+export const MODELS_BANNED_SETTING: SettingDecl = { id: MODELS_BANNED, label: BANNED_MODELS_TITLE, default: [], control: BANNED_LIST, refuses: bannedRefusal, critical: { why: "it decides which models a Tendy may pick" } }
+
+export const bannedIn = (value: Json): readonly ModelId[] => (Array.isArray(value) ? value.flatMap((item) => bannedOf(item) ?? []) : [])
+
+export const MODELS_SPENT = SettingId.spelled("models.spent")
+
+const SPENT_WORDS = "each item names the HTTP status of a provider's error and words that error holds, as { status, says }, for an error that means the key or account behind a model is spent"
+
+const spentSignOf = (item: Json): SpentSign | null => {
+  if (!isRecord(item) || Object.keys(item).length !== 2 || typeof item.status !== "string" || typeof item.says !== "string") return null
+  const status = Number(item.status)
+  return /^[1-5]\d\d$/.test(item.status) && item.says.trim() !== "" ? { status, says: item.says.trim() } : null
+}
+
+const spentRefusal = (value: Json): string | null => {
+  if (!Array.isArray(value)) return `${MODELS_SPENT} is a list of errors: ${SPENT_WORDS}`
+  const bad = value.findIndex((item) => spentSignOf(item) === null)
+  return bad === -1 ? null : `item ${bad + 1} is not one: ${SPENT_WORDS}`
+}
+
+const SPENT_LIST: ListControl = {
+  kind: "list",
+  titledBy: "says",
+  shows: [["status"]],
+  starts: { status: "", says: "" },
+  fields: [
+    { path: ["status"], label: "Status", control: { kind: "text", trims: true }, when: null },
+    { path: ["says"], label: "The error holds", control: { kind: "text", trims: true }, when: null },
+  ],
+}
+
+export const MODELS_SPENT_SETTING: SettingDecl = { id: MODELS_SPENT, label: "Errors that mean a key is spent", default: [], control: SPENT_LIST, refuses: spentRefusal, critical: { why: "it decides when a Tendy leaves its model for the next one on its Fallbacks" } }
+
+export const spentSignsIn = (value: Json): readonly SpentSign[] => (Array.isArray(value) ? value.flatMap((item) => spentSignOf(item) ?? []) : [])
+
+export const APPEARANCE = SettingId.spelled("appearance")
+
+export const MODELS_RELEASE = SettingId.spelled("models.release")
+
+export const CODE_OWN = SettingId.spelled("code.own")
+
+export const OVERLAY_ON = SettingId.spelled(OVERLAY_ON_SETTING)
+
+export const OVERLAY_KEYS = SettingId.spelled(OVERLAY_KEYS_SETTING)
+
+export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
+  { id: OVERLAY_ON, label: "Home's Tendy over your other windows", default: "off", control: { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] }, refuses: overlayOnRefusal, critical: null },
+  { id: OVERLAY_KEYS, label: "The keys that open Home's Tendy", default: spelledKeys(OVERLAY_KEYS_DEFAULT), control: { kind: "text", trims: true }, refuses: keysRefusal, critical: null },
+]
+
+export const CODE_OWN_SETTING: SettingDecl = {
+  id: CODE_OWN,
+  label: "Your folder of toolkits/ and roles/",
+  default: "",
+  control: { kind: "folder" },
+  refuses: refusesNothing,
+  critical: { why: "it decides what code Tend loads and runs" },
+}
+
+export const ownFoldersOf = (chosen: Json | null): readonly string[] => (typeof chosen === "string" && chosen !== "" ? [chosen] : [])
+
+export const ROLES_CARRY = SettingId.spelled("roles.carry")
+
+const PAIR_WORDS = "each pair names a role and a toolkit it carries, as { role, toolkit }"
+
+type RolePairs<P> = { readonly id: SettingId; readonly words: string; readonly pairOf: (item: Json) => P | null }
+
+const rolePair =
+  <P>(field: string, make: (role: RoleId, named: string) => P | null) =>
+  (item: Json): P | null => {
+    if (!isRecord(item)) return null
+    const named = item[field]
+    if (typeof item.role !== "string" || typeof named !== "string") return null
+    const role = RoleId.parse(item.role)
+    return role.kind === "id" ? make(role.id, named) : null
+  }
+
+const pairsRefusal =
+  <P>(pairs: RolePairs<P>) =>
+  (value: Json): string | null => {
+    if (!Array.isArray(value)) return `${pairs.id} is a list of pairs: ${pairs.words}`
+    const bad = value.findIndex((item) => pairs.pairOf(item) === null)
+    return bad === -1 ? null : `pair ${bad + 1} is not one: ${pairs.words}`
+  }
+
+const pairsIn = <P>(pairs: RolePairs<P>, value: Json | null): readonly P[] => (Array.isArray(value) ? value.flatMap((item) => pairs.pairOf(item) ?? []) : [])
+
+const keptPairs = <P>(pairs: RolePairs<P>, items: readonly ListItem[]): readonly (P & { readonly at: TendyId })[] =>
+  items.flatMap((item) => {
+    const pair = pairs.pairOf(item.value)
+    return pair === null || item.from.kind !== "chosen" ? [] : [{ ...pair, at: item.from.at }]
+  })
+
+const newPairRefusal = <P>(pairs: RolePairs<P>, settings: Pick<Settings, "items">, garden: TendyId, whole: Json | null, refusal: (pair: P) => string | null): string | null => {
+  const kept = settings.items(garden, pairs.id).flatMap((item) => (item.from.kind === "chosen" && item.from.at === garden ? (pairs.pairOf(item.value) ?? []) : []))
+  const added = pairsIn(pairs, whole).filter((pair) => !kept.some((one) => JSON.stringify(one) === JSON.stringify(pair)))
+  return added.flatMap((pair) => refusal(pair) ?? [])[0] ?? null
+}
+
+const CARRIED: RolePairs<Carried> = {
+  id: ROLES_CARRY,
+  words: PAIR_WORDS,
+  pairOf: rolePair("toolkit", (role, named) => {
+    const toolkit = ToolkitId.parse(named)
+    return toolkit.kind === "id" ? { role, toolkit: toolkit.id } : null
+  }),
+}
+
+const ROLES_CARRY_LIST: ListControl = {
+  kind: "list",
+  titledBy: "role",
+  shows: [],
+  starts: { role: "", toolkit: "" },
+  fields: [
+    { path: ["role"], label: "Role", control: { kind: "role", none: null }, when: null },
+    { path: ["toolkit"], label: "Toolkit", control: { kind: "toolkit" }, when: null },
+  ],
+}
+
+export const ROLES_CARRY_SETTING: SettingDecl = { id: ROLES_CARRY, label: ROLES_CARRY_TITLE, default: [], control: { kind: "carried", list: ROLES_CARRY_LIST }, refuses: pairsRefusal(CARRIED), critical: { why: "it gives a role tools, listeners that run on a clock and sometimes a supervisor over its calls" } }
+
+export const carriedIn = (value: SettingValue | null): readonly Carried[] => pairsIn(CARRIED, valueOf(value))
+
+const carriedWritten = (registry: Registry, settings: Pick<Settings, "items">, garden: TendyId, whole: Json | null): string | null => {
+  const roles = registry.roles().flatMap((info) => registry.role(info.id) ?? [])
+  return newPairRefusal(CARRIED, settings, garden, whole, (pair) => carriedRefusal(roles, registry.toolkits(), pair))
+}
+
+export const keptIn = (items: readonly ListItem[]): readonly KeptCarry[] => keptPairs(CARRIED, items)
+
+const rolesNamed = (registry: Registry): readonly CarryRole[] => registry.roles().map((info) => ({ id: info.id, name: info.name }))
+
+const toolkitFrom = (yours: readonly ToolkitId[], toolkit: ToolkitId): ToolkitFrom => (yours.includes(toolkit) ? "yours" : "tend")
+
+export const rolesCarriedOf = (registry: Registry, yours: readonly ToolkitId[], listed: readonly ListedSetting[]): RolesCarried => ({
+  roles: rolesNamed(registry),
+  carriable: registry
+    .toolkits()
+    .filter(carriable)
+    .map((toolkit) => ({ id: toolkit.id, name: toolkit.name, from: toolkitFrom(yours, toolkit.id) })),
+  carried: carriedWhy(
+    registry,
+    registry.roles().map((info) => info.id),
+    keptIn(listed.find((one) => one.setting.id === ROLES_CARRY)?.items ?? []),
+  ),
+})
+
+export const offeredIn = (registry: Registry): Offered => ({
+  roles: rolesNamed(registry),
+  toolkits: registry
+    .toolkits()
+    .filter((toolkit) => !toolkit.base && carriedByOf(toolkit) === "anyRole")
+    .map((toolkit) => ({ id: toolkit.id, name: toolkit.name, needs: toolkit.needs })),
+  boards: registry.toolkits().flatMap((toolkit) => Object.keys(toolkit.components).map((name) => ({ id: `${toolkit.id}.${name}`, name: `${toolkit.name} ${name}` }))),
+})
+
+export const ROLES_BOARD = SettingId.spelled("roles.board")
+
+const START_WORDS = 'each pair names a role and the component its board starts from, with its toolkit, as { role, component: "board.garden" }'
+
+const STARTS: RolePairs<Starts> = {
+  id: ROLES_BOARD,
+  words: START_WORDS,
+  pairOf: rolePair("component", (role, named) => {
+    const component = ComponentId.parse(named)
+    return component.kind === "id" ? { role, component: component.id } : null
+  }),
+}
+
+const ROLES_BOARD_LIST: ListControl = {
+  kind: "list",
+  titledBy: "role",
+  shows: [],
+  starts: { role: "", component: "" },
+  fields: [
+    { path: ["role"], label: "Role", control: { kind: "role", none: null }, when: null },
+    { path: ["component"], label: "Board starts from", control: { kind: "component" }, when: null },
+  ],
+}
+
+export const ROLES_BOARD_SETTING: SettingDecl = { id: ROLES_BOARD, label: ROLES_BOARD_TITLE, default: [], control: { kind: "starts", list: ROLES_BOARD_LIST }, refuses: pairsRefusal(STARTS), critical: null }
+
+export const keptStarts = (items: readonly ListItem[]): readonly KeptStart[] => keptPairs(STARTS, items)
+
+export const rolesStartedOf = (registry: Registry, yours: readonly ToolkitId[], listed: readonly ListedSetting[]): RolesStarted => {
+  const kept = keptStarts(listed.find((one) => one.setting.id === ROLES_BOARD)?.items ?? [])
+  return {
+    roles: rolesNamed(registry),
+    kits: registry
+      .toolkits()
+      .filter((toolkit) => Object.keys(toolkit.components).length > 0)
+      .map((toolkit) => ({ id: toolkit.id, name: toolkit.name, from: toolkitFrom(yours, toolkit.id), components: declaredComponents([toolkit]) })),
+    started: [...new Set(kept.map((pair) => pair.role))].map((role) => ({
+      role,
+      ...startOf(registry, role, kept),
+      kept: kept.filter((pair) => pair.role === role).map((pair) => ({ component: pair.component, at: pair.at })),
+    })),
+  }
+}
+
+export const safetyOf = (value: SettingValue | null): Safety => ((value?.chosen ?? value?.default) === "yolo" ? "yolo" : "reviewing")
+
+type Reviewer = { readonly kind: "set" } | { readonly kind: "unset" } | { readonly kind: "unheard" }
+
+const HOME_UNHEARD = "Home cannot be heard from this machine, so what a Tendy started here would run on is not known, and nothing was started."
+
+export type SafetyReads = { readonly safety: (garden: TendyId) => SettingValue | null; readonly ladders: (garden: TendyId) => From | null; readonly served: (garden: TendyId) => boolean }
+
+export type Gating = { readonly safety: (garden: TendyId) => Safety; readonly started: (garden: TendyId) => Answer | null }
+
+export const gatingOf = (reads: SafetyReads): Gating => {
+  const reviewerFor = (garden: TendyId): Reviewer => {
+    if (reads.ladders(garden)?.kind === "unheard") return { kind: "unheard" }
+    return reads.served(garden) ? { kind: "set" } : { kind: "unset" }
+  }
+  return {
+    safety: (garden) => (safetyOf(reads.safety(garden)) === "yolo" || reviewerFor(garden).kind === "unset" ? "yolo" : "reviewing"),
+    started: (garden) => (reviewerFor(garden).kind === "unheard" ? refused("unreachable", HOME_UNHEARD) : null),
+  }
+}
+
+export const automationsOf = (value: SettingValue | null): Automations => ((value?.chosen ?? value?.default) === "on" ? "on" : "off")
+
+export const appearanceOf = (value: SettingValue | null): Appearance => {
+  const kept = APPEARANCE_CHOICES.find((one) => one === value?.chosen) ?? APPEARANCE_CHOICES.find((one) => one === value?.default)
+  if (kept === undefined) throw new Error(`nothing declares ${APPEARANCE} on this machine with one of its choices as the default`)
+  return kept
+}
+
+export const valueOf = (read: SettingValue | null): Json => (read === null ? {} : (read.chosen ?? read.default))
+
+export const writtenValue = (read: SettingValue | null, path: readonly string[], value: Json | null): Json | null => {
+  if (path.length === 0) return value ?? read?.default ?? null
+  return writeAt(valueOf(read), path, value ?? null)
+}
+
+export { REPOSITORY } from "../../../../packages/protocol/src/index"
+
+export { REPOSITORY_SETTING } from "../../../../packages/tend/src/repository"
+
+const NONE_ABOVE: From = { kind: "default" }
+
+export const repositoryOf = (garden: TendyId, listed: ListedSetting | null): GardenRepository => {
+  const value = listed?.setting.value
+  return { garden, repository: typeof value === "string" ? value : "", from: listed?.from ?? NONE_ABOVE, above: listed?.above ?? NONE_ABOVE }
+}
+
+export const repositoryRefusal = (value: Json | null): string | null => {
+  if (value === null || value === "") return null
+  if (typeof value === "string" && typeof parseRemote(value) === "string") return null
+  return `${JSON.stringify(value)} is not a repository git can fetch: name a folder from the root, like /Users/you/code, or the address git fetches it from`
+}
+
+export type GardenWriteOptions = {
+  readonly settings: Pick<Settings, "read" | "items" | "write">
+  readonly registry: () => Registry
+  readonly programsIn: (garden: TendyId) => readonly ProgramEntry[]
+  readonly shown: (garden: TendyId) => (program: ProgramName) => string
+  readonly root: () => TendyId | null
+}
+
+export type GardenRefusal = (garden: TendyId, id: SettingId, whole: Json | null) => Answer | null
+
+export const gardenRefusal =
+  ({ settings, registry, programsIn, shown }: Omit<GardenWriteOptions, "root">): GardenRefusal =>
+  (garden, id, whole) => {
+    const refusing = id === REPOSITORY ? repositoryRefusal(whole) : null
+    if (refusing !== null) return refused("invalid", refusing)
+    const carried = id === ROLES_CARRY ? carriedWritten(registry(), settings, garden, whole) : null
+    if (carried !== null) return refused("invalid", cannotTake(id, ROLES_CARRY_SETTING, carried))
+    const started = id === ROLES_BOARD ? newPairRefusal(STARTS, settings, garden, whole, (pair) => startRefusal(registry().roles().map((info) => info.id), registry().toolkits(), pair)) : null
+    if (started !== null) return refused("invalid", cannotTake(id, ROLES_BOARD_SETTING, started))
+    if (id !== MODELS_LADDERS) return null
+    const unread = Array.isArray(whole) ? laddersRefusalIn(whole, shown(garden)) : null
+    if (unread !== null) return refused("invalid", cannotTake(id, MODELS_LADDERS_SETTING, unread))
+    const unlisted = whole === null ? null : unlistedRefusal(laddersIn(whole), programsIn(garden).map((entry) => entry.name))
+    return unlisted === null ? null : refused("invalid", cannotTake(id, MODELS_LADDERS_SETTING, unlisted))
+  }
+
+export const gardenWrite = (options: GardenWriteOptions): ((garden: TendyId, id: SettingId, path: readonly string[], value: Json | null) => Promise<Answer>) => {
+  const refusal = gardenRefusal(options)
+  return async (garden, id, path, value) => {
+    const at: Scope = garden === options.root() ? { kind: "home" } : { kind: "garden", garden }
+    const whole = writtenValue(options.settings.read(garden, id), path, value)
+    const refusing = refusal(garden, id, whole)
+    if (refusing !== null) return refusing
+    if (id === REPOSITORY && whole === "") return options.settings.write(at, id, [], null)
+    return options.settings.write(at, id, path, value)
+  }
+}

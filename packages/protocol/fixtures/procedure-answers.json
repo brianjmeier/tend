@@ -1,0 +1,1735 @@
+{
+  "settings.list": [
+    {
+      "setting": {
+        "id": "agents.sound",
+        "path": [],
+        "label": "Sound",
+        "value": true,
+        "control": {
+          "kind": "toggle"
+        }
+      },
+      "heading": "Tend",
+      "chosen": false,
+      "from": {
+        "kind": "default"
+      },
+      "above": {
+        "kind": "default"
+      },
+      "critical": null,
+      "aboveValue": true,
+      "default": true,
+      "items": null
+    }
+  ],
+  "settings.add": {
+    "kind": "done",
+    "done": { "written": "safety-rules.decisions" }
+  },
+  "settings.write": {
+    "kind": "done",
+    "done": {
+      "written": "agents.sound"
+    }
+  },
+  "settings.read": {
+    "kind": "done",
+    "done": { "garden": "Home", "settings": [] }
+  },
+  "settings.change": {
+    "kind": "done",
+    "done": { "changed": ["automations"] }
+  },
+  "secrets.ask": {
+    "kind": "done",
+    "done": { "asked": "ask-made-up" }
+  },
+  "settings.listHere": [
+    {
+      "setting": {
+        "id": "machines.linked",
+        "path": [],
+        "label": "The machines this one links to",
+        "value": {
+          "devbox": "devbox-host"
+        },
+        "control": {
+          "kind": "json"
+        }
+      },
+      "heading": "Tend",
+      "chosen": true,
+      "from": {
+        "kind": "machine"
+      },
+      "above": {
+        "kind": "default"
+      },
+      "critical": null,
+      "aboveValue": {},
+      "default": {},
+      "items": null
+    }
+  ],
+  "settings.writeHere": {
+    "kind": "done",
+    "done": {
+      "written": "machines.linked"
+    }
+  },
+  "settings.secret": {
+    "kind": "done",
+    "done": {
+      "kept": "calendar.token"
+    }
+  },
+  "palette.history": {
+    "rows": [
+      {
+        "row": "tendy-t-pairing",
+        "uses": [
+          1763542800000
+        ]
+      }
+    ],
+    "picks": [
+      {
+        "query": "pair",
+        "row": "tendy-t-pairing",
+        "at": 1763542800000
+      }
+    ]
+  },
+  "palette.record": {
+    "recorded": "tendy-t-pairing"
+  },
+  "updates.commit": {
+    "kind": "done",
+    "done": {
+      "committed": "00000000-0000-4000-8000-00000000000a"
+    }
+  },
+  "machines.held": {
+    "kind": "done",
+    "done": {
+      "machines": [
+        { "kind": "answers", "name": "mac", "machine": "mac", "yours": true, "held": ["file:///work/orchard.git"] },
+        { "kind": "silent", "name": "the other machine", "machine": "the other machine", "yours": false, "why": "Tend is still reaching it" }
+      ]
+    }
+  },
+  "machines.repositories": {
+    "kind": "done",
+    "done": {
+      "held": ["file:///work/orchard.git"]
+    }
+  },
+  "machines.links": [
+    {
+      "machine": "devbox",
+      "host": "tend-devbox",
+      "link": {
+        "kind": "slow"
+      },
+      "seen": null,
+      "build": null,
+      "start": {
+        "kind": "steady"
+      },
+      "ownHandOff": {
+        "kind": "clear"
+      }
+    }
+  ],
+  "machines.press": {
+    "kind": "done",
+    "done": {
+      "reconnected": "devbox"
+    }
+  },
+  "machines.hosts": {
+    "hosts": [
+      "devbox",
+      "studio"
+    ],
+    "notes": [
+      "~/.ssh/config.d/work could not be read: it is not a file Tend may read"
+    ]
+  },
+  "machines.signIn.begin": {
+    "key": "k-machine-sign-in",
+    "page": {
+      "kind": "anywhere",
+      "url": "https://sign-in.example.test/authorize?client=sky"
+    },
+    "code": {
+      "kind": "asked"
+    }
+  },
+  "machines.signIn.complete": {
+    "step": 1,
+    "status": {
+      "kind": "checking",
+      "startOver": false
+    }
+  },
+  "machines.signIn.status": {
+    "step": 2,
+    "status": {
+      "kind": "signedIn"
+    }
+  },
+  "machines.signIn.cancel": {
+    "step": 2,
+    "status": {
+      "kind": "failed",
+      "why": "The sign-in was cancelled.",
+      "said": []
+    }
+  },
+  "machines.signIn.underWay": {
+    "started": {
+      "key": "k-machine-sign-in",
+      "page": {
+        "kind": "anywhere",
+        "url": "https://sign-in.example.test/authorize?client=sky"
+      },
+      "code": {
+        "kind": "asked"
+      }
+    },
+    "standing": {
+      "step": 0,
+      "status": {
+        "kind": "waiting"
+      }
+    }
+  },
+  "machines.programs": [
+    {
+      "kind": "found",
+      "adapter": "claude-code",
+      "called": "Claude Code",
+      "path": "/usr/local/bin/claude"
+    },
+    {
+      "kind": "missing",
+      "adapter": "pi",
+      "called": "Pi"
+    }
+  ],
+  "memory.configure": {
+    "floor": "a quarter of memory"
+  },
+  "boards.saveFilter": {
+    "saved": true
+  },
+  "boards.filter": null,
+  "boards.drawn": {
+    "plan": {
+      "kind": "face",
+      "tendy": "t-bold-finch"
+    }
+  },
+  "boards.presence": [
+    {
+      "kind": "person"
+    },
+    {
+      "kind": "tendy",
+      "tendy": "t-quiet-heron"
+    }
+  ],
+  "boards.look": {
+    "looked": "home"
+  },
+  "boards.captureListen": {
+    "ask": "cap-1"
+  },
+  "boards.captureAnswer": {
+    "captured": "cap-1"
+  },
+  "boards.page": {
+    "revision": 3,
+    "body": {
+      "kind": "markdown",
+      "markdown": "hi"
+    }
+  },
+  "boards.phonePage": {
+    "kind": "crossed",
+    "revision": 3,
+    "body": {
+      "kind": "markdown",
+      "markdown": "hi"
+    }
+  },
+  "boards.press": {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "gone"
+      },
+      "why": "the lease ended"
+    }
+  },
+  "boards.again": {
+    "kind": "resting",
+    "until": "2026-11-11T11:40:00.000Z"
+  },
+  "words.find": {
+    "found": [
+      {
+        "said": "#12",
+        "chip": {
+          "words": "waits on CI",
+          "tone": "warn"
+        },
+        "card": "root = Stack(\"stack\", [Title(\"Fern\")])"
+      }
+    ],
+    "plain": [
+      "#9"
+    ]
+  },
+  "boards.tell": {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "denied"
+      },
+      "why": "page plan in canvas was not drawn to send Rowan words, so nothing was sent"
+    }
+  },
+  "boards.fields": [
+    {
+      "name": "lease",
+      "required": true,
+      "says": "The lease to release.",
+      "takes": {
+        "kind": "text"
+      }
+    }
+  ],
+  "boards.view": {
+    "kind": "done",
+    "done": {
+      "view": "zoom"
+    }
+  },
+  "boards.propose": {
+    "kind": "proposed",
+    "proposal": "proposal-1"
+  },
+  "boards.drop": {
+    "kind": "refused",
+    "reasons": [
+      "There is no proposal \"proposal-9\"."
+    ]
+  },
+  "boards.keep": {
+    "kind": "refused",
+    "reasons": [
+      "That proposal is no longer waiting on this board."
+    ]
+  },
+  "boards.discard": {
+    "kind": "changed"
+  },
+  "boards.lock": {
+    "kind": "refused",
+    "reasons": [
+      "The proposal \"proposal-2\" no longer applies: The region \"running\" is not on the board. Drop it, then lock."
+    ]
+  },
+  "roles.list": [
+    {
+      "id": "builder",
+      "name": "Builder",
+      "palette": "role-1",
+      "offeredFirst": true,
+      "pickable": true,
+      "worksIn": "worktree"
+    }
+  ],
+  "roles.words": {
+    "tools": [
+      "databases.lease",
+      "databases.release"
+    ],
+    "listens": [
+      "nudge-unused-lease"
+    ]
+  },
+  "tendies.list": [
+    {
+      "id": "t-juniper",
+      "name": "Juniper",
+      "role": "home",
+      "parent": null,
+      "machine": "mac",
+      "helping": null,
+      "state": {
+        "kind": "idle"
+      },
+      "turns": 0,
+      "result": null
+    },
+    {
+      "id": "t-quiet-heron",
+      "name": "Rowan",
+      "role": "builder",
+      "parent": "t-juniper",
+      "machine": "devbox",
+      "helping": null,
+      "state": {
+        "kind": "working",
+        "verb": "reading"
+      },
+      "turns": 3,
+      "result": {
+        "id": "r-1",
+        "outcome": "changes wanted",
+        "at": "2026-10-28T10:02:00Z"
+      }
+    }
+  ],
+  "tendies.archived": [
+    {
+      "id": "t-sorrel",
+      "name": "Sorrel",
+      "role": "builder",
+      "parent": "t-juniper",
+      "startedAt": "2026-11-14T09:00:00.000Z",
+      "endedAt": "2026-11-15T10:30:00.000Z",
+      "endedBy": {
+        "kind": "person"
+      },
+      "why": "Archived from its row's menu.",
+      "kept": true,
+      "machine": "devbox",
+      "deletion": null,
+      "leaves": {
+        "kind": "nothing"
+      }
+    }
+  ],
+  "tendies.restore": {
+    "kind": "done",
+    "done": {
+      "restored": "t-builder-1"
+    }
+  },
+  "tendies.forget": {
+    "kind": "done",
+    "done": {
+      "forgotten": "t-builder-1"
+    }
+  },
+  "tendies.start": {
+    "kind": "done",
+    "done": {
+      "started": "t-builder-1"
+    }
+  },
+  "tendies.startHome": {
+    "kind": "done",
+    "done": {
+      "started": "t-home-1"
+    }
+  },
+  "tendies.moveHome": {
+    "kind": "done",
+    "done": {
+      "moved": "box"
+    }
+  },
+  "tendies.stopMove": {
+    "kind": "done",
+    "done": {
+      "stopped": "box"
+    }
+  },
+  "tendies.claimHome": {
+    "kind": "done",
+    "done": {
+      "claimed": "box"
+    }
+  },
+  "boards.erase": {
+    "kind": "done",
+    "done": {
+      "erased": "t-quiet-heron"
+    }
+  },
+  "boards.place": {
+    "kind": "done",
+    "done": {
+      "placed": "t-quiet-heron"
+    }
+  },
+  "tendies.end": {
+    "kind": "done",
+    "done": {
+      "ended": "t-builder-1"
+    }
+  },
+  "tendies.say": {
+    "kind": "done",
+    "done": {
+      "said": true
+    }
+  },
+  "tendies.draft": "Then look at the index",
+  "tendies.keepDraft": {
+    "kept": "t-builder-1"
+  },
+  "tendies.sent": [
+    "Start with the slowest query.",
+    "Now the index."
+  ],
+  "tendies.transcript": {
+    "rows": [
+      {
+        "n": 70,
+        "at": "2026-11-14T09:00:00.000Z",
+        "row": {
+          "kind": "person",
+          "words": "Start with the slowest query.",
+          "id": "say-1",
+          "files": [
+            {
+              "name": "plan.md",
+              "mimeType": "text/markdown",
+              "sizeBytes": 2048
+            },
+            {
+              "name": "chart.png",
+              "mimeType": "image/png",
+              "sizeBytes": 40960
+            }
+          ],
+          "pointed": [],
+          "how": {
+            "kind": "typed"
+          }
+        }
+      },
+      {
+        "n": 71,
+        "at": "2026-11-14T09:01:00.000Z",
+        "row": {
+          "kind": "agent",
+          "words": "Looking at the query plan.",
+          "ended": {
+            "kind": "whole"
+          }
+        }
+      },
+      {
+        "n": 72,
+        "at": "2026-11-14T09:02:00.000Z",
+        "row": {
+          "kind": "tool",
+          "tool": "crew.mail",
+          "called": {
+            "kind": "tend"
+          },
+          "input": {
+            "kind": "said",
+            "input": {
+              "to": "t-reviewer-2"
+            }
+          },
+          "output": "sent",
+          "outcome": {
+            "kind": "done"
+          },
+          "cut": {
+            "kind": "whole"
+          },
+          "edits": {
+            "files": [],
+            "cut": {
+              "kind": "whole"
+            },
+            "added": 0,
+            "removed": 0
+          }
+        }
+      },
+      {
+        "n": 73,
+        "at": "2026-11-14T09:03:00.000Z",
+        "row": {
+          "kind": "mail",
+          "from": {
+            "kind": "tendy",
+            "tendy": "t-reviewer-2"
+          },
+          "words": "Looks good.",
+          "about": {
+            "kind": "nothing"
+          }
+        }
+      },
+      {
+        "n": 74,
+        "at": "2026-11-14T09:04:00.000Z",
+        "row": {
+          "kind": "note",
+          "words": "Stopped.",
+          "detail": null
+        }
+      }
+    ],
+    "older": {
+      "kind": "before",
+      "row": 70
+    },
+    "newer": {
+      "kind": "after",
+      "row": 74
+    }
+  },
+  "tendies.whole": {
+    "text": "the rest of the output",
+    "next": null
+  },
+  "tendies.above": {
+    "kind": "read",
+    "starter": "t-planner-1",
+    "name": "Fern",
+    "at": "2026-11-14T09:00:00.000Z",
+    "rows": [
+      {
+        "n": 39,
+        "at": "2026-11-14T08:59:00.000Z",
+        "row": {
+          "kind": "agent",
+          "words": "The plan has three shelves.",
+          "ended": {
+            "kind": "whole"
+          }
+        }
+      }
+    ],
+    "older": {
+      "fork": "t-builder-1",
+      "row": 39
+    }
+  },
+  "tendies.takeRole": {
+    "kind": "done",
+    "done": {
+      "role": "fixer"
+    }
+  },
+  "tendies.rename": {
+    "kind": "done",
+    "done": {
+      "name": "billing fix"
+    }
+  },
+  "tendies.move": {
+    "kind": "done",
+    "done": {
+      "parent": "t-juniper"
+    }
+  },
+  "tendies.answerMove": {
+    "kind": "done",
+    "done": {
+      "move": "landed"
+    }
+  },
+  "tendies.order": {
+    "kind": "done",
+    "done": {
+      "after": "t-juniper"
+    }
+  },
+  "tendies.startOver": {
+    "kind": "done",
+    "done": {
+      "startedOver": "t-builder-1",
+      "setAside": true
+    }
+  },
+  "tendies.bringBack": {
+    "kind": "done",
+    "done": {
+      "broughtBack": "t-builder-1"
+    }
+  },
+  "tendies.goBack": {
+    "kind": "done",
+    "done": {
+      "wentBack": "the jam shelf"
+    }
+  },
+  "tendies.pin": {
+    "kind": "done",
+    "done": {
+      "pinned": "agents",
+      "at": "2026-11-14T09:00:00.000Z"
+    }
+  },
+  "tendies.unpin": {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "invalid"
+      },
+      "why": "t-juniper is not pinned."
+    }
+  },
+  "tendies.stop": {
+    "kind": "stopped",
+    "withdrawn": [
+      {
+        "words": "and the honey",
+        "files": [
+          {
+            "id": "0d6f6a8e-6a1f-4b9e-9f43-6c1a2b3c4d5e.md",
+            "name": "plan.md",
+            "mimeType": "text/markdown",
+            "sizeBytes": 2048
+          }
+        ]
+      }
+    ]
+  },
+  "tendies.withdraw": {
+    "kind": "taken",
+    "words": "and the honey",
+    "files": [
+      {
+        "id": "0d6f6a8e-6a1f-4b9e-9f43-6c1a2b3c4d5e.md",
+        "name": "plan.md",
+        "mimeType": "text/markdown",
+        "sizeBytes": 2048
+      }
+    ]
+  },
+  "tendies.steer": {
+    "kind": "done",
+    "done": {
+      "steered": "t-quiet-heron"
+    }
+  },
+  "tendies.compact": {
+    "kind": "done",
+    "done": {
+      "compacting": "t-quiet-heron"
+    }
+  },
+  "tendies.resume": {
+    "kind": "done",
+    "done": {
+      "resumed": "t-quiet-heron"
+    }
+  },
+  "tendies.continue": {
+    "kind": "done",
+    "done": {
+      "continued": "t-quiet-heron"
+    }
+  },
+  "tendies.state": {
+    "kind": "stoppedByDaemon",
+    "revival": {
+      "kind": "untried"
+    }
+  },
+  "tendies.told": {
+    "kind": "told",
+    "told": {
+      "brief": "Make the checkout page load faster.",
+      "said": [
+        {
+          "line": "Keep the old page until the new one is measured.",
+          "answered": "Kept.",
+          "at": "2026-11-16T09:00:00.000Z",
+          "how": {
+            "kind": "typed"
+          }
+        }
+      ],
+      "pressed": [
+        {
+          "pressed": {
+            "label": "Measure it",
+            "tool": "checkout.measure",
+            "input": {
+              "page": "checkout"
+            },
+            "region": "canvas",
+            "drawnBy": {
+              "kind": "tendy",
+              "tendy": "t-quiet-heron"
+            },
+            "at": "2026-11-16T09:05:00.000Z"
+          },
+          "ended": {
+            "kind": "ran"
+          }
+        }
+      ]
+    }
+  },
+  "tendies.landed": {
+    "requested": {
+      "program": "pi",
+      "model": "anthropic/claude-sonnet"
+    },
+    "landed": {
+      "program": "pi",
+      "model": "anthropic/claude-sonnet"
+    },
+    "reason": "asAsked",
+    "until": {
+      "kind": "checking"
+    }
+  },
+  "tendies.hosting": {
+    "displayName": "Rowan",
+    "alive": true,
+    "role": "builder",
+    "pinned": {
+      "kind": "route",
+      "route": {
+        "program": "pi",
+        "credential": {
+          "kind": "tag",
+          "name": "team"
+        },
+        "model": "sonnet",
+        "effort": "high"
+      }
+    },
+    "ladders": [
+      "second"
+    ],
+    "worktree": true,
+    "runsOn": {
+      "program": "pi",
+      "credential": {
+        "kind": "tag",
+        "name": "team"
+      },
+      "model": "sonnet",
+      "effort": "high"
+    },
+    "programs": [
+      {
+        "name": "pi",
+        "kind": "pi",
+        "shown": "Pi"
+      }
+    ],
+    "facts": [
+      {
+        "id": "context",
+        "label": "context",
+        "value": "41.2k / 1m (4%)"
+      },
+      {
+        "id": "cost",
+        "label": "cost",
+        "value": "$0.12"
+      }
+    ],
+    "limit": {
+      "kind": "spent",
+      "account": "work",
+      "limit": "five-hour window",
+      "frees": "2026-10-30T11:20:00.000Z",
+      "reason": "You've hit your limit",
+      "then": {
+        "kind": "held",
+        "until": {
+          "kind": "at",
+          "at": "2026-10-30T11:20:00.000Z"
+        }
+      }
+    },
+    "can": {
+      "steer": true,
+      "compact": true
+    },
+    "commands": [
+      {
+        "name": "reload",
+        "description": "Reload the extensions",
+        "kind": "command"
+      },
+      {
+        "name": "skill:gardening",
+        "description": "Tend the garden",
+        "kind": "tendSkill"
+      },
+      {
+        "name": "skill:review",
+        "description": null,
+        "kind": "ownSkill"
+      }
+    ],
+    "widgets": [
+      {
+        "key": "plan",
+        "placement": "above",
+        "lines": [
+          "Plan (2 steps)",
+          "✓ done read the shelf",
+          "○ next stock the jars"
+        ]
+      }
+    ],
+    "continues": true
+  },
+  "tendies.picks": {
+    "entries": [
+      {
+        "name": "pi",
+        "kind": "pi",
+        "shown": "Pi",
+        "on": true,
+        "models": {
+          "listed": {
+            "models": [
+              {
+                "id": "sonnet",
+                "name": "Sonnet",
+                "efforts": [
+                  "low",
+                  "high"
+                ],
+                "defaultEffort": "high",
+                "preferred": true,
+                "route": null,
+                "price": {
+                  "input": 3,
+                  "output": 15
+                },
+                "context": 200000,
+                "output": 64000,
+                "reasoning": true,
+                "images": false
+              }
+            ],
+            "at": "2026-11-18T09:00:00.000Z"
+          },
+          "failed": null
+        },
+        "accounts": [
+          {
+            "kind": "tag",
+            "name": "team"
+          }
+        ]
+      },
+      {
+        "name": "claude-code",
+        "kind": "claude-code",
+        "shown": "Claude Code",
+        "on": false,
+        "models": null,
+        "accounts": []
+      }
+    ],
+    "ladders": [
+      "second"
+    ],
+    "banned": [
+      "lamp-large"
+    ],
+    "maps": [
+      {
+        "name": "second",
+        "cards": [
+          {
+            "program": "pi",
+            "credential": {
+              "kind": "tag",
+              "name": "team"
+            }
+          },
+          {
+            "program": "claude-code",
+            "credential": {
+              "kind": "own"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "models.startsOn": {
+    "kind": "runs",
+    "map": "main",
+    "program": "pi"
+  },
+  "models.askAgain": {
+    "kind": "done",
+    "done": {
+      "models": ["lab/sonnet"]
+    }
+  },
+  "models.recents": [
+    {
+      "program": "pi",
+      "model": "lab/sonnet"
+    },
+    {
+      "program": "claude-code",
+      "model": "opus"
+    }
+  ],
+  "models.recent": {
+    "kept": "pi lab/sonnet"
+  },
+  "tendies.holdings": {
+    "fills": 2,
+    "files": 0
+  },
+  "tendies.settings": [
+    {
+      "setting": {
+        "id": "agents.sound",
+        "path": [],
+        "label": "Sound",
+        "value": false,
+        "control": {
+          "kind": "toggle"
+        }
+      },
+      "heading": "Tend",
+      "chosen": false,
+      "from": {
+        "kind": "chosen",
+        "at": "t-home"
+      },
+      "above": {
+        "kind": "chosen",
+        "at": "t-home"
+      },
+      "critical": null,
+      "aboveValue": false,
+      "default": true,
+      "items": null
+    }
+  ],
+  "tendies.carried": {
+    "roles": [
+      {
+        "id": "fixer",
+        "name": "Fixer"
+      }
+    ],
+    "carriable": [
+      {
+        "id": "follow-ups",
+        "name": "Follow-ups",
+        "from": "yours"
+      }
+    ],
+    "carried": [
+      {
+        "role": "fixer",
+        "toolkit": "pr",
+        "name": "Pull requests",
+        "from": {
+          "kind": "role"
+        },
+        "fault": null
+      },
+      {
+        "role": "fixer",
+        "toolkit": "follow-ups",
+        "name": "Follow-ups",
+        "from": {
+          "kind": "garden",
+          "at": "t-home",
+          "also": []
+        },
+        "fault": null
+      },
+      {
+        "role": "night-owl",
+        "toolkit": "hum",
+        "name": "hum",
+        "from": {
+          "kind": "garden",
+          "at": "t-quiet-heron",
+          "also": ["t-home"]
+        },
+        "fault": "role"
+      }
+    ]
+  },
+  "tendies.starts": {
+    "roles": [
+      { "id": "builder", "name": "Builder" },
+      { "id": "fixer", "name": "Fixer" }
+    ],
+    "kits": [
+      { "id": "board", "name": "Board", "from": "tend", "components": ["board.home", "board.garden", "board.blank"] },
+      { "id": "greeting", "name": "Greeting", "from": "yours", "components": ["greeting.hello"] }
+    ],
+    "started": [
+      {
+        "role": "builder",
+        "component": "board.garden",
+        "from": { "kind": "garden", "at": "t-home" },
+        "skipped": [
+          { "component": "greeting.wave", "at": "t-quiet-heron", "why": "no loaded toolkit declares greeting.wave: its toolkit is gone, or the folder that holds it was refused" }
+        ],
+        "kept": [
+          { "component": "greeting.wave", "at": "t-quiet-heron" },
+          { "component": "board.garden", "at": "t-home" }
+        ]
+      },
+      {
+        "role": "night-owl",
+        "component": null,
+        "from": { "kind": "role" },
+        "skipped": [],
+        "kept": [{ "component": "board.blank", "at": "t-quiet-heron" }]
+      }
+    ]
+  },
+  "tendies.storage": [
+    {
+      "kind": "unread",
+      "machine": "gpu",
+      "why": "away"
+    }
+  ],
+  "reports.kept": [
+    {
+      "kind": "read",
+      "machine": "mac",
+      "reports": []
+    }
+  ],
+  "asks.list": [],
+  "asks.answer": {
+    "ask": "ask-7",
+    "by": "person",
+    "at": "2026-10-28T10:20:00Z",
+    "replies": [
+      {
+        "kind": "picked",
+        "labels": [
+          "Linear"
+        ],
+        "words": ""
+      }
+    ],
+    "undoUntil": "2026-10-28T10:20:30Z"
+  },
+  "asks.dismiss": {
+    "dismissed": "ask-7"
+  },
+  "asks.undo": {
+    "undone": "ask-7"
+  },
+  "refusals.list": [],
+  "refusals.dismiss": {
+    "dismissed": "check-31"
+  },
+  "files.write": {
+    "written": "notes.md"
+  },
+  "files.begin": {
+    "kind": "begun",
+    "upload": "u-7"
+  },
+  "files.append": {
+    "kind": "appended",
+    "received": 8
+  },
+  "files.complete": {
+    "kind": "kept",
+    "file": {
+      "id": "0d6f6a8e-6a1f-4b9e-9f43-6c1a2b3c4d5e.md",
+      "name": "plan.md",
+      "mimeType": "text/markdown",
+      "sizeBytes": 2048
+    }
+  },
+  "files.discard": {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "invalid"
+      },
+      "why": "Tend keeps no file 0d6f6a8e-6a1f-4b9e-9f43-6c1a2b3c4d5e.md for t-quiet-heron."
+    }
+  },
+  "runs.list": [
+    {
+      "run": "run-4",
+      "what": "PAY-12 build"
+    }
+  ],
+  "runs.cancel": {
+    "cancelled": "run-4"
+  },
+  "workflows.run": {
+    "kind": "done",
+    "done": {
+      "run": "run-4"
+    }
+  },
+  "workflows.view": {
+    "phases": [],
+    "nodes": [],
+    "edges": []
+  },
+  "comments.send": {
+    "sent": 1
+  },
+  "comments.reply": {
+    "replied": "t-1"
+  },
+  "comments.resolve": {
+    "reopened": "t-1"
+  },
+  "comments.delete": {
+    "deleted": "t-1"
+  },
+  "comments.clear": {
+    "cleared": 2
+  },
+  "tools.call": {
+    "kind": "queued",
+    "condition": {
+      "waitsFor": "the person to answer the gate",
+      "on": {
+        "kind": "asks",
+        "asks": [
+          "ask-7"
+        ]
+      }
+    }
+  },
+  "tools.run": {
+    "kind": "done",
+    "done": {
+      "url": "http://localhost:3000"
+    }
+  },
+  "gate.judge": {
+    "kind": "refuse",
+    "reason": "safety refused it: the tests write outside the worktree"
+  },
+  "tools.published": [
+    {
+      "name": "databases.leases",
+      "value": {
+        "from": "databases",
+        "items": [
+          {
+            "id": "db-3",
+            "title": "db-3",
+            "end": "t-quiet-heron",
+            "word": null,
+            "tone": "plain"
+          }
+        ]
+      },
+      "at": "2026-10-28T10:00:00Z"
+    }
+  ],
+  "daemon.report": {
+    "build": "home",
+    "startedAt": "2026-11-16T09:00:00.000Z",
+    "phases": [
+      {
+        "name": "the socket",
+        "ms": 1
+      }
+    ],
+    "groups": []
+  },
+  "worktrees.giveUp": {
+    "kind": "done",
+    "done": {
+      "removed": "/work/tendies/t-moss"
+    }
+  },
+  "mail.deliver": {
+    "kind": "done",
+    "done": {
+      "mailed": "t-quiet-heron"
+    }
+  },
+  "waiting.drop": {
+    "kind": "done",
+    "done": {
+      "dropped": "call-7"
+    }
+  },
+  "files.given": {
+    "revision": 3,
+    "files": [
+      {
+        "id": "g-1",
+        "name": "sheet.xlsx",
+        "bytes": 4096,
+        "tendy": "t-quiet-heron",
+        "named": "Rowan",
+        "label": null,
+        "at": "2026-11-19T10:00:00.000Z"
+      }
+    ]
+  },
+  "files.read": {
+    "data": "aGVsbG8="
+  },
+  "downloads.list": [
+    {
+      "id": "d-1",
+      "give": "g-1",
+      "machine": "devbox",
+      "tendy": "t-quiet-heron",
+      "named": "Rowan",
+      "name": "sheet.xlsx",
+      "label": "The October numbers",
+      "bytes": 4096,
+      "at": "2026-11-19T10:00:00.000Z",
+      "kind": "downloading",
+      "doneBytes": 1024
+    },
+    {
+      "id": "d-2",
+      "give": "g-1",
+      "machine": "devbox",
+      "tendy": "t-quiet-heron",
+      "named": "Rowan",
+      "name": "sheet.xlsx",
+      "label": "The October numbers",
+      "bytes": 4096,
+      "at": "2026-11-19T10:00:00.000Z",
+      "kind": "done",
+      "path": "/home/a/Downloads/Tend/Rowan/sheet.xlsx"
+    },
+    {
+      "id": "d-3",
+      "give": "g-1",
+      "machine": "devbox",
+      "tendy": "t-quiet-heron",
+      "named": "Rowan",
+      "name": "sheet.xlsx",
+      "label": "The October numbers",
+      "bytes": 4096,
+      "at": "2026-11-19T10:00:00.000Z",
+      "kind": "failed",
+      "cause": "devbox sent more of sheet.xlsx than its 4096 bytes."
+    }
+  ],
+  "downloads.retry": {
+    "id": "d-1",
+    "give": "g-1",
+    "machine": "devbox",
+    "tendy": "t-quiet-heron",
+    "named": "Rowan",
+    "name": "sheet.xlsx",
+    "label": "The October numbers",
+    "bytes": 4096,
+    "at": "2026-11-19T10:00:00.000Z",
+    "kind": "downloading",
+    "doneBytes": 0
+  },
+  "downloads.again": {
+    "id": "d-4",
+    "give": "g-1",
+    "machine": "devbox",
+    "tendy": "t-quiet-heron",
+    "named": "Rowan",
+    "name": "sheet.xlsx",
+    "label": "The October numbers",
+    "bytes": 4096,
+    "at": "2026-11-19T10:00:00.000Z",
+    "kind": "downloading",
+    "doneBytes": 0
+  },
+  "mcpProxy.list": [
+    {
+      "name": "notes",
+      "url": "https://notes.example/mcp",
+      "pinned": [
+        "search"
+      ],
+      "signIn": {
+        "kind": "registers"
+      },
+      "signedIn": true,
+      "secret": {
+        "kind": "unasked"
+      }
+    },
+    {
+      "name": "chat",
+      "url": "https://chat.example/mcp",
+      "pinned": [],
+      "signIn": {
+        "kind": "brought",
+        "clientId": "chat-client-1",
+        "callback": "http://127.0.0.1:7911/chat/landed"
+      },
+      "signedIn": false,
+      "secret": {
+        "kind": "kept",
+        "sentTo": "chat.example"
+      }
+    }
+  ],
+  "mcpProxy.tools": [
+    {
+      "name": "search",
+      "description": "Finds notes"
+    }
+  ],
+  "mcpProxy.signIn.begin": {
+    "key": "key-1",
+    "url": "https://notes.example/authorize?client_id=c-1"
+  },
+  "mcpProxy.signIn.complete": {
+    "kind": "done",
+    "done": {
+      "signedIn": "notes"
+    }
+  },
+  "mcpProxy.signOut": {
+    "kind": "done",
+    "done": {
+      "signedOut": "notes"
+    }
+  },
+  "mcpProxy.client.keep": {
+    "kind": "done",
+    "done": {
+      "kept": "chat"
+    }
+  },
+  "code.yours": {
+    "kind": "current",
+    "from": "handed",
+    "notes": [],
+    "refused": [
+      {
+        "name": "toolkits/kettle.ts",
+        "why": "has the id shelf, as a toolkit of Tend's own does: give it an id of its own"
+      }
+    ],
+    "folder": "/Users/you/tend-code",
+    "roles": [
+      "lighter"
+    ],
+    "toolkits": [
+      "Lamp"
+    ],
+    "plugins": [
+      { "name": "Reviewers", "version": "0.1.0", "from": "https://example.com/someone/garden-tools.git, its folder tests/own, at commit 0123456789", "state": "as-placed" }
+    ]
+  },
+  "plugins.look": { "kind": "done", "done": { "sheet": { "kind": "install", "name": "Lamps", "version": "1.0.0", "from": "the folder /Users/someone/lamps", "files": ["toolkits/lamp.ts"], "toolkits": ["lamp"], "roles": [], "press": { "kind": "install", "source": { "kind": "folder", "path": "/Users/someone/lamps" }, "sha256": "abababababababababababababababababababababababababababababababab" } } } },
+  "plugins.press": { "kind": "done", "done": { "installed": { "name": "Lamps", "version": "1.0.0", "files": ["toolkits/lamp.ts"] } } },
+  "phone.state": {
+    "on": true,
+    "relay": "https://relay.example",
+    "line": {
+      "kind": "up"
+    },
+    "devices": [
+      {
+        "id": "abcdefghijklmnopqrstuvwxyz234567",
+        "name": "Brian's iPad",
+        "paired": "2026-11-23T09:00:00.000Z",
+        "seen": "2026-11-23T09:05:00.000Z"
+      }
+    ],
+    "pairing": {
+      "code": "ABCDEFGH",
+      "link": "tend://pair?relay=https%3A%2F%2Frelay.example&route=abcdefghijklmnopqrstuvwxyz&code=ABCDEFGH&seal=abcdefghijklmnopqrstuvwxyz234567",
+      "ends": "2026-11-23T09:10:00.000Z"
+    },
+    "ended": null,
+    "relayHere": {
+      "kind": "listening",
+      "url": "http://127.0.0.1:8080"
+    }
+  },
+  "phone.pair": {
+    "code": "ABCDEFGH",
+    "link": "tend://pair?relay=https%3A%2F%2Frelay.example&route=abcdefghijklmnopqrstuvwxyz&code=ABCDEFGH&seal=abcdefghijklmnopqrstuvwxyz234567",
+    "ends": "2026-11-23T09:10:00.000Z"
+  },
+  "phone.devices": [
+    {
+      "id": "abcdefghijklmnopqrstuvwxyz234567",
+      "name": "Brian's iPad",
+      "paired": "2026-11-23T09:00:00.000Z",
+      "seen": "2026-11-23T09:05:00.000Z"
+    }
+  ],
+  "phone.revoke": {
+    "kind": "done",
+    "done": {
+      "revoked": "abcdefghijklmnopqrstuvwxyz234567"
+    }
+  },
+  "phone.rekey": {
+    "kind": "done",
+    "done": {
+      "rekeyed": "abcdefghijklmnopqrstuvwxyz234567"
+    }
+  },
+  "phone.unpair": {
+    "kind": "done",
+    "done": {
+      "unpaired": "abcdefghijklmnopqrstuvwxyz234567"
+    }
+  },
+  "stored.read": {
+    "value": {
+      "cards": ["c-1"]
+    }
+  },
+  "stored.write": {
+    "kind": "done",
+    "done": {
+      "stored": "seen cards"
+    }
+  },
+  "stored.next": {
+    "kind": "changed",
+    "key": "seen cards",
+    "value": null
+  },
+  "folders.list": {
+    "at": "/Users/you",
+    "folders": [
+      ".config",
+      "code",
+      "tend-code"
+    ],
+    "known": [
+      "/Users/you/tend-code"
+    ]
+  },
+  "settings.listOn": [
+    {
+      "setting": {
+        "id": "machines.linked",
+        "path": [],
+        "label": "The machines this one links to",
+        "value": {
+          "devbox": "devbox-host"
+        },
+        "control": {
+          "kind": "json"
+        }
+      },
+      "heading": "Tend",
+      "chosen": true,
+      "from": {
+        "kind": "machine"
+      },
+      "above": {
+        "kind": "default"
+      },
+      "critical": null,
+      "aboveValue": {},
+      "default": {},
+      "items": null
+    }
+  ],
+  "settings.writeOn": {
+    "kind": "done",
+    "done": {
+      "written": "machines.linked"
+    }
+  },
+  "accounts.list": [
+    {
+      "program": "claude-code",
+      "adapter": "claude-code",
+      "shown": "Claude Code",
+      "takes": "home",
+      "signsIn": "here",
+      "underWay": [
+        {
+          "account": {
+            "kind": "home",
+            "name": "work"
+          },
+          "started": {
+            "key": "k-sign-in",
+            "page": {
+              "kind": "anywhere",
+              "url": "https://sign-in.example.test/authorize?state=abc"
+            },
+            "code": {
+              "kind": "asked"
+            }
+          },
+          "standing": {
+            "step": 1,
+            "status": {
+              "kind": "checking",
+              "startOver": false
+            }
+          }
+        }
+      ],
+      "accounts": [
+        {
+          "kind": "own",
+          "spent": null
+        },
+        {
+          "kind": "home",
+          "name": "work",
+          "home": "/tend/homes/claude-code/work",
+          "state": "signedOut",
+          "spent": {
+            "window": "signed_out",
+            "until": null,
+            "reason": null
+          }
+        }
+      ]
+    },
+    {
+      "program": "pi",
+      "adapter": "pi",
+      "shown": "Pi",
+      "takes": "tag",
+      "signsIn": "none",
+      "underWay": [],
+      "accounts": [
+        {
+          "kind": "own",
+          "spent": null
+        },
+        {
+          "kind": "tag",
+          "name": "team",
+          "reset": {
+            "at": "09:00",
+            "zone": "Europe/Berlin"
+          },
+          "spent": {
+            "window": "budget",
+            "until": "2026-11-20T08:00:00.000Z",
+            "reason": "budget exceeded"
+          }
+        }
+      ]
+    },
+    {
+      "program": "opencode",
+      "adapter": "opencode",
+      "shown": "OpenCode",
+      "takes": "none",
+      "signsIn": "none",
+      "underWay": [],
+      "accounts": [
+        {
+          "kind": "own",
+          "spent": null
+        }
+      ]
+    }
+  ],
+  "accounts.add": {
+    "kind": "done",
+    "done": {
+      "added": "work",
+      "program": "claude-code"
+    }
+  },
+  "accounts.remove": {
+    "kind": "done",
+    "done": {
+      "removed": "work",
+      "program": "claude-code"
+    }
+  },
+  "accounts.schedule": {
+    "kind": "done",
+    "done": {
+      "scheduled": "team",
+      "program": "pi"
+    }
+  },
+  "accounts.signIn.begin": {
+    "key": "k-sign-in",
+    "page": {
+      "kind": "onItsMachine",
+      "url": "http://localhost:54545/callback",
+      "said": [
+        "Opening the browser to sign in."
+      ]
+    },
+    "code": {
+      "kind": "asked"
+    }
+  },
+  "accounts.signIn.complete": {
+    "step": 1,
+    "status": {
+      "kind": "checking",
+      "startOver": false
+    }
+  },
+  "accounts.signIn.status": {
+    "step": 3,
+    "status": {
+      "kind": "failed",
+      "why": "Claude Code did not accept that code: Invalid code.",
+      "said": []
+    }
+  },
+  "accounts.signIn.cancel": {
+    "step": 2,
+    "status": {
+      "kind": "failed",
+      "why": "The sign-in was cancelled.",
+      "said": []
+    }
+  },
+  "terminals.open": {
+    "machine": "mac"
+  },
+  "terminals.read": {
+    "kind": "output",
+    "chunks": [
+      "cmVhZHkNCg=="
+    ]
+  },
+  "terminals.write": {
+    "written": "lease-1"
+  },
+  "terminals.resize": {
+    "resized": "lease-1"
+  },
+  "terminals.close": {
+    "closed": "lease-1"
+  },
+  "gardens.press": {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "denied"
+      },
+      "why": "Rowan's garden holds no press that does \"ship\", so nothing was told"
+    }
+  }
+}

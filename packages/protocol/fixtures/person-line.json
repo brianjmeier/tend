@@ -1,0 +1,125 @@
+[
+  {
+    "line": "put jam on the shelf",
+    "answered": null,
+    "at": "2026-11-14T09:00:00.000Z",
+    "how": {
+      "kind": "typed"
+    }
+  },
+  {
+    "line": "and the honey",
+    "answered": "I put jam on the shelf.",
+    "at": "2026-11-14T09:01:00.000Z",
+    "how": {
+      "kind": "typed"
+    }
+  },
+  {
+    "line": "Ship it on Friday.",
+    "answered": null,
+    "at": "2026-11-14T09:00:00.000Z",
+    "how": {
+      "kind": "pressed",
+      "pressed": {
+        "label": "Tell it",
+        "tool": "notes.send",
+        "input": {
+          "words": "Ship it on Friday."
+        },
+        "region": "canvas",
+        "drawnBy": {
+          "kind": "tendy",
+          "tendy": "t-builder-1"
+        },
+        "at": "2026-11-14T09:00:00.000Z"
+      }
+    }
+  },
+  {
+    "line": "Yes, ship it tonight",
+    "answered": null,
+    "at": "2026-11-14T09:02:00.000Z",
+    "how": {
+      "kind": "answered",
+      "ask": "ask-shelf-1",
+      "context": "shipping the shelf",
+      "question": "Ship the shelf tonight?",
+      "options": [
+        {
+          "label": "Yes, ship it tonight",
+          "consequence": "it ships tonight"
+        },
+        {
+          "label": "No",
+          "consequence": "it waits for morning"
+        }
+      ],
+      "picked": [
+        "Yes, ship it tonight"
+      ],
+      "words": "only after the backup ends",
+      "page": {
+        "kind": "none"
+      }
+    }
+  },
+  {
+    "line": "No",
+    "answered": null,
+    "at": "2026-11-14T09:03:00.000Z",
+    "how": {
+      "kind": "answered",
+      "ask": "ask-shelf-2",
+      "context": "shipping the shelf",
+      "question": "Ship what the page lists?",
+      "options": [
+        {
+          "label": "Yes",
+          "consequence": "all of it ships"
+        },
+        {
+          "label": "No",
+          "consequence": "nothing ships"
+        }
+      ],
+      "picked": [
+        "No"
+      ],
+      "words": "",
+      "page": {
+        "kind": "shown",
+        "words": "jam, honey"
+      }
+    }
+  },
+  {
+    "line": "Yes",
+    "answered": null,
+    "at": "2026-11-14T09:04:00.000Z",
+    "how": {
+      "kind": "answered",
+      "ask": "ask-shelf-3",
+      "context": "shipping the shelf",
+      "question": "Ship what the page lists?",
+      "options": [
+        {
+          "label": "Yes",
+          "consequence": "all of it ships"
+        },
+        {
+          "label": "No",
+          "consequence": "nothing ships"
+        }
+      ],
+      "picked": [
+        "Yes"
+      ],
+      "words": "",
+      "page": {
+        "kind": "unkept",
+        "region": "canvas"
+      }
+    }
+  }
+]

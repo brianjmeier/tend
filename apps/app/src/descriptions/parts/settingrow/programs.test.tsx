@@ -1,0 +1,488 @@
+import { changedChoices, changedThrough } from "../../../../test-support/settings-change"
+import "../../../../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
+import { frame, openMenu } from "../../../../test-support/dom"
+
+import { answered, fakeClient, type FakeClient, type Frame } from "../../../../../../packages/client/src/fake"
+import { Effort, ModelId, ProgramName, SettingId, TendyId, type Json, type ListedSetting, type Pickable, type PicksOf, type SettingChoice } from "../../../../../../packages/protocol/src/index"
+import { PROGRAMS_LIST } from "../../../../../../packages/programs/src/entries"
+import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
+import { markBeside, markOf, PLAIN, THREE_KINDS } from "../../../../test-support/program-marks"
+import { UNSAID } from "../../../../test-support/picker"
+import { drawnSettings, settingsData } from "../../../../test-support/settings-page"
+
+afterEach(cleanup)
+
+const HOME = TendyId.spelled("t-home")
+const NOW = Date.parse("2026-11-18T10:00:00.000Z")
+const CHECKED = "2026-11-18T09:55:00.000Z"
+
+const NEW_MAP = { name: "", serves: [], start: null, cards: [], lines: [] }
+
+const CLAUDE = { name: "claude", kind: "claude-code", machine: "local", executable: "/opt/claude", on: true }
+const PI = { name: "work-pi", kind: "pi", machine: "local", executable: "/opt/pi", on: true }
+const FAR = { name: "far-pi", kind: "pi", machine: "devbox", executable: "/opt/pi", on: true }
+
+const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: Effort.spelled("high"), preferred: true, ...UNSAID }
+const HAIKU = { id: ModelId.spelled("haiku-x"), name: "Haiku X", efforts: [], defaultEffort: null, preferred: false, ...UNSAID }
+
+const OFFERS: Readonly<Record<string, Pickable>> = {
+  local: {
+    entries: [
+      { name: ProgramName.spelled("claude"), kind: "claude-code", shown: "Claude Code", on: true, models: { listed: { models: [OPUS, HAIKU], at: CHECKED }, failed: null }, accounts: [{ kind: "home", name: "work" }] },
+      { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi", on: true, models: { listed: null, failed: { why: "pi is signed out", at: CHECKED } }, accounts: [] },
+    ],
+    ladders: [], maps: [], banned: [],
+  },
+  devbox: { entries: [{ name: ProgramName.spelled("far-pi"), kind: "pi", shown: "Pi", on: true, models: null, accounts: [] }], ladders: [], maps: [], banned: [] },
+}
+
+const FOUND: Readonly<Record<string, Json>> = {
+  local: [
+    { kind: "found", adapter: "claude-code", called: "Claude Code", path: "/opt/claude" },
+    { kind: "missing", adapter: "pi", called: "Pi" },
+    { kind: "missing", adapter: "opencode", called: "OpenCode" },
+  ],
+  devbox: [
+    { kind: "missing", adapter: "claude-code", called: "Claude Code" },
+    { kind: "found", adapter: "pi", called: "Pi", path: "/far/pi" },
+    { kind: "missing", adapter: "opencode", called: "OpenCode" },
+  ],
+}
+
+const own = (value: Json): ListedSetting["items"] => (value as Json[]).map((item) => ({ value: item, from: { kind: "chosen", at: HOME } }))
+
+type Held = { programs: Json; ladders: Json }
+
+const daemon = (held: Held, refuse: (choice: SettingChoice) => string | null) => {
+  const listed = (): ListedSetting[] => [
+    { setting: { id: SettingId.spelled("programs"), path: [], label: "Programs", control: { kind: "programs", list: PROGRAMS_LIST }, value: held.programs }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, critical: null, aboveValue: [], default: [], items: own(held.programs) },
+    { setting: { id: SettingId.spelled("models.ladders"), path: [], label: "Fallbacks", control: { kind: "fallbacks", list: { kind: "list", titledBy: "name", shows: [], starts: NEW_MAP, fields: [{ path: ["name"], label: "Name", control: { kind: "text", trims: false }, when: null }] } }, value: held.ladders }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, critical: null, aboveValue: [], default: [], items: own(held.ladders) },
+  ]
+  const client: FakeClient = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "settings.list": () => answered(listed()),
+      "settings.change": changedThrough((choice): Frame => {
+        const why = refuse(choice)
+        if (why !== null) return answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } })
+        if (choice.id === "programs") held.programs = choice.value
+        else held.ladders = choice.value
+        return answered({ kind: "done", done: { written: choice.id } })
+      }),
+      "tendies.picks": (asked: PicksOf) => answered(asked.kind === "garden" ? OFFERS[asked.machine] : { entries: [], ladders: [] }),
+      "machines.programs": (asked: { readonly machine: string }) => answered(FOUND[asked.machine] ?? []),
+    },
+  })
+  const writes = (): readonly SettingChoice[] => changedChoices(client.calls)
+  return { client, writes }
+}
+
+const NOBODY = (): null => null
+
+const opened = async (client: FakeClient) => {
+  const data = settingsData(HOME, [], "local", ["devbox"])
+  const drawn = await act(async () => drawnSettings(data, { call: client.call, opensOn: "gardens", appearance: RESTING_APPEARANCE, updates: null, onShown: () => {} }))
+  await act(async () => void drawn.movedTo(data, NOW))
+  const view = drawn.view
+  await waitFor(() => expect(document.querySelector('[data-setting="programs"]')).not.toBeNull())
+  return view
+}
+
+const programRow = (name: string): HTMLElement => document.querySelector(`[data-program="${name}"]`) as HTMLElement
+
+const press = (element: HTMLElement): Promise<void> => act(async () => void fireEvent.click(element))
+
+describe("Settings › Programs", () => {
+  test("each program is a row: its name, its kind in the words its machine's reading gives, machine and path, on or off as a switch, and one line of what it offers, why its last ask failed, or that it was never asked", async () => {
+    const { client } = daemon({ programs: [CLAUDE, PI, FAR], ladders: [] }, NOBODY)
+    await opened(client)
+    await waitFor(() => expect(programRow("far-pi").textContent).toContain("Not asked for its models yet"))
+    expect(within(programRow("claude")).getByText("Claude Code")).toBeDefined()
+    await waitFor(() => expect(within(programRow("claude")).getByText("/opt/claude")).toBeDefined())
+    expect([within(programRow("work-pi")).getByText("/opt/pi"), within(programRow("far-pi")).getByText("/opt/pi")].length).toBe(2)
+    expect(within(programRow("claude")).getByRole("switch", { name: "Claude Code is on" }).getAttribute("aria-checked")).toBe("true")
+    expect(within(programRow("claude")).getByRole("status").textContent).toBe("Offers 2 models · checked 5m ago")
+    expect(within(programRow("work-pi")).getByRole("status").textContent).toBe("Its last ask for models failed: pi is signed out")
+    expect(within(programRow("far-pi")).getByRole("status").textContent).toBe("Not asked for its models yet")
+    expect([programRow("claude"), programRow("work-pi"), programRow("far-pi")].map((row) => within(row).queryAllByRole("textbox").length)).toEqual([0, 0, 0])
+    expect(client.calls.filter((call) => call.name === "tendies.picks").map((call) => call.input)).toEqual(
+      expect.arrayContaining([
+        { kind: "garden", garden: HOME, machine: "local" },
+        { kind: "garden", garden: HOME, machine: "devbox" },
+      ]),
+    )
+  })
+
+  test("a program its machine's reading does not list yet shows that its name is being read, never a name the page guesses", async () => {
+    const north = { name: "north", kind: "claude-code", machine: "devbox", executable: "/opt/claude", on: true }
+    const { client } = daemon({ programs: [CLAUDE, north, { ...north, name: "south" }], ladders: [] }, NOBODY)
+    await opened(client)
+    await waitFor(() => expect(within(programRow("north")).getByText("Reading its name…")).toBeDefined())
+    expect([programRow("north"), programRow("south")].map((row) => [within(row).queryByText("Claude Code"), within(row).getByRole("switch").getAttribute("aria-label"), within(row).getByText("Reading its name…") !== null])).toEqual([
+      [null, "This program is on", true],
+      [null, "This program is on", true],
+    ])
+  })
+
+  test("the switch turns a program off by writing the garden's programs whole with that one off", async () => {
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [] }, NOBODY)
+    await opened(shown.client)
+    await press(within(programRow("claude")).getByRole("switch", { name: "Claude Code is on" }))
+    expect(shown.writes().map((write) => [write.id, write.value])).toEqual([["programs", [{ ...CLAUDE, on: false }, PI]]])
+    await waitFor(() => expect(within(programRow("claude")).getByRole("switch", { name: "Claude Code is off" }).getAttribute("aria-checked")).toBe("false"))
+  })
+
+  const form = (): HTMLElement => document.querySelector('[role="group"][aria-label="New program"]') as HTMLElement
+
+  const pick = async (label: string, option: string): Promise<void> => {
+    await act(async () => {
+      openMenu(within(form()).getByRole("button", { name: label }))
+      await frame()
+    })
+    await act(async () => {
+      fireEvent.click(await waitFor(() => [...document.querySelectorAll("[role=menuitem]")].find((one) => one.textContent === option) as HTMLElement))
+      await frame()
+    })
+  }
+
+  const notes = (field: string): string => form().querySelector(`[data-field="${field}"] [role="status"]`)?.textContent ?? ""
+
+  const offers = (): HTMLElement => document.querySelector('[role="group"][aria-label="Add a program"]') as HTMLElement
+
+  const offer = (key: string): HTMLElement => offers().querySelector(`[data-offer="${key}"]`) as HTMLElement
+
+  const offering = async (shown: ReturnType<typeof daemon>) => {
+    await opened(shown.client)
+    await press(within(document.querySelector('[data-setting="programs"]') as HTMLElement).getByRole("button", { name: "Add a program" }))
+  }
+
+  const adding = async (shown: ReturnType<typeof daemon>) => {
+    await offering(shown)
+    await press(within(offers()).getByRole("button", { name: "Add one by its path" }))
+  }
+
+  test("Add a program lists the programs Tend can run on each machine: one found is added by one press with its name and path, one kept says Added, and one not found says where", async () => {
+    const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
+    await offering(shown)
+    await waitFor(() => expect(offer("devbox:pi")).not.toBeNull())
+    expect([...offers().querySelectorAll("[data-offer]")].map((one) => [one.getAttribute("data-offer"), one.querySelector("[data-offer-said]")!.textContent])).toEqual([
+      ["local:claude-code", "Claude Code this machine · /opt/claude"],
+      ["local:pi", "Pi not found on this machine"],
+      ["local:opencode", "OpenCode not found on this machine"],
+      ["devbox:claude-code", "Claude Code not found on devbox"],
+      ["devbox:pi", "Pi devbox · /far/pi"],
+      ["devbox:opencode", "OpenCode not found on devbox"],
+    ])
+    expect(offer("local:claude-code").querySelector("[data-offer-kept]")!.textContent).toBe("Added")
+    expect(within(offers()).getAllByRole("button").map((one) => one.getAttribute("aria-label") ?? one.textContent)).toEqual(["Add Pi on devbox", "Add one by its path", "Cancel"])
+    expect([...offers().querySelectorAll("button")].every((one) => one.querySelector("svg") !== null)).toBe(true)
+    expect(form()).toBeNull()
+    await press(within(offers()).getByRole("button", { name: "Add Pi on devbox" }))
+    expect(shown.writes().map((write) => write.value)).toEqual([[CLAUDE, { name: "pi", kind: "pi", machine: "devbox", executable: "/far/pi", on: true }]])
+    await waitFor(() => expect(programRow("pi")).not.toBeNull())
+    expect(offers()).toBeNull()
+  })
+
+  test("a kept program that is turned off says so beside Added", async () => {
+    const shown = daemon({ programs: [{ ...CLAUDE, on: false }], ladders: [] }, NOBODY)
+    await offering(shown)
+    await waitFor(() => expect(offer("local:claude-code")).not.toBeNull())
+    expect(offer("local:claude-code").querySelector("[data-offer-kept]")!.textContent).toBe("Added, turned off")
+  })
+
+  test("a refused add from the list stays open with the daemon's words, and a machine that was read leaves no note", async () => {
+    const shown = daemon({ programs: [], ladders: [] }, () => "the program pi's executable /far/pi is not on devbox")
+    await offering(shown)
+    await waitFor(() => expect(offer("devbox:pi")).not.toBeNull())
+    expect(offers().querySelector("[data-offers-note]")).toBeNull()
+    await press(within(offers()).getByRole("button", { name: "Add Pi on devbox" }))
+    expect(within(offers()).getByRole("alert").textContent).toBe("the program pi's executable /far/pi is not on devbox")
+  })
+
+  test("Add asks for a name, a machine, a kind from what that machine can run and a path filled from the one it was found to have, with nothing typed but the name; Save writes it last, its name and path trimmed", async () => {
+    const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
+    await adding(shown)
+    expect(within(form()).getAllByRole("textbox").map((one) => one.getAttribute("aria-label"))).toEqual(["Name", "Path"])
+    expect([within(form()).getByRole("button", { name: "Machine" }).textContent, within(form()).getByRole("button", { name: "Kind" }).textContent, notes("kind"), notes("executable")]).toEqual(["Choose a machine", "Choose a kind", "Choose its machine first.", "Choose its machine first."])
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Name" }), { target: { value: " spare  " } })
+    await pick("Machine", "devbox")
+    await waitFor(() => expect(notes("kind")).toBe(""))
+    await pick("Kind", "Pi")
+    await waitFor(() => expect((within(form()).getByRole("textbox", { name: "Path" }) as HTMLInputElement).value).toBe("/far/pi"))
+    expect(within(form()).queryByRole("button", { name: "Use /far/pi" })).toBeNull()
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Path" }), { target: { value: "/usr/bin/pi" } })
+    await press(within(form()).getByRole("button", { name: "Use /far/pi" }))
+    expect((within(form()).getByRole("textbox", { name: "Path" }) as HTMLInputElement).value).toBe("/far/pi")
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Path" }), { target: { value: "/far/pi " } })
+    expect([...form().querySelectorAll("button")].every((one) => one.querySelector("svg") !== null)).toBe(true)
+    expect(shown.client.calls.filter((call) => call.name === "machines.programs").map((call) => call.input)).toEqual([{ machine: "local" }, { machine: "local" }, { machine: "devbox" }, { machine: "devbox" }])
+    await press(within(form()).getByRole("button", { name: "Save" }))
+    expect(shown.writes().map((write) => write.value)).toEqual([[CLAUDE, { name: "spare", kind: "pi", machine: "devbox", executable: "/far/pi", on: true }]])
+    await waitFor(() => expect(programRow("spare")).not.toBeNull())
+    expect(form()).toBeNull()
+  })
+
+  test("the kinds and paths are asked again when the machine changes, and a kind the machine was not found to have stays chosen and says so on the kind, and that the path is typed on the path", async () => {
+    const shown = daemon({ programs: [], ladders: [] }, NOBODY)
+    await adding(shown)
+    await pick("Machine", "devbox")
+    await pick("Kind", "OpenCode")
+    await waitFor(() => expect(notes("executable")).toBe("devbox has no OpenCode on its path: type where it is."))
+    expect(notes("kind")).toBe("devbox was not found to have OpenCode: it stays chosen, and its path is typed.")
+    await pick("Machine", "this machine")
+    await waitFor(() => expect(notes("executable")).toBe("this machine has no OpenCode on its path: type where it is."))
+    expect([within(form()).getByRole("button", { name: "Kind" }).textContent, notes("kind")]).toEqual(["OpenCode", "this machine was not found to have OpenCode: it stays chosen, and its path is typed."])
+    await pick("Kind", "Claude Code")
+    await waitFor(() => expect((within(form()).getByRole("textbox", { name: "Path" }) as HTMLInputElement).value).toBe("/opt/claude"))
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Path" }), { target: { value: "/home/me/claude" } })
+    expect(within(form()).getByRole("button", { name: "Use /opt/claude" })).toBeDefined()
+    expect(within(form()).getAllByRole("textbox").map((one) => one.getAttribute("aria-label"))).toEqual(["Name", "Path"])
+    expect(shown.client.calls.filter((call) => call.name === "machines.programs").map((call) => call.input)).toEqual([{ machine: "local" }, { machine: "devbox" }, { machine: "devbox" }, { machine: "local" }])
+  })
+
+  test("a refused add keeps the form open with the daemon's words; a refused switch shows its words on that program's row", async () => {
+    const shown = daemon({ programs: [CLAUDE], ladders: [] }, () => "the program spare's executable /opt/other is not on the machine you sit at")
+    await adding(shown)
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Name" }), { target: { value: "spare" } })
+    await pick("Machine", "this machine")
+    await pick("Kind", "Claude Code")
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Path" }), { target: { value: "/opt/other" } })
+    await press(within(form()).getByRole("button", { name: "Save" }))
+    expect(within(form()).getByRole("alert").textContent).toBe("the program spare's executable /opt/other is not on the machine you sit at")
+    expect((within(form()).getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toBe("spare")
+    await press(within(programRow("claude")).getByRole("switch", { name: "Claude Code is on" }))
+    expect(within(programRow("claude")).getByRole("alert").textContent).toBe("the program spare's executable /opt/other is not on the machine you sit at")
+  })
+
+  test("a new program saved with no machine, kind or path sends nothing, and each of those fields says so in words for its control", async () => {
+    const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
+    await adding(shown)
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Name" }), { target: { value: "spare" } })
+    await press(within(form()).getByRole("button", { name: "Save" }))
+    const said = [...form().querySelectorAll("[data-field-said]")].map((one) => [one.closest("[data-field]")!.getAttribute("data-field"), one.textContent])
+    expect([shown.writes(), said]).toEqual([[], [["machine", "Choose a machine."], ["kind", "Choose a kind."], ["executable", "Type its path, or use one found."]]])
+  })
+
+  test("Add a program opens with the cursor on its first press, the form by a path opens with the cursor on its machine, and Escape closes either with focus back on Add a program", async () => {
+    const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
+    const add = (): HTMLElement => within(document.querySelector('[data-setting="programs"]') as HTMLElement).getByRole("button", { name: "Add a program" })
+    await offering(shown)
+    expect(document.activeElement).toBe(within(offers()).getByRole("button", { name: "Add one by its path" }))
+    await act(async () => void fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" }))
+    expect(offers()).toBeNull()
+    expect(document.activeElement).toBe(add())
+    await press(add())
+    await press(within(offers()).getByRole("button", { name: "Add one by its path" }))
+    expect(offers()).toBeNull()
+    expect(document.activeElement).toBe(within(form()).getByRole("button", { name: "Machine" }))
+    await act(async () => void fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" }))
+    expect(form()).toBeNull()
+    expect(document.activeElement).toBe(add())
+    expect(shown.writes()).toEqual([])
+  })
+
+  test("the kind is asked before the name, and an empty name fills from the kind chosen while a typed one stays", async () => {
+    const shown = daemon({ programs: [], ladders: [] }, NOBODY)
+    await adding(shown)
+    expect([...form().querySelectorAll("[data-field]")].map((one) => one.getAttribute("data-field"))).toEqual(["machine", "kind", "name", "executable", "on"])
+    await pick("Machine", "this machine")
+    await pick("Kind", "Claude Code")
+    const name = within(form()).getByRole("textbox", { name: "Name" }) as HTMLInputElement
+    await waitFor(() => expect(name.value).toBe("claude-code"))
+    fireEvent.change(name, { target: { value: "mine" } })
+    await pick("Kind", "OpenCode")
+    expect(name.value).toBe("mine")
+  })
+
+  test("the path follows the kind: emptied for a kind not found on the machine, and filled again when the found kind is chosen again", async () => {
+    const shown = daemon({ programs: [], ladders: [] }, NOBODY)
+    await adding(shown)
+    await pick("Machine", "this machine")
+    await pick("Kind", "Claude Code")
+    const path = within(form()).getByRole("textbox", { name: "Path" }) as HTMLInputElement
+    await waitFor(() => expect(path.value).toBe("/opt/claude"))
+    await pick("Kind", "OpenCode")
+    expect(path.value).toBe("")
+    await pick("Kind", "Claude Code")
+    await waitFor(() => expect(path.value).toBe("/opt/claude"))
+  })
+
+  test("a name that is not one word is said in plain words as it is typed, and nothing is sent", async () => {
+    const shown = daemon({ programs: [], ladders: [] }, NOBODY)
+    await adding(shown)
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Name" }), { target: { value: "Claude Code" } })
+    const said = (): string => form().querySelector('[data-field="name"] [data-field-said]')?.textContent ?? ""
+    expect(said()).toBe(`A program's name is one word of letters, digits, '.', '_', ':' or '-', like claude-code, and "Claude Code" is not one.`)
+    await press(within(form()).getByRole("button", { name: "Save" }))
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Name" }), { target: { value: "claude-code" } })
+    expect([said(), shown.writes()]).toEqual(["", []])
+  })
+
+  test("a refusal said after Save leaves once the form is edited", async () => {
+    const shown = daemon({ programs: [CLAUDE], ladders: [] }, () => "two programs are named claude: give each its own name")
+    await adding(shown)
+    await pick("Machine", "this machine")
+    await pick("Kind", "Claude Code")
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Name" }), { target: { value: "claude" } })
+    await waitFor(() => expect((within(form()).getByRole("textbox", { name: "Path" }) as HTMLInputElement).value).toBe("/opt/claude"))
+    await press(within(form()).getByRole("button", { name: "Save" }))
+    expect(within(form()).getByRole("alert").textContent).toBe("two programs are named claude: give each its own name")
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Name" }), { target: { value: "claude-2" } })
+    expect(within(form()).queryByRole("alert")).toBeNull()
+  })
+
+  test("the typed name and path are not capitalised, corrected or spell-checked", async () => {
+    const shown = daemon({ programs: [], ladders: [] }, NOBODY)
+    await adding(shown)
+    expect(within(form()).getAllByRole("textbox").map((one) => [one.getAttribute("aria-label"), one.getAttribute("autocapitalize"), one.getAttribute("autocorrect"), one.getAttribute("spellcheck")])).toEqual([
+      ["Name", "off", "off", "false"],
+      ["Path", "off", "off", "false"],
+    ])
+  })
+
+  test("Remove writes the programs without that one", async () => {
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [] }, NOBODY)
+    await opened(shown.client)
+    await press(within(programRow("claude")).getByRole("button", { name: "Remove Claude Code" }))
+    expect(shown.writes().map((write) => write.value)).toEqual([[PI]])
+  })
+})
+
+describe("Settings › Fallbacks", () => {
+  const RUNG_ONE = { program: "claude", credential: { kind: "home", name: "work" }, model: "opus-x", effort: "high" }
+  const RUNG_TWO = { program: "work-pi", credential: { kind: "own" }, model: null, effort: null }
+  const AGENTS = { name: "agents", rungs: [RUNG_ONE, RUNG_TWO], onWarning: "stay", returnOnReset: false, onRefusal: null, serves: ["builder"] }
+  const ONE = "Claude Code · account work"
+  const TWO = "Pi · The machine's own sign-in"
+
+  const mapRow = (kind: string, name: string): HTMLElement => document.querySelector(`[data-fallback-map="${name}"][data-kind="${kind}"]`) as HTMLElement
+  const cards = (row: HTMLElement): readonly string[] => within(row).getAllByRole("button").filter((one) => one.hasAttribute("aria-describedby")).map((one) => one.getAttribute("aria-label")!)
+  const written = (shown: ReturnType<typeof daemon>): readonly Readonly<Record<string, unknown>>[] => shown.writes().at(-1)!.value as never
+
+  const fromMenu = async (view: Awaited<ReturnType<typeof opened>>, trigger: HTMLElement, item: string): Promise<void> => {
+    await act(async () => {
+      openMenu(trigger)
+      await frame()
+    })
+    await act(async () => {
+      fireEvent.click(view.getByRole("menuitem", { name: item }))
+      await frame()
+    })
+  }
+
+  test("a kept ladder draws as its Accounts map and its Models map, each card with its program's mark", async () => {
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
+    await opened(shown.client)
+    await waitFor(() => expect([cards(mapRow("accounts", "agents")), cards(mapRow("models", "agents"))]).toEqual([[`Starts here: ${ONE}`, TWO], ["Starts here: Opus X · high", "The program's default · default effort"]]))
+    expect(markBeside(within(mapRow("accounts", "agents")).getByRole("button", { name: `Starts here: ${ONE}` }))).toBe(markOf("claude-code"))
+  })
+
+  test("a change is written to the setting as both maps in the new shape, and the daemon's refusal is said under the map", async () => {
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, (choice) => ((choice.value as readonly { readonly start: string }[])[0]!.start === "account-2" ? "the daemon will not start there" : null))
+    const view = await opened(shown.client)
+    await waitFor(() => expect(cards(mapRow("accounts", "agents"))).toHaveLength(2))
+    await fromMenu(view, within(mapRow("accounts", "agents")).getByRole("button", { name: TWO }), "Restore here")
+    expect(written(shown).map((one) => [one["kind"], one["name"], one["applies"]])).toEqual([
+      ["accounts", "agents", { kind: "roles", roles: ["builder"] }],
+      ["models", "agents", { kind: "roles", roles: ["builder"] }],
+    ])
+    expect((written(shown)[0]!["cards"] as readonly { readonly restore: boolean }[]).map((one) => one.restore)).toEqual([false, true])
+    await fromMenu(view, within(mapRow("accounts", "agents")).getByRole("button", { name: TWO }), "Start here")
+    await waitFor(() => expect(within(mapRow("accounts", "agents")).getByRole("alert").textContent).toBe("the daemon will not start there"))
+  })
+
+  test("a map applies to the gardens Settings knows, Home first", async () => {
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
+    await opened(shown.client)
+    await waitFor(() => expect(mapRow("models", "agents")).not.toBeNull())
+    await press(within(mapRow("models", "agents")).getByRole("radio", { name: "Gardens" }))
+    await waitFor(() => expect(within(mapRow("models", "agents")).getByRole("button", { name: "Home" })).toBeDefined())
+    await press(within(mapRow("models", "agents")).getByRole("button", { name: "Home" }))
+    expect(written(shown)[1]!["applies"]).toEqual({ kind: "gardens", gardens: [HOME] })
+  })
+
+  test("Add an Accounts map writes one beside what is kept", async () => {
+    const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
+    const view = await opened(shown.client)
+    await press(within(document.querySelector('[data-setting="models.ladders"]') as HTMLElement).getByRole("button", { name: "Add an Accounts map" }))
+    const form = within(view.getByRole("group", { name: "New Accounts map" }))
+    fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "solo" } })
+    await press(form.getByRole("button", { name: "Save" }))
+    expect(shown.writes().at(-1)!.value).toEqual([
+      { kind: "accounts", name: "solo", applies: { kind: "everything" }, start: null, cards: [], lines: [] },
+    ])
+  })
+})
+
+describe("Settings › Programs draws each program's mark", () => {
+  const OPEN = { name: "oc", kind: "opencode", machine: "local", executable: "/opt/opencode", on: true }
+  const MINE = { name: "mine", kind: "my-own-agent", machine: "local", executable: "/opt/mine", on: true }
+
+  const offers = (): HTMLElement => document.querySelector('[role="group"][aria-label="Add a program"]') as HTMLElement
+  const form = (): HTMLElement => document.querySelector('[role="group"][aria-label="New program"]') as HTMLElement
+
+  test("each kept program's row draws the mark of its kind before its name, and a kind Tend has no mark for the plain glyph", async () => {
+    const { client } = daemon({ programs: [CLAUDE, PI, OPEN, MINE], ladders: [] }, NOBODY)
+    await opened(client)
+    expect(["claude", "work-pi", "oc", "mine"].map((name) => markBeside(programRow(name)))).toEqual([...THREE_KINDS.map(markOf), PLAIN])
+    expect(within(programRow("claude")).getByRole("switch", { name: "Claude Code is on" })).toBeDefined()
+  })
+
+  test("a kept program's mark and its name are one unit in the row's title, so a narrow row never puts the mark on a line of its own", async () => {
+    const { client } = daemon({ programs: [CLAUDE, PI], ladders: [] }, NOBODY)
+    await opened(client)
+    const units = ["claude", "work-pi"].map((name) => {
+      const title = programRow(name).querySelector("[data-record-title]") as HTMLElement
+      const mark = title.querySelector("svg") as SVGElement
+      return [title.children.length, mark.parentElement === title.firstElementChild, title.firstElementChild!.className.includes("flex-wrap")]
+    })
+    expect(units).toEqual([
+      [1, true, false],
+      [1, true, false],
+    ])
+  })
+
+  test("each program Tend can run is offered with the mark of its kind", async () => {
+    const { client } = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
+    await opened(client)
+    await press(within(document.querySelector('[data-setting="programs"]') as HTMLElement).getByRole("button", { name: "Add a program" }))
+    await waitFor(() => expect(offers().querySelector('[data-offer="devbox:pi"]')).not.toBeNull())
+    expect([...offers().querySelectorAll("[data-offer]")].map((one) => markBeside(one.querySelector("[data-offer-said]")!))).toEqual([markOf("claude-code"), markOf("pi"), markOf("opencode"), markOf("claude-code"), markOf("pi"), markOf("opencode")])
+  })
+
+  test("the kind of a program added by its path is chosen from a menu whose rows and press draw each kind's mark", async () => {
+    const { client } = daemon({ programs: [], ladders: [] }, NOBODY)
+    await opened(client)
+    await press(within(document.querySelector('[data-setting="programs"]') as HTMLElement).getByRole("button", { name: "Add a program" }))
+    await press(within(offers()).getByRole("button", { name: "Add one by its path" }))
+    expect(markBeside(within(form()).getByRole("button", { name: "Kind" }))).toBe(PLAIN)
+    await act(async () => {
+      openMenu(within(form()).getByRole("button", { name: "Machine" }))
+      await frame()
+    })
+    await act(async () => {
+      fireEvent.click(await waitFor(() => [...document.querySelectorAll("[role=menuitem]")].find((one) => one.textContent === "this machine") as HTMLElement))
+      await frame()
+    })
+    await act(async () => {
+      openMenu(within(form()).getByRole("button", { name: "Kind" }))
+      await frame()
+    })
+    const rows = await waitFor(() => {
+      const shown = [...document.querySelectorAll("[role=menuitem]")]
+      expect(shown.map((one) => one.textContent)).toEqual(["Claude Code", "Pi", "OpenCode"])
+      return shown
+    })
+    expect(rows.map(markBeside)).toEqual([markOf("claude-code"), markOf("pi"), markOf("opencode")])
+    await act(async () => {
+      fireEvent.click(rows[1]!)
+      await frame()
+    })
+    expect(markBeside(within(form()).getByRole("button", { name: "Kind" }))).toBe(markOf("pi"))
+  })
+})

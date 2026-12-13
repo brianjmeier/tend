@@ -1,0 +1,34 @@
+[
+  {
+    "account": "work",
+    "limit": "five-hour usage limit",
+    "reason": "You've hit your limit",
+    "then": {
+      "kind": "held",
+      "until": {
+        "kind": "at",
+        "at": "2026-10-28T14:10:00Z"
+      }
+    }
+  },
+  {
+    "account": "work",
+    "limit": "spend limit",
+    "reason": null,
+    "then": {
+      "kind": "moved",
+      "to": "pi · deepseek/flash on second"
+    }
+  },
+  {
+    "account": "claude-code's own sign-in",
+    "limit": "usage limit",
+    "reason": null,
+    "then": {
+      "kind": "held",
+      "until": {
+        "kind": "checking"
+      }
+    }
+  }
+]

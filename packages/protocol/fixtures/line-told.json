@@ -1,0 +1,29 @@
+[
+  {
+    "kind": "challenge",
+    "nonce": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+  },
+  {
+    "kind": "admitted",
+    "device": "abcdefghijklmnopqrstuvwxyz234567",
+    "name": "iPhone"
+  },
+  {
+    "kind": "denied",
+    "why": "this pairing code no longer works"
+  },
+  {
+    "kind": "answer",
+    "id": 1,
+    "status": 200
+  },
+  {
+    "kind": "end",
+    "id": 1
+  },
+  {
+    "kind": "cut",
+    "id": 2,
+    "why": "Tend could not answer that"
+  }
+]

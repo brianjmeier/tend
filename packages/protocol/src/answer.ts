@@ -1,0 +1,158 @@
+import { at, expectRecord, flag, json, list, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
+import { AskId, CheckId, RoleId, TendyId } from "./ids"
+import { placeWordsOf } from "./machines"
+
+declare const DONE: unique symbol
+
+export type Done = Readonly<Record<string, Json>> & { readonly [DONE]: true }
+
+export const done = (field: string, value: Json): Done => ({ [field]: value }) as Done
+
+export const doneWith = (base: Done, field: string, value: Json): Done => ({ ...base, [field]: value }) as Done
+
+export const doneCodec: Decoder<Done> = {
+  decode: (value, where, refuse) => {
+    const record = expectRecord(value, where, refuse)
+    if (Object.keys(record).length === 0) refuse(`${where}: a done answer must say what happened`)
+    if (record["kind"] === "refused") refuse(`${where}: a done answer never says it was refused`)
+    return json.decode(record, where, refuse) as Done
+  },
+}
+
+export type Hand =
+  | { readonly kind: "person" }
+  | { readonly kind: "tendy"; readonly tendy: TendyId }
+  | { readonly kind: "tend" }
+
+export const hand = union<Hand>({
+  person: {},
+  tendy: { tendy: TendyId },
+  tend: {},
+})
+
+export const TEND_HAND: Hand = { kind: "tend" }
+export const PERSON: Hand = { kind: "person" }
+
+export const handKey = (hand: Hand): string => (hand.kind === "tendy" ? `tendy:${hand.tendy}` : hand.kind)
+
+export const sameHand = (a: Hand, b: Hand): boolean => handKey(a) === handKey(b)
+
+export type Waits =
+  | { readonly kind: "asks"; readonly asks: readonly AskId[] }
+  | { readonly kind: "role" }
+  | { readonly kind: "tendy" }
+  | { readonly kind: "delivery" }
+  | { readonly kind: "gate" }
+  | { readonly kind: "automations" }
+  | { readonly kind: "authored" }
+
+export const waits = union<Waits>({
+  asks: { asks: list(AskId) },
+  role: {},
+  tendy: {},
+  delivery: {},
+  gate: {},
+  automations: {},
+  authored: {},
+})
+
+export type Condition = { readonly waitsFor: string; readonly on: Waits }
+
+export const condition = struct<Condition>({ waitsFor: text, on: waits })
+
+export type MachineReason =
+  | { readonly kind: "signedOut" }
+  | { readonly kind: "unreachable" }
+  | { readonly kind: "refused"; readonly why: string }
+  | { readonly kind: "deadline" }
+
+export const machineReason = union<MachineReason>({
+  signedOut: {},
+  unreachable: {},
+  refused: { why: text },
+  deadline: {},
+})
+
+export type MachineFault = { readonly id: string; readonly procedure: string; readonly reason: MachineReason; readonly waited: number }
+
+export const machineFault = struct<MachineFault>({ id: text, procedure: text, reason: machineReason, waited: whole })
+
+export const machineFaultWords = ({ id, reason, waited }: MachineFault): string => {
+  const machine = placeWordsOf(id)
+  if (reason.kind === "signedOut") return `${machine} is signed out, so it could not be reached; sign in to ${machine} again`
+  if (reason.kind === "unreachable") return `the link to ${machine} is down, so it got no answer`
+  if (reason.kind === "refused") return `${machine} refused it: ${reason.why}`
+  return `${machine} did not answer within ${Math.floor(waited / 1000)} s; it may have run`
+}
+
+export type RefusalKind =
+  | { readonly kind: "unknown"; readonly closest: readonly string[] }
+  | { readonly kind: "unreachable" }
+  | { readonly kind: "resting"; readonly until: string }
+  | { readonly kind: "gone" }
+  | { readonly kind: "denied" }
+  | { readonly kind: "invalid" }
+  | { readonly kind: "machine"; readonly fault: MachineFault }
+
+export const refusalKind = union<RefusalKind>({
+  unknown: { closest: list(text) },
+  unreachable: {},
+  resting: { until: text },
+  gone: {},
+  denied: {},
+  invalid: {},
+  machine: { fault: machineFault },
+})
+
+export type Refusal = { readonly kind: RefusalKind; readonly why: string }
+
+export const refusal = struct<Refusal>({ kind: refusalKind, why: text })
+
+export type Answer =
+  | { readonly kind: "done"; readonly done: Done }
+  | { readonly kind: "queued"; readonly condition: Condition }
+  | { readonly kind: "refused"; readonly refusal: Refusal }
+
+export const answer = union<Answer>({
+  done: { done: doneCodec },
+  queued: { condition },
+  refused: { refusal },
+})
+
+const sharedStart = (name: string, other: string): number => {
+  const longest = Math.min(name.length, other.length)
+  const differs = [...Array(longest).keys()].find((index) => name[index] !== other[index])
+  return differs === undefined ? longest : differs
+}
+
+export const byCloseness = (name: string, live: Iterable<string>): string[] =>
+  [...live]
+    .map((other) => ({ other, shared: sharedStart(name, other) }))
+    .sort((a, b) => b.shared - a.shared)
+    .map(({ other }) => other)
+
+export const closest = (name: string, live: Iterable<string>): string[] => byCloseness(name, live).slice(0, 3)
+
+export type RefusedKind = "command" | "tool"
+
+export type RefusalRecord = {
+  readonly check: CheckId
+  readonly tendy: TendyId
+  readonly role: RoleId
+  readonly kind: RefusedKind
+  readonly subject: string
+  readonly reason: string
+  readonly at: At
+  readonly dismissed: boolean
+}
+
+export const refusalRecord = struct<RefusalRecord>({
+  check: CheckId,
+  tendy: TendyId,
+  role: RoleId,
+  kind: words<RefusedKind>(["command", "tool"]),
+  subject: text,
+  reason: text,
+  at,
+  dismissed: flag,
+})

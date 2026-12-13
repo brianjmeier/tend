@@ -1,0 +1,54 @@
+import { regionOf, regionWords, shownRegions, type Answer, type BoardChanged, type Proposal, type Region, type TendyId } from "../../../../packages/protocol/src/index"
+import { done, refused } from "../../../../packages/tend/src/answers"
+import type { Boards } from "../boards/index"
+import { decidedBy, type Choice, type Source } from "./index"
+
+export type Garden = { readonly id: TendyId; readonly name: string }
+
+export const WENT_WITH_EARLIER = (region: string): string => `The change to “${region}” applies only after the proposals waiting before it, and one of those was dropped, so it went with it.`
+
+const answerOf = (changed: BoardChanged, proposal: string): Answer => (changed.kind === "changed" ? done("proposal", proposal) : refused("invalid", changed.reasons.join(" ")))
+
+const said = (proposal: Proposal, garden: string, name: string): Pick<Choice, "question" | "yes" | "no"> => {
+  const edit = proposal.edit
+  if (edit.kind === "add")
+    return {
+      question: `Add “${name}” to ${garden}'s board?`,
+      yes: { label: "Add", consequence: `“${name}” stays on the board.` },
+      no: { label: "Drop", consequence: `“${name}” goes from the board.` },
+    }
+  return {
+    question: `Remove “${name}” from ${garden}'s board?`,
+    yes: { label: "Remove", consequence: `“${name}” goes from the board.` },
+    no: { label: "Keep", consequence: `“${name}” stays.` },
+  }
+}
+
+export const regionsProposed =
+  (layouts: Pick<Boards, "kept" | "keep" | "drop">, gardens: () => readonly Garden[]): Source =>
+  async (tendy) =>
+    gardens().flatMap((garden) => {
+      const board = layouts.kept(garden.id)
+      if (board === null) return []
+      const regions: readonly Region[] = shownRegions(board)
+      const named = (id: string): string => {
+        const found = regions.find((one) => one.id === id)
+        return found === undefined ? id : regionWords(found)
+      }
+      const subject = { kind: "tendy", tendy: garden.id } as const
+      const waits = (id: string): boolean => layouts.kept(garden.id)?.proposals.some((one) => one.id === id) ?? false
+      return board.proposals
+        .filter((proposal) => proposal.by.kind === "tendy" && proposal.by.tendy === tendy)
+        .map((proposal): Choice => {
+          const name = proposal.edit.kind === "add" ? regionWords(proposal.edit.region) : named(regionOf(proposal.edit))
+          return {
+            ...said(proposal, garden.name, name),
+            tells: true,
+            settings: null,
+            decide: async (yes) => {
+              if (waits(proposal.id)) return decidedBy(answerOf(yes ? await layouts.keep(subject, proposal.id) : await layouts.drop(subject, proposal.id), proposal.id))
+              return decidedBy(yes ? refused("invalid", WENT_WITH_EARLIER(name)) : done("proposal", proposal.id))
+            },
+          }
+        })
+    })

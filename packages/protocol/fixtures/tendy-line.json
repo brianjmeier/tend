@@ -1,0 +1,32 @@
+[
+  {
+    "id": "t-juniper",
+    "name": "Juniper",
+    "role": "home",
+    "parent": null,
+    "machine": "mac",
+    "helping": null,
+    "state": {
+      "kind": "idle"
+    },
+    "turns": 0,
+    "result": null
+  },
+  {
+    "id": "t-quiet-heron",
+    "name": "Rowan",
+    "role": "builder",
+    "parent": "t-juniper",
+    "machine": "devbox",
+    "helping": null,
+    "state": {
+      "kind": "idle"
+    },
+    "turns": 3,
+    "result": {
+      "id": "r-1",
+      "outcome": "approved",
+      "at": "2026-10-28T10:02:00Z"
+    }
+  }
+]

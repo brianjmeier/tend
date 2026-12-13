@@ -1,0 +1,196 @@
+import { hand, type Hand } from "./answer"
+import { at, flag, list, nullable, struct, text, union, whole, words, type At } from "./decode"
+import { ComponentId, ResultId, RoleId, SkillName, TendyId, ToolkitId } from "./ids"
+import { workState, type WorkState } from "./state"
+
+export const GARDENER = RoleId.spelled("gardener")
+
+export const HOME_BOARD = ComponentId.spelled("board.home")
+
+export const WORKER_BOARD = ComponentId.spelled("board.garden")
+
+export const PALETTES = ["home", "role-1", "role-2", "role-3", "role-4", "role-5", "role-6"] as const
+
+export type RolePalette = (typeof PALETTES)[number]
+
+export type RoleInfo = {
+  readonly id: RoleId
+  readonly name: string
+  readonly palette: RolePalette
+  readonly offeredFirst: boolean
+  readonly pickable: boolean
+  readonly worksIn: RoleWorksIn
+}
+
+export type RoleWorksIn = "folder" | "worktree"
+
+export const roleNameOf = (id: string): string => `${id.slice(0, 1).toUpperCase()}${id.slice(1).replaceAll("-", " ")}`
+
+export const roleNameIn = (roles: readonly { readonly id: string; readonly name: string }[], id: string): string => roles.find((one) => one.id === id)?.name ?? roleNameOf(id)
+
+export const offeredFirstIn = (roles: readonly RoleInfo[]): readonly RoleInfo[] => roles.filter((role) => role.pickable && role.offeredFirst)
+
+export const roleInfo = struct<RoleInfo>({ id: RoleId, name: text, palette: words<RolePalette>(PALETTES), offeredFirst: flag, pickable: flag, worksIn: words<RoleWorksIn>(["folder", "worktree"]) })
+
+export type MachineRoles = { readonly machine: string; readonly roles: readonly RoleInfo[] }
+
+export const machineRoles = struct<MachineRoles>({ machine: text, roles: list(roleInfo) })
+
+export type AwayTo = { readonly kind: "machine"; readonly machine: string } | { readonly kind: "unnamed" }
+
+export type HomeAway = { readonly home: TendyId; readonly to: AwayTo }
+
+export const homeAway = struct<HomeAway>({ home: TendyId, to: union<AwayTo>({ machine: { machine: text }, unnamed: {} }) })
+
+export type Skill = { readonly name: SkillName; readonly body: string }
+
+export const skill = struct<Skill>({ name: SkillName, body: text })
+
+export type ProgramTools = "all" | "none"
+
+export type ResultMark = { readonly id: ResultId; readonly outcome: string; readonly at: At }
+
+export const resultMark = struct<ResultMark>({ id: ResultId, outcome: text, at })
+
+export type TendyResult = { readonly id: ResultId; readonly outcome: string; readonly words: string; readonly at: At }
+
+export const tendyResult = struct<TendyResult>({ id: ResultId, outcome: text, words: text, at })
+
+export const markOf = (result: TendyResult | null): ResultMark | null => (result === null ? null : { id: result.id, outcome: result.outcome, at: result.at })
+
+export type TendyLine = {
+  readonly id: TendyId
+  readonly name: string
+  readonly role: RoleId
+  readonly parent: TendyId | null
+  readonly machine: string
+  readonly helping: ToolkitId | null
+  readonly state: WorkState
+  readonly turns: number
+  readonly result: ResultMark | null
+}
+
+export const tendyLine = struct<TendyLine>({
+  id: TendyId,
+  name: text,
+  role: RoleId,
+  parent: nullable(TendyId),
+  machine: text,
+  helping: nullable(ToolkitId),
+  state: workState,
+  turns: whole,
+  result: nullable(resultMark),
+})
+
+export const NAME_AT_MOST = 64
+
+export const tidiedName = (name: string): string => name.replace(/(?!\s)[\p{Cc}\p{Cf}]/gu, "").trim().replace(/\s+/g, " ")
+
+const KIND_WORD = "Tendy"
+
+const TENDS_WORDS = ["tend", "safety", "home"]
+
+export type NameHolder = { readonly name: string; readonly ended: boolean }
+
+export const nameRefusal = (name: string, goesBy: string, holder: NameHolder | null): string | null => {
+  if (name === "") return `A name cannot be empty: type the name ${goesBy} should go by.`
+  const length = [...name].length
+  if (length > NAME_AT_MOST) return `A name is at most ${NAME_AT_MOST} characters, and this one has ${length}: type a shorter one.`
+  if (name.toLowerCase() === KIND_WORD.toLowerCase()) return `${name} is the word for what every Tendy is, not a name: type the name ${goesBy} should go by.`
+  if (TENDS_WORDS.includes(name.toLowerCase())) return `${name} is a word Tend keeps for its own, not a name: type the name ${goesBy} should go by.`
+  if (holder === null) return null
+  return `${name} is taken by ${holder.name}${holder.ended ? ", which has ended" : ""}: type a name no other Tendy here goes by.`
+}
+
+export type Standing = { readonly kind: "set"; readonly line: string; readonly at: At } | { readonly kind: "none" }
+
+export const standing = union<Standing>({ set: { line: text, at }, none: {} })
+
+export const NO_STANDING: Standing = { kind: "none" }
+
+export const STANDING_AT_MOST = 80
+
+export const tidiedStanding = tidiedName
+
+export const standingRefusal = (line: string): string | null => {
+  if (line === "") return "A standing cannot be empty: say in one short line where your work stands."
+  const length = [...line].length
+  if (length > STANDING_AT_MOST) return `A standing is at most ${STANDING_AT_MOST} characters, so it reads whole on a Tendy's line in a list, and this one has ${length}: say where your work stands in fewer words.`
+  return null
+}
+
+export const standingShown = (line: string): string => `"${line}" is shown as your line, with its age, on every board above you, in place of the last one: do not say it again in your reply.`
+
+export type Deletion = { readonly by: TendyId; readonly why: string; readonly at: At }
+
+export const deletion = struct<Deletion>({ by: TendyId, why: text, at })
+
+export type Leaves = { readonly kind: "nothing" } | { readonly kind: "commits"; readonly ref: string } | { readonly kind: "checkout"; readonly at: string; readonly why: string }
+
+export const leaves = union<Leaves>({ nothing: {}, commits: { ref: text }, checkout: { at: text, why: text } })
+
+export type ArchivedLine = {
+  readonly id: TendyId
+  readonly name: string
+  readonly role: RoleId
+  readonly parent: TendyId | null
+  readonly startedAt: At
+  readonly endedAt: At
+  readonly endedBy: Hand
+  readonly why: string | null
+  readonly kept: boolean
+  readonly machine: string
+  readonly deletion: Deletion | null
+  readonly leaves: Leaves
+}
+
+export const archivedLine = struct<ArchivedLine>({
+  id: TendyId,
+  name: text,
+  role: RoleId,
+  parent: nullable(TendyId),
+  startedAt: at,
+  endedAt: at,
+  endedBy: hand,
+  why: nullable(text),
+  kept: flag,
+  machine: text,
+  deletion: nullable(deletion),
+  leaves,
+})
+
+export type HeldFrom = { readonly kind: "role" } | { readonly kind: "base" } | { readonly kind: "garden"; readonly at: TendyId }
+
+export type HeldToolkit = { readonly toolkit: ToolkitId; readonly name: string; readonly from: readonly HeldFrom[] }
+
+export type ListenerFailed = { readonly at: At; readonly what: string; readonly why: string }
+
+export type ListenerOf = { readonly kind: "toolkit"; readonly toolkit: ToolkitId; readonly id: string } | { readonly kind: "role"; readonly id: string } | { readonly kind: "written"; readonly id: string }
+
+export type ListenerRan = { readonly of: ListenerOf; readonly every: number; readonly looked: At | null; readonly acted: At | null; readonly failed: ListenerFailed | null }
+
+export type Looking = { readonly kind: "looks" } | { readonly kind: "stopped"; readonly garden: TendyId }
+
+export type TendyHolds = { readonly toolkits: readonly HeldToolkit[]; readonly listeners: readonly ListenerRan[]; readonly looking: Looking }
+
+export const HOLDS_NOTHING: TendyHolds = { toolkits: [], listeners: [], looking: { kind: "looks" } }
+
+const heldFrom = union<HeldFrom>({ role: {}, base: {}, garden: { at: TendyId } })
+
+const heldToolkit = struct<HeldToolkit>({ toolkit: ToolkitId, name: text, from: list(heldFrom) })
+
+const listenerFailed = struct<ListenerFailed>({ at, what: text, why: text })
+
+const listenerOf = union<ListenerOf>({ toolkit: { toolkit: ToolkitId, id: text }, role: { id: text }, written: { id: text } })
+
+export const listenerRan = struct<ListenerRan>({ of: listenerOf, every: whole, looked: nullable(at), acted: nullable(at), failed: nullable(listenerFailed) })
+
+const looking = union<Looking>({ looks: {}, stopped: { garden: TendyId } })
+
+export const tendyHolds = struct<TendyHolds>({ toolkits: list(heldToolkit), listeners: list(listenerRan), looking })
+
+export const KNOWN_BY = "known-by"
+
+export type KnownBy = { readonly tendy: TendyId; readonly knownBy: readonly string[] }
+
+export const knownByLines = list(struct<KnownBy>({ tendy: TendyId, knownBy: list(text) }))

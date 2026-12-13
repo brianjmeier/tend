@@ -1,0 +1,44 @@
+import { expect, test } from "bun:test"
+
+import type { Control } from "../../protocol/src/index"
+import { settingsCounted, valueWords, type Names } from "./setting-words"
+
+const NAMES: Names = { role: (id) => (id === "builder" ? "Builder" : null), toolkit: () => null, component: () => null }
+
+const GATE: Control = { kind: "gate", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }
+
+const MACHINES: Control = {
+  kind: "list",
+  titledBy: "name",
+  shows: [],
+  starts: {},
+  fields: [
+    { path: ["name"], label: "Name", control: { kind: "text", trims: true }, when: null },
+    { path: ["on"], label: "On", control: { kind: "toggle" }, when: null },
+  ],
+}
+
+test("a value is said as the settings page says it: a choice by its words, a length in hours and minutes, a role by its name, a list by each item's title, JSON as its code", () => {
+  expect([
+    valueWords(GATE, "yolo", NAMES),
+    valueWords({ kind: "duration", least: 0 }, 5_400_000, NAMES),
+    valueWords({ kind: "role", none: "No one" }, "builder", NAMES),
+    valueWords(MACHINES, [{ name: "lamp", on: true }, { name: "fig", on: false }], NAMES),
+    valueWords(MACHINES, [], NAMES),
+    valueWords({ kind: "json" }, { a: 1 }, NAMES),
+  ]).toEqual(["Lets every call through", "1 h 30", "Builder", "`lamp`: On; `fig`: Off", "none", '`{"a":1}`'])
+})
+
+test("JSON is said whole as its code, however long, so two values that differ late never read the same", () => {
+  const recipe = { envFile: ".env.local", env: { DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:54322/postgres" }, seed: ["bun", "run", "db:seed", "--fixtures", "acceptance"], seedNeeds: "db", seedRequires: "" }
+  expect(JSON.stringify(recipe).length > 120 && valueWords({ kind: "json" }, recipe, NAMES)).toEqual(`\`${JSON.stringify(recipe)}\``)
+})
+
+test("Fallbacks have no words of their own, never their maps as code: what each role runs says them", () => {
+  const maps: Control = { kind: "fallbacks", list: { kind: "list", titledBy: "name", shows: [], starts: {}, fields: [{ path: ["name"], label: "Name", control: { kind: "text", trims: true }, when: null }, { path: ["cards"], label: "Cards", control: { kind: "json" }, when: null }] } }
+  expect(valueWords(maps, [{ name: "Builder", cards: [] }], NAMES)).toBeNull()
+})
+
+test("a count of settings is said in the singular for one", () => {
+  expect([settingsCounted(1), settingsCounted(3)]).toEqual(["1 setting", "3 settings"])
+})

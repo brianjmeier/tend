@@ -1,0 +1,30 @@
+[
+  {
+    "kind": "comments",
+    "to": "t-quiet-heron",
+    "comments": [
+      {
+        "about": {
+          "kind": "page",
+          "page": "report",
+          "on": {
+            "kind": "element",
+            "selector": "#totals",
+            "quote": "41 refunds"
+          }
+        },
+        "body": "Split by day"
+      },
+      {
+        "about": {
+          "kind": "page",
+          "page": "report",
+          "on": {
+            "kind": "page"
+          }
+        },
+        "body": "Remove"
+      }
+    ]
+  }
+]

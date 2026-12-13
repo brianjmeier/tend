@@ -1,0 +1,180 @@
+import { decodedOr, keptModels, type At, type Json, type KeptModels, type ModelOffer, type ProgramName, type TendyId } from "../../../../packages/protocol/src/index"
+import type { ProgramEntry } from "../../../../packages/programs/src/entries"
+import type { ModelsAnswer } from "../../../../packages/programs/src/index"
+import { nowAt, type Clock, type MachineId } from "../../../../packages/world/src/index"
+import { partKey } from "../runtime/stores"
+import type { Report } from "../scope/task"
+import type { PartKey, Writer } from "../state/index"
+
+export const ANSWERED_AGAIN_MS = 60 * 60_000
+
+export const FAILED_AGAIN_MS = 60_000
+
+export type { KeptModels }
+
+export type CatalogsOptions = {
+  readonly writer: Writer
+  readonly clock: Clock
+  readonly machine: MachineId
+  readonly gardens: () => readonly TendyId[]
+  readonly entries: (garden: TendyId) => readonly ProgramEntry[]
+  readonly ask: (entry: ProgramEntry, signal: AbortSignal) => Promise<ModelsAnswer>
+  readonly report: Report
+}
+
+export type Listing = { readonly program: ProgramName; readonly models: readonly ModelOffer[] }
+
+export type AskedAgain = { readonly kind: "answered"; readonly answer: ModelsAnswer } | { readonly kind: "unasked"; readonly why: string }
+
+export type Catalogs = {
+  kept(garden: TendyId, program: ProgramName): KeptModels | null
+  listings(garden: TendyId): readonly Listing[]
+  again(garden: TendyId, program: ProgramName): Promise<AskedAgain>
+  heard(): void
+  start(): void
+  stop(): Promise<void>
+}
+
+const SCOPE = "catalogs"
+
+const keyOf = (entry: ProgramEntry): string => new Bun.CryptoHasher("sha256").update(JSON.stringify([entry.kind, entry.machine, entry.executable])).digest("hex")
+
+const partOf = (key: string): PartKey => partKey([SCOPE, key])
+
+const keptAfter = (before: KeptModels | null, answer: ModelsAnswer, stamp: At): KeptModels => {
+  if (answer.kind === "listed") return { listed: { models: answer.models, at: stamp }, failed: null }
+  return { listed: before?.listed ?? null, failed: { why: answer.why, at: stamp } }
+}
+
+const jsonOf = (kept: KeptModels): Json => JSON.parse(JSON.stringify(kept)) as Json
+
+type Watch = { flight: Promise<ModelsAnswer> | null; timer: unknown }
+
+const unasked = (why: string): AskedAgain => ({ kind: "unasked", why })
+
+const byKey = (entries: readonly ProgramEntry[]): ReadonlyMap<string, ProgramEntry> => {
+  const keyed = new Map<string, ProgramEntry>()
+  for (const entry of entries) {
+    const key = keyOf(entry)
+    if (!keyed.has(key)) keyed.set(key, entry)
+  }
+  return keyed
+}
+
+export const catalogs = (options: CatalogsOptions): Catalogs => {
+  const { writer, clock, report } = options
+  const life = new AbortController()
+  const watches = new Map<string, Watch>()
+  const flying = new Set<Promise<ModelsAnswer>>()
+  let started = false
+  let listed: ReadonlyMap<string, ProgramEntry> = new Map()
+  let active: ReadonlyMap<string, ProgramEntry> = new Map()
+
+  const read = (key: string): KeptModels | null => decodedOr(keptModels, writer.doc().part(partOf(key)), null)
+
+  const kept = async (key: string, answer: ModelsAnswer): Promise<void> => {
+    const stamp = nowAt(clock)
+    await writer.commit((doc) => new Map([[partOf(key), jsonOf(keptAfter(decodedOr(keptModels, doc.part(partOf(key)), null), answer, stamp))]]))
+  }
+
+  const later = (key: string, watch: Watch, delayMs: number): void => {
+    watch.timer = clock.setTimeout(() => {
+      watch.timer = null
+      const entry = active.get(key)
+      if (entry === undefined) watches.delete(key)
+      else asked(key, entry, watch)
+    }, delayMs)
+  }
+
+  const handled = async (key: string, entry: ProgramEntry, watch: Watch): Promise<ModelsAnswer> => {
+    const answer = await options.ask(entry, life.signal)
+    if (life.signal.aborted) return answer
+    if (listed.has(key)) await kept(key, answer).catch((error: unknown) => report(`keeping the models of ${entry.name}`, error))
+    if (life.signal.aborted) return answer
+    if (active.has(key) && watches.get(key) === watch) later(key, watch, answer.kind === "listed" ? ANSWERED_AGAIN_MS : FAILED_AGAIN_MS)
+    else if (watches.get(key) === watch) watches.delete(key)
+    return answer
+  }
+
+  const asked = (key: string, entry: ProgramEntry, watch: Watch): Promise<ModelsAnswer> => {
+    const flight: Promise<ModelsAnswer> = handled(key, entry, watch)
+      .catch((error: unknown): ModelsAnswer => {
+        report(`asking ${entry.name} for its models`, error)
+        return { kind: "unavailable", why: `asking ${entry.name} for its models broke` }
+      })
+      .finally(() => {
+        flying.delete(flight)
+        if (watch.flight === flight) watch.flight = null
+      })
+    watch.flight = flight
+    flying.add(flight)
+    return flight
+  }
+
+  const removed = async (): Promise<void> => {
+    const prefix = `${SCOPE}/`
+    const gone = writer.doc().keys().filter((part) => part.startsWith(prefix) && !listed.has(part.slice(prefix.length)))
+    if (gone.length === 0) return
+    await writer.commit(() => new Map(gone.map((part) => [part, null])))
+  }
+
+  const refresh = (): void => {
+    const here = options.gardens().flatMap((garden) => options.entries(garden)).filter((entry) => entry.machine === options.machine)
+    listed = byKey(here)
+    active = byKey(here.filter((entry) => entry.on))
+    void removed().catch((error: unknown) => report("removing the models of programs no garden lists", error))
+    for (const [key, watch] of watches) {
+      if (!active.has(key) && watch.flight === null) {
+        clock.clearTimeout(watch.timer)
+        watches.delete(key)
+      }
+    }
+    for (const [key, entry] of active) {
+      if (!watches.has(key)) {
+        const watch: Watch = { flight: null, timer: null }
+        watches.set(key, watch)
+        asked(key, entry, watch)
+      }
+    }
+  }
+
+  return {
+    kept: (garden, program) => {
+      const entry = options.entries(garden).find((one) => one.name === program) ?? null
+      return entry === null ? null : read(keyOf(entry))
+    },
+    listings: (garden) =>
+      options.entries(garden).filter((entry) => entry.machine === options.machine && entry.on).flatMap((entry) => {
+        const last = read(keyOf(entry))
+        return last === null || last.failed !== null || last.listed === null ? [] : [{ program: entry.name, models: last.listed.models }]
+      }),
+    again: async (garden, program) => {
+      if (!started || life.signal.aborted) return unasked("this machine's daemon is not asking programs for their models right now")
+      const entry = options.entries(garden).find((one) => one.name === program && one.machine === options.machine) ?? null
+      if (entry === null) return unasked(`this machine runs no program ${program} for this garden`)
+      if (!entry.on) return unasked(`${program} is switched off`)
+      refresh()
+      const key = keyOf(entry)
+      const watch = watches.get(key) ?? null
+      if (watch === null) return unasked(`no garden lists ${program} on this machine`)
+      if (watch.flight !== null) return { kind: "answered", answer: await watch.flight }
+      clock.clearTimeout(watch.timer)
+      watch.timer = null
+      return { kind: "answered", answer: await asked(key, entry, watch) }
+    },
+    heard: () => {
+      if (started && !life.signal.aborted) refresh()
+    },
+    start: () => {
+      if (started || life.signal.aborted) return
+      started = true
+      refresh()
+    },
+    stop: async () => {
+      life.abort()
+      for (const watch of watches.values()) clock.clearTimeout(watch.timer)
+      watches.clear()
+      await Promise.all([...flying])
+    },
+  }
+}

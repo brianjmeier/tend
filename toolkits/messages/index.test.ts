@@ -1,0 +1,537 @@
+import { describe, expect, test } from "bun:test"
+
+import { defineRole, done, doneAll, queued, type Answer, type AskId, type Json, type Tend, type TendyId } from "tend"
+import { garden } from "tend/testing"
+
+import board from "../board/index"
+import messages from "./index"
+
+const role = (id: string, tools: readonly string[]) =>
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+
+const planted = () => garden({ toolkits: [messages, board], roles: [role("talker", ["messages.mail", "messages.ask", "messages.revise", "messages.withdraw", "board.page"]), role("quiet", [])] })
+
+const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
+
+const tendyOf = (tend: Tend): TendyId => {
+  const who = tend.caller.who
+  if (who.kind !== "tendy") throw new Error("the test wears a Tendy")
+  return who.tendy
+}
+
+const QUESTION: Json & { readonly question: string } = {
+  question: "Ship the refunds page nightly?",
+  options: [
+    { label: "Nightly", consequence: "it runs at midnight", lean: true },
+    { label: "Hourly", consequence: "it runs every hour", lean: false, whole: { label: "Hourly, everywhere", consequence: "every page runs hourly" } },
+  ],
+}
+
+const ASKING = { key: "refunds-schedule", holdsUp: "the refunds page", answerWithinMinutes: 45, argument: { kind: "none" }, context: "choosing when refunds go out", questions: [QUESTION], wait: { kind: "blocks" } } as const
+
+const raise = async (tend: Tend): Promise<AskId> => {
+  const answer = await tend.call("messages.ask", ASKING)
+  if (answer.kind !== "queued" || answer.condition.on.kind !== "asks") throw new Error(`the ask was not queued: ${JSON.stringify(answer)}`)
+  return answer.condition.on.asks[0]!
+}
+
+describe("messages.mail", () => {
+  test("mails a Tendy named by its id as the caller, and answers what the mail owner answered", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const other = tendyOf(g.wear("quiet"))
+    expect(await talker.call("messages.mail", { to: other, body: "the branch is pushed" })).toEqual(done("mailed", other))
+    expect(g.record().mails).toEqual([{ by: talker.caller.who, to: other, body: "the branch is pushed" }])
+  })
+
+  test("a Tendy named by its name is mailed by its id", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const other = tendyOf(g.wear("quiet"))
+    const name = g.roster.roster().entries.find((entry) => entry.id === other)!.name
+    await talker.call("messages.mail", { to: name.toUpperCase(), body: "hello" })
+    expect(g.record().mails.map((one) => one.to)).toEqual([other])
+  })
+
+  test("Home's Tendy is mailed as Home, the name its mail is signed with, while no Tendy is named Home", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const home = g.roster.roster().entries[0]!
+    await talker.call("messages.mail", { to: "Home", body: "it is done" })
+    expect(g.record().mails.map((one) => one.to)).toEqual([home.id])
+  })
+
+  test("a name two Tendies share is refused naming both, and nothing is mailed", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const home = g.roster.roster().entries[0]!
+    g.roster.put({ ...home, id: "t-twin-a" as TendyId, name: "twin", role: "quiet" as never, parent: g.home })
+    g.roster.put({ ...home, id: "t-twin-b" as TendyId, name: "twin", role: "quiet" as never, parent: g.home })
+    const answer = await talker.call("messages.mail", { to: "twin", body: "which of you?" })
+    expect(kindOf(answer)).toBe("invalid")
+    expect(answer.kind === "refused" ? answer.refusal.why : "").toContain("t-twin-a")
+    expect(answer.kind === "refused" ? answer.refusal.why : "").toContain("t-twin-b")
+    expect(g.record().mails).toEqual([])
+  })
+
+  test("a name no Tendy holds is refused unknown with the closest names, and nothing is mailed", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    g.wear("quiet")
+    const answer = await talker.call("messages.mail", { to: "sprout 9", body: "anyone?" })
+    expect(answer.kind === "refused" ? answer.refusal.kind : null).toEqual({ kind: "unknown", closest: expect.arrayContaining(["sprout 1", "sprout 2"]) })
+    expect(g.record().mails).toEqual([])
+  })
+
+  test("mail to a Tendy that ended is refused as the mail owner refuses it", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const other = tendyOf(g.wear("quiet"))
+    await g.leave(other, { kind: "person" })
+    expect(kindOf(await talker.call("messages.mail", { to: other, body: "still there?" }))).toBe("gone")
+    expect(g.record().mails).toEqual([])
+  })
+
+  test("an empty body is refused and nothing is mailed", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const other = tendyOf(g.wear("quiet"))
+    for (const body of ["", "  \n"]) expect(kindOf(await talker.call("messages.mail", { to: other, body }))).toBe("invalid")
+    expect(g.record().mails).toEqual([])
+  })
+})
+
+describe("messages.ask", () => {
+  test("raises the caller's own ask, which waits on the person", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const id = await raise(talker)
+    const raisedAt = new Date(g.clock.now()).toISOString()
+    expect(g.record().asks).toEqual([
+      {
+        id,
+        from: tendyOf(talker),
+        askedBy: "tendy",
+        key: "refunds-schedule",
+        holdsUp: "the refunds page",
+        version: 1,
+        changes: [],
+        overdue: false,
+        argument: { kind: "none" },
+        context: "choosing when refunds go out",
+        questions: [
+          {
+            question: QUESTION.question,
+            options: [
+              { label: "Nightly", consequence: "it runs at midnight", lean: true, whole: null },
+              { label: "Hourly", consequence: "it runs every hour", lean: false, whole: { label: "Hourly, everywhere", consequence: "every page runs hourly" } },
+            ],
+            several: false,
+            ownWords: "each option",
+            settings: null,
+          },
+        ],
+        wait: { kind: "blocks" },
+        raisedAt,
+        answerBy: new Date(g.clock.now() + 45 * 60_000).toISOString(),
+        field: { kind: "choice" },
+      },
+    ])
+  })
+
+  test("an ask on an assumption carries the assumption the caller works on meanwhile", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const answer = await talker.call("messages.ask", { ...ASKING, wait: { kind: "assumption", assumption: "nightly" } })
+    expect(answer).toEqual(queued("the person to answer", { kind: "asks", asks: [g.record().asks[0]!.id] }))
+    expect(g.record().asks[0]!.wait).toEqual({ kind: "assumption", assumption: "nightly" })
+  })
+
+  test("a wait whose assumption does not match its kind is refused and nothing is asked", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const waits: readonly Json[] = [{ kind: "blocks", assumption: "nightly" }, { kind: "assumption" }, { kind: "assumption", assumption: " " }, { kind: "later" }]
+    for (const wait of waits) expect(kindOf(await talker.call("messages.ask", { ...ASKING, wait }))).toBe("invalid")
+    expect(g.record().asks).toEqual([])
+  })
+
+  test("an ask is the caller's own whatever the input names: an asker field is refused", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const other = tendyOf(g.wear("quiet"))
+    const extras: readonly { readonly [field: string]: Json }[] = [{ from: other }, { id: "ask-mine" }, { field: { kind: "secret" } }]
+    for (const extra of extras) {
+      expect(kindOf(await talker.call("messages.ask", { ...ASKING, ...extra }))).toBe("invalid")
+    }
+    expect(g.record().asks).toEqual([])
+  })
+})
+
+describe("messages.ask's key and holds-up line", () => {
+  test("an ask with no key or no holds-up line is refused in words naming what to give, and nothing is asked", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const { key: _key, ...keyless } = ASKING
+    const { holdsUp: _holdsUp, ...unsaid } = ASKING
+    for (const input of [keyless, unsaid, { ...ASKING, key: " " }, { ...ASKING, holdsUp: "" }] as readonly Json[]) expect(kindOf(await talker.call("messages.ask", input))).toBe("invalid")
+    expect(g.record().asks).toEqual([])
+  })
+
+  test("asking again with a key already open is refused naming messages.revise, and the first ask stands alone", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const id = await raise(talker)
+    const again = await talker.call("messages.ask", ASKING)
+    expect(kindOf(again)).toBe("invalid")
+    expect(again.kind === "refused" ? again.refusal.why : "").toContain("messages.revise")
+    expect(again.kind === "refused" ? again.refusal.why : "").toContain(id)
+    expect(g.record().asks.map((one) => one.id)).toEqual([id])
+  })
+
+  test("another Tendy may ask with the same key, which is unique only among the asker's own open asks", async () => {
+    const g = planted()
+    await raise(g.wear("talker"))
+    await raise(g.wear("talker"))
+    expect(g.record().asks.length).toBe(2)
+  })
+})
+
+const NEXT = {
+  question: "Ship the refunds page nightly or weekly?",
+  options: [
+    { label: "Nightly", consequence: "it runs at midnight", lean: false },
+    { label: "Weekly", consequence: "it runs on Sundays", lean: true },
+  ],
+}
+
+describe("where an ask's argument is", () => {
+  test("the ask tool tells the Tendy a page argument is for reasons longer than a line, that it is a page of its own board, and that the person's card offers to show it only when its board draws a Conversation", () => {
+    expect(messages.tools.ask.says).toContain("When the reasons need more than a line, put them on a page of your own board with board.page and name its region as the argument: when your board's description draws a Conversation, the person's card then offers to show them that page.")
+  })
+
+  test("an ask names a region of the asker's own board that holds a page it put up, and the ask carries it", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    await talker.call("board.page", { region: "canvas", page: "refunds-measured", markdown: "Hourly took 41 s at scale." })
+    await talker.call("messages.ask", { ...ASKING, argument: { kind: "page", region: "canvas" } })
+    expect(g.record().asks).toEqual([expect.objectContaining({ argument: { kind: "page", region: "canvas" } })])
+  })
+
+  test("an ask naming a region that holds no page of the asker's is refused naming board.page, and nothing is asked", async () => {
+    const g = planted()
+    const other = g.wear("talker")
+    await other.call("board.page", { region: "canvas", page: "elsewhere", markdown: "Not the asker's." })
+    const talker = g.wear("talker")
+    for (const argument of [{ kind: "page", region: "canvas" }, { kind: "page" }, { kind: "none", region: "canvas" }] as readonly Json[]) {
+      expect(kindOf(await talker.call("messages.ask", { ...ASKING, argument }))).toBe("invalid")
+    }
+    const named = await talker.call("messages.ask", { ...ASKING, argument: { kind: "page", region: "canvas" } })
+    expect(named.kind === "refused" ? named.refusal.why : "").toContain("board.page")
+    expect(g.record().asks).toEqual([])
+  })
+
+  test("a revise may move its argument to a page, or say it has none", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    await raise(talker)
+    await talker.call("board.page", { region: "canvas", page: "refunds-measured", markdown: "Weekly measured." })
+    await talker.call("messages.revise", { ...ASKING, argument: { kind: "page", region: "canvas" }, change: "the measurements are on a page now" })
+    expect(g.record().asks).toEqual([expect.objectContaining({ argument: { kind: "page", region: "canvas" } })])
+  })
+})
+
+describe("the time an ask gives the person", () => {
+  test("is the asker's own, in minutes from when it is asked or revised", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    await talker.call("messages.ask", { ...ASKING, answerWithinMinutes: 90 })
+    expect(g.record().asks).toEqual([expect.objectContaining({ answerBy: new Date(g.clock.now() + 90 * 60_000).toISOString() })])
+    g.clock.advance(5 * 60_000)
+    await talker.call("messages.revise", { ...ASKING, answerWithinMinutes: 20, change: "the release moved up" })
+    expect(g.record().asks).toEqual([expect.objectContaining({ answerBy: new Date(g.clock.now() + 20 * 60_000).toISOString() })])
+  })
+
+  test(`below ${10} minutes, not whole or not given, it is refused in words that name the floor, and nothing is asked`, async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const { answerWithinMinutes: _within, ...untimed } = ASKING
+    for (const input of [untimed, { ...ASKING, answerWithinMinutes: 9 }, { ...ASKING, answerWithinMinutes: 12.5 }] as readonly Json[]) {
+      const answer = await talker.call("messages.ask", input)
+      expect(kindOf(answer)).toBe("invalid")
+    }
+    const low = await talker.call("messages.ask", { ...ASKING, answerWithinMinutes: 1 })
+    expect(low.kind === "refused" ? low.refusal.why : "").toContain("10 minutes")
+    expect(g.record().asks).toEqual([])
+  })
+
+  test("above seven days it is refused in words that name the ceiling, asked or revised, and seven days is taken", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const long = await talker.call("messages.ask", { ...ASKING, answerWithinMinutes: 35_792 })
+    expect(long.kind === "refused" ? long.refusal.why : "").toContain("10080 minutes")
+    expect(g.record().asks).toEqual([])
+    await talker.call("messages.ask", { ...ASKING, answerWithinMinutes: 10_080 })
+    const revised = await talker.call("messages.revise", { ...ASKING, answerWithinMinutes: 10_081, change: "the release moved out" })
+    expect(kindOf(revised)).toBe("invalid")
+    expect(g.record().asks).toEqual([expect.objectContaining({ answerBy: new Date(g.clock.now() + 10_080 * 60_000).toISOString() })])
+  })
+})
+
+describe("words on a question", () => {
+  test("every option of every question takes the person's words, and the asker says nothing about words", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    await talker.call("messages.ask", { ...ASKING, questions: [QUESTION, NEXT] })
+    expect(g.record().asks).toEqual([expect.objectContaining({ questions: [expect.objectContaining({ ownWords: "each option" }), expect.objectContaining({ ownWords: "each option" })] })])
+  })
+
+  test("a question with no option is refused, since the person answers by picking one, and nothing is asked", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    expect(kindOf(await talker.call("messages.ask", { ...ASKING, questions: [QUESTION, { ...NEXT, options: [] }] }))).toBe("invalid")
+    expect(g.record().asks).toEqual([])
+  })
+})
+
+describe("messages.revise", () => {
+  test("changes the caller's open ask in place: the same id, one ask, a new version and the change line with when", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const id = await raise(talker)
+    g.clock.advance(60_000)
+    const revised = await talker.call("messages.revise", { ...ASKING, holdsUp: "the refunds page and the payouts page", questions: [NEXT], change: "Hourly was measured too slow at scale, so weekly replaces it" })
+    expect(revised).toEqual(queued("the person to answer the changed question", { kind: "asks", asks: [id] }))
+    expect(g.record().asks).toEqual([
+      expect.objectContaining({
+        id,
+        version: 2,
+        holdsUp: "the refunds page and the payouts page",
+        questions: [expect.objectContaining({ question: NEXT.question })],
+        changes: [{ at: new Date(g.clock.now()).toISOString(), why: "Hourly was measured too slow at scale, so weekly replaces it", options: "changed" }],
+      }),
+    ])
+  })
+
+  test("a change that keeps every option says the options were kept", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    await raise(talker)
+    await talker.call("messages.revise", { ...ASKING, holdsUp: "the refunds page and its tests", change: "the tests wait on it too" })
+    expect(g.record().asks).toEqual([expect.objectContaining({ changes: [expect.objectContaining({ options: "kept" })] })])
+  })
+
+  test("a key the caller holds no open ask for is refused naming messages.ask, also when another Tendy holds it", async () => {
+    const g = planted()
+    const asker = g.wear("talker")
+    await raise(asker)
+    const other = g.wear("talker")
+    const refusedRevise = await other.call("messages.revise", { ...ASKING, change: "I think weekly" })
+    expect(kindOf(refusedRevise)).toBe("invalid")
+    expect(refusedRevise.kind === "refused" ? refusedRevise.refusal.why : "").toContain("messages.ask")
+    expect(g.record().asks).toEqual([expect.objectContaining({ version: 1 })])
+  })
+
+  test("a revise with no change line is refused, and the ask stays as it was", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    await raise(talker)
+    for (const change of ["", "  "]) expect(kindOf(await talker.call("messages.revise", { ...ASKING, change }))).toBe("invalid")
+    expect(g.record().asks).toEqual([expect.objectContaining({ version: 1, changes: [] })])
+  })
+})
+
+describe("messages.withdraw", () => {
+  test("withdraws the caller's own ask, once", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const id = await raise(talker)
+    expect(await talker.call("messages.withdraw", { ask: id, why: "found it in the docs" })).toEqual(done("withdrawn", id))
+    expect(kindOf(await talker.call("messages.withdraw", { ask: id, why: "again" }))).toBe("gone")
+    expect(g.record().closes).toEqual([])
+  })
+
+  test("closes another Tendy's ask, its answeredElsewhere passed on in the caller's words", async () => {
+    const g = planted()
+    const asker = g.wear("talker")
+    const closer = g.wear("talker")
+    const id = await raise(asker)
+    expect(await closer.call("messages.withdraw", { ask: id, why: "answered in the thread", answeredElsewhere: "Rowan said nightly" })).toEqual(done("closed", id))
+    expect(g.record().closes).toEqual([{ ask: id, why: "answered in the thread", answeredElsewhere: "Rowan said nightly" }])
+  })
+
+  test("closes another Tendy's stale ask with no answeredElsewhere", async () => {
+    const g = planted()
+    const asker = g.wear("talker")
+    const id = await raise(asker)
+    await g.wear("talker").call("messages.withdraw", { ask: id, why: "the PR merged" })
+    expect(g.record().closes).toEqual([{ ask: id, why: "the PR merged", answeredElsewhere: null }])
+  })
+
+  test("an ask no one raised is refused unknown", async () => {
+    const g = planted()
+    expect(kindOf(await g.wear("talker").call("messages.withdraw", { ask: "ask-never", why: "x" }))).toBe("unknown")
+  })
+})
+
+describe("admission", () => {
+  test("a role that does not pick a messages call is denied by the garden, and nothing is mailed, asked or closed", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const id = await raise(talker)
+    const quiet = g.wear("quiet")
+    const inputs: readonly [string, Json][] = [
+      ["messages.mail", { to: tendyOf(talker), body: "hi" }],
+      ["messages.ask", ASKING],
+      ["messages.revise", { ...ASKING, change: "Hourly was measured too slow" }],
+      ["messages.withdraw", { ask: id, why: "stale" }],
+    ]
+    for (const [call, input] of inputs) {
+      const answer = await quiet.call(call, input)
+      expect(answer).toEqual({ kind: "refused", refusal: { kind: { kind: "denied" }, why: `quiet does not pick ${call}` } })
+    }
+    expect(g.record().mails).toEqual([])
+    expect(g.record().asks.length).toBe(1)
+    expect(g.record().closes).toEqual([])
+  })
+})
+
+describe("its words", () => {
+  test("mail names who garden.peers lists and that a Tendy above goes by its name", () => {
+    expect(messages.tools.mail.says).toContain("to is its name or id: `garden.peers` lists those beside and below you, and a Tendy above you goes by its name.")
+  })
+
+  test("mail says to begin with the person's own words quoted, before anything of the caller's, and says it once", () => {
+    expect([messages.tools.mail.says.includes("When the words are the person's, begin with them in quotation marks, before anything of yours."), messages.tools.mail.says.includes("marked as theirs")]).toEqual([true, false])
+  })
+
+  test("ask makes an ask of a choice the person may want otherwise, not of every choice", () => {
+    expect([messages.tools.ask.says.startsWith("Ask when only the person can answer, in one or two sentences. A choice you made that the person may want otherwise is an ask too"), messages.tools.ask.says.includes("A choice you made without them")]).toEqual([true, false])
+  })
+})
+
+describe("messages.fyi and messages.unfyi", () => {
+  const fyiPlanted = () => garden({ toolkits: [messages, board], roles: [role("teller", ["messages.fyi", "messages.unfyi"]), role("quiet", [])] })
+
+  const idOf = (answer: Answer): string => {
+    if (answer.kind !== "done" || typeof answer.done.fyi !== "string") throw new Error(JSON.stringify(answer))
+    return answer.done.fyi
+  }
+
+  test("queues words for a Tendy named by its name or id, wakes nobody, and answers the id to take it back by", async () => {
+    const g = fyiPlanted()
+    const teller = g.wear("teller")
+    const other = tendyOf(g.wear("quiet"))
+    const name = g.roster.roster().entries.find((entry) => entry.id === other)!.name
+    const first = idOf(await teller.call("messages.fyi", { to: name, body: "the shelf moved" }))
+    idOf(await teller.call("messages.fyi", { to: other, body: "the jam is labelled" }))
+    expect(g.record().fyis.map((one) => [one.id === first, one.to, one.body])).toEqual([[true, other, "the shelf moved"], [false, other, "the jam is labelled"]])
+    expect(g.record().mails).toEqual([])
+  })
+
+  test("its sender takes one back by its id; a second take back, and one by another Tendy, are refused", async () => {
+    const g = fyiPlanted()
+    const teller = g.wear("teller")
+    const another = g.wear("teller")
+    const other = tendyOf(g.wear("quiet"))
+    const id = idOf(await teller.call("messages.fyi", { to: other, body: "the shelf moved" }))
+    const byAnother = await another.call("messages.unfyi", { to: other, fyi: id })
+    const bySender = await teller.call("messages.unfyi", { to: other, fyi: id })
+    const again = await teller.call("messages.unfyi", { to: other, fyi: id })
+    expect([kindOf(byAnother), kindOf(bySender), kindOf(again)]).toEqual(["invalid", "done", "invalid"])
+    expect(g.record().fyis).toEqual([])
+  })
+
+  test("an empty body and an unknown Tendy are refused, and nothing is queued", async () => {
+    const g = fyiPlanted()
+    const teller = g.wear("teller")
+    const other = tendyOf(g.wear("quiet"))
+    expect([kindOf(await teller.call("messages.fyi", { to: other, body: "  " })), kindOf(await teller.call("messages.fyi", { to: "nobody here", body: "hi" }))]).toEqual(["invalid", "unknown"])
+    expect(g.record().fyis).toEqual([])
+  })
+})
+
+describe("messages.broadcast", () => {
+  const broadcastPlanted = () => garden({ toolkits: [messages, board], roles: [role("teller", ["messages.broadcast", "messages.unfyi"]), role("quiet", [])] })
+
+  const nameOf = (g: ReturnType<typeof broadcastPlanted>, tendy: TendyId): string => g.roster.roster().entries.find((entry) => entry.id === tendy)!.name
+
+  const under = (g: ReturnType<typeof broadcastPlanted>, tendy: TendyId, parent: TendyId): TendyId => {
+    g.roster.put({ ...g.roster.roster().entries.find((entry) => entry.id === tendy)!, parent })
+    return tendy
+  }
+
+  const family = () => {
+    const g = broadcastPlanted()
+    const teller = g.wear("teller")
+    const own = tendyOf(teller)
+    const first = under(g, tendyOf(g.wear("quiet")), own)
+    const second = under(g, tendyOf(g.wear("quiet")), own)
+    const deeper = under(g, tendyOf(g.wear("quiet")), first)
+    const beside = tendyOf(g.wear("quiet"))
+    const home = g.roster.roster().entries[0]!
+    g.roster.put({ ...home, id: "t-helper" as TendyId, name: "helper", role: "quiet" as never, parent: own, helping: "board" as never })
+    return { g, teller, first, second, deeper, beside }
+  }
+
+  test("as mail, wakes each Tendy one level down in the caller's garden with the same words, and names who got it", async () => {
+    const { g, teller, first, second } = family()
+    const answer = await teller.call("messages.broadcast", { body: "the release is cut", as: "mail" })
+    expect(answer).toEqual(doneAll({ mailed: [nameOf(g, first), nameOf(g, second)] }))
+    expect(g.record().mails).toEqual([
+      { by: teller.caller.who, to: first, body: "the release is cut" },
+      { by: teller.caller.who, to: second, body: "the release is cut" },
+    ])
+    expect(g.record().fyis).toEqual([])
+  })
+
+  test("as fyi, queues one fyi for each Tendy one level down and answers each one's id, by which messages.unfyi takes that one back", async () => {
+    const { g, teller, first, second } = family()
+    const answer = await teller.call("messages.broadcast", { body: "the shelf moved", as: "fyi" })
+    const told = g.record().fyis
+    expect(told.map((one) => [one.to, one.body])).toEqual([[first, "the shelf moved"], [second, "the shelf moved"]])
+    expect(answer).toEqual(doneAll({ fyis: [{ to: nameOf(g, first), fyi: told[0]!.id }, { to: nameOf(g, second), fyi: told[1]!.id }] }))
+    expect(g.record().mails).toEqual([])
+    expect(kindOf(await teller.call("messages.unfyi", { to: nameOf(g, first), fyi: told[0]!.id }))).toBe("done")
+    expect(g.record().fyis.map((one) => one.to)).toEqual([second])
+  })
+
+  test("a Tendy whose delivery is refused is named with why, while the others still get it", async () => {
+    const { g, teller, first, second } = family()
+    g.breakOnce("mail", 0)
+    const answer = await teller.call("messages.broadcast", { body: "the release is cut", as: "mail" })
+    expect(answer).toEqual(doneAll({ mailed: [nameOf(g, second)], unreached: [{ to: nameOf(g, first), why: expect.any(String) }] }))
+    expect(g.record().mails.map((one) => one.to)).toEqual([second])
+  })
+
+  test("when no Tendy one level down could be reached, the broadcast is refused naming each with why", async () => {
+    const g = broadcastPlanted()
+    const teller = g.wear("teller")
+    const only = under(g, tendyOf(g.wear("quiet")), tendyOf(teller))
+    g.breakOnce("mail", 0)
+    const answer = await teller.call("messages.broadcast", { body: "the release is cut", as: "mail" })
+    expect(answer.kind === "refused" ? answer.refusal.why : "").toStartWith(`${nameOf(g, only)}: `)
+    expect(g.record().mails).toEqual([])
+  })
+
+  test("a garden with no Tendy one level down is refused saying so, and nothing is sent", async () => {
+    const g = broadcastPlanted()
+    const teller = g.wear("teller")
+    g.wear("quiet")
+    const answer = await teller.call("messages.broadcast", { body: "anyone?", as: "fyi" })
+    expect(kindOf(answer)).toBe("invalid")
+    expect(answer.kind === "refused" ? answer.refusal.why : "").toContain("no Tendy one level down")
+    expect([g.record().mails, g.record().fyis]).toEqual([[], []])
+  })
+
+  test("an empty body is refused as mail and as fyi, and nothing is sent", async () => {
+    const { g, teller } = family()
+    for (const as of ["mail", "fyi"]) expect(kindOf(await teller.call("messages.broadcast", { body: " \n", as }))).toBe("invalid")
+    expect([g.record().mails, g.record().fyis]).toEqual([[], []])
+  })
+
+  test("how it is sent is required: a broadcast with no as, or another word, is refused", async () => {
+    const { g, teller } = family()
+    expect([kindOf(await teller.call("messages.broadcast", { body: "hi" })), kindOf(await teller.call("messages.broadcast", { body: "hi", as: "shout" }))]).toEqual(["invalid", "invalid"])
+    expect([g.record().mails, g.record().fyis]).toEqual([[], []])
+  })
+})

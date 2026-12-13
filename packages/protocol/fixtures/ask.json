@@ -1,0 +1,235 @@
+[
+  {
+    "id": "ask-7",
+    "from": "quiet-heron",
+    "askedBy": "tendy",
+    "key": "ticket-source",
+    "holdsUp": "the import of tickets",
+    "version": 1,
+    "changes": [],
+    "overdue": false,
+    "argument": { "kind": "none" },
+    "context": "The spec names two ticket sources.",
+    "questions": [
+      {
+        "question": "Which source wins when both name a ticket?",
+        "options": [
+          {
+            "label": "Linear",
+            "consequence": "GitHub issues become links only",
+            "lean": true,
+            "whole": null
+          },
+          {
+            "label": "GitHub",
+            "consequence": "Linear stops being read",
+            "lean": false,
+            "whole": null
+          }
+        ],
+        "several": false,
+        "ownWords": "none",
+        "settings": null
+      }
+    ],
+    "wait": {
+      "kind": "blocks"
+    },
+    "raisedAt": "2026-10-28T10:02:00Z",
+    "answerBy": "2026-10-28T12:00:00Z",
+    "field": {
+      "kind": "choice"
+    }
+  },
+  {
+    "id": "ask-8",
+    "from": "bold-finch",
+    "askedBy": "tendy",
+    "key": "ticket-source",
+    "holdsUp": "the import of tickets",
+    "version": 1,
+    "changes": [],
+    "overdue": false,
+    "argument": { "kind": "none" },
+    "context": "The test suite has no fixture for 401.",
+    "questions": [
+      {
+        "question": "Record one?",
+        "options": [
+          {
+            "label": "Record it from a real-lane…",
+            "consequence": "a real-lane run on this machine's…",
+            "lean": false,
+            "whole": {
+              "label": "Record it from a real-lane run against the sandbox",
+              "consequence": "a real-lane run on this machine's subscription, about ten minutes, and the fixture lands with its test"
+            }
+          }
+        ],
+        "several": false,
+        "ownWords": "none",
+        "settings": null
+      }
+    ],
+    "wait": {
+      "kind": "assumption",
+      "assumption": "I carry on without it"
+    },
+    "raisedAt": "2026-10-28T10:05:00Z",
+    "answerBy": "2026-10-29T09:00:00Z",
+    "field": {
+      "kind": "choice"
+    }
+  },
+  {
+    "id": "ask-9",
+    "from": "github",
+    "askedBy": "tendy",
+    "key": "ticket-source",
+    "holdsUp": "the import of tickets",
+    "version": 1,
+    "changes": [],
+    "overdue": false,
+    "argument": { "kind": "none" },
+    "context": "#418's checks never finished at its last three heads.",
+    "questions": [
+      {
+        "question": "What should happen to #418?",
+        "options": [
+          {
+            "label": "Retry it",
+            "consequence": "the checks run once more",
+            "lean": true,
+            "whole": null
+          },
+          {
+            "label": "Give it back",
+            "consequence": "its author fixes it",
+            "lean": false,
+            "whole": null
+          }
+        ],
+        "several": false,
+        "ownWords": "none",
+        "settings": null
+      }
+    ],
+    "wait": {
+      "kind": "blocks"
+    },
+    "raisedAt": "2026-10-28T10:30:00Z",
+    "answerBy": "2026-10-28T18:00:00Z",
+    "field": {
+      "kind": "choice"
+    }
+  },
+  {
+    "id": "ask-9",
+    "from": "quiet-heron",
+    "askedBy": "tendy",
+    "key": "ticket-source",
+    "holdsUp": "the import of tickets",
+    "version": 1,
+    "changes": [],
+    "overdue": false,
+    "argument": { "kind": "none" },
+    "context": "gcloud needs the code its sign-in page shows.",
+    "questions": [
+      {
+        "question": "Paste the code from the sign-in page",
+        "options": [],
+        "several": false,
+        "ownWords": "none",
+        "settings": null
+      }
+    ],
+    "wait": {
+      "kind": "blocks"
+    },
+    "raisedAt": "2026-10-28T10:31:00Z",
+    "answerBy": "2026-10-28T18:00:00Z",
+    "field": {
+      "kind": "secret",
+      "signIn": "https://accounts.example.com/o/oauth2/auth?client=cli"
+    }
+  },
+  {
+    "id": "ask-10",
+    "from": "bold-finch",
+    "askedBy": "tendy",
+    "key": "ticket-source",
+    "holdsUp": "the import of tickets",
+    "version": 1,
+    "changes": [],
+    "overdue": false,
+    "argument": { "kind": "none" },
+    "context": "GitHub wants this machine signed in.",
+    "questions": [
+      {
+        "question": "Sign in on GitHub's page",
+        "options": [],
+        "several": false,
+        "ownWords": "none",
+        "settings": null
+      }
+    ],
+    "wait": {
+      "kind": "blocks"
+    },
+    "raisedAt": "2026-10-28T10:32:00Z",
+    "answerBy": "2026-10-28T18:00:00Z",
+    "field": {
+      "kind": "signIn",
+      "url": "https://github.com/login/device"
+    }
+  },
+  {
+    "id": "ask-11",
+    "from": "quiet-heron",
+    "askedBy": "program",
+    "key": null,
+    "holdsUp": null,
+    "version": 1,
+    "changes": [],
+    "overdue": false,
+    "argument": { "kind": "none" },
+    "context": "Claude Code asks",
+    "questions": [
+      {
+        "question": "Which checks should run?",
+        "options": [
+          {
+            "label": "Unit",
+            "consequence": "",
+            "lean": false,
+            "whole": null
+          },
+          {
+            "label": "Browser",
+            "consequence": "",
+            "lean": false,
+            "whole": null
+          }
+        ],
+        "several": true,
+        "ownWords": "shown",
+        "settings": null
+      },
+      {
+        "question": "Your npm token?",
+        "options": [],
+        "several": false,
+        "ownWords": "masked",
+        "settings": null
+      }
+    ],
+    "wait": {
+      "kind": "blocks"
+    },
+    "raisedAt": "2026-10-28T10:40:00Z",
+    "answerBy": "2026-10-28T11:40:00Z",
+    "field": {
+      "kind": "choice"
+    }
+  }
+]

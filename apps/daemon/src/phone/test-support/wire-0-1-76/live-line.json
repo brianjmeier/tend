@@ -1,0 +1,200 @@
+[
+  {
+    "kind": "stand",
+    "epoch": "e-1",
+    "n": 0,
+    "page": {
+      "rows": [
+        {
+          "n": 70,
+          "at": "2026-11-14T09:00:00.000Z",
+          "row": {
+            "kind": "person",
+            "words": "Start with the slowest query.",
+            "id": "say-1",
+            "files": [],
+            "pointed": [],
+            "how": {
+              "kind": "typed"
+            }
+          }
+        },
+        {
+          "n": 71,
+          "at": "2026-11-14T09:01:00.000Z",
+          "row": {
+            "kind": "agent",
+            "words": "Looking at the query plan.",
+            "ended": {
+              "kind": "whole"
+            }
+          }
+        },
+        {
+          "n": 72,
+          "at": "2026-11-14T09:02:00.000Z",
+          "row": {
+            "kind": "tool",
+            "tool": "crew.mail",
+            "input": {
+              "kind": "said",
+              "input": {
+                "to": "t-reviewer-2"
+              }
+            },
+            "output": "sent",
+            "outcome": {
+              "kind": "done"
+            },
+            "cut": {
+              "kind": "whole"
+            },
+            "edits": {
+              "files": [],
+              "cut": {
+                "kind": "whole"
+              }
+            }
+          }
+        },
+        {
+          "n": 73,
+          "at": "2026-11-14T09:03:00.000Z",
+          "row": {
+            "kind": "mail",
+            "from": {
+              "kind": "tendy",
+              "tendy": "t-reviewer-2"
+            },
+            "words": "Looks good.",
+            "about": {
+              "kind": "nothing"
+            }
+          }
+        },
+        {
+          "n": 74,
+          "at": "2026-11-14T09:04:00.000Z",
+          "row": {
+            "kind": "note",
+            "words": "Stopped.",
+            "detail": null
+          }
+        }
+      ],
+      "older": {
+        "kind": "before",
+        "row": 70
+      },
+      "newer": {
+        "kind": "after",
+        "row": 74
+      }
+    },
+    "open": [
+      {
+        "kind": "message",
+        "item": "m-1",
+        "words": "Reading"
+      },
+      {
+        "kind": "thinking",
+        "item": "t-1",
+        "words": ""
+      }
+    ],
+    "queued": []
+  },
+  {
+    "kind": "change",
+    "n": 1,
+    "change": {
+      "kind": "row",
+      "row": {
+        "n": 70,
+        "at": "2026-11-14T09:00:00.000Z",
+        "row": {
+          "kind": "person",
+          "words": "Start with the slowest query.",
+          "id": "say-1",
+          "files": [],
+          "pointed": [],
+          "how": {
+            "kind": "typed"
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "change",
+    "n": 2,
+    "change": {
+      "kind": "opened",
+      "open": {
+        "kind": "thinking",
+        "item": "t-2",
+        "words": ""
+      }
+    }
+  },
+  {
+    "kind": "change",
+    "n": 3,
+    "change": {
+      "kind": "grew",
+      "item": "t-2",
+      "grown": {
+        "kind": "words",
+        "text": "the plan"
+      }
+    }
+  },
+  {
+    "kind": "change",
+    "n": 4,
+    "change": {
+      "kind": "grew",
+      "item": "x-1",
+      "grown": {
+        "kind": "output",
+        "text": "ok"
+      }
+    }
+  },
+  {
+    "kind": "change",
+    "n": 5,
+    "change": {
+      "kind": "grew",
+      "item": "x-1",
+      "grown": {
+        "kind": "replaced",
+        "text": "done"
+      }
+    }
+  },
+  {
+    "kind": "change",
+    "n": 6,
+    "change": {
+      "kind": "closed",
+      "item": "t-2"
+    }
+  },
+  {
+    "kind": "change",
+    "n": 7,
+    "change": {
+      "kind": "interrupted"
+    }
+  },
+  {
+    "kind": "change",
+    "n": 8,
+    "change": {
+      "kind": "queued",
+      "queued": []
+    }
+  }
+]

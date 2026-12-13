@@ -1,0 +1,745 @@
+{
+  "settings.list": {},
+  "settings.add": {
+    "tendy": "home",
+    "id": "safety-rules.decisions",
+    "item": { "says": "Peek the shelf" }
+  },
+  "settings.write": {
+    "tendy": "home",
+    "id": "agents.sound",
+    "path": [],
+    "value": false
+  },
+  "settings.read": { "garden": "home", "find": "spent" },
+  "settings.change": {
+    "garden": "home",
+    "changes": [{ "id": "automations", "value": "on", "was": null }, { "id": "tickets.linear.token", "secret": "secret-made-up" }]
+  },
+  "secrets.ask": { "garden": "home", "ids": ["tickets.linear.token"] },
+  "settings.listHere": {},
+  "settings.writeHere": {
+    "id": "machines.linked",
+    "path": [],
+    "value": {
+      "devbox": "devbox-host"
+    }
+  },
+  "settings.secret": {
+    "id": "calendar.token",
+    "value": "made-up-words"
+  },
+  "palette.history": {},
+  "palette.record": {
+    "row": "tendy-t-pairing",
+    "query": "pair"
+  },
+  "updates.commit": {
+    "lease": "00000000-0000-4000-8000-00000000000a"
+  },
+  "machines.links": {},
+  "machines.held": {},
+  "machines.repositories": {
+    "machine": "mac"
+  },
+  "machines.press": {
+    "machine": "devbox",
+    "verb": "reconnect"
+  },
+  "machines.hosts": {},
+  "machines.signIn.begin": {
+    "machine": "devbox"
+  },
+  "machines.signIn.complete": {
+    "machine": "devbox",
+    "key": "k-machine-sign-in",
+    "code": "code-from-the-page"
+  },
+  "machines.signIn.status": {
+    "machine": "devbox",
+    "key": "k-machine-sign-in"
+  },
+  "machines.signIn.cancel": {
+    "machine": "devbox",
+    "key": "k-machine-sign-in"
+  },
+  "machines.signIn.underWay": {
+    "machine": "devbox"
+  },
+  "machines.programs": {
+    "machine": "mac"
+  },
+  "memory.configure": {
+    "machine": "mac",
+    "floorBytes": null
+  },
+  "boards.saveFilter": {
+    "board": {
+      "kind": "home"
+    },
+    "filter": {
+      "text": "",
+      "clauses": {},
+      "options": {
+        "group": "tendy"
+      }
+    }
+  },
+  "boards.filter": {
+    "board": {
+      "kind": "tendy",
+      "tendy": "t-quiet-heron"
+    }
+  },
+  "boards.drawn": {
+    "board": {
+      "kind": "tendy",
+      "tendy": "t-quiet-heron"
+    }
+  },
+  "boards.presence": {
+    "board": {
+      "kind": "home"
+    }
+  },
+  "boards.look": {
+    "board": {
+      "kind": "home"
+    }
+  },
+  "boards.captureListen": {
+    "board": {
+      "kind": "home"
+    }
+  },
+  "boards.captureAnswer": {
+    "ask": "cap-1",
+    "shot": {
+      "kind": "png",
+      "png": "iVBORw0KGgo="
+    }
+  },
+  "boards.page": {
+    "tendy": "t-quiet-heron",
+    "page": "notes"
+  },
+  "boards.phonePage": {
+    "tendy": "t-quiet-heron",
+    "page": "notes"
+  },
+  "boards.press": {
+    "board": {
+      "kind": "home"
+    },
+    "region": "canvas",
+    "at": 0,
+    "label": "Release it",
+    "tool": "databases.release",
+    "input": {
+      "database": "db-3"
+    }
+  },
+  "words.find": {
+    "garden": "home",
+    "texts": [
+      "#12 waits on CI"
+    ]
+  },
+  "boards.again": {
+    "board": {
+      "kind": "home"
+    },
+    "source": {
+      "name": "shed.tickets",
+      "params": {
+        "team": "Shed",
+        "who": "anyone"
+      }
+    }
+  },
+  "boards.tell": {
+    "board": {
+      "kind": "home"
+    },
+    "region": "canvas",
+    "words": "The person picked the second layout"
+  },
+  "boards.fields": {
+    "board": {
+      "kind": "home"
+    },
+    "tool": "databases.release"
+  },
+  "boards.view": {
+    "garden": "home",
+    "view": {
+      "kind": "zoom",
+      "percent": 150
+    }
+  },
+  "boards.propose": {
+    "board": {
+      "kind": "home"
+    },
+    "edit": {
+      "kind": "add",
+      "region": {
+        "id": "running",
+        "title": "Always running",
+        "component": "always-running",
+        "source": {
+          "name": "garden.running",
+          "params": {}
+        }
+      }
+    }
+  },
+  "boards.drop": {
+    "board": {
+      "kind": "home"
+    },
+    "proposal": "proposal-1"
+  },
+  "boards.erase": {
+    "tendy": "t-quiet-heron",
+    "card": { "kind": "region", "region": "plan" }
+  },
+  "boards.place": {
+    "tendy": "t-quiet-heron",
+    "place": { "card": { "kind": "note", "name": "plan" }, "x": 240, "y": 96 }
+  },
+  "boards.keep": {
+    "board": {
+      "kind": "home"
+    },
+    "proposal": "proposal-1"
+  },
+  "boards.discard": {
+    "board": {
+      "kind": "home"
+    }
+  },
+  "boards.lock": {
+    "board": {
+      "kind": "home"
+    }
+  },
+  "roles.list": {},
+  "roles.words": {
+    "role": "builder"
+  },
+  "tendies.list": {},
+  "tendies.archived": {},
+  "tendies.restore": {
+    "tendy": "t-builder-1"
+  },
+  "tendies.forget": {
+    "tendy": "t-builder-1"
+  },
+  "tendies.start": {
+    "role": "builder",
+    "parent": "t-juniper",
+    "name": "checkout speed",
+    "brief": "Make the checkout page load faster.",
+    "machine": "mac",
+    "route": {
+      "program": "pi",
+      "credential": {
+        "kind": "own"
+      },
+      "model": "sonnet",
+      "effort": null
+    },
+    "repository": null,
+    "once": null,
+    "reads": {
+      "kind": "tip"
+    },
+    "tells": "nobody"
+  },
+  "tendies.startHome": {
+    "machine": "mac"
+  },
+  "tendies.moveHome": {
+    "machine": "box"
+  },
+  "tendies.stopMove": {
+    "choice": "ask"
+  },
+  "tendies.claimHome": {},
+  "tendies.end": {
+    "tendy": "t-builder-1",
+    "why": "the checkout shipped"
+  },
+  "tendies.say": {
+    "tendy": "t-builder-1",
+    "words": "Start with the slowest query.",
+    "id": "say-1",
+    "goes": "now",
+    "files": [
+      "0d6f6a8e-6a1f-4b9e-9f43-6c1a2b3c4d5e.md"
+    ],
+    "pointed": []
+  },
+  "tendies.draft": {
+    "tendy": "t-builder-1"
+  },
+  "tendies.keepDraft": {
+    "tendy": "t-builder-1",
+    "draft": "Then look at the index"
+  },
+  "tendies.sent": {
+    "tendy": "t-builder-1"
+  },
+  "tendies.transcript": {
+    "tendy": "t-builder-1",
+    "at": {
+      "kind": "before",
+      "row": 120
+    }
+  },
+  "tendies.whole": {
+    "tendy": "t-builder-1",
+    "row": 72,
+    "part": "output",
+    "from": 65536
+  },
+  "tendies.above": {
+    "tendy": "t-builder-1",
+    "at": {
+      "fork": "t-builder-1",
+      "row": 40
+    }
+  },
+  "tendies.takeRole": {
+    "tendy": "t-builder-1",
+    "role": "fixer"
+  },
+  "tendies.rename": {
+    "tendy": "t-builder-1",
+    "name": "billing fix"
+  },
+  "tendies.move": {
+    "tendy": "t-builder-1",
+    "parent": "t-juniper",
+    "why": "the billing work moves to Juniper's garden"
+  },
+  "tendies.answerMove": {
+    "tendy": "t-builder-1",
+    "head": "t-juniper",
+    "answer": "agree",
+    "words": "Juniper takes the billing work"
+  },
+  "tendies.order": {
+    "tendy": "t-builder-1",
+    "after": "first"
+  },
+  "tendies.startOver": {
+    "tendy": "t-builder-1"
+  },
+  "tendies.bringBack": {
+    "tendy": "t-builder-1"
+  },
+  "tendies.goBack": {
+    "tendy": "t-builder-1",
+    "row": 4
+  },
+  "tendies.pin": {
+    "tendy": "t-juniper",
+    "on": {
+      "kind": "ladder",
+      "ladder": "agents"
+    }
+  },
+  "tendies.unpin": {
+    "tendy": "t-juniper"
+  },
+  "tendies.stop": {
+    "tendy": "t-quiet-heron"
+  },
+  "tendies.withdraw": {
+    "tendy": "t-quiet-heron",
+    "id": "say-2"
+  },
+  "tendies.steer": {
+    "tendy": "t-quiet-heron",
+    "id": "say-3"
+  },
+  "tendies.compact": {
+    "tendy": "t-quiet-heron"
+  },
+  "tendies.resume": {
+    "tendy": "t-quiet-heron"
+  },
+  "tendies.continue": {
+    "tendy": "t-quiet-heron"
+  },
+  "tendies.state": {
+    "tendy": "t-quiet-heron"
+  },
+  "tendies.told": {
+    "tendy": "t-quiet-heron"
+  },
+  "tendies.landed": {
+    "tendy": "t-quiet-heron"
+  },
+  "tendies.hosting": {
+    "tendy": "t-quiet-heron"
+  },
+  "tendies.picks": {
+    "kind": "start",
+    "parent": "t-juniper",
+    "role": "builder",
+    "machine": "mac"
+  },
+  "models.startsOn": {
+    "parent": "t-juniper",
+    "role": "safety-reviewer",
+    "machine": "mac"
+  },
+  "models.askAgain": {
+    "of": {
+      "kind": "garden",
+      "garden": "t-juniper",
+      "machine": "mac"
+    },
+    "program": "pi"
+  },
+  "models.recents": {},
+  "models.recent": {
+    "program": "pi",
+    "model": "lab/sonnet"
+  },
+  "tendies.holdings": {
+    "tendy": "t-quiet-heron"
+  },
+  "tendies.settings": {
+    "tendy": "t-quiet-heron"
+  },
+  "tendies.carried": {
+    "tendy": "t-quiet-heron"
+  },
+  "tendies.starts": {
+    "tendy": "t-quiet-heron"
+  },
+  "tendies.storage": {},
+  "reports.kept": {},
+  "asks.list": {},
+  "asks.answer": {
+    "ask": "ask-7",
+    "version": 1,
+    "replies": [
+      {
+        "kind": "picked",
+        "labels": [
+          "Linear"
+        ],
+        "words": ""
+      }
+    ]
+  },
+  "asks.dismiss": {
+    "ask": "ask-7"
+  },
+  "asks.undo": {
+    "ask": "ask-7"
+  },
+  "refusals.list": {},
+  "refusals.dismiss": {
+    "check": "check-31"
+  },
+  "files.write": {
+    "tendy": "t-quiet-heron",
+    "path": "notes.md",
+    "text": "# Notes\n"
+  },
+  "files.begin": {
+    "tendy": "t-quiet-heron",
+    "name": "plan.md",
+    "mimeType": "text/markdown",
+    "sizeBytes": 2048
+  },
+  "files.append": {
+    "tendy": "t-quiet-heron",
+    "upload": "u-7",
+    "offset": 0,
+    "data": "IyBQbGFuCg=="
+  },
+  "files.complete": {
+    "tendy": "t-quiet-heron",
+    "upload": "u-7"
+  },
+  "files.discard": {
+    "tendy": "t-quiet-heron",
+    "file": "0d6f6a8e-6a1f-4b9e-9f43-6c1a2b3c4d5e.md"
+  },
+  "runs.list": {},
+  "runs.cancel": {
+    "run": "run-4"
+  },
+  "workflows.run": {
+    "source": "export default async () => {}",
+    "args": {
+      "ticket": "PAY-12"
+    }
+  },
+  "workflows.view": {
+    "run": "run-4"
+  },
+  "comments.send": {
+    "letter": {
+      "kind": "comments",
+      "to": "t-quiet-heron",
+      "comments": [
+        {
+          "about": {
+            "kind": "page",
+            "page": "report",
+            "on": {
+              "kind": "element",
+              "selector": "#totals",
+              "quote": "41 refunds"
+            }
+          },
+          "body": "Split by day"
+        }
+      ]
+    },
+    "key": "draft-3"
+  },
+  "comments.reply": {
+    "thread": "t-1",
+    "body": "Done"
+  },
+  "comments.resolve": {
+    "thread": "t-1",
+    "resolved": false
+  },
+  "comments.delete": {
+    "thread": "t-1"
+  },
+  "comments.clear": {
+    "tendy": "t-quiet-heron"
+  },
+  "tools.call": {
+    "call": "crew.mail",
+    "input": {
+      "to": "t-reviewer-2",
+      "body": "Ready for review."
+    }
+  },
+  "tools.run": {
+    "machine": "mac",
+    "within": "tunnels",
+    "call": "tunnels.openHere",
+    "input": {
+      "port": 3000,
+      "by": "t-builder-1"
+    }
+  },
+  "gate.judge": {
+    "tool": "Bash",
+    "input": {
+      "command": "bun test",
+      "description": "Run the tests"
+    },
+    "call": "command",
+    "subject": "bun test",
+    "cwd": "/Users/person/work/t-juniper"
+  },
+  "tools.published": {},
+  "daemon.report": {
+    "machine": "mac"
+  },
+  "worktrees.giveUp": {
+    "machine": "mac",
+    "owner": "t-moss"
+  },
+  "mail.deliver": {
+    "to": "t-quiet-heron",
+    "from": "soft Moss",
+    "body": "The shelf is ready.",
+    "key": "k-7",
+    "about": {
+      "kind": "nothing"
+    }
+  },
+  "waiting.drop": {
+    "id": "call-7"
+  },
+  "files.given": {
+    "machine": "devbox",
+    "after": -1,
+    "waitMs": 20000
+  },
+  "files.read": {
+    "machine": "devbox",
+    "id": "g-1",
+    "offset": 0,
+    "length": 1048576
+  },
+  "downloads.list": {},
+  "downloads.retry": {
+    "id": "d-1"
+  },
+  "downloads.again": {
+    "id": "d-1"
+  },
+  "mcpProxy.list": {
+    "machine": "mac"
+  },
+  "mcpProxy.tools": {
+    "machine": "mac",
+    "server": "notes"
+  },
+  "mcpProxy.signIn.begin": {
+    "machine": "mac",
+    "server": "notes"
+  },
+  "mcpProxy.signIn.complete": {
+    "machine": "mac",
+    "key": "key-1",
+    "landing": "http://127.0.0.1:7253/tend/mcp-proxy/signed-in?code=c-1&state=s-1"
+  },
+  "mcpProxy.signOut": {
+    "machine": "mac",
+    "server": "notes"
+  },
+  "mcpProxy.client.keep": {
+    "machine": "mac",
+    "server": "chat",
+    "secret": "test-secret-not-real"
+  },
+  "code.yours": {
+    "machine": "mac"
+  },
+  "plugins.look": { "kind": "install", "wanted": { "kind": "git", "address": "https://example.com/someone/garden-tools.git", "folder": "." } },
+  "plugins.press": { "kind": "install", "source": { "kind": "folder", "path": "/Users/someone/lamps" }, "sha256": "abababababababababababababababababababababababababababababababab" },
+  "phone.state": {
+    "machine": "mac"
+  },
+  "phone.pair": {
+    "machine": "mac"
+  },
+  "phone.devices": {
+    "machine": "mac"
+  },
+  "phone.rekey": {
+    "machine": "mac"
+  },
+  "phone.revoke": {
+    "machine": "mac",
+    "device": "a-device"
+  },
+  "phone.unpair": {},
+  "stored.read": {
+    "key": "seen cards"
+  },
+  "stored.write": {
+    "key": "seen cards",
+    "value": {
+      "cards": ["c-1"]
+    }
+  },
+  "stored.next": {
+    "follower": "a window",
+    "held": [
+      {
+        "key": "seen cards",
+        "heard": {
+          "kind": "nothing"
+        }
+      }
+    ]
+  },
+  "folders.list": {
+    "on": {
+      "kind": "machine",
+      "machine": "mac"
+    },
+    "at": "/Users/you"
+  },
+  "settings.listOn": {
+    "machine": "devbox"
+  },
+  "settings.writeOn": {
+    "machine": "devbox",
+    "id": "machines.linked",
+    "path": [],
+    "value": {}
+  },
+  "accounts.list": {
+    "machine": "mac"
+  },
+  "accounts.add": {
+    "machine": "mac",
+    "program": "claude-code",
+    "name": "work"
+  },
+  "accounts.remove": {
+    "machine": "mac",
+    "program": "claude-code",
+    "name": "work"
+  },
+  "accounts.schedule": {
+    "machine": "mac",
+    "program": "pi",
+    "name": "team",
+    "reset": {
+      "at": "09:00",
+      "zone": "Europe/Berlin"
+    }
+  },
+  "accounts.signIn.begin": {
+    "machine": "mac",
+    "program": "claude-code",
+    "account": {
+      "kind": "home",
+      "name": "work"
+    }
+  },
+  "accounts.signIn.complete": {
+    "machine": "mac",
+    "key": "k-sign-in",
+    "code": "code-from-the-page"
+  },
+  "accounts.signIn.status": {
+    "machine": "mac",
+    "key": "k-sign-in"
+  },
+  "accounts.signIn.cancel": {
+    "machine": "mac",
+    "key": "k-sign-in"
+  },
+  "terminals.open": {
+    "tendy": "t-builder-1",
+    "lease": "lease-1",
+    "rows": 24,
+    "cols": 80
+  },
+  "terminals.read": {
+    "tendy": "t-builder-1",
+    "lease": "lease-1"
+  },
+  "terminals.write": {
+    "tendy": "t-builder-1",
+    "lease": "lease-1",
+    "bytes": "bHMK"
+  },
+  "terminals.resize": {
+    "tendy": "t-builder-1",
+    "lease": "lease-1",
+    "rows": 40,
+    "cols": 120
+  },
+  "terminals.close": {
+    "tendy": "t-builder-1",
+    "lease": "lease-1"
+  },
+  "gardens.press": {
+    "tendy": "t-quiet-heron",
+    "word": "Ship it",
+    "what": "Ship the kitchen now.",
+    "done": { "kind": "pressed" }
+  }
+}

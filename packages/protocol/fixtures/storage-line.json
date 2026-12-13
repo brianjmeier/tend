@@ -1,0 +1,30 @@
+[
+  {
+    "kind": "read",
+    "machine": "mac",
+    "live": 3,
+    "archived": 40,
+    "worktrees": 2,
+    "sizes": {
+      "kind": "measured",
+      "heldBytes": 41000000000,
+      "diskBytes": 512000000000
+    }
+  },
+  {
+    "kind": "read",
+    "machine": "devbox",
+    "live": 0,
+    "archived": 0,
+    "worktrees": 0,
+    "sizes": {
+      "kind": "unmeasured",
+      "why": "du ended with exit code 1"
+    }
+  },
+  {
+    "kind": "unread",
+    "machine": "gpu",
+    "why": "gpu has been away since 09:12"
+  }
+]

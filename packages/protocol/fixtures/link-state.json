@@ -1,0 +1,21 @@
+[
+  {
+    "kind": "connected"
+  },
+  {
+    "kind": "slow"
+  },
+  {
+    "kind": "devboxBusy"
+  },
+  {
+    "kind": "signedOut"
+  },
+  {
+    "kind": "updating"
+  },
+  {
+    "kind": "down",
+    "since": "2026-10-28T09:30:00Z"
+  }
+]

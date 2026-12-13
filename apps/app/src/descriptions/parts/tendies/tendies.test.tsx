@@ -1,0 +1,170 @@
+import "../../../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
+
+import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
+import { TendyId } from "../../../../../../packages/protocol/src/index"
+import { fixture, FIXTURE_NOW } from "../../../../../../packages/view/src/fake"
+import type { Data } from "../../../../../../packages/view/src/index"
+import { GARDEN_IN_VIEW } from "../../live"
+import { cardsOn } from "../../outlined"
+import { drawnLiveAt, recordedPresses } from "../../../../test-support/descriptions/seen-live"
+import { drawnWith, portsFor } from "../../../../test-support/descriptions/ports"
+import { boxHeightPx, computedStyleOf, DESKTOP_LIGHT, PHONE_LIGHT } from "../../../../test-support/drawn-style"
+
+afterEach(cleanup)
+
+const MOSS = TendyId.spelled("t-moss")
+
+const columns = (view: ReturnType<typeof drawnLiveAt>["view"]) =>
+  [...view.container.querySelectorAll("[data-column]")].map((column) => [column.getAttribute("data-column"), [...column.querySelectorAll("article h3")].map((name) => name.textContent)])
+
+test("Tendies sets each Tendy working directly inside the garden in view in the column of its state, one that waits on the person or holds something that does first", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
+  expect(view.getByRole("heading", { name: "Working here" })).toBeTruthy()
+  expect(columns(view)).toEqual([
+    ["needs", ["Linden", "Rowan", "Thistle"]],
+    ["idle", ["Willow"]],
+  ])
+  expect(within(view.container.querySelector('[data-column="needs"]') as HTMLElement).getByRole("heading", { name: "Needs you 3" })).toBeTruthy()
+})
+
+test("a card that holds a question from a Tendy inside it carries it in a need box saying who asks, whose Open goes to where it arose, with no Step in beside it", () => {
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
+  const heron = within(view.getAllByRole("article")[1]!)
+  const need = heron.getByText("Maple asks: Let Maple run bun install?").closest("[data-need]") as HTMLElement
+  expect(heron.queryByRole("button", { name: "Step in" })).toBeNull()
+  fireEvent.click(heron.getByRole("button", { name: "Rowan" }))
+  seen.acts.splice(0)
+  fireEvent.click(within(need).getByRole("button", { name: "Open" }))
+  expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-calm-moth") } }])
+})
+
+test("a card with nothing waiting is itself the press into its garden, named by its Tendy, with no Step in row", () => {
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
+  const otter = within(view.getAllByRole("article")[3]!)
+  expect(otter.queryByRole("button", { name: "Step in" })).toBeNull()
+  fireEvent.click(otter.getByRole("button", { name: "Willow" }))
+  expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-dusk-otter") } }])
+})
+
+test("a card's own question is the box's whole text, without its own name again; a call that waits is a box too", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
+  const boxes = (at: number) => [...view.getAllByRole("article")[at]!.querySelectorAll("[data-need]")].map((box) => box.textContent)
+  expect([boxes(0), boxes(2)]).toEqual([["Cap per endpoint, or per plan?Open"], ["Rename Thistle was refused on devbox: Thistle has ended on devboxOpen", "Words to Thistle waits for the link to devboxOpen"]])
+})
+
+test("a card's line is its Tendy's own state, short and quiet, without its column's word", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
+  const line = (at: number) => view.getAllByRole("article")[at]!.querySelector("p")!
+  expect([line(0).textContent, line(1).textContent, line(3).textContent]).toEqual(["1 question · 10m · this machine", "Waits for spec · 1 question · 10m · this machine", "10m · this machine"])
+  expect(line(0).className.split(" ")).toContain("text-muted")
+})
+
+test("a garden with no Tendy working in it draws nothing", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), TendyId.spelled("t-reed"))
+  expect([view.queryByRole("region", { name: "Working here" }), view.container.textContent]).toEqual([null, ""])
+})
+
+test("a card's need box carries the alert glyph, not a small dot", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
+  const box = view.getAllByRole("article")[0]!.querySelector("[data-need]")!
+  expect([box.querySelector("[data-alert-mark]") !== null, box.querySelector("[data-state]")]).toEqual([true, null])
+})
+
+test("each state's Tendies are laid on the plots' own grid, so each card is a plot wide and they sit at the left, not stretched across the paper", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
+  const grids = [...view.container.querySelectorAll("[data-column]")].map((column) => column.querySelector("article")!.parentElement!.className.split(" "))
+  expect(grids.map((grid) => [grid.includes("grid-cols-[repeat(auto-fill,minmax(min(var(--container-plot),100%),1fr))]"), grid.some((name) => name.includes("auto-cols-fr"))])).toEqual([[true, false], [true, false]])
+})
+
+test("a card that changes column while its Say… field is open keeps the field, its words and the id they go under, and Enter sends them once", async () => {
+  const WILLOW = TendyId.spelled("t-dusk-otter")
+  const KANBAN = 'root = Stack("stack", [Tendies("Working here")])'
+  const client = fakeClient({ live: [], reachable: true, stream: [], script: { "tendies.say": () => answered({ kind: "done", done: { delivered: true } }) } })
+  const recorded = recordedPresses(client.call)
+  const at = (data: Data) => portsFor({ data, now: FIXTURE_NOW, here: MOSS, inView: GARDEN_IN_VIEW }, recorded.presses, () => {})
+  const view = drawnWith(KANBAN, at(fixture()))
+  const willow = () => within(view.getByRole("heading", { name: "Willow" }).closest("[data-stop]") as HTMLElement)
+  fireEvent.click(willow().getByRole("button", { name: "Say…" }))
+  fireEvent.change(willow().getByRole("textbox", { name: "Say to Willow" }), { target: { value: "wrap it up" } })
+  const working: Data = { ...fixture(), tendies: fixture().tendies.map((one) => (one.id === WILLOW ? { ...one, state: { kind: "working", verb: "wrapping up" } } : one)) }
+  act(() => view.redraw(KANBAN, at(working)))
+  const field = willow().getByRole("textbox", { name: "Say to Willow" }) as HTMLInputElement
+  expect([field.closest("[data-column]")?.getAttribute("data-column"), field.value]).toEqual(["working", "wrap it up"])
+  await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
+  await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: WILLOW, words: "wrap it up", id: "id-2", goes: "now", files: [], pointed: [] }]))
+})
+
+test("a card whose Tendy changes column right after a line is sent to it still says the line was sent", async () => {
+  const WILLOW = TendyId.spelled("t-dusk-otter")
+  const KANBAN = 'root = Stack("stack", [Tendies("Working here")])'
+  const client = fakeClient({ live: [], reachable: true, stream: [], script: { "tendies.say": () => answered({ kind: "done", done: { delivered: true } }) } })
+  const recorded = recordedPresses(client.call)
+  const at = (data: Data) => portsFor({ data, now: FIXTURE_NOW, here: MOSS, inView: GARDEN_IN_VIEW }, recorded.presses, () => {})
+  const view = drawnWith(KANBAN, at(fixture()))
+  const willow = () => within(view.getByRole("heading", { name: "Willow" }).closest("[data-stop]") as HTMLElement)
+  fireEvent.click(willow().getByRole("button", { name: "Say…" }))
+  fireEvent.change(willow().getByRole("textbox", { name: "Say to Willow" }), { target: { value: "wrap it up" } })
+  await act(async () => void fireEvent.keyDown(willow().getByRole("textbox", { name: "Say to Willow" }), { key: "Enter" }))
+  await waitFor(() => expect(willow().getByRole("status").textContent).toBe("Sent to Willow."))
+  const working: Data = { ...fixture(), tendies: fixture().tendies.map((one) => (one.id === WILLOW ? { ...one, state: { kind: "working", verb: "wrapping up" } } : one)) }
+  act(() => view.redraw(KANBAN, at(working)))
+  expect([willow().getByRole("status").closest("[data-column]")?.getAttribute("data-column"), willow().getByRole("status").textContent]).toEqual(["working", "Sent to Willow."])
+})
+
+test("on a touch screen a card's line saying how many more wait inside is at least 40 px tall", () => {
+  const data = fixture()
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', { ...data, waiting: [...data.waiting, { ...data.waiting[0]!, id: "call-9" }] }, MOSS)
+  const more = view.getByRole("button", { name: "and 1 more inside" })
+  expect(boxHeightPx(more, PHONE_LIGHT) >= 40).toBe(true)
+})
+
+test("Working here lays the Tendies of each state side by side in one grid, as Home lays the gardens growing in it", () => {
+  const laidIn = (element: Element): Element => (["grid", "flex"].includes(computedStyleOf(element.parentElement!, DESKTOP_LIGHT).get("display") ?? "") ? element.parentElement! : laidIn(element.parentElement!))
+  const layoutOf = (view: ReturnType<typeof drawnLiveAt>["view"]) => {
+    const cards = view.getAllByRole("article")
+    const holder = laidIn(cards[0]!)
+    return [computedStyleOf(holder, DESKTOP_LIGHT).get("display"), holder.className === laidIn(cards[1]!).className && holder === laidIn(cards[1]!), holder.className]
+  }
+  const working = layoutOf(drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS).view)
+  cleanup()
+  const growing = layoutOf(drawnLiveAt('root = Stack("stack", [Plots("Growing here", "cards")])', fixture(), TendyId.spelled("t-juniper")).view)
+  expect(working).toEqual(growing)
+})
+
+test("a garden's card says how many questions wait in it, first on its state line, and the Needs you band still counts the gardens", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
+  const lines = view.getAllByRole("article").map((card) => [card.querySelector("h3")!.textContent, [...card.querySelectorAll("p")].map((line) => line.textContent).join(" / ")])
+  expect([lines, view.container.querySelector('[data-column="needs"] h4')!.textContent]).toEqual([
+    [
+      ["Linden", "1 question · 10m · this machine"],
+      ["Rowan", "Waits for spec · 1 question · 10m · this machine"],
+      ["Thistle", "1 question · 10m · this machine"],
+      ["Willow", "10m · this machine"],
+    ],
+    "Needs you3",
+  ])
+})
+
+test("Working here holds its heading and the Needs you band in its card, and the other bands follow it in their own part, so a note can stand between them", () => {
+  const bandsIn = (element: Element | null) => (element === null ? null : [...element.querySelectorAll("[data-column]")].map((band) => band.getAttribute("data-column")))
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
+  const card = view.container.querySelector("[data-tendies]")!
+  const more = view.container.querySelector("[data-tendies-more]")
+  const split = [bandsIn(card), card.querySelector("h3")?.textContent, bandsIn(more), card.nextElementSibling === more, more?.getAttribute("data-card-rest")]
+  cleanup()
+  const idle: Data = { ...fixture(), asks: [], waiting: [], tendies: fixture().tendies.map((one) => ({ ...one, state: { kind: "idle" } })) }
+  const whole = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', idle, MOSS).view
+  expect([split, [bandsIn(whole.container.querySelector("[data-tendies]")), whole.container.querySelector("[data-tendies-more]")]]).toEqual([
+    [["needs"], "Working here", ["idle"], true, "Working here"],
+    [["idle"], null],
+  ])
+})
+
+test("the rest of Working here is a card of its own for seen marks, so seeing it never marks the Needs you card above it as seen", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
+  const keys = cardsOn(view.container).map((one) => one.region)
+  expect([keys.length, new Set(keys).size, keys[0]]).toEqual([2, 2, "Working here"])
+})

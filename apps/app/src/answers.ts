@@ -1,0 +1,123 @@
+import { isRefused, isWaits, type Call, type Called, type Refused, type Waits } from "../../../packages/client/src/index"
+import { REPOSITORY, type AgainAnswer, type ArchivedLine, type DaemonReport, type ListedSetting, type MachineLink } from "../../../packages/protocol/src/index"
+import { openFieldsOf, type OpenFields, type PressShown } from "../../../packages/view/src/index"
+import type { Answer } from "../../../packages/protocol/src/index"
+import type { Answering, ArchiveAnswer, ArchivedAnswer, ChangeAnswer, CommentAnswer, LinksAnswer, PressAnswer, ReportAnswer, RepositoryAnswer, SayAnswer, SettingsAnswer, TellAnswer } from "./descriptions/acts"
+import { foldersListed } from "./kit/folder-picker"
+import { asked, FAILED } from "./asked"
+import { noticeOf, outcomeOf } from "./outcome"
+import { DELETE_REFUSED, noticeOr, READ_FAILED, RESTORE_REFUSED } from "./archive/restore"
+
+const GIVE_UP_REFUSED = "Tend could not give up this worktree."
+
+const unreadWords = (tool: string, why: string): string => `The daemon that hosts this board could not say what ${tool}'s fields take, so this press cannot be filled in: ${why}`
+
+const pressAnswerOf = (called: Called<"boards.press">): PressAnswer => {
+  if (isRefused(called)) return { kind: "refused", words: called.why }
+  if (isWaits(called)) return { kind: "refused", words: `It waits until ${called.machine} can be reached, and did not run.` }
+  if (called.kind === "refused") return { kind: "refused", words: called.refusal.why }
+  if (called.kind === "queued") return { kind: "waits", waitsFor: called.condition.waitsFor }
+  return { kind: "ran" }
+}
+
+const againOf = (called: Called<"boards.again">): AgainAnswer => {
+  if (isRefused(called)) return { kind: "refused", words: called.why }
+  if (isWaits(called)) return { kind: "refused", words: `It waits until ${called.machine} can be reached, and was not read.` }
+  return called
+}
+
+const fieldsOf = (press: PressShown, read: Called<"boards.fields">): OpenFields => {
+  if (isRefused(read)) return { kind: "unread", words: unreadWords(press.tool, read.why) }
+  if (isWaits(read)) return { kind: "unread", words: unreadWords(press.tool, `it waits until ${read.machine} can be reached`) }
+  return openFieldsOf(press, read)
+}
+
+const tellAnswerOf = (called: Called<"boards.tell">, words: string): TellAnswer => {
+  if (isRefused(called)) return { kind: "refused", why: called.why }
+  if (isWaits(called)) return { kind: "refused", why: `It waits until ${called.machine} can be reached, and was not sent.` }
+  if (called.kind === "refused") return { kind: "refused", why: called.refusal.why }
+  if (called.kind === "queued") return { kind: "waiting", words, waitsFor: called.condition.waitsFor }
+  return { kind: "sent", words }
+}
+
+const repositoryAnswerOf = (called: Answer | Refused | Waits): RepositoryAnswer => {
+  if (isWaits(called)) return { kind: "waits", machine: called.machine }
+  const outcome = outcomeOf(called)
+  if (outcome.kind === "refused") return { kind: "refused", why: outcome.why }
+  if (outcome.kind !== "answer") return { kind: "queued", waitsFor: outcome.waitsFor }
+  if (outcome.answer.kind === "refused") return { kind: "refused", why: outcome.answer.refusal.why }
+  if (outcome.answer.kind === "queued") return { kind: "queued", waitsFor: outcome.answer.condition.waitsFor }
+  return { kind: "set" }
+}
+
+const commentAnswerOf = <A>(called: A | Refused | Waits): CommentAnswer => {
+  const outcome = outcomeOf(called)
+  return outcome.kind === "refused" ? { kind: "refused", why: outcome.why } : { kind: "done" }
+}
+
+const sayAnswerOf = (called: Answer | Refused | Waits): SayAnswer => {
+  const outcome = outcomeOf(called)
+  if (outcome.kind === "refused") return { kind: "refused", why: outcome.why }
+  if (outcome.kind === "waits") return { kind: "waits", waitsFor: outcome.waitsFor }
+  if (outcome.answer.kind === "refused") return { kind: "refused", why: outcome.answer.refusal.why }
+  if (outcome.answer.kind === "queued") return { kind: "waits", waitsFor: outcome.answer.condition.waitsFor }
+  return { kind: "sent" }
+}
+
+const linksAnswerOf = (called: Called<"machines.links">): LinksAnswer => {
+  const outcome = outcomeOf<readonly MachineLink[]>(called)
+  return outcome.kind === "answer" ? { kind: "read", links: outcome.answer } : { kind: "unread" }
+}
+
+const reportAnswerOf = (called: Called<"daemon.report">): ReportAnswer => {
+  const outcome = outcomeOf<DaemonReport>(called)
+  return outcome.kind === "answer" ? { kind: "read", report: outcome.answer } : { kind: "refused", why: outcome.why }
+}
+
+const archiveAnswerOf = (called: Called<"tendies.archived">): ArchiveAnswer => {
+  const outcome = outcomeOf<readonly ArchivedLine[]>(called)
+  if (outcome.kind === "answer") return { kind: "read", lines: outcome.answer }
+  return { kind: "refused", why: outcome.why.length > 0 ? outcome.why : READ_FAILED }
+}
+
+const archivedAnswerOf = (called: Answer | Refused | Waits, fallback: string): ArchivedAnswer => {
+  const why = noticeOr(called, fallback)
+  return why === null ? { kind: "done" } : { kind: "refused", why }
+}
+
+export const settingsAnswerOf = (called: readonly ListedSetting[] | Refused | Waits): SettingsAnswer => {
+  const outcome = outcomeOf(called)
+  return outcome.kind === "answer" ? { kind: "read", listed: outcome.answer } : { kind: "refused", why: outcome.why }
+}
+
+export const changeAnswerOf = (called: Answer | Refused | Waits): ChangeAnswer => {
+  if (isWaits(called)) return { kind: "waits", machine: called.machine }
+  const why = noticeOf(called)
+  return why === null ? { kind: "done" } : { kind: "refused", why }
+}
+
+const unreadSettings = (why: string): SettingsAnswer => ({ kind: "refused", why: `${FAILED}: ${why}` })
+
+export const answersOn = (call: Call): Answering => ({
+  pressBoard: ({ on, press, input }) => asked(() => call("boards.press", { board: on.board, region: on.region, at: press.at, label: press.label, tool: press.tool, input }), pressAnswerOf, (why) => ({ kind: "refused", words: `This press failed before the daemon answered: ${why}` })),
+  readFields: ({ on, press }) => asked(() => call("boards.fields", { board: on.board, tool: press.tool }), (read) => fieldsOf(press, read), (why) => ({ kind: "unread", words: unreadWords(press.tool, `${FAILED}: ${why}`) })),
+  tellBoard: ({ on, words }) => asked(() => call("boards.tell", { board: on.board, region: on.region, words }), (called) => tellAnswerOf(called, words), (why) => ({ kind: "refused", why: `The page's words failed before the daemon answered: ${why}` })),
+  setRepository: ({ garden, value }) => asked(() => call("settings.write", { tendy: garden, id: REPOSITORY, path: [], value }), repositoryAnswerOf, (why) => ({ kind: "refused", why: `The repository was not set: ${FAILED}: ${why}` })),
+  browseFolders: ({ garden, at }) => foldersListed(call, { kind: "garden", garden }, at),
+  replyComment: ({ thread, body }) => asked(() => call("comments.reply", { thread, body }), commentAnswerOf, (why) => ({ kind: "refused", why: `The reply was not sent: ${FAILED}: ${why}` })),
+  deleteComment: ({ thread }) => asked(() => call("comments.delete", { thread }), commentAnswerOf, (why) => ({ kind: "refused", why: `The comment was not deleted: ${FAILED}: ${why}` })),
+  clearComments: ({ tendy }) => asked(() => call("comments.clear", { tendy }), commentAnswerOf, (why) => ({ kind: "refused", why: `The resolved comments were not cleared: ${FAILED}: ${why}` })),
+  resolveComment: ({ thread, resolved }) => asked(() => call("comments.resolve", { thread, resolved }), commentAnswerOf, (why) => ({ kind: "refused", why: `The thread was not ${resolved ? "resolved" : "reopened"}: ${FAILED}: ${why}` })),
+  sayTo: ({ tendy, words, id }) => asked(() => call("tendies.say", { tendy, words, id, goes: "now", files: [], pointed: [] }), sayAnswerOf, (why) => ({ kind: "refused", why: `Your line was not sent: ${FAILED}: ${why}` })),
+  readLinks: () => asked(() => call("machines.links", {}), linksAnswerOf, () => ({ kind: "unread" })),
+  readArchive: () => call("tendies.archived", {}).then(archiveAnswerOf),
+  restoreTendy: ({ tendy }) => call("tendies.restore", { tendy }).then((called) => archivedAnswerOf(called, RESTORE_REFUSED)),
+  forgetTendy: ({ tendy }) => call("tendies.forget", { tendy }).then((called) => archivedAnswerOf(called, DELETE_REFUSED)),
+  readAgain: ({ on, source }) => asked(() => call("boards.again", { board: on.board, source }), againOf, (why) => ({ kind: "refused", words: `Again failed before the daemon answered: ${why}` })),
+  readReport: ({ machine }) => asked(() => call("daemon.report", { machine }), reportAnswerOf, (why) => ({ kind: "refused", why: `${FAILED}: ${why}` })),
+  viewBoard: ({ garden, view }) => asked(() => call("boards.view", { garden, view }), commentAnswerOf, (why) => ({ kind: "refused", why: `${FAILED}: ${why}` })),
+  giveUpWorktree: ({ machine, owner }) => call("worktrees.giveUp", { machine, owner }).then((called) => archivedAnswerOf(called, GIVE_UP_REFUSED)),
+  readSettings: ({ garden }) => (garden === "home" ? asked(() => call("settings.list", {}), settingsAnswerOf, unreadSettings) : asked(() => call("tendies.settings", { tendy: garden }), settingsAnswerOf, unreadSettings)),
+  findWords: ({ garden, texts }) => asked(() => call("words.find", { garden, texts }), (called) => (isRefused(called) || isWaits(called) ? null : called), () => null),
+  changeSettings: ({ garden, changes }) => asked(() => call("settings.change", { garden, changes }), changeAnswerOf, (why) => ({ kind: "refused", why: `${FAILED}: ${why}` })),
+})

@@ -1,0 +1,44 @@
+import { cx, Icon, type IconName } from "./icons"
+import { FOCUS_RING, NAV_GLYPH } from "./primitives"
+import { Tip } from "./tip"
+
+export type GlyphLook = "quiet" | "filled" | "square" | "cell" | "row" | "tree"
+
+const QUIET = cx(
+  "bg-transparent text-muted hover:bg-hover hover:text-ink",
+  "aria-[current=page]:bg-selected aria-[current=page]:text-ink aria-pressed:bg-selected aria-pressed:text-ink data-[popup-open]:bg-selected data-[popup-open]:text-ink",
+  "aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted disabled:hover:bg-transparent disabled:hover:text-muted",
+)
+
+const ROUND = "size-[26px] rounded-full touch:size-11"
+
+const LOOKS: Readonly<Record<GlyphLook, string>> = {
+  quiet: cx(ROUND, "min-w-6 shrink-[10000]", QUIET),
+  filled: cx(ROUND, "flex-none bg-ink text-paper"),
+  square: cx("size-7 flex-none rounded-press touch:size-11", QUIET),
+  cell: cx("h-7.5 min-w-0 flex-1 rounded-press touch:h-11", QUIET),
+  row: cx("size-6 flex-none rounded-press touch:size-11", QUIET),
+  tree: "relative -mx-[5px] size-6 flex-none rounded-press bg-transparent hover:bg-chip touch:before:absolute touch:before:-inset-[10px]",
+}
+
+export const glyphPressClass = (look: GlyphLook): string =>
+  cx("inline-flex cursor-pointer items-center justify-center border-0 p-0 disabled:cursor-default disabled:opacity-40", LOOKS[look], FOCUS_RING)
+
+export function GlyphPress({ glyph, words, keys, look, current, disabled, onPress }: { readonly glyph: IconName; readonly words: string; readonly keys: string | null; readonly look: GlyphLook; readonly current: boolean; readonly disabled: boolean; readonly onPress: () => void }) {
+  return (
+    <Tip text={words} keys={keys}>
+      <button
+        type="button"
+        aria-label={words}
+        aria-current={current ? "page" : undefined}
+        aria-disabled={disabled}
+        className={cx(glyphPressClass(look), "aria-disabled:cursor-default aria-disabled:opacity-40")}
+        onClick={() => {
+          if (!disabled) onPress()
+        }}
+      >
+        <Icon name={glyph} size={NAV_GLYPH} />
+      </button>
+    </Tip>
+  )
+}

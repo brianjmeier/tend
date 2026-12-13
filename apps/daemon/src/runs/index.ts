@@ -1,0 +1,358 @@
+import type { Hand, ProgramName, ProgramTools, Skill, TendyId } from "../../../../packages/protocol/src/index"
+import { programOf, type Adapters } from "../../../../packages/programs/src/adapters"
+import type { SpentSign } from "../../../../packages/programs/src/spent"
+import { chosenEntry, type Here, type ProgramEntry } from "../../../../packages/programs/src/entries"
+import { gated, programToolsRefusal, sameRoute, tendGuidance, type Capabilities, type Handover, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits, type Opening, type Guidance } from "../../../../packages/programs/src/index"
+import { liveRun, RunId, type Run, type RunEnd } from "../../../../packages/programs/src/run"
+import { serverName } from "../../../../packages/programs/src/server"
+import { isOpening, skillDescription, skillText } from "../../../../packages/tend/src/role"
+import { nowAt, tokenOf, type Files, type World } from "../../../../packages/world/src/index"
+import type { DaemonScope } from "../scope/daemon-runtime"
+import { ownTask, type Report } from "../scope/task"
+import type { HandOffWhy } from "../turns/index"
+
+export type Helper = { readonly command: string; readonly args: readonly string[] }
+
+export type RunsOptions = {
+  readonly world: World
+  readonly adapters: Adapters
+  readonly here: Here
+  readonly entries: (tendy: TendyId) => readonly ProgramEntry[]
+  readonly spent: (tendy: TendyId) => readonly SpentSign[]
+  readonly scope: DaemonScope
+  readonly report: Report
+  readonly under: string
+  readonly socket: string
+  readonly helper: Helper
+  readonly opened: (tendy: TendyId, run: RunId, running: Running, can: Capabilities, limits: TurnLimits, on: Route) => void
+  readonly fresh: (tendy: TendyId, why: HandOffWhy, folder: string) => Promise<void>
+  readonly carry: (tendy: TendyId) => void
+  readonly answer: (tendy: TendyId) => ProgramTools
+  readonly noSignIn: (route: Route) => Promise<string | null>
+}
+
+export type Holding = { readonly token: ResumeToken; readonly program: ProgramName; readonly server: string | null }
+
+export type Launching = {
+  readonly tendy: TendyId
+  readonly tools: readonly string[]
+  readonly worktree: string | null
+  readonly skills: readonly Skill[]
+  readonly brief: string
+  readonly route: Route
+  readonly home: Route
+  readonly resume: Holding | null
+  readonly history: History
+}
+
+export type History = "new" | "kept" | "wentBack" | "forked" | "moved"
+
+export type RunRecord = Run & { readonly built: Launching; readonly leftFrom: Route | null }
+
+export type Launched = { readonly kind: "launched"; readonly run: RunId } | { readonly kind: "refused"; readonly why: string }
+
+export type Runs = {
+  launch(launching: Launching): Promise<Launched>
+  replace(tendy: TendyId, to: Route, handover: Handover): Promise<Launched>
+  live(tendy: TendyId): RunRecord | null
+  launching(tendy: TendyId): Promise<void> | null
+  over(run: RunId): Promise<void>
+  end(tendy: TendyId, by: Hand): Promise<void>
+  holder(credential: string): TendyId | null
+  all(): readonly RunRecord[]
+  forks(tendy: TendyId, route: Route): boolean
+  accepting(): boolean
+}
+
+type Continuing = { readonly kind: "continue"; readonly token: ResumeToken; readonly server: string | null } | { readonly kind: "fresh"; readonly why: HandOffWhy }
+
+const continuing = (holding: Holding | null, from: ProgramName | null, to: ProgramName): Continuing => {
+  if (holding !== null && holding.program === to) return { kind: "continue", token: holding.token, server: holding.server }
+  const was = holding?.program ?? from
+  if (was !== null && was !== to) return { kind: "fresh", why: { kind: "moved", from: was, to } }
+  return { kind: "fresh", why: { kind: "unnamed", on: to } }
+}
+
+type Started = { readonly kind: "launched"; readonly run: RunId } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "not-started"; readonly why: string }
+
+const resumeOf = (going: Continuing): LaunchPlan["resume"] => (going.kind === "continue" ? { kind: "continue", token: going.token } : null)
+
+const plannedOf = (history: History, going: Continuing): LaunchPlan["resume"] => (history === "forked" && going.kind === "continue" ? { kind: "fork", token: going.token } : resumeOf(going))
+
+const forkRefusal = (holding: Holding | null, to: ProgramName): string =>
+  holding === null ? "there is no conversation to fork" : `a conversation is one program's: this one is ${holding.program}'s, and the launch runs on ${to}`
+
+const whyOf = (going: Continuing): HandOffWhy | null => (going.kind === "fresh" ? going.why : null)
+
+const owedOf = (history: History, going: Continuing, on: ProgramName): HandOffWhy | null => {
+  if (history === "new") return null
+  if (history === "wentBack" && going.kind === "fresh") return { kind: "wentBack" }
+  if (history === "moved" && going.kind === "fresh") return { kind: "rehomed", on }
+  return whyOf(going)
+}
+
+export const TOKEN_VARIABLE = "TEND_TENDY_TOKEN"
+
+const CREDENTIAL_BYTES = 32
+
+const briefed = (brief: string): readonly string[] => (brief.trim() === "" ? [] : [`Your brief: ${brief}`])
+
+const openingOf = (skills: readonly Skill[], programTools: ProgramTools): Opening => {
+  const opening = skills.find(isOpening)
+  if (opening === undefined) return { kind: "none" }
+  return programTools === "none" ? { kind: "inline", body: skillText(opening) } : { kind: "open" }
+}
+
+export const opensRole = (skills: readonly Skill[], programTools: ProgramTools): boolean => openingOf(skills, programTools).kind === "open"
+
+const skillInWords = (skill: Skill): string => `Your skill ${skill.name}, in full: your role holds none of your program's own tools, so the skill reaches you here instead of as a file to open.\n\n${skill.body}`
+
+export const launchGuidance = (launching: Pick<Launching, "tools" | "skills" | "brief">, programTools: ProgramTools): Guidance => {
+  const others = launching.skills.filter((skill) => !isOpening(skill))
+  const guidance = tendGuidance({ tools: launching.tools, opening: openingOf(launching.skills, programTools), skills: programTools === "none" ? [] : others.map((skill) => ({ name: String(skill.name), description: skillDescription(skill) })) })
+  return { items: [...guidance.items, ...briefed(launching.brief), ...(programTools === "none" ? others.map(skillInWords) : [])] }
+}
+
+export const workFolder = (files: Pick<Files, "createDirAll">, under: string) =>
+  async (tendy: TendyId, worktree: string | null): Promise<string> => {
+    const folder = worktree ?? `${under}/work/${tendy}`
+    if (worktree === null) await files.createDirAll(folder)
+    return folder
+  }
+
+export const runs = (options: RunsOptions): Runs => {
+  const { world, adapters, here, entries, scope, report, under, socket, helper, opened, fresh, carry, answer } = options
+  const workIn = workFolder(world.files, under)
+  const records: RunRecord[] = []
+  const credentials = new Map<string, TendyId>()
+  const starting = new Map<TendyId, Promise<void>>()
+  const enders = new Map<RunId, (why: RunEnd) => void>()
+  const over = new Map<RunId, Promise<void>>()
+
+  const update = (id: RunId, change: (run: RunRecord) => RunRecord): void => {
+    const index = records.findIndex((run) => run.id === id)
+    if (index >= 0) records[index] = change(records[index]!)
+  }
+  const credential = (): string => tokenOf(world.random, CREDENTIAL_BYTES)
+
+  const helpers = (token: string, program: Program): { readonly mcp: McpServer; readonly hook: Hook | null } => {
+    const env = { [TOKEN_VARIABLE]: token }
+    return {
+      mcp: { command: helper.command, args: [...helper.args, "mcp", "--socket", socket], env },
+      hook: gated(program.can()) ? { command: helper.command, args: [...helper.args, "hook", "--socket", socket, "--kind", program.kind], env } : null,
+    }
+  }
+
+  const programFor = (tendy: TendyId, route: Route): Program | string => {
+    const chosen = chosenEntry(entries(tendy), here, route.program)
+    return chosen.kind === "chosen" ? programOf(adapters, { world, homes: `${under}/homes`, spent: () => options.spent(tendy) }, chosen.entry) : chosen.why
+  }
+
+  const forks = (tendy: TendyId, route: Route): boolean => {
+    const program = programFor(tendy, route)
+    return typeof program !== "string" && program.can().fork
+  }
+
+  const folderOf = async (run: RunId): Promise<string> => {
+    const folder = `${under}/runs/${run}`
+    await world.files.createDirAll(folder)
+    return folder
+  }
+
+  const serverOf = (going: Continuing): string => (going.kind === "continue" && going.server !== null ? going.server : serverName(world.random))
+
+  const planFor = async (run: RunId, launching: Launching, programTools: ProgramTools, token: string, program: Program, resume: LaunchPlan["resume"], server: string): Promise<LaunchPlan> => {
+    return {
+      cwd: await workIn(launching.tendy, launching.worktree),
+      folder: await folderOf(run),
+      guidance: launchGuidance(launching, programTools),
+      skills: programTools === "none" ? [] : launching.skills,
+      route: launching.route,
+      ...helpers(token, program),
+      resume,
+      server,
+      programTools,
+    }
+  }
+
+  const ended = (run: RunId, token: string, why: RunEnd): void => {
+    credentials.delete(token)
+    enders.delete(run)
+    update(run, (record) => (record.ended === null ? { ...record, ended: { at: nowAt(world.clock), why } } : record))
+  }
+
+  const held = async (tendy: TendyId, work: () => Promise<Launched>): Promise<Launched> => {
+    if (!scope.accepting) return { kind: "refused", why: "the daemon is stopping" }
+    const done = Promise.withResolvers<void>()
+    starting.set(tendy, done.promise)
+    try {
+      return await work()
+    } finally {
+      if (starting.get(tendy) === done.promise) starting.delete(tendy)
+      done.resolve()
+    }
+  }
+
+  const live = (tendy: TendyId): RunRecord | null => records.find((run) => run.tendy === tendy && run.ended === null) ?? null
+
+  const launch = async (launching: Launching): Promise<Launched> => {
+    const { tendy } = launching
+    if (liveRun(records, tendy) !== null || starting.has(tendy)) return { kind: "refused", why: `${tendy} has a live run already` }
+    const program = programFor(tendy, launching.route)
+    if (typeof program === "string") return { kind: "refused", why: program }
+    const going = continuing(launching.resume, null, launching.route.program)
+    if (launching.history === "forked" && going.kind === "fresh") return { kind: "refused", why: forkRefusal(launching.resume, launching.route.program) }
+    return held(tendy, async () => {
+      const id = RunId.spelled(`run-${world.ids.mint()}`)
+      const token = credential()
+      return opening(id, program, launching, plannedOf(launching.history, going), serverOf(going), token, sameRoute(launching.route, launching.home) ? null : launching.home, owedOf(launching.history, going, launching.route.program))
+    })
+  }
+
+  const replace = async (tendy: TendyId, to: Route, handover: Handover): Promise<Launched> => {
+    const was = live(tendy)
+    if (was === null) return { kind: "refused", why: `${tendy} has no live run to move` }
+    if (starting.has(tendy)) return { kind: "refused", why: `${tendy} is being launched already` }
+    const program = programFor(tendy, to)
+    if (typeof program === "string") return { kind: "refused", why: program }
+    const unsigned = await options.noSignIn(to)
+    if (unsigned !== null) return { kind: "refused", why: unsigned }
+    const going: Continuing =
+      handover.kind === "written"
+        ? { kind: "fresh", why: { kind: "written", from: was.plan.route.program, to: to.program, words: handover.words } }
+        : continuing(was.token === null ? null : { token: was.token, program: was.plan.route.program, server: was.plan.server }, was.plan.route.program, to.program)
+    return held(tendy, async () => {
+      const id = RunId.spelled(`run-${world.ids.mint()}`)
+      const token = credential()
+      const launched = await opening(id, program, { ...was.built, route: to }, resumeOf(going), serverOf(going), token, sameRoute(to, was.built.home) ? null : was.plan.route, whyOf(going))
+      if (launched.kind === "launched") {
+        update(was.id, (record) => ({ ...record, ended: { at: nowAt(world.clock), why: { kind: "replaced", by: id } } }))
+        enders.get(was.id)?.({ kind: "replaced", by: id })
+      }
+      return launched
+    })
+  }
+
+  const opening = async (id: RunId, program: Program, built: Launching, resume: LaunchPlan["resume"], server: string, token: string, leftFrom: Route | null, why: HandOffWhy | null): Promise<Launched> => {
+    const programTools = answer(built.tendy)
+    const unfit = programToolsRefusal(programTools, program)
+    if (unfit !== null) return { kind: "refused", why: unfit }
+    const plan = await planFor(id, built, programTools, token, program, resume, server)
+    const launched = await started(id, program, built, plan, token, leftFrom)
+    if (launched.kind === "not-started" && plan.resume?.kind === "continue") return reopened(program, built, plan.route.program, leftFrom, launched.why)
+    if (launched.kind === "not-started") return { kind: "refused", why: `${program.name} did not start: ${launched.why}` }
+    if (launched.kind === "launched" && why !== null) await fresh(built.tendy, why, plan.folder)
+    return launched
+  }
+
+  const reopened = async (program: Program, built: Launching, on: ProgramName, leftFrom: Route | null, why: string): Promise<Launched> => {
+    const id = RunId.spelled(`run-${world.ids.mint()}`)
+    return opening(id, program, built, null, serverName(world.random), credential(), leftFrom, { kind: "unreopened", on, why })
+  }
+
+  const reopenAfter = (program: Program, built: Launching, on: ProgramName, leftFrom: Route | null): Promise<void> =>
+    held(built.tendy, () => reopened(program, built, on, leftFrom, "it ended before its first turn"))
+      .then((launched) => {
+        if (launched.kind === "refused") report(`launching ${built.tendy} on a new conversation after ${program.name} could not reopen its own`, new Error(launched.why))
+        else carry(built.tendy)
+      })
+      .catch((error: unknown) => report(`launching ${built.tendy} on a new conversation after ${program.name} could not reopen its own`, error))
+
+  const started = async (id: RunId, program: Program, built: Launching, plan: LaunchPlan, token: string, leftFrom: Route | null): Promise<Started> => {
+    const tendy = built.tendy
+    const outcome = Promise.withResolvers<Started>()
+    ownTask(scope, `the run ${id} of ${tendy}`, report, async (signal) => {
+      const replaced = new AbortController()
+      const ending = AbortSignal.any([signal, replaced.signal])
+      credentials.set(token, tendy)
+      const launched = await program.launch(plan, ending).catch((error: unknown) => ({ kind: "invalid", why: String(error) }) as const)
+      if (launched.kind !== "running") {
+        credentials.delete(token)
+        outcome.resolve({ kind: "not-started", why: launched.why })
+        return
+      }
+      records.push({ id, tendy, plan, startedAt: nowAt(world.clock), token: null, ended: null, built, leftFrom })
+      let exit: RunEnd = { kind: "exited", code: null }
+      let turned = false
+      const reopening = Promise.withResolvers<void>()
+      const reopens = (): boolean => plan.resume !== null && !turned && !ending.aborted && exit.kind === "exited"
+      const finished = Promise.withResolvers<void>()
+      over.set(id, finished.promise)
+      enders.set(id, (why) => {
+        exit = why
+        replaced.abort()
+      })
+      const read = Promise.withResolvers<void>()
+      const seen = (event: ProgramEvent): void => {
+        if (event.kind === "resumable") update(id, (record) => ({ ...record, token: event.token }))
+        if (event.kind === "exited" && exit.kind === "exited") exit = { kind: "exited", code: event.code }
+        if (event.kind === "turn-started") turned = true
+        if (event.kind === "exited" && reopens()) starting.set(tendy, reopening.promise)
+      }
+      const inner = launched.running
+      const watched: Running = {
+        deliver: async (delivery) => {
+          const answer = await inner.deliver(delivery)
+          if (answer.kind === "gone" && reopens()) starting.set(tendy, reopening.promise)
+          return answer
+        },
+        stop: () => inner.stop(),
+        answer: (asked, answer) => inner.answer(asked, answer),
+        compact: (keep) => inner.compact(keep),
+        events: async function* () {
+          try {
+            for await (const event of inner.events()) {
+              seen(event)
+              yield event
+            }
+          } catch (error) {
+            read.resolve()
+            throw error
+          }
+          read.resolve()
+        },
+      }
+      const stopped = new Promise<void>((resolve) => {
+        if (ending.aborted) resolve()
+        ending.addEventListener("abort", () => resolve(), { once: true })
+      })
+      try {
+        try {
+          opened(tendy, id, watched, program.can(), program.limits(), plan.route)
+        } catch (error) {
+          outcome.resolve({ kind: "refused", why: `the run's conversation did not open: ${String(error)}` })
+          throw error
+        }
+        outcome.resolve({ kind: "launched", run: id })
+        await Promise.race([read.promise, stopped])
+      } finally {
+        ended(id, token, signal.aborted ? { kind: "stopped", by: { kind: "tend" } } : exit)
+        over.delete(id)
+        finished.resolve()
+      }
+      if (reopens()) await reopenAfter(program, built, plan.route.program, leftFrom)
+      if (starting.get(tendy) === reopening.promise) starting.delete(tendy)
+      reopening.resolve()
+    })
+    return outcome.promise
+  }
+
+  return {
+    launch,
+    replace,
+    live,
+    launching: (tendy) => starting.get(tendy) ?? null,
+    over: (run) => over.get(run) ?? Promise.resolve(),
+    end: async (tendy, by) => {
+      const run = live(tendy)
+      if (run === null) return
+      const finishing = over.get(run.id) ?? Promise.resolve()
+      enders.get(run.id)?.({ kind: "stopped", by })
+      await finishing
+    },
+    holder: (token) => credentials.get(token) ?? null,
+    forks,
+    accepting: () => scope.accepting,
+    all: () => [...records],
+  }
+}

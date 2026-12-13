@@ -1,0 +1,21 @@
+{
+  "target": "_blank",
+  "words": {
+    "sandbox": "allow-same-origin",
+    "policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+  },
+  "scripted": {
+    "sandbox": "allow-scripts",
+    "policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:"
+  },
+  "object": "tend",
+  "told": [
+    "A scripted page is one html document whose own scripts run, sealed in a frame: it reaches no network, not the board around it, no other page and no credential.",
+    "Its <script> elements run as you wrote them. Inline handlers such as onclick, and javascript: links, do not run: attach handlers with addEventListener.",
+    "A script element it adds while running runs only if it carries the nonce Tend wrote on the page's scripts: read document.currentScript.nonce at the top of a script, and set it on the one you add.",
+    "eval, new Function and setTimeout given a string do not run.",
+    "Nothing loads from an address: no script src, stylesheet, font, image, fetch or socket. Write everything into the page; only an image may be a data: address. Fonts do not load at all, not even from a data: address, so name the fonts the system has.",
+    "Two things reach outside the page, through the object tend that Tend puts in it, and only the ones you declared: tend.press(label) asks the person to press one of your declared presses, which Tend draws under the page with what it runs, and only the person's own click on it runs it; tend.tell(words) sends you words, marked as written by the page's script and never as the person's.",
+    "Each returns a promise that rejects with Tend's words when Tend refuses. tend.press resolves once Tend shows the press. tend.tell resolves once Tend has handed you the words, or kept them for you while you sleep. A page sends you one letter at a time: until a turn of yours has taken its last words and ended, and while its last tend.tell has not answered, tend.tell is refused. Its words are at most 16,384 bytes of UTF-8."
+  ]
+}

@@ -1,0 +1,171 @@
+import { useEffect, useRef, useState, type KeyboardEvent } from "react"
+
+import { isRecord, type ItemField, type Json, type ListControl, type ListedSetting, type ListItem } from "../../../../packages/protocol/src/index"
+import { ageOf } from "../../../../packages/view/src/age"
+import { kindCalledOf } from "../../../../packages/view/src/item-fields"
+import { programOffersOf, type ProgramOffer, type ProgramsRead } from "../../../../packages/view/src/set-up"
+import { machineHeadingOf } from "../../../../packages/view/src/machines"
+import { cx, Icon } from "../kit/icons"
+import { listedShown, ProgramMark, READING_NAME } from "../kit/program-mark"
+import { Press, pressClass } from "../kit/primitives"
+import type { Notice } from "../kit/refusal"
+import { failedLast, type Picks } from "../kit/route-picker"
+import { Switch } from "../kit/switch"
+import { offersOf, type GardenRowAt, type RowAt } from "./row-at"
+import type { DeclaredState } from "./use-declared"
+import { shownItems } from "./edits"
+import { AddableRows, type Adding } from "./list-items"
+import { ItemEntry, NO_EXTRA, NOTHING_FIXED, useReadings } from "./item-entry"
+import { textOf, type MachinePicks } from "./machine-picks"
+import { Note } from "./note"
+import { RecordLine, RemovePress } from "../kit/records"
+import { MARK } from "./row"
+
+export const countWords = (count: number): string => (count === 1 ? "1 model" : `${count} models`)
+
+const stateWords = (picks: Picks | undefined, name: string, now: number): { readonly words: string; readonly failed: boolean } => {
+  if (picks === undefined || picks.kind === "reading") return { words: "Reading what it offers…", failed: false }
+  if (picks.kind === "refused") return { words: `What it offers could not be read: ${picks.why}`, failed: true }
+  const models = picks.pickable.entries.find((entry) => entry.name === name)?.models ?? null
+  if (models === null) return { words: "Not asked for its models yet", failed: false }
+  if (failedLast(models) && models.failed !== null) return { words: `Its last ask for models failed: ${models.failed.why}`, failed: true }
+  const listed = models.listed
+  return listed === null ? { words: "Not asked for its models yet", failed: false } : { words: `Offers ${countWords(listed.models.length)} · checked ${ageOf(listed.at, now)} ago`, failed: false }
+}
+
+const machineName = (at: RowAt, machine: string): string => at.facts.machines.find((one) => one.value === machine)?.label ?? machine
+
+type Save = (own: readonly Json[]) => Promise<Notice | null>
+
+function ProgramRow({ item, at, own, picks, found, now, words, save }: { readonly item: ListItem; readonly at: number | null; readonly own: readonly Json[]; readonly picks: MachinePicks; readonly found: ReadonlyMap<string, ProgramsRead>; readonly now: number; readonly words: string | null; readonly save: Save }) {
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const name = textOf(item.value, "name")
+  const kind = textOf(item.value, "kind")
+  const machine = textOf(item.value, "machine")
+  const on = isRecord(item.value) && item.value.on === true
+  const state = stateWords(picks.get(machine), name, now)
+  const called = kindCalledOf(found.get(machine), kind)
+  const shown = listedShown(picks.get(machine), name)
+  const written = async (next: readonly Json[]): Promise<void> => setNotice(await save(next))
+  const changed = (change: { readonly [field: string]: Json }): void => {
+    if (at !== null) void written(own.map((one, index) => (index === at && isRecord(one) ? { ...one, ...change } : one)))
+  }
+  return (
+    <RecordLine busy={false}
+      marks={{ "data-program": name }}
+      title={
+        <span className="flex min-w-0 items-center gap-2">
+          <ProgramMark kind={kind} size={14} />
+          <span className="min-w-0 break-words font-medium">{shown ?? READING_NAME}</span>
+        </span>
+      }
+      from={at === null ? words : null}
+      facts={at === null ? <span className={MARK}>{on ? "on" : "off"}</span> : null}
+      ends={
+        at === null ? null : (
+          <>
+            <Switch label={`${shown ?? "This program"} is ${on ? "on" : "off"}`} on={on} onFlip={(next) => changed({ on: next })} />
+            <RemovePress name={shown ?? "this program"} onRemove={() => void written(own.filter((_, index) => index !== at))} />
+          </>
+        )
+      }
+      under={
+        <div className="flex min-w-0 flex-col gap-1 pl-[22px]">
+          <span className="break-words text-meta text-muted">{[...(shown === called ? [] : [called]), textOf(item.value, "executable")].join(" · ")}</span>
+          <p role="status" className={cx("m-0 text-meta", state.failed ? "text-red" : "text-faint")}>
+            {state.words}
+          </p>
+          <Note notice={notice} />
+        </div>
+      }
+    />
+  )
+}
+
+const offerWords = (offer: ProgramOffer): string => (offer.kind === "missing" ? `not found on ${offer.where}` : `${offer.where} · ${offer.path}`)
+
+function OfferRow({ offer, onAdd }: { readonly offer: ProgramOffer; readonly onAdd: (entry: Json) => void }) {
+  return (
+    <li data-offer={offer.key} className="flex min-h-[34px] items-center gap-3 py-1 text-ui text-ink">
+      <span data-offer-said="" className="flex min-w-0 flex-1 items-center gap-2">
+        <ProgramMark kind={offer.adapter} size={14} />
+        <span className="min-w-0 break-words">
+          <span className="font-medium">{offer.called}</span> <span className="text-meta text-muted">{offerWords(offer)}</span>
+        </span>
+      </span>
+      {offer.kind === "added" ? (
+        <span data-offer-kept="" className="inline-flex flex-none items-center gap-[4px] text-meta text-muted">
+          <Icon name="check" size={12} />
+          {offer.on ? "Added" : "Added, turned off"}
+        </span>
+      ) : null}
+      {offer.kind === "add" ? (
+        <button type="button" aria-label={`Add ${offer.called} on ${offer.where}`} className={pressClass("quiet")} onClick={() => onAdd(offer.entry)}>
+          <Icon name="plus" size={14} />
+          Add
+        </button>
+      ) : null}
+    </li>
+  )
+}
+
+function ProgramOffers({ rowAt, kept, fields, adding }: { readonly rowAt: RowAt; readonly kept: Json; readonly fields: readonly ItemField[]; readonly adding: Adding }) {
+  const [byPath, setByPath] = useState(false)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const group = useRef<HTMLDivElement>(null)
+  const reads = useReadings(rowAt.facts.machines.map((one) => one.value), rowAt.calls.programsOn)
+  useEffect(() => {
+    group.current?.querySelector("button")?.focus()
+  }, [])
+  if (byPath) return <ItemEntry label="New program" fields={fields} fixed={NOTHING_FIXED} start={adding.starts} extra={NO_EXTRA} offers={offersOf(rowAt)} onSave={adding.onSave} onCancel={adding.onCancel} />
+  const shown = programOffersOf(rowAt.facts.machines, reads, kept)
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.defaultPrevented || event.key !== "Escape") return
+    event.preventDefault()
+    adding.onCancel()
+  }
+  const add = async (entry: Json): Promise<void> => setNotice(await adding.onSave(entry))
+  return (
+    <div ref={group} role="group" aria-label="Add a program" className="flex flex-col gap-2 border-b border-line py-2 pl-3" onKeyDown={onKeyDown}>
+      {shown.offers.length === 0 ? null : (
+        <ul aria-label="Programs Tend can run" className="m-0 list-none p-0">
+          {shown.offers.map((offer) => (
+            <OfferRow key={offer.key} offer={offer} onAdd={(entry) => void add(entry)} />
+          ))}
+        </ul>
+      )}
+      {shown.notes.map((words) => (
+        <p key={words} role="status" data-offers-note="" className="m-0 text-meta text-muted">
+          {words}
+        </p>
+      ))}
+      <Note notice={notice} />
+      <div className="flex items-center gap-2">
+        <Press kind="quiet" icon="pencil" onClick={() => setByPath(true)}>
+          Add one by its path
+        </Press>
+        <Press kind="ghost" icon="x" onClick={adding.onCancel}>
+          Cancel
+        </Press>
+      </div>
+    </div>
+  )
+}
+
+export function ProgramRows({ listed, list, state, rowAt, picks, words }: { readonly listed: ListedSetting; readonly list: ListControl; readonly state: DeclaredState; readonly rowAt: GardenRowAt; readonly picks: MachinePicks; readonly words: (item: ListItem) => string | null }) {
+  const found = useReadings((listed.items ?? []).map((item) => textOf(item.value, "machine")), rowAt.calls.programsOn)
+  const kept = shownItems(listed, state.edits.get(listed.setting.id), rowAt.here).map((item) => item.value)
+  return (
+    <AddableRows
+      listed={listed}
+      list={list}
+      state={state}
+      at={rowAt}
+      addLabel="Add a program"
+      emptyWords="No program is added yet."
+      groupOf={(item) => machineHeadingOf(machineName(rowAt, textOf(item.value, "machine")))}
+      row={({ item, at, own, save }) => <ProgramRow item={item} at={at} own={own} picks={picks} found={found} now={rowAt.facts.now} words={words(item)} save={save} />}
+      adding={(adding) => <ProgramOffers rowAt={rowAt} kept={kept} fields={list.fields} adding={adding} />}
+    />
+  )
+}
