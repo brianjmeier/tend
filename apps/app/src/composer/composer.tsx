@@ -418,7 +418,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, routing,
   return (
     <div className="relative mt-auto pb-[6px] pt-2 touch:pt-3 touch:pb-2" data-composer="">
       {menu === null ? null : <BoxMenu menu={menu} selected={chosen} onHover={setSelected} />}
-      <div className={cx("rounded-press border border-line-strong touch:rounded-card touch:border-line touch:bg-surface", BOX_FOCUS_RING)}>
+      <div className={cx("rounded-card border border-line bg-surface", BOX_FOCUS_RING)}>
         {stash.length === 0 ? null : <StashChips stash={stash} onRestore={onRestore} onDiscard={onDiscard} />}
         {files.length === 0 && cards.length === 0 ? null : <BoxFiles files={files} onRemove={onRemove} cards={cards} onPutBack={onPutBack} />}
         <div className="relative">

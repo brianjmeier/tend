@@ -19,8 +19,8 @@ import { findBufferMatches, selectTerminalMatch, type TerminalMatch } from "./se
 import { thrownWords } from "../../../../packages/world/src/index"
 
 export const PAPER: Readonly<Record<Face, { readonly paper: string; readonly ink: string; readonly accent: string }>> = {
-  light: { paper: "#e9eee3", ink: "#16221b", accent: "#35591d" },
-  dark: { paper: "#151d18", ink: "#e6ede0", accent: "#94c468" },
+  light: { paper: "#f4f7f4", ink: "#12271f", accent: "#14694d" },
+  dark: { paper: "#101915", ink: "#edf6ef", accent: "#87dfb9" },
 }
 
 export const FONT_SIZE = 12.5

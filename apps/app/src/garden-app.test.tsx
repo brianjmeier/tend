@@ -1532,6 +1532,7 @@ describe("the garden shell on the daemon's data", () => {
           const { client } = await onSafety({})
           const step = document.querySelector("[data-first-page]") as HTMLElement
           expect(step.getAttribute("data-first-page")).toBe("safety")
+          expect(step.querySelector('[data-wordmark][data-glyph-at="initial"] .sr-only')?.textContent).toBe("Tend")
           expect(within(step).getByText(SAYS).tagName).toBe("P")
           expect(within(step).getByText("Nothing is chosen yet.")).toBeDefined()
           expect([setUpPress().hasAttribute("disabled"), skipPress().hasAttribute("disabled"), body().getByText("Choose what the reviewer runs on first.").tagName]).toEqual([true, false, "P"])

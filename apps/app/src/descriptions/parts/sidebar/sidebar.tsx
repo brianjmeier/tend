@@ -228,7 +228,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
         ref={nav}
         aria-label={props.name}
         data-peek={peek}
-        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in", "text-ink", NAV_AT[laid], mobile && "gap-4! bg-surface! tablet:w-[272px] phone:rounded-r-[24px]")}
+        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in", "text-ink", NAV_AT[laid], mobile ? "gap-4! bg-surface! tablet:w-[272px] phone:rounded-r-[24px]" : "gap-3!")}
         onKeyDown={onKeyDown}
         onPointerEnter={peeking.stay}
         onPointerLeave={peeking.leave}
@@ -243,7 +243,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
         }}
       >
         <div data-side-head="" data-tauri-drag-region={DRAGS} className={cx("flex min-w-0 flex-none items-center justify-between gap-2 pr-2", HEAD_DOWN[screen], ROOM_START_IN_SIDE)}>
-          <div className="min-w-0">{held(props.children.filter(isMark))}</div>
+          <div className="min-w-0 text-accent-text">{held(props.children.filter(isMark))}</div>
           <div data-side-hide="" className="flex flex-none items-center gap-3">
             {mobile ? <GlyphPress glyph="x" words={HIDE} keys={null} look="square" current={false} disabled={false} onPress={() => turnSide("press")} /> : null}
             {!mobile && screen === "window" ? <GlyphPress glyph="tree" words={peek === "in" ? PIN : COLLAPSE} keys={SIDEBAR_KEY} look="square" current={false} disabled={false} onPress={collapse} /> : null}

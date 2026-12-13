@@ -24,7 +24,7 @@ function Planted({ name, starts, live }: { readonly name: string; readonly start
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-baseline gap-2">
           <h3 className="m-0 text-pane-title font-semibold text-ink">{name}</h3>
-          <span data-plots-count="" className="hidden touch:inline font-mono text-meta text-muted">
+          <span data-plots-count="" className="font-mono text-meta text-muted">
             {grown.length}
           </span>
         </div>

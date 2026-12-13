@@ -171,6 +171,10 @@ describe("the phone with no pairing", () => {
 
   test("the pairing screen is fronted by Home's Tendy", async () => {
     await mounted(false)
+    const logo = document.querySelector('[data-phone-pairing] [data-wordmark][data-glyph-at="initial"]')
+    expect(logo?.querySelector("[aria-hidden]")?.textContent).toBe("end")
+    expect(logo?.querySelector(".sr-only")?.textContent).toBe("Tend")
+    expect(logo?.querySelector("svg path")).not.toBeNull()
     expect(document.querySelector('[data-phone-pairing] [data-sprite="home"]')).not.toBeNull()
   })
 

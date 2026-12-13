@@ -44,9 +44,9 @@ export const noAsk = (live: Live, ask: string): Missing => {
 
 export function NeedLine({ need, live }: { readonly need: Needed; readonly live: Live }) {
   const onYou = need.on === "you"
-  const { shows, granted } = useWindowPorts()
+  const { shows } = useWindowPorts()
   const open = () => {
-    if (granted.settings.kind === "own" && need.open.kind === "open" && need.open.subject.kind === "tendy") {
+    if (need.open.kind === "open" && need.open.subject.kind === "tendy") {
       const question = askIn(live, need.key)
       if (question !== null) shows.want({ tendy: need.open.subject.tendy, view: { kind: "question", ask: question.ask } })
     }
@@ -57,20 +57,15 @@ export function NeedLine({ need, live }: { readonly need: Needed; readonly live:
       type="button"
       data-stop=""
       data-need={need.on}
-      className={cx(ROW_PRESS, "relative z-[1] flex min-w-0 items-start gap-2 border-0 bg-transparent text-ui touch:mx-0 touch:w-full touch:min-h-11 touch:items-center touch:px-3 touch:py-2", onYou ? "font-medium text-waits-text touch:bg-waits-wash" : "text-muted")}
+      className={cx(
+        "relative z-[1] flex min-w-0 items-center gap-2 border-0 text-ui touch:mx-0 touch:w-full touch:min-h-11 touch:px-3 touch:py-2",
+        onYou ? cx("w-full cursor-pointer rounded-row bg-waits-wash px-2.5 py-1.5 text-left font-medium text-waits-text hover:brightness-[0.97]", FOCUS_RING) : cx(ROW_PRESS, "bg-transparent text-muted"),
+      )}
       onClick={open}
     >
-      {onYou ? (
-        <span className="mt-[2px] flex-none">
-          <AlertMark size={15} />
-        </span>
-      ) : (
-        <span className="mt-[3px] flex-none">
-          <Icon name="clock" size={13} />
-        </span>
-      )}
+      {onYou ? <AlertMark size={15} /> : <Icon name="clock" size={13} />}
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{need.line}</span>
-      <span className="hidden touch:block"><Icon name="chevron_r" size={16} /></span>
+      <Icon name="chevron_r" size={16} />
     </button>
   )
 }

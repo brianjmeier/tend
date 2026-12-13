@@ -87,6 +87,25 @@ test("folded, only the garden's Tendy stands in the corner: its picture, as a pr
   expect([tendy.getAttribute("aria-label"), tendy.getAttribute("aria-expanded"), tendy.querySelector("[data-sprite]") !== null, bubbleOf(view) === null, view.container.querySelector("[data-waits-dot]") === null]).toEqual(["Say something to Moss", "false", true, true, true])
 })
 
+test("the Tendy press is its picture alone without a circle, open or folded: no visible words, its name says the action", () => {
+  const { view } = drawnAt(1000, 600, NOTHING_WAITS())
+  const seen = () => [tendyOf(view).textContent, tendyOf(view).classList.contains("rounded-full"), tendyOf(view).getAttribute("aria-label")]
+  const folded = seen()
+  fireEvent.click(tendyOf(view))
+  expect([folded, seen()]).toEqual([
+    ["", false, "Say something to Moss"],
+    ["", false, "Fold Moss's bubble"],
+  ])
+})
+
+test("the open bubble's head shows the Tendy's picture and name on the desktop too, not only on touch", () => {
+  const { view } = drawnAt(1000, 600, NOTHING_WAITS())
+  fireEvent.click(tendyOf(view))
+  const head = bubbleOf(view)!.firstElementChild as HTMLElement
+  const hidden = (element: Element | null | undefined) => element?.classList.contains("hidden")
+  expect([hidden(head.querySelector("[data-sprite]")?.parentElement), hidden(head.querySelector("[data-bubble-name]"))]).toEqual([false, false])
+})
+
 test("the Tendy's words show as a tooltip when it takes the keyboard's focus", async () => {
   const { view } = drawnAt(1000, 600, NOTHING_WAITS())
   fireEvent.focus(tendyOf(view))

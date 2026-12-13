@@ -23,6 +23,7 @@ const levels = (view: View) => tree(view).getAllByRole("treeitem").map((item) =>
 
 test("Gardens is a tree: Home first, each garden directly under Home a heading with what grows inside it beneath, and a press steps in", () => {
   const { view, seen } = drawnLive(GARDENS, fixture())
+  expect(tree(view).getByRole("treeitem", { name: "Moss" }).querySelector("[data-garden-role]")?.textContent).toBe("Builder")
   expect(levels(view)).toEqual([
     ["t-juniper", "1"],
     ["t-moss", "2"],

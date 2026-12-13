@@ -174,7 +174,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
       data-name-spot={sideSpot(row.id)}
       data-group={depth === 1 ? "" : undefined}
       style={{ paddingLeft: `${indentOf(depth)}px` }}
-      className={cx(navRowClass("window"), "group/line relative pr-1 transition-colors", mobile && "min-h-14! gap-3 rounded-press py-2", depth === 1 && "font-semibold", ground, held && "opacity-50")}
+      className={cx(navRowClass("window"), "group/line relative pr-1 transition-colors", mobile ? "min-h-14! gap-3 rounded-press py-2" : "min-h-10!", depth === 1 && "font-semibold", ground, held && "opacity-50")}
       onClick={() => {
         if (!drag.swallowsClick()) opened(seen, row)
       }}
@@ -206,7 +206,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
           </Tip>
         </>
       )}
-      <span className="flex min-w-0 flex-1 flex-col [overflow-wrap:anywhere]">
+      <span className={cx("flex min-w-0 flex-1 [overflow-wrap:anywhere]", mobile ? "flex-col" : "flex-wrap items-baseline gap-x-2")}>
         {said.subject.kind === "home" ? (
           name
         ) : (
@@ -214,9 +214,9 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
             {name}
           </NameInPlace>
         )}
-        {mobile ? <span className="text-meta font-normal text-muted">{row.role}</span> : null}
-        {moving === null ? null : <span className="text-meta font-normal text-muted">{moving}</span>}
-        {row.wake === null ? null : <span data-row-wake="" className="text-meta font-normal text-muted">{row.wake}</span>}
+        <span data-garden-role="" className="text-fact font-normal text-muted touch:text-meta">{row.role}</span>
+        {moving === null ? null : <span className="basis-full text-meta font-normal text-muted">{moving}</span>}
+        {row.wake === null ? null : <span data-row-wake="" className="basis-full text-meta font-normal text-muted">{row.wake}</span>}
         {row.unrevived === null ? null : <span data-row-unrevived="" className="text-meta font-normal text-waits-text">{row.unrevived}</span>}
       </span>
       <HeldCalls row={row} />

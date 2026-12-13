@@ -12,7 +12,7 @@ import { regionIn, Unread, useLive, type Live } from "../../live"
 import { drawn } from "../drawing"
 import { againWords, ageWords } from "./age"
 
-const WORDS = { nothing: "Nothing is listed here yet.", unread: "Nothing has arrived here yet.", again: "Again", from: (name: string) => `from ${name}` } as const
+const WORDS = { unread: "Nothing has arrived here yet.", again: "Again", from: (name: string) => `from ${name}` } as const
 
 const PARTS = " · "
 
@@ -107,9 +107,8 @@ function Rows({ title, view, act }: { readonly title: string; readonly view: Lis
   if (!view.here) return null
   const empty = view.items.length === 0
   return (
-    <section aria-label={title} className={cx("flex min-w-0 flex-col self-stretch", empty && "touch:border-t touch:border-line touch:pt-2.5")}>
-      <TitledHead title={title} look={empty ? `${TITLE} touch:text-ui touch:font-medium touch:text-muted` : TITLE} view={view} count={<span className="font-mono text-fact text-faint touch:rounded-full touch:bg-control touch:px-2 touch:text-meta touch:text-muted">{view.items.length}</span>} />
-      {empty && view.read.at !== null ? <p className="m-0 text-meta text-muted touch:hidden">{WORDS.nothing}</p> : null}
+    <section aria-label={title} className={cx("flex min-w-0 flex-col self-stretch", empty && "border-t border-line pt-2.5")}>
+      <TitledHead title={title} look={empty ? "m-0 text-ui font-medium text-muted" : TITLE} view={view} count={<span className="rounded-full bg-control px-2 font-mono text-meta text-muted">{view.items.length}</span>} />
       {view.items.map((item) => (
         <ListRow key={item.id} item={item} on={view.on} onOpen={(tendy) => act({ kind: "open", subject: { kind: "tendy", tendy } })} />
       ))}

@@ -703,7 +703,7 @@ describe("the design's keys", () => {
     fireEvent.click(within(talk()).getByRole("button", { name: /^Stop Linden/ }))
     await waitFor(() => expect(callsTo(client, "tendies.stop")).toEqual([{ tendy: WREN }]))
     await act(async () => {})
-    expect([before, read(), /stopping/i.test(document.body.textContent ?? "")]).toEqual([["Linden", "Working · 10m"], ["Linden", "Idle · 10m"], false])
+    expect([before, read(), /stopping/i.test(document.body.textContent ?? "")]).toEqual([["LindenFixer", "Working · 10m"], ["LindenFixer", "Idle · 10m"], false])
   })
 
   test("Stop is offered while a Tendy's turn is held open by its program's ask, and sends the stop; a Tendy resting on its own ask offers none", async () => {

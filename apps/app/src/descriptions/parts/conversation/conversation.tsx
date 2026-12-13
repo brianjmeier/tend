@@ -333,7 +333,7 @@ function Zoom({ camera, onView, pane, mode }: { readonly camera: Camera; readonl
   if (mobile) return <TouchZoom camera={camera} onView={onView} mode={mode} />
   const showSteps = pane.width === 0 || pane.width >= ZOOM_STEP_MIN_PX
   return (
-    <div data-zoom="" className="absolute bottom-3 left-canvas-in z-[1] flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
+    <div data-zoom="" className="absolute bottom-3 left-canvas-in z-[1] flex items-center gap-0.5 rounded-full border border-line bg-surface px-2 py-1 shadow-card">
       {showSteps ? <ZoomPress way="out" camera={camera} onView={onView} /> : null}
       <Tip keys={null} text="Back to 100 %">
         <button type="button" aria-label="Back to 100 %" className={cx(pressClass("ghost"), "tabular-nums")} onClick={() => onView({ kind: "zoom", percent: 100 })}>
@@ -828,7 +828,7 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
       tabIndex={-1}
       style={{ height: room === null ? undefined : Math.max(leastTall, room), backgroundSize: `${dots}px ${dots}px`, backgroundPosition: `${camera.x}px ${camera.y}px` }}
       className={cx(
-        "relative min-w-0 flex-none touch-none overflow-clip outline-none bg-[radial-gradient(var(--color-line)_1px,transparent_1px)] touch:bg-none select-none",
+        "relative min-w-0 flex-none touch-none overflow-clip outline-none has-[[data-placed]]:bg-[radial-gradient(var(--color-line)_1px,transparent_1px)] touch:bg-none select-none",
         commenting && "cursor-crosshair [&_[data-card]]:cursor-crosshair",
         room === null && "h-[min(calc(var(--screen-height,100dvh)-220px),880px)]",
       )}

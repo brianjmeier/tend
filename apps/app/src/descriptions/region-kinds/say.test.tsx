@@ -129,6 +129,16 @@ test("a try whose answer is lost and the next Enter send the same line with the 
   expect(second!.id).toBe(first!.id)
 })
 
+test("on a pointer screen the open field has a named close press and a named glyph send press, and the close press shuts it", () => {
+  const { view } = drawnSaying(HOME_TEMPLATE, HOME, () => DONE, fixture())
+  const moss = card(view, "Moss")
+  fireEvent.click(moss.getByRole("button", { name: "Say…" }))
+  const send = moss.getByRole("button", { name: "Send to Moss" })
+  expect([send.textContent, send.querySelector("svg") !== null, moss.queryByRole("button", { name: "Say…" })]).toEqual(["", true, null])
+  fireEvent.click(moss.getByRole("button", { name: "Cancel message to Moss" }))
+  expect([moss.queryByRole("textbox"), moss.queryAllByRole("button", { name: "Say…" }).length]).toEqual([null, 1])
+})
+
 test("Enter while the words are still being composed sends nothing", async () => {
   const { view, says } = drawnSaying(HOME_TEMPLATE, HOME, () => DONE, fixture())
   const moss = card(view, "Moss")

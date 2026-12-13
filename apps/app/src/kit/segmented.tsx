@@ -27,11 +27,11 @@ export function Segmented<T extends string>({
           key={option.value}
           value={option.value}
           aria-label={"touchIcon" in option ? option.label : undefined}
-          className={cx(ON_TRACK, RAISED_WHEN_CHECKED, FOCUS_RING, "touchIcon" in option && "touch:min-w-11 touch:px-2 touch:rounded-press")}
+          className={cx(ON_TRACK, RAISED_WHEN_CHECKED, FOCUS_RING, "touchIcon" in option && "min-h-8 gap-1.5 rounded-press touch:min-w-11 touch:px-2")}
         >
           {"touchIcon" in option ? (
             <>
-              <span className="hidden touch:block"><Icon name={option.touchIcon} size={18} /></span>
+              <span className="flex"><Icon name={option.touchIcon} size={16} /></span>
               <span data-words="" className="touch:sr-only">{option.label}</span>
             </>
           ) : option.label}

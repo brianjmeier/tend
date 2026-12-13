@@ -135,13 +135,13 @@ export const DrawnHead = drawn(Head, ({ props, held, kept }) => {
         const opens = kept(props.children, More).map((more): Opened => ({ word: more.props.word, glyph: more.props.glyph, waits: waitsHeldBy(live, offered, more.props.children, kept), held: held(more.props.children) ?? <Nothing /> }))
         return (
           <Strip live={live} tendy={tendy.id} row={tendyRowOf(live.data, live.now, tendy.id)} name={line.name} home={!isName} opens={opens} answered={{ word: ANSWERED, glyph: "clock", waits: 0, held: <AnsweredHeld live={live} tendy={tendy} /> }} beside={held(props.children.filter((child) => !isMore(child)))}>
-            <div data-head-identity="" className="contents touch:col-start-1 touch:grid touch:min-w-0 touch:grid-cols-[auto_minmax(0,1fr)] touch:items-center touch:gap-x-3 touch:gap-y-0.5">
+            <div data-head-identity="" className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 touch:col-start-1 touch:grid touch:min-w-0 touch:grid-cols-[auto_minmax(0,1fr)] touch:items-center touch:gap-x-3 touch:gap-y-0.5">
               {who === null ? null : (
                 <span className="hidden touch:block touch:row-span-2 touch:keyboard:hidden">
                   <Sprite palette={who.palette} size="garden" pose={faceIn(live.data, tendy).pose} ahead={null} />
                 </span>
               )}
-              <h1 aria-label={line.name} className="m-0 min-w-0 text-pane-title font-semibold text-ink [overflow-wrap:anywhere] touch:text-garden-title touch:leading-tight keyboard:text-pane-title">
+              <h1 aria-label={line.name} className="m-0 min-w-0 text-page-heading font-semibold tracking-tight text-ink [overflow-wrap:anywhere] touch:text-garden-title touch:leading-tight keyboard:text-pane-title">
                 {isName ? named(line.name) : line.name}
               </h1>
               <span className="flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted">

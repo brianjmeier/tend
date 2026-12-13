@@ -201,10 +201,11 @@ describe("the composer box", () => {
     expect([(await view.findByRole("tooltip")).textContent, press.hasAttribute("title")]).toEqual(["Choose the program and model. Runs on pi-stand-in · plain.", false])
   })
 
-  test("the box around the field is a rounded field with a line all round, the same radius and line as the kit's fields", () => {
+  test("the box around the field is one rounded white field with a soft line all round, the same on desktop and touch", () => {
     const { view } = composing(false)
     const box = view.container.querySelector("[data-composer] textarea")!.parentElement!.parentElement!
-    expect(["rounded-press", "border", "border-line-strong", "border-t"].map((name) => box.classList.contains(name))).toEqual([true, true, true, false])
+    expect(["rounded-card", "border", "border-line", "bg-surface", "border-t"].map((name) => box.classList.contains(name))).toEqual([true, true, true, true, false])
+    expect([...box.classList].some((name) => name.startsWith("touch:"))).toBe(false)
   })
 
   test("a composing ⏎ is left to the IME", () => {

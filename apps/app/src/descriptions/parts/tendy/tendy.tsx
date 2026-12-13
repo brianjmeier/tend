@@ -192,18 +192,18 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
             aria-label={`Talking to ${named}`}
             style={bubbleStyleOf(kept, pane)}
             className={cx(
-              "pointer-events-auto relative flex max-h-full min-w-0 flex-col gap-2 overflow-hidden rounded-card border border-line-strong bg-paper px-3 pt-2.5 pb-1 shadow-pop select-text touch:gap-0 touch:border-line touch:bg-surface touch:px-0 touch:pb-0",
+              "pointer-events-auto relative flex max-h-full min-w-0 flex-col overflow-hidden rounded-card border border-line bg-surface shadow-pop select-text",
               fullPhone && "phone:w-full! phone:h-full! phone:max-h-full! phone:rounded-none phone:border-0 phone:shadow-none",
               fullTurn && "keyboard:w-full! keyboard:h-full! keyboard:max-h-full! keyboard:rounded-none keyboard:border-0 keyboard:shadow-none",
             )}
             onKeyDown={escaped}
           >
-            <div className="flex min-w-0 flex-none items-center gap-2 border-b border-line pb-2 touch:gap-2.5 touch:py-1 touch:pr-1 touch:pl-4">
-              <span aria-hidden="true" className={cx("hidden flex-none touch:inline-flex", fullTurn && "keyboard:inline-flex")}>
-                <Sprite palette={who.palette} size="mark" pose={faceIn(live.data, planted).pose} ahead={null} />
+            <div className="flex min-w-0 flex-none items-center gap-2 border-b border-line py-1.5 pr-1.5 pl-3 touch:gap-2.5 touch:py-1 touch:pr-1 touch:pl-4">
+              <span aria-hidden="true" className="inline-flex flex-none">
+                <Sprite palette={who.palette} size={mobile ? "mark" : "mini"} pose={faceIn(live.data, planted).pose} ahead={null} />
               </span>
               <div className="flex min-w-0 flex-1 flex-col">
-                <span data-bubble-name="" className="hidden min-w-0 wrap-anywhere text-row-title font-semibold text-ink touch:block">
+                <span data-bubble-name="" className="block min-w-0 wrap-anywhere text-row-title font-semibold text-ink">
                   {named}
                 </span>
                 <Standing tendy={tendy} />
@@ -220,10 +220,9 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
           </div>
         ) : null}
         {fullPhone ? null : <Tip text={words} keys={keys}>
-          <button ref={press} type="button" data-tendy-press="" aria-label={words} aria-expanded={kept.open} className={cx("pointer-events-auto relative flex-none cursor-pointer rounded-full", mobile ? "flex h-14 items-center justify-center gap-1.5 border border-line bg-surface py-0 pr-4 pl-2.5 text-ui font-semibold text-ink shadow-card press-feedback" : "border-0 bg-transparent p-0", fullTurn && "keyboard:hidden", FOCUS_RING)} onClick={toggle}>
-            <Sprite palette={who.palette} size={mobile ? "mark" : "seated"} pose={faceIn(live.data, planted).pose} ahead={null} />
-            {mobile ? <span>{kept.open ? "Fold" : "Talk"}</span> : null}
-            {waitsOnYou(live, tendy) ? <span data-waits-dot="" aria-hidden="true" className="absolute top-0 right-0 size-2.5 rounded-full bg-waits ring-2 ring-paper touch:top-1 touch:right-1 touch:ring-surface" /> : null}
+          <button ref={press} type="button" data-tendy-press="" aria-label={words} aria-expanded={kept.open} className={cx("pointer-events-auto relative flex size-14 flex-none cursor-pointer items-center justify-center rounded-press border-0 bg-transparent p-0 press-feedback", fullTurn && "keyboard:hidden", FOCUS_RING)} onClick={toggle}>
+            <Sprite palette={who.palette} size="garden" pose={faceIn(live.data, planted).pose} ahead={null} />
+            {waitsOnYou(live, tendy) ? <span data-waits-dot="" aria-hidden="true" className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-waits ring-2 ring-surface" /> : null}
           </button>
         </Tip>}
       </div>

@@ -720,7 +720,7 @@ test("a Tendy's message button opens an inline reply and never navigates to its 
   expect(body().getByRole("tabpanel", { name: "Home" })).toBeDefined()
 })
 
-test("Talk focuses the message field even when a questioning Tendy also has text fields for answers", async () => {
+test("the Tendy alone opens the conversation and focuses the message field even when a questioning Tendy also has text fields for answers", async () => {
   const narrow = () => {
     const scroll = fakeScroll()
     scroll.wide = 360
@@ -730,7 +730,10 @@ test("Talk focuses the message field even when a questioning Tendy also has text
   await waitFor(() => expect(gardenLine(WREN)).not.toBeNull())
   fireEvent.click(gardenLine(WREN)!)
   await settled()
-  fireEvent.click(body().getByRole("button", { name: /^Say something to Linden/ }))
+  const opener = body().getByRole("button", { name: /^Say something to Linden/ })
+  expect(opener.textContent).toBe("")
+  expect(opener.querySelector("[data-sprite]")).not.toBeNull()
+  fireEvent.click(opener)
   await settled()
   const dialog = within(body().getByRole("dialog", { name: "Talking to Linden" }))
   expect(document.activeElement === dialog.getByRole("textbox", { name: "Message" })).toBe(true)

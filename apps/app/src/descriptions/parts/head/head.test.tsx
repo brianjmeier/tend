@@ -62,10 +62,12 @@ test("at Home the strip is named Home with its Tendy beside, and has no back and
   expect([strip.getByRole("heading", { level: 1 }).textContent, strip.getAllByText("Juniper").length, strip.queryByRole("button", { name: /^Out/ }), strip.queryByRole("navigation", { name: "Where you are" })]).toEqual(["Home", 1, null, null])
 })
 
-test("the strip's name is drawn at the pane title's size, not the big garden title", () => {
+test("the desktop strip names the garden without a sprite in its breadcrumbs", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Head([])])', fixture(), at("t-ember"))
   const classes = view.getByRole("heading", { level: 1, name: "Poppy" }).className.split(" ")
-  expect([classes.includes("text-pane-title"), classes.includes("text-garden-title")]).toEqual([true, false])
+  expect([classes.includes("text-page-heading"), classes.includes("text-garden-title")]).toEqual([true, false])
+  const face = stripIn(view.container).querySelector("[data-head-identity] [data-sprite]")
+  expect(face?.parentElement?.classList.contains("hidden")).toBe(true)
 })
 
 test("the strip wraps onto a second line rather than cutting a word, the repository's name the one place that may cut, and draws no state or standing line", () => {

@@ -88,7 +88,7 @@ test("a call that waits inside a garden is one line on its plot, not drawn there
   const data = fixture()
   const { view, seen } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', { ...data, asks: [] })
   const plot = within(view.getByRole("article"))
-  expect(plot.getAllByRole("button").map((line) => line.textContent).filter((words) => words !== "")).toEqual(["Rename Thistle was refused on devbox: Thistle has ended on devbox", "Words to Thistle waits for the link to devbox", "Say…"])
+  expect(plot.getAllByRole("button").map((line) => line.textContent).filter((words) => words !== "")).toEqual(["Rename Thistle was refused on devbox: Thistle has ended on devbox", "Words to Thistle waits for the link to devbox"])
   fireEvent.click(plot.getByRole("button", { name: "Rename Thistle was refused on devbox: Thistle has ended on devbox" }))
   expect(seen.acts).toEqual([open("t-reed")])
 })
@@ -134,7 +134,7 @@ test("a Tendy that said where it stands shows that line with its age on its card
 test("a Tendy that said where it stands is given its time once on its card, by that line, and the state line under it names no time", () => {
   const data = standingOn(fixture(), ["t-moss"], "Walking the beds before the frost")
   const card = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', data).view.getByRole("article")
-  expect([...card.querySelectorAll("p")].map((line) => line.textContent)).toEqual(["Walking the beds before the frost · 3m ago", "Working · 3 questions · this machine"])
+  expect([...card.querySelectorAll("p")].map((line) => line.textContent)).toEqual(["Working · 3 questions · this machine", "Walking the beds before the frost · 3m ago"])
 })
 
 test("a Tendy with no standing shows its state words on its card and none of its last message, however long", () => {
@@ -182,4 +182,27 @@ test("on touch a plot leaves out its machine when it runs where the garden aroun
   cleanup()
   const moss = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', fixture()).view.getByRole("article")
   expect([placeIn(poppy!), placeIn(moss), statusIn(moss)]).toEqual([[" · devbox", false], [" · this machine", true], "Working · 3 questions · 10m · this machine"])
+})
+
+test("on a pointer screen a plot puts its role and full status quietly under its name, and its message press is one glyph in the corner, with no visible Say… row", () => {
+  const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', fixture())
+  const plot = view.getByRole("article")
+  const under = within(plot).getByRole("heading", { name: "Moss" }).nextElementSibling!
+  const say = within(plot).getByRole("button", { name: "Say…" })
+  expect([under.textContent, say.textContent, say.className.split(" ").includes("absolute"), say.querySelector("svg") !== null]).toEqual(["Builder · Working · 3 questions · 10m · this machine", "", true, true])
+})
+
+test("rows on a pointer screen keep each Tendy's name in one column of the same width, so they line up down a wide board", () => {
+  const { view } = drawnLive('root = Stack("stack", [Plots("Growing here", "rows")])', fixture())
+  const widths = view.getAllByRole("article").map((row) => row.querySelector("[data-plot-identity]")!.className.split(" ").filter((one) => one.startsWith("@")).join(" "))
+  expect([new Set(widths).size, widths[0] !== ""]).toEqual([1, true])
+})
+
+test("on a pointer screen a question that waits on you is washed in its colour and ends in a chevron, and a quiet line is not washed", () => {
+  const lineIn = (data: Data, name: string): HTMLElement => within(drawnLive('root = Stack("stack", [Plot("t-moss", [])])', data).view.getByRole("article")).getByRole("button", { name })
+  const asks = lineIn(fixture(), "Linden asks: Cap per endpoint, or per plan?")
+  const [washed, glyph] = [asks.className.split(" ").includes("bg-waits-wash"), [...asks.querySelectorAll("svg")].at(-1)?.getAttribute("data-glyph")]
+  cleanup()
+  const quiet = lineIn({ ...fixture(), asks: [] }, "Words to Thistle waits for the link to devbox")
+  expect([washed, glyph, quiet.className.split(" ").includes("bg-waits-wash")]).toEqual([true, "chevron_r", false])
 })

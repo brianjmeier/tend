@@ -57,12 +57,14 @@ function Status({ grown, column, live, as }: { readonly grown: Grown; readonly c
   )
 }
 
-function PhoneIdentity({ grown, as, live, column }: { readonly grown: Grown; readonly as: GrownAs; readonly live: Live; readonly column: string | null }) {
+function Identity({ grown, as, live, column }: { readonly grown: Grown; readonly as: GrownAs; readonly live: Live; readonly column: string | null }) {
+  const mobile = usePhoneApp()
+  const lined = as === "row" && !mobile
   return (
-    <div className="flex min-h-11 w-full min-w-0 items-center gap-3 pr-12">
+    <div data-plot-identity="" className={cx("flex w-full min-w-0 items-center gap-3", mobile ? "min-h-11 pr-12" : "min-h-9 pr-10", lined && "@2xl/plots:w-80 @2xl/plots:flex-none @2xl/plots:pr-0")}>
       <Sprite palette={grown.who.palette} size={as === "row" ? "mark" : "garden"} pose={grown.pose} ahead={null} />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <h3 className={cx("m-0 wrap-anywhere font-semibold text-ink", as === "row" ? "text-row-title" : "text-pane-title")}>{grown.who.name}</h3>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5 touch:gap-1">
+        <h3 className={cx("m-0 font-semibold text-ink", "wrap-anywhere", as === "row" ? "text-row-title" : "text-pane-title")}>{grown.who.name}</h3>
         <div className="min-w-0 text-meta text-muted [&_p]:inline">
           <span data-plot-who="" className="min-w-0 font-medium wrap-anywhere">{grown.who.role}</span>
           <span aria-hidden="true">{PARTS}</span>
@@ -80,7 +82,7 @@ function OpenPress({ grown, live }: { readonly grown: Grown; readonly live: Live
 function Face({ as, children }: { readonly as: GrownAs; readonly children: ReactNode }) {
   if (as === "card") return <CardFace stop>{children}</CardFace>
   return (
-    <article data-stop="" tabIndex={0} className={cx("relative flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 rounded-card border border-line bg-card px-3.5 py-2 hover:bg-hover touch:min-h-11 touch:gap-x-3 touch:py-3", FOCUS_RING)}>
+    <article data-stop="" tabIndex={0} className={cx("relative flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 rounded-card border border-line bg-card px-3.5 py-2 hover:bg-hover @2xl/plots:pr-14 touch:min-h-11 touch:gap-x-3 touch:py-3 touch:pr-3.5", FOCUS_RING)}>
       {children}
     </article>
   )
@@ -95,24 +97,15 @@ export function Grows({ grown, live, ties, as, needs, column }: { readonly grown
   const boxed = needs === "boxes" && grown.needs.length > 0
   return (
     <Face as={as}>
-      {mobile ? <PhoneIdentity grown={grown} as={as} live={live} column={column} /> : (
-        <div className={cx("flex min-w-0 items-center gap-2.5", as === "card" ? "self-stretch" : "")}>
-          <Sprite palette={grown.who.palette} size="garden" pose={grown.pose} ahead={null} />
-          <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-            <h3 className="m-0 min-w-0 max-w-full break-words text-pane-title font-semibold text-ink">{grown.who.name}</h3>
-            <span data-plot-who="" className="min-w-0 text-meta font-medium text-muted [overflow-wrap:anywhere]">{grown.who.role}</span>
-          </div>
-        </div>
-      )}
+      <Identity grown={grown} as={as} live={live} column={column} />
       {grown.standing === "" ? null : <p className={cx("m-0 min-w-0 max-w-full text-meta text-ink touch:text-ui [overflow-wrap:anywhere]", as === "row" ? "flex-1" : "")}>{grown.standing}</p>}
-      {mobile ? null : <Status grown={grown} column={column} live={live} as={as} />}
       {lower ? (
-        <div className={cx("flex min-w-0 flex-col items-start gap-0.5", as === "card" && "self-stretch border-t border-line pt-2", mobile && "w-full gap-1.5 border-0 pt-1")}>
+        <div className={cx("flex w-full min-w-0 flex-col items-stretch gap-1", as === "card" && "self-stretch pt-1", mobile && "gap-1.5")}>
           {grown.needs.slice(0, SHOWN_NEEDS).map((need) => (
             needs === "boxes" ? <NeedBox key={need.key} need={need} own={grown.tendy.id} live={live} /> : <NeedLine key={need.key} need={need} live={live} />
           ))}
           {more > 0 ? (
-            <button type="button" className="relative z-[1] m-0 cursor-pointer rounded-press border-0 bg-transparent px-0 py-1 text-left text-meta text-muted hover:text-ink touch:min-h-11 focus-visible:outline-2 focus-visible:outline-focus" onClick={() => void openGarden(live.act, grown.tendy.id)}>
+            <button type="button" className="relative z-[1] m-0 self-start cursor-pointer rounded-press border-0 bg-transparent px-0 py-1 text-left text-meta text-muted hover:text-ink touch:min-h-11 focus-visible:outline-2 focus-visible:outline-focus" onClick={() => void openGarden(live.act, grown.tendy.id)}>
               and {more} more inside
             </button>
           ) : null}

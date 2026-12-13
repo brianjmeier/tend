@@ -12,6 +12,7 @@ import type { Every } from "../conversation/transcript"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FOCUS_RING, pressClass, type PressKind } from "../kit/primitives"
 import { nativeReach, NO_NATIVE, type Arrival, type GardenReach, type NativePhone } from "../kit/offered"
+import { TendMark } from "../kit/wordmark"
 import { Sprite } from "../face/sprite"
 import { heldArrivals, type HeldArrivals } from "./arrivals"
 import { BottomSheet, SheetPresses, ShareSheet, SURFACE_EVERY_MS, TendyBubble, usePushTold } from "./native"
@@ -53,10 +54,7 @@ function PairingScreen({ words, progress, onLink }: { readonly words: PhoneWords
     <main data-app="" data-phone-pairing="" className={cx(SAFE_PAGE, "flex flex-col")}>
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 tablet:my-auto tablet:flex-none tablet:gap-8">
         <header className="flex flex-col items-center gap-3 pt-4 text-center">
-          <span aria-hidden="true" className="flex items-center gap-1.5 text-accent-text">
-            <Icon name="sprout" size={18} />
-            <span className="type-wordmark leading-none">Tend</span>
-          </span>
+          <div className="text-accent-text"><TendMark /></div>
           <Sprite palette="home" size="big" pose="presenting" ahead={null} />
           <h1 className="m-0 text-page-heading font-semibold touch:text-garden-title">{words.heading}</h1>
         </header>
