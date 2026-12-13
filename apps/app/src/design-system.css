@@ -241,6 +241,9 @@
 }
 
 @utility finds-settings {
+  & [hidden] {
+    display: none;
+  }
   & [data-setting] {
     transition: background-color 600ms ease-out;
   }
