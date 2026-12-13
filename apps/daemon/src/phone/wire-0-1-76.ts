@@ -1,4 +1,4 @@
-import { above, dataLine, declaredIn, decodeWith, health, HEALTH_PATH, liveLine, transcriptPage, type Above, type Decoder, type Grown, type LiveChange, type LiveLine, type OpenItem, type Row, type TranscriptPage, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { above, dataLine, declaredIn, decodeWith, health, HEALTH_PATH, liveLine, transcriptPage, waitingCall, type Above, type Decoder, type Grown, type LiveChange, type LiveLine, type MailAbout, type OpenItem, type QueuedSay, type Row, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Served } from "../../../../packages/world/src/index"
 import type { PhoneWire } from "./wires"
@@ -10,26 +10,43 @@ export const PROVEN_ON = "n6jqaehej3aug"
 
 type ToolRow = Extract<TranscriptRow, { readonly kind: "tool" }>
 type ToolRowThen = Omit<ToolRow, "called" | "edits"> & { readonly edits: Pick<ToolRow["edits"], "files" | "cut"> }
-type RowThen = Omit<Row, "row"> & { readonly row: Exclude<TranscriptRow, ToolRow> | ToolRowThen }
+type AboutThen = Exclude<MailAbout, { readonly kind: "code" }>
+type MailRow = Extract<TranscriptRow, { readonly kind: "mail" }>
+type MailRowThen = Omit<MailRow, "about"> & { readonly about: AboutThen }
+type RowThen = Omit<Row, "row"> & { readonly row: Exclude<TranscriptRow, ToolRow | MailRow> | ToolRowThen | MailRowThen }
 type PageThen = Omit<TranscriptPage, "rows"> & { readonly rows: readonly RowThen[] }
 type ReadAbove = Extract<Above, { readonly kind: "read" }>
 type AboveThen = Exclude<Above, ReadAbove> | (Omit<ReadAbove, "rows"> & { readonly rows: readonly RowThen[] })
 type ToolOpen = Extract<OpenItem, { readonly kind: "tool" }>
 type OpenThen = Exclude<OpenItem, ToolOpen> | Omit<ToolOpen, "called">
 type GrownThen = Exclude<Grown, { readonly kind: "called" }>
+type SayThen = Omit<QueuedSay, "about"> & { readonly about: AboutThen }
 type ChangeThen =
-  | Exclude<LiveChange, { readonly kind: "row" | "opened" | "grew" }>
+  | Exclude<LiveChange, { readonly kind: "row" | "opened" | "grew" | "queued" }>
+  | { readonly kind: "queued"; readonly queued: readonly SayThen[] }
   | { readonly kind: "row"; readonly row: RowThen }
   | { readonly kind: "opened"; readonly open: OpenThen }
   | { readonly kind: "grew"; readonly item: string; readonly grown: GrownThen }
 type Stand = Extract<LiveLine, { readonly kind: "stand" }>
-type LineThen = (Omit<Stand, "page" | "open"> & { readonly page: PageThen; readonly open: readonly OpenThen[] }) | { readonly kind: "change"; readonly n: number; readonly change: ChangeThen }
+type LineThen = (Omit<Stand, "page" | "open" | "queued"> & { readonly page: PageThen; readonly open: readonly OpenThen[]; readonly queued: readonly SayThen[] }) | { readonly kind: "change"; readonly n: number; readonly change: ChangeThen }
 
 // 0.1.76 follows a line only while every number comes next, and a growth that adds no words changes no item it holds.
 const NOTHING_GREW: GrownThen = { kind: "words", text: "" }
 
-const transcriptRowThen = (row: TranscriptRow): RowThen["row"] =>
-  row.kind === "tool" ? { kind: "tool", tool: row.tool, input: row.input, output: row.output, outcome: row.outcome, cut: row.cut, edits: { files: row.edits.files, cut: row.edits.cut } } : row
+// 0.1.76 knows no mail from a Tendy's own code: it read such mail as plain mail or an fyi, sent by the Tendy itself.
+const FYI_THEN: AboutThen = { kind: "fyi" }
+
+const NOTHING_THEN: AboutThen = { kind: "nothing" }
+
+const aboutThen = (about: MailAbout): AboutThen => (about.kind !== "code" ? about : about.told === "fyi" ? FYI_THEN : NOTHING_THEN)
+
+const transcriptRowThen = (row: TranscriptRow): RowThen["row"] => {
+  if (row.kind === "tool") return { kind: "tool", tool: row.tool, input: row.input, output: row.output, outcome: row.outcome, cut: row.cut, edits: { files: row.edits.files, cut: row.edits.cut } }
+  if (row.kind === "mail") return { ...row, about: aboutThen(row.about) }
+  return row
+}
+
+const sayThen = (say: QueuedSay): SayThen => ({ ...say, about: aboutThen(say.about) })
 
 const rowThen = (row: Row): RowThen => ({ n: row.n, at: row.at, row: transcriptRowThen(row.row) })
 
@@ -45,10 +62,11 @@ const changeThen = (change: LiveChange): ChangeThen => {
   if (change.kind === "row") return { kind: "row", row: rowThen(change.row) }
   if (change.kind === "opened") return { kind: "opened", open: openThen(change.open) }
   if (change.kind === "grew") return { kind: "grew", item: change.item, grown: grownThen(change.grown) }
+  if (change.kind === "queued") return { kind: "queued", queued: change.queued.map(sayThen) }
   return change
 }
 
-const lineThen = (line: LiveLine): LineThen => (line.kind === "stand" ? { ...line, page: pageThen(line.page), open: line.open.map(openThen) } : { kind: "change", n: line.n, change: changeThen(line.change) })
+const lineThen = (line: LiveLine): LineThen => (line.kind === "stand" ? { ...line, page: pageThen(line.page), open: line.open.map(openThen), queued: line.queued.map(sayThen) } : { kind: "change", n: line.n, change: changeThen(line.change) })
 
 const readAs = <T>(decoder: Decoder<T>, what: string, text: string): T => {
   const read = decodeWith(decoder, JSON.parse(text))
@@ -71,9 +89,21 @@ const PARTS_SINCE: readonly (keyof Data)[] = ["snoozes", "backyards"]
 
 const readThen = (part: string): boolean => !PARTS_SINCE.some((one) => one === part)
 
+const waitingThen = (item: unknown): WaitingCall => {
+  const call = readAs(waitingCall, "a call waiting on a link", JSON.stringify(item))
+  return call.from.kind === "code" ? { ...call, from: call.hand } : call
+}
+
+const WAITING: keyof Data = "waiting"
+
+const itemsThen = (part: string, items: readonly unknown[]): readonly unknown[] => (part === WAITING ? items.map(waitingThen) : items)
+
 const dataLineThen = (text: string): string => {
   const line = readAs(dataLine, "a line of the data stream", text)
-  const then = line.kind === "whole" ? { ...line, data: Object.fromEntries(Object.entries(line.data).filter(([part]) => readThen(part))) } : { ...line, parts: line.parts.filter((one) => readThen(one.part)) }
+  const then =
+    line.kind === "whole"
+      ? { ...line, data: Object.fromEntries(Object.entries(line.data).flatMap(([part, items]) => (readThen(part) ? [[part, itemsThen(part, items)]] : []))) }
+      : { ...line, parts: line.parts.flatMap((one) => (readThen(one.part) ? [{ ...one, items: one.items.map((change) => ({ ...change, item: itemsThen(one.part, [change.item])[0] })) }] : [])) }
   return `${JSON.stringify(then)}\n`
 }
 

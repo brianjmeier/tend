@@ -131,6 +131,36 @@ test("the data stream on 0.1.76's wire reads as 0.1.76's: a whole line without t
   expect(await linesRead(WIRE_0_1_76.served("/v1/data/stream", linesOf([ndjson(lines)])))).toEqual(sequenced([{ kind: "whole", data: then }, { kind: "changed", parts: [] }, { kind: "changed", parts: [{ part: "asks", length: 0, items: [] }] }]) as unknown[])
 })
 
+const OWN = { kind: "role", role: "fixer" }
+
+const mailRow = (n: number, about: unknown): unknown => ({ n, at: "2026-12-13T09:00:00.000Z", row: { kind: "mail", from: { kind: "tendy", tendy: "t-fern" }, words: `letter ${n}`, about } })
+
+test("mail a Tendy's own code sent it reaches 0.1.76 as the plain mail or fyi it read before, and other mail is left as it is", async () => {
+  const page = { rows: [mailRow(1, { kind: "code", code: OWN, told: "mail" }), mailRow(2, { kind: "code", code: OWN, told: "fyi" }), mailRow(3, { kind: "answer" })], older: null, newer: null }
+  const say = (about: unknown): unknown => ({ id: "say-1", from: { kind: "tendy", tendy: "t-fern" }, words: "again", about, files: [], pointed: [], waits: { kind: "queued" } })
+  const stand = { kind: "stand", epoch: "e-1", n: 0, page, open: [], queued: [say({ kind: "code", code: OWN, told: "fyi" })] }
+  const queued = { kind: "change", n: 1, change: { kind: "queued", queued: [say({ kind: "code", code: OWN, told: "mail" }), say({ kind: "nothing" })] } }
+  const answered = bodyOf(WIRE_0_1_76.served("/v1/rpc/tendies.transcript", whole(200, page))) as { readonly rows: readonly { readonly row: { readonly about: unknown } }[] }
+  const [standThen, queuedThen] = (await linesRead(WIRE_0_1_76.served("/v1/live", linesOf([ndjson([stand, queued])])))) as [{ readonly page: { readonly rows: readonly { readonly row: { readonly about: unknown } }[] }; readonly queued: readonly { readonly about: unknown }[] }, { readonly change: { readonly queued: readonly { readonly about: unknown }[] } }]
+  expect([answered.rows.map((one) => one.row.about), standThen.page.rows.map((one) => one.row.about), standThen.queued.map((one) => one.about), queuedThen.change.queued.map((one) => one.about)]).toEqual([
+    [{ kind: "nothing" }, { kind: "fyi" }, { kind: "answer" }],
+    [{ kind: "nothing" }, { kind: "fyi" }, { kind: "answer" }],
+    [{ kind: "fyi" }],
+    [{ kind: "nothing" }, { kind: "nothing" }],
+  ])
+})
+
+test("a call waiting on a link that a Tendy's own code sent reaches 0.1.76 as from the Tendy whose code it is, in a whole line and in a change, and other calls are left as they are", async () => {
+  const call = (id: string, from: unknown): unknown => ({ id, procedure: "mail.deliver", about: { kind: "tendy", tendy: "t-reed" }, machine: "devbox", at: "2026-12-13T09:00:00.000Z", hand: { kind: "tendy", tendy: "t-reed" }, from, refused: null })
+  const now = { ...currentData[0]!, waiting: [call("call-1", { kind: "code", code: OWN }), call("call-2", { kind: "person" })] }
+  const changed = { kind: "changed", sequence: 2, parts: [{ part: "waiting", length: 2, items: [{ at: 1, item: call("call-3", { kind: "code", code: { kind: "written" } }) }] }] }
+  const [wholeThen, changedThen] = (await linesRead(WIRE_0_1_76.served("/v1/data/stream", linesOf([ndjson([{ kind: "whole", sequence: 1, data: now }, changed])])))) as [{ readonly data: { readonly waiting: readonly { readonly from: unknown }[] } }, { readonly parts: readonly { readonly items: readonly { readonly item: { readonly id: string; readonly from: unknown } }[] }[] }]
+  expect([wholeThen.data.waiting.map((one) => one.from), changedThen.parts.flatMap((one) => one.items.map(({ item }) => [item.id, item.from]))]).toEqual([
+    [{ kind: "tendy", tendy: "t-reed" }, { kind: "person" }],
+    [["call-3", { kind: "tendy", tendy: "t-reed" }]],
+  ])
+})
+
 test("a refusal, a wait, and every other path or stream pass through as served", () => {
   const refused = whole(404, { error: { kind: "unknown", why: "no such Tendy" } })
   const waits = whole(202, { waits: { id: "w-1", machine: "devbox" } })
