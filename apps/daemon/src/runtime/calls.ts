@@ -32,6 +32,8 @@ const encoder = new TextEncoder()
 
 const utf8Bytes = (value: string): number => encoder.encode(value).byteLength
 
+const jsonBytes = (value: unknown): number => utf8Bytes(JSON.stringify(value))
+
 const keptWithin = (words: string, bound: number, tooLong: (bytes: number) => string): string => (utf8Bytes(words) <= bound ? words : tooLong(utf8Bytes(words)))
 
 const tooLongWords = (bytes: number): string => `the words were ${bytes} bytes long, more than the ${OUTCOME_WORDS_MAX_BYTES} bytes kept for them, so they were not kept`
@@ -50,16 +52,27 @@ const boundedCall = (entry: RecentCall): RecentCall => ({
   outcome: boundedOutcome(entry.outcome),
 })
 
-const trimmedToBounds = (entries: readonly KeptTendyCalls[]): KeptTendyCalls[] => {
-  const next: KeptTendyCalls[] = entries
-    .map((one) => ({ tendy: one.tendy, calls: one.calls.map(boundedCall).slice(-CALLS_PER_TENDY) }))
-    .filter((one) => one.calls.length > 0)
-  while (next.length > 0 && utf8Bytes(JSON.stringify(next)) > CALLS_KEPT_MAX_BYTES) {
-    const first = next[0]!
-    if (first.calls.length <= 1) next.shift()
-    else next[0] = { tendy: first.tendy, calls: first.calls.slice(1) }
+const boundedTails = (entries: readonly KeptTendyCalls[]): KeptTendyCalls[] =>
+  entries.map((one) => ({ tendy: one.tendy, calls: one.calls.map(boundedCall).slice(-CALLS_PER_TENDY) })).filter((one) => one.calls.length > 0)
+
+const withinBytes = (tails: readonly KeptTendyCalls[], bytesOf: (call: RecentCall) => number): KeptTendyCalls[] => {
+  const frames = tails.map((one) => jsonBytes({ tendy: one.tendy, calls: [] }))
+  const sizes = tails.map((one) => one.calls.map(bytesOf))
+  const groupBytes = (at: number): number => frames[at]! + sizes[at]!.reduce((sum, size) => sum + size, 0) + sizes[at]!.length - 1
+  let total = 2 + Math.max(0, tails.length - 1) + tails.reduce((sum, _one, at) => sum + groupBytes(at), 0)
+  let group = 0
+  let call = 0
+  while (group < tails.length && total > CALLS_KEPT_MAX_BYTES) {
+    if (tails[group]!.calls.length - call <= 1) {
+      total -= frames[group]! + sizes[group]![call]! + (group < tails.length - 1 ? 1 : 0)
+      group += 1
+      call = 0
+    } else {
+      total -= sizes[group]![call]! + 1
+      call += 1
+    }
   }
-  return next
+  return tails.slice(group).map((one, at) => (at === 0 && call > 0 ? { tendy: one.tendy, calls: one.calls.slice(call) } : one))
 }
 
 export type RecentCalls = {
@@ -73,10 +86,18 @@ const callsOf = (kept: readonly KeptTendyCalls[], tendy: TendyId): readonly Rece
 type Due = { readonly kind: "written" } | { readonly kind: "due"; readonly timer: unknown }
 
 export const openRecentCalls = (writer: Writer, timers: Timers, listed: (tendy: TendyId) => boolean, report: Report): RecentCalls => {
+  const sized = new WeakMap<RecentCall, number>()
+  const bytesOf = (call: RecentCall): number => {
+    const known = sized.get(call)
+    if (known !== undefined) return known
+    const bytes = jsonBytes(call)
+    sized.set(call, bytes)
+    return bytes
+  }
   const keptOf = (part: Json | null): KeptTendyCalls[] => {
     if (part === null) return []
     const read = decodeWith(keptTendyCallsCodec, part)
-    if (read.kind === "decoded") return trimmedToBounds(read.value)
+    if (read.kind === "decoded") return withinBytes(boundedTails(read.value), bytesOf)
     report(`the recent calls kept at ${RECENT_CALLS} do not read, so the call tail starts empty`, new Error(read.why))
     return []
   }
@@ -98,7 +119,7 @@ export const openRecentCalls = (writer: Writer, timers: Timers, listed: (tendy: 
     of: (tendy) => callsOf(kept, tendy),
     record: (tendy, entry) => {
       const others = kept.filter((one) => one.tendy !== tendy)
-      kept = trimmedToBounds([...others, { tendy, calls: [...callsOf(kept, tendy), boundedCall(entry)] }])
+      kept = withinBytes([...others, { tendy, calls: [...callsOf(kept, tendy), boundedCall(entry)].slice(-CALLS_PER_TENDY) }], bytesOf)
       if (due.kind === "written") due = { kind: "due", timer: timers.setTimeout(() => void write(), CALLS_WRITTEN_EVERY_MS) }
     },
     end: async () => {

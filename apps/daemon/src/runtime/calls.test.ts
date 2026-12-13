@@ -139,6 +139,31 @@ describe("recent call tail bounds and persistence", () => {
     await opened.writer.close()
   })
 
+  test("the whole-size bound keeps all it can: the oldest call it dropped, put back, would pass the bound, whether it ended a Tendy's tail or not", async () => {
+    const bytes = (value: unknown): number => encoder.encode(JSON.stringify(value)).byteLength
+    const keptFor = async (whyBytes: number): Promise<readonly { readonly tendy: string; readonly calls: readonly RecentCall[] }[]> => {
+      const world = fakeWorld(FAKE_START).world
+      const opened = await openWriter(world, "/state", "calls tight test")
+      if (opened.kind !== "opened") throw new Error(opened.kind)
+      const calls = openRecentCalls(opened.writer, world.clock, everyone, () => {})
+      for (let t = 0; t < 20; t += 1) {
+        for (let c = 0; c < CALLS_PER_TENDY; c += 1) calls.record(TendyId.spelled(`t-tight-${String(t).padStart(2, "0")}`), { call: "echo.say", at: nowAt(world.clock), outcome: { kind: "failed", why: "y".repeat(whyBytes) } })
+      }
+      await calls.end()
+      const stored = opened.writer.doc().part(RECENT_CALLS) as readonly { readonly tendy: string; readonly calls: readonly RecentCall[] }[]
+      await opened.writer.close()
+      return stored
+    }
+    const midTail = await keptFor(450)
+    const [first] = midTail
+    const midBack = [{ tendy: first!.tendy, calls: [first!.calls[0]!, ...first!.calls] }, ...midTail.slice(1)]
+    const wholeTail = await keptFor(143)
+    const dropped = `t-tight-${String(20 - wholeTail.length - 1).padStart(2, "0")}`
+    const wholeBack = [{ tendy: dropped, calls: [wholeTail[0]!.calls[0]!] }, ...wholeTail]
+    expect([first!.calls.length < CALLS_PER_TENDY, bytes(midTail) <= CALLS_KEPT_MAX_BYTES, bytes(midBack) > CALLS_KEPT_MAX_BYTES]).toEqual([true, true, true])
+    expect([wholeTail[0]!.calls.length, bytes(wholeTail) <= CALLS_KEPT_MAX_BYTES, bytes(wholeBack) > CALLS_KEPT_MAX_BYTES]).toEqual([CALLS_PER_TENDY, true, true])
+  })
+
   test("reports and starts empty if stored part fails to decode", async () => {
     const world = fakeWorld(FAKE_START).world
     const opened = await openWriter(world, "/state", "calls corrupt test")
