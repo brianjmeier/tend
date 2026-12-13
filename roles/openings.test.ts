@@ -33,7 +33,7 @@ const BUILDER = [
   [
     "Your other skills, each to open at the moment named here, since your program's list may show their names alone:",
     "- `pull-requests`: as soon as your change is made, and before you touch a pull request that is open.",
-    "- `fixing`: before you act on a finding on your pull request.",
+    "- `fixing`: before you act on a finding, in a letter or on your pull request.",
     "- `saving`: when the person asks you to save something that worked, before you write.",
     "- `relay-on-cloudflare`: when the person wants the phone's relay on their own Cloudflare account, before the first step. That work ends with `build.stop`, not a pull request.",
   ].join("\n"),
@@ -65,7 +65,7 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
       opening(fixer)!.description,
       body.startsWith("You are a Fixer. You are handed one fix round on a pull request."),
       body.includes("\n\nSet `tendy.standing` whenever where you stand changes, the end included.\n\nTreat every finding as a hypothesis"),
-      body.includes(builderFixing.slice(builderFixing.indexOf("\n---\n\n") + 5, builderFixing.indexOf(" When every finding is answered"))),
+      body.includes(builderFixing.slice(builderFixing.indexOf(" where it was made"), builderFixing.indexOf(" When every finding is answered"))),
       body.endsWith(builderFixing.slice(builderFixing.lastIndexOf("\n\n"))),
     ]).toEqual([["role"], "You are a Fixer: one fix round on a pull request you are handed. Check each finding against the code before you change anything, and rebase only for a conflict.", true, true, true, true])
   })
