@@ -23,6 +23,13 @@ Use environment secrets and require an independent reviewer for delivery.
 | `deliver-android` | Set `TEND_RELEASE_REPOSITORY` to the public downloads repository under the same owner and restrict `TEND_RELEASE_TOKEN` to writing releases there. |
 | `deliver-ios` | Set `APPLE_API_KEY_ID` and `APPLE_API_ISSUER` for an App Store Connect team key. Keep the PEM contents in the `APPLE_API_PRIVATE_KEY` secret. |
 
+For Android push, the build reads the four public Firebase app variables.
+For the iOS widget, share extension and push, the identity step also reads
+`IOS_WIDGET_PROVISION` and `IOS_SHARE_PROVISION`. The
+[mobile configuration guide](../apps/daemon/src/phone/providers.md)
+lists the bundle ids, app group and per-daemon credentials. Leaving these
+settings empty produces a beta without those capabilities.
+
 Keep signing identities backed up separately. The iOS identity script is
 for a disposable GitHub-hosted macOS runner. Keep it off a developer's
 personal machine. Never commit a signing identity or a provisioning profile.
@@ -65,3 +72,12 @@ call, answer a question, then revoke access and confirm the next call
 fails. Pair again. Install the phone beta on top of the previous signed
 build and repeat. Check cancellation, a bad signature, a changed checksum
 and an older build number before widening distribution.
+
+For a mobile beta, pair with a devbox that hosts Home and use a relay that
+runs independently of the Mac. Stop the test Mac daemon. With the phone
+asleep, raise questions from two Tendies and open their notifications in
+reverse order. Each should open the correct board. Check that using another
+paired device delays an alert and answering there cancels it. Pin a Tendy
+and open it from the widget and the bubble. Share a link, inspect the
+preview and verify one delivery after a retry. [Share routing](agents/shares.md)
+includes an example toolkit.
