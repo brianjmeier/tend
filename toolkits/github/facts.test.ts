@@ -140,6 +140,18 @@ const runIn = (workflow: Workflow, name: string, status: string, conclusion: str
 })
 
 describe("CI follows the latest run of each workflow at the head", () => {
+  test("jobs in one workflow run can share a display name without clearing each other", async () => {
+    const success = runIn(CI_AGAIN, "build", "COMPLETED", "SUCCESS", "2026-01-01T10:05:00Z")
+    const waiting = runIn(CI_AGAIN, "build", "IN_PROGRESS", null, "2026-01-01T10:04:00Z")
+    const failure = runIn(CI_AGAIN, "build", "COMPLETED", "FAILURE", "2026-01-01T10:04:00Z")
+    for (const jobs of [[waiting, success], [success, waiting]]) {
+      const { facts } = await read([detailOf(withChecks("PENDING", false, jobs), { login: TEND })], [])
+      expect([facts.ci, facts.passedChecks, facts.checks?.length]).toEqual(["running", [], 2])
+    }
+    const { facts } = await read([detailOf(withChecks("FAILURE", false, [failure, success]), { login: TEND })], [])
+    expect([facts.ci, facts.failedChecks, facts.passedChecks]).toEqual(["red", ["build"], []])
+  })
+
   test("a cancelled run whose job had not expanded its matrix yet is replaced by the next run of the same workflow", async () => {
     const placeholder = runIn(CI_PUSHED, "test (${{ matrix.os }})", "COMPLETED", "CANCELLED", "2026-01-01T10:00:00Z")
     const linux = runIn(CI_AGAIN, "test (linux)", "COMPLETED", "SUCCESS", "2026-01-01T10:01:00Z")

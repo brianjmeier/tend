@@ -522,11 +522,10 @@ const ofNewestRuns = (checks: readonly Check[]): readonly Check[] => {
   })
 }
 
-const keyOf = (one: Check): string => {
-  const run = runOf(one)
-  if (run !== null) return JSON.stringify(["workflow", run.workflow, run.event, nameOf(one)])
+const keyOf = (one: Check): Check | string => {
   if (one.kind === "status") return JSON.stringify([one.kind, one.by, one.context])
-  return JSON.stringify([one.kind, one.by, one.suite, one.name])
+  if (one.run !== null || one.suite !== null) return one
+  return JSON.stringify([one.kind, one.by, one.name])
 }
 
 const isNewer = (one: Check, than: Check): boolean => {
@@ -540,10 +539,11 @@ const isNewer = (one: Check, than: Check): boolean => {
 }
 
 const latestOf = (checks: readonly Check[]): readonly Check[] => {
-  const latest = new Map<string, Check>()
+  const latest = new Map<Check | string, Check>()
   checks.forEach((one) => {
-    const seen = latest.get(keyOf(one))
-    if (seen === undefined || isNewer(one, seen)) latest.set(keyOf(one), one)
+    const key = keyOf(one)
+    const seen = latest.get(key)
+    if (seen === undefined || isNewer(one, seen)) latest.set(key, one)
   })
   return [...latest.values()]
 }
