@@ -29,17 +29,21 @@ type Kept = {
   readonly rounds: readonly Round[]
 }
 
-const VERDICTS: readonly Verdict[] = ["approve", "changes"]
+export const VERDICTS: readonly Verdict[] = ["approve", "changes"]
 
-const findingCodec = struct<Finding>({ path: text, line: real, body: text })
+export const findingCodec = struct<Finding>({ path: text, line: real, body: text })
 
-const reviewCodec = struct<Review>({ verdict: words<Verdict>(VERDICTS), summary: text, findings: list(findingCodec) })
+export const reviewCodec = struct<Review>({ verdict: words<Verdict>(VERDICTS), summary: text, findings: list(findingCodec) })
 
 const fromCodec = union<From>({ remote: { refs: list(text) }, clone: {} })
 
 const changeCodec = struct<Change>({ repository: text, base: text, head: text, from: fromCodec })
 
 const roundCodec = struct<Round>({ head: text, round: whole, review: nullable(reviewCodec), answered: json })
+
+export type Reviewed = { readonly reviewer: string | null; readonly change: Change; readonly rounds: readonly { readonly head: string; readonly round: number; readonly review: Review | null }[] }
+
+export const reviewedCodec = nullable(struct<Reviewed>({ reviewer: nullable(text), change: changeCodec, rounds: list(struct<Reviewed["rounds"][number]>({ head: text, round: whole, review: nullable(reviewCodec) })) }))
 
 const keptCodec = struct<Kept>({
   key: text,
@@ -345,7 +349,8 @@ const post = async (tend: Tend, input: { readonly head: string; readonly verdict
 
 const reviewed = async (tend: Tend, key: string): Promise<Answer> => {
   const kept = await keptAt(tend, key)
-  return done("reviewed", kept === null ? null : ({ reviewer: kept.reviewer, change: kept.change, rounds: kept.rounds.map((one) => ({ head: one.head, round: one.round, review: one.review })) } as unknown as Json))
+  const read: Reviewed | null = kept === null ? null : { reviewer: kept.reviewer, change: kept.change, rounds: kept.rounds.map((one) => ({ head: one.head, round: one.round, review: one.review })) }
+  return done("reviewed", read as unknown as Json)
 }
 
 export default defineToolkit({

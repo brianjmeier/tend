@@ -26,7 +26,7 @@ const finding = struct<Finding>({ path: text, line: whole, body: text })
 
 const workCodec = union<Work>({ brief: { brief: text }, findings: { findings: list(finding) } })
 
-const resultCodec = union<Result>({ handedIn: { round: whole, branch: text, head: text, summary: text }, stopped: { round: whole, why: text } })
+export const resultCodec = union<Result>({ handedIn: { round: whole, branch: text, head: text, summary: text }, stopped: { round: whole, why: text } })
 
 const claimCodec = struct<Claim>({ result: resultCodec, at: whole })
 

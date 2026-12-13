@@ -4,8 +4,10 @@ export const ROUNDS_AT_MOST = 3
 
 const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
 
-export const reviewerGoneTrouble = (name: string, now: number): Trouble => ({
-  key: "reviewer-ended",
+export const reviewerGoneKey = (tendy: string): string => `reviewer-ended-${tendy}`
+
+export const reviewerGoneTrouble = (name: string, tendy: string, now: number): Trouble => ({
+  key: reviewerGoneKey(tendy),
   holdsUp: `the review of ${name}'s work`,
   context: `The Reviewer of ${name}'s work ended before it posted its review, so that work is not reviewed.`,
   questions: [
@@ -23,8 +25,10 @@ export const reviewerGoneTrouble = (name: string, now: number): Trouble => ({
   field: { kind: "choice" },
 })
 
-export const roundsTrouble = (name: string, now: number): Trouble => ({
-  key: "rounds-used-up",
+export const roundsKey = (tendy: string): string => `rounds-used-up-${tendy}`
+
+export const roundsTrouble = (name: string, tendy: string, now: number): Trouble => ({
+  key: roundsKey(tendy),
   holdsUp: `${name}'s work, which waits for another review`,
   context: `${name} handed its work in again after ${ROUNDS_AT_MOST} rounds of review, and no fourth review starts by itself.`,
   questions: [
@@ -51,7 +55,7 @@ export const landedLetter = (url: string): string => `${url} landed.`
 const shortOf = (head: string): string => head.slice(0, 7)
 
 export const landsByYouTrouble = (url: string, number: number, head: string, reasons: readonly string[], now: number): Trouble => ({
-  key: `lands-by-you-${number}-${shortOf(head)}`,
+  key: `lands-by-you-${number}-${head}`,
   holdsUp: `${url}, which lands only once you act`,
   context: [`${url} is approved at ${shortOf(head)}, and Tend does not merge it while one of these stands, as only you can clear it:`, ...reasons.map((one) => `- ${one}`)].join("\n"),
   questions: [
@@ -68,13 +72,24 @@ export const landsByYouTrouble = (url: string, number: number, head: string, rea
 
 export const BACK_TO_DRAFT = "it went back to draft after Tend readied it at this head: mark it ready yourself once it may land"
 
-export const notMergedLetter = (url: string, head: string, why: string): string => `GitHub did not merge ${url} at ${shortOf(head)}: ${why}. Tend tries the merge again only at a new head.`
+export const notMergedLetter = (url: string, head: string, why: string): string => `GitHub did not merge ${url} at ${shortOf(head)}: ${why}. Tend tries the merge again at a new head, or once the person answers its ask.`
 
-const NO_LANDING: { readonly [how in "closed" | "ended"]: string } = { closed: "whose pull request closed without landing", ended: "whose Builder ended before it opened a pull request" }
+export const githubNoReason = (why: string): string => `GitHub did not merge it: ${why}`
+
+export const DEQUEUED = "it left the merge queue at this head"
+
+export type Unlanded = "closed" | "ended" | "stopped" | "held"
+
+const NO_LANDING: { readonly [how in Unlanded]: string } = {
+  closed: "whose pull request closed without landing",
+  ended: "whose Builder ended before it opened a pull request",
+  stopped: "whose Builder stopped before it opened a pull request",
+  held: "which waits on a ticket that will not land",
+}
 
 export const waitClosedKey = (key: string): string => `waits-on-closed-${key}`
 
-export const waitClosedTrouble = (key: string, closed: string, how: "closed" | "ended", now: number): Trouble => ({
+export const waitClosedTrouble = (key: string, closed: string, how: Unlanded, now: number): Trouble => ({
   key: waitClosedKey(key),
   holdsUp: `the ticket ${key}`,
   context: `${key} waits on ${closed}, ${NO_LANDING[how]}, so no Builder starts for ${key}.`,
