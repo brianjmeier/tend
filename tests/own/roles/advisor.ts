@@ -2,7 +2,7 @@ import { defineRole } from "tend"
 
 export default defineRole({
   id: "advisor",
-  tools: ["pr.view", "pr.diff", "board.note", "board.kit", "board.erase", "board.threads", "board.reply", "board.resolve", "board.add", "board.sources", "board.show"],
+  tools: ["pr.view", "pr.diff", "board.note", "board.description", "board.component", "board.kit", "board.erase", "board.threads", "board.reply", "board.resolve", "board.add", "board.sources", "board.show"],
   listens: [],
   skills: [
     {

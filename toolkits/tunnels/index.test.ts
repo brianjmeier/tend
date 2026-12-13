@@ -253,6 +253,18 @@ describe("when the Tendy that opened a tunnel ends", () => {
     expect(g.record().ranOn.slice(3).map((one) => [one.machine, one.call, one.input])).toEqual([["local", "tunnels.listHere", {}], ["local", "tunnels.closeHere", { port: 3000 }], ["local", "tunnels.closeHere", { port: 5000 }]])
   })
 
+  test("a different process on the same port is neither claimed nor closed by the old opener", async () => {
+    const { g, builder, processes } = withRemote()
+    if (builder.caller.who.kind !== "tendy") throw new Error("expected a builder")
+    processes.scriptArgs("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 1)\n", ""))
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 1\n", ""))
+    await builder.call("tunnels.tunnel", { port: 3000 })
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 2\n", ""))
+    expect(tunnelsOf(await builder.call("tunnels.list", {}))).toEqual([{ port: 3000, pid: 2, url: "http://localhost:3000", by: null }])
+    await g.leave(builder.caller.who.tendy, { kind: "person" })
+    expect(processes.ran().some((one) => one.args[0] === "stop")).toBe(false)
+  })
+
   test("a Tendy that opened none closes nothing", async () => {
     const { g, builder, processes } = withRemote()
     processes.scriptArgs("tunnel", ["ls"], ends(0, ":4000 PID 2\n", ""))

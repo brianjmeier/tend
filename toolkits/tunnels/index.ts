@@ -1,4 +1,4 @@
-import { defineToolkit, done, handedOn, placeWordsOf, refused, refusesNothing, succeeded, text, type Answer, type Ending, type Json, type Output, type Tend } from "tend"
+import { defineToolkit, done, handedOn, isRecord, placeWordsOf, refused, refusesNothing, succeeded, text, type Answer, type Ending, type Json, type Output, type Tend } from "tend"
 
 const PERSON_MACHINE = "local"
 const SCRIPT = "tunnels.script"
@@ -60,8 +60,8 @@ const runScript = async (tend: Tend, args: readonly string[]): Promise<Read<Outp
 const keptOrRefused = (written: { readonly kind: string }, answer: Answer): Answer =>
   written.kind === "written" ? answer : refused("gone", "the call ended before the tunnels could keep who opened what")
 
-const keepOpener = async (tend: Tend, port: number, by: string): Promise<Answer> => {
-  const written = by === NOBODY ? await tend.store.remove(openerKey(port)) : await tend.store.put(openerKey(port), by)
+const keepOpener = async (tend: Tend, port: number, pid: number, by: string): Promise<Answer> => {
+  const written = by === NOBODY ? await tend.store.remove(openerKey(port)) : await tend.store.put(openerKey(port), { by, pid })
   return keptOrRefused(written, done("url", urlOf(port)))
 }
 
@@ -84,7 +84,7 @@ const open = async (tend: Tend, port: number, by: string): Promise<Answer> => {
   if (!succeeded(listed.value)) return refused("unreachable", `tunnel ls failed: ${said(listed.value)}`)
   const found = tunnelsIn(new TextDecoder().decode(listed.value.stdout))
   if (!found.some((one) => one.port === port && one.pid === Number(pid[1]))) return refused("unreachable", `The tunnel on :${port} did not stay up.`)
-  return keepOpener(tend, port, by)
+  return keepOpener(tend, port, Number(pid[1]), by)
 }
 
 const close = async (tend: Tend, port: number): Promise<Answer> => {
@@ -104,7 +104,11 @@ const list = async (tend: Tend): Promise<Answer> => {
   if (!succeeded(ran.value)) return refused("unreachable", `tunnel ls failed: ${said(ran.value)}`)
   const up = tunnelsIn(new TextDecoder().decode(ran.value.stdout))
   const listed = await Promise.all(
-    up.map(async (tunnel): Promise<Json> => ({ port: tunnel.port, pid: tunnel.pid, url: urlOf(tunnel.port), by: await tend.store.get(openerKey(tunnel.port)) })),
+    up.map(async ({ port, pid }): Promise<Json> => {
+      const kept = await tend.store.get(openerKey(port))
+      const by = isRecord(kept) && kept.pid === pid && typeof kept.by === "string" ? kept.by : null
+      return { port, pid, url: urlOf(port), by }
+    }),
   )
   return done("tunnels", listed)
 }
