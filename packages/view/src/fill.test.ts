@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { addRegion, AskId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type NewHome, NEW_HOME_UNSAID, type MachineLink, type ProgramFound, type TendyHolds, type SourceRead, type MoveWaiting } from "../../protocol/src/index"
-import { CATALOGUE, FIXTURE_AT, FIXTURE_NOW, fixture, FLOW, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE, waitsBehindDetailsFixture } from "./fake"
+import { BACKYARD, backyardsFixture, CATALOGUE, FIXTURE_AT, FIXTURE_NOW, fixture, FLOW, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE, waitsBehindDetailsFixture } from "./fake"
 import { piecesOf, type Piece } from "./press"
 import { fillBoard, gardenFactsOf, holdsWaits, listWaits, gardenPathOf, gardenTreeOf, homeKnownOf, homePoseOf, stateWordsOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
 import { laddersFor } from "./set-up"
@@ -1471,5 +1471,24 @@ describe("Safety's reviewers are plumbing, listed nowhere a person reads Tendies
   test("a reviewer opened is named for the Tendy it reviews, and its path leads back through that Tendy", () => {
     const header = gardenFactsOf(opened(STILL_SEDGE), data, FIXTURE_NOW).header
     expect([header.name, header.role, gardenPathOf(data, STILL_SEDGE).map((line) => line.name)]).toEqual(["Safety reviewer for Fern", null, ["Home", "Fern", "Safety reviewer for Fern"]])
+  })
+})
+
+describe("the gardens a Backyard holds", () => {
+  const under = (data: Data, parents: Readonly<Record<string, TendyId>>): Data => ({ ...data, tendies: data.tendies.map((tendy) => (parents[tendy.id] === undefined ? tendy : { ...tendy, parent: parents[tendy.id]! })) })
+  const everyRow = (rows: readonly TendyRowView[]): readonly TendyRowView[] => rows.flatMap((row) => [row, ...everyRow(row.started)])
+
+  test("gardens side by side inside a snoozed garden have no order: no step up or down and nothing beside them", () => {
+    const tree = gardenTreeOf(under(backyardsFixture(), { [TIDAL_WREN]: QUIET_HERON }), FIXTURE_NOW)!
+    const steps = everyRow(tree.backyards).filter((row) => row.id === TIDAL_WREN || row.id === CALM_MOTH).map(({ moves }) => [moves.up, moves.down, moves.beside])
+    expect(steps).toEqual([
+      [null, null, []],
+      [null, null, []],
+    ])
+  })
+
+  test("a garden standing in a Backyard with no wake of its own comes after every garden that has one", () => {
+    const tree = gardenTreeOf(under(backyardsFixture(), { [REED]: BACKYARD, [DUSK_OTTER]: BACKYARD }), FIXTURE_NOW)!
+    expect(tree.backyards.find((row) => row.id === BACKYARD)!.started.map((row) => row.id)).toEqual([QUIET_HERON, FERN, DUSK_OTTER, REED])
   })
 })
