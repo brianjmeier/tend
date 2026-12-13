@@ -7151,7 +7151,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
 
 describe("a garden snoozed in this machine's Backyard", () => {
   const UNTIL = new Date(FAKE_START + 60 * 60_000).toISOString() as At
-  const NOTHING_TOLD = () => ({ down: false, alone: 0, waiting: 0 })
+  const NOTHING_TOLD = () => ({ why: "asked" as const, alone: 0, waiting: 0 })
 
   test("a helper is never snoozed alone: it stands under the Tendy it helps", async () => {
     const b = await bench(fakeWorld(FAKE_START))
@@ -7226,6 +7226,24 @@ describe("a garden snoozed in this machine's Backyard", () => {
     const entry = b.roster.roster().entries.find((one) => one.id === f)!
     expect([entry.snooze.kind === "snoozed" ? entry.snooze.grewIn : null, b.roster.grewIn(f)]).toEqual([m, m])
     await b.stop()
+  })
+
+  test("a garden woken twice before its first notice is raised owes both notices, and telling one leaves the other owed", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const m = await builderUnder(b, b.roster.root()!)
+    const g = await builderUnder(b, m)
+    const snoozeAndWake = async (): Promise<string> => {
+      await b.roster.snoozeInto({ garden: g, until: UNTIL, by: PERSON, why: "", above: [], role: GARDENER })
+      const woke = await b.roster.wakeOut(g, NOTHING_TOLD)
+      return woke.kind === "woken" ? woke.woken.id : woke.kind
+    }
+    const first = await snoozeAndWake()
+    const second = await snoozeAndWake()
+    const both = b.roster.woken().map((one) => [one.grown, one.id])
+    await b.roster.wokenTold(first)
+    const left = b.roster.woken().map((one) => one.id)
+    await b.stop()
+    expect([first === second, both, left]).toEqual([false, [[g, first], [g, second]], [second]])
   })
 
   test("every touch of the roster sees a snoozed garden under the Backyard and only a snoozed one there, through the snooze, the wake and an end while asleep", async () => {

@@ -2,14 +2,14 @@ import { at, decodeWith, growsFrom, list, nullable, PERSON, struct, text, TendyI
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { getTendy, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { ItsTendyWords } from "../../../../packages/tend/src/tend"
-import type { CodeRaising } from "../../../../packages/tend/src/trouble"
+import { noticeRaising, type CodeRaising } from "../../../../packages/tend/src/trouble"
 import { nowAt, stampOf, type Clock, type Ids } from "../../../../packages/world/src/index"
 import { decidedBy, type Source } from "../proposals/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { PartKey, Writer } from "../state/index"
 import { backyardStaysWords, type Tendies } from "../tendies/index"
-import type { Awoke, Snoozed, WakeTold } from "../tendies/snoozes"
+import type { Awoke, Snoozed, WakeTold, WakeWhy } from "../tendies/snoozes"
 
 export type SnoozesOptions = {
   readonly clock: Clock
@@ -55,9 +55,6 @@ const CHECK_MS = 5 * 60_000
 
 const LATE_MS = 60_000
 
-const DAY_MS = 24 * 60 * 60_000
-
-type Why = "asked" | "clock" | "start"
 
 export const insideWords = (name: string): string => `${name} is snoozed, so a proposal would wait unseen until it wakes: ask the person with messages.ask, which reaches them at the wake.`
 
@@ -173,46 +170,39 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
     }
   }
 
-  const lateOf = (woke: Awoke): string | null => (Date.parse(woke.woke) - Date.parse(woke.until) > LATE_MS ? lateWords(when(woke.woke), when(woke.until), woke.down) : null)
+  const lateOf = (woke: Awoke): string | null => (woke.why !== "asked" && Date.parse(woke.woke) - Date.parse(woke.until) > LATE_MS ? lateWords(when(woke.woke), when(woke.until), woke.why === "start") : null)
 
   const noticeOf = (woke: Awoke): CodeRaising => {
     const into = placeName(woke.parent)
     const after = woke.after === null ? null : nameOf(woke.after)
     const place = woke.parent === woke.grewIn ? backInWords(into, after) : grewEndedWords(nameOf(woke.grewIn), into, after)
-    return {
-      key: wokeKey(woke.id),
-      holdsUp: null,
-      context: [place, lateOf(woke)].filter((line) => line !== null).join(" "),
-      questions: [{ question: wokeQuestion(woke), options: [{ label: "Noted", consequence: "The notice clears.", lean: true, whole: null }], several: false }],
-      wait: { kind: "nothing" },
-      answerBy: stampOf(clock.now() + DAY_MS),
-      field: { kind: "choice" },
-    }
+    return noticeRaising(wokeKey(woke.id), wokeQuestion(woke), [place, lateOf(woke)].filter((line) => line !== null).join(" "), clock.now())
   }
 
   const noticed = async (woke: Awoke): Promise<void> => {
     const head = getTendy(joined(), woke.grown)
-    if (head !== null && !options.asks().some((one) => one.from === woke.grown && one.key === wokeKey(woke.id))) {
+    if (head !== null && holderOf(woke.grown) === null && !options.asks().some((one) => one.from === woke.grown && one.key === wokeKey(woke.id))) {
       const raised = await options.raise(woke.grown, noticeOf(woke))
       if (raised.kind === "refused") return report(`telling the person that ${head.name} woke`, new Error(raised.refusal.why))
     }
-    await roster.wokenTold(woke.grown, woke.id)
+    await roster.wokenTold(woke.id)
   }
 
-  const toldOf = (garden: TendyId, one: Snoozed, why: Why): WakeTold => {
+  const toldOf = (garden: TendyId, one: Snoozed, why: WakeWhy): WakeTold => {
     const inside = new Set(inGarden(garden).map((entry) => entry.id))
     const open = options.asks().filter((ask) => inside.has(ask.from))
     const since = Date.parse(one.at)
-    return { down: why === "start", alone: open.filter((ask) => ask.wait.kind === "assumption" && Date.parse(ask.raisedAt) >= since).length, waiting: open.filter((ask) => ask.wait.kind === "blocks").length }
+    const madeSince = (ask: Ask): boolean => [ask.raisedAt, ...ask.changes.map((change) => change.at)].some((moment) => Date.parse(moment) >= since)
+    return { why, alone: open.filter((ask) => ask.wait.kind === "assumption" && madeSince(ask)).length, waiting: open.filter((ask) => ask.wait.kind === "blocks").length }
   }
 
-  const woken = async (garden: TendyId, why: Why): Promise<Answer> => {
+  const woken = async (garden: TendyId, why: WakeWhy): Promise<Answer> => {
     const name = nameOf(garden)
     const out = await roster.wakeOut(garden, (one) => toldOf(garden, one, why))
     if (out.kind === "refused") return out
     if (out.kind === "awake") return refused("invalid", awakeWords(name))
     retryAt.delete(garden)
-    const late = why === "asked" ? null : lateOf(out.woken)
+    const late = lateOf(out.woken)
     await tellAll(garden, `${wokeFyi(name, placeName(out.woken.parent))}${late === null ? "" : ` ${late}`}`)
     await noticed(out.woken)
     return done("woken", out.woken.parent)
@@ -220,7 +210,7 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
 
   const noticesLeft = (): Promise<void> =>
     inTurn(async () => {
-      for (const woke of [...roster.woken().values()]) await noticed(woke)
+      for (const woke of roster.woken()) await noticed(woke)
     })
 
   const snoozedNow = async (garden: TendyId, until: At, by: Hand, why: string): Promise<Answer> => {
@@ -240,7 +230,7 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
     left.forEach((one) => options.proposed(one.by))
   }
 
-  const performed = (garden: TendyId, until: At | null, by: Hand, why: string, reason: Why): Promise<Answer> =>
+  const performed = (garden: TendyId, until: At | null, by: Hand, why: string, reason: WakeWhy): Promise<Answer> =>
     inTurn(async () => {
       const answer = until === null ? await woken(garden, reason) : await snoozedNow(garden, until, by, why)
       if (answer.kind !== "refused") await overtaken(garden, until)
@@ -248,7 +238,7 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
       return answer
     })
 
-  const wakeDueNow = (why: Why): Promise<void> =>
+  const wakeDueNow = (why: WakeWhy): Promise<void> =>
     inTurn(async () => {
       const due = [...roster.snoozes()].filter(([garden, one]) => dueAt(garden, one) <= clock.now()).sort(([, one], [, other]) => one.until.localeCompare(other.until))
       for (const [garden] of due) {

@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test"
-import { PERSON, RoleId, TendyId, type Answer, type At } from "../../../../packages/protocol/src/index"
+import { PERSON, RoleId, TendyId, type Answer, type At, type Raising } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import { openWriter } from "../state/index"
 import { homeUnreachedWords, type WokeOut } from "../tendies/index"
-import type { Snoozed } from "../tendies/snoozes"
-import { lapsedWords, snoozesOn } from "./index"
+import type { Awoke, Snoozed } from "../tendies/snoozes"
+import { backInWords, lapsedWords, snoozesOn, wokeFyi } from "./index"
 
 const MINUTE_MS = 60_000
 const G = TendyId.spelled("t-g")
@@ -36,7 +36,7 @@ describe("a garden whose wake is refused", () => {
           tried.push(fake.clock.now())
           return { kind: "refused", refusal: { kind: { kind: "unreachable" }, why: homeUnreachedWords("Greenhouse") } }
         },
-        woken: () => new Map(),
+        woken: () => [],
         wokenTold: async () => {},
         backyardTakes: async () => done("role", RoleId.spelled("gardener")),
       },
@@ -92,12 +92,12 @@ const proposing = async (mailed: (to: TendyId, body: string) => Promise<Answer> 
         snoozes.set(asked.garden, one)
         return { kind: "snoozed", snoozed: one }
       },
-      wakeOut: async (garden): Promise<WokeOut> => {
+      wakeOut: async (garden, told): Promise<WokeOut> => {
         const one = snoozes.get(garden)
         snoozes.delete(garden)
-        return one === undefined ? { kind: "awake" } : { kind: "woken", snoozed: one, woken: { grown: garden, id: one.id, until: one.until, woke: one.until, down: false, alone: 0, waiting: 0, parent: M, after: null, grewIn: M } }
+        return one === undefined ? { kind: "awake" } : { kind: "woken", snoozed: one, woken: { grown: garden, id: one.id, until: one.until, woke: one.until, parent: M, after: null, grewIn: M, ...told(one) } }
       },
-      woken: () => new Map(),
+      woken: () => [],
       wokenTold: async () => {},
       backyardTakes: async () => done("role", RoleId.spelled("gardener")),
     },
@@ -186,5 +186,58 @@ describe("a Tendy's snooze proposal whose time passes", () => {
     await late
     await stop()
     expect([before, told]).toEqual([true, [`mail t-t: ${lapsedWords("Shed", "10:00")}`]])
+  })
+})
+
+describe("a garden the person wakes past its time", () => {
+  test("its notice says where it went back to and leaves out the late line, as the Tendies' fyi does", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const opened = await openWriter(fake.world, "/under/state", "the snoozes test")
+    if (opened.kind !== "opened") throw new Error(opened.kind)
+    const snoozes = new Map<TendyId, Snoozed>([[G, DUE]])
+    const owed: Awoke[] = []
+    const said: string[] = []
+    const snoozer = snoozesOn({
+      clock: fake.clock,
+      ids: fake.world.ids,
+      writer: opened.writer,
+      roster: {
+        snoozes: () => snoozes,
+        backyard: () => null,
+        snoozeInto: async () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "not in this test" } }),
+        wakeOut: async (garden, told): Promise<WokeOut> => {
+          snoozes.delete(garden)
+          const woke: Awoke = { grown: garden, id: DUE.id, until: DUE.until, woke: new Date(fake.clock.now()).toISOString() as At, parent: M, after: null, grewIn: M, ...told(DUE) }
+          owed.push(woke)
+          return { kind: "woken", snoozed: DUE, woken: woke }
+        },
+        woken: () => owed,
+        wokenTold: async (id) => void owed.splice(owed.findIndex((one) => one.id === id), 1),
+        backyardTakes: async () => done("role", RoleId.spelled("gardener")),
+      },
+      joined: () => ROSTER,
+      named: (tendy) => tendy,
+      asks: () => [],
+      raise: async (_tendy, notice: Omit<Raising, "argument">) => {
+        said.push(`notice: ${notice.context}`)
+        return done("raised", null)
+      },
+      grownAbove: () => [],
+      zone: () => "UTC",
+      role: () => RoleId.spelled("gardener"),
+      fyi: async (_to, body) => {
+        said.push(`fyi: ${body}`)
+        return done("told", null)
+      },
+      mail: async () => done("mailed", null),
+      own: () => {},
+      proposed: () => {},
+      report: () => {},
+    })
+    fake.clock.advance(30 * MINUTE_MS)
+    const woken = await snoozer.act({ of: G, until: { kind: "awake" }, why: "" }, PERSON)
+    await opened.writer.close()
+    expect(woken.kind).toBe("done")
+    expect(said).toEqual([`fyi: ${wokeFyi("Shed", "Home")}`, `notice: ${backInWords("Home", null)}`])
   })
 })

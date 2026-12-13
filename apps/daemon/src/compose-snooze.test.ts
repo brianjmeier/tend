@@ -490,12 +490,12 @@ const keptWoken = async (daemon: Posted, g: TendyId, m: TendyId, id: string): Pr
   const opened = await openWriter(realWorld(), `${daemon.under}/state`, "the compose test")
   if (opened.kind !== "opened") throw new Error("the state did not open")
   const at = new Date(daemon.clock.now()).toISOString() as At
-  await opened.writer.commit(() => new Map([[WOKEN, wokenPart(new Map([[g, { grown: g, id, until: at, woke: at, down: false, alone: 1, waiting: 0, parent: m, after: null, grewIn: m }]]))]]))
+  await opened.writer.commit(() => new Map([[WOKEN, wokenPart([{ grown: g, id, until: at, woke: at, why: "asked", alone: 1, waiting: 0, parent: m, after: null, grewIn: m }])]]))
   await opened.writer.close()
 }
 
 describe("the wake notice", () => {
-  test("two decisions made alone and one question waiting inside G give one notice on G when it wakes, keyed by its snooze, that says where it went back to", async () => {
+  test("two decisions made alone and one question waiting inside G give one notice on G when it wakes, a reminder that says where it went back to", async () => {
     const { daemon, m, b, g } = await threeUnderM()
     const t = await startUnder(daemon, "builder", g)
     const [byG, byT] = [await tokenOf(daemon, g), await tokenOf(daemon, t)]
@@ -510,6 +510,37 @@ describe("the wake notice", () => {
     await daemon.stop()
     expect(notices.map((one) => [one.key?.endsWith("-woke"), one.questions.map((question) => [question.question, question.options.map((option) => option.label)])])).toEqual([[true, [["Back from the Backyard: 2 decisions made alone, 1 question waiting.", ["Noted"]]]]])
     expect([notices[0]?.context, notices[0]?.wait, notices[0]?.askedBy]).toEqual([backInWords(named(m), named(b)), { kind: "nothing" }, "reminder"])
+  })
+
+  test("a question that blocked before the snooze and that G went ahead on while it slept counts as a decision made alone", async () => {
+    const { daemon, g } = await threeUnderM()
+    const byG = await tokenOf(daemon, g)
+    await rpcAnswer(daemon, "tools.call", byG, { call: "messages.ask", input: askOf("lamp", BLOCKS) })
+    daemon.clock.advance(60_000)
+    await snooze(daemon, g, TOMORROW)
+    await rpc(daemon, "tools.call", byG, { call: "messages.revise", input: { ...(askOf("lamp", ALONE) as Record<string, Json>), change: "it ships tonight unless told otherwise" } })
+    await snooze(daemon, g, AWAKE)
+    const [notice] = await noticed(daemon, g, 1)
+    await daemon.stop()
+    expect(notice?.questions[0]?.question).toBe("Back from the Backyard: 1 decision made alone, no questions waiting.")
+  })
+
+  test("F, snoozed inside G, that wakes back inside G while G still sleeps raises no notice of its own, and G's wake raises one that counts F's question", async () => {
+    const { daemon, g } = await threeUnderM()
+    const f = await startUnder(daemon, "builder", g)
+    const byF = await tokenOf(daemon, f)
+    await snooze(daemon, f, LATER_TODAY)
+    await snooze(daemon, g, TOMORROW)
+    await rpcAnswer(daemon, "tools.call", byF, { call: "messages.ask", input: askOf("lid", BLOCKS) })
+    daemon.clock.advance(9 * HOUR_MS)
+    await wokenBack(daemon, f, g)
+    const whileAsleep = await noticesOf(daemon, f)
+    await snooze(daemon, g, AWAKE)
+    const [notice] = await noticed(daemon, g, 1)
+    const fromF = await noticesOf(daemon, f)
+    await daemon.stop()
+    expect([whileAsleep, fromF]).toEqual([[], []])
+    expect(notice?.questions[0]?.question).toBe("Back from the Backyard: no decisions made alone, 1 question waiting.")
   })
 
   test("with the garden G grew in ended, the notice says so and where it went instead", async () => {
