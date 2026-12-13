@@ -246,7 +246,7 @@ export function SignInPanel({ shown, signing, where, onFinish, onStartOver, onCa
 
 export function SignInPress({ onPress }: { readonly onPress: () => void }) {
   return (
-    <Press kind="ghost" icon="sign-in" onClick={onPress}>
+    <Press kind="quiet" icon="key" onClick={onPress}>
       Sign in
     </Press>
   )

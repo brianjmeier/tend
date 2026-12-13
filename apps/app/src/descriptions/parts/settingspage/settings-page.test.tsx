@@ -1,5 +1,6 @@
 import { openMenu, ringOf } from "../../../../test-support/dom"
 
+import { chooseForAccount } from "../../../../test-support/accounts"
 import { changedChoices, changedThrough } from "../../../../test-support/settings-change"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
@@ -1720,7 +1721,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     await waitFor(() => expect(shown.called("settings.writeOn")).toEqual([{ machine: "devbox", id: REPOSITORY.id, path: [], value: "/work/tend" }]))
     expect(mark(REPOSITORY.id)).toBe("")
     await waitFor(() => expect(document.querySelector('[data-account-program="far-pi"]')).not.toBeNull())
-    await press(view.getByRole("button", { name: "Add key tag" }))
+    await chooseForAccount(view.container, "far-pi", "Pi", "Add key tag")
     const field = view.getByRole("textbox", { name: "New Pi key tag name" })
     fireEvent.change(field, { target: { value: "night" } })
     await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))

@@ -7,6 +7,7 @@ import { answered, type Script } from "../../../../packages/client/src/fake"
 import { ProgramName, REPOSITORY, SettingId, TendyId, type Control, type Json, type ListedSetting, type ProgramAccounts } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line"
+import { chooseForAccount } from "../../test-support/accounts"
 import { HOME_RUNS } from "../../test-support/home-runs"
 import { frameShown, glyphed, jumpedTo, pageAs, pageOn } from "../../test-support/page"
 import { revealedSections } from "../../test-support/scrolled-sections"
@@ -190,7 +191,7 @@ describe("what Settings keeps while it is open and when it opens again", () => {
     await act(async () => void client.show({ ...fixture(), automations: [] }))
     expect(gardenShown(WILLOW)).not.toBeNull()
     const program = await waitFor(() => panel().querySelector<HTMLElement>('[data-account-program="work-pi"]')!)
-    await press(within(program).getAllByRole("button", { name: "Add key tag" })[0]!)
+    await chooseForAccount(panel(), "work-pi", "Pi", "Add key tag")
     fireEvent.change(within(program).getByRole("textbox", { name: "New Pi key tag name" }), { target: { value: "night-shift" } })
     await act(async () => void client.show({ ...fixture(), automations: [] }))
     expect((within(program).getByRole("textbox", { name: "New Pi key tag name" }) as HTMLInputElement).value).toBe("night-shift")
@@ -212,7 +213,7 @@ describe("covers in Settings hand focus back to the press that opened them", () 
     pageOn(fixture(), SETTINGS)
     await settingsFromTheFoot()
     const program = await waitFor(() => panel().querySelector<HTMLElement>('[data-account-program="work-pi"]')!)
-    await press(within(program).getByRole("button", { name: "Set daily reset" }))
+    await chooseForAccount(panel(), "work-pi", "spare", "Set daily reset")
     const zone = within(program.querySelector<HTMLElement>("[data-account-schedule]")!).getByRole("button", { name: "UTC" })
     zone.focus()
     await press(zone)
