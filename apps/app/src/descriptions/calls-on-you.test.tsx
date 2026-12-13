@@ -170,7 +170,7 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
     const grown = grownOf({ data, now: FIXTURE_NOW, here: BACKYARD, inView: GARDEN_IN_VIEW, act: () => {} }, FERN)!
     const { view } = drawnLive('root = Stack("stack", [Gardens("Gardens")])', data)
     const row = rowIn(view.container, data, FERN)
-    expect([row.getAttribute("aria-label"), row.querySelector("[data-row-wake]")?.textContent, row.querySelector<HTMLElement>("[data-leaf]")!.dataset.look]).toEqual(["Fern, waits for a free turn, wakes 25 Nov 9:00", "waits for a free turn", "working"])
+    expect([row.getAttribute("aria-label"), row.querySelector("[data-row-wake]")?.textContent, row.querySelector<HTMLElement>("[data-leaf]")!.dataset.look]).toEqual(["Fern, waits for a free turn, wakes 25 Nov 9:00", "waits for a free turn", "resting"])
     expect([grown.word, grown.pose, gardenFactsOf({ kind: "tendy", tendy: FERN }, data, FIXTURE_NOW).header.facts[0], tendyRowOf(data, FIXTURE_NOW, FERN)!.state]).toEqual(["Waits for a free turn", "quiet", "waits for a free turn", "idle"])
   })
 

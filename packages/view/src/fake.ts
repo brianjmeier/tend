@@ -594,7 +594,12 @@ export const backyardsIn = (data: Data): Data => {
 
 export const backyardsFixture = (): Data => backyardsIn(fixture())
 
-export const pacedIn = (data: Data): Data => ({ ...data, tendies: data.tendies.map((tendy) => (tendy.id === FERN ? { ...tendy, state: { kind: "waits" as const, forStep: A_FREE_TURN } } : tendy)) })
+const pacedState = (tendy: Tendy): WorkState | null => {
+  if (tendy.id === FERN) return { kind: "waits", forStep: A_FREE_TURN }
+  return tendy.parent === FERN && tendy.helping !== null ? { kind: "idle" } : null
+}
+
+export const pacedIn = (data: Data): Data => ({ ...data, tendies: data.tendies.map((tendy) => ({ ...tendy, state: pacedState(tendy) ?? tendy.state })) })
 
 export const gardenerInsideFixture = (): Data => {
   const data = fixture()
