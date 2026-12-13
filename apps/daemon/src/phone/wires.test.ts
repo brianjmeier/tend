@@ -2,11 +2,13 @@ import { expect, test } from "bun:test"
 
 import currentAnswers from "../../../../packages/protocol/fixtures/procedure-answers.json"
 import currentLive from "../../../../packages/protocol/fixtures/live-line.json"
+import currentData from "../../../../packages/protocol/fixtures/data.json"
 import { BuildId, PHONE_CALLS, type Health, type LiveLine, type Row } from "../../../../packages/protocol/src/index"
 import { THIS_WIRE, WIRE_MARK, WIRE_SHAPES, wireMarkOf, type WireParts } from "../../../../packages/protocol/src/wire"
 import type { Served } from "../../../../packages/world/src/index"
 import priorLive from "./test-support/wire-0-1-76/live-line.json"
 import priorAnswers from "./test-support/wire-0-1-76/procedure-answers.json"
+import priorData from "./test-support/wire-0-1-76/data.json"
 import priorPage from "./test-support/wire-0-1-76/transcript-page.json"
 import priorRow from "./test-support/wire-0-1-76/transcript-row.json"
 import { MARK_0_1_76, PROVEN_ON, WIRE_0_1_76 } from "./wire-0-1-76"
@@ -47,7 +49,7 @@ test("0.1.76's mark is worked out from 0.1.76's own fixtures on today's wire, so
   const prior: WireParts = {
     ...THIS_WIRE,
     calls: Object.fromEntries(Object.entries(THIS_WIRE.calls).map(([name, call]) => [name, { input: call.input, answer: answered[name] }])),
-    shapes: { ...WIRE_SHAPES, "live-line": priorLive, "transcript-page": priorPage, "transcript-row": priorRow },
+    shapes: { ...WIRE_SHAPES, data: priorData, "live-line": priorLive, "transcript-page": priorPage, "transcript-row": priorRow },
   }
   expect([wireMarkOf(prior), MARK_0_1_76]).toEqual(["36q4hnmhriyto", "36q4hnmhriyto"])
 })
@@ -55,7 +57,7 @@ test("0.1.76's mark is worked out from 0.1.76's own fixtures on today's wire, so
 test("the 0.1.76 answers are proven on exactly this wire: a phone that does not ask is served them only here, and any other wire serves its own to every phone", () => {
   const here = phoneWires(WIRE_MARK)
   const moved = phoneWires("aaaaaaaaaaaaa")
-  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "cstacmnl6vuky", true, false, true, false])
+  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "n6jqaehej3aug", true, false, true, false])
 })
 
 test("health on 0.1.76's wire names 0.1.76's mark and keeps the rest, and on this wire is the daemon's own", () => {
@@ -120,12 +122,21 @@ test("the rows above a fork on 0.1.76's wire lose what 0.1.76 cannot read, and a
   ])
 })
 
+const sequenced = (lines: readonly unknown[]): readonly unknown[] => lines.map((line, at) => ({ ...(line as object), sequence: at + 1 }))
+
+test("the data stream on 0.1.76's wire reads as 0.1.76's: a whole line without the parts it has no word for, and a change to them changes nothing, keeping its number", async () => {
+  const now = currentData[0]!
+  const lines = [{ kind: "whole", sequence: 1, data: now }, { kind: "changed", sequence: 2, parts: [{ part: "snoozes", length: 0, items: [] }] }, { kind: "changed", sequence: 3, parts: [{ part: "asks", length: 0, items: [] }, { part: "backyards", length: 0, items: [] }] }]
+  const then = priorData[0]!
+  expect(await linesRead(WIRE_0_1_76.served("/v1/data/stream", linesOf([ndjson(lines)])))).toEqual(sequenced([{ kind: "whole", data: then }, { kind: "changed", parts: [] }, { kind: "changed", parts: [{ part: "asks", length: 0, items: [] }] }]) as unknown[])
+})
+
 test("a refusal, a wait, and every other path or stream pass through as served", () => {
   const refused = whole(404, { error: { kind: "unknown", why: "no such Tendy" } })
   const waits = whole(202, { waits: { id: "w-1", machine: "devbox" } })
   const listed = whole(200, [])
   const stream = linesOf(["{\"kind\":\"anything\"}\n"])
-  expect([WIRE_0_1_76.served("/v1/rpc/tendies.transcript", refused), WIRE_0_1_76.served("/v1/rpc/tendies.above", waits), WIRE_0_1_76.served("/v1/rpc/tendies.list", listed), WIRE_0_1_76.served("/v1/data/stream", stream)]).toEqual([refused, waits, listed, stream])
+  expect([WIRE_0_1_76.served("/v1/rpc/tendies.transcript", refused), WIRE_0_1_76.served("/v1/rpc/tendies.above", waits), WIRE_0_1_76.served("/v1/rpc/tendies.list", listed), WIRE_0_1_76.served("/v1/stream/elsewhere", stream)]).toEqual([refused, waits, listed, stream])
 })
 
 test("an answer that does not read as this wire is never passed on to a 0.1.76 phone", async () => {

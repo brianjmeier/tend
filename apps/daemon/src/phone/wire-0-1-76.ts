@@ -1,11 +1,11 @@
-import { above, declaredIn, decodeWith, health, HEALTH_PATH, liveLine, transcriptPage, type Above, type Decoder, type Grown, type LiveChange, type LiveLine, type OpenItem, type Row, type TranscriptPage, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { above, dataLine, declaredIn, decodeWith, health, HEALTH_PATH, liveLine, transcriptPage, type Above, type Decoder, type Grown, type LiveChange, type LiveLine, type OpenItem, type Row, type TranscriptPage, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import type { Served } from "../../../../packages/world/src/index"
 import type { PhoneWire } from "./wires"
 
 export const MARK_0_1_76 = "36q4hnmhriyto"
 
 // The wire these answers are worked out from. On any other, the door serves every phone its own wire, so an older phone is told it is out of date.
-export const PROVEN_ON = "cstacmnl6vuky"
+export const PROVEN_ON = "n6jqaehej3aug"
 
 type ToolRow = Extract<TranscriptRow, { readonly kind: "tool" }>
 type ToolRowThen = Omit<ToolRow, "called" | "edits"> & { readonly edits: Pick<ToolRow["edits"], "files" | "cut"> }
@@ -66,28 +66,41 @@ const wholeThen =
 
 const liveLineThen = (text: string): string => `${JSON.stringify(lineThen(readAs(liveLine, "a line of changes", text)))}\n`
 
-const linesThen = async function* (lines: AsyncIterable<Uint8Array>): AsyncGenerator<Uint8Array> {
+const PARTS_SINCE: readonly string[] = ["snoozes", "backyards"]
+
+const readThen = (part: string): boolean => !PARTS_SINCE.includes(part)
+
+const dataLineThen = (text: string): string => {
+  const line = readAs(dataLine, "a line of the data stream", text)
+  const then = line.kind === "whole" ? { ...line, data: Object.fromEntries(Object.entries(line.data).filter(([part]) => readThen(part))) } : { ...line, parts: line.parts.filter((one) => readThen(one.part)) }
+  return `${JSON.stringify(then)}\n`
+}
+
+const linesThen = async function* (lines: AsyncIterable<Uint8Array>, lineAs: (text: string) => string): AsyncGenerator<Uint8Array> {
   const decoder = new TextDecoder()
   let held = ""
   for await (const bytes of lines) {
     const text = held + decoder.decode(bytes, { stream: true })
     const cut = text.lastIndexOf("\n") + 1
     held = text.slice(cut)
-    if (cut > 0) yield encoder.encode(text.slice(0, cut - 1).split("\n").map(liveLineThen).join(""))
+    if (cut > 0) yield encoder.encode(text.slice(0, cut - 1).split("\n").map(lineAs).join(""))
   }
   if (held + decoder.decode() !== "") throw new Error("a line of changes ended partway through a line")
 }
 
-const liveThen = (served: Served): Served => {
-  if (served.kind !== "lines") throw new Error("a line of changes came whole")
-  return { ...served, lines: linesThen(served.lines) }
-}
+const streamThen =
+  (lineAs: (text: string) => string) =>
+  (served: Served): Served => {
+    if (served.kind !== "lines") throw new Error("a stream 0.1.76 reads line by line came whole")
+    return { ...served, lines: linesThen(served.lines, lineAs) }
+  }
 
 const ANSWERED: Readonly<Record<string, (served: Served) => Served>> = {
   [HEALTH_PATH]: wholeThen((text) => ({ ...readAs(health, "the daemon's health", text), wire: MARK_0_1_76 })),
   "/v1/rpc/tendies.transcript": wholeThen((text) => pageThen(readAs(transcriptPage, "a page of a transcript", text))),
   "/v1/rpc/tendies.above": wholeThen((text) => aboveThen(readAs(above, "the rows above a fork", text))),
-  "/v1/live": liveThen,
+  "/v1/live": streamThen(liveLineThen),
+  "/v1/data/stream": streamThen(dataLineThen),
 }
 
 export const WIRE_0_1_76: PhoneWire = {
