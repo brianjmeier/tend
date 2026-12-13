@@ -84,7 +84,7 @@ export function SettingsSection({ kind, named, note, children }: { readonly kind
   return (
     <section aria-labelledby={heading} data-settings-section={kind} className={cx("flex min-w-0 flex-col gap-1.5", LANDS)}>
       {named === "seen" ? (
-        <Eyebrow level="h2" voice="eyebrow" id={heading} name={sectionNamed(kind).words} note={note} press={null} />
+        <Eyebrow level="h2" id={heading} name={sectionNamed(kind).words} note={note} press={null} />
       ) : (
         <h2 id={heading} className="sr-only">
           {sectionNamed(kind).words}
@@ -154,7 +154,7 @@ function OwnSettings({ title, phone }: { readonly title: string; readonly phone:
   return (
     <SettingsFrame title={title} sub={null} rail={null} watch={null}>
       <div data-settings-section="phone" className={GROUP}>
-        <Eyebrow level="h3" voice="sub" id={heading} name={phone.words.title} note={null} press={null} />
+        <Eyebrow level="h3" id={heading} name={phone.words.title} note={null} press={null} />
         <SettingsCard>
           <ThisPhoneSection phone={phone} />
         </SettingsCard>

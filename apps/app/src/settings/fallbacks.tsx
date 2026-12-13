@@ -927,7 +927,7 @@ function MapRow({ row, shared, offers, picker, measure, seen, save }: RowProps) 
     <li ref={root} data-fallback-map={map.name} data-kind={map.kind} aria-labelledby={heading} className="flex min-w-0 flex-col gap-1.5 row-inset">
       <div className="flex min-h-7 min-w-0 items-center gap-2">
         <div className="min-w-0 flex-1">
-          <Eyebrow level="h4" voice="eyebrow" id={heading} name={shared ? `${headingOf(map, offers)} · ${map.name}` : headingOf(map, offers)} note={null} press={null} />
+          <Eyebrow level="h4" id={heading} name={shared ? `${headingOf(map, offers)} · ${map.name}` : headingOf(map, offers)} note={null} press={null} />
         </div>
         <SourceChip mark={row.keptAbove} />
         {addPress()}

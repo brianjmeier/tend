@@ -127,7 +127,7 @@ function OnPage({ garden, shown }: { readonly garden: TendyId; readonly shown: S
   const heading = useId()
   return (
     <div data-garden-settings={garden} className={GROUP}>
-      <Eyebrow level="h3" voice="eyebrow" id={heading} name={shown.name} note={noteOf(shown.home, shown.rest)} press={shown.more} />
+      <Eyebrow level="h3" id={heading} name={shown.name} note={noteOf(shown.home, shown.rest)} press={shown.more} />
       <Unheard words={shown.unheard} />
       {shown.rows}
     </div>

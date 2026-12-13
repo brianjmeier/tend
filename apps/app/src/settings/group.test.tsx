@@ -19,21 +19,18 @@ test("a group is named over its card, and its note sits on the heading's line ou
   expect([note.parentElement === heading.parentElement, heading.contains(note)]).toEqual([true, false])
 })
 
-test("an eyebrow and a sub-heading read in two voices, so a garden and a block inside it never look alike", () => {
+test("a block inside a garden, as Fallbacks, is named in the same eyebrow voice as the garden over it, its note too", () => {
   const view = render(
     <>
-      <Eyebrow level="h3" voice="eyebrow" id="garden" name="Moss" note="3 more as Home" press={null} />
-      <Eyebrow level="h4" voice="sub" id="block" name="Fallbacks" note="2 maps" press={null} />
+      <Eyebrow level="h3" id="garden" name="Moss" note="3 more as Home" press={null} />
+      <Group level="h4" name="Fallbacks" note="2 maps">
+        <p>a row</p>
+      </Group>
     </>,
   )
   const voice = (level: number): readonly string[] => view.getByRole("heading", { level }).className.split(" ").filter((one) => one.startsWith("text-") || one === "uppercase")
   const note = (words: string): readonly string[] => view.getByText(words).className.split(" ").filter((one) => one.startsWith("text-") || one.startsWith("font-"))
-  expect([voice(3), note("3 more as Home"), voice(4), note("2 maps")]).toEqual([
-    ["text-eyebrow", "uppercase", "text-faint"],
-    ["text-fact", "font-medium", "text-faint"],
-    ["text-meta", "text-muted"],
-    ["text-meta", "font-medium", "text-muted"],
-  ])
+  expect([voice(4), note("2 maps")]).toEqual([voice(3), note("3 more as Home")])
 })
 
 test("a divider inside a card names what follows in the eyebrow voice, with no card break", () => {
