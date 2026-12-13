@@ -11,7 +11,7 @@ import { orphans } from "./orphans"
 import { PULL_WORD, pullWord } from "./word"
 import { PIPELINE, pipeline } from "./pipeline"
 import { endReading, readingTools } from "./reading"
-import { assignReview, endReviewing, reviewed, startReviewer } from "./reviewing"
+import { assignReview, endReviewing, reviewed } from "./reviewing"
 import { SETTINGS } from "./rulings"
 import { claimTools } from "./tools/claims"
 import { tendingTools } from "./tools/tending"
@@ -37,7 +37,6 @@ export default defineToolkit({
     ...tendingTools,
     ...landingTools,
     ...trainTools,
-    startReviewer,
     assignReview,
     reviewed,
     ...readingTools,

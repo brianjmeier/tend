@@ -5,7 +5,7 @@ import type { Answer, Json } from "tend"
 import { ok } from "../../../../toolkits/github/fixtures"
 import { commented } from "../../../../toolkits/garden/voice"
 import { RegionId } from "../../../../packages/protocol/src/index"
-import { asksForChanges, BOT, COMMENTS, headOf, idOf, KIM, LINK, LOOKED, opened, plantedOn, refusal, REVIEWS, reviewsSent, shownAt } from "./fixtures"
+import { leave, asksForChanges, BOT, COMMENTS, headOf, idOf, KIM, LINK, LOOKED, opened, plantedOn, refusal, reviewsSent, shownAt } from "./fixtures"
 import { CLOSER_LOOK, heldLine, notAnAuthor, ONLY_HERE, TAKEN_OFF_BY_THE_PERSON } from "./index"
 
 const BASIL = { __typename: "User", login: "basil" }
@@ -95,8 +95,9 @@ describe("the list of authors who get the closer look", () => {
     const as = g.tendOf(reviewer)
     shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
+    shownAt(g, 1, "OPEN")
     g.world.http.respond("POST", COMMENTS, ok({ id: 90, html_url: `${LINK}#issuecomment-90` }))
-    const approved = await as.call("reviewers.post", { verdict: "approve", words: "Reads well." })
+    const approved = await leave(g, as, 1, "approve", "Reads well.")
     expect([approved.kind, reviewsSent(g)]).toEqual(["done", []] as never)
   })
 
@@ -136,8 +137,9 @@ describe("the list of authors who get the closer look", () => {
     const as = g.tendOf(reviewer)
     shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
+    shownAt(g, 1, "OPEN")
     g.world.http.respond("POST", COMMENTS, ok({ id: 90, html_url: `${LINK}#issuecomment-90` }))
-    const approved = await as.call("reviewers.post", { verdict: "approve", words: "Reads well." })
+    const approved = await leave(g, as, 1, "approve", "Reads well.")
     const asked = await asksForChanges(g, as, "abc1234\nsrc/kettle.ts:1 name the ticket.")
     const card = g.record().draws.filter((one) => one.on === reviewer).at(0)?.view
     const said = g.world.http.sent().filter((one) => one.method === "POST" && one.url === COMMENTS).map((one) => (JSON.parse(new TextDecoder().decode(one.body)) as { readonly body: string }).body)

@@ -6,7 +6,7 @@ import { RegionId } from "../../../../packages/protocol/src/index"
 import { ok, startOf, status, TEND } from "../../../../toolkits/github/fixtures"
 import { GROUPS } from "./board"
 import { ADR_WHY, LOOK_MS, waitsWords } from "./index"
-import { COMMENTS, deskRows, headOf, idOf, KIM, LINK, LOOKED, opened, planted, plantedOn, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith, shownWith } from "./fixtures"
+import { leave, COMMENTS, deskRows, headOf, idOf, KIM, LINK, LOOKED, opened, planted, plantedOn, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith, shownWith } from "./fixtures"
 
 const HELD = RegionId.spelled("held")
 
@@ -30,7 +30,7 @@ const keptButUnwritten = async () => {
   const on = await onTheDesk()
   posting(on.g)
   on.g.breakOnce({ keep: "reviewers" }, 1)
-  const first = await on.as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+  const first = await leave(on.g, on.as, 1, "approve", "Fine.")
   return { ...on, first }
 }
 
@@ -56,7 +56,7 @@ describe("a post's claim and the hold it posts", () => {
       shownAt(g, 1, "OPEN")
       shownAt(g, 1, "OPEN")
       g.world.http.respond("POST", COMMENTS, ok({ id: 90 + at, html_url: `${LINK}#issuecomment-${90 + at}` }))
-      await as.call("reviewers.post", { verdict: "approve", words: words[at]! })
+      await leave(g, as, 1, "approve", words[at]!)
     }
     const pressed = []
     for (const reviewer of [...reviewers].reverse()) {
@@ -72,9 +72,9 @@ describe("a post's claim and the hold it posts", () => {
     shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
     g.world.http.respond("POST", REVIEWS, status(422, [], '{"message": "Validation Failed"}'))
-    const first = await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+    const first = await leave(g, as, 1, "approve", "Fine.")
     posting(g)
-    const second = await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+    const second = await leave(g, as, 1, "approve", "Fine.")
     expect([first.kind, second.kind, reviewsSent(g).length]).toEqual(["refused", "done", 2] as never)
   })
 
@@ -88,16 +88,16 @@ describe("a post's claim and the hold it posts", () => {
     const { g, as, head: lead } = await keptButUnwritten()
     shownAtWith(g, 1, ours(g))
     shownAtWith(g, 1, ours(g))
-    const retried = await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+    const retried = await leave(g, as, 1, "approve", "Fine.")
     expect([retried.kind, await rowsOf(g, lead), reviewsSent(g).length]).toEqual(["refused", [[GROUPS.posted, "Approved by its Reviewer."]], 1] as never)
   })
 
   test("a pull request labelled adr after its Reviewer started is refused its post in words, and posts once the label is gone", async () => {
     const { g, as } = await reviewerOn()
     shownAtWith(g, 1, { labels: { nodes: [{ name: "adr" }] } })
-    const labelled = await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+    const labelled = await leave(g, as, 1, "approve", "Fine.")
     posting(g)
-    const unlabelled = await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+    const unlabelled = await leave(g, as, 1, "approve", "Fine.")
     expect([refusal(labelled), unlabelled.kind, reviewsSent(g).length]).toEqual([`invalid: ${waitsWords(ADR_WHY)}`, "done", 1] as never)
   })
 })

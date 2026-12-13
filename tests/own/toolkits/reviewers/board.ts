@@ -14,7 +14,7 @@ export type Posted = { readonly head: string; readonly verdict: Verdict; readonl
 
 export type Standing = { readonly facts: Facts; readonly intake: Intake; readonly reading: string | null; readonly posted: Posted | null; readonly told: boolean; readonly hold: Hold | null; readonly covered: boolean; readonly guard: Guard | null; readonly drafted: HeldDraft | null }
 
-const POSTED_WORDS: Readonly<Record<Posted["verdict"], string>> = { approve: "Approved", "ask for changes": "Changes asked" }
+const POSTED_WORDS: Readonly<Record<Posted["verdict"], string>> = { approve: "Approved", changes: "Changes asked" }
 
 const BY_WORDS: Readonly<Record<Posted["by"], string>> = { reviewer: "by its Reviewer", person: "by you" }
 

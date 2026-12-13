@@ -984,7 +984,7 @@ describe("a garden's own repository is the one its Reviewer reviews", () => {
     await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "repository", path: [], value: GITHUB_SHED })
     const chose = await call("garden.chooseRepository", { garden: SHED, repository: GITHUB_SHED })
     await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "repository", path: [], value: "" })
-    const started = await rpcAnswer(daemon, "tools.call", shedToken, { call: "pr.startReviewer", input: { owner: "o", repo: "shed", number: 4, role: "reviewer", more: "", once: null } })
+    const started = await rpcAnswer(daemon, "tools.call", shedToken, { call: "pr.assignReview", input: { owner: "o", repo: "shed", number: 4, role: "reviewer", round: 1, reviewer: null, more: "", then: null } })
     const lines = await linesOf(daemon)
     const works = (await firstData(daemon)).data.repositories
     await daemon.stop()

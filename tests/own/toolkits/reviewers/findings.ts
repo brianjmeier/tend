@@ -1,14 +1,16 @@
-export const VERDICTS = ["approve", "ask for changes"] as const
+export const VERDICTS = ["approve", "changes"] as const
 
 export type Verdict = (typeof VERDICTS)[number]
 
 export type Patch = { readonly path: string; readonly patch: string }
 
+export type Typed = { readonly path: string; readonly line: number; readonly body: string }
+
 export type Finding = { readonly words: string; readonly path: string; readonly line: number; readonly lines: string }
 
-export type Wrong = { readonly kind: "uncited" } | { readonly kind: "unchanged path"; readonly path: string } | { readonly kind: "unchanged line"; readonly path: string; readonly line: number }
+export type Wrong = { readonly kind: "unchanged path"; readonly path: string } | { readonly kind: "unchanged line"; readonly path: string; readonly line: number }
 
-export type Split = { readonly kind: "split"; readonly opening: string; readonly findings: readonly Finding[] } | { readonly kind: "wrong"; readonly words: string; readonly wrong: Wrong }
+export type Split = { readonly kind: "split"; readonly findings: readonly Finding[] } | { readonly kind: "wrong"; readonly words: string; readonly wrong: Wrong }
 
 type Row = { readonly mark: "+" | "-" | " "; readonly line: number | null; readonly text: string }
 
@@ -17,8 +19,6 @@ type Hunk = { readonly first: number; readonly last: number; readonly rows: read
 type Cited = { readonly path: string; readonly line: number }
 
 const HEADER = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/
-
-const CITATION = /(?:^|[\s`'"([])([^\s`'"()[\]:]+):(\d+)/g
 
 // Six rows each side of the cited one show what it says and what changed around it, without the rest of a long hunk.
 const AROUND = 6
@@ -64,17 +64,13 @@ const cutFrom = (hunk: Hunk, cited: Cited): string => {
   return [`${cited.path}, line ${cited.line}:`, ...rows.map((row) => numbered(row, width, cited.line))].join("\n")
 }
 
-const citationsIn = (words: string): readonly Cited[] => [...words.matchAll(CITATION)].map((found) => ({ path: found[1]!.replace(/^\.\//, ""), line: Number(found[2]) }))
-
-const findingOf = (words: string, patches: ReadonlyMap<string, readonly Hunk[]>): Finding | Wrong => {
-  const cited = citationsIn(words)
-  const first = cited[0]
-  if (first === undefined) return { kind: "uncited" }
-  const changed = cited.find((one) => patches.has(one.path)) ?? null
-  if (changed === null) return { kind: "unchanged path", path: first.path }
-  const hunk = (patches.get(changed.path) ?? []).find((one) => isInside(one, changed.line)) ?? null
-  if (hunk === null) return { kind: "unchanged line", path: changed.path, line: changed.line }
-  return { words, path: changed.path, line: changed.line, lines: cutFrom(hunk, changed) }
+const findingOf = (typed: Typed, patches: ReadonlyMap<string, readonly Hunk[]>): Finding | Wrong => {
+  const path = typed.path.replace(/^\.\//, "")
+  const hunks = patches.get(path)
+  if (hunks === undefined) return { kind: "unchanged path", path }
+  const hunk = hunks.find((one) => isInside(one, typed.line)) ?? null
+  if (hunk === null) return { kind: "unchanged line", path, line: typed.line }
+  return { words: typed.body, path, line: typed.line, lines: cutFrom(hunk, { path, line: typed.line }) }
 }
 
 const isFinding = (one: Finding | Wrong): one is Finding => "words" in one
@@ -87,17 +83,18 @@ const patchesOf = (patches: readonly Patch[]): ReadonlyMap<string, readonly Hunk
 
 export const linesOf = (words: string): readonly string[] => words.split("\n").filter((line) => line.trim() !== "")
 
-// The first line names the commit read, and with approve what was checked; each line after it is one finding. A finding cites a line of the change, so a citation off the diff is refused by code and never reaches a reader.
-export const splitReview = (words: string, patches: readonly Patch[]): Split => {
-  const lines = linesOf(words).map((line) => line.trimEnd())
+// A finding cites a line of the change, so one off the diff is refused by code and never reaches a reader.
+export const splitReview = (typed: readonly Typed[], patches: readonly Patch[]): Split => {
   const hunks = patchesOf(patches)
   const findings: Finding[] = []
-  for (const line of lines.slice(1)) {
-    const one = findingOf(line, hunks)
-    if (!isFinding(one)) return { kind: "wrong", words: line, wrong: one }
-    findings.push(one)
+  for (const one of typed) {
+    const found = findingOf(one, hunks)
+    if (!isFinding(found)) return { kind: "wrong", words: one.body, wrong: found }
+    findings.push(found)
   }
-  return { kind: "split", opening: lines.slice(0, 1).join(""), findings }
+  return { kind: "split", findings }
 }
 
-export const wordsWith = (opening: string, findings: readonly { readonly words: string }[]): string => [opening, ...findings.map((one) => one.words)].join("\n")
+export const commentsOf = (findings: readonly { readonly path: string; readonly line: number; readonly words: string }[]): readonly Typed[] => findings.map((one) => ({ path: one.path, line: one.line, body: one.words }))
+
+export const wordsWith = (summary: string, comments: readonly Typed[]): string => [summary, ...comments.map((one) => `${one.path}:${one.line} ${one.body}`)].join("\n")

@@ -6,7 +6,7 @@ import { POST_OR_HOLD } from "../../roles/lookout-reviewer"
 const TRIALLED = `You decide this yourself. No code decides it for you.
 
 A request for changes always posts. If anything must change before this merges,
-post "ask for changes" with \`reviewers.post\`. Never hold it.
+post "changes" with \`review.post\`. Never hold it.
 
 An approval posts by itself unless one of these is true:
 
@@ -22,7 +22,7 @@ not choose, a doubt you checked away, or a test you did not run: approve and pos
 
 To hold, first call \`reviewers.hold\` with the reasons that apply and each weak spot as
 one numbered line: what could go wrong, and what you could not show. Then post
-"approve" with \`reviewers.post\`. It is kept for the person instead of posted.
+"approve" with \`review.post\`. It is kept for the person instead of posted.
 
 If a weak spot is something the author must change, it is not a hold: ask for changes.
 
@@ -34,7 +34,7 @@ const spaced = (text: string): string => text.replace(/\s+/g, " ").trim()
 
 describe("the Reviewer's judgment skill", () => {
   test("is the text that passed the weak-model trial, word for word", () => {
-    expect([spaced(POST_OR_HOLD), POST_OR_HOLD.split(/\s+/).filter((word) => word !== "").length]).toEqual([spaced(TRIALLED), 251] as never)
+    expect([spaced(POST_OR_HOLD), POST_OR_HOLD.split(/\s+/).filter((word) => word !== "").length]).toEqual([spaced(TRIALLED), 249] as never)
   })
 
   test("is carried by the Reviewer a Lookout starts, as post-or-hold", () => {

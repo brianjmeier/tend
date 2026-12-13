@@ -4,7 +4,7 @@ import type { Json } from "tend"
 
 import { handFacts, ok, person } from "../../../../toolkits/github/fixtures"
 import { boardOf, GROUPS, type Standing } from "./board"
-import { idOf, KIM, LINK, LOOKED, opened, plantedOn, refusal, REVIEWS, shownAt, shownWith } from "./fixtures"
+import { leave, idOf, KIM, LINK, LOOKED, opened, plantedOn, refusal, REVIEWS, shownAt, shownWith } from "./fixtures"
 import { reasonWords } from "./hold"
 import { STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK } from "./index"
 
@@ -75,7 +75,7 @@ describe("the garden's board of pull requests, from what the toolkit kept", () =
 
   test("a posted review waits on the author, saying what was posted and by whom", () => {
     const approved = one(true, standing({ posted: { head: HEAD, verdict: "approve", by: "reviewer" } }))
-    const asked = one(true, standing({ posted: { head: HEAD, verdict: "ask for changes", by: "person" } }))
+    const asked = one(true, standing({ posted: { head: HEAD, verdict: "changes", by: "person" } }))
     expect([approved.group, approved.word, asked.word]).toEqual([GROUPS.posted, "Approved by its Reviewer.", "Changes asked by you."])
   })
 
@@ -147,7 +147,7 @@ describe("the board of the Lookout's garden", () => {
     shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
     g.world.http.respond("POST", "https://api.github.com/repos/o/r/issues/7/comments", ok({ id: 90, html_url: `${LINK}#issuecomment-90` }))
-    await as.call("reviewers.post", { verdict: "approve", words: "Fine once the order is written." })
+    await leave(g, as, 1, "approve", "Fine once the order is written.")
     await look([opened(7, 1, KIM)])
     await g.advance(LOOKED)
     const held = boardRead(g, idOf(lead))?.items.map((row) => [row.group, row.tags.map((tag) => tag.word), row.press, row.also, row.opens])
