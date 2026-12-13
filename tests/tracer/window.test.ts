@@ -67,12 +67,12 @@ const spawned = async (cmd: readonly string[], env: Readonly<Record<string, stri
 beforeAll(async () => {
   root = await realpath(await mkdtemp("/tmp/tgw-"))
   const world = realWorld()
-  const [page, built, example] = await Promise.all([
-    spawned([process.execPath, "run", "build:page"], { ...DAEMON_ENV, NODE_ENV: "production" }),
+  const page = await spawned([process.execPath, "run", "build:page"], { ...DAEMON_ENV, NODE_ENV: "production" })
+  if (page.exitCode !== 0) throw new Error(`the page did not build: ${page.stderr}`)
+  const [built, example] = await Promise.all([
     pack(world, { repo: REPO, out: `${root}/out`, bun: process.execPath, dirty: true }),
     spawned(["cargo", "build", "--locked", "--example", "door", "--manifest-path", `${REPO}/native/shell/Cargo.toml`, "--target-dir", `${REPO}/.cache/cargo`], process.env),
   ])
-  if (page.exitCode !== 0) throw new Error(`the page did not build: ${page.stderr}`)
   if (built.kind === "refused") throw new Error(built.why)
   if (example.exitCode !== 0) throw new Error(`the bridge's probe did not build: ${example.stderr}`)
   packed = await packApp(world, built, { repo: REPO, target: HOST.folder, cargo: Bun.which("cargo"), codesign: "/usr/bin/codesign" })
