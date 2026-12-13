@@ -6,7 +6,7 @@ import { answered, failed, fakeClient, waiting, type Scene, type Script } from "
 import { lines } from "../../../packages/kit/src/part"
 import { AskId, GIVE_CALL, NO_EDITS, ProgramName, RoleId, TendyId, type ArchivedLine, type NewHome, type Row, type SignInOpen, type SignInStarted, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data } from "../../../packages/view/src/index"
-import { archivedFixture, backyardsFixture, FIXTURE_AT, FIXTURE_NOW, fixture, planted, fromDevboxFixture, linkDownFixture, snoozedFixture } from "../../../packages/view/src/fake"
+import { archivedFixture, backyardsFixture, FIXTURE_AT, FIXTURE_NOW, fixture, planted, fromDevboxFixture, linkDownFixture, snoozedFixture, wokenIn } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
 import { LINKS_EVERY_MS } from "./first-page"
@@ -2135,6 +2135,16 @@ describe("a question from a Tendy you are not looking at", () => {
     const posted = world.notes.map((note) => note.body)
     await show({ ...asleep, snoozes: [], tendies: asleep.tendies.map((one) => (one.parent === asleep.backyards[0]!.garden ? { ...one, parent: MOSS } : one)) })
     expect([posted, world.notes.map((note) => note.body)]).toEqual([["Waiting: Which branch on devbox?"], ["Waiting: Which branch on devbox?"]])
+  })
+
+  test("at the wake, the one notice that it is back is the only notification: the questions it held while asleep post nothing", async () => {
+    const { world, show } = alerted(HOME_OPENING, mainAlerts)
+    await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
+    world.focused = false
+    await show(snoozedFixture())
+    const asleep = world.notes.length
+    await show(wokenIn(snoozedFixture()))
+    expect([asleep, world.notes, notices().map((one) => one.textContent)]).toEqual([0, [{ title: "Rowan", body: "Back from the Backyard: 2 decisions made alone, 1 question waiting." }], ["RowanBack from the Backyard: 2 decisions made alone, 1 question waiting.Open"]])
   })
 
   test("a tab in a window of its own raises no corner notice and posts nothing", async () => {

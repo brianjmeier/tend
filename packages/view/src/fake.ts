@@ -1,4 +1,4 @@
-import { type At, A_FREE_TURN, addRegion, AskId, SettingId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, NO_STANDING, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type AnsweredAsk, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type RolePalette, type RowTone, type TendyHolds, type RoleWorksIn, type Catalogue, type Json, type ListedSetting, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
+import { type At, A_FREE_TURN, addRegion, AskId, SettingId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, NO_STANDING, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, wokeKey, wokeQuestion, type AnsweredAsk, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type RolePalette, type RowTone, type TendyHolds, type RoleWorksIn, type Catalogue, type Json, type ListedSetting, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
 import type { Data, Tendy } from "./index"
 import { KIT_VERSION } from "../../kit/src/version"
 
@@ -579,6 +579,33 @@ export const snoozedIn = (data: Data): Data => {
 }
 
 export const snoozedFixture = (): Data => snoozedIn(fixture())
+
+export const ASK_WOKE = AskId.spelled("ask-woke")
+
+const wokeAsk = (): Ask => ({
+  id: ASK_WOKE,
+  from: QUIET_HERON,
+  askedBy: "reminder",
+  key: wokeKey("s-rowan"),
+  holdsUp: null,
+  version: 1,
+  changes: [],
+  overdue: false,
+  argument: { kind: "none" },
+  context: "It is back in Moss, after Linden.",
+  questions: [{ question: wokeQuestion({ alone: 2, waiting: 1 }), options: [{ label: "Noted", consequence: "The notice clears.", lean: true, whole: null }], several: false, ownWords: "each option", settings: null }],
+  wait: { kind: "nothing" },
+  raisedAt: "2026-11-11T10:45:00Z",
+  answerBy: "2026-11-12T10:45:00Z",
+  field: { kind: "choice" },
+})
+
+export const wokenIn = (asleep: Data): Data => ({
+  ...asleep,
+  snoozes: [],
+  tendies: asleep.tendies.map((tendy) => (tendy.id === QUIET_HERON ? { ...tendy, parent: MOSS } : tendy)),
+  asks: [...asleep.asks, wokeAsk()],
+})
 
 const ROWAN_WAKES: At = "2026-11-13T09:00:00.000Z" as At
 const FERN_WAKES: At = "2026-11-25T09:00:00.000Z" as At
