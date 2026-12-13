@@ -110,7 +110,7 @@ import { openTendies, type Tendies } from "./tendies/index"
 import { snoozesShown } from "./tendies/snoozes"
 import { movesKept, movesOn } from "./tendies/moves"
 import { homeCopy } from "./tendies/home-copy"
-import { onceShared, receiveShare } from "./phone/shares"
+import { onceMedia, onceShared, receiveMedia, receiveShare } from "./phone/shares"
 import { activity } from "./phone/notifications"
 import { FAR_ZONE, zonesTold } from "./machines/zone"
 import { FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY, homeGated, homeMoves, homeWritesGate, unlinkMovingWords } from "./tendies/home-move"
@@ -1143,7 +1143,19 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return why === null ? start() : refused("invalid", why)
   }
   const relayHere = relayRunner({ processes: world.processes, program: world.program, code: sdk, port: RELAY_HERE_PORT, changed: () => changes.touch(), report })
-  const shareOnce = onceShared(appliedOn({ files: world.files, under: `${under}/phone/shares`, report, machine }), machine, world.crypto)
+  const shareReceipts = appliedOn({ files: world.files, under: `${under}/phone/shares`, report, machine })
+  const shareOnce = onceShared(shareReceipts, machine, world.crypto)
+  const mediaOnce = onceMedia(shareReceipts, machine, world.crypto, world.files)
+  const homeEntry = () => {
+    const home = roster.root()
+    return home === null ? null : getTendy(roster.roster(), home)
+  }
+  const HOME_AWAY = "Home is not available yet. Try sharing again when Home is connected."
+  const homeAway = { kind: "refused", refusal: { kind: { kind: "unreachable" }, why: HOME_AWAY } } as const
+  const forHome = async <A>(work: (home: TendyId) => Promise<A>): Promise<A | typeof homeAway> => {
+    const entry = homeEntry()
+    return entry === null ? homeAway : work(entry.id)
+  }
   const presence = activity(world.clock)
   const elsewhere = activity(world.clock)
   const activeHere = async (signal: AbortSignal, from: MachineId | null): Promise<void> => {
@@ -1221,12 +1233,28 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       }),
       procedure("phone.push", "app", async () => refused("invalid", "A phone registers notifications on its own paired line.")),
       procedure("shares.receive", "app", async (input, _as, signal) => {
-        const home = roster.root()
-        const entry = home === null ? null : getTendy(roster.roster(), home)
-        if (entry === null) return refused("unreachable", "Home is not available yet. Try sharing again when Home is connected.")
+        const entry = homeEntry()
+        if (entry === null) return refused("unreachable", HOME_AWAY)
         return shareOnce(input, () => receiveShare(input, held.holds(entry).tools,
           (toolkit, call, data) => running.run(toolkit, call, data, signal),
           (body, key) => letters.send(TEND_HAND, entry.id, body, key, ABOUT_NOTHING)))
+      }),
+      procedure("shares.begin", "app", (input) => forHome((home) => handed.begin(home, { name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes }))),
+      procedure("shares.append", "app", (input) => forHome((home) => handed.append(home, input.upload, input.offset, new Uint8Array(Buffer.from(input.data, "base64"))))),
+      procedure("shares.complete", "app", (input) => forHome((home) => handed.complete(home, input.upload))),
+      procedure("shares.media", "app", async (input, _as, signal) => {
+        const entry = homeEntry()
+        if (entry === null) return refused("unreachable", HOME_AWAY)
+        const kept = await handed.held(entry.id, input.files)
+        if (kept.kind === "refused") return refused("invalid", kept.why)
+        const media = { id: input.id, text: input.text, files: kept.files }
+        return mediaOnce(media, async () => {
+          const answer = await receiveMedia(media, held.holds(entry).tools,
+            (toolkit, call, data) => running.run(toolkit, call, data, signal),
+            (programWords, id, files) => roster.say({ tendy: entry.id, words: input.text, programWords, id, goes: "after", files: files.map((file) => file.id), pointed: [] }, files))
+          if (answer.kind !== "refused") await handed.mark(entry.id, input.files, "sent")
+          return answer
+        })
       }),
       procedure("phone.unpair", "app", async () => refused("invalid", UNPAIRS_ITSELF)),
       reading("stored.read", "app", async (input) => stored.read(input.key)),

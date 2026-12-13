@@ -314,6 +314,20 @@ describe("the Android surface: widget, bubble, share target and push", () => {
     expect([manifest.includes('android:name=".PushService"'), manifest.includes('"firebase_messaging_auto_init_enabled" android:value="false"'), manifestRefusals(manifest), firebaseNamesHandedOn(ran)]).toEqual([true, true, [], [names, names]])
   })
 
+  test("the share target takes text, a photo with a caption, or several files of any type, stays alive while it copies, and asks for no storage permission", () => {
+    const manifest = patchAndroidManifest(GENERATED_MANIFEST, OFF)
+    const share = /<activity\s+android:name="\.ShareActivity"[\s\S]*?<\/activity>/.exec(manifest)![0]
+    expect([
+      ["android.intent.action.SEND", "android.intent.action.SEND_MULTIPLE"].map((action) => share.includes(`<action android:name="${action}" />`)),
+      share.includes('<data android:mimeType="*/*" />'),
+      share.includes("Theme.NoDisplay"),
+      share.includes('android:theme="@android:style/Theme.Translucent.NoTitleBar"'),
+      share.includes('android:configChanges="'),
+      [...manifest.matchAll(/<uses-permission\b[^>]*android:name="([^"]+)"/g)].map((found) => found[1]).filter((name) => /STORAGE|MEDIA/.test(name!)),
+      manifestRefusals(manifest),
+    ]).toEqual([[true, true], true, false, true, true, [], []])
+  })
+
   test("turning push off again removes the push service and keeps one surface block", () => {
     const firebase: AndroidPush = { kind: "firebase", env: FIREBASE }
     const withPush = patchAndroidManifest(GENERATED_MANIFEST, firebase)
@@ -363,7 +377,7 @@ describe("the Android surface: widget, bubble, share target and push", () => {
       FIREBASE_ENV.map(([name]) => gradle.includes(`System.getenv("${name}")`)),
       declared.filter((name) => !new RegExp(`class ${name}\\b`).test(`${main}\n${firebase}`)),
       unknown,
-      /@Command\s+fun surface\(invoke: Invoke\)/.test(main) && main.includes("class SurfacePlugin(") && main.includes("package dev.tend.window"),
+      /@Command\s+fun surface\(invoke: Invoke\)/.test(main) && main.includes("class SurfacePlugin(") && main.includes("package dev.tend.window") && main.includes('"piece" ->'),
       main.includes("com.google.firebase"),
       main.includes('Class.forName("dev.tend.window.FirebasePush")') && firebase.includes("object FirebasePush : PushSource"),
     ]).toEqual([true, true, [true, true, true, true], [], [], true, false, true])

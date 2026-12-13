@@ -6,7 +6,7 @@ import type { PhoneWire } from "./wires"
 export const MARK_0_1_76 = "36q4hnmhriyto"
 
 // The wire these answers are worked out from. On any other, the door serves every phone its own wire, so an older phone is told it is out of date.
-export const PROVEN_ON = "enliaz2yywdp6"
+export const PROVEN_ON = "t44dgbbybswtk"
 
 type ToolRow = Extract<TranscriptRow, { readonly kind: "tool" }>
 type ToolRowThen = Omit<ToolRow, "called" | "edits"> & { readonly edits: Pick<ToolRow["edits"], "files" | "cut"> }

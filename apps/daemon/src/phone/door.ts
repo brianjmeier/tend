@@ -13,7 +13,7 @@ import { PHONE_CALLS, PHONE_STREAMS } from "../serve/index"
 import type { Device, Devices } from "./devices"
 import type { PipeCarrier, PipeDoor } from "./link"
 import { TOLD, type ToldCode, type ToldRelay } from "./told"
-import { BEFORE_PUSH, phoneWires, type PhoneWire } from "./wires"
+import { isPriorMark, phoneWires, PRIOR_MARKS, type PhoneWire, type PriorMark } from "./wires"
 
 export const SEAL_OPEN_MS = 10_000
 
@@ -29,7 +29,7 @@ type Prove = Extract<LineAsk, { readonly kind: "prove" }>
 
 type Filling = { readonly asked: Request; readonly pieces: Uint8Array[]; have: number }
 
-type HealthAsked = "plain" | "its wire" | "before push"
+type HealthAsked = "plain" | "its wire" | PriorMark
 
 type WireAsked = "nothing" | HealthAsked
 
@@ -71,7 +71,8 @@ const staying = (served: Served): Answered => ({ served, then: null })
 
 export const phoneWay = (method: string, path: string): { readonly kind: "health"; readonly asked: HealthAsked } | { readonly kind: "app" } | { readonly kind: "refused"; readonly served: Served } => {
   if (method === "GET" && path === HEALTH_PATH) return { kind: "health", asked: "plain" }
-  if (method === "GET" && path === wireHealthPath(BEFORE_PUSH)) return { kind: "health", asked: "before push" }
+  const prior = PRIOR_MARKS.find((mark) => path === wireHealthPath(mark))
+  if (method === "GET" && prior !== undefined) return { kind: "health", asked: prior }
   if (method === "GET" && isWireHealthPath(path)) return { kind: "health", asked: "its wire" }
   if (PHONE_STREAMS.some(([one, at]) => one === method && at === path)) return { kind: "app" }
   if (method === "POST" && path.startsWith(RPC)) {
@@ -164,7 +165,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
   }
 
   const wireOf = (asked: WireAsked): PhoneWire => {
-    if (asked === "before push") return wires.prior
+    if (isPriorMark(asked)) return wires.prior(asked)
     return asked === "plain" ? wires.unasked : wires.asked
   }
 

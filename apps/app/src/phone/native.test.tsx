@@ -29,8 +29,7 @@ import { memoryNotes } from "../../test-support/starts"
 import { fakeVisibility } from "../../test-support/visibility"
 import type { Shell } from "../shell-bridge"
 import { PhoneApp, type Links } from "./phone-app"
-import { SHARE_TITLE } from "./native"
-import { openedOf, shellSurface, TICKET_LETTERS, type Surface, type SurfaceAsk, type SurfaceRead } from "./surface"
+import { openedOf, shellSurface, TICKET_LETTERS, type Piece, type Surface, type SurfaceAsk, type SurfaceRead } from "./surface"
 
 afterEach(cleanup)
 
@@ -49,13 +48,19 @@ const SCRIPT: Script = {
 
 const RESTING: SurfaceRead = { platform: "android", push: { kind: "off" }, pin: null, bubble: false, open: null, share: null }
 
-type FakeSurface = Surface & { readonly asks: SurfaceAsk[]; open(link: string): void; change(read: Partial<SurfaceRead>): void; reads(): number }
+type FakeSurface = Surface & { readonly pieces: Piece[]; readonly asks: SurfaceAsk[]; open(link: string): void; change(read: Partial<SurfaceRead>): void; reads(): number }
 
 const fakeSurface = (first: Partial<SurfaceRead>): FakeSurface => {
   let held: SurfaceRead = { ...RESTING, ...first }
   let read = 0
   const asks: SurfaceAsk[] = []
+  const pieces: Piece[] = []
   return {
+    pieces,
+    piece: async (request) => {
+      pieces.push(request)
+      return request.length === 3 ? "AAEC" : btoa("a".repeat(request.length))
+    },
     asks,
     reads: () => read,
     open: (link) => {
@@ -192,6 +197,19 @@ describe("what the phone's shell says about its native surfaces", () => {
     ]
     const shown = await Promise.all(reads.map((read) => shellAnswering(() => read).surface.read()))
     expect(shown.map((one) => one !== null)).toEqual([true, true, false, false, false, false, false, false, false])
+  })
+
+  test("a media read exposes bounded metadata and pieces only by share id, file index and byte range", async () => {
+    const one = { name: "note.m4a", mimeType: "audio/mp4", sizeBytes: 42 }
+    const meta = { id: SHARE_ID, text: "", files: [one] }
+    const host = shellAnswering((request) => (request as { kind: string }).kind === "piece" ? { data: "AAEC" } : { ...RESTING, share: meta })
+    expect((await host.surface.read())?.share).toEqual(meta)
+    const request = { id: SHARE_ID, index: 0, offset: 16, length: 3 }
+    expect(await host.surface.piece(request)).toBe("AAEC")
+    expect(host.asked.at(-1)).toEqual({ request: { kind: "piece", ...request } })
+    for (const files of [[], [{ ...one, path: "/private" }], [{ ...one, sizeBytes: 0 }], [{ ...one, sizeBytes: 67108865 }], Array(9).fill(one)]) {
+      expect(await shellAnswering(() => ({ ...RESTING, share: { ...meta, files } })).surface.read()).toBeNull()
+    }
   })
 
   test("a refused read is no surface, and every ask sends the request as an object and is done only on an empty answer", async () => {
@@ -371,68 +389,124 @@ describe("coming back to the garden after an ask arrived away", () => {
   })
 })
 
-describe("a share from another app", () => {
+describe("a share from another app in Home’s conversation", () => {
   const share = { id: SHARE_ID, text: "https://example.test/notes" }
-  const sheet = () => within(document.querySelector("[data-phone-share]") as HTMLElement)
+  const photo = { name: "Garden.png", mimeType: "image/png", sizeBytes: 3 }
+  const file = { name: "Notes.pdf", mimeType: "application/pdf", sizeBytes: 2 }
+  const incoming = () => within(document.querySelector("[data-composer][data-sharing]") as HTMLElement)
+  const message = () => incoming().getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
+  const sending = () => fireEvent.click(incoming().getByRole("button", { name: "Send" }))
+  const closed = async () => waitFor(() => expect(document.querySelector("[data-sharing]")).toBeNull())
+  const uploads: Script = {
+    "shares.begin": () => answered({ kind: "begun", upload: "upload-1" }),
+    "shares.append": (input) => answered({ kind: "appended", received: input.offset + atob(input.data).length }),
+    "shares.complete": () => answered({ kind: "kept", file: { ...photo, id: "file-1.png" } }),
+    "shares.media": () => answered({ kind: "done", done: { received: SHARE_ID } }),
+  }
 
-  test("is shown in full before anything is sent, and Send sends it once and puts it away", async () => {
+  test("opens the chat with the editable link, sends the edit once via the toolkit, and leaves normal messages alone", async () => {
     const { daemon, surface } = await mounted({ share })
-    await waitFor(() => expect(sheet().getByRole("heading", { name: SHARE_TITLE })).toBeDefined())
-    expect([sheet().getByText(share.text) !== null, rpcBodies(daemon, "shares.receive")]).toEqual([true, []])
-    fireEvent.click(sheet().getByRole("button", { name: "Send" }))
-    await waitFor(() => expect(document.querySelector("[data-phone-share]")).toBeNull())
-    expect([rpcBodies(daemon, "shares.receive"), surface.asks]).toEqual([[share], [{ kind: "ack", id: SHARE_ID }]])
+    await waitFor(() => expect(message().value).toBe(share.text))
+    expect(message().closest("[data-bubble]")).not.toBeNull()
+    expect(document.querySelector("[data-phone-share]")).toBeNull()
+    expect([gardenShown(), rpcBodies(daemon, "shares.receive")]).toEqual([true, []])
+    const text = "Review this\n" + share.text
+    fireEvent.change(message(), { target: { value: text } })
+    sending()
+    await closed()
+    expect([rpcBodies(daemon, "shares.receive"), surface.asks]).toEqual([[{ ...share, text }], [{ kind: "ack", id: SHARE_ID }]])
+    expect(rpcBodies(daemon, "tendies.say")).toEqual([])
   })
 
-  test("a refusal is said and kept for another try, and nothing is put away", async () => {
+  test("a refusal keeps the text in the same field for another try and does not acknowledge the share", async () => {
     const { daemon, surface } = await mounted({ share }, { "shares.receive": () => failed(500, "machine", "the disk is full") })
-    fireEvent.click(await waitFor(() => sheet().getByRole("button", { name: "Send" })))
-    await waitFor(() => expect(sheet().getByRole("alert").textContent).toContain("the disk is full"))
-    fireEvent.click(sheet().getByRole("button", { name: "Try again" }))
+    await waitFor(() => expect(message().value).toBe(share.text))
+    sending()
+    await waitFor(() => expect(incoming().getByRole("alert").textContent).toContain("the disk is full"))
+    sending()
     await waitFor(() => expect(rpcBodies(daemon, "shares.receive").length).toBe(2))
     expect(surface.asks).toEqual([])
   })
 
-  test("a link is shown by its host above the whole link, and words are shown whole with no host", async () => {
-    await mounted({ share })
-    await waitFor(() => expect(sheet().getByText(share.text)).toBeDefined())
-    expect(sheet().getByText("example.test")).toBeDefined()
-    cleanup()
-    await mounted({ share: { id: SHARE_ID, text: "Ask Moss about example.test\nbefore Friday" } })
-    await waitFor(() => expect(document.querySelector("[data-phone-share-text]")?.textContent).toBe("Ask Moss about example.test\nbefore Friday"))
-    expect(sheet().queryByText("example.test")).toBeNull()
+  test("media only needs no caption, can remove a file, and waits for Send before reading bytes or making any upload", async () => {
+    const { surface, daemon } = await mounted({ share: { ...share, text: "", files: [file, photo] } }, uploads)
+    await waitFor(() => expect(message().value).toBe(""))
+    expect(incoming().getByRole("button", { name: "Remove Garden.png" })).toBeDefined()
+    fireEvent.click(incoming().getByRole("button", { name: "Remove Notes.pdf" }))
+    expect([surface.pieces, rpcBodies(daemon, "shares.begin")]).toEqual([[], []])
+    sending()
+    await closed()
+    expect(surface.pieces).toEqual([{ id: SHARE_ID, index: 1, offset: 0, length: 3 }])
+    expect(rpcBodies(daemon, "shares.begin")).toEqual([photo])
+    expect(rpcBodies(daemon, "shares.append")).toEqual([{ upload: "upload-1", offset: 0, data: "AAEC" }])
+    expect(rpcBodies(daemon, "shares.complete")).toEqual([{ upload: "upload-1" }])
+    expect(rpcBodies(daemon, "shares.media")).toEqual([{ ...share, text: "", files: ["file-1.png"] }])
+    expect(surface.asks).toEqual([{ kind: "ack", id: SHARE_ID }])
   })
 
-  test("is a dialog that takes the focus, and Escape is Later", async () => {
-    const { links, surface } = await mounted({ share })
-    const dialog = await waitFor(() => body().getByRole("dialog", { name: SHARE_TITLE }))
-    expect(document.activeElement).toBe(dialog)
-    fireEvent.keyDown(dialog, { key: "Escape" })
-    expect([document.querySelector("[data-phone-share]"), surface.asks]).toEqual([null, []])
-    await act(async () => links.front())
-    await waitFor(() => expect(sheet().getByText(share.text)).toBeDefined())
+  test("an interrupted multi-piece upload keeps its draft and never submits an incomplete share", async () => {
+    const movie = { name: "Capture.mov", mimeType: "video/quicktime", sizeBytes: 262145 }
+    let tries = 0
+    const { daemon, surface } = await mounted({ share: { ...share, files: [movie] } }, {
+      ...uploads,
+      "shares.append": (input) => {
+        if (input.offset > 0 && tries++ === 0) return failed(500, "machine", "transfer interrupted")
+        return answered({ kind: "appended", received: input.offset + atob(input.data).length })
+      },
+      "shares.complete": () => answered({ kind: "kept", file: { ...movie, id: "file-2.mov" } }),
+    })
+    await waitFor(() => expect(message().value).toBe(share.text))
+    sending()
+    await waitFor(() => expect(incoming().getByRole("alert").textContent).toContain("transfer interrupted"))
+    expect([rpcBodies(daemon, "shares.complete"), rpcBodies(daemon, "shares.media"), surface.asks]).toEqual([[], [], []])
+    expect(surface.pieces.map(({ offset, length }) => [offset, length])).toEqual([[0, 262144], [262144, 1]])
+    sending()
+    await closed()
+    expect(rpcBodies(daemon, "shares.media")).toEqual([{ ...share, files: ["file-2.mov"] }])
   })
 
-  test("on an iPhone the bubble steps aside while a share is asked about", async () => {
-    const { links } = await mounted({ platform: "ios", bubble: true, share })
+  test("a lost reply to the media call permits a retry without uploading a second copy", async () => {
+    let attempts = 0
+    const { surface, daemon } = await mounted({ share: { ...share, files: [photo] } }, { ...uploads, "shares.media": () => ++attempts === 1 ? failed(500, "machine", "not delivered") : answered({ kind: "done", done: { received: SHARE_ID } }) })
+    await waitFor(() => expect(message().value).toBe(share.text))
+    sending()
+    await waitFor(() => expect(incoming().getByRole("alert").textContent).toContain("not delivered"))
+    expect(surface.asks).toEqual([])
+    sending()
+    await closed()
+    expect([surface.pieces.length, rpcBodies(daemon, "shares.media").length, surface.asks.length]).toEqual([1, 2, 1])
+  })
+
+  test("opening from another garden does not overwrite an existing Home draft, and Later restores it", async () => {
+    const { links, surface } = await mounted({ share: null })
+    const opener = document.querySelector<HTMLElement>("[data-tendy-press]")!
+    if (opener?.getAttribute("aria-expanded") === "false") fireEvent.click(opener)
+    const draft = () => document.querySelector<HTMLTextAreaElement>("[data-bubble] [data-composer] textarea")!
+    await waitFor(() => expect(draft()).not.toBeNull())
+    fireEvent.change(draft(), { target: { value: "keep my draft" } })
+    fireEvent.click(document.querySelector<HTMLElement>('[data-shell-side] [data-garden="t-moss"]')!)
+    await waitFor(() => expect(tabShown("Moss")).toBe(true))
+    surface.change({ share })
     await act(async () => links.front())
-    await waitFor(() => expect(document.querySelector("[data-phone-share]")).not.toBeNull())
+    await waitFor(() => expect(message().value).toBe(share.text))
+    expect(gardenShown()).toBe(true)
+    fireEvent.click(incoming().getByRole("button", { name: "Later" }))
+    await closed()
+    expect([draft().value, surface.asks]).toEqual(["keep my draft", []])
+  })
+
+  test("Later keeps the share for the next foreground and Discard removes the unsent files", async () => {
+    const { links, surface, daemon } = await mounted({ platform: "ios", bubble: true, share: { ...share, files: [photo] } })
+    await waitFor(() => expect(message().value).toBe(share.text))
     expect(document.querySelector("[data-tendy-bubble]")).toBeNull()
-    fireEvent.click(sheet().getByRole("button", { name: "Later" }))
-    expect(document.querySelector("[data-tendy-bubble]")).not.toBeNull()
-  })
-
-  test("Discard puts it away unsent, and Later hides it without putting it away", async () => {
-    const later = await mounted({ share })
-    fireEvent.click(await waitFor(() => sheet().getByRole("button", { name: "Later" })))
-    expect([document.querySelector("[data-phone-share]"), later.surface.asks]).toEqual([null, []])
-    await act(async () => later.links.front())
-    await waitFor(() => expect(sheet().getByText(share.text)).toBeDefined())
-    cleanup()
-    const discarded = await mounted({ share })
-    fireEvent.click(await waitFor(() => sheet().getByRole("button", { name: "Discard" })))
-    await waitFor(() => expect(document.querySelector("[data-phone-share]")).toBeNull())
-    expect([discarded.surface.asks, rpcBodies(discarded.daemon, "shares.receive")]).toEqual([[{ kind: "ack", id: SHARE_ID }], []])
+    fireEvent.click(incoming().getByRole("button", { name: "Later" }))
+    await closed()
+    expect([surface.asks, document.querySelector("[data-tendy-bubble]") !== null]).toEqual([[], true])
+    await act(async () => links.front())
+    await waitFor(() => expect(message().value).toBe(share.text))
+    fireEvent.click(incoming().getByRole("button", { name: "Discard" }))
+    await closed()
+    expect([surface.pieces, rpcBodies(daemon, "shares.media"), surface.asks]).toEqual([[], [], [{ kind: "ack", id: SHARE_ID }]])
   })
 })
 

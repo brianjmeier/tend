@@ -385,6 +385,10 @@ function Shell(props: ShellProps) {
   useEffect(() => {
     if (arrived === null) return
     arrivals.taken(arrived)
+    if (arrived.kind === "share") {
+      setTalkWanted(home.id)
+      return tabs.open(HOME)
+    }
     if (arrived.kind === "home") return tabs.open(HOME)
     if (arrived.kind === "elsewhere") return setNotice({ words: ARRIVED_ELSEWHERE, tone: "info" })
     if (!data.tendies.some((one) => one.id === arrived.tendy)) return setNotice({ words: ARRIVED_GONE, tone: "info" })

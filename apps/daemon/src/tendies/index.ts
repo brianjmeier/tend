@@ -1,5 +1,6 @@
 import {
   TEND_HAND,
+  ABOUT_NOTHING,
   at as atCodec,
   type Above,
   type AboveAt,
@@ -129,6 +130,8 @@ import { finishingIn, finishingKey, finishingPart, firstRound, owingOf, type Fin
 
 import { highest, RESTING, stepHome, type About, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Homes, type Mark, type Said as HomeSaid, type Stamp, type Stepped } from "./home-rule"
 
+type Spoken = Saying | (Saying & { readonly programWords: string })
+
 export type { HomeRefusal } from "./home-rule"
 
 export type TendiesOptions = {
@@ -193,7 +196,7 @@ export type Tendies = {
   keepFinishing(tendy: TendyId, finishing: Finishing): Promise<void>
   pressed(tendy: TendyId): readonly PressKept[]
   keepPressed(tendy: TendyId, press: PressKept): Promise<void>
-  say(saying: Saying, files: readonly KeptFile[]): Promise<Answer>
+  say(saying: Spoken, files: readonly KeptFile[]): Promise<Answer>
   sayPressed(tendy: TendyId, words: string, id: SayId, pressed: Pressed): Promise<Answer>
   wake(tendy: TendyId): Promise<Woken>
   ended(ref: string): boolean
@@ -1596,18 +1599,18 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return relaunch(entry, "kept")
   }
 
-  const sayAs = async (saying: Saying, files: readonly KeptFile[], pointed: readonly string[], pressed: Pressed | null): Promise<Answer> => {
+  const sayAs = async (saying: Spoken, files: readonly KeptFile[], pointed: readonly string[], pressed: Pressed | null): Promise<Answer> => {
     const answer = await sayOnce(saying, files, pointed, pressed)
     return answer.kind === "replaced" ? (await sayOnce(saying, files, pointed, pressed)).answer : answer.answer
   }
 
-  const say = (saying: Saying, files: readonly KeptFile[]): Promise<Answer> => sayAs(saying, files, options.pointedLines(saying.tendy, saying.pointed), null)
+  const say = (saying: Spoken, files: readonly KeptFile[]): Promise<Answer> => sayAs(saying, files, options.pointedLines(saying.tendy, saying.pointed), null)
 
   const sayPressed = (tendy: TendyId, words: string, id: SayId, pressed: Pressed): Promise<Answer> => sayAs({ tendy, words, id, goes: "after", files: [], pointed: [] }, [], [], pressed)
 
   type Said = { readonly kind: "said" | "replaced"; readonly answer: Answer }
 
-  const sayOnce = async (saying: Saying, files: readonly KeptFile[], pointed: readonly string[], pressed: Pressed | null): Promise<Said> => {
+  const sayOnce = async (saying: Spoken, files: readonly KeptFile[], pointed: readonly string[], pressed: Pressed | null): Promise<Said> => {
     const said = (answer: Answer): Said => ({ kind: "said", answer })
     const entry = live(saying.tendy)
     if (!isLive(entry)) return said(entry)
@@ -1620,7 +1623,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (conversation === null) return said(refused("gone", `${entry.name}'s run ended before it heard you`))
     if (saying.goes === "now") await dismissAsks(entry.id)
     const run = runs.live(entry.id)
-    const delivered = await conversation.deliver({ by: { kind: "person" }, words: saying.words, kind: "words", id: saying.id, goes: saying.goes, files, pointed, letter: null, pressed })
+    const words = "programWords" in saying ? saying.programWords : saying.words
+    const letter = words === saying.words ? null : { words: saying.words, about: ABOUT_NOTHING }
+    const delivered = await conversation.deliver({ by: { kind: "person" }, words, kind: "words", id: saying.id, goes: saying.goes, files, pointed, letter, pressed })
     const gone = delivered.kind === "refused" && delivered.refusal.kind.kind === "gone"
     if (gone && run !== null) await runs.over(run.id)
     const replaced = delivered.kind === "refused" && (conversations.of(entry.id) !== conversation || (gone && runs.launching(entry.id) !== null))

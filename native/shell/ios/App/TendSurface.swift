@@ -35,10 +35,11 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
   private var registration = Registration.idle
   private var patched = false
   private let preferences: TendCoordinatedFile<TendPreferences>
+  private let group: URL?
   private let shares: TendCoordinatedFile<[TendShareItem]>?
 
   override init() {
-    let group = TendShared.groupFolder()
+    group = TendShared.groupFolder()
     preferences = TendShared.preferences(in: group ?? TendSurface.ownFolder())
     shares = group.map(TendShared.shares(in:))
     super.init()
@@ -74,8 +75,13 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
     case "read": return read()
     case "ack":
       let id = try field(request, "id")
-      try shares?.update { queue in queue.removeAll { $0.id == id } }
+      guard let shares, let group else { return [:] }
+      try shares.update { queue in queue.removeAll { $0.id == id } }
+      try shares.update { queue in try TendShared.sweep(keeping: queue, in: group) }
       return [:]
+    case "piece":
+      let data = try piece(request)
+      return ["data": data]
     case "pin":
       let pin = TendPin(id: try field(request, "id"), name: try field(request, "name"))
       try preferences.update { $0.pin = pin }
@@ -103,6 +109,35 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
     return value
   }
 
+  private func whole(_ request: [String: Any], _ name: String) throws -> Int {
+    guard let value = request[name] as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID(), let whole = Int(exactly: value.doubleValue), whole >= 0 else {
+      throw TendRefusal(description: "\(name) must be a whole number of 0 or more")
+    }
+    return whole
+  }
+
+  // Hands the page one bounded piece of a held share's file; the file is read under the queue's lock, so an ack cannot remove it midway.
+  private func piece(_ request: [String: Any]) throws -> String {
+    guard let shares, let group else { throw TendRefusal(description: "this build holds no shares") }
+    let id = try field(request, "id")
+    let index = try whole(request, "index")
+    let offset = try whole(request, "offset")
+    let length = try whole(request, "length")
+    guard (1...TendShared.largestPiece).contains(length) else { throw TendRefusal(description: "length must be from 1 to \(TendShared.largestPiece)") }
+    return try shares.holding { queue in
+      guard let item = queue.first(where: { $0.id == id }) else { throw TendRefusal(description: "that share is not held") }
+      guard item.files.indices.contains(index) else { throw TendRefusal(description: "index must be below \(item.files.count)") }
+      let file = item.files[index]
+      guard offset <= file.sizeBytes - length else { throw TendRefusal(description: "the piece runs past the end of the file") }
+      let handle = try FileHandle(forReadingFrom: TendShared.storedFile(file, of: item, in: group))
+      defer { try? handle.close() }
+      try handle.seek(toOffset: UInt64(offset))
+      let data = try handle.read(upToCount: length) ?? Data()
+      guard data.count == length else { throw TendRefusal(description: "the file is shorter than it was kept") }
+      return data.base64EncodedString()
+    }
+  }
+
   private func flag(_ request: [String: Any]) throws -> Bool {
     guard let value = request["on"] as? NSNumber, CFGetTypeID(value) == CFBooleanGetTypeID() else { throw TendRefusal(description: "on must be true or false") }
     return value.boolValue
@@ -110,11 +145,18 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
 
   private func read() -> [String: Any] {
     let held = preferences.read()
-    let share: Any = shares?.read().last.map { ["id": $0.id, "text": $0.text] as Any } ?? NSNull()
+    let share: Any = shares?.read().last.map(Self.described) ?? NSNull()
     let pin: Any = held.pin.map { ["id": $0.id, "name": $0.name] as Any } ?? NSNull()
     let push = pushState(wanted: held.push)
     let opened: Any = take().map { $0 as Any } ?? NSNull()
     return ["platform": "ios", "push": push, "pin": pin, "bubble": held.bubble, "open": opened, "share": share]
+  }
+
+  // A text share keeps its first shape exactly; a file share adds what each file is, never where it lies.
+  private static func described(_ item: TendShareItem) -> Any {
+    guard !item.files.isEmpty else { return ["id": item.id, "text": item.text] }
+    let files = item.files.map { ["name": $0.name, "mimeType": $0.mimeType, "sizeBytes": $0.sizeBytes] as [String: Any] }
+    return ["id": item.id, "text": item.text, "files": files] as [String: Any]
   }
 
   private func held<T>(_ body: () -> T) -> T {
@@ -137,7 +179,12 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
 
   private func clear() throws {
     try preferences.update { $0 = .empty }
-    try shares?.update { $0 = [] }
+    if let shares, let group {
+      try shares.update { queue in
+        queue = []
+        try TendShared.forgetFiles(in: group)
+      }
+    }
     held {
       open = nil
       token = nil

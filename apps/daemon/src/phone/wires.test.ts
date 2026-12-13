@@ -13,7 +13,7 @@ import priorKept from "./test-support/wire-0-1-76/kept-names.json"
 import priorPage from "./test-support/wire-0-1-76/transcript-page.json"
 import priorRow from "./test-support/wire-0-1-76/transcript-row.json"
 import { MARK_0_1_76, PROVEN_ON, WIRE_0_1_76 } from "./wire-0-1-76"
-import { BEFORE_PUSH, phoneWires } from "./wires"
+import { BEFORE_MEDIA, BEFORE_PUSH, phoneWires, PRIOR_MARKS } from "./wires"
 
 const JSON_TYPE: readonly (readonly [string, string])[] = [["content-type", "application/json"]]
 
@@ -55,16 +55,26 @@ test("0.1.76's mark is worked out from 0.1.76's own fixtures on today's wire, so
   expect([wireMarkOf(prior), MARK_0_1_76]).toEqual(["36q4hnmhriyto", "36q4hnmhriyto"])
 })
 
-test("the last phone wire differs only by the three additions", () => {
-  const added = ["phone.push", "person.activity", "shares.receive"]
-  const calls = Object.fromEntries(Object.entries(THIS_WIRE.calls).filter(([name]) => !added.includes(name)))
-  expect(wireMarkOf({ ...THIS_WIRE, calls })).toBe(BEFORE_PUSH)
+const MEDIA_CALLS = ["shares.begin", "shares.append", "shares.complete", "shares.media"]
+
+const withoutCalls = (added: readonly string[]): string => wireMarkOf({ ...THIS_WIRE, calls: Object.fromEntries(Object.entries(THIS_WIRE.calls).filter(([name]) => !added.includes(name))) })
+
+test("each prior phone wire is this wire less only the calls added since, so serving it more calls breaks nothing it calls", () => {
+  expect([withoutCalls(MEDIA_CALLS), withoutCalls([...MEDIA_CALLS, "phone.push", "person.activity", "shares.receive"])]).toEqual([BEFORE_MEDIA, BEFORE_PUSH])
+  expect(PRIOR_MARKS).toEqual(["n6jqaehej3aug", "enliaz2yywdp6"])
+})
+
+test("a phone on a prior wire is told its own mark in health only on the wire the 0.1.76 answers are proven on", () => {
+  const health: Health = { status: "ready", instance: "instance-1", build: BuildId.spelled("0.1.80+abc"), startedAt: "2026-12-13T09:00:00.000Z", wire: WIRE_MARK }
+  const served = whole(200, health)
+  expect(PRIOR_MARKS.map((mark) => bodyOf(phoneWires(WIRE_MARK).prior(mark).served("/v1/health", served)))).toEqual(PRIOR_MARKS.map((mark) => ({ ...health, wire: mark })))
+  expect(phoneWires("aaaaaaaaaaaaa").prior(BEFORE_MEDIA).served("/v1/health", served)).toBe(served)
 })
 
 test("the 0.1.76 answers are proven on exactly this wire: a phone that does not ask is served them only here, and any other wire serves its own to every phone", () => {
   const here = phoneWires(WIRE_MARK)
   const moved = phoneWires("aaaaaaaaaaaaa")
-  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "enliaz2yywdp6", true, false, true, false])
+  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "t44dgbbybswtk", true, false, true, false])
 })
 
 test("health on 0.1.76's wire names 0.1.76's mark and keeps the rest, and on this wire is the daemon's own", () => {

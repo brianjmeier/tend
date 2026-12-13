@@ -64,15 +64,50 @@ describe("the spec that joins Tend's iOS surfaces to the generated project", () 
     }
   })
 
-  test("the share extension is the Swift class the spec names, and takes text or one web link", () => {
+  test("the share extension is the Swift class the spec names, and takes text, one web link, or up to eight images, videos, audio or files", () => {
     const share = targetsOf(UNSIGNED).TendShare!
     expect(share.info.properties.NSExtension).toEqual({
       NSExtensionPointIdentifier: "com.apple.share-services",
       NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).ShareViewController",
-      NSExtensionAttributes: { NSExtensionActivationRule: { NSExtensionActivationSupportsText: true, NSExtensionActivationSupportsWebURLWithMaxCount: 1 } },
+      NSExtensionAttributes: {
+        NSExtensionActivationRule: {
+          NSExtensionActivationSupportsText: true,
+          NSExtensionActivationSupportsWebURLWithMaxCount: 1,
+          NSExtensionActivationSupportsImageWithMaxCount: 8,
+          NSExtensionActivationSupportsMovieWithMaxCount: 8,
+          NSExtensionActivationSupportsFileWithMaxCount: 8,
+          NSExtensionActivationSupportsAttachmentsWithMaxCount: 8,
+        },
+      },
     })
     expect(share.settings.base.PRODUCT_NAME).toBe("TendShare")
     expect(swift("Share/ShareViewController.swift")).toContain("final class ShareViewController: UIViewController")
+  })
+
+  test("the share sheet's file limit is the one the Swift enforces, alongside the other limits the page relies on", () => {
+    const rule = (targetsOf(UNSIGNED).TendShare!.info.properties.NSExtension as { NSExtensionAttributes: { NSExtensionActivationRule: Record<string, unknown> } }).NSExtensionAttributes.NSExtensionActivationRule
+    const shared = swift("Shared/TendShared.swift")
+    expect(shared).toContain(`static let mostFiles = ${rule.NSExtensionActivationSupportsFileWithMaxCount}`)
+    expect(shared).toContain("static let largestShareBytes = 64 << 20")
+    expect(shared).toContain("static let largestQueueBytes = 256 << 20")
+    expect(shared).toContain("static let longestFileField = 255")
+    expect(shared).toContain("static let largestPiece = 262144")
+    expect(shared).toContain("static let mostShares = 64")
+  })
+
+  test("files are copied inside the provider's callback, while the system's copy is still readable", () => {
+    const share = swift("Share/ShareViewController.swift")
+    const callback = share.indexOf("loadFileRepresentation(forTypeIdentifier:")
+    expect(callback).toBeGreaterThan(-1)
+    expect(share.indexOf("staging.copy(from: url", callback)).toBeGreaterThan(callback)
+  })
+
+  test("the surface answers a bounded piece of a held file, and reads shares kept before files existed", () => {
+    const surface = swift("App/TendSurface.swift")
+    expect(surface).toContain('case "piece":')
+    expect(surface).toContain("data.base64EncodedString()")
+    expect(surface).toContain("queue.first(where: { $0.id == id })")
+    expect(swift("Shared/TendShared.swift")).toContain("decodeIfPresent([TendShareFile].self, forKey: .files) ?? []")
   })
 
   test("the widget opens tend://pinned, and the surface takes only that link and a push's ticket", () => {

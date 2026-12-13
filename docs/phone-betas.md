@@ -78,6 +78,9 @@ runs independently of the Mac. Stop the test Mac daemon. With the phone
 asleep, raise questions from two Tendies and open their notifications in
 reverse order. Each should open the correct board. Check that using another
 paired device delays an alert and answering there cancels it. Pin a Tendy
-and open it from the widget and the bubble. Share a link, inspect the
-preview and verify one delivery after a retry. [Share routing](agents/shares.md)
+and open it from the widget and the bubble. Share a link and two photos
+with a caption. Check Home’s chat for the editable draft, remove a photo,
+and confirm no upload until Send. Interrupt delivery, retry, and check for
+a single message with the right caption and identical bytes. Check that
+any existing Home draft returns. [Share routing](agents/shares.md)
 includes an example toolkit.

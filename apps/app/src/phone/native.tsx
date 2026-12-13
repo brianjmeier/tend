@@ -1,14 +1,13 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
-import { SayId } from "../../../../packages/protocol/src/index"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { CARRY_SLOP, FOCUS_RING, pressClass, type PressKind } from "../kit/primitives"
 import { trapTabKey } from "../kit/use-overlay-focus"
 import { Sprite } from "../face/sprite"
 import { HOME_NAME, type Palette } from "../../../../packages/view/src/index"
 import { noticeOf } from "../outcome"
-import type { Asked, PushState, Share } from "./surface"
+import type { PushState } from "./surface"
 
 export const SURFACE_EVERY_MS = 5_000
 
@@ -70,9 +69,7 @@ export function SheetPresses({ presses }: { readonly presses: readonly SheetPres
   )
 }
 
-export type SheetMark = "offer" | "share"
-
-export function BottomSheet({ mark, title, onDismiss, children }: { readonly mark: SheetMark; readonly title: string; readonly onDismiss: (() => void) | null; readonly children: ReactNode }) {
+export function BottomSheet({ title, onDismiss, children }: { readonly title: string; readonly onDismiss: (() => void) | null; readonly children: ReactNode }) {
   const sheet = useRef<HTMLElement | null>(null)
   const heading = useId()
   useEffect(() => {
@@ -101,7 +98,7 @@ export function BottomSheet({ mark, title, onDismiss, children }: { readonly mar
         aria-modal="true"
         aria-labelledby={heading}
         tabIndex={-1}
-        {...{ [`data-phone-${mark}`]: "" }}
+        data-phone-offer=""
         onKeyDown={keyed}
         className="flex max-h-full w-full max-w-md flex-col gap-3 overflow-y-auto rounded-card border border-line-strong bg-surface p-5 text-ink shadow-pop outline-none phone:max-w-none phone:gap-4 phone:rounded-b-none phone:border-x-0 phone:border-b-0 phone:px-5 phone:pt-6 phone:pb-[max(env(safe-area-inset-bottom),20px)] tablet:gap-4 tablet:p-6"
       >
@@ -111,85 +108,6 @@ export function BottomSheet({ mark, title, onDismiss, children }: { readonly mar
         {children}
       </section>
     </div>
-  )
-}
-
-type Shared = { readonly kind: "link"; readonly host: string } | { readonly kind: "words" }
-
-const WEB = new Set(["http:", "https:"])
-
-const sharedOf = (text: string): Shared => {
-  const trimmed = text.trim()
-  if (/\s/.test(trimmed) || !URL.canParse(trimmed)) return { kind: "words" }
-  const url = new URL(trimmed)
-  return WEB.has(url.protocol) ? { kind: "link", host: url.host } : { kind: "words" }
-}
-
-const SHARED_ICON: Readonly<Record<Shared["kind"], IconName>> = { link: "external", words: "comment" }
-
-const SHARED_TEXT: Readonly<Record<Shared["kind"], string>> = { link: "text-meta text-muted", words: "text-ui text-ink touch:text-prose" }
-
-function SharePreview({ text }: { readonly text: string }) {
-  const shared = sharedOf(text)
-  return (
-    <div className="flex min-h-0 gap-3 overflow-y-auto rounded-press border border-line bg-paper p-3 touch:p-4">
-      <span aria-hidden="true" className="flex size-9 flex-none items-center justify-center rounded-full bg-accent-wash text-accent-text">
-        <Icon name={SHARED_ICON[shared.kind]} size={16} />
-      </span>
-      <div className="my-auto flex min-w-0 flex-1 flex-col gap-0.5">
-        {shared.kind === "link" ? <span className="text-ui font-semibold wrap-anywhere">{shared.host}</span> : null}
-        <p data-phone-share-text="" className={cx("m-0 whitespace-pre-wrap wrap-anywhere", SHARED_TEXT[shared.kind])}>
-          {text}
-        </p>
-      </div>
-    </div>
-  )
-}
-
-type Sending = { readonly kind: "held" } | { readonly kind: "sending" } | { readonly kind: "refused"; readonly why: string }
-
-export const SHARE_TITLE = "Send this to Tend?"
-
-export function ShareSheet({ share, client, onAck, onLater }: { readonly share: Share; readonly client: Client; readonly onAck: (id: string) => Promise<Asked>; readonly onLater: () => void }) {
-  const [sending, setSending] = useState<Sending>({ kind: "held" })
-  const acked = async (): Promise<void> => {
-    const said = await onAck(share.id)
-    if (said.kind === "refused") setSending({ kind: "refused", why: `It was sent, but this phone could not put it away: ${said.why}` })
-  }
-  const send = async (): Promise<void> => {
-    setSending({ kind: "sending" })
-    const why = noticeOf(await client.call("shares.receive", { id: SayId.spelled(share.id), text: share.text }))
-    if (why !== null) return setSending({ kind: "refused", why })
-    await acked()
-  }
-  const discard = async (): Promise<void> => {
-    const said = await onAck(share.id)
-    if (said.kind === "refused") setSending({ kind: "refused", why: said.why })
-  }
-  const busy = sending.kind === "sending"
-  const refused = sending.kind === "refused"
-  return (
-    <BottomSheet mark="share" title={SHARE_TITLE} onDismiss={busy ? null : onLater}>
-      <SharePreview text={share.text} />
-      {sending.kind === "refused" ? (
-        <p role="alert" className="m-0 text-ui text-red wrap-anywhere">
-          {sending.why}
-        </p>
-      ) : null}
-      {busy ? (
-        <p role="status" className="m-0 text-ui text-muted">
-          Sending to Tend.
-        </p>
-      ) : (
-        <SheetPresses
-          presses={[
-            { key: "send", label: refused ? "Try again" : "Send", icon: refused ? "retry" : "send", kind: "primary", onPress: () => void send() },
-            { key: "later", label: "Later", icon: "clock", kind: "quiet", onPress: onLater },
-            { key: "discard", label: "Discard", icon: "trash", kind: "quiet", onPress: () => void discard() },
-          ]}
-        />
-      )}
-    </BottomSheet>
   )
 }
 

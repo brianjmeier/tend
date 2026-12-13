@@ -15,7 +15,8 @@ import { nativeReach, NO_NATIVE, type Arrival, type GardenReach, type NativePhon
 import { TendMark } from "../kit/wordmark"
 import { Sprite } from "../face/sprite"
 import { heldArrivals, type HeldArrivals } from "./arrivals"
-import { BottomSheet, SheetPresses, ShareSheet, SURFACE_EVERY_MS, TendyBubble, usePushTold } from "./native"
+import { Sharing } from "./share"
+import { BottomSheet, SheetPresses, SURFACE_EVERY_MS, TendyBubble, usePushTold } from "./native"
 import { openedOf, type Asked, type Pin, type Surface, type SurfaceAsk, type SurfaceRead } from "./surface"
 
 export type Links = {
@@ -170,12 +171,13 @@ type PairedProps = {
   readonly native: NativePhone
   readonly onShown: Links["shown"]
   readonly arrivals: HeldArrivals
+  readonly piece: Surface["piece"]
   readonly onAsk: (ask: SurfaceAsk) => Promise<Asked>
   readonly onForget: () => void
   readonly onLeave: () => Promise<void>
 }
 
-function Paired({ words, client, pairing, crypto, clock, every, garden, native, arrivals, onShown, onAsk, onForget, onLeave }: PairedProps) {
+function Paired({ words, client, pairing, crypto, clock, every, garden, native, arrivals, onShown, piece, onAsk, onForget, onLeave }: PairedProps) {
   const state = useSyncExternalStore(client.watch, client.state)
   const now = useTicking(clock, every, state)
   const [seen, setSeen] = useState(false)
@@ -187,6 +189,9 @@ function Paired({ words, client, pairing, crypto, clock, every, garden, native, 
   const [later, setLater] = useState<string | null>(null)
   useEffect(() => later === null ? undefined : onShown(() => setLater(null)), [later, onShown])
   const share = read === null || read.share === null || read.share.id === later ? null : read.share
+  useEffect(() => {
+    if (share !== null) arrivals.hand({ kind: "share" })
+  }, [arrivals, share?.id])
   const pin = read === null ? null : read.pin
   const bubbled = read !== null && read.platform === "ios" && read.bubble
   const reach = useMemo(() => nativeReach({ name: pairing.name, relay: pairing.relay, words, forget: onLeave }, native.kind === "native" ? { ...native, pushFailure } : native, arrivals), [pairing, words, onLeave, native, arrivals, pushFailure])
@@ -199,9 +204,10 @@ function Paired({ words, client, pairing, crypto, clock, every, garden, native, 
     )
   return (
     <>
-      {garden(client, reach)}
+      <Sharing share={share} read={piece} call={client.call} ack={(id) => onAsk({ kind: "ack", id })} later={setLater}>
+        {garden(client, reach)}
+      </Sharing>
       {bubbled && share === null ? <TendyBubble name={pin === null ? HOME_NAME : pin.name} onOpen={() => arrivals.hand(pinnedArrival(pin))} /> : null}
-      {share === null ? null : <ShareSheet key={share.id} share={share} client={client} onAck={(id) => onAsk({ kind: "ack", id })} onLater={() => setLater(share.id)} />}
       {shown === null ? null : (
         <section data-phone-line="" aria-label={shown.title} className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-2 border-t border-line-strong bg-surface px-5 pt-4 pb-[max(env(safe-area-inset-bottom),16px)] text-ink">
           <LineWords shown={shown} heading="h2" onTry={client.again} onPair={onForget} />
@@ -242,7 +248,7 @@ function CodeToCompare({ code }: { readonly code: string }) {
 function OfferSheet({ shown, onPress }: { readonly shown: OfferShown; readonly onPress: (press: OfferPress) => void }) {
   const dismissal = shown.presses.find(isDismissal)
   return (
-    <BottomSheet mark="offer" title={shown.title} onDismiss={dismissal === undefined ? null : () => onPress(dismissal)}>
+    <BottomSheet title={shown.title} onDismiss={dismissal === undefined ? null : () => onPress(dismissal)}>
       {shown.code === null ? null : <CodeToCompare code={shown.code} />}
       <p role={shown.tone === "refused" ? "alert" : "status"} className="m-0 text-ui wrap-anywhere">
         {shown.words}
@@ -418,7 +424,7 @@ export function PhoneApp({ keep, reach, ours, named, links, clock, every, garden
   if (client === null) return null
   return (
     <>
-      <Paired key={pairing.device + pairing.route} words={words} client={client} pairing={pairing} crypto={reach.crypto} clock={clock} every={every} garden={garden} native={nativePhone} arrivals={arrivals} onShown={links.shown} onAsk={askNative} onForget={forget} onLeave={leave} />
+      <Paired key={pairing.device + pairing.route} words={words} client={client} pairing={pairing} crypto={reach.crypto} clock={clock} every={every} garden={garden} native={nativePhone} arrivals={arrivals} onShown={links.shown} piece={surface.piece} onAsk={askNative} onForget={forget} onLeave={leave} />
       {offerSheet}
     </>
   )

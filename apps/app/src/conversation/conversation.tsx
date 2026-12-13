@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, heldLimitWords, isLongMessage, longMessageFile, pointedLine, SayId, type Pointed, type Answer, type AskId, type KeptFile, type KeptProgram, type ModelOffer, type PickEntry, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
@@ -71,6 +71,7 @@ import { commandOffered, type Offered } from "../../../../packages/view/src/offe
 import { DropTarget, useFileDrop } from "./file-drop"
 import { attachingAgain, deleted, deliver, dropped, holdsKey, landedIn, ready, released, retried, sameSends, sent, sentWithout, standing, type Carry, type Change, type Send, type Sends } from "./outgoing"
 import { escStops, useStop, type Stops } from "./stop"
+import { SharedContext } from "../phone/share"
 import { useKeptDraft } from "./use-draft"
 import { useKeptSends } from "./use-kept-sends"
 import { useLive } from "./use-live"
@@ -307,6 +308,8 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const above = useAbove(client, tendy.id, transcript.kind === "read" && !history.earlier, starterOpener(data, onAct))
   const wholes = useTendyWholes(client, tendy.id)
   const { offered: offers, tellsTheLine } = useReach()
+  const incoming = useContext(SharedContext)
+  const shared = tendy.parent === null ? incoming : null
   const { hosting, again: hostAgain } = useHosting(client, tendy.id, data, offers.readHosting)
   const timers = useTimers()
   const rows = transcript.kind === "read" ? transcript.rows : []
@@ -756,6 +759,10 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const carriedOn = carryOnOf({ going: goingOn, offered, press: () => void carryOn() })
 
   const boxed = (command: Exclude<ComposerCommand, { readonly kind: "mark" }>) => {
+    if (shared !== null) {
+      if (command.kind === "send" || command.kind === "follow-up" || command.kind === "queue") shared.send()
+      return
+    }
     if (command.kind === "send") return send("now")
     if (command.kind === "follow-up" || command.kind === "queue") return send(working ? "after" : "now")
     if (command.kind === "abort") return stopper.press()
@@ -766,7 +773,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     boxed(command)
     return true
   })
-  const { isDraggingFiles, dropHandlers } = useFileDrop(offers.attachFiles ? attach : () => {})
+  const { isDraggingFiles, dropHandlers } = useFileDrop(offers.attachFiles && shared === null ? attach : () => {})
   const cards = useCardsBeside()
   const goToAsk = (ask: (typeof asks)[number]): void => {
     if (cards !== null) return cards.goAsk(ask.ask)
@@ -888,6 +895,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
           </div>
           <div className="mx-auto flex w-full max-w-[800px] flex-col">
             <Composer
+              shared={shared}
               platform={platform}
               placeholder={placeholderOf({ needsYou: tendy.state.kind === "waitingOnYou", boxAnswers: asked === "shown" ? (boxAnswer?.placeholder ?? null) : null })}
               draft={held.draft}

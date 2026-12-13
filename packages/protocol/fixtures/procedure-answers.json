@@ -1509,6 +1509,10 @@
   "phone.push": { "kind": "done", "done": { "push": "off" } },
   "person.activity": { "active": true },
   "shares.receive": { "kind": "done", "done": { "mailed": "t-home" } },
+  "shares.begin": { "kind": "begun", "upload": "u-8" },
+  "shares.append": { "kind": "appended", "received": 8 },
+  "shares.complete": { "kind": "kept", "file": { "id": "5b1e7c2a-3d4f-4e6a-8b9c-0d1e2f3a4b5c.jpg", "name": "receipt.jpg", "mimeType": "image/jpeg", "sizeBytes": 8 } },
+  "shares.media": { "kind": "done", "done": { "received": "share-2" } },
   "phone.unpair": {
     "kind": "done",
     "done": {

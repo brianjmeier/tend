@@ -23,9 +23,7 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import app.tauri.plugin.JSObject
-import org.json.JSONArray
 import org.json.JSONObject
-import java.util.UUID
 
 interface PushSource {
   fun start(context: Context)
@@ -35,7 +33,6 @@ interface PushSource {
 data class Pin(val id: String, val name: String)
 
 object Surface {
-  const val MOST_SHARE = 32768
   private const val MOST_PIN = 256
   private const val QUESTIONS = "tend.questions"
   private const val TENDY = "tend.tendy"
@@ -43,11 +40,11 @@ object Surface {
   private const val BUBBLE = 1
   private const val PINNED = "tend://pinned"
   private val TICKET = Regex("^[A-Za-z0-9_-]{208}$")
-  private val lock = Any()
+  internal val lock = Any()
 
   val push: PushSource? = runCatching { Class.forName("dev.tend.window.FirebasePush").getField("INSTANCE").get(null) as PushSource }.getOrNull()
 
-  private fun prefs(context: Context): SharedPreferences = context.applicationContext.getSharedPreferences("tend.surface", Context.MODE_PRIVATE)
+  internal fun prefs(context: Context): SharedPreferences = context.applicationContext.getSharedPreferences("tend.surface", Context.MODE_PRIVATE)
 
   fun openOf(uri: Uri?): String? {
     if (uri == null || !uri.isHierarchical || uri.scheme != "tend" || !uri.path.isNullOrEmpty()) return null
@@ -69,14 +66,13 @@ object Surface {
     val prefs = prefs(context)
     val open = prefs.getString("open", null)
     if (open != null) prefs.edit().remove("open").commit()
-    val share = shares(prefs).let { it.optJSONObject(it.length() - 1) }
     JSObject()
       .put("platform", "android")
       .put("push", pushState(context, prefs))
       .put("pin", pinOf(prefs)?.let { JSObject().put("id", it.id).put("name", it.name) } ?: JSONObject.NULL)
       .put("bubble", prefs.getBoolean("bubble", false))
       .put("open", open ?: JSONObject.NULL)
-      .put("share", share?.let { JSObject().put("id", it.getString("id")).put("text", it.getString("text")) } ?: JSONObject.NULL)
+      .put("share", Shares.latest(prefs) ?: JSONObject.NULL)
   }
 
   private fun pushState(context: Context, prefs: SharedPreferences): JSObject {
@@ -95,25 +91,6 @@ object Surface {
   private fun pinOf(prefs: SharedPreferences): Pin? {
     val id = prefs.getString("pin.id", null) ?: return null
     return Pin(id, prefs.getString("pin.name", null) ?: return null)
-  }
-
-  private fun shares(prefs: SharedPreferences) = JSONArray(prefs.getString("shares", "[]"))
-
-  fun share(context: Context, text: String): Boolean = synchronized(lock) {
-    if (text.isBlank() || text.length > MOST_SHARE) return false
-    val prefs = prefs(context)
-    val shares = shares(prefs)
-    if (shares.length() >= 64) return false
-    shares.put(JSONObject().put("id", UUID.randomUUID().toString()).put("text", text))
-    prefs.edit().putString("shares", shares.toString()).commit()
-  }
-
-  fun ack(context: Context, id: String) = synchronized(lock) {
-    val prefs = prefs(context)
-    val shares = shares(prefs)
-    val kept = JSONArray()
-    for (at in 0 until shares.length()) shares.getJSONObject(at).takeIf { it.getString("id") != id }?.let { kept.put(it) }
-    prefs.edit().putString("shares", kept.toString()).commit()
   }
 
   fun pin(context: Context, id: String, name: String) {
@@ -142,6 +119,7 @@ object Surface {
   fun clear(context: Context) {
     push?.stop(context.applicationContext)
     synchronized(lock) { prefs(context).edit().clear().commit() }
+    Shares.cleared(context)
     NotificationManagerCompat.from(context).cancelAll()
     ShortcutManagerCompat.removeAllDynamicShortcuts(context)
     drawWidgets(context)
@@ -153,6 +131,7 @@ object Surface {
     val tendy = NotificationChannel(TENDY, context.getString(R.string.tend_tendy), NotificationManager.IMPORTANCE_DEFAULT)
     if (Build.VERSION.SDK_INT >= 29) tendy.setAllowBubbles(true)
     manager.createNotificationChannel(tendy)
+    Shares.sweep(context)
     refresh(context)
   }
 

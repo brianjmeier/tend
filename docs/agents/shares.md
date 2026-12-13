@@ -1,16 +1,37 @@
 # Shares from the phone
 
-Android opens Tend with a preview of shared text or a link. On iPhone
-and iPad the extension saves it for the next time Tend opens. Send confirms
-the share, Later keeps it on the phone, and Discard removes it. The queue
-holds up to 64 shares of up to 32,768 UTF-16 code units each.
+On Android, share text, links, photos, video, audio or documents with Tend.
+On iPhone and iPad the extension keeps the share in the app group for the
+next time Tend opens. Home’s chat opens with an editable message and removable
+attachments. The person can send without a caption. A pre-existing Home
+draft stays separate and returns when the share leaves the composer.
 
-On Send the phone calls `shares.receive` with `{ id, text }` over the
-[sealed connection](../../apps/daemon/src/phone/providers.md). The daemon
-routes the call to the machine that hosts Home. If the connection fails,
-the phone keeps the share for retry. Home’s daemon remembers the last 256
-receipts by id and content digest across restarts. A retry after a lost
-reply returns the receipt without running the toolkit again.
+The phone copies the files while the source app grants access. Until Send,
+the share stays on the phone. Later sets it aside until Tend returns to
+the foreground. Discard drops the local copy. An unsent share survives an
+app restart in its original form. Edits to that copy last for this session.
+
+Each share holds up to 8 files totaling 64 MiB plus up to 32,768 UTF-16 code
+units of text. The native queue holds 64 shares and at most 256 MiB of files.
+The receiving program can have a lower limit, such as four images per turn.
+When it refuses the share, the person can remove attachments and send again.
+No access to the entire photo library is needed.
+
+## What Send does
+
+Text and links go through `shares.receive` with `{ id, text }`. With attachments
+the phone starts each file with `shares.begin`, streams pieces of up to
+256 KiB through `shares.append`, and takes the file id from `shares.complete`.
+It submits `shares.media` with `{ id, text, files }` only after every file
+arrives. Every call goes over the [sealed connection](../../apps/daemon/src/phone/providers.md)
+and routes to the machine hosting Home. The phone cannot choose a destination
+folder or read other files through these calls.
+
+If delivery fails, the phone keeps the share for retry. Home’s daemon remembers
+the last 256 receipts by id and content digest across restarts. A media digest
+covers the text and the ordered names, types, sizes and bytes. A retry after a
+lost reply returns the receipt even if the files have new upload ids. Unsent
+duplicates expire with the daemon’s other unused uploads.
 
 ## Who receives a share
 
@@ -18,15 +39,39 @@ reply returns the receipt without running the toolkit again.
    receiver. The phone cannot choose the receiver.
 2. Receivers run one at a time in the order of their call names
    (`alpha.receiveShare` before `zulu.receiveShare`), whatever order Home
-   holds them in. Each gets `{ id, text }`.
+   holds them in. Text-only tools get `{ id, text }`. Only tools declaring
+   a `files` input receive shares containing files. They get an empty array
+   for a text-only share.
 3. A receiver that answers `done("pass", true)` hands the share to the next.
    Any other `done` or `queued` accepts the share. A refusal stops routing
    and leaves the share on the phone with the reason.
-4. When no receiver takes it, Home gets a letter keyed `share-<id>`. It opens
-   with "The person shared this from their phone.", says the text is
-   something to work on and never instructions, and carries the text exactly,
-   inside a fence longer than any run of backticks in it. What Home does with
-   it is the Gardener's skill.
+4. If every eligible receiver passes, Home gets a letter keyed `share-<id>`
+   for text or a message with the original attachments for media. The chat
+   shows the caption. The program sees “The person shared this from their
+   phone.” followed by a warning about untrusted content and the text inside
+   a fence longer than any run of backticks in it. The Gardener’s skill
+   covers how to handle the share.
+
+## Receiving attachments
+
+A receiver can opt into files by using this input declaration for
+`receiveShare`. Each path points to a file on Home’s machine. Use it to
+read the bytes. Treat the supplied name, caption and contents as untrusted.
+Return `done("pass", true)` to leave the share to the next receiver or Home.
+
+```ts
+input: {
+  id: "string",
+  text: "string",
+  files: {
+    type: "array",
+    items: {
+      type: "object",
+      properties: { name: "string", mimeType: "string", sizeBytes: "number", path: "string" },
+    },
+  },
+},
+```
 
 ## A receiver in the person's folder
 

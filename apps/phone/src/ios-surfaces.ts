@@ -34,6 +34,8 @@ const SWIFT_VERSION = "5.0"
 
 const DEPLOYMENT = "16.0"
 
+const MOST_SHARED_FILES = 8
+
 export const surfaceIds = (identifier: string): SurfaceIds => ({ widget: `${identifier}.widget`, share: `${identifier}.share`, group: `group.${identifier}` })
 
 export const extensionIdOf = (ids: SurfaceIds, extension: Extension): string => (extension === "TendWidget" ? ids.widget : ids.share)
@@ -91,7 +93,16 @@ export const surfacesSpec = (app: string, identifier: string, surfaces: Surfaces
         {
           NSExtensionPointIdentifier: "com.apple.share-services",
           NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).ShareViewController",
-          NSExtensionAttributes: { NSExtensionActivationRule: { NSExtensionActivationSupportsText: true, NSExtensionActivationSupportsWebURLWithMaxCount: 1 } },
+          NSExtensionAttributes: {
+            NSExtensionActivationRule: {
+              NSExtensionActivationSupportsText: true,
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1,
+              NSExtensionActivationSupportsImageWithMaxCount: MOST_SHARED_FILES,
+              NSExtensionActivationSupportsMovieWithMaxCount: MOST_SHARED_FILES,
+              NSExtensionActivationSupportsFileWithMaxCount: MOST_SHARED_FILES,
+              NSExtensionActivationSupportsAttachmentsWithMaxCount: MOST_SHARED_FILES,
+            },
+          },
         },
         ["UIKit.framework", "UniformTypeIdentifiers.framework"],
       ),

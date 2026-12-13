@@ -431,17 +431,18 @@ test("only an admitted phone registers its own push address and a token never ap
   side.owner.stop()
 })
 
-test("a phone from before push keeps its wire through pairing and receives the same rows", async () => {
-  const side = await answering(HEALTH)
-  const fingerprint = await side.fingerprint()
-  const client = await side.phone(fingerprint)
-  const previous = "n6jqaehej3aug"
-  expect(await healthOf(client, wireHealthPath(previous))).toEqual([200, previous])
-  await client.pair(await side.code(), await side.device(), "phone", fingerprint)
-  expect(await healthOf(client, "/v1/health")).toEqual([200, previous])
-  expect(await toolRowOf(client)).toEqual(NOW_ROW)
-  side.owner.stop()
-})
+for (const previous of ["n6jqaehej3aug", "enliaz2yywdp6"]) {
+  test(`a phone built on ${previous}, from before push or before media shares, keeps its wire through pairing and receives the same rows`, async () => {
+    const side = await answering(HEALTH)
+    const fingerprint = await side.fingerprint()
+    const client = await side.phone(fingerprint)
+    expect(await healthOf(client, wireHealthPath(previous))).toEqual([200, previous])
+    await client.pair(await side.code(), await side.device(), "phone", fingerprint)
+    expect(await healthOf(client, "/v1/health")).toEqual([200, previous])
+    expect(await toolRowOf(client)).toEqual(NOW_ROW)
+    side.owner.stop()
+  })
+}
 
 test("a sleeping phone gets a sealed route for the asking Tendy after disconnecting from the relay", async () => {
   const side = await answering(HEALTH)

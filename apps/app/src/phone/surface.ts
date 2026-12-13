@@ -1,11 +1,13 @@
-import { decodeWith, empty, flag, nullable, refined, struct, text, union, words, type Decoder } from "../../../../packages/protocol/src/decode"
+import { decodeWith, empty, flag, isRecord, list, nullable, refined, struct, text, union, words, type Decoder } from "../../../../packages/protocol/src/decode"
+import { fileFacts, SHARED_BYTES, type FileFacts } from "../../../../packages/protocol/src/files"
+import { SHARED_FILES_LIMIT, SHARED_TEXT_LIMIT } from "../../../../packages/protocol/src/procedures"
 import { TendyId } from "../../../../packages/protocol/src/ids"
 import { thrownWords } from "../../../../packages/world/src/index"
 import type { Shell } from "../shell-bridge"
 
 export const PHONE_SURFACE = "phone_surface"
 
-export const SHARE_MOST = 32_768
+export const SHARE_MOST = SHARED_TEXT_LIMIT
 
 export const TICKET_LETTERS = 208
 
@@ -21,7 +23,13 @@ export type PushState =
 
 export type Pin = { readonly id: TendyId; readonly name: string }
 
-export type Share = { readonly id: string; readonly text: string }
+type SharedText = { readonly id: string; readonly text: string }
+
+export type Share = SharedText | (SharedText & { readonly files: readonly FileFacts[] })
+
+export type Piece = { readonly id: string; readonly index: number; readonly offset: number; readonly length: number }
+
+export const PIECE_LIMIT = 256 * 1024
 
 export type SurfaceRead = {
   readonly platform: PlatformKind
@@ -41,15 +49,31 @@ export type SurfaceAsk =
 
 export type Asked = { readonly kind: "done" } | { readonly kind: "refused"; readonly why: string }
 
-export type Surface = { readonly read: () => Promise<SurfaceRead | null>; readonly ask: (ask: SurfaceAsk) => Promise<Asked> }
+export type Surface = { readonly piece: (request: Piece) => Promise<string>; readonly read: () => Promise<SurfaceRead | null>; readonly ask: (ask: SurfaceAsk) => Promise<Asked> }
 
-export const NO_SURFACE: Surface = { read: async () => null, ask: async () => ({ kind: "refused", why: "this phone's app has no native surfaces" }) }
+export const NO_SURFACE: Surface = { piece: async () => { throw new Error("The share isn't available.") }, read: async () => null, ask: async () => ({ kind: "refused", why: "this phone's app has no native surfaces" }) }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const shareId = refined(text, (id) => (UUID.test(id) ? null : "a share's id is a UUID"))
 
-const shareText = refined(text, (said) => (said.length >= 1 && said.length <= SHARE_MOST ? null : `a share holds 1 to ${SHARE_MOST} characters`))
+const shareText = refined(text, (said) => (said.trim() !== "" && said.length <= SHARE_MOST ? null : `a share holds 1 to ${SHARE_MOST} characters`))
+
+const textOnly = struct({ id: shareId, text: shareText })
+
+const isField = (value: string): boolean => value.trim() !== "" && value.length <= 255 && !/[\0\r\n]/.test(value)
+
+const mediaFile = refined(fileFacts, (file) => file.sizeBytes > 0 && isField(file.name) && isField(file.mimeType) ? null : "an attachment needs a name, type and size")
+
+const withMedia = struct({
+  id: shareId,
+  text: refined(text, (caption) => caption.length <= SHARE_MOST ? null : "the caption is too long"),
+  files: refined(list(mediaFile), (files) => files.length >= 1 && files.length <= SHARED_FILES_LIMIT && files.reduce((sum, file) => sum + file.sizeBytes, 0) <= SHARED_BYTES ? null : "share 1 to 8 files up to 64 MiB in all"),
+})
+
+const share: Decoder<Share> = {
+  decode: (value, at, refuse) => (isRecord(value) && "files" in value ? withMedia : textOnly).decode(value, at, refuse),
+}
 
 const push: Decoder<PushState> = union<PushState>({ off: {}, pending: {}, unavailable: {}, denied: {}, fcm: { token: text }, apns: { token: text } })
 
@@ -59,7 +83,7 @@ const surfaceRead: Decoder<SurfaceRead> = struct<SurfaceRead>({
   pin: nullable(struct<Pin>({ id: TendyId, name: text })),
   bubble: flag,
   open: nullable(text),
-  share: nullable(struct<Share>({ id: shareId, text: shareText })),
+  share: nullable(share),
 })
 
 const asked = (said: unknown): Asked => {
@@ -68,6 +92,12 @@ const asked = (said: unknown): Asked => {
 }
 
 export const shellSurface = (shell: Shell): Surface => ({
+  piece: async (request) => {
+    const said = await shell.invoke(PHONE_SURFACE, { request: { kind: "piece", ...request } })
+    const read = decodeWith(struct({ data: text }), said)
+    if (read.kind !== "decoded" || read.value.data.length !== 4 * Math.ceil(request.length / 3)) throw new Error("The phone could not read the attachment.")
+    return read.value.data
+  },
   read: () =>
     shell.invoke(PHONE_SURFACE, { request: { kind: "read" } }).then(
       (said) => {

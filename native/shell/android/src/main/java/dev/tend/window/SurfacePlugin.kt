@@ -32,7 +32,10 @@ class SurfacePlugin(private val activity: Activity) : Plugin(activity) {
     try {
       when (asked.text("kind")) {
         "read" -> invoke.resolve(Surface.read(activity))
-        "ack" -> done(invoke) { Surface.ack(activity, asked.text("id")) }
+        "ack" -> done(invoke) { Shares.ack(activity, asked.text("id")) }
+        "piece" -> Shares.piece(activity, asked.text("id"), asked.whole("index"), asked.whole("offset"), asked.whole("length")) { read ->
+          read.fold({ invoke.resolve(JSObject().put("data", it)) }, { invoke.reject(if (it is IllegalArgumentException) it.message else "the piece could not be read") })
+        }
         "pin" -> done(invoke) { Surface.pin(activity, asked.text("id"), asked.text("name")) }
         "bubble" -> asked.flag("on").let { on -> Surface.bubble(activity, on); withNotifications(invoke, on) }
         "push" -> asked.flag("on").let { on -> Surface.push(activity, on); withNotifications(invoke, on) }
@@ -61,6 +64,13 @@ class SurfacePlugin(private val activity: Activity) : Plugin(activity) {
   fun notified(invoke: Invoke) = done(invoke) { Surface.refresh(activity) }
 
   private fun JSObject.text(key: String): String = opt(key) as? String ?: throw IllegalArgumentException("$key must be a string")
+
+  private fun JSObject.whole(key: String): Long = when (val value = opt(key)) {
+    is Int -> value.toLong()
+    is Long -> value
+    is Double -> value.takeIf { it % 1.0 == 0.0 && Math.abs(it) <= 9007199254740991.0 }?.toLong()
+    else -> null
+  } ?: throw IllegalArgumentException("$key must be a whole number")
 
   private fun JSObject.flag(key: String): Boolean = opt(key) as? Boolean ?: throw IllegalArgumentException("$key must be true or false")
 }

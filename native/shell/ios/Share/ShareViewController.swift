@@ -1,9 +1,15 @@
 import UIKit
 import UniformTypeIdentifiers
 
-// Keeps what was shared, exactly as given, until Tend's page sends or drops it. Nothing is sent from here.
+private struct SharedFile {
+  let provider: NSItemProvider
+  let type: UTType
+}
+
+// Keeps what was shared, text exactly as given and files as private copies, until Tend's page sends or drops it. Nothing is sent from here.
 final class ShareViewController: UIViewController {
   private let label = UILabel()
+  private var copying = false
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -23,19 +29,57 @@ final class ShareViewController: UIViewController {
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    let providers = (extensionContext?.inputItems as? [NSExtensionItem] ?? []).flatMap { $0.attachments ?? [] }
-    Task { await keep(providers) }
+    guard !copying else { return }
+    copying = true
+    let items = extensionContext?.inputItems as? [NSExtensionItem] ?? []
+    let providers = items.flatMap { $0.attachments ?? [] }
+    let caption = items.compactMap { $0.attributedContentText?.string }.first
+    Task { await keep(providers, caption: caption) }
   }
 
   @MainActor
-  private func keep(_ providers: [NSItemProvider]) async {
+  private func keep(_ providers: [NSItemProvider], caption: String?) async {
     guard let folder = TendShared.groupFolder() else { return finish("Tend cannot take shares in this build.", failed: true) }
-    guard let text = await sharedText(providers) else { return finish("There is no text or link to keep.", failed: true) }
+    let files = providers.compactMap { provider in TendShared.fileType(provider.registeredTypeIdentifiers).map { SharedFile(provider: provider, type: $0) } }
+    let words = await sharedText(providers.filter { TendShared.fileType($0.registeredTypeIdentifiers) == nil })
+    let text = words ?? caption
     do {
-      _ = try TendShared.enqueue(text, into: TendShared.shares(in: folder))
+      if files.isEmpty {
+        guard let text else { return finish("There is no text, link or file to keep.", failed: true) }
+        _ = try TendShared.enqueue(text, into: TendShared.shares(in: folder))
+      } else {
+        let captionProviders = files.filter { !$0.type.conforms(to: .text) }.map(\.provider)
+        let held = text == nil ? await first(captionProviders, UTType.plainText.identifier, { $0 as? String }) : text
+        try await keep(files, held ?? "", in: folder)
+      }
       finish("Kept for Tend. Open Tend to send it.", failed: false)
+    } catch let refusal as TendRefusal {
+      finish(refusal.description, failed: true)
     } catch {
-      finish("\(error)", failed: true)
+      finish("Tend could not keep what was shared.", failed: true)
+    }
+  }
+
+  private func keep(_ files: [SharedFile], _ text: String, in folder: URL) async throws {
+    guard files.count <= TendShared.mostFiles else { throw TendRefusal(description: "Tend takes at most \(TendShared.mostFiles) files at once") }
+    let staging = try TendStaging(in: folder)
+    do {
+      for file in files { try await copy(file, into: staging) }
+      _ = try TendShared.enqueue(text, staged: staging, into: TendShared.shares(in: folder), in: folder)
+    } catch {
+      staging.discard()
+      throw error
+    }
+  }
+
+  // The system's copy is readable only inside the callback, so the bytes are copied there.
+  private func copy(_ file: SharedFile, into staging: TendStaging) async throws {
+    let suggested = file.provider.suggestedName
+    try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+      _ = file.provider.loadFileRepresentation(forTypeIdentifier: file.type.identifier) { url, error in
+        guard let url else { return done.resume(throwing: error ?? TendRefusal(description: "Tend could not read a shared file")) }
+        done.resume(with: Result { try staging.copy(from: url, suggested: suggested, type: file.type) })
+      }
     }
   }
 

@@ -78,7 +78,7 @@ profiles only in its existing protected identity step.
 
 Omitting both extra profiles retains the existing app-only signed build.
 The simulator build includes both extensions. On iPhone and iPad the
-draggable bubble lives inside Tend. The share extension queues text and
-links in the app group for confirmation the next time Tend opens.
+draggable bubble lives inside Tend. The share extension keeps text, links, and
+media in the app group. Opening Tend puts them in Home’s composer.
 
 [Share routing and toolkit example](../../../../docs/agents/shares.md)

@@ -209,13 +209,13 @@ const howOf = (pressed: Pressed | null): HowSaid => (pressed === null ? TYPED : 
 const shownOf = (delivery: Delivery): LetterRow => delivery.letter ?? { words: delivery.words, about: ABOUT_NOTHING }
 
 const said = (delivery: Delivery): TurnRow =>
-  isPerson(delivery) && delivery.kind !== "fyi" ? { kind: "person", words: delivery.words, id: delivery.id, files: delivery.files.map(factsOf), pointed: delivery.pointed, how: howOf(delivery.pressed) } : { kind: "mail", from: delivery.by, ...shownOf(delivery) }
+  isPerson(delivery) && delivery.kind !== "fyi" ? { kind: "person", words: shownOf(delivery).words, id: delivery.id, files: delivery.files.map(factsOf), pointed: delivery.pointed, how: howOf(delivery.pressed) } : { kind: "mail", from: delivery.by, ...shownOf(delivery) }
 
 const answers = (row: TurnRow, ask: AskId): boolean => (row.kind === "answer" && row.picks.some((one) => one.how.ask === ask)) || (row.kind === "person" && row.how.kind === "answered" && row.how.ask === ask)
 
 const isMarkAfter = (one: Row, at: At): boolean => (one.row.kind === "wentBack" || one.row.kind === "startedOver") && Date.parse(one.at) > Date.parse(at)
 
-const returnedOf = (delivery: Delivery): Returned => ({ words: delivery.words, files: delivery.files })
+const returnedOf = (delivery: Delivery): Returned => ({ words: shownOf(delivery).words, files: delivery.files })
 
 export const limitsRefusal = (files: readonly KeptFile[], limits: TurnLimits): string | null => {
   if (files.length > limits.attachments) return `A prompt can carry at most ${limits.attachments} attachments.`
@@ -377,7 +377,7 @@ const STEERING: SayWaits = { kind: "steering" }
 
 const sayOf = (delivery: Delivery, waits: SayWaits): readonly QueuedSay[] =>
   delivery.id !== null && isQueued(delivery.id)(delivery)
-    ? [{ id: delivery.id, from: delivery.by, words: isPerson(delivery) && delivery.kind !== "fyi" ? delivery.words : shownOf(delivery).words, about: shownOf(delivery).about, files: delivery.files.map(factsOf), pointed: delivery.pointed, waits }]
+    ? [{ id: delivery.id, from: delivery.by, words: shownOf(delivery).words, about: shownOf(delivery).about, files: delivery.files.map(factsOf), pointed: delivery.pointed, waits }]
     : []
 
 const queuedOf = (queue: readonly Delivery[], steering: SayId | null, waits: SayWaits): readonly QueuedSay[] =>
@@ -1170,7 +1170,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     if (delivery === undefined && fyis.some(isFyi(id))) return unfyiOne(id, PERSON)
     if (delivery === undefined) return { kind: "refused", refusal: { kind: { kind: "invalid" }, why: NO_LONGER_QUEUED } }
     queue = queue.filter((one) => one !== delivery)
-    return { kind: "taken", words: delivery.words, files: delivery.files }
+    return { kind: "taken", words: shownOf(delivery).words, files: delivery.files }
   }
 
   const alreadyHere = async (id: SayId): Promise<Delivered | null> => {

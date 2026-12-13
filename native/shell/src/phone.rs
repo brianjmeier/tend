@@ -37,6 +37,7 @@ fn opened_link(opened: State<'_, Opened>) -> Option<String> {
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum SurfaceRequest {
     Read,
+    Piece { id: String, index: u32, offset: u32, length: u32 },
     Ack { id: String },
     Pin { id: String, name: String },
     Bubble { on: bool },

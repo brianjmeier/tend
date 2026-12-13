@@ -33,7 +33,7 @@ import { ASK_MODELS_AGAIN_SAYS, modelsAskedAgain, picked, pickable, picksOf, pin
 import { inputField, pageBody, pressKept, subject, view, wordsBody, type PageBody, type PressKept, type Subject, type WordsBody } from "./view"
 import { above, aboveRead, howSaid, runsOn, transcriptAt, transcriptPage, typedWhenUnsaid, wholeAt, wholeSegment, type HowSaid, type RunsOn } from "./transcript"
 import { runLine, runOf, workflowRun, workflowShape, type RunOf } from "./workflows"
-import { appended, begun, completed, fileDiscarded, fileOf, FileId, keptFile, returned, type KeptFile, uploadOf, uploadPiece, uploadStart, type Returned } from "./files"
+import { appended, begun, completed, fileDiscarded, fileOf, FileId, keptFile, returned, shareStart, sharePiece, shareUpload, type KeptFile, uploadOf, uploadPiece, uploadStart, type Returned } from "./files"
 import { DRAFT_BYTES, isLongMessage } from "./long-message"
 import { paletteHistory, paletteRun } from "./palette-history"
 import { download, downloadOf, givenAfter, givenListing, givenPiece, givenRead } from "./given"
@@ -245,6 +245,18 @@ export const replyOn = struct<ReplyOn>({ thread: ThreadId, body: text })
 export type Goes = "now" | "after"
 export const goes = words<Goes>(["now", "after"])
 
+export const SHARED_TEXT_LIMIT = 32768
+
+export const SHARED_FILES_LIMIT = 8
+
+export type SharedMedia = { readonly id: SayId; readonly text: string; readonly files: readonly FileId[] }
+
+export const sharedMedia = struct<SharedMedia>({
+  id: SayId,
+  text: refined(text, (value) => (value.length <= SHARED_TEXT_LIMIT ? null : `shared words are at most ${SHARED_TEXT_LIMIT} characters`)),
+  files: refined(list(FileId), (files) => (files.length >= 1 && files.length <= SHARED_FILES_LIMIT && new Set(files).size === files.length ? null : `a share carries 1 to ${SHARED_FILES_LIMIT} different files`)),
+})
+
 export type Saying = { readonly tendy: TendyId; readonly words: string; readonly id: SayId; readonly goes: Goes; readonly files: readonly FileId[]; readonly pointed: readonly Pointed[] }
 export const saying = struct<Saying>({ tendy: TendyId, words: text, id: SayId, goes, files: list(FileId), pointed: list(pointed) })
 
@@ -422,6 +434,10 @@ export const PROCEDURES = {
   "phone.push": procedure(pushChoice, answer, daemon, unkept),
   "person.activity": procedure(struct({ kind: words<"phone" | "window" | "check">(["phone", "window", "check"]) }), struct({ active: flag }), daemon, unkept),
   "shares.receive": procedure(struct({ id: SayId, text: refined(text, (value) => value.trim() !== "" && value.length <= 32768 ? null : "share between 1 and 32768 characters") }), answer, theRoot, unkept),
+  "shares.begin": procedure(shareStart, begun, theRoot, unkept),
+  "shares.append": procedure(sharePiece, appended, theRoot, unkept),
+  "shares.complete": procedure(shareUpload, completed, theRoot, unkept),
+  "shares.media": procedure(sharedMedia, answer, theRoot, unkept),
   "phone.unpair": procedure(noInput, answer, daemon, unkept),
   "stored.read": procedure(storedOf, storedFact, daemon, unkept),
   "stored.write": procedure(storedWrite, answer, daemon, unkept),

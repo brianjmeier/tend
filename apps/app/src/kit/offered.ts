@@ -16,7 +16,7 @@ export type SettingsHeld = { readonly kind: "every" } | { readonly kind: "own"; 
 
 export type MachineNaming = (data: Pick<Data, "machines">) => (machine: string) => string
 
-export type Arrival = { readonly kind: "home" } | { readonly kind: "tendy" | "question"; readonly tendy: TendyId } | { readonly kind: "elsewhere" }
+export type Arrival = { readonly kind: "home" } | { readonly kind: "share" } | { readonly kind: "tendy" | "question"; readonly tendy: TendyId } | { readonly kind: "elsewhere" }
 
 export type Arrivals = { readonly next: () => Arrival | null; readonly watch: (changed: () => void) => () => void; readonly taken: (arrival: Arrival) => void }
 

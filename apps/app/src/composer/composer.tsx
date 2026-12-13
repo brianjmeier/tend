@@ -9,6 +9,7 @@ import { PaletteRow } from "../kit/palette"
 import { BOX_FOCUS_RING, FOCUS_RING } from "../kit/primitives"
 import { printedFor, printedForBox, type Platform } from "../shell/keys"
 import { UsageLimitMark } from "../kit/usage-limit"
+import type { SharedDraft, SharedFile } from "../phone/share"
 import { attachmentLabel, pastedFiles, type Slot } from "./attachments"
 import { commandRowsOf, completeCommand, slashQueryOf, type CommandRow } from "./commands"
 import { composerCommandOf, type ComposerCommand } from "./keys"
@@ -44,7 +45,7 @@ export type CarryOn = { readonly kind: "none" } | { readonly kind: "offered"; re
 
 export const NO_CARRY_ON: CarryOn = { kind: "none" }
 
-export const continueShows = (carryOn: CarryOn, draft: string, files: readonly Slot[]): boolean => carryOn.kind !== "none" && draft.trim() === "" && files.length === 0
+export const continueShows = (carryOn: CarryOn, draft: string, files: readonly (Slot | SharedFile)[]): boolean => carryOn.kind !== "none" && draft.trim() === "" && files.length === 0
 
 export const CONTINUE_TITLE = "Continue interrupted turn"
 
@@ -53,6 +54,7 @@ export type Garden = { readonly name: string; readonly tend: () => void; readonl
 export type Routing = { readonly open: boolean; readonly drops: (press: ReactElement) => ReactNode }
 
 export type ComposerProps = {
+  readonly shared: SharedDraft | null
   readonly placeholder: string
   readonly draft: string
   readonly onDraft: (draft: string) => void
@@ -175,18 +177,18 @@ function StashChips({ stash, onRestore, onDiscard }: { readonly stash: readonly 
 
 const REMOVE_PRESS = cx("flex size-[18px] flex-none cursor-pointer items-center justify-center rounded-chip border-0 bg-transparent p-0 text-faint hover:text-ink touch:size-11", FOCUS_RING)
 
-function BoxFiles({ files, onRemove, cards, onPutBack }: { readonly files: readonly Slot[]; readonly onRemove: (key: string) => void; readonly cards: readonly string[]; readonly onPutBack: (at: number) => void }) {
+function BoxFiles({ files, onRemove, cards, onPutBack, locked }: { readonly locked: boolean; readonly files: readonly (Slot | SharedFile)[]; readonly onRemove: (key: string) => void; readonly cards: readonly string[]; readonly onPutBack: (at: number) => void }) {
   const attaching = files.some((slot) => slot.kind === "attaching")
   return (
-    <div className="flex flex-wrap gap-1 px-3 pt-2" data-box-files="">
+    <div className="flex flex-wrap gap-1 px-3 pt-2 touch:max-h-[18vh] touch:overflow-y-auto" data-box-files="">
       {files.flatMap((slot) =>
-        slot.kind === "attached"
+        (slot.kind === "attached" || slot.kind === "shared")
           ? [
               <span key={slot.key} className="inline-flex min-w-0 max-w-full items-center">
                 <FileChip icon="paperclip" tone="plain" label={attachmentLabel(slot.file)}>
                   {attachmentLabel(slot.file)}
                 </FileChip>
-                <button type="button" title="Remove" aria-label={`Remove ${slot.file.name}`} className={REMOVE_PRESS} onClick={() => onRemove(slot.key)}>
+                <button type="button" title="Remove" aria-label={`Remove ${slot.file.name}`} className={REMOVE_PRESS} disabled={locked} onClick={() => onRemove(slot.key)}>
                   <Icon name="x" size={10} />
                 </button>
               </span>,
@@ -323,8 +325,21 @@ function ContinuePress({ carryOn }: { readonly carryOn: CarryOn }) {
   )
 }
 
-export function Composer({ placeholder, draft, onDraft, working, route, routing, routeRefusal, stop, carryOn, commands, tendies, own, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove, cards, onPutBack, printLine, forks, garden, platform }: ComposerProps) {
-  const continues = continueShows(carryOn, draft, files)
+export function Composer(props: ComposerProps) {
+  const { shared, working, route, routing, routeRefusal, stop, carryOn, commands, tendies, own, onRestore, onDiscard, onStop, onAttach, onFiles, onPutBack, printLine, forks, garden, platform } = props
+  const { placeholder, draft, onDraft, onSend, onBox, stash, files, onRemove, cards } = shared === null ? props : {
+    placeholder: "Message…",
+    draft: shared.text,
+    onDraft: shared.edit,
+    onSend: shared.send,
+    onBox: () => false,
+    stash: [],
+    files: shared.files,
+    onRemove: shared.remove,
+    cards: [],
+  }
+  const continues = shared === null && continueShows(carryOn, draft, files)
+  const locked = shared !== null && (shared.busy || shared.delivered)
   const field = useRef<HTMLTextAreaElement>(null)
   const caret = useRef<Caret | null>(null)
   const layer = useRef<HTMLDivElement>(null)
@@ -354,6 +369,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, routing,
     if (!box.ownerDocument.execCommand("insertText", false, edit.text)) onDraft(applied(draft, edit))
   }
   const menuOf = (): Menu | null => {
+    if (shared !== null) return null
     if (forks.kind === "open") return { name: FORK_LIST, icon: "pencil", key: "fork", rows: forks.rows.map((row) => ({ key: row.key, label: row.label, sub: "", choose: row.choose })), foot: null, dismiss: forks.onClose }
     const query = slashQueryOf(draft)
     if (query !== null) {
@@ -388,6 +404,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, routing,
     open.rows[chosen]?.choose()
   }
   const keyed = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (locked) return
     if (menu !== null && MENU_KEYS.has(event.key)) {
       menuKeyed(menu, event)
       return
@@ -416,16 +433,18 @@ export function Composer({ placeholder, draft, onDraft, working, route, routing,
     if (command.kind === "history") caret.current = command.delta === -1 ? "start" : "end"
   }
   return (
-    <div className="relative mt-auto pb-[6px] pt-2 touch:pt-3 touch:pb-2" data-composer="">
+    <div className="relative mt-auto pb-[6px] pt-2 touch:pt-3 touch:pb-2" data-composer="" data-sharing={shared?.id}>
+      {shared?.failure ? <p role="alert" className="m-0 px-2 pb-2 text-meta wrap-anywhere text-red">{shared.failure}</p> : null}
       {menu === null ? null : <BoxMenu menu={menu} selected={chosen} onHover={setSelected} />}
       <div className={cx("rounded-card border border-line bg-surface", BOX_FOCUS_RING)}>
         {stash.length === 0 ? null : <StashChips stash={stash} onRestore={onRestore} onDiscard={onDiscard} />}
-        {files.length === 0 && cards.length === 0 ? null : <BoxFiles files={files} onRemove={onRemove} cards={cards} onPutBack={onPutBack} />}
+        {files.length === 0 && cards.length === 0 ? null : <BoxFiles locked={locked} files={files} onRemove={onRemove} cards={cards} onPutBack={onPutBack} />}
         <div className="relative">
           <Highlight draft={draft} layer={layer} />
           <textarea
             ref={field}
             aria-label="Message"
+            readOnly={locked}
             enterKeyHint="send"
             autoCapitalize="sentences"
             rows={1}
@@ -439,7 +458,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, routing,
             onKeyDown={keyed}
             onPaste={(event) => {
               const pasted = pastedFiles(event.clipboardData)
-              if (pasted.length > 0 && onFiles !== null) {
+              if (shared === null && pasted.length > 0 && onFiles !== null) {
                 event.preventDefault()
                 onFiles(pasted)
                 return
@@ -457,17 +476,29 @@ export function Composer({ placeholder, draft, onDraft, working, route, routing,
             className={cx("relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11", BOX_TEXT)}
           />
         </div>
-        <div className="@container/presses flex items-center gap-[2px] px-[6px] pb-[6px] pt-1 touch:gap-1 touch:pb-1">
-          {onAttach === null ? null : <GlyphPress glyph="paperclip" words={ATTACH} keys={null} look="quiet" current={false} disabled={false} onPress={onAttach} />}
-          {routing === null ? null : routing.drops(<RoutePress route={route} />)}
+        <div
+          className="@container/presses flex items-center gap-[2px] px-[6px] pb-[6px] pt-1 touch:gap-1 touch:pb-1"
+          onMouseDown={(event) => {
+            if (event.target instanceof Element && event.target.closest("button") && field.current === event.currentTarget.ownerDocument.activeElement) event.preventDefault()
+          }}
+        >
+          {shared === null ? null : (
+            <>
+              <GlyphPress glyph="clock" look="quiet" words="Later" keys={null} current={false} disabled={shared.busy} onPress={shared.later} />
+              <GlyphPress glyph="trash" look="quiet" words="Discard" keys={null} current={false} disabled={locked} onPress={shared.discard} />
+              {shared.status === null ? null : <span className="text-meta text-muted" role="status">{shared.status}</span>}
+            </>
+          )}
+          {shared !== null || onAttach === null ? null : <GlyphPress glyph="paperclip" words={ATTACH} keys={null} look="quiet" current={false} disabled={false} onPress={onAttach} />}
+          {shared !== null || routing === null ? null : routing.drops(<RoutePress route={route} />)}
           <span className="flex-1" />
-          <GlyphPress glyph="inbox" words={TEND} keys={printedFor("next", "none")} look="quiet" current={false} disabled={false} onPress={garden.tend} />
-          {garden.start === null ? null : <GlyphPress glyph="sprout" words={START} keys={printedFor("start", "⌘")} look="quiet" current={false} disabled={false} onPress={garden.start} />}
-          {onStop !== null ? <GlyphPress glyph="square" words={`Stop ${garden.name}`} keys={garden.escStops ? printedFor("out", "none") : null} look="quiet" current={false} disabled={stop.kind !== "none"} onPress={onStop} /> : null}
-          {continues ? <ContinuePress carryOn={carryOn} /> : <GlyphPress glyph="send" words={SEND} keys={printedForBox("send")} look="filled" current={false} disabled={false} onPress={() => onSend("now")} />}
+          {shared === null ? <GlyphPress glyph="inbox" words={TEND} keys={printedFor("next", "none")} look="quiet" current={false} disabled={false} onPress={garden.tend} /> : null}
+          {shared !== null || garden.start === null ? null : <GlyphPress glyph="sprout" words={START} keys={printedFor("start", "⌘")} look="quiet" current={false} disabled={false} onPress={garden.start} />}
+          {shared === null && onStop !== null ? <GlyphPress glyph="square" words={`Stop ${garden.name}`} keys={garden.escStops ? printedFor("out", "none") : null} look="quiet" current={false} disabled={stop.kind !== "none"} onPress={onStop} /> : null}
+          {continues ? <ContinuePress carryOn={carryOn} /> : <GlyphPress glyph={shared?.delivered ? "check" : "send"} words={shared?.delivered ? "Clear sent share" : SEND} keys={printedForBox("send")} look="filled" current={false} disabled={shared?.busy === true} onPress={() => onSend("now")} />}
         </div>
       </div>
-      {isLongMessage(draft.trim()) ? (
+      {shared === null && isLongMessage(draft.trim()) ? (
         <p role="status" data-sent-as-file="" className="m-0 px-3 pt-[5px] text-meta text-muted">
           {SENT_AS_FILE}
         </p>

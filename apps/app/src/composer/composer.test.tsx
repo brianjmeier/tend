@@ -43,6 +43,7 @@ const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = 
     const [draft, setDraft] = useState("")
     return (
       <Composer
+        shared={null}
         platform="other"
         placeholder="Message…"
         draft={draft}
@@ -461,6 +462,7 @@ const menuing = (working: boolean, first: string) => {
     const [draft, setDraft] = useState(first)
     return (
       <Composer
+        shared={null}
         platform="other"
         placeholder="Message…"
         draft={draft}
@@ -644,6 +646,7 @@ describe("the list of earlier messages /fork opens over the box (from SessionSur
       const [forks, setForks] = useState<Forks>({ kind: "open", rows: labels.map((label, at) => ({ key: `${at}`, label, choose: () => chosen.push(label) })), onClose: () => { closed.push("closed"); setForks(FORKS_CLOSED) } })
       return (
         <Composer
+          shared={null}
           platform="other"
           placeholder="Message…"
           draft=""
@@ -720,6 +723,7 @@ describe("the composer drawn with no window around it, as the seal bed draws it"
       const [draft, setDraft] = useState("")
       return (
         <Composer
+          shared={null}
           platform="mac"
           placeholder="Message…"
           draft={draft}

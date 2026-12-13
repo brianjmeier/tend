@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 
 import { fakeWorld, FAKE_START } from "../../world/src/fake"
 import { decodeWith } from "./decode"
+import { FileId } from "./files"
 import { SayId, TendyId } from "./ids"
 import { openTicket, pushKey, sealTicket } from "./notifications"
 import { PROCEDURES } from "./procedures"
@@ -28,6 +29,17 @@ test("the sealed line accepts a bounded share and a token only for its own devic
   const push = { kind: "apns", token: "01".repeat(32), key: "A".repeat(43) }
   expect(decodeWith(PROCEDURES["shares.receive"].input, share)).toEqual({ kind: "decoded", value: share })
   for (const text of [" ", "a".repeat(32769)]) expect(decodeWith(PROCEDURES["shares.receive"].input, { ...share, text }).kind).toBe("refused")
+  const media = { id: SayId.spelled("abc"), text: "", files: [FileId.spelled("a.jpg"), FileId.spelled("b.pdf")] }
+  expect(decodeWith(PROCEDURES["shares.media"].input, media)).toEqual({ kind: "decoded", value: media })
+  const tooMany = Array.from({ length: 9 }, (_, at) => `f-${at}.jpg`)
+  for (const wrong of [{ text: "a".repeat(32769) }, { files: [] }, { files: ["a.jpg", "a.jpg"] }, { files: tooMany }, { files: ["../a.jpg"] }, { tendy: "t-other" }]) {
+    expect(decodeWith(PROCEDURES["shares.media"].input, { ...media, ...wrong }).kind).toBe("refused")
+  }
+  const start = { name: "a.jpg", mimeType: "image/jpeg", sizeBytes: 64 * 1024 * 1024 }
+  expect(decodeWith(PROCEDURES["shares.begin"].input, start).kind).toBe("decoded")
+  for (const wrong of [{ sizeBytes: 64 * 1024 * 1024 + 1 }, { tendy: "t-other" }, { path: "/etc/passwd" }]) expect(decodeWith(PROCEDURES["shares.begin"].input, { ...start, ...wrong }).kind).toBe("refused")
+  expect(decodeWith(PROCEDURES["shares.append"].input, { upload: "u-1", offset: 0, data: "not base64!" }).kind).toBe("refused")
+  expect(decodeWith(PROCEDURES["shares.complete"].input, { upload: "u-1", tendy: "t-other" }).kind).toBe("refused")
   expect(decodeWith(PROCEDURES["phone.push"].input, push).kind).toBe("decoded")
   for (const wrong of [{ device: "someone" }, { token: "bad" }, { kind: "unknown" }, { key: "not-a-key" }]) {
     expect(decodeWith(PROCEDURES["phone.push"].input, { ...push, ...wrong }).kind).toBe("refused")
