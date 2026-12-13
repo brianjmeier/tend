@@ -56,6 +56,20 @@ test("Listed of a region whose toolkit lists nothing draws its heading and one l
   expect([view.queryByRole("heading", { name: "Databases" }) === null, view.queryByText("Nothing is listed here yet.") === null]).toEqual([false, false])
 })
 
+test("on touch an empty list is one quiet line, its title and a readable count, with no words that nothing is listed; a list with rows keeps its title's weight", () => {
+  const classesOf = (view: ReturnType<typeof drawnLive>["view"]) => {
+    const heading = view.getByRole("heading", { name: "Databases" })
+    const nothing = view.queryByText("Nothing is listed here yet.")
+    const seen = [heading.classList.contains("touch:font-medium"), heading.nextElementSibling!.textContent, heading.nextElementSibling!.classList.contains("touch:text-meta"), nothing === null ? null : nothing.classList.contains("touch:hidden")]
+    cleanup()
+    return seen
+  }
+  expect([classesOf(drawnLive('root = Stack("stack", [Listed("databases")])', homeReading(fixture(), { from: "Databases", groups: [], items: [] })).view), classesOf(drawnLive('root = Stack("stack", [Listed("databases")])', unpressed(fixture())).view)]).toEqual([
+    [true, "0", true, true],
+    [false, "2", true, null],
+  ])
+})
+
 test("Listed of a region whose toolkit says its list is not here draws nothing at all", () => {
   const { view } = drawnLive('root = Stack("stack", [Listed("databases")])', homeReading(fixture(), { from: "Databases", kind: "not here" }))
   expect(view.container.textContent).toBe("")

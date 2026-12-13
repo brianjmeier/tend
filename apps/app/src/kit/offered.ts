@@ -16,7 +16,7 @@ export type SettingsHeld = { readonly kind: "every" } | { readonly kind: "own"; 
 
 export type MachineNaming = (data: Pick<Data, "machines">) => (machine: string) => string
 
-export type Arrival = { readonly kind: "home" } | { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "elsewhere" }
+export type Arrival = { readonly kind: "home" } | { readonly kind: "tendy" | "question"; readonly tendy: TendyId } | { readonly kind: "elsewhere" }
 
 export type Arrivals = { readonly next: () => Arrival | null; readonly watch: (changed: () => void) => () => void; readonly taken: (arrival: Arrival) => void }
 
@@ -77,6 +77,8 @@ export const useReach = (): GardenReach => {
   if (reach === null) throw new Error("What this client may do is handed in at the app's root.")
   return reach
 }
+
+export const usePhoneApp = (): boolean => useContext(ReachContext)?.settings.kind === "own"
 
 export const useOffered = (): Offered => useReach().offered
 

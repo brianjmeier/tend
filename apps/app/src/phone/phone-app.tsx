@@ -10,11 +10,11 @@ import { phoneWordsFor, type Held, type LineShown, type Offer, type OfferPress, 
 import type { Clock, Cryptography } from "../../../../packages/world/src/index"
 import type { Every } from "../conversation/transcript"
 import { cx, Icon, type IconName } from "../kit/icons"
-import { FOCUS_RING, Press, pressClass, type PressKind } from "../kit/primitives"
+import { FOCUS_RING, pressClass, type PressKind } from "../kit/primitives"
 import { nativeReach, NO_NATIVE, type Arrival, type GardenReach, type NativePhone } from "../kit/offered"
-import { PairingCode } from "../settings/pairing-code"
+import { Sprite } from "../face/sprite"
 import { heldArrivals, type HeldArrivals } from "./arrivals"
-import { ShareSheet, SURFACE_EVERY_MS, TendyBubble, usePushTold } from "./native"
+import { BottomSheet, SheetPresses, ShareSheet, SURFACE_EVERY_MS, TendyBubble, usePushTold } from "./native"
 import { openedOf, type Asked, type Pin, type Surface, type SurfaceAsk, type SurfaceRead } from "./surface"
 
 export type Links = {
@@ -38,6 +38,8 @@ const TICK_MS = 1_000
 
 const SAFE_PAGE = "min-h-dvh bg-paper pt-[max(env(safe-area-inset-top),24px)] pr-[max(env(safe-area-inset-right),20px)] pb-[max(env(safe-area-inset-bottom),24px)] pl-[max(env(safe-area-inset-left),20px)] text-ink"
 
+const STEP = "relative min-h-7 pl-10 [counter-increment:step] before:absolute before:top-0 before:left-0 before:flex before:size-7 before:items-center before:justify-center before:rounded-full before:bg-accent-wash before:text-meta before:font-semibold before:text-accent-text before:content-[counter(step)]"
+
 function PairingScreen({ words, progress, onLink }: { readonly words: PhoneWords; readonly progress: PairingProgress | null; readonly onLink: (link: string) => void }) {
   const [pasted, setPasted] = useState("")
   const field = useId()
@@ -49,11 +51,20 @@ function PairingScreen({ words, progress, onLink }: { readonly words: PhoneWords
   }
   return (
     <main data-app="" data-phone-pairing="" className={cx(SAFE_PAGE, "flex flex-col")}>
-      <div className="mx-auto flex w-full max-w-md flex-col gap-5">
-        <h1 className="m-0 text-page-heading font-semibold">{words.heading}</h1>
-        <ol className="m-0 flex flex-col gap-3 pl-5 text-prose">
+      <div className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 tablet:my-auto tablet:flex-none tablet:gap-8">
+        <header className="flex flex-col items-center gap-3 pt-4 text-center">
+          <span aria-hidden="true" className="flex items-center gap-1.5 text-accent-text">
+            <Icon name="sprout" size={18} />
+            <span className="type-wordmark leading-none">Tend</span>
+          </span>
+          <Sprite palette="home" size="big" pose="presenting" ahead={null} />
+          <h1 className="m-0 text-page-heading font-semibold touch:text-garden-title">{words.heading}</h1>
+        </header>
+        <ol role="list" className="m-0 flex list-none flex-col gap-4 rounded-card border border-line bg-surface p-4 text-prose [counter-reset:step]">
           {words.steps.map((step) => (
-            <li key={step}>{step}</li>
+            <li key={step} className={STEP}>
+              {step}
+            </li>
           ))}
         </ol>
         {shown === null ? null : (
@@ -61,7 +72,7 @@ function PairingScreen({ words, progress, onLink }: { readonly words: PhoneWords
             {shown.words}
           </p>
         )}
-        <form noValidate className="flex flex-col gap-2" onSubmit={submit}>
+        <form noValidate className="mt-auto flex flex-col gap-2 tablet:mt-0" onSubmit={submit}>
           <label htmlFor={field} className="text-ui text-muted">
             Or paste the pairing link
           </label>
@@ -77,12 +88,10 @@ function PairingScreen({ words, progress, onLink }: { readonly words: PhoneWords
             onChange={(event) => setPasted(event.target.value)}
             className={cx("min-h-11 rounded-press border border-input-line bg-card px-3 text-touch text-ink", FOCUS_RING)}
           />
-          <span>
-            <button type="submit" disabled={working} className={pressClass("primary")}>
-              <Icon name="check" size={14} />
-              Pair
-            </button>
-          </span>
+          <button type="submit" disabled={working} className={cx(pressClass("primary"), "w-full justify-center")}>
+            <Icon name="check" size={14} />
+            Pair
+          </button>
         </form>
       </div>
     </main>
@@ -193,7 +202,7 @@ function Paired({ words, client, pairing, crypto, clock, every, garden, native, 
   return (
     <>
       {garden(client, reach)}
-      {bubbled ? <TendyBubble name={pin === null ? HOME_NAME : pin.name} onOpen={() => arrivals.hand(pinnedArrival(pin))} /> : null}
+      {bubbled && share === null ? <TendyBubble name={pin === null ? HOME_NAME : pin.name} onOpen={() => arrivals.hand(pinnedArrival(pin))} /> : null}
       {share === null ? null : <ShareSheet key={share.id} share={share} client={client} onAck={(id) => onAsk({ kind: "ack", id })} onLater={() => setLater(share.id)} />}
       {shown === null ? null : (
         <section data-phone-line="" aria-label={shown.title} className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-2 border-t border-line-strong bg-surface px-5 pt-4 pb-[max(env(safe-area-inset-bottom),16px)] text-ink">
@@ -219,26 +228,29 @@ const OFFER_PRESSES: Readonly<Record<OfferPress, { readonly label: string; reado
   close: { label: "Close", icon: "x", kind: "quiet" },
 }
 
-function OfferSheet({ shown, onPress }: { readonly shown: OfferShown; readonly onPress: (press: OfferPress) => void }) {
+const isDismissal = (press: OfferPress): boolean => press === "keep" || press === "close"
+
+function CodeToCompare({ code }: { readonly code: string }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-scrim p-4 pb-[max(env(safe-area-inset-bottom),16px)] sm:items-center">
-      <section data-phone-offer="" aria-label={shown.title} className="flex w-full max-w-md flex-col gap-3 rounded-card border border-line-strong bg-surface p-5 text-ink shadow-pop">
-        <h2 className="m-0 text-row-title font-semibold">{shown.title}</h2>
-        {shown.code === null ? null : <PairingCode code={shown.code} />}
-        <p role={shown.tone === "refused" ? "alert" : "status"} className="m-0 text-ui wrap-anywhere">
-          {shown.words}
-        </p>
-        {shown.presses.length === 0 ? null : (
-          <div className="flex flex-wrap gap-2">
-            {shown.presses.map((press) => (
-              <Press key={press} kind={OFFER_PRESSES[press].kind} icon={OFFER_PRESSES[press].icon} onClick={() => onPress(press)}>
-                {OFFER_PRESSES[press].label}
-              </Press>
-            ))}
-          </div>
-        )}
-      </section>
+    <div className="flex flex-col items-center gap-1 rounded-press border border-line bg-paper px-4 py-3 touch:py-4">
+      <span className="text-meta text-muted">Code</span>
+      <span data-phone-code="" className="font-mono text-page-heading font-semibold tracking-[0.18em] touch:text-garden-title">
+        {code}
+      </span>
     </div>
+  )
+}
+
+function OfferSheet({ shown, onPress }: { readonly shown: OfferShown; readonly onPress: (press: OfferPress) => void }) {
+  const dismissal = shown.presses.find(isDismissal)
+  return (
+    <BottomSheet mark="offer" title={shown.title} onDismiss={dismissal === undefined ? null : () => onPress(dismissal)}>
+      {shown.code === null ? null : <CodeToCompare code={shown.code} />}
+      <p role={shown.tone === "refused" ? "alert" : "status"} className="m-0 text-ui wrap-anywhere">
+        {shown.words}
+      </p>
+      {shown.presses.length === 0 ? null : <SheetPresses presses={shown.presses.map((press) => ({ key: press, ...OFFER_PRESSES[press], onPress: () => onPress(press) }))} />}
+    </BottomSheet>
   )
 }
 
@@ -271,7 +283,7 @@ export function PhoneApp({ keep, reach, ours, named, links, clock, every, garden
       if (at === null || asked.kind === "none") return
       if (asked.kind === "pinned") return to.hand(pinnedArrival(pin))
       const tendy = await openTicket(reach.crypto, await pushKey(reach.crypto, at.key.secret, at.device), asked.ticket)
-      if (latest.current.pairing === at) to.hand(tendy === null ? { kind: "elsewhere" } : { kind: "tendy", tendy })
+      if (latest.current.pairing === at) to.hand(tendy === null ? { kind: "elsewhere" } : { kind: "question", tendy })
     },
     [reach],
   )

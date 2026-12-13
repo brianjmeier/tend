@@ -107,6 +107,22 @@ test("pressing the Tendy opens its bubble: where it stands first, then the conve
   expect([bubbleOf(view) === null, tendyOf(view).getAttribute("aria-label")]).toEqual([true, "Say something to Moss"])
 })
 
+test("the open bubble's head shows the Tendy's picture and name ahead of where it stands, at every size", () => {
+  const headOf = (width: number, tall: number) => {
+    const { view } = drawnAt(width, tall, NOTHING_WAITS())
+    fireEvent.click(tendyOf(view))
+    const head = bubbleOf(view)!.firstElementChild as HTMLElement
+    const name = head.querySelector("[data-bubble-name]")
+    const seen = [head.querySelector("[data-sprite]") !== null, name?.textContent, name?.nextElementSibling?.matches("[data-standing]")]
+    cleanup()
+    return seen
+  }
+  expect([headOf(1000, 600), headOf(380, 820)]).toEqual([
+    [true, "Moss", true],
+    [true, "Moss", true],
+  ])
+})
+
 const RESTING = (): Data => {
   const data = NOTHING_WAITS()
   return { ...data, tendies: data.tendies.map((one) => (one.id === MOSS_GARDEN ? { ...one, state: { kind: "idle" as const } } : one)) }

@@ -2,6 +2,7 @@ import { Need } from "../../../../../../packages/kit/src/parts/need/need"
 import { cx, Icon } from "../../../kit/icons"
 import { askIn, neededOfAsk, ownAskIn, Reading, tendyIn, useLive, type Live, type Missing, type Needed } from "../../live"
 import { HOME_NAME, listedAt } from "../../../../../../packages/view/src/index"
+import { useWindowPorts } from "../../window"
 import { FOCUS_RING, ROW_PRESS } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
@@ -43,13 +44,21 @@ export const noAsk = (live: Live, ask: string): Missing => {
 
 export function NeedLine({ need, live }: { readonly need: Needed; readonly live: Live }) {
   const onYou = need.on === "you"
+  const { shows, granted } = useWindowPorts()
+  const open = () => {
+    if (granted.settings.kind === "own" && need.open.kind === "open" && need.open.subject.kind === "tendy") {
+      const question = askIn(live, need.key)
+      if (question !== null) shows.want({ tendy: need.open.subject.tendy, view: { kind: "question", ask: question.ask } })
+    }
+    void live.act(need.open)
+  }
   return (
     <button
       type="button"
       data-stop=""
       data-need={need.on}
-      className={cx(ROW_PRESS, "relative z-[1] flex min-w-0 items-start gap-2 border-0 bg-transparent text-ui touch:min-h-11 touch:items-center", onYou ? "font-medium text-waits-text" : "text-muted")}
-      onClick={() => void live.act(need.open)}
+      className={cx(ROW_PRESS, "relative z-[1] flex min-w-0 items-start gap-2 border-0 bg-transparent text-ui touch:mx-0 touch:w-full touch:min-h-11 touch:items-center touch:px-3 touch:py-2", onYou ? "font-medium text-waits-text touch:bg-waits-wash" : "text-muted")}
+      onClick={open}
     >
       {onYou ? (
         <span className="mt-[2px] flex-none">
@@ -60,7 +69,8 @@ export function NeedLine({ need, live }: { readonly need: Needed; readonly live:
           <Icon name="clock" size={13} />
         </span>
       )}
-      <span className="min-w-0 [overflow-wrap:anywhere]">{need.line}</span>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{need.line}</span>
+      <span className="hidden touch:block"><Icon name="chevron_r" size={16} /></span>
     </button>
   )
 }

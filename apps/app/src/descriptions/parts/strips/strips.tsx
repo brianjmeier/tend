@@ -29,7 +29,8 @@ function Lines({ board, live }: { readonly board: Board; readonly live: Live }) 
         </span>
       )}
       {said === null ? null : (
-        <span data-automations={said} className="flex flex-wrap items-center gap-2">
+        <span data-automations={said} className="flex flex-wrap items-center gap-2 touch:gap-1.5">
+          <span aria-hidden="true" className={said === "on" ? "hidden size-1.5 rounded-full bg-green touch:block" : "hidden size-1.5 rounded-full bg-line-strong touch:block"} />
           <span className="text-meta text-muted">{AUTOMATIONS_WORDS[said]}</span>
         </span>
       )}

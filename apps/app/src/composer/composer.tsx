@@ -416,9 +416,9 @@ export function Composer({ placeholder, draft, onDraft, working, route, routing,
     if (command.kind === "history") caret.current = command.delta === -1 ? "start" : "end"
   }
   return (
-    <div className="relative mt-auto pb-[6px] pt-2" data-composer="">
+    <div className="relative mt-auto pb-[6px] pt-2 touch:pt-3 touch:pb-2" data-composer="">
       {menu === null ? null : <BoxMenu menu={menu} selected={chosen} onHover={setSelected} />}
-      <div className={cx("rounded-press border border-line-strong", BOX_FOCUS_RING)}>
+      <div className={cx("rounded-press border border-line-strong touch:rounded-card touch:border-line touch:bg-surface", BOX_FOCUS_RING)}>
         {stash.length === 0 ? null : <StashChips stash={stash} onRestore={onRestore} onDiscard={onDiscard} />}
         {files.length === 0 && cards.length === 0 ? null : <BoxFiles files={files} onRemove={onRemove} cards={cards} onPutBack={onPutBack} />}
         <div className="relative">
@@ -426,6 +426,8 @@ export function Composer({ placeholder, draft, onDraft, working, route, routing,
           <textarea
             ref={field}
             aria-label="Message"
+            enterKeyHint="send"
+            autoCapitalize="sentences"
             rows={1}
             placeholder={placeholder}
             value={draft}
@@ -455,7 +457,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, routing,
             className={cx("relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11", BOX_TEXT)}
           />
         </div>
-        <div className="@container/presses flex items-center gap-[2px] px-[6px] pb-[6px] pt-1">
+        <div className="@container/presses flex items-center gap-[2px] px-[6px] pb-[6px] pt-1 touch:gap-1 touch:pb-1">
           {onAttach === null ? null : <GlyphPress glyph="paperclip" words={ATTACH} keys={null} look="quiet" current={false} disabled={false} onPress={onAttach} />}
           {routing === null ? null : routing.drops(<RoutePress route={route} />)}
           <span className="flex-1" />
@@ -476,7 +478,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, routing,
           {routeRefusal}
         </p>
       )}
-      <div className="relative flex flex-wrap items-center gap-x-[10px] gap-y-1 px-[6px] pt-[5px] font-mono text-[10.5px] text-faint" data-print-line="">
+      <div className="relative flex flex-wrap items-center gap-x-[10px] gap-y-1 px-[6px] pt-[5px] font-mono text-[10.5px] text-faint touch:px-3 touch:pt-1.5 touch:text-fact" data-print-line="">
         {printLine.facts.map((fact) => (
           <span key={fact} className="min-w-0">
             {fact.split(" · ").map((part, at) => (

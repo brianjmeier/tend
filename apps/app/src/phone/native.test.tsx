@@ -300,6 +300,16 @@ describe("alerts on this phone", () => {
     await waitFor(() => expect(surface.asks).toEqual([{ kind: "push", on: true }, { kind: "pin", id: MOSS, name: "Moss" }, { kind: "bubble", on: true }]))
   })
 
+  test("Settings shows the Tendy the widget and bubble open: Home until another is pinned", async () => {
+    const { surface, links } = await mounted({})
+    fireEvent.click(within(document.querySelector("[data-shell-side]") as HTMLElement).getByRole("button", { name: "Settings" }))
+    const region = await waitFor(() => body().getByRole("region", { name: "This phone" }))
+    await waitFor(() => expect(region.querySelector('[data-sprite="home"]')).not.toBeNull())
+    surface.change({ pin: { id: MOSS, name: "Moss" } })
+    await act(async () => links.front())
+    await waitFor(() => expect([region.querySelector('[data-sprite="home"]'), region.querySelector('[data-sprite="role-1"]') !== null]).toEqual([null, true]))
+  })
+
   test("forgetting the pairing clears what the phone holds natively", async () => {
     const { surface } = await mounted({ pin: { id: MOSS, name: "Moss" } })
     fireEvent.click(within(document.querySelector("[data-shell-side]") as HTMLElement).getByRole("button", { name: "Settings" }))
@@ -381,6 +391,35 @@ describe("a share from another app", () => {
     fireEvent.click(sheet().getByRole("button", { name: "Try again" }))
     await waitFor(() => expect(rpcBodies(daemon, "shares.receive").length).toBe(2))
     expect(surface.asks).toEqual([])
+  })
+
+  test("a link is shown by its host above the whole link, and words are shown whole with no host", async () => {
+    await mounted({ share })
+    await waitFor(() => expect(sheet().getByText(share.text)).toBeDefined())
+    expect(sheet().getByText("example.test")).toBeDefined()
+    cleanup()
+    await mounted({ share: { id: SHARE_ID, text: "Ask Moss about example.test\nbefore Friday" } })
+    await waitFor(() => expect(document.querySelector("[data-phone-share-text]")?.textContent).toBe("Ask Moss about example.test\nbefore Friday"))
+    expect(sheet().queryByText("example.test")).toBeNull()
+  })
+
+  test("is a dialog that takes the focus, and Escape is Later", async () => {
+    const { links, surface } = await mounted({ share })
+    const dialog = await waitFor(() => body().getByRole("dialog", { name: SHARE_TITLE }))
+    expect(document.activeElement).toBe(dialog)
+    fireEvent.keyDown(dialog, { key: "Escape" })
+    expect([document.querySelector("[data-phone-share]"), surface.asks]).toEqual([null, []])
+    await act(async () => links.front())
+    await waitFor(() => expect(sheet().getByText(share.text)).toBeDefined())
+  })
+
+  test("on an iPhone the bubble steps aside while a share is asked about", async () => {
+    const { links } = await mounted({ platform: "ios", bubble: true, share })
+    await act(async () => links.front())
+    await waitFor(() => expect(document.querySelector("[data-phone-share]")).not.toBeNull())
+    expect(document.querySelector("[data-tendy-bubble]")).toBeNull()
+    fireEvent.click(sheet().getByRole("button", { name: "Later" }))
+    expect(document.querySelector("[data-tendy-bubble]")).not.toBeNull()
   })
 
   test("Discard puts it away unsent, and Later hides it without putting it away", async () => {

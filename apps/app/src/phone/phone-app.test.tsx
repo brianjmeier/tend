@@ -169,6 +169,23 @@ describe("the phone with no pairing", () => {
     expect(body().getByRole("heading", { name: "Pair this phone with Tend" })).toBeDefined()
   })
 
+  test("the pairing screen is fronted by Home's Tendy", async () => {
+    await mounted(false)
+    expect(document.querySelector('[data-phone-pairing] [data-sprite="home"]')).not.toBeNull()
+  })
+
+  test("a link that arrives is a dialog named by its title that takes the focus, and Escape closes it like Close and hands the focus back", async () => {
+    const { fake, daemon, keep, links } = await mounted(false)
+    const field = body().getByRole("textbox", { name: "Or paste the pairing link" })
+    field.focus()
+    links.hand(daemon.link)
+    act(() => links.front())
+    const dialog = await waitFor(() => body().getByRole("dialog", { name: "A pairing link arrived" }))
+    expect(document.activeElement).toBe(dialog)
+    fireEvent.keyDown(dialog, { key: "Escape" })
+    expect([offer(), fake.lines.dialed(), keep.text(), document.activeElement === field]).toEqual([null, [], null, true])
+  })
+
   test("closing a link that arrived dials nothing and keeps nothing", async () => {
     const { fake, daemon, keep, links } = await mounted(false)
     links.hand(daemon.link)

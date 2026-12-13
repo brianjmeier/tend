@@ -9,6 +9,8 @@ import { navGround, navRowClass } from "../../../kit/primitives"
 import { usePointerDrag, type Point, type PointerDrag } from "../../../kit/pointer-drag"
 import { WordsDialog, type WordsAsked } from "../../../kit/words-dialog"
 import { lookOf, stepOf, treeLines, type LeafLook, type ListedLine } from "../../region-kinds/lines"
+import { Sprite } from "../../../face/sprite"
+import { usePhoneApp } from "../../../kit/offered"
 import { Leaf } from "../../../kit/leaf"
 import { HeldCalls } from "../../region-kinds/regions"
 import { movingWhy, RowMenu } from "../../region-kinds/tendy-menu"
@@ -48,6 +50,8 @@ const toldOf = ({ look, own, inside }: LeafLook): string | null => {
   if (look === "stuck") return own ? "not moving" : "not moving inside"
   return null
 }
+
+const LOOK_DOT = { waits: "bg-waits", stuck: "bg-amber", working: "bg-green" } as const
 
 const CARET_ROOM = 14
 
@@ -145,7 +149,13 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
   const name = said.name
   const look = lookOf(line, seen.calling, (one) => activityOf(seen.live.data, one.id))
   const told = toldOf(look)
-  const leaf = <Leaf glyph={said.glyph} look={look.look} palette={row.palette} ink={MARK[row.palette]} />
+  const mobile = usePhoneApp()
+  const leaf = mobile ? (
+    <span className="relative inline-flex shrink-0">
+      <Sprite size="mini" palette={row.palette} ahead={null} pose={row.state === "working" ? "working" : "quiet"} />
+      {look.look === "resting" ? null : <span aria-hidden="true" className={cx("absolute right-0 bottom-0 size-2.5 rounded-full ring-2 ring-card", LOOK_DOT[look.look])} />}
+    </span>
+  ) : <Leaf glyph={said.glyph} look={look.look} palette={row.palette} ink={MARK[row.palette]} />
   const moving = row.moves.moving
   const held = drag.held?.dragged.id === row.id
   const into = drag.target?.kind === "into" && drag.target.parent.value === row.id
@@ -164,7 +174,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
       data-name-spot={sideSpot(row.id)}
       data-group={depth === 1 ? "" : undefined}
       style={{ paddingLeft: `${indentOf(depth)}px` }}
-      className={cx(navRowClass("window"), "group/line relative pr-1 transition-colors", depth === 1 && "font-semibold", ground, held && "opacity-50")}
+      className={cx(navRowClass("window"), "group/line relative pr-1 transition-colors", mobile && "min-h-14! gap-3 rounded-press py-2", depth === 1 && "font-semibold", ground, held && "opacity-50")}
       onClick={() => {
         if (!drag.swallowsClick()) opened(seen, row)
       }}
@@ -185,7 +195,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
               type="button"
               tabIndex={-1}
               aria-label={fold === "folded" ? `Unfold ${name}` : `Fold ${name}`}
-              className={glyphPressClass("tree")}
+              className={cx(glyphPressClass("tree"), mobile && "mx-0! size-8! before:-inset-1.5!")}
               onClick={(event) => {
                 keep(event)
                 onFold(row.id, fold === "open")
@@ -204,6 +214,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
             {name}
           </NameInPlace>
         )}
+        {mobile ? <span className="text-meta font-normal text-muted">{row.role}</span> : null}
         {moving === null ? null : <span className="text-meta font-normal text-muted">{moving}</span>}
         {row.wake === null ? null : <span data-row-wake="" className="text-meta font-normal text-muted">{row.wake}</span>}
         {row.unrevived === null ? null : <span data-row-unrevived="" className="text-meta font-normal text-waits-text">{row.unrevived}</span>}

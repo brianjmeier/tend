@@ -259,3 +259,14 @@ describe("the design system sheet", () => {
     )
   })
 })
+
+test("the phone and tablet keep their text legible across the page, cards, controls and drawer", () => {
+  for (const appearance of ["light", "dark"]) {
+    const theme = `:root:is([data-phone], [data-tablet])[data-appearance="${appearance}"]`
+    const ratio = (text: string, surface: string) => contrastRatio(hexIn(theme, text), hexIn(theme, surface))
+    for (const background of ["paper", "surface", "card", "turn", "selected"]) {
+      for (const label of ["ink", "muted", "faint", "accent-text"]) expect(ratio(label, background)).toBeGreaterThanOrEqual(4.5)
+    }
+    expect(ratio("accent-foreground", "accent")).toBeGreaterThanOrEqual(4.5)
+  }
+})

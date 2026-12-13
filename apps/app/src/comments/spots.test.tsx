@@ -701,6 +701,18 @@ test("on the phone with the bubble at half, asking for a spot on a drawing talle
   expect([half !== "", bubbleOn(shown).style.height, layerOf(shown) !== null]).toEqual([true, "", true])
 })
 
+test("when even the composer leaves no room to tap a spot, the phone folds it and keeps the drawing ready", async () => {
+  const shown = await onThePhone(withThreads([]))
+  atHalf(shown)
+  const boxed = shown.scroll.boxOf
+  shown.scroll.boxOf = (element) => element.hasAttribute("data-bubble") ? { x: 22, y: 112, width: 336, height: 608 } : boxed(element)
+  act(() => shown.scroll.resize())
+  fireEvent.click(shown.card)
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview" }), { detail: 1 })
+  act(() => shown.scroll.resize())
+  expect([bubbleOn(shown) === null, layerOf(shown) !== null]).toEqual([true, true])
+})
+
 test("on the phone with the bubble at half, opening a pin's box that the open part cannot hold first steps the bubble down to its smallest step", async () => {
   const shown = await onThePhone(withThreads([threadAt("t-mid", 50, 20, "2026-11-11T11:30:00.000Z")]))
   const sized = shown.scroll.sizeOf

@@ -3,11 +3,13 @@ import { useId, useState } from "react"
 import type { TendyId } from "../../../../packages/protocol/src/index"
 import { HOME_NAME, homeOf, isListed, shownNameOf, type Data } from "../../../../packages/view/src/index"
 import { Reading } from "../descriptions/live"
+import { Sprite } from "../face/sprite"
 import { cx, Icon } from "../kit/icons"
 import { pressClass } from "../kit/primitives"
 import { Switch } from "../kit/switch"
 import { FIELD, LABEL, ROW, SECTION_BODY } from "../settings/row"
 import { useNative, type NativePhone, type ThisPhone } from "../kit/offered"
+import { pinnedPalette } from "./native"
 import type { Asked, Pin, PlatformKind, PushState, SurfaceAsk, SurfaceRead } from "./surface"
 
 type Choice = { readonly id: TendyId; readonly name: string }
@@ -51,10 +53,11 @@ function TendyPick({ read, onAsk }: { readonly read: SurfaceRead; readonly onAsk
         }
         return (
           <div className={ROW}>
+            <Sprite palette={pinnedPalette(read.pin === null ? HOME_NAME : read.pin.name)} pose="quiet" size="mark" ahead={null} />
             <label htmlFor={field} className={LABEL}>
               Tendy the widget and bubble open
             </label>
-            <select id={field} value={pickedIn(choices, read.pin)} onChange={(event) => pick(event.target.value)} className={cx(FIELD, "max-w-[50%]")}>
+            <select id={field} value={pickedIn(choices, read.pin)} onChange={(event) => pick(event.target.value)} className={cx(FIELD, "max-w-1/2")}>
               {choices.map((one) => (
                 <option key={one.id} value={one.id}>
                   {one.name}
@@ -120,24 +123,24 @@ export function ThisPhoneSection({ phone }: { readonly phone: ThisPhone }) {
     <section aria-label={phone.words.title} data-this-phone="" className={SECTION_BODY}>
       <div className={ROW}>
         <span className="flex-none text-muted">Paired as</span>
-        <span className="min-w-0 flex-1 break-words">{phone.name}</span>
+        <span className="min-w-0 flex-1 break-words font-semibold">{phone.name}</span>
       </div>
       <div className={ROW}>
         <span className="flex-none text-muted">Through</span>
-        <span className="min-w-0 flex-1 break-all font-mono text-fact">{phone.relay}</span>
+        <span className="min-w-0 flex-1 break-all font-mono text-fact text-muted">{phone.relay}</span>
       </div>
       {native.kind === "native" ? <NativeRows native={native} /> : null}
-      <p className="m-0 pt-3">
-        <button type="button" disabled={leaving} className={pressClass("danger")} onClick={forget}>
+      <div className="flex flex-col gap-2 pt-6 pb-3">
+        <button type="button" disabled={leaving} className={cx(pressClass("danger"), "self-start touch:w-full touch:justify-center")} onClick={forget}>
           <Icon name="trash" size={14} />
           Forget this pairing
         </button>
-      </p>
-      {leaving ? (
-        <p role="status" className="m-0 pt-2 text-ui text-muted">
-          {phone.words.leaving}
-        </p>
-      ) : null}
+        {leaving ? (
+          <p role="status" className="m-0 text-ui text-muted">
+            {phone.words.leaving}
+          </p>
+        ) : null}
+      </div>
     </section>
   )
 }

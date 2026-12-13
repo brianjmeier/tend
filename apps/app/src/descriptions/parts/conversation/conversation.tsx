@@ -9,7 +9,8 @@ import type { Board } from "../../../../../../packages/view/src/index"
 import { cx, Icon } from "../../../kit/icons"
 import type { Size } from "../../../kit/measure"
 import { capture } from "../../../kit/pointer"
-import { useOffered } from "../../../kit/offered"
+import { MenuPress, type MenuItem } from "../../../kit/menu"
+import { useOffered, usePhoneApp } from "../../../kit/offered"
 import { CARRY_SLOP, FOCUS_RING, pressClass } from "../../../kit/primitives"
 import { Tip } from "../../../kit/tip"
 import { CardsContext, type CardsBeside } from "../../../transcript/cards"
@@ -51,6 +52,8 @@ const LEAST_TALL = 420
 const LEAST_TALL_TOUCH = 120
 
 const DOT_PX = 18
+
+const PHONE_DOCK_PX = 88
 
 
 const NOTHING_MEASURED: Size = { width: 0, height: 0 }
@@ -215,7 +218,7 @@ function Chip({ aimed, open, pane, covers, onGo }: { readonly aimed: Aimed; read
         type="button"
         data-compass={pointer.edge}
         aria-label={words}
-        className={cx("absolute z-[1] flex cursor-pointer items-center gap-1 rounded-press border border-line bg-paper px-1.5 py-1 text-meta shadow-card", look, FOCUS_RING)}
+        className={cx("absolute z-[1] flex cursor-pointer items-center gap-1 rounded-press border border-line bg-paper px-1.5 py-1 text-meta shadow-card touch:min-h-11 touch:min-w-11 touch:justify-center touch:rounded-full", look, FOCUS_RING)}
         style={chipStyle(pointer.edge, open, pane, size, beside, covers)}
         onClick={() => onGo(pointer.nearest.box)}
       >
@@ -301,7 +304,33 @@ function CommentMode({ on, onTurn }: { readonly on: boolean; readonly onTurn: (o
   )
 }
 
+type ZoomActions = { readonly camera: Camera; readonly onView: (view: BoardView) => void }
+
+function TouchZoom({ camera, onView, mode }: ZoomActions & { readonly mode: ReactNode }) {
+  const stepItem = (way: ZoomWay): MenuItem => {
+    const step = zoomStepOf(camera, way)
+    const move = () => {
+      if (step.kind === "to") onView({ kind: "zoom", percent: step.percent })
+    }
+    return { kind: "verb", label: zoomWords(way, step), icon: ZOOM_GLYPH[way], enabled: step.kind === "to", keys: null, onSelect: move }
+  }
+  const reset: MenuItem = { kind: "glyph", label: "Back to 100 %", icon: "retry", onSelect: () => onView({ kind: "zoom", percent: 100 }) }
+  const fit: MenuItem = { kind: "glyph", label: "Fit to board", icon: "fit", onSelect: () => onView({ kind: "fit" }) }
+  const percent = percentOf(camera)
+  return (
+    <div data-zoom="" className="absolute bottom-[19px] left-4 z-[1] flex items-center rounded-full border border-line bg-surface p-0.5 shadow-card">
+      <MenuPress label={`Board zoom, ${percent} %`} menuLabel="Board zoom" width={218} items={[stepItem("in"), stepItem("out"), reset, fit]} describedBy={null} className={cx("inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border-0 bg-transparent px-3 text-meta font-medium text-ink tabular-nums active:bg-turn", FOCUS_RING)}>
+        <Icon name="fit" size={18} />
+        {percent}%
+      </MenuPress>
+      {mode === null ? null : <><span className="h-5 w-px bg-line" />{mode}</>}
+    </div>
+  )
+}
+
 function Zoom({ camera, onView, pane, mode }: { readonly camera: Camera; readonly onView: (view: BoardView) => void; readonly pane: Size; readonly mode: ReactNode }) {
+  const mobile = usePhoneApp()
+  if (mobile) return <TouchZoom camera={camera} onView={onView} mode={mode} />
   const showSteps = pane.width === 0 || pane.width >= ZOOM_STEP_MIN_PX
   return (
     <div data-zoom="" className="absolute bottom-3 left-canvas-in z-[1] flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
@@ -334,6 +363,7 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
   const scroll = useScroll()
   const live = useLive()
   const offered = useOffered()
+  const mobile = usePhoneApp()
   const named = useDrawingNamer()
   const ground = useRef<HTMLDivElement | null>(null)
   const world = useRef<HTMLDivElement | null>(null)
@@ -345,7 +375,10 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
   const [room, setRoom] = useState<number | null>(null)
   const [holds, setHolds] = useState<Holds>("no card")
   const heard = useContext(HeardHolds)
-  const camera = shownBy(viewed, talk)
+  const docked = mobile && !bubble.keptIn(pane).open
+  const visible = docked ? { ...pane, height: Math.max(0, pane.height - PHONE_DOCK_PX) } : pane
+  const saved = shownBy(viewed, talk)
+  const camera = docked && visible.height > 0 && extent.height > 0 && !showsAny(saved, extent, visible) ? fitOf(extent, pane, talk) : saved
   const now = useRef({ camera, extent, pane, open: NO_BOX, held: [] as readonly Box[], talk })
   const moving = useRef<Moving>(STILL)
   const { select, add, adds, commenting, comment } = useSelection()
@@ -353,7 +386,7 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
   const panned = useRef(false)
   const fromWords = useRef(false)
   const [boxed, setBoxed] = useState<{ readonly from: Point; readonly to: Point } | null>(null)
-  const onCanvas = (target: EventTarget | null): boolean => target === ground.current || (target instanceof Node && world.current !== null && world.current.contains(target))
+  const onCanvas = (target: EventTarget | null): boolean => target === ground.current || (target instanceof HTMLElement && target.hasAttribute("data-board-dock")) || (target instanceof Node && world.current !== null && world.current.contains(target))
   const moveTo = (next: Camera): void => setViewed((was) => movedTo(was, bounded(next, now.current.extent, now.current.held, now.current.open)))
   useLayoutEffect(() => {
     const element = ground.current
@@ -364,7 +397,7 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
       const size = scroll.size(element)
       const measured = reachOf(scroll.place(content), [...content.querySelectorAll<HTMLElement>("[data-wide], [data-placed]")].map((wide) => scroll.box(wide, content)))
       const at = scroll.box(element, element.ownerDocument.documentElement)
-      const shift = { x: at.x - stood.at.x, y: at.y - stood.at.y }
+      const shift = mobile ? NOT_MOVED : { x: at.x - stood.at.x, y: at.y - stood.at.y }
       stood.at = at
       setViewed((was) => resized(was, size, measured, shift, now.current.talk))
     }
@@ -375,7 +408,7 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
     if (placedOn !== null) moves.observe(placedOn, { subtree: true, childList: true, attributeFilter: ["style"] })
     const stops = [scroll.resized(element, read), scroll.resized(content, read), around === null ? () => {} : scroll.resized(around, read), scroll.under(element, setRoom), () => moves.disconnect()]
     return () => stops.forEach((stop) => stop())
-  }, [scroll])
+  }, [scroll, mobile])
   useLayoutEffect(() => {
     const content = world.current
     if (content === null) return
@@ -528,11 +561,11 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
     setViewed((was) => {
       if (was.pane.width === 0 || placedNow !== placedBefore) return was
       const shown = shownBy(was, talk)
-      const still = keptStill(before, flowing, shown, was.pane)
+      const still = keptStill(before, flowing, shown, was.pane, mobile ? measured.covered : null)
       if (still.x === shown.x && still.y === shown.y) return was
       return movedTo(was, still)
     })
-    const bubble = element.querySelector<HTMLElement>("[data-bubble]")
+    const cover = element.querySelector<HTMLElement>("[data-bubble], [data-board-dock]")
     const foot = [...element.querySelectorAll<HTMLElement>("[data-zoom], [data-tendy-press]")].map((one) => scroll.box(one, element))
     const head = [...element.querySelectorAll<HTMLElement>("[data-canvas-send]")].map((one) => scroll.box(one, element))
     const measuredPane = now.current.pane
@@ -544,7 +577,7 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
       if (grew > 0) setViewed((was) => (before === null && (was.moved !== null || was.kept !== null) ? was : movedTo(was, { ...shownBy(was, talk), y: shownBy(was, talk).y + grew })))
     }
     const selected = content.querySelector<HTMLElement>("[data-selected]")
-    const next: Measured = { cards, held: heldOn(content).map((one) => scroll.box(one, content)), asks, covered: bubble === null ? NO_BOX : scroll.box(bubble, element), foot, head, selected: selected === null ? null : scroll.box(selected, content) }
+    const next: Measured = { cards, held: heldOn(content).map((one) => scroll.box(one, content)), asks, covered: cover === null ? NO_BOX : scroll.box(cover, element), foot, head, selected: selected === null ? null : scroll.box(selected, content) }
     latest.current = next
     setMeasured((was) => (sameMeasured(was, next) ? was : next))
   })
@@ -566,6 +599,14 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
   const free = clearOf(seen, measured.foot, [])
   const open = openIn(seen)
   now.current = { camera, extent, pane, open: covering ? { x: 0, y: 0, ...pane } : open, held: measured.held, talk }
+  useLayoutEffect(() => {
+    const content = world.current
+    if (!docked || content === null) return
+    const field = content.ownerDocument.activeElement
+    if (!(field instanceof HTMLElement) || !content.contains(field) || !isEditable(field)) return
+    const lifted = broughtIn(scroll.box(field, content), camera, { x: 0, y: 0, ...visible })
+    if (lifted !== camera) setViewed((was) => ({ ...was, moved: lifted }))
+  }, [docked, pane.height])
   const focusOn = (element: HTMLElement, region: string): void => {
     setFocused(region)
     element.addEventListener("blur", () => setFocused((was) => (was === region ? null : was)), { once: true })
@@ -603,6 +644,17 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
       shows.drop(tendy)
       return moveTo(wished.kind === "fit" ? fitOf(extent, pane, talk) : scaledAbout(camera, zoomed(wished.percent / 100), { x: open.x, y: open.y }))
     }
+    if (wished.kind === "question") {
+      if (askIn(live, wished.ask) === null) return shows.drop(tendy)
+      if (covering) return bubble.keep({ ...bubble.keptIn(pane), open: false })
+      if (!measured.asks.some((one) => one.region === wished.ask)) {
+        if (!world.current?.querySelector("[data-asks], [data-ask]")) shows.drop(tendy)
+        return
+      }
+      shows.drop(tendy)
+      const from = camera.scale < readableFloor(opening) ? scaledAbout(camera, opening, centreOf(pane)) : camera
+      return goToAsk(wished.ask, from)
+    }
     const target = world.current === null ? null : targetIn(world.current, wished, measured, scroll)
     if (target === null) return
     const from = camera.scale < readableFloor(opening) ? scaledAbout(camera, opening, centreOf(pane)) : camera
@@ -639,10 +691,15 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
     return { x: placed.left, y: placed.top, ...bar }
   }
   const brought = useRef<{ readonly asked: HTMLElement | null; readonly top: number }>({ asked: null, top: 0 })
+  const composingOnly = bubble.keptIn(pane).open && !aboveSmallest(bubble.keptIn(pane))
   useLayoutEffect(() => {
     if (asked === null || covering || world.current === null) return
     const placed = scroll.box(asked, world.current)
     const shown = onScreen(placed, camera)
+    if (phone && composingOnly && open.height < LEAST_TALL_TOUCH && sameMeasured(measured, latest.current)) {
+      bubble.keep({ ...bubble.keptIn(pane), open: false })
+      return
+    }
     makeRoom(shown)
     const next = broughtIn(placed, camera, open)
     const moves = next.x !== camera.x || next.y !== camera.y
@@ -650,7 +707,7 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
     if (!moves || (shown.height > open.height && !whollyOut(shown, open) && !lineCameOver)) return
     brought.current = { asked, top: open.y }
     moveTo(next)
-  }, [asked, open.y, open.height, camera.x, camera.y, camera.scale])
+  }, [asked, composingOnly, open.y, open.height, camera.x, camera.y, camera.scale])
   const makeRoom = (needed: Size): void => {
     if (phone && aboveSmallest(bubble.keptIn(pane)) && !covering && needed.height > open.height - 2 * MARGIN_PX) bubble.keep(smallestOf(bubble.keptIn(pane), pane))
   }
@@ -771,7 +828,7 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
       tabIndex={-1}
       style={{ height: room === null ? undefined : Math.max(leastTall, room), backgroundSize: `${dots}px ${dots}px`, backgroundPosition: `${camera.x}px ${camera.y}px` }}
       className={cx(
-        "relative min-w-0 flex-none touch-none overflow-clip outline-none bg-[radial-gradient(var(--color-line)_1px,transparent_1px)] select-none",
+        "relative min-w-0 flex-none touch-none overflow-clip outline-none bg-[radial-gradient(var(--color-line)_1px,transparent_1px)] touch:bg-none select-none",
         commenting && "cursor-crosshair [&_[data-card]]:cursor-crosshair",
         room === null && "h-[min(calc(var(--screen-height,100dvh)-220px),880px)]",
       )}
@@ -808,6 +865,7 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
           {barred ? <CommentBar tendy={tendy} drafts={boardDrafts} held={heldBack} fresh={fresh} onList={() => setListed(!listed)} /> : null}
         </div>
       )}
+      {docked ? <div data-board-dock="" aria-hidden="true" style={{ height: PHONE_DOCK_PX }} className="absolute inset-x-0 bottom-0 z-[1] border-t border-line bg-paper" /> : null}
       {covering ? null : <Zoom camera={camera} onView={view} pane={pane} mode={offered.commentPages ? <CommentMode on={commenting} onTurn={comment} /> : null} />}
       <Compass
         changed={covering ? [] : compassOf(changed, camera, pane, measured.covered, open)}

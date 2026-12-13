@@ -32,7 +32,7 @@ export function OptionWords({ at, question, chosen, held, label, answering }: Wo
       autoComplete="off"
       placeholder={WORDS_UNDER}
       disabled={held}
-      className={cx(FIELD, "h-auto min-h-7 w-full resize-none py-1 field-sizing-content")}
+      className={cx(FIELD, "h-auto min-h-7 w-full resize-none py-1 field-sizing-content touch:px-3 touch:py-2.5 touch:placeholder:text-faint touch:[[data-question]_&]:rounded-t-none touch:[[data-question]_&]:border-0")}
       value={wordsUnder(chosen, label)}
       onChange={(event) => answering.writeUnder(at, label, event.currentTarget.value)}
       onKeyDown={entered}

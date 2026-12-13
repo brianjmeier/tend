@@ -58,7 +58,7 @@ function Choices({ at, view, question, chosen, held, pressed, onPick, answering 
             const on = chosen.picked.includes(option.label)
             const sending = view.sendsOnPick && pressed === option.key
             return (
-              <div key={option.key} data-comment-element={`option ${option.label} of question ${at + 1}`} className="flex min-w-0 flex-col gap-1">
+              <div key={option.key} data-comment-element={`option ${option.label} of question ${at + 1}`} className="flex min-w-0 flex-col gap-1 touch:gap-0 touch:has-[textarea]:rounded-press touch:has-[textarea]:border touch:has-[textarea]:border-line-strong">
                 <button
                   type="button"
                   data-stop=""
@@ -68,10 +68,10 @@ function Choices({ at, view, question, chosen, held, pressed, onPick, answering 
                   aria-busy={sending || undefined}
                   aria-keyshortcuts={option.key}
                   disabled={held || (view.sendsOnPick && pressed !== null)}
-                  className={cx("flex min-w-0 flex-1 cursor-pointer flex-col items-start gap-1 rounded-card border bg-card px-3 py-2.5 text-left disabled:cursor-default disabled:opacity-60", on ? "border-accent bg-accent-wash ring-1 ring-accent" : "border-line enabled:hover:border-line-strong", FOCUS_RING)}
+                  className={cx("flex min-w-0 flex-1 cursor-pointer flex-col items-start gap-1 rounded-card border bg-card px-3 py-2.5 text-left touch:min-h-11 touch:rounded-press touch:has-[+textarea]:rounded-b-none touch:has-[+textarea]:border-0 touch:has-[+textarea]:bg-turn disabled:cursor-default disabled:opacity-60", on ? "border-accent bg-accent-wash ring-1 ring-accent" : "border-line enabled:hover:border-line-strong", FOCUS_RING)}
                   onClick={() => onPick(option.label)}
                 >
-                  <span className="flex items-center gap-2 text-ui font-semibold text-ink">
+                  <span className="flex min-w-0 max-w-full items-center gap-2 text-ui font-semibold text-ink wrap-anywhere">
                     {sending ? <Loader /> : <Icon name={glyphOf(on, question.several, view.sendsOnPick)} size={14} />}
                     <span className="font-mono text-fact text-muted">{option.key}</span>
                     {option.label}

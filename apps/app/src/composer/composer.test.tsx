@@ -189,6 +189,11 @@ describe("the composer box", () => {
     expect(sent).toEqual(["put jam on the shelf", "put jam on the shelf"])
   })
 
+  test("a soft keyboard's return key says send, since ⏎ sends, and starts each sentence with a capital", () => {
+    const { field } = composing(false)
+    expect([field.getAttribute("enterkeyhint"), field.getAttribute("autocapitalize")]).toEqual(["send", "sentences"])
+  })
+
   test("what it runs on says its program and model whole in the kit's tooltip and its name", async () => {
     const { view } = composing(false, chosen({ program: "pi-stand-in", credential: null, model:"plain", effort: null, kind: "pi" }))
     const press = view.getByRole("button", { name: "Choose the program and model. Runs on pi-stand-in · plain." })

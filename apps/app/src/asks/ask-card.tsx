@@ -43,7 +43,7 @@ type QuestionProps = {
 
 const OPTIONS_IN_A_ROW = "col-span-full mt-1 flex flex-wrap items-center gap-1 touch:flex-col touch:items-stretch"
 
-const OPTIONS_WITH_WORDS = "col-span-full mt-1 grid grid-cols-subgrid items-center gap-y-1"
+const OPTIONS_WITH_WORDS = "col-span-full mt-1 grid grid-cols-subgrid items-center gap-y-1 touch:grid-cols-[minmax(0,1fr)] touch:gap-y-3"
 
 function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPick, answering, rows: Rows }: QuestionProps) {
   const [first = "", ...rest] = (Rows === null ? question.words : heldWords(question)).split("\n")
@@ -69,7 +69,7 @@ function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPic
             const leadsTo = `${drawn}-${option.key}`
             const leads = option.consequence !== ""
             return (
-              <div key={option.key} className="contents touch:flex touch:flex-col touch:gap-[2px]">
+              <div key={option.key} className="contents touch:flex touch:min-w-0 touch:flex-col touch:gap-1">
                 <button
                   type="button"
                   data-option={option.key}
@@ -173,7 +173,7 @@ export function AskCard({ ask, onAct, opens, rows }: { readonly ask: AskView; re
       tabIndex={0}
       aria-label={`${askerWords(who.name)}: ${ask.title}`}
       aria-keyshortcuts={spots.length === 0 ? undefined : spots.filter((spot) => spot.question === (cursor?.question ?? 0)).map((spot) => spot.key).join(" ")}
-      className={cx("grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 rounded-press py-3 first:pt-1 last:pb-1", FOCUS_RING)}
+      className={cx("grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 rounded-press py-3 first:pt-1 last:pb-1 touch:grid-cols-[minmax(0,1fr)] touch:[&>[data-sprite]]:hidden", FOCUS_RING)}
       onKeyDown={onKeyDown}
     >
       <Sprite palette={who.palette} size="mini" pose="attentive" ahead={null} />
@@ -193,7 +193,7 @@ export function AskCard({ ask, onAct, opens, rows }: { readonly ask: AskView; re
         <div className="mt-1">
           <AskStanding view={ask} />
         </div>
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1 divide-y divide-line touch:grid-cols-1">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1 divide-y divide-line touch:grid-cols-1 touch:px-0.5">
           {ask.questions.map((question, at) => (
             <QuestionBlock key={question.key} ask={ask} question={question} at={at} chosen={chosen[at] ?? NOTHING_CHOSEN} cursor={cursor} held={held} pressed={pressed} onPick={pick} answering={answering} rows={rows} />
           ))}

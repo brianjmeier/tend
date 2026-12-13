@@ -647,7 +647,7 @@ const STEPS_SEEN = 6
 
 function HomeShell({ pane }: { readonly pane: Ports }) {
   const held = useTabs(HOME_OPENING, () => null, KIT_HERE, true, "panes", WINDOW_REACH.offered)
-  const ports: Ports = { ...pane, seats: { ...KIT_SEATS, beside: { talk: (tendy: TendyId, shown: Shown) => createElement("div", { "data-seal-talk": tendy, style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minHeight: 0 } }, talking(`home ${shown.transcript}`, "nothing", shown.transcript)), drawn: () => () => {} } } }
+  const ports: Ports = { ...pane, seats: { ...KIT_SEATS, beside: { ...KIT_SEATS.beside, talk: (tendy: TendyId, shown: Shown) => createElement("div", { "data-seal-talk": tendy, style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minHeight: 0 } }, talking(`home ${shown.transcript}`, "nothing", shown.transcript)), drawn: () => () => {} } } }
   return createElement(GardenShell, {
     layout: "panes",
     held,

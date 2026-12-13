@@ -8,6 +8,7 @@ import { manualClock } from "../../../../../../packages/world/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { CATALOGUE, FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import { GARDEN_IN_VIEW } from "../../live"
+import { keptStill } from "./seen"
 import { windowOf } from "../../window"
 import { fakeStored } from "../../../stored/fake"
 import type { Stored } from "../../../stored/stored"
@@ -609,4 +610,16 @@ test("an arrow that would stand on a card's words, selected or not, moves along 
   const style = placeOf(view, "down")
   const left = Number.parseFloat(style.left)
   expect([left >= 600 || left + CHIP.width <= 0, style.top === "" ? "at the foot" : "moved"]).toEqual([true, "moved"])
+})
+
+test("a card below the phone's controls cannot anchor the board after a question is answered", () => {
+  const camera = { x: 24, y: 6, scale: 1 }
+  const asked = { region: "question", box: { x: 0, y: 0, width: 332, height: 434 } }
+  const below = { region: "page", box: { x: 0, y: 445, width: 332, height: 180 } }
+  const after = [{ region: "page", box: { ...below.box, y: 0 } }]
+  const pane = { width: 380, height: 530 }
+  const dock = { x: 0, y: 442, width: 380, height: 88 }
+  expect(keptStill([asked, below], after, camera, pane, dock)).toEqual(camera)
+  const scrolled = { ...camera, y: -380 }
+  expect(keptStill([asked, below], after, scrolled, pane, dock)).toEqual({ ...scrolled, y: 65 })
 })

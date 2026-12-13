@@ -373,7 +373,7 @@ function Shell(props: ShellProps) {
         return left
       })
   }, [])
-  const beside: Beside = { talk: (tendy, asked) => conversation(tendy, asked), drawn: drawnBeside }
+  const beside: Beside = { open: (tendy) => talkTo(tendy), talk: (tendy, asked) => conversation(tendy, asked), drawn: drawnBeside }
   const [talkWanted, setTalkWanted] = useState<TendyId | null>(null)
   const wantedTalk = talkWanted === null ? undefined : besides.get(talkWanted)
   useLayoutEffect(() => {
@@ -388,6 +388,11 @@ function Shell(props: ShellProps) {
     if (arrived.kind === "home") return tabs.open(HOME)
     if (arrived.kind === "elsewhere") return setNotice({ words: ARRIVED_ELSEWHERE, tone: "info" })
     if (!data.tendies.some((one) => one.id === arrived.tendy)) return setNotice({ words: ARRIVED_GONE, tone: "info" })
+    if (arrived.kind === "question") {
+      const questions = data.asks.filter((one) => one.from === arrived.tendy)
+      const ask = questions.length === 1 ? questions[0] : null
+      if (ask) shows.want({ tendy: arrived.tendy, view: { kind: "question", ask: ask.id } })
+    }
     tabs.open(arrived.tendy === home.id ? HOME : { kind: "tendy", tendy: arrived.tendy })
   }, [arrived])
   const startingIn = starting === null ? null : (data.tendies.find((each) => each.id === starting.parent) ?? null)

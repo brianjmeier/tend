@@ -414,3 +414,32 @@ test("a Safety reviewer's Head is named for the Tendy it reviews and says its ro
   const strip = stripIn(view.container)
   expect([view.getByRole("heading", { level: 1 }).textContent, strip.querySelector("[data-role-chip]") !== null, within(view.getByRole("navigation", { name: "Where you are" })).getAllByRole("button").map((one) => one.textContent)]).toEqual(["Safety reviewer for Fern", false, ["Home", "Fern"]])
 })
+
+const touchOf = (one: Element | null): readonly string[] => (one === null ? [] : one.className.split(" ").filter((name) => name === "hidden" || name.startsWith("touch:") || name.startsWith("keyboard:")))
+
+test("on touch the head is the garden's identity: the trail out on its own row with More at its end, the Tendy's sprite in its palette beside a big name, then role and machine, the sprite folding away and the name shrinking under the keyboard", () => {
+  const { view } = drawnLiveAt(GARDEN_HEAD, fixture(), LINDEN)
+  const strip = stripIn(view.container)
+  const trail = strip.querySelector("[data-head-trail]")!
+  const identity = strip.querySelector("[data-head-identity]")!
+  const sprite = identity.querySelector("[data-sprite]")!
+  expect({
+    trail: [within(trail as HTMLElement).queryByRole("button", { name: "Out" }) !== null, within(trail as HTMLElement).queryByRole("navigation", { name: "Where you are" }) !== null, touchOf(trail)],
+    sprite: [sprite.getAttribute("data-sprite"), touchOf(sprite.parentElement)],
+    name: touchOf(within(identity as HTMLElement).getByRole("heading", { level: 1 })),
+    more: touchOf(clusterIn(view.container)),
+    strip: touchOf(strip),
+  }).toEqual({
+    trail: [true, true, ["touch:col-start-1", "touch:flex", "touch:min-w-0", "touch:items-center", "touch:empty:hidden"]],
+    sprite: ["role-2", ["hidden", "touch:block", "touch:row-span-2", "touch:keyboard:hidden"]],
+    name: ["touch:text-garden-title", "touch:leading-tight", "keyboard:text-pane-title"],
+    more: ["touch:col-start-2", "touch:row-start-1", "touch:self-center"],
+    strip: ["touch:grid", "touch:grid-cols-[minmax(0,1fr)_auto]", "touch:items-center", "touch:gap-x-2", "touch:gap-y-2"],
+  })
+})
+
+test("at Home on touch the trail is empty and folds away, so More sits beside Home's sprite and name", () => {
+  const { view } = drawnLive(GARDEN_HEAD, fixture())
+  const strip = stripIn(view.container)
+  expect([strip.querySelector("[data-head-trail]")!.childElementCount, strip.querySelector("[data-head-identity] [data-sprite]")?.getAttribute("data-sprite")]).toEqual([0, "home"])
+})
