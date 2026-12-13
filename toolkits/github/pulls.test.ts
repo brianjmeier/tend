@@ -57,6 +57,7 @@ describe("a pass", () => {
           call: async (tend) => {
             await tend.store.put("facts:o/r#1", { listed: {}, at: 0, facts: {} })
             await tend.store.put("facts:acme/kettle#7", { listed: {}, at: 0, facts: {} })
+            await tend.store.put("detail:acme/kettle#3", { listed: {}, at: 0, facts: {} })
             return doneAll({ items: [], spent: 0 })
           },
         },
@@ -73,7 +74,7 @@ describe("a pass", () => {
     signedIn(g.world.processes, "t0ken")
     const tend = g.wear("lander")
     await pulls(tend)
-    expect(await g.keys("github")).toEqual(["facts:acme/kettle#7", "facts:o/r#1"])
+    expect(await g.keys("github")).toEqual(["detail:acme/kettle#3", "facts:acme/kettle#7", "facts:o/r#1"])
     g.swap({ kind: "toolkit", toolkit: github })
     answer(g.world.http, listPage([[1, 1]]))
     answer(g.world.http, detail(1, 1))
@@ -146,7 +147,7 @@ describe("a pass", () => {
     expect(http.sent().length).toBe(2 + 2)
   })
 
-  test("a detail ten minutes old whose fresh read fails is a failed item, never answered from the copy past its age", async () => {
+  test("a detail ten minutes old whose fresh read fails is answered from the kept copy, read when that copy was read", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
     const http = g.world.http
@@ -157,7 +158,13 @@ describe("a pass", () => {
     answer(http, listPage([[1, 1]]))
     answer(http, status(200, [], '{"data": {"repository": '))
 
-    expect(heads(itemsOf(await pulls(tend)))).toEqual(["#1 failed"])
+    const items = itemsOf(await pulls(tend))
+
+    expect(heads(items)).toEqual([head(1, 1)])
+    const kept = items[0]
+    if (kept?.item !== "read") throw new Error("the kept copy was not answered")
+    expect(kept.readAt).toBe("2026-01-05T09:00:00.000Z")
+    expect(caughtUp(kept, "2026-01-05T09:05:00.000Z")).toBe(false)
   })
 
   test("one pull request whose read fails is one failed item naming why, and the others are answered", async () => {

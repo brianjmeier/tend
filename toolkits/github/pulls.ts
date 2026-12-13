@@ -171,7 +171,7 @@ const keptIn = (world: World): Map<string, Kept> => {
   return made
 }
 
-const LEFT_BY_EARLIER_BUILDS = "facts:"
+const LEFT_BY_EARLIER_BUILDS = ["facts:", "detail:"] as const
 
 const keyPrefix = (query: Query): string => `${query.owner}/${query.repo}#`
 
@@ -184,7 +184,7 @@ const itemOf = async (tend: Tend, github: Client, query: Query, kept: Map<string
   const key = `${keyPrefix(query)}${number}`
   const listedAs = JSON.stringify(node)
   const last = kept.get(key) ?? null
-  if (last !== null && last.listed === listedAs) return { item: "read", facts: last.facts, readAt: stamp(now) }
+  if (last !== null && last.listed === listedAs && now - last.at < DETAIL_MAX_AGE_MS) return { item: "read", facts: last.facts, readAt: stamp(now) }
   const read = await detailWithin(tend, github, query, number, by)
   if (read.kind === "read") {
     if (read.value === null) return null
@@ -210,7 +210,7 @@ const inFours = async <T, U>(all: readonly T[], each: (one: T) => Promise<U>): P
 }
 
 export const readPulls = async (tend: Tend, query: Query): Promise<Read<Pass>> => {
-  const earlier = (await tend.store.keys()).filter((key) => key.startsWith(LEFT_BY_EARLIER_BUILDS))
+  const earlier = (await tend.store.keys()).filter((key) => LEFT_BY_EARLIER_BUILDS.some((prefix) => key.startsWith(prefix)))
   await Promise.all(earlier.map((key) => tend.store.remove(key)))
   const github = client(tend)
   const by = tend.world.clock.now() + DETAILS_DEADLINE_MS
@@ -218,7 +218,6 @@ export const readPulls = async (tend: Tend, query: Query): Promise<Read<Pass>> =
   if (open.kind === "fault") return open
   const now = tend.world.clock.now()
   const kept = keptIn(tend.world)
-  for (const [key, one] of kept) if (now - one.at >= DETAIL_MAX_AGE_MS) kept.delete(key)
   const items = await inFours(open.value, (node) => itemOf(tend, github, query, kept, node, now, by))
   if (github.signInRefused()) return faulted({ kind: "sign-in-refused", status: 401 })
   if (tend.signal.aborted) return faulted({ kind: "cancelled" })
