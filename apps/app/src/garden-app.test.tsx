@@ -1,12 +1,12 @@
 import "../test-support/dom"
-import { afterEach, describe, expect, test } from "bun:test"
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { WINDOW_REACH } from "./kit/offered"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
 import { AskId, GIVE_CALL, NO_EDITS, ProgramName, RoleId, TendyId, type ArchivedLine, type NewHome, type Row, type SignInOpen, type SignInStarted, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data } from "../../../packages/view/src/index"
-import { archivedFixture, FIXTURE_AT, FIXTURE_NOW, fixture, planted, fromDevboxFixture, linkDownFixture, snoozedFixture } from "../../../packages/view/src/fake"
+import { archivedFixture, backyardsFixture, FIXTURE_AT, FIXTURE_NOW, fixture, planted, fromDevboxFixture, linkDownFixture, snoozedFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
 import { LINKS_EVERY_MS } from "./first-page"
@@ -1058,6 +1058,68 @@ describe("the garden shell on the daemon's data", () => {
     await waitFor(() => gardenLine(MOSS))
     await menuOf(gardenLine(MOSS), "Move down")
     expect(callsTo(client, "tendies.order")).toEqual([{ tendy: MOSS, after: TendyId.spelled("t-fern") }])
+  })
+
+  test("a preset in a row's Snooze menu sends tendies.snooze with the preset, not a time", async () => {
+    const { client } = mounted({})
+    await waitFor(() => gardenLine(MOSS))
+    await menuOf(gardenLine(MOSS), "Snooze")
+    await act(async () => {
+      fireEvent.click(within(body().getByRole("menu", { name: "Snooze" })).getByRole("menuitem", { name: /^Tomorrow morning/ }))
+      await frame()
+    })
+    expect(callsTo(client, "tendies.snooze")).toEqual([{ of: MOSS, until: { kind: "preset", preset: "tomorrowMorning" }, why: "" }])
+  })
+
+  describe("a snoozed garden dragged out of its Backyard", () => {
+    const FERN = TendyId.spelled("t-fern")
+    const ROW = 32
+    const rows = () => [...sideTree().querySelectorAll<HTMLElement>('[role="treeitem"]')]
+    const real = HTMLElement.prototype.getBoundingClientRect
+    beforeEach(() => {
+      HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+        const at = rows().indexOf(this)
+        if (at < 0) return real.call(this)
+        const box = { left: 0, top: at * ROW, width: 240, height: ROW }
+        return { ...box, x: 0, y: box.top, right: 240, bottom: box.top + ROW, toJSON: () => box } as DOMRect
+      }
+    })
+    afterEach(() => {
+      HTMLElement.prototype.getBoundingClientRect = real
+    })
+    const rowOf = (name: RegExp | string): HTMLElement => within(sideTree()).getByRole("treeitem", { name })
+    const wokenInto = async (woken: TendyId) => {
+      const { client } = mounted({ stream: [backyardsFixture()], script: { ...NO_TRANSCRIPT, "tendies.snooze": () => answered({ kind: "done", done: { woken } }), "tendies.move": () => answered({ kind: "done", done: { moved: FERN } }) } })
+      await waitFor(() => rowOf("Backyard"))
+      fireEvent.keyDown(rowOf("Backyard"), { key: "ArrowRight" })
+      const y = (rows().indexOf(rowOf("Moss")) + 0.5) * ROW
+      await act(async () => void fireEvent.pointerDown(rowOf(/^Fern/), { button: 0, pointerId: 1, pointerType: "mouse", clientX: 40, clientY: rows().indexOf(rowOf(/^Fern/)) * ROW + 16 }))
+      await act(async () => void fireEvent.pointerMove(window, { pointerId: 1, clientX: 40, clientY: y }))
+      await act(async () => {
+        fireEvent.pointerUp(window, { pointerId: 1, clientX: 40, clientY: y })
+        fireEvent.click(rowOf(/^Fern/))
+      })
+      const dialog = body().getByRole("alertdialog", { name: "Wake Fern and move it into Moss?" })
+      await act(async () => void fireEvent.change(within(dialog).getByRole("textbox", { name: "Why" }), { target: { value: "the rounding work is back" } }))
+      await act(async () => {
+        fireEvent.click(within(dialog).getByRole("button", { name: "Wake and move" }))
+        await frame()
+      })
+      await waitFor(() => expect(callsTo(client, "tendies.snooze")).toHaveLength(1))
+      return client
+    }
+
+    test("wakes it, then asks it to move into the garden it was dropped on with the reason given", async () => {
+      const client = await wokenInto(JUNIPER)
+      await waitFor(() => expect(callsTo(client, "tendies.move")).toHaveLength(1))
+      expect([callsTo(client, "tendies.snooze"), callsTo(client, "tendies.move")]).toEqual([[{ of: FERN, until: { kind: "awake" }, why: "" }], [{ tendy: FERN, parent: MOSS, why: "the rounding work is back" }]])
+    })
+
+    test("asks no move when it woke in the garden it was dropped on", async () => {
+      const client = await wokenInto(MOSS)
+      await act(async () => frame())
+      expect(callsTo(client, "tendies.move")).toEqual([])
+    })
   })
 
   test("a Gardener's Agree on a move asked of it sends tendies.answerMove for that Gardener's side", async () => {

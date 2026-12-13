@@ -204,7 +204,7 @@ test("the picker the chip opens offers no way back, at Home or where a garden ch
 test("More holds the page's Details and Answered, then the same Tendy items as the garden's row in the sidebar", async () => {
   const { view } = drawnLiveAt(GARDEN_HEAD, fixture(), FERN)
   await opened(moreIn(view.container))
-  expect(itemsOf().map(([words]) => words)).toEqual(["Details", "Answered", "Open terminal", "RenameR", "RoleBuilder", "Grows inHome", "Move up", "Start over", "Archive"])
+  expect(itemsOf().map(([words]) => words)).toEqual(["Details", "Answered", "Open terminal", "RenameR", "RoleBuilder", "Grows inHome", "Move up", "Snooze", "Start over", "Archive"])
 })
 
 test("Rename renames the garden at its name in the strip, Start over starts it over, Archive archives it", async () => {

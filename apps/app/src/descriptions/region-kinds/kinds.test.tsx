@@ -127,7 +127,7 @@ describe("the region kinds a garden's regions are drawn by", () => {
   })
 
   test("a helper's line offers no Role and no Grows in, and keeps Rename, Start over and Archive", async () => {
-    const helper = (row: TendyRowView): TendyRowView => (row.id === BILLING ? { ...row, moves: { ...row.moves, roles: [], parents: [] } } : row)
+    const helper = (row: TendyRowView): TendyRowView => (row.id === BILLING ? { ...row, moves: { ...row.moves, roles: [], parents: [] }, snooze: { kind: "never" } } : row)
     const { view } = drawn(listing(homeOn(STARTER_HOME), (rows) => rows.map(helper)))
     await act(async () => {
       openMenu(within(gardenLine("billing")).getByRole("button", { name: /^More: / }))
@@ -521,7 +521,7 @@ describe("the region kinds a garden's regions are drawn by", () => {
       })
     }
 
-    expect(within(await openedMenu()).getAllByRole("menuitem").map((item) => item.querySelector("span")?.textContent)).toEqual(["Open terminal", "Rename", "Role", "Grows in", "Start over", "Archive"])
+    expect(within(await openedMenu()).getAllByRole("menuitem").map((item) => item.querySelector("span")?.textContent)).toEqual(["Open terminal", "Rename", "Role", "Grows in", "Snooze", "Start over", "Archive"])
     await act(async () => {
       fireEvent.click(view.getByRole("menuitem", { name: "Rename" }))
       await frame()
