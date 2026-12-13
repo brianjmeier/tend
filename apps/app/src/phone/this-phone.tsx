@@ -1,12 +1,116 @@
-import { useState } from "react"
+import { useId, useState } from "react"
 
-import { Icon } from "../kit/icons"
+import type { TendyId } from "../../../../packages/protocol/src/index"
+import { HOME_NAME, homeOf, isListed, shownNameOf, type Data } from "../../../../packages/view/src/index"
+import { Reading } from "../descriptions/live"
+import { cx, Icon } from "../kit/icons"
 import { pressClass } from "../kit/primitives"
-import { ROW, SECTION_BODY } from "../settings/row"
+import { Switch } from "../kit/switch"
+import { FIELD, LABEL, ROW, SECTION_BODY } from "../settings/row"
+import { useNative, type NativePhone, type ThisPhone } from "../kit/offered"
+import type { Asked, Pin, PlatformKind, PushState, SurfaceAsk, SurfaceRead } from "./surface"
 
-import type { ThisPhone } from "../kit/offered"
+type Choice = { readonly id: TendyId; readonly name: string }
+
+const choicesIn = (data: Data, pinned: Pin | null): readonly Choice[] => {
+  const home = homeOf(data)
+  const homes: readonly Choice[] = home === null ? [] : [{ id: home.id, name: HOME_NAME }]
+  const rest = data.tendies.filter((one) => isListed(one) && one.parent !== null).map((one) => ({ id: one.id, name: shownNameOf(data, one) }))
+  const listed = [...homes, ...rest]
+  return pinned === null || listed.some((one) => one.id === pinned.id) ? listed : [...listed, pinned]
+}
+
+const pickedIn = (choices: readonly Choice[], pinned: Pin | null): string => {
+  if (pinned !== null) return pinned.id
+  const [first] = choices
+  return first === undefined ? "" : first.id
+}
+
+type PushShown = { readonly words: string; readonly press: { readonly label: string; readonly on: boolean } | null }
+
+const PUSH_SHOWN: Readonly<Record<PushState["kind"], PushShown>> = {
+  off: { words: "Off", press: { label: "Turn on alerts", on: true } },
+  pending: { words: "Waiting for permission", press: null },
+  unavailable: { words: "Unavailable in this build", press: null },
+  denied: { words: "Turned off in the phone's own settings", press: null },
+  fcm: { words: "On", press: { label: "Turn off alerts", on: false } },
+  apns: { words: "On", press: { label: "Turn off alerts", on: false } },
+}
+
+const BUBBLE_LABEL: Readonly<Record<PlatformKind, string>> = { android: "Tendy bubble over other apps", ios: "Tendy bubble inside Tend" }
+
+function TendyPick({ read, onAsk }: { readonly read: SurfaceRead; readonly onAsk: (ask: SurfaceAsk) => void }) {
+  const field = useId()
+  return (
+    <Reading find={(live) => live.data} missing={{ words: "The Tendies are not read here." }}>
+      {(data) => {
+        const choices = choicesIn(data, read.pin)
+        const pick = (id: string): void => {
+          const chosen = choices.find((one) => one.id === id)
+          if (chosen !== undefined) onAsk({ kind: "pin", id: chosen.id, name: chosen.name })
+        }
+        return (
+          <div className={ROW}>
+            <label htmlFor={field} className={LABEL}>
+              Tendy the widget and bubble open
+            </label>
+            <select id={field} value={pickedIn(choices, read.pin)} onChange={(event) => pick(event.target.value)} className={cx(FIELD, "max-w-[50%]")}>
+              {choices.map((one) => (
+                <option key={one.id} value={one.id}>
+                  {one.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )
+      }}
+    </Reading>
+  )
+}
+
+function NativeRows({ native }: { readonly native: Extract<NativePhone, { readonly kind: "native" }> }) {
+  const { read } = native
+  const [refused, setRefused] = useState<string | null>(null)
+  const ask = (asked: SurfaceAsk): void => {
+    setRefused(null)
+    void native.ask(asked).then((said: Asked) => setRefused(said.kind === "refused" ? said.why : null))
+  }
+  const { words, press } = PUSH_SHOWN[read.push.kind]
+  return (
+    <>
+      <div className={ROW}>
+        <div className="min-w-0 flex-1">
+          <span className="font-semibold">Alerts</span>
+          {native.pushFailure === null
+            ? <p className="m-0 text-meta text-muted">{words}</p>
+            : <p role="alert" className="m-0 text-meta text-red wrap-anywhere">{native.pushFailure}</p>}
+        </div>
+        {press === null ? null : (
+          <button type="button" className={pressClass("quiet")} onClick={() => ask({ kind: "push", on: press.on })}>
+            <Icon name={press.on ? "phone" : "x"} size={14} />
+            {press.label}
+          </button>
+        )}
+      </div>
+      <TendyPick read={read} onAsk={ask} />
+      <div className={ROW}>
+        <div className="min-w-0 flex-1">
+          <span className="font-semibold">{BUBBLE_LABEL[read.platform]}</span>
+          {read.platform === "android" && read.bubble ? <p className="m-0 text-meta text-muted">Tap the bubble icon on your Tendy’s notification to float it.</p> : null}
+        </div>
+        <Switch label={BUBBLE_LABEL[read.platform]} on={read.bubble} onFlip={(on) => ask({ kind: "bubble", on })} />
+      </div>
+      {refused === null ? null : (
+        <p role="alert" className="m-0 pt-2 text-ui text-red wrap-anywhere">
+          {refused}
+        </p>
+      )}
+    </>
+  )
+}
 
 export function ThisPhoneSection({ phone }: { readonly phone: ThisPhone }) {
+  const native = useNative()
   const [leaving, setLeaving] = useState(false)
   const forget = (): void => {
     setLeaving(true)
@@ -22,6 +126,7 @@ export function ThisPhoneSection({ phone }: { readonly phone: ThisPhone }) {
         <span className="flex-none text-muted">Through</span>
         <span className="min-w-0 flex-1 break-all font-mono text-fact">{phone.relay}</span>
       </div>
+      {native.kind === "native" ? <NativeRows native={native} /> : null}
       <p className="m-0 pt-3">
         <button type="button" disabled={leaving} className={pressClass("danger")} onClick={forget}>
           <Icon name="trash" size={14} />

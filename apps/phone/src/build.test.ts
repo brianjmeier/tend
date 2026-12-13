@@ -14,6 +14,7 @@ const GENERATED = `${SHELL}/gen/apple`
 const APP_ICONS = `${GENERATED}/Assets.xcassets/AppIcon.appiconset`
 const SCRATCH_ICONS = `${REPO}/.cache/phone/icons`
 const APP = `${GENERATED}/build/arm64-sim/Tend.app`
+const XCODEGEN = "/usr/bin/xcodegen"
 const ASKED: BuildAsked = { repo: REPO, node: NODE, plutil: PLUTIL, codesign: CODESIGN }
 const ENV = [["PATH", "/usr/bin:/bin"], ["HOME", "/Users/someone"], ["USER", "someone"], ["npm_execpath", "/Users/someone/.bun/bin/bun"], ["npm_lifecycle_event", "build:phone-sim"], ["APPLE_DEVELOPMENT_TEAM", "ABCDE12345"]] as const
 const PROJECT = `name: tend
@@ -38,11 +39,13 @@ const said = (stdout: string, code: number, stderr: string): Output => ({ exit: 
 
 type Fails = { readonly init: boolean; readonly build: boolean }
 
-type Bench = { readonly bench: FakeWorld; readonly world: PhoneWorld; readonly ran: Command[] }
+type Bench = { readonly bench: FakeWorld; readonly world: PhoneWorld; readonly ran: Command[]; readonly generated: { readonly project: string; readonly surfaces: string }[] }
 
-type Setup = { readonly fails: Fails; readonly plist: string; readonly project: string; readonly signedFor: string }
+type Xcodegen = "on the PATH" | "missing" | "failing"
 
-const SETUP: Setup = { fails: { init: false, build: false }, plist: JSON.stringify(GOOD_INFO), project: PROJECT, signedFor: "not set" }
+type Setup = { readonly fails: Fails; readonly plist: string; readonly project: string; readonly signedFor: string; readonly xcodegen: Xcodegen; readonly plugIns: readonly string[] }
+
+const SETUP: Setup = { fails: { init: false, build: false }, plist: JSON.stringify(GOOD_INFO), project: PROJECT, signedFor: "not set", xcodegen: "on the PATH", plugIns: ["TendWidget", "TendShare"] }
 
 const benched = async (setup: Setup): Promise<Bench> => {
   const bench = fakeWorld(FAKE_START)
@@ -52,12 +55,19 @@ const benched = async (setup: Setup): Promise<Bench> => {
   await write(`${REPO}/.cache/tend/page/index.html`, "<!doctype html>")
   await write(`${SHELL}/icons/icon.png`, "the leaf")
   await write(CLI, "the Tauri CLI")
+  if (setup.xcodegen !== "missing") await bench.files.writeProgram(XCODEGEN, encoded("xcodegen"))
   const ran: Command[] = []
+  const generated: { project: string; surfaces: string }[] = []
   const processes: Processes = {
     ...bench.processes,
     run: async (cmd) => {
       ran.push(cmd)
       const [first, second] = cmd.args
+      if (cmd.program === XCODEGEN) {
+        if (setup.xcodegen === "failing") return said("", 1, "Spec validation error: Target TendShare has an invalid dependency")
+        generated.push({ project: await read(bench, `${GENERATED}/project.yml`), surfaces: await read(bench, `${GENERATED}/surfaces.yml`) })
+        return said("Created project", 0, "")
+      }
       if (cmd.program === PLUTIL) return said(setup.plist, 0, "")
       if (cmd.program === CODESIGN) return said("", 0, `Executable=${APP}/Tend\nIdentifier=dev.tend.window\nSignature=adhoc\nTeamIdentifier=${setup.signedFor}\n`)
       if (first !== CLI) return said("", 127, `${cmd.program} was not expected`)
@@ -77,10 +87,11 @@ const benched = async (setup: Setup): Promise<Bench> => {
       if (setup.fails.build) return said("", 1, "error[E0425]: cannot find value `x` in this scope")
       if ((await bench.files.kind(APP)).kind !== "missing") return said("", 1, `failed to rename app ${APP}: Directory not empty (os error 66)`)
       await write(`${APP}/Info.plist`, "binary plist")
+      for (const plugIn of setup.plugIns) await write(`${APP}/PlugIns/${plugIn}.appex/Info.plist`, "binary plist")
       return said(`Finished 1 iOS Bundle at:\n    ${APP}`, 0, "")
     },
   }
-  return { bench, world: { files: bench.files, processes, env: bench.env }, ran }
+  return { bench, world: { files: bench.files, processes, env: bench.env }, ran, generated }
 }
 
 const read = async (bench: FakeWorld, path: string): Promise<string> => new TextDecoder().decode(await bench.files.read(path))
@@ -98,11 +109,56 @@ describe("the build for the iOS simulator", () => {
     expect(ran.map((cmd) => [cmd.program, ...cmd.args])).toEqual([
       [NODE, CLI, "ios", "init", "--ci"],
       [NODE, CLI, "icon", `${SHELL}/icons/icon.png`, "--output", SCRATCH_ICONS, "--ios-color", "#F8F5EE"],
+      [XCODEGEN, "generate", "--spec", "project.yml"],
       [NODE, CLI, "ios", "build", "--debug", "--target", "aarch64-sim", "--ci"],
       [PLUTIL, "-convert", "json", "-o", "-", `${APP}/Info.plist`],
       [CODESIGN, "-dv", APP],
     ])
-    expect(ran.slice(0, 3).map((cmd) => cmd.cwd)).toEqual([SHELL, SHELL, SHELL])
+    expect(ran.slice(0, 4).map((cmd) => cmd.cwd)).toEqual([SHELL, SHELL, GENERATED, SHELL])
+  })
+
+  test("makes the project again with Tend's widget, share sheet and push joined to the app, for the simulator's development push and no team", async () => {
+    const { generated, world } = await benched(SETUP)
+    await buildForSimulator(world, ASKED)
+    expect(generated).toHaveLength(1)
+    expect(generated[0]!.project).toBe(`include:\n  - surfaces.yml\n${PROJECT}`)
+    const spec = JSON.parse(generated[0]!.surfaces)
+    const app = spec.targets.tend_iOS
+    expect(app.sources).toEqual([{ path: "../../ios/App" }, { path: "../../ios/Shared" }])
+    expect(app.settings.base.SWIFT_ACTIVE_COMPILATION_CONDITIONS).toBe("$(inherited) TEND_SURFACES")
+    expect(app.entitlements.properties).toEqual({ "aps-environment": "development", "com.apple.security.application-groups": ["group.dev.tend.window"] })
+    expect(app.info.properties).toEqual({ TendAppGroup: "group.dev.tend.window" })
+    expect(app.dependencies.filter((one: { target?: string }) => one.target !== undefined)).toEqual([{ target: "TendWidget" }, { target: "TendShare" }])
+    expect(spec.targets.TendWidget.settings.base.PRODUCT_BUNDLE_IDENTIFIER).toBe("dev.tend.window.widget")
+    expect(spec.targets.TendShare.settings.base.PRODUCT_BUNDLE_IDENTIFIER).toBe("dev.tend.window.share")
+    for (const extension of ["TendWidget", "TendShare"]) {
+      expect(spec.targets[extension].type).toBe("app-extension")
+      expect(spec.targets[extension].entitlements.properties).toEqual({ "com.apple.security.application-groups": ["group.dev.tend.window"] })
+      expect(spec.targets[extension].settings.base.DEVELOPMENT_TEAM).toBeUndefined()
+    }
+  })
+
+  test("refuses, before anything runs, when xcodegen is not on the PATH, and says in words a project xcodegen would not make", async () => {
+    const missing = await benched({ ...SETUP, xcodegen: "missing" })
+    expect(refusedWith(await buildForSimulator(missing.world, ASKED))).toBe("The Xcode project is made again by xcodegen, and xcodegen is not on the PATH.")
+    expect(missing.ran).toEqual([])
+    const failing = await benched({ ...SETUP, xcodegen: "failing" })
+    expect(refusedWith(await buildForSimulator(failing.world, ASKED))).toBe("The Xcode project with Tend's widget, share sheet and push was not made: Spec validation error: Target TendShare has an invalid dependency")
+    expect(failing.ran.map((cmd) => cmd.args[2])).not.toContain("build")
+  })
+
+  test("refuses an app built without the widget or the share sheet", async () => {
+    const { world } = await benched({ ...SETUP, plugIns: ["TendWidget"] })
+    expect(refusedWith(await buildForSimulator(world, ASKED))).toBe(`${APP} is not what Tend needs:\n- ${APP} holds no TendShare.appex, so the share sheet would not appear`)
+  })
+
+  test("refuses a generated project that already includes a spec it does not know, rather than merge beside it", async () => {
+    const { bench, ran, world } = await benched({ ...SETUP, project: `include:\n  - other.yml\n${PROJECT}` })
+    expect(refusedWith(await buildForSimulator(world, ASKED))).toBe(
+      `${GENERATED}/project.yml already includes another spec, and Tend's surfaces.yml would be merged beside something it does not know: the Tauri template moved, and apps/phone/src/ios-surfaces.ts must follow it.`,
+    )
+    expect(ran).toHaveLength(1)
+    expect(await bench.files.kind(`${GENERATED}/surfaces.yml`)).toEqual({ kind: "missing" })
   })
 
   test("hands on who runs it, for xcodegen, and no package manager's words and no Apple team, so the project calls the CLI and nothing is signed for a team", async () => {
@@ -124,10 +180,10 @@ describe("the build for the iOS simulator", () => {
   test("building again patches the project as building once did, and replaces the app the first build made", async () => {
     const { bench, world } = await benched(SETUP)
     await buildForSimulator(world, ASKED)
-    const paths = [`${GENERATED}/tauri`, `${GENERATED}/project.yml`, ...(await bench.files.list(APP_ICONS))]
+    const paths = [`${GENERATED}/tauri`, `${GENERATED}/project.yml`, `${GENERATED}/surfaces.yml`, ...(await bench.files.list(APP_ICONS))]
     const once = await Promise.all(paths.map((path) => read(bench, path)))
     expect(await buildForSimulator(world, ASKED)).toEqual({ kind: "built", app: APP })
-    expect(await bench.files.list(APP_ICONS)).toEqual(paths.slice(2))
+    expect(await bench.files.list(APP_ICONS)).toEqual(paths.slice(3))
     expect(await Promise.all(paths.map((path) => read(bench, path)))).toEqual(once)
   })
 

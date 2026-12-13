@@ -320,6 +320,22 @@ test("Home started on devbox from the dialing daemon's socket runs there, and th
     expect(pair.reports).toEqual([])
   })
 
+test("activity reaches the daemon with the phone from the other machine and expires without a further heartbeat", async () => {
+    const pair = await devboxPair()
+    const far = pair.far()
+    const read = () => rpcAnswer(far, "person.activity", far.app, { kind: "check" })
+    try {
+      expect(await read()).toEqual({ active: false })
+      await rpcAnswer(pair.home, "person.activity", pair.home.app, { kind: "window" })
+      expect(await read()).toEqual({ active: true })
+      expect(await rpcAnswer(pair.home, "person.activity", pair.home.app, { kind: "check" })).toEqual({ active: false })
+      pair.clock.leap(26_000)
+      expect(await read()).toEqual({ active: false })
+    } finally {
+      await pair.stop()
+    }
+  })
+
 test("devbox holding Home, opened again while the machine that dials it is stopped, shows Home on its own socket, as a page or a phone reaches it, and Home takes words", async () => {
     const pair = await devboxPair()
     const root = await homeOf(pair.home)
@@ -397,9 +413,16 @@ test("the phone paired with devbox, which holds Home, reconnects through the rel
     const phone = await sealedClient(real.lines, real.crypto, route, seal)
     const proved = await phone.prove(device, seal)
     const listed = JSON.parse(new TextDecoder().decode((await phone.request("POST", "/v1/rpc/tendies.list", {})).body)) as readonly TendyLine[]
+    const share = { id: "one-mobile-share", text: "The CSV importer dropped a row." }
+    const received = await phone.request("POST", "/v1/rpc/shares.receive", share)
+    expect(received.status).toBe(200)
+    const shared = await until(async () => far.program.deliveries().filter((one) => one.text.includes(share.text)), (texts) => texts.length === 1)
+    expect(shared[0]!.text).toContain("The person shared this from their phone.")
+    await phone.request("POST", "/v1/rpc/shares.receive", share)
     const words = "hello Home, from the phone alone"
     const said = await phone.request("POST", "/v1/rpc/tendies.say", { tendy: root, words, id: sayOf(words), goes: "now", files: [], pointed: [] })
     const heard = await until(async () => far.program.deliveries().map((one) => one.text).join("\n"), (texts) => texts.includes(words))
+    expect(far.program.deliveries().filter((one) => one.text.includes(share.text))).toHaveLength(1)
     phone.close()
     await pair.stopFar()
     await relay.stop()

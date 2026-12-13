@@ -87,15 +87,45 @@ type Setup = {
   readonly unreadable: string | null
   readonly verifies: boolean
   readonly signedFor: string
+  readonly plugIns: readonly string[]
+  readonly extensionProfiles: Readonly<Record<string, Readonly<Record<string, string>>>>
 }
 
-const SETUP: Setup = { initTeam: null, exports: true, info: GOOD_INFO, profile: STORED_PROFILE, unreadable: null, verifies: true, signedFor: TEAM }
+const SETUP: Setup = { initTeam: null, exports: true, info: GOOD_INFO, profile: STORED_PROFILE, unreadable: null, verifies: true, signedFor: TEAM, plugIns: [], extensionProfiles: {} }
 
-const plutilOnProfile = (setup: Setup, args: readonly string[]): Output => {
+const GROUPS = `[\n  "group.dev.tend.window"\n]`
+
+const SURFACE_PROFILE: Readonly<Record<string, string>> = { ...STORED_PROFILE, "Entitlements.aps-environment": "production", "Entitlements.com.apple.security.application-groups": GROUPS }
+
+const extensionProfile = (id: string): Readonly<Record<string, string>> => ({ ...STORED_PROFILE, "Entitlements.application-identifier": `${TEAM}.${id}`, "Entitlements.com.apple.security.application-groups": GROUPS })
+
+const WIDGET_PROFILE = "Tend Widget Store"
+const SHARE_PROFILE = "Tend Share Store"
+
+const SURFACES: Setup = {
+  ...SETUP,
+  profile: SURFACE_PROFILE,
+  plugIns: ["TendWidget", "TendShare"],
+  extensionProfiles: { TendWidget: extensionProfile("dev.tend.window.widget"), TendShare: extensionProfile("dev.tend.window.share") },
+}
+
+const PLUGGED = /\/PlugIns\/([^/]+)\.appex\//
+
+const profileText = (embedded: string): string => {
+  const plugIn = PLUGGED.exec(embedded)?.[1] ?? null
+  return plugIn === null ? "<plist>the profile</plist>" : `<plist>the ${plugIn} profile</plist>`
+}
+
+const profileFor = (setup: Setup, stdin: Uint8Array): Readonly<Record<string, string>> => {
+  const plugIn = /the (\S+) profile/.exec(new TextDecoder().decode(stdin))?.[1] ?? null
+  return plugIn === null ? setup.profile : (setup.extensionProfiles[plugIn] ?? {})
+}
+
+const plutilOnProfile = (setup: Setup, args: readonly string[], stdin: Uint8Array): Output => {
   if (args[0] === "-convert") return said("", 1, "<stdin>: Invalid object in plist for JSON format")
   const key = args[1]!
   if (key === setup.unreadable) return said("", 1, "<stdin>: Property List error: Unexpected character b at line 1")
-  const value = setup.profile[key]
+  const value = profileFor(setup, stdin)[key]
   return value === undefined ? said("", 1, `<stdin>: Could not extract value, error: No value at that key path or invalid key path: ${key}`) : said(value, 0, "")
 }
 
@@ -126,10 +156,14 @@ const benched = async (setup: Setup): Promise<Bench> => {
         if ((await bench.files.kind(into)).kind !== "missing") return said("", 1, `replace ${into}/Payload/Tend.app/Info.plist? [y]es, [n]o`)
         await write(`${into}/Payload/Tend.app/Info.plist`, "binary plist")
         await write(`${into}/Payload/Tend.app/embedded.mobileprovision`, "signed profile")
+        for (const plugIn of setup.plugIns) {
+          await write(`${into}/Payload/Tend.app/PlugIns/${plugIn}.appex/Info.plist`, "binary plist")
+          await write(`${into}/Payload/Tend.app/PlugIns/${plugIn}.appex/embedded.mobileprovision`, "signed profile")
+        }
         return said("", 0, "")
       }
-      if (cmd.program === SECURITY) return said("<plist>the profile</plist>", 0, "")
-      if (cmd.program === PLUTIL && cmd.args.at(-1) === "-") return plutilOnProfile(setup, cmd.args)
+      if (cmd.program === SECURITY) return said(profileText(cmd.args.at(-1)!), 0, "")
+      if (cmd.program === PLUTIL && cmd.args.at(-1) === "-") return plutilOnProfile(setup, cmd.args, cmd.stdin)
       if (cmd.program === PLUTIL) return said(JSON.stringify(setup.info), 0, "")
       if (cmd.program === CODESIGN && first === "--verify") return setup.verifies ? said("", 0, "") : said("", 1, `${APP}: a sealed resource is missing or invalid`)
       if (cmd.program === CODESIGN) return said("", 0, `Executable=${APP}/Tend\nTeamIdentifier=${setup.signedFor}\n`)
@@ -197,7 +231,60 @@ describe("the iPhone and iPad beta build for TestFlight", () => {
     const { generated, world } = await benched(SETUP)
     await buildForTestFlight(world, ASKED)
     await buildForTestFlight(world, ASKED)
-    expect(generated).toEqual([SIGNED_PROJECT, SIGNED_PROJECT])
+    expect(generated).toEqual([`include:\n  - surfaces.yml\n${SIGNED_PROJECT}`, `include:\n  - surfaces.yml\n${SIGNED_PROJECT}`])
+  })
+
+  test("with neither extension profile named, ships the surface code alone: no capability, extension or flag that the app's profile would have to hold", async () => {
+    const { bench, world } = await benched(SETUP)
+    expect(await buildForTestFlight(world, ASKED)).toEqual({ kind: "built", ipa: IPA })
+    const spec = JSON.parse(await textAt(bench, `${GENERATED}/surfaces.yml`))
+    expect(Object.keys(spec.targets)).toEqual(["tend_iOS"])
+    expect(spec.targets.tend_iOS.entitlements).toBeUndefined()
+    expect(spec.targets.tend_iOS.settings.base.SWIFT_ACTIVE_COMPILATION_CONDITIONS).toBeUndefined()
+  })
+
+  test("refuses, before anything runs, one extension profile named without the other", async () => {
+    for (const [set, unset] of [["APPLE_WIDGET_PROVISIONING_PROFILE", "APPLE_SHARE_PROVISIONING_PROFILE"], ["APPLE_SHARE_PROVISIONING_PROFILE", "APPLE_WIDGET_PROVISIONING_PROFILE"]] as const) {
+      const { bench, ran, world } = await benched(SETUP)
+      bench.env.set(set, "A profile")
+      expect(refusedWith(await buildForTestFlight(world, ASKED))).toBe(`${set} is set and ${unset} is not: name both profiles to ship the widget, share sheet and push, or neither to ship without them.`)
+      expect(ran).toEqual([])
+    }
+  })
+
+  test("with both extension profiles named, signs each extension with its own profile, asks production push, and checks every profile in the IPA", async () => {
+    const { bench, ran, world } = await benched(SURFACES)
+    bench.env.set("APPLE_WIDGET_PROVISIONING_PROFILE", WIDGET_PROFILE)
+    bench.env.set("APPLE_SHARE_PROVISIONING_PROFILE", SHARE_PROFILE)
+    expect(await buildForTestFlight(world, ASKED)).toEqual({ kind: "built", ipa: IPA })
+    const spec = JSON.parse(await textAt(bench, `${GENERATED}/surfaces.yml`))
+    expect(spec.targets.tend_iOS.entitlements.properties["aps-environment"]).toBe("production")
+    expect(spec.targets.TendWidget.settings.base["PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]"]).toBe(WIDGET_PROFILE)
+    expect(spec.targets.TendShare.settings.base["PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]"]).toBe(SHARE_PROFILE)
+    expect(spec.targets.TendWidget.info.properties).toMatchObject({ CFBundleShortVersionString: VERSION_PIN, CFBundleVersion: "42" })
+    expect(ran.filter((cmd) => cmd.program === SECURITY).map((cmd) => cmd.args.at(-1))).toEqual([
+      `${APP}/embedded.mobileprovision`,
+      `${APP}/PlugIns/TendWidget.appex/embedded.mobileprovision`,
+      `${APP}/PlugIns/TendShare.appex/embedded.mobileprovision`,
+    ])
+  })
+
+  test("keeps no IPA whose profiles lack production push or the app group, or whose extension profile is for another app", async () => {
+    const refusals = async (setup: Setup) => {
+      const { bench, world } = await benched(setup)
+      bench.env.set("APPLE_WIDGET_PROVISIONING_PROFILE", WIDGET_PROFILE)
+      bench.env.set("APPLE_SHARE_PROVISIONING_PROFILE", SHARE_PROFILE)
+      const why = refusedWith(await buildForTestFlight(world, ASKED))
+      expect(await bench.files.kind(IPA)).toEqual({ kind: "missing" })
+      return why
+    }
+    expect(await refusals({ ...SURFACES, profile: STORED_PROFILE })).toBe(
+      `${APP}/embedded.mobileprovision is not an App Store Connect profile for Tend:\n- it does not allow production push (aps-environment), so APNs would refuse the app's token\n- it does not hold the app group group.dev.tend.window, so the widget and share sheet could not reach the app`,
+    )
+    expect(await refusals({ ...SURFACES, extensionProfiles: { ...SURFACES.extensionProfiles, TendShare: extensionProfile("dev.tend.window") } })).toBe(
+      `${APP}/PlugIns/TendShare.appex/embedded.mobileprovision is not an App Store Connect profile for Tend:\n- it is not for the app ${TEAM}.dev.tend.window.share`,
+    )
+    expect(await refusals({ ...SURFACES, plugIns: ["TendWidget"] })).toBe(`${APP} is not what Tend needs:\n- ${APP} holds no TendShare.appex, so the share sheet would not appear`)
   })
 
   test("refuses a build number that is not a positive whole number, before anything runs or is removed", async () => {

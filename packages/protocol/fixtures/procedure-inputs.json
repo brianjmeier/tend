@@ -643,6 +643,9 @@
     "machine": "mac",
     "device": "a-device"
   },
+  "phone.push": { "kind": "off" },
+  "person.activity": { "kind": "phone" },
+  "shares.receive": { "id": "share-1", "text": "The CSV import loses its first row." },
   "phone.unpair": {},
   "stored.read": {
     "key": "seen cards"

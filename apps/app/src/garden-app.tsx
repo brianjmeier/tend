@@ -16,7 +16,7 @@ import { nameIn, procedureWords, waitsWords } from "../../../packages/view/src/w
 import { paletteView, type Arrange, type PaletteRow } from "../../../packages/view/src/palette"
 import { spawnRepositoryOf } from "../../../packages/view/src/repository"
 import type { Clock, Ids } from "../../../packages/world/src/index"
-import type { Alerts } from "./asks/alerts"
+import type { Alerts, WindowFocus } from "./asks/alerts"
 import { AskNotices } from "./asks/notices"
 import { turnOpen } from "../../../packages/view/src/asks"
 import { KitPage } from "./kit-page/kit-page"
@@ -175,6 +175,12 @@ type Undo = { readonly kind: "callBack"; readonly tendy: TendyId } | { readonly 
 type Toasted = { readonly notice: Notice; readonly undo: Undo | null }
 const SEATS_NOTHING = (): ReactNode => null
 
+export const ARRIVED_ELSEWHERE = "That alert came for another pairing of this phone, so it opens nothing here."
+
+export const ARRIVED_GONE = "That Tendy is no longer in the garden, so nothing was opened."
+
+const focusOpening = (focus: WindowFocus, opens: boolean): WindowFocus => (opens ? focus : { focused: focus.focused, onFocus: () => () => {} })
+
 const ASKS_REGION = "asks"
 
 const INERT_SEATS: Seats = { beside: NOTHING_BESIDE, outlet: SEATS_NOTHING, theme: SEATS_NOTHING, steps: SEATS_NOTHING, toast: SEATS_NOTHING }
@@ -292,7 +298,8 @@ const WALKING_ON: Readonly<Record<ScreenKind, Walking>> = {
 function Shell(props: ShellProps) {
   const { client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, ordering, layout, steps, behind, platform } = props
   const reach = useReach()
-  const { offered, tellsTheLine } = reach
+  const { offered, tellsTheLine, arrivals, opensAskedOnFocus } = reach
+  const alertFocus = useMemo(() => (alerts.kind === "none" ? null : focusOpening(alerts.focus, opensAskedOnFocus)), [alerts, opensAskedOnFocus])
   const reached = lost === null
   const frame = useMemo(() => frameFor(offered, reached), [offered, reached])
   const calling = useMemo(() => new Set(asksCalling(data).map((ask) => ask.id)), [data])
@@ -374,6 +381,15 @@ function Shell(props: ShellProps) {
     setTalkWanted(null)
     wantedTalk.open()
   }, [wantedTalk])
+  const arrived = useSyncExternalStore(arrivals.watch, arrivals.next)
+  useEffect(() => {
+    if (arrived === null) return
+    arrivals.taken(arrived)
+    if (arrived.kind === "home") return tabs.open(HOME)
+    if (arrived.kind === "elsewhere") return setNotice({ words: ARRIVED_ELSEWHERE, tone: "info" })
+    if (!data.tendies.some((one) => one.id === arrived.tendy)) return setNotice({ words: ARRIVED_GONE, tone: "info" })
+    tabs.open(arrived.tendy === home.id ? HOME : { kind: "tendy", tendy: arrived.tendy })
+  }, [arrived])
   const startingIn = starting === null ? null : (data.tendies.find((each) => each.id === starting.parent) ?? null)
 
   const said = (called: Answer | Refused | Waits): void => setRefusal(noticeOf(called))
@@ -405,7 +421,7 @@ function Shell(props: ShellProps) {
     toast: () => (
       <>
         <RefusalStrip notice={toast === null ? null : toast.notice} press={toast === null || toast.undo === null ? null : pressOf(toast.undo)} onGone={() => setNotice(null)} />
-        {alerts.kind === "none" ? null : (
+        {alerts.kind === "none" || alertFocus === null ? null : (
           <AskNotices
             asks={data.asks}
             quiet={(ask) => !calling.has(ask.id)}
@@ -413,7 +429,7 @@ function Shell(props: ShellProps) {
             nameOf={(tendy) => nameIn(data, tendy)}
             inView={new Set(panesOf(tabs.tabs.workspace.panes).flatMap((leaf) => shownTendy(leaf.active, home.id)))}
             notifier={alerts.notifier}
-            focus={alerts.focus}
+            focus={alertFocus}
             still={leaves.still()}
             onOpenTendy={(tendy) => tabs.open(tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy })}
             onOpenAll={() => tabs.open({ kind: "home" })}

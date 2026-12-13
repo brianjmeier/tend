@@ -95,3 +95,22 @@ fn the_page_is_handed_the_link_the_app_was_opened_with_once() {
     assert_eq!(asked(&app, "opened_link"), serde_json::json!(PAIRING));
     assert_eq!(asked(&app, "opened_link"), serde_json::Value::Null);
 }
+
+#[test]
+fn the_phone_accepts_only_the_surface_operations_it_offers() {
+    use tend_window::phone::SurfaceRequest;
+    for request in [r#"{"kind":"read"}"#, r#"{"kind":"pin","id":"t-moss","name":"Moss"}"#, r#"{"kind":"ack","id":"share"}"#, r#"{"kind":"push","on":true}"#, r#"{"kind":"bubble","on":false}"#, r#"{"kind":"clear"}"#] {
+        let read = serde_json::from_str::<SurfaceRequest>(request).expect("an offered action");
+        assert_eq!(serde_json::to_value(read).expect("a request"), serde_json::from_str::<serde_json::Value>(request).expect("fixture"));
+    }
+    for request in [r#"{"kind":"share","text":"go"}"#, r#"{"kind":"pin","name":"Moss"}"#, r#"{"kind":"push","on":true,"token":"someone"}"#] {
+        assert!(serde_json::from_str::<SurfaceRequest>(request).is_err());
+    }
+}
+
+#[test]
+fn the_native_launch_targets_never_replace_a_pairing_offer() {
+    let opened = Opened::default();
+    opened.keep(vec![url(PAIRING), url("tend://pinned"), url("tend://ask?ticket=opaque")]);
+    assert_eq!(opened.take().as_deref(), Some(PAIRING));
+}

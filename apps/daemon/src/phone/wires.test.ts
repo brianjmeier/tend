@@ -13,7 +13,7 @@ import priorKept from "./test-support/wire-0-1-76/kept-names.json"
 import priorPage from "./test-support/wire-0-1-76/transcript-page.json"
 import priorRow from "./test-support/wire-0-1-76/transcript-row.json"
 import { MARK_0_1_76, PROVEN_ON, WIRE_0_1_76 } from "./wire-0-1-76"
-import { phoneWires } from "./wires"
+import { BEFORE_PUSH, phoneWires } from "./wires"
 
 const JSON_TYPE: readonly (readonly [string, string])[] = [["content-type", "application/json"]]
 
@@ -49,16 +49,22 @@ test("0.1.76's mark is worked out from 0.1.76's own fixtures on today's wire, so
   const answered = answersOf(priorAnswers)
   const prior: WireParts = {
     ...THIS_WIRE,
-    calls: Object.fromEntries(Object.entries(THIS_WIRE.calls).map(([name, call]) => [name, { input: call.input, answer: answered[name] }])),
+    calls: Object.fromEntries(Object.entries(THIS_WIRE.calls).filter(([name]) => Object.hasOwn(answered, name)).map(([name, call]) => [name, { input: call.input, answer: answered[name] }])),
     shapes: { ...WIRE_SHAPES, data: priorData, "live-line": priorLive, "transcript-page": priorPage, "transcript-row": priorRow },
   }
   expect([wireMarkOf(prior), MARK_0_1_76]).toEqual(["36q4hnmhriyto", "36q4hnmhriyto"])
 })
 
+test("the last phone wire differs only by the three additions", () => {
+  const added = ["phone.push", "person.activity", "shares.receive"]
+  const calls = Object.fromEntries(Object.entries(THIS_WIRE.calls).filter(([name]) => !added.includes(name)))
+  expect(wireMarkOf({ ...THIS_WIRE, calls })).toBe(BEFORE_PUSH)
+})
+
 test("the 0.1.76 answers are proven on exactly this wire: a phone that does not ask is served them only here, and any other wire serves its own to every phone", () => {
   const here = phoneWires(WIRE_MARK)
   const moved = phoneWires("aaaaaaaaaaaaa")
-  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "n6jqaehej3aug", true, false, true, false])
+  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "enliaz2yywdp6", true, false, true, false])
 })
 
 test("health on 0.1.76's wire names 0.1.76's mark and keeps the rest, and on this wire is the daemon's own", () => {
@@ -70,7 +76,7 @@ test("health on 0.1.76's wire names 0.1.76's mark and keeps the rest, and on thi
 test("every call a phone makes is answered on 0.1.76's wire as 0.1.76 answered it", () => {
   const now = answersOf(currentAnswers)
   const then = answersOf(priorAnswers)
-  const names = [...PHONE_CALLS].sort()
+  const names = [...PHONE_CALLS].filter((name) => Object.hasOwn(then, name)).sort()
   expect(names.map((name) => [name, bodyOf(WIRE_0_1_76.served(`/v1/rpc/${name}`, whole(200, now[name])))])).toEqual(names.map((name) => [name, then[name]]))
 })
 

@@ -4,17 +4,23 @@ import type { Client } from "../../../../packages/client/src/index"
 import { forgetPairing, keepPairing, keptPairing, linkRead, pairFrom, unpairFrom, type Keep, type Pairing, type Unpaired } from "../../../../packages/client/src/pairing"
 import { relayClient, type RelayClient, type RelayReach, type RelayState } from "../../../../packages/client/src/relay"
 import type { WireOurs } from "../../../../packages/protocol/src/wire"
+import { openTicket, pushKey } from "../../../../packages/protocol/src/notifications"
+import { HOME_NAME } from "../../../../packages/view/src/index"
 import { phoneWordsFor, type Held, type LineShown, type Offer, type OfferPress, type Named, type OfferShown, type Pairing as PairingProgress, type PhoneWords, type Progress } from "../../../../packages/view/src/phone-line"
-import type { Clock } from "../../../../packages/world/src/index"
+import type { Clock, Cryptography } from "../../../../packages/world/src/index"
 import type { Every } from "../conversation/transcript"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FOCUS_RING, Press, pressClass, type PressKind } from "../kit/primitives"
-import { relayReach, type GardenReach } from "../kit/offered"
+import { nativeReach, NO_NATIVE, type Arrival, type GardenReach, type NativePhone } from "../kit/offered"
 import { PairingCode } from "../settings/pairing-code"
+import { heldArrivals, type HeldArrivals } from "./arrivals"
+import { ShareSheet, SURFACE_EVERY_MS, TendyBubble, usePushTold } from "./native"
+import { openedOf, type Asked, type Pin, type Surface, type SurfaceAsk, type SurfaceRead } from "./surface"
 
 export type Links = {
   readonly take: () => Promise<string | null>
   readonly shown: (again: () => void) => () => void
+  readonly surface: Surface
 }
 
 export type PhoneAppProps = {
@@ -144,13 +150,39 @@ const useTicking = (clock: Clock, every: Every, state: RelayState): number => {
   return now
 }
 
-function Paired({ words, client, pairing, clock, every, garden, onForget, onLeave }: { readonly words: PhoneWords; readonly client: RelayClient; readonly pairing: Pairing; readonly clock: Clock; readonly every: Every; readonly garden: PhoneAppProps["garden"]; readonly onForget: () => void; readonly onLeave: () => Promise<void> }) {
+const pinnedArrival = (pin: Pin | null): Arrival => (pin === null ? { kind: "home" } : { kind: "tendy", tendy: pin.id })
+
+type PairedProps = {
+  readonly words: PhoneWords
+  readonly client: RelayClient
+  readonly pairing: Pairing
+  readonly crypto: Cryptography
+  readonly clock: Clock
+  readonly every: Every
+  readonly garden: PhoneAppProps["garden"]
+  readonly native: NativePhone
+  readonly onShown: Links["shown"]
+  readonly arrivals: HeldArrivals
+  readonly onAsk: (ask: SurfaceAsk) => Promise<Asked>
+  readonly onForget: () => void
+  readonly onLeave: () => Promise<void>
+}
+
+function Paired({ words, client, pairing, crypto, clock, every, garden, native, arrivals, onShown, onAsk, onForget, onLeave }: PairedProps) {
   const state = useSyncExternalStore(client.watch, client.state)
   const now = useTicking(clock, every, state)
   const [seen, setSeen] = useState(false)
   if (state.kind === "up" && !seen) setSeen(true)
   const shown = words.line(state, now)
-  const reach = useMemo(() => relayReach({ name: pairing.name, relay: pairing.relay, words, forget: onLeave }), [pairing, words, onLeave])
+  const read = native.kind === "native" ? native.read : null
+  const keyOf = useCallback(() => pushKey(crypto, pairing.key.secret, pairing.device), [crypto, pairing])
+  const pushFailure = usePushTold(client, state.kind === "up", read === null ? null : read.push, keyOf)
+  const [later, setLater] = useState<string | null>(null)
+  useEffect(() => later === null ? undefined : onShown(() => setLater(null)), [later, onShown])
+  const share = read === null || read.share === null || read.share.id === later ? null : read.share
+  const pin = read === null ? null : read.pin
+  const bubbled = read !== null && read.platform === "ios" && read.bubble
+  const reach = useMemo(() => nativeReach({ name: pairing.name, relay: pairing.relay, words, forget: onLeave }, native.kind === "native" ? { ...native, pushFailure } : native, arrivals), [pairing, words, onLeave, native, arrivals, pushFailure])
   if (!seen && shown !== null)
     return (
       <main data-app="" data-phone-line="" className={cx(SAFE_PAGE, "flex flex-col justify-center gap-3")}>
@@ -161,6 +193,8 @@ function Paired({ words, client, pairing, clock, every, garden, onForget, onLeav
   return (
     <>
       {garden(client, reach)}
+      {bubbled ? <TendyBubble name={pin === null ? HOME_NAME : pin.name} onOpen={() => arrivals.hand(pinnedArrival(pin))} /> : null}
+      {share === null ? null : <ShareSheet key={share.id} share={share} client={client} onAck={(id) => onAsk({ kind: "ack", id })} onLater={() => setLater(share.id)} />}
       {shown === null ? null : (
         <section data-phone-line="" aria-label={shown.title} className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-2 border-t border-line-strong bg-surface px-5 pt-4 pb-[max(env(safe-area-inset-bottom),16px)] text-ink">
           <LineWords shown={shown} heading="h2" onTry={client.again} onPair={onForget} />
@@ -223,6 +257,50 @@ export function PhoneApp({ keep, reach, ours, named, links, clock, every, garden
   const [arrived, setArrived] = useState<ArrivedLink | null>(null)
   const [client, setClient] = useState<RelayClient | null>(null)
   const paired = pairing !== null
+  const { surface } = links
+  const [native, setNative] = useState<SurfaceRead | null>(null)
+  const arrivals = useMemo(heldArrivals, [pairing])
+  const latest = useRef({ pairing, arrivals })
+  latest.current = { pairing, arrivals }
+  const nativeHeld = useRef("")
+
+  const openedNative = useCallback(
+    async (link: string, pin: Pin | null): Promise<void> => {
+      const { pairing: at, arrivals: to } = latest.current
+      const asked = openedOf(link)
+      if (at === null || asked.kind === "none") return
+      if (asked.kind === "pinned") return to.hand(pinnedArrival(pin))
+      const tendy = await openTicket(reach.crypto, await pushKey(reach.crypto, at.key.secret, at.device), asked.ticket)
+      if (latest.current.pairing === at) to.hand(tendy === null ? { kind: "elsewhere" } : { kind: "tendy", tendy })
+    },
+    [reach],
+  )
+
+  const readNative = useCallback(async (): Promise<void> => {
+    const read = await surface.read()
+    if (read === null) return
+    const held: SurfaceRead = { ...read, open: null }
+    const heldText = JSON.stringify(held)
+    if (heldText !== nativeHeld.current) {
+      nativeHeld.current = heldText
+      setNative(held)
+    }
+    if (read.open !== null) void openedNative(read.open, read.pin)
+    if (latest.current.pairing === null && read.pin !== null) void surface.ask({ kind: "clear" })
+  }, [surface, openedNative])
+
+  const askNative = useCallback(
+    async (ask: SurfaceAsk): Promise<Asked> => {
+      const said = await surface.ask(ask)
+      await readNative()
+      return said
+    },
+    [surface, readNative],
+  )
+
+  const nativePhone = useMemo<NativePhone>(() => (native === null ? NO_NATIVE : { kind: "native", pushFailure: null, read: native, ask: askNative }), [native, askNative])
+
+  useEffect(() => every(SURFACE_EVERY_MS, () => void readNative()), [every, readNative])
 
   const flight = useRef<AbortController | null>(null)
 
@@ -250,11 +328,12 @@ export function PhoneApp({ keep, reach, ours, named, links, clock, every, garden
         const written = keepPairing(keep, outcome.pairing)
         if (written.kind === "refused") return show({ kind: "ended", ended: { kind: "unkept", why: written.why } })
         const left = replacing.kind === "instead" ? await leftBefore(replacing.old, clock) : "confirmed"
+        if (replacing.kind === "instead") await askNative({ kind: "clear" })
         show(left === "confirmed" ? null : { kind: "unconfirmed" })
         setPairing(outcome.pairing)
       })
     },
-    [clock, keep, name, ours, reach],
+    [clock, keep, name, ours, reach, askNative],
   )
 
   useEffect(() => () => flight.current?.abort(), [])
@@ -280,22 +359,25 @@ export function PhoneApp({ keep, reach, ours, named, links, clock, every, garden
   }, [pairing, reach, ours, words])
 
   useEffect(() => {
-    const opened = (): void =>
+    const opened = (): void => {
       void links.take().then((link) => {
         if (link !== null) linkArrived(link)
       })
+      void readNative()
+    }
     opened()
     return links.shown(() => {
       opened()
       client?.again()
     })
-  }, [links, linkArrived, client])
+  }, [links, linkArrived, client, readNative])
 
   const forget = useCallback((): void => {
     forgetPairing(keep)
     setArrived(null)
     setPairing(null)
-  }, [keep])
+    void askNative({ kind: "clear" })
+  }, [keep, askNative])
 
   const leave = useCallback(async (): Promise<void> => {
     const left = client === null ? "unconfirmed" : await unpairFrom(client, clock)
@@ -326,7 +408,7 @@ export function PhoneApp({ keep, reach, ours, named, links, clock, every, garden
   if (client === null) return null
   return (
     <>
-      <Paired key={pairing.device + pairing.route} words={words} client={client} pairing={pairing} clock={clock} every={every} garden={garden} onForget={forget} onLeave={leave} />
+      <Paired key={pairing.device + pairing.route} words={words} client={client} pairing={pairing} crypto={reach.crypto} clock={clock} every={every} garden={garden} native={nativePhone} arrivals={arrivals} onShown={links.shown} onAsk={askNative} onForget={forget} onLeave={leave} />
       {offerSheet}
     </>
   )

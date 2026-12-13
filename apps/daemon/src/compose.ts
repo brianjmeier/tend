@@ -110,6 +110,8 @@ import { openTendies, type Tendies } from "./tendies/index"
 import { snoozesShown } from "./tendies/snoozes"
 import { movesKept, movesOn } from "./tendies/moves"
 import { homeCopy } from "./tendies/home-copy"
+import { onceShared, receiveShare } from "./phone/shares"
+import { activity } from "./phone/notifications"
 import { FAR_ZONE, zonesTold } from "./machines/zone"
 import { FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY, homeGated, homeMoves, homeWritesGate, unlinkMovingWords } from "./tendies/home-move"
 import { releaseMinutes, RELEASE_OPTIONS, releasing, NEVER_RELEASED } from "./tendies/release"
@@ -1141,6 +1143,15 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return why === null ? start() : refused("invalid", why)
   }
   const relayHere = relayRunner({ processes: world.processes, program: world.program, code: sdk, port: RELAY_HERE_PORT, changed: () => changes.touch(), report })
+  const shareOnce = onceShared(appliedOn({ files: world.files, under: `${under}/phone/shares`, report, machine }), machine, world.crypto)
+  const presence = activity(world.clock)
+  const elsewhere = activity(world.clock)
+  const activeHere = async (signal: AbortSignal, from: MachineId | null): Promise<void> => {
+    await Promise.all(machines.reaches().map(async (on) => {
+      const link = machines.link(on)
+      if (on !== from && link !== null && link.state().kind === "connected") await link.request(world.ids.mint(), TEND_HAND, "person.active", null, signal)
+    }))
+  }
   const phoneHere = phone({ world, folder: `${under}/phone/seal-${SEAL_VERSION}`, serve: (arrived) => door(arrived), app, relayHere, changed: () => changes.touch(), report })
   const table: readonly Handler[] = [
     procedure("roles.list", "app", async () => registry().roles()),
@@ -1201,6 +1212,22 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("phone.devices", "app", () => phoneHere.devices()),
       procedure("phone.revoke", "app", (input) => phoneHere.revoke(input.device)),
       procedure("phone.rekey", "app", () => phoneHere.rekey()),
+      procedure("person.activity", "app", async (input, _as, signal) => {
+        if (input.kind === "check") return { active: elsewhere.active() }
+        presence.touch()
+        if (input.kind === "phone") elsewhere.touch()
+        await activeHere(signal, null)
+        return { active: true }
+      }),
+      procedure("phone.push", "app", async () => refused("invalid", "A phone registers notifications on its own paired line.")),
+      procedure("shares.receive", "app", async (input, _as, signal) => {
+        const home = roster.root()
+        const entry = home === null ? null : getTendy(roster.roster(), home)
+        if (entry === null) return refused("unreachable", "Home is not available yet. Try sharing again when Home is connected.")
+        return shareOnce(input, () => receiveShare(input, held.holds(entry).tools,
+          (toolkit, call, data) => running.run(toolkit, call, data, signal),
+          (body, key) => letters.send(TEND_HAND, entry.id, body, key, ABOUT_NOTHING)))
+      }),
       procedure("phone.unpair", "app", async () => refused("invalid", UNPAIRS_ITSELF)),
       reading("stored.read", "app", async (input) => stored.read(input.key)),
       procedure("stored.write", "app", (input) => stored.write(input.key, input.value)),
@@ -1395,6 +1422,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     [FAR_HOME]: async (_by, input) => ({ kind: "answered", value: await moves.take(input) }),
     [FAR_HOME_BACK]: async (_by, input, _signal, from) => ({ kind: "answered", value: await moves.callBack(input, from) }),
     [FAR_HOME_COPY]: async (_by, input) => ({ kind: "answered", value: await copy.keep(input) }),
+    "person.active": async (_by, _input, signal, from) => {
+      presence.touch()
+      elsewhere.touch()
+      if (here.kind === "dialing") await activeHere(signal, from)
+      return { kind: "answered", value: null }
+    },
     [FAR_ZONE]: async (_by, input) => ({ kind: "answered", value: await zones.take(input) }),
     [FAR_LISTED]: async (_by, _input, _signal, from) => {
       const listed = listedAt()
@@ -1460,6 +1493,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   runtime.scope("serve").own(async () => phoneHere.stop())
   runtime.scope("serve").own(() => relayHere.stop())
   ownTask(runtime.scope("serve"), "following whether the phone is on", report, (signal) => eachChange(changes, () => phoneHere.turn(phoneTurnOf(valueOf(settings.here(PHONE_ON)), valueOf(settings.here(PHONE_RELAY)), valueOf(settings.here(PHONE_RELAY_HERE)))), signal))
+  const notify = phoneHere.notifyWhenIdle(presence.active)
+  ownTask(runtime.scope("serve"), "following questions for paired phones", report, (signal) => eachChange(changes, async () => {
+    notify(() => joinedData().asks, (task) => ownTask(runtime.scope("serve"), "notifying a phone of a question", report, task))
+  }, signal))
   await asks.resume()
   await proposals.resume()
   await steps.next("the revive")

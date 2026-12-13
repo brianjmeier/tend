@@ -33,6 +33,7 @@ import { TendyId } from "../../../../packages/protocol/src/index"
 import { PHONE_REVOKED } from "../../../../packages/protocol/src/phone"
 import { pageFor, PHONE_SHOWN, shownIn, startOf, WINDOW_SHOWN } from "./start"
 import { devPhoneShell } from "./dev-shell"
+import { NO_SURFACE } from "./surface"
 import type { Shell } from "../shell-bridge"
 import { fakeVisibility } from "../../test-support/visibility"
 import { memoryNotes } from "../../test-support/starts"
@@ -72,10 +73,11 @@ const fakeLinks = (): FakeLinks => {
       held = link
     },
     front: () => shown.forEach((again) => again()),
+    surface: NO_SURFACE,
   }
 }
 
-const PHONE_LINKS: Links = { take: async () => null, shown: () => () => {} }
+const PHONE_LINKS: Links = { take: async () => null, shown: () => () => {}, surface: NO_SURFACE }
 
 const garden = (client: Client, reach: GardenReach) => (
   <GardenApp
@@ -637,7 +639,7 @@ const phoneShell = (opened: () => string | null) => {
 }
 
 describe("the page in the phone app's shell", () => {
-  test("asks the shell only what kind it is and the link it was opened with, never draws a refusal, and pairs from that link to the garden on the press", async () => {
+  test("asks the shell only what kind it is, the link it was opened with and its native surfaces, never draws a refusal, and pairs from that link to the garden on the press", async () => {
     const fake = fakeWorld(FAKE_START)
     const daemon = await sceneDaemon(fake, { reachable: true, script: SCRIPT, stream: [fixture()], live: [] }, [])
     let link: string | null = daemon.link
@@ -651,7 +653,7 @@ describe("the page in the phone app's shell", () => {
     render(<PhoneApp keep={memoryKeep()} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} named={{ name: "iPhone", device: "phone" }} links={start.links} clock={fake.clock} every={() => () => {}} garden={garden} />)
     await pairPressed()
     await waitFor(() => expect(gardenShown()).toBe(true))
-    expect([...new Set(asked.map((one) => one.command))].sort()).toEqual(["opened_link", "shell_kind"])
+    expect([...new Set(asked.map((one) => one.command))].sort()).toEqual(["opened_link", "phone_surface", "shell_kind"])
     expect([channels(), document.body.textContent?.includes("not allowed")]).toEqual([0, false])
   })
 

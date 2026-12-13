@@ -1,4 +1,5 @@
-import { at, decodeWith, list, struct, text, type At } from "../../../../packages/protocol/src/decode"
+import { pushChoice, type PushChoice } from "../../../../packages/protocol/src/notifications"
+import { at, decodeWith, filledSince, list, struct, text, type At } from "../../../../packages/protocol/src/decode"
 import { deviceKey, deviceNameRefusal, PAIRING_CODE_LETTERS, PAIRING_MINUTES, type CodeEnded, type DeviceKey, type PhoneDevice } from "../../../../packages/protocol/src/phone"
 import { fromBase64Url } from "../../../../packages/protocol/src/keys"
 import { sealFingerprint } from "../../../../packages/protocol/src/seal"
@@ -10,9 +11,9 @@ export const SEEN_EVERY_MS = 60_000
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
 
-export type Device = PhoneDevice & { readonly key: DeviceKey }
+export type Device = PhoneDevice & { readonly key: DeviceKey; readonly push: PushChoice }
 
-const device = struct<Device>({ id: text, name: text, paired: at, seen: at, key: deviceKey })
+const device = struct<Device>({ id: text, name: text, paired: at, seen: at, key: deviceKey, push: pushChoice })
 
 export type Code = { readonly code: string; readonly ends: number }
 
@@ -27,6 +28,7 @@ export type Devices = {
   known(key: DeviceKey): Promise<Device | null>
   holds(id: string): boolean
   seen(id: string): Promise<void>
+  subscribe(id: string, push: PushChoice): Promise<boolean>
   revoke(id: string): Promise<boolean>
   forgetAll(): Promise<void>
 }
@@ -49,7 +51,7 @@ const readDevices = async (files: World["files"], folder: string): Promise<reado
     if (error instanceof FileError && error.kind === "missing") return []
     throw error
   }
-  const read = decodeWith(list(device), JSON.parse(new TextDecoder().decode(bytes)))
+  const read = decodeWith(list(filledSince({ push: { kind: "off" } }, device)), JSON.parse(new TextDecoder().decode(bytes)))
   if (read.kind === "refused") throw new Error(`${devicesAt(folder)} does not hold the paired phones: ${read.why}`)
   return read.value
 }
@@ -136,7 +138,7 @@ export const devices = async (world: Pick<World, "clock" | "crypto" | "files" | 
       const why = tried(code)
       if (why !== null) return { kind: "refused", why }
       const at = stamp()
-      const paired: Device = { id, name: namedApart(id, name), paired: at, seen: at, key }
+      const paired: Device = { id, name: namedApart(id, name), paired: at, seen: at, key, push: { kind: "off" } }
       if (live !== null) live.usedBy = paired.name
       kept = [...kept.filter((one) => one.id !== id), paired]
       await write()
@@ -152,6 +154,20 @@ export const devices = async (world: Pick<World, "clock" | "crypto" | "files" | 
       if (one === undefined || world.clock.now() - Date.parse(one.seen) < SEEN_EVERY_MS) return
       kept = kept.map((each) => (each.id === id ? { ...each, seen: stamp() } : each))
       await write()
+    },
+    subscribe: async (id, push) => {
+      const existing = kept.find((one) => one.id === id)
+      if (!existing) return false
+      const current = existing.push
+      if (push.kind === "off" && current.kind === "off") return true
+      if (push.kind !== "off" && current.kind === push.kind && current.key === push.key && current.token === push.token) return true
+      kept = kept.map((one) => {
+        if (one.id === id) return { ...one, push }
+        if (push.kind !== "off" && one.push.kind === push.kind && one.push.token === push.token) return { ...one, push: { kind: "off" } }
+        return one
+      })
+      await write()
+      return true
     },
     revoke: async (id) => {
       if (!kept.some((one) => one.id === id)) return false

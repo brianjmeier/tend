@@ -39,6 +39,7 @@ import { paletteHistory, paletteRun } from "./palette-history"
 import { download, downloadOf, givenAfter, givenListing, givenPiece, givenRead } from "./given"
 import { terminalLease, terminalOpened, terminalOpening, terminalRead, terminalWriting } from "./terminals"
 import { committing } from "./update"
+import { pushChoice } from "./notifications"
 import { deviceOn, pairing, phoneDevice, phoneOn, phoneShown } from "./phone"
 import { storedChange, storedFact, storedNext, storedOf, storedWrite } from "./stored"
 
@@ -418,6 +419,9 @@ export const PROCEDURES = {
   "phone.devices": procedure(phoneOn, list(phoneDevice), itsMachine, unkept),
   "phone.revoke": procedure(deviceOn, answer, itsMachine, unkept),
   "phone.rekey": procedure(phoneOn, answer, itsMachine, unkept),
+  "phone.push": procedure(pushChoice, answer, daemon, unkept),
+  "person.activity": procedure(struct({ kind: words<"phone" | "window" | "check">(["phone", "window", "check"]) }), struct({ active: flag }), daemon, unkept),
+  "shares.receive": procedure(struct({ id: SayId, text: refined(text, (value) => value.trim() !== "" && value.length <= 32768 ? null : "share between 1 and 32768 characters") }), answer, theRoot, unkept),
   "phone.unpair": procedure(noInput, answer, daemon, unkept),
   "stored.read": procedure(storedOf, storedFact, daemon, unkept),
   "stored.write": procedure(storedWrite, answer, daemon, unkept),

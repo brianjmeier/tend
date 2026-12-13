@@ -1506,6 +1506,9 @@
       "rekeyed": "abcdefghijklmnopqrstuvwxyz234567"
     }
   },
+  "phone.push": { "kind": "done", "done": { "push": "off" } },
+  "person.activity": { "active": true },
+  "shares.receive": { "kind": "done", "done": { "mailed": "t-home" } },
   "phone.unpair": {
     "kind": "done",
     "done": {

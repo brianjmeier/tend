@@ -93,3 +93,24 @@ test("the last code keeps how it ended: used by a named phone, spent by wrong tr
   store.start()
   expect([before, live, used, spent, expired, store.ended()]).toEqual([null, null, { kind: "used", device: "iPhone" }, { kind: "spent", tries: PAIRING_TRIES }, { kind: "expired" }, null])
 })
+
+test("the endpoint follows the pairing, survives restart and is removed on rotation, revoke or re-pair", async () => {
+  const fake = fakeWorld(FAKE_START)
+  const first = await keyOf(fake)
+  const store = await devices(fake.world, FOLDER)
+  await pairedAs(store, first, "phone")
+  const id = store.list()[0]!.id
+  const push = { kind: "fcm", key: "A".repeat(43), token: "fcm-token" } as const
+  await store.subscribe(id, push)
+  const next = await devices(fake.world, FOLDER)
+  expect(next.list()[0]!.push).toEqual(push)
+  await pairedAs(next, await keyOf(fake), "second")
+  const second = next.list()[1]!.id
+  await next.subscribe(second, push)
+  expect(next.list().map((d) => d.push)).toEqual([{ kind: "off" }, push])
+  await next.revoke(second)
+  expect(await next.subscribe(second, push)).toBe(false)
+  await next.subscribe(id, push)
+  await pairedAs(next, first, "same")
+  expect((await devices(fake.world, FOLDER)).list().map((d) => d.push)).toEqual([{ kind: "off" }])
+})

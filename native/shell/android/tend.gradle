@@ -1,0 +1,23 @@
+def here = buildscript.sourceFile.parentFile
+def firebase = [
+    google_app_id: System.getenv("TEND_FIREBASE_APP_ID"),
+    google_api_key: System.getenv("TEND_FIREBASE_API_KEY"),
+    project_id: System.getenv("TEND_FIREBASE_PROJECT_ID"),
+    gcm_defaultSenderId: System.getenv("TEND_FIREBASE_SENDER_ID"),
+]
+def hasPush = firebase.values().every { it }
+
+android {
+    sourceSets.main.java.srcDir(new File(here, "src/main/java"))
+    sourceSets.main.assets.srcDir(new File(here, "../../../apps/app/src/face/assets"))
+    sourceSets.main.res.srcDir(new File(here, "src/main/res"))
+    if (hasPush) {
+        buildFeatures.resValues = true
+        sourceSets.main.java.srcDir(new File(here, "src/firebase/java"))
+        firebase.each { name, value -> defaultConfig.resValue("string", name, value) }
+    }
+}
+
+dependencies {
+    if (hasPush) implementation("com.google.firebase:firebase-messaging:24.1.0")
+}

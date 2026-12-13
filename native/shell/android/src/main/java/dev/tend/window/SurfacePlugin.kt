@@ -1,0 +1,66 @@
+package dev.tend.window
+
+import androidx.annotation.Keep
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.os.Build
+import android.webkit.WebView
+import app.tauri.PermissionState
+import app.tauri.annotation.Command
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
+import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
+import app.tauri.plugin.Plugin
+
+@Keep
+@TauriPlugin(permissions = [Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications")])
+class SurfacePlugin(private val activity: Activity) : Plugin(activity) {
+  override fun load(webView: WebView) {
+    BubbleActivity.garden = java.lang.ref.WeakReference(webView)
+    Surface.start(activity)
+    Surface.opened(activity, activity.intent)
+  }
+
+  override fun onNewIntent(intent: Intent) = Surface.opened(activity, intent)
+
+  @Command
+  fun surface(invoke: Invoke) {
+    val asked = invoke.getArgs()
+    try {
+      when (asked.text("kind")) {
+        "read" -> invoke.resolve(Surface.read(activity))
+        "ack" -> done(invoke) { Surface.ack(activity, asked.text("id")) }
+        "pin" -> done(invoke) { Surface.pin(activity, asked.text("id"), asked.text("name")) }
+        "bubble" -> asked.flag("on").let { on -> Surface.bubble(activity, on); withNotifications(invoke, on) }
+        "push" -> asked.flag("on").let { on -> Surface.push(activity, on); withNotifications(invoke, on) }
+        "clear" -> done(invoke) { Surface.clear(activity) }
+        else -> invoke.reject("unknown surface request")
+      }
+    } catch (refused: IllegalArgumentException) {
+      invoke.reject(refused.message)
+    }
+  }
+
+  private fun done(invoke: Invoke, work: () -> Unit) {
+    work()
+    invoke.resolve(JSObject())
+  }
+
+  private fun withNotifications(invoke: Invoke, wanted: Boolean) {
+    if (wanted && Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
+      requestPermissionForAlias("notifications", invoke, "notified")
+      return
+    }
+    notified(invoke)
+  }
+
+  @PermissionCallback
+  fun notified(invoke: Invoke) = done(invoke) { Surface.refresh(activity) }
+
+  private fun JSObject.text(key: String): String = opt(key) as? String ?: throw IllegalArgumentException("$key must be a string")
+
+  private fun JSObject.flag(key: String): Boolean = opt(key) as? Boolean ?: throw IllegalArgumentException("$key must be true or false")
+}

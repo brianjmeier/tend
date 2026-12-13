@@ -6,7 +6,7 @@ import type { PhoneWire } from "./wires"
 export const MARK_0_1_76 = "36q4hnmhriyto"
 
 // The wire these answers are worked out from. On any other, the door serves every phone its own wire, so an older phone is told it is out of date.
-export const PROVEN_ON = "n6jqaehej3aug"
+export const PROVEN_ON = "enliaz2yywdp6"
 
 type ToolRow = Extract<TranscriptRow, { readonly kind: "tool" }>
 type ToolRowThen = Omit<ToolRow, "called" | "edits"> & { readonly edits: Pick<ToolRow["edits"], "files" | "cut"> }
@@ -141,8 +141,10 @@ const streamThen =
     return { ...served, lines: linesThen(served.lines, linesAs()) }
   }
 
+export const healthFor = (mark: string) => wholeThen((text) => ({ ...readAs(health, "the daemon's health", text), wire: mark }))
+
 const ANSWERED: Readonly<Record<string, (served: Served) => Served>> = {
-  [HEALTH_PATH]: wholeThen((text) => ({ ...readAs(health, "the daemon's health", text), wire: MARK_0_1_76 })),
+  [HEALTH_PATH]: healthFor(MARK_0_1_76),
   "/v1/rpc/tendies.transcript": wholeThen((text) => pageThen(readAs(transcriptPage, "a page of a transcript", text))),
   "/v1/rpc/tendies.above": wholeThen((text) => aboveThen(readAs(above, "the rows above a fork", text))),
   "/v1/live": streamThen(() => liveLineThen),

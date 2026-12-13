@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react"
 
-import { DIALING_MACHINE } from "../../../../packages/protocol/src/index"
+import { DIALING_MACHINE, type TendyId } from "../../../../packages/protocol/src/index"
 import { PHONE_CALLS } from "../../../../packages/protocol/src/phone"
 import type { Data } from "../../../../packages/view/src/index"
 import { hereMachineOf, machineWords, machineWordsAt } from "../../../../packages/view/src/machines"
@@ -8,12 +8,23 @@ import { EVERY_CALL, offeredBy, type Offered } from "../../../../packages/view/s
 import type { PhoneWords } from "../../../../packages/view/src/phone-line"
 import type { HomeElsewhere } from "../../../../packages/view/src/set-up"
 import { WHOLE_PAGES, wordsPages, type PageReader } from "../pages/book"
+import type { Asked, SurfaceAsk, SurfaceRead } from "../phone/surface"
 
 export type ThisPhone = { readonly name: string; readonly relay: string; readonly words: PhoneWords; readonly forget: () => Promise<void> }
 
 export type SettingsHeld = { readonly kind: "every" } | { readonly kind: "own"; readonly phone: ThisPhone }
 
 export type MachineNaming = (data: Pick<Data, "machines">) => (machine: string) => string
+
+export type Arrival = { readonly kind: "home" } | { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "elsewhere" }
+
+export type Arrivals = { readonly next: () => Arrival | null; readonly watch: (changed: () => void) => () => void; readonly taken: (arrival: Arrival) => void }
+
+export const NO_ARRIVALS: Arrivals = { next: () => null, watch: () => () => {}, taken: () => {} }
+
+export type NativePhone = { readonly kind: "none" } | { readonly kind: "native"; readonly pushFailure: string | null; readonly read: SurfaceRead; readonly ask: (ask: SurfaceAsk) => Promise<Asked> }
+
+export const NO_NATIVE: NativePhone = { kind: "none" }
 
 const windowMachineWords: MachineNaming = (data) => machineWordsAt(hereMachineOf(data))
 
@@ -24,22 +35,40 @@ export type GardenReach = {
   readonly homeElsewhere: HomeElsewhere | null
   readonly pages: PageReader
   readonly machineWords: MachineNaming
+  readonly arrivals: Arrivals
+  readonly native: NativePhone
+  readonly opensAskedOnFocus: boolean
 }
 
-export const WINDOW_REACH: GardenReach = { offered: offeredBy(EVERY_CALL), tellsTheLine: true, settings: { kind: "every" }, homeElsewhere: null, pages: WHOLE_PAGES, machineWords: windowMachineWords }
+export const WINDOW_REACH: GardenReach = {
+  offered: offeredBy(EVERY_CALL),
+  tellsTheLine: true,
+  settings: { kind: "every" },
+  homeElsewhere: null,
+  pages: WHOLE_PAGES,
+  machineWords: windowMachineWords,
+  arrivals: NO_ARRIVALS,
+  native: NO_NATIVE,
+  opensAskedOnFocus: true,
+}
 
 const THROUGH_THE_RELAY: Offered = offeredBy((name) => PHONE_CALLS.has(name))
 
 const phoneMachineWords = (machine: string): string => (machine === DIALING_MACHINE ? "the computer" : machineWords(machine))
 
-export const relayReach = (phone: ThisPhone): GardenReach => ({
+export const nativeReach = (phone: ThisPhone, native: NativePhone, arrivals: Arrivals): GardenReach => ({
   offered: THROUGH_THE_RELAY,
   tellsTheLine: false,
   settings: { kind: "own", phone },
   homeElsewhere: phone.words.homeElsewhere,
   pages: wordsPages(phone.words),
   machineWords: () => phoneMachineWords,
+  arrivals,
+  native,
+  opensAskedOnFocus: false,
 })
+
+export const relayReach = (phone: ThisPhone): GardenReach => nativeReach(phone, NO_NATIVE, NO_ARRIVALS)
 
 export const ReachContext = createContext<GardenReach | null>(null)
 
@@ -52,3 +81,5 @@ export const useReach = (): GardenReach => {
 export const useOffered = (): Offered => useReach().offered
 
 export const useMachineWords = (): MachineNaming => useContext(ReachContext)?.machineWords ?? windowMachineWords
+
+export const useNative = (): NativePhone => useContext(ReachContext)?.native ?? NO_NATIVE
