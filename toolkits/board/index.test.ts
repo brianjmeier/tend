@@ -793,7 +793,7 @@ describe("board.note", () => {
     const first = await noter.call("board.note", PLAN)
     const again = await noter.call("board.note", { ...PLAN, statements: 'Markdown("1. Bramblegate")' })
     const now = text()
-    expect([first.kind, again.kind, now.includes('plan = Card([Title("Order of the projects"), Markdown("1. Bramblegate")])'), now.includes("[asks, waiting, plan, page, regions]"), now.split("plan,").length, g.board(tendy).proposals]).toEqual(["done", "done", true, true, 2, []] as never)
+    expect([first.kind, again.kind, now.includes('plan = Card([Title("Order of the projects"), Markdown("1. Bramblegate")])'), now.includes("[asks, waiting, plan, page, regions, held]"), now.split("plan,").length, g.board(tendy).proposals]).toEqual(["done", "done", true, true, 2, []] as never)
   })
 
   test("on a lead's board a note stands right after Working here, and a second note stands before the first, never under its table", async () => {
@@ -805,24 +805,24 @@ describe("board.note", () => {
       return now.kind === "described" ? now.text : ""
     }
     await lead.call("board.note", PLAN)
-    const one = text().includes("[asks, waiting, regions, work, plan]")
+    const one = text().includes("[asks, waiting, regions, work, plan, held]")
     await lead.call("board.note", { ...PLAN, name: "project-order" })
     await lead.call("board.note", { ...PLAN, statements: 'Markdown("1. Bramblegate")' })
-    expect([shown.kind, one, text().includes("[asks, waiting, regions, work, projectOrder, plan]")]).toEqual(["described", true, true] as never)
+    expect([shown.kind, one, text().includes("[asks, waiting, regions, work, projectOrder, plan, held]")]).toEqual(["described", true, true] as never)
   })
 
   test("on a board with a page a second note stands before the first", async () => {
     const { noter, text } = noting()
     await noter.call("board.note", PLAN)
     await noter.call("board.note", { ...PLAN, name: "project-order" })
-    expect(text().includes("[asks, waiting, projectOrder, plan, page, regions]")).toBe(true)
+    expect(text().includes("[asks, waiting, projectOrder, plan, page, regions, held]")).toBe(true)
   })
 
   test("takes a name of words joined by -, and the same name again rewrites the one card", async () => {
     const { noter, text } = noting()
     await noter.call("board.note", { ...PLAN, name: "project-order" })
     const again = await noter.call("board.note", { ...PLAN, name: "project-order", title: "The order" })
-    expect([again.kind, text().includes('projectOrder = Card([Title("The order"), '), text().includes("[asks, waiting, projectOrder, page, regions]")]).toEqual(["done", true, true] as never)
+    expect([again.kind, text().includes('projectOrder = Card([Title("The order"), '), text().includes("[asks, waiting, projectOrder, page, regions, held]")]).toEqual(["done", true, true] as never)
   })
 
   test("is refused, saying what to pass, for a name that is not a note name or that names another part of the board, and the board keeps what it showed", async () => {

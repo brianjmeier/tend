@@ -1889,7 +1889,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
   })
 
   test("a lead's board that holds a note, or Tendies working there, does not say nothing is drawn on it, wide and narrow", async () => {
-    const NOTED = [LEAD_TEMPLATE.replace("[asks, waiting, regions, work]", "[asks, waiting, regions, plan, work]"), 'plan = Card([Title("The order"), Markdown("1. Mossfield")])'].join("\n")
+    const NOTED = [LEAD_TEMPLATE.replace("[asks, waiting, regions, work, held]", "[asks, waiting, regions, plan, work, held]"), 'plan = Card([Title("The order"), Markdown("1. Mossfield")])'].join("\n")
     const seen: unknown[] = []
     for (const widened of [true, false]) {
       for (const [who, text] of [[REED, NOTED], [MOSS, LEAD_TEMPLATE]] as const) {
@@ -2065,11 +2065,11 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     }
   }
 
-  test("Held here, the calls Safety refused and Databases are not in a garden's body, and Details in More at the head's end opens them", async () => {
+  test("Held here stands in a garden's body, while the calls Safety refused and Databases are not, and Details in More at the head's end opens them", async () => {
     mountedIn(MOSS, { stream: [detailed()], script: NO_TRANSCRIPT })
     const more = await waitFor(() => within(main()).getByRole("button", { name: /^More for Moss/ }))
     const named = (name: string) => within(main()).queryByRole("region", { name })
-    expect([named("Held here"), named("Databases"), named("Safety"), main().querySelector("header")!.contains(more)]).toEqual([null, null, null, true])
+    expect([named("Held here") !== null, named("Databases"), named("Safety"), main().querySelector("header")!.contains(more)]).toEqual([true, null, null, true])
     expect(within(main()).getByRole("button", { name: /^Open terminal/ })).toBeDefined()
     await act(async () => {
       openMenu(more)
@@ -2080,7 +2080,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
       await frame()
     })
     const opened = body().getByRole("dialog", { name: "Details" })
-    expect([within(opened).queryByRole("region", { name: "Held here" }) !== null, within(opened).getByRole("region", { name: "Databases" }).textContent?.includes("Linden"), within(opened).getByRole("region", { name: "Safety" }).textContent?.includes("make deploy-docs")]).toEqual([true, true, true])
+    expect([within(opened).queryByRole("region", { name: "Held here" }), within(opened).getByRole("region", { name: "Databases" }).textContent?.includes("Linden"), within(opened).getByRole("region", { name: "Safety" }).textContent?.includes("make deploy-docs")]).toEqual([null, true, true])
     fireEvent.click(within(opened).getByRole("button", { name: /^Close/ }))
     expect(body().queryByRole("dialog", { name: "Details" })).toBeNull()
   })

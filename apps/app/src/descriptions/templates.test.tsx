@@ -1,11 +1,11 @@
 import "../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent } from "@testing-library/react"
+import { cleanup, fireEvent, within } from "@testing-library/react"
 
 import { TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
-import { fixture, GARDEN_DESCRIPTION, HOME_DESCRIPTION, LEAD_DESCRIPTION } from "../../../../packages/view/src/fake"
+import { fixture, FIXTURE_NOW, GARDEN_DESCRIPTION, HOME_DESCRIPTION, LEAD_DESCRIPTION } from "../../../../packages/view/src/fake"
 import { GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE } from "../../../../toolkits/board/index"
 import { drawnLiveAt } from "../../test-support/descriptions/seen-live"
 
@@ -26,10 +26,10 @@ const wrenHolding = (data: Data): Data => ({ ...data, tendies: data.tendies.map(
 
 const regionsIn = (container: HTMLElement): readonly string[] => [...container.querySelectorAll("section[aria-label], section[aria-labelledby]")].map((one) => one.getAttribute("aria-label") ?? document.getElementById(one.getAttribute("aria-labelledby") ?? "")?.textContent ?? "")
 
-test("a lead's template draws no state region under the head, its Tendies' work in its body, keeps what they hold behind Details, and counts them by role nowhere", () => {
+test("a lead's template draws no state region under the head, its Tendies' work and what they hold in its body, and counts them by role nowhere", () => {
   const { view } = drawnLiveAt(LEAD_TEMPLATE, wrenHolding(fixture()), TendyId.spelled("t-moss"))
   const regions = regionsIn(view.container)
-  expect([regions.includes("State"), regions.includes("Working here"), regions.includes("Always running"), regions.includes("Held here")]).toEqual([false, true, false, false])
+  expect([regions.includes("State"), regions.includes("Working here"), regions.includes("Always running"), regions.includes("Held here")]).toEqual([false, true, false, true])
 })
 
 test("a lead's template draws the pages its Tendy wrote before the Tendies working in its garden", () => {
@@ -39,10 +39,25 @@ test("a lead's template draws the pages its Tendy wrote before the Tendies worki
   expect(page.compareDocumentPosition(working) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
 })
 
-test("a worker's template draws no state region under the head and keeps what it holds behind Details", () => {
+test("a worker's template draws no state region under the head and draws what it holds in its body", () => {
   const { view } = drawnLiveAt(GARDEN_TEMPLATE, wrenHolding(fixture()), WREN)
   const regions = regionsIn(view.container)
-  expect([regions.includes("State"), regions.includes("Held here")]).toEqual([false, false])
+  expect([regions.includes("State"), regions.includes("Held here")]).toEqual([false, true])
+})
+
+const wrenListening = (data: Data): Data => ({
+  ...data,
+  tendies: data.tendies.map((each) =>
+    each.id === WREN
+      ? { ...each, holds: { toolkits: [], listeners: [{ of: { kind: "role", id: "watch" }, every: 60_000, looked: new Date(FIXTURE_NOW - 10 * 60_000).toISOString(), acted: null, failed: { at: new Date(FIXTURE_NOW - 5 * 60_000).toISOString(), what: "crashed", why: "the pull request is gone" } }], looking: { kind: "looks" } } }
+      : each,
+  ),
+})
+
+test("a worker's board shows its listeners and their last failure with nothing opened", () => {
+  const { view } = drawnLiveAt(GARDEN_TEMPLATE, wrenListening(fixture()), WREN)
+  const held = within(view.getByRole("region", { name: "Held here" }))
+  expect([held.queryByText("Fixer · watch") !== null, held.queryByText("5m ago it crashed: the pull request is gone") !== null, view.queryByRole("dialog")]).toEqual([true, true, null])
 })
 
 test("a Fixer is handed the garden's template, whose head offers Open terminal at its end", () => {

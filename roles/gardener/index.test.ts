@@ -101,7 +101,7 @@ describe("a Gardener's one-off, such as the order of its projects and a table of
     const leadId = (started.kind === "done" ? started.done.started : "") as never
     const noted = await g.tendOf(leadId).call("board.note", ORDER)
     const shown = JSON.stringify(g.described(leadId))
-    expect([noted.kind, shown.includes('plan = Card([Title(\\"Order of the projects\\"), Markdown('), shown.includes("[asks, waiting, regions, work, plan]"), g.board(leadId).proposals]).toEqual(["done", true, true, []] as never)
+    expect([noted.kind, shown.includes('plan = Card([Title(\\"Order of the projects\\"), Markdown('), shown.includes("[asks, waiting, regions, work, plan, held]"), g.board(leadId).proposals]).toEqual(["done", true, true, []] as never)
   })
 
   test("is shown on Home's board, which has no page of its own, above the gardens growing there, with no proposal", async () => {
