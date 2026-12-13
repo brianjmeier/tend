@@ -3,6 +3,11 @@ import type { ReactNode } from "react"
 import { MarkedHead, type Mark } from "../kit/source-mark"
 import { LABEL, SUB, WRAPPED_LABEL } from "./row"
 
+export const subLine = (facts: readonly (string | null)[]): string | null => {
+  const said = facts.filter((one): one is string => one !== null)
+  return said.length === 0 ? null : said.join(" · ")
+}
+
 export function RowLabel({ label, sub }: { readonly label: string; readonly sub: ReactNode }) {
   return (
     <span data-row-label="" className={WRAPPED_LABEL}>

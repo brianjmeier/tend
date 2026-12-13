@@ -55,25 +55,25 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
       daemonView("devbox", CONNECTED, handingOf({ kind: "steady" }, { kind: "failed", why: HANDED_NOT }), null, NOW, TEST_VIEWER),
     ]
     expect(views).toEqual([
-      { words: `Running Tend b1d2, connected since ${time(AT)}`, status: { tone: "fine", words: "running" }, presses: ["stop", "restart"], ownHandOff: null },
+      { words: `Linked over ssh · Tend b1d2 · connected since ${time(AT)}`, status: { tone: "fine", words: "running" }, presses: ["stop", "restart"], ownHandOff: null },
       { words: `Stopped by you at ${time(AT)}`, status: { tone: "off", words: "stopped" }, presses: ["start"], ownHandOff: null },
       { words: "Stopping", status: { tone: "off", words: "stopping" }, presses: [], ownHandOff: null },
       { words: "Starting", status: { tone: "off", words: "starting" }, presses: [], ownHandOff: null },
       { words: "Tend did not start on devbox: the far ends socket is taken", status: { tone: "needs", words: "not running" }, presses: ["stop", "restart"], ownHandOff: null },
       { words: "Tend on devbox would not stop: the daemon with pid 4242 still holds its folder", status: { tone: "needs", words: "not running" }, presses: ["forceStop", "start"], ownHandOff: null },
-      { words: `Out of reach since ${time(AT)}: no connection could be opened`, status: { tone: "off", words: "out of reach" }, presses: ["stop", "restart"], ownHandOff: null },
+      { words: `since ${time(AT)} · no connection could be opened`, status: { tone: "off", words: "out of reach" }, presses: ["stop", "restart"], ownHandOff: null },
       { words: null, status: { tone: "fine", words: "running" }, presses: [], ownHandOff: null },
-      { words: `Running Tend b1d2, connected since ${time(AT)}`, status: { tone: "fine", words: "running" }, presses: ["stop", "restart"], ownHandOff: HANDED_NOT },
+      { words: `Linked over ssh · Tend b1d2 · connected since ${time(AT)}`, status: { tone: "fine", words: "running" }, presses: ["stop", "restart"], ownHandOff: HANDED_NOT },
     ])
   })
 
   test("a linked machine on another build than this computer says so once on its line, and one on the same build carries the build alone", () => {
     const words = (far: string, here: BuildId | null): string | null => daemonView("devbox", CONNECTED, onBuild(far), here, NOW, TEST_VIEWER).words
     expect([words("0.1.18+aaaaaaaaaaaa", HERE_REPORT.build), words("0.1.19+aaaaaaaaaaaa", HERE_REPORT.build), words("0.1.19+bbbbbbbbbbbb", HERE_REPORT.build), words("0.1.19+bbbbbbbbbbbb", null)]).toEqual([
-      `Running Tend 0.1.18, another build than this computer (0.1.19), connected since ${time(AT)}`,
-      `Running Tend 0.1.19, the same version as this computer but another build, connected since ${time(AT)}`,
-      `Running Tend 0.1.19, connected since ${time(AT)}`,
-      `Running Tend 0.1.19, connected since ${time(AT)}`,
+      `Linked over ssh · Tend 0.1.18, another build than this computer (0.1.19) · connected since ${time(AT)}`,
+      `Linked over ssh · Tend 0.1.19, the same version as this computer but another build · connected since ${time(AT)}`,
+      `Linked over ssh · Tend 0.1.19 · connected since ${time(AT)}`,
+      `Linked over ssh · Tend 0.1.19 · connected since ${time(AT)}`,
     ])
   })
 
@@ -182,14 +182,14 @@ describe("the daemon row on a linked machine's page", () => {
   test("it reads what the daemon is doing, and each press carries a glyph", async () => {
     const client = daemonOn(() => [linkOf({ kind: "steady" })], () => ({ kind: "done", done: { stopped: "devbox" } }))
     const view = shown(<Watched call={client.call} ours={null} machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} signIn={null} />)
-    await waitFor(() => expect(view.getByText(`Running Tend b1d2, connected since ${time(AT)}`)).toBeTruthy())
+    await waitFor(() => expect(view.getByText(`Linked over ssh · Tend b1d2 · connected since ${time(AT)}`)).toBeTruthy())
     expect([pressesIn(view), await offeredIn(view)]).toEqual([[], ["Stop:glyph", "Restart:glyph"]])
   })
 
   test("it says when the linked machine runs another build than the one this computer's is handed, and reads no build itself", async () => {
     const client = fakeClient({ reachable: true, stream: [], live: [], script: { "machines.links": () => answered([onBuild("0.1.18+aaaaaaaaaaaa")]), "daemon.report": () => answered(HERE_REPORT) } })
     const view = shown(<Watched call={client.call} ours={HERE_REPORT.build} machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} signIn={null} />)
-    await waitFor(() => expect(view.getByText(`Running Tend 0.1.18, another build than this computer (0.1.19), connected since ${time(AT)}`)).toBeTruthy())
+    await waitFor(() => expect(view.getByText(`Linked over ssh · Tend 0.1.18, another build than this computer (0.1.19) · connected since ${time(AT)}`)).toBeTruthy())
     expect(client.calls.filter((one) => one.name === "daemon.report")).toEqual([])
   })
 
@@ -237,7 +237,7 @@ describe("the daemon row on a linked machine's page", () => {
     let handOff: OwnHandOff = { kind: "clear" }
     const client = daemonOn(() => [handingOf({ kind: "steady" }, handOff)], () => ({ kind: "done", done: {} }))
     const view = shown(<Watched call={client.call} ours={null} machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} signIn={null} />)
-    await waitFor(() => expect(view.getByText(`Running Tend b1d2, connected since ${time(AT)}`)).toBeTruthy())
+    await waitFor(() => expect(view.getByText(`Linked over ssh · Tend b1d2 · connected since ${time(AT)}`)).toBeTruthy())
     const before = view.queryByRole("alert")
     handOff = { kind: "failed", why: HANDED_NOT }
     await act(async () => clock.advance(LINKS_EVERY_MS))
@@ -245,7 +245,7 @@ describe("the daemon row on a linked machine's page", () => {
     handOff = { kind: "clear" }
     await act(async () => clock.advance(LINKS_EVERY_MS))
     await waitFor(() => expect(view.queryByRole("alert")).toBeNull())
-    expect([before, view.getByText(`Running Tend b1d2, connected since ${time(AT)}`).textContent, await offeredIn(view)]).toEqual([null, `Running Tend b1d2, connected since ${time(AT)}`, ["Stop:glyph", "Restart:glyph"]])
+    expect([before, view.getByText(`Linked over ssh · Tend b1d2 · connected since ${time(AT)}`).textContent, await offeredIn(view)]).toEqual([null, `Linked over ssh · Tend b1d2 · connected since ${time(AT)}`, ["Stop:glyph", "Restart:glyph"]])
   })
 
   test("the links it picks from are read again on each beat while it is shown, and no more once it leaves the page", async () => {

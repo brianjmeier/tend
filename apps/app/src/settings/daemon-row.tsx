@@ -14,7 +14,7 @@ import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { linkOn, type MachineLinks } from "../use-machine-links"
 import type { HomeIs } from "./move-home"
 import { Note } from "./note"
-import { RowLabel } from "./row-label"
+import { RowLabel, subLine } from "./row-label"
 import type { StatusTone } from "../kit/status"
 import { StatusRow } from "./status-row"
 import { useMachineSignIn, type MachineSignInCalls, type SignInOffer } from "../reach/sign-in"
@@ -37,7 +37,15 @@ export type AtWork = { readonly continues: readonly string[]; readonly waits: re
 
 export type DaemonFacts = { readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly home: HomeIs }
 
+export const reachStatusOf = (entry: MachineEntry | null): DaemonStatus | null => {
+  if (entry?.kind !== "notConnected") return null
+  if (entry.reach.kind === "stopped") return STOPPED
+  return entry.reach.kind === "signedOut" ? SIGNED_OUT : UNREACHED
+}
+
 const RUNNING: readonly DaemonPress[] = ["stop", "restart"]
+
+const LINKED = "Linked over ssh"
 
 const STARTING = new Set(["asking", "placing", "starting"])
 
@@ -50,14 +58,13 @@ const stateView = (machine: string, entry: MachineEntry | null, link: MachineLin
   if (start?.kind === "stillHeld") return { words: machineStartWords(machine, start) ?? "", status: STUCK, presses: offered(["forceStop", "start"]) }
   if (entry?.kind === "notConnected" && entry.reach.kind === "stopped") return { words: stoppedWords(entry.reach.at, now, viewer), status: STOPPED, presses: offered(["start"]) }
   if (start !== null && start.kind !== "steady") return { words: machineStartWords(machine, start) ?? "", status: STUCK, presses: offered(start.kind === "failed" ? RUNNING : []) }
-  if (entry?.kind === "notConnected" && entry.reach.kind === "down") return { words: `Out of reach since ${at(entry.reach.since)}: ${entry.reach.cause}`, status: UNREACHED, presses: offered(RUNNING) }
+  if (entry?.kind === "notConnected" && entry.reach.kind === "down") return { words: `since ${at(entry.reach.since)} · ${entry.reach.cause}`, status: UNREACHED, presses: offered(RUNNING) }
   if (entry?.kind === "notConnected" && entry.reach.kind === "signedOut") return { words: `The sign-in to ${machine} has run out.`, status: SIGNED_OUT, presses: offered(RUNNING) }
   if (entry?.kind === "notConnected") return { words: "Connecting", status: UNREACHED, presses: offered(RUNNING) }
   const build = link?.build ?? null
   const since = link?.seen ?? null
-  if (build === null) return { words: null, status: RUNS, presses: offered(RUNNING) }
-  const runs = `Running Tend ${buildWords(build, here)}`
-  return { words: since === null ? runs : `${runs}, connected since ${at(since)}`, status: RUNS, presses: offered(RUNNING) }
+  const facts = [link === null ? null : LINKED, build === null ? null : `Tend ${buildWords(build, here)}`, since === null ? null : `connected since ${at(since)}`]
+  return { words: subLine(facts), status: RUNS, presses: offered(RUNNING) }
 }
 
 export const daemonView = (machine: string, entry: MachineEntry | null, link: MachineLink | null, here: BuildId | null, now: number, viewer: ViewerClock): DaemonView => ({
@@ -163,25 +170,16 @@ function SigningIn(props: DaemonRowProps & { readonly calls: MachineSignInCalls 
   return <Row {...props} offering={useMachineSignIn(props.calls, props.name)} />
 }
 
-const subOf = (facts: readonly (string | null)[]): string | null => {
-  const said = facts.filter((one): one is string => one !== null)
-  return said.length === 0 ? null : said.join(" · ")
-}
-
 export function MachineRow({ machine, label, facts, items, status, press, under }: { readonly machine: string; readonly label: string; readonly facts: readonly (string | null)[]; readonly items: readonly MenuEntry[]; readonly status: DaemonStatus | null; readonly press: ReactNode; readonly under: ReactNode }) {
   return (
     <StatusRow
       marks={{ "data-machine-row": machine }}
-      title={<RowLabel label={label} sub={subOf(facts)} />}
+      title={<RowLabel label={label} sub={subLine(facts)} />}
       status={status}
       markInset={false}
       under={under}
-      ends={
-        <>
-          {press}
-          {items.length === 0 ? null : <MenuButton items={items} label={`More for ${label}`} width={240} disabled={false} />}
-        </>
-      }
+      press={press}
+      more={items.length === 0 ? null : <MenuButton items={items} label={`More for ${label}`} width={240} disabled={false} />}
     />
   )
 }

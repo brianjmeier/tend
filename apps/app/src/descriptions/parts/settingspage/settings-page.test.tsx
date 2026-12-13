@@ -790,7 +790,7 @@ describe("each linked machine's daemon line", () => {
       },
     })
     const view = await pageOn(client, [{ value: "local", label: "the machine you sit at" }, { value: "devbox", label: "devbox" }, { value: "studio", label: "studio" }])
-    await waitFor(() => expect(view.getAllByText("Running Tend 0.1.18, another build than this computer (0.1.19)").length).toBe(2))
+    await waitFor(() => expect(view.getAllByText(/^Linked over ssh · Tend 0\.1\.18, another build than this computer \(0\.1\.19\)/).length).toBe(2))
     expect(client.calls.filter((call) => call.name === "daemon.report").map((call) => call.input)).toEqual([{ machine: "local" }])
   })
 })
@@ -1765,6 +1765,15 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     const waiting = await view.findByText("waiting")
     const row = waiting.closest("[data-machine-waiting]")!
     expect([waiting.hasAttribute("title"), row.querySelectorAll("[title]").length, within(row as HTMLElement).getByText("the link to devbox is down, so settings.listOn got no answer") !== null, view.getByText("Its settings appear when it answers.") !== null, section("Machines").querySelector("[data-accounts]"), section("Machines").querySelector("[data-setting]")]).toEqual([false, 0, true, true, null, null])
+  })
+  test("in Sign-ins a linked machine out of reach is one row saying so in the off tone, as Machines says it, and its accounts are not asked for", async () => {
+    const down = { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "down", since: "2026-11-11T09:12:00.000Z", cause: "no connection could be opened", alerting: false }, redials: true } as const
+    const away: Data = { ...WITH_DEVBOX, machines: WITH_DEVBOX.machines.map((one) => (one.machine === "devbox" ? down : one)) }
+    const { client, called } = linked("answers")
+    await drawnIn(away, client, "signins", null, () => {})
+    const row = await waitFor(() => section("Sign-ins").querySelector('[data-accounts-unreached="devbox"]') as HTMLElement)
+    const status = row.querySelector("[data-status]")!
+    expect([row.querySelector("[data-row-label]")?.firstChild?.textContent, status.textContent, status.getAttribute("data-tone"), within(section("Sign-ins")).queryByRole("alert"), called("accounts.list")]).toEqual(["devbox", "out of reach", "off", null, [{ machine: "local" }]])
   })
 })
 

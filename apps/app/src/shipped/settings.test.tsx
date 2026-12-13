@@ -88,7 +88,7 @@ describe("Settings opened from the frame", () => {
     await settingsFromTheFoot()
     await waitFor(() => expect(section("Gardens").querySelector('[data-setting="gate.safety"]')).not.toBeNull())
     expect({
-      signins: dividers("Sign-ins"),
+      signins: [...section("Sign-ins").querySelectorAll("[data-accounts]")].map((one) => one.getAttribute("data-accounts")),
       secrets: [...section("Secrets").querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting")),
       gardens: [...section("Gardens").querySelectorAll("h3")].map((one) => one.textContent),
       machines: [...section("Machines").querySelectorAll("[data-machine-row] [data-row-label]")].map((one) => one.firstChild?.textContent),
@@ -102,7 +102,7 @@ describe("Settings opened from the frame", () => {
       press: glyphed(kitPress()),
       kit: kitPress().parentElement!.textContent,
     }).toEqual({
-      signins: ["This machine", "devbox"],
+      signins: ["local", "devbox"],
       secrets: ["github.token"],
       gardens: ["Home", "Safety's reviewers"],
       machines: ["This machine", "devbox"],

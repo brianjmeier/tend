@@ -71,10 +71,13 @@ const machineRow = (state: DeclaredState, owned: Owned): RowOf => (listed) => {
   )
 }
 
-function MachineBlock({ machine, name, children }: { readonly machine: string; readonly name: string; readonly children: ReactNode }) {
+function MachineBlock({ machine, name, row, children }: { readonly machine: string; readonly name: string; readonly row: ReactNode; readonly children: ReactNode }) {
   return (
-    <section aria-label={name} data-machine-group={machine}>
-      {children}
+    <section aria-label={name} data-machine-group={machine} className="border-b border-line [&>[data-machine-row]]:border-b-0">
+      {row}
+      <div data-machine-settings="" className="-mb-px ml-5.5">
+        {children}
+      </div>
     </section>
   )
 }
@@ -106,8 +109,7 @@ function LinkedMachine({ sections, links, ours, machine, nameOf, owned, facts }:
   const home = useMoveHome({ moves: sections.homeMoves, machine: machine.value, nameOf, home: facts.home })
   const reached = facts.entry?.kind !== "notConnected"
   return (
-    <MachineBlock machine={machine.value} name={machine.label}>
-      <DaemonRow daemon={sections.daemon} links={links} ours={ours} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={owned.at.facts.now} viewer={owned.at.facts.viewer} signIn={signsIn ? sections.machineSignIn(machine.value) : null} row={{ label: machine.label, facts: [home.fact, atWorkWords(facts.atWork)], items: home.items, under: home.under }} />
+    <MachineBlock machine={machine.value} name={machine.label} row={<DaemonRow daemon={sections.daemon} links={links} ours={ours} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={owned.at.facts.now} viewer={owned.at.facts.viewer} signIn={signsIn ? sections.machineSignIn(machine.value) : null} row={{ label: machine.label, facts: [home.fact, atWorkWords(facts.atWork)], items: home.items, under: home.under }} />}>
       {settings.listing.kind === "refused" ? (
         reached ? (
           <div aria-label={machine.label} data-machine-waiting={machine.value} className={ROW}>
@@ -166,8 +168,7 @@ export function MachinesSection({ sections, here, machines, daemons, secrets, no
   const linked = machines.filter((machine) => machine.value !== here)
   return (
     <SettingsCard>
-      <MachineBlock machine={here ?? THIS_MACHINE} name={THIS_MACHINE}>
-        {here === null ? null : <HereRow moves={sections.homeMoves} machine={here} nameOf={nameOf} facts={daemons.get(here) ?? UNHEARD} ours={ours} onHealth={onHealth} />}
+      <MachineBlock machine={here ?? THIS_MACHINE} name={THIS_MACHINE} row={here === null ? null : <HereRow moves={sections.homeMoves} machine={here} nameOf={nameOf} facts={daemons.get(here) ?? UNHEARD} ours={ours} onHealth={onHealth} />}>
         <MachineSettings sections={sections} owned={ownedOf(THIS_MACHINE, askedOn(here), secrets, { kind: "here", links: links.links, entries }, null)} />
       </MachineBlock>
       {linked.map((machine) => (

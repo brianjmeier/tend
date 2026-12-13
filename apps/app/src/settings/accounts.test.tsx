@@ -128,7 +128,7 @@ const shownClosed = async (calls: AccountCalls, clock: ManualClock) => {
     render(
       <WordsContext.Provider value={WORDS}>
         <TimersContext.Provider value={clock}>
-          <AccountsSection calls={calls} machine="devbox" where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />
+          <AccountsSection calls={calls} machine="devbox" on={null} where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />
         </TimersContext.Provider>
       </WordsContext.Provider>,
     ),
@@ -179,13 +179,13 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
   test("each program is one row: its name over its accounts' names, how they stand as one status, and its accounts only once the row is pressed", async () => {
     await shownClosed(kept(STARTING, NO_SIGN_IN).calls, manualClock(0))
     expect(["claude-code", "work-pi", "opencode"].map(programRowOf)).toEqual([
-      "Claude Code | night | night signed out",
-      "Pi | team · spare | spare budget exceeded",
+      "Claude Code | night | signed out",
+      "Pi | team · spare | 1 needs you",
       "OpenCode | Runs on the machine's own sign-in",
     ])
     expect([document.querySelectorAll("[data-account-row]").length, opener("claude-code")?.getAttribute("aria-expanded"), opener("opencode")]).toEqual([0, "false", null])
     await press(opener("claude-code")!)
-    expect([rowsOf("claude-code"), opener("claude-code")?.getAttribute("aria-expanded")]).toEqual([["night | signed out"], "true"])
+    expect([rowsOf("claude-code"), opener("claude-code")?.getAttribute("aria-expanded")]).toEqual([["night | account | signed out"], "true"])
     await press(opener("claude-code")!)
     expect(rowsOf("claude-code")).toEqual([])
   })
@@ -201,10 +201,24 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
     expect([status("claude-code"), status("work-pi"), status("two")]).toEqual([["signed in", "fine"], ["ready", "fine"], ["2 need you", "needs"]])
   })
 
+  test("a program with several accounts counts the one signed out without naming it, and its row names the machine when the page holds several", async () => {
+    const two: readonly ProgramAccounts[] = [{ ...STARTING[0]!, accounts: [{ kind: "own", spent: null }, { kind: "home", name: "day", home: "/tend/homes/claude-code/day", state: "signedIn", spent: null }, { kind: "home", name: "night", home: "/tend/homes/claude-code/night", state: "signedOut", spent: null }] }]
+    await act(async () =>
+      render(
+        <WordsContext.Provider value={WORDS}>
+          <TimersContext.Provider value={manualClock(0)}>
+            <AccountsSection calls={kept(two, NO_SIGN_IN).calls} machine="devbox" on="devbox" where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />
+          </TimersContext.Provider>
+        </WordsContext.Provider>,
+      ),
+    )
+    await waitFor(() => expect(programRowOf("claude-code")).toBe("Claude Code | day · night · on devbox | 1 signed out"))
+  })
+
   test("opened, a home is its name and its state, a key tag says so with its daily reset, a spent one what it is under, and the machine's own sign-in shows only once it needs you", async () => {
     await shown(kept(STARTING, NO_SIGN_IN).calls)
     expect([rowsOf("claude-code"), rowsOf("work-pi"), rowsOf("opencode")]).toEqual([
-      ["night | signed out"],
+      ["night | account | signed out"],
       ["team | key tag · resets daily 09:00 Europe/Berlin", "spare | key tag · budget · frees at 11:00 AM | budget exceeded"],
       [],
     ])
@@ -306,7 +320,7 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
 
   test("a list the machine does not answer says why, as a sentence", async () => {
     const calls: AccountCalls = { ...kept(STARTING, NO_SIGN_IN).calls, list: async () => refusal("machine", "the link to devbox is down, so it got no answer") }
-    const view = await act(async () => render(<AccountsSection calls={calls} machine="devbox" where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />))
+    const view = await act(async () => render(<AccountsSection calls={calls} machine="devbox" on={null} where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />))
     await waitFor(() => expect(view.getByRole("alert").textContent).toBe("The link to devbox is down, so it got no answer."))
   })
 })
@@ -388,7 +402,7 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
     expect([link.getAttribute("href"), link.getAttribute("target"), link.querySelector("svg") !== null]).toEqual([PAGE, "_blank", true])
     fireEvent.change(panel.getByLabelText("Code from the sign-in page"), { target: { value: "good-code" } })
     await press(panel.getByRole("button", { name: "Finish signing in" }))
-    await waitFor(() => expect(rowsOf("claude-code")[1]).toBe("night | signed in"))
+    await waitFor(() => expect(rowsOf("claude-code")[1]).toBe("night | account | signed in"))
     expect([fake.sent, panel.queryByRole("link"), signInPress("claude-code", "night")]).toEqual([["sign in claude-code night", "finish k-1 good-code"], null, null])
   })
 
@@ -433,7 +447,7 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
     expect([said, panel.queryByRole("textbox"), panel.queryByLabelText("Code from the sign-in page"), panel.getByRole("link", { name: "Open the sign-in page" }).getAttribute("href")]).toEqual(["Enter the code ABCD-12345 on that page; this row reads signed in once you have.", null, null, DEVICE_PAGE])
     finished = true
     await waited(clock)
-    await waitFor(() => expect(rowsOf("work-device")[0]).toBe("box | signed in"))
+    await waitFor(() => expect(rowsOf("work-device")[0]).toBe("box | account | signed in"))
     expect(panel.queryByRole("link")).toBeNull()
   })
 
@@ -494,7 +508,7 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
       render(
         <WordsContext.Provider value={WORDS}>
           <TimersContext.Provider value={manualClock(0)}>
-            <AccountsSection calls={fake.calls} machine="devbox" where={{ kind: "here" }} now={NOW} viewer={TEST_VIEWER} />
+            <AccountsSection calls={fake.calls} machine="devbox" on={null} where={{ kind: "here" }} now={NOW} viewer={TEST_VIEWER} />
           </TimersContext.Provider>
         </WordsContext.Provider>,
       ),

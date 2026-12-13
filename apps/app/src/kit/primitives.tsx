@@ -12,6 +12,8 @@ export const arrowStep = (shift: boolean): number => (shift ? 40 : 8)
 
 export const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-0"
 
+export const ROW_PRESS = cx("-mx-1.5 cursor-pointer rounded-row px-1.5 py-1 text-left hover:bg-hover", FOCUS_RING)
+
 export const FIELD_LINE_FOCUS = "outline-none focus-visible:border-accent"
 
 export const COMMENT_FIELD = `w-full rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink touch:min-h-11 touch:text-touch ${FIELD_LINE_FOCUS}`

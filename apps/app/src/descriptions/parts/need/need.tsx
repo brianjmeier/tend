@@ -2,7 +2,7 @@ import { Need } from "../../../../../../packages/kit/src/parts/need/need"
 import { cx, Icon } from "../../../kit/icons"
 import { askIn, neededOfAsk, ownAskIn, Reading, tendyIn, useLive, type Live, type Missing, type Needed } from "../../live"
 import { HOME_NAME, listedAt } from "../../../../../../packages/view/src/index"
-import { FOCUS_RING } from "../../../kit/primitives"
+import { FOCUS_RING, ROW_PRESS } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
 import { OpensWith } from "../../frame-state"
@@ -48,7 +48,7 @@ export function NeedLine({ need, live }: { readonly need: Needed; readonly live:
       type="button"
       data-stop=""
       data-need={need.on}
-      className={cx("relative z-[1] -mx-1.5 flex min-w-0 cursor-pointer items-start gap-2 rounded-row border-0 bg-transparent px-1.5 py-1 text-left text-ui hover:bg-hover touch:min-h-11 touch:items-center", onYou ? "font-medium text-waits-text" : "text-muted", FOCUS_RING)}
+      className={cx(ROW_PRESS, "relative z-[1] flex min-w-0 items-start gap-2 border-0 bg-transparent text-ui touch:min-h-11 touch:items-center", onYou ? "font-medium text-waits-text" : "text-muted")}
       onClick={() => void live.act(need.open)}
     >
       {onYou ? (

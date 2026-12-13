@@ -3,8 +3,8 @@ import { useId, useState } from "react"
 import type { Call, Refused, Waits } from "../../../../../../packages/client/src/index"
 import { CREDENTIAL_WORDS, limitKindWords, OWN_SIGN_IN_WORDS, type AccountRow, type AccountSpent, type Answer, type DailyReset, type ProgramAccounts, type ProgramName, type SignInAccount, type SignInStanding, type SignInStarted, type SignInUnderWay, type SignsIn } from "../../../../../../packages/protocol/src/index"
 import { TimeOfDay } from "../../../kit/time-field"
-import { cx, Icon } from "../../../kit/icons"
-import { FOCUS_RING, Press, TYPED } from "../../../kit/primitives"
+import { cx } from "../../../kit/icons"
+import { FOCUS_RING, Press, ROW_PRESS, TYPED } from "../../../kit/primitives"
 import { ComboboxFace, type HeldPress } from "../combobox/combobox"
 import { IN_THE_WINDOW, OverlaysIn } from "../../place"
 import { noticeOf } from "../../../outcome"
@@ -12,10 +12,9 @@ import { instantWords, type ViewerClock } from "../../../transcript/turn-time"
 import { LeadLine, Note } from "../../../settings/note"
 import { ROW_LINE, SUB } from "../../../settings/row"
 import { StatusRow, type RowStatus } from "../../../settings/status-row"
-import { RowLabel } from "../../../settings/row-label"
+import { RowLabel, subLine } from "../../../settings/row-label"
 import { ProgramMark } from "../../../kit/program-mark"
-import { RecordLine } from "../../../kit/records"
-import { Status, type StatusTone } from "../../../kit/status"
+import type { StatusTone } from "../../../kit/status"
 import { MenuButton, menuGroups, type MenuItem } from "../../../kit/menu"
 import { useAccounts } from "./use-accounts"
 import { SignInPanel, SignInPress, useSignIn, type SignInWhere } from "../../../settings/sign-in"
@@ -59,19 +58,20 @@ export const spentWords = (spent: AccountSpent, clock: Clock): string | null => 
 
 const spentStatus = (spent: AccountSpent): string => (spent.window === SIGNED_OUT ? STATE_WORDS.signedOut : (spent.reason ?? "limit reached"))
 
-type Need = { readonly who: string | null; readonly what: string }
-
-const needOf = (row: AccountRow): readonly Need[] => {
-  const who = row.kind === "own" ? null : row.name
-  if (row.spent !== null) return [{ who, what: spentStatus(row.spent) }]
-  return row.kind === "home" && row.state === "signedOut" ? [{ who, what: STATE_WORDS.signedOut }] : []
+const needOf = (row: AccountRow): readonly string[] => {
+  if (row.spent !== null) return [spentStatus(row.spent)]
+  return row.kind === "home" && row.state === "signedOut" ? [STATE_WORDS.signedOut] : []
 }
+
+const holdsAny = (row: AccountRow): boolean => row.kind !== "own" || row.spent !== null
+
+const oneOfMany = (what: string): string => (what === STATE_WORDS.signedOut ? `1 ${what}` : "1 needs you")
 
 const programStanding = (rows: readonly AccountRow[]): RowStatus | null => {
   const needs = rows.flatMap(needOf)
   const [one] = needs
   if (needs.length > 1) return { tone: "needs", words: `${needs.length} need you` }
-  if (one !== undefined) return { tone: "needs", words: one.who === null ? one.what : `${one.who} ${one.what}` }
+  if (one !== undefined) return { tone: "needs", words: rows.filter(holdsAny).length > 1 ? oneOfMany(one) : one }
   if (rows.some((row) => row.kind === "home" && row.state === "signedIn")) return { tone: STATE_TONES.signedIn, words: STATE_WORDS.signedIn }
   if (rows.some((row) => row.kind === "home")) return { tone: STATE_TONES.unknown, words: STATE_WORDS.unknown }
   return rows.some((row) => row.kind === "tag") ? { tone: "fine", words: "ready" } : null
@@ -86,14 +86,14 @@ const namesOf = (rows: readonly AccountRow[]): string => {
   return names.length === 0 ? OWN_ONLY : names.join(" · ")
 }
 
-function Standing({ spent, state }: { readonly spent: AccountSpent | null; readonly state: keyof typeof STATE_WORDS | null }) {
-  if (spent !== null) return <Status tone="needs" words={spentStatus(spent)} />
-  return state === null ? null : <Status tone={STATE_TONES[state]} words={STATE_WORDS[state]} />
+const standing = (spent: AccountSpent | null, state: keyof typeof STATE_WORDS | null): RowStatus | null => {
+  if (spent !== null) return { tone: "needs", words: spentStatus(spent) }
+  return state === null ? null : { tone: STATE_TONES[state], words: STATE_WORDS[state] }
 }
 
 const resetWords = (reset: DailyReset | null): string => (reset === null ? "Set daily reset" : `Resets daily ${reset.at} ${reset.zone}`)
 
-const resetLine = (reset: DailyReset | null): readonly string[] => (reset === null ? [] : [`resets daily ${reset.at} ${reset.zone}`])
+const resetLine = (reset: DailyReset | null): string | null => (reset === null ? null : `resets daily ${reset.at} ${reset.zone}`)
 
 type Draft = { readonly at: string; readonly zone: string }
 
@@ -231,19 +231,15 @@ function SignableAccount({ row, program, signs, underWay, spent, calls, act, rer
       {panel}
     </>
   )
-  if (row.kind === "own") return <RecordLine busy={false} marks={{ "data-account-row": `${program}/own` }} title={<RowLabel label={OWN_SIGN_IN_WORDS} sub={spent} />} from={null} facts={<Standing spent={row.spent} state={null} />} ends={press} under={under} />
+  if (row.kind === "own") return <StatusRow marks={{ "data-account-row": `${program}/own` }} title={<RowLabel label={OWN_SIGN_IN_WORDS} sub={spent} />} status={standing(row.spent, null)} markInset={false} press={press} more={null} under={under} />
   return (
-    <RecordLine busy={false}
+    <StatusRow
       marks={{ "data-account-row": `${program}/${row.name}` }}
-      title={<RowLabel label={row.name} sub={spent} />}
-      from={null}
-      facts={<Standing spent={row.spent} state={row.state} />}
-      ends={
-        <>
-          {press}
-          <More name={row.name} items={[[{ kind: "note", label: row.home }], [removeItem(() => void act(() => calls.remove(program, row.name)))]]} />
-        </>
-      }
+      title={<RowLabel label={row.name} sub={subLine([CREDENTIAL_WORDS.home, spent])} />}
+      status={standing(row.spent, row.state)}
+      markInset={false}
+      press={press}
+      more={<More name={row.name} items={[[{ kind: "note", label: row.home }], [removeItem(() => void act(() => calls.remove(program, row.name)))]]} />}
       under={under}
     />
   )
@@ -255,12 +251,13 @@ function TagAccount({ row, program, spent, calls, act }: { readonly row: Extract
     if ((await act(() => calls.schedule(program, row.name, reset))) === null) setScheduling(false)
   }
   return (
-    <RecordLine busy={false}
+    <StatusRow
       marks={{ "data-account-row": `${program}/${row.name}` }}
-      title={<RowLabel label={row.name} sub={[CREDENTIAL_WORDS.tag, ...resetLine(row.reset), ...(spent === null ? [] : [spent])].join(" · ")} />}
-      from={null}
-      facts={<Standing spent={row.spent} state={null} />}
-      ends={<More name={row.name} items={[[{ kind: "glyph", label: resetWords(row.reset), icon: "clock", onSelect: () => setScheduling(true) }], [removeItem(() => void act(() => calls.remove(program, row.name)))]]} />}
+      title={<RowLabel label={row.name} sub={subLine([CREDENTIAL_WORDS.tag, resetLine(row.reset), spent])} />}
+      status={standing(row.spent, null)}
+      markInset={false}
+      press={null}
+      more={<More name={row.name} items={[[{ kind: "glyph", label: resetWords(row.reset), icon: "clock", onSelect: () => setScheduling(true) }], [removeItem(() => void act(() => calls.remove(program, row.name)))]]} />}
       under={scheduling ? <Schedule name={row.name} reset={row.reset} onSave={(reset) => void scheduled(reset)} onCancel={() => setScheduling(false)} /> : null}
     />
   )
@@ -268,7 +265,7 @@ function TagAccount({ row, program, spent, calls, act }: { readonly row: Extract
 
 const shownRow = (accounts: ProgramAccounts) => (row: AccountRow): boolean => row.kind !== "own" || row.spent !== null || accounts.underWay.some((one) => one.account.kind === "own")
 
-function ProgramHead({ accounts, open, list, onOpen, items }: { readonly accounts: ProgramAccounts; readonly open: boolean | null; readonly list: string; readonly onOpen: () => void; readonly items: readonly MenuItem[] }) {
+function ProgramHead({ accounts, on, open, list, onOpen, items }: { readonly accounts: ProgramAccounts; readonly on: string | null; readonly open: boolean | null; readonly list: string; readonly onOpen: () => void; readonly items: readonly MenuItem[] }) {
   const head = (
     <>
       <span className="flex min-w-0 items-center gap-2">
@@ -276,14 +273,9 @@ function ProgramHead({ accounts, open, list, onOpen, items }: { readonly account
         <span data-row-label="" className="min-w-0 break-words font-semibold">
           {accounts.shown}
         </span>
-        {open === null ? null : (
-          <span aria-hidden="true" className="flex-none text-faint">
-            <Icon name={open ? "chevron_d" : "chevron_r"} size={12} />
-          </span>
-        )}
       </span>
       <span data-row-sub="" className={cx(SUB, "pl-[22px] [overflow-wrap:anywhere]")}>
-        {namesOf(accounts.accounts)}
+        {subLine([namesOf(accounts.accounts), on === null ? null : `on ${on}`])}
       </span>
     </>
   )
@@ -292,9 +284,9 @@ function ProgramHead({ accounts, open, list, onOpen, items }: { readonly account
       marks={{ "data-program-row": accounts.program }}
       title={
         open === null ? (
-          <span className="flex min-w-[180px] flex-1 flex-col">{head}</span>
+          <span className="flex min-w-0 flex-1 flex-col">{head}</span>
         ) : (
-          <button type="button" aria-expanded={open} aria-controls={list} className={cx("-my-1 flex min-w-[180px] flex-1 cursor-pointer flex-col rounded-row py-1 text-left", FOCUS_RING)} onClick={onOpen}>
+          <button type="button" aria-expanded={open} aria-controls={list} className={cx(ROW_PRESS, "-my-1 flex min-w-0 flex-1 flex-col")} onClick={onOpen}>
             {head}
           </button>
         )
@@ -302,12 +294,13 @@ function ProgramHead({ accounts, open, list, onOpen, items }: { readonly account
       status={programStanding(accounts.accounts)}
       under={null}
       markInset={true}
-      ends={items.length === 0 ? null : <More name={accounts.shown} items={[[...items]]} />}
+      press={null}
+      more={items.length === 0 ? null : <More name={accounts.shown} items={[[...items]]} />}
     />
   )
 }
 
-function Program({ accounts, where, clock, calls, reread }: { readonly accounts: ProgramAccounts; readonly where: AccountsWhere; readonly clock: Clock; readonly calls: AccountCalls; readonly reread: () => Promise<void> }) {
+function Program({ accounts, on, where, clock, calls, reread }: { readonly accounts: ProgramAccounts; readonly on: string | null; readonly where: AccountsWhere; readonly clock: Clock; readonly calls: AccountCalls; readonly reread: () => Promise<void> }) {
   const list = useId()
   const [why, setWhy] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
@@ -323,11 +316,13 @@ function Program({ accounts, where, clock, calls, reread }: { readonly accounts:
   const items: readonly MenuItem[] = takes === "none" ? [] : [{ kind: "glyph", label: `Add ${CREDENTIAL_WORDS[takes]}`, icon: "plus", onSelect: () => { setOpen(true); setAdding(true) } }]
   return (
     <section aria-label={`${shown} accounts`} data-account-program={program}>
-      <ProgramHead accounts={accounts} open={rows.length === 0 ? null : open} list={list} onOpen={() => setOpen(!open)} items={items} />
+      <ProgramHead accounts={accounts} on={on} open={rows.length === 0 ? null : open} list={list} onOpen={() => setOpen(!open)} items={items} />
       {open && rows.length > 0 ? (
-        <ul id={list} aria-label={shown} className="m-0 list-none p-0 [&>li]:row-inset-5.5">
+        <ul id={list} aria-label={shown} className="m-0 list-none p-0 [&>li>[data-account-row]]:row-inset-5.5">
           {rows.map((row) => (
-            <Account key={row.kind === "own" ? "own" : row.name} row={row} program={program} signs={{ shown, signsIn: accounts.signsIn, underWay: accounts.underWay, where }} clock={clock} calls={calls} act={act} reread={reread} />
+            <li key={row.kind === "own" ? "own" : row.name} data-list-item="">
+              <Account row={row} program={program} signs={{ shown, signsIn: accounts.signsIn, underWay: accounts.underWay, where }} clock={clock} calls={calls} act={act} reread={reread} />
+            </li>
           ))}
         </ul>
       ) : null}
@@ -350,14 +345,14 @@ function Program({ accounts, where, clock, calls, reread }: { readonly accounts:
   )
 }
 
-export function AccountsSection({ calls, machine, where, now, viewer }: { readonly calls: AccountCalls; readonly machine: string; readonly where: AccountsWhere; readonly now: number; readonly viewer: ViewerClock }) {
+export function AccountsSection({ calls, machine, on, where, now, viewer }: { readonly calls: AccountCalls; readonly machine: string; readonly on: string | null; readonly where: AccountsWhere; readonly now: number; readonly viewer: ViewerClock }) {
   const { listing, read } = useAccounts(calls)
   return (
     <section aria-label="Accounts" data-accounts={machine}>
       {listing.kind === "reading" ? <LeadLine words="Reading the accounts." tone="quiet" /> : null}
       {listing.kind === "refused" ? <LeadLine words={listing.why} tone="error" /> : null}
       {listing.kind === "read" && listing.programs.length === 0 ? <p className="m-0 py-3 text-meta text-muted">No program here takes an account yet. Add one that does, such as Claude Code, under Programs, and its accounts show here.</p> : null}
-      {listing.kind === "read" ? listing.programs.map((accounts) => <Program key={accounts.program} accounts={accounts} where={where} clock={{ now, viewer }} calls={calls} reread={read} />) : null}
+      {listing.kind === "read" ? listing.programs.map((accounts) => <Program key={accounts.program} accounts={accounts} on={on} where={where} clock={{ now, viewer }} calls={calls} reread={read} />) : null}
     </section>
   )
 }
