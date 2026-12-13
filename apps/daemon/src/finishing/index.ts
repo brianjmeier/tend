@@ -107,6 +107,7 @@ export const finishing = ({ turns, roster, busy, kept, keep, send, own, report }
     if (occasion.kind === "ended" && occasion.ended.how === "stopped") return settle(tendy, was, closed(was), [])
     const part = reopened(tendy, was, occasion)
     const result = resultPath(entry, part, starter !== null)
+    if (result !== null) closedWhenBegun.delete(tendy)
     const told = result?.next ?? part
     const idle = idleJudged(occasion, entry, told, starter, entries)
     settle(tendy, was, idle?.next ?? told, [result?.mail ?? null, idle?.mail ?? null].filter((mail): mail is Mail => mail !== null))

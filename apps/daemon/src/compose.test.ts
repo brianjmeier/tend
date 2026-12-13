@@ -896,7 +896,10 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     await daemon.stop()
     expect([routes, holding]).toEqual([[FIRST], { kind: "held", until: { kind: "at", at: stampOf(FAKE_START + RESET_MS) } }])
     expect(second).toEqual({ kind: "home", name: "second", home: `${daemon.under}/homes/stand-in/second`, state: "signedOut", spent: { window: "signed_out", until: null, reason: null } })
-    expect(notes).toEqual(["Tend could not move this conversation to Claude Code on the account second, so it stays where it was: the account second holds no sign-in, so sign in to it again."])
+    expect(notes).toEqual([
+      "Tend could not move this conversation to Claude Code on the account second, so it stays where it was: the account second holds no sign-in, so sign in to it again.",
+      `Tend holds this conversation: no account of its Accounts map is free. Claude Code on the account first is limited until ${stampOf(FAKE_START + RESET_MS)}; Claude Code on the account second is signed out. Tend asks again at ${stampOf(FAKE_START + RESET_MS)}.`,
+    ])
   })
 
   test("a Tendy whose turn is moved to the next rung reads as working, not idle, while that rung's program starts", async () => {

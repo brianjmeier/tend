@@ -246,6 +246,42 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     expect([b.sent.map((one) => one.key), b.parts.get(CHILD)?.round]).toEqual([[`finishing/${CHILD}/result/r-1`], { n: 1, state: "closed" }])
   })
 
+  describe("a follow-up the starter sends after a result", () => {
+    const AGAIN = resultOf("r-2", "done again", "The second shelf holds too.")
+
+    const followedUp = async () => {
+      const b = family(null)
+      await b.turn(CHILD, { kind: "started" })
+      await b.leave(CHILD, DONE)
+      await b.turn(CHILD, ended(BY_STARTER, "nothing"))
+      await b.turn(CHILD, { kind: "started" })
+      return b
+    }
+
+    test("which leaves a second result during its turn mails that result once, and no reminder", async () => {
+      const b = await followedUp()
+      await b.leave(CHILD, AGAIN)
+      await b.turn(CHILD, ended(BY_STARTER, "nothing"), IDLE)
+      await b.stop()
+      expect([b.sent.map((one) => one.key), b.parts.get(CHILD)?.told]).toEqual([[`finishing/${CHILD}/result/r-1`, `finishing/${CHILD}/result/r-2`], { kind: "result", id: AGAIN.id }])
+    })
+
+    test("which leaves a second result while its background work still runs mails it, and no reminder when that work ends", async () => {
+      const b = await followedUp()
+      await b.leave(CHILD, AGAIN)
+      await b.turn(CHILD, ended(BY_STARTER, "background"), { kind: "background", work: "none" })
+      await b.stop()
+      expect(b.sent.map((one) => one.key)).toEqual([`finishing/${CHILD}/result/r-1`, `finishing/${CHILD}/result/r-2`])
+    })
+
+    test("which ends with no new result is still reminded", async () => {
+      const b = await followedUp()
+      await b.turn(CHILD, ended(BY_STARTER, "nothing"))
+      await b.stop()
+      expect(b.sent.map((one) => one.key)).toEqual([`finishing/${CHILD}/result/r-1`, `finishing/${CHILD}/2/reminder`])
+    })
+  })
+
   test("when the starter is not live, nothing is mailed and the round closes", async () => {
     const b = family(null)
     b.gone(LEAD)
