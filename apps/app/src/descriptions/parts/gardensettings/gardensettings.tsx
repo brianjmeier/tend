@@ -30,7 +30,7 @@ function Listed({ settings, name, children }: { readonly settings: DeclaredState
   const { listing } = settings
   const finding = useFinding()
   const found = finding === "" || listing.kind !== "read" ? [] : foundIn(finding, listing.listed)
-  useFoundHere(found.length)
+  useFoundHere(listing.kind === "reading" ? "reading" : found.length)
   if (finding !== "") return found.length === 0 ? null : children(found)
   if (listing.kind === "reading") return <EmptyState icon="settings">{`Reading ${name}'s settings.`}</EmptyState>
   if (listing.kind === "refused") return <Refused why={listing.why} />

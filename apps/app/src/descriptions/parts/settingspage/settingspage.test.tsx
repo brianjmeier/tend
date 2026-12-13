@@ -139,3 +139,19 @@ test("a word no setting holds says so in plain words, and Esc in the field bring
   fireEvent.keyDown(field, { key: "Escape" })
   expect([none, (field as HTMLInputElement).value, rows(), status(), shownSections()]).toEqual([[[], []], "", ["gate.safety", "agents.sound", "models.spent"], null, every])
 })
+
+test("a word typed before a garden's settings arrive says nothing matches only once that garden has answered", async () => {
+  const client = daemonOf({ "settings.list": () => answered([...settingsFixture("home"), SPENT]) })
+  const arrived = Promise.withResolvers<void>()
+  const call: Call = async (name, input) => {
+    if (name === "settings.list") await arrived.promise
+    return client.call(name, input)
+  }
+  const { view } = drawnShippedCalling(SETTINGS, fixture(), call, await portOn(call))
+  const status = (): string | null => view.container.querySelector("[data-nothing-found]")?.textContent ?? null
+  fireEvent.change(within(view.container).getByRole("searchbox", { name: "Search settings" }), { target: { value: "budget" } })
+  await act(async () => {})
+  const reading = status()
+  await act(async () => arrived.resolve())
+  await waitFor(() => expect([reading, status()]).toEqual([null, "No setting matches “budget”."]))
+})

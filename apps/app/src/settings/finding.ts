@@ -3,7 +3,9 @@ import { createContext, useCallback, useContext, useId, useLayoutEffect, useMemo
 import type { ListedSetting } from "../../../../packages/protocol/src/index"
 import { findableSetting, findScorer } from "../../../../packages/view/src/settings-find"
 
-type Report = (key: string, found: number | null) => void
+export type Found = number | "reading"
+
+type Report = (key: string, found: Found | null) => void
 
 type Finding = { readonly find: string; readonly report: Report }
 
@@ -18,14 +20,14 @@ export const foundIn = (find: string, listed: readonly ListedSetting[]): readonl
   return listed.filter((one) => scored(findableSetting(one)) !== null)
 }
 
-export const useFoundHere = (found: number): void => {
+export const useFoundHere = (found: Found): void => {
   const { report } = useContext(FindingContext)
   const key = useId()
   useLayoutEffect(() => report(key, found), [report, key, found])
   useLayoutEffect(() => () => report(key, null), [report, key])
 }
 
-const tallied = (was: ReadonlyMap<string, number>, key: string, found: number | null): ReadonlyMap<string, number> => {
+const tallied = (was: ReadonlyMap<string, Found>, key: string, found: Found | null): ReadonlyMap<string, Found> => {
   if (found === null) {
     if (!was.has(key)) return was
     const next = new Map(was)
@@ -35,16 +37,22 @@ const tallied = (was: ReadonlyMap<string, number>, key: string, found: number | 
   return was.get(key) === found ? was : new Map(was).set(key, found)
 }
 
-export const useFindingTally = (find: string): { readonly found: number; readonly within: Finding } => {
-  const [counts, setCounts] = useState<ReadonlyMap<string, number>>(() => new Map())
+const totalOf = (counts: ReadonlyMap<string, Found>): Found => {
+  const all = [...counts.values()]
+  const found = all.reduce<number>((sum, one) => (one === "reading" ? sum : sum + one), 0)
+  return found === 0 && all.includes("reading") ? "reading" : found
+}
+
+export const useFindingTally = (find: string): { readonly found: Found; readonly within: Finding } => {
+  const [counts, setCounts] = useState<ReadonlyMap<string, Found>>(() => new Map())
   const report = useCallback<Report>((key, found) => setCounts((was) => tallied(was, key, found)), [])
   const within = useMemo(() => ({ find, report }), [find, report])
-  return { found: [...counts.values()].reduce((sum, one) => sum + one, 0), within }
+  return { found: totalOf(counts), within }
 }
 
 export const useFindingScope = (): { readonly hidden: boolean; readonly within: Finding } => {
   const { find } = useContext(FindingContext)
   const { found, within } = useFindingTally(find)
   useFoundHere(found)
-  return { hidden: find !== "" && found === 0, within }
+  return { hidden: find !== "" && (found === 0 || found === "reading"), within }
 }
