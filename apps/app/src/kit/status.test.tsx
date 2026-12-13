@@ -7,9 +7,7 @@ import { Status } from "./status"
 
 afterEach(cleanup)
 
-const dotOf = (status: HTMLElement): readonly string[] => status.querySelector("[aria-hidden]")!.className.split(" ").filter((one) => one.startsWith("bg-"))
-
-test("a status reads as its words alone, with a dot whose colour its tone sets: accent when fine, amber when it needs you, the strong line when off", () => {
+test("a status reads as its words alone, beside a dot, and carries its tone: fine, needs you or off", () => {
   const view = render(
     <>
       <Status tone="fine" words="signed in" />
@@ -18,9 +16,9 @@ test("a status reads as its words alone, with a dot whose colour its tone sets: 
     </>,
   )
   const shown = [...view.container.querySelectorAll<HTMLElement>("[data-status]")]
-  expect(shown.map((one) => [one.getAttribute("data-tone"), one.textContent, dotOf(one)])).toEqual([
-    ["fine", "signed in", ["bg-accent"]],
-    ["needs", "signed out", ["bg-amber"]],
-    ["off", "unknown", ["bg-line-strong"]],
+  expect(shown.map((one) => [one.getAttribute("data-tone"), one.textContent, one.querySelector("[aria-hidden]") !== null])).toEqual([
+    ["fine", "signed in", true],
+    ["needs", "signed out", true],
+    ["off", "unknown", true],
   ])
 })

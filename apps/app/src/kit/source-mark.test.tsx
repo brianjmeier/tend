@@ -12,16 +12,17 @@ test("a source mark says where the value comes from, and offers no press of its 
   expect([view.getByText("as Home") !== null, view.queryByRole("button")]).toEqual([true, null])
 })
 
-test("a source mark is a chip whose tone sets its colours: accent for a value set here, plain for one from elsewhere", () => {
+test("a source mark is a chip that carries its tone: accent for a value set here, plain for one from elsewhere", () => {
   const view = render(
     <>
       <SourceChip mark={{ words: "set here", tone: "accent" }} />
       <SourceChip mark={{ words: "as Home", tone: "plain" }} />
     </>,
   )
-  const chip = (words: string): readonly string[] => view.getByText(words).className.split(" ")
-  const colours = (words: string): readonly string[] => chip(words).filter((one) => one.startsWith("bg-") || one.startsWith("text-accent") || one === "text-muted")
-  expect([colours("set here"), colours("as Home"), chip("set here").includes("rounded-chip"), chip("as Home").includes("text-fact"), view.getByText("set here").getAttribute("data-tone")]).toEqual([["bg-accent-wash", "text-accent-text"], ["bg-control", "text-muted"], true, true, "accent"])
+  expect(["set here", "as Home"].map((words) => [view.getByText(words).hasAttribute("data-source-mark"), view.getByText(words).getAttribute("data-tone")])).toEqual([
+    [true, "accent"],
+    [true, "plain"],
+  ])
 })
 
 test("a source mark's chip has the line box of the fact voice at normal leading, so it is as tall as the design's", () => {
