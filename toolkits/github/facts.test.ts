@@ -37,8 +37,28 @@ describe("CI", () => {
     expect(await ciOf(withChecks("FAILURE", false, [rerun, cancelled, deploy]))).toBe("green")
   })
 
-  test("a run still going is the newest", async () => {
-    expect(await ciOf(withChecks("FAILURE", false, [cancelled, run("adr-gate", "IN_PROGRESS", null, "2026-01-01T09:00:00Z")]))).toBe("running")
+  test("a run still going that started after a finished one is the newest", async () => {
+    expect(await ciOf(withChecks("FAILURE", false, [cancelled, run("adr-gate", "IN_PROGRESS", null, "2026-01-01T10:00:30Z")]))).toBe("running")
+  })
+
+  test("a run that started and finished after one still marked going is the newest, so a finished check never reads in progress", async () => {
+    const stale = run("adr-gate", "IN_PROGRESS", null, "2026-01-01T09:00:00Z")
+    const finished = { ...(run("adr-gate", "COMPLETED", "SUCCESS", "2026-01-01T09:05:00Z") as Record<string, Json>), completedAt: "2026-01-01T09:10:00Z" }
+    expect(await ciOf(withChecks("PENDING", false, [stale, finished]))).toBe("green")
+  })
+
+  test("a conclusion and completion time settle even a single check whose status is stuck", async () => {
+    const stuck = { __typename: "CheckRun", name: "labels", status: "IN_PROGRESS", conclusion: "SUCCESS", startedAt: "2026-01-01T09:00:00Z", completedAt: "2026-01-01T09:01:00Z" }
+    expect(await ciOf(withChecks("PENDING", false, [stuck]))).toBe("green")
+    expect(await ciOf(withChecks("PENDING", false, [{ ...stuck, conclusion: "FAILURE" }]))).toBe("red")
+    expect(await ciOf(withChecks("PENDING", false, [{ ...stuck, completedAt: null }]))).toBe("running")
+    expect(await ciOf(withChecks("PENDING", false, [{ ...stuck, conclusion: null }]))).toBe("running")
+  })
+
+  test("a queued run without a start cannot be hidden by an older green run", async () => {
+    const queued = { __typename: "CheckRun", name: "adr-gate", status: "QUEUED", startedAt: null }
+    expect(await ciOf(withChecks("PENDING", false, [queued, rerun]))).toBe("running")
+    expect(await ciOf(withChecks("PENDING", false, [rerun, queued]))).toBe("running")
   })
 
   test("a failed latest run of any check reads red", async () => {
@@ -65,7 +85,7 @@ describe("CI", () => {
       { name: "Review bot", by: "review-bot[bot]", ci: "red" },
       { name: "adr-gate", by: null, ci: "green" },
     ])
-    expect(DETAIL_QUERY).toContain("... on CheckRun { name status conclusion startedAt checkSuite { app { slug } } } ... on StatusContext { context state creator { login } }")
+    expect(DETAIL_QUERY).toContain("... on StatusContext { context state creator { login } }")
   })
 
   test("carry no list of checks where GitHub cut the page or named no check, so no one reads a part as the whole", async () => {
@@ -86,7 +106,68 @@ describe("CI", () => {
   })
 })
 
-const stacked = (rollup: Json): Pull => ({ ...pull(1, 1), baseRefName: "robin/pr-0", commits: { nodes: [{ commit: { statusCheckRollup: rollup } }] } })
+type Workflow = { readonly id: string; readonly event: string; readonly run: number; readonly suite: number }
+
+const CI_PUSHED: Workflow = { id: "W_ci", event: "pull_request", run: 41, suite: 9041 }
+const CI_AGAIN: Workflow = { ...CI_PUSHED, run: 42, suite: 9042 }
+const LINT: Workflow = { id: "W_lint", event: "pull_request", run: 7, suite: 8007 }
+
+const runIn = (workflow: Workflow, name: string, status: string, conclusion: string | null, started: string): Json => ({
+  __typename: "CheckRun",
+  name,
+  status,
+  conclusion,
+  startedAt: started,
+  completedAt: status === "COMPLETED" ? started : null,
+  checkSuite: { databaseId: workflow.suite, app: { slug: "github-actions" }, workflowRun: { runNumber: workflow.run, event: workflow.event, workflow: { id: workflow.id } } },
+})
+
+describe("CI follows the latest run of each workflow at the head", () => {
+  test("a cancelled run whose job had not expanded its matrix yet is replaced by the next run of the same workflow", async () => {
+    const placeholder = runIn(CI_PUSHED, "test (${{ matrix.os }})", "COMPLETED", "CANCELLED", "2026-01-01T10:00:00Z")
+    const linux = runIn(CI_AGAIN, "test (linux)", "COMPLETED", "SUCCESS", "2026-01-01T10:01:00Z")
+    const mac = runIn(CI_AGAIN, "test (mac)", "COMPLETED", "SUCCESS", "2026-01-01T10:01:00Z")
+    const { facts } = await read([detailOf(withChecks("FAILURE", false, [placeholder, linux, mac]), { login: TEND })], [])
+    expect([facts.ci, facts.failedChecks, facts.passedChecks]).toEqual(["green", [], ["test (linux)", "test (mac)"]])
+  })
+
+  test("a cancelled latest run with nothing after it is red", async () => {
+    const { facts } = await read([detailOf(withChecks("FAILURE", false, [runIn(CI_AGAIN, "test", "COMPLETED", "CANCELLED", "2026-01-01T10:00:00Z")]), { login: TEND })], [])
+    expect([facts.ci, facts.failedChecks]).toEqual(["red", ["test"]])
+  })
+
+  test("a later run of another workflow never hides a failure, even under the same job name", async () => {
+    const failed = runIn(CI_PUSHED, "build", "COMPLETED", "FAILURE", "2026-01-01T10:00:00Z")
+    const passed = runIn(LINT, "build", "COMPLETED", "SUCCESS", "2026-01-01T10:05:00Z")
+    const { facts } = await read([detailOf(withChecks("FAILURE", false, [failed, passed]), { login: TEND })], [])
+    expect([facts.ci, facts.failedChecks, facts.passedChecks]).toEqual(["red", ["build"], ["build"]])
+  })
+
+  test("a newer run of the workflow still pending is running, and the older run's green does not count", async () => {
+    const passed = runIn(CI_PUSHED, "test (linux)", "COMPLETED", "SUCCESS", "2026-01-01T10:00:00Z")
+    const queued = runIn(CI_AGAIN, "test", "QUEUED", null, "2026-01-01T10:05:00Z")
+    const { facts } = await read([detailOf(withChecks("PENDING", false, [passed, queued]), { login: TEND })], [])
+    expect([facts.ci, facts.passedChecks]).toEqual(["running", []])
+  })
+
+  test("the same workflow run on another event is its own line of runs", async () => {
+    const pushFailed = runIn({ ...CI_PUSHED, event: "push", run: 40 }, "test", "COMPLETED", "FAILURE", "2026-01-01T10:00:00Z")
+    const prPassed = runIn(CI_AGAIN, "test", "COMPLETED", "SUCCESS", "2026-01-01T10:05:00Z")
+    expect(await ciOf(withChecks("FAILURE", false, [pushFailed, prPassed]))).toBe("red")
+  })
+
+  test("a check page cut short keeps every red it saw, since a later page may hold anything", async () => {
+    const placeholder = runIn(CI_PUSHED, "test", "COMPLETED", "CANCELLED", "2026-01-01T10:00:00Z")
+    const linux = runIn(CI_AGAIN, "test (linux)", "COMPLETED", "SUCCESS", "2026-01-01T10:01:00Z")
+    expect(await ciOf(withChecks("SUCCESS", true, [placeholder, linux]))).toBe("red")
+  })
+
+  test("asks GitHub for when each run finished and which workflow run it belongs to", () => {
+    expect(DETAIL_QUERY).toContain("completedAt checkSuite { databaseId app { slug } workflowRun { runNumber event workflow { id } } }")
+  })
+})
+
+const stacked = (rollup: Json): Pull =>({ ...pull(1, 1), baseRefName: "robin/pr-0", commits: { nodes: [{ commit: { statusCheckRollup: rollup } }] } })
 
 const restRun = (name: string, conclusion: string, started: string): Json => ({ name, status: "completed", conclusion, started_at: started })
 
@@ -128,6 +209,16 @@ describe("a pull request whose base is not the default branch", () => {
       [{ total_count: 1, check_runs: [unit] }],
     )
     expect([whole.facts.ci, whole.facts.passedChecks]).toEqual(["green", ["unit"]])
+  })
+
+  test("a head check run in a suite the rollup named belongs to that suite's workflow run, so a later run of the workflow replaces it", async () => {
+    const linux = runIn(CI_AGAIN, "test (linux)", "COMPLETED", "SUCCESS", "2026-01-01T10:01:00Z")
+    const oldPlaceholder = runIn(CI_PUSHED, "lint", "COMPLETED", "SUCCESS", "2026-01-01T09:59:00Z")
+    const { facts } = await read(
+      [detailOf(stacked({ state: "FAILURE", contexts: { pageInfo: { hasNextPage: false }, nodes: [oldPlaceholder, linux] } }), { login: TEND })],
+      [{ total_count: 1, check_runs: [{ ...(restRun("test (${{ matrix.os }})", "cancelled", "2026-01-01T10:00:00Z") as Record<string, Json>), check_suite: { id: CI_PUSHED.suite } }] }],
+    )
+    expect([facts.ci, facts.failedChecks]).toEqual(["green", []])
   })
 
   test("a pull request on the default branch reads the rollup alone", async () => {

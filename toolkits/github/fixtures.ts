@@ -156,6 +156,7 @@ export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   id: "PR_1",
   number: 7,
   title: "Teach the kettle to whistle",
+  body: "",
   url: "https://github.com/acme/kettle/pull/7",
   author: person("robin"),
   association: "MEMBER",

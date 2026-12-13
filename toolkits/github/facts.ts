@@ -18,9 +18,9 @@ query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     defaultBranchRef { name }
     pullRequest(number: $number) {
-      id number title url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid state mergedAt mergedBy { login } closedAt isDraft mergeable reviewDecision
+      id number title body url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid state mergedAt mergedBy { login } closedAt isDraft mergeable reviewDecision
       isMergeQueueEnabled mergeQueueEntry { position } autoMergeRequest { enabledAt mergeMethod }
-      commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt checkSuite { app { slug } } } ... on StatusContext { context state creator { login } } } } } } } }
+      commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt completedAt checkSuite { databaseId app { slug } workflowRun { runNumber event workflow { id } } } } ... on StatusContext { context state creator { login } } } } } } } }
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
       reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } } }
       timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
@@ -122,6 +122,7 @@ export type PrFacts = {
   readonly id: string
   readonly number: number
   readonly title: string
+  readonly body: string
   readonly url: string
   readonly author: Author
   readonly association: Association
@@ -248,9 +249,23 @@ export const dismissal: Decoder<Dismissal | null> = {
   },
 }
 
+export type WorkflowRun = { readonly workflow: string; readonly event: string; readonly number: number }
+
 export type Check =
-  | { readonly kind: "run"; readonly name: string; readonly status: string; readonly conclusion: string | null; readonly startedAt: string | null; readonly by: string | null }
+  | { readonly kind: "run"; readonly name: string; readonly status: string; readonly conclusion: string | null; readonly startedAt: string | null; readonly completedAt: string | null; readonly by: string | null; readonly suite: number | null; readonly run: WorkflowRun | null }
   | { readonly kind: "status"; readonly context: string; readonly state: string; readonly by: string | null }
+
+type RawWorkflowRun = { readonly runNumber: number; readonly event: string; readonly workflow: { readonly id: string } | null }
+
+type RawSuite = { readonly databaseId: number | null; readonly app: { readonly slug: string } | null; readonly workflowRun: RawWorkflowRun | null }
+
+const rawSuite = shape<RawSuite>({
+  databaseId: absentOr(whole, null),
+  app: absentOr(shape({ slug: text }), null),
+  workflowRun: absentOr(shape<RawWorkflowRun>({ runNumber: whole, event: text, workflow: absentOr(shape({ id: text }), null) }), null),
+})
+
+const workflowRunOf = (raw: RawWorkflowRun | null): WorkflowRun | null => (raw === null || raw.workflow === null ? null : { workflow: raw.workflow.id, event: raw.event, number: raw.runNumber })
 
 const check: Decoder<Check> = {
   decode: (value, where, refuse) => {
@@ -259,14 +274,16 @@ const check: Decoder<Check> = {
       const status = shape<{ readonly context: string; readonly state: string; readonly creator: { readonly login: string } | null }>({ context: text, state: text, creator: absentOr(shape({ login: text }), null) }).decode(value, where, refuse)
       return { kind: "status", context: status.context, state: status.state, by: status.creator?.login ?? null }
     }
-    const run = shape<{ readonly name: string; readonly status: string; readonly conclusion: string | null; readonly startedAt: string | null; readonly checkSuite: { readonly app: { readonly slug: string } | null } | null }>({
+    const run = shape<{ readonly name: string; readonly status: string; readonly conclusion: string | null; readonly startedAt: string | null; readonly completedAt: string | null; readonly checkSuite: RawSuite | null }>({
       name: text,
       status: text,
       conclusion: absentOr(text, null),
       startedAt: absentOr(text, null),
-      checkSuite: absentOr(shape({ app: absentOr(shape({ slug: text }), null) }), null),
+      completedAt: absentOr(text, null),
+      checkSuite: absentOr(rawSuite, null),
     }).decode(value, where, refuse)
-    return { kind: "run", name: run.name, status: run.status, conclusion: run.conclusion, startedAt: run.startedAt, by: run.checkSuite?.app?.slug ?? null }
+    const suite = run.checkSuite
+    return { kind: "run", name: run.name, status: run.status, conclusion: run.conclusion, startedAt: run.startedAt, completedAt: run.completedAt, by: suite?.app?.slug ?? null, suite: suite?.databaseId ?? null, run: workflowRunOf(suite?.workflowRun ?? null) }
   },
 }
 
@@ -298,6 +315,7 @@ export type RawPull = {
   readonly id: string
   readonly number: number
   readonly title: string
+  readonly body: string
   readonly url: string
   readonly author: Author
   readonly authorAssociation: Association
@@ -404,6 +422,7 @@ export const rawPull: Decoder<RawPull> = shape<RawPull>({
   id: absentOr(text, ""),
   number: whole,
   title: text,
+  body: absentOr(text, ""),
   url: text,
   author,
   authorAssociation: association,
@@ -435,13 +454,19 @@ export const compared: Decoder<number> = { decode: (value, where, refuse) => sha
 
 export const restRuns: Decoder<{ readonly total: number | null; readonly runs: readonly Check[] }> = {
   decode: (value, where, refuse) => {
-    const raw = shape<{ readonly total_count: number | null; readonly check_runs: readonly { readonly name: string; readonly status: string; readonly conclusion: string | null; readonly started_at: string | null; readonly app: { readonly slug: string } | null }[] }>({
+    type RestRun = { readonly name: string; readonly status: string; readonly conclusion: string | null; readonly started_at: string | null; readonly completed_at: string | null; readonly app: { readonly slug: string } | null; readonly check_suite: { readonly id: number } | null }
+    const raw = shape<{ readonly total_count: number | null; readonly check_runs: readonly RestRun[] }>({
       total_count: absentOr(whole, null),
-      check_runs: absentOr(list(shape({ name: text, status: text, conclusion: absentOr(text, null), started_at: absentOr(text, null), app: absentOr(shape({ slug: text }), null) })), []),
+      check_runs: absentOr(
+        list(shape<RestRun>({ name: text, status: text, conclusion: absentOr(text, null), started_at: absentOr(text, null), completed_at: absentOr(text, null), app: absentOr(shape({ slug: text }), null), check_suite: absentOr(shape({ id: whole }), null) })),
+        [],
+      ),
     }).decode(value, where, refuse)
     return {
       total: raw.total_count,
-      runs: raw.check_runs.map((run): Check => ({ kind: "run", name: run.name, status: run.status.toUpperCase(), conclusion: run.conclusion?.toUpperCase() ?? null, startedAt: run.started_at, by: run.app?.slug ?? null })),
+      runs: raw.check_runs.map(
+        (run): Check => ({ kind: "run", name: run.name, status: run.status.toUpperCase(), conclusion: run.conclusion?.toUpperCase() ?? null, startedAt: run.started_at, completedAt: run.completed_at, by: run.app?.slug ?? null, suite: run.check_suite?.id ?? null, run: null }),
+      ),
     }
   },
 }
@@ -458,9 +483,12 @@ const rollupCi = (state: string): Ci => {
   return "running"
 }
 
+const isComplete = (one: Extract<Check, { kind: "run" }>): boolean =>
+  one.status === "COMPLETED" || (one.conclusion !== null && one.completedAt !== null && one.completedAt.length > 0)
+
 const ciOfCheck = (one: Check): Ci => {
   if (one.kind === "status") return rollupCi(one.state)
-  if (one.status !== "COMPLETED") return "running"
+  if (!isComplete(one)) return "running"
   return one.conclusion === "SUCCESS" || one.conclusion === "NEUTRAL" || one.conclusion === "SKIPPED" ? "green" : "red"
 }
 
@@ -468,30 +496,66 @@ const worst = (states: readonly Ci[]): Ci => (["red", "running"] as const).find(
 
 const nameOf = (one: Check): string => (one.kind === "run" ? one.name : one.context)
 
-const startOf = (one: Check): string => {
-  if (one.kind === "status") return "0"
-  return `${one.status === "COMPLETED" ? "0" : "1"}${one.startedAt ?? ""}`
+const lineOf = (run: WorkflowRun): string => `${run.workflow} ${run.event}`
+
+const withSuiteRuns = (checks: readonly Check[]): readonly Check[] => {
+  const runs = new Map(checks.flatMap((one) => (one.kind === "run" && one.suite !== null && one.run !== null ? [[one.suite, one.run] as const] : [])))
+  return checks.map((one) => (one.kind === "run" && one.run === null && one.suite !== null ? { ...one, run: runs.get(one.suite) ?? null } : one))
 }
 
-const latestOf = (checks: readonly Check[]): ReadonlyMap<string, Check> => {
+const runOf = (one: Check): WorkflowRun | null => (one.kind === "run" ? one.run : null)
+
+const newestRuns = (checks: readonly Check[]): ReadonlyMap<string, number> => {
+  const newest = new Map<string, number>()
+  checks.map(runOf).forEach((run) => {
+    if (run !== null) newest.set(lineOf(run), Math.max(newest.get(lineOf(run)) ?? 0, run.number))
+  })
+  return newest
+}
+
+const ofNewestRuns = (checks: readonly Check[]): readonly Check[] => {
+  const named = withSuiteRuns(checks)
+  const newest = newestRuns(named)
+  return named.filter((one) => {
+    const run = runOf(one)
+    return run === null || newest.get(lineOf(run)) === run.number
+  })
+}
+
+const keyOf = (one: Check): string => {
+  const run = runOf(one)
+  return `${run === null ? "" : lineOf(run)} ${nameOf(one)}`
+}
+
+const isNewer = (one: Check, than: Check): boolean => {
+  if (one.kind === "status" || than.kind === "status") return true
+  if (one.startedAt === null && !isComplete(one)) return true
+  if (than.startedAt === null && !isComplete(than)) return false
+  const started = (one.startedAt ?? "").localeCompare(than.startedAt ?? "")
+  if (started !== 0) return started > 0
+  if (isComplete(one) !== isComplete(than)) return !isComplete(one)
+  return (one.completedAt ?? "") >= (than.completedAt ?? "")
+}
+
+const latestOf = (checks: readonly Check[]): readonly Check[] => {
   const latest = new Map<string, Check>()
   checks.forEach((one) => {
-    const seen = latest.get(nameOf(one))
-    if (seen === undefined || startOf(seen) <= startOf(one)) latest.set(nameOf(one), one)
+    const seen = latest.get(keyOf(one))
+    if (seen === undefined || isNewer(one, seen)) latest.set(keyOf(one), one)
   })
-  return latest
+  return [...latest.values()]
 }
 
-const namesIn = (latest: ReadonlyMap<string, Check>, ci: Ci): readonly string[] => [...latest].filter(([, one]) => ciOfCheck(one) === ci).map(([name]) => name).sort()
+const namesIn = (latest: readonly Check[], ci: Ci): readonly string[] => [...new Set(latest.filter((one) => ciOfCheck(one) === ci).map(nameOf))].sort()
 
 const seenOf = (one: Check): CheckSeen => ({ name: nameOf(one), by: one.by, ci: ciOfCheck(one) })
 
 export const ciOf = (read: Rollup | null): { readonly ci: Ci | null; readonly passed: readonly string[]; readonly failed: readonly string[]; readonly checks: readonly CheckSeen[] | null } => {
   if (read === null) return { ci: null, passed: [], failed: [], checks: null }
   if (read.contexts === null) return { ci: rollupCi(read.state), passed: [], failed: [], checks: null }
-  const latest = latestOf(read.contexts.checks)
+  const latest = latestOf(ofNewestRuns(read.contexts.checks))
   if (read.contexts.cut) return { ci: worst([...read.contexts.checks.map(ciOfCheck), rollupCi(read.state)]), passed: [], failed: namesIn(latest, "red"), checks: null }
-  return { ci: worst([...latest.values()].map(ciOfCheck)), passed: namesIn(latest, "green"), failed: namesIn(latest, "red"), checks: [...latest.values()].map(seenOf) }
+  return { ci: worst(latest.map(ciOfCheck)), passed: namesIn(latest, "green"), failed: namesIn(latest, "red"), checks: latest.map(seenOf) }
 }
 
 export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string | null, behindBase: number | null): PrFacts => {
@@ -501,6 +565,7 @@ export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string
     id: raw.id,
     number: raw.number,
     title: raw.title,
+    body: raw.body,
     url: raw.url,
     author: raw.author,
     association: raw.authorAssociation,
@@ -565,6 +630,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   id: text,
   number: whole,
   title: text,
+  body: text,
   url: text,
   author: keptAuthor,
   association: words<Association>(["OWNER", "MEMBER", "COLLABORATOR", "OTHER"]),
@@ -600,7 +666,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   threads: list(keptThread),
 })
 
-const ADDED_SINCE_FIRST: Pick<PrFacts, "behindBase" | "decision" | "failedChecks" | "checks" | "autoMergeMethod" | "endedAt" | "mergedBy" | "mergeQueue"> = { behindBase: null, decision: null, failedChecks: [], checks: null, autoMergeMethod: null, endedAt: null, mergedBy: null, mergeQueue: false }
+const ADDED_SINCE_FIRST: Pick<PrFacts, "body" | "behindBase" | "decision" | "failedChecks" | "checks" | "autoMergeMethod" | "endedAt" | "mergedBy" | "mergeQueue"> = { body: "", behindBase: null, decision: null, failedChecks: [], checks: null, autoMergeMethod: null, endedAt: null, mergedBy: null, mergeQueue: false }
 
 export const keptFacts: Decoder<PrFacts> = {
   decode: (value, where, refuse) => keptWhole.decode(isRecord(value) ? { ...ADDED_SINCE_FIRST, ...value } : value, where, refuse),
