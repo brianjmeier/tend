@@ -111,6 +111,34 @@ Prefer those for changes that the installed kit can draw. Ship native code,
 new rendering capabilities and cryptographic changes through a signed
 phone build. Keep downloaded JavaScript out of the privileged web view.
 
+### Phone releases during the alpha
+
+The iOS build in [apps/phone](../apps/phone/src/build.ts) targets the
+simulator. The [Android builder](../apps/phone/src/android.ts) currently
+produces a debug APK. Keep both for development. Neither is a public
+update channel.
+
+- **iPhone and iPad.** Use a separately numbered, device-signed
+  [TestFlight](https://testflight.apple.com/) build. Testers can opt into
+  automatic installation without a public App Store launch. Each beta
+  build expires after 90 days. Prepare a replacement by day 75 even if
+  the desktop protocol has stayed compatible. Use internal testers first
+  and allow time for external beta review. Keep the app identifier,
+  signing team and key storage stable. Follow Apple's
+  [rules on downloaded code](https://developer.apple.com/app-store/review/guidelines/#software-requirements).
+- **Android.** Offer a [signed release APK over HTTPS](https://developer.android.com/distribute/marketing-tools/alternative-distribution)
+  with a stable application ID, the [same signing key](https://developer.android.com/studio/publish/app-signing)
+  and a rising [version code](https://developer.android.com/studio/publish/versioning).
+  Let the system installer confirm the update. A first move from a debug
+  signing key can require a reinstall and a fresh pairing. Test the second
+  upgrade with the release key before promising pairing survives.
+- **Release decision.** Every desktop candidate runs the previous phone's
+  contract against the new daemon. A green result lets desktop ship
+  independently. A red result calls for a small adapter or a phone rollout
+  before promotion. Separately ship a phone build when a change is worth
+  bringing to the phone itself. Keep the older build supported while it
+  rolls out.
+
 ## CI and over-the-air delivery
 
 Run verification without release credentials. Release only from a reviewed
