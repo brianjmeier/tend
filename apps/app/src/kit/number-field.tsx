@@ -40,7 +40,7 @@ export function NumberField({ label, value, least, most, digits, unit, steppers,
     <BaseNumberField.Root value={draft ?? value} min={least} max={most} step={1} onValueChange={setDraft} onValueCommitted={committed} className="inline-flex items-center gap-1">
       <BaseNumberField.Group className={cx("inline-flex h-7 touch:min-h-11 items-center rounded-press border border-line-strong bg-card", steppers ? "px-1" : "", BOX_FOCUS_RING)}>
         {steppers ? step("less") : null}
-        <BaseNumberField.Input aria-label={label} size={Math.max(2, digits)} className={cx("touch:min-h-11 border-0 bg-transparent font-mono text-ui text-ink outline-none", steppers ? "w-auto px-1 text-center" : "w-[46px] px-1.5 text-right")} />
+        <BaseNumberField.Input aria-label={label} size={Math.max(2, digits)} className={cx("touch:min-h-11 border-0 bg-transparent font-sans text-ink tabular-nums outline-none", steppers ? "w-auto px-1 text-center text-ui" : "w-[46px] px-1.5 text-right text-meta")} />
         {steppers ? step("more") : null}
       </BaseNumberField.Group>
       {unit === null ? null : (

@@ -51,7 +51,7 @@ function Choices({ at, view, question, chosen, held, pressed, onPick, answering 
   return (
     <div data-question={at} data-comment-element={`question ${at + 1}`} className="flex min-w-0 flex-col gap-2">
       {shown ? <p className="m-0 whitespace-pre-wrap text-ui font-medium text-ink">{words}</p> : null}
-      {question.settings === null ? null : <HeldSettings settings={question.settings} chosen={chosen} onHold={(row, value) => answering.hold(at, row, value)} />}
+      {question.settings === null ? null : <HeldSettings settings={question.settings} chosen={chosen} onHold={(row, value) => answering.hold(at, row, value)} frame="boxed" />}
       {question.options.length === 0 ? null : (
         <div role={question.several ? "group" : "radiogroup"} aria-label={question.words} className="grid min-w-0 grid-cols-1 gap-2 @min-[520px]/decision:grid-cols-[repeat(auto-fit,minmax(180px,1fr))]">
           {question.options.map((option) => {
@@ -182,7 +182,7 @@ function Proposal({ view, own, answering, clearingOne, clearing, live }: Proposa
           <AskStanding view={view} />
         </div>
         <div data-question={0} className="-mx-3.5 self-stretch">
-          {question.settings === null ? null : <HeldSettings settings={question.settings} chosen={chosen[0] ?? NOTHING_CHOSEN} onHold={(row, value) => answering.hold(0, row, value)} />}
+          {question.settings === null ? null : <HeldSettings settings={question.settings} chosen={chosen[0] ?? NOTHING_CHOSEN} onHold={(row, value) => answering.hold(0, row, value)} frame="edge" />}
         </div>
         {words === null ? null : (
           <textarea
@@ -202,7 +202,7 @@ function Proposal({ view, own, answering, clearingOne, clearing, live }: Proposa
           <p className="m-0 min-w-0 text-meta text-muted">{PROPOSAL.unwritten}</p>
           {argument === null ? null : <ShowPress shown={argument} asker={view.who.name} live={live} />}
           <span className="ml-auto flex flex-none items-center gap-2">
-            {words === null ? <GlyphPress glyph="pencil" words={PROPOSAL.words} keys={null} look="square" current={false} disabled={busy} onPress={() => setWords("")} /> : null}
+            {words === null ? <GlyphPress glyph="pencil" words={PROPOSAL.words} keys={null} look="row" current={false} disabled={busy} onPress={() => setWords("")} /> : null}
             <MenuButton items={items} label={PROPOSAL.more} width={240} disabled={busy} />
             {drop === undefined ? null : <PressButton look="plain" glyph={pressed === drop.key ? "busy" : "x"} tells={{ word: PROPOSAL.drop, sentence: drop.consequence, act: () => answer(drop.label) }} data-stop="" aria-busy={pressed === drop.key || undefined} disabled={busy} />}
             {change === undefined ? null : <PressButton look="primary" glyph={pressed === change.key ? "busy" : "check"} tells={{ word: PROPOSAL.save, sentence: change.consequence, act: () => answer(change.label) }} data-stop="" data-need="" aria-busy={pressed === change.key || undefined} disabled={busy} />}

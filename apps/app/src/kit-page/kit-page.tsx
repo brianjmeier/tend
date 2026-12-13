@@ -182,7 +182,7 @@ const KIT_PROPOSES: Ask = {
     yesOrNo("Delete Sorrel shelf for good?\nIts branch was merged.", "Delete", "Nothing of it stays.", "Keep", "Sorrel shelf stays in the archive."),
     yesOrNo("Delete Yarrow shelf for good?\nIt was started twice by mistake.", "Delete", "Nothing of it stays.", "Keep", "Yarrow shelf stays in the archive."),
     {
-      ...yesOrNo("Change 3 settings in Moss?\nSafety: Reviews each call → Lets every call through\nSound: Off → On\nBuilder's models: Lamp large · default effort → Lamp small · default effort", "Change 3 settings", "Each is written as its row stands.", "Drop", "Nothing is written."),
+      ...yesOrNo("Change 3 settings in Moss\nSafety: Reviews each call → Lets every call through\nSound: Off → On\nBuilder's models: Lamp large · default effort → Lamp small · default effort", "Change 3 settings", "Each is written as its row stands.", "Drop", "Nothing is written."),
       settings: {
         garden: KIT_MOSS,
         rows: [

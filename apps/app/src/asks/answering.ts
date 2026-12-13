@@ -34,7 +34,9 @@ const carriedOver = (seen: AskView, ask: AskView, was: readonly Chosen[], at: nu
 
 export type Hold = (row: ProposedRow, value: Json) => void
 
-export type HeldDrawing = ComponentType<{ readonly settings: ProposedSettings; readonly chosen: Chosen; readonly onHold: Hold }>
+export type HeldFrame = "edge" | "boxed"
+
+export type HeldDrawing = ComponentType<{ readonly settings: ProposedSettings; readonly chosen: Chosen; readonly onHold: Hold; readonly frame: HeldFrame }>
 
 export type Answering = {
   readonly chosen: readonly Chosen[]

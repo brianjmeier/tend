@@ -69,7 +69,7 @@ const fieldOf = ({ listed, control, now, state, at }: { readonly listed: ListedS
 const HEAD = cx(ROW_LINE, "flex-wrap")
 
 function End({ children }: { readonly children: ReactNode }) {
-  return <span className="ml-auto flex min-w-0 max-w-full justify-end">{children}</span>
+  return <span className="flex min-w-0 max-w-full flex-none justify-end">{children}</span>
 }
 
 export const SET_HERE = "set here"

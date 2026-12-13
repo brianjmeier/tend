@@ -2,6 +2,7 @@ import { createContext, useContext, type ReactNode } from "react"
 
 import { cx, Icon } from "../kit/icons"
 import { pressClass } from "../kit/primitives"
+import { Fold } from "../kit/fold"
 import type { Notice } from "../kit/refusal"
 import { parseMarkdownBlocks, type CodeBlock as CodeBlockShape, type MarkdownBlock, type TableAlignment } from "../../../../packages/protocol/src/markdown-blocks"
 import type { MachineLink } from "../../../../packages/protocol/src/index"
@@ -113,8 +114,6 @@ const tableCellClass = (alignment: TableAlignment): string | null => {
 
 const CELL = "min-w-[8rem] max-w-[40rem] border-b border-r border-line px-[10px] py-[7px] text-left align-top last:border-r-0"
 
-export const FOLD_SUMMARY = "flex min-h-7 cursor-pointer list-none items-center gap-1.5 font-semibold text-ink touch:min-h-11 [&::-webkit-details-marker]:hidden"
-
 export type TableCell = { readonly shown: ReactNode; readonly look: string | null }
 
 const TABLE_ROOM: Readonly<Record<DrawnIn, string>> = {
@@ -209,15 +208,9 @@ const blockOf = (block: MarkdownBlock, key: string, links: Links, drawnIn: Drawn
       )
     case "fold":
       return (
-        <details key={key} className="group/fold my-2">
-          <summary className={FOLD_SUMMARY}>
-            <span className="flex-none transition-transform group-open/fold:rotate-90">
-              <Icon name="chevron_r" size={14} />
-            </span>
-            <span>{renderMarkdownInline(block.summary, `${key}-summary`, links)}</span>
-          </summary>
+        <Fold key={key} summary={renderMarkdownInline(block.summary, `${key}-summary`, links)} voice="heading" className="my-2">
           {block.blocks.map((inner, index) => blockOf(inner, `${key}-${index}`, links, drawnIn))}
-        </details>
+        </Fold>
       )
   }
 }

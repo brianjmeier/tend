@@ -661,7 +661,7 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
   test("after a restart on the same state, a settings question stated as it was is left as it is, whatever order its fields come in", async () => {
     const fake = fakeWorld(FAKE_START)
     const roster = fakeRoster([FERN, MOSS])
-    const nudge = { question: "Change 1 setting in Home?", options: DELETE.options, several: false, settings: { garden: HOME_ID, rows: [{ kind: "setting" as const, id: SettingId.spelled("pr.botNudgeAfter"), value: 600_000, now: "10 minutes" }] } }
+    const nudge = { question: "Change 1 setting in Home", options: DELETE.options, several: false, settings: { garden: HOME_ID, rows: [{ kind: "setting" as const, id: SettingId.spelled("pr.botNudgeAfter"), value: 600_000, now: "10 minutes" }] } }
     const asStated = { ...askOf(FERN, BLOCKS), key: PROPOSALS, questions: [nudge] }
     const first = await opened(fake, roster, recording().send)
     await first.asks.stateAs(FERN.id, PROPOSALS, asStated, "proposal", "keep")

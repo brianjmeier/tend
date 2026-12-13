@@ -1371,7 +1371,7 @@ export const shedSet = (garden: TendyId): Json => ({
   ],
 })
 export const SHED_IDS: readonly string[] = ["roles.carry", "roles.board", "automations", "reviewers.autoReview"]
-export const SHED_CARD = ["Change 4 settings in Shed reviews?", "Each role's toolkits here: none → Gardener: Reviewers, GitHub", "The board each role starts from here: none → Gardener: Reviewers desk", "Automations: Off → On", "Auto Review: Off → On"]
+export const SHED_CARD = ["Change 4 settings in Shed reviews", "Each role's toolkits here: none → Gardener: Reviewers, GitHub", "The board each role starts from here: none → Gardener: Reviewers desk", "Automations: Off → On", "Auto Review: Off → On"]
 export const SHED_ROWS = (garden: TendyId): Json => ({
   garden,
   rows: [

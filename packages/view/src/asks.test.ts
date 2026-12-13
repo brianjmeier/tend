@@ -179,7 +179,7 @@ describe("the person's changes to a settings question outlast a restate while th
   const SOUND = SettingId.spelled("agents.sound")
   const IDLE = SettingId.spelled("agents.idle")
   const shown = (key: string, words: string, rows: readonly ProposedRow[] | null): AskQuestionView => ({ key, words, options: [], several: false, ownWords: "none", settings: rows === null ? null : { garden: MOSS, rows } })
-  const SET = shown("set", "Change 2 settings in Moss?", [
+  const SET = shown("set", "Change 2 settings in Moss", [
     { kind: "setting", id: SOUND, value: true, now: "Off" },
     { kind: "setting", id: IDLE, value: 10_800_000, now: "2 h" },
   ])
@@ -196,7 +196,7 @@ describe("the person's changes to a settings question outlast a restate while th
   })
 
   test("a newer set that proposes another value for a row drops the person's change to that row, and keeps the rest", () => {
-    const newer = shown("set", "Change 2 settings in Moss?", [
+    const newer = shown("set", "Change 2 settings in Moss", [
       { kind: "setting", id: SOUND, value: true, now: "Off" },
       { kind: "setting", id: IDLE, value: 3_600_000, now: "2 h" },
     ])
@@ -204,7 +204,7 @@ describe("the person's changes to a settings question outlast a restate while th
   })
 
   test("a row the newer set leaves out, or a set for another garden, keeps no change", () => {
-    const fewer = shown("set", "Change 1 setting in Moss?", [{ kind: "setting", id: SOUND, value: true, now: "Off" }])
+    const fewer = shown("set", "Change 1 setting in Moss", [{ kind: "setting", id: SOUND, value: true, now: "Off" }])
     const elsewhere: AskQuestionView = { ...SET, settings: { garden: TendyId.spelled("t-fern"), rows: SET.settings!.rows } }
     expect([editsKept([CHANGED], [SET], fewer), editsKept([CHANGED], [SET], elsewhere), editsKept([CHANGED], [SET], DELETION)]).toEqual([[{ id: SOUND, value: false }], [], []])
   })

@@ -624,7 +624,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const here = onMachine(input)
     return [
       {
-        question: [here ? `Change ${many} on this machine (${options.machine})?` : `Change ${many} in ${nameOf(input.garden)}?`, ...lines].join("\n"),
+        question: [here ? `Change ${many} on this machine (${options.machine})` : `Change ${many} in ${nameOf(input.garden)}`, ...lines].join("\n"),
         yes: { label: `Change ${many}`, consequence: "Each is written as its row stands." },
         no: { label: "Drop", consequence: "Nothing is written." },
         generation: proposal ?? null,

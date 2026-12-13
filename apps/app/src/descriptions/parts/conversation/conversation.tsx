@@ -535,10 +535,14 @@ function Canvas({ tendy, held, bubble }: { readonly tendy: TendyId; readonly hel
     const bubble = element.querySelector<HTMLElement>("[data-bubble]")
     const foot = [...element.querySelectorAll<HTMLElement>("[data-zoom], [data-tendy-press]")].map((one) => scroll.box(one, element))
     const head = [...element.querySelectorAll<HTMLElement>("[data-canvas-send]")].map((one) => scroll.box(one, element))
-    const tall = head.reduce((sum, one) => sum + one.height, 0)
-    const grew = lastStrip.current === null ? 0 : tall - lastStrip.current
-    lastStrip.current = tall
-    if (grew > 0 && onPhone(now.current.pane)) setViewed((was) => movedTo(was, { ...shownBy(was, talk), y: shownBy(was, talk).y + grew }))
+    const measuredPane = now.current.pane
+    if (measuredPane.width > 0) {
+      const tall = onPhone(measuredPane) ? head.reduce((sum, one) => sum + one.height, 0) : 0
+      const before = lastStrip.current
+      lastStrip.current = tall
+      const grew = tall - (before ?? 0)
+      if (grew > 0) setViewed((was) => (before === null && (was.moved !== null || was.kept !== null) ? was : movedTo(was, { ...shownBy(was, talk), y: shownBy(was, talk).y + grew })))
+    }
     const selected = content.querySelector<HTMLElement>("[data-selected]")
     const next: Measured = { cards, held: heldOn(content).map((one) => scroll.box(one, content)), asks, covered: bubble === null ? NO_BOX : scroll.box(bubble, element), foot, head, selected: selected === null ? null : scroll.box(selected, content) }
     latest.current = next

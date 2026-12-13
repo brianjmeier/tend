@@ -26,7 +26,7 @@ const SAFETY = SettingId.spelled("gate.safety")
 
 const SHELF = SettingId.spelled("garden.shelf")
 
-const QUESTION = "Change 2 settings in Moss?"
+const QUESTION = "Change 2 settings in Moss"
 
 const MODELS_LINE = "Builder's models: Lamp large → Lamp small"
 
@@ -217,11 +217,17 @@ test("a press on a held row changes only what the answer will carry: nothing is 
   const client = mossDaemon()
   const { view, seen } = onBoard(client, proposals)
   await flipSound(view)
-  const changed = (await soundRow(view)).hasAttribute("data-changed-by-you")
   await pressSave(view)
   const asked = client.calls.filter((call) => call.name === "settings.change")
-  expect([changed, asked, view.queryByRole("alertdialog")]).toEqual([true, [], null])
+  expect([asked, view.queryByRole("alertdialog")]).toEqual([[], null])
   expect(answersOf(seen)).toEqual([{ kind: "answer", ask: proposals.id, version: 1, replies: [{ kind: "edited", labels: ["Change 2 settings"], words: "", edits: [{ id: SOUND, value: null }] }] }])
+})
+
+test("a held row set back to what it is now shows it once: nothing struck through and no changed by you", async () => {
+  const { view } = onBoard(mossDaemon(), proposals)
+  await flipSound(view)
+  const row = await soundRow(view)
+  expect([within(row).getByRole("switch", { name: "Sound" }).getAttribute("aria-checked"), row.querySelector("[data-row-label] s"), row.hasAttribute("data-changed-by-you"), row.textContent?.includes("changed by you")]).toEqual(["false", null, false, false])
 })
 
 test("a row changed back to what was proposed is no change, and picking Change sends a plain pick", async () => {
@@ -316,10 +322,10 @@ test("a typed secret on the card is a row of fixed words with one glyph: never a
   expect(answersOf(seen)).toEqual([{ kind: "answer", ask: ask.id, version: 1, replies: [{ kind: "edited", labels: ["Change 2 settings"], words: "", edits: [{ id: LINEAR, value: null }] }] }])
 })
 
-test("a typed secret Tend could not keep says why on its row, in words read with the row and not announced", async () => {
+test("a typed secret Tend could not keep says why under its row in a sentence of its own, read with the row and not announced", async () => {
   const { view } = onBoard(mossDaemon(), proposalsOf(MOSS, [{ ...LINEAR_TYPED, why: "the keychain is locked" }]))
   const secret = await secretRow(view)
-  expect([within(secret).queryByText("the keychain is locked") !== null, within(secret).queryByRole("alert")]).toEqual([true, null])
+  expect([within(secret).queryByText("Not kept last time. The keychain is locked.") !== null, within(secret).queryByRole("alert")]).toEqual([true, null])
 })
 
 const RULES = SettingId.spelled("safety-rules.rules")

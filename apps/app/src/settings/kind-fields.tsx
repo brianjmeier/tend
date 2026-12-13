@@ -5,8 +5,9 @@ import type { Choice } from "../../../../packages/view/src/index"
 import { machinePicksOf, momentOf, momentShownOf, rolePicksOf, type Picks } from "../../../../packages/view/src/item-fields"
 import { countShownOf, hostPicksOf, lengthOf, lengthPartsOf } from "../../../../packages/view/src/setting-kinds"
 import { FIELD } from "../kit/field"
-import { Icon } from "../kit/icons"
-import { PressMenu, type MenuItem } from "../kit/menu"
+import { cx, Icon } from "../kit/icons"
+import { pressClass } from "../kit/primitives"
+import { MenuPress, PressMenu, type MenuItem } from "../kit/menu"
 import { ProgramMark } from "../kit/program-mark"
 import { NumberField } from "../kit/number-field"
 import { Segmented } from "../kit/segmented"
@@ -42,7 +43,12 @@ const fitsOneLine = (options: readonly SelectOption[]): boolean => options.lengt
 
 export function SelectField({ label, options, value, onChoose }: { readonly label: string; readonly options: readonly SelectOption[]; readonly value: string; readonly onChoose: (value: string) => void }) {
   if (fitsOneLine(options)) return <Segmented label={label} value={value} options={options.map((option) => ({ value: option.value, label: option.words }))} onChange={onChoose} />
-  return <PressMenu kind="ghost" label={label} menuLabel={label} word={optionWords(options, value)} glyph={<Icon name="chevron_d" size={14} />} width={260} items={options.map((option) => chosenItem(option.words, option.value === value, () => onChoose(option.value)))} />
+  return (
+    <MenuPress items={options.map((option) => chosenItem(option.words, option.value === value, () => onChoose(option.value)))} label={label} menuLabel={label} describedBy={null} width={260} className={cx(pressClass("well"), "min-w-0 max-w-full")}>
+      <span className="min-w-0 truncate">{optionWords(options, value)}</span>
+      <Icon name="chevron_d" size={14} />
+    </MenuPress>
+  )
 }
 
 function DurationField({ label, value, onCommit }: { readonly label: string; readonly value: Json; readonly onCommit: (value: number) => void }) {

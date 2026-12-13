@@ -202,7 +202,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     const decided = await choice?.decide(true, [])
     expect([asked, choice?.question, choice?.settings, before, decided?.kind, writtenHere]).toEqual([
       done("proposed", SETTINGS_PROPOSED),
-      "Change 1 setting on this machine (local)?\nYour folder of toolkits/ and roles/: none → `/own`; it decides what code Tend loads and runs",
+      "Change 1 setting on this machine (local)\nYour folder of toolkits/ and roles/: none → `/own`; it decides what code Tend loads and runs",
       null,
       [],
       "decided",
@@ -274,7 +274,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     const [choice] = await changing.choices(HOME)
     expect(asked).toEqual(done("proposed", SETTINGS_PROPOSED) as never)
     expect([choice?.question, choice?.settings?.rows]).toEqual([
-      "Change 2 settings in Home?\nLimits: a new value only the settings page shows\nSound: Off → On",
+      "Change 2 settings in Home\nLimits: a new value only the settings page shows\nSound: Off → On",
       [
         { kind: "setting", id: SettingId.spelled("hours.limits"), value: "six hours", now: "a value only the settings page shows" },
         { kind: "setting", id: SettingId.spelled("agents.sound"), value: true, now: "Off" },
@@ -287,7 +287,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     const checkout = { envFile: ".env" }
     const asked = await changing.change(tendy, { garden: HOME, changes: [{ id: SettingId.spelled("databases.checkout"), value: checkout, was: null }] })
     const [choice] = await changing.choices(HOME)
-    expect([asked, choice?.question, choice?.settings?.rows]).toEqual([done("proposed", SETTINGS_PROPOSED), `Change 1 setting in Home?\nHow a checkout is seeded: \`null\` → \`${JSON.stringify(checkout)}\``, [{ kind: "setting", id: SettingId.spelled("databases.checkout"), value: checkout, now: "`null`" }]] as never)
+    expect([asked, choice?.question, choice?.settings?.rows]).toEqual([done("proposed", SETTINGS_PROPOSED), `Change 1 setting in Home\nHow a checkout is seeded: \`null\` → \`${JSON.stringify(checkout)}\``, [{ kind: "setting", id: SettingId.spelled("databases.checkout"), value: checkout, now: "`null`" }]] as never)
   })
 
   test("a Tendy's set that adds or changes a Fallbacks map naming a banned model is refused and nothing waits; a map beside one the person left naming it is still changed", async () => {
