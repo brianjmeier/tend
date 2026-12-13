@@ -113,7 +113,7 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
   const end: Ender = async (_tendy, waiting) => {
     endings.push(waiting)
   }
-  const kept = conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, { forking: () => false, signedOut: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, touched, launch, end, report, () => routeNamesOf((program) => program, () => null), held)
+  const kept = conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, { forking: () => false, signedOut: () => false, paced: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, touched, launch, end, report, () => routeNamesOf((program) => program, () => null), held)
   const told: TurnEvent[] = []
   void (async () => {
     for await (const { event } of kept.events.subscribe(life.signal)) told.push(event)
@@ -134,7 +134,7 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
       await settle()
       return { ...counted, conversation }
     },
-    again: () => conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, { forking: () => false, signedOut: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, touched, launch, end, report, () => routeNamesOf((program) => program, () => null), held),
+    again: () => conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, { forking: () => false, signedOut: () => false, paced: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, touched, launch, end, report, () => routeNamesOf((program) => program, () => null), held),
     rows: async () => (await kept.pages(BUILDER).page(null)).rows.flatMap((row) => (row.row.kind === "turn" ? [] : [row.row])),
     edges: async () => (await kept.pages(BUILDER).page(null)).rows.flatMap((row) => (row.row.kind === "turn" ? [row.row.edge] : [])),
     holdCalls: () => { w.processes.script(HELPER, { kind: "runs" }) },
@@ -777,7 +777,7 @@ describe("turn events", () => {
   test("a turn the daemon's stop cuts off is not told as ended: its program dies with the daemon, and the turn was never finished", async () => {
     const w = fakeWorld(FAKE_START)
     const life = new AbortController()
-    const kept = conversations(w.world, UNDER, attached(w.world, UNDER).prepare, async () => null, { forking: () => false, signedOut: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, () => {}, async () => "no launcher in this test", async () => {}, () => {}, () => routeNamesOf((program) => program, () => null), (_name, work) => work())
+    const kept = conversations(w.world, UNDER, attached(w.world, UNDER).prepare, async () => null, { forking: () => false, signedOut: () => false, paced: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, () => {}, async () => "no launcher in this test", async () => {}, () => {}, () => routeNamesOf((program) => program, () => null), (_name, work) => work())
     const told: string[] = []
     const watching = new AbortController()
     const heard = (async () => {

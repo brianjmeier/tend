@@ -104,3 +104,5 @@ export const zoneOr = (told: unknown, machine: string): string => {
 export const SNOOZE_LONGEST_MS = 366 * DAY
 
 export const SNOOZE_SAYS = "Snoozes a garden until a time, sets a snoozed garden's new end, or wakes it. of is the garden's id, any garden on your machine; until is a preset (laterToday, tomorrowMorning, nextMonday or inAWeek, which Tend turns into a time in the person's zone), a moment with its zone, or awake to wake it now; why is one line the person reads. A snoozed garden waits in its machine's Backyard with every Tendy in it, keeps working and keeps its settings, and goes back to its exact place when it wakes. The person's call acts at once; yours is a proposal the person answers on a card."
+
+export const A_FREE_TURN = "a free turn"

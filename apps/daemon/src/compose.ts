@@ -1,4 +1,4 @@
-import { TEND_HAND, PERSON_ZONE, zoneOr, type WordsFound, type YourFolder, type PluginLine, ABOUT_NOTHING, toldBy, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
+import { TEND_HAND, A_FREE_TURN, PERSON_ZONE, zoneOr, type WordsFound, type YourFolder, type PluginLine, ABOUT_NOTHING, toldBy, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
 import { SEAL_VERSION } from "../../../packages/protocol/src/seal"
 import { programOf, programsFound, shownNamesOf, type Adapters, type Made } from "../../../packages/programs/src/adapters"
 import { NO_SIGNS } from "../../../packages/programs/src/spent"
@@ -83,7 +83,7 @@ import { ASKED, claimOf, claimed, doorOf, handOf, madeBy, procedure, reading, se
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
 import { chosenHere, declarationsOf, settingsOn, type Chosen as SettingChosen, type Declarations, type Moved, type SecretStore } from "./settings/index"
-import { SNOOZE_ROLE, SNOOZE_ROLE_SETTING, snoozeRoleOf, APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
+import { SNOOZE_AT_ONCE, SNOOZE_AT_ONCE_SETTING, atOnceOf, SNOOZE_ROLE, SNOOZE_ROLE_SETTING, snoozeRoleOf, APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying, type SecretCarrier } from "./mcp-proxy/index"
 import { redefining } from "./mcp-proxy/redefined"
 import { providedToolkits } from "./registry/provided"
@@ -119,6 +119,7 @@ import { downloads, localSource, whenEnded, remoteSource, type Asking, type Chan
 import { gives } from "./gives/index"
 import { storedOn } from "./stored/index"
 import { SNOOZING, snoozesOn } from "./snoozes/index"
+import { pacing, type Pacer } from "./snoozes/pace"
 import { worktreeActs } from "./worktrees/acts"
 import { fetchedRepo } from "./worktrees/fetched"
 import { faultWords, strays, sweepEvery, worktrees } from "./worktrees/index"
@@ -194,6 +195,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   ...PHONE_SETTINGS,
   ...OVERLAY_SETTINGS,
   SNOOZE_ROLE_SETTING,
+  SNOOZE_AT_ONCE_SETTING,
 ]
 
 const KEY_BYTES = 16
@@ -296,6 +298,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const knownByNow = (): KnownByOf => knownByIn(schedule === null ? [] : schedule.published(), knownBySources(registry().toolkits()))
   let asking: Asks | null = null
   let routed: Routing | null = null
+  let pacer: Pacer | null = null
   let catalogued: Catalogs | null = null
   let followed: Promise<void> = Promise.resolve()
   let strayed: Promise<void> = Promise.resolve()
@@ -459,7 +462,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const stored = storedOn(writer, world.clock)
   const zones = zonesTold({ stored, link: (on) => machines.link(on), reaches: () => (here.kind === "dialing" ? machines.reaches() : []), ids: world.ids, report })
   await given.start()
-  const talks = conversations(world, `${under}/conversations`, handed.prepare, (tendy) => roster.ready(tendy), { forking: (tendy) => roster.forking(tendy), signedOut: (on) => choices.signedOut(accountOf(on)), waitsFor:(tendy, why) => roster.waitsFor(tendy, why) }, callOf(registry), life.signal, changes.touch, async (tendy, to, handover) => {
+  const talks = conversations(world, `${under}/conversations`, handed.prepare, (tendy) => roster.ready(tendy), { forking: (tendy) => roster.forking(tendy), signedOut: (on) => choices.signedOut(accountOf(on)), paced: (tendy) => pacer?.paced(tendy) ?? false, waitsFor:(tendy, why) => roster.waitsFor(tendy, why) }, callOf(registry), life.signal, changes.touch, async (tendy, to, handover) => {
     const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why
   }, (tendy, waiting) => roster.endRun(tendy, waiting), report, routeNames, diagnostics.held)
@@ -544,6 +547,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     fenced: () => updating.fence(),
     proposed: (tendy) => proposals.later(tendy),
     pointedLines: (to, pointed) => commenting.pointedLines(to, pointed),
+    pacedWords: () => pacer?.waitsFor() ?? A_FREE_TURN,
     report,
   })
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
@@ -625,6 +629,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const home = roster.root()
     return snoozeRoleOf(home === null ? null : settings.read(home, SNOOZE_ROLE))
   }, fyi: (to, body) => letters.fyi(TEND_HAND, to, body, null), mail: toldByTend, own: (what, work) => ownTask(runtime.scope("runs"), what, report, work), proposed: (tendy) => proposals.later(tendy), report })
+  const atOnceAtHome = (): ReturnType<typeof atOnceOf> => {
+    const home = roster.root()
+    return atOnceOf(home === null ? null : settings.read(home, SNOOZE_AT_ONCE))
+  }
+  const paced = pacing({ backyard: () => roster.backyard(), placed: () => roster.lines(), atOnce: atOnceAtHome, talk: (tendy) => talks.of(tendy), live: (tendy) => ran.live(tendy) !== null, heldByProgram: (tendy) => asking?.waiting(tendy)?.program === true, wordsWaiting: (tendy) => talks.wordsWaiting(tendy), wake: (tendy) => roster.wake(tendy), report })
+  pacer = paced
   const offers = toolkitOffers({ pick: (garden, toolkit, call) => running.pickOffered(garden, toolkit, call), alive: (tendy) => getTendy(roster.roster(), tendy) !== null, changed: (tendy) => proposals.changed(tendy) })
   const proposals = openProposals({
     sources: [deletionsProposed(roster), namesProposed(roster), snoozing.proposals, (tendy) => changing.choices(tendy), regionsProposed(layouts, gardensHere), offers.source],
@@ -1542,6 +1552,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   await shelf?.start()
   await snoozing.wakeDue()
   ownTask(runtime.scope("serve"), "waking snoozed gardens", report, (signal) => snoozing.follow(signal))
+  ownTask(runtime.scope("serve"), "starting snoozed turns as turns come free", report, (signal) => paced.follow(changes, signal))
   ownTask(runtime.scope("serve"), "giving the Backyard the role its setting chooses", report, (signal) => eachChange(changes, () => snoozing.roleFollows(), signal))
   ownTask(runtime.scope("serve"), "dropping the parts no Tendy holds", report, () => roster.sweep())
   ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, automationsFor, world.clock, report, signal))

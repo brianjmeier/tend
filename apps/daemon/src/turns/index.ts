@@ -47,9 +47,15 @@ export type Prepare = (tendy: TendyId, files: readonly KeptFile[]) => Promise<Pr
 
 export type Ready = (tendy: TendyId) => Promise<string | null>
 
-export type HeldWhy = "stopped" | "stopping" | "compacting" | "switching" | "forking" | "ended" | "signedOut"
+export type HeldWhy = "stopped" | "stopping" | "compacting" | "switching" | "forking" | "ended" | "signedOut" | "paced"
 
-export type Holding = { readonly forking: (tendy: TendyId) => boolean; readonly signedOut: (on: Route) => boolean; readonly waitsFor: (tendy: TendyId, why: HeldWhy) => string }
+export type Holding = { readonly forking: (tendy: TendyId) => boolean; readonly signedOut: (on: Route) => boolean; readonly paced: (tendy: TendyId) => boolean; readonly waitsFor: (tendy: TendyId, why: HeldWhy) => string }
+
+export type Pace = { readonly kind: "runs" } | { readonly kind: "waits"; readonly since: number } | { readonly kind: "none" }
+
+const RUNS: Pace = { kind: "runs" }
+
+const NOT_PACED: Pace = { kind: "none" }
 
 const WORDS_HELD: TurnEvent = { kind: "words-held" }
 
@@ -92,6 +98,7 @@ export type Conversation = {
   compactWhenSettled(keep: string): Promise<Refusal | null>
   offers(): Offers
   state(): WorkState
+  pace(): Pace
   background(): BackgroundWork
   settled(): boolean
   page(at: Cursor | null): Promise<TranscriptPage>
@@ -455,6 +462,8 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
   let inTurn = new Set<SayId>()
   let afterTurn = new Set<SayId>()
   let background: BackgroundWork = "none"
+  let opening = false
+  let pacedAt: number | null = null
 
   const afterNow = (): After => {
     if (queue.length > 0) return "queued"
@@ -475,7 +484,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
 
   const run = <T>(work: () => Promise<T>): Promise<T> => onChain(owner, work)
 
-  const holdNow = (): HeldWhy | null => {
+  const otherHold = (): HeldWhy | null => {
     if (holding.forking(tendy)) return "forking"
     if (gone) return "ended"
     if (compacting) return "compacting"
@@ -484,6 +493,14 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     if (turn === null && stopped) return "stopped"
     if (turn === null && holding.signedOut(on)) return "signedOut"
     return null
+  }
+
+  const holdNow = (): HeldWhy | null => otherHold() ?? (turn === null && pacedAt !== null ? "paced" : null)
+
+  const heldForPace = (): boolean => {
+    if (!holding.paced(tendy)) return false
+    pacedAt ??= clock.now()
+    return true
   }
 
   const heldForSignIn = (): boolean => {
@@ -820,6 +837,15 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
   }
 
   const begin = async (delivery: Delivery, since: number, purpose: "work" | "handoff"): Promise<Delivered> => {
+    opening = true
+    try {
+      return await opened(delivery, since, purpose)
+    } finally {
+      opening = false
+    }
+  }
+
+  const opened = async (delivery: Delivery, since: number, purpose: "work" | "handoff"): Promise<Delivered> => {
     const told = notice
     const reading = fyis
     const before = putBack
@@ -851,6 +877,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     const live: Live = { stops: since, of: "work", begun: delivery.by, aborted: false, interrupted: false, seen: false, unanswered: isPerson(delivery) ? returnedOf(delivery) : null, grace: null, given: { delivery, fyis: [...(carried?.fyis ?? []), ...reading], notice: { handOff, words: joined([carried?.notice.words ?? null, told.words]) }, again } }
     compactionAsked = false
     turn = live
+    pacedAt = null
     tell(tendy, { kind: "started" })
     listen()
     showQueue()
@@ -904,10 +931,12 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     }
     if (stopped || gone || switching !== null || holding.forking(tendy) || heldForSignIn()) return
     if (armed !== null) return compactArmed(armed)
-    const next = queue.shift()
+    const next = queue.length > 0 && heldForPace() ? queue.find(isPersonsWords) : queue[0]
     if (next === undefined) return
+    const at = queue.indexOf(next)
+    queue.splice(at, 1)
     const answer = await begin(next, stops, "work")
-    if (answer.kind === "refused") queue.unshift(next)
+    if (answer.kind === "refused") queue.splice(at, 0, next)
   }
 
   const delivered = async (delivery: Delivery, since: number): Promise<Delivered> => {
@@ -946,6 +975,11 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       await dispatch()
       return compacting ? held("compacting") : waiting()
     }
+    if (turn === null && !holding.forking(tendy) && !isPersonsWords(delivery) && heldForPace()) {
+      queue.push(delivery)
+      return held("paced")
+    }
+    if (turn === null && !holding.forking(tendy) && isPersonsWords(delivery) && pacedAt !== null) return begin(delivery, since, "work")
     if (turn === null && (queue.length > 0 || holding.forking(tendy))) {
       queue.push(delivery)
       await dispatch()
@@ -1326,6 +1360,10 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       if (turn === null && !closing) return { kind: "idle" }
       if (stalled) return { kind: "stalled", silentFor: clock.now() - heard }
       return { kind: "working", verb: "working" }
+    },
+    pace: () => {
+      if (turn !== null || opening) return RUNS
+      return pacedAt !== null && queue.length > 0 && otherHold() === null ? { kind: "waits", since: pacedAt } : NOT_PACED
     },
     background: () => background,
     settled: () => !rested && !gone && turn === null && draining === null && !closing && !compacting && switching === null && retiring === null && writing === null && delivering === 0 && queue.length === 0,

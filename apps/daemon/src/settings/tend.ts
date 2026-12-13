@@ -16,6 +16,7 @@ import { BANNED_MODELS_TITLE, LADDERS_LIST, laddersIn, laddersRefusal, laddersRe
 import type { Registry } from "../registry/index"
 import type { Offered } from "./change"
 import type { Scope, Settings } from "./index"
+import type { AtOnce } from "../snoozes/pace"
 
 export const GATE_SAFETY = SettingId.spelled("gate.safety")
 
@@ -28,6 +29,17 @@ export const SNOOZE_ROLE_SETTING: SettingDecl = { id: SNOOZE_ROLE, label: "The B
 export const snoozeRoleOf = (read: SettingValue | null): RoleId => {
   const value = valueOf(read)
   return typeof value === "string" && value !== "" ? RoleId.spelled(value) : RoleId.spelled("gardener")
+}
+
+export const SNOOZE_AT_ONCE = SettingId.spelled("snooze.atOnce")
+
+const AT_ONCE_COUNTS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"] as const
+
+export const SNOOZE_AT_ONCE_SETTING: SettingDecl = { id: SNOOZE_AT_ONCE, label: "Snoozed turns at once", default: "free", control: { kind: "select", options: [{ value: "free", words: "No limit" }, ...AT_ONCE_COUNTS.map((count) => ({ value: count, words: count }))] }, refuses: refusesNothing, critical: { why: "it sets how slowly every snoozed garden works" } }
+
+export const atOnceOf = (read: SettingValue | null): AtOnce => {
+  const value = valueOf(read)
+  return typeof value === "string" && (AT_ONCE_COUNTS as readonly string[]).includes(value) ? Number(value) : "free"
 }
 
 export const GATE_SAFETY_SETTING: SettingDecl = { id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "gate", options: [{ value: "reviewing", words: SAFETY_WORDS.reviewing }, { value: "yolo", words: SAFETY_WORDS.yolo }] }, refuses: refusesNothing, critical: { why: "it is the fence every call of a Tendy passes" } }

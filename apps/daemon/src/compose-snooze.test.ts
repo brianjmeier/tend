@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
-import { json, PERSON_ZONE, RoleId, untilOf, type Json, type TendyId, type TendyLine } from "../../../packages/protocol/src/index"
+import { A_FREE_TURN, json, PERSON_ZONE, RoleId, untilOf, type Json, type TendyId, type TendyLine } from "../../../packages/protocol/src/index"
 import { nowAt } from "../../../packages/world/src/index"
 import { NONE } from "../../../packages/programs/src/index"
 import { done } from "../../../packages/tend/src/answers"
@@ -376,6 +376,56 @@ describe("a proposal answered late, and the Backyard's role", () => {
     const told = daemon.program.deliveries().map((one) => one.text)
     await daemon.stop()
     expect(told.filter((text) => text.includes("role changed") || text.includes("setting"))).toEqual([`Your role changed from gardener to builder. Your tools and skills are now the builder's. ${openAgainWords(RoleId.spelled("builder"))}\n\nkeep on`])
+  })
+})
+
+describe("a snoozed garden waits for a free turn", () => {
+  test("with Home's snoozed turns at once set to 1, mail to a second sleeper waits for a free turn and starts when the first turn ends", async () => {
+    const daemon = await buildersAtHome()
+    await inUtc(daemon)
+    expect(kindOfBody((await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "snooze.atOnce", path: [], value: "1" })).body)).toBe("done")
+    const byHome = await tokenOf(daemon, daemon.home)
+    const m = await startUnder(daemon, "builder", daemon.home)
+    await snooze(daemon, m, LATER_TODAY)
+    const b = await startUnder(daemon, "builder", m)
+    const g = await startUnder(daemon, "builder", m)
+    const mail = async (to: TendyId, body: string) => rpcAnswer(daemon, "tools.call", byHome, { call: "messages.mail", input: { to, body } })
+    const stateOf = async (tendy: TendyId) => (await rpc(daemon, "tendies.state", daemon.app, { tendy })).body
+    daemon.program.play([{ kind: "pause" }, { kind: "say", text: "the shelf is tidy" }])
+    await mail(b, "tidy the shelf")
+    await until(() => stateOf(b), (state) => (state as { readonly kind: string }).kind === "working")
+    daemon.program.play([{ kind: "say", text: "the jars are sorted" }])
+    await mail(g, "sort the jars")
+    const waiting = await until(() => stateOf(g), (state) => (state as { readonly kind: string }).kind === "waits")
+    daemon.program.carryOn()
+    const rows = await until(() => rowsOf(daemon, g), (seen) => seen.some((row) => row.kind === "agent" && row.words === "the jars are sorted"))
+    await daemon.stop()
+    expect([waiting, rows.some((row) => row.kind === "agent")]).toEqual([{ kind: "waits", forStep: A_FREE_TURN }, true])
+  })
+})
+
+describe("a snoozed garden's held turns as Tend starts again", () => {
+  test("mail held for a free turn when Tend stopped starts as it starts again, with nothing else running", async () => {
+    const daemon = await buildersAtHome()
+    await inUtc(daemon)
+    expect(kindOfBody((await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "snooze.atOnce", path: [], value: "1" })).body)).toBe("done")
+    const byHome = await tokenOf(daemon, daemon.home)
+    const m = await startUnder(daemon, "builder", daemon.home)
+    await snooze(daemon, m, TOMORROW)
+    const b = await startUnder(daemon, "builder", m)
+    const g = await startUnder(daemon, "builder", m)
+    const stateOf = async (tendy: TendyId) => (await rpc(daemon, "tendies.state", daemon.app, { tendy })).body as { readonly kind: string }
+    daemon.program.play([{ kind: "pause" }])
+    await rpcAnswer(daemon, "tools.call", byHome, { call: "messages.mail", input: { to: b, body: "tidy the shelf" } })
+    await until(() => stateOf(b), (state) => state.kind === "working")
+    await rpcAnswer(daemon, "tools.call", byHome, { call: "messages.mail", input: { to: g, body: "sort the jars" } })
+    await until(() => stateOf(g), (state) => state.kind === "waits")
+    await daemon.stop()
+    const again = await daemon.restart()
+    again.program.play([{ kind: "say", text: "the jars are sorted" }])
+    const rows = await until(() => rowsOf(again, g), (seen) => seen.some((row) => row.kind === "agent" && row.words === "the jars are sorted"))
+    await again.stop()
+    expect(rows.filter((row) => row.kind === "mail").length).toBe(1)
   })
 })
 

@@ -94,6 +94,7 @@ import {
   type NewHome,
   andJoined,
   orJoined,
+  A_FREE_TURN,
 } from "../../../../packages/protocol/src/index"
 import type { KnownByOf } from "./known-by"
 import { CredentialName, Effort, resumeToken, type Credential, type Route } from "../../../../packages/programs/src/index"
@@ -170,6 +171,7 @@ export type TendiesOptions = {
   readonly fenced: () => string | null
   readonly proposed: (tendy: TendyId) => void
   readonly pointedLines: (to: TendyId, pointed: readonly Pointed[]) => readonly string[]
+  readonly pacedWords: () => string
   readonly report: Report
 }
 
@@ -309,6 +311,8 @@ type Held = { readonly token: string; readonly program: ProgramName; readonly se
 export const CONTINUE_WORDS = "Continue the interrupted work."
 
 const AT_WORK: readonly WorkState["kind"][] = ["working", "stalled", "waitingOnYou"]
+
+const PACED: WorkState = { kind: "waits", forStep: A_FREE_TURN }
 
 const OWED: WorkState = { kind: "working", verb: "working" }
 
@@ -478,7 +482,7 @@ const MINTED = /^t-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
 
 const partsNaming = (doc: Doc, gone: (segment: string) => boolean): readonly PartKey[] => doc.keys().filter((key) => key.split("/").some(gone))
 
-const HELD: Readonly<Record<Exclude<HeldWhy, "forking">, (name: string) => string>> = {
+const HELD: Readonly<Record<Exclude<HeldWhy, "forking" | "paced">, (name: string) => string>> = {
   stopped: (name) => `you to resume ${name}, which you stopped`,
   stopping: (name) => `${name}'s turn to finish stopping`,
   compacting: (name) => `${name} to finish compacting its conversation`,
@@ -909,7 +913,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const state = (tendy: TendyId): WorkState => {
     const now = turnState(tendy)
-    return now.kind === "idle" ? (waitsOn(tendy) ?? now) : now
+    if (now.kind !== "idle") return now
+    return conversations.of(tendy)?.pace().kind === "waits" ? PACED : (waitsOn(tendy) ?? now)
   }
 
   const line = (entry: Live): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, helping: entry.helping, state: state(entry.id), turns: entry.turns, result: markOf(entry.result) })
@@ -2802,7 +2807,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const forkNames = (starter: TendyId): readonly string[] => (called.get(starter) ?? []).flatMap((fork) => find(fork)?.name ?? [])
 
-  const heldWords = (name: string, tendy: TendyId, why: HeldWhy): string => (why === "forking" ? forkWaitWords(name, forkNames(tendy)) : HELD[why](name))
+  const heldWords = (name: string, tendy: TendyId, why: HeldWhy): string => {
+    if (why === "forking") return forkWaitWords(name, forkNames(tendy))
+    return why === "paced" ? options.pacedWords() : HELD[why](name)
+  }
 
   const turnRuns = (tendy: TendyId): boolean => (conversations.of(tendy)?.state().kind ?? "idle") !== "idle"
 
