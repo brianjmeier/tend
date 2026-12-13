@@ -361,7 +361,7 @@ Each one is written into a slice above, and Brian may overrule any of them. The 
 | Q24 | Does a sleeper that was not revived after a restart say so on its row? | No: like its asks, the reason stays on the Backyard's board (its Needs you troubles) and leaves its row, since the red line is a call (R5). |
 | Q25 | In what order does a board list the asks of the gardens inside it? | Those that block first, then those that went ahead, each in tree order, as Needs you counts them; so on the Backyard's board a question that waits is first whichever garden was snoozed first (R6). |
 | Q26 | What does `secrets.ask` answer from a snoozed garden? | "the person, who sees them when <garden> wakes at <time>." with no line about a safe choice, since a secret has none. Its one-day answer time may pass while it sleeps; that only marks it past its time, quietly. |
-| Q27 | What counts as a question waiting for R27? | Everything that would call on him were the Tendy awake (`callsOf`, its helpers' too): an ask, a call refused on its machine, a choice of machine, a revival refused. So "waits for the wake" stands where "needs you" would, and its leaf stays resting (`waitsForTheWake` in `packages/view/src/calls.ts`). |
+| Q27 | What counts as a question waiting for R27, and which state does "waits for the wake" replace? | Only what asks him something, his or a helper's: an ask, a call refused on its machine, a choice of machine. A revival refused is a trouble, not a question (Q24), so it keeps "not revived after a restart". The face replaces only "Idle": a sleeper that works on, went ahead on an ask (R4, R6) or fell silent keeps that state, and its leaf agrees with its row (`faceIn` in `packages/view/src/calls.ts`). |
 
 ## 8. Risks
 

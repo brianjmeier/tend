@@ -96,7 +96,7 @@ import {
   type RowsRead,
 } from "./index"
 import { ageOf, whenWords } from "./age"
-import { callsOf, callsOnYou, faceIn, stateCallWords, waitsForTheWake } from "./calls"
+import { callsOf, callsOnYou, faceIn, stateCallWords } from "./calls"
 import { callsReach, snoozeOf } from "./snooze"
 import { piecesOf, presser, type PressedOn, type PressShown } from "./press"
 import { askLineOf, askViewOf } from "./asks"
@@ -235,6 +235,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
 
   const rowHeadOf = (tendy: Tendy): TendyRowHead => {
     const role = roleWordsIn(data, tendy)
+    const face = faceIn(data, tendy)
     return {
       id: tendy.id,
       name: tendy.name,
@@ -243,12 +244,12 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
       place: placeOf(tendy),
       line: lineOf(tendy),
       age: ageOf(tendy.activeAt, now),
-      state: faceIn(data, tendy).state,
+      state: face.state,
       machine: machineOf(tendy),
       heard: heardOf(tendy),
       callsHeld: waits.get(tendy.id) ?? [],
       unrevived: snoozeOf(data, tendy.id) === null ? unrevivedOf(tendy) : null,
-      wake: waitsForTheWake(data, tendy) ? WAITS_FOR_THE_WAKE.word : null,
+      wake: face === WAITS_FOR_THE_WAKE ? face.word : null,
       moves: movesOf(tendy),
     }
   }

@@ -1,6 +1,6 @@
 import { placeWordsOf, type Ask, type TendyId, type WaitingCall } from "../../protocol/src/index"
 import { automationsIn } from "./automations"
-import { faceOf, homeOf, isListed, WAITS_FOR_THE_WAKE, type Data, type Face, type Tendy } from "./index"
+import { faceOf, homeOf, IDLE, isListed, WAITS_FOR_THE_WAKE, type Data, type Face, type Tendy } from "./index"
 import { snoozeOf } from "./snooze"
 import { tendyOfCall } from "./waiting"
 
@@ -40,9 +40,12 @@ const withHelpers = (data: Data, tendy: Tendy): readonly Tendy[] => [tendy, ...d
 
 export const callsOnYouAt = (data: Data, tendy: Tendy): boolean => withHelpers(data, tendy).some((one) => callsOnYou(data, one))
 
-export const waitsForTheWake = (data: Data, tendy: Tendy): boolean => snoozeOf(data, tendy.id) !== null && withHelpers(data, tendy).some((one) => callsOf(data, one).length > 0)
+const questionWaits = (data: Data, tendy: Tendy): boolean => snoozeOf(data, tendy.id) !== null && withHelpers(data, tendy).some((one) => callsOf(data, one).some((call) => call.kind !== "unrevived"))
 
-export const faceIn = (data: Data, tendy: Tendy): Face => (waitsForTheWake(data, tendy) ? WAITS_FOR_THE_WAKE : faceOf(tendy.state, callsOnYouAt(data, tendy)))
+export const faceIn = (data: Data, tendy: Tendy): Face => {
+  const face = faceOf(tendy.state, callsOnYouAt(data, tendy))
+  return face === IDLE && questionWaits(data, tendy) ? WAITS_FOR_THE_WAKE : face
+}
 
 export const stateCallWords = (tendy: Tendy, call: Extract<Call, { readonly kind: "unrevived" | "chooses" }>): string =>
   call.kind === "unrevived" ? `Not revived after the restart: ${call.why}` : `Waits for you to leave it on ${placeWordsOf(call.to)} or keep it on ${placeWordsOf(tendy.machine)}`

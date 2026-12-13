@@ -164,6 +164,39 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
     expect([row.getAttribute("aria-label"), row.querySelector("[data-row-wake]"), gardenFactsOf({ kind: "tendy", tendy: QUIET_HERON }, asked, FIXTURE_NOW).header.facts[0]]).toEqual(["Rowan", null, "working"])
   })
 
+  test("a snoozed Tendy that went ahead on its question shows its real state, working or silent, not the wake", () => {
+    const data = snoozedFixture()
+    const as = (state: Data["tendies"][number]["state"]): Data => ({
+      ...data,
+      asks: data.asks.map((ask) => (ask.from === QUIET_HERON ? { ...ask, wait: { kind: "assumption", assumption: "a day after" } } : ask)),
+      tendies: data.tendies.map((one) => (one.id === QUIET_HERON ? { ...one, state } : one)),
+    })
+    const shown = (state: Data["tendies"][number]["state"]) => {
+      const row = tendyRowOf(as(state), FIXTURE_NOW, QUIET_HERON)!
+      return [row.state, row.wake, gardenFactsOf({ kind: "tendy", tendy: QUIET_HERON }, as(state), FIXTURE_NOW).header.facts[0]]
+    }
+    expect([shown({ kind: "working", verb: "writing" }), shown({ kind: "stalled", silentFor: 3 * 3_600_000 })]).toEqual([
+      ["working", null, "working"],
+      ["idle", null, "silent 3 h"],
+    ])
+  })
+
+  test("a snoozed Tendy not revived after a restart is no question: it, or the one it helps, shows its real state and not the wake", () => {
+    const data = snoozedFixture()
+    const refused = { kind: "stoppedByDaemon", revival: { kind: "refused", why: "no seat" } } as const
+    const unrevived = (who: TendyId, rowan: Data["tendies"][number]["state"]): Data => ({
+      ...data,
+      asks: data.asks.filter((ask) => ask.from !== QUIET_HERON),
+      automations: [...data.automations.map((one) => ({ ...one, automations: "on" as const })), { garden: BACKYARD, automations: "on" }],
+      tendies: data.tendies.map((one) => (one.id === who ? { ...one, parent: who === QUIET_HERON ? one.parent : QUIET_HERON, state: refused } : one.id === QUIET_HERON ? { ...one, state: rowan } : one)),
+    })
+    const shown = (seen: Data) => [tendyRowOf(seen, FIXTURE_NOW, QUIET_HERON)!.wake, gardenFactsOf({ kind: "tendy", tendy: QUIET_HERON }, seen, FIXTURE_NOW).header.facts[0]]
+    expect([shown(unrevived(QUIET_HERON, refused)), shown(unrevived(at("t-pale-rush"), { kind: "idle" }))]).toEqual([
+      [null, "not revived after a restart"],
+      [null, "idle"],
+    ])
+  })
+
   test("the snoozed asks are the first thing on the Backyard's board, the one that blocks before the one that went ahead", () => {
     const { view } = drawnLiveAt(snoozedFixture().descriptions.find((one) => one.tendy === BACKYARD)!.text, snoozedFixture(), BACKYARD)
     expect(neededOn(snoozedFixture(), BACKYARD)).toEqual([ASK_PACE, ASK_GATE])

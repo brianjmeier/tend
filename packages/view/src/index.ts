@@ -150,6 +150,8 @@ const quiet = (word: string): Face => ({ state: "idle", dot: "none", pose: "quie
 
 const NEEDS: Face = { state: "needs", dot: "you", pose: "attentive", word: "needs you" }
 
+export const IDLE: Face = quiet("idle")
+
 export const WAITS_FOR_THE_WAKE: Face = quiet("waits for the wake")
 
 export const faceOf = (state: WorkState, calls: boolean): Face => {
@@ -164,7 +166,7 @@ export const faceOf = (state: WorkState, calls: boolean): Face => {
     case "idle":
     case "waitingOnYou":
     case "chooses":
-      return quiet("idle")
+      return IDLE
     case "held":
       return quiet(WAITING_FOR_AN_AGENT)
     case "stoppedByDaemon":
