@@ -176,7 +176,6 @@ export function MachineRow({ machine, label, facts, items, status, press, under 
       marks={{ "data-machine-row": machine }}
       title={<RowLabel label={label} sub={subLine(facts)} />}
       status={status}
-      markInset={false}
       under={under}
       press={press}
       more={items.length === 0 ? null : <MenuButton items={items} label={`More for ${label}`} width={240} disabled={false} />}

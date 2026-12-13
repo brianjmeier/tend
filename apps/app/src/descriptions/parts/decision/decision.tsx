@@ -223,8 +223,10 @@ function SecretLine({ at, question, chosen, held, answering, onEnter }: { readon
   const id = useId()
   return (
     <div data-question={at} className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-t border-line px-3.5 py-2 first:border-t-0">
-      <label htmlFor={id} className="flex min-w-[180px] flex-1 items-center gap-1.5 break-words text-row-title font-semibold text-ink">
-        <Icon name="key" size={13} />
+      <label htmlFor={id} className="flex min-w-[180px] flex-1 items-start gap-1.5 break-words text-row-title font-semibold text-ink">
+        <span className="mt-[calc(0.5lh-6.5px)] flex flex-none">
+          <Icon name="key" size={13} />
+        </span>
         {question.words}
       </label>
       <input

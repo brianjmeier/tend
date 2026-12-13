@@ -104,7 +104,6 @@ function Device({ device, name, act, rekey }: { readonly device: Shown; readonly
       marks={{ "data-phone-device": device.id }}
       title={<RowLabel label={device.name} sub={subLine([`Watches and answers ${name}`, device.seen.toLowerCase()])} />}
       status={PAIRED}
-      markInset={false}
       press={null}
       more={<MenuButton items={items} label={`More for ${device.name}`} width={220} disabled={false} />}
       under={

@@ -231,13 +231,12 @@ function SignableAccount({ row, program, signs, underWay, spent, calls, act, rer
       {panel}
     </>
   )
-  if (row.kind === "own") return <StatusRow marks={{ "data-account-row": `${program}/own` }} title={<RowLabel label={OWN_SIGN_IN_WORDS} sub={spent} />} status={standing(row.spent, null)} markInset={false} press={press} more={null} under={under} />
+  if (row.kind === "own") return <StatusRow marks={{ "data-account-row": `${program}/own` }} title={<RowLabel label={OWN_SIGN_IN_WORDS} sub={spent} />} status={standing(row.spent, null)} press={press} more={null} under={under} />
   return (
     <StatusRow
       marks={{ "data-account-row": `${program}/${row.name}` }}
       title={<RowLabel label={row.name} sub={subLine([CREDENTIAL_WORDS.home, spent])} />}
       status={standing(row.spent, row.state)}
-      markInset={false}
       press={press}
       more={<More name={row.name} items={[[{ kind: "note", label: row.home }], [removeItem(() => void act(() => calls.remove(program, row.name)))]]} />}
       under={under}
@@ -255,7 +254,6 @@ function TagAccount({ row, program, spent, calls, act }: { readonly row: Extract
       marks={{ "data-account-row": `${program}/${row.name}` }}
       title={<RowLabel label={row.name} sub={subLine([CREDENTIAL_WORDS.tag, resetLine(row.reset), spent])} />}
       status={standing(row.spent, null)}
-      markInset={false}
       press={null}
       more={<More name={row.name} items={[[{ kind: "glyph", label: resetWords(row.reset), icon: "clock", onSelect: () => setScheduling(true) }], [removeItem(() => void act(() => calls.remove(program, row.name)))]]} />}
       under={scheduling ? <Schedule name={row.name} reset={row.reset} onSave={(reset) => void scheduled(reset)} onCancel={() => setScheduling(false)} /> : null}
@@ -293,7 +291,6 @@ function ProgramHead({ accounts, on, open, list, onOpen, items }: { readonly acc
       }
       status={programStanding(accounts.accounts)}
       under={null}
-      markInset={true}
       press={null}
       more={items.length === 0 ? null : <More name={accounts.shown} items={[[...items]]} />}
     />

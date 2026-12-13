@@ -21,7 +21,7 @@ function Accounts({ sections, machine, on, where, now, viewer }: { readonly sect
 }
 
 function Unreached({ machine, name, status }: { readonly machine: string; readonly name: string; readonly status: DaemonStatus }) {
-  return <StatusRow marks={{ "data-accounts-unreached": machine }} title={<RowLabel label={name} sub="its sign-ins show once it answers" />} status={status} under={null} markInset={false} press={null} more={null} />
+  return <StatusRow marks={{ "data-accounts-unreached": machine }} title={<RowLabel label={name} sub="its sign-ins show once it answers" />} status={status} under={null} press={null} more={null} />
 }
 
 const entryOf = (entries: readonly MachineEntry[], machine: string): MachineEntry | null => entries.find((one) => one.machine === machine) ?? null

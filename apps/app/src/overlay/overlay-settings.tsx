@@ -3,7 +3,9 @@ import { useEffect, useState, useSyncExternalStore } from "react"
 import { pressedKeys, type Keys } from "../../../../packages/protocol/src/overlay"
 import { Kbd, Press } from "../kit/primitives"
 import { Switch } from "../kit/switch"
-import { FieldRow } from "../descriptions/parts/fields"
+import { cx } from "../kit/icons"
+import { ROW, ROW_LINE, WRAPPED_LABEL } from "../settings/row"
+import { RowLabel } from "../settings/row-label"
 import { keysPrinted, keysSaid, type OverlaySwitch } from "./switch"
 
 const TITLE = "Home's Tendy over your other windows"
@@ -38,32 +40,36 @@ export function OverlaySettings({ overlay }: { readonly overlay: OverlaySwitch }
   })
   return (
     <section aria-label={TITLE} data-overlay-settings="" className="border-b border-line">
-      <FieldRow name={TITLE}>
+      <div className={cx(ROW, "flex-wrap")}>
+        <span className={WRAPPED_LABEL}>{TITLE}</span>
         <Switch label={TITLE} on={chosen.on} onFlip={(on) => choose({ ...chosen, on })} />
-      </FieldRow>
-      <FieldRow told={{ word: KEYS_TITLE, sentence: HELD_ELSEWHERE }}>
-        <span className="inline-flex gap-1" aria-label={keysSaid(chosen.keys)}>
-          {keysPrinted(chosen.keys).map((part) => (
-            <span key={part} data-testid="overlay-key">
-              <Kbd>{part}</Kbd>
-            </span>
-          ))}
-        </span>
-        {listening ? (
-          <>
-            <span className="text-ui text-ink" role="status">
-              Press the new keys
-            </span>
-            <Press kind="quiet" icon="x" onClick={() => setListening(false)}>
-              Keep these
+      </div>
+      <div className={cx(ROW_LINE, "flex-wrap row-inset")}>
+        <RowLabel label={KEYS_TITLE} sub={HELD_ELSEWHERE} />
+        <span className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+          <span className="inline-flex gap-1" aria-label={keysSaid(chosen.keys)}>
+            {keysPrinted(chosen.keys).map((part) => (
+              <span key={part} data-testid="overlay-key">
+                <Kbd>{part}</Kbd>
+              </span>
+            ))}
+          </span>
+          {listening ? (
+            <>
+              <span className="text-ui text-ink" role="status">
+                Press the new keys
+              </span>
+              <Press kind="quiet" icon="x" onClick={() => setListening(false)}>
+                Keep these
+              </Press>
+            </>
+          ) : (
+            <Press kind="quiet" icon="keyboard" onClick={() => setListening(true)}>
+              Change the keys
             </Press>
-          </>
-        ) : (
-          <Press kind="quiet" icon="keyboard" onClick={() => setListening(true)}>
-            Change the keys
-          </Press>
-        )}
-      </FieldRow>
+          )}
+        </span>
+      </div>
       {refusal === null ? null : (
         <p role="alert" className="m-0 pb-2.5 text-meta text-red row-inset">
           {refusal}

@@ -3,7 +3,8 @@ import type { OverlaySwitch } from "../../../overlay/switch"
 import type { Appearances } from "../../../settings/appearance"
 import { SettingsCard } from "../../../settings/group"
 import { KeyboardSection } from "../../../settings/keyboard-section"
-import { LABEL, ROW } from "../../../settings/row"
+import { cx } from "../../../kit/icons"
+import { ROW, WRAPPED_LABEL } from "../../../settings/row"
 import { drawn } from "../drawing"
 import { OpenPress } from "../open/open"
 import { AppearanceSection } from "../settings/appearance-section"
@@ -15,8 +16,8 @@ function Look({ appearance, overlay }: { readonly appearance: Appearances; reado
     <SettingsCard>
       <AppearanceSection appearance={appearance} />
       <KeyboardSection overlay={overlay} />
-      <div className={ROW}>
-        <span className={LABEL}>Every part Tend draws with</span>
+      <div className={cx(ROW, "flex-wrap")}>
+        <span className={WRAPPED_LABEL}>Every part Tend draws with</span>
         <OpenPress word="The kit" glyph="list" page="kit" />
       </div>
     </SettingsCard>

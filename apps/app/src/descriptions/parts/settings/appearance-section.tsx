@@ -2,7 +2,8 @@ import { useState, useSyncExternalStore } from "react"
 
 import { Segmented, type SegmentedOption } from "../../../kit/segmented"
 import type { Appearance, Appearances } from "../../../settings/appearance"
-import { FieldRow } from "../fields"
+import { cx } from "../../../kit/icons"
+import { ROW, WRAPPED_LABEL } from "../../../settings/row"
 
 const APPEARANCE_OPTIONS: readonly SegmentedOption<Appearance>[] = [
   { value: "light", label: "Light" },
@@ -14,7 +15,8 @@ export function AppearanceSection({ appearance }: { readonly appearance: Appeara
   const chosen = useSyncExternalStore(appearance.watch, appearance.chosen)
   const [refusal, setRefusal] = useState<string | null>(null)
   return (
-    <FieldRow name="Appearance">
+    <div className={cx(ROW, "flex-wrap")}>
+      <span className={WRAPPED_LABEL}>Appearance</span>
       <Segmented
         label="Appearance"
         value={chosen}
@@ -29,6 +31,6 @@ export function AppearanceSection({ appearance }: { readonly appearance: Appeara
           {refusal}
         </p>
       )}
-    </FieldRow>
+    </div>
   )
 }
