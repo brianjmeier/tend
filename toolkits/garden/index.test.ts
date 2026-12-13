@@ -453,12 +453,25 @@ describe("garden.end", () => {
   test("a name that Tendies in sight share, none of them the caller's, is refused naming them all, and one the caller's own shares picks its own", async () => {
     const { g, lead, child, grandchild, peer } = await grown()
     g.roster.put({ ...getTendy(g.roster.roster(), grandchild)!, name: nameOf(g, tendyOf(peer)) })
-    const twin = nameOf(g, tendyOf(peer))
+    const [twin, childName] = [nameOf(g, tendyOf(peer)), nameOf(g, tendyOf(child))]
     const shared = await lead.call("garden.end", { of: twin, why: "tidy" })
     g.roster.put({ ...getTendy(g.roster.roster(), grandchild)!, name: nameOf(g, tendyOf(child)) })
     const own = await lead.call("garden.rename", { of: nameOf(g, tendyOf(child)), name: "shelf stocker" })
     const [first, second] = [tendyOf(peer), grandchild].sort()
-    expect([kindOf(shared), whyOf(shared), own, nameOf(g, tendyOf(child))]).toEqual(["invalid", `${twin} names 2 Tendies you can see, none of them one level down in your garden: ${twin} (${first}) and ${twin} (${second}). Name one by its full id.`, done("name", "shelf stocker"), "shelf stocker"])
+    expect([kindOf(shared), whyOf(shared), own, nameOf(g, tendyOf(child))]).toEqual(["invalid", `${twin} names 2 Tendies you can see, and none of them is yours to end: ${twin} (${first}) and ${twin} (${second}). The Tendies one level down in your garden are ${childName} (${tendyOf(child)}).`, done("name", "shelf stocker"), "shelf stocker"])
+  })
+
+  test("a Tendy naming itself is denied in words that say it is itself, and lists its own", async () => {
+    const { g, lead, child, grandchild } = await grown()
+    const [leadName, childName] = [nameOf(g, tendyOf(lead)), nameOf(g, tendyOf(child))]
+    const ends = await lead.call("garden.end", { of: leadName, why: "tidy" })
+    const renames = await child.call("garden.rename", { of: tendyOf(child), name: "me" })
+    expect([[kindOf(ends), whyOf(ends)], [kindOf(renames), whyOf(renames)], g.record().ends, nameOf(g, tendyOf(child))]).toEqual([
+      ["denied", `${leadName} (${tendyOf(lead)}) is you, not one of the Tendies one level down in your garden. The Tendies one level down in your garden are ${childName} (${tendyOf(child)}).`],
+      ["denied", `${childName} (${tendyOf(child)}) is you, not one of the Tendies one level down in your garden. The Tendies one level down in your garden are ${nameOf(g, grandchild)} (${grandchild}).`],
+      [],
+      childName,
+    ])
   })
 
   test("a name two Tendies one level down share is refused naming both, and a helper a toolkit started is none of the caller's", async () => {
@@ -786,7 +799,7 @@ describe("a garden sleeping in the Backyard", () => {
       `${name} (${sleeping}) is not yours to rename: ${stands} rename it. You have no Tendies one level down in your garden.`,
       `${name} (${sleeping}) is not yours to change the role of: ${stands} change its role. You have no Tendies one level down in your garden.`,
       `${name} (${sleeping}) is not yours to choose a repository for: ${stands} choose one for it. You have no Tendies one level down in your garden.`,
-      `${name} (${sleeping}) is not yours to propose the deletion of: ${stands} propose its deletion. You have no ended Tendies one level down in your garden.`,
+      `${name} (${sleeping}) is not yours to propose the deletion of: ${stands} end it and then propose its deletion. You have no ended Tendies one level down in your garden.`,
     ])
   })
 

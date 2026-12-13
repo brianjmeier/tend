@@ -32,15 +32,17 @@ const notYoursWords = (roster: Roster, entry: RosterEntry, act: Act): string => 
   return `${entry.name} (${entry.id}) is not yours to ${act.verb}: ${stands}.`
 }
 
-type Sight = { readonly roster: Roster; readonly seen: readonly RosterEntry[] }
+type Sight = { readonly roster: Roster; readonly you: TendyId; readonly seen: readonly RosterEntry[] }
+
+const deniedWords = (sight: Sight, entry: RosterEntry, act: Act): string => (entry.id === sight.you ? `${entry.name} (${entry.id}) is you, not one of the ${act.what}.` : notYoursWords(sight.roster, entry, act))
 
 const pick = (of: string, own: readonly Own[], sight: Sight, act: Act): Picked => {
   const found = tendiesNamed(of, own)
   if (found.length === 1) return { kind: "picked", id: found[0]! }
   if (found.length > 1) return { kind: "refused", answer: refused("invalid", `${of} names ${found.length} of the ${act.what}: ${each(own.filter((one) => found.includes(one.id)))}. Name one by its full id.`) }
   const sighted = tendiesNamed(of, sight.seen).flatMap((id) => sight.seen.filter((entry) => entry.id === id))
-  if (sighted.length > 1) return { kind: "refused", answer: refused("invalid", `${of} names ${sighted.length} Tendies you can see, none of them one level down in your garden: ${each(sighted)}. Name one by its full id.`) }
-  if (sighted.length === 1) return { kind: "refused", answer: refused("denied", `${notYoursWords(sight.roster, sighted[0]!, act)} ${yoursWords(own, act.what)}`) }
+  if (sighted.length > 1) return { kind: "refused", answer: refused("invalid", `${of} names ${sighted.length} Tendies you can see, and none of them is yours to ${act.verb}: ${each(sighted)}. ${yoursWords(own, act.what)}`) }
+  if (sighted.length === 1) return { kind: "refused", answer: refused("denied", `${deniedWords(sight, sighted[0]!, act)} ${yoursWords(own, act.what)}`) }
   const listed = own.length === 0 ? "you have none" : `they are ${each(own)}`
   return { kind: "refused", answer: refused({ kind: "unknown", closest: closest(of, own.map((one) => one.name)) }, `${of} names none of the ${act.what}, and ${listed}`) }
 }
@@ -52,7 +54,8 @@ const ENDED = "ended Tendies one level down in your garden"
 const inSight = (tend: Tend, own: readonly Own[]): Sight => {
   const roster = tend.roster()
   const mine = new Set(own.map((one) => one.id))
-  return { roster, seen: inReach(roster, { kind: "tendy", tendy: actsFor(tend.caller) }).filter((entry) => entry.helping === null && !mine.has(entry.id)) }
+  const you = actsFor(tend.caller)
+  return { roster, you, seen: inReach(roster, { kind: "tendy", tendy: you }).filter((entry) => entry.helping === null && !mine.has(entry.id)) }
 }
 
 const pickLive = (tend: Tend, of: string, verb: string, may: string): Picked => {
@@ -60,7 +63,7 @@ const pickLive = (tend: Tend, of: string, verb: string, may: string): Picked => 
   return pick(of, own, inSight(tend, own), { what: LIVE, verb, may })
 }
 
-const pickEnded = (tend: Tend, of: string): Picked => pick(of, ownEnded(tend), inSight(tend, ownLive(tend)), { what: ENDED, verb: "propose the deletion of", may: "propose its deletion" })
+const pickEnded = (tend: Tend, of: string): Picked => pick(of, ownEnded(tend), inSight(tend, ownLive(tend)), { what: ENDED, verb: "propose the deletion of", may: "end it and then propose its deletion" })
 
 const KEYS = WORDS.map((one) => one.word)
 
