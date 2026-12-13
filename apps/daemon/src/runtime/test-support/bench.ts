@@ -282,7 +282,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
       await asking?.dismissAll(tendy, SAID_INSTEAD)
     },
     holds: () => HOLDS_NOTHING,
-    skills: { starting: (role, under) => held.starting(role, under).skills, held: (entry) => held.holds(entry).skills },
+    holding: held,
     readings: () => [],
     knownBy: () => () => [],
     repositoriesHeld: async () => ({ kind: "held", held: [] }),

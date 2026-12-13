@@ -87,7 +87,6 @@ import {
   type Revival,
   type WorkState,
   type LimitShown,
-  type Skill,
   type AwayTo,
   type HomeAway,
   type NewHome,
@@ -101,7 +100,7 @@ import { chooserRefusal } from "../../../../packages/tend/src/repository"
 import { noRoleWords, startableOf, type Role, type Startable } from "../../../../packages/tend/src/role"
 import { helperStartWords, startersOf } from "../../../../packages/tend/src/helpers"
 import type { ListenerId } from "../../../../packages/tend/src/ids"
-import { programToolsOf, type Forking } from "../../../../packages/tend/src/holding"
+import { programToolsOf, type Forking, type Held as Worn, type Holding } from "../../../../packages/tend/src/holding"
 import { pressedIn, pressedKey, pressedWith } from "./pressed"
 import { startedBoard, startedFrom, startsOf, templateOf, type KeptStart } from "../../../../packages/tend/src/starts"
 import { tendiesNamed, tendyAbove, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
@@ -163,7 +162,7 @@ export type TendiesOptions = {
   readonly dismissAsks: (tendy: TendyId) => Promise<void>
   readonly holds: (entry: RosterEntry) => TendyHolds
   readonly knownBy: () => KnownByOf
-  readonly skills: { readonly starting: (role: RoleId, under: RosterEntry | null) => readonly Skill[]; readonly held: (entry: RosterEntry) => readonly Skill[] }
+  readonly holding: Pick<Holding, "starting" | "holds">
   readonly readings: (garden: TendyId, sources: readonly SourceBinding[]) => readonly Reading[]
   readonly keptPrograms: (garden: TendyId) => readonly KeptProgram[]
   readonly fenced: () => string | null
@@ -319,6 +318,12 @@ export const BACK_ASKED = "Answer what is asked of you before going back to an e
 export const CONTINUE_PERSON = "Only the person carries a Tendy's interrupted turn on."
 
 export const CONTINUE_ASKED = "Answer what is asked of you before carrying the interrupted turn on."
+
+export const RECORD_WAIT_MS = 30_000
+
+export const UNSTARTED_WRITE = `it waited ${RECORD_WAIT_MS / 1000} s behind another write to the Tendies' records that had not finished, so it never started; call it again`
+
+type Begun = "kept" | "unstarted"
 
 const UNREAD_BOARD = { id: "board", title: "Board", component: "canvas", source: { name: "garden.canvas", params: {} } } as const
 
@@ -673,7 +678,7 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
 }
 
 const roster = (options: TendiesOptions, first: readonly Kept[], report: Report): Tendies => {
-  const { world, writer, own, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, starts, waiting, held, turnOwed, dismissAsks, repinned, fenced, skills: skillsHeld } = options
+  const { world, writer, own, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, starts, waiting, held, turnOwed, dismissAsks, repinned, fenced, holding: wearing } = options
   const elsewhere = (): readonly RosterEntry[] => options.elsewhere().filter((one) => find(one.id) === null)
   const at = (): At => nowAt(world.clock)
   const records = new Map<TendyId, Kept>(first.map((record) => [record.id, record]))
@@ -740,10 +745,17 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const isLive = (read: Live | Refused): read is Live => read.kind === "live"
 
-  const startingSkills = (entry: Live): readonly Skill[] => {
+  const startingHeld = (entry: Live): Worn => {
     const above = aboveLive(entry)
     const parent = above === null ? null : live(above)
-    return skillsHeld.starting(entry.role, parent !== null && isLive(parent) ? rosterEntry(parent) : null)
+    return wearing.starting(entry.role, parent !== null && isLive(parent) ? rosterEntry(parent) : null)
+  }
+
+  const callsOf = (held: Worn): readonly string[] => held.tools.map((one) => one.call)
+
+  const heldAsLaunched = (entry: Live, run: RunRecord): boolean => {
+    const now = wearing.holds(rosterEntry(entry))
+    return JSON.stringify([callsOf(now), now.skills]) === JSON.stringify([run.built.tools, run.built.skills])
   }
 
   const holding = (name: string, self: TendyId | null): NameHolder | null => {
@@ -759,11 +771,24 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const refusedName = (name: string, goesBy: string, self: TendyId | null): string | null => nameRefusal(name, goesBy, holding(name, self))
 
   let writing: Promise<unknown> = Promise.resolve()
+  const byRecord = new Map<TendyId, Promise<void>>()
   let following: Promise<void> = Promise.resolve()
 
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = writing.then(work)
+    const before = byRecord.size === 0 ? writing : Promise.all([writing, ...byRecord.values()])
+    byRecord.clear()
+    const next = before.then(work)
     writing = next.catch(() => undefined)
+    return next
+  }
+
+  const onRecord = (tendy: TendyId, work: () => Promise<void>): Promise<void> => {
+    const next = (byRecord.get(tendy) ?? writing).then(work)
+    const finished = (): void => {
+      if (byRecord.get(tendy) === settled) byRecord.delete(tendy)
+    }
+    const settled = next.then(finished, finished)
+    byRecord.set(tendy, settled)
     return next
   }
 
@@ -775,18 +800,44 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const write = (record: Kept): Promise<void> => inTurn(() => kept(record))
 
+  const changedRecord = (tendy: TendyId, change: (was: Live) => Live) => async (): Promise<void> => {
+    const record = records.get(tendy)
+    if (record === undefined || record.kind === "ended") return
+    const changed = change(record)
+    if (changed !== record) await kept(changed)
+  }
+
   const keep = async (tendy: TendyId, change: (was: Live) => Live): Promise<void> => {
     const pending = launching.get(tendy)
     if (pending !== undefined) {
       launching.set(tendy, change(pending))
       return
     }
-    await inTurn(async () => {
-      const record = records.get(tendy)
-      if (record === undefined || record.kind === "ended") return
-      const changed = change(record)
-      if (changed !== record) await kept(changed)
+    await onRecord(tendy, changedRecord(tendy, change))
+  }
+
+  const startedWithin = (tendy: TendyId, work: () => Promise<void>): Promise<Begun> =>
+    new Promise((resolve, reject) => {
+      let begun: Begun | "queued" = "queued"
+      const timer = world.clock.setTimeout(() => {
+        if (begun !== "queued") return
+        begun = "unstarted"
+        resolve(begun)
+      }, RECORD_WAIT_MS)
+      onRecord(tendy, async () => {
+        if (begun === "unstarted") return
+        begun = "kept"
+        world.clock.clearTimeout(timer)
+        await work()
+        resolve(begun)
+      }).catch(reject)
     })
+
+  const keepWithin = async (tendy: TendyId, change: (was: Live) => Live): Promise<Begun> => {
+    const pending = launching.get(tendy)
+    if (pending === undefined) return startedWithin(tendy, changedRecord(tendy, change))
+    launching.set(tendy, change(pending))
+    return "kept"
   }
 
   const cutHere = (record: Kept | null): record is Live =>
@@ -997,8 +1048,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     const placed = { ...launching.get(entry.id)!, worktree: checkout.at }
     launching.set(entry.id, placed)
-    const skills = startingSkills(placed)
-    const launched = asked.fork === null ? await runs.launch({ tendy: entry.id, tools: role.tools, worktree: placed.worktree, skills, brief: entry.brief, route: spawn.route, home: spawn.route, resume: null, history: "new" }) : null
+    const held = startingHeld(placed)
+    const launched = asked.fork === null ? await runs.launch({ tendy: entry.id, tools: callsOf(held), worktree: placed.worktree, skills: held.skills, brief: entry.brief, route: spawn.route, home: spawn.route, resume: null, history: "new" }) : null
     if (launched !== null && launched.kind === "refused") {
       await releasing(placed)
       launching.delete(entry.id)
@@ -1090,9 +1141,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (route.kind !== "routed") return route
     const starter = starterName(of)
     const source = sourceOf(of, route.routes.on, entry.role)
-    const skills = skillsHeld.held(rosterEntry(entry))
+    const held = wearing.holds(rosterEntry(entry))
     const from: ForkedFrom | null = source.kind === "fork" ? { of, before: await conversations.pages(of).mark(), at: at() } : null
-    const launched = await forkLaunched({ tendy: entry.id, tools: role.tools, worktree: entry.worktree, skills, brief: entry.brief, route: route.routes.on, home: route.routes.home }, source)
+    const launched = await forkLaunched({ tendy: entry.id, tools: callsOf(held), worktree: entry.worktree, skills: held.skills, brief: entry.brief, route: route.routes.on, home: route.routes.home }, source)
     const run = runs.live(entry.id)
     if (launched.kind === "refused" || run === null) {
       const why = launched.kind === "refused" ? launched.why : "its run ended at once"
@@ -1466,13 +1517,13 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (route.kind !== "routed") return route
     const worktree = await readingFolder(entry, role).catch((error: unknown) => ({ kind: "asleep", why: `${entry.name} was not launched: Tend could not make its folder or record it (${thrownWords(error)})` }) as const)
     if (typeof worktree !== "string" && worktree !== null) return worktree
-    const skills = skillsHeld.held(rosterEntry(entry))
+    const held = wearing.holds(rosterEntry(entry))
     const launchIn = (folder: string | null): Promise<Launched> =>
       runs.launch({
         tendy: entry.id,
-        tools: role.tools,
+        tools: callsOf(held),
         worktree: folder,
-        skills,
+        skills: held.skills,
         brief: entry.brief,
         route: route.routes.on,
         home: route.routes.home,
@@ -1532,6 +1583,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (forkOf !== null) return { kind: "asleep", why: forkWaitingWords(entry.name, starterName(forkOf)) }
     const launching = runs.launching(entry.id)
     if (launching !== null) await launching
+    if (needsRefresh(entry)) await changed(entry.id, retire(entry.id))
     if (runs.live(entry.id) !== null && conversations.of(entry.id) !== null) return { kind: "awake" }
     return relaunch(entry, "kept")
   }
@@ -1987,7 +2039,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const refusing = standingRefusal(line)
     if (refusing !== null) return refused("invalid", refusing)
     try {
-      await keep(entry.id, (was) => ({ ...was, standing: { kind: "set", line, at: at() } }))
+      const begun = await keepWithin(entry.id, (was) => ({ ...was, standing: { kind: "set", line, at: at() } }))
+      if (begun === "unstarted") return refused("unreachable", `${entry.name}'s standing was not set, and nothing changed: ${UNSTARTED_WRITE}`)
     } catch (error) {
       return refused("unreachable", `${entry.name}'s standing was not set: its record could not be kept (${thrownWords(error)})`)
     }
@@ -2160,10 +2213,13 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     void leave(tendy, Promise.resolve(waiting), TEND_HAND, afterStop).catch((error: unknown) => report(`ending the run of ${find(tendy)?.name ?? "a Tendy"}'s program, which went on after you stopped it`, error))
   }
 
+  const retiring = new WeakSet<Conversation>()
+
   const retire = async (tendy: TendyId): Promise<void> => {
     await relaunched(tendy)
     const conversation = conversations.of(tendy)
-    if (conversation === null) return
+    if (conversation === null || retiring.has(conversation)) return
+    retiring.add(conversation)
     const resting = conversation.state().kind === "idle"
     const left = leave(tendy, conversation.retire(), TEND_HAND, forNewRole)
       .catch((error: unknown) => report(`ending the run of ${tendy} for its new role`, error))
@@ -2188,6 +2244,16 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return true
   }
 
+  const resting = (tendy: TendyId, conversation: Conversation): boolean => turnState(tendy).kind === "idle" && conversation.background() !== "running" && conversation.settled()
+
+  const needsRefresh = (entry: Live): boolean => {
+    const run = runs.live(entry.id)
+    const conversation = conversations.of(entry.id)
+    if (run === null || conversation === null || retiring.has(conversation) || held(entry.id) !== null || turnOwed(entry.id)) return false
+    if (conversation.background() === "running" || heldAsLaunched(entry, run)) return false
+    return turnState(entry.id).kind === "working" || resting(entry.id, conversation)
+  }
+
   const reloaded = async (): Promise<void> => {
     await Promise.all(alive().map((entry) => toAnswer(entry.id, TEND_HAND)))
   }
@@ -2196,7 +2262,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const entry = live(tendy)
     const conversation = conversations.of(tendy)
     if (!isLive(entry) || conversation === null || launching.has(tendy) || relaunching.has(tendy) || ending.has(tendy) || changing.has(tendy)) return
-    if (turnState(tendy).kind !== "idle" || conversation.background() === "running" || !conversation.settled()) return
+    if (!resting(tendy, conversation)) return
     await leave(tendy, conversation.retire(), TEND_HAND, forNewRole)
   }
 
@@ -2237,7 +2303,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const spawn = models.resolveSpawn(gardenOf(entry), role, dropped === null ? keptChoice(pinned) : null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
     try {
-      await keep(entry.id, (was) => ({ ...was, role, routes: { home: spawn.route, on: spawn.route } }))
+      const begun = await keepWithin(entry.id, (was) => ({ ...was, role, routes: { home: spawn.route, on: spawn.route } }))
+      if (begun === "unstarted") return refused("unreachable", `${entry.name}'s role was not changed, and nothing changed: ${UNSTARTED_WRITE}`)
       if (dropped !== null) await models.unpin(entry.id, role, by)
     } catch (error) {
       return refused("unreachable", `${entry.name}'s role was not changed: its record could not be kept (${thrownWords(error)})`)
@@ -2591,7 +2658,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (!isLive(entry)) return entry
     const result: TendyResult = { id: ResultId.spelled(`r-${world.ids.mint()}`), outcome, words, at: at() }
     try {
-      await keep(entry.id, (was) => ({ ...was, result }))
+      const begun = await keepWithin(entry.id, (was) => ({ ...was, result }))
+      if (begun === "unstarted") return refused("unreachable", `${entry.name}'s result was not left, and nothing changed: ${UNSTARTED_WRITE}`)
     } catch (error) {
       return refused("unreachable", `${entry.name}'s result was not left: its record could not be kept (${thrownWords(error)})`)
     }

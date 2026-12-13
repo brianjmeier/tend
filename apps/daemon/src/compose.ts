@@ -427,11 +427,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     ...choices,
     signedIn: async (account) => {
       await choices.signedIn(account)
-      following.released(account)
+      following.released()
     },
     removeAccount: async (account) => {
       const removed = await choices.removeAccount(account)
-      following.released(account)
+      following.released()
       return removed
     },
   }, scope: runtime.scope("programs"), report, key: () => unguessable(world) })
@@ -516,7 +516,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     dismissAsks: async (tendy) => {
       await asking?.dismissAll(tendy, SAID_INSTEAD)
     },
-    skills: { starting: (role, under) => held.starting(role, under).skills, held: (entry) => held.holds(entry).skills },
+    holding: held,
     holds: (entry) => heldShown(registry(), held.holds(entry), schedule === null ? [] : schedule.ran(entry.id), lookingFor(entry.id)),
     readings: readingsFor,
     knownBy: knownByNow,
