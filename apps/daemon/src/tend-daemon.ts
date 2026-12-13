@@ -46,7 +46,8 @@ if (mode.kind === "isolate") {
   const { tmpdir } = await import("node:os")
   const { realWorld } = await import("../../../packages/world/src/real")
   const { runPrepare } = await import("./prepare/index")
-  process.exit(await runPrepare(realWorld(), mode.args, named.build, tmpdir(), (to, text) => (to === "out" ? process.stdout : process.stderr).write(text)))
+  const { compilerOf } = await import("./prepare/code")
+  process.exit(await runPrepare(realWorld(), mode.args, named.build, compilerOf(itself), tmpdir(), (to, text) => (to === "out" ? process.stdout : process.stderr).write(text)))
 } else {
   const { runDaemon } = await import("./main")
   await runDaemon(mode.args, itself)

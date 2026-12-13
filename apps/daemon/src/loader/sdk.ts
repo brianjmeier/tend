@@ -1,3 +1,5 @@
+import { dirname, resolve } from "node:path"
+
 import { thrownWords, type Files } from "../../../../packages/world/src/index"
 import { sdkDigest } from "../../../pack/src/index"
 
@@ -21,10 +23,18 @@ const decoder = new TextDecoder()
 
 const encoder = new TextEncoder()
 
-const mismatch = async (files: Files, held: HeldSdk): Promise<string | null> => {
-  if (held.kind === "tree") return null
+export const carriedBeside = (program: string, digest: string): HeldSdk => ({ kind: "carried", root: resolve(dirname(program), "../Resources/code"), digest })
+
+export const treeAbove = (entry: string): HeldSdk => ({ kind: "tree", root: resolve(entry, "../../../..") })
+
+export const isHeldWhole = async (files: Files, held: HeldSdk): Promise<boolean> => {
+  if (held.kind === "tree") return true
   const found = await sdkDigest(files, held.root).catch(() => null)
-  if (found !== null && found.kind === "digest" && found.digest === held.digest) return null
+  return found !== null && found.kind === "digest" && found.digest === held.digest
+}
+
+const mismatch = async (files: Files, held: HeldSdk): Promise<string | null> => {
+  if (await isHeldWhole(files, held)) return null
   return `the SDK carried in ${held.root} is not the one this daemon was built with, so ${MACHINE_PART}/sdk is not set and a test in your folder cannot run: install Tend again`
 }
 

@@ -1,58 +1,110 @@
 import type { BuildId } from "../../../../packages/protocol/src/index"
 import { thrownWords, type World } from "../../../../packages/world/src/index"
 import { stateDir, installUnder } from "../../../../packages/world/src/install"
+import { chosenHere } from "../settings/index"
+import { CODE_OWN, ownFoldersOf } from "../settings/tend"
 import { copiedState, openWriter, writtenByNewer } from "../state/index"
+import { checkedCode, clipped, type Against, type Broken, type CodeChecked, type Compiler, type Under } from "./code"
 
 export const PREPARE_FLAG = "--prepare"
 
 export type Prepared = { readonly kind: "opens"; readonly said: string } | { readonly kind: "refused"; readonly why: string }
 
-export type Preparing = { readonly state: string; readonly scratch: string; readonly build: BuildId }
+export type Preparing = { readonly state: string; readonly scratch: string; readonly build: BuildId; readonly compiler: Compiler; readonly against: Against }
 
-type Place = Pick<World, "files" | "clock" | "ids" | "databases">
+type Place = Pick<World, "files" | "clock" | "ids" | "databases" | "processes">
 
-const unreadable = (preparing: Preparing): Prepared => ({ kind: "refused", why: `${preparing.state} does not read: a start would set its unreadable writes aside` })
+type Refused = Extract<Prepared, { readonly kind: "refused" }>
 
-const openedCopy = async (world: Place, preparing: Preparing, copy: string): Promise<Prepared> => {
+type Opened = { readonly kind: "opened"; readonly folders: readonly string[] } | Refused
+
+const MOST_NAMED = 5
+
+const MOST_MESSAGE = 160
+
+const unreadable = (preparing: Preparing): Refused => ({ kind: "refused", why: `${preparing.state} does not read: a start would set its unreadable writes aside` })
+
+const openedCopy = async (world: Place, preparing: Preparing, copy: string): Promise<Opened> => {
   const opened = await openWriter(world, copy, `a dry run of build ${preparing.build}`)
   if (opened.kind === "newer") return { kind: "refused", why: writtenByNewer(preparing.state, opened.version) }
   if (opened.kind === "held") return { kind: "refused", why: `the private copy of ${preparing.state} is held by ${opened.holder}` }
+  const folders = ownFoldersOf(chosenHere(opened.writer.doc(), CODE_OWN))
   await opened.writer.close()
   if (opened.fellBack?.lost.kind === "unreadable") return unreadable(preparing)
   if (opened.fellBack?.lost.kind === "missing") return { kind: "refused", why: `${preparing.state} holds no state document, though it held one before` }
   if (opened.imported?.kind === "unreadable") return { kind: "refused", why: `${preparing.state} holds a state document from before SQLite that does not read: a start would begin empty` }
-  return { kind: "opens", said: `${preparing.state} opens under build ${preparing.build} as it is.` }
+  return { kind: "opened", folders }
+}
+
+const brokenWords = (broken: Broken): string =>
+  `${clipped(broken.file, MOST_MESSAGE)} (${errorsWords(broken.count)}, first ${broken.first.code} at ${broken.first.at}: ${clipped(broken.first.message, MOST_MESSAGE)})`
+
+const moreWords = (broken: readonly Broken[]): string => (broken.length > MOST_NAMED ? `; and ${broken.length - MOST_NAMED} more files` : "")
+
+const errorsWords = (count: number): string => `${count} ${count === 1 ? "error" : "errors"}`
+
+const ASK = "Ask Home to review these files against the new SDK, then try the update again."
+
+const breaksWords = (preparing: Preparing, folder: string, broken: readonly Broken[], under: Under): string => {
+  const named = `${broken.slice(0, MOST_NAMED).map(brokenWords).join("; ")}${moreWords(broken)}`
+  const doesNot = `the code in ${folder} does not type-check against the SDK build ${preparing.build} carries, so the current build keeps running: ${named}.`
+  if (under.kind === "compared") return `the code in ${folder} has type errors under the SDK build ${preparing.build} carries that it does not have under the running build, so the current build keeps running: ${named}. ${ASK}`
+  if (under.kind === "unnamed") return `${doesNot} The running build's SDK was not named, so errors it already had count too. ${ASK}`
+  return `${doesNot} Whether the running build has these errors too is unknown (${under.why}), so they all count. ${ASK}`
+}
+
+const codeWords = (preparing: Preparing, folder: string, checked: CodeChecked): Prepared => {
+  const opens = `${preparing.state} opens under build ${preparing.build} as it is`
+  if (checked.kind === "fits") return { kind: "opens", said: `${opens}, and the code in ${folder} type-checks against the SDK it carries.` }
+  if (checked.kind === "kept") return { kind: "opens", said: `${opens}, and the code in ${folder} gains no type error under the SDK it carries; it already has ${errorsWords(checked.kept)} under the running build.` }
+  if (checked.kind === "empty") return { kind: "opens", said: `${opens}, and ${folder} holds no code Tend loads: no toolkit or role entry is in it.` }
+  if (checked.kind === "unknown") return { kind: "refused", why: `whether the code in ${folder} works under build ${preparing.build} is unknown: ${checked.why}. The current build keeps running; ask Home to look at ${folder} with you, then try the update again.` }
+  return { kind: "refused", why: breaksWords(preparing, folder, checked.broken, checked.under) }
 }
 
 export const prepare = async (world: Place, preparing: Preparing): Promise<Prepared> => {
   if ((await world.files.kind(preparing.state)).kind !== "folder") return { kind: "opens", said: `No kept state in ${preparing.state}; nothing to open.` }
-  const copy = `${preparing.scratch}/tend-prepare-${world.ids.mint()}`
+  const work = `${preparing.scratch}/tend-prepare-${world.ids.mint()}`
+  const copy = `${work}/state`
   try {
     const copied = await copiedState(world, preparing.state, copy)
     if (copied.kind === "unreadable") return unreadable(preparing)
     if (copied.files === 0) return { kind: "opens", said: `No kept state in ${preparing.state}; nothing to open.` }
-    return await openedCopy(world, preparing, copy)
+    const opened = await openedCopy(world, preparing, copy)
+    if (opened.kind === "refused") return opened
+    const [folder] = opened.folders
+    if (folder === undefined) return { kind: "opens", said: `${preparing.state} opens under build ${preparing.build} as it is.` }
+    return codeWords(preparing, folder, await checkedCode(world, { compiler: preparing.compiler, against: preparing.against, build: preparing.build, folder, work }))
   } finally {
-    await world.files.remove(copy)
+    await world.files.remove(work)
   }
 }
-export const prepareArgs = (args: readonly string[]): { readonly under: string } | string => {
-  const under = args.length === 2 && args[0] === "--under" ? args[1]! : null
-  if (under !== null && under.startsWith("/")) return { under }
-  return `tend-daemon ${PREPARE_FLAG} needs an absolute --under <data folder>, not ${args.length === 0 ? "nothing" : args.join(" ")}`
+
+export const AGAINST_FLAG = "--against"
+
+export type Asked = { readonly under: string; readonly against: Against }
+
+const isAbsolute = (path: string | undefined): path is string => path !== undefined && path.startsWith("/")
+
+export const prepareArgs = (args: readonly string[]): Asked | string => {
+  const [flag, under, againstFlag, against] = args
+  const isUnder = flag === "--under" && isAbsolute(under)
+  if (isUnder && args.length === 2) return { under, against: { kind: "unnamed" } }
+  if (isUnder && args.length === 4 && againstFlag === AGAINST_FLAG && isAbsolute(against)) return { under, against: { kind: "against", code: against } }
+  return `tend-daemon ${PREPARE_FLAG} needs an absolute --under <data folder>, then an absolute ${AGAINST_FLAG} <the running app's SDK> or nothing, not ${args.length === 0 ? "nothing" : args.join(" ")}`
 }
 
 
 export type Say = (to: "out" | "err", text: string) => void
 
-export const runPrepare = async (world: Place, args: readonly string[], build: BuildId, scratch: string, say: Say): Promise<number> => {
+export const runPrepare = async (world: Place, args: readonly string[], build: BuildId, compiler: Compiler, scratch: string, say: Say): Promise<number> => {
   const asked = prepareArgs(args)
   if (typeof asked === "string") {
     say("err", `${asked}\n`)
     return 2
   }
   try {
-    const prepared = await prepare(world, { state: stateDir(installUnder(asked.under)), scratch, build })
+    const prepared = await prepare(world, { state: stateDir(installUnder(asked.under)), scratch, build, compiler, against: asked.against })
     if (prepared.kind === "refused") {
       say("err", `${prepared.why}\n`)
       return 1

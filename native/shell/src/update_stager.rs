@@ -176,6 +176,31 @@ impl Stager {
     }
 
     fn stage_verified(&self, build: &Build, tarball: &[u8]) -> Result<PathBuf, String> {
+        let bundle = self.unpack(build, tarball)?;
+        let daemon = bundle.join("Contents").join("MacOS").join(DAEMON);
+        let identity = (self.io.run)(&daemon, &["--version".into()], BUILD_ID_BOUND)?;
+        if !identity.success {
+            return Err(said(&identity.stderr, "Its daemon did not say which build it is."));
+        }
+        let staged = identity.stdout.trim();
+        if staged != build.id {
+            return Err(format!("The update channel named {} but its daemon is {staged}.", build.id));
+        }
+        let running = (self.io.running_build_id)().map_err(|failure| failure.to_string())?;
+        if !is_newer_build(&running, staged) {
+            return Err(format!("Its daemon is {staged}, which is not newer than the running {running}."));
+        }
+        self.prepare(&bundle)?;
+        let previous = self.layout.previous();
+        remove_tree(&previous)?;
+        if let Some(parent) = previous.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| format!("{} could not be made: {error}", parent.display()))?;
+        }
+        (self.io.clone_bundle)(&self.layout.application, &previous)?;
+        Ok(bundle)
+    }
+
+    fn unpack(&self, build: &Build, tarball: &[u8]) -> Result<PathBuf, String> {
         let directory = self.directory(build);
         let size = unpacked_size(tarball)?;
         let free = (self.io.free_bytes)(&self.layout.data)?;
@@ -208,30 +233,24 @@ impl Stager {
         }
         std::fs::rename(application, &bundle).map_err(|error| format!("The unpacked application could not be kept: {error}"))?;
         remove_tree(&unpacking)?;
-        let previous = self.layout.previous();
-        remove_tree(&previous)?;
-        if let Some(parent) = previous.parent() {
-            std::fs::create_dir_all(parent).map_err(|error| format!("{} could not be made: {error}", parent.display()))?;
-        }
-        (self.io.clone_bundle)(&self.layout.application, &previous)?;
-        let daemon = bundle.join("Contents").join("MacOS").join(DAEMON);
-        let identity = (self.io.run)(&daemon, &["--version".into()], BUILD_ID_BOUND)?;
-        if !identity.success {
-            return Err(said(&identity.stderr, "Its daemon did not say which build it is."));
-        }
-        let staged = identity.stdout.trim();
-        if staged != build.id {
-            return Err(format!("The update channel named {} but its daemon is {staged}.", build.id));
-        }
-        let running = (self.io.running_build_id)().map_err(|failure| failure.to_string())?;
-        if !is_newer_build(&running, staged) {
-            return Err(format!("Its daemon is {staged}, which is not newer than the running {running}."));
-        }
-        let prepared = (self.io.run)(&daemon, &["--prepare".into(), "--under".into(), self.layout.data.to_string_lossy().into_owned()], PREPARE_BOUND)?;
+        Ok(bundle)
+    }
+
+    fn prepare(&self, bundle: &Path) -> Result<(), String> {
+        let daemon = bundle.join("Contents/MacOS").join(DAEMON);
+        let sdk = self.layout.application.join("Contents/Resources/code");
+        let args = [
+            "--prepare".into(),
+            "--under".into(),
+            self.layout.data.to_string_lossy().into_owned(),
+            "--against".into(),
+            sdk.to_string_lossy().into_owned(),
+        ];
+        let prepared = (self.io.run)(&daemon, &args, PREPARE_BOUND)?;
         if !prepared.success {
             return Err(said(&prepared.stderr, "Its daemon refused this Mac's kept state."));
         }
-        Ok(bundle)
+        Ok(())
     }
 
     pub fn read_staged(download: &Download) -> Result<Vec<u8>, String> {
@@ -252,6 +271,9 @@ impl Stager {
 
     pub fn install(&self, build: &Build, download: &Download, install: impl FnOnce(&[u8]) -> Result<(), String>) -> Result<(), InstallFailure> {
         let bytes = Self::read_staged(download).map_err(InstallFailure::Untouched)?;
+        // Both the person's folder and the unpacked daemon can change between staging and Refresh.
+        let bundle = self.unpack(build, &bytes).map_err(InstallFailure::Untouched)?;
+        self.prepare(&bundle).map_err(InstallFailure::Untouched)?;
         install(&bytes).map_err(InstallFailure::Incomplete)?;
         if let Err(message) = remove_tree(&self.directory(build)) {
             eprintln!("[tend] the installed update's staged copy stays: {message}");
@@ -652,7 +674,8 @@ mod tests {
         assert_eq!(std::fs::read_to_string(previous).unwrap(), "running");
         assert_eq!(std::fs::read_to_string(world.layout.application.join("Contents/Info.plist")).unwrap(), "running");
         let data = world.layout.data.to_string_lossy().into_owned();
-        assert_eq!(*world.runs.lock().unwrap(), [vec!["--version".to_string()], vec!["--prepare".into(), "--under".into(), data]]);
+        let sdk = world.layout.application.join("Contents/Resources/code").to_string_lossy().into_owned();
+        assert_eq!(*world.runs.lock().unwrap(), [vec!["--version".to_string()], vec!["--prepare".into(), "--under".into(), data, "--against".into(), sdk]]);
         stager.stage(&build(STAGED_ID), &download).unwrap();
         stager.install(&build(STAGED_ID), &download, |_| Ok(())).unwrap();
         assert!(!world.staged(STAGED_ID).exists());
@@ -688,6 +711,39 @@ mod tests {
             format!("The update channel named {STAGED_ID} but its daemon is 0.0.1-alpha.88+dddddddddddd.")
         );
         assert!(world.runs.lock().unwrap().iter().all(|arguments| arguments[0] == "--version"));
+    }
+
+    #[test]
+    fn refresh_checks_personal_code_even_when_the_old_daemon_cannot_answer_health_again() {
+        let world = World::new();
+        let mut stager = world.stager();
+        let build = build(STAGED_ID);
+        let download = stager.write_download(&build, "0.0.1-alpha.90", &application_tarball()).unwrap();
+        stager.stage(&build, &download).unwrap();
+        stager.io.running_build_id = Arc::new(|| Err(RunningBuildFailure::Status(503)));
+        world.runs.lock().unwrap().clear();
+        stager.install(&build, &download, |_| Ok(())).unwrap();
+        let runs = world.runs.lock().unwrap();
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0][0], "--prepare");
+    }
+
+    #[test]
+    fn an_incompatible_edit_after_staging_keeps_the_running_app_and_the_rollback_copy() {
+        let world = World::new();
+        let stager = world.stager();
+        let build = build(STAGED_ID);
+        let download = stager.write_download(&build, "0.0.1-alpha.90", &application_tarball()).unwrap();
+        let bundle = stager.stage(&build, &download).unwrap();
+        std::fs::write(bundle.join("Contents/Info.plist"), "changed after staging").unwrap();
+        *world.refuse_prepare.lock().unwrap() = Some("Calendar no longer type-checks".into());
+        let result = stager.install(&build, &download, |_| panic!("an incompatible toolkit must block the switch"));
+        assert!(matches!(result, Err(InstallFailure::Untouched(why)) if why == "Calendar no longer type-checks"));
+        assert_eq!(std::fs::read_to_string(bundle.join("Contents/Info.plist")).unwrap(), "staged");
+        assert_eq!(std::fs::read_to_string(world.layout.previous().join("Contents/Info.plist")).unwrap(), "running");
+        assert_eq!(std::fs::read_to_string(world.layout.application.join("Contents/Info.plist")).unwrap(), "running");
+        *world.refuse_prepare.lock().unwrap() = None;
+        stager.install(&build, &download, |_| Ok(())).unwrap();
     }
 
     #[test]

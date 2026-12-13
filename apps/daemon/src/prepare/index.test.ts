@@ -4,6 +4,7 @@ import { BuildId } from "../../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { beforeSlotOf, openBuildWriter, openWriter, parsePartKey, type PartKey } from "../state/index"
 import { oldDocument } from "../test-support/old-state"
+import type { Compiler } from "./code"
 import { prepare, prepareArgs, runPrepare } from "./index"
 
 const UNDER = "/home/someone/tend"
@@ -42,7 +43,9 @@ const versioned = (fake: FakeWorld, version: number): void => {
 }
 
 
-const prepared = (fake: FakeWorld) => prepare(fake.world, { state: STATE, scratch: SCRATCH, build: BUILD })
+const NO_SDK: Compiler = { sdk: { kind: "carried", root: "/nowhere/code", digest: "0" }, program: "/nowhere/tend-daemon", env: [] }
+
+const prepared = (fake: FakeWorld) => prepare(fake.world, { state: STATE, scratch: SCRATCH, build: BUILD, compiler: NO_SDK, against: { kind: "unnamed" } })
 
 describe("the dry run of a start (from apps/daemon/src/bootstrap/daemon-prepare.ts)", () => {
   test("kept state opens on a copy: exit 0, and the real folder is untouched", async () => {
@@ -127,10 +130,24 @@ describe("the dry run of a start (from apps/daemon/src/bootstrap/daemon-prepare.
     expect((await openWriter(fake.world, STATE, "another")).kind).toBe("held")
   })
 
-  test("a relative data folder is refused before anything is read", () => {
-    expect(prepareArgs(["--under", "tend"])).toBe("tend-daemon --prepare needs an absolute --under <data folder>, not --under tend")
-    expect(prepareArgs([])).toBe("tend-daemon --prepare needs an absolute --under <data folder>, not nothing")
-    expect(prepareArgs(["--under", UNDER])).toEqual({ under: UNDER })
+  test("an older shell's --under alone and a newer shell's --under with --against are read; anything else is refused before anything is read", () => {
+    const RUNNING = "/Applications/Running.app/Contents/Resources/code"
+    expect(prepareArgs(["--under", UNDER])).toEqual({ under: UNDER, against: { kind: "unnamed" } })
+    expect(prepareArgs(["--under", UNDER, "--against", RUNNING])).toEqual({ under: UNDER, against: { kind: "against", code: RUNNING } })
+    const wrong: readonly (readonly string[])[] = [
+      [],
+      ["--under", "tend"],
+      ["--under"],
+      ["--under", UNDER, "--against"],
+      ["--under", UNDER, "--against", "code"],
+      ["--under", UNDER, "--against", ""],
+      ["--under", "tend", "--against", RUNNING],
+      ["--against", RUNNING, "--under", UNDER],
+      ["--under", UNDER, "--code", RUNNING],
+      ["--under", UNDER, "--against", RUNNING, "--against", RUNNING],
+      ["--under", UNDER, UNDER],
+    ]
+    for (const args of wrong) expect(prepareArgs(args)).toBe(`tend-daemon --prepare needs an absolute --under <data folder>, then an absolute --against <the running app's SDK> or nothing, not ${args.length === 0 ? "nothing" : args.join(" ")}`)
   })
 
   test("the run says the sentence and exits 0 when the state opens, 1 when it is refused and 2 when it is asked wrong", async () => {
@@ -140,15 +157,17 @@ describe("the dry run of a start (from apps/daemon/src/bootstrap/daemon-prepare.
       said.push(`${to}: ${text}`)
     }
     await written(fake, 1)
-    const opens = await runPrepare(fake.world, ["--under", UNDER], BUILD, SCRATCH, say)
+    const opens = await runPrepare(fake.world, ["--under", UNDER], BUILD, NO_SDK, SCRATCH, say)
     versioned(fake, 3)
-    const refused = await runPrepare(fake.world, ["--under", UNDER], BUILD, SCRATCH, say)
-    const asked = await runPrepare(fake.world, ["--under"], BUILD, SCRATCH, say)
-    expect([opens, refused, asked]).toEqual([0, 1, 2])
+    const refused = await runPrepare(fake.world, ["--under", UNDER], BUILD, NO_SDK, SCRATCH, say)
+    const asked = await runPrepare(fake.world, ["--under"], BUILD, NO_SDK, SCRATCH, say)
+    const against = await runPrepare(fake.world, ["--under", UNDER, "--against", "relative"], BUILD, NO_SDK, SCRATCH, say)
+    expect([opens, refused, asked, against]).toEqual([0, 1, 2, 2])
     expect(said).toEqual([
       `out: ${STATE} opens under build ${BUILD} as it is.\n`,
       `err: ${STATE} was written by a newer daemon (state version 3)\n`,
-      "err: tend-daemon --prepare needs an absolute --under <data folder>, not --under\n",
+      "err: tend-daemon --prepare needs an absolute --under <data folder>, then an absolute --against <the running app's SDK> or nothing, not --under\n",
+      "err: tend-daemon --prepare needs an absolute --under <data folder>, then an absolute --against <the running app's SDK> or nothing, not --under /home/someone/tend --against relative\n",
     ])
   })
 })
