@@ -12,7 +12,7 @@ export type Pane = { readonly name: string; readonly drawn: ReactNode }
 
 export function TabsFace({ name, panes, open, onOpen }: { readonly name: string; readonly panes: readonly Pane[]; readonly open: number; readonly onOpen: (at: number) => void }) {
   return (
-    <BaseTabs.Root value={open} onValueChange={(value) => onOpen(value as number)} className="flex min-w-0 flex-col gap-3">
+    <BaseTabs.Root value={open} onValueChange={(value) => onOpen(value as number)} className="flex w-full min-w-0 flex-col gap-3">
       <BaseTabs.List aria-label={name} className={TRACK}>
         {panes.map((pane, at) => (
           <BaseTabs.Tab key={at} value={at} className={cx(ON_TRACK, RAISED_WHEN_ACTIVE, FOCUS_RING)}>

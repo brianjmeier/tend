@@ -7,6 +7,7 @@ import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
 
 import { drawnFrom } from "../../../../test-support/descriptions/seen"
+import { computedStyleOf, NARROW_LIGHT } from "../../../../test-support/drawn-style"
 import { drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
@@ -23,6 +24,32 @@ test("a note a Tendy wrote on its board is a card the person deletes: selected, 
   expect(view.getByRole("toolbar", { name: "What you can do with The order" })).toBeTruthy()
   fireEvent.click(view.getByRole("button", { name: 'Delete "The order"' }))
   expect(seen.acts).toEqual([{ kind: "erase", tendy: moss, card: { kind: "note", name: "project-order" } }])
+})
+
+test("nothing written in a note is wider than the note, so a table held in a Stack scrolls inside the note", () => {
+  const table = 'Table("Tickets", ["Ticket", "What happens", "Owner", "When"], [["KIT-1", "Lands today after the morning review", "Fern", "Monday"], ["KIT-2", "Moves", "Moss", "Tue"]], false)'
+  const view = drawnFrom(`root = Stack("stack", [stacked])\nstacked = Card([Title("Stacked"), Stack("stack", [${table}])])`)
+  const note = view.container.querySelector<HTMLElement>("[data-note]")!
+  const stack = view.getByRole("table").closest<HTMLElement>("[data-table]")!.parentElement!
+  expect([stack.parentElement === note, computedStyleOf(stack, NARROW_LIGHT).get("max-width")]).toEqual([true, "100%"])
+})
+
+const branches = (name: string) => `Branches("${name}", "options", [Branch("Option A · Bounded queue", "Coalesces bursts in memory.", "recommended", [Text("Keeps the latest state.")]), Branch("Option B · Disk WAL", "Zero data loss across crashes.", "trade-off", [Text("Persists every event first.")])])`
+
+test("a note holding two stacked Branches off a canvas fills its room, which the Branches are sized by, so their words never run one letter to a line; on a canvas it grows to what they hold", () => {
+  const trees = `trees = Card([Title("Two trees"), Stack("stack", [${branches("Sync retry")}, ${branches("Queue size")}])])`
+  const sizesOf = (text: string) => {
+    const view = drawnFrom(text)
+    const note = view.container.querySelector<HTMLElement>("[data-note]")!
+    const held = [...note.querySelectorAll<HTMLElement>("[data-branches]")].map((one) => computedStyleOf(one, NARROW_LIGHT)).map((style) => [style.get("container-type") ?? null, style.get("contain-intrinsic-inline-size") ?? null])
+    const sized = [note.className.split(" ").filter((one) => one.startsWith("has-[[data-wide]]:")), note.classList.contains("[&>*:has([data-wide])]:w-full"), held]
+    cleanup()
+    return sized
+  }
+  expect([sizesOf(`root = Stack("stack", [trees])\n${trees}`), sizesOf(`root = Stack("stack", [Conversation("Talk", [trees])])\n${trees}`)]).toEqual([
+    [["has-[[data-wide]]:w-full"], true, [["inline-size", "720px"], ["inline-size", "720px"]]],
+    [["has-[[data-wide]]:w-max"], false, [[null, null], [null, null]]],
+  ])
 })
 
 test("a card written inside another part, with no name of its own, is no note and offers no Delete", () => {

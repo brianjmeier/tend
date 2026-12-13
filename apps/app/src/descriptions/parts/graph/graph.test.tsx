@@ -67,7 +67,7 @@ test("on a canvas, a Graph is drawn whole at its own size however narrow its car
 test("on a canvas, a card holding a Graph is as wide as its drawing, not the board's column", () => {
   const view = drawnOnCanvasOf(WORK.replace('[work]', '[Card([work])]'), { width: 1400, height: 800 })
   const card = view.container.querySelector<HTMLElement>("[data-kit-card]")!
-  expect([card.querySelector("[data-graph]")!.hasAttribute("data-wide"), card.className.split(" ").filter((one) => /(^|:)(min-|max-)?w-/.test(one))]).toEqual([true, ["min-w-0", "has-[[data-wide]]:w-max"]])
+  expect([card.querySelector("[data-graph]")!.hasAttribute("data-wide"), card.className.split(" ").filter((one) => /(^|:)(min-|max-)?w-/.test(one))]).toEqual([true, ["min-w-0", "has-[[data-wide]]:w-max", "*:max-w-full"]])
 })
 
 test("a Graph draws its name and each node as a box with its title, its line and its state as a word in its tone, with no problems", () => {
