@@ -153,6 +153,18 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
     expect(text.indexOf("Rowan asks") < text.indexOf("Snoozed here")).toBe(true)
   })
 
+  test("a snoozed Tendy whose revival after a restart was refused gives its row no reason in the colour that waits, and the Backyard's board still lists the trouble", () => {
+    const data = snoozedFixture()
+    const stopped: Data = {
+      ...data,
+      asks: data.asks.filter((ask) => ask.from !== QUIET_HERON),
+      tendies: data.tendies.map((one) => (one.id === QUIET_HERON ? { ...one, state: { kind: "stoppedByDaemon", revival: { kind: "refused", why: GONE_ROLE } } } : one)),
+      automations: [...data.automations, { garden: BACKYARD, automations: "on" }],
+    }
+    const shown = seen(stopped, QUIET_HERON)
+    expect([shown.state, shown.why, tendyRowOf(stopped, FIXTURE_NOW, QUIET_HERON)!.unrevived, needsYouOn(stopped, BACKYARD).troubles]).toEqual(["idle", null, null, [{ who: "Rowan", words: `Not revived after the restart: ${GONE_ROLE}` }]])
+  })
+
   test("after the wake its asks call again: rows need you, T stops there, and Home's Needs you lists them", () => {
     const data = woken(alone(snoozedFixture()))
     expect([seen(data, QUIET_HERON), tendyRowOf(data, FIXTURE_NOW, CALM_MOTH)!.state]).toEqual([{ state: "needs", look: "waits", told: "waits on you", why: null, stop: QUIET_HERON }, "needs"])

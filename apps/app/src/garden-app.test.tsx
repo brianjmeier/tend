@@ -6,7 +6,7 @@ import { answered, failed, fakeClient, waiting, type Scene, type Script } from "
 import { lines } from "../../../packages/kit/src/part"
 import { AskId, GIVE_CALL, NO_EDITS, ProgramName, RoleId, TendyId, type ArchivedLine, type NewHome, type Row, type SignInOpen, type SignInStarted, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data } from "../../../packages/view/src/index"
-import { archivedFixture, FIXTURE_AT, FIXTURE_NOW, fixture, planted, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
+import { archivedFixture, FIXTURE_AT, FIXTURE_NOW, fixture, planted, fromDevboxFixture, linkDownFixture, snoozedFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
 import { LINKS_EVERY_MS } from "./first-page"
@@ -2041,6 +2041,17 @@ describe("a question from a Tendy you are not looking at", () => {
     expect([place?.closest("[data-shell]") !== null, notice.closest(".fixed") === null]).toEqual([true, true])
     fireEvent.click(startPress())
     expect(body().getByRole("dialog", { name: "Start a Tendy in Home" })).toBeDefined()
+  })
+
+  test("with the window away, a snoozed garden's questions post nothing, an awake Tendy's still does, and the wake posts nothing either", async () => {
+    const { world, show } = alerted(HOME_OPENING, mainAlerts)
+    await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
+    world.focused = false
+    const asleep = askFrom(snoozedFixture(), EMBER, "ask-ember", "Which branch on devbox?")
+    await show(asleep)
+    const posted = world.notes.map((note) => note.body)
+    await show({ ...asleep, snoozes: [], tendies: asleep.tendies.map((one) => (one.parent === asleep.backyards[0]!.garden ? { ...one, parent: MOSS } : one)) })
+    expect([posted, world.notes.map((note) => note.body)]).toEqual([["Waiting: Which branch on devbox?"], ["Waiting: Which branch on devbox?"]])
   })
 
   test("a tab in a window of its own raises no corner notice and posts nothing", async () => {

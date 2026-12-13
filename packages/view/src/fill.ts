@@ -96,7 +96,7 @@ import {
 } from "./index"
 import { ageOf, whenWords } from "./age"
 import { callsOf, callsOnYou, faceIn, stateCallWords } from "./calls"
-import { callsReach } from "./snooze"
+import { callsReach, snoozeOf } from "./snooze"
 import { piecesOf, presser, type PressedOn, type PressShown } from "./press"
 import { askLineOf, askViewOf } from "./asks"
 import { holdsViewOf } from "./holds"
@@ -246,7 +246,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
       machine: machineOf(tendy),
       heard: heardOf(tendy),
       callsHeld: waits.get(tendy.id) ?? [],
-      unrevived: unrevivedOf(tendy),
+      unrevived: snoozeOf(data, tendy.id) === null ? unrevivedOf(tendy) : null,
       moves: movesOf(tendy),
     }
   }

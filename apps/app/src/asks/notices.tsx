@@ -98,7 +98,7 @@ export function AskNotices({ asks, quiet, connected, nameOf, inView, notifier, f
   useEffect(
     () =>
       focus.onFocus(() => {
-        const held = away.current
+        const held = away.current.filter((row) => !latest.current.quiet(row.ask))
         away.current = []
         const [only] = held
         if (only === undefined) return

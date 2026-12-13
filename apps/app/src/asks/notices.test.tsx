@@ -414,3 +414,18 @@ test("a standing notice leaves when its Tendy's garden is snoozed, and a new que
   await frame([ask("ask-1", FIXER), ask("ask-2", REVIEWER)])
   expect([standing, within(only()).getByText("Reviewer").textContent, world.notes.map((note) => note.title)]).toEqual([1, "Reviewer", ["Fixer", "Reviewer"]])
 })
+
+test("coming back to Tend opens no Tendy whose garden was snoozed after its system notice went out, and still opens an awake one", async () => {
+  const world = worldOf()
+  world.focused = false
+  const { frame, sleeping } = mount(world, [])
+  await frame([ask("ask-1", FIXER)])
+  sleeping([FIXER])
+  await frame([ask("ask-1", FIXER)])
+  await comeBack(world)
+  const afterSnooze = [...world.opened]
+  world.focused = false
+  await frame([ask("ask-1", FIXER), ask("ask-2", REVIEWER)])
+  await comeBack(world)
+  expect([afterSnooze, world.opened, world.all]).toEqual([[], [REVIEWER], 0])
+})
