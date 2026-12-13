@@ -3,6 +3,7 @@ import { base64UrlOf, fromBase64Url } from "../../../../packages/protocol/src/ke
 import { DOOR_REQUESTS, LINE_REQUEST_BYTES_BOUND, lineControl, linePieces, mayNotCall, pairMessage, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_UNPAIRED, proveMessage, PROVE_MS, readLineAsk, type LineAsk, type LineTold } from "../../../../packages/protocol/src/phone"
 import { ROUTE_NONCE_BYTES } from "../../../../packages/protocol/src/relay"
 import { daemonSeal, readSealed, type Seal, type Welcomed } from "../../../../packages/protocol/src/seal"
+import { isWireHealthPath, WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import { done } from "../../../../packages/tend/src/answers"
 import type { Cryptography, KeyPair, Random, Serve, Served, Timers } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
@@ -10,6 +11,7 @@ import { PHONE_CALLS, PHONE_STREAMS } from "../serve/index"
 import type { Device, Devices } from "./devices"
 import type { PipeCarrier, PipeDoor } from "./link"
 import { TOLD, type ToldCode, type ToldRelay } from "./told"
+import { phoneWires, type PhoneWire } from "./wires"
 
 export const SEAL_OPEN_MS = 10_000
 
@@ -25,7 +27,11 @@ type Prove = Extract<LineAsk, { readonly kind: "prove" }>
 
 type Filling = { readonly asked: Request; readonly pieces: Uint8Array[]; have: number }
 
-type Who = { readonly kind: "stranger" } | { readonly kind: "device"; readonly device: Device }
+type HealthAsked = "plain" | "its wire"
+
+type WireAsked = "nothing" | HealthAsked
+
+type Who = { readonly kind: "stranger"; readonly asked: WireAsked } | { readonly kind: "device"; readonly device: Device; readonly wire: PhoneWire }
 
 export type DoorDevices = Pick<Devices, "pair" | "known" | "holds" | "seen"> & {
   opened(id: string, end: () => void): () => void
@@ -55,14 +61,15 @@ export const NOT_REMOVED = "the computer could not remove this phone from its li
 const RPC = "/v1/rpc/"
 const UNPAIR = `${RPC}phone.unpair`
 
-type Way = { readonly kind: "open"; readonly asApp: boolean } | { readonly kind: "refused"; readonly served: Served }
+type Way = { readonly kind: "open"; readonly path: string; readonly asApp: boolean; readonly wire: PhoneWire } | { readonly kind: "refused"; readonly served: Served }
 
 type Answered = { readonly served: Served; readonly then: { readonly code: ToldCode; readonly reason: ToldRelay } | null }
 
 const staying = (served: Served): Answered => ({ served, then: null })
 
-export const phoneWay = (method: string, path: string): { readonly kind: "health" } | { readonly kind: "app" } | { readonly kind: "refused"; readonly served: Served } => {
-  if (method === "GET" && path === HEALTH_PATH) return { kind: "health" }
+export const phoneWay = (method: string, path: string): { readonly kind: "health"; readonly asked: HealthAsked } | { readonly kind: "app" } | { readonly kind: "refused"; readonly served: Served } => {
+  if (method === "GET" && path === HEALTH_PATH) return { kind: "health", asked: "plain" }
+  if (method === "GET" && isWireHealthPath(path)) return { kind: "health", asked: "its wire" }
   if (PHONE_STREAMS.some(([one, at]) => one === method && at === path)) return { kind: "app" }
   if (method === "POST" && path.startsWith(RPC)) {
     const name = path.slice(RPC.length)
@@ -87,7 +94,8 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
   const { carrier, clock, report, devices } = options
   let shake: Shake = { kind: "hello" }
   let gone = false
-  let who: Who = { kind: "stranger" }
+  const wires = phoneWires(WIRE_MARK)
+  let who: Who = { kind: "stranger", asked: "nothing" }
   let challenge: string | null = null
   let letGo: () => void = () => {}
   let inbound: Promise<void> = Promise.resolve()
@@ -152,12 +160,21 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     if (!signal.aborted) await tell({ kind: "end", id })
   }
 
+  const wireOf = (asked: WireAsked): PhoneWire => (asked === "plain" ? wires.unasked : wires.asked)
+
+  // A phone that asked for its own wire keeps it; asking plainly after does not take it back.
+  const healthWire = (asked: HealthAsked): PhoneWire => {
+    if (who.kind === "device") return who.wire
+    who = { kind: "stranger", asked: who.asked === "its wire" ? who.asked : asked }
+    return wireOf(who.asked)
+  }
+
   const wayOf = (asked: Request): Way => {
     const way = phoneWay(asked.method, asked.path)
-    if (way.kind === "health") return { kind: "open", asApp: false }
+    if (way.kind === "health") return { kind: "open", path: HEALTH_PATH, asApp: false, wire: healthWire(way.asked) }
     if (who.kind === "stranger") return { kind: "refused", served: refusalServed(401, "unauthorized", PHONE_UNPAIRED) }
     if (!devices.holds(who.device.id)) return { kind: "refused", served: refusalServed(401, "unauthorized", PHONE_REVOKED) }
-    return way.kind === "refused" ? way : { kind: "open", asApp: true }
+    return way.kind === "refused" ? way : { kind: "open", path: asked.path, asApp: true, wire: who.wire }
   }
 
   const unpaired = async (device: Device): Promise<Answered> => {
@@ -181,7 +198,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
       devices.seen(who.device.id).catch((error: unknown) => report("writing when a phone was last seen", error))
     }
     const headers: readonly (readonly [string, string])[] = way.asApp ? [["authorization", `Bearer ${options.app}`]] : []
-    return options.serve({ method: asked.method, path: asked.path, headers, body, signal }).then(staying)
+    return options.serve({ method: asked.method, path: way.path, headers, body, signal }).then((served) => staying(way.wire.served(way.path, served)))
   }
 
   const answer = async (asked: Request, body: Uint8Array): Promise<void> => {
@@ -260,7 +277,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
 
   const admit = async (device: Device): Promise<void> => {
     if (gone) return
-    who = { kind: "device", device }
+    who = { kind: "device", device, wire: who.kind === "device" ? who.wire : wireOf(who.asked) }
     if (proving !== null) clock.clearTimeout(proving)
     proving = null
     letGo = devices.opened(device.id, () => finish(REFUSED_CODE, TOLD.revoked))

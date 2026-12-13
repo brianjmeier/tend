@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test"
 
-import { BuildId, type DaemonHealth } from "../../../../packages/protocol/src/index"
+import { BuildId, type DaemonHealth, type Row } from "../../../../packages/protocol/src/index"
 import { base64UrlOf } from "../../../../packages/protocol/src/keys"
 import { proveMessage } from "../../../../packages/protocol/src/phone"
 import { phoneHello, sealFingerprint } from "../../../../packages/protocol/src/seal"
 import { welcomed } from "../../../../packages/protocol/test-support/handshake"
-import { WIRE_MARK } from "../../../../packages/protocol/src/wire"
+import { wireHealthPath, WIRE_MARK } from "../../../../packages/protocol/src/wire"
+import { MARK_0_1_76 } from "./wire-0-1-76"
 import type { Data } from "../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { KeyPair, Serve } from "../../../../packages/world/src/index"
@@ -26,6 +27,11 @@ const APP = "the-app-credential"
 const FOLDER = "/daemon/phone"
 const DATA: Data = { roles: [], tendies: [], asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], descriptions: [], views: [], appearances: [], homesAway: [], moves: [], machineRoles: [] }
 const HEALTH: DaemonHealth = { status: "ready", instance: "instance-1", build: BuildId.spelled("phone-test.1"), startedAt: "2026-11-23T09:00:00.000Z" }
+const TOOL_ROW: Row = {
+  n: 1,
+  at: "2026-11-23T09:00:00.000Z",
+  row: { kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls" }, input: { kind: "said", input: { command: "ls" } }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+}
 
 const frontDoor = (health: DaemonHealth, calls: string[]): Serve =>
   serve({
@@ -43,6 +49,7 @@ const frontDoor = (health: DaemonHealth, calls: string[]): Serve =>
         calls.push(`tendies.list as ${as.kind}`)
         return []
       }),
+      procedure("tendies.transcript", "app", async () => ({ rows: [TOOL_ROW], older: null, newer: null })),
     ],
     mcp: { list: async () => [], call: async () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "no tools" } }) as never },
     data: () => DATA,
@@ -101,11 +108,71 @@ const paired = async (side: Answering): Promise<{ readonly client: SealedClient;
   return { client, device }
 }
 
-test("a daemon answers its health to a phone on a sealed line through the relay", async () => {
+const healthOf = async (client: SealedClient, path: string): Promise<readonly [number, unknown]> => {
+  const answered = await client.request("GET", path, null)
+  return [answered.status, answered.status === 200 ? (jsonOf(answered.body) as { readonly wire: unknown }).wire : jsonOf(answered.body)]
+}
+
+const toolRowOf = async (client: SealedClient): Promise<readonly string[]> => {
+  const answered = await client.request("POST", "/v1/rpc/tendies.transcript", { tendy: "t-1", at: null })
+  return Object.keys((jsonOf(answered.body) as { readonly rows: readonly { readonly row: object }[] }).rows[0]!.row).sort()
+}
+
+const THEN_ROW = ["cut", "edits", "input", "kind", "outcome", "output", "tool"]
+const NOW_ROW = ["called", ...THEN_ROW].sort()
+
+test("a daemon answers its health to a phone on a sealed line through the relay: asked plainly, in 0.1.76's mark; asked for this wire, in its own, which a plain ask after does not take back", async () => {
   const side = await answering(HEALTH)
   const client = await side.phone(await side.fingerprint())
-  const answered = await client.request("GET", "/v1/health", null)
-  expect([answered.status, answered.ended, jsonOf(answered.body)]).toEqual([200, "end", { ...HEALTH, wire: WIRE_MARK }])
+  const plain = await client.request("GET", "/v1/health", null)
+  const asked = await healthOf(client, wireHealthPath(WIRE_MARK))
+  const again = await healthOf(client, "/v1/health")
+  expect([plain.status, plain.ended, jsonOf(plain.body), asked, again]).toEqual([200, "end", { ...HEALTH, wire: MARK_0_1_76 }, [200, WIRE_MARK], [200, WIRE_MARK]])
+  side.owner.stop()
+})
+
+test("any wire a phone asks for is answered with the one this daemon serves it, never the one asked", async () => {
+  const side = await answering(HEALTH)
+  const client = await side.phone(await side.fingerprint())
+  expect([await healthOf(client, wireHealthPath("aaaaaaaaaaaaa")), await healthOf(client, wireHealthPath(MARK_0_1_76))]).toEqual([
+    [200, WIRE_MARK],
+    [200, WIRE_MARK],
+  ])
+  side.owner.stop()
+})
+
+test("a path near the asked health is refused at the door as before: unpaired to a stranger, served nowhere to a paired phone", async () => {
+  const side = await answering(HEALTH)
+  const near = [`/v1/health?wire=${WIRE_MARK.toUpperCase()}`, `/v1/health?wire=${WIRE_MARK}&x=1`, "/v1/health?", `/v1/rpc/tendies.list?wire=${WIRE_MARK}`]
+  const statuses = (client: SealedClient): Promise<number[]> => Promise.all(near.map(async (path) => (await client.request("GET", path, null)).status))
+  const stranger = await statuses(await side.phone(await side.fingerprint()))
+  const { client } = await paired(side)
+  expect([stranger, await statuses(client), side.calls]).toEqual([[401, 401, 401, 401], [404, 404, 404, 404], []])
+  side.owner.stop()
+})
+
+test("a phone that proves after only a plain health is answered in 0.1.76's shapes, and asking for this wire once proved does not switch it", async () => {
+  const side = await answering(HEALTH)
+  const fingerprint = await side.fingerprint()
+  const client = await side.phone(fingerprint)
+  const plain = await healthOf(client, "/v1/health")
+  const verdict = await client.pair(await side.code(), await side.device(), "an older phone", fingerprint)
+  const before = await toolRowOf(client)
+  const asked = await healthOf(client, wireHealthPath(WIRE_MARK))
+  const after = await toolRowOf(client)
+  expect([plain, verdict.kind, before, asked, after]).toEqual([[200, MARK_0_1_76], "admitted", THEN_ROW, [200, MARK_0_1_76], THEN_ROW])
+  side.owner.stop()
+})
+
+test("a phone that asks for this wire before it proves, or asks no health at all, is answered in this wire's shapes", async () => {
+  const side = await answering(HEALTH)
+  const fingerprint = await side.fingerprint()
+  const asking = await side.phone(fingerprint)
+  await healthOf(asking, "/v1/health")
+  await healthOf(asking, wireHealthPath(WIRE_MARK))
+  await asking.pair(await side.code(), await side.device(), "a phone that asks", fingerprint)
+  const { client: silent } = await paired(side)
+  expect([await toolRowOf(asking), await toolRowOf(silent), await healthOf(silent, "/v1/health")]).toEqual([NOW_ROW, NOW_ROW, [200, WIRE_MARK]])
   side.owner.stop()
 })
 

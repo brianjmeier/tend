@@ -3,7 +3,7 @@ import { base64UrlOf } from "../../protocol/src/keys"
 import { DOOR_REQUESTS, PROVE_MS, lineControl, linePieces, pairMessage, proveMessage, readLineTold, type DeviceKey, type LineMethod, type LineTold } from "../../protocol/src/phone"
 import { ackBatcher, encodePipeAck, ROUTE_ENDPOINT_AWAY_CODE, routePath } from "../../protocol/src/relay"
 import { phoneHello, readSealed, type Seal } from "../../protocol/src/seal"
-import { wireMet, type WireMet, type WireOurs } from "../../protocol/src/wire"
+import { wireHealthPath, wireMet, type WireMet, type WireOurs } from "../../protocol/src/wire"
 import { within, type Cryptography, type KeyPair, type Line, type LineDialed, type Lines, type Timers } from "../../world/src/index"
 import { parsedJson } from "./index"
 
@@ -224,8 +224,19 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
 
   const failed = (): Opening => ({ kind: "down", down: close(1000, { kind: "refused", refusal: "failed" }) })
 
+  const healthOf = (path: string): Promise<Whole> => wholeOf(sealedLine, "GET", path, new Uint8Array())
+
+  const theirsAsked = async (): Promise<Theirs | null> => {
+    const plain = theirsOf(await healthOf(HEALTH_PATH))
+    if (plain === null || plain.wire === ours.wire) return plain
+    const asked = await healthOf(wireHealthPath(ours.wire))
+    // Before proof, an older door answers 401 for everything except the plain health path.
+    if (asked.kind === "whole" && (asked.status === 401 || asked.status === 404)) return plain
+    return theirsOf(asked)
+  }
+
   const proved = async ({ nonce, session }: Challenge): Promise<Opening> => {
-    const theirs = theirsOf(await wholeOf(sealedLine, "GET", HEALTH_PATH, new Uint8Array()))
+    const theirs = await theirsAsked()
     if (gone) return { kind: "down", down: await ended.promise }
     if (theirs === null) return { kind: "down", down: close(1000, { kind: "refused", refusal: "unread" }) }
     const met = wireMet(ours, theirs)

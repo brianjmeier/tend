@@ -17,6 +17,7 @@ import { PAIRING_MS, PAIRING_TRIES } from "./devices"
 import { phone, phoneTurnOf, type Phone } from "./index"
 import { relayInProcess } from "../../../relay/test-support/recording"
 import { relayHereIn } from "./test-support/relay-here"
+import { MARK_0_1_76 } from "./wire-0-1-76"
 
 const TOO_BIG = phoneWordsFor("phone").tooBig
 
@@ -185,6 +186,24 @@ test("a phone pairs from the link the daemon's settings show, keeps the pairing,
   forgetPairing(keep)
   expect(keep.text()).toBeNull()
   client.stop()
+  side.owner.stop()
+})
+
+test("a phone on 0.1.76's wire is met by the plain health it has always asked, pairs, and calls through the relay", async () => {
+  const side = await sideOf()
+  const then = { wire: MARK_0_1_76, version: "0.1.76" }
+  const outcome = await pairFrom(await side.link(), "an older iPhone", reach(side), then, () => {}, STAYS)
+  if (outcome.kind !== "paired") throw new Error(JSON.stringify(outcome))
+  const client = side.client(outcome.pairing, then)
+  expect([await client.call("tendies.list", {}), side.calls]).toEqual([[], ["tendies.list"]])
+  client.stop()
+  side.owner.stop()
+})
+
+test("a phone on a wire this daemon neither serves nor was proven against is told it is out of date, and never proves its key", async () => {
+  const side = await sideOf()
+  const outcome = await pairFrom(await side.link(), "a stranger's iPhone", reach(side), { wire: "aaaaaaaaaaaaa", version: "0.1.0" }, () => {}, STAYS)
+  expect([outcome, await side.owner.devices()]).toEqual([{ kind: "down", down: { kind: "outdated", met: { kind: "differs", behind: "phone", ours: "0.1.0", theirs: "0.1.1" } } }, []])
   side.owner.stop()
 })
 

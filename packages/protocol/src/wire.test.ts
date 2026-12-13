@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 
 import { BuildId } from "./health"
 import { PHONE_CALLS, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_UNPAIRED } from "./phone"
-import { THIS_WIRE, WIRE_MARK, WIRE_SHAPES, wireMarkOf, wireMet, type WireParts } from "./wire"
+import { isWireHealthPath, THIS_WIRE, WIRE_MARK, WIRE_SHAPES, wireHealthPath, wireMarkOf, wireMet, type WireParts } from "./wire"
 
 const changed = (parts: WireParts, change: (copy: { -readonly [K in keyof WireParts]: WireParts[K] }) => void): string => {
   const copy = structuredClone(parts) as { -readonly [K in keyof WireParts]: WireParts[K] }
@@ -56,6 +56,29 @@ test("a daemon on the same wire is met; on another, the side on the older versio
     { kind: "differs", behind: "unknown", ours: "0.1.4", theirs: "demo" },
     { kind: "differs", behind: "unknown", ours: "0.1.4", theirs: "0.1.4" },
   ])
+})
+
+test("a phone asks for its own wire at the health path with one query, the wire's mark and nothing else", () => {
+  expect([wireHealthPath(WIRE_MARK), isWireHealthPath(wireHealthPath(WIRE_MARK)), isWireHealthPath(wireHealthPath("36q4hnmhriyto"))]).toEqual([`/v1/health?wire=${WIRE_MARK}`, true, true])
+})
+
+test("anything near the asked health that is not exactly one mark of 13 base32 letters is not it", () => {
+  const near = [
+    "/v1/health",
+    "/v1/health?",
+    "/v1/health?wire=",
+    "/v1/health?wire=36q4hnmhriyt",
+    "/v1/health?wire=36q4hnmhriytoo",
+    "/v1/health?wire=36Q4HNMHRIYTO",
+    "/v1/health?wire=36q4hnmhriyt1",
+    "/v1/health?wire=36q4hnmhriyto&wire=36q4hnmhriyto",
+    "/v1/health?wire=36q4hnmhriyto#",
+    "/v1/health?Wire=36q4hnmhriyto",
+    "/v1/health/?wire=36q4hnmhriyto",
+    "/v1/rpc/tendies.list?wire=36q4hnmhriyto",
+    "/v1/health?wire=%3636q4hnmhriyt",
+  ]
+  expect(near.filter(isWireHealthPath)).toEqual([])
 })
 
 test("every fixture of a shape is part of the mark, and the procedures' fixtures only through the calls a phone makes", () => {

@@ -1,5 +1,5 @@
 import { base64UrlOf, fromBase64Url } from "../../protocol/src/keys"
-import { lineControl, linePieces, pairingLinkOf, pairMessage, PHONE_NOT_PAIRED, proveMessage, readLineAsk, type LineAsk, type LineTold } from "../../protocol/src/phone"
+import { lineControl, linePieces, pairingLinkOf, pairMessage, PHONE_NOT_PAIRED, PHONE_UNPAIRED, proveMessage, readLineAsk, type LineAsk, type LineTold } from "../../protocol/src/phone"
 import { daemonSeal, readSealed, sealFingerprint, type Seal, type Welcomed } from "../../protocol/src/seal"
 import { WIRE_MARK } from "../../protocol/src/wire"
 import type { FakeWorld, FarEnd } from "../../world/src/fake"
@@ -79,6 +79,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
     }
     const served = (request: Filling["asked"], body: string): void => {
       asked.push({ method: request.method, path: request.path, body })
+      if (request.path.startsWith("/v1/health?")) return reply(request.id, 401, [JSON.stringify({ kind: "unauthorized", why: PHONE_UNPAIRED })], true)
       if (request.path === "/v1/health") return reply(request.id, 200, [JSON.stringify({ status: "ready", instance: "scene", build: BUILD, startedAt: "2026-11-23T09:00:00.000Z", ...(mark === null ? {} : { wire: mark }) })], true)
       if (request.path === "/v1/data/stream") {
         reply(request.id, 200, wireLines(scene.stream).map((line) => `${line}\n`), false)

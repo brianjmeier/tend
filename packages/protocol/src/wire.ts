@@ -41,7 +41,7 @@ import workState from "../fixtures/work-state.json"
 import workflowShape from "../fixtures/workflow-shape.json"
 import sealCases from "./seal-framing-cases.json"
 import { base32Of } from "./keys"
-import { newerVersion, versionOfBuild, type BuildId } from "./health"
+import { HEALTH_PATH, newerVersion, versionOfBuild, type BuildId } from "./health"
 import { LINE_ID_LIMIT, LINE_PATH_BOUND, LINE_PIECE_BYTES, LINE_REQUEST_BYTES_BOUND, pairMessage, PHONE_CALLS, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_STREAMS, PHONE_UNPAIRED, proveMessage } from "./phone"
 import { SEAL_FRAME_BOUND, SEAL_VERSION } from "./seal"
 
@@ -139,6 +139,14 @@ const fnv = (bytes: Uint8Array): Uint8Array => {
 export const wireMarkOf = (parts: WireParts): string => base32Of(fnv(new TextEncoder().encode(JSON.stringify(canonical(parts))))).slice(0, MARK_LETTERS)
 
 export const WIRE_MARK = wireMarkOf(THIS_WIRE)
+
+const WIRE_ASKED = `${HEALTH_PATH}?wire=`
+
+const A_MARK = new RegExp(`^[a-z2-7]{${MARK_LETTERS}}$`)
+
+export const wireHealthPath = (mark: string): string => `${WIRE_ASKED}${mark}`
+
+export const isWireHealthPath = (path: string): boolean => path.startsWith(WIRE_ASKED) && A_MARK.test(path.slice(WIRE_ASKED.length))
 
 export type WireOurs = { readonly wire: string; readonly version: string }
 

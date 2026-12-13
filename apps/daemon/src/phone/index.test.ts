@@ -5,6 +5,7 @@ import { keptKeyPair } from "../../../../packages/protocol/src/keys"
 import { FAKE_PROGRAM, FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { FileError, type Files, type Serve } from "../../../../packages/world/src/index"
 import { RELAY_IN_THE_CLEAR, RELAY_WORDS } from "../../../../packages/protocol/src/phone"
+import { WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import { fingerprintOf, phone, phoneKeys, phoneTurnOf, relayRefusal, type Phone } from "./index"
 import { relayInProcess } from "../../../relay/test-support/recording"
 import { sealedClient } from "./test-support/phone"
@@ -16,7 +17,7 @@ const RELAY = "https://relay.test"
 const FOLDER = "/daemon/state/phone"
 const HEALTH: DaemonHealth = { status: "ready", instance: "instance-1", build: BuildId.spelled("phone-test.1"), startedAt: "2026-11-23T09:00:00.000Z" }
 
-const healthOnly: Serve = async () => ({ kind: "whole", status: 200, headers: [], body: new TextEncoder().encode(JSON.stringify(HEALTH)) })
+const healthOnly: Serve = async () => ({ kind: "whole", status: 200, headers: [], body: new TextEncoder().encode(JSON.stringify({ ...HEALTH, wire: WIRE_MARK })) })
 
 const phoneOn = (fake: FakeWorld): Phone => phone({ world: fake.world, folder: FOLDER, serve: healthOnly, app: "the-app-credential", relayHere: relayHereIn(fake.world.processes), changed: () => {}, report: () => {} })
 
