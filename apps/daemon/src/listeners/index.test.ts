@@ -1134,6 +1134,87 @@ describe("what a listener last did, kept beside its last look", () => {
     await second.stop()
   })
 
+  const RAN_PART = partKey(["listeners", "ran", STOCKER, "tools", "tally", "look"])
+  const LOOK_PART = partKey(["listeners", "tools", STOCKER, "tally", "look"])
+  const keptOn = (d: Daemon): readonly Json[] => [d.writer.doc().part(LOOK_PART), d.writer.doc().part(RAN_PART)]
+  const at = (minutes: number): number => FAKE_START + minutes * MINUTE
+
+  test("looks that find nothing within ten minutes of the last landing land nothing, while what is shown moves with every look", async () => {
+    const t = tallied()
+    t.read = async () => ({ n: 0 })
+    t.answer = async () => null
+    const d = await daemonOf(tallyCode(t))
+    await stepped(d, MINUTE)
+    const before = d.commits()
+    await stepped(d, 9 * MINUTE)
+    expect([t.looks.length, d.commits() - before, d.schedule.ran(STOCKER)[0]?.looked, keptOn(d)]).toEqual([10, 0, ranAt(10), [at(1), { looked: at(1), acted: null, failed: null, looks: 1 }]])
+    await stepped(d, MINUTE)
+    expect([d.commits() - before, keptOn(d)]).toEqual([1, [at(11), { looked: at(11), acted: null, failed: null, looks: 11 }]])
+    await d.stop()
+  })
+
+  test("the first look, an act and a failure each land at once, carrying every look counted since the last landing", async () => {
+    const t = tallied()
+    t.read = async () => ({ n: 0 })
+    t.answer = async () => null
+    const d = await daemonOf(tallyCode(t))
+    await stepped(d, MINUTE)
+    const first = keptOn(d)
+    await stepped(d, MINUTE)
+    const quiet = keptOn(d)
+    t.answer = async () => true
+    await stepped(d, MINUTE)
+    const acted = keptOn(d)
+    t.then = async () => {
+      throw new Error("the jar broke")
+    }
+    await stepped(d, MINUTE)
+    const failed = keptOn(d)
+    await d.stop()
+    expect([first, quiet, acted, failed]).toEqual([
+      [at(1), { looked: at(1), acted: null, failed: null, looks: 1 }],
+      [at(1), { looked: at(1), acted: null, failed: null, looks: 1 }],
+      [at(3), { looked: at(3), acted: at(3), failed: null, looks: 3 }],
+      [at(4), { looked: at(4), acted: at(4), failed: { at: at(4), what: "crashed", why: "the jar broke" }, looks: 4 }],
+    ])
+  })
+
+  test("a stale failure is not written again on looks that find nothing after it", async () => {
+    const t = tallied()
+    t.read = async () => ({ n: 0 })
+    t.then = async () => {
+      throw new Error("x".repeat(2_000))
+    }
+    const d = await daemonOf(tallyCode(t))
+    await stepped(d, MINUTE)
+    t.answer = async () => null
+    const before = d.commits()
+    await stepped(d, 5 * MINUTE)
+    expect([t.looks.length, d.commits() - before]).toEqual([6, 0])
+    await d.stop()
+  })
+
+  test("after a stop and a start the listener looks once at once, from the due time that last landed, and then on its old phase", async () => {
+    const t = tallied()
+    t.read = async () => ({ n: 0 })
+    t.answer = async () => null
+    const fake = fakeWorld(FAKE_START)
+    const roster = fakeRoster([entry(HOME, GARDENER, null), stocker])
+    const first = await startOn(fake, roster, tallyCode(t), YOLO)
+    await stepped(first, 3 * MINUTE + 30_000)
+    await first.stop()
+    fake.clock.advance(20_000)
+    const second = await startOn(fake, roster, tallyCode(t), YOLO)
+    const kept = [keptOn(second), second.schedule.ran(STOCKER)[0]?.looked]
+    await jumped(second, 0)
+    const early = t.looks.length
+    await stepped(second, 10_000 - STEP)
+    const beforeDue = t.looks.length
+    await stepped(second, STEP)
+    await second.stop()
+    expect([kept, early, beforeDue, t.looks.length]).toEqual([[[at(1), { looked: at(1), acted: null, failed: null, looks: 1 }], ranAt(1)], 4, 4, 5])
+  })
+
   test("while automations are off a listener looks at nothing, so it keeps no look, no act and no failure", async () => {
     const t = tallied()
     const d = await startOn(fakeWorld(FAKE_START), fakeRoster([entry(HOME, GARDENER, null), stocker]), tallyCode(t), { ...YOLO, automations: () => "off" })
@@ -1359,7 +1440,7 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
     w.answer = async () => {
       look += 1
       if (look === 3) await new Promise(() => {})
-      return look === 2 ? null : true
+      return look === 1 ? true : null
     }
     w.then = async () => {
       throw new Error("the plan is gone")
@@ -1371,10 +1452,11 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
     await jumped(d, TOOL_DEADLINE_MS)
     await jumped(d, 0)
     d.failNextWrite()
-    await stepped(d, MINUTE)
+    await stepped(d, 10 * MINUTE)
     expect(d.told.map((one) => [one.tendy, one.words])).toEqual([
       [FERN, "Your role's listener watcher.note crashed: the plan is gone"],
       [FERN, `Your role's listener watcher.note did not answer when it looked, so nothing ran: watcher.note ran past its ${TOOL_DEADLINE_MS / 1000} s deadline`],
+      [FERN, "Your role's listener watcher.note did not look: the disk is full"],
     ])
     expect(d.reports.at(-1)).toBe("the listener watcher.note looking as Fern did not look: the disk is full")
     await d.stop()
