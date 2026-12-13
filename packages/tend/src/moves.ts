@@ -2,7 +2,7 @@ import { stampOf, type Clock, type Ids } from "../../world/src/index"
 import { TEND_HAND, andJoined, letterFromWords, movedSettingLine, sameHand, type Answer, type Hand, type HeadsAbove, type MoveAnswering, type MoveBook, type MovedSetting, type MoveKept, type MoveOutcome, type MoveWaiting, type Moving, type TendyId, WHY_AT_MOST } from "../../protocol/src/index"
 import { done, queued, refused } from "./answers"
 import { derivedToolkit } from "./derived"
-import type { CodeRaising } from "./trouble"
+import { noticeRaising, type CodeRaising } from "./trouble"
 import { gardenCalled, gardensAbove, getTendy, tendyAbove, type Roster } from "./ports"
 import { asItsTendy, type ItsTendyWords } from "./tend"
 import type { Toolkit } from "./toolkit"
@@ -63,16 +63,6 @@ const outcomeWords = (move: MoveWaiting, outcome: MoveOutcome, named: (tendy: Te
   return `The move of ${move.name} ${move.about}, ${asked}, was agreed, but the gardens changed before it landed: ${outcome.why}. Nothing moved: ask again if it still holds.`
 }
 
-const noticeOf = (move: MoveWaiting, words: string, now: number): CodeRaising => ({
-  key: `${move.id}-settled`,
-  holdsUp: null,
-  context: words,
-  questions: [{ question: `The move of ${move.name} is settled.`, options: [{ label: "Noted", consequence: "The notice clears.", lean: true, whole: null }], several: false }],
-  wait: { kind: "nothing" },
-  answerBy: stampOf(now + DAY_MS),
-  field: { kind: "choice" },
-})
-
 const askWords = (move: MoveWaiting, head: TendyId, named: (tendy: TendyId) => string): string =>
   [
     `${move.asker} asks to move ${move.name}, with every Tendy in its garden, ${move.about}.`,
@@ -120,7 +110,7 @@ export const agreedMoves = (ports: MovePorts): Moves => {
   const told = (move: MoveWaiting, outcome: MoveOutcome, words: string): readonly Told[] => {
     const mover = move.by.kind === "tendy" ? move.by.tendy : null
     const forPerson = move.by.kind === "person" || (outcome.kind === "landed" && move.changes.some((one) => one.critical))
-    const toPerson: readonly Told[] = forPerson && ports.ended(move.tendy) === null ? [{ kind: "person", to: move.tendy, trouble: noticeOf(move, words, clock.now()) }] : []
+    const toPerson: readonly Told[] = forPerson && ports.ended(move.tendy) === null ? [{ kind: "person", to: move.tendy, trouble: noticeRaising(`${move.id}-settled`, `The move of ${move.name} is settled.`, words, clock.now()) }] : []
     const others = [...new Set([move.from, move.to, move.tendy])].filter((one) => one !== mover && ports.ended(one) === null)
     const toMover: readonly Told[] = mover === null || ports.ended(mover) !== null ? [] : [{ kind: "mail", from: TEND_HAND, to: mover, words, key: `${move.id}-settled` }]
     const unanswered = outcome.kind === "landed" || outcome.kind === "stale" ? [] : move.waiting.filter((head) => outcome.kind !== "refused" || head !== outcome.by)
