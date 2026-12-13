@@ -316,7 +316,7 @@ function Shell(props: ShellProps) {
   const frameListing = useFolds(null)
   const sections = useMemo(() => sectionCallsOf(client.call), [client])
   const archived = useArchivedWhileOpen(client, jumping !== null && offered.readArchive)
-  const findable = useSettingsWhileOpen(client, jumping !== null && offered.readSettings)
+  const findable = useSettingsWhileOpen(client, home.id, jumping !== null && offered.readSettings)
   const remembered = usePaletteHistory(client, jumping !== null, setRefusal, offered.rememberJumps)
   const filled = new Map<string, Board | null>()
   const boardFor = (subject: Subject): Board | null => {

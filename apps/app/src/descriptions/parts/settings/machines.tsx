@@ -16,6 +16,7 @@ import { LinkedMachineRows, MACHINES_LINKED, type LinkingPlace } from "../../../
 import { McpProxyRows, MCP_PROXY_SERVERS, type McpProxyPlace } from "../../../settings/mcp-proxy"
 import { useMoveHome, type HomeIs, type HomeMoves } from "../../../settings/move-home"
 import { FindingContext, useFindingScope } from "../../../settings/finding"
+import { drawnOnThePage } from "../../../settings/on-the-page"
 import { shownApart } from "../../../settings/shown-apart"
 import type { MachineRowAt } from "../../../settings/row-at"
 import { ROW } from "../../../settings/row"
@@ -44,6 +45,8 @@ type AskedOn = { readonly mcpProxy: McpProxyPlace; readonly yourFolder: YourFold
 
 const ASKED_NOWHERE: AskedOn = { mcpProxy: { kind: "none" }, yourFolder: { kind: "none" }, folders: FOLDERS_NOWHERE }
 
+
+const drawnHere = <T,>(listed: readonly ListedSetting[] | T): readonly ListedSetting[] | T => (Array.isArray(listed) ? listed.filter(drawnOnThePage({ kind: "machine" })) : listed)
 
 const withoutShownApart = <T,>(listed: readonly ListedSetting[] | T): readonly ListedSetting[] | T => (Array.isArray(listed) ? listed.filter((one: ListedSetting) => !shownApart(one)) : listed)
 
@@ -87,7 +90,7 @@ function HereRow({ moves, machine, nameOf, facts, ours, onHealth }: { readonly m
 
 function MachineSettings({ sections, owned }: { readonly sections: SectionCalls; readonly owned: Owned }) {
   const here = sections.settingsHere
-  const read = useCallback(async () => withoutShownApart(await here.read()), [here])
+  const read = useCallback(async () => drawnHere(await here.read()), [here])
   const declared = useDeclared(sections.secrets, here.write, THIS_MACHINE, read, useEveryGardenOn("this machine"))
   const none = declared.listing.kind === "read" && declared.listing.listed.length === 0
   return (

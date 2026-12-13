@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import type { ListedSetting } from "../../../../packages/protocol/src/index"
+import type { ListedSetting, TendyId } from "../../../../packages/protocol/src/index"
 import { HOME_NAME } from "../../../../packages/view/src/index"
 import { machineHeadingOf, THIS_MACHINE_WORDS } from "../../../../packages/view/src/machines"
 import type { Offered } from "../../../../packages/view/src/offered"
@@ -13,7 +13,7 @@ import { Palette } from "../kit/palette"
 import { Kbd } from "../kit/primitives"
 import { usePointerMoves } from "../kit/use-pointer-moves"
 import { outcomeOf } from "../outcome"
-import { shownApart } from "../settings/shown-apart"
+import { drawnOnThePage } from "../settings/on-the-page"
 import { printedFor, shortcutOf, SHORTCUTS, type Platform, type ShellCommand } from "../shell/keys"
 
 export type CommandRow = { readonly id: string; readonly label: string; readonly parts: readonly LabelPart[]; readonly keys: string; readonly command: ShellCommand }
@@ -102,22 +102,24 @@ const optionId = (id: string): string => `palette-${id}`
 
 const NO_SETTINGS: readonly PaletteSetting[] = []
 
+const ON_THIS_MACHINE = { kind: "machine" } as const
+
 const keptIn = (called: readonly ListedSetting[] | Refused | Waits, where: string, drawn: (one: ListedSetting) => boolean): readonly PaletteSetting[] => {
   const outcome = outcomeOf(called)
   return outcome.kind === "answer" ? outcome.answer.filter(drawn).map((listed) => ({ listed, where })) : NO_SETTINGS
 }
 
-export const useSettingsWhileOpen = (client: Client, open: boolean): readonly PaletteSetting[] => {
+export const useSettingsWhileOpen = (client: Client, home: TendyId, open: boolean): readonly PaletteSetting[] => {
   const [settings, setSettings] = useState(NO_SETTINGS)
   useEffect(() => {
     setSettings(NO_SETTINGS)
     if (!open) return
     const held = { open: true }
-    void Promise.all([client.call("settings.list", {}), client.call("settings.listHere", {})]).then(([home, here]) => {
-      if (held.open) setSettings([...keptIn(home, HOME_NAME, () => true), ...keptIn(here, machineHeadingOf(THIS_MACHINE_WORDS), (one) => !shownApart(one))])
+    void Promise.all([client.call("settings.list", {}), client.call("settings.listHere", {})]).then(([atHome, here]) => {
+      if (held.open) setSettings([...keptIn(atHome, HOME_NAME, drawnOnThePage({ kind: "chosen", at: home })), ...keptIn(here, machineHeadingOf(THIS_MACHINE_WORDS), drawnOnThePage(ON_THIS_MACHINE))])
     })
     return () => void (held.open = false)
-  }, [client, open])
+  }, [client, home, open])
   return settings
 }
 

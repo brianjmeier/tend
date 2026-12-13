@@ -330,6 +330,33 @@ describe("the palette", () => {
     expect([palette(), selected(), lit, row.hasAttribute("data-landed")]).toEqual([null, "Settings", true, false])
   })
 
+  test("⌘K offers a secret only once it is kept, as the page draws no row for one not kept", async () => {
+    const secret = (id: string, label: string, from: unknown) => ({ setting: { id, path: [], label, value: null, control: { kind: "secret" } }, heading: "GitHub", chosen: false, from, above: { kind: "default" }, critical: null, aboveValue: null, default: null, items: null })
+    mounted({ script: { ...NO_TRANSCRIPT, "settings.list": () => answered([secret("github.token", "GitHub token", { kind: "default" }), secret("linear.token", "Linear token", { kind: "chosen", at: JUNIPER }), ...HOME_RUNS]), "settings.listHere": () => answered([]) } })
+    await waitFor(() => gardenLine(MOSS))
+    await act(async () => commandK())
+    await typed("token")
+    await waitFor(() => expect(labels()).toContainEqual(["Settings", ["Linear token"]]))
+  })
+
+  test("⌘K lands on a setting of this machine in its row under Machines", async () => {
+    const folder = { setting: { id: "your.folder", path: [], label: "Your folder", value: "/work", control: { kind: "text", trims: true } }, heading: "Tend", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, critical: null, aboveValue: "", default: "", items: null }
+    const { scroll } = mounted({ script: { ...NO_TRANSCRIPT, "settings.list": () => answered([...HOME_RUNS]), "settings.listHere": () => answered([folder]) } })
+    await waitFor(() => gardenLine(MOSS))
+    await act(async () => commandK())
+    await typed("your folder")
+    await waitFor(() => expect(labels()).toContainEqual(["Settings", ["Your folder"]]))
+    await act(async () => fireEvent.click([...document.querySelectorAll<HTMLElement>('[role="group"][aria-label="Settings"] [role="option"]')][0]!))
+    await waitFor(() => expect(document.querySelector('[data-setting="your.folder"]')).not.toBeNull())
+    act(() => scroll.resize())
+    const row = await waitFor(() => {
+      const found = scroll.revealed.find((one) => one.element.getAttribute("data-setting") === "your.folder")
+      expect(found?.way).toBe("glide")
+      return found!.element
+    })
+    expect([row.closest("[data-settings-section]")?.getAttribute("data-settings-section"), row.hasAttribute("data-landed")]).toEqual(["machines", true])
+  })
+
   test("a Tendy's row opens its tab", async () => {
     mounted({})
     await waitFor(() => gardenLine(MOSS))

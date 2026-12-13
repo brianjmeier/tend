@@ -1,5 +1,5 @@
 import { SecretsSection } from "../../../../../../packages/kit/src/parts/secretssection/secretssection"
-import { isHere } from "../../../settings/edits"
+import { drawnOnThePage } from "../../../settings/on-the-page"
 import { reaching, useHeld, type SecretCalls } from "../../../settings/readers"
 import { only } from "../../../settings/use-declared"
 import { drawn } from "../drawing"
@@ -19,7 +19,7 @@ function Secrets({ secrets, at }: { readonly secrets: SecretCalls; readonly at: 
   const { home } = at.facts
   const rowAt = at.places.rowAtOf(home)
   const { readers } = at
-  const settings = only(useHeld(readers.store, readers.sourceOf(at.places.atOf(home)), at.moved, secrets, reaching(readers.asks, EVERY_GARDEN_READS)), (listed) => listed.setting.control.kind === "secret" && isHere(listed.from, rowAt.here))
+  const settings = only(useHeld(readers.store, readers.sourceOf(at.places.atOf(home)), at.moved, secrets, reaching(readers.asks, EVERY_GARDEN_READS)), (listed) => listed.setting.control.kind === "secret" && drawnOnThePage(rowAt.here)(listed))
   if (settings.listing.kind === "read" && settings.listing.listed.length === 0)
     return (
       <p role="status" className="m-0 break-words text-meta text-muted">
