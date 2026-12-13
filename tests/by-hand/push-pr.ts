@@ -106,6 +106,7 @@ const hostFor = (entry: RosterEntry, acts: ReturnType<typeof worktreeActs>): Hos
   const settings = new Map<string, SettingValue>(declared)
   return {
     call: absent("call"),
+    declares: absent("declares"),
     supervises: absent("supervises"),
     onMachine: absent("onMachine"),
     proxied: absent("proxied"),

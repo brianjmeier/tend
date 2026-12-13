@@ -142,9 +142,9 @@ export const defineToolkit = <const A extends ToolInputs, const Ls extends reado
     })
     const components = componentsOf(declaration.components, id, fault)
     const templates = templatesOf(declaration.components, fault)
-    const results = resultsOf(declaration.results, id, names, fault)
     const name = namedOf(declaration.name, fault)
     const needs = needsOf(declaration.needs, fault)
+    const results = resultsOf(declaration.results, id, names, fault)
     const redefines = "redefines" in declaration && declaration.redefines !== null ? redefiningOf(declaration.redefines, id, names, fault) : null
     if (names.length === 0 && listens.length === 0 && publishes.length === 0 && words.length === 0 && supervises === null && skills.length === 0 && Object.keys(components).length === 0) fault("tools", HOLDS_NOTHING)
     return { id, name, needs, settings, secrets, tools: tools as Toolkit<A>["tools"], listens, publishes, words, base, supervises, skills, toolSkills, components, templates, redefines, results, ended: fn(declaration.ended, "ended", fault) }

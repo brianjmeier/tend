@@ -18,6 +18,7 @@ const held: { gate: Promise<void> | null } = { gate: null }
 const SEAM = defineToolkit({
   id: "seam",
   name: "Seam",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

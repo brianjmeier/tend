@@ -1407,7 +1407,7 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     const { builder, commit, builderCarries, handedIn, reviewers } = await handingIn(daemon, run)
     const posted = await run(daemon, AS_REVIEWER, "review.post", { head: commit, verdict: "approve", summary: "The shelf holds jars.", findings: [] })
     const role = await fixerOf(daemon, builder)
-    await rpc(daemon, "tendies.say", daemon.app, { tendy: builder, words: "Where does the shelf stand?", id: sayOf("Where does the shelf stand?"), goes: "now", files: [] })
+    await rpc(daemon, "tendies.say", daemon.app, { tendy: builder, words: "Where does the shelf stand?", id: sayOf("Where does the shelf stand?"), goes: "now", files: [], pointed: [] })
     await launchedAs(daemon, AS_FIXER)
     const fixerCarries = await act(daemon, AS_FIXER, "review-loop.flow", {})
     const toHead = await mailRows(daemon, daemon.head)

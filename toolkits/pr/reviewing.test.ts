@@ -226,6 +226,7 @@ const ASSIGNER = defineRole({ id: "assigner", tools: ["pr.assignReview", "relay.
 const RELAY = defineToolkit({
   id: "relay",
   name: "Relay",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {
@@ -250,7 +251,7 @@ const LINK = "https://github.com/o/r/pull/1"
 const FINDING = { path: "src/kettle.ts", line: 4, body: "It boils dry." }
 
 const assignedGarden = async (shown: (commit: string) => ReturnType<typeof at> = at, more = "") => {
-  const g = garden({ toolkits: [gardenToolkit, github, pr, review, RELAY], roles: [ASSIGNER, reviewer, defineRole({ ...ASSIGNER, id: "relayer", tools: ["relay.assign"] })] })
+  const g = garden({ toolkits: [gardenToolkit, github, pr, review, RELAY], roles: [ASSIGNER, reviewer, defineRole({ id: "relayer", tools: ["relay.assign"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })] })
   signedIn(g.world.processes, "t0ken")
   g.choose("repository", REMOTE)
   const commit = g.offer(REMOTE).commit

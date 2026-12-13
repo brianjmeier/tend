@@ -209,7 +209,7 @@ const UNKEPT_START = "review could not keep the change's key, so nothing started
 
 const start = async (tend: Tend, kept: Kept, earlier: readonly Finding[]): Promise<Answer> => {
   const n = kept.starts
-  const started = await tend.start({ role: kept.role, parent: actsFor(tend.caller), name: null, brief: briefOf(kept, earlier), machine: null, route: null, once: `${kept.key}#${n}`, reads: readingOf(kept.change), tells: "nobody" })
+  const started = await tend.start({ role: kept.role, parent: actsFor(tend.caller), name: null, brief: briefOf(kept, earlier), machine: null, route: null, repository: null, once: `${kept.key}#${n}`, reads: readingOf(kept.change), tells: "nobody" })
   const reviewer = valueOf(started, "started", text)
   if (reviewer.kind !== "value") {
     await settled(tend, kept.key, (now) => (now.starts === n ? { ...now, starting: null } : now))
@@ -356,6 +356,7 @@ const reviewed = async (tend: Tend, key: string): Promise<Answer> => {
 export default defineToolkit({
   id: "review",
   name: "Review",
+  needs: "Carried by the Tendy that assigns Reviewers, beside pr, which posts each review on its pull request; a Reviewer starts in a role that reads the change at its head.",
   settings: [],
   secrets: [],
   tools: {

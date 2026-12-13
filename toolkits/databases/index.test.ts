@@ -1955,6 +1955,7 @@ const olderWrote = async (shape: (tendy: string) => Json) => {
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
   const g = garden({ toolkits: [writer, board, PR_BOARD], roles: [roleWith("builder", ["databases.lease"])] })

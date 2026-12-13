@@ -52,7 +52,7 @@ import type { Supervisor } from "./toolkit"
 import type { Startable } from "./role"
 import type { ArchivedEntry, Caller, GatedCall, MadeBy, Over, RecentCall, RefusedCall, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
 import type { ListenerHeld, ListenerSource } from "./work"
-import { callsOfTrouble, labelsOfTrouble, RUNS_ONE_TOOL, runsOneTool, type Trouble } from "./trouble"
+import { callsOfTrouble, heldTrouble, labelsOfTrouble, RUNS_ONE_TOOL, runsOneTool, type HeldTrouble, type Trouble } from "./trouble"
 import { callsOfOffered, callsRefusal, labelsOfOffered, OFFERED_BY_ITS_TOOLKIT, type Offered, type OfferedCall } from "./offer"
 import type { Describing } from "./describe"
 import type { Fetched } from "./fetched"
@@ -267,7 +267,7 @@ export type Host = {
   compact(tend: Tend, by: TendyId, keep: string): Promise<Answer>
   ask(tend: Tend, raising: Raising): Promise<Answer>
   revise(tend: Tend, revision: Revision): Promise<Answer>
-  trouble(tend: Tend, toolkit: ToolkitId, by: TendyId, trouble: Trouble): Promise<Answer>
+  trouble(tend: Tend, toolkit: ToolkitId, by: TendyId, trouble: HeldTrouble): Promise<Answer>
   offer(tend: Tend, toolkit: ToolkitId, by: TendyId, choices: readonly Offered[]): Promise<Answer>
   offered(tend: Tend, toolkit: ToolkitId, by: TendyId): readonly Offered[]
   withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
@@ -562,7 +562,11 @@ export const openTend = (opening: Opening): Opened => {
     compact: (keep) => (keep.trim() === "" ? Promise.resolve(refused("invalid", KEEP_SAYS_SOMETHING)) : byATendy(refused("denied", COMPACTED_BY_ITS_TENDY), (by) => host.compact(tend, by, keep))),
     ask: (raising) => notThePerson(PERSON_ASKS_NOBODY, () => act(() => host.ask(tend, raising))),
     revise: (revision) => notThePerson(PERSON_ASKS_NOBODY, () => act(() => host.revise(tend, revision))),
-    trouble: (trouble) => (toolkit === null || caller.kind !== "tendy" ? Promise.resolve(refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT)) : !runsOneTool(trouble) ? Promise.resolve(refused("invalid", RUNS_ONE_TOOL)) : ownCalls(toolkit, callsOfTrouble(trouble), labelsOfTrouble(trouble), () => host.trouble(tend, toolkit, caller.who.tendy, trouble))),
+    trouble: (asked) => {
+      if (toolkit === null || caller.kind !== "tendy") return Promise.resolve(refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT))
+      const trouble = heldTrouble(asked)
+      return !runsOneTool(trouble) ? Promise.resolve(refused("invalid", RUNS_ONE_TOOL)) : ownCalls(toolkit, callsOfTrouble(trouble), labelsOfTrouble(trouble), () => host.trouble(tend, toolkit, caller.who.tendy, trouble))
+    },
     offer: (choices) => (toolkit === null || caller.kind !== "tendy" ? Promise.resolve(refused("denied", OFFERED_BY_ITS_TOOLKIT)) : ownCalls(toolkit, callsOfOffered(choices), labelsOfOffered(choices), () => host.offer(tend, toolkit, caller.who.tendy, choices))),
     offered: () => (toolkit === null || caller.kind !== "tendy" ? [] : host.offered(tend, toolkit, caller.who.tendy)),
     withdraw: (ask, why) => (madeBy.kind === "offered" ? Promise.resolve(refused("denied", OFFERED_SETTLES_NO_QUESTION)) : act(() => host.withdraw(tend, ask, why))),

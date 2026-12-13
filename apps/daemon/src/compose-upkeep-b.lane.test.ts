@@ -19,7 +19,7 @@ test("a hand-in gets a Reviewer under the keeper at the next look by review.assi
     const fixing = await b.rowUntil((seen) => seen[1]?.includes(" fixes ") === true)
     await b.stop()
     expect([handed.kind, reviewer?.parent, reviewing[1]]).toEqual(["done", b.keeper.tendy, `${reviewer?.name} reviews ${b.builder.name}'s work · round 1`])
-    expect([posted.kind, mails.mails[0]?.includes("asks for changes to your work of round 1"), mails.standing.map((one) => one.id), fixing[1]]).toEqual(["done", true, [reviewer?.id], `${b.builder.name} fixes what ${reviewer?.name} asked · round 2`])
+    expect([posted.kind, mails.mails[0]?.includes("asks for changes to your work of round 1"), mails.standing.map((one) => one.id), fixing[1]]).toEqual(["done", true, [reviewer?.id], `${b.builder.name} fixes what ${reviewer?.name} asked · round 2`] as never)
   })
 
 test("changes asked, a second hand-in goes by review.assign to round 1's Reviewer for round 2, and no second Reviewer starts", async () => {
@@ -32,7 +32,7 @@ test("changes asked, a second hand-in goes by review.assign to round 1's Reviewe
     const shown = await b.rowUntil((seen) => seen[1]?.endsWith("round 2") === true && seen[1]?.includes(" reviews ") === true)
     const standing = await b.reviewers()
     await b.stop()
-    expect([second.kind, b.reviewerLaunches().length, standing.map((one) => one.id), shown[1]]).toEqual(["done", 1, [first?.id], `${first?.name} reviews ${b.builder.name}'s work · round 2`])
+    expect([second.kind, b.reviewerLaunches().length, standing.map((one) => one.id), shown[1]]).toEqual(["done", 1, [first?.id], `${first?.name} reviews ${b.builder.name}'s work · round 2`] as never)
   })
 
 test("a Reviewer removed before its verdict is replaced once, by a second Reviewer", async () => {

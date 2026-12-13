@@ -21,6 +21,7 @@ const findingFirst = { now: false }
 const SEAM = defineToolkit({
   id: "seam",
   name: "Seam",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {

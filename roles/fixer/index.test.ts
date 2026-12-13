@@ -181,7 +181,7 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
 
   test("its fixing skill ends with the Builder's own words about findings, save how each leaves its result, after its lead for the round it is handed", () => {
     const builderFixing = builder.skills.find((skill) => skill.name === "fixing")?.body ?? ""
-    const shared = builderFixing.slice(builderFixing.indexOf("---\n\n") + 5, builderFixing.indexOf(" When every finding is answered"))
+    const shared = builderFixing.slice(builderFixing.indexOf("---\n\n") + 5, builderFixing.indexOf(" When every finding is answered")).replace(" A finding comes to you in a letter or on your pull request. Answer each that came in a letter in the summary of your next `build.handIn`: fixed, or left as it is, with why it does not hold.", "")
     expect([fixing().startsWith("---"), fixing().includes("You are handed one fix round on a pull request."), fixing().includes(shared), fixing().endsWith(builderFixing.slice(builderFixing.lastIndexOf("\n\n")))]).toEqual([true, true, true, true])
   })
 
@@ -249,7 +249,7 @@ describe("the fixing skill's words", () => {
   })
 
   test("each finding is answered where it was made, with pr.reply and its outcome (AFTER-220)", () => {
-    expect(said()).toContain("Answer each where it was made, with `pr.reply` and its outcome: fixed, with the commit that fixed it; left as it is, with why it does not hold; or asked, when it is the person's call. Tend writes each reply's opening, so write only what follows it, in plain words.")
+    expect(said()).toContain("Answer each on your pull request where it was made, with `pr.reply` and its outcome: fixed, with the commit that fixed it; left as it is, with why it does not hold; or asked, when it is the person's call. Tend writes each reply's opening, so write only what follows it, in plain words.")
   })
 
   test("a round with nothing to change leaves the head exactly as it is, and a squash the person asks for is a change", () => {
@@ -470,7 +470,7 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
     const moved = (): Answered => detailOf({ ...pull(1, 2), reviews: startOf([{ id: "R9", author: { __typename: "User", login: "ana" }, authorAssociation: "MEMBER", state: "APPROVED", body: "", commit: { oid: head(1, 2) } }]) }, { login: TEND })
     await look([clean(), clean(), moved(), moved()])
     const writes = g.world.http.sent().filter((request) => request.method !== "POST" || request.url !== GRAPHQL || decoder.decode(request.body).includes("mutation"))
-    expect([letters(), writes]).toEqual([[LANDS_LETTER(AT), LANDS_LETTER(head(1, 2).slice(0, 7))], []])
+    expect([letters(), writes]).toEqual([[APPROVED_LETTER, LANDS_LETTER(AT), `@ana approved ${LINK} at ${head(1, 2).slice(0, 7)}.`, LANDS_LETTER(head(1, 2).slice(0, 7))], []])
   })
 
   test("when an older change request is all that stands, it is told once, naming it and who decides, and Tend dismisses nothing", async () => {
@@ -479,7 +479,7 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
     const asked = { id: "R2", author: { __typename: "User", login: "kim" }, authorAssociation: "MEMBER", state: "CHANGES_REQUESTED", body: "", commit: { oid: head(1, 0) } }
     const standing = (): Answered => detailOf({ ...pull(1, 1), reviews: startOf([asked, { id: "R1", author: { __typename: "User", login: "ana" }, authorAssociation: "MEMBER", state: "APPROVED", body: "", commit: { oid: head(1, 1) } }]) }, { login: TEND })
     await look([standing(), standing()])
-    expect(letters()).toEqual([`Your pull request ${LINK} at ${AT} owes nothing, and one thing that is not yours to clear stands before it lands: @kim requested changes: it stands until they approve or a person dismisses it.`])
+    expect(letters()).toEqual([APPROVED_LETTER, `Your pull request ${LINK} at ${AT} owes nothing, and one thing that is not yours to clear stands before it lands: @kim requested changes: it stands until they approve or a person dismisses it.`])
     expect(g.world.http.sent().some((request) => decoder.decode(request.body).includes("mutation"))).toBe(false)
   })
 
@@ -487,7 +487,7 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
     const { tend, look, letters } = owedGarden("fixer")
     await tend.call("pr.take", ONE_PR)
     await look([detailOf({ ...pull(1, 1), isDraft: true }, { login: TEND }), detailOf({ ...pull(1, 1), isDraft: true }, { login: TEND })])
-    expect(letters()).toEqual([])
+    expect(letters()).toEqual([APPROVED_LETTER])
   })
 
   test("a pull request pr.owes answers as not found sends nothing, and the listener goes on looking", async () => {
@@ -1090,7 +1090,7 @@ describe("a Fixer is told when a pull request it tends is merged or closed", () 
     await g.advance(OWED_LOOK_MS - READ_STALL_MS)
     await g.acted()
     const told = letters().map((one) => one.split(" at ")[0])
-    expect([firstLook, told]).toEqual([[1], [`Your pull request https://github.com/o/r/pull/2`, `Your pull request https://github.com/o/r/pull/3`, `Your pull request ${LINK}`]])
+    expect([firstLook, told]).toEqual([[1], [`Your pull request https://github.com/o/r/pull/2`, `@ana approved https://github.com/o/r/pull/2`, `Your pull request https://github.com/o/r/pull/3`, `@ana approved https://github.com/o/r/pull/3`, `Your pull request ${LINK}`, `@ana approved ${LINK}`]])
     expect(asked().map((sent) => (sent as { readonly number: number }).number).slice(1)).toEqual([2, 2, 3, 3, 1, 1])
   })
 
@@ -1103,8 +1103,7 @@ describe("a Fixer is told when a pull request it tends is merged or closed", () 
       await g.advance(OWED_LOOK_MS)
       await g.acted()
     }
-    const secondLands = `Your pull request https://github.com/o/r/pull/2 at ${head(2, 1).slice(0, 7)} owes nothing, and every gate to land it passes. Tend merges nothing by itself.`
-    expect([...letters()].sort()).toEqual([secondLands, `${LINK} was merged at 2026-01-06T10:00:00Z by @moss.`, "https://github.com/o/r/pull/2 was merged at 2026-01-06T10:00:00Z by @moss."].sort())
+    expect([...letters()].sort()).toEqual([`${LINK} was merged at 2026-01-06T10:00:00Z by @moss.`, "https://github.com/o/r/pull/2 was merged at 2026-01-06T10:00:00Z by @moss."])
   })
 })
 
@@ -1121,14 +1120,14 @@ describe("a Fixer is told when a person approves or dismisses at its pull reques
     const { tend, look, letters } = owedGarden("fixer")
     await tend.call("pr.take", ONE_PR)
     await look([approvedAt(1, 1, "ana"), approvedAt(1, 1, "ana"), approvedAt(1, 1, "ana")])
-    expect(letters()).toEqual([APPROVED_LETTER])
+    expect(letters()).toEqual([APPROVED_LETTER, LANDS_LETTER(AT)])
   })
 
   test("a new head after an approval is told once, and the head moving again sends none", async () => {
     const { tend, look, letters } = owedGarden("fixer")
     await tend.call("pr.take", ONE_PR)
     await look([approvedAt(1, 1, "ana"), approvedAt(2, 1, "ana"), approvedAt(2, 1, "ana"), approvedAt(3, 1, "ana")])
-    expect(letters()).toEqual([APPROVED_LETTER, `@ana approved ${LINK} at ${AT}, and its head has moved since.`])
+    expect(letters()).toEqual([APPROVED_LETTER, LANDS_LETTER(AT), `@ana approved ${LINK} at ${AT}, and its head has moved since.`])
   })
 
   test("an approval Tend's own push dismissed as stale is told once as the head having moved past it, and not again once the approval was told so", async () => {
@@ -1139,7 +1138,7 @@ describe("a Fixer is told when a person approves or dismisses at its pull reques
     await toldMovedFirst.tend.call("pr.take", ONE_PR)
     await toldMovedFirst.look([approvedAt(2, 1, "ana"), dismissedAt(2, TEND, "APPROVED")])
     const moved = `@ana approved ${LINK} at ${AT}, and its head has moved since.`
-    expect([pushedPast.letters(), toldMovedFirst.letters()]).toEqual([[APPROVED_LETTER, moved], [moved]])
+    expect([pushedPast.letters(), toldMovedFirst.letters()]).toEqual([[APPROVED_LETTER, LANDS_LETTER(AT), moved], [moved]])
   })
 
   test("a person's dismissal is told once, whose review it was and what it was", async () => {

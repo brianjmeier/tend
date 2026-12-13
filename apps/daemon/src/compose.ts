@@ -611,7 +611,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const snoozing = snoozesOn({ clock: world.clock, ids: world.ids, writer, roster, joined: showing.roster, grownAbove: showing.grownAbove, zone: personZone, role: () => {
     const home = roster.root()
     return snoozeRoleOf(home === null ? null : settings.read(home, SNOOZE_ROLE))
-  }, fyi: (to, body) => letters.fyi(TEND_HAND, to, body), mail: toldByTend, own: (what, work) => ownTask(runtime.scope("runs"), what, report, work), proposed: (tendy) => proposals.later(tendy), report })
+  }, fyi: (to, body) => letters.fyi(TEND_HAND, to, body, null), mail: toldByTend, own: (what, work) => ownTask(runtime.scope("runs"), what, report, work), proposed: (tendy) => proposals.later(tendy), report })
   const offers = toolkitOffers({ pick: (garden, toolkit, call) => running.pickOffered(garden, toolkit, call), alive: (tendy) => getTendy(roster.roster(), tendy) !== null, changed: (tendy) => proposals.changed(tendy) })
   const proposals = openProposals({
     sources: [deletionsProposed(roster), namesProposed(roster), snoozing.proposals, (tendy) => changing.choices(tendy), regionsProposed(layouts, gardensHere), offers.source],

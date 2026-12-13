@@ -70,7 +70,7 @@ import {
 } from "../../../../packages/protocol/src/index"
 import { answerRefusal } from "../../../../packages/programs/src/asking"
 import type { OfferedCall } from "../../../../packages/tend/src/offer"
-import { ANSWER_UNDER_WAY, callsOfOptions, raisingOf, type CodeRaising, type Trouble } from "../../../../packages/tend/src/trouble"
+import { ANSWER_UNDER_WAY, callsOfOptions, raisingOf, type CodeRaising, type HeldTrouble } from "../../../../packages/tend/src/trouble"
 import { askedId, type AskAnswer, type Asked, type AskedQuestion, type AskTaken, type Reply, type TakenBack, type TendyTurnEvent } from "../../../../packages/programs/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { getTendy, HOME_NAME, type Roster, type TendyLookup } from "../../../../packages/tend/src/ports"
@@ -161,7 +161,7 @@ export type SecretsAsking = { readonly garden: TendyId; readonly context: string
 export type Asks = {
   raise(by: Hand, asked: Raising): Promise<Answer>
   raiseAs(tendy: TendyId, raised: CodeRaising, by: RaisedAs): Promise<Answer>
-  raiseFor(toolkit: ToolkitId, tendy: TendyId, trouble: Trouble): Promise<Answer>
+  raiseFor(toolkit: ToolkitId, tendy: TendyId, trouble: HeldTrouble): Promise<Answer>
   raiseSecrets(tendy: TendyId, asking: SecretsAsking): Promise<Answer>
   stateAs(tendy: TendyId, key: string, raised: Stated | null, by: RaisedAs, identical: "keep" | "replace"): Promise<void>
   revise(by: Hand, revision: Revision): Promise<Answer>
@@ -684,7 +684,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const raiseAs = (tendy: TendyId, raised: CodeRaising, by: RaisedAs): Promise<Answer> => serial(() => raisedByCode(tendy, { ...raised, questions: raised.questions.map(raisedQuestion) }, by, null))
 
-  const raiseFor = (toolkit: ToolkitId, tendy: TendyId, trouble: Trouble): Promise<Answer> => {
+  const raiseFor = (toolkit: ToolkitId, tendy: TendyId, trouble: HeldTrouble): Promise<Answer> => {
     const raised = raisingOf(trouble)
     return serial(() => raisedByCode(tendy, { ...raised, questions: raised.questions.map(raisedQuestion) }, "tendy", { toolkit, calls: callsOfOptions(trouble) }))
   }
@@ -725,15 +725,15 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       const done = answering.get(part.ask.id)
       if (done !== undefined) return { kind: "answering", done }
       if (raised === null) await settledBy(part, STATED_EMPTY)
-      else if (identical === "keep" && !statedSame(part.ask, raised)) await changedTo(part, restated(part.ask, { ...raised, questions, argument: { kind: "none" }, change: STATED_CHANGED }, nowAt(world.clock)))
+      else if (identical !== "keep" || !statedSame(part.ask, raised)) await changedTo(part, restated(part.ask, { ...raised, questions, argument: { kind: "none" }, change: STATED_CHANGED }, nowAt(world.clock)))
       return STATED
     })
 
-  const stateAs = async (tendy: TendyId, key: string, raised: Stated | null, by: RaisedAs): Promise<void> => {
-    let stating = await statedNow(tendy, key, raised, by)
+  const stateAs = async (tendy: TendyId, key: string, raised: Stated | null, by: RaisedAs, identical: "keep" | "replace"): Promise<void> => {
+    let stating = await statedNow(tendy, key, raised, by, identical)
     while (stating.kind === "answering") {
       await stating.done
-      stating = await statedNow(tendy, key, raised, by)
+      stating = await statedNow(tendy, key, raised, by, identical)
     }
   }
 

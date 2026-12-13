@@ -1625,6 +1625,7 @@ export const results = (make: MakeBench): void => {
     const handing = defineToolkit({
       id: "hand",
       name: "Hand",
+      needs: "Needs nothing beside it.",
       settings: [],
       secrets: [],
       tools: {
@@ -2654,6 +2655,13 @@ export const handing = (make: MakeBench): void => {
         },
       ],
     }
+    const OLD: Trouble = {
+      ...STUCK,
+      key: "old-shelf",
+      context: "The old shelf is locked.",
+      questions: [{ question: "Unlock the old shelf?", options: [{ label: "Unlock it", consequence: "The job goes on.", lean: true, whole: null }, { label: "Leave it", consequence: "The job waits.", lean: false, whole: null }], several: false }],
+    }
+    const OLD_BESIDE_CALLS: Trouble = { ...CLUTTERED, key: "old-beside-calls", context: "The old shelf is cluttered.", questions: [{ ...CLUTTERED.questions[0]!, options: [CLUTTERED.questions[0]!.options[0]!, { label: "Leave it", consequence: "The shelf stays as it is.", lean: false, whole: null }] }] }
     const JAMMED_SHELF = "the shelf door jammed, so nothing was cleared"
     const SHUTTING: Trouble = {
       ...STUCK,
@@ -2696,6 +2704,8 @@ export const handing = (make: MakeBench): void => {
         troubleMissing: { says: "Shows trouble whose option names a tool the toolkit lacks.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(MISSING) },
         offerMissing: { says: "Offers the person a tool the toolkit lacks.", input: {}, onlyReads: false, call: async (tend) => tend.offer([{ ...SHELF_CHOICE, no: { ...SHELF_CHOICE.no, call: { tool: "chore.vanish", input: {} } } }]) },
         troubleWaits: { says: "Shows trouble whose option runs a slow tool.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(WAITING) },
+        troubleOld: { says: "Shows trouble written before options could name tools, whose options carry no call.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(OLD) },
+        troubleOldBeside: { says: "Shows trouble whose option without a call stands beside one that runs a tool.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(OLD_BESIDE_CALLS) },
         slow: {
           says: "Waits on the shelf until the test lets it go.",
           input: {},
@@ -2735,7 +2745,7 @@ export const handing = (make: MakeBench): void => {
       },
     })
 
-    const roles = [plain("lead", ["chore.trouble", "chore.troubleRuns", "chore.troubleOthers", "chore.troubleShuts", "chore.troubleTwice", "chore.troubleSeveral", "chore.troubleMissing", "chore.troubleTwin", "chore.troubleWaits", "chore.offer", "chore.offerOthers", "chore.offerMissing", "chore.offerShut", "chore.offerTwin", "chore.held", "chore.withdraw"])]
+    const roles = [plain("lead", ["chore.trouble", "chore.troubleRuns", "chore.troubleOthers", "chore.troubleShuts", "chore.troubleTwice", "chore.troubleSeveral", "chore.troubleMissing", "chore.troubleTwin", "chore.troubleWaits", "chore.troubleOld", "chore.troubleOldBeside", "chore.offer", "chore.offerOthers", "chore.offerMissing", "chore.offerShut", "chore.offerTwin", "chore.held", "chore.withdraw"])]
     const answeredOf = async (tend: Tend): Promise<readonly string[] | string> => {
       const told = await tend.told(tendyOf(tend))
       return told.kind === "told" ? told.told.said.filter((line) => line.how.kind === "answered").map((line) => line.line) : told.refusal.why
@@ -2834,6 +2844,18 @@ export const handing = (make: MakeBench): void => {
       const jammed = await b.answer(ask, "Jam it")
       const left = await b.answer(ask, "Leave it")
       expect([jammed, left.kind === "refused", cleared]).toEqual([refused("invalid", JAMMED_SHELF), false, []])
+    })
+
+    test("an option written before options could name tools, with no call at all, names no tool: its trouble is raised, picking it runs nothing and answers, and a call beside it still runs", async () => {
+      cleared.length = 0
+      const b = await make([chore], roles)
+      const lead = await b.wear("lead")
+      const shown = [await lead.call("chore.troubleOld", {}), await lead.call("chore.troubleOldBeside", {})]
+      await b.advance(0)
+      const old = b.asks().find((one) => one.context === OLD.context)!.id
+      const beside = b.asks().find((one) => one.context === OLD_BESIDE_CALLS.context)!.id
+      const picked = [await b.answer(old, "Unlock it"), await b.answer(beside, "Clear it")]
+      expect([shown.map((one) => one.kind === "refused"), picked.map((one) => one.kind), cleared, await answeredOf(lead)]).toEqual([[false, false], ["done", "done"], ["person offered"], ["Unlock it", "Clear it"]])
     })
 
     test("trouble names only its toolkit's own tools on its options", async () => {

@@ -152,7 +152,7 @@ const docText = (writer: Writer): string => JSON.stringify(writer.doc().keys().m
 
 describe("declarations", () => {
   test("two owners declaring one id are refused, naming both", () => {
-    const pr = defineToolkit({ results: [], ...hours([]), id: "pr", settings: [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing }], secrets: [], words: {}, publishes: {}, skills: [], components: {} })
+    const pr = defineToolkit({ ...hours([]), id: "pr", settings: [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing }], secrets: [], words: {}, publishes: {}, skills: [], components: {} })
     const prRole = role("pr", ["pr.now"], [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing }])
     const found = declarationsOf(registryOf([pr], [role(GARDENER, [], []), prRole]), [])
     expect(found).toEqual({ kind: "refused", why: "the toolkit pr and the role pr both declare pr.base: one id has one declaration" })
@@ -170,7 +170,7 @@ describe("declarations", () => {
     expect(taken.kind).toBe("declared")
     const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => (taken as { readonly declarations: Declarations }).declarations, above: () => [], root: () => HOME, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], ...ALL_HERE })
     expect(settings.listed(HOME).map((one): string => one.setting.id).sort()).toEqual(["gate.safety", "hours.limits", "hours.token", "hours.zone"])
-    const gate = defineToolkit({ results: [], ...hours([]), id: "gate", settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing }], secrets: [], words: {}, publishes: {}, skills: [], components: {} })
+    const gate = defineToolkit({ ...hours([]), id: "gate", settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing }], secrets: [], words: {}, publishes: {}, skills: [], components: {} })
     const clash = declarationsOf(registryOf([gate], [role(GARDENER, ["gate.now"], [])]), [own])
     expect(clash).toEqual({ kind: "refused", why: "Tend and the toolkit gate both declare gate.safety: one id has one declaration" })
   })
@@ -1086,14 +1086,15 @@ describe("the board each role starts from, as the page picks it", () => {
     const board = ["board", "Board", "tend", ["board.home", "board.garden", "board.blank", "board.agent", "board.code-tendy", "board.lead", "board.snoozed"]]
     const memory = ["memory", "Memory", "tend", ["memory.near"]]
     const pr = ["pr", "Pull requests", "tend", ["pr.pull-request", "pr.train"]]
-    expect(kitsOf(rolesStartedOf(shipped, [], []))).toEqual([board, memory, pr])
+    const reviewLoop = ["review-loop", "Review loop", "tend", ["review-loop.flow", "review-loop.head"]]
+    expect(kitsOf(rolesStartedOf(shipped, [], []))).toEqual([board, memory, pr, reviewLoop])
     const kits = kitsOf(rolesStartedOf(both, yours, []))
     const declaringYours = both
       .toolkits()
       .filter((toolkit) => yours.includes(toolkit.id) && Object.keys(toolkit.components).length > 0)
       .map((toolkit) => toolkit.id)
     expect([kits.filter((kit) => kit[2] === "tend"), kits.filter((kit) => kit[2] === "yours").map((kit) => kit[0]), kits.find((kit) => kit[0] === GREETING)]).toEqual([
-      [board, memory, pr],
+      [board, memory, pr, reviewLoop],
       [...declaringYours].sort(),
       ["greeting", "Greeting", "yours", ["greeting.desk", "greeting.note", "greeting.wide", "greeting.tall"]],
     ])
@@ -1115,7 +1116,7 @@ describe("the board each role starts from, as the page picks it", () => {
     loaded = shipped
     const answer = rolesStartedOf(shipped, [], settings.listed(INNER))
     expect(written.map(kindOf)).toEqual(["done", "done"])
-    expect([kitsOf(answer).map(([kit]) => kit), answer.roles.some((one) => one.id === "greeter")]).toEqual([["board", "memory", "pr"], false])
+    expect([kitsOf(answer).map(([kit]) => kit), answer.roles.some((one) => one.id === "greeter")]).toEqual([["board", "memory", "pr", "review-loop"], false])
     expect(answer.started).toEqual([
       {
         role: "builder",

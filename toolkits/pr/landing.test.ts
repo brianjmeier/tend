@@ -773,6 +773,7 @@ describe("a listener of the Tendy that started a pull request's tender merges it
     defineToolkit({
       id: "merger",
       name: "Merger",
+      needs: "Needs nothing beside it.",
       settings: [],
       secrets: [],
       tools: { idle: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => doneAll({}) } },
@@ -803,7 +804,7 @@ describe("a listener of the Tendy that started a pull request's tender merges it
     const g = garden({ toolkits: [github, planting, merger(heard)], roles: [role("fixer"), lead] })
     signedIn(g.world.processes, "t0ken")
     const starter = g.wear("lead")
-    const started = await starter.start({ role: "fixer", parent: actsFor(starter.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const started = await starter.start({ role: "fixer", parent: actsFor(starter.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const fixer = g.tendOf((started.kind === "done" ? started.done.started : "") as TendyId)
     await call(fixer, "pr.take", ONE)
     const own = await call(starter, "pr.merge", { ...ONE, how: "squash", head: head(1, 1) })
@@ -1139,6 +1140,7 @@ describe("an option another toolkit offered on its ask acts in pr as the Tendy i
   const picker = defineToolkit({
     id: "picker",
     name: "Picker",
+    needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
     words: {},
@@ -1181,7 +1183,7 @@ describe("an option another toolkit offered on its ask acts in pr as the Tendy i
     return g
   }
   const tookUnder = async (g: Garden, by: Tend): Promise<TendyId> => {
-    const started = await by.start({ role: "fixer", parent: actsFor(by.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const started = await by.start({ role: "fixer", parent: actsFor(by.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const fixer = (started.kind === "done" ? started.done.started : "") as TendyId
     await call(g.tendOf(fixer), "pr.take", ONE)
     return fixer

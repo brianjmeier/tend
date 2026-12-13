@@ -24,6 +24,7 @@ const BASE = pullHead(0, 1)
 const SEAM = defineToolkit({
   id: "seam",
   name: "Seam",
+  needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
   tools: {
@@ -92,7 +93,7 @@ const loopGarden = () => {
     }
     return g.tendOf(builder).call("build.handIn", { branch: builder, head: at, summary })
   }
-  const approvedAt = (at: string): Json => ({ reviews: startOf([{ id: "R9", author: { __typename: "User", login: "ana" }, authorAssociation: "MEMBER", state: "APPROVED", body: "", commit: { oid: at } }]) })
+  const approvedAt = (at: string): { readonly [field: string]: Json } => ({ reviews: startOf([{ id: "R9", author: { __typename: "User", login: "ana" }, authorAssociation: "MEMBER", state: "APPROVED", body: "", commit: { oid: at } }]) })
   const shownAt = (number: number, at: string, branch: string, shown: Shown): Answered =>
     detailOf({ ...pull(number, 1), id: `PR${number}`, headRefOid: at, headRefName: branch, baseRefOid: BASE, state: shown.state ?? "OPEN", isDraft: shown.isDraft ?? true, commits: { nodes: [{ commit: { statusCheckRollup: { state: shown.ci ?? "PENDING" } } }] }, ...(shown.approved === true ? approvedAt(at) : {}), ...(shown.more ?? {}) }, { login: TEND })
   const shows = (builder: TendyId, shown: Shown = {}): void => answer(g.world.http, shownAt(numbers.get(builder)!, heads.get(builder)!, builder, shown))
@@ -535,7 +536,7 @@ const fixerOf = async (loop: ReturnType<typeof loopGarden>): Promise<TendyId> =>
 
 const merges = (loop: ReturnType<typeof loopGarden>): readonly Json[] => allSent(loop.g).filter((one) => one.method === "PUT" && one.url === MERGE).map((one) => one.body)
 
-const landsAsked = (loop: ReturnType<typeof loopGarden>): readonly string[] => loop.g.record().asks.filter((one) => one.from === loop.head && one.key.startsWith("lands-by-you-")).map((one) => one.context)
+const landsAsked = (loop: ReturnType<typeof loopGarden>): readonly string[] => loop.g.record().asks.filter((one) => one.from === loop.head && one.key !== null && one.key.startsWith("lands-by-you-")).map((one) => one.context)
 
 const mailedTo = (loop: ReturnType<typeof loopGarden>, tendy: TendyId): readonly string[] => loop.g.record().mails.filter((one) => one.to === tendy).map((one) => one.body)
 
@@ -967,7 +968,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     const { loop, built } = await endedFixer()
     await lookedAs(loop, built, LANDABLE, 2)
     const raised = openOf(loop)
-    const started = await loop.lead.start({ role: "fixer", parent: actsFor(loop.lead.caller), name: "Kettle", brief: "Fix the shelf.", machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const started = await loop.lead.start({ role: "fixer", parent: actsFor(loop.lead.caller), name: "Kettle", brief: "Fix the shelf.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
     doneOf(await loop.g.tendOf(String(doneOf(started).started) as TendyId).call("seam.take", { owner: "o", repo: "r", number: 1 }))
     await lookedAs(loop, built, LANDABLE, 1)
     await lookedAs(loop, built, LANDABLE, 1)
@@ -1026,7 +1027,7 @@ describe("the flow lands what it approved, from the head's look", () => {
   test("a taken pull request whose Fixer ended raises no ask that its Builder ended", async () => {
     const loop = loopGarden()
     const { g, lead, look } = loop
-    const started = await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: "Kettle", brief: "Fix the kettle.", machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const started = await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: "Kettle", brief: "Fix the kettle.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const fixer = String(doneOf(started).started) as TendyId
     doneOf(await g.tendOf(fixer).call("seam.take", { owner: "o", repo: "r", number: 1 }))
     const offered = g.offer(REMOTE)
@@ -1049,6 +1050,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     const older = defineToolkit({
       id: "review-loop",
       name: "Review loop",
+      needs: "Needs nothing beside it.",
       settings: [],
       secrets: [],
       tools: {
@@ -1304,7 +1306,7 @@ describe("the plan says what waits on what", () => {
     const drops: Answer[] = []
     g.swap({ kind: "toolkit", toolkit: { ...build, tools: { ...build.tools, assign: { ...build.tools.assign, call: async (tend, input) => {
       if (drops.length === 0 && input.key === "jars") drops.push(await lead.call("review-loop.drop", { key: "jars" }))
-      return build.tools.assign.call(tend, input)
+      return build.tools.assign.call(tend, input as Parameters<typeof build.tools.assign.call>[1])
     } } } } })
     const first = await start("shelf", "Build the shelf.")
     doneOf(await lead.call("review-loop.start", { key: "jars", brief: "Put the jars on the shelf.", waitsOn: ["shelf"] }))
@@ -1329,7 +1331,7 @@ describe("the plan says what waits on what", () => {
 
 describe("review-loop.take puts work already in progress in", () => {
   const plantedFixer = async (loop: ReturnType<typeof loopGarden>, name: string): Promise<TendyId> => {
-    const started = await loop.lead.start({ role: "fixer", parent: actsFor(loop.lead.caller), name, brief: "Fix the kettle.", machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const started = await loop.lead.start({ role: "fixer", parent: actsFor(loop.lead.caller), name, brief: "Fix the kettle.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
     return String(doneOf(started).started) as TendyId
   }
 
@@ -1443,7 +1445,7 @@ describe("review-loop.take puts work already in progress in", () => {
 })
 
 const gardenUnder = async (loop: ReturnType<typeof loopGarden>, name: string): Promise<TendyId> =>
-  String(doneOf(await loop.lead.start({ role: "lead", parent: loop.head, name, brief: "Run the beds.", machine: null, route: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).started) as TendyId
+  String(doneOf(await loop.lead.start({ role: "lead", parent: loop.head, name, brief: "Run the beds.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).started) as TendyId
 
 const startIn = async (loop: ReturnType<typeof loopGarden>, garden: TendyId, key: string): Promise<TendyId> => {
   const builder = String(doneOf(await loop.g.tendOf(garden).call("review-loop.start", { key, brief: `Build the ${key}.`, waitsOn: [] })).started) as TendyId
@@ -1552,7 +1554,7 @@ describe("the flow on the head's board", () => {
       return [loop.stepOf(await flowAt(lead), "shelf"), loop.stepOf(await flowAt(g.tendOf(alder)), "shelf")]
     }
     const asked = await looked()
-    const ask = g.record().asks.find((one) => one.from === alder && one.key.startsWith("lands-by-you-"))!
+    const ask = g.record().asks.find((one) => one.from === alder && one.key !== null && one.key.startsWith("lands-by-you-"))!
     doneOf(await g.answer(ask.id, "I do it"))
     expect([asked, await looked()]).toEqual([["waits on you", "waits on you"], ["approved", "approved"]] as never)
   })
@@ -1748,5 +1750,5 @@ describe("the flow on the head's board", () => {
 })
 
 test("the loop's look is every two minutes and is the toolkit's one listener", () => {
-  expect(reviewLoop.listens.map((one) => [one.id, one.every])).toEqual([["look", LOOK_MS]])
+  expect(reviewLoop.listens.map((one) => [one.id, one.every])).toEqual([["look", LOOK_MS]] as never)
 })

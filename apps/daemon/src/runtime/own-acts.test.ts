@@ -63,6 +63,7 @@ describe("a letter a Tendy's own code sends it", () => {
   const nudging = defineToolkit({
     id: "nudge",
     name: "Nudge",
+    needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
     tools: {

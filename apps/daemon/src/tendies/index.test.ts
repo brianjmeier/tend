@@ -1160,7 +1160,7 @@ describe("what a Tendy holds is kept with it", () => {
   })
 
   test("a Tendy whose role carries a toolkit that lists results reads owing open from its start and missed once finishing keeps its round missed; one that owes nothing reads nothing", async () => {
-    const lamp = defineToolkit({ id: "lamp", name: "Lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async (): Promise<Answer> => ({ kind: "done", done: { lit: true } as never }) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: ["light"], ended: async () => {} })
+    const lamp = defineToolkit({ id: "lamp", name: "Lamp", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async (): Promise<Answer> => ({ kind: "done", done: { lit: true } as never }) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: ["light"], ended: async () => {} })
     const owing = (b: Bench, tendy: TendyId) => b.roster.roster().entries.find((one) => one.id === tendy)?.owing
     const plain = await bench(fakeWorld(FAKE_START), OWN)
     const owesNothing = await builderUnder(plain, plain.roster.root()!)
@@ -1193,7 +1193,7 @@ describe("what a Tendy holds is kept with it", () => {
   })
 
   describe("what a live Tendy holds changes between its turns", () => {
-    const lamp = defineToolkit({ id: "lamp", name: "Lamp", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { look: { says: "Looks at the lamp.", input: {}, onlyReads: true, call: async (): Promise<Answer> => ({ kind: "done", done: { lit: true } as never }) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [{ name: "lighting", description: "How the lamp is lit.", body: "Look at it first." }], components: {}, ended: async () => {} })
+    const lamp = defineToolkit({ id: "lamp", name: "Lamp", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { look: { says: "Looks at the lamp.", input: {}, onlyReads: true, call: async (): Promise<Answer> => ({ kind: "done", done: { lit: true } as never }) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [{ name: "lighting", description: "How the lamp is lit.", body: "Look at it first." }], components: {}, results: [], ended: async () => {} })
     const withLamp = (registry: Registry): Registry => ({ ...registry, toolkit: (id) => (id === lamp.id ? lamp : registry.toolkit(id)) })
 
     const nextTurn = async (b: Bench, tendy: TendyId): Promise<void> => {
@@ -1297,7 +1297,7 @@ describe("what a Tendy holds is kept with it", () => {
 
     test("a linked parent's carried toolkit reaches the child's first launch here", async () => {
       const id = TendyId.spelled("t-sorrel")
-      const other: RosterEntry = { id, name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-far-home"), machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" } }
+      const other: RosterEntry = { id, name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-far-home"), machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing" }
       const carried = [{ role: BUILDER, toolkit: lamp.id, at: id }]
       const b = await bench(fakeWorld(FAKE_START), { ...OWN, registry: withLamp(OWN.registry), carried, elsewhere: [other] })
       const child = await unbriefedUnder(b, id)
@@ -4720,7 +4720,7 @@ describe("a sweep at start", () => {
     const far = TendyId.spelled("t-1c6d0a7f-3e2b-4d4c-8f9a-8b7c6d5e4f30")
     const farEnded = TendyId.spelled("t-2d7e1b80-4f3c-4e5d-9a0b-9c8d7e6f5a41")
     const farBackyard = TendyId.spelled("t-3e8f2c91-5a4d-4f6e-8b1c-0d9e8f7a6b52")
-    const farEntry: RosterEntry = { id: far, name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" } }
+    const farEntry: RosterEntry = { id: far, name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing" }
     const fake = fakeWorld(FAKE_START)
     let minted = 0
     const uuids = { ...fake, world: { ...fake.world, ids: { mint: () => `00000000-0000-4000-8000-${String((minted += 1)).padStart(12, "0")}` } } }

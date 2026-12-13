@@ -887,7 +887,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       const of = new Map<TendyId, TendyId[]>()
       for (const one of alive()) {
         const part = finishingIn(doc, one.id)
-        if (part !== "none") of.set(part.starter, [...(of.get(part.starter) ?? []), one.id])
+        if (part !== "none" && part.starter !== null) of.set(part.starter, [...(of.get(part.starter) ?? []), one.id])
       }
       starters = { doc, of }
     }

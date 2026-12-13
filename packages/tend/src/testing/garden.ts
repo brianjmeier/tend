@@ -168,7 +168,7 @@ import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../own-acts"
 import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } from "../work"
 import { heldAfter, mayReadAgain, nextReadAt, notShownWords, type HeldRead } from "../source-reads"
 import { boardRefusal, componentCatalogue, ROLES_BOARD_TITLE, startedBoard, startedFrom, startRefusal, startsOf, templateOf, publishedSources, toolkitSources, type KeptStart, type Starts } from "../starts"
-import { ANSWER_UNDER_WAY, raisingOf, type CodeRaising, type Trouble } from "../trouble"
+import { ANSWER_UNDER_WAY, raisingOf, type CodeRaising, type HeldTrouble } from "../trouble"
 import { sameOffered, type Offered, type OfferedCall } from "../offer"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
@@ -575,7 +575,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   type PicksRun = { readonly tendy: TendyId; readonly toolkit: ToolkitId; readonly calls: ReadonlyMap<string, OfferedCall | null> }
   const picksRun = new Map<AskId, PicksRun>()
   const answering = new Set<AskId>()
-  const raisedRunning = (tendy: TendyId, toolkit: ToolkitId, trouble: Trouble, askedBy: RaisedAs): AskId => {
+  const raisedRunning = (tendy: TendyId, toolkit: ToolkitId, trouble: HeldTrouble, askedBy: RaisedAs): AskId => {
     const id = raisedId(tendy, raisingOf(trouble), askedBy)
     picksRun.set(id, { tendy, toolkit, calls: new Map(trouble.questions.flatMap((one) => one.options.map((option) => [option.label, option.call] as const))) })
     return id
@@ -590,7 +590,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   type OfferHeld = { readonly tendy: TendyId; readonly toolkit: ToolkitId; readonly choice: Offered }
   const offeredAsks = new Map<AskId, OfferHeld>()
   const offeredOf = (tendy: TendyId, toolkit: ToolkitId): readonly [AskId, OfferHeld][] => [...offeredAsks].filter(([, held]) => held.tendy === tendy && held.toolkit === toolkit)
-  const offerTrouble = (choice: Offered): Trouble => ({
+  const offerTrouble = (choice: Offered): HeldTrouble => ({
     key: "proposals",
     holdsUp: null,
     context: "",
@@ -1770,6 +1770,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     let due = units().filter((unit) => dueAt(unit) <= target)
     while (due.length > 0) {
       const next = Math.min(...due.map(dueAt))
+      await Promise.all([...running.values()].map(settledSoon))
       fake.clock.advance(next - ticks())
       for (const unit of due.filter((one) => dueAt(one) === next)) {
         lastLook.set(unit.key, next)

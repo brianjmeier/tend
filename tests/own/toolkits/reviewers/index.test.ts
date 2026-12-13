@@ -166,7 +166,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
   })
 
   test("a Lookout whose Reviewer of a pull request another assigner also holds has ended counts its next round from its own reviews, not the other's", async () => {
-    const g: Garden = garden({ toolkits: [reviewers, github, pr, review, memory], roles: [leadOn("board.garden"), defineRole({ ...leadOn("board.garden"), id: "other", tools: ["pr.assignReview"] }), ...ROLES] })
+    const g: Garden = garden({ toolkits: [reviewers, github, pr, review, memory], roles: [leadOn("board.garden"), defineRole({ id: "other", tools: ["pr.assignReview"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }), ...ROLES] })
     signedIn(g.world.processes, "t0ken")
     g.choose("repository", REPOSITORY)
     g.choose(AUTO_REVIEW, true)
