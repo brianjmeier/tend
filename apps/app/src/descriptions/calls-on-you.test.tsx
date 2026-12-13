@@ -4,7 +4,7 @@ import { cleanup, fireEvent } from "@testing-library/react"
 import { AskId, TendyId, type Revival } from "../../../../packages/protocol/src/index"
 import { asksCalling } from "../../../../packages/view/src/calls"
 import { callsReach } from "../../../../packages/view/src/snooze"
-import { ASK_PACE, BACKYARD, FIXTURE_NOW, fixture, snoozedFixture } from "../../../../packages/view/src/fake"
+import { ASK_PACE, BACKYARD, FIXTURE_NOW, backyardsFixture, fixture, pacedIn, snoozedFixture } from "../../../../packages/view/src/fake"
 import { fillBoard, gardenFactsOf, homePoseOf, tendyRowOf } from "../../../../packages/view/src/fill"
 import { boardOf, type Data, type ShapeViews } from "../../../../packages/view/src/index"
 import { drawnLive, drawnLiveAt } from "../../test-support/descriptions/seen-live"
@@ -163,6 +163,15 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
     const row = rowIn(view.container, data, QUIET_HERON)
     expect([row.getAttribute("aria-label"), row.querySelector("[data-row-wake]")?.textContent, row.querySelector<HTMLElement>("[data-leaf]")!.dataset.look]).toEqual(["Rowan, waits for the wake, wakes Fri 9:00", "waits for the wake", "resting"])
     expect([grown.word, grown.pose, gardenFactsOf({ kind: "tendy", tendy: QUIET_HERON }, data, FIXTURE_NOW).header.facts[0], tendyRowOf(data, FIXTURE_NOW, QUIET_HERON)!.state]).toEqual(["Waits for the wake", "quiet", "waits for the wake", "idle"])
+  })
+
+  test("a snoozed Tendy waiting for a free turn says so quietly on its sidebar row, its plot card and its header", () => {
+    const data = pacedIn(backyardsFixture())
+    const grown = grownOf({ data, now: FIXTURE_NOW, here: BACKYARD, inView: GARDEN_IN_VIEW, act: () => {} }, FERN)!
+    const { view } = drawnLive('root = Stack("stack", [Gardens("Gardens")])', data)
+    const row = rowIn(view.container, data, FERN)
+    expect([row.getAttribute("aria-label"), row.querySelector("[data-row-wake]")?.textContent, row.querySelector<HTMLElement>("[data-leaf]")!.dataset.look]).toEqual(["Fern, waits for a free turn, wakes 25 Nov 9:00", "waits for a free turn", "working"])
+    expect([grown.word, grown.pose, gardenFactsOf({ kind: "tendy", tendy: FERN }, data, FIXTURE_NOW).header.facts[0], tendyRowOf(data, FIXTURE_NOW, FERN)!.state]).toEqual(["Waits for a free turn", "quiet", "waits for a free turn", "idle"])
   })
 
   test("a snoozed Tendy with no question waiting shows its real state", () => {

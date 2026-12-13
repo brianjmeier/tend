@@ -1,5 +1,6 @@
 import type { Drawn as GraphDrawn } from "../../kit/src/parts/graph/graph"
 import {
+  A_FREE_TURN,
   roleNameOf,
   type ArchivedLine,
   type RowAsks,
@@ -155,6 +156,8 @@ export const IDLE: Face = quiet("idle")
 
 export const WAITS_FOR_THE_WAKE: Face = quiet("waits for the wake")
 
+export const WAITS_FOR_A_FREE_TURN: Face = quiet(`waits for ${A_FREE_TURN}`)
+
 export const faceOf = (state: WorkState, calls: boolean): Face => {
   if (calls) return NEEDS
   switch (state.kind) {
@@ -163,7 +166,7 @@ export const faceOf = (state: WorkState, calls: boolean): Face => {
     case "stalled":
       return { state: "idle", dot: "stall", pose: "quiet", word: `silent ${span(state.silentFor)}` }
     case "waits":
-      return quiet(`waits for ${state.forStep}`)
+      return state.forStep === A_FREE_TURN ? WAITS_FOR_A_FREE_TURN : quiet(`waits for ${state.forStep}`)
     case "idle":
     case "waitingOnYou":
     case "chooses":

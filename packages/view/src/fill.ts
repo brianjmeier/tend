@@ -58,6 +58,7 @@ import {
 import {
   faceOf,
   WAITS_FOR_THE_WAKE,
+  WAITS_FOR_A_FREE_TURN,
   restingPose,
   type Pose,
   HOME_NAME,
@@ -277,7 +278,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
       heard: heardOf(tendy),
       callsHeld: waits.get(tendy.id) ?? [],
       unrevived: snoozeOf(data, tendy.id) === null ? unrevivedOf(tendy) : null,
-      wake: face === WAITS_FOR_THE_WAKE ? face.word : null,
+      wake: face === WAITS_FOR_THE_WAKE || face === WAITS_FOR_A_FREE_TURN ? face.word : null,
       snooze: snoozeIn(tendy),
       moves: movesOf(tendy),
     }
