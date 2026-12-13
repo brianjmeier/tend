@@ -566,12 +566,13 @@ const paceAsk = (): Ask => ({
   field: { kind: "choice" },
 })
 
-export const snoozedFixture = (): Data => {
-  const data = fixture()
+export const snoozedIn = (data: Data): Data => {
   const moved = data.tendies.map((tendy) => (tendy.id === QUIET_HERON ? { ...tendy, parent: BACKYARD, state: { kind: "waitingOnYou" as const, ask: ASK_PACE, since: "2026-11-11T10:30:00Z" } } : tendy))
   const yard = tendyOf({ ...plant(BACKYARD, GARDENER, JUNIPER, { kind: "idle" }), board: shippedBoard("snoozed") })
   return planted({ ...data, tendies: moved, asks: [...data.asks, paceAsk()], snoozes: [{ garden: QUIET_HERON, until: SNOOZE_ENDS }], backyards: [{ machine: "local", garden: BACKYARD }] }, [yard])
 }
+
+export const snoozedFixture = (): Data => snoozedIn(fixture())
 
 export const gardenerInsideFixture = (): Data => {
   const data = fixture()
