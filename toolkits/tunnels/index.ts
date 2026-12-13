@@ -6,6 +6,7 @@ const HOST = "tunnels.host"
 const USER = "tunnels.user"
 const OPEN_HERE = "tunnels.openHere"
 const CLOSE_HERE = "tunnels.closeHere"
+const CLOSE_OWNED_HERE = "tunnels.closeOwnedHere"
 const LIST_HERE = "tunnels.listHere"
 const NOBODY = ""
 const LOWEST = 1024
@@ -13,7 +14,7 @@ const HIGHEST = 65535
 
 type Tunnel = { readonly port: number; readonly pid: number }
 
-type Listed = { readonly port: number; readonly by: Json }
+type Listed = Tunnel & { readonly by: Json }
 
 type Remote = { readonly host: string; readonly user: string }
 
@@ -132,13 +133,35 @@ const namesItsMachine = (answer: Answer): boolean => answer.kind === "refused" &
 
 const stayUpOn = (machine: string, answers: readonly Answer[]): string => (answers.every(namesItsMachine) ? "stay up" : `stay up on ${placeWordsOf(machine)}`)
 
+const onPort = async (tend: Tend, port: number, action: () => Promise<Answer>): Promise<Answer> => {
+  const invalid = portRefusal(port)
+  if (invalid !== null) return invalid
+  if (tend.folder.kind === "refused") return refused("denied", tend.folder.why)
+  const held = await tend.world.files.lock(`${tend.folder.path}/${port}.lock`, "tunnels")
+  if (held.kind === "held") return refused("unreachable", `The tunnel on :${port} is changing. Try again when it finishes.`)
+  try {
+    return await action()
+  } finally {
+    await held.lock.release()
+  }
+}
+
+const closeOwned = async (tend: Tend, { port, pid, by }: Listed): Promise<Answer> => {
+  const kept = await tend.store.get(openerKey(port))
+  if (!isRecord(kept) || kept.by !== by || kept.pid !== pid) return done("unchanged", port)
+  const listed = await list(tend)
+  if (listed.kind !== "done") return listed
+  if (!listedIn(listed).some((one) => one.port === port && one.pid === pid && one.by === by)) return done("unchanged", port)
+  return close(tend, port)
+}
+
 const closeOpenedBy = async (tend: Tend, { tendy }: Ending): Promise<void> => {
   const machine = tunnelMachine(tend)
   if (machine === null) return
   const listed = await tend.onMachine(machine, LIST_HERE, {})
   if (listed.kind !== "done") throw new Error(`its tunnels ${stayUpOn(machine, [listed])}, because ${refusalWords(listed)}`)
-  const ports = listedIn(listed).filter((one) => one.by === tendy).map((one) => one.port)
-  const closed = await Promise.all(ports.map(async (port) => ({ port, answer: await tend.onMachine(machine, CLOSE_HERE, { port }) })))
+  const ports = listedIn(listed).filter((one) => one.by === tendy)
+  const closed = await Promise.all(ports.map(async ({ port, pid }) => ({ port, answer: await tend.onMachine(machine, CLOSE_OWNED_HERE, { port, pid, by: tendy }) })))
   const left = closed.filter((one) => one.answer.kind !== "done")
   if (left.length > 0) throw new Error(`its tunnels on ${left.map((one) => `:${one.port}`).join(", ")} ${stayUpOn(machine, left.map((one) => one.answer))}, because ${left.map((one) => refusalWords(one.answer)).join("; ")}`)
 }
@@ -178,13 +201,19 @@ export default defineToolkit({
       says: "Opens the tunnel on this machine and keeps who opened it; tunnels.tunnel runs it on the person's computer.",
       input: { ...portInput, by: { type: "string", description: "The Tendy that opens it, or an empty string when the person does." } },
       onlyReads: false,
-      call: async (tend, input) => portRefusal(input.port) ?? open(tend, input.port, input.by),
+      call: (tend, input) => onPort(tend, input.port, () => open(tend, input.port, input.by)),
     },
     closeHere: {
       says: "Stops the tunnel on a port on this machine; tunnels.closeTunnel runs it on the person's computer.",
       input: portInput,
       onlyReads: false,
-      call: async (tend, input) => portRefusal(input.port) ?? close(tend, input.port),
+      call: (tend, input) => onPort(tend, input.port, () => close(tend, input.port)),
+    },
+    closeOwnedHere: {
+      says: "Closes a tunnel only if the same Tendy still owns the process on this port.",
+      input: { ...portInput, pid: "number", by: "string" },
+      onlyReads: false,
+      call: (tend, input) => onPort(tend, input.port, () => closeOwned(tend, input)),
     },
     listHere: {
       says: "Every tunnel up on this machine, with who opened it; tunnels.list runs it on the person's computer.",

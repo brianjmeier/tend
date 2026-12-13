@@ -113,7 +113,7 @@ describe("tunnels.tunnel", () => {
     processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 4242\n", ""))
     expect(kindOf(await builder.call("tunnels.tunnel", { port: 3000 }))).toBe("done")
     expect(processes.ran().map((one) => one.program)).toEqual(["tunnel", "tunnel"])
-    expect(await builder.world.files.list("/")).toEqual([])
+    expect(await builder.world.files.list("/machines/local/toolkits/tunnels")).toEqual(["/machines/local/toolkits/tunnels/3000.lock"])
   })
 })
 
@@ -228,8 +228,8 @@ describe("where a tunnel opens", () => {
 
   test("no role picks an inner tool, and a Tendy that names one is refused", async () => {
     const { builder, processes } = withRemote()
-    const answers = await Promise.all(["tunnels.openHere", "tunnels.closeHere", "tunnels.listHere"].map((call) => builder.call(call, call === "tunnels.listHere" ? {} : { port: 3000, by: "" })))
-    expect(answers.map(kindOf)).toEqual(["denied", "denied", "denied"])
+    const answers = await Promise.all(["tunnels.openHere", "tunnels.closeHere", "tunnels.closeOwnedHere", "tunnels.listHere"].map((call) => builder.call(call, call === "tunnels.listHere" ? {} : { port: 3000, by: "" })))
+    expect(answers.map(kindOf)).toEqual(["denied", "denied", "denied", "denied"])
     expect(processes.ran()).toEqual([])
   })
 })
@@ -249,8 +249,22 @@ describe("when the Tendy that opened a tunnel ends", () => {
     await builder.call("tunnels.tunnel", { port: 5000 })
     const before = processes.ran().length
     await g.leave(opener!, { kind: "person" })
-    expect(processes.ran().slice(before).map((one) => one.args)).toEqual([["ls"], ["stop", "3000"], ["stop", "5000"]])
-    expect(g.record().ranOn.slice(3).map((one) => [one.machine, one.call, one.input])).toEqual([["local", "tunnels.listHere", {}], ["local", "tunnels.closeHere", { port: 3000 }], ["local", "tunnels.closeHere", { port: 5000 }]])
+    expect(processes.ran().slice(before).map((one) => one.args)).toEqual([["ls"], ["ls"], ["ls"], ["stop", "3000"], ["stop", "5000"]])
+    expect(g.record().ranOn.slice(3).map((one) => [one.machine, one.call, one.input])).toEqual([["local", "tunnels.listHere", {}], ["local", "tunnels.closeOwnedHere", { port: 3000, pid: 1, by: opener }], ["local", "tunnels.closeOwnedHere", { port: 5000, pid: 3, by: opener }]])
+  })
+
+  test("a stale ending reaching the endpoint after another opener leaves the new tunnel alone", async () => {
+    const { g, builder, processes } = withRemote()
+    if (builder.caller.who.kind !== "tendy") throw new Error("expected a builder")
+    const person = g.press(g.home)
+    processes.scriptArgs("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 7)\n", ""))
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 7\n", ""))
+    await builder.call("tunnels.tunnel", { port: 3000 })
+    const before = processes.ran().length
+    const stale = await person.call("tunnels.closeOwnedHere", { port: 3000, pid: 7, by: "t-previous" })
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 8\n", ""))
+    const replaced = await person.call("tunnels.closeOwnedHere", { port: 3000, pid: 7, by: builder.caller.who.tendy })
+    expect([stale.kind, replaced.kind, processes.ran().slice(before).some((one) => one.args[0] === "stop")]).toEqual(["done", "done", false])
   })
 
   test("a different process on the same port is neither claimed nor closed by the old opener", async () => {
