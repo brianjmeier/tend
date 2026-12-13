@@ -1,5 +1,6 @@
 import { defineToolkit, done, handedOn, placeWordsOf, refused, refusesNothing, succeeded, text, type Answer, type Ending, type Json, type Output, type Tend } from "tend"
 
+const PERSON_MACHINE = "local"
 const SCRIPT = "tunnels.script"
 const HOST = "tunnels.host"
 const USER = "tunnels.user"
@@ -76,8 +77,14 @@ const tunnelsIn = (stdout: string): Tunnel[] =>
 const open = async (tend: Tend, port: number, by: string): Promise<Answer> => {
   const ran = await runScript(tend, [String(port)])
   if (ran.kind === "refused") return ran.answer
-  const up = succeeded(ran.value) && /\bup \(PID \d+\)/.test(new TextDecoder().decode(ran.value.stdout))
-  return up ? keepOpener(tend, port, by) : refused("unreachable", `The tunnel on :${port} did not come up: ${said(ran.value)}`)
+  const pid = /\bup \(PID (\d+)\)/.exec(new TextDecoder().decode(ran.value.stdout))
+  if (!succeeded(ran.value) || pid === null) return refused("unreachable", `The tunnel on :${port} did not come up: ${said(ran.value)}`)
+  const listed = await runScript(tend, ["ls"])
+  if (listed.kind === "refused") return listed.answer
+  if (!succeeded(listed.value)) return refused("unreachable", `tunnel ls failed: ${said(listed.value)}`)
+  const found = tunnelsIn(new TextDecoder().decode(listed.value.stdout))
+  if (!found.some((one) => one.port === port && one.pid === Number(pid[1]))) return refused("unreachable", `The tunnel on :${port} did not stay up.`)
+  return keepOpener(tend, port, by)
 }
 
 const close = async (tend: Tend, port: number): Promise<Answer> => {
@@ -102,12 +109,12 @@ const list = async (tend: Tend): Promise<Answer> => {
   return done("tunnels", listed)
 }
 
-const NO_ROOT = "no Tendy is the root yet, so a tunnel has no machine to open on: tunnels open on the machine Home's Tendy runs on, the person's computer"
+const NO_ROOT = "no Tendy is the root yet, so a tunnel has no machine to open on: tunnels open on the person's computer"
 
-const rootMachine = (tend: Tend): string | null => tend.roster().entries.find((entry) => entry.parent === null)?.machine ?? null
+const tunnelMachine = (tend: Tend): string | null => tend.roster().entries.some((entry) => entry.parent === null) ? PERSON_MACHINE : null
 
-const onRoot = (tend: Tend, call: string, input: Json): Promise<Answer> => {
-  const machine = rootMachine(tend)
+const onComputer = (tend: Tend, call: string, input: Json): Promise<Answer> => {
+  const machine = tunnelMachine(tend)
   return machine === null ? Promise.resolve(refused({ kind: "unknown", closest: [] }, NO_ROOT)) : tend.onMachine(machine, call, input)
 }
 
@@ -122,7 +129,7 @@ const namesItsMachine = (answer: Answer): boolean => answer.kind === "refused" &
 const stayUpOn = (machine: string, answers: readonly Answer[]): string => (answers.every(namesItsMachine) ? "stay up" : `stay up on ${placeWordsOf(machine)}`)
 
 const closeOpenedBy = async (tend: Tend, { tendy }: Ending): Promise<void> => {
-  const machine = rootMachine(tend)
+  const machine = tunnelMachine(tend)
   if (machine === null) return
   const listed = await tend.onMachine(machine, LIST_HERE, {})
   if (listed.kind !== "done") throw new Error(`its tunnels ${stayUpOn(machine, [listed])}, because ${refusalWords(listed)}`)
@@ -149,19 +156,19 @@ export default defineToolkit({
       says: "When the person should open a server you run on the remote machine, forward its port: it answers the http://localhost:<port> that works on the person's computer. Give them that address, never the machine's own.",
       input: portInput,
       onlyReads: false,
-      call: async (tend, input) => portRefusal(input.port) ?? onRoot(tend, OPEN_HERE, { port: input.port, by: openerOf(tend) }),
+      call: async (tend, input) => portRefusal(input.port) ?? onComputer(tend, OPEN_HERE, { port: input.port, by: openerOf(tend) }),
     },
     closeTunnel: {
       says: "Stops the tunnel on a port; one that is not up is already closed.",
       input: portInput,
       onlyReads: false,
-      call: async (tend, input) => portRefusal(input.port) ?? onRoot(tend, CLOSE_HERE, { port: input.port }),
+      call: async (tend, input) => portRefusal(input.port) ?? onComputer(tend, CLOSE_HERE, { port: input.port }),
     },
     list: {
       says: "Every tunnel that is up, by port, with the Tendy that opened it (by), if one did.",
       input: {},
       onlyReads: true,
-      call: (tend) => onRoot(tend, LIST_HERE, {}),
+      call: (tend) => onComputer(tend, LIST_HERE, {}),
     },
     openHere: {
       says: "Opens the tunnel on this machine and keeps who opened it; tunnels.tunnel runs it on the person's computer.",
