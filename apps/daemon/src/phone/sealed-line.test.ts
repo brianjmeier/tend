@@ -25,7 +25,7 @@ import { relayHereIn } from "./test-support/relay-here"
 const RELAY = "https://relay.test"
 const APP = "the-app-credential"
 const FOLDER = "/daemon/phone"
-const DATA: Data = { roles: [], tendies: [], asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], descriptions: [], views: [], appearances: [], homesAway: [], moves: [], machineRoles: [] }
+const DATA: Data = { roles: [], tendies: [], asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], descriptions: [], views: [], appearances: [], homesAway: [], moves: [], machineRoles: [], snoozes: [], backyards: [] }
 const HEALTH: DaemonHealth = { status: "ready", instance: "instance-1", build: BuildId.spelled("phone-test.1"), startedAt: "2026-11-23T09:00:00.000Z" }
 const TOOL_ROW: Row = {
   n: 1,

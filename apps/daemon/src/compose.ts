@@ -107,6 +107,7 @@ import { startsByTheTool } from "../../../packages/tend/src/starting"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { fellBackWords, importedWords, keptWords, namedLandings, openBuildWriter, type PartKey } from "./state/index"
 import { openTendies, type Tendies } from "./tendies/index"
+import { snoozesShown } from "./tendies/snoozes"
 import { movesKept, movesOn } from "./tendies/moves"
 import { homeCopy } from "./tendies/home-copy"
 import { FAR_ZONE, zonesTold } from "./machines/zone"
@@ -496,7 +497,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       await settings.forget(tendy)
     },
     elsewhere: farEntries,
-    backyardsElsewhere: () => farListings.backyards(),
+    backyardsElsewhere: () => farListings.backyards().map((one) => one.garden),
     endedElsewhere: (tendy) => farListings.ended(tendy)?.name ?? null,
     unanswered: () => machines.reaches().filter((one) => !farListings.homeAnswered(one)),
     setAside: (tendy, by) => copy.setAside(tendy, by),
@@ -1392,7 +1393,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         return entry === undefined ? [] : [farLine(one, entry)]
       })
       const values = settings.listing(roster.roster().entries.map((entry) => entry.id))
-      const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), answered: asks.answered(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(heldIds()), views: viewing.asked(), roles: registry().roles(), offered: offeredIn(registry()), relayed: relayedTo(from), backyard: roster.backyard(), listed })
+      const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), answered: asks.answered(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(heldIds()), views: viewing.asked(), roles: registry().roles(), offered: offeredIn(registry()), relayed: relayedTo(from), backyard: roster.backyard(), snoozes: snoozesShown(roster.snoozes()), listed })
       return { kind: "answered", value: listing as unknown as Json }
     },
   }

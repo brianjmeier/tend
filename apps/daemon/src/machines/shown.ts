@@ -1,10 +1,11 @@
-import { markOf, type Automations, type GardenAutomations, type GardenRepository, type TendyId, type TendyLine } from "../../../../packages/protocol/src/index"
+import { markOf, type GardenBackyard, type Automations, type GardenAutomations, type GardenRepository, type TendyId, type TendyLine } from "../../../../packages/protocol/src/index"
 import { getTendy, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import type { MachineId } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 import { eachChange, type Pulse } from "../serve/pulse"
 import type { Placement, Tendies } from "../tendies/index"
+import { snoozesShown } from "../tendies/snoozes"
 import { joined } from "./joined"
 import type { FarTendy, Listed } from "./listings"
 import type { Host } from "./route"
@@ -16,7 +17,7 @@ export type Near = Pick<Data, "asks" | "answered" | "drawn" | "pages" | "threads
 
 export type ShownOptions = {
   readonly machine: MachineId
-  readonly tendies: Pick<Tendies, "root" | "roster" | "lines" | "data" | "known" | "placedOf" | "grewIn">
+  readonly tendies: Pick<Tendies, "root" | "roster" | "lines" | "data" | "known" | "placedOf" | "grewIn" | "snoozes" | "backyard">
   readonly far: Listed
   readonly elsewhere: () => readonly RosterEntry[]
   readonly report: Report
@@ -99,6 +100,10 @@ export const shown = ({ machine, tendies, far, elsewhere, report }: ShownOptions
     const at = climbed(tendy, grownOf)
     return at.kind === "on" ? { kind: "on", garden: at.parent ?? tendy } : { kind: "off" }
   }
+  const backyardHere = (): readonly GardenBackyard[] => {
+    const garden = tendies.backyard()
+    return garden === null ? [] : [{ machine, garden }]
+  }
   return {
     roster,
     above: (garden) => aboveBy(garden, placedOf),
@@ -128,6 +133,8 @@ export const shown = ({ machine, tendies, far, elsewhere, report }: ShownOptions
         machineRoles: [...own.machineRoles, ...far.roles()],
         homesAway: own.homesAway,
         moves: near.moves,
+        snoozes: [...snoozesShown(tendies.snoozes()), ...shownFar(far.snoozes(), (one) => one.garden)],
+        backyards: [...backyardHere(), ...shownFar(far.backyards(), (one) => one.garden)],
       }
     },
     host: (tendy) => {

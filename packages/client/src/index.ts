@@ -18,6 +18,8 @@ import {
   homeAway,
   moveWaiting,
   gardenAutomations,
+  gardenBackyard,
+  gardenSnooze,
   gardenRepository,
   nullable,
   PageId,
@@ -153,6 +155,8 @@ export const PARTS: Parts<Data> = {
   machineRoles,
   homesAway: homeAway,
   moves: moveWaiting,
+  snoozes: gardenSnooze,
+  backyards: gardenBackyard,
 }
 
 const listed = <D extends Lists>(parts: Parts<D>): Fields<D> => Object.fromEntries(Object.entries(parts).map(([part, item]) => [part, list(item as Decoder<unknown>)])) as unknown as Fields<D>

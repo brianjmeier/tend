@@ -7,6 +7,8 @@ import {
   decodeGardenBoard,
   decodeWith,
   GARDENER,
+  gardenBackyard,
+  gardenSnooze,
   machineEntry,
   pageFormat,
   regionOf,
@@ -51,7 +53,7 @@ export const dataContract = (name: string, make: () => Data): void => {
     })
 
     test("holds what the page draws and nothing more: a value a toolkit publishes reaches the page only as a reading of the Tendy whose board shows it", () => {
-      expect(Object.keys(data).sort()).toEqual(["answered", "appearances", "asks", "automations", "descriptions", "drawn", "homesAway", "machineRoles", "machines", "moves", "pages", "repositories", "roles", "tendies", "threads", "views", "waiting"])
+      expect(Object.keys(data).sort()).toEqual(["answered", "appearances", "asks", "automations", "backyards", "descriptions", "drawn", "homesAway", "machineRoles", "machines", "moves", "pages", "repositories", "roles", "snoozes", "tendies", "threads", "views", "waiting"])
     })
 
     test("no role, Tendy, ask, page, draw on a region or thread is held twice", () => {
@@ -76,6 +78,8 @@ export const dataContract = (name: string, make: () => Data): void => {
       data.pages.forEach((page) => expectDecodes(pageFormat, page.format))
       data.threads.forEach((each) => expectDecodes(thread, each))
       data.waiting.forEach((one) => expectDecodes(waitingCall, one))
+      data.snoozes.forEach((one) => expectDecodes(gardenSnooze, one))
+      data.backyards.forEach((one) => expectDecodes(gardenBackyard, one))
       data.machines.forEach((one) => expectDecodes(machineEntry, one))
     })
 

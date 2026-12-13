@@ -29,6 +29,7 @@ const EMBER = TendyId.spelled("t-ember")
 const REED = TendyId.spelled("t-reed")
 const STILL_SEDGE = TendyId.spelled("t-still-sedge")
 const PALE_RUSH = TendyId.spelled("t-pale-rush")
+export const BACKYARD = TendyId.spelled("t-backyard")
 
 const leaseRow = (tendy: TendyId, name: string, end: string, word: string, tone: RowTone, address: string | null): Json => ({
   id: tendy,
@@ -131,6 +132,7 @@ const NAMED: Readonly<Record<string, string>> = {
   "t-still-sedge": "Alder",
   "t-pale-rush": "Tansy",
   "t-hazel": "Hazel",
+  "t-backyard": "Backyard",
 }
 
 export const standInName = (id: TendyId): string => {
@@ -203,8 +205,20 @@ export const LEAD_DESCRIPTION = [
   "regions = Regions()",
 ].join("\n")
 
+export const SNOOZED_DESCRIPTION = [
+  'root = Stack("stack", [head, talk])',
+  "head = Head([strips])",
+  "strips = Strips()",
+  'asks = Asks("inside")',
+  'waiting = Proposals("asks")',
+  'talk = Conversation("Talk", [asks, waiting, gardens, regions])',
+  'gardens = Tendies("Snoozed here")',
+  "regions = Regions()",
+].join("\n")
+
 const describedAs = (tendy: Tendy): string => {
   if (tendy.parent === null) return HOME_DESCRIPTION
+  if (tendy.id === BACKYARD) return SNOOZED_DESCRIPTION
   if (tendy.role === GARDENER) return LEAD_DESCRIPTION
   return GARDEN_DESCRIPTION
 }
@@ -403,6 +417,8 @@ export const fixture = (): Data => ({
   machineRoles: ["local", "devbox"].map((machine) => ({ machine, roles: ROLES.map((role) => ({ ...role })) })),
   homesAway: [],
   moves: [],
+  snoozes: [],
+  backyards: [],
 })
 
 const LAST_HEARD = "2026-11-11T11:25:00.000Z"
@@ -516,6 +532,46 @@ export const waitsBehindDetailsFixture = (): Data => {
 }
 
 export const HAZEL = TendyId.spelled("t-hazel")
+
+export const ASK_PACE = AskId.spelled("ask-pace")
+
+export const SNOOZE_ENDS: At = "2026-11-13T09:00:00.000Z" as At
+
+const paceAsk = (): Ask => ({
+  id: ASK_PACE,
+  from: QUIET_HERON,
+  askedBy: "tendy",
+  key: "release-day",
+  holdsUp: "the release notes",
+  version: 1,
+  changes: [],
+  overdue: false,
+  argument: { kind: "none" },
+  context: "The release notes go out with Friday's release.",
+  questions: [
+    {
+      question: "Ship the notes with the release, or a day after?",
+      options: [
+        { label: "With the release", consequence: "They go out Friday at 9:00.", lean: true, whole: null },
+        { label: "A day after", consequence: "They go out Saturday.", lean: false, whole: null },
+      ],
+      several: false,
+      ownWords: "each option",
+      settings: null,
+    },
+  ],
+  wait: { kind: "blocks" },
+  raisedAt: "2026-11-11T10:30:00Z",
+  answerBy: "2026-11-11T11:00:00Z",
+  field: { kind: "choice" },
+})
+
+export const snoozedFixture = (): Data => {
+  const data = fixture()
+  const moved = data.tendies.map((tendy) => (tendy.id === QUIET_HERON ? { ...tendy, parent: BACKYARD, state: { kind: "waitingOnYou" as const, ask: ASK_PACE, since: "2026-11-11T10:30:00Z" } } : tendy))
+  const yard = tendyOf({ ...plant(BACKYARD, GARDENER, JUNIPER, { kind: "idle" }), board: shippedBoard("snoozed") })
+  return planted({ ...data, tendies: moved, asks: [...data.asks, paceAsk()], snoozes: [{ garden: QUIET_HERON, until: SNOOZE_ENDS }], backyards: [{ machine: "local", garden: BACKYARD }] }, [yard])
+}
 
 export const gardenerInsideFixture = (): Data => {
   const data = fixture()

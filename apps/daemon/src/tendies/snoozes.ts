@@ -1,4 +1,4 @@
-import { at, decodeWith, dict, hand, list, struct, text, TendyId, type After, type At, type Hand, type Json } from "../../../../packages/protocol/src/index"
+import { at, decodeWith, dict, hand, list, struct, text, TendyId, type After, type At, type GardenSnooze, type Hand, type Json } from "../../../../packages/protocol/src/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey } from "../state/index"
 
@@ -30,6 +30,8 @@ export const backyardIn = (doc: Doc): TendyId | null => {
   const read = decodeWith(TendyId, doc.part(BACKYARD))
   return read.kind === "decoded" ? read.value : null
 }
+
+export const snoozesShown = (snoozes: Snoozes): readonly GardenSnooze[] => [...snoozes].map(([garden, one]) => ({ garden, until: one.until }))
 
 export const snoozesPart = (snoozes: Snoozes): Json => Object.fromEntries([...snoozes].map(([garden, one]) => [garden, one as unknown as Json]))
 

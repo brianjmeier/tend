@@ -14,6 +14,8 @@ import {
   type OwnWords,
   type AskId,
   type GardenAutomations,
+  type GardenBackyard,
+  type GardenSnooze,
   type GardenRepository,
   type GardenBoard,
   type MachineEntry,
@@ -95,6 +97,8 @@ export type Data = {
   readonly machineRoles: readonly MachineRoles[]
   readonly homesAway: readonly HomeAway[]
   readonly moves: readonly MoveWaiting[]
+  readonly snoozes: readonly GardenSnooze[]
+  readonly backyards: readonly GardenBackyard[]
 }
 
 export const HOME_NAME = "Home"

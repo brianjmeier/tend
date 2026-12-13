@@ -18,6 +18,14 @@ const until = union<SnoozeUntil>({ preset: { preset }, at: { at: moment }, awake
 
 export const snoozing = struct<Snoozing>({ of: TendyId, until, why: text })
 
+export type GardenSnooze = { readonly garden: TendyId; readonly until: At }
+
+export const gardenSnooze = struct<GardenSnooze>({ garden: TendyId, until: at })
+
+export type GardenBackyard = { readonly machine: string; readonly garden: TendyId }
+
+export const gardenBackyard = struct<GardenBackyard>({ machine: text, garden: TendyId })
+
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR

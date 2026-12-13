@@ -1,4 +1,4 @@
-import { type GardenDescription, type ViewAsked, viewAsked, type MachineRoles, type RoleInfo, roleInfo, archivedLine, ask, answeredAsk, at, decodeGardenBoard, gardenDescription, listedComponent, reading, regionTrouble, standing, NO_STANDING, tendyHolds, decodeWith, filledSince, from, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type AnsweredAsk, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
+import { gardenSnooze, type GardenBackyard, type GardenSnooze, type GardenDescription, type ViewAsked, viewAsked, type MachineRoles, type RoleInfo, roleInfo, archivedLine, ask, answeredAsk, at, decodeGardenBoard, gardenDescription, listedComponent, reading, regionTrouble, standing, NO_STANDING, tendyHolds, decodeWith, filledSince, from, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type AnsweredAsk, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
 import { tendiesNamed, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
 import { sleep, type Ids, type MachineId, type Timers } from "../../../../packages/world/src/index"
@@ -39,6 +39,7 @@ export type FarListing = {
   readonly offered: FarOffered
   readonly relayed: Relayed | null
   readonly backyard: TendyId | null
+  readonly snoozes: readonly GardenSnooze[]
   readonly listed: ListedAt
 }
 
@@ -65,7 +66,8 @@ export type Listed = {
   offered(machine: MachineId): FarOffered | null
   keeping(what: KeptByTendy, id: string): MachineId | null
   relayable(): Relayed | null
-  backyards(): readonly TendyId[]
+  backyards(): readonly GardenBackyard[]
+  snoozes(): readonly GardenSnooze[]
 }
 
 export type Listings = Listed & {
@@ -111,7 +113,7 @@ const LISTED_SINCE = { troubles: [], components: [], holds: null, readings: null
 
 const NOTHING_OFFERED: FarOffered = { roles: [], toolkits: [], boards: [] }
 
-const LISTING_SINCE = { descriptions: [], views: [], roles: [], answered: [], offered: NOTHING_OFFERED, backyard: null } as const
+const LISTING_SINCE = { descriptions: [], views: [], roles: [], answered: [], offered: NOTHING_OFFERED, backyard: null, snoozes: [] } as const
 
 const farOffer = struct<FarOffer>({ id: text, name: text })
 
@@ -129,7 +131,7 @@ const drawn = drawnFromBefore(struct<Drawn>({ by: TendyId, region: RegionId, vie
 
 const drawnPage = struct<DrawnPage>({ tendy: TendyId, page: PageId, format: pageFormat, revision: whole })
 
-const listingFields = { live: list(farTendy), archived: list(archivedLine), settings: list(gardenValues), asks: list(ask), answered: list(answeredAsk), drawn: list(drawn), pages: list(drawnPage), threads: list(thread), descriptions: list(gardenDescription), views: list(viewAsked), roles: list(roleInfo), offered: farOffered, relayed: nullable(relayed), backyard: nullable(TendyId), listed: listedAt }
+const listingFields = { live: list(farTendy), archived: list(archivedLine), settings: list(gardenValues), asks: list(ask), answered: list(answeredAsk), drawn: list(drawn), pages: list(drawnPage), threads: list(thread), descriptions: list(gardenDescription), views: list(viewAsked), roles: list(roleInfo), offered: farOffered, relayed: nullable(relayed), backyard: nullable(TendyId), snoozes: list(gardenSnooze), listed: listedAt }
 
 export const farListing = filledSince(LISTING_SINCE, struct<FarListing>(listingFields))
 
@@ -148,6 +150,7 @@ export const listingOf = (listing: FarListing): FarListing => {
     threads: listing.threads.filter((one) => lists(one.tendy)),
     descriptions: listing.descriptions.filter((one) => lists(one.tendy)),
     views: listing.views.filter((one) => lists(one.garden)),
+    snoozes: listing.snoozes.filter((one) => lists(one.garden)),
   }
 }
 
@@ -178,7 +181,7 @@ type LinkRead = { readonly link: number; readonly heard: "down" | "unread" | "re
 
 const FIRST_LINK: LinkRead = { link: 0, heard: "down" }
 
-const UNREAD: FarListing ={ live: [], archived: [], settings: [], asks: [], answered: [], drawn: [], pages: [], threads: [], descriptions: [], views: [], roles: [], offered: NOTHING_OFFERED, relayed: null, backyard: null, listed: { instance: "", revision: 0 } }
+const UNREAD: FarListing ={ live: [], archived: [], settings: [], asks: [], answered: [], drawn: [], pages: [], threads: [], descriptions: [], views: [], roles: [], offered: NOTHING_OFFERED, relayed: null, backyard: null, snoozes: [], listed: { instance: "", revision: 0 } }
 
 export const listings = (options: ListingsOptions): Listings => {
   const { writer, clock, ids, report, touched, stopping, holdsRoot } = options
@@ -395,7 +398,8 @@ export const listings = (options: ListingsOptions): Listings => {
       return speaking.length === 1 ? valuesOf(speaking[0]!).find((one) => one.garden === garden)?.values ?? null : null
     },
     relayable: () => all().map(relayableIn).find((one) => one !== null) ?? null,
-    backyards: () => all().flatMap((listing) => (listing.backyard === null ? [] : [listing.backyard])),
+    backyards: () => [...held].flatMap(([machine, listing]) => (listing.backyard === null ? [] : [{ machine, garden: listing.backyard }])),
+    snoozes: () => all().flatMap((listing) => listing.snoozes),
     follow,
     homeAnswered: (machine) => {
       const { heard } = linkOf(machine)
