@@ -9,6 +9,7 @@ import { phoneHello, sealFingerprint } from "../../../../packages/protocol/src/s
 import { welcomed } from "../../../../packages/protocol/test-support/handshake"
 import { wireHealthPath, WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import { MARK_0_1_76 } from "./wire-0-1-76"
+import { fixture } from "../../../../packages/view/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { KeyPair, Serve } from "../../../../packages/world/src/index"
@@ -431,8 +432,8 @@ test("only an admitted phone registers its own push address and a token never ap
   side.owner.stop()
 })
 
-for (const previous of ["n6jqaehej3aug", "enliaz2yywdp6"]) {
-  test(`a phone built on ${previous}, from before push or before media shares, keeps its wire through pairing and receives the same rows`, async () => {
+for (const previous of ["cstacmnl6vuky", "5safrvgzu66na", "xpzxd3suzlxtm", "n6jqaehej3aug", "enliaz2yywdp6"]) {
+  test(`a phone built on ${previous}, before or after snoozes, keeps its wire through pairing and receives the same rows`, async () => {
     const side = await answering(HEALTH)
     const fingerprint = await side.fingerprint()
     const client = await side.phone(fingerprint)
@@ -464,8 +465,8 @@ test("a sleeping phone gets a sealed route for the asking Tendy after disconnect
   const from = TendyId.spelled("t-asking-builder")
   const notify = owner.notifyWhenIdle(() => false)
   const running: Promise<void>[] = []
-  notify(() => [], () => { throw new Error("nothing was open") })
-  notify(() => [{ from, id: AskId.spelled("ask-123"), changes: [], overdue: false }], (job) => running.push(job(new AbortController().signal)))
+  notify(() => DATA, () => { throw new Error("nothing was open") })
+  notify(() => ({ ...DATA, asks: [{ ...fixture().asks[0]!, from, id: AskId.spelled("ask-123"), changes: [], overdue: false }] }), (job) => running.push(job(new AbortController().signal)))
   fake.clock.advance(2000)
   await Promise.all(running)
   const request = fake.http.sent().find((one) => one.url === url)

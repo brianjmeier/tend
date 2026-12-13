@@ -1,4 +1,6 @@
 import type { Ask } from "../../../../packages/protocol/src/index"
+import { asksCalling } from "../../../../packages/view/src/calls"
+import type { Data } from "../../../../packages/view/src/index"
 import { ACTIVE_FOR_MS, sealTicket, type PushAddress } from "../../../../packages/protocol/src/notifications"
 import { sleep, type Clock, type World } from "../../../../packages/world/src/index"
 import type { Devices } from "./devices"
@@ -19,6 +21,7 @@ export type Own = (task: (signal: AbortSignal) => Promise<void>) => void
 const keyOf = (ask: PendingAsk): string => JSON.stringify([ask.from, ask.id, ask.changes.filter((one) => one.options === "changed").length, ask.overdue])
 
 export const notifications = (world: Pick<World, "crypto" | "random" | "clock">, subscribers: () => Devices | null, active: () => boolean, providers: Providers) => {
+  let known = new Set<string>()
   let pending = new Set<string>()
   let previous: Devices | null = null
 
@@ -39,16 +42,20 @@ export const notifications = (world: Pick<World, "crypto" | "random" | "clock">,
     throw new Error("A phone notification could not be delivered after three attempts.")
   }
 
-  return (read: () => readonly PendingAsk[], own: Own): void => {
+  return (read: () => Data, own: Own): void => {
     const store = subscribers()
     if (store === null || !store.list().some((device) => device.push.kind !== "off")) {
       previous = null
+      known.clear()
       pending.clear()
       return
     }
-    const now = new Map(read().map((ask) => [keyOf(ask), ask]))
-    const fresh = [...now].filter(([key]) => !pending.has(key))
-    pending = new Set(now.keys())
+    const data = read()
+    const calling = new Map(asksCalling(data).map((ask) => [keyOf(ask), ask]))
+    const fresh = [...calling].filter(([key]) => !known.has(key))
+    // Waking a garden neither creates a new question nor revives an alert cancelled by snoozing.
+    pending = new Set([...calling.keys()].filter((key) => !known.has(key) || pending.has(key)))
+    known = new Set(data.asks.map(keyOf))
     const starting = previous !== store
     previous = store
     if (starting || fresh.length === 0) return

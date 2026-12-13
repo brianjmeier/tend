@@ -59,9 +59,17 @@ const MEDIA_CALLS = ["shares.begin", "shares.append", "shares.complete", "shares
 
 const withoutCalls = (added: readonly string[]): string => wireMarkOf({ ...THIS_WIRE, calls: Object.fromEntries(Object.entries(THIS_WIRE.calls).filter(([name]) => !added.includes(name))) })
 
-test("each prior phone wire is this wire less only the calls added since, so serving it more calls breaks nothing it calls", () => {
+const BEFORE_SNOOZES = ["cstacmnl6vuky", "5safrvgzu66na", "xpzxd3suzlxtm"] as const
+
+test("each prior phone mark is derived from the data and calls that build read", () => {
   expect([withoutCalls(MEDIA_CALLS), withoutCalls([...MEDIA_CALLS, "phone.push", "person.activity", "shares.receive"])]).toEqual([BEFORE_MEDIA, BEFORE_PUSH])
-  expect(PRIOR_MARKS).toEqual(["n6jqaehej3aug", "enliaz2yywdp6"])
+  const generations = [[...MEDIA_CALLS, "phone.push", "person.activity", "shares.receive"], MEDIA_CALLS, []]
+  expect(generations.map((added) => wireMarkOf({
+    ...THIS_WIRE,
+    shapes: { ...WIRE_SHAPES, data: priorData },
+    calls: Object.fromEntries(Object.entries(THIS_WIRE.calls).filter(([name]) => !added.includes(name))),
+  }))).toEqual([...BEFORE_SNOOZES])
+  expect(PRIOR_MARKS).toEqual([...BEFORE_SNOOZES, "n6jqaehej3aug", "enliaz2yywdp6"])
 })
 
 test("a phone on a prior wire is told its own mark in health only on the wire the 0.1.76 answers are proven on", () => {
@@ -278,4 +286,27 @@ test("of every call the daemon keeps waiting on a link, a 0.1.76 phone hears of 
   const ids = KEPT_NAMES.flatMap((procedure, at) => (priorKept.includes(procedure) ? [`k-${at}`] : []))
   const lines = [wholeWaiting(calls), waitingChanged(2, calls.length, [...calls].reverse().map((one, at) => [at, one] as const))]
   expect(phoneHolds(await linesRead(WIRE_0_1_76.served("/v1/data/stream", linesOf([ndjson(lines)]))))).toEqual([ids, [...ids].reverse()])
+})
+
+test("0.1.77 and the early push and media builds keep tool details and waiting snoozes but read neither new data parts nor code mail", async () => {
+  const wires = phoneWires(WIRE_MARK)
+  const row = toolRow({}, null)[0]!
+  const about = { kind: "code", code: OWN, told: "mail" }
+  const page = { rows: [row, mailRow(2, about)], older: null, newer: null }
+  const expected = { ...page, rows: [row, mailRow(2, { kind: "nothing" })] }
+  const own = { ...currentData[0]!.waiting[0]!, from: { kind: "code", code: OWN } }
+  const waiting = [own, snoozed("s-1")]
+  const wholeLine = wholeWaiting(waiting)
+  const change = { kind: "changed", sequence: 2, parts: [{ part: "snoozes", length: 0, items: [] }] }
+  const live = { kind: "stand", epoch: "e-1", n: 0, page, open: opened.change.kind === "opened" ? [opened.change.open] : [], queued: [] }
+  for (const mark of BEFORE_SNOOZES) {
+    const wire = wires.prior(mark)
+    const then = await linesRead(wire.served("/v1/data/stream", linesOf([ndjson([wholeLine, change])])))
+    expect(then).toEqual(sequenced([{ kind: "whole", data: { ...priorData[0], waiting: [{ ...own, from: own.hand }, waiting[1]] } }, { kind: "changed", parts: [] }]) as unknown[])
+    expect(bodyOf(wire.served("/v1/rpc/tendies.transcript", whole(200, page)))).toEqual(expected)
+    expect(await linesRead(wire.served("/v1/live", linesOf([ndjson([live])])))).toEqual([{ ...live, page: expected }])
+  }
+  const current = wires.prior(BEFORE_PUSH)
+  expect(await linesRead(current.served("/v1/data/stream", linesOf([ndjson([wholeLine, change])])))).toEqual([wholeLine, change])
+  expect(bodyOf(current.served("/v1/rpc/tendies.transcript", whole(200, page)))).toEqual(page)
 })

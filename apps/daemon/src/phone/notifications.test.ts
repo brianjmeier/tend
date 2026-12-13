@@ -2,6 +2,8 @@ import { expect, test } from "bun:test"
 
 import { AskId, TendyId } from "../../../../packages/protocol/src/index"
 import { ACTIVE_FOR_MS, openTicket } from "../../../../packages/protocol/src/notifications"
+import { fixture } from "../../../../packages/view/src/fake"
+import type { Data } from "../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import { base64UrlOf } from "../../../../packages/protocol/src/keys"
 import { devices } from "./devices"
@@ -27,14 +29,16 @@ const scene = async () => {
   } }
   const dispatch = notifications(world, () => store, presence.active, sending)
   const tasks: Array<(signal: AbortSignal) => Promise<void>> = []
-  const changed = (asks: PendingAsk[]) => dispatch(() => asks, (job) => tasks.push(job))
+  const shown = (data: Data) => dispatch(() => data, (job) => tasks.push(job))
+  const data = fixture()
+  const changed = (asks: PendingAsk[]) => shown({ ...data, asks: asks.map((ask) => ({ ...data.asks[0]!, ...ask })) })
   const start = () => Promise.all(tasks.splice(0).map((job) => job(new AbortController().signal)))
   const drain = async () => {
     const work = start()
     clock.advance(3000)
     await work
   }
-  return { start, changed, drain, store, presence, delivered, clock, id, sending }
+  return { start, changed, shown, drain, store, presence, delivered, clock, id, sending }
 }
 
 test("a devbox pushes each fresh ask to the phone with no Mac, skips the opening set, and cancels answered questions", async () => {
@@ -89,4 +93,37 @@ test("a token refused by the provider is retired, without revoking the device", 
   s.changed([moss])
   await s.drain()
   expect(s.store.list().map((one) => one.push.kind)).toEqual(["off"])
+})
+
+test("push honours the snooze of the asking Tendy’s parent, including deadlines and the wake itself", async () => {
+  const s = await scene()
+  const data = fixture()
+  const ask = data.asks[0]!
+  const sleeping = [{ garden: moss.from, until: "2026-11-14T12:00:00.000Z" }]
+  s.shown({ ...data, asks: [], snoozes: sleeping })
+  s.shown({ ...data, asks: [ask], snoozes: sleeping })
+  await s.drain()
+  const overdue = { ...ask, overdue: true }
+  s.shown({ ...data, asks: [overdue], snoozes: sleeping })
+  await s.drain()
+  s.shown({ ...data, asks: [overdue], snoozes: [] })
+  await s.drain()
+  expect(s.delivered).toEqual([])
+  s.shown({ ...data, asks: [overdue, data.asks[1]!] })
+  await s.drain()
+  expect(s.delivered).toEqual([data.asks[1]!.from])
+})
+
+test("snoozing during the push grace period cancels delivery even when the garden wakes before the timer fires", async () => {
+  const s = await scene()
+  const data = fixture()
+  s.shown({ ...data, asks: [] })
+  s.shown(data)
+  const work = s.start()
+  s.shown({ ...data, snoozes: [{ garden: moss.from, until: "2026-11-14T12:00:00.000Z" }] })
+  s.shown(data)
+  s.clock.advance(3000)
+  await work
+  await s.drain()
+  expect(s.delivered).toEqual([])
 })

@@ -9,6 +9,7 @@ import type { Data } from "../../../../../../packages/view/src/index"
 import { EVERY_CALL, offeredBy } from "../../../../../../packages/view/src/offered"
 import { Surface } from "../../description"
 import { GARDEN_IN_VIEW } from "../../live"
+import { computedStyleOf, PHONE_LIGHT } from "../../../../test-support/drawn-style"
 import { frame, openMenu, tipSaid } from "../../../../test-support/dom"
 import { portsFor, windowFactsOn, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
 import { windowOf } from "../../window"
@@ -444,4 +445,10 @@ test("at Home on touch the trail is empty and folds away, so More sits beside Ho
   const { view } = drawnLive(GARDEN_HEAD, fixture())
   const strip = stripIn(view.container)
   expect([strip.querySelector("[data-head-trail]")!.childElementCount, strip.querySelector("[data-head-identity] [data-sprite]")?.getAttribute("data-sprite")]).toEqual([0, "home"])
+})
+
+test("the phone identity uses its 26 px title even after the desktop page heading changed", () => {
+  const { view } = drawnLive(GARDEN_HEAD, fixture())
+  const name = within(stripIn(view.container)).getByRole("heading", { level: 1 })
+  expect(computedStyleOf(name, PHONE_LIGHT).get("font-size")).toBe("26px")
 })

@@ -1523,7 +1523,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   ownTask(runtime.scope("serve"), "following whether the phone is on", report, (signal) => eachChange(changes, () => phoneHere.turn(phoneTurnOf(valueOf(settings.here(PHONE_ON)), valueOf(settings.here(PHONE_RELAY)), valueOf(settings.here(PHONE_RELAY_HERE)))), signal))
   const notify = phoneHere.notifyWhenIdle(presence.active)
   ownTask(runtime.scope("serve"), "following questions for paired phones", report, (signal) => eachChange(changes, async () => {
-    notify(() => joinedData().asks, (task) => ownTask(runtime.scope("serve"), "notifying a phone of a question", report, task))
+    notify(joinedData, (task) => ownTask(runtime.scope("serve"), "notifying a phone of a question", report, task))
   }, signal))
   await asks.resume()
   await proposals.resume()

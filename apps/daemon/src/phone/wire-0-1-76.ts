@@ -8,6 +8,8 @@ export const MARK_0_1_76 = "36q4hnmhriyto"
 // The wire these answers are worked out from. On any other, the door serves every phone its own wire, so an older phone is told it is out of date.
 export const PROVEN_ON = "t44dgbbybswtk"
 
+type Reader = "0.1.76" | "0.1.77"
+
 type ToolRow = Extract<TranscriptRow, { readonly kind: "tool" }>
 type ToolRowThen = Omit<ToolRow, "called" | "edits"> & { readonly edits: Pick<ToolRow["edits"], "files" | "cut"> }
 type AboutThen = Exclude<MailAbout, { readonly kind: "code" }>
@@ -40,33 +42,40 @@ const NOTHING_THEN: AboutThen = { kind: "nothing" }
 
 const aboutThen = (about: MailAbout): AboutThen => (about.kind !== "code" ? about : about.told === "fyi" ? FYI_THEN : NOTHING_THEN)
 
-const transcriptRowThen = (row: TranscriptRow): RowThen["row"] => {
-  if (row.kind === "tool") return { kind: "tool", tool: row.tool, input: row.input, output: row.output, outcome: row.outcome, cut: row.cut, edits: { files: row.edits.files, cut: row.edits.cut } }
+const transcriptRowThen = (reader: Reader, row: TranscriptRow): RowThen["row"] => {
+  if (reader === "0.1.76" && row.kind === "tool") return { kind: "tool", tool: row.tool, input: row.input, output: row.output, outcome: row.outcome, cut: row.cut, edits: { files: row.edits.files, cut: row.edits.cut } }
   if (row.kind === "mail") return { ...row, about: aboutThen(row.about) }
   return row
 }
 
 const sayThen = (say: QueuedSay): SayThen => ({ ...say, about: aboutThen(say.about) })
 
-const rowThen = (row: Row): RowThen => ({ n: row.n, at: row.at, row: transcriptRowThen(row.row) })
+const rowThen = (reader: Reader, row: Row): RowThen => ({ n: row.n, at: row.at, row: transcriptRowThen(reader, row.row) })
 
-const pageThen = (page: TranscriptPage): PageThen => ({ rows: page.rows.map(rowThen), older: page.older, newer: page.newer })
+const pageThen = (reader: Reader, page: TranscriptPage): PageThen => ({ rows: page.rows.map((row) => rowThen(reader, row)), older: page.older, newer: page.newer })
 
-const aboveThen = (said: Above): AboveThen => (said.kind === "read" ? { ...said, rows: said.rows.map(rowThen) } : said)
+const aboveThen = (reader: Reader, said: Above): AboveThen => (said.kind === "read" ? { ...said, rows: said.rows.map((row) => rowThen(reader, row)) } : said)
 
 const openThen = (open: OpenItem): OpenThen => (open.kind === "tool" ? { kind: "tool", item: open.item, tool: open.tool, input: open.input, output: open.output } : open)
 
 const grownThen = (grown: Grown): GrownThen => (grown.kind === "called" ? NOTHING_GREW : grown)
 
-const changeThen = (change: LiveChange): ChangeThen => {
-  if (change.kind === "row") return { kind: "row", row: rowThen(change.row) }
+const changeThen = (reader: Reader, change: LiveChange): ChangeThen => {
+  if (change.kind === "row") return { kind: "row", row: rowThen(reader, change.row) }
   if (change.kind === "opened") return { kind: "opened", open: openThen(change.open) }
   if (change.kind === "grew") return { kind: "grew", item: change.item, grown: grownThen(change.grown) }
   if (change.kind === "queued") return { kind: "queued", queued: change.queued.map(sayThen) }
   return change
 }
 
-const lineThen = (line: LiveLine): LineThen => (line.kind === "stand" ? { ...line, page: pageThen(line.page), open: line.open.map(openThen), queued: line.queued.map(sayThen) } : { kind: "change", n: line.n, change: changeThen(line.change) })
+const lineThen = (reader: Reader, line: LiveLine): LineThen | LiveLine => {
+  if (line.kind === "stand") {
+    const open = reader === "0.1.76" ? line.open.map(openThen) : line.open
+    return { ...line, page: pageThen(reader, line.page), open, queued: line.queued.map(sayThen) }
+  }
+  if (reader === "0.1.77" && (line.change.kind === "opened" || line.change.kind === "grew")) return line
+  return { kind: "change", n: line.n, change: changeThen(reader, line.change) }
+}
 
 const decodedAs = <T>(decoder: Decoder<T>, what: string, value: unknown): T => {
   const read = decodeWith(decoder, value)
@@ -85,7 +94,7 @@ const wholeThen =
     return { ...served, body: encoder.encode(JSON.stringify(adapt(new TextDecoder().decode(served.body)))) }
   }
 
-const liveLineThen = (text: string): string => `${JSON.stringify(lineThen(readAs(liveLine, "a line of changes", text)))}\n`
+const liveLineThen = (reader: Reader) => (text: string): string => `${JSON.stringify(lineThen(reader, readAs(liveLine, "a line of changes", text)))}\n`
 
 const PARTS_SINCE: readonly (keyof Data)[] = ["snoozes", "backyards"]
 
@@ -93,28 +102,28 @@ const readThen = (part: string): boolean => !PARTS_SINCE.some((one) => one === p
 
 const KEPT_THEN: readonly KeptName[] = ["settings.write", "boards.propose", "boards.drop", "boards.keep", "tendies.end", "tendies.say", "tendies.takeRole", "tendies.rename", "tendies.move", "tendies.answerMove", "tendies.order", "tendies.pin", "tendies.unpin", "asks.answer", "asks.dismiss", "comments.send", "comments.reply", "comments.resolve", "comments.delete", "comments.clear", "mail.deliver"]
 
-const waitingThen = (item: unknown): readonly WaitingCall[] => {
+const waitingThen = (reader: Reader) => (item: unknown): readonly WaitingCall[] => {
   const call = decodedAs(waitingCall, "a call waiting on a link", item)
-  if (!KEPT_THEN.includes(call.procedure)) return []
+  if (!KEPT_THEN.includes(call.procedure) && !(reader === "0.1.77" && call.procedure === "tendies.snooze")) return []
   return [call.from.kind === "code" ? { ...call, from: call.hand } : call]
 }
 
 const WAITING: keyof Data = "waiting"
 
-const dataThen = (now: Lists): Lists => Object.fromEntries(Object.entries(now).flatMap(([part, items]) => (readThen(part) ? [[part, part === WAITING ? items.flatMap(waitingThen) : items]] : [])))
+const dataThen = (reader: Reader, now: Lists): Lists => Object.fromEntries(Object.entries(now).flatMap(([part, items]) => (readThen(part) ? [[part, part === WAITING ? items.flatMap(waitingThen(reader)) : items]] : [])))
 
 const anything: Decoder<unknown> = { decode: (value) => value }
 
 const partsOf = (parts: readonly string[]): Parts<Lists> => Object.fromEntries(parts.map((part) => [part, anything]))
 
-const dataLinesThen = (): ((text: string) => string) => {
+const dataLinesThen = (reader: Reader) => (): ((text: string) => string) => {
   let held: Lists | null = null
   let sent: Texts | null = null
   return (text) => {
     const line = readAs(dataLine, "a line of the data stream", text)
     const applied = appliedTo(held, line, partsOf(Object.keys(line.kind === "whole" ? line.data : (held ?? {}))))
     if (applied.kind === "refused") throw new Error(`a line of the data stream does not apply to what it changes: ${applied.why}`)
-    const then = textsOf(dataThen(applied.document))
+    const then = textsOf(dataThen(reader, applied.document))
     const said = lineBetween(line.kind === "whole" ? null : sent, then, line.sequence)
     held = applied.document
     sent = then
@@ -143,17 +152,22 @@ const streamThen =
 
 export const healthFor = (mark: string) => wholeThen((text) => ({ ...readAs(health, "the daemon's health", text), wire: mark }))
 
-const ANSWERED: Readonly<Record<string, (served: Served) => Served>> = {
-  [HEALTH_PATH]: healthFor(MARK_0_1_76),
-  "/v1/rpc/tendies.transcript": wholeThen((text) => pageThen(readAs(transcriptPage, "a page of a transcript", text))),
-  "/v1/rpc/tendies.above": wholeThen((text) => aboveThen(readAs(above, "the rows above a fork", text))),
-  "/v1/live": streamThen(() => liveLineThen),
-  "/v1/data/stream": streamThen(dataLinesThen),
+const beforeSnoozes = (reader: Reader, mark: string): PhoneWire => {
+  const answers: Readonly<Record<string, (served: Served) => Served>> = {
+    [HEALTH_PATH]: healthFor(mark),
+    "/v1/rpc/tendies.transcript": wholeThen((text) => pageThen(reader, readAs(transcriptPage, "a page of a transcript", text))),
+    "/v1/rpc/tendies.above": wholeThen((text) => aboveThen(reader, readAs(above, "the rows above a fork", text))),
+    "/v1/live": streamThen(() => liveLineThen(reader)),
+    "/v1/data/stream": streamThen(dataLinesThen(reader)),
+  }
+  return {
+    served: (path, served) => {
+      const adapt = declaredIn(answers, path)
+      return adapt === null || served.status !== 200 ? served : adapt(served)
+    },
+  }
 }
 
-export const WIRE_0_1_76: PhoneWire = {
-  served: (path, served) => {
-    const adapt = declaredIn(ANSWERED, path)
-    return adapt === null || served.status !== 200 ? served : adapt(served)
-  },
-}
+export const WIRE_0_1_76 = beforeSnoozes("0.1.76", MARK_0_1_76)
+
+export const preSnoozeWire = (mark: string): PhoneWire => beforeSnoozes("0.1.77", mark)

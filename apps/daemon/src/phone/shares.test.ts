@@ -33,6 +33,7 @@ const receiving = (id: string, answer: Answer, received: Received[]) =>
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
 
@@ -141,6 +142,7 @@ const takingFiles = (id: string, answer: Answer, received: Received[]) =>
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
 

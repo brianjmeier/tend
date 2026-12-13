@@ -318,6 +318,9 @@
   --text-figure: 26px;
   --text-figure--line-height: 1.2;
   --text-figure--letter-spacing: -0.01em;
+  --text-garden-title: 26px;
+  --text-garden-title--line-height: 1.1;
+  --text-garden-title--letter-spacing: -0.018em;
   --container-plot: 252px;
   --container-reading: 720px;
   --container-column: 13.75rem;
@@ -734,7 +737,6 @@
 }
 
 :root:is([data-phone], [data-tablet]) {
-  --text-garden-title: 26px;
   --text-page-heading: 21px;
   --text-pane-title: 18px;
   --text-pane-title--line-height: 1.25;
