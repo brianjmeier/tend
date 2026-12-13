@@ -137,6 +137,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
       return work()
     },
     listened: () => {},
+    listening: () => [],
     automations: () => "on",
     root: () => HOME,
     onMachine: async () => refused("unreachable", "no tool runs on another machine in this test"),

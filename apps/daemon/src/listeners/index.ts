@@ -6,13 +6,13 @@ import { sourceName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import type { Isolate, MadeBy, Roster, RosterEntry, TendyLookup } from "../../../../packages/tend/src/ports"
 import { keptWords, readSource, runThen, runWhen, TOOL_DEADLINE_MS, wordsOf, type Look, type Opening, type Tend } from "../../../../packages/tend/src/tend"
 import { heldAfter, mayReadAgain, nextReadAt, notShownWords, type HeldRead } from "../../../../packages/tend/src/source-reads"
-import type { ListenerSource } from "../../../../packages/tend/src/work"
+import type { ListenerHeld, ListenerSource } from "../../../../packages/tend/src/work"
 import { stampOf, within, type World } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
 import { toolkitsInUse, type Registry } from "../registry/index"
 import type { From } from "../runtime/index"
 import { partKey } from "../runtime/stores"
-import { lookPart, ranIn, ranJson, writtenBy, writtenRanPart, type Failed, type Ran } from "../runtime/written"
+import { lookPart, ranIn, ranJson, writtenBy, writtenHeld, writtenRanPart, type Failed, type Ran } from "../runtime/written"
 import type { Report } from "../scope/task"
 import type { Shown } from "../boards/index"
 import type { Doc, PartKey, Writer } from "../state/index"
@@ -45,6 +45,7 @@ export type Listeners = {
   published(): readonly PublishedLine[]
   readings(garden: TendyId, sources: readonly SourceBinding[]): readonly Reading[]
   ran(tendy: TendyId): readonly ListenerRan[]
+  written(tendy: TendyId): readonly ListenerHeld[]
   reload(): void
   changed(): void
   boardsChanged(): void
@@ -120,9 +121,11 @@ const isolated = async (isolate: Isolate, source: string, tend: Tend, args: read
   return ran.value
 }
 
+const writtenKey = (tendy: TendyId, source: ListenerSource): string => `written:${tendy}:${source.id}:${JSON.stringify([source.every, source.when, source.then])}`
+
 const writing = (entry: RosterEntry, source: ListenerSource, isolate: Isolate): Listening => ({
   kind: "listener",
-  key: `written:${entry.id}:${source.id}:${JSON.stringify([source.every, source.when, source.then])}`,
+  key: writtenKey(entry.id, source),
   named: source.id,
   looker: { kind: "tendy", entry, from: { kind: "written" } },
   every: source.every,
@@ -213,9 +216,9 @@ export const listeners = (options: ListenersOptions): Listeners => {
   const recent = new Map<string, Recent>()
   let stopped = false
 
-  const ranOf = (unit: Listening): Ran => recent.get(unit.key)?.ran ?? ranIn(writer.doc().part(unit.ran))
+  const ranOf = (unit: Pick<Listening, "key" | "ran">): Ran => recent.get(unit.key)?.ran ?? ranIn(writer.doc().part(unit.ran))
 
-  const dueOf = (unit: Listening): number | null => {
+  const dueOf = (unit: Pick<Listening, "key" | "part">): number | null => {
     const kept = recent.get(unit.key)?.due ?? writer.doc().part(unit.part)
     return typeof kept === "number" ? kept : null
   }
@@ -528,6 +531,11 @@ export const listeners = (options: ListenersOptions): Listeners => {
     published: () => [...everyone].flatMap(([name, one]): readonly PublishedLine[] => (one.held.read.kind === "failed" ? [] : [{ name, value: one.held.read.value, at: one.held.read.at }])),
     readings: readingsOf,
     ran: (tendy) => [...units.values()].flatMap((unit) => (unit.kind === "listener" && unit.looker.entry.id === tendy ? [ranShown(unit, ranOf(unit))] : [])),
+    written: (tendy) =>
+      writtenBy(writer.doc(), tendy).map((source) => {
+        const unit = { key: writtenKey(tendy, source), ran: writtenRanPart(tendy, source.id), part: lookPart(tendy, source.id) }
+        return writtenHeld(source, ranOf(unit), dueOf(unit), automations(tendy) === "on")
+      }),
     reload,
     changed: () => follow(lookup.now()),
     boardsChanged: showing,

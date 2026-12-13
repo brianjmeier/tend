@@ -449,6 +449,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     comments: commenting,
     held: (_name, work) => work(),
     listened: () => looking.changed(),
+    listening: (tendy) => looking.written(tendy),
     automations: lit,
     root: roster.root,
     onMachine: (_machine, within, call, input, signal) => calls.run(within, call, input, signal),

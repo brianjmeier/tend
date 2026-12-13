@@ -61,9 +61,4 @@ export const writtenBy = (doc: Doc, tendy: TendyId): readonly ListenerSource[] =
     })
 }
 
-export const heldBy = (doc: Doc, tendy: TendyId, looking: boolean): readonly ListenerHeld[] =>
-  writtenBy(doc, tendy).map((source) => {
-    const ran = ranIn(doc.part(writtenRanPart(tendy, source.id)))
-    const since = doc.part(lookPart(tendy, source.id))
-    return { ...source, looks: ran.looks, last: lastOf(ran), next: looking && typeof since === "number" ? stampOf(since + source.every) : null }
-  })
+export const writtenHeld = (source: ListenerSource, ran: Ran, due: number | null, looking: boolean): ListenerHeld => ({ ...source, looks: ran.looks, last: lastOf(ran), next: looking && due !== null ? stampOf(due + source.every) : null })

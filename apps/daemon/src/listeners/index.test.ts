@@ -250,6 +250,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     comments: { deliver: async () => refused("unreachable", "no comments in this test"), reply: async () => refused("unreachable", "no comments in this test"), resolve: async () => refused("unreachable", "no comments in this test"), threads: () => [] },
     held: (_name, work) => work(),
     listened: () => schedule.changed(),
+    listening: (tendy) => schedule.written(tendy),
     automations: setup.automations,
     root: setup.root,
     onMachine: async () => refused("unreachable", "no tool runs on another machine in this test"),
@@ -1745,6 +1746,20 @@ describe("a listener a Tendy writes for itself", () => {
     expect([await own(d, fern).store.get("seen"), await own(d, moss).store.keys()]).toEqual(["green", []])
     expect([d.told, d.reports]).toEqual([[], []])
     await d.stop()
+  })
+
+  test("listed by its Tendy after looks that land nothing, it counts every look and names its last look and its next due time", async () => {
+    const d = await wearing(quietCode(), [fern], YOLO)
+    const r = ran()
+    storing(d, r)
+    await own(d, fern).listen(LISTENER)
+    await stepped(d, MINUTE)
+    const before = d.commits()
+    await stepped(d, 3 * MINUTE)
+    const listed = own(d, fern).listeners()
+    await d.stop()
+    expect([r.whens.length, d.commits() - before]).toEqual([4, 0])
+    expect(listed).toEqual([{ ...LISTENER, id: LISTENER.id as never, looks: 4, last: { answered: "nothing", at: stampOf(FAKE_START + 4 * MINUTE) }, next: stampOf(FAKE_START + 5 * MINUTE) }])
   })
 
   test("each record says what its listener belongs to: a toolkit the Tendy's role picks, the role itself, or the Tendy that wrote it", async () => {

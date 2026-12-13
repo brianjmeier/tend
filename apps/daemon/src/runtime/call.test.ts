@@ -463,6 +463,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     },
     held: (_name, work) => work(),
     listened: () => {},
+    listening: () => [],
     automations: () => "on",
     root: () => c.root,
     onMachine: async (machine, _within, call, input) => {

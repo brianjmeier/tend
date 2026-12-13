@@ -47,7 +47,7 @@ import type { Report } from "../scope/task"
 import { PART_KEY_LONGEST, type Claim, type PartKey, type Writer } from "../state/index"
 import type { WorktreeActs } from "../worktrees/acts"
 import { ASK_AGAIN_MS } from "../machines/waiting"
-import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src/work"
+import { briefRefusal, type ListenerHeld, type ListenerSource } from "../../../../packages/tend/src/work"
 import { givenRoleRefusal, notOnRoster, programToolRefusal, stillHeld, type Forking, type Holding } from "../../../../packages/tend/src/holding"
 import { chooserRefusal, repositoryOf } from "../../../../packages/tend/src/repository"
 import type { Describing } from "../../../../packages/tend/src/describe"
@@ -62,7 +62,7 @@ import { ASKED, type Made } from "../serve/index"
 import { onceOf, startedAgain, type Once, type StartedOnce } from "../../../../packages/tend/src/once"
 import { partKey, partKeyIn, storeOver } from "./stores"
 import { openRecentCalls } from "./calls"
-import { heldBy, LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
+import { LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
 
 export type RuntimeOptions = {
   readonly world: World
@@ -131,6 +131,7 @@ export type RuntimeOptions = {
   readonly comments: Pick<Comments, "deliver" | "reply" | "resolve" | "threads">
   readonly held: Diagnostics["held"]
   readonly listened: () => void
+  readonly listening: (tendy: TendyId) => readonly ListenerHeld[]
   readonly automations: (tendy: TendyId) => Automations
   readonly root: () => TendyId | null
   readonly startable: () => readonly Startable[]
@@ -223,7 +224,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, end, moveReading, readingOf, rename, proposeDeletion, archived, above, endedBy, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, automations, root, onMachine, give, raiseOn, offer, offered, troubles, openAsks } = options
+  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, end, moveReading, readingOf, rename, proposeDeletion, archived, above, endedBy, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, listening, automations, root, onMachine, give, raiseOn, offer, offered, troubles, openAsks } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -544,7 +545,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     code: () => code(),
     listen: (tend, source) => listen(tend.caller, source),
     unlisten: (tend, id) => unlisten(tend.caller, id),
-    listeners: (tend) => asTendy(tend.caller, [], (tendy) => heldBy(writer.doc(), tendy, automations(tendy) === "on")),
+    listeners: (tend) => asTendy(tend.caller, [], listening),
     push: async (tend, by, push) => worktree.push(by, push, tend.signal),
     squash: async (tend, by, base, message) => worktree.squash(by, base, message, tend.signal),
     land: async (tend, by) => worktree.land(by, tend.signal),
