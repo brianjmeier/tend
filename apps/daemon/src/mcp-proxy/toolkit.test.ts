@@ -113,6 +113,7 @@ const kettle = defineToolkit({
   id: "kettle",
   name: "Kettle",
   needs: "Needs nothing beside it.",
+  results: [],
   settings: [],
   secrets: [],
   tools: {
@@ -138,6 +139,7 @@ const shed = defineToolkit({
   id: "shed",
   name: "Shed",
   needs: "Needs nothing beside it.",
+  results: [],
   settings: [],
   secrets: [],
   tools: { peek: { says: "Peek at the tables.", input: {}, onlyReads: true, call: async (tend) => tend.proxied("list_tables", {}) } },

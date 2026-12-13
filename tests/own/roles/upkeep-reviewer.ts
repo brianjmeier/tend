@@ -1,6 +1,6 @@
 import { defineRole } from "tend"
 
-const ROLE_WORDS = "Your brief says whose work you review, at which commit your checkout stands, and what it is for: read it whole before you start, and leave your review with review.post. When the Builder hands in again, the new work comes to you with your earlier findings: check each of them again at the new head."
+const ROLE_WORDS = "Your brief says whose work you review, at which commit your checkout stands, and what it is for: read it whole before you start, and leave your review with review.post. When the work is handed in again, it comes to you with your earlier findings: check each of them again at the new head."
 
 export default defineRole({
   id: "upkeep-reviewer",

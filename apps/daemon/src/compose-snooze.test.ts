@@ -54,6 +54,7 @@ export default defineToolkit({
   id: "reads",
   name: "Reads",
   needs: "Needs nothing beside it.",
+  results: [],
   settings: [],
   secrets: [],
   tools: { rules: { says: "The Safety rules the caller runs under.", input: {}, onlyReads: true, call: async (tend) => done("rules", tend.items("safety-rules.rules") as never) } },

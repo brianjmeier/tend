@@ -47,6 +47,7 @@ describe("a pass", () => {
       id: "github",
       name: "GitHub",
       needs: github.needs,
+      results: [],
       settings: [],
       secrets: [],
       tools: {
