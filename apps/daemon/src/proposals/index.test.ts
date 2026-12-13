@@ -83,6 +83,7 @@ const bench = async (names: readonly string[]): Promise<Bench> => {
     pageWords: () => null,
     program: async () => ({ kind: "taken" }),
     programAsks: (async function* () {})(),
+    wakes: () => null,
     touched: () => {},
     inName: { proposal: proposals, safety: proposals, reminder: proposals },
     report: (what) => {

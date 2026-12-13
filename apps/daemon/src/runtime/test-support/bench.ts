@@ -341,7 +341,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     report,
   })
   const typed = secretHandles(world)
-  const askOpening = await openAsks({ world, writer, lookup, mail: send, hold: (tendy, garden, id, words) => typed.hold({ tendy, garden, id }, words), picked: (tendy, picks, at) => talks.picked(tendy, picks, at), resume: (tendy) => roster.resume(tendy, PERSON), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, inName: { proposal: proposals, safety: refusedHeld, reminder: refusedHeld }, report, life: life.signal })
+  const askOpening = await openAsks({ world, writer, lookup, mail: send, hold: (tendy, garden, id, words) => typed.hold({ tendy, garden, id }, words), picked: (tendy, picks, at) => talks.picked(tendy, picks, at), resume: (tendy) => roster.resume(tendy, PERSON), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, wakes: () => null, inName: { proposal: proposals, safety: refusedHeld, reminder: refusedHeld }, report, life: life.signal })
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
   asking = asks

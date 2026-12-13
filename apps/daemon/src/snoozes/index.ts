@@ -32,6 +32,7 @@ export type Snoozer = {
   wakeDue(): Promise<void>
   follow(signal: AbortSignal): Promise<void>
   roleFollows(): Promise<void>
+  wakes(tendy: TendyId): { readonly name: string; readonly when: string } | null
 }
 
 type Asked = { readonly id: string; readonly by: TendyId; readonly of: TendyId; readonly until: At | null; readonly why: string; readonly at: At }
@@ -314,6 +315,10 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
     roleFollows: async () => {
       const taken = await roster.backyardTakes(options.role())
       if (taken.kind === "refused") report("giving the Backyard the role its setting chooses", new Error(taken.refusal.why))
+    },
+    wakes: (tendy) => {
+      const self = getTendy(joined(), tendy)
+      return self === null || self.snooze.kind !== "snoozed" ? null : { name: nameOf(self.snooze.with), when: when(self.snooze.until) }
     },
   }
 }

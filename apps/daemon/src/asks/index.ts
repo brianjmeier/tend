@@ -92,6 +92,10 @@ export const STARTED_AGAIN = "Tend started again, and no turn was left waiting o
 
 export const PAST_DEADLINE = "Its program's deadline passed with no answer, so it was dismissed."
 
+const SAFE_CHOICE = "Where a choice is safe and can be undone, revise this ask with wait assumption naming it, and go on; where none is, wait."
+
+export const asleepWaitsFor = (wake: Wake, what: string, wait: Ask["wait"]): string => [`the person, who sees ${what} when ${wake.name} wakes at ${wake.when}.`, ...(wait.kind === "blocks" ? [SAFE_CHOICE] : [])].join(" ")
+
 const ASKED_IN_WORDS = "it asked for words alone, and every question now offers options the person picks and writes under: ask again with options"
 
 const TEND_NAME = "Tend"
@@ -110,6 +114,8 @@ export const takenOf = (refused: Refusal | null): Taken => (refused === null ? {
 
 export type Stated = Omit<Trouble, "questions"> & { readonly questions: readonly StatedQuestion[] }
 
+export type Wake = { readonly name: string; readonly when: string }
+
 export type AsksOptions = {
   readonly world: Pick<World, "clock" | "ids">
   readonly writer: Writer
@@ -123,6 +129,7 @@ export type AsksOptions = {
   readonly program: (tendy: TendyId, asked: Asked["id"], answer: AskAnswer) => Promise<AskTaken>
   readonly programAsks: AsyncIterable<TendyTurnEvent>
   readonly touched: () => void
+  readonly wakes: (tendy: TendyId) => Wake | null
   readonly inName: Readonly<Record<RaisedInName, InName>>
   readonly report: Report
   readonly life: AbortSignal
@@ -645,13 +652,18 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     return queued(waitsFor, { kind: "asks", asks: [id] })
   }
 
-  const raising = async (tendy: TendyId, raised: Raised, raisedBy: RaisedBy, askedBy: AskedBy): Promise<Answer> => {
-    if (lacksOptions(raised.questions)) return refused("invalid", NO_OPTIONS)
-    const { key, holdsUp, context, questions, wait, answerBy, argument, field } = raised
-    return opening(tendy, { askedBy, key, holdsUp, argument, context, questions, wait, answerBy, field }, raisedBy, null, "the person to answer")
+  const waitsForOwn = (tendy: TendyId, what: string, wait: Ask["wait"], awake: string): string => {
+    const wake = options.wakes(tendy)
+    return wake === null ? awake : asleepWaitsFor(wake, what, wait)
   }
 
-  const raisedByCode = (tendy: TendyId, raised: Omit<Raised, "argument">, by: RaisedAs): Promise<Answer> => raising(tendy, { ...raised, argument: { kind: "none" } }, "code", by)
+  const raising = async (tendy: TendyId, raised: Raised, raisedBy: RaisedBy, askedBy: AskedBy, waitsFor: string): Promise<Answer> => {
+    if (lacksOptions(raised.questions)) return refused("invalid", NO_OPTIONS)
+    const { key, holdsUp, context, questions, wait, answerBy, argument, field } = raised
+    return opening(tendy, { askedBy, key, holdsUp, argument, context, questions, wait, answerBy, field }, raisedBy, null, waitsFor)
+  }
+
+  const raisedByCode = (tendy: TendyId, raised: Omit<Raised, "argument">, by: RaisedAs): Promise<Answer> => raising(tendy, { ...raised, argument: { kind: "none" } }, "code", by, "the person to answer")
 
   const raiseAs = (tendy: TendyId, raised: Trouble, by: RaisedAs): Promise<Answer> => serial(() => raisedByCode(tendy, { ...raised, questions: raised.questions.map(raisedQuestion) }, by))
 
@@ -706,7 +718,8 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       if (same !== null) return refused("invalid", REVISE_THE_ASK(asked.key, same.ask.id))
       const pageless = argumentRefusal(tendy, asked.argument)
       if (pageless !== null) return pageless
-      return raising(tendy, raisedOf(asked), "itself", "tendy")
+      const raised = raisedOf(asked)
+      return raising(tendy, raised, "itself", "tendy", waitsForOwn(tendy, "it", raised.wait, "the person to answer"))
     })
 
   const raise = (by: Hand, asked: Raising): Promise<Answer> => (by.kind === "tendy" ? raiseOwn(by.tendy, asked) : Promise.resolve(refused("denied", "an ask is raised by a Tendy, as its own")))
@@ -720,7 +733,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       const pageless = argumentRefusal(by.tendy, revision.argument)
       if (pageless !== null) return pageless
       await revisedTo(part, revision)
-      return queued("the person to answer the changed question", { kind: "asks", asks: [part.ask.id] })
+      return queued(waitsForOwn(by.tendy, "the changed question", revision.wait, "the person to answer the changed question"), { kind: "asks", asks: [part.ask.id] })
     })
 
   const changedSince = (part: Part): string => {

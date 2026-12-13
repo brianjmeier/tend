@@ -6,8 +6,9 @@ import { NONE } from "../../../packages/programs/src/index"
 import { done } from "../../../packages/tend/src/answers"
 import { backyardStaysWords, BACKYARD_ROLE_WORDS, intoBackyardWords, snoozedWithMovesWords } from "./tendies/index"
 import { openAgainWords } from "./tendies/forks"
+import { asleepWaitsFor } from "./asks/index"
 import { awakeWords, wakesWithWords, insideWords, lateWords, nestedWords, newEndFyi, snoozedFyi, wokeFyi } from "./snoozes/index"
-import { answerCard, cutOff, leapedUntil, buildersAtHome, buildersOn, cleanupScratch, doneWith, firstData, realRolesCode, scratch, farBuilder, homeTendyIn, kindOfBody, launched, linesOf, linkedPair, listedOf, proposalsOf, refusedWhy, rowsOf, rpc, rpcAnswer, sayOf, SHED, startUnder, tendyToken, until, type Builders, type Daemon } from "./test-support/compose-harness"
+import { answerCard, cutOff, leapedUntil, shelfAsk, buildersAtHome, buildersOn, cleanupScratch, doneWith, firstData, realRolesCode, scratch, farBuilder, homeTendyIn, kindOfBody, launched, linesOf, linkedPair, listedOf, proposalsOf, refusedWhy, rowsOf, rpc, rpcAnswer, sayOf, SHED, startUnder, tendyToken, until, type Builders, type Daemon } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
@@ -289,6 +290,23 @@ describe("a Tendy proposes, the person decides", () => {
     expect([answered.kind, backyardIn(asleep) === null]).toEqual(["done", false])
     expect(inside).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: insideWords(SHED) } })
     expect(person).toEqual({ kind: "done", done: { newEnd: "2026-01-06T09:00:00.000Z" } })
+  })
+})
+
+describe("a Tendy in a snoozed garden asks the person", () => {
+  test("its ask is kept, and its answer says the person sees it when Shed reviews wakes, and to go on with a safe choice that can be undone", async () => {
+    const { daemon, shed } = await homeTendyIn()
+    await inUtc(daemon)
+    await snooze(daemon, shed, TOMORROW)
+    const token = await tokenOf(daemon, shed)
+    const asked = await rpcAnswer(daemon, "tools.call", token, { call: "messages.ask", input: shelfAsk() })
+    const seen = (await firstData(daemon)).data
+    const asks = seen.asks.filter((one) => one.from === shed && one.askedBy === "tendy")
+    await daemon.stop()
+    expect(seen.snoozes).toEqual([{ garden: shed, until: "2026-01-06T09:00:00.000Z" }])
+    expect(seen.backyards.map((one) => one.garden)).toEqual(seen.tendies.filter((one) => one.name === "Backyard").map((one) => one.id))
+    expect(asked.kind === "queued" ? asked.condition.waitsFor : asked).toBe(asleepWaitsFor({ name: SHED, when: "Tue 9:00" }, "it", { kind: "blocks" }))
+    expect(asks.length).toBe(1)
   })
 })
 

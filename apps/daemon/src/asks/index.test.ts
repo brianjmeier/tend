@@ -101,7 +101,7 @@ type Bench = {
 
 const UNHELD: InName = { answering: async () => takenOf(null), clearing: () => {}, ended: () => {} }
 
-const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["mail"], heard: Programs = programs()): Promise<Bench> => {
+const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["mail"], heard: Programs = programs(), wakes: AsksOptions["wakes"] = () => null): Promise<Bench> => {
   const life = new AbortController()
   lives.push(life)
   const writing = await openWriter(fake.world, STATE, "the asks test")
@@ -110,7 +110,7 @@ const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["ma
   const kept: Bench["kept"] = []
   const resumed: TendyId[] = []
   const held: Bench["held"] = []
-  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, hold: (tendy, garden, id, words) => { held.push({ tendy, garden, id, words }); return `secret-${held.length}` }, picked: async (tendy, picks) => { kept.push({ tendy, picks }) }, resume: async (tendy) => { resumed.push(tendy); return done("resumed", tendy) }, holdsPage: (tendy, region) => tendy === FERN.id && region === "notes", pageWords: () => null, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, inName: { proposal: UNHELD, safety: UNHELD, reminder: UNHELD }, report: (what) => { reported.push(what) }, life: life.signal })
+  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, hold: (tendy, garden, id, words) => { held.push({ tendy, garden, id, words }); return `secret-${held.length}` }, picked: async (tendy, picks) => { kept.push({ tendy, picks }) }, resume: async (tendy) => { resumed.push(tendy); return done("resumed", tendy) }, holdsPage: (tendy, region) => tendy === FERN.id && region === "notes", pageWords: () => null, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, wakes, inName: { proposal: UNHELD, safety: UNHELD, reminder: UNHELD }, report: (what) => { reported.push(what) }, life: life.signal })
   if (made.kind === "refused") throw new Error(made.why)
   return { fake, programs: heard, roster, writer: writing.writer, asks: made.asks, touches: () => touched, kept, resumed, held }
 }
@@ -1154,5 +1154,27 @@ describe("an ask for secrets, opened by secrets.ask", () => {
     const open = second.asks.open().map((one) => one.id)
     const read = await second.asks.answer({ ask: id, version: 1, replies: [...TYPED] })
     expect([open, read.kind, second.held.map((one) => one.id)]).toEqual([[id], "answered", [LINEAR, SENTRY]])
+  })
+})
+
+describe("an ask from a Tendy in a snoozed garden", () => {
+  const asleep = (b: FakeWorld) => opened(b, fakeRoster([FERN, MOSS]), recording().send, programs(), (tendy) => (tendy === FERN.id ? { name: "Theo PRs", when: "Fri 9:00" } : null))
+
+  test("is kept and waits on the person, and its answer says when they see it and, for one that blocks, to go on with a safe choice that can be undone", async () => {
+    const b = await asleep(fakeWorld(FAKE_START))
+    const blocking = await b.asks.raise(handOf(FERN), askOf(FERN, BLOCKS))
+    expect(blocking).toEqual({ kind: "queued", condition: { waitsFor: "the person, who sees it when Theo PRs wakes at Fri 9:00. Where a choice is safe and can be undone, revise this ask with wait assumption naming it, and go on; where none is, wait.", on: { kind: "asks", asks: [idOf(blocking)] } } })
+    const assuming = await b.asks.raise(handOf(FERN), askOf(FERN, { kind: "assumption", assumption: "nightly" }))
+    expect(assuming).toEqual({ kind: "queued", condition: { waitsFor: "the person, who sees it when Theo PRs wakes at Fri 9:00.", on: { kind: "asks", asks: [idOf(assuming)] } } })
+    expect(b.asks.open().map((one) => one.id)).toEqual([idOf(blocking), idOf(assuming)])
+    const awake = await b.asks.raise(handOf(MOSS), askOf(MOSS, BLOCKS))
+    expect(awake).toEqual({ kind: "queued", condition: { waitsFor: "the person to answer", on: { kind: "asks", asks: [idOf(awake)] } } })
+  })
+
+  test("revised, its answer names the wake for the changed question", async () => {
+    const b = await asleep(fakeWorld(FAKE_START))
+    const asked = askOf(FERN, BLOCKS)
+    const id = idOf(await b.asks.raise(handOf(FERN), asked))
+    expect(await b.asks.revise(handOf(FERN), { ...revisionOf(asked, "weekly is cheaper", ["Weekly", "Nightly"]), wait: { kind: "assumption", assumption: "weekly" } })).toEqual({ kind: "queued", condition: { waitsFor: "the person, who sees the changed question when Theo PRs wakes at Fri 9:00.", on: { kind: "asks", asks: [id] } } })
   })
 })

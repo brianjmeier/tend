@@ -643,6 +643,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     pageWords: (tendy, region) => drawing.pageWords(tendy, region),
     program: (tendy, asked, answer) => talks.answer(tendy, asked, answer),
     programAsks,
+    wakes: (tendy) => snoozing.wakes(tendy),
     touched: changes.touch,
     inName: { proposal: proposals, safety: refusedHeld, reminder: refusedHeld },
     report,
