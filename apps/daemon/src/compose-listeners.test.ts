@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
 import { cp, readFile, rm, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
-import { BuildId, PageId, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type Json, type TendyLine, type TranscriptRow, list, text, struct, whole, json, nullable, at, answer as answerCodec, type Skill } from "../../../packages/protocol/src/index"
+import { BuildId, isRecord, PageId, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type Json, type TendyLine, type TranscriptRow, list, text, struct, whole, json, nullable, at, answer as answerCodec, type Skill } from "../../../packages/protocol/src/index"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram, type Step } from "../../../packages/programs/src/fake"
 import { done, doneAll, queued, refused } from "../../../packages/tend/src/answers"
@@ -32,7 +32,7 @@ import { fetchOver } from "./mcp-proxy/index"
 import { worktrees } from "./worktrees/index"
 import { finishedWords, idleReminder, idleTwiceWords } from "./finishing/index"
 import { skillDescription } from "../../../packages/tend/src/role"
-import { ACCEPTANCE, APPROVAL, BUILD, BUILT_FROM, DONE_OUTPUT, FAKE_REPO, FAR_COMMAND, GARDEN_TOOL, GITHUB_GRAPHQL, HELPER, HOLDER, ISOLATE, LAMP_LARGE, LAMP_PROGRAMS, LAMP_SMALL, LOOKER, LOOK_LATE_MS, MESSAGES, OWN, PR_HEAD, PR_LINK, ROOT, SDK, SHELF, STAND_IN_LADDERS, START_LINE, TENDY_TOOL, THREAD, UNTOLD, WHEN, askingOn, automationsOn, boardBeside, buildersAtHome, buildersIn, cleanupScratch, composedAs, composedBy, daemonOf, diagnosed, doneWith, ended, errorOf, firstData, githubStandIn, helperStandIn, homeOf, homeStarted, imported, keptListingOf, kindOfBody, lampCard, lampListed, lastToken, launched, linesOf, linkedAs, linkedPair, linkedPairOn, listedOn, listingNear, mailRows, nameOn, partsOf, programmed, proposalsOf, realBuild, realRolesCode, roleOf, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, send, settleFor, shownPull, socketPipe, startBuilder, startOn, startUnder, started, tendyToken, until, yolo, type Daemon, type GitHubStandIn, type Pair, type Peer } from "./test-support/compose-harness"
+import { ACCEPTANCE, APPROVAL, BUILD, BUILT_FROM, DONE_OUTPUT, FAKE_REPO, FAR_COMMAND, GARDEN_TOOL, GITHUB_GRAPHQL, HELPER, HOLDER, ISOLATE, LAMP_LARGE, LAMP_PROGRAMS, LAMP_SMALL, LOOKER, LOOK_LATE_MS, MESSAGES, OWN, PR_HEAD, PR_LINK, ROOT, SDK, SHELF, STAND_IN_LADDERS, START_LINE, TENDY_TOOL, THREAD, UNTOLD, WHEN, askingOn, automationsOn, boardBeside, buildersAtHome, buildersIn, cleanupScratch, composedAs, composedBy, daemonOf, diagnosed, doneWith, ended, errorOf, firstData, githubStandIn, helperStandIn, homeOf, homeStarted, imported, keptListingOf, kindOfBody, lampCard, lampListed, lastToken, launched, linesOf, linkedAs, linkedPair, linkedPairOn, listedOn, listingNear, mailRows, nameOn, partsOf, stateValuesOf, programmed, proposalsOf, realBuild, realRolesCode, roleOf, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, send, settleFor, shownPull, socketPipe, startBuilder, startOn, startUnder, started, tendyToken, until, yolo, type Daemon, type GitHubStandIn, type Pair, type Peer } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
@@ -2409,6 +2409,11 @@ describe("a Tendy forks itself, through the daemon's socket, with the real Build
     const daemon = await buildersIn(under, forks)
     await launched(daemon, 1)
     const token = tendyToken(daemon, 0)
+    const starterKey = partKey(["roster", "tendies", daemon.builder])
+    const conversation = await until(async () => {
+      const kept = (await stateValuesOf(daemon)).get(starterKey)
+      return isRecord(kept) && isRecord(kept.conversation) ? kept.conversation.token : null
+    }, (seen) => typeof seen === "string")
     daemon.program.refuseDelivery("the stand-in hears nothing yet")
     const child = startedBy(await rpcAnswer(daemon, "tools.call", token, { call: "garden.fork", input: { name: "Check the second shelf", role: "builder", brief: "Check the second shelf.", place: "inside" } }))!
     await launched(daemon, 2)
@@ -2421,6 +2426,7 @@ describe("a Tendy forks itself, through the daemon's socket, with the real Build
     const name = (await rpcAnswer(again, "tendies.list", again.app, {})).find((one) => one.id === child)!.name
     await again.stop()
     const forked = before[1]!
+    expect(conversation).toBe(forked?.token)
     expect([forked?.kind, told, after.filter((resume) => resume !== null), first?.startsWith(`You are ${name} now`)]).toEqual(["fork", 0, [forked], true])
   })
 })
