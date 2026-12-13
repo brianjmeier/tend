@@ -793,6 +793,21 @@ describe("a map's name and what it applies to", () => {
     expect([within(mapRow("models", "Both")).getByText("from Home") !== null, document.querySelectorAll("[data-fallback-map] [role=alert]").length]).toEqual([true, 0])
   })
 
+  test("a map from Home on a program the garden's own everything map leaves is still drawn, since a role fenced off the garden's map runs on Home's", async () => {
+    const garden = { ...DAILY, name: "a", start: "c", cards: DAILY.cards.filter((card) => card.id === "c"), lines: [] }
+    const home = { ...DAILY, name: "x", start: "a", cards: DAILY.cards.filter((card) => card.id === "a"), lines: [] }
+    hostedWith([...kept(garden), ...keptAt(FROM_HOME, home)], null, sized(AS_ESTIMATED))
+    await waitFor(() => expect(mapRow("accounts", "a")).not.toBeNull())
+    expect([mapRow("accounts", "x") === null ? null : within(mapRow("accounts", "x")).getByText("from Home").textContent, document.querySelectorAll("[data-fallback-map] [role=alert]").length]).toEqual(["from Home", 0])
+  })
+
+  test("a map from Home applying only to roles the garden's own maps take is still drawn, since a Tendy pinned to it by name runs on it", async () => {
+    const builder = { kind: "roles", roles: ["builder"] }
+    hostedWith([...kept({ ...DAILY, name: "a", applies: builder }), ...keptAt(FROM_HOME, { ...DAILY, name: "pinned", start: "b", applies: builder })], null, sized(AS_ESTIMATED))
+    await waitFor(() => expect(mapRow("accounts", "a")).not.toBeNull())
+    expect([mapRow("accounts", "pinned") === null ? null : within(mapRow("accounts", "pinned")).getByText("from Home").textContent, document.querySelectorAll("[data-fallback-map] [role=alert]").length]).toEqual(["from Home", 0])
+  })
+
   test("two maps from Home applying to the same Tendies still say so", async () => {
     hostedWith(keptAt(FROM_HOME, DAILY, { ...DAILY, name: "spare" }), null, sized(AS_ESTIMATED))
     await waitFor(() => expect(mapRow("accounts", "spare")).not.toBeNull())

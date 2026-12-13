@@ -1,4 +1,4 @@
-import { decodeWith, flag, isRecord, list, nullable, refined, struct, union, whole, words, type Decoded, type Decoder } from "./decode"
+import { decodeWith, flag, isRecord, list, nullable, refined, sameJson, struct, union, whole, words, type Decoded, type Decoder, type Json } from "./decode"
 import { CardId, Effort, LadderName, ModelId, ProgramName, RoleId, TendyId } from "./ids"
 import { credentialWords, REST, type PickedCredential } from "./picks"
 
@@ -397,13 +397,7 @@ export const appliesClash = <C>(maps: readonly FallbackItem<C>[], named: Applies
   return clashes[0] ?? null
 }
 
-const BY_ID: AppliesNamer = { role: (role) => role, garden: (garden) => garden }
-
-export const replacedBy = <C>(map: FallbackItem<C>, nearer: readonly FallbackItem<C>[]): boolean => {
-  const taken = nearer.filter((other) => other.kind === map.kind).flatMap((other) => appliedTo(other.applies, BY_ID).map((one) => one.key))
-  const keys = appliedTo(map.applies, BY_ID).map((one) => one.key)
-  return keys.length > 0 && keys.every((key) => taken.includes(key))
-}
+export const repeatsNearer = <C>(map: FallbackItem<C>, nearer: readonly FallbackItem<C>[]): boolean => nearer.some((other) => sameJson(other as Json, map as Json))
 
 export const isMapOfAKind = (item: unknown): boolean => isRecord(item) && "kind" in item
 
