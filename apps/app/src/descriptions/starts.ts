@@ -1,6 +1,6 @@
 import { createContext } from "react"
 
-import type { Keep, Written } from "../../../../packages/client/src/pairing"
+import type { Written } from "../../../../packages/client/src/pairing"
 import type { PageBody } from "../../../../packages/protocol/src/index"
 import type { PressedOn } from "../../../../packages/view/src/index"
 import type { Timers } from "../../../../packages/world/src/index"
@@ -8,7 +8,9 @@ import { storageKeep } from "../phone/keep"
 
 export type Scripted = Extract<PageBody, { readonly kind: "scripted" }>
 
-export type Keeps = (key: string) => Keep
+export type NoteKeep = { readonly read: () => string | null; readonly write: (text: string) => Written | Promise<Written>; readonly clear: () => void }
+
+export type Keeps = (key: string) => NoteKeep
 
 export const storageKeeps =
   (storage: Pick<Storage, "getItem" | "setItem" | "removeItem">): Keeps =>
@@ -25,7 +27,7 @@ export const markOf = (body: Scripted): string => JSON.stringify([body.html, bod
 
 export type PageStart = {
   readonly stoppedLastTime: () => boolean
-  readonly starting: () => Written
+  readonly starting: () => Promise<Written>
   readonly settle: () => () => void
   readonly ended: () => void
 }
@@ -54,12 +56,12 @@ export const startNotes = (keeps: Keeps): StartNotes => {
       }
       return {
         stoppedLastTime: () => !writtenHere.has(key) && keep.read() === mark,
-        starting: () => {
-          const written = keep.write(mark)
-          if (written.kind === "written") writtenHere.add(key)
+        starting: async () => {
+          const writing = keep.write(mark)
+          writtenHere.add(key)
           if (!inside) counted(key, 1)
           inside = true
-          return written
+          return writing
         },
         settle: () => {
           const handle = timers.setTimeout(left, SETTLED_MS)

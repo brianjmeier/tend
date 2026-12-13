@@ -16,7 +16,7 @@ import { ASKS_AREA, NO_NONCE, NOTHING_ASKED, PageFrame, RUN_ANYWAY, STOPPED_LAST
 import { StartNotesContext } from "../starts"
 import { PressesIn } from "../presses"
 import { recordedPresses } from "../../../test-support/descriptions/seen-live"
-import { markOf, SETTLED_MS, startKey, startNotes, type Scripted, type StartNotes } from "../starts"
+import { markOf, SETTLED_MS, startKey, startNotes, type NoteKeep, type Scripted, type StartNotes } from "../starts"
 import { ScrollContext, type Scroll } from "../../transcript/scroll"
 import type { Size } from "../../kit/measure"
 import { fakeScroll } from "../../../test-support/scroll"
@@ -53,7 +53,9 @@ afterEach(() => {
   windowGives(null)
 })
 
-const framedWith = (notes: StartNotes, body: FramedBody, on: PressedOn, script: Script) => {
+const notesAnswered = (): Promise<void> => act(async () => {})
+
+const framedWith = async (notes: StartNotes, body: FramedBody, on: PressedOn, script: Script) => {
   const client: FakeClient = fakeClient({ live: [], reachable: true, script, stream: [] })
   const { clock, view } = drawnWith(
     <PressesIn presses={recordedPresses(client.call).presses}>
@@ -62,6 +64,7 @@ const framedWith = (notes: StartNotes, body: FramedBody, on: PressedOn, script: 
       </StartNotesContext.Provider>
     </PressesIn>,
   )
+  await notesAnswered()
   const frame = view.container.querySelector("iframe")!
   return { client, clock, container: view.container, frame, unmount: view.unmount }
 }
@@ -82,29 +85,29 @@ const asks = (from: Window, asked: PageAsks["asked"], id: number): void => {
 const scriptsOf = (srcdoc: string): readonly Element[] => [...new window.DOMParser().parseFromString(srcdoc, "text/html").querySelectorAll("script")] as never
 
 describe("a page in a region", () => {
-  test("without scripts is sandboxed to exactly allow-same-origin and holds no script of Tend's: only its policy, the colour scheme the app is in, its base, Tend's look and a style that lets it take its own width, and its words", () => {
+  test("without scripts is sandboxed to exactly allow-same-origin and holds no script of Tend's: only its policy, the colour scheme the app is in, its base, Tend's look and a style that lets it take its own width, and its words", async () => {
     windowGives(NONCE)
-    const { frame } = framed({ kind: "html", html: "<h1>Invoice 1042</h1>" }, {})
+    const { frame } = await framed({ kind: "html", html: "<h1>Invoice 1042</h1>" }, {})
     const look = pageLook("light", () => "")
     expect([frame.getAttribute("sandbox"), frame.getAttribute("srcdoc")]).toEqual(["allow-same-origin", `<meta http-equiv="Content-Security-Policy" content="${PAGE_CONTRACT.words.policy}"><meta name="color-scheme" content="light"><base target="_blank"><style>html{width:fit-content}${look}</style><h1>Invoice 1042</h1>`])
   })
 
-  test("with or without scripts carries Tend's look as the app's tokens are now, in the app's face, so a change of token reaches the next page drawn", () => {
+  test("with or without scripts carries Tend's look as the app's tokens are now, in the app's face, so a change of token reaches the next page drawn", async () => {
     windowGives(NONCE)
     const root = document.documentElement.style
     root.setProperty("--color-ink", "#102030")
     root.setProperty("--color-green-wash", "#203040")
-    const words = framed({ kind: "html", html: "<p class='tone-good'>Alder</p>" }, {}).frame.getAttribute("srcdoc")!
-    const withScripts = framed(scripted([], false), {}).frame.getAttribute("srcdoc")!
+    const words = (await framed({ kind: "html", html: "<p class='tone-good'>Alder</p>" }, {})).frame.getAttribute("srcdoc")!
+    const withScripts = (await framed(scripted([], false), {})).frame.getAttribute("srcdoc")!
     root.setProperty("--color-ink", "#405060")
     cleanup()
-    const after = framed({ kind: "html", html: "<p>Alder</p>" }, {}).frame.getAttribute("srcdoc")!
+    const after = (await framed({ kind: "html", html: "<p>Alder</p>" }, {})).frame.getAttribute("srcdoc")!
     root.removeProperty("--color-ink")
     root.removeProperty("--color-green-wash")
     expect([words.includes("--ink:#102030;"), words.includes("--tone-good-fill:#203040;"), withScripts.includes("--ink:#102030;"), withScripts.includes("color-scheme:light"), after.includes("--ink:#405060;")]).toEqual([true, true, true, true, true])
   })
 
-  test("the same html with and without scripts is drawn in the app's face with the same colour scheme and Tend's look, and both follow a change of face", () => {
+  test("the same html with and without scripts is drawn in the app's face with the same colour scheme and Tend's look, and both follow a change of face", async () => {
     windowGives(NONCE)
     const html = "<div class='tone-good'>Alder</div><p>Birch waits on Cedar</p>"
     const drawing = (face: Face) => (
@@ -118,6 +121,7 @@ describe("a page in a region", () => {
       </FaceContext.Provider>
     )
     const { container, rerender } = drawnWith(drawing("dark")).view
+    await notesAnswered()
     const tokens = window.getComputedStyle(document.documentElement)
     const read = (face: Face) =>
       [...container.querySelectorAll("iframe")].map((frame) => {
@@ -133,17 +137,17 @@ describe("a page in a region", () => {
     ])
   })
 
-  test("with scripts runs them under the window's nonce and the page's own policy first in its head, Tend's object the only script before its own", () => {
+  test("with scripts runs them under the window's nonce and the page's own policy first in its head, Tend's object the only script before its own", async () => {
     windowGives(NONCE)
-    const { frame } = framed(scripted([SHIP], false), {})
+    const { frame } = await framed(scripted([SHIP], false), {})
     const srcdoc = frame.getAttribute("srcdoc")!
     const head = new window.DOMParser().parseFromString(srcdoc, "text/html").head
     expect([frame.getAttribute("sandbox"), head.firstElementChild?.getAttribute("content"), scriptsOf(srcdoc).map((one) => one.getAttribute("nonce")), scriptsOf(srcdoc)[1]?.textContent]).toEqual(["allow-scripts", PAGE_CONTRACT.scripted.policy, [NONCE, NONCE], "document.title = 'picked'"])
     expect(scriptsOf(srcdoc)[0]?.textContent).toContain(`"${PAGE_CONTRACT.object}"`)
   })
 
-  test("with scripts in a window that gives no nonce shows its words only, says so, and runs nothing", () => {
-    const { container, frame } = framed(scripted([SHIP], true), {})
+  test("with scripts in a window that gives no nonce shows its words only, says so, and runs nothing", async () => {
+    const { container, frame } = await framed(scripted([SHIP], true), {})
     expect([frame.getAttribute("sandbox"), frame.getAttribute("srcdoc")!.includes("nonce"), container.textContent]).toEqual(["allow-same-origin", false, NO_NONCE])
   })
 })
@@ -151,7 +155,7 @@ describe("a page in a region", () => {
 describe("what a page's script asks", () => {
   test("is heard only from the page's own frame: the same ask from any other window shows nothing and sends nothing", async () => {
     windowGives(NONCE)
-    const { client, container, frame } = framed(scripted([SHIP], true), { "boards.tell": () => answered({ kind: "done", done: { sent: "canvas" } }) })
+    const { client, container, frame } = await framed(scripted([SHIP], true), { "boards.tell": () => answered({ kind: "done", done: { sent: "canvas" } }) })
     const heard = answersTo(frame)
     asks(window as never, { kind: "press", label: "Ship it" }, 1)
     asks(window as never, { kind: "tell", words: "from elsewhere" }, 2)
@@ -162,7 +166,7 @@ describe("what a page's script asks", () => {
 
   test("for a declared press shows Tend's own press under the page, and nothing runs until the person clicks it", async () => {
     windowGives(NONCE)
-    const { client, container, frame } = framed(scripted([SHIP], false), { "boards.press": () => answered({ kind: "done", done: { merged: 42 } }) })
+    const { client, container, frame } = await framed(scripted([SHIP], false), { "boards.press": () => answered({ kind: "done", done: { merged: 42 } }) })
     const heard = answersTo(frame)
     asks(frame.contentWindow!, { kind: "press", label: "Ship it" }, 1)
     await waitFor(() => expect(heard).toEqual([{ kind: "answer", id: 1, refused: null }]))
@@ -174,7 +178,7 @@ describe("what a page's script asks", () => {
 
   test("for a press it was not drawn with, or for words when it was drawn to send none, is refused in words, shows no press and sends nothing", async () => {
     windowGives(NONCE)
-    const { client, container, frame } = framed(scripted([SHIP], false), {})
+    const { client, container, frame } = await framed(scripted([SHIP], false), {})
     const heard = answersTo(frame)
     asks(frame.contentWindow!, { kind: "press", label: "Close it" }, 1)
     asks(frame.contentWindow!, { kind: "tell", words: "ship it" }, 2)
@@ -188,7 +192,7 @@ describe("what a page's script asks", () => {
 
   test("to tell its Tendy something sends the words through the daemon as the page's, and shows the person what was sent", async () => {
     windowGives(NONCE)
-    const { client, container, frame } = framed(scripted([], true), { "boards.tell": () => answered({ kind: "done", done: { sent: "canvas" } }) })
+    const { client, container, frame } = await framed(scripted([], true), { "boards.tell": () => answered({ kind: "done", done: { sent: "canvas" } }) })
     const heard = answersTo(frame)
     asks(frame.contentWindow!, { kind: "tell", words: "The second layout" }, 7)
     await waitFor(() => expect(heard).toEqual([{ kind: "answer", id: 7, refused: null }]))
@@ -197,7 +201,7 @@ describe("what a page's script asks", () => {
 
   test("to tell its Tendy something while its last words are still on their way is refused in words, and only the first is sent", async () => {
     windowGives(NONCE)
-    const { client, frame } = framed(scripted([], true), { "boards.tell": () => answered({ kind: "done", done: { mailed: "t-otter" } }) })
+    const { client, frame } = await framed(scripted([], true), { "boards.tell": () => answered({ kind: "done", done: { mailed: "t-otter" } }) })
     const heard = answersTo(frame)
     const release = client.holds()
     asks(frame.contentWindow!, { kind: "tell", words: "the first" }, 1)
@@ -217,7 +221,7 @@ describe("what a page's script asks", () => {
       },
       () => answered({ kind: "done", done: { sent: "canvas" } }),
     ]
-    const { client, container, frame } = framed(scripted([], true), { "boards.tell": () => answers.shift()!() })
+    const { client, container, frame } = await framed(scripted([], true), { "boards.tell": () => answers.shift()!() })
     const heard = answersTo(frame)
     asks(frame.contentWindow!, { kind: "tell", words: "the first" }, 1)
     const failed = "The page's words failed before the daemon answered: the socket closed"
@@ -230,7 +234,7 @@ describe("what a page's script asks", () => {
 
   test("to tell a Tendy that sleeps keeps the words for it, answers the page that they wait, and shows the person what they wait for", async () => {
     windowGives(NONCE)
-    const { container, frame } = framed(scripted([], true), { "boards.tell": () => answered({ kind: "queued", condition: { waitsFor: "t-otter to have a run on devbox", on: { kind: "tendy" } } }) })
+    const { container, frame } = await framed(scripted([], true), { "boards.tell": () => answered({ kind: "queued", condition: { waitsFor: "t-otter to have a run on devbox", on: { kind: "tendy" } } }) })
     const heard = answersTo(frame)
     asks(frame.contentWindow!, { kind: "tell", words: "The second layout" }, 7)
     await waitFor(() => expect(heard).toEqual([{ kind: "answer", id: 7, refused: null }]))
@@ -241,7 +245,7 @@ describe("what a page's script asks", () => {
 describe("the place for Tend's press under a page", () => {
   test("is there before anything is asked whenever the page declares a press, and showing a press in it changes neither that place nor the frame", async () => {
     windowGives(NONCE)
-    const { container, frame } = framed(scripted([SHIP], false), {})
+    const { container, frame } = await framed(scripted([SHIP], false), {})
     const area = container.querySelector("[data-page-asks]")
     const before = [area?.className, area?.textContent, frame.className]
     asks(frame.contentWindow!, { kind: "press", label: "Ship it" }, 1)
@@ -251,9 +255,9 @@ describe("the place for Tend's press under a page", () => {
     expect(["flex-none", "h-32", "overflow-y-auto"].map((one) => ASKS_AREA.split(" ").includes(one))).toEqual([true, true, true])
   })
 
-  test("is not there for a page that declares no press and sends no words", () => {
+  test("is not there for a page that declares no press and sends no words", async () => {
     windowGives(NONCE)
-    const { container } = framed(scripted([], false), {})
+    const { container } = await framed(scripted([], false), {})
     expect(container.querySelector("[data-page-asks]")).toBeNull()
   })
 })
@@ -268,108 +272,135 @@ const stoppedBefore = (on: PressedOn, body: Scripted): MemoryNotes => {
   return held
 }
 
+const answeredLater = (held: MemoryNotes): { readonly keeps: (key: string) => NoteKeep; readonly answer: () => void } => {
+  const waiting: (() => void)[] = []
+  const keeps = (key: string): NoteKeep => {
+    const keep = held.keeps(key)
+    return {
+      ...keep,
+      write: (text) => {
+        const written = keep.write(text)
+        return new Promise((resolve) => waiting.push(() => resolve(written)))
+      },
+    }
+  }
+  return { keeps, answer: () => waiting.splice(0).forEach((answer) => answer()) }
+}
+
 describe("a scripted page that may stop the app", () => {
-  test("keeps a note that it is starting before its frame is in the page, and clears it once the frame has loaded and the app has lived on for the settling time", () => {
+  test("puts its frame in the page only once the store has answered that it kept the note, and clears it once the frame has loaded and the app has lived on for the settling time", async () => {
     windowGives(NONCE)
     const held = memoryNotes()
-    const framesWhenWritten: number[] = []
-    const watching = (key: string): Keep => {
-      const keep = held.keeps(key)
-      return { ...keep, write: (text) => (framesWhenWritten.push(document.querySelectorAll("iframe").length), keep.write(text)) }
-    }
-    const { clock, frame } = framedWith(startNotes(watching), SPINS, ON, {})
-    const noted = held.kept(startKey(ON))
+    const answering = answeredLater(held)
+    const { clock, container } = await framedWith(startNotes(answering.keeps), SPINS, ON, {})
+    const unanswered = [document.querySelectorAll("iframe").length, held.kept(startKey(ON))]
+    answering.answer()
+    await notesAnswered()
+    const frame = container.querySelector("iframe")!
     fireEvent.load(frame)
     clock.advance(SETTLED_MS - 1)
     const settling = held.kept(startKey(ON))
     clock.advance(1)
-    expect([framesWhenWritten, noted, settling, held.kept(startKey(ON)), frame.hasAttribute("data-scripted")]).toEqual([[0], markOf(SPINS), markOf(SPINS), null, true])
+    expect([unanswered, settling, held.kept(startKey(ON)), frame.hasAttribute("data-scripted")]).toEqual([[0, markOf(SPINS)], markOf(SPINS), null, true])
   })
 
-  test("whose note is still kept from its last start is shown with its words only, says its script stopped the app, and runs only from the person's press, which keeps the note again", () => {
+  test("taken off the board before the store has answered never puts its frame in the page, and leaves no note", async () => {
+    windowGives(NONCE)
+    const held = memoryNotes()
+    const answering = answeredLater(held)
+    const { unmount } = await framedWith(startNotes(answering.keeps), SPINS, ON, {})
+    unmount()
+    answering.answer()
+    await notesAnswered()
+    expect([document.querySelectorAll("iframe").length, held.kept(startKey(ON))]).toEqual([0, null])
+  })
+
+  test("whose note is still kept from its last start is shown with its words only, says its script stopped the app, and runs only from the person's press, which keeps the note again", async () => {
     windowGives(NONCE)
     const held = stoppedBefore(ON, SPINS)
-    const { container, clock } = framedWith(held.notes, SPINS, ON, {})
+    const { container, clock } = await framedWith(held.notes, SPINS, ON, {})
     const shown = [container.querySelector("iframe")?.getAttribute("sandbox"), container.querySelector("[data-scripted]") !== null, container.querySelector("[data-page-stopped]")?.textContent, container.querySelector("[data-page-stopped] button svg") !== null]
     clock.advance(SETTLED_MS * 10)
     const stillKept = held.kept(startKey(ON))
     fireEvent.click(container.querySelector("[data-page-stopped] button")!)
+    await notesAnswered()
     const ran = container.querySelector("[data-scripted]")
     expect([shown, stillKept, ran?.getAttribute("sandbox"), container.querySelector("[data-page-stopped]") !== null, held.kept(startKey(ON))]).toEqual([["allow-same-origin", false, `${STOPPED_LAST_TIME}${RUN_ANYWAY}`, true], markOf(SPINS), "allow-scripts", false, markOf(SPINS)])
   })
 
-  test("run anyway that stops the app again is held again: the note stays until the frame has loaded and the app lived on", () => {
+  test("run anyway that stops the app again is held again: the launch after it froze shows the page stopped once more", async () => {
     windowGives(NONCE)
     const held = stoppedBefore(ON, SPINS)
-    const { container, clock } = framedWith(held.notes, SPINS, ON, {})
+    const { container } = await framedWith(held.notes, SPINS, ON, {})
     fireEvent.click(container.querySelector("[data-page-stopped] button")!)
-    clock.advance(SETTLED_MS * 10)
-    expect(held.kept(startKey(ON))).toBe(markOf(SPINS))
+    await notesAnswered()
+    const next = await framedWith(held.relaunched(), SPINS, ON, {})
+    expect([container.querySelector("[data-scripted]") !== null, next.container.querySelector("[data-page-stopped]")?.textContent, next.container.querySelector("[data-scripted]") !== null]).toEqual([true, `${STOPPED_LAST_TIME}${RUN_ANYWAY}`, false])
   })
 
-  test("redrawn with other content in that region, or the same content in another Tendy's region, gets a fresh chance and runs", () => {
+  test("redrawn with other content in that region, or the same content in another Tendy's region, gets a fresh chance and runs", async () => {
     windowGives(NONCE)
     const redrawn: Scripted = { ...SPINS, html: "<p>Fixed</p><script>document.title = 'fixed'</script>" }
-    const here = framedWith(stoppedBefore(ON, SPINS).notes, redrawn, ON, {})
-    const elsewhere = framedWith(stoppedBefore(ON, SPINS).notes, SPINS, ELSEWHERE, {})
+    const here = await framedWith(stoppedBefore(ON, SPINS).notes, redrawn, ON, {})
+    const elsewhere = await framedWith(stoppedBefore(ON, SPINS).notes, SPINS, ELSEWHERE, {})
     expect([here.frame.getAttribute("sandbox"), elsewhere.frame.getAttribute("sandbox"), here.container.querySelector("[data-page-stopped]") !== null, elsewhere.container.querySelector("[data-page-stopped]") !== null]).toEqual(["allow-scripts", "allow-scripts", false, false])
   })
 
-  test("taken off the board before it settles leaves no note, since the app lived to take it off", () => {
+  test("taken off the board before it settles leaves no note, since the app lived to take it off", async () => {
     windowGives(NONCE)
     const held = memoryNotes()
-    const { unmount } = framedWith(held.notes, SPINS, ON, {})
+    const { unmount } = await framedWith(held.notes, SPINS, ON, {})
     const noted = held.kept(startKey(ON))
     unmount()
     expect([noted, held.kept(startKey(ON))]).toEqual([markOf(SPINS), null])
   })
 
-  test("whose note cannot be kept still runs, and says that a stop would repeat when the app opens", () => {
+  test("whose note cannot be kept still runs, and says that a stop would repeat when the app opens", async () => {
     windowGives(NONCE)
     const refusing = (): Keep => ({ read: () => null, write: () => ({ kind: "refused", why: "The quota has been exceeded." }), clear: () => {} })
-    const { container } = framedWith(startNotes(refusing), SPINS, ON, {})
+    const { container } = await framedWith(startNotes(refusing), SPINS, ON, {})
     expect([container.querySelector("[data-scripted]")?.getAttribute("sandbox"), container.querySelector('[role="alert"]')?.textContent]).toEqual(["allow-scripts", unkeptWords("The quota has been exceeded.")])
   })
 
-  test("opened again in a second pane of this window while the first is still settling runs in both, and neither says its script stopped the app", () => {
+  test("opened again in a second pane of this window while the first is still settling runs in both, and neither says its script stopped the app", async () => {
     windowGives(NONCE)
     const held = memoryNotes()
-    const first = framedWith(held.notes, SPINS, ON, {})
+    const first = await framedWith(held.notes, SPINS, ON, {})
     fireEvent.load(first.frame)
     first.clock.advance(SETTLED_MS - 1)
-    const second = framedWith(held.notes, SPINS, ON, {})
+    const second = await framedWith(held.notes, SPINS, ON, {})
     expect([first.frame.getAttribute("sandbox"), second.frame.getAttribute("sandbox"), first.container.querySelector("[data-page-stopped]") !== null, second.container.querySelector("[data-page-stopped]") !== null]).toEqual(["allow-scripts", "allow-scripts", false, false])
   })
 
-  test("with a note left by an earlier launch stops in the first pane this window opens, and in a second pane too, since this window wrote nothing", () => {
+  test("with a note left by an earlier launch stops in the first pane this window opens, and in a second pane too, since this window wrote nothing", async () => {
     windowGives(NONCE)
     const held = stoppedBefore(ON, SPINS)
-    const first = framedWith(held.notes, SPINS, ON, {})
-    const second = framedWith(held.notes, SPINS, ON, {})
+    const first = await framedWith(held.notes, SPINS, ON, {})
+    const second = await framedWith(held.notes, SPINS, ON, {})
     expect([first.container.querySelector("[data-page-stopped]")?.textContent, second.container.querySelector("[data-page-stopped]")?.textContent, first.container.querySelector("[data-scripted]") !== null, second.container.querySelector("[data-scripted]") !== null]).toEqual([`${STOPPED_LAST_TIME}${RUN_ANYWAY}`, `${STOPPED_LAST_TIME}${RUN_ANYWAY}`, false, false])
   })
 
-  test("closed in one of two panes before the other has settled keeps the note the other still relies on, so a launch after that pane freezes stops the page", () => {
+  test("closed in one of two panes before the other has settled keeps the note the other still relies on, so a launch after that pane freezes stops the page", async () => {
     windowGives(NONCE)
     const held = memoryNotes()
-    const closing = framedWith(held.notes, SPINS, ON, {})
-    framedWith(held.notes, SPINS, ON, {})
+    const closing = await framedWith(held.notes, SPINS, ON, {})
+    await framedWith(held.notes, SPINS, ON, {})
     fireEvent.load(closing.frame)
     closing.unmount()
-    const next = framedWith(held.relaunched(), SPINS, ON, {})
+    const next = await framedWith(held.relaunched(), SPINS, ON, {})
     expect([next.container.querySelector("[data-page-stopped]")?.textContent, next.container.querySelector("[data-scripted]") !== null]).toEqual([`${STOPPED_LAST_TIME}${RUN_ANYWAY}`, false])
   })
 
-  test("settled in both of two panes leaves no note, so the next launch runs it", () => {
+  test("settled in both of two panes leaves no note, so the next launch runs it", async () => {
     windowGives(NONCE)
     const held = memoryNotes()
-    const first = framedWith(held.notes, SPINS, ON, {})
-    const second = framedWith(held.notes, SPINS, ON, {})
+    const first = await framedWith(held.notes, SPINS, ON, {})
+    const second = await framedWith(held.notes, SPINS, ON, {})
     fireEvent.load(first.frame)
     fireEvent.load(second.frame)
     first.clock.advance(SETTLED_MS)
     second.clock.advance(SETTLED_MS)
-    const next = framedWith(held.relaunched(), SPINS, ON, {})
+    const next = await framedWith(held.relaunched(), SPINS, ON, {})
     expect([next.container.querySelector("[data-page-stopped]") !== null, next.frame.getAttribute("sandbox")]).toEqual([false, "allow-scripts"])
   })
 })
@@ -624,7 +655,7 @@ describe("a page's frame", () => {
     expect([named, within(container).getByRole("button", { name: "Alder" }).style.width]).toEqual([["Alder"], "500px"])
   })
 
-  test("draws an svg that gives a viewBox and no width, or a width in percent, at its viewBox's width, never shrunk to its card's room; an svg's own width and an svg inside another stay as written", () => {
+  test("draws an svg that gives a viewBox and no width, or a width in percent, at its viewBox's width, never shrunk to its card's room; an svg's own width and an svg inside another stay as written", async () => {
     const html = "<svg viewBox='0 0 620 400'></svg><svg viewBox='0,0,300,100' width='100%'></svg><svg viewBox='0 0 900 300' width='240'></svg><svg viewBox='0 0 50 50'><svg viewBox='0 0 10 10'></svg></svg><svg viewBox='none'></svg>"
     const widthsIn = (root: ParentNode) => [...root.querySelectorAll("svg")].map((svg) => svg.getAttribute("width"))
     const words = measuredFrame(measuring(), { kind: "html", html })
@@ -634,6 +665,7 @@ describe("a page's frame", () => {
     cleanup()
     windowGives(NONCE)
     const ran = measuredFrame(measuring(), scriptedHtml([], false, html))
+    await notesAnswered()
     const scriptedWidths = widthsIn(new window.DOMParser().parseFromString(ran.frame().getAttribute("srcdoc")!, "text/html"))
     expect([drawn, scriptedWidths]).toEqual([
       ["620", "300", "240", "50", null, null],
@@ -672,9 +704,10 @@ describe("a page's frame", () => {
     expect([unselected, copied, said]).toEqual([0, ["Seeds\nSow in spring."], [{ words: "Copied the words of Seeds", tone: "info" }, { words: "The words of Seeds were not copied: The document is not focused.", tone: "error" }]])
   })
 
-  test("with scripts is drawn no more once its page grows with its frame: after the size as far past the frame as the one before, ten more such sizes its page posts change nothing until the person shows the rest", () => {
+  test("with scripts is drawn no more once its page grows with its frame: after the size as far past the frame as the one before, ten more such sizes its page posts change nothing until the person shows the rest", async () => {
     windowGives(NONCE)
     const { frame, commits, container } = measuredFrame(measuring(), scripted([], false))
+    await notesAnswered()
     sizes(frame().contentWindow!, 800, 5000)
     sizes(frame().contentWindow!, 801, 9840)
     sizes(frame().contentWindow!, 801, 9840)
@@ -683,23 +716,26 @@ describe("a page's frame", () => {
     expect([boxOf(frame()), commits() - held, within(container).queryAllByRole("button", { name: "Show the rest of Pick" }).length]).toEqual([["800px", "5000px"], 0, 1])
   })
 
-  test("with scripts a height its page posts of itself is only a wish: 1e9 is held at the ceiling of 40,000 px, with a press under it for the rest", () => {
+  test("with scripts a height its page posts of itself is only a wish: 1e9 is held at the ceiling of 40,000 px, with a press under it for the rest", async () => {
     windowGives(NONCE)
     const { frame, container } = measuredFrame(measuring(), scripted([], false))
+    await notesAnswered()
     sizes(frame().contentWindow!, 700, 1e9)
     expect([boxOf(frame()), within(container).queryAllByRole("button", { name: "Show the rest of Pick" }).length]).toEqual([["700px", "40000px"], 1])
   })
 
-  test("with scripts a page that posts a larger height every time, never by the same step, is held at the ceiling of 40,000 px and grows no more until the person shows the rest", () => {
+  test("with scripts a page that posts a larger height every time, never by the same step, is held at the ceiling of 40,000 px and grows no more until the person shows the rest", async () => {
     windowGives(NONCE)
     const { frame, container } = measuredFrame(measuring(), scripted([], false))
+    await notesAnswered()
     Array.from({ length: 200 }, (_, n) => 200 + (n + 1) * 300 + (n * (n + 1)) / 2).forEach((height) => sizes(frame().contentWindow!, 700, height))
     expect([boxOf(frame()), within(container).queryAllByRole("button", { name: "Show the rest of Pick" }).length]).toEqual([["700px", "40000px"], 1])
   })
 
-  test("with scripts takes the size Tend's own script in it reports, only from its own frame's window: as wide as its page where the page runs past its frame, filling its card's room otherwise, and as tall as its page", () => {
+  test("with scripts takes the size Tend's own script in it reports, only from its own frame's window: as wide as its page where the page runs past its frame, filling its card's room otherwise, and as tall as its page", async () => {
     windowGives(NONCE)
     const { frame } = measuredFrame(measuring(), scripted([], false))
+    await notesAnswered()
     sizes(window as never, 500, 1200)
     const elsewhere = boxOf(frame())
     sizes(frame().contentWindow!, 0, 1200)

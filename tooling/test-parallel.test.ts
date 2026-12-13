@@ -1,8 +1,21 @@
 import { describe, expect, test } from "bun:test"
 
-import { chosen, type Machine } from "./test-parallel"
+import { batches, chosen, type Machine } from "./test-parallel"
 
 const machine = (cores: number, minuteLoad: number): Machine => ({ cores: () => cores, minuteLoad: () => minuteLoad, use: "shared" })
+
+test("hosted runners finish unit tests before starting the linked daemons and real git repositories", () => {
+  const flags = ["--no-isolate", "--path-ignore-patterns=**/*.lane.test.ts"]
+  const roots = ["./apps", "./packages", "./roles", "./toolkits", "./tests", "./tooling"]
+  const all = [...flags, ...roots]
+  expect(batches("dedicated", all)).toEqual([
+    [...flags, "./apps", "./packages", "./roles", "./toolkits", "./tooling"],
+    [...flags, "./tests"],
+  ])
+  expect(batches("shared", all)).toEqual([all])
+  expect(batches("dedicated", [".lane.test.ts"])).toEqual([[".lane.test.ts"]])
+  expect(batches("dedicated", ["./tests"])).toEqual([["./tests"]])
+})
 
 describe("the tests run as many at a time as the machine has cores free", () => {
   test("our own completed Rust build does not reduce a dedicated runner to one worker", () => {

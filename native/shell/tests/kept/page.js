@@ -3,20 +3,26 @@ const BODY = { kind: "scripted", html: "<p>Spinning</p><script>for (;;) {}</scri
 
 const reported = (body) => window.__TAURI_INTERNALS__.invoke("daemon_call", { name: "kept.report", body: JSON.stringify(body) })
 
-const start = () => tendKept.startNotes(tendKept.storageKeeps(localStorage)).start(window, ON, BODY)
+const opened = () => tendKept.notesAtStartup(window, () => tendKept.openedNotes(indexedDB))
+
+const started = (kept) => tendKept.durableStartNotes(kept, localStorage).start(window, ON, BODY)
 
 const froze = async () => {
-  const written = start().starting()
+  const written = await started(await opened()).starting()
+  if (written.kind === "refused") return reported({ phase: "failed", why: written.why })
   void reported({ phase: "written", written: written.kind })
   const framing = tendKept.scriptedFraming(BODY.html, tendKept.windowNonce(document), new DOMParser(), "light", "")
   const frame = document.createElement("iframe")
   frame.sandbox = framing.sandbox
   frame.srcdoc = framing.srcdoc
   document.body.append(frame)
-  return written
 }
 
-const read = () => reported({ phase: "read", stopped: start().stoppedLastTime(), keys: Object.keys(localStorage) })
+const read = async () => {
+  const kept = await opened()
+  if (kept.kind === "refused") return reported({ phase: "failed", why: kept.why })
+  return reported({ phase: "read", stopped: started(kept).stoppedLastTime(), keys: [...kept.base.held.keys(), ...Object.keys(localStorage)] })
+}
 
 const run = STEP === "freeze" ? froze : read
 

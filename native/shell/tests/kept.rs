@@ -45,7 +45,7 @@ const PROBED_AFTER: Duration = Duration::from_millis(1000);
 const ALIVE_WITHIN: Duration = Duration::from_secs(2);
 const STEP_WAIT: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_millis(5);
-const NOTE_KEY: &[u8] = b"tend.page.starting.";
+const NOTE_KEY: &str = "tend.page.starting.";
 const ALIVE_PROBE: &str = r#"window.__TAURI_INTERNALS__.invoke("daemon_call", { name: "kept.alive", body: "{}" })"#;
 
 #[derive(Deserialize)]
@@ -260,8 +260,15 @@ fn walked(folder: &Path) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
+fn note_keys() -> [Vec<u8>; 2] {
+    [NOTE_KEY.as_bytes().to_vec(), NOTE_KEY.encode_utf16().flat_map(u16::to_le_bytes).collect()]
+}
+
 fn stored(home: &Path) -> bool {
-    walked(&home.join("Library")).iter().any(|path| std::fs::read(path).is_ok_and(|bytes| bytes.windows(NOTE_KEY.len()).any(|window| window == NOTE_KEY)))
+    let keys = note_keys();
+    walked(&home.join("Library"))
+        .iter()
+        .any(|path| std::fs::read(path).is_ok_and(|bytes| keys.iter().any(|key| bytes.windows(key.len()).any(|window| window == key.as_slice()))))
 }
 
 fn landed(home: &Path) -> Option<Duration> {

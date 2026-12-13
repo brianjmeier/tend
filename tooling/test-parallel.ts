@@ -27,10 +27,18 @@ const runOf = (word: string | undefined): Run => {
   throw new Error(`the first word names the run, suite or lane, not ${word}`)
 }
 
+export const batches = (use: Machine["use"], args: readonly string[]): readonly (readonly string[])[] => {
+  if (use === "shared" || !args.includes("./apps") || !args.includes("./tests")) return [args]
+  return [args.filter((arg) => arg !== "./tests"), args.filter((arg) => !arg.startsWith("./") || arg === "./tests")]
+}
+
 if (import.meta.main) {
   const [word, ...args] = process.argv.slice(2)
   const { parallel, words } = chosen(realMachine, runOf(word))
   console.log(words)
-  const tests = Bun.spawn([process.execPath, "test", `--parallel=${parallel}`, ...args], { stdio: ["inherit", "inherit", "inherit"] })
-  process.exitCode = await tests.exited
+  for (const batch of batches(realMachine.use, args)) {
+    const tests = Bun.spawn([process.execPath, "test", `--parallel=${parallel}`, ...batch], { stdio: ["inherit", "inherit", "inherit"] })
+    const result = await tests.exited
+    if (result !== 0) process.exit(result)
+  }
 }

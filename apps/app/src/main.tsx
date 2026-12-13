@@ -26,7 +26,8 @@ import { GardenApp } from "./garden-app"
 import { bindingsOf, type Bindings, type Shell } from "./shell-bridge"
 import { devPhoneShell } from "./phone/dev-shell"
 import { PAIRING_KEY, storageKeep } from "./phone/keep"
-import { startNotes, storageKeeps } from "./descriptions/starts"
+import type { StartNotes } from "./descriptions/starts"
+import { durableStartNotes, notesAtStartup, openedNotes } from "./descriptions/starts-kept"
 import { PhoneApp, type Links } from "./phone/phone-app"
 import type { GardenReach } from "./kit/offered"
 import { pageFor, PHONE_SHOWN, shownIn, startOf, WINDOW_SHOWN } from "./phone/start"
@@ -93,7 +94,7 @@ const storedOf = (client: Client): Stored => {
   return made
 }
 
-const starts = startNotes(storageKeeps(window.localStorage))
+const startsKept = notesAtStartup(clock, () => openedNotes(window.indexedDB)).then((opened) => durableStartNotes(opened, window.localStorage))
 
 const browserOutside: Outside = {
   open: (href) => void window.open(href, "_blank", "noopener,noreferrer"),
@@ -167,7 +168,7 @@ const overlayShellWhile = (shell: Shell, signal: AbortSignal): OverlayShell => (
 
 const openingFor = (windows: BoardWindows): Opening => ownWindowOpening(window.location.search, { keptAt, windows, reload: () => window.location.reload() })
 
-const garden = (bindings: Bindings, opening: Opening, appearance: Appearances, updates: UpdatesPort | null, overlay: OverlaySwitch | null, reach: GardenReach, screens: Screens) => (
+const garden = (bindings: Bindings, opening: Opening, appearance: Appearances, starts: StartNotes, updates: UpdatesPort | null, overlay: OverlaySwitch | null, reach: GardenReach, screens: Screens) => (
   <GardenApp
     stashes={stashes}
     stored={storedOf(bindings.client)}
@@ -223,9 +224,9 @@ const startWindow = (shell: Shell | null, reach: GardenReach): void => {
     async (signal) => {
       const appearance = await keptAppearance({ ...appearanceKept(bindings.client.call), ...paintedWhile(signal) })
       const overlay = shell === null || !main ? null : await keptOverlay({ ...overlayKept(bindings.client.call), ...overlayShellWhile(shell, signal), onShown: (shown) => heldWhile(signal, () => shownIn(window, WINDOW_SHOWN)(shown)) })
-      return { appearance, overlay }
+      return { appearance, overlay, starts: await startsKept }
     },
-    ({ appearance, overlay }) => garden({ ...bindings, client: hearing(bindings.client, appearance) }, openingFor(bindings.windows), appearance, updates, overlay, reach, screensUnder(litIn(shell))),
+    ({ appearance, overlay, starts }) => garden({ ...bindings, client: hearing(bindings.client, appearance) }, openingFor(bindings.windows), appearance, starts, updates, overlay, reach, screensUnder(litIn(shell))),
   )
 }
 
@@ -238,8 +239,8 @@ const startOverlay = (shell: Shell): void => {
   machinePainted()
   startDrawn(
     startPorts,
-    (signal) => keptAppearance({ ...appearanceKept(client.call), ...paintedWhile(signal) }),
-    (appearance) => <OverlayApp client={hearing(client, appearance)} clock={clock} ids={ids} viewer={viewer} leaves={leaves} scroll={scroll} visibility={visibility} starts={starts} files={files} stashes={stashes} stored={storedOf(client)} tray={tray} appearance={appearance} platform={platform} />,
+    async (signal) => ({ appearance: await keptAppearance({ ...appearanceKept(client.call), ...paintedWhile(signal) }), starts: await startsKept }),
+    ({ appearance, starts }) => <OverlayApp client={hearing(client, appearance)} clock={clock} ids={ids} viewer={viewer} leaves={leaves} scroll={scroll} visibility={visibility} starts={starts} files={files} stashes={stashes} stored={storedOf(client)} tray={tray} appearance={appearance} platform={platform} />,
   )
 }
 
@@ -251,8 +252,8 @@ const startPhone = (links: Links): void => {
   machinePainted()
   startDrawn(
     startPorts,
-    (signal) => keptAppearance({ read: async () => null, write: async () => followed, ...paintedWhile(signal) }),
-    (appearance) => (
+    async (signal) => ({ appearance: await keptAppearance({ read: async () => null, write: async () => followed, ...paintedWhile(signal) }), starts: await startsKept }),
+    ({ appearance, starts }) => (
       <PhoneApp
         keep={storageKeep(window.localStorage, PAIRING_KEY)}
         reach={{ lines: realLines, crypto: systemCryptography, clock }}
@@ -261,7 +262,7 @@ const startPhone = (links: Links): void => {
         links={links}
         clock={clock}
         every={every}
-        garden={(client, reach) => garden(browserBindings(client), opening, appearance, null, null, reach, screens)}
+        garden={(client, reach) => garden(browserBindings(client), opening, appearance, starts, null, null, reach, screens)}
       />
     ),
   )

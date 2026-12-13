@@ -1,4 +1,4 @@
 import { scriptedFraming, windowNonce } from "../../../../apps/app/src/descriptions/region-kinds/framing"
-import { startNotes, storageKeeps } from "../../../../apps/app/src/descriptions/starts"
+import { durableStartNotes, notesAtStartup, openedNotes } from "../../../../apps/app/src/descriptions/starts-kept"
 
-Object.defineProperty(globalThis, "tendKept", { value: Object.freeze({ startNotes, storageKeeps, scriptedFraming, windowNonce }) })
+Object.defineProperty(globalThis, "tendKept", { value: Object.freeze({ durableStartNotes, notesAtStartup, openedNotes, scriptedFraming, windowNonce }) })
