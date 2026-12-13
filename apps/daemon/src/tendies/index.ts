@@ -124,7 +124,7 @@ import { parsePartKey, type Claim, type Doc, type PartKey, type Writer } from ".
 import { ranOn, UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Delivery, type HeldWhy, type Offers } from "../turns/index"
 import { faultWords, givenOf, type Fate, type GaveUp, type GivenUp, type Reading as FolderRead, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
-import { BACKYARD, BACKYARD_NAME, backyardIn, earlierOf, placeBack, snoozesIn, snoozesPart, SNOOZES, type Grounds, type Replanted, type Snoozed, type Snoozes } from "./snoozes"
+import { BACKYARD, BACKYARD_NAME, backyardIn, earlierOf, placeBack, snoozesIn, snoozesPart, SNOOZES, WOKEN, wokenIn, wokenPart, type Grounds, type Replanted, type Snoozed, type Snoozes, type Awoke, type Awokes, type WakeTold } from "./snoozes"
 import { givenPlace, placeOf, type HeldRepositories, type Place, type Placing, type Reader } from "./place"
 import { gardenPart } from "../settings/index"
 import { readsIn, readsKey, readsPart } from "./reads"
@@ -265,7 +265,9 @@ export type Tendies = {
   snoozes(): Snoozes
   grewIn(tendy: TendyId): TendyId | null
   snoozeInto(snoozing: SnoozingInto): Promise<SnoozedInto>
-  wakeOut(garden: TendyId): Promise<WokeOut>
+  wakeOut(garden: TendyId, told: (snoozed: Snoozed) => WakeTold): Promise<WokeOut>
+  woken(): Awokes
+  wokenTold(garden: TendyId, id: string): Promise<void>
   backyardTakes(role: RoleId): Promise<Answer>
 }
 
@@ -273,7 +275,7 @@ export type SnoozingInto = { readonly garden: TendyId; readonly until: At; reado
 
 export type SnoozedInto = { readonly kind: "snoozed" | "newEnd"; readonly snoozed: Snoozed } | Refused
 
-export type WokeOut = { readonly kind: "woken"; readonly snoozed: Snoozed; readonly parent: TendyId } | { readonly kind: "awake" } | Refused
+export type WokeOut = { readonly kind: "woken"; readonly snoozed: Snoozed; readonly woken: Awoke } | { readonly kind: "awake" } | Refused
 
 export const BACKYARD_ROLE_LABEL = "The Backyard's role"
 
@@ -720,6 +722,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const changing = new Map<TendyId, Promise<void>>()
   const owed = new Set<TendyId>()
   const snoozed = snoozesIn(writer.doc())
+  const woke = wokenIn(writer.doc())
   let backyardId = backyardIn(writer.doc())
   let hostedRoot = first.find((record) => record.kind === "live" && record.parent === null)?.id ?? null
   const root = (): TendyId | null => hostedRoot ?? options.elsewhere().find((one) => one.parent === null)?.id ?? null
@@ -1751,9 +1754,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return orderedAfter(order, tendy, after, (id) => id !== tendy && liveParentOf(id) === back.parent)
   }
 
-  const commitRoster = async (next: Snoozes, yard: TendyId | null, ids: readonly TendyId[], changed: readonly Kept[]): Promise<void> => {
+  const commitRoster = async (next: Snoozes, yard: TendyId | null, ids: readonly TendyId[], changed: readonly Kept[], waking: Awoke | null): Promise<void> => {
     const yardParts: [PartKey, Json][] = yard === null || yard === backyardId ? [] : [[BACKYARD, yard]]
-    await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...ids] }], [SNOOZES, snoozesPart(next)], ...yardParts, ...changed.map((record): [PartKey, Json] => [keyOf(record.id), record])]))
+    const wokeParts: [PartKey, Json][] = waking === null ? [] : [[WOKEN, wokenPart(new Map(woke).set(waking.grown, waking))]]
+    await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...ids] }], [SNOOZES, snoozesPart(next)], ...yardParts, ...wokeParts, ...changed.map((record): [PartKey, Json] => [keyOf(record.id), record])]))
+    if (waking !== null) woke.set(waking.grown, waking)
     order.splice(0, order.length, ...ids)
     changed.forEach((record) => records.set(record.id, record))
     snoozed.clear()
@@ -1768,7 +1773,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const ids = back !== null && back.parent === asleep.place.parent ? placedBack(ended.id, back) : order
     const rest = new Map(snoozed)
     rest.delete(ended.id)
-    await commitRoster(rest, null, ids, [ended])
+    await commitRoster(rest, null, ids, [ended], null)
   }
 
   const backyardOf = (home: TendyId, role: RoleId): Live => {
@@ -1800,11 +1805,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       const one: Snoozed = { id: `s-${world.ids.mint()}`, until: asked.until, at: at(), by: asked.by, why: asked.why, place: { parent: entry.parent, earlier: earlierOf(order, entry.id, entry.parent, liveParentOf), above: asked.above } }
       const next = new Map(snoozed).set(entry.id, one)
       const ids = [...order.filter((id) => id !== entry.id), ...(made === null ? [] : [made.id]), entry.id]
-      await commitRoster(next, yard, ids, [...(made === null ? [] : [made]), { ...entry, parent: yard }])
+      await commitRoster(next, yard, ids, [...(made === null ? [] : [made]), { ...entry, parent: yard }], null)
       return { kind: "snoozed", snoozed: one }
     })
 
-  const wakeOut = (garden: TendyId): Promise<WokeOut> =>
+  const wakeOut = (garden: TendyId, told: (snoozed: Snoozed) => WakeTold): Promise<WokeOut> =>
     inTurn(async () => {
       const one = snoozed.get(garden)
       const entry = find(garden)
@@ -1816,8 +1821,20 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       if (refusing !== null) return refusedWith(refusing.kind, refusing.why)
       const rest = new Map(snoozed)
       rest.delete(garden)
-      await commitRoster(rest, null, placedBack(garden, back), [{ ...entry, parent: back.parent }])
-      return { kind: "woken", snoozed: one, parent: back.parent }
+      const ids = placedBack(garden, back)
+      const after = ids.slice(0, ids.indexOf(garden)).filter((id) => id !== backyardId && liveParentOf(id) === back.parent).at(-1) ?? null
+      const waking: Awoke = { grown: garden, id: one.id, until: one.until, woke: at(), parent: back.parent, after, grewIn: one.place.parent, ...told(one) }
+      await commitRoster(rest, null, ids, [{ ...entry, parent: back.parent }], waking)
+      return { kind: "woken", snoozed: one, woken: waking }
+    })
+
+  const wokenTold = (garden: TendyId, id: string): Promise<void> =>
+    inTurn(async () => {
+      if (woke.get(garden)?.id !== id) return
+      const rest = new Map(woke)
+      rest.delete(garden)
+      await writer.commit(() => new Map<PartKey, Json | null>([[WOKEN, wokenPart(rest)]]))
+      woke.delete(garden)
     })
 
   const backyardTakes = async (role: RoleId): Promise<Answer> => {
@@ -2873,6 +2890,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     grewIn: grewInto,
     snoozeInto,
     wakeOut,
+    woken: () => woke,
+    wokenTold,
     backyardTakes,
     ready,
     forking,

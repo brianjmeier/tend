@@ -7151,6 +7151,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
 
 describe("a garden snoozed in this machine's Backyard", () => {
   const UNTIL = new Date(FAKE_START + 60 * 60_000).toISOString() as At
+  const NOTHING_TOLD = () => ({ down: false, alone: 0, waiting: 0 })
 
   test("a helper is never snoozed alone: it stands under the Tendy it helps", async () => {
     const b = await bench(fakeWorld(FAKE_START))
@@ -7235,7 +7236,7 @@ describe("a garden snoozed in this machine's Backyard", () => {
     const from = b.sightings().length
     await b.roster.snoozeInto({ garden: g, until: UNTIL, by: PERSON, why: "", above: [], role: GARDENER })
     await b.roster.snoozeInto({ garden: f, until: UNTIL, by: PERSON, why: "", above: [], role: GARDENER })
-    await b.roster.wakeOut(g)
+    await b.roster.wakeOut(g, NOTHING_TOLD)
     await b.roster.end(f, PERSON, "not needed")
     const torn = b.sightings().slice(from).flatMap((seen) => seen.gardens.filter(([, parent, asleep]) => asleep !== (seen.backyard !== null && parent === seen.backyard)).map(([id]) => id))
     expect([b.sightings().length > from, torn]).toEqual([true, []])
@@ -7251,11 +7252,11 @@ describe("a garden snoozed in this machine's Backyard", () => {
     await b.roster.snoozeInto({ garden: g, until: UNTIL, by: PERSON, why: "", above: [], role: GARDENER })
     const ending = b.roster.end(g, PERSON, "not now")
     await reached.promise
-    const woke = await b.roster.wakeOut(g)
+    const woke = await b.roster.wakeOut(g, NOTHING_TOLD)
     gate.resolve()
     const ended = await ending
     const archived = b.roster.archived().find((one) => one.id === g)
-    expect([woke.kind === "woken" ? woke.parent : woke.kind, ended.kind, archived?.parent, b.roster.snoozes().has(g)]).toEqual([m, "done", m, false])
+    expect([woke.kind === "woken" ? woke.woken.parent : woke.kind, ended.kind, archived?.parent, b.roster.snoozes().has(g)]).toEqual([m, "done", m, false])
     expect((await b.roster.restore(g, PERSON)).kind).toBe("done")
     expect(recordOf(b, g).parent).toBe(m)
     await b.stop()

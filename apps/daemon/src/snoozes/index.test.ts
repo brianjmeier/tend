@@ -36,9 +36,14 @@ describe("a garden whose wake is refused", () => {
           tried.push(fake.clock.now())
           return { kind: "refused", refusal: { kind: { kind: "unreachable" }, why: homeUnreachedWords("Greenhouse") } }
         },
+        woken: () => new Map(),
+        wokenTold: async () => {},
         backyardTakes: async () => done("role", RoleId.spelled("gardener")),
       },
       joined: () => ({ entries: [] }),
+      named: (tendy) => tendy,
+      asks: () => [],
+      raise: async () => done("raised", null),
       grownAbove: () => [],
       zone: () => "UTC",
       role: () => RoleId.spelled("gardener"),
@@ -90,11 +95,16 @@ const proposing = async (mailed: (to: TendyId, body: string) => Promise<Answer> 
       wakeOut: async (garden): Promise<WokeOut> => {
         const one = snoozes.get(garden)
         snoozes.delete(garden)
-        return one === undefined ? { kind: "awake" } : { kind: "woken", snoozed: one, parent: M }
+        return one === undefined ? { kind: "awake" } : { kind: "woken", snoozed: one, woken: { grown: garden, id: one.id, until: one.until, woke: one.until, down: false, alone: 0, waiting: 0, parent: M, after: null, grewIn: M } }
       },
+      woken: () => new Map(),
+      wokenTold: async () => {},
       backyardTakes: async () => done("role", RoleId.spelled("gardener")),
     },
     joined: () => ROSTER,
+    named: (tendy) => tendy,
+    asks: () => [],
+    raise: async () => done("raised", null),
     grownAbove: () => [],
     zone: () => "UTC",
     role: () => RoleId.spelled("gardener"),

@@ -641,7 +641,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const told = stored.read(PERSON_ZONE)
     return zoneOr(told.kind === "read" ? told.answer.value : null, world.clock.zone())
   }
-  const snoozing = snoozesOn({ clock: world.clock, ids: world.ids, writer, roster, joined: showing.roster, grownAbove: showing.grownAbove, zone: personZone, role: () => {
+  const snoozing = snoozesOn({ clock: world.clock, ids: world.ids, writer, roster, joined: showing.roster, named: tendyNamed, asks: () => asking?.open() ?? [], raise: (tendy, notice) => (asking === null ? Promise.resolve(refused("unreachable", "the asks are not open yet")) : asking.raiseAs(tendy, notice, "reminder")), grownAbove: showing.grownAbove, zone: personZone, role: () => {
     const home = roster.root()
     return snoozeRoleOf(home === null ? null : settings.read(home, SNOOZE_ROLE))
   }, fyi: (to, body) => letters.fyi(TEND_HAND, to, body, null), mail: toldByTend, own: (what, work) => ownTask(runtime.scope("runs"), what, report, work), proposed: (tendy) => proposals.later(tendy), report })
