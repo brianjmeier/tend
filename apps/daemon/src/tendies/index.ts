@@ -2192,13 +2192,13 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const leave = async (tendy: TendyId, retired: Promise<readonly Delivery[]>, by: Hand, asleep: (entry: Live, why: string) => Promise<void>): Promise<void> => {
-    const held = await retired
+    const queued = await retired
     await runs.end(tendy, by)
     const entry = live(tendy)
-    if (held.length === 0 || !isLive(entry)) return
+    if (!isLive(entry) || (queued.length === 0 && held(tendy) === null)) return
     const woken = await relaunch(entry, "kept")
     if (woken.kind === "asleep") await asleep(entry, woken.why)
-    await conversations.of(tendy)?.carry()
+    if (queued.length > 0) await conversations.of(tendy)?.carry()
   }
 
   const forNewRole = async (entry: Live, why: string): Promise<void> => {
@@ -2263,7 +2263,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const entry = live(tendy)
     const conversation = conversations.of(tendy)
     if (!isLive(entry) || conversation === null || launching.has(tendy) || relaunching.has(tendy) || ending.has(tendy) || changing.has(tendy)) return
-    if (!resting(tendy, conversation)) return
+    if (held(tendy) !== null || !resting(tendy, conversation)) return
     await leave(tendy, conversation.retire(), TEND_HAND, forNewRole)
   }
 
@@ -2313,7 +2313,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (dropped !== null) await conversations.note(entry.id, `Tend dropped ${entry.name}'s pin on ${pinWords(dropped)}: the role ${role} may not take it.`)
     const next = registry().role(role)
     await conversations.notify(entry.id, roleChangedWords(changer, entry.role, role, next !== null && opensRole(next.skills, next.programTools)))
-    if (!(await toAnswer(entry.id, by)) && held(entry.id) === null) await retire(entry.id)
+    if (!(await toAnswer(entry.id, by))) await retire(entry.id)
     return done("role", role)
   }
 

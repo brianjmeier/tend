@@ -1220,20 +1220,47 @@ describe("what a Tendy holds is kept with it", () => {
       expect([b.program.deliveries().length, tools.includes("lamp.look"), skillNames(b)]).toEqual([2, true, ["building", "lighting"]])
     })
 
-    test("a role change does not leave the router without a run to retry while held", async () => {
-      const b = await bench(fakeWorld(FAKE_START), OPEN)
+    test("a handoff that meets a tool refresh settles without being sent as ordinary words", async () => {
+      const carried: KeptCarry[] = []
+      const b = await bench(fakeWorld(FAKE_START), { ...OWN, registry: withLamp(OWN.registry), carried })
+      const tendy = await builderUnder(b, b.roster.root()!)
+      await conversed(b, tendy)
+      carried.push({ role: BUILDER, toolkit: lamp.id, at: tendy })
+      const result = b.talks.of(tendy)!.handOffTurn("write a handoff")
+      const outcome = await Promise.race([result.then((one) => one.kind), settle().then(() => "still waiting")])
+      await b.stop()
+      expect([outcome, b.program.deliveries().length]).toEqual(["unasked", 1])
+    })
+
+    test.each(["all", "none"] as const)("a role change with program tools %s keeps the held retry reachable", async (programTools) => {
+      const registry = changed(REGISTRY, FIXER, (role) => ({ ...role, programTools }))
+      const b = await bench(fakeWorld(FAKE_START), { ...OPEN, can: { ...NONE, holdsNone: true }, registry })
       const tendy = await builderUnder(b, b.roster.root()!)
       await conversed(b, tendy)
       b.holds.set(tendy, { kind: "at", at: "2026-01-05T21:00:00.000Z" })
-      const changed = await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
-      expect([changed.kind, b.ran.live(tendy) !== null]).toEqual(["done", true])
+      const taken = await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
+      expect([taken.kind, b.ran.live(tendy) !== null]).toEqual(["done", true])
       b.holds.delete(tendy)
       b.program.play([{ kind: "say", text: "fixed" }])
       await b.talks.of(tendy)!.again()
       for (let n = 0; n < 100 && b.program.deliveries().length < 2; n += 1) await settle()
-      const skills = b.ran.live(tendy)?.built.skills
+      const run = b.ran.live(tendy)
       await b.stop()
-      expect(skills).toEqual(REGISTRY.role(FIXER)!.skills)
+      expect([run?.built.skills, run?.plan.programTools]).toEqual([REGISTRY.role(FIXER)!.skills, programTools])
+    })
+
+    test("a retry uses the new role's route even if both roles pick identical tools and skills", async () => {
+      const secondary = { program: ProgramName.spelled("secondary"), credential: { kind: "own" }, model: null, effort: null } as const
+      const builder = REGISTRY.role(BUILDER)!
+      const registry = changed(REGISTRY, FIXER, (role) => ({ ...role, tools: builder.tools, skills: builder.skills, carries: builder.carries }))
+      const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry, listed: [secondary.program], ladders: [SOLO, { name: LadderName.spelled("fixing"), rungs: [secondary], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [FIXER] }] })
+      const tendy = await builderUnder(b, b.roster.root()!)
+      await conversed(b, tendy)
+      b.holds.set(tendy, { kind: "at", at: "2026-01-05T21:00:00.000Z" })
+      const taken = await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
+      const actual = b.ran.live(tendy)?.plan.route
+      await b.stop()
+      expect([taken.kind, actual]).toEqual(["done", secondary])
     })
 
     test("a linked parent's carried toolkit reaches the child's first launch here", async () => {
