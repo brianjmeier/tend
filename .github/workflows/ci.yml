@@ -37,6 +37,8 @@ jobs:
     needs: gates
     runs-on: macos-15
     timeout-minutes: 90
+    env:
+      CARGO_BUILD_JOBS: "2"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,8 +60,11 @@ jobs:
           git config --global init.defaultBranch main
       - id: install
         run: bun install --frozen-lockfile
-      - run: bun run test
+      - run: bun run test:shell
+      - name: Compile the window before starting the app tracer
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: cargo build --release --locked --manifest-path native/shell/Cargo.toml --target-dir .cache/cargo
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: bun run test:shell
+        run: bun run test
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun run test:seal

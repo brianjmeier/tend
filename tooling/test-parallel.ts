@@ -1,0 +1,36 @@
+import { availableParallelism, loadavg } from "node:os"
+
+export type Machine = { readonly cores: () => number; readonly minuteLoad: () => number; readonly use: "dedicated" | "shared" }
+
+export type Run = "suite" | "lane"
+
+export const MOST: { readonly [R in Run]: number } = { suite: 8, lane: 2 }
+
+export type Chosen = { readonly parallel: number; readonly words: string }
+
+export const chosen = (machine: Machine, run: Run): Chosen => {
+  const cores = machine.cores()
+  const load = machine.minuteLoad()
+  const busy = machine.use === "dedicated" ? 1 : Math.max(1, Math.ceil(load))
+  const parallel = Math.max(1, Math.min(MOST[run], cores - busy))
+  return { parallel, words: `bun test runs ${parallel} at a time: ${cores} cores, ${load.toFixed(1)} load over the last minute, at most ${MOST[run]} for the ${run}` }
+}
+
+const realMachine: Machine = {
+  cores: availableParallelism,
+  minuteLoad: () => loadavg()[0]!,
+  use: process.env.RUNNER_ENVIRONMENT === "github-hosted" ? "dedicated" : "shared",
+}
+
+const runOf = (word: string | undefined): Run => {
+  if (word === "suite" || word === "lane") return word
+  throw new Error(`the first word names the run, suite or lane, not ${word}`)
+}
+
+if (import.meta.main) {
+  const [word, ...args] = process.argv.slice(2)
+  const { parallel, words } = chosen(realMachine, runOf(word))
+  console.log(words)
+  const tests = Bun.spawn([process.execPath, "test", `--parallel=${parallel}`, ...args], { stdio: ["inherit", "inherit", "inherit"] })
+  process.exitCode = await tests.exited
+}
