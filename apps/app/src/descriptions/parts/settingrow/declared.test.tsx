@@ -169,6 +169,16 @@ describe("a setting is drawn by what its value is", () => {
     expect(menu.textContent).toBe("~/.ssh/config names no ssh host Tend can connect to.")
   })
 
+  test("a role is picked from the same box with a chevron as any other one-of-many setting", async () => {
+    const ROLE: Kept = { id: "hours.role", label: "Who keeps the hours", control: { kind: "role", none: "Nobody" }, value: null }
+    const SOUND: Kept = { id: "hours.sound", label: "Which sound plays", control: { kind: "select", options: ["Chime", "Bell", "Knock", "Whistle"].map((words) => ({ value: words.toLowerCase(), words })) }, value: "bell" }
+    const shown = home([ROLE, SOUND], NO_HOSTS)
+    await opened(shown.client)
+    const pressOf = async (kept: Kept): Promise<HTMLElement> => within(await shownRow(kept.id)).getByRole("button", { name: kept.label })
+    const [role, sound] = [await pressOf(ROLE), await pressOf(SOUND)]
+    expect([role.className, role.children.length, role.firstElementChild!.textContent]).toEqual([sound.className, sound.children.length, "Nobody"])
+  })
+
   test("a machine, a role and a moment are drawn by their kind: a machine and a role are picked by the names people use, and a moment is a date and time on the viewer's clock", async () => {
     const MACHINE: Kept = { id: "hours.machine", label: "Where the hours are kept", control: { kind: "machine" }, value: "" }
     const ROLE: Kept = { id: "hours.role", label: "Who keeps the hours", control: { kind: "role", none: "Nobody" }, value: null }

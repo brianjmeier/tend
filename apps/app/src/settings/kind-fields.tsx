@@ -41,14 +41,18 @@ const chosenItem = (label: string, chosen: boolean, onSelect: () => void): MenuI
 
 const fitsOneLine = (options: readonly SelectOption[]): boolean => options.length <= SEGMENTED_MOST && options.reduce((sum, option) => sum + option.words.length, 0) <= SEGMENTED_WORDS_MOST
 
-export function SelectField({ label, options, value, onChoose }: { readonly label: string; readonly options: readonly SelectOption[]; readonly value: string; readonly onChoose: (value: string) => void }) {
-  if (fitsOneLine(options)) return <Segmented label={label} value={value} options={options.map((option) => ({ value: option.value, label: option.words }))} onChange={onChoose} />
+function SelectWell({ label, word, items }: { readonly label: string; readonly word: string; readonly items: readonly MenuItem[] }) {
   return (
-    <MenuPress items={options.map((option) => chosenItem(option.words, option.value === value, () => onChoose(option.value)))} label={label} menuLabel={label} describedBy={null} width={260} className={cx(pressClass("well"), "min-w-0 max-w-full")}>
-      <span className="min-w-0 truncate">{optionWords(options, value)}</span>
+    <MenuPress items={items} label={label} menuLabel={label} describedBy={null} width={260} className={cx(pressClass("well"), "min-w-0 max-w-full")}>
+      <span className="min-w-0 truncate">{word}</span>
       <Icon name="chevron_d" size={14} />
     </MenuPress>
   )
+}
+
+export function SelectField({ label, options, value, onChoose }: { readonly label: string; readonly options: readonly SelectOption[]; readonly value: string; readonly onChoose: (value: string) => void }) {
+  if (fitsOneLine(options)) return <Segmented label={label} value={value} options={options.map((option) => ({ value: option.value, label: option.words }))} onChange={onChoose} />
+  return <SelectWell label={label} word={optionWords(options, value)} items={options.map((option) => chosenItem(option.words, option.value === value, () => onChoose(option.value)))} />
 }
 
 function DurationField({ label, value, onCommit }: { readonly label: string; readonly value: Json; readonly onCommit: (value: number) => void }) {
@@ -120,7 +124,7 @@ export const pickedField = ({ label, control, value, place, onChoose }: Drawing)
     const picks = rolePicksOf(place.roles, control.none, value)
     return (
       <>
-        <PressMenu kind="ghost" label={label} menuLabel={label} word={picks.word} glyph={<Icon name="users" size={14} />} width={240} items={pickItems(picks, onChoose)} />
+        <SelectWell label={label} word={picks.word} items={pickItems(picks, onChoose)} />
         <PickNotes notes={picks.notes} />
       </>
     )
