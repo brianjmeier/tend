@@ -212,9 +212,12 @@ function ScriptedFrame({ title, name, body, nonce, on, tendyName, start }: Shown
   const [noted, setNoted] = useState<{ readonly kind: "unwritten" } | { readonly kind: "written" } | { readonly kind: "unkept"; readonly why: string }>({ kind: "unwritten" })
   const settling = useRef<(() => void) | null>(null)
   useLayoutEffect(() => {
-    const written = start.starting()
-    setNoted(written.kind === "written" ? written : { kind: "unkept", why: written.why })
+    const shown = { still: true }
+    void start.starting().then((written) => {
+      if (shown.still) setNoted(written.kind === "written" ? written : { kind: "unkept", why: written.why })
+    })
     return () => {
+      shown.still = false
       settling.current?.()
       settling.current = null
       start.ended()
