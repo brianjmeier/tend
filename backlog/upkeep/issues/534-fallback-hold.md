@@ -1,7 +1,8 @@
 # UPK-534 — A held Tendy can tell why no fallback ran
 
 ID: UPK-534
-Status: ready-for-agent
+Status: done
+Landed: 5ce1c19071
 Type: bug
 Created: 2026-12-13
 Project: upkeep
@@ -23,6 +24,6 @@ Devbox, 1 filing. Last revision and report key prefix for each group
 
 ## Comments
 
-13 December 2026, on `codex/upkeep-reports-dec13`. A hold names the mapped accounts and their reasons. Account recovery rechecks held routes. A failed launch leaves a spent route held, and a successful move retains the return timer. Tests prove a sign-in can free a fallback and a working account outside the map stays outside it.
+13 December 2026. A hold names the mapped accounts and their reasons. Account recovery rechecks held routes. A failed launch leaves a spent route held, and a successful move retains the return timer. Tests prove a sign-in can free a fallback and a working account outside the map stays outside it.
 
 Proof in `apps/daemon/src/tendies/routing.test.ts`.

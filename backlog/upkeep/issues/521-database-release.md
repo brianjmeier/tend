@@ -1,7 +1,8 @@
 # UPK-521 — Release removes the right stack before the next build
 
 ID: UPK-521
-Status: ready-for-agent
+Status: done
+Landed: 0091a2b238
 Type: bug
 Created: 2026-12-13
 Project: upkeep
@@ -34,6 +35,6 @@ Devbox, 12 filings. Last revision and report key prefix for each group
 
 ## Comments
 
-13 December 2026, on `codex/upkeep-reports-dec13`. Release now finishes before another request can use the project. A fresh start checks for leftover containers and volumes even when status says down. Build and seed completion are recorded for the retained volume only. The tests cover a changed migration, failed cleanup, interruption during replacement and a genuine idle restart. The older template and prune paths were removed in eb9815c87e.
+13 December 2026. Release now finishes before another request can use the project. A fresh start checks for leftover containers and volumes even when status says down. Build and seed completion are recorded for the retained volume only. The tests cover a changed migration, failed cleanup, interruption during replacement and a genuine idle restart. The older template and prune paths were removed in eb9815c87e.
 
 Proof in `toolkits/databases/index.test.ts`.

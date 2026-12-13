@@ -1,7 +1,8 @@
 # UPK-540 — A pull request description can be read before replacing it
 
 ID: UPK-540
-Status: ready-for-agent
+Status: done
+Landed: fbd6dc8960
 Type: bug
 Created: 2026-12-13
 Project: upkeep
@@ -23,6 +24,6 @@ Devbox, 1 filing. Last revision and report key prefix for each group
 
 ## Comments
 
-13 December 2026, on `codex/upkeep-reports-dec13`. The detail query returns the description in facts.body. Tests keep its line breaks and the empty case. Older saved rows still decode without a body.
+13 December 2026. The detail query returns the description in facts.body. Tests keep its line breaks and the empty case. Older saved rows still decode without a body.
 
 Proof in `toolkits/pr/index.test.ts`.

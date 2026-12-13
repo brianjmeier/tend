@@ -1,7 +1,8 @@
 # UPK-520 — A lease gives out only ports served by its own running stack
 
 ID: UPK-520
-Status: ready-for-agent
+Status: done
+Landed: 0091a2b238
 Type: bug
 Created: 2026-12-13
 Project: upkeep
@@ -53,6 +54,6 @@ Devbox, 37 filings. Last revision and report key prefix for each group
 
 ## Comments
 
-13 December 2026, on `codex/upkeep-reports-dec13`. The driver checks the running project, service and host port before seeding, publishing a ready letter or returning the connection. A missing stack loses its address and frees capacity on the next watch. A new request can rebuild. An uncertain read preserves the volume. The ready letter warns about generated environment files. Verified with controlled Docker and Supabase answers, including a neighbouring database and a missing kept stack. The reports do not establish who removed every missing container.
+13 December 2026. The driver checks the running project, service and host port before seeding, publishing a ready letter or returning the connection. A missing stack loses its address and frees capacity on the next watch. A new request can rebuild. An uncertain read preserves the volume. The ready letter warns about generated environment files. Verified with controlled Docker and Supabase answers, including a neighbouring database and a missing kept stack. The reports do not establish who removed every missing container.
 
 Proof in `toolkits/databases/index.test.ts`.

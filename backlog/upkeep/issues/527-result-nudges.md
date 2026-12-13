@@ -1,7 +1,8 @@
 # UPK-527 — A completed follow-up gets no missing-result reminder
 
 ID: UPK-527
-Status: ready-for-agent
+Status: done
+Landed: 5ce1c19071
 Type: bug
 Created: 2026-12-13
 Project: upkeep
@@ -26,6 +27,6 @@ Devbox, 4 filings. Last revision and report key prefix for each group
 
 ## Comments
 
-13 December 2026, on `codex/upkeep-reports-dec13`. A follow-up result cancels the pending reminder for that turn. Tests cover a second result and a genuinely unanswered turn. Background activity and waiting on children are already represented by 2dad842611 and d8b27d551a.
+13 December 2026. A follow-up result cancels the pending reminder for that turn. Tests cover a second result and a genuinely unanswered turn. Background activity and waiting on children are already represented by 2dad842611 and d8b27d551a.
 
 Proof in `apps/daemon/src/finishing/index.test.ts`.

@@ -1,7 +1,8 @@
 # UPK-528 — A Reviewer can refresh a moved head without submitting a dummy review
 
 ID: UPK-528
-Status: ready-for-agent
+Status: done
+Landed: e2fdc796cc
 Type: bug
 Created: 2026-12-13
 Project: upkeep
@@ -24,6 +25,6 @@ Devbox, 2 filings. Last revision and report key prefix for each group
 
 ## Comments
 
-13 December 2026, on `codex/upkeep-reports-dec13`. When an assigned Reviewer names the live head and its pin is older, the call moves the checkout and asks for a fresh read. It posts nothing on that call. Tests cover a subsequent post, an unrelated commit, the wrong pull and a fork.
+13 December 2026. When an assigned Reviewer names the live head and its pin is older, the call moves the checkout and asks for a fresh read. It posts nothing on that call. Tests cover a subsequent post, an unrelated commit, the wrong pull and a fork.
 
 Proof in `toolkits/pr/reviewing.test.ts`.

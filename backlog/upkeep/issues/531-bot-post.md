@@ -1,7 +1,8 @@
 # UPK-531 — A failed bot request does not spend a confirmed ask
 
 ID: UPK-531
-Status: ready-for-agent
+Status: done
+Landed: e2fdc796cc
 Type: bug
 Created: 2026-12-13
 Project: upkeep
@@ -23,6 +24,6 @@ Devbox, 1 filing. Last revision and report key prefix for each group
 
 ## Comments
 
-13 December 2026, on `codex/upkeep-reports-dec13`. A definite refusal gives the ask back. When delivery is uncertain, the next fresh read checks new comments from the signed-in account before another attempt. The wait follows a confirmed comment. An uncertain attempt still counts toward the three-attempt safety limit and never authorizes a resolve by itself. Tests cover simultaneous asks, identical timestamps, a late comment and an unreadable success response.
+13 December 2026. A definite refusal gives the ask back. When delivery is uncertain, the next fresh read checks new comments from the signed-in account before another attempt. The wait follows a confirmed comment. An uncertain attempt still counts toward the three-attempt safety limit and never authorizes a resolve by itself. Tests cover simultaneous asks, identical timestamps, a late comment and an unreadable success response.
 
 Proof in `toolkits/pr/bot-asks.test.ts`.

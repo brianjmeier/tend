@@ -1,7 +1,8 @@
 # UPK-526 — The next turn sees the new role and carried tools
 
 ID: UPK-526
-Status: ready-for-agent
+Status: done
+Landed: 2f554cbadc
 Type: bug
 Created: 2026-12-13
 Project: upkeep
@@ -25,6 +26,6 @@ Devbox, 3 filings. Last revision and report key prefix for each group
 
 ## Comments
 
-13 December 2026, on `codex/upkeep-reports-dec13`. Launches use the role’s full set of tools and skills, including carried toolkits. Tend checks again before a queued prompt or held retry reaches the program. A role change during a hold keeps the retry reachable. The tests cover changes before and after queueing, a linked parent and a reload with no changes.
+13 December 2026. Launches use the role’s full set of tools and skills, including carried toolkits. Tend checks again before a queued prompt or held retry reaches the program. A role change during a hold keeps the retry reachable. The tests cover changes before and after queueing, a linked parent and a reload with no changes.
 
 Proof in `apps/daemon/src/tendies/index.test.ts`.

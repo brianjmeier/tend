@@ -1,7 +1,8 @@
 # UPK-533 — Occupied ports and a short stack do not block new leases
 
 ID: UPK-533
-Status: ready-for-agent
+Status: done
+Landed: ba00fcf7f2
 Type: bug
 Created: 2026-12-13
 Project: upkeep
@@ -35,6 +36,6 @@ Devbox, 13 filings. Last revision and report key prefix for each group
 
 ## Comments
 
-13 December 2026, on `codex/upkeep-reports-dec13`. Verified the existing occupied-block scan in 91861d1dfb, the orphan sweep in 1b55bf30a5 and short-stack recovery in 35cd4518a7. Cleanup and acquisition now share a lock per project. The sweep rechecks each candidate and a lease that arrived while an earlier removal stalled survives. Tests also check the actual address after moving past three occupied blocks.
+13 December 2026. Verified the existing occupied-block scan in 91861d1dfb, the orphan sweep in 1b55bf30a5 and short-stack recovery in 35cd4518a7. Cleanup and acquisition now share a lock per project. The sweep rechecks each candidate and a lease that arrived while an earlier removal stalled survives. Tests also check the actual address after moving past three occupied blocks.
 
 Proof in `toolkits/databases/index.test.ts`, `toolkits/databases/supabase.test.ts`.

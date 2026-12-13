@@ -1,7 +1,8 @@
 # UPK-538 — A note author can answer comments and an advisor can illustrate a result
 
 ID: UPK-538
-Status: ready-for-agent
+Status: done
+Landed: e2fdc796cc
 Type: bug
 Created: 2026-12-13
 Project: upkeep
@@ -24,6 +25,6 @@ Devbox, 2 filings. Last revision and report key prefix for each group
 
 ## Comments
 
-13 December 2026, on `codex/upkeep-reports-dec13`. Fixers can read, reply to and resolve comment threads. The advisor can draw and read a diagram and inspect the regions its board tools use. Tests check the roles and read back a graph from the advisor’s own board.
+13 December 2026. Fixers can read, reply to and resolve comment threads. The advisor can draw and read a diagram and inspect the regions its board tools use. Tests check the roles and read back a graph from the advisor’s own board.
 
 Proof in `tests/own/toolkits/step-back/index.test.ts`, `roles/fixer/index.test.ts`.

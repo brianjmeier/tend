@@ -1,7 +1,8 @@
 # UPK-529 — A review dismissed on GitHub has an unambiguous gate result
 
 ID: UPK-529
-Status: ready-for-agent
+Status: done
+Landed: e2fdc796cc
 Type: bug
 Created: 2026-12-13
 Project: upkeep
@@ -24,6 +25,6 @@ Devbox, 2 filings. Last revision and report key prefix for each group
 
 ## Comments
 
-13 December 2026, on `codex/upkeep-reports-dec13`. Kept the independent dismissal rule. GitHub identifies an account, so a shared login cannot prove which actor dismissed the review. The gate now explains that distinction and names the reviewer whose approval clears it. Tests also cover a different person, a bot and an unknown login.
+13 December 2026. Kept the independent dismissal rule. GitHub identifies an account, so a shared login cannot prove which actor dismissed the review. The gate now explains that distinction and names the reviewer whose approval clears it. Tests also cover a different person, a bot and an unknown login.
 
 Proof in `toolkits/pr/gates.test.ts`.

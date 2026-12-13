@@ -1,7 +1,8 @@
 # UPK-523 — Independent writes settle while a slow command is pending
 
 ID: UPK-523
-Status: ready-for-agent
+Status: done
+Landed: 992aa796d1
 Type: bug
 Created: 2026-12-13
 Project: upkeep
@@ -38,6 +39,6 @@ Devbox, 17 filings. Last revision and report key prefix for each group
 
 ## Comments
 
-13 December 2026, on `codex/upkeep-reports-dec13`. A delayed roster commit no longer holds up another Tendy’s result or standing. A write still queued for the same Tendy after 30 seconds is refused before it starts and cannot run later. Tests exercise both cases and keep roster-wide changes ordered. The reports came from before the SQLite change in 03300189d6. No reproduction tied the entire December 9 incident to one cause. Leases use a different writer path. Keep this open for confirmation if cross-tool stalls recur.
+13 December 2026. A delayed roster commit no longer holds up another Tendy’s result or standing. A write still queued for the same Tendy after 30 seconds is refused before it starts and cannot run later. Tests exercise both cases and keep roster-wide changes ordered. The reports came from before the SQLite change in 03300189d6. No reproduction tied the entire December 9 incident to one cause. Leases use a different writer path. If cross-tool stalls recur, record which calls waited on which writer and reopen this ticket.
 
 Proof in `apps/daemon/src/tendies/index.test.ts`.

@@ -1,7 +1,8 @@
 # UPK-524 — A large pull request does not stall every Fixer look
 
 ID: UPK-524
-Status: ready-for-agent
+Status: done
+Landed: e2fdc796cc
 Type: bug
 Created: 2026-12-13
 Project: upkeep
@@ -32,6 +33,6 @@ Devbox, 19 filings. Last revision and report key prefix for each group
 
 ## Comments
 
-13 December 2026, on `codex/upkeep-reports-dec13`. Pull and bot review reads have time limits. The Fixer resumes at the first pull it had no time to start and retains active findings beyond its history limit. Logs use a head-only query. Batch replies keep the URLs already posted and distinguish unanswered items from unsent ones. Controlled tests cover an interrupted comparison, a terminal failure after a post and 201 active findings across repeated checks.
+13 December 2026. Pull and bot review reads have time limits. The Fixer resumes at the first pull it had no time to start and retains active findings beyond its history limit. Logs use a head-only query. Batch replies keep the URLs already posted and distinguish unanswered items from unsent ones. Controlled tests cover an interrupted comparison, a terminal failure after a post and 201 active findings across repeated checks.
 
 Proof in `roles/fixer/index.test.ts`, `toolkits/pr/index.test.ts`, `toolkits/pr/writes.test.ts`.

@@ -1,7 +1,8 @@
 # UPK-532 — A Fixer can clear its own block and reach its branch
 
 ID: UPK-532
-Status: ready-for-agent
+Status: done
+Landed: e2fdc796cc
 Type: bug
 Created: 2026-12-13
 Project: upkeep
@@ -24,6 +25,6 @@ Devbox, 3 filings. Last revision and report key prefix for each group
 
 ## Comments
 
-13 December 2026, on `codex/upkeep-reports-dec13`. The Fixer now holds pr.unblock and push.stand. Existing ownership checks still apply. The checkout record remains authoritative, as the real repository contract requires. Detaching Git’s HEAD does not give a second Tendy the branch. Both the daemon and the test garden explain the reservation. The refusal for a pull left alone now locates Pick it up again under Waits on you on the Fixer’s board. Tests verify the person’s press and the detached reservation.
+13 December 2026. The Fixer now holds pr.unblock and push.stand. Existing ownership checks still apply. The checkout record remains authoritative, as the real repository contract requires. Detaching Git’s HEAD does not give a second Tendy the branch. Both the daemon and the test garden explain the reservation. The refusal for a pull left alone now locates Pick it up again under Waits on you on the Fixer’s board. Tests verify the person’s press and the detached reservation.
 
 Proof in `apps/daemon/src/worktrees/acts.test.ts`, `toolkits/pr/left.test.ts`, `roles/fixer/index.test.ts`.
