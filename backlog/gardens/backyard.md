@@ -123,7 +123,7 @@ Line numbers were read for this design at 46071b3531. "Core" is Tend; "his" is h
 
 ```
 roster/snoozes = { [garden: TendyId]: Snoozed }       one part per daemon
-roster/woken   = { [garden: TendyId]: Woken }         a notice owed (4.9)
+roster/woken   = Awoke[]                             the notices owed, one per wake (4.9)
 
 type Snoozed = {
   id: SnoozeId                       from world ids; keys the fyis and the notice
@@ -169,7 +169,7 @@ snooze(G, until)                               wake(G)
   G snoozed already:                             (if p is not place.parent: last among p's children)
     one commit: roster/snoozes[G].until = until  one commit:
     then: one fyi "now snoozed until …",           record.parent = p; INDEX: G after `after`
-          the timer set again                      delete roster/snoozes[G]; roster/woken[G] = counts
+          the timer set again                      delete roster/snoozes[G]; roster/woken += counts
     no move, no notice, no release               then: fyi to each Tendy in G (4.6), the notice (4.9),
                                                        release G's paced turns (4.8)
 ```
@@ -266,8 +266,8 @@ Theo PRs is back from the Backyard, in Moss after Quiet Heron:
 3 decisions made alone, 1 question waiting.
 ```
 
-- **Counts.** The wake commit counts the open asks of the woken garden's Tendies and writes them in `roster/woken[G]`: the snooze id, the counts, where it went back to, and when it woke. **Decided alone** counts the assumption asks raised since the snooze, Safety's included. **Waiting** counts blocking asks and program asks. The notice also says when the place changed ("Moss had ended, so it is back in Home") and when it woke late (4.5).
-- **Raised once, never lost.** After the commit, the module raises one trouble on the garden's head, with the port and shape the move book uses for a settled move (`moves.ts:24, 66-74`): wait nothing, one option "Noted", answer within a day. Its key is `snooze-<id>-woke`. `raisedByCode` does not refuse a repeated key (`asks/index.ts:654`), so the module raises only when the head has no open ask with that key, then clears `roster/woken[G]`. At start, every entry left in `roster/woken` is raised the same way. A crash between the wake and the notice therefore raises it at start, and a crash between the notice and the clear raises nothing twice.
+- **Counts.** The wake commit counts the open asks of the woken garden's Tendies and adds an entry to `roster/woken`: the snooze id, the counts, where it went back to, and when it woke. **Decided alone** counts the assumption asks raised since the snooze, Safety's included. **Waiting** counts blocking asks and program asks. The notice also says when the place changed ("Moss had ended, so it is back in Home") and when it woke late (4.5).
+- **Raised once, never lost.** After the commit, the module raises one trouble on the garden's head, with the port and shape the move book uses for a settled move (`moves.ts:24`, `noticeRaising` in `trouble.ts`): wait nothing, one option "Noted", answer within a day. Its key is `snooze-<id>-woke`. `raisedByCode` does not refuse a repeated key (`asks/index.ts:654`), so the module raises only when the head has no open ask with that key, then clears that entry by its snooze id. At start, every entry left in `roster/woken` is raised the same way. A crash between the wake and the notice therefore raises it at start, and a crash between the notice and the clear raises nothing twice.
 - **One notification, not a burst.** `AskNotices` takes `quiet: (ask) => boolean` (`apps/app/src/asks/notices.tsx:57`, passed at `apps/app/src/garden-app.tsx:404-405`). Quiet asks are added to `known` and `pastTime` with no notice or card (`:77-82`). At the wake they are already known, so the one fresh ask is the summary, notified like any other. An ask that went past its time while snoozed gets no "Past its time" note: the summary covers it.
 
 ### 4.10 Nesting and Home
@@ -389,11 +389,13 @@ Each one is written into a slice above, and Brian may overrule any of them. The 
 | Q52 | When is the pacer built? | Before the door opens, beside the work it holds. Only its follow starts with the other start-up work, so nothing delivered at start runs unpaced. A pass that throws is reported and the pacer goes on. |
 | Q53 | What does the wake notice say? | "Back from the Backyard: 2 decisions made alone, 1 question waiting." It does not name the garden: the notice is raised from the garden's own Tendy, so its card and its notification already carry the name. A count of none reads "no decisions", one reads "1 decision" (`wokeQuestion` in `packages/protocol/src/snooze.ts`). |
 | Q54 | How does the notice say where the garden went? | On its context line: "It is back in Moss, after Linden." or "first" when no garden stands before it. When the garden it grew in had ended: "Rowan had ended, so it is back in Home, after Fern." A wake past its time adds the late line the Tendies hear. |
-| Q55 | What counts as a decision made alone? | An open ask that went ahead, from any Tendy in the garden, raised at or after the snooze's own moment. One answered meanwhile no longer waits for him, so it is not counted. |
+| Q55 | What counts as a decision made alone? | An open ask that went ahead, from any Tendy in the garden, raised or last changed at or after the snooze's own moment, so a question that blocked before the snooze and was revised to go ahead while it slept counts too. One answered meanwhile no longer waits for him, so it is not counted. |
 | Q56 | What counts as a question waiting? | Every open ask in the garden that blocks, whether raised before the snooze or during it, since each waits for him at the wake. |
-| Q57 | What is the notice, and when does it clear? | A reminder trouble from the garden's Tendy with one option, Noted, that waits on nothing and is past its time a day later. "Noted" clears it; nothing else waits on it. |
-| Q58 | How is the notice raised exactly once across a crash? | The wake's one commit also writes what the notice owes (`roster/woken`). Once raised, the entry is cleared. At start the owed notices are raised before any due wake; one whose ask is already open is only cleared, and one whose garden has ended meanwhile is dropped. A raise that is refused is reported and kept for the next start. |
-| Q59 | Does a person's own Wake raise the notice too? | Yes: whoever wakes a garden, he learns what it did while it slept. The late line is left out, as for the Tendies. |
+| Q57 | What is the notice, and when does it clear? | A reminder trouble from the garden's Tendy with one option, Noted, that waits on nothing. Its card shows an answer-by a day later, but the daemon never times a notice, as for a settled move: "Noted" clears it; nothing else waits on it. Both notices are built by one helper, `noticeRaising` in `packages/tend/src/trouble.ts`. |
+| Q58 | How is the notice raised exactly once across a crash? | The wake's one commit also writes what the notice owes (`roster/woken`, a list with one entry per wake, cleared by the snooze id, so a second wake of the same garden never overwrites a notice still owed). Once raised, the entry is cleared. At start the owed notices are raised before any due wake; one whose ask is already open is only cleared, and one whose garden has ended meanwhile is dropped. A raise that is refused is reported and kept for the next start. |
+| Q59 | Does a person's own Wake raise the notice too? | Yes: whoever wakes a garden, he learns what it did while it slept. The late line is left out, as for the Tendies: the owed entry keeps why it woke (asked, clock or start), and the late line reads it. |
+| Q60 | What about a garden that wakes back inside a garden that is still snoozed (4.10)? | It raises no notice of its own: its owed entry is cleared at once. It stands in the snoozed garden, so it is quiet, and the snoozed garden's own notice at its wake counts its open asks. One summary at the wake he sees (R8). |
+| Q61 | Is a notice raised as Tend starts notified? | No: like every ask raised while the page was not connected, it is on its card, on the garden's board and in Needs you, but makes no notification or corner card. A wake while Tend runs is notified once. |
 
 ## 8. Risks
 
