@@ -1,13 +1,11 @@
 import { useCallback, useMemo, type ReactNode } from "react"
 
 import type { BuildId, ListedSetting } from "../../../../../../packages/protocol/src/index"
-import { OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING } from "../../../../../../packages/protocol/src/overlay"
 import type { Choice } from "../../../../../../packages/view/src/index"
 import { buildWords, machineWordsAt } from "../../../../../../packages/view/src/machines"
 import { FOLDERS_NOWHERE, type FolderPlace } from "../../../kit/folder-picker"
 import { useReach } from "../../../kit/offered"
 import { useEvery } from "../../../kit/timers"
-import { APPEARANCE_SETTING } from "../../../settings/appearance"
 import { DaemonRow, MachineRow, useBuildOn, type AtWork, type DaemonFacts, type DaemonStatus } from "../../../settings/daemon-row"
 import { SecretAway } from "../../../settings/declared"
 import { Status } from "../../../kit/status"
@@ -17,7 +15,7 @@ import { RowLabel } from "../../../settings/row-label"
 import { LinkedMachineRows, MACHINES_LINKED, type LinkingPlace } from "../../../settings/linked-machines"
 import { McpProxyRows, MCP_PROXY_SERVERS, type McpProxyPlace } from "../../../settings/mcp-proxy"
 import { useMoveHome, type HomeIs, type HomeMoves } from "../../../settings/move-home"
-import { PHONE_SETTINGS } from "../../../settings/phone-section"
+import { shownApart } from "../../../settings/shown-apart"
 import type { MachineRowAt } from "../../../settings/row-at"
 import { ROW } from "../../../settings/row"
 import { reaching, type AsksFirst } from "../../../settings/readers"
@@ -45,9 +43,6 @@ type AskedOn = { readonly mcpProxy: McpProxyPlace; readonly yourFolder: YourFold
 
 const ASKED_NOWHERE: AskedOn = { mcpProxy: { kind: "none" }, yourFolder: { kind: "none" }, folders: FOLDERS_NOWHERE }
 
-const KEYBOARDS_OWN: ReadonlySet<string> = new Set([OVERLAY_ON_SETTING, OVERLAY_KEYS_SETTING])
-
-const shownApart = (one: ListedSetting): boolean => one.setting.id === APPEARANCE_SETTING || PHONE_SETTINGS.has(one.setting.id) || KEYBOARDS_OWN.has(one.setting.id)
 
 const withoutShownApart = <T,>(listed: readonly ListedSetting[] | T): readonly ListedSetting[] | T => (Array.isArray(listed) ? listed.filter((one: ListedSetting) => !shownApart(one)) : listed)
 

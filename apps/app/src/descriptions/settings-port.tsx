@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { refusal, type Call, type Refused } from "../../../../packages/client/src/index"
-import type { Json, MoveChoice, ProgramName, TendyId } from "../../../../packages/protocol/src/index"
+import type { Json, MoveChoice, ProgramName, SettingId, TendyId } from "../../../../packages/protocol/src/index"
 import { machineWords } from "../../../../packages/view/src/machines"
 import { foldersOnMachine, type FoldersOn } from "../kit/folder-picker"
 import type { OverlaySwitch } from "../overlay/switch"
@@ -195,6 +195,7 @@ export type SettingsPort =
       readonly updates: UpdatesPort | null
       readonly overlay: OverlaySwitch | null
       readonly opensAt: FirstSection
+      readonly lands: SettingId | null
       readonly onShown: (shown: FirstSection) => void
       readonly garden: TendyId | null
       readonly critical: CriticalPresses

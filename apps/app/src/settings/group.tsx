@@ -40,7 +40,7 @@ export function CardDivider({ name }: { readonly name: string }) {
 export function Group({ level, name, note, children }: { readonly level: "h3" | "h4"; readonly name: string; readonly note: string | null; readonly children: ReactNode }) {
   const id = useId()
   return (
-    <section aria-labelledby={id} className={GROUP}>
+    <section aria-labelledby={id} data-settings-block="" className={GROUP}>
       <Eyebrow level={level} id={id} name={name} note={note} press={null} />
       <SettingsCard>{children}</SettingsCard>
     </section>

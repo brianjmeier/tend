@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { GARDENER, HOLDS_NOTHING, RoleId, TendyId, ToolkitId, type ArchivedLine } from "../../protocol/src/index"
+import { GARDENER, HOLDS_NOTHING, RoleId, SettingId, TendyId, ToolkitId, type ArchivedLine, type ListedSetting } from "../../protocol/src/index"
 import type { Tendy } from "./index"
 import { NO_PALETTE_HISTORY, paletteHistoryOf, PALETTE_RUNS_KEPT, withRun, type PaletteHistory, type PaletteRunRecord } from "./palette-history"
 import { paletteView, type PaletteRun, type PaletteWorld } from "./palette"
@@ -74,6 +74,7 @@ const world = (history: PaletteHistory = NO_PALETTE_HISTORY): PaletteWorld => ({
   now: NOW,
   offered: offeredBy(EVERY_CALL),
   arrange: { split: true, window: true },
+  settings: [],
 })
 
 const sectionsOf = (query: string, held: PaletteWorld = world()) => paletteView(query, held).sections
@@ -346,4 +347,25 @@ describe("a Tendy found by what a toolkit says it is known by", () => {
 test("through a door that offers no spawning, archive, health or terminal, the palette jumps to gardens and Tendies alone and says so", () => {
   const phone: PaletteWorld = { ...world(), archived: [], offered: offeredBy((name) => PHONE_CALLS.has(name)), arrange: { split: false, window: false } }
   expect([paletteView("", phone).placeholder, drawn("", phone).map(([label]) => label), drawn("term", phone), drawn("arch", phone)]).toEqual(["A Tendy's name", ["Tendies"], [], []])
+})
+
+describe("settings in the palette", () => {
+  const listed = (id: string, label: string, heading: string, control: ListedSetting["setting"]["control"]): ListedSetting => ({ setting: { id: SettingId.spelled(id), path: [], label, value: null, control }, heading, chosen: false, from: { kind: "default" }, above: { kind: "default" }, aboveValue: null, default: null, items: null, critical: null })
+  const SPENT = listed("models.spent", "Errors that mean a key is spent", "Models", { kind: "list", titledBy: "status", shows: [], starts: { status: 0 }, fields: [{ path: ["status"], label: "Status", control: { kind: "count", least: 100, most: 599 }, when: null }] })
+  const OWN = listed("code.own", "Your folder of toolkits/ and roles/", "Tend", { kind: "text", trims: true })
+  const holding: PaletteWorld = { ...world(), settings: [{ listed: SPENT, where: "Home" }, { listed: OWN, where: "This machine" }] }
+
+  test("a word finds a setting with settings.read's own matcher, by its label, a list field's label or its id, named with its section and where it is kept, and opens it", () => {
+    const found = (query: string) => sectionsOf(query, holding).filter((section) => section.label === "Settings").flatMap((section) => section.rows.map((row) => [row.label, row.sub, row.run] as const))
+    expect([found("spent"), found("status"), found("code.own"), found("budget")]).toEqual([
+      [["Errors that mean a key is spent", "Models · Home", { kind: "setting", id: SettingId.spelled("models.spent") }]],
+      [["Errors that mean a key is spent", "Models · Home", { kind: "setting", id: SettingId.spelled("models.spent") }]],
+      [["Your folder of toolkits/ and roles/", "Tend · This machine", { kind: "setting", id: SettingId.spelled("code.own") }]],
+      [],
+    ])
+  })
+
+  test("with nothing typed the palette lists no settings", () => {
+    expect(drawn("", holding).map(([label]) => label)).not.toContain("Settings")
+  })
 })

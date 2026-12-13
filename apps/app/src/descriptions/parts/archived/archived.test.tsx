@@ -52,7 +52,7 @@ const order = (): (string | null)[] => [...document.querySelectorAll("[data-arch
 
 const row = (tendy: TendyId): HTMLElement => document.querySelector(`[data-archive-row="${tendy}"]`) as HTMLElement
 
-const search = (query: string) => fireEvent.change(within(document.body).getByRole("textbox", { name: "Search the archive" }), { target: { value: query } })
+const search = (query: string) => fireEvent.change(within(document.body).getByRole("searchbox", { name: "Search the archive" }), { target: { value: query } })
 
 describe("the archive page", () => {
   test("the search narrows the rows: a word of the name, of why it ended, or the exact name alone", async () => {
@@ -197,7 +197,7 @@ describe("the archive page", () => {
   test("Enter on a line that was not kept restores nothing", async () => {
     const { view, calls } = await page(archivedFixture(), {})
     search("Bracken")
-    await act(async () => fireEvent.keyDown(view.getByRole("textbox", { name: "Search the archive" }), { key: "Enter" }))
+    await act(async () => fireEvent.keyDown(view.getByRole("searchbox", { name: "Search the archive" }), { key: "Enter" }))
     expect(calls("tendies.restore")).toEqual([])
   })
 })
@@ -341,7 +341,7 @@ describe("the archive in a narrow window", () => {
 
   test("the archive search field grows to at least 40px on touch while keeping its 28px desktop box", () => {
     const { view } = drawnShipped('root = Stack("stack", [Archived("Archive")])', fixture())
-    const input = view.getByRole("textbox", { name: "Search the archive" })
+    const input = view.getByRole("searchbox", { name: "Search the archive" })
     const box = input.parentElement!
     expect(boxHeightPx(box, DESKTOP_LIGHT)).toBe(28)
     expect([boxHeightPx(box, PHONE_LIGHT) >= 40, boxHeightPx(input, PHONE_LIGHT) >= 40]).toEqual([true, true])

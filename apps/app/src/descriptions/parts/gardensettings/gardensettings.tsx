@@ -17,6 +17,7 @@ import { PLACED_READING } from "../../region-kinds/frames"
 import { KEPT_UNDER_SECRETS, useGardenSettings } from "../../../settings/readers"
 import type { GardenRowAt, RowAt } from "../../../settings/row-at"
 import { only, type DeclaredState } from "../../../settings/use-declared"
+import { foundIn, useFinding } from "../../../settings/finding"
 import { drawn } from "../drawing"
 import { ByKind, PlainRow, routesPicks, standsApart } from "../settingrow/by-kind"
 import { FromLive, gardenNamed, Refused, useRouted, type SettingsAt } from "../settingrow/settingrow"
@@ -27,6 +28,11 @@ export type RowOf = (listed: ListedSetting) => ReactNode
 
 function Listed({ settings, name, children }: { readonly settings: DeclaredState; readonly name: string; readonly children: (listed: readonly ListedSetting[]) => ReactNode }) {
   const { listing } = settings
+  const finding = useFinding()
+  if (finding !== "") {
+    const found = listing.kind === "read" ? foundIn(finding, listing.listed) : []
+    return found.length === 0 ? null : children(found)
+  }
   if (listing.kind === "reading") return <EmptyState icon="settings">{`Reading ${name}'s settings.`}</EmptyState>
   if (listing.kind === "refused") return <Refused why={listing.why} />
   if (listing.listed.length === 0) return <EmptyState icon="settings">{`Nothing declares a setting for ${name}.`}</EmptyState>

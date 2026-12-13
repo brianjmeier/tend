@@ -96,7 +96,7 @@ const daemon = () => {
 
 const openAt = async (client: ReturnType<typeof daemon>["client"], first: FirstSection) => {
   const appearance = await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))
-  return act(async () => drawnShippedCalling(SETTINGS, ONE_MACHINE, client.call, { kind: "open", sections: sectionCallsOf(client.call), appearance, updates: null, overlay: null, opensAt: first, onShown: () => {}, garden: openedFor(first), critical: "writes at once" }).view)
+  return act(async () => drawnShippedCalling(SETTINGS, ONE_MACHINE, client.call, { kind: "open", sections: sectionCallsOf(client.call), appearance, updates: null, overlay: null, opensAt: first, lands: null, onShown: () => {}, garden: openedFor(first), critical: "writes at once" }).view)
 }
 
 const open = (client: ReturnType<typeof daemon>["client"]) => openAt(client, "signins")

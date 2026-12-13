@@ -1,13 +1,19 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 
+import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
+import type { ListedSetting } from "../../../../packages/protocol/src/index"
+import { HOME_NAME } from "../../../../packages/view/src/index"
+import { machineHeadingOf, THIS_MACHINE_WORDS } from "../../../../packages/view/src/machines"
 import type { Offered } from "../../../../packages/view/src/offered"
-import type { PaletteRow, PaletteSection, PaletteView } from "../../../../packages/view/src/palette"
+import type { PaletteRow, PaletteSection, PaletteSetting, PaletteView } from "../../../../packages/view/src/palette"
 import { labelParts, searchScorer, type LabelPart } from "../../../../packages/view/src/search-match"
 import type { Layout } from "../screen/screen"
 import type { IconName } from "../kit/icons"
 import { Palette } from "../kit/palette"
 import { Kbd } from "../kit/primitives"
 import { usePointerMoves } from "../kit/use-pointer-moves"
+import { outcomeOf } from "../outcome"
+import { shownApart } from "../settings/shown-apart"
 import { printedFor, shortcutOf, SHORTCUTS, type Platform, type ShellCommand } from "../shell/keys"
 
 export type CommandRow = { readonly id: string; readonly label: string; readonly parts: readonly LabelPart[]; readonly keys: string; readonly command: ShellCommand }
@@ -93,6 +99,27 @@ const useOrderWhileOpen = (sections: readonly PaletteSection[], query: string): 
 }
 
 const optionId = (id: string): string => `palette-${id}`
+
+const NO_SETTINGS: readonly PaletteSetting[] = []
+
+const keptIn = (called: readonly ListedSetting[] | Refused | Waits, where: string, drawn: (one: ListedSetting) => boolean): readonly PaletteSetting[] => {
+  const outcome = outcomeOf(called)
+  return outcome.kind === "answer" ? outcome.answer.filter(drawn).map((listed) => ({ listed, where })) : NO_SETTINGS
+}
+
+export const useSettingsWhileOpen = (client: Client, open: boolean): readonly PaletteSetting[] => {
+  const [settings, setSettings] = useState(NO_SETTINGS)
+  useEffect(() => {
+    setSettings(NO_SETTINGS)
+    if (!open) return
+    const held = { open: true }
+    void Promise.all([client.call("settings.list", {}), client.call("settings.listHere", {})]).then(([home, here]) => {
+      if (held.open) setSettings([...keptIn(home, HOME_NAME, () => true), ...keptIn(here, machineHeadingOf(THIS_MACHINE_WORDS), (one) => !shownApart(one))])
+    })
+    return () => void (held.open = false)
+  }, [client, open])
+  return settings
+}
 
 type Entry = { readonly kind: "row"; readonly row: PaletteRow } | { readonly kind: "command"; readonly row: CommandRow }
 

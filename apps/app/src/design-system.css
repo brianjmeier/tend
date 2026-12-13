@@ -240,6 +240,23 @@
   }
 }
 
+@utility finds-settings {
+  &[data-finding] :is([data-settings-section], [data-settings-block], [data-garden-settings], [data-machine-group]):not(:has([data-setting])) {
+    display: none;
+  }
+  & [data-setting] {
+    transition: background-color 600ms ease-out;
+  }
+  & [data-landed] {
+    background-color: var(--color-accent-wash);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & [data-setting] {
+      transition: none;
+    }
+  }
+}
+
 @utility shows-more-x {
   --more-before: 0rem;
   --more-after: 0rem;

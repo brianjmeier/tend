@@ -1,4 +1,4 @@
-import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react"
+import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react"
 
 import type { Part } from "../../../../../../packages/kit/src/index"
 import { GardensSection } from "../../../../../../packages/kit/src/parts/gardenssection/gardenssection"
@@ -9,11 +9,14 @@ import { SecretsSection } from "../../../../../../packages/kit/src/parts/secrets
 import { SettingsPage } from "../../../../../../packages/kit/src/parts/settingspage/settingspage"
 import { SignInsSection } from "../../../../../../packages/kit/src/parts/signinssection/signinssection"
 import { UpdatesSection } from "../../../../../../packages/kit/src/parts/updatessection/updatessection"
-import type { TendyId } from "../../../../../../packages/protocol/src/index"
+import type { SettingId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { cx, Icon, type IconName } from "../../../kit/icons"
 import { useReach, type ThisPhone } from "../../../kit/offered"
 import { NAV_GLYPH, navGround, navRowClass } from "../../../kit/primitives"
 import { useShowsMore } from "../../../kit/shows-more"
+import { SearchBox } from "../../../kit/search-box"
+import { useTimers } from "../../../kit/timers"
+import { FindingContext } from "../../../settings/finding"
 import { ThisPhoneSection } from "../../../phone/this-phone"
 import { Eyebrow, GROUP, GROUPS, SettingsCard } from "../../../settings/group"
 import { useScroll, type RevealWay, type Scroll } from "../../../transcript/scroll"
@@ -44,7 +47,7 @@ const SETTINGS_SUB = "Tendies change these for you. Anything here you can also c
 
 const sectionOf = (first: FirstSection): NamedSection => (isNamed(first) ? first : "gardens")
 
-const heldAtOpen = (first: FirstSection): NamedSection | null => (sectionOf(first) === SECTION_KINDS[0] ? null : sectionOf(first))
+const heldAtOpen = (first: FirstSection): { readonly kind: "section"; readonly section: NamedSection } | null => (sectionOf(first) === SECTION_KINDS[0] ? null : { kind: "section", section: sectionOf(first) })
 
 const shownOf = (section: NamedSection, garden: TendyId, home: TendyId): FirstSection => (section === "gardens" && garden !== home ? garden : section)
 
@@ -123,22 +126,37 @@ function Rail({ sections, current, onGo }: { readonly sections: readonly NamedSe
 
 type Watch = { readonly page: Ref<HTMLDivElement>; readonly onScroll: () => void; readonly onTouched: () => void }
 
-function SettingsHead({ title, sub }: { readonly title: string; readonly sub: string | null }) {
+function SettingsHead({ title, sub, find }: { readonly title: string; readonly sub: string | null; readonly find: ReactNode }) {
   return (
-    <header className="flex min-w-0 flex-col gap-1">
-      <h1 className="m-0 min-w-0 text-page-heading font-semibold text-ink [overflow-wrap:anywhere]">{title}</h1>
-      {sub === null ? null : <p className="m-0 text-meta text-muted">{sub}</p>}
+    <header className="flex min-w-0 flex-wrap items-start gap-x-6 gap-y-3">
+      <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-1">
+        <h1 className="m-0 min-w-0 text-page-heading font-semibold text-ink [overflow-wrap:anywhere]">{title}</h1>
+        {sub === null ? null : <p className="m-0 text-meta text-muted">{sub}</p>}
+      </div>
+      {find}
     </header>
   )
 }
 
-function SettingsFrame({ title, sub, rail, watch, children }: { readonly title: string; readonly sub: string | null; readonly rail: ReactNode; readonly watch: Watch | null; readonly children: ReactNode }) {
+type Find = { readonly finding: string; readonly onFind: (finding: string) => void }
+
+function FindField({ finding, onFind }: Find) {
+  const cleared = (event: KeyboardEvent<HTMLInputElement>): void => {
+    if (event.key !== "Escape" || finding === "") return
+    event.preventDefault()
+    event.stopPropagation()
+    onFind("")
+  }
+  return <SearchBox label="Search settings" placeholder="Search settings" width="w-full @min-[720px]/settings:w-[240px]" value={finding} onChange={onFind} onKeyDown={cleared} />
+}
+
+function SettingsFrame({ title, sub, rail, watch, find, children }: { readonly title: string; readonly sub: string | null; readonly rail: ReactNode; readonly watch: Watch | null; readonly find: Find | null; readonly children: ReactNode }) {
   const touched = watch?.onTouched
   return (
-    <div ref={watch?.page} data-settings="" className="relative min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings" onScroll={watch?.onScroll} onWheel={touched} onTouchStart={touched} onPointerDown={touched} onKeyDown={touched}>
+    <div ref={watch?.page} data-settings="" data-finding={find === null || find.finding.trim() === "" ? undefined : ""} className="relative min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings finds-settings" onScroll={watch?.onScroll} onWheel={touched} onTouchStart={touched} onPointerDown={touched} onKeyDown={touched}>
       <div data-settings-top="" className={cx("scroll-mt-6", rail === null ? "flex flex-col gap-4" : FRAMED)}>
         <div className={cx(MEASURE, "[grid-area:head]")}>
-          <SettingsHead title={title} sub={sub} />
+          <SettingsHead title={title} sub={sub} find={find === null ? null : <FindField {...find} />} />
         </div>
         {rail}
         <div data-settings-measure="" className={cx(MEASURE, "flex flex-col gap-4 [grid-area:body]")}>
@@ -152,7 +170,7 @@ function SettingsFrame({ title, sub, rail, watch, children }: { readonly title: 
 function OwnSettings({ title, phone }: { readonly title: string; readonly phone: ThisPhone }) {
   const heading = useId()
   return (
-    <SettingsFrame title={title} sub={null} rail={null} watch={null}>
+    <SettingsFrame title={title} sub={null} rail={null} watch={null} find={null}>
       <div data-settings-section="phone" className={GROUP}>
         <Eyebrow level="h3" id={heading} name={phone.words.title} note={null} press={null} />
         <SettingsCard>
@@ -163,10 +181,17 @@ function OwnSettings({ title, phone }: { readonly title: string; readonly phone:
   )
 }
 
-function SectionedPage({ title, kinds, first, home, onShown, children }: {
+type Held = { readonly kind: "section"; readonly section: NamedSection } | { readonly kind: "row"; readonly id: SettingId }
+
+const LIT_MS = 1600
+
+const NOTHING_FOUND = (finding: string): string => `No setting matches “${finding}”.`
+
+function SectionedPage({ title, kinds, first, lands, home, onShown, children }: {
   readonly title: string
   readonly kinds: readonly NamedSection[]
   readonly first: FirstSection
+  readonly lands: SettingId | null
   readonly home: TendyId
   readonly onShown: (shown: FirstSection) => void
   readonly children: ReactNode
@@ -180,13 +205,33 @@ function SectionedPage({ title, kinds, first, home, onShown, children }: {
     reported.current = shown
     onShown(shown)
   }
-  const held = useRef<NamedSection | null>(heldAtOpen(first))
+  const timers = useTimers()
+  const held = useRef<Held | null>(lands === null ? heldAtOpen(first) : { kind: "row", id: lands })
+  const lit = useRef(false)
   const top = kinds[0]
   const [current, setCurrent] = useState<NamedSection>(() => sectionOf(first))
+  const [finding, setFinding] = useState("")
+  const [none, setNone] = useState(false)
+  const light = (row: HTMLElement): void => {
+    if (lit.current) return
+    lit.current = true
+    row.setAttribute("data-landed", "")
+    timers.setTimeout(() => row.removeAttribute("data-landed"), LIT_MS)
+  }
   const reveal = useCallback(
     (way: RevealWay): void => {
       const page = pageRef.current
-      const section = page === null || held.current === null ? null : held.current === top ? page.querySelector<HTMLElement>("[data-settings-top]") : sectionAt(page, held.current)
+      const at = held.current
+      if (page === null || at === null) return
+      if (at.kind === "row") {
+        const row = page.querySelector<HTMLElement>(`[data-setting="${CSS.escape(at.id)}"]`)
+        if (row === null) return
+        scroll.reveal(row, "glide")
+        const section = namedOf(row.closest<HTMLElement>("[data-settings-section]") ?? undefined)
+        if (section !== null) setCurrent(section)
+        return light(row)
+      }
+      const section = at.section === top ? page.querySelector<HTMLElement>("[data-settings-top]") : sectionAt(page, at.section)
       if (section !== null) scroll.reveal(section, way)
     },
     [scroll, top],
@@ -197,8 +242,17 @@ function SectionedPage({ title, kinds, first, home, onShown, children }: {
     hold()
     return measure === null ? undefined : scroll.resized(measure, hold)
   }, [reveal, scroll])
+  const readNone = (): void => setNone(pageRef.current?.querySelector("[data-settings-measure] [data-setting]") === null)
+  useLayoutEffect(readNone)
+  useLayoutEffect(() => {
+    const measure = pageRef.current?.querySelector<HTMLElement>("[data-settings-measure]") ?? null
+    if (measure === null) return
+    const watching = new MutationObserver(readNone)
+    watching.observe(measure, { childList: true, subtree: true })
+    return () => watching.disconnect()
+  }, [])
   const goTo = (kind: NamedSection): void => {
-    held.current = kind
+    held.current = { kind: "section", section: kind }
     setCurrent(kind)
     reveal("glide")
     report(shownOf(kind, opened, home))
@@ -211,9 +265,17 @@ function SectionedPage({ title, kinds, first, home, onShown, children }: {
     report(shownOf(kind, opened, home))
   }
   const watch: Watch = { page: pageRef, onScroll: scrolled, onTouched: () => void (held.current = null) }
+  const found = finding.trim()
   return (
-    <SettingsFrame title={title} sub={SETTINGS_SUB} rail={<Rail sections={kinds} current={current} onGo={goTo} />} watch={watch}>
-      <div className={GROUPS}>{children}</div>
+    <SettingsFrame title={title} sub={SETTINGS_SUB} rail={<Rail sections={kinds} current={current} onGo={goTo} />} watch={watch} find={{ finding, onFind: setFinding }}>
+      {found !== "" && none ? (
+        <p role="status" data-nothing-found="" className="m-0 text-meta text-muted">
+          {NOTHING_FOUND(found)}
+        </p>
+      ) : null}
+      <FindingContext.Provider value={found}>
+        <div className={GROUPS}>{children}</div>
+      </FindingContext.Provider>
     </SettingsFrame>
   )
 }
@@ -226,14 +288,14 @@ function PageOf({ kinds, children }: { readonly kinds: readonly NamedSection[]; 
   const shown = kinds.filter((kind) => kind !== "updates" || port.updates !== null)
   if (shown.length < 2)
     return (
-      <SettingsFrame title={SETTINGS_TITLE} sub={SETTINGS_SUB} rail={null} watch={null}>
+      <SettingsFrame title={SETTINGS_TITLE} sub={SETTINGS_SUB} rail={null} watch={null} find={null}>
         {children}
       </SettingsFrame>
     )
   return (
     <FromLive>
       {(at) => (
-        <SectionedPage title={SETTINGS_TITLE} kinds={shown} first={port.opensAt} home={at.facts.home} onShown={port.onShown}>
+        <SectionedPage title={SETTINGS_TITLE} kinds={shown} first={port.opensAt} lands={port.lands} home={at.facts.home} onShown={port.onShown}>
           {children}
         </SectionedPage>
       )}

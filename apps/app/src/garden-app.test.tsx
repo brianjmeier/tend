@@ -308,6 +308,28 @@ describe("the palette", () => {
     expect(palette()).toBeNull()
   })
 
+  test("⌘K with spent lists the setting for errors that mean a key is spent, and choosing it opens Settings gliding to its row, lit for a moment", async () => {
+    const spent = { setting: { id: "models.spent", path: [], label: "Errors that mean a key is spent", value: [], control: { kind: "list", titledBy: "status", shows: [], starts: { status: 0 }, fields: [{ path: ["status"], label: "Status", control: { kind: "count", least: 100, most: 599 }, when: null }] } }, heading: "Models", chosen: true, from: { kind: "default" }, above: { kind: "default" }, critical: null, aboveValue: [], default: [], items: [] }
+    const sound = { setting: { id: "agents.sound", path: [], label: "Sound", value: true, control: { kind: "toggle" } }, heading: "Agents", chosen: false, from: { kind: "default" }, above: { kind: "default" }, critical: null, aboveValue: true, default: true, items: null }
+    const { scroll, clock } = mounted({ script: { ...NO_TRANSCRIPT, "settings.list": () => answered([sound, spent, ...HOME_RUNS]), "settings.listHere": () => answered([]) } })
+    await waitFor(() => gardenLine(MOSS))
+    await act(async () => commandK())
+    await typed("spent")
+    await waitFor(() => expect(labels()).toContainEqual(["Settings", ["Errors that mean a key is spent"]]))
+    const option = [...document.querySelectorAll<HTMLElement>('[role="group"][aria-label="Settings"] [role="option"]')][0]!
+    await act(async () => fireEvent.click(option))
+    await waitFor(() => expect(document.querySelector('[data-setting="models.spent"]')).not.toBeNull())
+    act(() => scroll.resize())
+    const row = await waitFor(() => {
+      const found = scroll.revealed.find((one) => one.element.getAttribute("data-setting") === "models.spent")
+      expect(found?.way).toBe("glide")
+      return found!.element
+    })
+    const lit = row.hasAttribute("data-landed")
+    act(() => clock.advance(2_000))
+    expect([palette(), selected(), lit, row.hasAttribute("data-landed")]).toEqual([null, "Settings", true, false])
+  })
+
   test("a Tendy's row opens its tab", async () => {
     mounted({})
     await waitFor(() => gardenLine(MOSS))
@@ -535,7 +557,7 @@ describe("the garden shell on the daemon's data", () => {
 
   test("⌘N opens Start a Tendy from the archive's search field, in Home; in the sheet and in Jump ⌘N and ⌘T are swallowed and open nothing more", async () => {
     mountedOn({ stream: [fixture()] }, openingOf([{ kind: "archive" }], { kind: "archive" }), { runs: [] })
-    const search = await body().findByRole("textbox", { name: "Search the archive" })
+    const search = await body().findByRole("searchbox", { name: "Search the archive" })
     search.focus()
     await act(async () => void fireEvent.keyDown(search, { key: "n", metaKey: true }))
     const dialog = await body().findByRole("dialog", { name: "Start a Tendy in Home" })
@@ -552,7 +574,7 @@ describe("the garden shell on the daemon's data", () => {
 
   test("on a Mac ⌃N, ⌃T, ⌃B, ⌃K and ⌃W in a field are left to the field and open nothing, and ⌘N still starts a Tendy", async () => {
     mountedWith({ stream: [fixture()] }, openingOf([{ kind: "archive" }], { kind: "archive" }), { runs: [] }, null, "mac", WINDOW_REACH, NOWHERE_OUTSIDE)
-    const search = await body().findByRole("textbox", { name: "Search the archive" })
+    const search = await body().findByRole("searchbox", { name: "Search the archive" })
     search.focus()
     const tabs = body().getAllByRole("tab").length
     const given: boolean[] = []

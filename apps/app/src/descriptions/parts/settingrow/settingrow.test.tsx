@@ -124,7 +124,7 @@ const drawnOpen = async (text: string, call: Call, room: Room) => {
   scroll.wide = room.window
   scroll.sizeOf = (element) => (element.closest("[data-setting-row]") === null ? null : { width: room.row, height: 0 })
   const appearance = await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))
-  const settings: SettingsPort = { kind: "open", sections: sectionCallsOf(call), appearance, updates: null, overlay: null, opensAt: "signins", onShown: () => {}, garden: HOME, critical: "asks first" }
+  const settings: SettingsPort = { kind: "open", sections: sectionCallsOf(call), appearance, updates: null, overlay: null, opensAt: "signins", lands: null, onShown: () => {}, garden: HOME, critical: "asks first" }
   const base = portsFor({ data: fixture(), now: FIXTURE_NOW, here: HOME, inView: GARDEN_IN_VIEW }, recordedPresses(call).presses, () => {})
   return render(<Surface text={text} ports={{ ...base, settings, window: windowOf({ ...windowFactsOn(call, []), scroll }) }} />)
 }

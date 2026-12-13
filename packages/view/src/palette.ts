@@ -1,9 +1,10 @@
-import type { ArchivedLine, RoleId, Subject, TendyId } from "../../protocol/src/index"
+import type { ArchivedLine, ListedSetting, RoleId, SettingId, Subject, TendyId } from "../../protocol/src/index"
 import { tendiesWords } from "./fill"
 import { HOME_NAME, isListed, roleWordsIn, type Data, type RoleOn, type Tendy } from "./index"
 import { paletteQueryKey, type PaletteHistory } from "./palette-history"
 import { compareMatches, exactIdentity, labelParts, searchScorer, type LabelPart, type SearchMatch } from "./search-match"
 import type { Offer, Offered } from "./offered"
+import { findableSetting, findScorer } from "./settings-find"
 
 export const PALETTE_TITLE = "Jump to a garden or a Tendy"
 
@@ -15,8 +16,9 @@ export type PaletteRun =
   | { readonly kind: "restore"; readonly tendy: TendyId; readonly name: string }
   | { readonly kind: "split" }
   | { readonly kind: "window" }
+  | { readonly kind: "setting"; readonly id: SettingId }
 
-export type PaletteIcon = "home" | "sprout" | "archive" | "health" | "terminal" | "split_right" | "window"
+export type PaletteIcon = "home" | "sprout" | "archive" | "health" | "terminal" | "split_right" | "window" | "settings"
 
 export type PaletteRow = {
   readonly id: string
@@ -31,6 +33,8 @@ export type PaletteSection = { readonly label: string; readonly rows: readonly P
 
 export type PaletteView = { readonly title: string; readonly placeholder: string; readonly sections: readonly PaletteSection[] }
 
+export type PaletteSetting = { readonly listed: ListedSetting; readonly where: string }
+
 export type PaletteWorld = {
   readonly data: Pick<Data, "machineRoles" | "tendies">
   readonly home: Tendy
@@ -40,6 +44,7 @@ export type PaletteWorld = {
   readonly now: number
   readonly offered: Offered
   readonly arrange: Arrange
+  readonly settings: readonly PaletteSetting[]
 }
 
 export type Arrange = { readonly split: boolean; readonly window: boolean }
@@ -55,13 +60,16 @@ type Candidate = {
   readonly run: PaletteRun
 }
 
-type Group = { readonly label: string; readonly rows: readonly Candidate[]; readonly limit: number }
+type Matcher = (row: Candidate) => SearchMatch | null
+
+type Group = { readonly label: string; readonly rows: readonly Candidate[]; readonly limit: number; readonly matchOf: Matcher }
 
 type Groups = {
   readonly recent: readonly Candidate[]
   readonly actions: readonly Group[]
   readonly rest: readonly Group[]
   readonly archived: readonly Candidate[]
+  readonly settings: Group
 }
 
 type Ranked = { readonly match: SearchMatch; readonly picked: boolean; readonly lift: number }
@@ -84,7 +92,29 @@ const ACTION_OFFERS = { spawn: "startTendies", archive: "readArchive", health: "
 
 const JUMPS_ONLY = "A Tendy's name"
 
-const groupsOf = (query: string, { data, home, onScreen, archived, offered, arrange }: PaletteWorld): Groups => {
+const paletteMatcher = (query: string): Matcher => {
+  const score = searchScorer(query)
+  return (row) => score(row.label, row.sub, [...row.keywords, ...row.knownBy])
+}
+
+const settingsGroup = (query: string, settings: readonly PaletteSetting[]): Group => {
+  const found = findScorer(query)
+  const idOf = (one: PaletteSetting): string => `setting-${one.where}-${one.listed.setting.id}`
+  const findables = new Map(settings.map((one) => [idOf(one), findableSetting(one.listed)]))
+  const rows = settings.map((one): Candidate => ({
+    id: idOf(one),
+    icon: "settings",
+    label: one.listed.setting.label,
+    sub: `${one.listed.heading} · ${one.where}`,
+    keywords: [],
+    knownBy: [],
+    identity: [],
+    run: { kind: "setting", id: one.listed.setting.id },
+  }))
+  return { label: "Settings", rows, limit: ROWS_PER_SECTION, matchOf: (row) => found(findables.get(row.id)!) }
+}
+
+const groupsOf = (query: string, { data, home, onScreen, archived, offered, arrange, settings }: PaletteWorld): Groups => {
   const isNamed = exactIdentity(query)
   const byId = new Map(data.tendies.map((tendy) => [tendy.id, tendy]))
   const roleName = (on: RoleOn): string => roleWordsIn(data, on).name
@@ -149,14 +179,16 @@ const groupsOf = (query: string, { data, home, onScreen, archived, offered, arra
   const named = [homeRow, ...listed, ...shelved].some((row) => isNamed(row.identity))
   const keepNamed = (rows: readonly Candidate[]): readonly Candidate[] => (named ? rows.filter((row) => isNamed(row.identity)) : rows)
   const tendies = keepNamed([homeRow, ...listed])
+  const matchOf = paletteMatcher(query)
   return {
     recent: tendies,
-    actions: [{ label: "Actions", rows: [...actions, ...arranged], limit: actions.length + arranged.length }],
+    actions: [{ label: "Actions", rows: [...actions, ...arranged], limit: actions.length + arranged.length, matchOf }],
     rest: [
-      { label: "Tendies", rows: tendies, limit: tendies.length },
-      { label: "Terminals", rows: keepNamed(terminals), limit: terminals.length },
+      { label: "Tendies", rows: tendies, limit: tendies.length, matchOf },
+      { label: "Terminals", rows: keepNamed(terminals), limit: terminals.length, matchOf },
     ],
     archived: keepNamed(shelved),
+    settings: settingsGroup(query, settings),
   }
 }
 
@@ -198,12 +230,12 @@ const rankedSections = (rawQuery: string, world: PaletteWorld): readonly Section
   const query = actionsOnly ? trimmed.slice(ACTIONS_ONLY.length).trim() : trimmed
   const score = searchScorer(query)
   const ranker = rankerOf(world.history, world.now, query)
-  const { recent: candidates, actions, rest, archived } = groupsOf(query, world)
-  const section = ({ label, rows, limit }: Group): Section & { readonly best: Ranked | undefined } => {
+  const { recent: candidates, actions, rest, archived, settings } = groupsOf(query, world)
+  const section = ({ label, rows, limit, matchOf }: Group): Section & { readonly best: Ranked | undefined } => {
     if (query.length === 0) return { label, rows: rows.slice(0, limit).map(plain), best: undefined }
     const scored = rows
       .flatMap((row) => {
-        const match = score(row.label, row.sub, [...row.keywords, ...row.knownBy])
+        const match = matchOf(row)
         return match === null ? [] : [{ row: shownMatch(row, match, score), ranked: ranker(row.id, match) }]
       })
       .sort((a, b) => compareRanked(a.ranked, b.ranked))
@@ -228,8 +260,10 @@ const rankedSections = (rawQuery: string, world: PaletteWorld): readonly Section
           .slice(0, RECENT_ROWS)
   const drawnAbove = new Set(recent.map((row) => row.id))
   const below = rest.map((each) => ({ ...each, rows: each.rows.filter((row) => !drawnAbove.has(row.id)) }))
-  const shelf = query.length === 0 ? [] : byBest([{ label: "Archived", rows: archived, limit: ARCHIVED_ROWS }])
-  return [...byBest([{ label: "Recent", rows: recent, limit: ROWS_PER_SECTION }]), ...byBest([...actions, ...below]), ...shelf]
+  const matchOf = paletteMatcher(query)
+  const shelf = query.length === 0 ? [] : byBest([{ label: "Archived", rows: archived, limit: ARCHIVED_ROWS, matchOf }])
+  const found = query.length === 0 ? [] : [settings]
+  return [...byBest([{ label: "Recent", rows: recent, limit: ROWS_PER_SECTION, matchOf }]), ...byBest([...actions, ...below, ...found]), ...shelf]
 }
 
 export const paletteView = (query: string, world: PaletteWorld): PaletteView => ({

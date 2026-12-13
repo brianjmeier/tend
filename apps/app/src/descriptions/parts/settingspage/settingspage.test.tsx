@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react
 import type { Call } from "../../../../../../packages/client/src/index"
 import { answered, fakeClient, type Script } from "../../../../../../packages/client/src/fake"
 import { fixture, settingsFixture } from "../../../../../../packages/view/src/fake"
+import { SettingId, type ListedSetting } from "../../../../../../packages/protocol/src/index"
 import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge } from "../../../../test-support/appearance"
 import { drawnShippedCalling } from "../../../../test-support/descriptions/seen-live"
 import { keptAppearance } from "../../../settings/appearance"
@@ -22,7 +23,7 @@ const STILL: UpdatesPort = { state: () => NEVER, install: () => NEVER, switchNow
 
 const daemonOf = (script: Script) => fakeClient({ live: [], reachable: true, stream: [], script })
 
-const portOn = async (call: Call): Promise<SettingsPort> => ({ kind: "open", sections: sectionCallsOf(call), appearance: await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false)), updates: STILL, overlay: null, opensAt: "signins", onShown: () => {}, garden: null, critical: "writes at once" })
+const portOn = async (call: Call): Promise<SettingsPort> => ({ kind: "open", sections: sectionCallsOf(call), appearance: await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false)), updates: STILL, overlay: null, opensAt: "signins", lands: null, onShown: () => {}, garden: null, critical: "writes at once" })
 
 const headingsIn = (page: HTMLElement): readonly string[] => [...page.querySelectorAll("[data-settings-section] h2")].map((one) => one.textContent!)
 
@@ -93,4 +94,45 @@ test("the Gardens section and a SettingRow of Home in one description read Home 
   await act(async () => void fireEvent.click(within(row).getByRole("switch")))
   await waitFor(() => expect(sounds()).toEqual(["true", "true"]))
   expect(listed).toBe(1)
+})
+
+const SPENT: ListedSetting = {
+  setting: { id: SettingId.spelled("models.spent"), path: [], label: "Errors that mean a key is spent", control: { kind: "list", titledBy: "status", shows: [], starts: { status: 0 }, fields: [{ path: ["status"], label: "Status", control: { kind: "count", least: 100, most: 599 }, when: null }] }, value: [] },
+  heading: "Models",
+  chosen: true,
+  from: { kind: "default" },
+  above: { kind: "default" },
+  critical: null,
+  aboveValue: [],
+  default: [],
+  items: [],
+}
+
+const searched = async () => {
+  const client = daemonOf({ "settings.list": () => answered([...settingsFixture("home"), SPENT]) })
+  const { view } = drawnShippedCalling(SETTINGS, fixture(), client.call, await portOn(client.call))
+  await waitFor(() => expect(view.container.querySelector('[data-setting="models.spent"]')).not.toBeNull())
+  const field = within(view.container).getByRole("searchbox", { name: "Search settings" })
+  const rows = (): readonly string[] => [...view.container.querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting")!)
+  const status = (): string | null => view.container.querySelector("[data-nothing-found]")?.textContent ?? null
+  return { view, field, rows, status }
+}
+
+test("a word typed in Search settings narrows the page to the settings it finds, by a list field's label too, and the garden over them keeps its eyebrow", async () => {
+  const { view, field, rows } = await searched()
+  const every = rows()
+  fireEvent.change(field, { target: { value: "spent" } })
+  const spent = rows()
+  fireEvent.change(field, { target: { value: "status" } })
+  const home = view.container.querySelector<HTMLElement>("[data-garden-settings]")!
+  expect([every, spent, rows(), within(home).getByRole("heading", { level: 3 }).textContent, view.container.querySelector("[data-settings]")!.hasAttribute("data-finding")]).toEqual([["gate.safety", "agents.sound", "models.spent"], ["models.spent"], ["models.spent"], "Home", true])
+})
+
+test("a word no setting holds says so in plain words, and Esc in the field brings the whole page back", async () => {
+  const { field, rows, status, view } = await searched()
+  fireEvent.change(field, { target: { value: "budget" } })
+  await waitFor(() => expect(status()).toBe("No setting matches “budget”."))
+  const none = rows()
+  fireEvent.keyDown(field, { key: "Escape" })
+  expect([none, (field as HTMLInputElement).value, rows(), status(), view.container.querySelector("[data-settings]")!.hasAttribute("data-finding")]).toEqual([[], "", ["gate.safety", "agents.sound", "models.spent"], null, false])
 })
