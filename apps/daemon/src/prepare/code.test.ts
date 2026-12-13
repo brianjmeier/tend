@@ -357,6 +357,20 @@ describe("with the running SDK named, only errors the running build lacks block"
     expect(why).toBe(`the code in ${MINE} has type errors under the SDK build ${BUILD} carries that it does not have under the running build, so the current build keeps running: roles/helper.ts (1 error, first TS2741 at 2:31: Property 'tools' is missing in type '{ id: string; }' but required in type 'RoleSpec'.). ${ASK}`)
   })
 
+  test("a long toolkit declaration leaves room for the compiler's reason for refusing it", async () => {
+    const bench_ = await bench()
+    const shape = "{ name: string; " + "tools: object; ".repeat(25) + "}"
+    const missing = lines(
+      `toolkits/greet/index.ts(5,30): error TS2345: Argument of type '${shape}' is not assignable to parameter of type 'ToolkitDeclaration'.`,
+      `  Type '${shape}' is not assignable to type 'ToolkitDeclaration'.`,
+      `    Property 'results' is missing in type '${shape}' but required in type 'ToolkitDeclaration'.`,
+    )
+    const why = whyOf(await preparedWith(bench_, tsc(bench_.fake, ends(2, missing), ends(2, lines(OLD))).processes, { against: NAMED }))
+    expect(why).toContain("toolkits/greet/index.ts (1 error, first TS2345 at 5:30: Property 'results' is missing")
+    expect(why).toContain(ASK)
+    expect(why).not.toContain("Argument of type")
+  })
+
   test("a repeated error counts each time beyond what the running build has", async () => {
     const bench_ = await bench()
     const why = whyOf(await preparedWith(bench_, tsc(bench_.fake, ends(2, lines(OLD, OLD, OLD)), ends(2, lines(OLD))).processes, { against: NAMED }))
