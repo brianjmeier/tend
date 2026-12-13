@@ -215,11 +215,32 @@ describe("a Reviewer started on a pull request reads it in its own checkout and 
     ] as never)
   })
 
-  test("a review naming a commit other than the one its checkout stands at is refused in words, before GitHub is read", async () => {
-    const { g, as, commit } = await onPull()
-    const before = g.world.http.sent().length
+  test("a review naming a commit that is neither where its checkout stands nor the live head is refused in words, its checkout left where it was and nothing posted", async () => {
+    const { g, as, id, commit } = await onPull()
+    answer(g.world.http, at(commit))
     const other = await as.call("pr.review", reviewOf(head(1, 9), "approve", "Fine."))
-    expect([kindOf(other), why(other), g.world.http.sent().length - before]).toEqual(["invalid", notTheCommitWords(head(1, 9), commit), 0] as never)
+    expect([kindOf(other), why(other), posts(g), g.standsAt(id)]).toEqual(["invalid", notTheCommitWords(head(1, 9), commit), [], commit] as never)
+  })
+
+  test("a review naming the live head its checkout has not reached puts the checkout there and posts nothing; the next review of that commit, read again, posts", async () => {
+    const { g, as, id } = await onPull()
+    const moved = g.offer(REMOTE).commit
+    answer(g.world.http, at(moved))
+    const refreshed = await as.call("pr.review", reviewOf(moved, "approve", "Fine."))
+    const unposted = posts(g).length
+    answer(g.world.http, at(moved))
+    g.world.http.respond("POST", REVIEWS, ok({ id: 41, html_url: "https://github.com/o/r/pull/1#pullrequestreview-41" }))
+    const reviewed = await as.call("pr.review", reviewOf(moved, "approve", "Read again."))
+    expect([kindOf(refreshed), why(refreshed), unposted, g.standsAt(id), kindOf(reviewed), sentOf(g).map((one) => one[1])]).toEqual(["invalid", headMovedWords(ONE, moved), 0, moved, "done", [moved]] as never)
+  })
+
+  test("naming the live head refreshes only the Reviewer started on that pull request, and never a forked one", async () => {
+    const { g, as, id, commit } = await onPull()
+    const moved = g.offer(REMOTE).commit
+    const notMine = await as.call("pr.review", { ...ONE, number: 2, commit: moved, verdict: "approve", body: "Fine.", comments: [] })
+    answer(g.world.http, detailOf({ ...pull(1, 1), headRefOid: moved, isCrossRepository: true, state: "OPEN", author: { __typename: "User", login: "robin" } }, { login: TEND }))
+    const forked = await as.call("pr.review", reviewOf(moved, "approve", "Fine."))
+    expect([refusal(notMine), refusal(forked), g.standsAt(id), posts(g)]).toEqual([`denied: ${notYoursWords({ ...ONE, number: 2 })}`, `denied: ${FORKED_PULL}`, commit, []] as never)
   })
 
   test("once the head moved past the commit it read, nothing is posted, its checkout is put at the new head, and the words say where it now stands", async () => {

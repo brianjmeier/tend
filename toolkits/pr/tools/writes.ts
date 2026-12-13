@@ -16,13 +16,13 @@ export const writeTools = {
     call: async (tend, input) => answered(await open(tend, { owner: input.owner, repo: input.repo, head: input.head, base: input.base, title: input.title, body: input.body })),
   }),
   edit: defineTool({
-    says: "Replace a pull request's title, its whole description, or both; the description is written whole, so pass all of it.",
+    says: "Replace a pull request's title, its whole description, or both; the description is written whole, so pass all of it: pr.view answers the one it replaces as facts.body.",
     input: { ...PR, title: { type: "string", optional: true }, body: { type: "string", optional: true } },
     onlyReads: false,
     call: async (tend, input) => answered(await edit(tend, refOf(input), { title: input.title ?? null, body: input.body ?? null })),
   }),
   reply: defineTool({
-    says: "Post replies on a pull request as Tendy, each with its outcome: fixed (commit names the commit that fixed it), left as it is (body says why) or asked (the person decides; body says what you asked) answers a review thread named by its id from pr.view, and may resolve it; comment is a comment of your own on no thread. Tend writes the opening that names Tendy and says the outcome, so body is only what follows it, in plain words. One result per reply, and a thread not on this pull request is refused alone.",
+    says: "Post replies on a pull request as Tendy, each with its outcome: fixed (commit names the commit that fixed it), left as it is (body says why) or asked (the person decides; body says what you asked) answers a review thread named by its id from pr.view, and may resolve it; comment is a comment of your own on no thread. Tend writes the opening that names Tendy and says the outcome, so body is only what follows it, in plain words. One result per reply, and a thread not on this pull request is refused alone. Replies GitHub is slow to take stop being sent after a while, each answered not sent: send only those again.",
     input: {
       ...PR,
       replies: {

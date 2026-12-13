@@ -137,14 +137,17 @@ const byItsReviewer = async (tend: Tend, me: TendyId, ref: PrRef, verdict: Verdi
   if (mine === null || !sameRef(refOf(mine), ref)) return { kind: "refused", refusing: "denied", why: notYoursWords(ref) }
   const stands = tend.readingOf(me)
   if (stands.kind === "refused") return invalid(stands.why)
-  if (stands.kind !== "commit" || stands.commit !== commit) return invalid(notTheCommitWords(commit, standsWords(stands)))
+  const pinned = stands.kind === "commit" && stands.commit === commit
   const found = await fresh(client(tend), ref)
   if (found.kind !== "found") return found
-  if (found.facts.head !== commit) {
+  const live = found.facts.head
+  if (!pinned && live !== commit) return invalid(notTheCommitWords(commit, standsWords(stands)))
+  if (found.facts.fork) return { kind: "refused", refusing: "denied", why: FORKED_PULL }
+  if (!pinned || live !== commit) {
     const reads = readingAtHead(ref, found.facts)
-    if (typeof reads === "string") return invalid(unmovedWords(ref, found.facts.head, reads))
+    if (typeof reads === "string") return invalid(unmovedWords(ref, live, reads))
     const moved = await tend.moveReading(me, reads)
-    return invalid(moved.kind === "refused" ? unmovedWords(ref, found.facts.head, moved.refusal.why) : headMovedWords(ref, found.facts.head))
+    return invalid(moved.kind === "refused" ? unmovedWords(ref, live, moved.refusal.why) : headMovedWords(ref, live))
   }
   const posted = await posting(tend, ref, verdict, body, comments, found.facts)
   if (posted.kind === "done") await tend.leaveResult(verdict, String(posted.done["url"]))

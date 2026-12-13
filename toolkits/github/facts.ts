@@ -557,7 +557,9 @@ export const ciOf = (read: Rollup | null): { readonly ci: Ci | null; readonly pa
   if (read.contexts === null || read.contexts.checks.length === 0) return { ci: rollupCi(read.state), passed: [], failed: [], checks: null }
   const latest = latestOf(ofNewestRuns(read.contexts.checks))
   if (read.contexts.cut) return { ci: worst([...read.contexts.checks.map(ciOfCheck), rollupCi(read.state)]), passed: [], failed: namesIn(latest, "red"), checks: null }
-  return { ci: worst(latest.map(ciOfCheck)), passed: namesIn(latest, "green"), failed: namesIn(latest, "red"), checks: latest.map(seenOf) }
+  const notPassed = new Set(latest.filter((one) => ciOfCheck(one) !== "green").map(nameOf))
+  const passed = namesIn(latest, "green").filter((name) => !notPassed.has(name))
+  return { ci: worst(latest.map(ciOfCheck)), passed, failed: namesIn(latest, "red"), checks: latest.map(seenOf) }
 }
 
 export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string | null, behindBase: number | null): PrFacts => {

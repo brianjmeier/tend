@@ -4,7 +4,7 @@ import { garden, type Garden } from "tend/testing"
 
 import { graphedOf } from "../../packages/view/src/graphed"
 import github from "../github/index"
-import { answer, detailOf, handFacts, pull, signedIn, TEND } from "../github/fixtures"
+import { answer, detailOf, flush, handFacts, pull, signedIn, TEND } from "../github/fixtures"
 import type { PrFacts } from "../github/facts"
 import pr from "./index"
 import { NONE } from "./asking"
@@ -146,6 +146,8 @@ describe("the train on the head's board", () => {
     const kept = g.lock(g.home)
     shows(g, 1)
     shows(g, 2)
+    await g.advance(0)
+    await flush()
     await g.advance(5 * 60_000)
     const read = g.reading(g.home, "pr.train", {})
     const value = read !== null && read.kind === "read" ? read.value : null

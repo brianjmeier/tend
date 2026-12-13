@@ -157,7 +157,10 @@ describe("CI follows the latest run of each workflow at the head", () => {
     const failed = runIn(CI_PUSHED, "build", "COMPLETED", "FAILURE", "2026-01-01T10:00:00Z")
     const passed = runIn(LINT, "build", "COMPLETED", "SUCCESS", "2026-01-01T10:05:00Z")
     const { facts } = await read([detailOf(withChecks("FAILURE", false, [failed, passed]), { login: TEND })], [])
-    expect([facts.ci, facts.failedChecks, facts.passedChecks]).toEqual(["red", ["build"], ["build"]])
+    expect([facts.ci, facts.failedChecks, facts.passedChecks]).toEqual(["red", ["build"], []])
+    const pending = runIn(CI_PUSHED, "build", "IN_PROGRESS", null, "2026-01-01T10:00:00Z")
+    const active = await read([detailOf(withChecks("PENDING", false, [pending, passed]), { login: TEND })], [])
+    expect([active.facts.ci, active.facts.passedChecks]).toEqual(["running", []])
   })
 
   test("a newer run of the workflow still pending is running, and the older run's green does not count", async () => {

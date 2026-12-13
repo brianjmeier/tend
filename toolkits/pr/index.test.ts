@@ -3,11 +3,11 @@ import { defineRole, flag, list, struct, text, words, type Answer, type Json } f
 import { garden, type Garden } from "tend/testing"
 
 import github from "../github/index"
-import { answer, detail, detailOf, head, kindOf, listPage, ok, pull, signedIn, status, TEND, why, type Answered } from "../github/fixtures"
+import { answer, detail, detailOf, flush, head, kindOf, listPage, ok, pull, signedIn, status, TEND, why, type Answered } from "../github/fixtures"
 import { decoded } from "../../packages/protocol/test-support/decoded"
 import { missingPull, missingRepository } from "./fixtures"
 import pr from "./index"
-import { LOG_LINES, PAGE_BYTES } from "./reads"
+import { LOG_LINES, LOGS_WITHIN_MS, PAGE_BYTES, READ_STALL_MS } from "./reads"
 
 const REST = "https://api.github.com/repos/o/r"
 
@@ -135,6 +135,43 @@ describe("pr.view", () => {
     expect(variablesSent(g)).toEqual([{ owner: "o", name: "r", number: 1 }])
   })
 
+  test("answers the whole description as it stands now, line breaks kept, and an empty one as empty, posting and changing nothing", async () => {
+    const bodyOf = async (body: Json): Promise<Json> => {
+      const g = planted("t0ken")
+      answer(g.world.http, detailOf({ ...pull(1, 2), body }, { login: TEND }))
+      const facts = doneOf(await call(g, "pr.view", ONE)).facts as { readonly body: Json }
+      expect(g.world.http.sent().map((request) => request.method)).toEqual(["POST"])
+      expect(g.world.http.sent().some((request) => new TextDecoder().decode(request.body).includes("mutation"))).toBe(false)
+      return facts.body
+    }
+    const written = "## Why\r\nThe kettle went quiet.\n\n- [ ] whistle at 100 °C\n"
+    expect([await bodyOf(written), await bodyOf(""), await bodyOf(null)]).toEqual([written, "", ""])
+    expect(pr.tools.view.says).toContain("body")
+  })
+
+  test("a stacked pull whose comparison timed out cannot look ready to land", async () => {
+    const g = planted("t0ken")
+    g.choose("pr.stackedStayDrafts", false)
+    answer(g.world.http, detailOf({ ...pull(1, 1), baseRefName: "next" }, { login: TEND }))
+    g.world.http.respond("GET", `${REST}/commits/${head(1, 1)}/check-runs?per_page=100&page=1`, ok({ total_count: 0, check_runs: [] }))
+    g.world.http.respondNever("GET", `${REST}/compare/${head(0, 1)}...${head(1, 1)}`)
+    const owed = call(g, "pr.owes", ONE)
+    await flush()
+    g.clock.advance(READ_STALL_MS)
+    const answered = await owed
+    expect([kindOf(answered), why(answered)]).toEqual(["unreachable", "GitHub did not answer in time"])
+  })
+
+  test("a read GitHub never answers is refused as unreachable once its bound passes, well inside the tool's deadline, and never answered as read", async () => {
+    const g = planted("t0ken")
+    g.world.http.respondNever("POST", "https://api.github.com/graphql")
+    const viewing = call(g, "pr.view", ONE)
+    await flush()
+    g.clock.advance(READ_STALL_MS)
+    const answered = await viewing
+    expect([kindOf(answered), why(answered), READ_STALL_MS < 60_000]).toEqual(["unreachable", "GitHub did not answer in time", true])
+  })
+
   test("a GitHub fault is refused unreachable", () => faulted("pr.view", ONE, (g) => answer(g.world.http, broken)))
 
   test("a missing token is refused invalid", () => noToken("pr.view", ONE))
@@ -214,6 +251,38 @@ describe("pr.logs", () => {
     expect([e2e?.check, e2e?.fromLine, e2e?.toLine, e2e?.log.split("\n").length, e2e?.log.split("\n").at(-1)]).toEqual(["e2e", 51, 250, LOG_LINES, "##[error]step 250 failed"])
     expect(e2e?.cut).toBe("lines 1 to 50 of 250 are not shown: read it at https://github.com/o/r/runs/12")
     expect([lint?.check, lint?.log, lint?.cut]).toEqual(["lint", "lint slow", null])
+  })
+
+  test("reads only the head, in one small question, never the pull request's whole history again", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, ok({ data: { rateLimit: { cost: 1, remaining: 4000, resetAt: "2026-01-05T10:00:00Z" }, repository: { pullRequest: { headRefOid: head(1, 3) } } } }))
+    g.world.http.respond("GET", `${REST}/commits/${head(1, 3)}/check-runs?per_page=100`, ok({ total_count: 0, check_runs: [] }))
+    const done = doneOf(await call(g, "pr.logs", ONE))
+    const asked = g.world.http.sent().filter((request) => request.method === "POST").map((request) => String((JSON.parse(new TextDecoder().decode(request.body)) as { readonly query: string }).query))
+    expect([done.head, asked.length, asked.every((query) => !query.includes("reviews") && query.includes("headRefOid"))]).toEqual([head(1, 3), 1, true])
+  })
+
+  test("logs past the time pr.logs has are named as not read, with where to read them, and the read still answers", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    g.world.http.respond("GET", RUNS, ok({ total_count: 3, check_runs: [checkRun(21, "e2e", "failure"), checkRun(22, "unit", "failure"), checkRun(23, "lint", "failure")] }))
+    g.world.http.respondNever("GET", `${REST}/actions/jobs/21/logs`)
+    g.world.http.respondNever("GET", `${REST}/actions/jobs/22/logs`)
+    const reading = call(g, "pr.logs", ONE)
+    await flush()
+    g.clock.advance(READ_STALL_MS)
+    await flush()
+    g.clock.advance(READ_STALL_MS)
+    const done = doneOf(await reading)
+    const cuts = (done.checks as readonly { readonly check: string; readonly cut: string }[]).map((one) => [one.check, one.cut])
+    expect([LOGS_WITHIN_MS < 2 * READ_STALL_MS, cuts]).toEqual([
+      true,
+      [
+        ["e2e", "GitHub did not answer in time: read it at https://github.com/o/r/runs/21"],
+        ["unit", "GitHub did not answer in time: read it at https://github.com/o/r/runs/22"],
+        ["lint", "its log was not read: the logs before it took the time pr.logs has: read it at https://github.com/o/r/runs/23"],
+      ],
+    ])
   })
 
   test("a failing check GitHub keeps no log for says so and where to read it", async () => {
@@ -327,7 +396,23 @@ describe("pr.owes", () => {
     const g = planted("t0ken")
     answer(g.world.http, detailOf({ ...pull(1, 1), reviews: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] } }, { login: TEND }))
     const asked = doneOf(await call(g, "pr.owes", ONE))
-    expect([Object.keys(asked), asked.reading, asked.standing, decoded(owing, asked.owed).debts.map((debt) => debt.id)]).toEqual([["number", "head", "owed", "reading", "standing", "ended", "waits"], null, [], ["thread:T1"]])
+    expect([Object.keys(asked), asked.reading, asked.standing, asked.landing, decoded(owing, asked.owed).debts.map((debt) => debt.id)]).toEqual([["number", "head", "owed", "reading", "standing", "landing", "ended", "waits"], null, [], null, ["thread:T1"]])
+  })
+
+  test("owing nothing, it says whether every gate to land it passes, or the one change request that stands, from the facts it read", async () => {
+    const landingOf = async (shown: Json): Promise<Json> => {
+      const g = planted("t0ken")
+      answer(g.world.http, detailOf(shown, { login: TEND }))
+      return doneOf(await call(g, "pr.owes", ONE)).landing ?? null
+    }
+    expect(await landingOf({ ...pull(1, 1), mergeQueueEntry: { position: 2 } })).toBeNull()
+    const kim = { id: "R2", author: { __typename: "User", login: "kim" }, authorAssociation: "MEMBER", state: "CHANGES_REQUESTED", body: "", commit: { oid: head(1, 0) } }
+    const ana = { id: "R1", author: { __typename: "User", login: "ana" }, authorAssociation: "MEMBER", state: "APPROVED", body: "", commit: { oid: head(1, 1) } }
+    expect([await landingOf(pull(1, 1)), await landingOf({ ...pull(1, 1), reviews: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [kim, ana] } }), await landingOf({ ...pull(1, 1), isDraft: true })]).toEqual([
+      { kind: "lands" },
+      { kind: "decision", why: "@kim requested changes: it stands until they approve or a person dismisses it" },
+      null,
+    ])
   })
 
 

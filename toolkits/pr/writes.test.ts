@@ -7,7 +7,7 @@ import { answer, detail, detailOf, drive, head, kindOf, ok, pull, status, TEND, 
 import pr from "./index"
 import { allSent, call, doneOf, graphqlOk, lostAnswer, missingPull, ONE, planted, REST, supervisedBy, wordsSafety, writesSent } from "./fixtures"
 import { BODY_LIMIT } from "./send"
-import { NO_COMMIT, NO_THREAD, ON_A_THREAD } from "./writes"
+import { NO_COMMIT, NO_THREAD, ON_A_THREAD, REPLIES_WITHIN_MS } from "./writes"
 import { ONLY_THE_OPENING } from "./landing"
 import { CATCHES } from "../garden/voice"
 
@@ -135,6 +135,42 @@ describe("pr.reply", () => {
       { method: "POST", url: GRAPHQL_URL, body: { thread: "T1" } },
       { method: "POST", url: COMMENTS, body: { body: "🌱 Tendy here. Thanks, all." } },
     ])
+  })
+
+  test("a missing pull midway through a batch preserves the posted URL and identifies the unsent rest", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    g.world.http.respond("POST", COMMENTS, ok({ id: 5, html_url: "https://github.com/o/r/pull/1#c5" }))
+    g.world.http.respond("POST", COMMENTS, status(404, [], "{}"))
+    const replies = ["One.", "Two.", "Three."].map((body) => ({ outcome: "comment", body }))
+    const done = doneOf(await asFixer(g, "pr.reply", { ...ONE, replies }))
+    expect([done.posted, done.of, writesSent(g).length]).toEqual([1, 3, 2])
+    expect(done.results).toEqual([
+      { to: "comment", ok: true, posted: "https://github.com/o/r/pull/1#c5" },
+      { to: "comment", ok: false, why: expect.stringContaining("#1") },
+      { to: "comment", ok: false, why: expect.stringContaining("not sent") },
+    ])
+  })
+
+  test("replies GitHub is slow to take stop being sent once pr.reply's time is spent: it answers inside the tool's deadline, naming what may have landed and what was not sent, and sends nothing twice", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    Array.from({ length: 3 }).forEach(() => g.world.http.respondNever("POST", COMMENTS))
+    const replies = ["One.", "Two.", "Three.", "Four."].map((body) => ({ outcome: "comment", body }))
+    const { answer: answered, waited } = await drive(g, asFixer(g, "pr.reply", { ...ONE, replies }), 1_000, 60_000)
+    const results = doneOf(answered).results as readonly { readonly to: string; readonly ok: boolean; readonly why: string }[]
+    expect([waited < 60_000, REPLIES_WITHIN_MS + 2 * WRITE_STALL_MS < 60_000, results.map((one) => [one.ok, one.why.split(":")[0]]), writesSent(g).length]).toEqual([
+      true,
+      true,
+      [
+        [false, "GitHub did not answer in time, so the reply may have landed"],
+        [false, "GitHub did not answer in time, so the reply may have landed"],
+        [false, "GitHub did not answer in time, so the reply may have landed"],
+        [false, "not sent"],
+      ],
+      3,
+    ])
+    expect(results[3]?.why).toBe("not sent: the replies before it took the time pr.reply has; send this one again")
   })
 
   test("each outcome reaches GitHub with Tendy's opening, then the Tendy's own words, and no goodbye (AFTER-220)", async () => {

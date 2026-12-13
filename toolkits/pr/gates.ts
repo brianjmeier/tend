@@ -34,11 +34,22 @@ const approvedLater = (facts: PrFacts, review: Review): boolean =>
 const standingChangeRequests = (facts: PrFacts): readonly Review[] =>
   facts.reviews.filter((review) => wasChangeRequest(facts, review) && !approvedLater(facts, review) && !dismissedByPerson(facts, review.id))
 
+const uncountedDismissal = (facts: PrFacts, review: Review): string => {
+  const asked = mention(review.by)
+  const by = dismissalOf(facts, review.id)?.by ?? null
+  if (by === null) return `GitHub does not say who dismissed ${asked}'s change request, so it stands until ${asked} approves`
+  if (facts.tend === null) return `GitHub did not identify Tend's login, so the dismissal by ${mention(by)} cannot yet be counted`
+  if (by.bot) return `${asked}'s change request was dismissed by the bot ${mention(by)}, not a person, so it stands until ${asked} approves`
+  return `${asked}'s change request was dismissed as ${mention(by)}, the login Tend works as here, so Tend cannot tell that dismissal from its own and never counts it: Tend may not clear a change request for itself. A dismissed review cannot be dismissed again, so it stands until ${asked} approves`
+}
+
 const changesAnswered = (facts: PrFacts): Gate => {
   const standing = standingChangeRequests(facts)
   if (standing.length === 0) return gate("changesAnswered", true, "no change request stands")
-  const who = [...new Set(standing.map((review) => mention(review.by)))].join(", ")
-  return gate("changesAnswered", false, `${who} requested changes: it stands until they approve or a person dismisses it`)
+  const open = [...new Set(standing.filter((review) => review.state === "CHANGES_REQUESTED").map((review) => mention(review.by)))]
+  const dismissed = [...new Set(standing.filter((review) => review.state === "DISMISSED").map((review) => uncountedDismissal(facts, review)))]
+  const asked = open.length === 0 ? [] : [`${open.join(", ")} requested changes: it stands until they approve or a person dismisses it`]
+  return gate("changesAnswered", false, [...asked, ...dismissed].join("; "))
 }
 
 const ciGreen = (facts: PrFacts): Gate => {
@@ -73,7 +84,17 @@ export const gates = (facts: PrFacts, rulings: Rulings): GateReport => {
   return { lands: all.every((one) => one.passes), gates: all }
 }
 
-export const draftBlocks = (facts: PrFacts, rulings: Rulings, person: boolean): readonly Gate[] =>
+export type Landing = { readonly kind: "lands" } | { readonly kind: "decision"; readonly why: string }
+
+export const landingOf = (facts: PrFacts, rulings: Rulings): Landing | null => {
+  const report = gates(facts, rulings)
+  if (report.lands) return { kind: "lands" }
+  const shut = report.gates.filter((one) => !one.passes)
+  const only = shut.length === 1 ? shut[0] : undefined
+  return only !== undefined && only.gate === "changesAnswered" ? { kind: "decision", why: only.why } : null
+}
+
+export const draftBlocks =(facts: PrFacts, rulings: Rulings, person: boolean): readonly Gate[] =>
   [ciGreen(facts), unstacked(facts, rulings), notAdr(facts, rulings)].filter((one) => !one.passes && !(person && one.gate === "notAdr"))
 
 export const landBlocks = (facts: PrFacts, rulings: Rulings, person: boolean): readonly Gate[] => gates(facts, rulings).gates.filter((one) => !one.passes && !(person && one.gate === "notAdr"))

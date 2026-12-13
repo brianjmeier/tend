@@ -46,6 +46,7 @@ export type Client = {
   graphqlWrite(mutation: string, variables: Json, again: Again): Promise<Read<Json>>
   restWrite(method: Method, path: string, body: Json | null, again: Again): Promise<Read<Json>>
   cancelledBy(signal: AbortSignal): Client
+  within<T>(ms: number, work: (bounded: Client) => Promise<Read<T>>): Promise<Read<T>>
   spent(): number
   signInRefused(): boolean
 }
@@ -288,14 +289,22 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
 
   const cancelledBy = (signal: AbortSignal): Client => clientOver({ world: reach.world, store: reach.store, signal: AbortSignal.any([reach.signal, signal]) }, shared)
 
-  const once = async (write: (within: Client) => Promise<Read<Json>>): Promise<Read<Json>> => {
+  const bounded = async <T>(kind: "read" | "write", ms: number, work: (bounded: Client) => Promise<Read<T>>): Promise<Read<T>> => {
     const stall = new AbortController()
-    const timer = reach.world.clock.setTimeout(() => stall.abort(), WRITE_STALL_MS)
-    const sent = await write(cancelledBy(stall.signal))
-    reach.world.clock.clearTimeout(timer)
-    if (sent.kind === "fault" && sent.fault.kind === "cancelled" && stall.signal.aborted && !reach.signal.aborted) return faulted({ kind: "timeout" })
-    return sent
+    const timer = reach.world.clock.setTimeout(() => stall.abort(), ms)
+    try {
+      const result = await work(cancelledBy(stall.signal))
+      if (kind === "write" && (result.kind === "read" || result.fault.kind !== "cancelled")) return result
+      if (reach.signal.aborted) return faulted({ kind: "cancelled" })
+      return stall.signal.aborted ? faulted({ kind: "timeout" }) : result
+    } finally {
+      reach.world.clock.clearTimeout(timer)
+    }
   }
+
+  const within = <T>(ms: number, read: (client: Client) => Promise<Read<T>>): Promise<Read<T>> => bounded("read", ms, read)
+
+  const once = (write: (client: Client) => Promise<Read<Json>>): Promise<Read<Json>> => bounded("write", WRITE_STALL_MS, write)
 
   const tried = async (write: (within: Client) => Promise<Read<Json>>, again: Again, tries: number): Promise<Read<Json>> => {
     const sent = await once(write)
@@ -318,6 +327,7 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
     graphqlWrite: (mutation, variables, again) => tried((within) => within.graphql(mutation, variables), again, 1),
     restWrite: (method, path, body, again) => tried((within) => within.rest(method, path, body), again, 1),
     cancelledBy,
+    within,
     spent: () => shared.spent,
     signInRefused: () => shared.signInRefused,
   }

@@ -57,8 +57,10 @@ export const repositoryIn = (address: string): string | null => {
 
 export const repoPath = (ref: { readonly owner: string; readonly repo: string }): string => `/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`
 
+export const READ_STALL_MS = 25_000
+
 export const fresh = async (github: Client, ref: PrRef): Promise<Found> => {
-  const read = await pull(github, ref, ref.number)
+  const read = await github.within(READ_STALL_MS, (bounded) => pull(bounded, ref, ref.number))
   if (read.kind === "fault") return readRefusal(ref, read.fault)
   return read.value === null ? missing(ref) : { kind: "found", facts: read.value }
 }
@@ -301,12 +303,47 @@ const noLog = (run: Run, why: string): CheckLog => ({ check: run.name, conclusio
 
 export type LogsAnswer = { readonly kind: "found"; readonly head: string; readonly checks: readonly CheckLog[]; readonly cut: string | null } | Refused
 
+const HEAD_QUERY = `
+query($owner: String!, $name: String!, $number: Int!) {
+  rateLimit { cost remaining resetAt }
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { headRefOid } }
+}`
+
+const headAnswer = shape<{ readonly repository: { readonly pullRequest: { readonly headRefOid: string } | null } }>({ repository: shape({ pullRequest: absentOr(shape({ headRefOid: text }), null) }) })
+
+const headOf = async (github: Client, ref: PrRef): Promise<{ readonly kind: "head"; readonly head: string } | Refused> => {
+  const read = await github.within(READ_STALL_MS, (bounded) => bounded.graphql(HEAD_QUERY, { owner: ref.owner, name: ref.repo, number: ref.number }))
+  if (read.kind === "fault") return readRefusal(ref, read.fault)
+  const answered = decodeWith(headAnswer, read.value)
+  if (answered.kind === "refused") return faultRefusal({ kind: "decode", why: answered.why })
+  const pull = answered.value.repository.pullRequest
+  return pull === null ? missing(ref) : { kind: "head", head: pull.headRefOid }
+}
+
+export const LOGS_WITHIN_MS = 30_000
+
+const unreadInTime = (run: Run): CheckLog => noLog(run, `its log was not read: the logs before it took the time pr.logs has${elsewhere(run)}`)
+
+type Logged = { readonly kind: "log"; readonly log: CheckLog } | Refused
+
+const logged = (log: CheckLog): Logged => ({ kind: "log", log })
+
+const logOf = async (github: Client, ref: PrRef, run: Run): Promise<Logged> => {
+  const raw = await github.within(READ_STALL_MS, (bounded) => bounded.restText(`${repoPath(ref)}/actions/jobs/${run.id}/logs`))
+  if (raw.kind === "fault" && isSignInFault(raw.fault)) return faultRefusal(raw.fault)
+  if (raw.kind === "fault" && isMissing(raw.fault)) return logged(noLog(run, `GitHub keeps no log for ${run.name}: it is not a GitHub Actions job, or its log expired${elsewhere(run)}`))
+  if (raw.kind === "fault") return logged(noLog(run, `${faultWords(raw.fault)}${elsewhere(run)}`))
+  return logged(tailOf(raw.value, run))
+}
+
 export const logs = async (tend: Tend, ref: PrRef): Promise<LogsAnswer> => {
   const github = client(tend)
-  const found = await fresh(github, ref)
-  if (found.kind !== "found") return found
-  const head = found.facts.head
-  const read = await github.rest("GET", `${repoPath(ref)}/commits/${encodeURIComponent(head)}/check-runs?per_page=100`, null)
+  const clock = tend.world.clock
+  const until = clock.now() + LOGS_WITHIN_MS
+  const found = await headOf(github, ref)
+  if (found.kind !== "head") return found
+  const head = found.head
+  const read = await github.within(READ_STALL_MS, (bounded) => bounded.rest("GET", `${repoPath(ref)}/commits/${encodeURIComponent(head)}/check-runs?per_page=100`, null))
   if (read.kind === "fault") return faultRefusal(read.fault)
   const listed = decodeWith(runs, read.value)
   if (listed.kind === "refused") return faultRefusal({ kind: "decode", why: listed.why })
@@ -315,11 +352,9 @@ export const logs = async (tend: Tend, ref: PrRef): Promise<LogsAnswer> => {
     .filter(failing)
   const checks: CheckLog[] = []
   for (const run of failed) {
-    const raw = await github.restText(`${repoPath(ref)}/actions/jobs/${run.id}/logs`)
-    if (raw.kind === "fault" && isSignInFault(raw.fault)) return faultRefusal(raw.fault)
-    if (raw.kind === "fault" && isMissing(raw.fault)) checks.push(noLog(run, `GitHub keeps no log for ${run.name}: it is not a GitHub Actions job, or its log expired${elsewhere(run)}`))
-    else if (raw.kind === "fault") checks.push(noLog(run, `${faultWords(raw.fault)}${elsewhere(run)}`))
-    else checks.push(tailOf(raw.value, run))
+    const one = clock.now() >= until ? logged(unreadInTime(run)) : await logOf(github, ref, run)
+    if (one.kind === "refused") return one
+    checks.push(one.log)
   }
   const unread = listed.value.total_count - listed.value.check_runs.length
   return { kind: "found", head, checks, cut: unread > 0 ? `${unread} more checks ran at the head than GitHub listed: the ones past the first 100 are not read` : null }

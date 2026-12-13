@@ -21,7 +21,7 @@ const blockedBy = (block: Block): PrRecord => ({ ...EMPTY, blocked: { ...NOT_BLO
 
 const looking = (facts: PrFacts, asks: Asks | null, asked: Asked = NONE, resolve = "", record = EMPTY): Looks => ({ bot: botLookAt(facts, record, RABBIT, asks, NOW, AFTER, resolve), asked })
 
-const sentAt = (head: string, times: number): Asks => ({ head, slots: Array.from({ length: times }, (_, at) => ({ at: NOW - (times - at) * 20 * 60_000, sent: true })) })
+const sentAt = (head: string, times: number): Asks => ({ head, slots: Array.from({ length: times }, (_, at) => ({ at: NOW - (times - at) * 20 * 60_000, sent: true, uncertain: null })) })
 
 const shorts = (facts: PrFacts, looks: Looks, record = EMPTY): readonly string[] => waitsOf(facts, record, DEFAULT_RULINGS, looks, NOW, AFTER, NAMES).map((one) => one.short)
 
@@ -101,7 +101,7 @@ describe("what a pull request waits on, at its head", () => {
 
   test("a wait under a minute says one minute", () => {
     const facts = handFacts({})
-    const last: Asks = { head: HEAD, slots: [{ at: NOW - 14 * 60_000 - 30_000, sent: true }] }
+    const last: Asks = { head: HEAD, slots: [{ at: NOW - 14 * 60_000 - 30_000, sent: true, uncertain: null }] }
     expect(waitsOf(facts, EMPTY, DEFAULT_RULINGS, looking(facts, last), NOW, AFTER, NAMES)[0]?.then).toContain("waits 1 more minute for")
   })
 
@@ -122,7 +122,7 @@ describe("what a pull request waits on, at its head", () => {
 
   test("right after Tend's third ask, the bot is still Tend's to wait on, not the person's", () => {
     const facts = handFacts({})
-    const third: Asks = { head: HEAD, slots: [{ at: NOW - 40 * 60_000, sent: true }, { at: NOW - 20 * 60_000, sent: true }, { at: NOW - 60_000, sent: true }] }
+    const third: Asks = { head: HEAD, slots: [{ at: NOW - 40 * 60_000, sent: true, uncertain: null }, { at: NOW - 20 * 60_000, sent: true, uncertain: null }, { at: NOW - 60_000, sent: true, uncertain: null }] }
     expect(waitsOf(facts, EMPTY, DEFAULT_RULINGS, looking(facts, third), NOW, AFTER, NAMES)[0]).toMatchObject({ who: "tend", short: "Tend asked coderabbitai" })
   })
 
@@ -135,7 +135,7 @@ describe("what a pull request waits on, at its head", () => {
 
   test("an ask claimed and never marked sent counts toward three, as the clock counts it", () => {
     const facts = handFacts({})
-    const lost: Asks = { head: HEAD, slots: [{ at: NOW - 60 * 60_000, sent: true }, { at: NOW - 40 * 60_000, sent: true }, { at: NOW - 20 * 60_000, sent: false }] }
+    const lost: Asks = { head: HEAD, slots: [{ at: NOW - 60 * 60_000, sent: true, uncertain: null }, { at: NOW - 40 * 60_000, sent: true, uncertain: null }, { at: NOW - 20 * 60_000, sent: false, uncertain: null }] }
     expect(shorts(facts, looking(facts, lost))[0]).toBe("coderabbitai stuck: yours")
   })
 
