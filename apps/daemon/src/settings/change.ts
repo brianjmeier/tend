@@ -646,7 +646,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const unknown = secrets.find((one) => one.shown === null || one.shown.control.kind !== "secret")
     if (unknown !== undefined) return refused("invalid", unknown.shown === null ? `nothing declares the secret ${unknown.id}: settings.read lists the secrets under secrets` : `${unknown.shown.label} is a setting, not a secret: change it with settings.change`)
     const count = secrets.length
-    const context = `${nameOf(input.garden)} needs ${count === 1 ? "a secret" : `${count} secrets`}, kept for every garden once you pick Change`
+    const context = `${nameOf(input.garden)} needs ${count === 1 ? "one secret" : `${count} secrets`}`
     return options.ask(changer.tendy, { garden: input.garden, context, secrets: secrets.map((one) => ({ id: one.id, label: one.shown?.label ?? String(one.id) })) })
   }
 

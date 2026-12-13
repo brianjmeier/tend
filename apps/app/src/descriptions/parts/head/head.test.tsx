@@ -377,7 +377,7 @@ const NIGHTLY = "What should the nightly report say when a slice fails?"
 
 const ROUNDING = "Round invoice lines half up, or half to even?"
 
-const PASSWORD = "The staging database's password?"
+const PASSWORD = "The staging database needs a password before the sign-in tests can run against it."
 
 const asLead = (data: Data, lead: TendyId): Data => ({ ...data, tendies: data.tendies.map((one) => (one.id === lead ? { ...one, board: shippedBoard("lead") } : one)) })
 

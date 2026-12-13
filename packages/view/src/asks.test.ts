@@ -244,6 +244,13 @@ describe("an ask's one line, what is being asked", () => {
     const [one] = viewsOf(holding([{ ...WORDS, questions: [question("Delete Clover for good?\nIts branch was merged.", ["Delete", "Keep"], false, "each option")] }]), WREN)
     expect([group?.title, group?.line, one?.title]).toEqual(["Two questions", "Which checks? And one more question.", "Delete Clover for good?"])
   })
+
+  test("an ask for secrets is titled by the garden that needs them, the first line of its context, with no why beside it", () => {
+    const secrets = { ...WORDS, context: "Shed needs two secrets", field: { kind: "secret", signIn: null }, questions: [question("Linear API key", [], false, "masked"), question("GitHub token", [], false, "masked")] } as const
+    const [shown] = viewsOf(holding([secrets]), WREN)
+    const [typed] = viewsOf(holding([{ ...secrets, field: { kind: "choice" } }]), WREN)
+    expect([shown?.title, shown?.why, typed?.title]).toEqual(["Shed needs two secrets", null, "Two questions"])
+  })
 })
 
 describe("an ask from a Tendy whose role is not listed, refused or gone", () => {

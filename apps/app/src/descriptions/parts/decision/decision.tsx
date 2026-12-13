@@ -24,14 +24,14 @@ import { PressButton } from "../press/press"
 import { HeldSettings } from "../settingrow/held"
 import { noAsk, WaitsMark } from "../need/need"
 
-type Asked = { readonly view: AskView; readonly why: string; readonly signIn: string | null }
+type Asked = { readonly view: AskView; readonly why: string; readonly signIn: string | null; readonly secrets: boolean }
 
 type Answered = { readonly question: string; readonly words: string; readonly to: string }
 
 const askedOf = (live: Live, id: string): Asked | null => {
   const view = ownAskIn(live, id)
   const ask = live.data.asks.find((one) => one.id === id)
-  return view === null || ask === undefined ? null : { view, why: view.why ?? "", signIn: askPage(ask.field) }
+  return view === null || ask === undefined ? null : { view, why: view.why ?? "", signIn: askPage(ask.field), secrets: ask.field.kind === "secret" }
 }
 
 type ChoicesProps = {
@@ -150,7 +150,7 @@ const proposesSettings = (view: AskView): boolean => {
   return view.sendsOnPick && view.questions.length === 1 && only !== undefined && only.settings !== null && only.options.length === 2
 }
 
-const bylineOf = (view: AskView, own: boolean): string => (own ? `proposed ${view.at} ago` : `proposed by ${view.who.name} · ${view.at} ago`)
+const bylineOf = (view: AskView, own: boolean, verb: "proposed" | "asked"): string => (own ? `${verb} ${view.at} ago` : `${verb} by ${view.who.name} · ${view.at} ago`)
 
 const PROPOSAL = {
   unwritten: "Nothing is written until you Save.",
@@ -177,7 +177,7 @@ function Proposal({ view, own, answering, clearingOne, clearing, live }: Proposa
   return (
     <CardFace stop={false}>
       <section aria-label={view.title} data-ask={view.key} className="flex w-full min-w-0 flex-col">
-        <CardTitle words={view.title} byline={bylineOf(view, own)} />
+        <CardTitle words={view.title} byline={bylineOf(view, own, "proposed")} />
         <div className="pt-2 empty:hidden">
           <AskStanding view={view} />
         </div>
@@ -215,6 +215,76 @@ function Proposal({ view, own, answering, clearingOne, clearing, live }: Proposa
   )
 }
 
+const SECRETS = { keep: "Keep", field: "Paste…", more: "More for this ask" } as const
+
+const heardWords = (who: string, count: number): string => (count === 1 ? `${who} hears that you typed it, never what it is.` : `${who} hears that you typed them, never what they are.`)
+
+function SecretLine({ at, question, chosen, held, answering, onEnter }: { readonly at: number; readonly question: AskQuestionView; readonly chosen: Chosen; readonly held: boolean; readonly answering: Pick<Answering, "write">; readonly onEnter: () => void }) {
+  const id = useId()
+  return (
+    <div data-question={at} className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-t border-line px-3.5 py-2 first:border-t-0">
+      <label htmlFor={id} className="flex min-w-[180px] flex-1 items-center gap-1.5 break-words text-row-title font-semibold text-ink">
+        <Icon name="key" size={13} />
+        {question.words}
+      </label>
+      <input
+        id={id}
+        type="password"
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={SECRETS.field}
+        disabled={held}
+        className={cx(FIELD, "min-w-[200px] flex-1 font-mono text-fact placeholder:font-sans placeholder:text-ui placeholder:text-faint")}
+        value={chosen.words}
+        onChange={(event) => answering.write(at, event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.nativeEvent.isComposing) return
+          event.preventDefault()
+          onEnter()
+        }}
+      />
+    </div>
+  )
+}
+
+function SecretsAsk({ view, own, signIn, answering, clearingOne, clearing }: Omit<ProposalProps, "live"> & { readonly signIn: string | null }) {
+  const { chosen, pressed, held, replies, send } = answering
+  const sending = pressed === "send"
+  const busy = held || pressed !== null
+  const clears: readonly MenuItem[] = view.clearAll === null ? [] : [{ kind: "glyph", label: view.clearAll.press, icon: "close_all", onSelect: clearing.ask }]
+  const items = menuGroups([{ kind: "glyph", label: PROPOSAL.clear, icon: "x", onSelect: clearingOne.press }, ...clears])
+  return (
+    <CardFace stop={false}>
+      <section aria-label={view.title} data-ask={view.key} className="flex w-full min-w-0 flex-col">
+        <CardTitle words={view.title} byline={bylineOf(view, own, "asked")} />
+        <div className="pt-2 empty:hidden">
+          <AskStanding view={view} />
+        </div>
+        <div className="-mx-3.5 self-stretch">
+          {view.questions.map((question, at) => (
+            <SecretLine key={question.key} at={at} question={question} chosen={chosen[at] ?? NOTHING_CHOSEN} held={busy} answering={answering} onEnter={send} />
+          ))}
+        </div>
+        {signIn === null ? null : (
+          <p className="m-0 pb-2 text-ui text-ink">
+            {WORDS.signIn} <span className="font-mono text-fact [overflow-wrap:anywhere]">{signIn}</span>
+          </p>
+        )}
+        {view.waitsFor === null ? null : <p className="m-0 pb-2 text-meta text-muted">Your answer waits for the link to {view.waitsFor}.</p>}
+        <div className="-mx-3.5 -mb-3.5 flex flex-wrap items-center gap-2 self-stretch border-t border-line px-3.5 py-2">
+          <p className="m-0 min-w-0 flex-1 text-meta text-muted">{heardWords(view.who.name, view.questions.length)}</p>
+          <span className="ml-auto flex flex-none items-center gap-2">
+            <MenuButton items={items} label={SECRETS.more} width={240} disabled={busy} />
+            <PressButton look="primary" glyph={sending ? "busy" : "check"} word={SECRETS.keep} data-stop="" data-need="" aria-busy={sending || undefined} disabled={replies === null || busy} onPress={send} />
+          </span>
+        </div>
+        {clearing.confirm}
+        {clearingOne.confirm}
+      </section>
+    </CardFace>
+  )
+}
+
 function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly live: Live; readonly onAnswered: (answered: Answered) => void }) {
   const { view } = asked
   const heading = useId()
@@ -226,6 +296,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
   const sending = pressed === "send"
   const argument = view.argument
   if (sent !== null && !held) return <Done answered={answeredOf(view, sent)} gone={false} />
+  if (asked.secrets) return <SecretsAsk view={view} own={view.who.id === live.here} signIn={asked.signIn} answering={answering} clearingOne={clearingOne} clearing={clearing} />
   if (proposesSettings(view)) return <Proposal view={view} own={view.who.id === live.here} answering={answering} clearingOne={clearingOne} clearing={clearing} live={live} />
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey || inHeldRows(event.target)) return
