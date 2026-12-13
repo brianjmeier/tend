@@ -1185,7 +1185,7 @@ describe("what a Tendy holds is kept with it", () => {
       expect(b.program.deliveries().map((one) => one.text).at(-1)).toBe("go on")
     })
 
-    test("a follow-up queued after a carry change reaches the next program with the new tools", async () => {
+    test.each(["before", "after"])("a follow-up queued %s a carry change reaches the next program with the new tools", async (order) => {
       const carried: KeptCarry[] = []
       const b = await bench(fakeWorld(FAKE_START), { ...OWN, registry: withLamp(OWN.registry), carried })
       const tendy = await unbriefedUnder(b, b.roster.root()!)
@@ -1194,13 +1194,57 @@ describe("what a Tendy holds is kept with it", () => {
       await b.roster.say({ tendy, words: "start", id: sayOf("start"), goes: "now", files: [], pointed: [] }, [])
       await working(b.roster, tendy)
       await settle()
-      carried.push({ role: BUILDER, toolkit: lamp.id, at: tendy })
+      const addLamp = () => carried.push({ role: BUILDER, toolkit: lamp.id, at: tendy })
+      if (order === "after") addLamp()
       await b.roster.say({ tendy, words: "next", id: sayOf("next"), goes: "after", files: [], pointed: [] }, [])
+      if (order === "before") addLamp()
       b.program.carryOn()
       for (let n = 0; n < 100 && b.program.deliveries().length < 2; n += 1) await settle()
       const tools = b.ran.live(tendy)?.built.tools ?? []
       await b.stop()
       expect([b.program.deliveries().map((one) => one.text), b.program.launches().length, tools.includes("lamp.look"), skillNames(b)]).toEqual([["start", "next"], 2, true, ["building", "lighting"]])
+    })
+
+    test("a retry after a hold picks up the new tools even when nobody spoke to the Tendy", async () => {
+      const carried: KeptCarry[] = []
+      const b = await bench(fakeWorld(FAKE_START), { ...OWN, registry: withLamp(OWN.registry), carried })
+      const tendy = await builderUnder(b, b.roster.root()!)
+      await conversed(b, tendy)
+      b.holds.set(tendy, { kind: "at", at: "2026-01-05T21:00:00.000Z" })
+      carried.push({ role: BUILDER, toolkit: lamp.id, at: tendy })
+      b.program.play([{ kind: "say", text: "retry" }])
+      await b.talks.of(tendy)!.again()
+      for (let n = 0; n < 100 && b.program.deliveries().length < 2; n += 1) await settle()
+      const tools = b.ran.live(tendy)?.built.tools ?? []
+      await b.stop()
+      expect([b.program.deliveries().length, tools.includes("lamp.look"), skillNames(b)]).toEqual([2, true, ["building", "lighting"]])
+    })
+
+    test("a role change does not leave the router without a run to retry while held", async () => {
+      const b = await bench(fakeWorld(FAKE_START), OPEN)
+      const tendy = await builderUnder(b, b.roster.root()!)
+      await conversed(b, tendy)
+      b.holds.set(tendy, { kind: "at", at: "2026-01-05T21:00:00.000Z" })
+      const changed = await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
+      expect([changed.kind, b.ran.live(tendy) !== null]).toEqual(["done", true])
+      b.holds.delete(tendy)
+      b.program.play([{ kind: "say", text: "fixed" }])
+      await b.talks.of(tendy)!.again()
+      for (let n = 0; n < 100 && b.program.deliveries().length < 2; n += 1) await settle()
+      const skills = b.ran.live(tendy)?.built.skills
+      await b.stop()
+      expect(skills).toEqual(REGISTRY.role(FIXER)!.skills)
+    })
+
+    test("a linked parent's carried toolkit reaches the child's first launch here", async () => {
+      const id = TendyId.spelled("t-sorrel")
+      const other: RosterEntry = { id, name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-far-home"), machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" } }
+      const carried = [{ role: BUILDER, toolkit: lamp.id, at: id }]
+      const b = await bench(fakeWorld(FAKE_START), { ...OWN, registry: withLamp(OWN.registry), carried, elsewhere: [other] })
+      const child = await unbriefedUnder(b, id)
+      const tools = b.ran.live(child)!.built.tools
+      await b.stop()
+      expect([tools.includes("lamp.look"), skillNames(b)]).toEqual([true, ["building", "lighting"]])
     })
 
     test("a reload that adds a toolkit to its role launches it again at its next turn with that toolkit's tools and skills, and one that changes nothing it holds launches nothing", async () => {

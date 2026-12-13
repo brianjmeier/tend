@@ -828,6 +828,10 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     const handOff = told.handOff ?? carried?.notice.handOff ?? null
     const lead = handOff === null ? [] : [await handedOff(handOff, again ? delivery.id : null)]
     const readied = await ready(tendy)
+    if (retiring !== null) {
+      queue.unshift(delivery)
+      return QUEUED
+    }
     const rode = carried === null ? [] : [...(carried.notice.words === null ? [] : [carried.notice.words]), ...carried.fyis.map((one) => one.words)]
     const tendSaid = [...(told.words === null ? [] : [told.words]), ...(readied === null ? [] : [readied])]
     const text = [...lead, ...rode, ...tendSaid, ...reading.map((one) => one.words), delivery.words].join("\n\n")

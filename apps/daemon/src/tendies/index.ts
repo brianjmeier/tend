@@ -748,7 +748,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const startingHeld = (entry: Live): Worn => {
     const above = aboveLive(entry)
     const parent = above === null ? null : live(above)
-    return wearing.starting(entry.role, parent !== null && isLive(parent) ? rosterEntry(parent) : null)
+    const there = elsewhere().find((one) => one.id === above) ?? null
+    return wearing.starting(entry.role, parent !== null && isLive(parent) ? rosterEntry(parent) : there)
   }
 
   const callsOf = (held: Worn): readonly string[] => held.tools.map((one) => one.call)
@@ -2312,7 +2313,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (dropped !== null) await conversations.note(entry.id, `Tend dropped ${entry.name}'s pin on ${pinWords(dropped)}: the role ${role} may not take it.`)
     const next = registry().role(role)
     await conversations.notify(entry.id, roleChangedWords(changer, entry.role, role, next !== null && opensRole(next.skills, next.programTools)))
-    if (!(await toAnswer(entry.id, by))) await retire(entry.id)
+    if (!(await toAnswer(entry.id, by)) && held(entry.id) === null) await retire(entry.id)
     return done("role", role)
   }
 
@@ -2817,7 +2818,15 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const ready = async (tendy: TendyId): Promise<string | null> => {
     await forksTaken(tendy)
     const entry = find(tendy)
-    if (entry === null || entry.kind !== "live" || entry.worktree === null || !reads(entry.role)) return null
+    if (entry === null || entry.kind !== "live") return null
+    const run = runs.live(tendy)
+    const talk = conversations.of(tendy)
+    if (run !== null && talk !== null && !retiring.has(talk) && talk.background() !== "running" && !heldAsLaunched(entry, run)) {
+      retiring.add(talk)
+      void changed(tendy, leave(tendy, talk.retire(), TEND_HAND, forNewRole)).catch((error: unknown) => report(`refreshing the tools of ${entry.name}`, error))
+      return null
+    }
+    if (entry.worktree === null || !reads(entry.role)) return null
     const bounded = new AbortController()
     const timer = world.clock.setTimeout(() => bounded.abort(new Error(`it took longer than ${READ_MS / 1000} seconds`)), READ_MS)
     try {
