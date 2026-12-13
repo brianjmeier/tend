@@ -524,7 +524,9 @@ const ofNewestRuns = (checks: readonly Check[]): readonly Check[] => {
 
 const keyOf = (one: Check): string => {
   const run = runOf(one)
-  return `${run === null ? "" : lineOf(run)} ${nameOf(one)}`
+  if (run !== null) return JSON.stringify(["workflow", run.workflow, run.event, nameOf(one)])
+  if (one.kind === "status") return JSON.stringify([one.kind, one.by, one.context])
+  return JSON.stringify([one.kind, one.by, one.suite, one.name])
 }
 
 const isNewer = (one: Check, than: Check): boolean => {
@@ -552,7 +554,7 @@ const seenOf = (one: Check): CheckSeen => ({ name: nameOf(one), by: one.by, ci: 
 
 export const ciOf = (read: Rollup | null): { readonly ci: Ci | null; readonly passed: readonly string[]; readonly failed: readonly string[]; readonly checks: readonly CheckSeen[] | null } => {
   if (read === null) return { ci: null, passed: [], failed: [], checks: null }
-  if (read.contexts === null) return { ci: rollupCi(read.state), passed: [], failed: [], checks: null }
+  if (read.contexts === null || read.contexts.checks.length === 0) return { ci: rollupCi(read.state), passed: [], failed: [], checks: null }
   const latest = latestOf(ofNewestRuns(read.contexts.checks))
   if (read.contexts.cut) return { ci: worst([...read.contexts.checks.map(ciOfCheck), rollupCi(read.state)]), passed: [], failed: namesIn(latest, "red"), checks: null }
   return { ci: worst(latest.map(ciOfCheck)), passed: namesIn(latest, "green"), failed: namesIn(latest, "red"), checks: latest.map(seenOf) }

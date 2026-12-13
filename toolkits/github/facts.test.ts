@@ -61,6 +61,23 @@ describe("CI", () => {
     expect(await ciOf(withChecks("PENDING", false, [rerun, queued]))).toBe("running")
   })
 
+  test("checks from different apps or suites and a commit status can share a display name", async () => {
+    const started = { __typename: "CheckRun", name: "build", startedAt: "2026-01-01T09:00:00Z", status: "IN_PROGRESS", checkSuite: { app: { slug: "kettle" }, databaseId: 11 } }
+    const success = { ...started, status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-01-01T10:00:00Z" }
+    const other = { ...success, checkSuite: { app: { slug: "other" }, databaseId: 12 } }
+    const another = { ...success, checkSuite: { app: { slug: "kettle" }, databaseId: 13 } }
+    const commit = { __typename: "StatusContext", context: "build", state: "SUCCESS" }
+    for (const unrelated of [other, another, commit]) {
+      expect(await ciOf(withChecks("PENDING", false, [started, unrelated]))).toBe("running")
+      expect(await ciOf(withChecks("PENDING", false, [unrelated, started]))).toBe("running")
+    }
+  })
+
+  test("an empty contexts page cannot override a pending or failing rollup", async () => {
+    expect(await ciOf(withChecks("PENDING", false, []))).toBe("running")
+    expect(await ciOf(withChecks("FAILURE", false, []))).toBe("red")
+  })
+
   test("a failed latest run of any check reads red", async () => {
     expect(await ciOf(withChecks("PENDING", false, [rerun, run("test", "COMPLETED", "FAILURE", "2026-01-01T10:00:00Z")]))).toBe("red")
   })
