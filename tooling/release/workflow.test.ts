@@ -4,6 +4,7 @@ import { z } from "zod"
 
 const path = resolve(import.meta.dir, "../../.github/workflows/update.yml")
 const source = await Bun.file(path).text()
+const signing = await Bun.file(resolve(import.meta.dir, "notarize.sh")).text()
 const workflow = z.object({
   on: z.record(z.string(), z.unknown()),
   permissions: z.record(z.string(), z.string()),
@@ -19,6 +20,12 @@ const step = (id: string) => steps.find((one) => one.id === id)
 const environmentFor = (id: string) => Object.keys(z.record(z.string(), z.string()).parse(step(id)?.env)).sort()
 
 describe("an update is built only from the main commit that passed CI", () => {
+  test("a failing Bash conditional stops a release even on the older shell supplied by macOS", () => {
+    const guards = (source + "\n" + signing).split("\n").filter((line) => line.trimStart().startsWith("[["))
+    expect(guards.length).toBeGreaterThan(0)
+    expect(guards.filter((line) => !line.includes("]] || exit 1"))).toEqual([])
+  })
+
   test("only an explicit request on main reaches the protected environment", () => {
     expect(Object.keys(workflow.on)).toEqual(["workflow_dispatch"])
     expect(workflow.permissions).toEqual({ contents: "read" })
