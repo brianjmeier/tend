@@ -7,7 +7,7 @@ import { countShownOf, hostPicksOf, lengthOf, lengthPartsOf } from "../../../../
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
 import { pressClass } from "../kit/primitives"
-import { MenuPress, PressMenu, type MenuItem } from "../kit/menu"
+import { MenuPress, type MenuItem } from "../kit/menu"
 import { ProgramMark } from "../kit/program-mark"
 import { NumberField } from "../kit/number-field"
 import { Segmented } from "../kit/segmented"
@@ -75,7 +75,7 @@ function SshHostField({ label, value, read, onChoose }: { readonly label: string
     ...picks.rows.map((row) => chosenItem(row.host, row.chosen, () => onChoose(row.host))),
     ...picks.notes.map(noteItem),
   ]
-  return <PressMenu kind="ghost" label={label} menuLabel={label} word={picks.word} glyph={<Icon name="machine" size={14} />} width={260} items={items} />
+  return <SelectWell label={label} word={picks.word} items={items} />
 }
 
 export const pickItems = <V,>(picks: Picks<V>, onChoose: (value: V) => void): readonly MenuItem[] => [...picks.rows.map((row) => chosenItem(row.label, row.chosen, () => onChoose(row.value))), ...notesWhenEmpty(picks)]
@@ -115,7 +115,7 @@ export const pickedField = ({ label, control, value, place, onChoose }: Drawing)
     const picks = machinePicksOf(place.machines, value)
     return (
       <>
-        <PressMenu kind="ghost" label={label} menuLabel={label} word={picks.word} glyph={<Icon name="machine" size={14} />} width={240} items={pickItems(picks, onChoose)} />
+        <SelectWell label={label} word={picks.word} items={pickItems(picks, onChoose)} />
         <PickNotes notes={picks.notes} />
       </>
     )

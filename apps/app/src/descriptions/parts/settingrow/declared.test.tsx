@@ -169,14 +169,23 @@ describe("a setting is drawn by what its value is", () => {
     expect(menu.textContent).toBe("~/.ssh/config names no ssh host Tend can connect to.")
   })
 
-  test("a role is picked from the same box with a chevron as any other one-of-many setting", async () => {
+  test("a role, a machine and an ssh host are picked from the same box with a chevron as any other one-of-many setting", async () => {
     const ROLE: Kept = { id: "hours.role", label: "Who keeps the hours", control: { kind: "role", none: "Nobody" }, value: null }
+    const MACHINE: Kept = { id: "hours.machine", label: "Where the hours are kept", control: { kind: "machine" }, value: "" }
     const SOUND: Kept = { id: "hours.sound", label: "Which sound plays", control: { kind: "select", options: ["Chime", "Bell", "Knock", "Whistle"].map((words) => ({ value: words.toLowerCase(), words })) }, value: "bell" }
-    const shown = home([ROLE, SOUND], NO_HOSTS)
+    const shown = home([ROLE, MACHINE, HOST, SOUND], NO_HOSTS)
     await opened(shown.client)
     const pressOf = async (kept: Kept): Promise<HTMLElement> => within(await shownRow(kept.id)).getByRole("button", { name: kept.label })
-    const [role, sound] = [await pressOf(ROLE), await pressOf(SOUND)]
-    expect([role.className, role.children.length, role.firstElementChild!.textContent]).toEqual([sound.className, sound.children.length, "Nobody"])
+    const sound = await pressOf(SOUND)
+    const drawn = async (kept: Kept): Promise<readonly [string, number, string | null]> => {
+      const press = await pressOf(kept)
+      return [press.className, press.children.length, press.firstElementChild!.textContent]
+    }
+    expect([await drawn(ROLE), await drawn(MACHINE), (await drawn(HOST)).slice(0, 2)]).toEqual([
+      [sound.className, sound.children.length, "Nobody"],
+      [sound.className, sound.children.length, "Choose a machine"],
+      [sound.className, sound.children.length],
+    ])
   })
 
   test("a machine, a role and a moment are drawn by their kind: a machine and a role are picked by the names people use, and a moment is a date and time on the viewer's clock", async () => {
