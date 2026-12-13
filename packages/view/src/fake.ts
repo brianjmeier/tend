@@ -582,7 +582,7 @@ export const snoozedFixture = (): Data => snoozedIn(fixture())
 
 const ROWAN_WAKES: At = "2026-11-13T09:00:00.000Z" as At
 const FERN_WAKES: At = "2026-11-25T09:00:00.000Z" as At
-const EMBER_WAKES: At = "2026-11-12T09:00:00.000Z" as At
+const EMBER_WAKES: At = "2026-11-27T09:00:00.000Z" as At
 
 export const backyardsIn = (data: Data): Data => {
   const asleep = snoozedIn(data)

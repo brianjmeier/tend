@@ -245,11 +245,11 @@ const holdingMore = (data: Data): Data => ({
   }),
 })
 
-export const kitData = (): Data => holdingMore(snoozedIn(linkDownFixture()))
+const kitData = (): Data => holdingMore(snoozedIn(linkDownFixture()))
 
-const KIT_DATA: ReadonlyMap<string, () => Data> = new Map([["Gardens", () => holdingMore(backyardsIn(linkDownFixture()))]])
+const KIT_DATA: ReadonlyMap<string, () => Data> = new Map([["Gardens", () => ({ ...holdingMore(backyardsIn(linkDownFixture())), moves: [] })]])
 
-export const kitDataOf = (part: string): Data => (KIT_DATA.get(part) ?? kitData)()
+export const kitDataOf = (part: string): (() => Data) => KIT_DATA.get(part) ?? kitData
 
 const KIT_REPORT: DaemonReport = {
   build: BuildId.spelled("tend-2026.11.11-b4"),
@@ -371,9 +371,13 @@ const Samples = memo(function Samples({
 export function KitPage() {
   const [pressed, setPressed] = useState<string | null>(null)
   const dataOf = useMemo(() => {
-    const shared = kitData()
-    const own = new Map([...KIT_DATA].map(([part, made]) => [part, made()]))
-    return (part: string): Data => own.get(part) ?? shared
+    const made = new Map<() => Data, Data>()
+    return (part: string): Data => {
+      const make = kitDataOf(part)
+      const known = made.get(make) ?? make()
+      made.set(make, known)
+      return known
+    }
   }, [])
   const presses = useMemo(() => kitPresses((words) => setPressed(`The last press did ${JSON.stringify(words)}.`)), [])
   const given = useWindowPorts()

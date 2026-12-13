@@ -38,7 +38,7 @@ const seenIn = (box: Element): string => {
 }
 
 const kitPortsOf = (name: string) => ({
-  ...portsFor({ data: kitDataOf(name), now: FIXTURE_NOW, here: kitHere(name), inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {}),
+  ...portsFor({ data: kitDataOf(name)(), now: FIXTURE_NOW, here: kitHere(name), inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {}),
   seats: KIT_SEATS,
   place: IN_THE_BOX,
 })

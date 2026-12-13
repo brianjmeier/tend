@@ -6,7 +6,8 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react"
 import { AskId, TendyId, type WorkState } from "../../../../../../packages/protocol/src/index"
 import { backyardsFixture, FIXTURE_AT, FIXTURE_NOW, fixture, snoozedFixture } from "../../../../../../packages/view/src/fake"
 import { GARDEN_IN_VIEW } from "../../live"
-import { portsFor, UNSCRIPTED, drawnWith } from "../../../../test-support/descriptions/ports"
+import { portsFor, UNSCRIPTED, drawnWith, windowFactsOn } from "../../../../test-support/descriptions/ports"
+import { windowOf } from "../../window"
 import { drawnLive, drawnLiveAt, recordedPresses } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
@@ -460,7 +461,7 @@ test("each Backyard stands after the whole tree, folded at first, a second machi
     ["t-calm-moth", "4", null],
     ["t-fern", "3", "25 Nov 9:00"],
     ["t-backyard-devbox", "2", null],
-    ["t-ember", "3", "Thu 9:00"],
+    ["t-ember", "3", "27 Nov 9:00"],
   ])
   expect(tree(view).getByRole("treeitem", { name: /^Rowan/ }).getAttribute("aria-label")).toBe("Rowan, waits for the wake, wakes Fri 9:00")
 })
@@ -534,7 +535,11 @@ test("a snoozed garden's menu wakes it now or sets a new end, and the Backyard's
 })
 
 test("Pick a date opens a moment in the person's zone, and Snooze stays off until one is picked", async () => {
-  const { view, seen } = drawnLive(GARDENS, backyardsFixture())
+  const recorded = recordedPresses(UNSCRIPTED)
+  const seen = { acts: recorded.seen }
+  const window = windowOf({ ...windowFactsOn(UNSCRIPTED, []), viewer: { timeZone: "America/New_York", locale: "en-US" } })
+  const data = backyardsFixture()
+  const view = drawnWith(GARDENS, { ...portsFor({ data, now: FIXTURE_NOW, here: at("t-juniper"), inView: GARDEN_IN_VIEW }, recorded.presses, () => {}), window })
   await opened(view, "Moss", "Snooze")
   await act(async () => fireEvent.click(within(view.getByRole("menu", { name: "Snooze" })).getByRole("menuitem", { name: "Pick a date…" })))
   const dialog = view.getByRole("alertdialog", { name: "Snooze Moss until…" })
@@ -542,7 +547,7 @@ test("Pick a date opens a moment in the person's zone, and Snooze stays off unti
   expect(snooze.disabled).toBe(true)
   fireEvent.change(within(dialog).getByLabelText("Pick a date", { selector: "input" }), { target: { value: "2026-12-01T08:30" } })
   await act(async () => fireEvent.click(snooze))
-  expect(seen.acts).toEqual([{ kind: "snooze", tendy: at("t-moss"), until: { kind: "at", at: "2026-12-01T08:30:00.000Z" } }])
+  expect(seen.acts).toEqual([{ kind: "snooze", tendy: at("t-moss"), until: { kind: "at", at: "2026-12-01T13:30:00.000Z" } }])
 })
 
 test("a garden dropped on its machine's Backyard is offered the presets in place of a reason, and one press snoozes it", async () => {

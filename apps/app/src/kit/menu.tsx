@@ -43,29 +43,18 @@ function ItemLabel({ label }: { readonly label: string }) {
   return <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{label}</span>
 }
 
-function ChoiceRow({ item }: { readonly item: Extract<MenuItem, { readonly kind: "choice" }> }) {
-  const current = item.options.find((option) => option.value === item.value)
+function Submenu({ label, width, side, children }: { readonly label: string; readonly width: number; readonly side: ReactNode; readonly children: ReactNode }) {
   return (
     <BaseMenu.SubmenuRoot>
-      <BaseMenu.SubmenuTrigger title={item.label} className={cx(ITEM, "text-ink")}>
-        <ItemLabel label={item.label} />
-        <span className="flex-none font-mono text-fact text-faint">{current === undefined ? item.value : current.label}</span>
+      <BaseMenu.SubmenuTrigger title={label} className={cx(ITEM, "text-ink")}>
+        <ItemLabel label={label} />
+        {side}
         <Icon name="chevron_r" size={12} />
       </BaseMenu.SubmenuTrigger>
       <BaseMenu.Portal>
         <BaseMenu.Positioner side="right" align="start" sideOffset={4} collisionPadding={8} className="z-[var(--z-menu)]">
-          <BaseMenu.Popup aria-label={item.label} aria-labelledby={undefined} className={cx(POPUP, "bg-card")} style={{ width: 180 }}>
-            <BaseMenu.RadioGroup value={item.value} onValueChange={(value: string) => item.options.find((option) => option.value === value)?.onChoose()}>
-              {item.options.map((option) => {
-                const chosen = option.value === item.value
-                return (
-                  <BaseMenu.RadioItem key={option.value} value={option.value} closeOnClick title={option.label} className={cx(ITEM, "text-ink", chosen ? "bg-hover" : "bg-transparent")}>
-                    <ItemLabel label={option.label} />
-                    {chosen ? <Icon name="check" size={13} /> : null}
-                  </BaseMenu.RadioItem>
-                )
-              })}
-            </BaseMenu.RadioGroup>
+          <BaseMenu.Popup aria-label={label} aria-labelledby={undefined} className={cx(POPUP, "bg-card")} style={{ width }}>
+            {children}
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
@@ -73,22 +62,30 @@ function ChoiceRow({ item }: { readonly item: Extract<MenuItem, { readonly kind:
   )
 }
 
+function ChoiceRow({ item }: { readonly item: Extract<MenuItem, { readonly kind: "choice" }> }) {
+  const current = item.options.find((option) => option.value === item.value)
+  return (
+    <Submenu label={item.label} width={180} side={<span className="flex-none font-mono text-fact text-faint">{current === undefined ? item.value : current.label}</span>}>
+      <BaseMenu.RadioGroup value={item.value} onValueChange={(value: string) => item.options.find((option) => option.value === value)?.onChoose()}>
+        {item.options.map((option) => {
+          const chosen = option.value === item.value
+          return (
+            <BaseMenu.RadioItem key={option.value} value={option.value} closeOnClick title={option.label} className={cx(ITEM, "text-ink", chosen ? "bg-hover" : "bg-transparent")}>
+              <ItemLabel label={option.label} />
+              {chosen ? <Icon name="check" size={13} /> : null}
+            </BaseMenu.RadioItem>
+          )
+        })}
+      </BaseMenu.RadioGroup>
+    </Submenu>
+  )
+}
+
 function MoreRow({ item }: { readonly item: Extract<MenuItem, { readonly kind: "more" }> }) {
   return (
-    <BaseMenu.SubmenuRoot>
-      <BaseMenu.SubmenuTrigger title={item.label} className={cx(ITEM, "text-ink")}>
-        <ItemLabel label={item.label} />
-        <Icon name={item.icon} size={13} />
-        <Icon name="chevron_r" size={12} />
-      </BaseMenu.SubmenuTrigger>
-      <BaseMenu.Portal>
-        <BaseMenu.Positioner side="right" align="start" sideOffset={4} collisionPadding={8} className="z-[var(--z-menu)]">
-          <BaseMenu.Popup aria-label={item.label} aria-labelledby={undefined} className={cx(POPUP, "bg-card")} style={{ width: 280 }}>
-            <MenuRows items={item.items} />
-          </BaseMenu.Popup>
-        </BaseMenu.Positioner>
-      </BaseMenu.Portal>
-    </BaseMenu.SubmenuRoot>
+    <Submenu label={item.label} width={280} side={<Icon name={item.icon} size={13} />}>
+      <MenuRows items={item.items} />
+    </Submenu>
   )
 }
 
