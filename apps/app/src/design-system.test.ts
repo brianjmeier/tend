@@ -58,6 +58,15 @@ describe("the design system sheet", () => {
     expect(readdirSync(fontsFolder).sort()).toEqual(named)
   })
 
+  test("the bundled fonts travel with their authors' notices and the Open Font License", async () => {
+    const license = await Bun.file(new URL("../public/font-licenses.txt", import.meta.url)).text()
+    expect(license).toContain("Copyright 2014 The Caveat Project Authors")
+    expect(license).toContain("Copyright 2024 The Geist Project Authors")
+    expect(license).toContain("SIL OPEN FONT LICENSE Version 1.1")
+    expect(license).toContain("TERMINATION")
+    expect(license).toContain("DISCLAIMER")
+  })
+
   test("nothing is !important, and the base layer takes the browser's chrome off every button", () => {
     expect(stylesheet).not.toContain("!important")
     const button = stylesheet.match(/\n  button \{([^}]*)\}/)?.[1] ?? ""
