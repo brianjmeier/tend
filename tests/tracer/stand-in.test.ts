@@ -66,6 +66,7 @@ describe("Claude Code's adapter, the stand-in and the helper together", () => {
     try {
       const plan = helped(planIn(`${folder}/work`, ""), `${folder}/nobody.sock`)
       await world.files.createDirAll(plan.cwd)
+      await world.files.createDirAll(plan.folder)
       const launch = await standIn(folder).launch(plan, end.signal)
       if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
       const seen = await turnThrough(launch.running, "run `touch made`")
@@ -105,6 +106,7 @@ describe("Claude Code's adapter, the stand-in and the helper together", () => {
     try {
       const plan = helped(planIn(`${folder}/work`, ""), socket)
       await world.files.createDirAll(plan.cwd)
+      await world.files.createDirAll(plan.folder)
       const launch = await standIn(folder).launch(plan, end.signal)
       if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
       const seen = await turnThrough(launch.running, "put jam on the shelf")
