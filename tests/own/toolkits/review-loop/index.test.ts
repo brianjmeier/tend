@@ -328,6 +328,18 @@ describe("the Reviewer's verdict, read by the loop from the result it leaves whe
     expect([entry(reviewerOf(0)), kindOf(after), reviewers().length, entry(built)?.role, entry(built)?.parent, g.record().roleChanges, g.holds(entry(built)!).listens.map((one) => `${one.toolkit}.${one.listener.id}`).includes("review-loop.ready")]).toEqual([null, `invalid: ${APPROVED_ALREADY}`, 1, FIXER_ROLE, head, [{ tendy: built, role: FIXER_ROLE, by: { kind: "tendy", tendy: built } }], true] as never)
   })
 
+  test("a second review with the result example approved advances the Builder, but a request for changes does not", async () => {
+    const { g, entry, start, reviewerOf, handIn, post, look, stepIn, flow } = loopGarden()
+    const built = await start("Build the shelf.")
+    await handIn(built)
+    await post(reviewerOf(0), "request-changes")
+    expect(String(entry(built)?.role)).toBe(BUILDER_ROLE)
+    await handIn(built)
+    await g.tendOf(reviewerOf(1)).leaveResult("approved", "Reviewed the new shelves.")
+    await look()
+    expect([entry(built)?.role, stepIn(await flow(), built), entry(reviewerOf(1))]).toEqual([FIXER_ROLE, "approved", null])
+  })
+
   test("a Reviewer that has left no result is neither ended nor counted", async () => {
     const { g, entry, start, reviewerOf, handIn, look } = loopGarden()
     const built = await start("Build the shelf.")

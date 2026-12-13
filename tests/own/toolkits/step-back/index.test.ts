@@ -171,6 +171,16 @@ describe("step-back, carried by the Fixers of a garden", () => {
     expect([unsent, letters()]).toEqual([["failed", 0, CONSIDERING], [letterOf(LINK, 3, 6)]] as never)
   })
 
+  test("an advisor can illustrate its proposal and answer a comment on its board", async () => {
+    const { g, steppedBack, lastAdvisor, entryOf } = await planted(true)
+    await steppedBack(3)
+    const who = lastAdvisor()
+    const held = g.holds(entryOf(who)!).tools.map((one) => one.call)
+    const drawn = await g.tendOf(who).call("board.note", { name: "design", title: "Where the lid fits", statements: 'Markdown("Move the hinge.")' })
+    expect(drawn.kind).toBe("done")
+    expect(held).toEqual(expect.arrayContaining(["board.threads", "board.reply", "board.resolve", "board.show", "board.add"]))
+  })
+
   test("step back starts one advisor inside the Fixer's own garden, telling the Fixer when it finishes, in a role that picks no step-back tool, and the push is held until its proposal is put; later looks and a fourth round start no other", async () => {
     const { started, look, steppedBack, pushed, advisors, entryOf } = await planted(true)
     const answered = await steppedBack(3)
