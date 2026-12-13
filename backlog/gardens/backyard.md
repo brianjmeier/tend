@@ -353,6 +353,10 @@ Each one is written into a slice above, and Brian may overrule any of them. The 
 | Q17 | What board does the Backyard start with? | A shipped `snoozed` board with Needs you first, until his role's board replaces it (4.2). |
 | Q18 | Which functions own R26's two notions? | `seenFrom` owns sight: where a Tendy is seen from, the Backyard it sleeps in and the garden it grew in; every list, reach and board read walks the gardens below through it. `tendyAbove` owns authority: every right and every supervisor walks it. |
 | Q19 | Do gardens sleeping in one Backyard see each other? | No, no ruling gives it: two Tendies are peers when the same Tendy is above both, or one is below the other. A sleeper is seen by the Backyard's Tendy and by the garden it grew in, not by another sleeper. |
+| Q20 | Where are a sleeper's asks heard? | Only looking from the Backyard or from inside a snoozed garden (`callsReach` in `packages/view/src/snooze.ts`). Needs you, Asks("inside") and a plot card measure from the garden in view, so Home's card for the Backyard stays quiet; the T key measures from Home, so it never stops at a sleeper. |
+| Q21 | How does the page learn what sleeps? | Two data parts: `snoozes` (garden and end) and `backyards` (machine and garden). A far machine lists its own beside its Backyard, and an older listing reads as none. A 0.1.76 phone is served the data stream without them. |
+| Q22 | What does an ask that went ahead hear while snoozed? | Only when the person sees it: "the person, who sees it when Theo PRs wakes at Fri 9:00." The line about a safe choice is for an ask that blocks, since one that went ahead already made its choice. A revise says the same of "the changed question". |
+| Q23 | What does a snoozed Tendy's row say while its question waits? | What it would say with nothing waiting: idle, its leaf resting, and its plot card "Idle". Its question shows only on the Backyard's board and its own garden's. |
 
 ## 8. Risks
 
