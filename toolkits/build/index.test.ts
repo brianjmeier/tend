@@ -6,7 +6,7 @@ import { garden, type Garden } from "tend/testing"
 import github from "../github/index"
 import { answer, kindOf, ok, signedIn, why } from "../github/fixtures"
 import pr from "../pr/index"
-import build, { EMPTY_SUMMARY, endedWords, HANDED_IN, notYourBranchWords, receivingWords, STOPPED } from "./index"
+import build, { EMPTY_SUMMARY, endedWords, HANDED_IN, notYourBranchWords, receivingWords, STOPPED, UNKEPT_BUILDER } from "./index"
 
 const REMOTE = "https://github.com/o/r.git"
 
@@ -232,6 +232,41 @@ describe("build.assign gives a Builder its work under a key", () => {
       "open",
       1,
       [1, 2],
+    ])
+  })
+
+  test("a Builder started whose key could not be kept is refused as unreachable; assigned again, the same Builder answers and keeps the result it handed in meanwhile, and findings reach it", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    g.breakOnce({ keep: "build" }, 1)
+    const first = await assigned(g, lead, "kettle", BRIEF, "seam.receive")
+    const builder = lead.roster().entries.find((one) => one.role === "builder")!.id
+    const { branch, head } = working(g, g.tendOf(builder))
+    scriptHandIn(g, branch, head, 7)
+    doneOf(await g.tendOf(builder).call("build.handIn", { branch, head, summary: "Sing." }))
+    const again = await assigned(g, lead, "kettle", BRIEF, "seam.receive")
+    const findings = await assigned(g, lead, "kettle", { kind: "findings", findings: [{ path: "kettle.ts", line: 3, body: "The pitch is off." }] }, "seam.receive")
+    expect([kindOf(first), why(first), doneOf(again).started, doneOf(await lead.call("build.handedIn", { of: builder })).result, kindOf(findings)]).toEqual(["unreachable", UNKEPT_BUILDER, builder, { kind: "handedIn", round: 1, branch, head, summary: "Sing." }, "done"])
+  })
+
+  test("the same findings sent again before the Builder's next result open no second round and mail it nothing; after its next result they open the next", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    const FINDINGS = { kind: "findings", findings: [{ path: "kettle.ts", line: 3, body: "The pitch is off." }] }
+    const first = await assigned(g, lead, "kettle", FINDINGS, "seam.receive")
+    const again = await assigned(g, lead, "kettle", FINDINGS, "seam.receive")
+    const mailed = g.record().mails.filter((one) => one.to === idOf(builder)).length
+    await builder.call("build.handIn", { branch, head: g.commitIn(idOf(builder)), summary: "Sing in tune." })
+    const next = await assigned(g, lead, "kettle", FINDINGS, "seam.receive")
+    expect([doneOf(first), doneOf(again), mailed, doneOf(next), g.record().mails.filter((one) => one.to === idOf(builder)).length]).toEqual([
+      { assigned: { builder: idOf(builder), round: 2 } },
+      { assigned: { builder: idOf(builder), round: 2 } },
+      1,
+      { assigned: { builder: idOf(builder), round: 3 } },
+      2,
     ])
   })
 

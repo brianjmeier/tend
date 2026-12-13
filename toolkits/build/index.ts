@@ -19,6 +19,7 @@ type Kept = {
   readonly result: Result | null
   readonly answered: Json
   readonly claim: Claim | null
+  readonly sent: readonly Finding[]
 }
 
 const finding = struct<Finding>({ path: text, line: whole, body: text })
@@ -33,7 +34,7 @@ type Builder = { readonly key: string; readonly result: Result | null }
 
 const builderCodec = struct<Builder>({ key: text, result: nullable(resultCodec) })
 
-const keptCodec = struct<Kept>({ key: text, role: text, brief: text, builder: nullable(text), starts: whole, round: whole, then: nullable(text), result: nullable(resultCodec), answered: json, claim: nullable(claimCodec) })
+const keptCodec = struct<Kept>({ key: text, role: text, brief: text, builder: nullable(text), starts: whole, round: whole, then: nullable(text), result: nullable(resultCodec), answered: json, claim: nullable(claimCodec), sent: list(finding) })
 
 const WORK = "work/"
 
@@ -103,7 +104,11 @@ const picksBoth = (tend: Tend, role: string): boolean => {
   return picks.includes("build.handIn") && picks.includes("build.stop")
 }
 
-const fresh = (key: string, role: string, brief: string, then: string | null): Kept => ({ key, role, brief, builder: null, starts: 0, round: 1, then, result: null, answered: null, claim: null })
+const UNKEPT_START = "build could not keep the work's key, so nothing started: assign it again"
+
+export const UNKEPT_BUILDER = "build started the Builder but could not keep it under the key: assign it again, and the same Builder answers"
+
+const fresh = (key: string, role: string, brief: string, then: string | null): Kept => ({ key, role, brief, builder: null, starts: 0, round: 1, then, result: null, answered: null, claim: null, sent: [] })
 
 type Claimed = { readonly kind: "claimed"; readonly kept: Kept } | { readonly kind: "refused"; readonly answer: Answer }
 
@@ -120,12 +125,12 @@ const claimStart = async (tend: Tend, key: string, role: string, brief: string, 
       return raw
     }
     const starting = now.builder === null && now.starts > 0
-    const next: Kept = starting ? now : { ...now, role, brief, then, builder: null, starts: now.starts + 1, round: now.starts === 0 ? now.round : now.round + 1, result: null, answered: null, claim: null }
+    const next: Kept = starting ? now : { ...now, role, brief, then, builder: null, starts: now.starts + 1, round: now.starts === 0 ? now.round : now.round + 1, result: null, answered: null, claim: null, sent: [] }
     claimed.kept = next
     return next as unknown as Json
   })
   if (claimed.refusal !== null) return { kind: "refused", answer: claimed.refusal }
-  return written.kind === "written" && claimed.kept !== null ? { kind: "claimed", kept: claimed.kept } : { kind: "refused", answer: refused("unreachable", "build could not keep the work's key, so nothing started: assign it again") }
+  return written.kind === "written" && claimed.kept !== null ? { kind: "claimed", kept: claimed.kept } : { kind: "refused", answer: refused("unreachable", UNKEPT_START) }
 }
 
 const startBuilder = async (tend: Tend, key: string, role: string, brief: string, then: string | null): Promise<Answer> => {
@@ -137,24 +142,29 @@ const startBuilder = async (tend: Tend, key: string, role: string, brief: string
   const started = valueOf(await tend.start({ role, parent: actsFor(tend.caller), name: nameOf(key, kept.starts), brief, machine: null, route: null, once: `${key}#${kept.starts}`, reads: { kind: "tip" }, tells: "nobody" }), "started", text)
   if (started.kind !== "value") return started
   const builder = started.value as TendyId
-  await tend.store.put(builderKey(builder), builderIs(key, null))
-  await tend.store.update(workKey(key), (raw) => {
+  const indexed = await tend.store.update(builderKey(builder), (raw) => {
+    const read = decodeWith(builderCodec, raw)
+    return builderIs(key, read.kind === "decoded" ? read.value.result : null)
+  })
+  const written = await tend.store.update(workKey(key), (raw) => {
     const now = keptIn(raw)
     return now === null ? raw : ({ ...now, builder } as unknown as Json)
   })
-  return done("started", builder)
+  return indexed.kind === "written" && written.kind === "written" ? done("started", builder) : refused("unreachable", UNKEPT_BUILDER)
 }
 
 const assignFindings = async (tend: Tend, key: string, findings: readonly Finding[], then: string | null): Promise<Answer> => {
   const kept = await keptAt(tend, key)
   if (kept === null || kept.builder === null) return refused("invalid", noBuilderWords(key))
   if (!alive(tend, kept.builder)) return refused("gone", endedWords(key))
+  const open = kept.result?.round !== kept.round && JSON.stringify(kept.sent) === JSON.stringify(findings)
+  if (open) return done("assigned", { builder: kept.builder, round: kept.round })
   const round = kept.round + 1
   const mailed = await tend.assign(kept.builder, findingsWords(round, findings))
   if (mailed.kind === "refused") return mailed
   const written = await tend.store.update(workKey(key), (raw) => {
     const now = keptIn(raw)
-    return now === null ? raw : ({ ...now, round, then } as unknown as Json)
+    return now === null ? raw : ({ ...now, round, then, sent: findings } as unknown as Json)
   })
   return written.kind === "written" ? done("assigned", { builder: kept.builder, round }) : refused("unreachable", KEPT_NOTHING)
 }
