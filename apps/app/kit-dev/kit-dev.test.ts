@@ -1,12 +1,20 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { createServer, type ViteDevServer } from "vite"
 
+import kit from "./vite.config"
+
 describe("the kit page with no daemon", () => {
   let server: ViteDevServer
   let at: (path: string) => string
 
   beforeAll(async () => {
-    server = await createServer({ configFile: new URL("./vite.config.ts", import.meta.url).pathname, server: { port: 0 }, logLevel: "silent" })
+    server = await createServer({
+      ...kit,
+      configFile: false,
+      server: { ...kit.server, port: 0, watch: null },
+      optimizeDeps: { noDiscovery: true, include: [] },
+      logLevel: "silent",
+    })
     await server.listen()
     const listening = server.httpServer?.address()
     if (listening === null || listening === undefined || typeof listening === "string") throw new Error("the kit page is not listening on a port")
