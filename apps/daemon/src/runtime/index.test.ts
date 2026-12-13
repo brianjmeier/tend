@@ -106,6 +106,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     archived: () => [],
     above: async () => ({ kind: "none" }),
     endedBy: () => null,
+    fate: () => "live",
     resultOf: async () => refused("unreachable", "no result is read on this bench"),
     setting: () => null,
     items: () => [],

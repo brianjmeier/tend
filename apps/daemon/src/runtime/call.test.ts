@@ -12,6 +12,8 @@ import { defineToolkit, type Supervisor, type Toolkit } from "../../../../packag
 import { CallName, ListenerId, toolkitOf, ToolkitId } from "../../../../packages/tend/src/ids"
 import { holding, toolOfCall } from "../../../../packages/tend/src/holding"
 import { startersOf } from "../../../../packages/tend/src/helpers"
+import { endedKeyWords } from "../../../../packages/tend/src/once"
+import type { Fate } from "../worktrees/index"
 import type { Admit, ArchivedEntry, Gated, GatedCall, Ruling, RosterEntry } from "../../../../packages/tend/src/ports"
 import { COMMENTS_BY_A_TENDY, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, withTend, type Tend } from "../../../../packages/tend/src/tend"
 import type { Ending } from "../../../../packages/tend/src/toolkit"
@@ -48,6 +50,7 @@ type Control = {
   bySupervisor: (tend: Tend) => Promise<void>
   byTool: (tend: Tend, ending: Ending) => Promise<void>
   endedBy: (tendy: TendyId) => Hand | null
+  fate: (tendy: TendyId) => Fate
   archived: readonly ArchivedEntry[]
   root: TendyId | null
   drawn: View | null
@@ -62,6 +65,7 @@ const control = (): Control => ({
   bySupervisor: async () => {},
   byTool: async () => {},
   endedBy: () => null,
+  fate: () => "live",
   archived: [{ id: BUILDER, name: "Builder", role: RoleId.spelled("builder"), parent: HOME, endedAt: new Date(FAKE_START).toISOString(), endedBy: { kind: "person" }, why: null, result: null, deletion: null }],
   root: HOME,
   drawn: null,
@@ -397,6 +401,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     archived: () => c.archived,
     above: async () => ({ kind: "none" }),
     endedBy: (tendy) => c.endedBy(tendy),
+    fate: (tendy) => c.fate(tendy),
     resultOf: async () => refused("unreachable", "no result is read on this bench"),
     setting: (garden, id) => (id === CHOSEN ? { chosen: garden === HOME ? "blue" : null, default: "grey" } : null),
     items: () => [],
@@ -1100,6 +1105,14 @@ describe("startOnce", () => {
     const other = await call(after, "probe.start", { key: "review-1", role: "watch", brief: "fix it" })
     expect([first, again, b.starts]).toEqual([done("started", "t-started-1"), done("started", "t-started-1"), [`${BUILDER} started fixer under ${BUILDER}: fix it`]])
     expect([kindOf(other), whyOf(other)]).toEqual(["invalid", "the key review-1 already stands for another start: give this start a key of its own, or ask again with the same role, parent, name, brief, machine, route and reading"])
+  })
+
+  test("a start repeated under its key once this machine no longer keeps the Tendy it started answers that the Tendy ended, and starts nothing", async () => {
+    const b = await bench(asIs)
+    const first = await call(b, "probe.start", { key: "review-1", role: "fixer", brief: "fix it" })
+    b.c.fate = () => "unknown"
+    const again = await call(b, "probe.start", { key: "review-1", role: "fixer", brief: "fix it" })
+    expect([first, again, b.starts.length]).toEqual([done("started", "t-started-1"), doneAll({ started: "t-started-1", ended: endedKeyWords("review-1") }), 1])
   })
 
   test("two starts under one key at once start one Tendy", async () => {

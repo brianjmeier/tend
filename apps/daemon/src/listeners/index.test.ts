@@ -222,6 +222,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     archived: () => [],
     above: async () => ({ kind: "none" }),
     endedBy: () => null,
+    fate: () => "live",
     resultOf: async () => refused("unreachable", "no result is read on the listeners bench"),
     setting: () => null,
     items: () => [],

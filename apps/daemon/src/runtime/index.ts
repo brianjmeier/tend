@@ -61,6 +61,7 @@ import { helperParentRefusal, helperTellsRefusal, onceRefusal, tendyStartRefusal
 import { ASKED, type Made } from "../serve/index"
 import { onceOf, startedAgain, type Once, type StartedOnce } from "../../../../packages/tend/src/once"
 import { partKey, partKeyIn, storeOver } from "./stores"
+import type { Fate } from "../worktrees/index"
 import { openRecentCalls } from "./calls"
 import { LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
 
@@ -97,6 +98,7 @@ export type RuntimeOptions = {
   readonly archived: () => readonly ArchivedEntry[]
   readonly above: (tendy: TendyId, at: AboveAt | null) => Promise<Above>
   readonly endedBy: (tendy: TendyId) => Hand | null
+  readonly fate: (tendy: TendyId) => Fate
   readonly takeRole: (tendy: TendyId, role: RoleId, by: Hand, madeBy: MadeBy) => Promise<Answer>
   readonly leaveResult: (tendy: TendyId, outcome: string, words: string) => Promise<Answer>
   readonly resultOf: (tendy: TendyId) => Promise<Answer>
@@ -224,7 +226,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, end, moveReading, readingOf, rename, proposeDeletion, archived, above, endedBy, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, listening, automations, root, onMachine, give, raiseOn, offer, offered, troubles, openAsks } = options
+  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, end, moveReading, readingOf, rename, proposeDeletion, archived, above, endedBy, fate, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, listening, automations, root, onMachine, give, raiseOn, offer, offered, troubles, openAsks } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -344,11 +346,16 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     }
   }
 
+  const alive = (first: StartedOnce): boolean => {
+    const now = fate(first.tendy)
+    return now === "live" || (now === "unknown" && (first.kind === "before" || first.asked.machine !== machine))
+  }
+
   const startKept = async (scope: readonly string[], asked: Once, key: string, run: (claim: Claim | null) => Promise<Answer>): Promise<Answer> => {
     const part = partKeyIn(["starts", ...scope, key])
     if (part === null) return refused("invalid", START_KEY_TOO_LONG)
     const first = keptOf(writer.doc().part(part))
-    if (first !== null) return startedAgain(key, first, asked, endedBy(first.tendy) === null)
+    if (first !== null) return startedAgain(key, first, asked, alive(first))
     return run((tendy) => [part, { tendy, ...asked }])
   }
 

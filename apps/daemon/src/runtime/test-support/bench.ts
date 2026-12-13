@@ -398,6 +398,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     archived: () => roster.archivedEntries(),
     above: (tendy, at) => roster.above(tendy, at),
     endedBy: (tendy) => roster.endedBy(tendy),
+    fate: (tendy) => roster.fate(tendy),
     takeRole: (tendy, role, by, madeBy) => roster.takeRole({ tendy, role }, by, madeBy),
     startable: () => roster.startable(),
     opensRole: (tendy) => roster.opensRole(tendy),

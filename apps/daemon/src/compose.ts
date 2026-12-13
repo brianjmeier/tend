@@ -737,6 +737,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     archived: () => roster.archivedEntries(),
     above: (tendy, at) => roster.above(tendy, at),
     endedBy: (tendy) => roster.endedBy(tendy),
+    fate: (tendy) => roster.fate(tendy),
     resultOf: async (tendy) => {
       const listed = showing.host(tendy).kind === "away" ? farListings.tendies().find((one) => one.id === tendy) : undefined
       if (listed === undefined) return roster.resultOf(tendy)
