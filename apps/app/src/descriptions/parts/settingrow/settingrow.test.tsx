@@ -47,13 +47,15 @@ test("a SettingRow of Safety draws its two choices, and a press asks settings.ch
   await waitFor(() => expect(asked(client, "settings.change")).toEqual([{ garden: HOME, changes: [{ id: "gate.safety", value: "yolo", was: null }] }]))
 })
 
-test("a row whose garden is not the board's own names its garden, and one of the board's own garden does not", async () => {
-  const { view } = drawnLiveCalling('root = Stack("stack", [SettingRow("home", "agents.sound"), SettingRow("t-moss", "agents.sound")])', fixture(), daemon().call)
-  await waitFor(() => expect(view.container.querySelectorAll("[data-setting]").length).toBe(2))
+test("every row on a board names its garden, the board's own too, and rows of one garden in a row share one name", async () => {
+  const { view } = drawnLiveCalling('root = Stack("stack", [SettingRow("home", "gate.safety"), SettingRow("home", "agents.sound"), SettingRow("t-moss", "agents.sound")])', fixture(), daemon().call)
+  await waitFor(() => expect(view.container.querySelectorAll("[data-setting]").length).toBe(3))
+  await act(async () => {})
   const rows = [...view.container.querySelectorAll<HTMLElement>("[data-setting-row]")]
-  expect(rows.map((row) => [row.dataset["settingGarden"], within(row).queryByText("Moss") !== null, within(row).queryByText("Home") !== null])).toEqual([
-    [HOME, false, false],
-    [MOSS, true, false],
+  expect(rows.map((row) => [row.dataset["settingGarden"], row.querySelector("[data-setting-garden-name]")?.textContent ?? null])).toEqual([
+    [HOME, "Home"],
+    [HOME, null],
+    [MOSS, "Moss"],
   ])
 })
 
@@ -122,7 +124,7 @@ const drawnOpen = async (text: string, call: Call, room: Room) => {
   scroll.wide = room.window
   scroll.sizeOf = (element) => (element.closest("[data-setting-row]") === null ? null : { width: room.row, height: 0 })
   const appearance = await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))
-  const settings: SettingsPort = { kind: "open", sections: sectionCallsOf(call), appearance, updates: null, overlay: null, opensAt: "signins", onShown: () => {}, garden: HOME, critical: "asks first" }
+  const settings: SettingsPort = { kind: "open", sections: sectionCallsOf(call), appearance, updates: null, overlay: null, opensAt: "signins", lands: null, onShown: () => {}, garden: HOME, critical: "asks first" }
   const base = portsFor({ data: fixture(), now: FIXTURE_NOW, here: HOME, inView: GARDEN_IN_VIEW }, recordedPresses(call).presses, () => {})
   return render(<Surface text={text} ports={{ ...base, settings, window: windowOf({ ...windowFactsOn(call, []), scroll }) }} />)
 }

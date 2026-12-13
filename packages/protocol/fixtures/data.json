@@ -1586,6 +1586,18 @@
           "t-fern"
         ]
       }
+    ],
+    "snoozes": [
+      {
+        "garden": "t-quiet-heron",
+        "until": "2026-11-13T09:00:00.000Z"
+      }
+    ],
+    "backyards": [
+      {
+        "machine": "local",
+        "garden": "t-moss"
+      }
     ]
   }
 ]

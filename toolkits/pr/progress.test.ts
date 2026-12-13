@@ -6,6 +6,7 @@ import github from "../github/index"
 import { answer, detail, detailOf, ok, pull, signedIn, status, TEND } from "../github/fixtures"
 import { call, doneOf, ONE, planted, REST, writesSent } from "./fixtures"
 import pr from "./index"
+import review from "../review/index"
 import { CLOSING_VERBS, LOADING_PHRASES, SIGN_OFFS } from "../garden/voice"
 
 const COMMENTS = `${REST}/issues/1/comments`
@@ -22,22 +23,22 @@ const phraseIn = (body: string): string => LOADING_PHRASES.find((phrase) => body
 
 const GOODBYE = new RegExp(`Bye for now, I'll (${CLOSING_VERBS.join("|")}) away (${SIGN_OFFS.join("|")})$`, "u")
 
-const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+const LEAD = defineRole({ id: "lead", tools: ["pr.assignReview"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
-const REVIEWER = defineRole({ id: "reviewer", tools: ["pr.progress", "pr.review", "pr.view", "pr.logs"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "reading" }, programTools: "all", palette: "role-1", offeredFirst: false })
+const REVIEWER = defineRole({ id: "reviewer", tools: ["pr.progress", "pr.review", "review.post", "pr.view", "pr.logs"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "reading" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const REMOTE = "https://github.com/o/r.git"
 
 const at = (commit: string) => detailOf({ ...pull(1, 1), headRefOid: commit }, { login: TEND })
 
 const handed = async (): Promise<{ readonly g: Garden; readonly reviewer: Tend; readonly commit: string }> => {
-  const g = garden({ toolkits: [github, pr], roles: [LEAD, REVIEWER] })
+  const g = garden({ toolkits: [github, pr, review], roles: [LEAD, REVIEWER] })
   signedIn(g.world.processes, "t0ken")
   g.choose("repository", REMOTE)
   const commit = g.offer(REMOTE).commit
   answer(g.world.http, at(commit))
-  const started = doneOf(await call(g.wear("lead"), "pr.startReviewer", { ...ONE, role: "reviewer", more: "", once: null }))
-  return { g, reviewer: g.tendOf(String(started.started) as TendyId), commit }
+  const assigned = doneOf(await call(g.wear("lead"), "pr.assignReview", { ...ONE, role: "reviewer", round: 1, reviewer: null, more: "", then: null }))
+  return { g, reviewer: g.tendOf(String(assigned.reviewer) as TendyId), commit }
 }
 
 const opened = (g: Garden, id: number): void => {

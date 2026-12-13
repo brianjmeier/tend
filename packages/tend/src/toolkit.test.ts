@@ -28,6 +28,7 @@ const toolkit = (change: Partial<ToolkitDeclaration<ToolInputs>>): ToolkitDeclar
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
   ...change,
 })
@@ -94,6 +95,15 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     const skilled = (withTools: readonly string[]) => () => defineToolkit(toolkit({ skills: [{ name: "clock", description: "How to read the clock.", body: "Read it.", withTools }] }))
     expect(defineToolkit(toolkit({ skills: [{ name: "clock", description: "How to read the clock.", body: "Read it.", withTools: ["now"] }] })).toolSkills.map((one) => one.tools)).toEqual([["hours.now"]] as never)
     expect(skilled(["nwo"])).toThrow("toolkit \"hours\": skills[0].withTools names nwo, which is not one of this toolkit's tools")
+  })
+
+  test("results names the toolkit's own tools whose call leaves a unit's result, and a declaration without it, or naming another tool, is refused in words", () => {
+    const { results: _results, ...unsaid } = toolkit({})
+    expect(defineToolkit(toolkit({ results: ["now"] })).results).toEqual(["hours.now"] as never)
+    expect(defineToolkit(toolkit({})).results).toEqual([])
+    // @ts-expect-error
+    expect(() => defineToolkit(unsaid)).toThrow('toolkit "hours": results must list the tools whose call leaves the result its role\'s Tendy owes, as results: ["handIn"], or [] when no tool of it leaves one')
+    expect(() => defineToolkit(toolkit({ results: ["nwo"] }))).toThrow("toolkit \"hours\": results names nwo, which is not one of this toolkit's tools")
   })
 
   test("a tool that does not say what it supervises does not load, and does not compile", () => {
@@ -395,6 +405,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       supervises: null,
       skills: [],
       components: {},
+      results: [],
       ended: async () => {},
     })
   })
@@ -427,6 +438,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       supervises: null,
       skills: [],
       components: {},
+      results: [],
       ended: async () => {},
     })
   })

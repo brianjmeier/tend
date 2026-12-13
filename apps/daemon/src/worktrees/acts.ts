@@ -3,7 +3,7 @@ import { signedOutWords, type Leaving, type Repo, type RepoFault } from "../../.
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { alreadyAnswer, landedAnswer, movedAnswer } from "../../../../packages/tend/src/land"
 import type { TendyLookup } from "../../../../packages/tend/src/ports"
-import { notHeldWords, wordsOf, type WorktreeMove } from "../../../../packages/tend/src/tend"
+import { notHeldWords, reservedBranchWords, wordsOf, type WorktreeMove } from "../../../../packages/tend/src/tend"
 import { branchRef, parseBranch, type Branch, type Push } from "../../../../packages/world/src/index"
 
 export type Here = { readonly kind: "worktree"; readonly remote: string; readonly branch: Branch } | { readonly kind: "none"; readonly why: string }
@@ -70,7 +70,7 @@ export const worktreeActs = (lookup: Pick<TendyLookup, "get">, repo: Repo): Work
       const moved = await repo.move(from.at, target, to.kind === "make" ? "make" : "refuse", leaving, signal)
       if (moved.kind === "moved") return done("on", target)
       if (moved.kind === "dirty") return refused("invalid", `${nameOf(tendy)}'s worktree has changes that are not committed, so it stays on ${from.branch}: commit them or drop them first`)
-      if (moved.kind === "taken") return refused("denied", `${target} is checked out in ${holderOf(moved.at)}, and a branch is checked out in one worktree at a time`)
+      if (moved.kind === "taken") return refused("denied", reservedBranchWords(target, holderOf(moved.at)))
       return faulted(moved)
     },
     push: async (tendy, push, signal) => {

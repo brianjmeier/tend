@@ -10,6 +10,8 @@ import { bridgeClient } from "../../../packages/client/src/bridge"
 import { hotBridge, type HotLink } from "../../../packages/client/src/hot"
 import { realClient } from "../../../packages/client/src/real"
 import { WIRE_MARK } from "../../../packages/protocol/src/wire"
+import { PERSON_ZONE } from "../../../packages/protocol/src/snooze"
+import { zoneTeller } from "./zone"
 import { deviceNameOf, phoneWordsFor } from "../../../packages/view/src/phone-line"
 import { fullScreenIn, shellCommandsIn, shellIn, trayIn } from "../../desktop/src/shell"
 import { systemCryptography } from "../../../packages/world/src/post-quantum"
@@ -223,6 +225,13 @@ const startWindow = (shell: Shell | null, reach: GardenReach): void => {
     startPorts,
     async (signal) => {
       const appearance = await keptAppearance({ ...appearanceKept(bindings.client.call), ...paintedWhile(signal) })
+      const tellZone = zoneTeller({ zone: () => Intl.DateTimeFormat().resolvedOptions().timeZone, write: (zone) => bindings.client.call("stored.write", { key: PERSON_ZONE, value: zone }), said: (why, error) => console.error(why, error) })
+      tellZone()
+      heldWhile(signal, () => visibility.watch((seen) => (seen === "shown" ? tellZone() : undefined)))
+      heldWhile(signal, () => {
+        window.addEventListener("focus", tellZone)
+        return () => window.removeEventListener("focus", tellZone)
+      })
       const overlay = shell === null || !main ? null : await keptOverlay({ ...overlayKept(bindings.client.call), ...overlayShellWhile(shell, signal), onShown: (shown) => heldWhile(signal, () => shownIn(window, WINDOW_SHOWN)(shown)) })
       return { appearance, overlay, starts: await startsKept }
     },

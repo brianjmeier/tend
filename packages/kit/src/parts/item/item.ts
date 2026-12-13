@@ -6,7 +6,7 @@ import { SIGNED } from "./item.signature"
 
 export const Item = part({
   name: "Item",
-  description: "One record in Records: its title, where it comes from in words (empty when nothing needs saying), and the Presses that act on it.",
+  description: "One record in Records: its title, where it comes from in words (empty when nothing needs saying), and the Presses that act on it. The label \"set here\" highlights a value set in this garden.",
   props: z.object({ title: words, from: z.string(), children: holdsOnly(Press) }),
   controls: {},
   signed: SIGNED,

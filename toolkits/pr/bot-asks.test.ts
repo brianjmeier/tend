@@ -3,7 +3,7 @@ import { defineRole, type Answer, type Json, type Tend, type TendyId } from "ten
 import { garden, type Garden } from "tend/testing"
 
 import github from "../github/index"
-import { answer, detailOf, head, ok, pull, signedIn, status, TEND, type Pull } from "../github/fixtures"
+import { answer, detailOf, drive, head, ok, pull, signedIn, status, TEND, type Pull } from "../github/fixtures"
 import { allSent, doneOf, ONE } from "./fixtures"
 import pr from "./index"
 import { WATCH_LOOK_MS } from "./watch"
@@ -302,7 +302,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     expect(both.map((one) => doneOf(one).posted === null).sort()).toEqual([false, true])
   })
 
-  test("a refused post gives its ask back, so the next call posts; a post whose answer was lost keeps it, so the next call waits", async () => {
+  test("a refused post gives its ask back, so the next call posts; a post whose answer was lost starts no wait, so the next call posts again when GitHub shows no such comment", async () => {
     const refused = unheld(ASK, RESOLVE)
     refused.g.world.http.respond("POST", COMMENTS, status(403, [], "{}"))
     posting(refused.g, 1)
@@ -312,8 +312,107 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     lost.g.world.http.respond("POST", COMMENTS, status(502, [], ""))
     posting(lost.g, 1)
     const timedOut = await byHand(lost.g, lost.call, RIPE)
-    const waited = doneOf(await byHand(lost.g, lost.call, RIPE))
-    expect([first.kind, again.posted === null, timedOut.kind, waited.posted, postsSeen(lost.g).length]).toEqual(["refused", false, "refused", null, 1])
+    const retried = doneOf(await byHand(lost.g, lost.call, RIPE))
+    expect([first.kind, again.posted === null, doneOf(timedOut).posted, retried.posted === null, postsSeen(lost.g).length]).toEqual(["refused", false, null, false, 2])
+    expect(String(doneOf(timedOut).uncertain)).toBe("GitHub answered HTTP 502, so the comment asking the review bot for a review may or may not be on #1. It counts toward three asks and starts no wait: the next ask looks for it on the pull request first, and posts again only if GitHub shows no such comment")
+  })
+
+  test("a second caller whose read began before an uncertain post cannot retry from that read", async () => {
+    const { g, call } = unheld(ASK, RESOLVE)
+    g.world.http.respond("POST", COMMENTS, status(502, [], ""))
+    posting(g, 1)
+    shows(g, RIPE, 4)
+    const first = call("pr.askBot")
+    for (let turn = 0; turn < 10; turn += 1) await Promise.resolve()
+    await Promise.all([first, call("pr.askBot")])
+    expect(postsSeen(g)).toEqual([ASK])
+  })
+
+  test("an unreadable success response cannot lead to a duplicate when the comment is visible", async () => {
+    const { g, call } = unheld(ASK, RESOLVE)
+    g.world.http.respond("POST", COMMENTS, status(201, [], "{"))
+    posting(g, 1)
+    await byHand(g, call, RIPE)
+    await g.advance(MINUTE)
+    await byHand(g, call, { ...RIPE, comments: [tendAsked("first", at(0))] })
+    expect(postsSeen(g)).toEqual([ASK])
+  })
+
+  test("a comment arriving just after the answer was lost starts the wait when GitHub posted it", async () => {
+    const { g, call } = unheld(ASK, RESOLVE)
+    g.world.http.respond("POST", COMMENTS, status(502, [], ""))
+    posting(g, 1)
+    await byHand(g, call, RIPE)
+    await g.advance(15 * MINUTE)
+    const after = await byHand(g, call, { ...RIPE, comments: [tendAsked("late", at(1))] })
+    expect([doneOf(after).posted, postsSeen(g)]).toEqual([null, [ASK]])
+  })
+
+  test("a stalled read of the bot reviews ends before the deadline and posts nothing", async () => {
+    const { g, call } = unheld(ASK, RESOLVE)
+    show(g, RIPE)
+    g.world.http.respondNever("POST", "https://api.github.com/graphql")
+    const reply = await drive(g, call("pr.askBot"), 1000, 60_000)
+    expect([reply.answer.kind, reply.waited < 60_000, postsSeen(g)]).toEqual(["refused", true, []])
+  })
+
+  test("an immediate retry can settle or release only its own claim", async () => {
+    for (const code of [201, 403]) {
+      const { g, call, read } = unheld(ASK, RESOLVE)
+      g.world.http.respond("POST", COMMENTS, status(502, [], ""))
+      if (code === 201) posting(g, 1)
+      else g.world.http.respond("POST", COMMENTS, status(403, [], "{}"))
+      await byHand(g, call, RIPE)
+      await byHand(g, call, RIPE)
+      const kept = await read("bot-asks:o/r#1") as { slots: { sent: boolean }[] }
+      expect(kept.slots.map((one) => one.sent)).toEqual(code === 201 ? [false, true] : [false])
+    }
+  })
+
+  test("an earlier comment and one visible at claim time cannot confirm a lost ask", async () => {
+    const { g, call } = unheld(ASK, RESOLVE)
+    const earlier = { ...RIPE, comments: [tendAsked("earlier", at(-5)), tendAsked("before", at(0))] }
+    g.world.http.respond("POST", COMMENTS, status(502, [], ""))
+    posting(g, 1)
+    await byHand(g, call, earlier)
+    await byHand(g, call, earlier)
+    expect(postsSeen(g)).toEqual([ASK, ASK])
+  })
+
+  test("only the second lost ask appeared and the wait starts at its comment", async () => {
+    const { g, call } = unheld(ASK, RESOLVE)
+    g.world.http.respond("POST", COMMENTS, status(502, [], ""))
+    g.world.http.respond("POST", COMMENTS, status(502, [], ""))
+    posting(g, 1)
+    await byHand(g, call, RIPE)
+    await g.advance(14 * MINUTE)
+    await byHand(g, call, RIPE)
+    await g.advance(MINUTE)
+    await byHand(g, call, { ...RIPE, comments: [tendAsked("second", at(14))] })
+    expect(postsSeen(g)).toEqual([ASK, ASK])
+  })
+
+  test("a post whose answer was lost and whose comment GitHub then shows is a confirmed ask: nothing is posted again, and the wait runs from it", async () => {
+    const { g, call, read } = unheld(ASK, RESOLVE)
+    g.world.http.respond("POST", COMMENTS, status(502, [], ""))
+    posting(g, 1)
+    await byHand(g, call, RIPE)
+    const landed: Shown = { ...RIPE, comments: [tendAsked("A1", at(0))] }
+    const after = doneOf(await byHand(g, call, landed))
+    expect([after.posted, String(after.done), postsSeen(g).length, await read("bot-asks:o/r#1")]).toEqual([
+      null,
+      `#1: the last ask at ${head(1, 1).slice(0, 7)} is less than 15 minutes old; nothing was posted`,
+      1,
+      { head: head(1, 1), slots: [{ at: START, sent: true, uncertain: null }] },
+    ])
+  })
+
+  test("three posts whose answers were lost, with no comment GitHub shows for them, still end the asks at that head, with no resolve", async () => {
+    const { g } = await watched(ASK, RESOLVE)
+    Array.from({ length: 3 }).forEach(() => g.world.http.respond("POST", COMMENTS, status(502, [], "")))
+    posting(g, 2)
+    await looks(g, 5, RIPE)
+    expect(postsSeen(g)).toEqual([ASK, ASK, ASK])
   })
 
   test("with the resolve comment empty, three asks end with nothing more, and the ask tool says why", async () => {
@@ -402,7 +501,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     const record = (await read("pr:o/r#1")) as { readonly [field: string]: Json }
     expect([Object.keys(record).sort(), await read("bot-asks:o/r#1")]).toEqual([
       ["blocked", "claim", "nudgeRefused", "nudged", "progress", "tending", "verdicts", "waits"],
-      { head: head(1, 1), slots: [{ at: START + 15 * MINUTE, sent: true }] },
+      { head: head(1, 1), slots: [{ at: START + 15 * MINUTE, sent: true, uncertain: null }] },
     ])
   })
 

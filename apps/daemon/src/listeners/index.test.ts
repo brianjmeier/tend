@@ -25,7 +25,7 @@ import { partKey } from "../runtime/stores"
 import { lookPart, writtenPart } from "../runtime/written"
 import { openWriter, type Writer } from "../state/index"
 import type { Shown } from "../boards/index"
-import { listenerParts, listeners, type Listeners } from "./index"
+import { listeners, type Listeners } from "./index"
 
 const HOME = TendyId.spelled("t-home")
 const STOCKER = TendyId.spelled("t-stocker")
@@ -34,7 +34,7 @@ const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const STEP = 100
 
-const named = (id: TendyId, name: string, role: string, parent: TendyId | null, machine: MachineId): RosterEntry => ({ id, name, role: RoleId.spelled(role), parent, machine, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null})
+const named = (id: TendyId, name: string, role: string, parent: TendyId | null, machine: MachineId): RosterEntry => ({ id, name, role: RoleId.spelled(role), parent, machine, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing"})
 
 const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => named(id, id, role, parent, localMachine())
 
@@ -71,6 +71,7 @@ const guarding = (supervisors: readonly Supervisor[]): Toolkit =>
     supervises: { covers: "owner", supervisors, helpers: [] },
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
 
@@ -119,6 +120,7 @@ const tally = (version: string, t: Tally, listener: string): Toolkit =>
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
 
@@ -222,10 +224,12 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     archived: () => [],
     above: async () => ({ kind: "none" }),
     endedBy: () => null,
+    fate: () => "live",
     resultOf: async () => refused("unreachable", "no result is read on the listeners bench"),
     setting: () => null,
     items: () => [],
     mail: async (_from, to) => done("mailed", to),
+    assign: async (_from, to) => done("mailed", to),
     fyi: async (_from, to) => done("fyi", to),
     unfyi: async (_by, _to, id) => done("unfyied", id),
     told: async () => ({ kind: "told", told: { brief: null, said: [], pressed: [] } }),
@@ -250,6 +254,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     comments: { deliver: async () => refused("unreachable", "no comments in this test"), reply: async () => refused("unreachable", "no comments in this test"), resolve: async () => refused("unreachable", "no comments in this test"), threads: () => [] },
     held: (_name, work) => work(),
     listened: () => schedule.changed(),
+    listening: (tendy) => schedule.written(tendy),
     automations: setup.automations,
     root: setup.root,
     onMachine: async () => refused("unreachable", "no tool runs on another machine in this test"),
@@ -338,7 +343,7 @@ const countOf = async (d: Daemon): Promise<Json> => {
   return answer.kind === "done" ? answer.done.count ?? null : null
 }
 
-const partsOn = (d: Daemon, tendy: TendyId): readonly string[] => listenerParts(d.writer.doc(), tendy)
+const partsOn = (d: Daemon, tendy: TendyId): readonly string[] => d.writer.doc().keys().filter((part) => part.startsWith(`${partKey(["listeners"])}/`) && part.split("/")[2] === tendy)
 
 const tallyCode = (t: Tally, listener = "look"): Registry => registryOf([tally("v1", t, listener)], [picking(GARDENER, []), picking("stocker", ["tally.count"])])
 
@@ -815,6 +820,7 @@ const notes = (shelf: Shelf): Toolkit =>
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
 
@@ -824,9 +830,9 @@ const stockedWith = (toolkit: Toolkit): Registry => registryOf([toolkit], [picki
 
 const notesCode = (shelf: Shelf): Registry => stockedWith(notes(shelf))
 
-const countOnly = defineToolkit({ id: "notes", name: "Notes", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "everyone", items: [] }) } }, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
+const countOnly = defineToolkit({ id: "notes", name: "Notes", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "everyone", items: [] }) } }, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {} })
 
-const jars = defineToolkit({ id: "jars", name: "Jars", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "jars", items: [] }) } }, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
+const jars = defineToolkit({ id: "jars", name: "Jars", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "jars", items: [] }) } }, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {} })
 
 const kept = (kind: string): SourceBinding => ({ name: "notes.kept", params: { kind } })
 
@@ -1134,6 +1140,87 @@ describe("what a listener last did, kept beside its last look", () => {
     await second.stop()
   })
 
+  const RAN_PART = partKey(["listeners", "ran", STOCKER, "tools", "tally", "look"])
+  const LOOK_PART = partKey(["listeners", "tools", STOCKER, "tally", "look"])
+  const keptOn = (d: Daemon): readonly Json[] => [d.writer.doc().part(LOOK_PART), d.writer.doc().part(RAN_PART)]
+  const at = (minutes: number): number => FAKE_START + minutes * MINUTE
+
+  test("looks that find nothing within ten minutes of the last landing land nothing, while what is shown moves with every look", async () => {
+    const t = tallied()
+    t.read = async () => ({ n: 0 })
+    t.answer = async () => null
+    const d = await daemonOf(tallyCode(t))
+    await stepped(d, MINUTE)
+    const before = d.commits()
+    await stepped(d, 9 * MINUTE)
+    expect([t.looks.length, d.commits() - before, d.schedule.ran(STOCKER)[0]?.looked, keptOn(d)]).toEqual([10, 0, ranAt(10), [at(1), { looked: at(1), acted: null, failed: null, looks: 1 }]])
+    await stepped(d, MINUTE)
+    expect([d.commits() - before, keptOn(d)]).toEqual([1, [at(11), { looked: at(11), acted: null, failed: null, looks: 11 }]])
+    await d.stop()
+  })
+
+  test("the first look, an act and a failure each land at once, carrying every look counted since the last landing", async () => {
+    const t = tallied()
+    t.read = async () => ({ n: 0 })
+    t.answer = async () => null
+    const d = await daemonOf(tallyCode(t))
+    await stepped(d, MINUTE)
+    const first = keptOn(d)
+    await stepped(d, MINUTE)
+    const quiet = keptOn(d)
+    t.answer = async () => true
+    await stepped(d, MINUTE)
+    const acted = keptOn(d)
+    t.then = async () => {
+      throw new Error("the jar broke")
+    }
+    await stepped(d, MINUTE)
+    const failed = keptOn(d)
+    await d.stop()
+    expect([first, quiet, acted, failed]).toEqual([
+      [at(1), { looked: at(1), acted: null, failed: null, looks: 1 }],
+      [at(1), { looked: at(1), acted: null, failed: null, looks: 1 }],
+      [at(3), { looked: at(3), acted: at(3), failed: null, looks: 3 }],
+      [at(4), { looked: at(4), acted: at(4), failed: { at: at(4), what: "crashed", why: "the jar broke" }, looks: 4 }],
+    ])
+  })
+
+  test("a stale failure is not written again on looks that find nothing after it", async () => {
+    const t = tallied()
+    t.read = async () => ({ n: 0 })
+    t.then = async () => {
+      throw new Error("x".repeat(2_000))
+    }
+    const d = await daemonOf(tallyCode(t))
+    await stepped(d, MINUTE)
+    t.answer = async () => null
+    const before = d.commits()
+    await stepped(d, 5 * MINUTE)
+    expect([t.looks.length, d.commits() - before]).toEqual([6, 0])
+    await d.stop()
+  })
+
+  test("after a stop and a start the listener looks once at once, from the due time that last landed, and then on its old phase", async () => {
+    const t = tallied()
+    t.read = async () => ({ n: 0 })
+    t.answer = async () => null
+    const fake = fakeWorld(FAKE_START)
+    const roster = fakeRoster([entry(HOME, GARDENER, null), stocker])
+    const first = await startOn(fake, roster, tallyCode(t), YOLO)
+    await stepped(first, 3 * MINUTE + 30_000)
+    await first.stop()
+    fake.clock.advance(20_000)
+    const second = await startOn(fake, roster, tallyCode(t), YOLO)
+    const kept = [keptOn(second), second.schedule.ran(STOCKER)[0]?.looked]
+    await jumped(second, 0)
+    const early = t.looks.length
+    await stepped(second, 10_000 - STEP)
+    const beforeDue = t.looks.length
+    await stepped(second, STEP)
+    await second.stop()
+    expect([kept, early, beforeDue, t.looks.length]).toEqual([[[at(1), { looked: at(1), acted: null, failed: null, looks: 1 }], ranAt(1)], 4, 4, 5])
+  })
+
   test("while automations are off a listener looks at nothing, so it keeps no look, no act and no failure", async () => {
     const t = tallied()
     const d = await startOn(fakeWorld(FAKE_START), fakeRoster([entry(HOME, GARDENER, null), stocker]), tallyCode(t), { ...YOLO, automations: () => "off" })
@@ -1199,7 +1286,7 @@ const lookedBy = (w: Watch): readonly (TendyId | null)[] => w.looks.map((one) =>
 
 const STORED = `${partKey(["listeners", "store"])}/`
 
-const wornOn = (d: Daemon, tendy: TendyId): readonly string[] => listenerParts(d.writer.doc(), tendy).filter((part) => !part.startsWith(STORED))
+const wornOn = (d: Daemon, tendy: TendyId): readonly string[] => partsOn(d, tendy).filter((part) => !part.startsWith(STORED))
 
 describe("a role's listeners, once for each Tendy here that wears the role", () => {
   test("two wearers each look as themselves, made by the listener, one period after they were first seen, each over its own store", async () => {
@@ -1359,7 +1446,7 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
     w.answer = async () => {
       look += 1
       if (look === 3) await new Promise(() => {})
-      return look === 2 ? null : true
+      return look === 1 ? true : null
     }
     w.then = async () => {
       throw new Error("the plan is gone")
@@ -1371,10 +1458,11 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
     await jumped(d, TOOL_DEADLINE_MS)
     await jumped(d, 0)
     d.failNextWrite()
-    await stepped(d, MINUTE)
+    await stepped(d, 10 * MINUTE)
     expect(d.told.map((one) => [one.tendy, one.words])).toEqual([
       [FERN, "Your role's listener watcher.note crashed: the plan is gone"],
       [FERN, `Your role's listener watcher.note did not answer when it looked, so nothing ran: watcher.note ran past its ${TOOL_DEADLINE_MS / 1000} s deadline`],
+      [FERN, "Your role's listener watcher.note did not look: the disk is full"],
     ])
     expect(d.reports.at(-1)).toBe("the listener watcher.note looking as Fern did not look: the disk is full")
     await d.stop()
@@ -1479,7 +1567,7 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
   })
 
   test("a call queued on anything but Safety, as a delivery, is an ordinary answer and the listener's run has worked", async () => {
-    const post = defineToolkit({ id: "post", name: "Post", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { send: { says: "Send a note.", input: {}, onlyReads: true, call: async () => queued("Moss to wake", "delivery") } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, ended: async () => {} })
+    const post = defineToolkit({ id: "post", name: "Post", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { send: { says: "Send a note.", input: {}, onlyReads: true, call: async () => queued("Moss to wake", "delivery") } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {} })
     const w = watched()
     const outcomes: string[] = []
     w.then = async (tend) => {
@@ -1505,6 +1593,7 @@ const bell = defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 
@@ -1665,6 +1754,20 @@ describe("a listener a Tendy writes for itself", () => {
     await d.stop()
   })
 
+  test("listed by its Tendy after looks that land nothing, it counts every look and names its last look and its next due time", async () => {
+    const d = await wearing(quietCode(), [fern], YOLO)
+    const r = ran()
+    storing(d, r)
+    await own(d, fern).listen(LISTENER)
+    await stepped(d, MINUTE)
+    const before = d.commits()
+    await stepped(d, 3 * MINUTE)
+    const listed = own(d, fern).listeners()
+    await d.stop()
+    expect([r.whens.length, d.commits() - before]).toEqual([4, 0])
+    expect(listed).toEqual([{ ...LISTENER, id: LISTENER.id as never, looks: 4, last: { answered: "nothing", at: stampOf(FAKE_START + 4 * MINUTE) }, next: stampOf(FAKE_START + 5 * MINUTE) }])
+  })
+
   test("each record says what its listener belongs to: a toolkit the Tendy's role picks, the role itself, or the Tendy that wrote it", async () => {
     const d = await wearing(wornCode(watched(), ["tally.count"], []), [fern], YOLO)
     await own(d, fern).listen(LISTENER)
@@ -1691,8 +1794,8 @@ describe("a listener a Tendy writes for itself", () => {
     expect(r.whens).toHaveLength(1)
     await stepped(second, STEP)
     expect(r.whens.map((one) => one.at)).toEqual([FAKE_START + MINUTE, FAKE_START + 2 * MINUTE])
-    expect(listenerParts(second.writer.doc(), FERN)).toEqual(expect.arrayContaining([lookPart(FERN, "ci" as never), writtenPart(FERN, "ci" as never), partKey(["listeners", "ran", FERN, "written", "ci"]), partKey(["listeners", "store", FERN, "ci"]), partKey(["listeners", "store", FERN, "seen"])]))
-    expect(listenerParts(second.writer.doc(), FERN)).toHaveLength(5)
+    expect(partsOn(second, FERN)).toEqual(expect.arrayContaining([lookPart(FERN, "ci" as never), writtenPart(FERN, "ci" as never), partKey(["listeners", "ran", FERN, "written", "ci"]), partKey(["listeners", "store", FERN, "ci"]), partKey(["listeners", "store", FERN, "seen"])]))
+    expect(partsOn(second, FERN)).toHaveLength(5)
     await second.stop()
   })
 

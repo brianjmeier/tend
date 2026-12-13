@@ -88,6 +88,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -103,7 +104,7 @@ export const kept = (path: string): boolean => !path.endsWith(".test.ts")
 export const PEEKING = `import { done, type Tend } from "tend"
 
 import { buildsKept } from "./builds"
-import { askReviewer, briefedStart, claimed, reviewBriefFor, reviewClaimed } from "./fill"
+import { againstFor, askReviewer, briefedStart, claimed } from "./fill"
 import { approvedChange, patchOf } from "./review"
 import upkeep from "./toolkit"
 
@@ -132,18 +133,16 @@ const half = {
 const main = { says: "Answers the head of main the keeper read last, for a test.", input: {}, onlyReads: true, call: async (tend: Tend) => done("main", Reflect.get(Object(await tend.store.get("backlog.main")), "head") ?? null) }
 
 const halfReview = {
-  says: "Claims a Reviewer's start and asks Tend for it, then stops before keeping Tend's answer, as a daemon stopped between the two would.",
+  says: "Asks review.assign for a Reviewer of a hand-in, then stops before keeping its answer, as a daemon stopped between the two would.",
   input: { builder: "string", round: "number" } as const,
   onlyReads: false,
   call: async (tend: Tend, input: { readonly builder: string; readonly round: number }) => {
     if (tend.caller.kind !== "tendy") return done("half", "not a Tendy")
-    const keeper = tend.caller.who.tendy
-    await reviewClaimed(tend, input.builder, input.round, 1, keeper, tend.world.clock.now())
     const handIn = (await buildsKept(tend.store)).handIns.find((one) => one.builder === input.builder && one.round === input.round)
     if (handIn === undefined) return done("half", "nothing handed in")
-    const brief = await reviewBriefFor(tend, handIn)
-    if (brief === null) return done("half", "no brief")
-    return done("asked", (await askReviewer(tend, handIn, brief, 1, keeper)).kind)
+    const against = await againstFor(tend, handIn)
+    if (against === null) return done("half", "nothing it is for")
+    return done("asked", (await askReviewer(tend, handIn, against)).kind)
   },
 }
 
@@ -183,6 +182,7 @@ const upkeepCode = async (): Promise<string> => {
     await writeFile(`${code}/toolkits/lamp.ts`, LAMP)
     await writeFile(`${code}/toolkits/push.ts`, await readFile(resolve(ROOT, "toolkits/push/index.ts"), "utf8"))
     await writeFile(`${code}/toolkits/tendy.ts`, await readFile(resolve(ROOT, "toolkits/tendy/index.ts"), "utf8"))
+    await writeFile(`${code}/toolkits/review.ts`, await readFile(resolve(ROOT, "toolkits/review/index.ts"), "utf8"))
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
     await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "lamp.light"]`))
     return code
@@ -453,9 +453,10 @@ export const reviewBench = async (automations: "on" | "off") => {
     const callAs = (as: string, call: string, input: Json) => rpcAnswer(b.home, "tools.call", as, { call, input })
     const reviewers = async (): Promise<readonly Built[]> => (await linesOf(b.home)).filter((one) => String(one.role) === "upkeep-reviewer").map((one) => ({ id: one.id, name: one.name, parent: one.parent }))
     const reviewerLaunches = () => b.home.program.launches().filter((one) => one.skills.some((skill) => String(skill.name) === "reviewing-a-hand-in"))
-    const post = (verdict: "approve" | "ask for changes", body: string) => {
+    const post = (verdict: "approve" | "changes", summary: string) => {
       const last = reviewerLaunches().at(-1)
-      return rpcAnswer(b.home, "tools.call", last?.mcp.env[TOKEN_VARIABLE] ?? "", { call: "upkeep.review", input: { commit: handedIn.commit, verdict, body } })
+      const findings = verdict === "changes" ? [{ path: "lamp.txt", line: 1, body: summary }] : []
+      return rpcAnswer(b.home, "tools.call", last?.mcp.env[TOKEN_VARIABLE] ?? "", { call: "review.post", input: { head: handedIn.commit, verdict, summary, findings } })
     }
     const verdictMails = (): readonly string[] => b.home.program.deliveries().map((one) => one.text).filter((text) => text.includes("a Reviewer who did not build it,"))
     const row = async () => rowOf(await deskOf(b.home, keeper.tendy), lampAt(0))
@@ -465,7 +466,7 @@ export const reviewBench = async (automations: "on" | "off") => {
     }
     const rowUntil = (holds: (seen: readonly [string, string | null]) => boolean) => minutesUntil(b.clock, row, holds)
     const reviewerToken = (): string => reviewerLaunches().at(-1)?.mcp.env[TOKEN_VARIABLE] ?? ""
-    const toldUntil = (count: number) => minutesUntil(b.clock, async () => ({ mails: verdictMails().length, standing: (await reviewers()).length }), (seen) => seen.mails === count && seen.standing === 0)
+    const toldUntil = (count: number) => minutesUntil(b.clock, async () => verdictMails().length, (seen) => seen === count)
     const doneOf = async (call: string, input: Json): Promise<unknown> => Reflect.get(Object(Reflect.get(Object(await keeper.call(call, input)), "done")), call)
     return { ...b, keeper, builder, launch, token, commit, handIn, handedIn, callAs, reviewers, reviewerLaunches, reviewerToken, post, verdictMails, row, reviewersUntil, rowUntil, toldUntil, doneOf }
   }
@@ -485,9 +486,9 @@ export const contractOf = async (b: Awaited<ReturnType<typeof reviewBench>>) => 
     return { asOthers, unchanged }
   }
 
-export const fine = (commit: string) => ({ commit, verdict: "approve", body: "Fine." })
+export const fine = (commit: string) => ({ head: commit, verdict: "approve", summary: "Fine.", findings: [] })
 
-export const byOthers = (commit: string): readonly (readonly [string, Json])[] => [["upkeep.review", fine(commit)]]
+export const byOthers = (commit: string): readonly (readonly [string, Json])[] => [["upkeep.reviewed", { key: "t-fennel", change: { repository: "", base: commit, head: commit, from: { kind: "clone" } }, round: 1, review: { verdict: "approve", summary: "Fine.", findings: [] } }]]
 
 export const refusedBy = (count: number): readonly (string | number)[] => [...Array.from({ length: count * 3 }, () => "refused"), ...Array.from({ length: count }, () => 401)]
 

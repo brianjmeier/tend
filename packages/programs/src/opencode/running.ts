@@ -23,6 +23,7 @@ export type Asking = {
   readonly hook: Hook
   readonly env: readonly (readonly [string, string])[]
   readonly cwd: string
+  readonly runFolder: string
 }
 
 type Options = { readonly allow: string | null; readonly refuse: string | null }
@@ -85,7 +86,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
     const handle = world.clock.setTimeout(() => timer.abort(), ASK_PATIENCE_MS)
     try {
       const said = await world.processes.run(
-        { program: asking.hook.command, args: asking.hook.args, cwd: asking.cwd, env: asking.env, stdin: new TextEncoder().encode(question(asked)) },
+        { program: asking.hook.command, args: asking.hook.args, cwd: asking.runFolder, env: asking.env, stdin: new TextEncoder().encode(question(asked)) },
         timer.signal,
       )
       return allowed(said)

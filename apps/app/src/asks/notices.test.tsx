@@ -72,12 +72,13 @@ const worldOf = (): World => {
 
 const clock = manualClock(0)
 
-type Shown = { readonly asks: readonly Ask[]; readonly connected: boolean; readonly inView: readonly TendyId[] }
+type Shown = { readonly asks: readonly Ask[]; readonly connected: boolean; readonly inView: readonly TendyId[]; readonly asleep: ReadonlySet<TendyId> }
 
-const shown = (world: World, { asks, connected, inView }: Shown) => (
+const shown = (world: World, { asks, connected, inView, asleep }: Shown) => (
   <TimersContext.Provider value={clock}>
     <AskNotices
       asks={asks}
+      quiet={(one) => asleep.has(one.from)}
       connected={connected}
       nameOf={(tendy) => NAMES[tendy] ?? tendy}
       inView={new Set(inView)}
@@ -93,13 +94,17 @@ const shown = (world: World, { asks, connected, inView }: Shown) => (
 )
 
 const mount = (world: World, first: readonly Ask[], inView: readonly TendyId[] = []) => {
-  const view = render(shown(world, { asks: first, connected: true, inView }))
+  let asleep: ReadonlySet<TendyId> = new Set()
+  const view = render(shown(world, { asks: first, connected: true, inView, asleep }))
   const frame = async (asks: readonly Ask[], connected = true) => {
     await act(async () => {
-      view.rerender(shown(world, { asks, connected, inView }))
+      view.rerender(shown(world, { asks, connected, inView, asleep }))
     })
   }
-  return { view, frame }
+  const sleeping = (tendies: readonly TendyId[]): void => {
+    asleep = new Set(tendies)
+  }
+  return { view, frame, sleeping }
 }
 
 const notices = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("[data-ask-notice]")]
@@ -201,10 +206,10 @@ test("a new question from the Tendy in view raises nothing", async () => {
 
 test("a standing notice leaves once its Tendy's garden opens in a pane, where its card says it, and does not come back when that garden closes", async () => {
   const world = worldOf()
-  const view = render(shown(world, { asks: [], connected: true, inView: [] }))
+  const view = render(shown(world, { asks: [], connected: true, inView: [], asleep: new Set() }))
   const frame = async (inView: readonly TendyId[]) => {
     await act(async () => {
-      view.rerender(shown(world, { asks: [ask("ask-1", FIXER)], connected: true, inView }))
+      view.rerender(shown(world, { asks: [ask("ask-1", FIXER)], connected: true, inView, asleep: new Set() }))
     })
   }
   await frame([])
@@ -384,4 +389,43 @@ test("the toast holds its time while the pointer rests on it, and leaves through
   expect(within(only()).getByRole("status").dataset.phase).toBe("leaving")
   await act(async () => clock.advance(SUGGESTION_LEAVE_MS))
   expect(notices()).toHaveLength(0)
+})
+
+test("a question from a snoozed Tendy raises no notice and no notification, fresh or past its time, and none when its garden wakes", async () => {
+  const world = worldOf()
+  world.focused = false
+  const { frame, sleeping } = mount(world, [ask("ask-1", FIXER)])
+  sleeping([FIXER])
+  await frame([ask("ask-1", FIXER), ask("ask-2", FIXER, assumes)])
+  await frame([ask("ask-1", FIXER, { overdue: true }), ask("ask-2", FIXER, assumes)])
+  const quietly = [notices().length, world.notes.length]
+  sleeping([])
+  await frame([ask("ask-1", FIXER, { overdue: true }), ask("ask-2", FIXER, assumes)])
+  expect([quietly, notices().length, world.notes]).toEqual([[0, 0], 0, []])
+})
+
+test("a standing notice leaves when its Tendy's garden is snoozed, and a new question from an awake Tendy still notifies", async () => {
+  const world = worldOf()
+  world.focused = false
+  const { frame, sleeping } = mount(world, [])
+  await frame([ask("ask-1", FIXER)])
+  const standing = notices().length
+  sleeping([FIXER])
+  await frame([ask("ask-1", FIXER), ask("ask-2", REVIEWER)])
+  expect([standing, within(only()).getByText("Reviewer").textContent, world.notes.map((note) => note.title)]).toEqual([1, "Reviewer", ["Fixer", "Reviewer"]])
+})
+
+test("coming back to Tend opens no Tendy whose garden was snoozed after its system notice went out, and still opens an awake one", async () => {
+  const world = worldOf()
+  world.focused = false
+  const { frame, sleeping } = mount(world, [])
+  await frame([ask("ask-1", FIXER)])
+  sleeping([FIXER])
+  await frame([ask("ask-1", FIXER)])
+  await comeBack(world)
+  const afterSnooze = [...world.opened]
+  world.focused = false
+  await frame([ask("ask-1", FIXER), ask("ask-2", REVIEWER)])
+  await comeBack(world)
+  expect([afterSnooze, world.opened, world.all]).toEqual([[], [REVIEWER], 0])
 })

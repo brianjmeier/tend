@@ -1,5 +1,6 @@
 import "../../test-support/dom"
 import { HOME_RUNS } from "../../test-support/home-runs"
+import { chooseIn } from "../../test-support/menus"
 import { WINDOW_REACH } from "../kit/offered"
 
 import { afterEach, describe, expect, test } from "bun:test"
@@ -127,7 +128,7 @@ describe("the health page", () => {
     mountedOn(fixture(), scriptOf(bothAnswer, []), HOME_OPENING)
     await ready()
     await act(async () => void fireEvent.keyDown(document.body, { key: ",", metaKey: true }))
-    await act(async () => void fireEvent.click(body().getByRole("button", { name: "Health of every machine" })))
+    await chooseIn(await waitFor(() => body().getByRole("region", { name: "This machine" }).querySelector<HTMLElement>("[data-machine-row]")!), "This machine", "Health of every machine")
     expect(selected()).toBe("Health")
     expect(await body().findByRole("tabpanel", { name: "Health" })).toBeDefined()
   })

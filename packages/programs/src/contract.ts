@@ -498,6 +498,7 @@ const within = async (subject: ProgramSubject, run: (bench: Bench) => Promise<vo
   if (sameRoute(first, other)) fail("the suite needs two routes to tell an MCP server that follows the route")
   const root = `${subject.base}/tend-contract-${subject.world.ids.mint()}`
   await subject.world.files.createDirAll(`${root}/work`)
+  await subject.world.files.createDirAll(`${root}/run`)
   await subject.world.files.writeAtomic(`${root}/work/${MARKER}`, new Uint8Array())
   const bench: Bench = { subject, plan: planIn(subject.program, first, root), ends: [] }
   try {

@@ -97,7 +97,7 @@ const listing = async (items: readonly FallbackItem[], credentials: readonly Cre
     },
     signedIn: async (route) => {
       await choices.signedIn(accountOf(route))
-      routed.released(accountOf(route))
+      routed.released()
       await settle()
     },
     say: async (words) => {
@@ -321,7 +321,10 @@ describe("a move whose launch is refused", () => {
     b.program.play([{ kind: "say", text: "after the reset" }])
     b.fake.clock.advance(HOUR_MS)
     await settle()
-    expect(notes).toEqual(["Tend could not move this conversation to pi on the account two, so it stays where it was: the program pi is not listed: list it under Programs in the garden's settings."])
+    expect(notes).toEqual([
+      "Tend could not move this conversation to pi on the account two, so it stays where it was: the program pi is not listed: list it under Programs in the garden's settings.",
+      `Tend holds this conversation: no account of its Accounts map is free. stand-in on the account one is limited until ${stampOf(FAKE_START + HOUR_MS)}; pi on the account two is limited until ${stampOf(FAKE_START + 5 * 60_000)}. Tend asks again at ${stampOf(FAKE_START + 5 * 60_000)}.`,
+    ])
     expect([routes(b.program), piFree, (await b.rows()).at(-1), b.reported]).toEqual([[ONE], stampOf(FAKE_START + 5 * 60_000), { kind: "agent", words: "after the reset", ended: { kind: "whole" } }, []])
     await b.stop()
   })
@@ -1062,6 +1065,84 @@ describe("a Tendy standing on an account marked signed out", () => {
     expect([ONE, TWO].map((route) => b.choices.marksOf(accountOf(route)).map((mark) => String(mark.window)))).toEqual([["signed_out"], []])
     life.abort()
     await following
+    await b.stop()
+  })
+})
+
+describe("a Tendy held with no account of its map free", () => {
+  const SIGNED_OUT: ModelRefusal = { kind: "signed-out" }
+  const OTHER = TendyId.spelled("t-other")
+  const ONE_FREES = stampOf(FAKE_START + HOUR_MS)
+
+  const heldOnOne = async (two: ModelRefusal): Promise<Bench> => {
+    const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))
+    await b.choices.mark(accountOf(TWO), two)
+    b.program.play([refusedBy(spent)])
+    await b.say("build it")
+    return b
+  }
+
+  const answeredOn = async (b: Bench, route: Route): Promise<void> => {
+    const launched = await b.ran.launch({ tendy: OTHER, tools: ["files.give"], worktree: null, skills: [], brief: "", route, home: route, resume: null, history: "new" })
+    if (launched.kind === "refused") throw new Error(launched.why)
+    await settle()
+    b.program.play([{ kind: "say", text: "answered" }])
+    await b.talks.of(OTHER)!.deliver({ by: PERSON, words: "check it", kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
+    await settle()
+  }
+
+  test("is told once why no fallback ran: each account of its map and when Tend asks again", async () => {
+    const b = await heldOnOne(SIGNED_OUT)
+    const notes = (await b.rows()).filter((row) => row.kind === "note").map(said)
+    expect([b.held(), notes]).toEqual([
+      { kind: "at", at: ONE_FREES },
+      [`Tend holds this conversation: no account of its Accounts map is free. stand-in on the account one is limited until ${ONE_FREES}; stand-in on the account two is signed out. Tend asks again at ${ONE_FREES}.`],
+    ])
+    await b.stop()
+  })
+
+  test("a sign-in of another account of its map moves it there at once, and its words go there once", async () => {
+    const b = await heldOnOne(SIGNED_OUT)
+    b.program.play([{ kind: "say", text: "on two" }])
+    await b.signedIn(TWO)
+    expect([routes(b.program), b.program.deliveries().map((one) => one.text), b.held()]).toEqual([[ONE, TWO], ["build it", "build it"], null])
+    await b.stop()
+  })
+
+  test("a failed move after sign-in leaves the spent account held without retrying it", async () => {
+    const pi = on(ProgramName.spelled("pi"), "two")
+    const b = await bench([ladder("main", [ONE, pi], [BUILDER])], setups(ONE, pi))
+    await b.choices.mark(accountOf(pi), SIGNED_OUT)
+    b.program.play([refusedBy(spent)])
+    await b.say("build it")
+    await b.signedIn(pi)
+    expect(b.program.deliveries().map((one) => one.text)).toEqual(["build it"])
+    expect(b.held()).not.toBeNull()
+    await b.stop()
+  })
+
+  test("moving onto a newly signed-in account still returns to the first when its limit resets", async () => {
+    const b = await heldOnOne(SIGNED_OUT)
+    b.program.play([{ kind: "say", text: "on two" }])
+    await b.signedIn(TWO)
+    b.fake.clock.advance(HOUR_MS + 1)
+    await settle()
+    expect(routes(b.program)).toEqual([ONE, TWO, ONE])
+    await b.stop()
+  })
+
+  test("a turn that answers on another account of its map moves it there at once", async () => {
+    const b = await heldOnOne({ kind: "spent", window: WindowName.spelled("five_hour"), resets: stampOf(FAKE_START + 4 * HOUR_MS), reason: null })
+    b.program.play([{ kind: "say", text: "on two" }])
+    await answeredOn(b, TWO)
+    expect([b.ran.live(TENDY)?.plan.route, b.held()]).toEqual([TWO, null])
+    await b.stop()
+  })
+
+  test("a turn that answers on an account outside its map never moves it there: it stays held, and nothing is sent", async () => {
+    const b = await heldOnOne(SIGNED_OUT)
+    await answeredOn(b, THREE)
+    expect([b.ran.live(TENDY)?.plan.route, b.held(), b.program.deliveries().map((one) => one.text)]).toEqual([ONE, { kind: "at", at: ONE_FREES }, ["build it", "check it"]])
     await b.stop()
   })
 })

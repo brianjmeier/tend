@@ -18,14 +18,15 @@ const TEN: ShownAccounts = {
 }
 
 describe("a map tidied", () => {
-  test("gives every card a place of its own, a row for each step from the start whatever its number, each row centred, the cards no line touches in a row after", () => {
-    const places = tidy(TEN, () => 0).cards.map((one) => `${one.id} ${one.at.x},${one.at.y}`)
-    expect(places).toEqual(["c1 528,0", "c2 392,160", "c3 656,160", "c4 528,320", "c5 528,480", "c6 0,640", "c7 264,640", "c8 528,640", "c9 792,640", "c10 1056,640"])
+  test("runs its chain along a row from the start, drops each branch one row, and puts the cards no line touches on a row after", () => {
+    const places = tidy(TEN).cards.map((one) => `${one.id} ${one.at.x},${one.at.y}`)
+    expect(places).toEqual(["c1 0,0", "c2 240,0", "c3 240,80", "c4 480,0", "c5 720,0", "c6 0,160", "c7 240,160", "c8 480,160", "c9 720,160", "c10 960,160"])
   })
 
-  test("spaces a row's cards by card width, a lane for lines, and the next card's room on its left", () => {
-    const places = tidy(TEN, (one) => (one === id("c3") ? 112 : 0)).cards.map((one) => `${one.id} ${one.at.x},${one.at.y}`)
-    expect(places.slice(1, 3)).toEqual(["c2 336,160", "c3 712,160"])
+  test("a chain of three keeps one row and steps right; a branch from the second drops one row under its own step", () => {
+    const three: ShownAccounts = { ...TEN, cards: TEN.cards.slice(0, 4), lines: [line("c1", "weekly", "c2"), line("c2", "weekly", "c3"), line("c2", "budget", "c4")] }
+    const places = tidy(three).cards.map((one) => `${one.id} ${one.at.x},${one.at.y}`)
+    expect(places).toEqual(["c1 0,0", "c2 240,0", "c3 480,0", "c4 480,80"])
   })
 })
 

@@ -1,4 +1,4 @@
-import { decodeWith, flag, isRecord, list, nullable, refined, struct, union, whole, words, type Decoded, type Decoder } from "./decode"
+import { decodeWith, flag, isRecord, list, nullable, refined, sameJson, struct, union, whole, words, type Decoded, type Decoder, type Json } from "./decode"
 import { CardId, Effort, LadderName, ModelId, ProgramName, RoleId, TendyId } from "./ids"
 import { credentialWords, REST, type PickedCredential } from "./picks"
 
@@ -8,8 +8,8 @@ export type SameRoute<C> = (a: RouteOf<C>, b: RouteOf<C>) => boolean
 
 export type Place = { readonly x: number; readonly y: number }
 
-export const CARD_STEP_X = 184
-export const CARD_STEP_Y = 160
+export const CARD_STEP_X = 240
+export const CARD_STEP_Y = 80
 
 export type KeptRefusal<C> = { readonly program: ProgramName; readonly credential: C | null; readonly model: ModelId | null; readonly effort: Effort | null; readonly back: "nextMessage" | "stay" }
 
@@ -207,7 +207,7 @@ export const modelOfTarget = (target: ModelTarget): ModelId | null => (target.ki
 
 const accountOnly = <C>(route: RouteOf<C>): RouteOf<C> => ({ program: route.program, credential: route.credential, model: null, effort: null })
 
-const placed = (column: number, row: number): Place => ({ x: column * CARD_STEP_X, y: row * CARD_STEP_Y })
+const placed = (row: number, step: number): Place => ({ x: step * CARD_STEP_X, y: row * CARD_STEP_Y })
 
 const accountId = (at: number): CardId => CardId.spelled(`account-${at + 1}`)
 
@@ -396,6 +396,8 @@ export const appliesClash = <C>(maps: readonly FallbackItem<C>[], named: Applies
   )
   return clashes[0] ?? null
 }
+
+export const repeatsNearer = <C>(map: FallbackItem<C>, nearer: readonly FallbackItem<C>[]): boolean => nearer.some((other) => sameJson(other as Json, map as Json))
 
 export const isMapOfAKind = (item: unknown): boolean => isRecord(item) && "kind" in item
 

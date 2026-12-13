@@ -9,7 +9,7 @@ export function ReviewerPick({ picks, host, chosen, onChoose }: { readonly picks
   const [open, setOpen] = useState(false)
   return (
     <div data-reviewer-pick="" className="flex flex-wrap items-center gap-2">
-      <span className="min-w-0 flex-1 text-ui text-ink">{chosen === null ? NOTHING_PICKED : pickedWords(chosen, entriesOf(picks))}</span>
+      <span className="min-w-0 flex-1 text-row-title text-ink">{chosen === null ? NOTHING_PICKED : pickedWords(chosen, entriesOf(picks))}</span>
       <RoutePicker
           title="What the reviewer runs on"
           titleRow="said by its press"

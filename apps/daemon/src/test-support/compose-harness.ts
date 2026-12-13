@@ -87,6 +87,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -167,7 +168,7 @@ export const UNLAUNCHABLE_REVIEWER_LADDERS: Json = [
   ...asMaps({ name: "stand-in", rungs: [ownRung("stand-in"), ownRung("stand-in-devbox")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["builder", "gardener"] }),
   ...asMaps({ name: "unlaunchable", rungs: [ownRung("not-installed")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["safety-reviewer"] }),
 ]
-export const programmedAs = (chosen: boolean) => [["programs", STAND_IN_PROGRAMS, chosen], ["models.ladders", STAND_IN_LADDERS, chosen], ["models.banned", [], false], ["models.spent", [], false], ["models.release", "never", false], ["roles.carry", [], false], ["roles.board", [], false], ["first-run", "asks", false]] as const
+export const programmedAs = (chosen: boolean) => [["programs", STAND_IN_PROGRAMS, chosen], ["models.ladders", STAND_IN_LADDERS, chosen], ["models.banned", [], false], ["models.spent", [], false], ["models.release", "never", false], ["roles.carry", [], false], ["roles.board", [], false], ["first-run", "asks", false], ["snooze.role", "gardener", false]] as const
 export const homeStarted = async (daemon: Pick<Daemon, "socket" | "app">, machine: string): Promise<void> => {
   const lines = await rpcAnswer(daemon, "tendies.list", daemon.app, {})
   if (lines.some((one) => one.parent === null)) return
@@ -287,6 +288,7 @@ export const leapingClock = (): LeapingClock => {
   return {
     now,
     monotonic: () => real.monotonic() + ahead,
+    zone: () => real.zone(),
     setTimeout: (callback, delayMs) => {
       order += 1
       const timer: Leaping = { at: now() + (Number.isFinite(delayMs) && delayMs > 0 ? delayMs : 0), delayMs, fire: callback, handle: null }
@@ -428,6 +430,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -466,6 +469,7 @@ export default defineToolkit({
       { id: "conversation", title: null, component: "conversation", source: { name: "garden.conversation", params: {} } },
     ],
   },
+  results: [],
   ended: async () => {},
 })
 `
@@ -495,6 +499,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -591,6 +596,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -619,6 +625,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -710,6 +717,7 @@ export default defineToolkit({
   },
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -1117,6 +1125,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -1168,6 +1177,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -1320,6 +1330,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -1370,7 +1381,7 @@ export const shedSet = (garden: TendyId): Json => ({
   ],
 })
 export const SHED_IDS: readonly string[] = ["roles.carry", "roles.board", "automations", "reviewers.autoReview"]
-export const SHED_CARD = ["Change 4 settings in Shed reviews?", "Each role's toolkits here: none → Gardener: Reviewers, GitHub", "The board each role starts from here: none → Gardener: Reviewers desk", "Automations: Off → On", "Auto Review: Off → On"]
+export const SHED_CARD = ["Change 4 settings in Shed reviews", "Each role's toolkits here: none → Gardener: Reviewers, GitHub", "The board each role starts from here: none → Gardener: Reviewers desk", "Automations: Off → On", "Auto Review: Off → On"]
 export const SHED_ROWS = (garden: TendyId): Json => ({
   garden,
   rows: [
@@ -1586,13 +1597,21 @@ export const PR_HEAD = "a".repeat(40)
 export const GITHUB_PULLS = "https://api.github.com/repos/acme/shelf/pulls"
 export const PUSHED = ["robin/shelf", "main"]
 export type Opened = { readonly authorization: string | null; readonly sent: { readonly head: string; readonly [field: string]: Json } }
-export type GitHubStandIn = { shown: Json; readonly asked: Json[]; readonly opened: Opened[] }
+export type GitHubStandIn = { shown: Json; readonly asked: Json[]; readonly opened: Opened[]; readonly tips: Map<string, string>; readonly merged: Json[] }
 export const githubAnswer = (body: Json): Awaited<ReturnType<World["http"]["send"]>> => ({ kind: "response", status: 200, headers: [], body: new TextEncoder().encode(JSON.stringify(body)) })
 export const RATE = { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" }
+const openOn = (github: GitHubStandIn, head: string): Json => github.opened.filter((one) => one.sent.head === head).map(() => ({ number: 7, url: PR_LINK, isCrossRepository: false }))
 export const lookFor = (github: GitHubStandIn, variables: { readonly head: string; readonly headRef: string; readonly baseRef: string }): Json => {
-  const known = (ref: string): Json => (PUSHED.some((branch) => `refs/heads/${branch}` === ref) ? { name: ref.slice("refs/heads/".length) } : null)
-  const open = github.opened.filter((one) => one.sent.head === variables.head).map(() => ({ number: 7, url: PR_LINK, isCrossRepository: false }))
-  return { rateLimit: RATE, repository: { head: known(variables.headRef), base: known(variables.baseRef), pullRequests: { nodes: open } } }
+  const known = (ref: string): Json => ([...PUSHED, ...github.tips.keys()].some((branch) => `refs/heads/${branch}` === ref) ? { name: ref.slice("refs/heads/".length) } : null)
+  return { rateLimit: RATE, repository: { head: known(variables.headRef), base: known(variables.baseRef), pullRequests: { nodes: openOn(github, variables.head) } } }
+}
+const handedInLook = (github: GitHubStandIn, variables: { readonly head: string }): Json => {
+  const tip = github.tips.get(variables.head)
+  return { rateLimit: RATE, repository: { defaultBranchRef: { name: "main" }, branch: tip === undefined ? null : { target: { oid: tip } }, pullRequests: { nodes: openOn(github, variables.head) } } }
+}
+const searched = (github: GitHubStandIn): Json => {
+  const nodes = github.opened.map((one) => ({ number: 7, title: one.sent["title"] ?? "", url: PR_LINK, author: { login: "tend-agent" }, isDraft: true, headRefName: one.sent.head, baseRefName: one.sent["base"] ?? "main", headRefOid: github.tips.get(one.sent.head) ?? PR_HEAD, updatedAt: "2026-01-04T00:00:00Z", labels: { nodes: [] } }))
+  return { rateLimit: RATE, search: { issueCount: nodes.length, nodes } }
 }
 export const githubStandIn = (world: World, github: GitHubStandIn): World => ({
   ...world,
@@ -1609,8 +1628,14 @@ export const githubStandIn = (world: World, github: GitHubStandIn): World => ({
         return githubAnswer({ number: 7, html_url: PR_LINK, head: { sha: PR_HEAD } })
       }
       if (request.method === "POST" && request.url === `${GITHUB_PULLS}/7/reviews`) return githubAnswer({ id: 40, html_url: `${PR_LINK}#pullrequestreview-40` })
+      if (request.method === "PUT" && request.url === `${GITHUB_PULLS}/7/merge`) {
+        github.merged.push(JSON.parse(new TextDecoder().decode(request.body)) as Json)
+        return githubAnswer({ sha: "d".repeat(40), merged: true, message: "Pull Request successfully merged" })
+      }
       if (request.url !== GITHUB_GRAPHQL) throw new Error(`the composed tests reach no network: ${request.method} ${request.url} has no stand-in`)
       const asked = JSON.parse(new TextDecoder().decode(request.body)) as { readonly query: string; readonly variables: Json }
+      if (asked.query.includes("search(query:")) return githubAnswer({ data: searched(github) })
+      if (asked.query.includes("branch: ref(qualifiedName:")) return githubAnswer({ data: handedInLook(github, asked.variables as { readonly head: string }) })
       if (asked.query.includes("pullRequests(headRefName:")) return githubAnswer({ data: lookFor(github, asked.variables as { readonly head: string; readonly headRef: string; readonly baseRef: string }) })
       github.asked.push(asked.variables)
       const data = { rateLimit: RATE, viewer: { login: "tend-agent" }, repository: { defaultBranchRef: { name: "main" }, pullRequest: github.shown } }
@@ -1828,6 +1853,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -1903,6 +1929,7 @@ export default defineToolkit({
   supervises: { covers: "owner", supervisors: [{ id: "mcpProxy-calls", when: mcpProxyCall, then: judge }], helpers: [] },
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -2146,6 +2173,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -2196,6 +2224,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -2227,6 +2256,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -2247,6 +2277,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -2283,6 +2314,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `

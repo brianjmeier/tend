@@ -14,7 +14,7 @@ const tendyOf = (hand: Hand): TendyId => {
   return hand.tendy
 }
 
-const GRAPH = 'Graph("Who reads the list", [["rule", "Read rule", "Only hosts read it", "", ""], ["page", "Event page", "", "", ""]], [["rule", "page", "used by"]])'
+const GRAPH = 'Graph("Who reads the list", [["rule", "Read rule", "Only hosts read it", "", "", ""], ["page", "Event page", "", "", "", ""]], [["rule", "page", "used by"]])'
 
 test("a Fixer's note stands on its pull-request board, in its talk before its canvas, and the kit draws it with no problems", async () => {
   const fixer = defineRole({ id: "fixer", tools: ["board.note", "board.erase"], listens: [], skills: [], settings: [], secrets: [], board: "pr.pull-request", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })

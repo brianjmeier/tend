@@ -1,7 +1,7 @@
 import type { RoleId, TendyId, Until } from "../../../../packages/protocol/src/index"
 import { CONVERSATION_HANDED, sameRoute, type Handover, type ModelRefusal, type Route, type TurnEvent, type TurnEvents } from "../../../../packages/programs/src/index"
 import type { World } from "../../../../packages/world/src/index"
-import { accountOf, accountShown, RETRIES_PER_TURN, sameAccount, timer, untilOf, type Account, type Decision, type Models, type Placed, type RoutingEvent, type Why, type Woken } from "../models/index"
+import { accountOf, accountShown, RETRIES_PER_TURN, timer, untilOf, type Decision, type Free, type HeldOn, type Models, type Placed, type RoutingEvent, type Unfree, type Why, type Woken } from "../models/index"
 import type { RunRecord, Runs } from "../runs/index"
 import type { Report } from "../scope/task"
 import { HANDOFF_ASKED, NO_HANDOFF_WRITTEN } from "../turns/hand-off"
@@ -9,7 +9,7 @@ import { routeWords, type Conversations, type RouteNames, type Written } from ".
 
 export type RoutingOptions = {
   readonly world: Pick<World, "clock">
-  readonly models: Pick<Models, "decide" | "mark" | "retry" | "moved" | "freeAt" | "refusedOn" | "answered">
+  readonly models: Pick<Models, "decide" | "heldOn" | "mark" | "retry" | "moved" | "freeAt" | "refusedOn" | "answered">
   readonly turns: TurnEvents
   readonly runs: Pick<Runs, "live">
   readonly conversations: Pick<Conversations, "of" | "warning">
@@ -22,7 +22,7 @@ export type RoutingOptions = {
 export type Routing = {
   follow(signal: AbortSignal): Promise<void>
   repinned(tendy: TendyId): void
-  released(account: Account): void
+  released(): void
   held(tendy: TendyId): Until | null
   owes(tendy: TendyId): boolean
   forget(tendy: TendyId): void
@@ -56,6 +56,20 @@ const stoppedWords = (refused: number): string => `Tend stopped moving this conv
 
 const movedWords = (from: Route, to: Route, why: Why, names: RouteNames): string => `Tend moved this conversation from ${routeWords(from, names)} to ${routeWords(to, names)}: ${because(from, to, why, names)}.`
 
+const unfreeWords = (why: Unfree): string => {
+  if (why.kind === "elsewhere") return "does not run here"
+  if (why.kind === "unserved") return "serves no model this role may use"
+  if (why.kind === "unled") return "is free, but its map does not lead there from where this conversation is"
+  if (why.until.kind === "at") return `is limited until ${why.until.at}`
+  if (why.until.kind === "signIn") return "is signed out"
+  return "is limited, with no end known yet"
+}
+
+const askedAgainWords = (until: Free | null): string => (until === null ? "Tend asks again once one of them is signed in or answers a turn." : `Tend asks again at ${until.at}.`)
+
+const heldWords = (held: readonly HeldOn[], until: Free | null, names: RouteNames): string =>
+  `Tend holds this conversation: no account of its Accounts map is free. ${held.map((one) => `${routeWords(one.route, names)} ${unfreeWords(one.why)}`).join("; ")}. ${askedAgainWords(until)}`
+
 const IDLE: RoutingEvent = { kind: "idle" }
 
 const DROPPED = "dropped"
@@ -76,6 +90,7 @@ export const routing = (options: RoutingOptions): Routing => {
   const waiting = new Map<TendyId, Move>()
   const streaks = new Map<TendyId, number>()
   const holds = new Map<TendyId, Until>()
+  const heldSaid = new Map<TendyId, string>()
   const lastRefusal = new Map<TendyId, ModelRefusal>()
   let serial: Promise<void> = Promise.resolve()
 
@@ -91,15 +106,21 @@ export const routing = (options: RoutingOptions): Routing => {
 
   const holding = (tendy: TendyId, until: Until | null): void => {
     const was = holds.get(tendy) ?? null
+    if (until === null) heldSaid.delete(tendy)
     if (JSON.stringify(was) === JSON.stringify(until)) return
     if (until === null) holds.delete(tendy)
     else holds.set(tendy, until)
     touched()
   }
 
-  const heldOn = (tendy: TendyId, account: Account): boolean => {
-    const run = runs.live(tendy)
-    return run !== null && sameAccount(accountOf(run.plan.route), account)
+  const toldWhyHeld = (tendy: TendyId, from: Route, until: Free | null): void => {
+    const role = roleOf(tendy)
+    const talk = conversations.of(tendy)
+    if (role === null || talk === null) return
+    const words = heldWords(models.heldOn(tendy, role, from), until, names(tendy))
+    if (heldSaid.get(tendy) === words) return
+    heldSaid.set(tendy, words)
+    void talk.note(words, null).catch((error: unknown) => report(`telling ${tendy} why it is held`, error))
   }
 
   const owe = (tendy: TendyId): void => {
@@ -131,14 +152,15 @@ export const routing = (options: RoutingOptions): Routing => {
     await models.moved(tendy, from, to, why, move.wanted)
     ticking.clear(tendy, "wake")
     await conversations.of(tendy)?.switched(from, to, [movedWords(from, to, why, names(tendy))])
-    const free = why.kind === "left" ? models.freeAt(accountOf(from)) : null
+    const free = why.kind === "left" || why.kind === "freed" ? models.freeAt(accountOf(from)) : null
     if (free !== null) ticking.at(tendy, "wake", free)
     if (pending.has(tendy)) await again(tendy)
   }
 
   const unmoved = async (tendy: TendyId, to: Route, why: Why): Promise<void> => {
     await models.mark(accountOf(to), LAUNCH_REFUSED)
-    await route(tendy, why.kind === "left" ? { kind: "refused", refusal: why.refusal } : IDLE)
+    if (why.kind === "freed") await route(tendy, WAKE)
+    else await route(tendy, why.kind === "left" ? { kind: "refused", refusal: why.refusal } : IDLE)
   }
 
   const redecided = async (tendy: TendyId): Promise<void> => {
@@ -197,6 +219,7 @@ export const routing = (options: RoutingOptions): Routing => {
     waiting.delete(tendy)
     if (decision.kind === "hold") {
       holding(tendy, untilOf(decision.until, lastRefusal.get(tendy)?.kind === "signed-out", accountShown(accountOf(from), names(tendy).program)))
+      toldWhyHeld(tendy, from, decision.until)
       if (decision.until !== null) ticking.at(tendy, "wake", decision.until.at)
       return
     }
@@ -259,9 +282,19 @@ export const routing = (options: RoutingOptions): Routing => {
     if (event.kind !== "ended") return
     if (refusedTurn.delete(tendy) || handingOff.has(tendy)) return
     settle(tendy)
-    if (event.of === "work" && event.how === "itself") await models.answered(accountOf(event.on))
+    if (event.of === "work" && event.how === "itself") {
+      await models.answered(accountOf(event.on))
+      await wakeHeld()
+    }
     const warned = event.of === "work" && conversations.warning(tendy) !== null ? await route(tendy, WARNED) : null
     if (warned === null || warned.kind === "stay") await route(tendy, IDLE)
+  }
+
+  const wakeHeld = async (): Promise<void> => {
+    for (const tendy of [...holds.keys()]) {
+      await route(tendy, WAKE)
+      if (!holds.has(tendy)) await conversations.of(tendy)?.carry()
+    }
   }
 
   const rang = async (woken: Woken): Promise<void> => {
@@ -280,14 +313,7 @@ export const routing = (options: RoutingOptions): Routing => {
       await serial
     },
     repinned: (tendy) => inOrder(async () => void (await route(tendy, { kind: "pinned" }))),
-    released: (account) =>
-      inOrder(async () => {
-        const waiting = [...holds.keys()].filter((tendy) => heldOn(tendy, account))
-        for (const tendy of waiting) {
-          await route(tendy, WAKE)
-          await conversations.of(tendy)?.carry()
-        }
-      }),
+    released: () => inOrder(wakeHeld),
     held: (tendy) => holds.get(tendy) ?? null,
     owes: (tendy) => pending.has(tendy) || handingOff.has(tendy) || refusedTurn.has(tendy),
     forget: (tendy) => {
@@ -298,6 +324,7 @@ export const routing = (options: RoutingOptions): Routing => {
       redecide.delete(tendy)
       waiting.delete(tendy)
       holds.delete(tendy)
+      heldSaid.delete(tendy)
       lastRefusal.delete(tendy)
       streaks.delete(tendy)
       ticking.forget(tendy)

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
 import type { ReactNode } from "react"
 
-import { AskId, PageId, RegionId, TendyId, ThreadId, type Hand, type MailAbout, type ThreadAbout, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { AskId, PageId, RegionId, RoleId, TendyId, ThreadId, ToolkitId, type Hand, type MailAbout, type ThreadAbout, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import type { Transcript } from "../conversation/transcript"
 import { fakeScroll } from "../../test-support/scroll"
 import { DetailContext } from "./detail-context"
@@ -82,6 +82,20 @@ describe("a letter's folded line is the letter's own", () => {
       return line
     })
     expect(lines).toEqual([["Message fromFernthe shelf is ready"], ["Message fromThistlebuilt on devbox"], ["Message fromTendthe daemon restarted"]])
+  })
+
+  test("from a Tendy's own code, the line names that code, never the Tendy itself", () => {
+    const rows = [
+      { kind: "mail", from: FERN_HAND, words: "the queue waits", about: { kind: "code", code: { kind: "role", role: RoleId.spelled("keeper") }, told: "mail" } },
+      { kind: "mail", from: FERN_HAND, words: "the shelf moved", about: { kind: "code", code: { kind: "toolkit", toolkit: ToolkitId.spelled("pr") }, told: "fyi" } },
+    ] as const
+    const lines = rows.map((row) => {
+      const view = letter(row)
+      const line = headings(view.container)
+      view.unmount()
+      return line
+    })
+    expect(lines).toEqual([["Message fromTend, by the code of the role keeperthe queue waits"], ["FYI fromTend, by the code of the toolkit prthe shelf moved"]])
   })
 
   test("a letter reads no framing of its own: words that only look like mail, written by the person, are the person's turn", () => {

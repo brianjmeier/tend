@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test"
 
 import { BuildId, type Json } from "../../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
-import { DatabaseError, type Databases, type Files } from "../../../../packages/world/src/index"
-import { beforeSlotOf, fellBackWords, importedWords, openBuildWriter, openWriter, parsePartKey, readState, type Change, type Doc, type FellBack, type Opened, type PartKey, type Writer } from "./index"
+import { DatabaseError, type Database, type Databases, type Files } from "../../../../packages/world/src/index"
+import { diagnostics } from "../diagnostics/index"
+import { beforeSlotOf, fellBackWords, importedWords, namedLandings, openBuildWriter, openWriter, parsePartKey, readState, type Change, type Doc, type FellBack, type Opened, type PartKey, type Writer } from "./index"
+import { WAL_KEPT_BYTES } from "./store"
 import { oldDocument } from "../test-support/old-state"
 
 const DIR = "/home/someone/tend/state"
@@ -278,6 +280,54 @@ describe("the state writer", () => {
     await expect(writer.commit(() => put([["notes/c", 1]]))).rejects.toThrow("let go")
   })
 
+  test("a landing that changes only values hands on the same sorted key list, and one that adds or removes keys lists them in order", async () => {
+    const { place } = bench()
+    const { writer } = await opened(place, "daemon 1")
+    await committed(writer, [[["notes/m", 1], ["notes/c", 1], ["notes/x", 1]]])
+    const first = writer.doc().keys()
+    await committed(writer, [[["notes/m", 2], ["notes/c", 3]]])
+    const valuesOnly = writer.doc().keys()
+    await committed(writer, [[["notes/a", 1], ["notes/n", 1], ["notes/z", 1], ["notes/x", null]]])
+    const merged = writer.doc().keys()
+    await committed(writer, [[["notes/b", 1]], [["notes/m", null]]])
+    const unasked = writer.doc().keys()
+    expect([valuesOnly === first, first, merged, unasked]).toEqual([
+      true,
+      ["notes/c", "notes/m", "notes/x"].map(key),
+      ["notes/a", "notes/c", "notes/m", "notes/n", "notes/z"].map(key),
+      ["notes/a", "notes/b", "notes/c", "notes/n", "notes/z"].map(key),
+    ])
+    await writer.close()
+  })
+
+  test("the database cuts its journal back to WAL_KEPT_BYTES after a checkpoint", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const databases: Database[] = []
+    const kept: Databases = { open: (path) => { const database = fake.world.databases.open(path); databases.push(database); return database } }
+    const { writer } = await opened({ files: fake.files, clock: fake.clock, databases: kept }, "daemon 1")
+    expect(databases.at(-1)?.rows({ sql: "pragma journal_size_limit", parameters: [] })).toEqual([{ journal_size_limit: WAL_KEPT_BYTES }])
+    await writer.close()
+  })
+
+  test("a landing that blocks the main thread is named in the diagnostics as the state landing, with its time", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const lines: string[] = []
+    const watch = diagnostics({ clock: fake.clock, gauges: fake.gauges, write: (line) => { lines.push(line) } })
+    let slowMs = 0
+    const slow: Databases = {
+      open: (path) => {
+        const database = fake.world.databases.open(path)
+        return { ...database, atomically: (work) => { database.atomically(work); fake.clock.hold(slowMs) } }
+      },
+    }
+    const { writer } = await opened({ files: fake.files, clock: fake.clock, databases: namedLandings(slow, watch.held) }, "daemon 1")
+    watch.watch(new AbortController().signal)
+    slowMs = 1_500
+    await writer.commit(() => put([["notes/a", 1]]))
+    fake.clock.advance(0)
+    expect(lines).toEqual(["the main thread was blocked for 1250 ms while the state landing (1500 ms) ran; garbage collection freed 0 MB meanwhile"])
+    await writer.close()
+  })
 })
 
 describe("one writer per folder", () => {

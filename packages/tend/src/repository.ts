@@ -1,7 +1,7 @@
 import { REPOSITORY, type Json, type TendyId } from "../../protocol/src/index"
 import { refusesNothing, type SettingDecl } from "./declare"
 import type { SettingValue } from "./tend"
-import { getTendy, type Roster } from "./ports"
+import { tendyAbove, getTendy, type Roster } from "./ports"
 
 export const REPOSITORY_SETTING: SettingDecl = {
   id: REPOSITORY,
@@ -28,7 +28,8 @@ export const heldRefusal = (named: string, held: readonly string[], where: strin
 }
 
 export const chooserRefusal = (roster: Roster, chooser: TendyId, garden: TendyId): string | null => {
-  if (garden === chooser || getTendy(roster, garden)?.parent === chooser) return null
+  const entry = getTendy(roster, garden)
+  if (garden === chooser || (entry !== null && tendyAbove(entry) === chooser)) return null
   return `${getTendy(roster, garden)?.name ?? garden} is neither your own garden nor one inside it: choose for your own garden or one inside it`
 }
 

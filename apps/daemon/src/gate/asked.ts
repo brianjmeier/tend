@@ -1,6 +1,6 @@
 import { isRecord, type Answer, type Ask, type AskId, type CheckId, PERSON, type Hand, type Json, type Refusal, type TendyId } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
-import type { Trouble } from "../../../../packages/tend/src/trouble"
+import type { CodeRaising } from "../../../../packages/tend/src/trouble"
 import { toolkitOf, toolOf, type CallName } from "../../../../packages/tend/src/ids"
 import { type Gated, type GatedCall, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { stampOf, type World } from "../../../../packages/world/src/index"
@@ -35,7 +35,7 @@ export type RefusalAsksOptions = {
   readonly world: Pick<World, "clock">
   readonly told: (call: CallName) => ToolWords
   readonly entry: (tendy: TendyId) => RosterEntry | null
-  readonly raise: (tendy: TendyId, trouble: Trouble) => Promise<Answer>
+  readonly raise: (tendy: TendyId, trouble: CodeRaising) => Promise<Answer>
   readonly open: () => readonly Ask[]
   readonly allowOnce: (check: CheckId, by: Hand) => Answer
   readonly dismiss: (check: CheckId, by: Hand) => Answer
@@ -155,7 +155,7 @@ const SAFETY_KEY = "refused-"
 
 const keyOf = (gated: Gated): string => `${SAFETY_KEY}${new Bun.CryptoHasher("sha256").update(callKey(gated)).digest("hex")}`
 
-export const refusedTrouble = (name: string, call: GatedCall, told: ToolWords, reason: string, now: number): Trouble => ({
+export const refusedTrouble = (name: string, call: GatedCall, told: ToolWords, reason: string, now: number): CodeRaising => ({
   key: keyOf(call.gated),
   holdsUp: `${name}'s work that needs this call`,
   context: `${oneLine(name)} made a call, and Safety refused it: ${oneLine(reason)}\n\n${doesOf(call.gated, told)}The call, as it was made:\n${madeOf(call.gated)}`,

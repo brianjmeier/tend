@@ -20,7 +20,6 @@ export type Hold = ({ readonly by: "builder" } & BuilderHold) | UpkeepHold
 export type HandIn = { readonly builder: string; readonly path: string; readonly briefed: string; readonly commit: string; readonly base: string; readonly patch: string; readonly round: number; readonly at: number }
 
 export type Review =
-  | { readonly kind: "claimed"; readonly builder: string; readonly round: number; readonly n: number; readonly at: number; readonly keeper: string }
   | { readonly kind: "started"; readonly builder: string; readonly round: number; readonly n: number; readonly at: number; readonly tendy: string }
   | { readonly kind: "refused"; readonly builder: string; readonly round: number; readonly n: number; readonly at: number; readonly why: string }
 
@@ -95,18 +94,16 @@ const holdOf = (stored: Json | null): Hold | null => {
 
 const handIn = struct<HandIn>({ builder: text, path: text, briefed: text, commit: text, base: text, patch: text, round: whole, at: whole })
 
-const reviewClaimed = struct<Extract<Review, { readonly kind: "claimed" }>>({ kind: words(["claimed"]), builder: text, round: whole, n: whole, at: whole, keeper: text })
-
 const reviewStarted = struct<Extract<Review, { readonly kind: "started" }>>({ kind: words(["started"]), builder: text, round: whole, n: whole, at: whole, tendy: text })
 
 const reviewRefused = struct<Extract<Review, { readonly kind: "refused" }>>({ kind: words(["refused"]), builder: text, round: whole, n: whole, at: whole, why: text })
 
 const reviewOf = (stored: Json | null): Review | null => {
-  const read = [decodeWith(reviewClaimed, stored), decodeWith(reviewStarted, stored), decodeWith(reviewRefused, stored)].find((one) => one.kind === "decoded")
+  const read = [decodeWith(reviewStarted, stored), decodeWith(reviewRefused, stored)].find((one) => one.kind === "decoded")
   return read === undefined || read.kind !== "decoded" ? null : read.value
 }
 
-const verdict = struct<Verdict>({ builder: text, round: whole, verdict: words(VERDICT_KINDS), words: text, reviewer: text, reviewerName: text, commit: text, patch: text, at: whole })
+export const verdictCodec = struct<Verdict>({ builder: text, round: whole, verdict: words(VERDICT_KINDS), words: text, reviewer: text, reviewerName: text, commit: text, patch: text, at: whole })
 
 const told = struct<Told>({ builder: text, round: whole, at: whole })
 
@@ -132,7 +129,7 @@ export const buildsKept = async (store: Store): Promise<Builds> => {
     keptUnder(store, keys, FIRST, (stored) => decodedOr(decodeWith(first, stored))),
     keptUnder(store, keys, HAND_IN, (stored) => decodedOr(decodeWith(handIn, stored))),
     keptUnder(store, keys, REVIEW, reviewOf),
-    keptUnder(store, keys, VERDICT, (stored) => decodedOr(decodeWith(verdict, stored))),
+    keptUnder(store, keys, VERDICT, (stored) => decodedOr(decodeWith(verdictCodec, stored))),
     keptUnder(store, keys, TOLD, (stored) => decodedOr(decodeWith(told, stored))),
   ])
   return { starts, holds, firsts, handIns, reviews, verdicts, told: tolds }

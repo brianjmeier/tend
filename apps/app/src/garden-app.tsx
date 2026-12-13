@@ -3,7 +3,7 @@ import { namingIn } from "./comments/naming"
 import { useTouchBack } from "./screen/back"
 
 import { isWaits, type Client, type Refused, type Waits } from "../../../packages/client/src/index"
-import { REPOSITORY, SayId, startedBy, type Answer, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, TendyId } from "../../../packages/protocol/src/index"
+import { REPOSITORY, SayId, startedBy, type Answer, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type SettingId, type Subject, TendyId } from "../../../packages/protocol/src/index"
 import { onCanvas } from "../../../packages/kit/src/presses"
 import { fillBoard } from "../../../packages/view/src/fill"
 import { asksCalling } from "../../../packages/view/src/calls"
@@ -64,7 +64,7 @@ import { TimersContext } from "./kit/timers"
 import type { Platform } from "./shell/keys"
 import { ReachContext, useReach, type GardenReach } from "./kit/offered"
 import type { Appearances, Face } from "./settings/appearance"
-import { JumpPalette, type Opens } from "./palette/palette"
+import { JumpPalette, useSettingsWhileOpen, type Opens } from "./palette/palette"
 import { HEAD_SPOT, type Renaming } from "./descriptions/name-in-place"
 import { foldersOnMachine } from "./kit/folder-picker"
 import { FirstPage } from "./first-page"
@@ -295,7 +295,7 @@ function Shell(props: ShellProps) {
   const { offered, tellsTheLine } = reach
   const reached = lost === null
   const frame = useMemo(() => frameFor(offered, reached), [offered, reached])
-  const calling = useMemo(() => asksCalling(data), [data])
+  const calling = useMemo(() => new Set(asksCalling(data).map((ask) => ask.id)), [data])
   const frameState = useFrameState(layout === "panes" ? "window" : "touch")
   const frameActs = useFrameActs()
   const { boxes, run: runInBox } = useBoxes()
@@ -311,11 +311,12 @@ function Shell(props: ShellProps) {
   const sendingName = useRef(false)
   const [jumping, setJumping] = useState<{ readonly query: string } | null>(null)
   const [nexting, setNexting] = useState<Nexting>(NOT_NEXTING)
-  const [settingsAt, setSettingsAt] = useState<{ readonly first: FirstSection; readonly times: number }>({ first: "signins", times: 0 })
+  const [settingsAt, setSettingsAt] = useState<{ readonly first: FirstSection; readonly times: number; readonly lands: SettingId | null }>({ first: "signins", times: 0, lands: null })
   const [aim, setAim] = useState<Aim | null>(null)
   const frameListing = useFolds(null)
   const sections = useMemo(() => sectionCallsOf(client.call), [client])
   const archived = useArchivedWhileOpen(client, jumping !== null && offered.readArchive)
+  const findable = useSettingsWhileOpen(client, home.id, jumping !== null && offered.readSettings)
   const remembered = usePaletteHistory(client, jumping !== null, setRefusal, offered.rememberJumps)
   const filled = new Map<string, Board | null>()
   const boardFor = (subject: Subject): Board | null => {
@@ -406,7 +407,8 @@ function Shell(props: ShellProps) {
         <RefusalStrip notice={toast === null ? null : toast.notice} press={toast === null || toast.undo === null ? null : pressOf(toast.undo)} onGone={() => setNotice(null)} />
         {alerts.kind === "none" ? null : (
           <AskNotices
-            asks={calling}
+            asks={data.asks}
+            quiet={(ask) => !calling.has(ask.id)}
             connected={lost === null}
             nameOf={(tendy) => nameIn(data, tendy)}
             inView={new Set(panesOf(tabs.tabs.workspace.panes).flatMap((leaf) => shownTendy(leaf.active, home.id)))}
@@ -424,7 +426,7 @@ function Shell(props: ShellProps) {
   const drawnOf = (writer: Writer, live: Moment, toTendy: (pressed: Pressed) => void, seated: Seats, place: Place, covered: Covered, held: FrameHeld, listing: Listing, settings: SettingsPort): Ports =>
     portsOf({ window: windowPorts, presses, renaming }, writer, live, toTendy, seated, place, covered, held, listing, settings)
 
-  const boardSettings = (garden: TendyId): SettingsPort => ({ kind: "open", sections, appearance, updates, overlay, opensAt: "signins", onShown: () => {}, garden, critical: "asks first" })
+  const boardSettings = (garden: TendyId): SettingsPort => ({ kind: "open", sections, appearance, updates, overlay, opensAt: "signins", lands: null, onShown: () => {}, garden, critical: "asks first" })
 
   const describedOf = (tab: Subject, listing: Listing): ReactNode | null => {
     const [tendy] = shownTendy(tab, home.id)
@@ -508,7 +510,12 @@ function Shell(props: ShellProps) {
   const onAct: Send = presses.send
 
   const settingsOn = (first: FirstSection): void => {
-    setSettingsAt((was) => ({ first, times: was.times + 1 }))
+    setSettingsAt((was) => ({ first, times: was.times + 1, lands: null }))
+    tabs.open({ kind: "settings" })
+  }
+
+  const settingLanded = (id: SettingId): void => {
+    setSettingsAt((was) => ({ first: "gardens", times: was.times + 1, lands: id }))
     tabs.open({ kind: "settings" })
   }
 
@@ -674,6 +681,7 @@ function Shell(props: ShellProps) {
     if (run.kind === "open") return openFrom(run.subject, opens)
     if (run.kind === "spawn") return void onAct({ kind: "spawn", parent: run.parent })
     if (run.kind === "split") return command({ kind: "split", edge: "right" }, null)
+    if (run.kind === "setting") return settingLanded(run.id)
     const focused = focusedLeaf(tabs.tabs.workspace)
     if (run.kind === "window") return openWindow(focused.active, focused.id)
     restoreFrom(run.tendy, run.name, () => {
@@ -799,7 +807,7 @@ function Shell(props: ShellProps) {
   }
 
   const tabDrawn = (tab: Subject, listing: Listing): ReactNode | null => {
-    if (tab.kind === "settings") return <Surface key={settingsAt.times} text={SETTINGS} ports={shippedPorts({ kind: "open", sections, appearance, updates, overlay, opensAt: settingsAt.first, onShown: (first) => setSettingsAt((was) => ({ first, times: was.times })), garden: openedFor(settingsAt.first), critical: "writes at once" })} />
+    if (tab.kind === "settings") return <Surface key={settingsAt.times} text={SETTINGS} ports={shippedPorts({ kind: "open", sections, appearance, updates, overlay, opensAt: settingsAt.first, lands: settingsAt.lands, onShown: (first) => setSettingsAt((was) => ({ ...was, first })), garden: openedFor(settingsAt.first), critical: "writes at once" })} />
     if (tab.kind === "archive") return shippedOf(ARCHIVE)
     if (tab.kind === "health") return shippedOf(HEALTH)
     if (tab.kind === "kit") return <KitPage />
@@ -857,7 +865,7 @@ function Shell(props: ShellProps) {
           platform={platform}
           layout={layout}
           offered={offered}
-          view={paletteView(jumping.query, { data, home, onScreen, history: remembered.history, archived, now, offered, arrange: arrangeOf(layout, focusedLeaf(tabs.tabs.workspace).active) })}
+          view={paletteView(jumping.query, { data, home, onScreen, history: remembered.history, archived, now, offered, arrange: arrangeOf(layout, focusedLeaf(tabs.tabs.workspace).active), settings: findable })}
           query={jumping.query}
           onQuery={(query) => setJumping({ query })}
           onRun={runPalette}
@@ -1003,7 +1011,7 @@ function OutSettings({ app, data, now, drafting, pages, onOpen }: { readonly app
   const sections = useMemo(() => sectionCallsOf(client.call), [client])
   const window = windowOf(windowFactsOf(app, { reach: useReach(), data, now, drafting, pages, face, stops, shows }, { notice: setNotice, aims: { kind: "none" }, downloads: null }))
   const presses = pressesOf((act) => (act.kind === "open" ? onOpen(act.subject) : undefined), answersOn(client.call), app.ids)
-  const settings: SettingsPort = { kind: "open", sections, appearance, updates: app.updates, overlay: app.overlay, opensAt: "machines", onShown: () => {}, garden: null, critical: "writes at once" }
+  const settings: SettingsPort = { kind: "open", sections, appearance, updates: app.updates, overlay: app.overlay, opensAt: "machines", lands: null, onShown: () => {}, garden: null, critical: "writes at once" }
   return (
     <>
       <Surface text={MACHINE_SETTINGS} ports={shippedPortsOf({ window, presses, renaming: null }, { data, now, here: NO_GARDEN_OUT, inView: SETTINGS_IN_VIEW }, IN_THE_WINDOW, { kind: "own", screen: "window" }, listing, settings)} />

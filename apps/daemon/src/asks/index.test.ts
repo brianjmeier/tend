@@ -1,15 +1,17 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { TEND_HAND, AskId, pickedReply, RegionId, RoleId, SettingId, TendyId, type Answer, type AnswerPick, type Answering, type Ask, type Hand, type Json, type KeptReply, type Revision } from "../../../../packages/protocol/src/index"
+import { PERSON, TEND_HAND, AskId, pickedReply, RegionId, RoleId, SettingId, TendyId, ToolkitId, type Answer, type AnswerPick, type AskOption, type Answering, type Ask, type Hand, type Json, type KeptReply, type Revision } from "../../../../packages/protocol/src/index"
 import { answerRefusal } from "../../../../packages/programs/src/asking"
 import { askedId, type AskAnswer, type Asked, type AskTaken, type TakenBack, type TendyTurnEvent } from "../../../../packages/programs/src/index"
-import { done, refused } from "../../../../packages/tend/src/answers"
+import { done, refusal, refused } from "../../../../packages/tend/src/answers"
+import type { OfferedCall } from "../../../../packages/tend/src/offer"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
+import { ANSWER_UNDER_WAY, type Trouble } from "../../../../packages/tend/src/trouble"
 import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import { openWriter, parsePartKey, type PartKey, type Writer } from "../state/index"
-import { ASKS_KEPT, hiddenAnswer, IN_THEIR_WORDS, openAsks, PAST_DEADLINE, SAID_INSTEAD, STARTED_AGAIN, TAKEN_BACK, takenOf, type Asks, type AsksOptions, type InName } from "./index"
+import { ASKS_KEPT, hiddenAnswer, type AnswerRead, IN_THEIR_WORDS, openAsks, PAST_DEADLINE, SAID_INSTEAD, STARTED_AGAIN, TAKEN_BACK, takenOf, type Asks, type AsksOptions, type InName } from "./index"
 
 const MAC = parseMachineId("mac") as MachineId
 const BUILDER = RoleId.spelled("builder")
@@ -25,7 +27,7 @@ afterEach(() => {
 
 const HOME_ID = TendyId.spelled("t-sorrel")
 
-const entry = (id: string, name: string): RosterEntry => ({ id: TendyId.spelled(id), name, role: BUILDER, parent: HOME_ID, machine: MAC, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null})
+const entry = (id: string, name: string): RosterEntry => ({ id: TendyId.spelled(id), name, role: BUILDER, parent: HOME_ID, machine: MAC, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing"})
 
 const FERN = entry("t-fern", "quiet fern")
 const MOSS = entry("t-moss", "soft moss")
@@ -97,11 +99,13 @@ type Bench = {
   readonly touches: () => number
   readonly kept: { readonly tendy: TendyId; readonly picks: readonly AnswerPick[] }[]
   readonly resumed: TendyId[]
+  readonly picked: { readonly tendy: TendyId; readonly toolkit: ToolkitId; readonly call: OfferedCall }[]
+  readonly runs: (() => Promise<Answer>)[]
 }
 
 const UNHELD: InName = { answering: async () => takenOf(null), clearing: () => {}, ended: () => {} }
 
-const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["mail"], heard: Programs = programs()): Promise<Bench> => {
+const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["mail"], heard: Programs = programs(), wakes: AsksOptions["wakes"] = () => null): Promise<Bench> => {
   const life = new AbortController()
   lives.push(life)
   const writing = await openWriter(fake.world, STATE, "the asks test")
@@ -110,9 +114,11 @@ const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["ma
   const kept: Bench["kept"] = []
   const resumed: TendyId[] = []
   const held: Bench["held"] = []
-  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, hold: (tendy, garden, id, words) => { held.push({ tendy, garden, id, words }); return `secret-${held.length}` }, picked: async (tendy, picks) => { kept.push({ tendy, picks }) }, resume: async (tendy) => { resumed.push(tendy); return done("resumed", tendy) }, holdsPage: (tendy, region) => tendy === FERN.id && region === "notes", pageWords: () => null, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, inName: { proposal: UNHELD, safety: UNHELD, reminder: UNHELD }, report: (what) => { reported.push(what) }, life: life.signal })
+  const picked: Bench["picked"] = []
+  const runs: (() => Promise<Answer>)[] = []
+  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, hold: (tendy, garden, id, words) => { held.push({ tendy, garden, id, words }); return `secret-${held.length}` }, picked: async (tendy, picks) => { kept.push({ tendy, picks }) }, resume: async (tendy) => { resumed.push(tendy); return done("resumed", tendy) }, holdsPage: (tendy, region) => tendy === FERN.id && region === "notes", pageWords: () => null, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, wakes, pick: async (tendy, toolkit, call) => { picked.push({ tendy, toolkit, call }); return (runs.shift() ?? (async () => done("ran", call.tool)))() }, inName: { proposal: UNHELD, safety: UNHELD, reminder: UNHELD }, report: (what) => { reported.push(what) }, life: life.signal })
   if (made.kind === "refused") throw new Error(made.why)
-  return { fake, programs: heard, roster, writer: writing.writer, asks: made.asks, touches: () => touched, kept, resumed, held }
+  return { fake, programs: heard, roster, writer: writing.writer, asks: made.asks, touches: () => touched, kept, resumed, held, picked, runs }
 }
 
 const bench = async (mail: AsksOptions["mail"]): Promise<Bench> => opened(fakeWorld(FAKE_START), fakeRoster([FERN, MOSS]), mail)
@@ -638,14 +644,14 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
   test("is raised once from what it holds, left as it is when stated the same, changed in place when what it holds changes, and closed, mailing nobody, when it holds nothing", async () => {
     const mail = recording()
     const b = await bench(mail.send)
-    await b.asks.stateAs(FERN.id, PROPOSALS, stated([DELETE]), "proposal")
+    await b.asks.stateAs(FERN.id, PROPOSALS, stated([DELETE]), "proposal", "keep")
     const first = b.asks.open().map((ask) => [ask.from, ask.askedBy, ask.key, ask.version, ask.questions.map((one) => one.question)])
-    await b.asks.stateAs(FERN.id, PROPOSALS, stated([DELETE]), "proposal")
+    await b.asks.stateAs(FERN.id, PROPOSALS, stated([DELETE]), "proposal", "keep")
     const same = b.asks.open().map((ask) => ask.version)
-    await b.asks.stateAs(FERN.id, PROPOSALS, stated([DELETE, KEEP]), "proposal")
+    await b.asks.stateAs(FERN.id, PROPOSALS, stated([DELETE, KEEP]), "proposal", "keep")
     const changed = b.asks.open().map((ask) => [ask.version, ask.questions.map((one) => one.question)])
     const id = b.asks.open()[0]!.id
-    await b.asks.stateAs(FERN.id, PROPOSALS, null, "proposal")
+    await b.asks.stateAs(FERN.id, PROPOSALS, null, "proposal", "keep")
     await settle()
     expect([first, same, changed]).toEqual([[[FERN.id, "proposal", PROPOSALS, 1, [DELETE.question]]], [1], [[2, [DELETE.question, KEEP.question]]]] as never)
     expect([b.asks.open(), b.asks.kept(id)?.waiting, mail.sent]).toEqual([[], false, []])
@@ -653,7 +659,7 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
 
   test("is answered by the person alone: its Tendy cannot withdraw it, and stated on an assumption it holds no turn of that Tendy", async () => {
     const b = await bench(recording().send)
-    await b.asks.stateAs(FERN.id, PROPOSALS, { ...stated([DELETE]), wait: { kind: "assumption", assumption: "nothing is done until answered" } }, "proposal")
+    await b.asks.stateAs(FERN.id, PROPOSALS, { ...stated([DELETE]), wait: { kind: "assumption", assumption: "nothing is done until answered" } }, "proposal", "keep")
     const id = b.asks.open()[0]!.id
     expect([await b.asks.withdraw(handOf(FERN), id, "not needed"), b.asks.waiting(FERN.id)]).toEqual([refused("denied", `${id} was raised by Tend in quiet fern's name, so only the person clears it`), null])
   })
@@ -661,14 +667,14 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
   test("after a restart on the same state, a settings question stated as it was is left as it is, whatever order its fields come in", async () => {
     const fake = fakeWorld(FAKE_START)
     const roster = fakeRoster([FERN, MOSS])
-    const nudge = { question: "Change 1 setting in Home?", options: DELETE.options, several: false, settings: { garden: HOME_ID, rows: [{ kind: "setting" as const, id: SettingId.spelled("pr.botNudgeAfter"), value: 600_000, now: "10 minutes" }] } }
+    const nudge = { question: "Change 1 setting in Home", options: DELETE.options, several: false, settings: { garden: HOME_ID, rows: [{ kind: "setting" as const, id: SettingId.spelled("pr.botNudgeAfter"), value: 600_000, now: "10 minutes" }] } }
     const asStated = { ...askOf(FERN, BLOCKS), key: PROPOSALS, questions: [nudge] }
     const first = await opened(fake, roster, recording().send)
-    await first.asks.stateAs(FERN.id, PROPOSALS, asStated, "proposal")
+    await first.asks.stateAs(FERN.id, PROPOSALS, asStated, "proposal", "keep")
     await first.asks.stop()
     await first.writer.close()
     const second = await opened(fake, roster, recording().send)
-    await second.asks.stateAs(FERN.id, PROPOSALS, asStated, "proposal")
+    await second.asks.stateAs(FERN.id, PROPOSALS, asStated, "proposal", "keep")
     expect(second.asks.open().map((ask) => [ask.version, ask.changes.length])).toEqual([[1, 0]])
   })
 })
@@ -724,6 +730,78 @@ describe("what is kept", () => {
     expect(second.asks.open().map((ask) => ask.id)).toEqual([open])
     expect([beforeResume, mail.sent.map((one) => [one.to, one.key])]).toEqual([0, [[MOSS.id, `ask-answer-${answeredId}`]]])
     expect(partOf(second.writer, answeredId)).toMatchObject({ state: { kind: "answered", letter: { handed: true } } })
+  })
+})
+
+describe("trouble a toolkit's code shows, whose options may run its own tools", () => {
+  const SHELF = ToolkitId.spelled("shelf")
+  const NIGHTLY: OfferedCall = { tool: "shelf.nightly", input: { at: "midnight" } }
+
+  const troubleOf = (from: RosterEntry): Trouble => {
+    const { id: _id, from: _from, askedBy: _askedBy, version: _version, changes: _changes, overdue: _overdue, argument: _argument, raisedAt: _raisedAt, questions, ...rest } = askOf(from, BLOCKS)
+    return { ...rest, questions: questions.map(({ ownWords: _ownWords, settings: _settings, ...one }) => ({ ...one, options: one.options.map((option, at) => ({ ...option, call: at === 0 ? NIGHTLY : null })) })) }
+  }
+
+  test("after a restart on the same state, the option the person picks runs its tool for the Tendy it was raised as; a refused run leaves the ask open saying why, and the answer then goes to the Tendy as any other", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const roster = fakeRoster([FERN, MOSS])
+    const first = await opened(fake, roster, recording().send)
+    const id = idOf(await first.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN)))
+    const listed = first.asks.open().map((ask) => ask.questions[0]!.options)
+    await first.asks.stop()
+    await first.writer.close()
+    const mailer = recording()
+    const second = await opened(fake, roster, mailer.send)
+    second.runs.push(async () => refused("invalid", "the shelf is jammed"))
+    const jammed = await second.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly", "")] })
+    const stillOpen = second.asks.open().map((ask) => ask.id)
+    const hourly = await second.asks.answer({ ask: id, version: 1, replies: [pickedReply("Hourly", "")] })
+    await settle()
+    const expected: [readonly (readonly AskOption[])[], AnswerRead, readonly AskId[], AnswerRead["kind"], Bench["picked"], readonly TendyId[]] = [
+      [askOf(FERN, BLOCKS).questions[0]!.options],
+      { kind: "refused", refusal: refusal("invalid", "the shelf is jammed") },
+      [id],
+      "answered",
+      [{ tendy: FERN.id, toolkit: SHELF, call: NIGHTLY }],
+      [FERN.id],
+    ]
+    expect([listed, jammed, stillOpen, hourly.kind, second.picked, mailer.sent.map((one) => one.to)]).toEqual(expected as never)
+  })
+
+  test("a picked tool that settles asks while it runs never waits on the answer it runs for: the ask it answers is settled by nobody else meanwhile, so the Tendy hears what the person picked", async () => {
+    const mailer = recording()
+    const b = await bench(mailer.send)
+    const id = idOf(await b.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN)))
+    const other = idOf(await b.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN)))
+    const meanwhile: (AnswerRead | Answer)[] = []
+    b.runs.push(async () => {
+      meanwhile.push(await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Hourly", "")] }))
+      meanwhile.push(await b.asks.close(handOf(MOSS), other, "the shelf is done", null))
+      meanwhile.push(await b.asks.withdraw(PERSON, id, ""))
+      meanwhile.push(await b.asks.close(handOf(MOSS), id, "the shelf is done", null))
+      return done("ran", "shelf.nightly")
+    })
+    const answered = await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly", "")] })
+    await settle()
+    const underWay = { kind: "refused" as const, refusal: refusal("invalid", ANSWER_UNDER_WAY) }
+    expect([answered.kind, meanwhile, b.asks.open(), mailer.sent.map((one) => [one.to, one.key])]).toEqual([
+      "answered",
+      [underWay, done("closed", other), underWay, underWay],
+      [],
+      [
+        [FERN.id, `ask-closed-${other}`],
+        [FERN.id, `ask-answer-${id}`],
+      ],
+    ])
+  })
+
+  test("a pick after the Tendy it was raised as ended runs nothing", async () => {
+    const b = await bench(recording().send)
+    const id = idOf(await b.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN)))
+    b.roster.remove(FERN.id)
+    await settle()
+    const answered = await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly", "")] })
+    expect([answered.kind, b.picked]).toEqual(["refused", []])
   })
 })
 
@@ -1154,5 +1232,33 @@ describe("an ask for secrets, opened by secrets.ask", () => {
     const open = second.asks.open().map((one) => one.id)
     const read = await second.asks.answer({ ask: id, version: 1, replies: [...TYPED] })
     expect([open, read.kind, second.held.map((one) => one.id)]).toEqual([[id], "answered", [LINEAR, SENTRY]])
+  })
+})
+
+describe("an ask from a Tendy in a snoozed garden", () => {
+  const asleep = (b: FakeWorld) => opened(b, fakeRoster([FERN, MOSS]), recording().send, programs(), (tendy) => (tendy === FERN.id ? { name: "Shelf PRs", when: "Fri 9:00" } : null))
+
+  test("is kept and waits on the person, and its answer says when they see it and, for one that blocks, to go on with a safe choice that can be undone", async () => {
+    const b = await asleep(fakeWorld(FAKE_START))
+    const blocking = await b.asks.raise(handOf(FERN), askOf(FERN, BLOCKS))
+    expect(blocking).toEqual({ kind: "queued", condition: { waitsFor: "the person, who sees it when Shelf PRs wakes at Fri 9:00. Where a choice is safe and can be undone, revise this ask with wait assumption naming it, and go on; where none is, wait.", on: { kind: "asks", asks: [idOf(blocking)] } } })
+    const assuming = await b.asks.raise(handOf(FERN), askOf(FERN, { kind: "assumption", assumption: "nightly" }))
+    expect(assuming).toEqual({ kind: "queued", condition: { waitsFor: "the person, who sees it when Shelf PRs wakes at Fri 9:00.", on: { kind: "asks", asks: [idOf(assuming)] } } })
+    expect(b.asks.open().map((one) => one.id)).toEqual([idOf(blocking), idOf(assuming)])
+    const awake = await b.asks.raise(handOf(MOSS), askOf(MOSS, BLOCKS))
+    expect(awake).toEqual({ kind: "queued", condition: { waitsFor: "the person to answer", on: { kind: "asks", asks: [idOf(awake)] } } })
+  })
+
+  test("asking for secrets, its answer says when the person sees them, with no choice to go on with", async () => {
+    const b = await asleep(fakeWorld(FAKE_START))
+    const asked = await b.asks.raiseSecrets(FERN.id, SECRETS)
+    expect(asked).toEqual({ kind: "queued", condition: { waitsFor: "the person, who sees them when Shelf PRs wakes at Fri 9:00.", on: { kind: "asks", asks: [idOf(asked)] } } })
+  })
+
+  test("revised, its answer names the wake for the changed question", async () => {
+    const b = await asleep(fakeWorld(FAKE_START))
+    const asked = askOf(FERN, BLOCKS)
+    const id = idOf(await b.asks.raise(handOf(FERN), asked))
+    expect(await b.asks.revise(handOf(FERN), { ...revisionOf(asked, "weekly is cheaper", ["Weekly", "Nightly"]), wait: { kind: "assumption", assumption: "weekly" } })).toEqual({ kind: "queued", condition: { waitsFor: "the person, who sees the changed question when Shelf PRs wakes at Fri 9:00.", on: { kind: "asks", asks: [id] } } })
   })
 })

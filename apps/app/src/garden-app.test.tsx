@@ -6,7 +6,7 @@ import { answered, failed, fakeClient, waiting, type Scene, type Script } from "
 import { lines } from "../../../packages/kit/src/part"
 import { AskId, GIVE_CALL, NO_EDITS, ProgramName, RoleId, TendyId, type ArchivedLine, type NewHome, type Row, type SignInOpen, type SignInStarted, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data } from "../../../packages/view/src/index"
-import { archivedFixture, FIXTURE_AT, FIXTURE_NOW, fixture, planted, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
+import { archivedFixture, FIXTURE_AT, FIXTURE_NOW, fixture, planted, fromDevboxFixture, linkDownFixture, snoozedFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
 import { LINKS_EVERY_MS } from "./first-page"
@@ -70,8 +70,8 @@ describe("the Settings tab", () => {
       />,
     )
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
-    expect(within(panel).getByRole("radiogroup", { name: "Theme" })).toBeDefined()
-    const sections = [...panel.querySelectorAll("[data-settings-section] > h2")].map((one) => one.textContent)
+    expect(within(panel).getByRole("radiogroup", { name: "Appearance" })).toBeDefined()
+    const sections = [...panel.querySelectorAll("[data-settings-section] h2")].map((one) => one.textContent)
     expect([sections, gardensShown(panel), within(panel).queryByRole("button", { name: "Garden" })]).toEqual([["Sign-ins", "Secrets", "Gardens", "Machines", "Phone", "Look and keys"], [JUNIPER], null])
     fireEvent.click(await within(panel).findByRole("switch", { name: "Sound" }))
     await waitFor(() => expect(callsTo(client, "settings.change")).toEqual([{ garden: JUNIPER, changes: [{ id: "agents.sound", value: false, was: null }] }]))
@@ -112,7 +112,7 @@ describe("settings reopened in the same run", () => {
     await act(async () => fireEvent.click(body().getByRole("button", { name: "Close Settings" })))
     await waitFor(() => expect(body().queryByRole("tabpanel", { name: "Settings" })).toBeNull())
     await act(async () => fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-side]")!).getByRole("button", { name: /^Settings/ })))
-    expect(gardensShown(await body().findByRole("tabpanel", { name: "Settings" }))).toEqual([JUNIPER, DUSK_OTTER])
+    expect(gardensShown(await body().findByRole("tabpanel", { name: "Settings" }))).toEqual([DUSK_OTTER, JUNIPER])
   })
 })
 
@@ -122,10 +122,10 @@ describe("the gear in a garden's header", () => {
     return body().findByRole("tabpanel", { name: "Settings" })
   }
 
-  test("opens the Settings tab at Gardens with that garden shown, which reads that garden's settings", async () => {
+  test("opens the Settings tab at Gardens with that garden shown first, which reads that garden's settings", async () => {
     const { client } = mountedOn({ stream: [fixture()] }, openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), { runs: [] })
     const panel = await openSettingsFromGear("Moss")
-    expect([selected(), gardensShown(panel)]).toEqual(["Settings", [JUNIPER, MOSS]])
+    expect([selected(), gardensShown(panel)]).toEqual(["Settings", [MOSS, JUNIPER]])
     await waitFor(() => expect(callsTo(client, "tendies.settings")).toContainEqual({ tendy: MOSS }))
   })
 
@@ -135,7 +135,7 @@ describe("the gear in a garden's header", () => {
     const rail = within(within(panel).getByRole("navigation", { name: "Settings sections" }))
     await act(async () => fireEvent.click(rail.getByRole("button", { name: "Machines" })))
     await act(async () => fireEvent.click(rail.getByRole("button", { name: "Gardens" })))
-    expect(gardensShown(body().getByRole("tabpanel", { name: "Settings" }))).toEqual([JUNIPER, MOSS])
+    expect(gardensShown(body().getByRole("tabpanel", { name: "Settings" }))).toEqual([MOSS, JUNIPER])
   })
 
   test("on Home's board it opens Gardens with Home alone shown, and a second press after going to another section opens Gardens again", async () => {
@@ -212,7 +212,7 @@ describe("the Archive tab", () => {
     await waitFor(() => expect(strip()?.textContent).toContain("Fern is archived."))
     expect(within(strip()!).getByRole("button", { name: "Restore" })).toBeDefined()
 
-    const jump = () => body().getByRole("combobox", { name: "Jump to a garden or a Tendy" })
+    const jump = () => body().getByRole("combobox", { name: "Jump to a garden, a Tendy or a setting" })
     await act(async () => void fireEvent.keyDown(document.body, { key: "k", metaKey: true }))
     await act(async () => void fireEvent.change(jump(), { target: { value: "> archive" } }))
     await act(async () => void fireEvent.keyDown(jump(), { key: "Enter" }))
@@ -255,7 +255,7 @@ describe("the Archive tab", () => {
 
 describe("the palette", () => {
   const CLOVER = TendyId.spelled("t-clover")
-  const TITLE = "Jump to a garden or a Tendy"
+  const TITLE = "Jump to a garden, a Tendy or a setting"
   const jumpBox = () => within(body().getByRole("navigation", { name: "Gardens" })).getByRole("button", { name: /^Jump/ })
   const palette = () => body().queryByRole("dialog", { name: TITLE })
   const field = () => body().getByRole("combobox", { name: TITLE })
@@ -306,6 +306,55 @@ describe("the palette", () => {
     expect(body().getByRole("dialog", { name: "Start a Tendy in Home" })).toBeDefined()
     fireEvent.click(jumpBox())
     expect(palette()).toBeNull()
+  })
+
+  test("⌘K with spent lists the setting for errors that mean a key is spent, and choosing it opens Settings gliding to its row, lit for a moment", async () => {
+    const spent = { setting: { id: "models.spent", path: [], label: "Errors that mean a key is spent", value: [], control: { kind: "list", titledBy: "status", shows: [], starts: { status: 0 }, fields: [{ path: ["status"], label: "Status", control: { kind: "count", least: 100, most: 599 }, when: null }] } }, heading: "Models", chosen: true, from: { kind: "default" }, above: { kind: "default" }, critical: null, aboveValue: [], default: [], items: [] }
+    const sound = { setting: { id: "agents.sound", path: [], label: "Sound", value: true, control: { kind: "toggle" } }, heading: "Agents", chosen: false, from: { kind: "default" }, above: { kind: "default" }, critical: null, aboveValue: true, default: true, items: null }
+    const { scroll, clock } = mounted({ script: { ...NO_TRANSCRIPT, "settings.list": () => answered([sound, spent, ...HOME_RUNS]), "settings.listHere": () => answered([]) } })
+    await waitFor(() => gardenLine(MOSS))
+    await act(async () => commandK())
+    await typed("spent")
+    await waitFor(() => expect(labels()).toContainEqual(["Settings", ["Errors that mean a key is spent"]]))
+    const option = [...document.querySelectorAll<HTMLElement>('[role="group"][aria-label="Settings"] [role="option"]')][0]!
+    await act(async () => fireEvent.click(option))
+    await waitFor(() => expect(document.querySelector('[data-setting="models.spent"]')).not.toBeNull())
+    act(() => scroll.resize())
+    const row = await waitFor(() => {
+      const found = scroll.revealed.find((one) => one.element.getAttribute("data-setting") === "models.spent")
+      expect(found?.way).toBe("glide")
+      return found!.element
+    })
+    const lit = row.hasAttribute("data-landed")
+    act(() => clock.advance(2_000))
+    expect([palette(), selected(), lit, row.hasAttribute("data-landed")]).toEqual([null, "Settings", true, false])
+  })
+
+  test("⌘K offers a secret only once it is kept, as the page draws no row for one not kept", async () => {
+    const secret = (id: string, label: string, from: unknown) => ({ setting: { id, path: [], label, value: null, control: { kind: "secret" } }, heading: "GitHub", chosen: false, from, above: { kind: "default" }, critical: null, aboveValue: null, default: null, items: null })
+    mounted({ script: { ...NO_TRANSCRIPT, "settings.list": () => answered([secret("github.token", "GitHub token", { kind: "default" }), secret("linear.token", "Linear token", { kind: "chosen", at: JUNIPER }), ...HOME_RUNS]), "settings.listHere": () => answered([]) } })
+    await waitFor(() => gardenLine(MOSS))
+    await act(async () => commandK())
+    await typed("token")
+    await waitFor(() => expect(labels()).toContainEqual(["Settings", ["Linear token"]]))
+  })
+
+  test("⌘K lands on a setting of this machine in its row under Machines", async () => {
+    const folder = { setting: { id: "your.folder", path: [], label: "Your folder", value: "/work", control: { kind: "text", trims: true } }, heading: "Tend", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, critical: null, aboveValue: "", default: "", items: null }
+    const { scroll } = mounted({ script: { ...NO_TRANSCRIPT, "settings.list": () => answered([...HOME_RUNS]), "settings.listHere": () => answered([folder]) } })
+    await waitFor(() => gardenLine(MOSS))
+    await act(async () => commandK())
+    await typed("your folder")
+    await waitFor(() => expect(labels()).toContainEqual(["Settings", ["Your folder"]]))
+    await act(async () => fireEvent.click([...document.querySelectorAll<HTMLElement>('[role="group"][aria-label="Settings"] [role="option"]')][0]!))
+    await waitFor(() => expect(document.querySelector('[data-setting="your.folder"]')).not.toBeNull())
+    act(() => scroll.resize())
+    const row = await waitFor(() => {
+      const found = scroll.revealed.find((one) => one.element.getAttribute("data-setting") === "your.folder")
+      expect(found?.way).toBe("glide")
+      return found!.element
+    })
+    expect([row.closest("[data-settings-section]")?.getAttribute("data-settings-section"), row.hasAttribute("data-landed")]).toEqual(["machines", true])
   })
 
   test("a Tendy's row opens its tab", async () => {
@@ -535,7 +584,7 @@ describe("the garden shell on the daemon's data", () => {
 
   test("⌘N opens Start a Tendy from the archive's search field, in Home; in the sheet and in Jump ⌘N and ⌘T are swallowed and open nothing more", async () => {
     mountedOn({ stream: [fixture()] }, openingOf([{ kind: "archive" }], { kind: "archive" }), { runs: [] })
-    const search = await body().findByRole("textbox", { name: "Search the archive" })
+    const search = await body().findByRole("searchbox", { name: "Search the archive" })
     search.focus()
     await act(async () => void fireEvent.keyDown(search, { key: "n", metaKey: true }))
     const dialog = await body().findByRole("dialog", { name: "Start a Tendy in Home" })
@@ -545,19 +594,19 @@ describe("the garden shell on the daemon's data", () => {
     const sheets = body().getAllByRole("dialog").map((one) => one.getAttribute("aria-label"))
     await act(async () => void fireEvent.keyDown(own, { key: "Escape" }))
     await act(async () => void fireEvent.keyDown(search, { key: "k", metaKey: true }))
-    const jump = body().getByRole("combobox", { name: "Jump to a garden or a Tendy" })
+    const jump = body().getByRole("combobox", { name: "Jump to a garden, a Tendy or a setting" })
     const inJump = [fireEvent.keyDown(jump, { key: "n", metaKey: true }), fireEvent.keyDown(jump, { key: "t", metaKey: true })]
     expect([inSheet, sheets, inJump, body().queryByRole("dialog", { name: "Start a Tendy in Home" }), body().getAllByRole("tab").length]).toEqual([[false, false], ["Start a Tendy in Home"], [false, false], null, 2])
   })
 
   test("on a Mac ⌃N, ⌃T, ⌃B, ⌃K and ⌃W in a field are left to the field and open nothing, and ⌘N still starts a Tendy", async () => {
     mountedWith({ stream: [fixture()] }, openingOf([{ kind: "archive" }], { kind: "archive" }), { runs: [] }, null, "mac", WINDOW_REACH, NOWHERE_OUTSIDE)
-    const search = await body().findByRole("textbox", { name: "Search the archive" })
+    const search = await body().findByRole("searchbox", { name: "Search the archive" })
     search.focus()
     const tabs = body().getAllByRole("tab").length
     const given: boolean[] = []
     await act(async () => void ["n", "t", "b", "k", "w"].forEach((key) => given.push(fireEvent.keyDown(search, { key, ctrlKey: true }))))
-    const left = [given, body().queryAllByRole("dialog").length, body().queryByRole("combobox", { name: "Jump to a garden or a Tendy" }) !== null, body().queryAllByRole("tab").length, body().queryByRole("navigation", { name: "Gardens" }) !== null]
+    const left = [given, body().queryAllByRole("dialog").length, body().queryByRole("combobox", { name: "Jump to a garden, a Tendy or a setting" }) !== null, body().queryAllByRole("tab").length, body().queryByRole("navigation", { name: "Gardens" }) !== null]
     await act(async () => void fireEvent.keyDown(search, { key: "n", metaKey: true }))
     expect([left, body().queryByRole("dialog", { name: "Start a Tendy in Home" }) !== null]).toEqual([[[true, true, true, true, true], 0, false, tabs, true], true])
   })
@@ -1992,6 +2041,17 @@ describe("a question from a Tendy you are not looking at", () => {
     expect([place?.closest("[data-shell]") !== null, notice.closest(".fixed") === null]).toEqual([true, true])
     fireEvent.click(startPress())
     expect(body().getByRole("dialog", { name: "Start a Tendy in Home" })).toBeDefined()
+  })
+
+  test("with the window away, a snoozed garden's questions post nothing, an awake Tendy's still does, and the wake posts nothing either", async () => {
+    const { world, show } = alerted(HOME_OPENING, mainAlerts)
+    await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
+    world.focused = false
+    const asleep = askFrom(snoozedFixture(), EMBER, "ask-ember", "Which branch on devbox?")
+    await show(asleep)
+    const posted = world.notes.map((note) => note.body)
+    await show({ ...asleep, snoozes: [], tendies: asleep.tendies.map((one) => (one.parent === asleep.backyards[0]!.garden ? { ...one, parent: MOSS } : one)) })
+    expect([posted, world.notes.map((note) => note.body)]).toEqual([["Waiting: Which branch on devbox?"], ["Waiting: Which branch on devbox?"]])
   })
 
   test("a tab in a window of its own raises no corner notice and posts nothing", async () => {

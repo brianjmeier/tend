@@ -15,6 +15,7 @@ const armed = (timer: LongTimer, callback: () => void, leftMs: number): LongTime
 export const realClock: Clock = {
   now: () => Date.now(),
   monotonic: () => performance.now(),
+  zone: () => new Intl.DateTimeFormat().resolvedOptions().timeZone,
   setTimeout: (callback, delayMs) => armed({ handle: null }, callback, delayMs),
   clearTimeout: (handle) => clearTimeout((handle as LongTimer | undefined)?.handle ?? undefined),
 }

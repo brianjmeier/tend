@@ -29,6 +29,16 @@ export type Code = {
   toolkit(id: ToolkitId): Toolkit | null
 }
 
+export const resultsHeld = (code: Pick<Code, "toolkit">, held: Held): readonly CallName[] => {
+  const calls = new Set(held.tools.map((one) => one.call))
+  return held.toolkits.flatMap((id) => (code.toolkit(id)?.results ?? []).filter((call) => calls.has(call)))
+}
+
+export const resultCallsWords = (calls: readonly CallName[]): string => calls.join(" or ")
+
+export const resultOwedRefusal = (calls: readonly CallName[], within: ToolkitId | null): string | null =>
+  calls.length === 0 || calls.some((call) => toolkitOf(call) === within) ? null : `the result your work owes is left with ${resultCallsWords(calls)}, in that call, and no other way`
+
 export const NOTHING_HELD: Held = { toolkits: [], why: [], tools: [], listens: [], skills: [] }
 
 const toolsOf = (toolkit: Toolkit): readonly HeldTool[] => Object.keys(toolkit.tools).map((name) => ({ call: callName(toolkit.id, name as ToolName), tool: toolkit.tools[name]! }))

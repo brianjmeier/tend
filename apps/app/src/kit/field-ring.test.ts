@@ -131,12 +131,12 @@ test("every field that turns its own outline off sits in a box that draws the ki
     unringed: [],
     boxes: [
       "composer/composer.tsx",
-      "descriptions/parts/archived/archived.tsx",
       "descriptions/parts/combobox/combobox.tsx",
       "kit/folder-picker.tsx",
       "kit/number-field.tsx",
       "kit/palette.tsx",
       "kit/route-picker.tsx",
+      "kit/search-box.tsx",
       "settings/item-entry.tsx",
       "transcript/diff.tsx",
     ],

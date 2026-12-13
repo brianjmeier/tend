@@ -1,14 +1,13 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 
 import type { Call, Called } from "../../../../packages/client/src/index"
 import { isRecord, type Answer, type MoveChoice } from "../../../../packages/protocol/src/index"
 import { Confirm } from "../kit/confirm"
-import { cx, Icon } from "../kit/icons"
+import type { MenuItem } from "../kit/menu"
 import { Press } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { noticeOf, outcomeOf } from "../outcome"
 import { Note } from "./note"
-import { ROW } from "./row"
 
 export type HomeIs = { readonly kind: "unheard" } | { readonly kind: "here" } | { readonly kind: "elsewhere"; readonly on: string } | { readonly kind: "out of reach"; readonly on: string } | { readonly kind: "moving" | "took"; readonly from: string; readonly to: string }
 
@@ -21,10 +20,6 @@ type Moving =
   | { readonly kind: "keeping"; readonly after: "unanswered" | "took" }
 
 const RESTING: Moving = { kind: "resting" }
-
-const WORDS_ABOVE_PRESSES_WHEN_NARROW = "@max-[560px]/shell:basis-[calc(100%-14px-var(--spacing)*3)]"
-
-const PRESS_UNDER_WORDS_WHEN_NARROW = "@max-[560px]/shell:ms-[calc(14px+var(--spacing)*3)]"
 
 const doneOf = (answer: Answer, key: string): string | null => {
   if (answer.kind !== "done") return null
@@ -91,12 +86,11 @@ export const keepTakenLines = (name: string, from: string): readonly string[] =>
   `Home takes turns again on ${from}, as it was when the move began.`,
 ]
 
-const restingWords = (home: Exclude<HomeIs, { readonly kind: "unheard" }>, name: string, nameOf: (machine: string) => string): string => {
-  if (home.kind === "here") return `Home runs on ${name}.`
-  if (home.kind === "elsewhere") return `Home runs on ${nameOf(home.on)}, not on ${name}.`
-  if (home.kind === "out of reach") return `Home runs on ${nameOf(home.on)}, not on ${name}, which is out of reach.`
-  if (home.kind === "took") return `Home runs on ${nameOf(home.from)}, and ${nameOf(home.to)} holds a copy until you choose where Home stays.`
-  return `Home runs on ${nameOf(home.from)}, and is moving to ${nameOf(home.to)}.`
+const homeFactOf = (home: HomeIs, machine: string, nameOf: (machine: string) => string): string | null => {
+  if (home.kind === "here") return "Home lives here"
+  if (home.kind === "moving" && home.to !== machine) return `Home is moving to ${nameOf(home.to)}`
+  if (home.kind === "took" && home.to !== machine) return `${nameOf(home.to)} holds a copy of Home until you choose where it stays`
+  return null
 }
 
 const waitingWords = (took: boolean, name: string): string => (took ? `${name} took Home before the stop reached it. Home takes no turn on either machine until you choose where it stays.` : `Home is moving to ${name} and waits for it to answer.`)
@@ -119,7 +113,9 @@ export const homeMovesOf = (call: Call): HomeMoves => ({
   stop: (choice) => call("tendies.stopMove", { choice }),
 })
 
-export function MoveHome({ moves, machine, nameOf, home }: { readonly moves: HomeMoves; readonly machine: string; readonly nameOf: (machine: string) => string; readonly home: HomeIs }) {
+type HomeOnRow = { readonly fact: string | null; readonly items: readonly MenuItem[]; readonly under: ReactNode }
+
+export function useMoveHome({ moves, machine, nameOf, home }: { readonly moves: HomeMoves; readonly machine: string; readonly nameOf: (machine: string) => string; readonly home: HomeIs }): HomeOnRow {
   const name = nameOf(machine)
   const [moving, setMoving] = useState<Moving>(RESTING)
   const [told, setTold] = useState<Notice | null>(null)
@@ -140,71 +136,66 @@ export function MoveHome({ moves, machine, nameOf, home }: { readonly moves: Hom
     setMoving(stoppedTo(answered))
   }
 
-  if (home.kind === "unheard") return null
+  if (home.kind === "unheard") return { fact: null, items: [], under: null }
   const took = home.kind === "took" && home.to === machine
   const waits = took || (home.kind === "moving" && home.to === machine)
   const from = home.kind === "took" ? nameOf(home.from) : ""
   const choosing = moving.kind !== "stopping" && moving.kind !== "keeping"
-  return (
-    <div data-move-home={machine}>
-      <div className={cx(ROW, "flex-wrap")}>
-        <span className="text-muted">
-          <Icon name="home" size={14} />
-        </span>
-        <span className={cx("flex min-w-0 flex-1 flex-col py-1", WORDS_ABOVE_PRESSES_WHEN_NARROW)}>
-          <span className="font-semibold">Home</span>
-          {moving.kind === "running" ? <span role="status" className="text-meta text-muted">{`Moving Home to ${name}.`}</span> : null}
-          {moving.kind !== "running" && waits ? <span role="status" className="text-meta text-amber">{waitingWords(took, name)}</span> : null}
-          {moving.kind !== "running" && !waits ? <span className="text-meta text-muted">{restingWords(home, name, nameOf)}</span> : null}
-        </span>
-        {waits && !took && choosing ? (
-          <span className={PRESS_UNDER_WORDS_WHEN_NARROW}>
-            <Press kind="quiet" icon="square" onClick={() => void stopped("ask", keptUnansweredWords(name))}>
-              Stop the move
-            </Press>
-          </span>
-        ) : null}
-        {home.kind === "elsewhere" && moving.kind !== "running" ? (
-          <span className={PRESS_UNDER_WORDS_WHEN_NARROW}>
-            <Press kind="quiet" icon="home" onClick={() => setMoving({ kind: "asking" })}>
-              Move Home here
-            </Press>
-          </span>
-        ) : null}
-      </div>
-      <Note notice={told} />
+  const offers = home.kind === "elsewhere" && moving.kind !== "running"
+  const words = moving.kind === "running" ? <span role="status" className="text-meta text-muted">{`Moving Home to ${name}.`}</span> : waits ? <span role="status" className="text-meta text-amber">{waitingWords(took, name)}</span> : null
+  const presses = (
+    <>
+      {waits && !took && choosing ? (
+        <Press kind="quiet" icon="square" onClick={() => void stopped("ask", keptUnansweredWords(name))}>
+          Stop the move
+        </Press>
+      ) : null}
       {waits && !took && moving.kind === "unanswered" ? (
-        <div className="flex justify-end pb-2">
-          <Press kind="quiet" icon="home" onClick={() => setMoving({ kind: "keeping", after: "unanswered" })}>
-            Keep Home where it runs
-          </Press>
-        </div>
+        <Press kind="quiet" icon="home" onClick={() => setMoving({ kind: "keeping", after: "unanswered" })}>
+          Keep Home where it runs
+        </Press>
       ) : null}
       {took && choosing ? (
-        <div className="flex flex-wrap justify-end gap-2 pb-2">
+        <>
           <Press kind="quiet" icon="check" onClick={() => void stopped("leave", keptTakenWords(name))}>
             {`Leave Home on ${name}`}
           </Press>
           <Press kind="quiet" icon="undo" onClick={() => setMoving({ kind: "keeping", after: "took" })}>
             {`Keep Home on ${from}`}
           </Press>
-        </div>
+        </>
       ) : null}
-      {moving.kind === "asking" ? (
-        <Confirm title={`Move Home to ${name}?`} verb="Move Home" icon="home" press="primary" onConfirm={() => void moved()} onCancel={() => setMoving(RESTING)}>
-          <Lines lines={moveLines(name)} />
-        </Confirm>
-      ) : null}
-      {waits && !took && moving.kind === "keeping" && moving.after === "unanswered" ? (
-        <Confirm title="Keep Home where it runs?" verb="Keep Home" icon="home" press="primary" onConfirm={() => void stopped("keep", keptUnansweredWords(name))} onCancel={() => setMoving({ kind: "unanswered" })}>
-          <Lines lines={keepLines(name)} />
-        </Confirm>
-      ) : null}
-      {took && moving.kind === "keeping" && moving.after === "took" ? (
-        <Confirm title={`Keep Home on ${from}?`} verb="Keep Home" icon="undo" press="primary" onConfirm={() => void stopped("keep", keptTakenWords(name))} onCancel={() => setMoving(RESTING)}>
-          <Lines lines={keepTakenLines(name, from)} />
-        </Confirm>
-      ) : null}
-    </div>
+    </>
   )
+  const shows = words !== null || told !== null || moving.kind === "asking" || moving.kind === "keeping"
+  return {
+    fact: homeFactOf(home, machine, nameOf),
+    items: offers ? [{ kind: "glyph", label: "Move Home here", icon: "home", onSelect: () => setMoving({ kind: "asking" }) }] : [],
+    under: shows ? (
+      <div data-move-home={machine} className="flex min-w-0 flex-col gap-1">
+        {words === null ? null : (
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="min-w-0 flex-1">{words}</span>
+            {presses}
+          </div>
+        )}
+        <Note notice={told} />
+        {moving.kind === "asking" ? (
+          <Confirm title={`Move Home to ${name}?`} verb="Move Home" icon="home" press="primary" onConfirm={() => void moved()} onCancel={() => setMoving(RESTING)}>
+            <Lines lines={moveLines(name)} />
+          </Confirm>
+        ) : null}
+        {waits && !took && moving.kind === "keeping" && moving.after === "unanswered" ? (
+          <Confirm title="Keep Home where it runs?" verb="Keep Home" icon="home" press="primary" onConfirm={() => void stopped("keep", keptUnansweredWords(name))} onCancel={() => setMoving({ kind: "unanswered" })}>
+            <Lines lines={keepLines(name)} />
+          </Confirm>
+        ) : null}
+        {took && moving.kind === "keeping" && moving.after === "took" ? (
+          <Confirm title={`Keep Home on ${from}?`} verb="Keep Home" icon="undo" press="primary" onConfirm={() => void stopped("keep", keptTakenWords(name))} onCancel={() => setMoving(RESTING)}>
+            <Lines lines={keepTakenLines(name, from)} />
+          </Confirm>
+        ) : null}
+      </div>
+    ) : null,
+  }
 }

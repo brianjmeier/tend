@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { TEND_HAND, ABOUT_NOTHING, BuildId, REPOSITORY, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type MailAbout, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type AgainAnswer, type TendyId } from "../../../../../packages/protocol/src/index"
+import { TEND_HAND, ABOUT_NOTHING, toldBy, BuildId, REPOSITORY, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type MailAbout, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type AgainAnswer, type TendyId } from "../../../../../packages/protocol/src/index"
 import { ADAPTERS, shownNamesOf } from "../../../../../packages/programs/src/adapters"
 import { fakeAdapters, fakeEntry, fakeProgram, type Step } from "../../../../../packages/programs/src/fake"
 import { NONE, programToolsRefusal, type Capabilities } from "../../../../../packages/programs/src/index"
@@ -19,7 +19,7 @@ import { defineToolkit } from "../../../../../packages/tend/src/toolkit"
 import { type Toolkit } from "../../../../../packages/tend/src/toolkit"
 import { holdingBase, startersOf } from "../../../../../packages/tend/src/helpers"
 import { ListenerId } from "../../../../../packages/tend/src/ids"
-import { holding, programToolsFor, programToolsOf, toolOfCall, type Holding } from "../../../../../packages/tend/src/holding"
+import { holding, programToolsFor, programToolsOf, resultsHeld, toolOfCall, type Holding } from "../../../../../packages/tend/src/holding"
 import { gardensAbove, getTendy, standsIn, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
 import { heldAnswer, linkedEntries, linkedHeld, type Linked } from "../../../../../packages/tend/src/testing/machines"
@@ -266,6 +266,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     repinned: () => {},
     forget: async (tendy) => choices.forget(tendy),
     elsewhere: () => [],
+    backyardsElsewhere: () => [],
     endedElsewhere: () => null,
     unanswered: () => [],
     homeGoes: async () => {},
@@ -281,7 +282,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
       await asking?.dismissAll(tendy, SAID_INSTEAD)
     },
     holds: () => HOLDS_NOTHING,
-    skills: { starting: (role, under) => held.starting(role, under).skills, held: (entry) => held.holds(entry).skills },
+    holding: held,
+    owes: (role, under) => resultsHeld(registry, held.starting(role, under)).length > 0,
     readings: () => [],
     knownBy: () => () => [],
     repositoriesHeld: async () => ({ kind: "held", held: [] }),
@@ -316,9 +318,9 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     book: movesKept(writer, changes.touch),
     letters: {
       send,
-      fyi: (from, to, body) => {
+      fyi: (from, to, body, code) => {
         fyied.push({ to, body })
-        return letters.fyi(from, to, body)
+        return letters.fyi(from, to, body, code)
       },
     },
     asking: () => asking,
@@ -327,7 +329,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     life: life.signal,
   })
   const refusedHeld: InName = { answering: async (ask, chose) => takenOf(await refusals.answering(ask, chose.flatMap((one) => one.labels))), clearing: (ask) => refusals.cleared(ask), ended: () => {} }
-  const offers = toolkitOffers({ pick: (garden, toolkit, call, input) => calls.pickOffered(garden, toolkit, call, input), alive: (tendy) => getTendy(roster.roster(), tendy) !== null, changed: (tendy) => proposals.changed(tendy) })
+  const offers = toolkitOffers({ pick: (garden, toolkit, call) => calls.pickOffered(garden, toolkit, call), alive: (tendy) => getTendy(roster.roster(), tendy) !== null, changed: (tendy) => proposals.changed(tendy) })
   const proposals = openProposals({
     sources: [offers.source],
     asks: () => asking,
@@ -340,7 +342,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     report,
   })
   const typed = secretHandles(world)
-  const askOpening = await openAsks({ world, writer, lookup, mail: send, hold: (tendy, garden, id, words) => typed.hold({ tendy, garden, id }, words), picked: (tendy, picks, at) => talks.picked(tendy, picks, at), resume: (tendy) => roster.resume(tendy, PERSON), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, inName: { proposal: proposals, safety: refusedHeld, reminder: refusedHeld }, report, life: life.signal })
+  const askOpening = await openAsks({ world, writer, lookup, mail: send, hold: (tendy, garden, id, words) => typed.hold({ tendy, garden, id }, words), picked: (tendy, picks, at) => talks.picked(tendy, picks, at), resume: (tendy) => roster.resume(tendy, PERSON), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, wakes: () => null, pick: (tendy, toolkit, call) => calls.pickOffered(tendy, toolkit, call), inName: { proposal: proposals, safety: refusedHeld, reminder: refusedHeld }, report, life: life.signal })
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
   asking = asks
@@ -397,6 +399,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     archived: () => roster.archivedEntries(),
     above: (tendy, at) => roster.above(tendy, at),
     endedBy: (tendy) => roster.endedBy(tendy),
+    fate: (tendy) => roster.fate(tendy),
     takeRole: (tendy, role, by, madeBy) => roster.takeRole({ tendy, role }, by, madeBy),
     startable: () => roster.startable(),
     opensRole: (tendy) => roster.opensRole(tendy),
@@ -417,8 +420,9 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
       const fallen = kept.kind === "replaces" ? [] : keptAs(olderOf(declared), declared.default).items.map((value) => ({ value, from: { kind: "default" } as const }))
       return [...kept.items.map((value) => ({ value, from: { kind: "chosen", at: garden } as const })), ...fallen]
     },
-    mail: (from, to, body) => send(from, to, body, null, ABOUT_NOTHING),
-    fyi: (from, to, body) => letters.fyi(from, to, body),
+    mail: (from, to, body, code) => send(from, to, body, null, toldBy(code, "mail")),
+    assign: (from, to, body) => send(from, to, body, null, ABOUT_NOTHING),
+    fyi: (from, to, body, code) => letters.fyi(from, to, body, code),
     unfyi: (by, to, id) => letters.unfyi(by, to, id),
     told: (tendy) => roster.told(tendy),
     ask: (by, ask) => asks.raise(by, ask),
@@ -448,12 +452,13 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     comments: commenting,
     held: (_name, work) => work(),
     listened: () => looking.changed(),
+    listening: (tendy) => looking.written(tendy),
     automations: lit,
     root: roster.root,
     onMachine: (_machine, within, call, input, signal) => calls.run(within, call, input, signal),
     proxied: async () => refused("unreachable", "no MCP server is proxied on this bench"),
     give: async () => refused("unreachable", "no file is given in this test"),
-    raiseOn: (owner, trouble) => asks.raiseAs(owner, trouble, "tendy"),
+    raiseOn: (toolkit, owner, trouble) => asks.raiseFor(toolkit, owner, trouble),
     offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
     offered: (toolkit, by) => offers.offered(toolkit, by),
     troubles: () => [...troubles],

@@ -113,7 +113,7 @@ const parseRules = (css: string, containerMin: number | null, containerMax: numb
         } else if (!header.startsWith("@")) {
           const declarations = parseDeclarations(inner)
           if (declarations.length > 0) {
-            for (const selector of header.split(/,(?![^(]*\))/)) {
+            for (const selector of header.split(/(?<!\\),(?![^(]*\))/)) {
               rules.push({ selector: selector.trim(), declarations, containerMin, containerMax })
             }
           }
@@ -142,6 +142,11 @@ const matchesSimple = (element: Element, simple: string, env: DrawnEnv): boolean
   if (needsTouch && !env.touch) return false
   if (needsDark && env.appearance !== "dark") return false
   if (withoutPseudo.includes(":hover") || withoutPseudo.includes(":focus") || withoutPseudo.includes(":active") || withoutPseudo.includes(":disabled") || withoutPseudo.includes(":enabled")) return false
+  const ofParent = withoutPseudo.match(/^:is\((\.\S+) > \*\)$/)
+  if (ofParent !== null) {
+    const parentClass = classNameFromSelector(ofParent[1]!)
+    return parentClass !== null && element.parentElement?.classList.contains(parentClass) === true
+  }
   const isTag = withoutPseudo.match(/^:is\(([^)]+)\)$/)
   if (isTag !== null) {
     return isTag[1]!.split(",").some((tag) => element.tagName.toLowerCase() === tag.trim().toLowerCase())

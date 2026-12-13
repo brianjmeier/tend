@@ -86,6 +86,7 @@ const KEPT_WORDS: { readonly [N in KeptName]: (about: string) => string } = {
   "tendies.move": (about) => `Asking to move ${about} to another garden`,
   "tendies.answerMove": (about) => `Answering the move asked of ${about}`,
   "tendies.order": (about) => `Placing ${about} among the Tendies beside it`,
+  "tendies.snooze": (about) => `Snoozing or waking ${about}`,
   "tendies.pin": (about) => `Pinning ${about} to an Accounts map`,
   "tendies.unpin": (about) => `Unpinning ${about}`,
   "asks.answer": (about) => `An answer to ${about}'s ask`,

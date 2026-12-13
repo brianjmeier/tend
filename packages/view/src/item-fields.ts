@@ -1,4 +1,4 @@
-import { appliesTo, isRecord, isZonedMoment, itemFieldRefusal, roleNameIn, valueAt, type Control, type FieldControl, type ItemField, type Json, type ProgramFound, type RoleId } from "../../protocol/src/index"
+import { appliesTo, isRecord, isZonedMoment, itemFieldRefusal, offsetAt, wallClockOf, roleNameIn, valueAt, type Control, type FieldControl, type ItemField, type Json, type ProgramFound, type RoleId } from "../../protocol/src/index"
 import type { Choice } from "./index"
 import type { ProgramsRead } from "./set-up"
 
@@ -168,16 +168,6 @@ export const pinsWith = (value: Json, name: string, on: boolean): readonly strin
   if (!on) return pinned.filter((one) => one !== name)
   return pinned.includes(name) ? pinned : [...pinned, name]
 }
-
-const PARTS = { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" } as const
-
-const wallClockOf = (ms: number, timeZone: string): number => {
-  const parts = new Intl.DateTimeFormat("en-US", { ...PARTS, timeZone }).formatToParts(new Date(ms))
-  const part = (type: Intl.DateTimeFormatPartTypes): number => Number(parts.find((one) => one.type === type)?.value ?? 0)
-  return Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"), part("second"))
-}
-
-const offsetAt = (ms: number, timeZone: string): number => wallClockOf(ms, timeZone) - ms
 
 const LOCAL = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/
 

@@ -13,13 +13,13 @@ import { derivedToolkit } from "./derived"
 const GARDEN = TendyId.spelled("t-garden")
 
 const kit = (id: string, base: boolean): Toolkit =>
-  defineToolkit({ id, name: id, needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { look: { says: "Looks", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], words: {}, publishes: {}, base, supervises: null, skills: [], components: {}, ended: async () => {} })
+  defineToolkit({ id, name: id, needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { look: { says: "Looks", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], words: {}, publishes: {}, base, supervises: null, skills: [], components: {}, results: [], ended: async () => {} })
 
 const role = (id: string, carries: readonly string[], tools: readonly string[] = []): Role => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries, worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const codeOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Code => ({ role: (id) => roles.find((one) => one.id === id) ?? null, toolkit: (id) => toolkits.find((one) => one.id === id) ?? null })
 
-const wearing = (wears: string): RosterEntry => ({ id: GARDEN, name: "garden", role: RoleId.spelled(wears), parent: null, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null})
+const wearing = (wears: string): RosterEntry => ({ id: GARDEN, name: "garden", role: RoleId.spelled(wears), parent: null, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing"})
 
 const keptAt = (wears: string, toolkit: string, at: TendyId = GARDEN): KeptCarry => ({ role: RoleId.spelled(wears), toolkit: ToolkitId.spelled(toolkit), at })
 
@@ -56,7 +56,7 @@ describe("what a Tendy holds of what its role carries, and what the settings pag
 
 describe("the skills a Tendy holds", () => {
   const skilled = (id: string, skill: string): Toolkit =>
-    defineToolkit({ id, name: id, needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { look: { says: "Looks", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [{ name: skill, description: `How ${id} is used.`, body: "Look first." }], components: {}, ended: async () => {} })
+    defineToolkit({ id, name: id, needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { look: { says: "Looks", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [{ name: skill, description: `How ${id} is used.`, body: "Look first." }], components: {}, results: [], ended: async () => {} })
   const wearer = (id: string, carries: readonly string[], tools: readonly string[]): Role => defineRole({ id, tools, listens: [], skills: [{ name: "planning", description: "How to plan.", body: "Plan." }], settings: [], secrets: [], board: "board.blank", helpers: [], carries, worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
   const named = (held: { readonly skills: readonly { readonly name: string }[] }): readonly string[] => held.skills.map((one) => String(one.name))
 
@@ -69,7 +69,7 @@ describe("the skills a Tendy holds", () => {
     ])
   })
   test("hold the skills of every base toolkit, which every role holds without picking or carrying it (AFTER-220)", () => {
-    const base = defineToolkit({ id: "garden", name: "Garden", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { look: { says: "Looks", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], words: {}, publishes: {}, base: true, supervises: null, skills: [{ name: "speaking", description: "How Tendy words what it writes.", body: "Speak as Tendy." }], components: {}, ended: async () => {} })
+    const base = defineToolkit({ id: "garden", name: "Garden", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { look: { says: "Looks", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], words: {}, publishes: {}, base: true, supervises: null, skills: [{ name: "speaking", description: "How Tendy words what it writes.", body: "Speak as Tendy." }], components: {}, results: [], ended: async () => {} })
     const kits = [base, skilled("lamp", "lighting")]
     const code = codeOf(kits, [holdingBase(wearer("keeper", [], []), kits), holdingBase(wearer("sweeper", ["lamp"], []), kits)])
     const held = holding(() => code, () => [])
@@ -95,6 +95,7 @@ describe("the skills a Tendy holds", () => {
       supervises: null,
       skills: [{ name: "visual-kit", description: "How to draw.", body: "Draw diagrams.", withTools: ["note"] }],
       components: {},
+      results: [],
       ended: async () => {},
     })
     const code = codeOf([withToolSkill], [wearer("noter", [], ["board.note"]), wearer("reader", [], ["board.sources"])])

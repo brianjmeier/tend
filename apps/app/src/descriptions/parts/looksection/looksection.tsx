@@ -3,7 +3,8 @@ import type { OverlaySwitch } from "../../../overlay/switch"
 import type { Appearances } from "../../../settings/appearance"
 import { SettingsCard } from "../../../settings/group"
 import { KeyboardSection } from "../../../settings/keyboard-section"
-import { LABEL, ROW } from "../../../settings/row"
+import { cx } from "../../../kit/icons"
+import { ROW, WRAPPED_LABEL } from "../../../settings/row"
 import { drawn } from "../drawing"
 import { OpenPress } from "../open/open"
 import { AppearanceSection } from "../settings/appearance-section"
@@ -12,18 +13,14 @@ import { SettingsSection } from "../settingspage/settingspage"
 
 function Look({ appearance, overlay }: { readonly appearance: Appearances; readonly overlay: OverlaySwitch | null }) {
   return (
-    <>
-      <SettingsCard>
-        <AppearanceSection appearance={appearance} />
-      </SettingsCard>
+    <SettingsCard>
+      <AppearanceSection appearance={appearance} />
       <KeyboardSection overlay={overlay} />
-      <SettingsCard>
-        <div className={ROW}>
-          <span className={LABEL}>Every part Tend draws with</span>
-          <OpenPress word="The kit" glyph="list" page="kit" />
-        </div>
-      </SettingsCard>
-    </>
+      <div className={cx(ROW, "flex-wrap")}>
+        <span className={WRAPPED_LABEL}>Every part Tend draws with</span>
+        <OpenPress word="The kit" glyph="list" page="kit" />
+      </div>
+    </SettingsCard>
   )
 }
 
@@ -31,7 +28,7 @@ function LookOpened() {
   return (
     <InSettings>
       {({ port }) => (
-        <SettingsSection kind="look">
+        <SettingsSection kind="look" named="seen" note={null}>
           <Look appearance={port.appearance} overlay={port.overlay} />
         </SettingsSection>
       )}

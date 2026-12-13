@@ -1,4 +1,4 @@
-import { decodeWith, getTendy, list, parseBranch, struct, text, whole, type Answer, type Json, type Branch, type Ending, type Tend, type TendyId, type WorktreeLeaving } from "tend"
+import { getTendy, parseBranch, struct, tendyAbove, whole, type Answer, type Json, type Branch, type Ending, type Tend, type TendyId, type WorktreeLeaving } from "tend"
 
 import { client } from "../github/client"
 import { actingOf, UNDRAWN_WORDS } from "./acting"
@@ -15,10 +15,6 @@ export type Known = { readonly key: string; readonly record: PrRecord; readonly 
 export const linkOf = (ref: PrRef): string => `https://github.com/${ref.owner}/${ref.repo}/pull/${ref.number}`
 
 const tendedOf = (ref: PrRef): Tended => ({ owner: ref.owner, repo: ref.repo, number: ref.number, link: linkOf(ref) })
-
-const PULL_LINK = /https:\/\/[^\s/]+\/([^\s/]+)\/([^\s/]+)\/pull\/(\d+)/
-
-const BEFORE_RECORDS = "holders:before"
 
 export const alive = (tend: Tend, tendy: string | null): tendy is TendyId => tendy !== null && getTendy(tend.roster(), tendy as TendyId) !== null
 
@@ -45,26 +41,7 @@ export const known = async (tend: Tend): Promise<readonly Known[]> => {
   return read.flatMap(({ key, kept }) => (kept.kind === "kept" && kept.record.tending !== null ? [{ key, record: kept.record, tending: kept.record.tending }] : []))
 }
 
-const fromBeforeRecords = async (tend: Tend): Promise<readonly string[]> => {
-  if ((await tend.store.get(BEFORE_RECORDS)) === null) {
-    const living = tend.roster().entries.map((entry) => entry.id)
-    await tend.store.update(BEFORE_RECORDS, (now) => now ?? living)
-  }
-  const kept = decodeWith(list(text), await tend.store.get(BEFORE_RECORDS))
-  return kept.kind === "decoded" ? kept.value : []
-}
-
-const tendedByWordsBeforeRecords = async (tend: Tend, tendy: TendyId): Promise<readonly Tended[]> => {
-  if (!(await fromBeforeRecords(tend)).includes(tendy)) return []
-  const found = PULL_LINK.exec(getTendy(tend.roster(), tendy)?.result?.words ?? "")
-  return found === null ? [] : [{ link: found[0], owner: found[1]!, repo: found[2]!, number: Number(found[3]) }]
-}
-
-const tendedAmong = async (tend: Tend, all: readonly Known[], tendy: TendyId): Promise<readonly Tended[]> => {
-  if (!alive(tend, tendy)) return []
-  const mine = all.filter((one) => one.tending.tendy === tendy)
-  return mine.length === 0 ? tendedByWordsBeforeRecords(tend, tendy) : mine.map((one) => tendedOf(one.tending.pull))
-}
+const tendedAmong = (tend: Tend, all: readonly Known[], tendy: TendyId): readonly Tended[] => (alive(tend, tendy) ? all.filter((one) => one.tending.tendy === tendy).map((one) => tendedOf(one.tending.pull)) : [])
 
 export const tendedBy = async (tend: Tend, tendy: TendyId): Promise<readonly Tended[]> => tendedAmong(tend, await known(tend), tendy)
 
@@ -72,8 +49,7 @@ export type Tends = { readonly tendy: TendyId; readonly tended: Tended }
 
 export const allTended = async (tend: Tend): Promise<readonly Tends[]> => {
   const all = await known(tend)
-  const each = await Promise.all(tend.roster().entries.map(async (entry) => (await tendedAmong(tend, all, entry.id)).map((tended) => ({ tendy: entry.id, tended }))))
-  return each.flat()
+  return tend.roster().entries.flatMap((entry) => tendedAmong(tend, all, entry.id).map((tended) => ({ tendy: entry.id, tended })))
 }
 
 export const tendersOf = async (tend: Tend, ref: PrRef): Promise<ReadonlySet<TendyId>> => new Set((await allTended(tend)).filter((one) => sameRef(one.tended, ref)).map((one) => one.tendy))
@@ -102,7 +78,6 @@ const tendedNow = (ref: PrRef, garden: string, tendy: TendyId | null, was: Tendi
 })
 
 export const startTending = async (tend: Tend, ref: PrRef, garden: string, tendy: TendyId | null): Promise<Refused | null> => {
-  await fromBeforeRecords(tend)
   const changed = await changeAt(tend, keyOf(ref), (record) => ({ record: { ...record, tending: tendedNow(ref, garden, tendy, record.tending, keptFixers, null) }, value: null }))
   return changed.kind === "refused" ? changed : null
 }
@@ -253,7 +228,8 @@ const leavingOf = (tend: Tend, me: TendyId, ref: PrRef, tending: Tending | null,
   const tender = tenderOf(tend, tending)
   const mine = nameOf(tend, me)
   if (tender === me) return { kind: "left", tending: leftNow(tending, byTenderWords(mine, why)), told: null }
-  if (tender !== null && getTendy(tend.roster(), tender)?.parent === me) return { kind: "left", tending: leftNow(tending, byHeadWords(mine, nameOf(tend, tender), why)), told: tender }
+  const tenderEntry = tender === null ? null : getTendy(tend.roster(), tender)
+  if (tender !== null && tenderEntry !== null && tendyAbove(tenderEntry) === me) return { kind: "left", tending: leftNow(tending, byHeadWords(mine, nameOf(tend, tender), why)), told: tender }
   if (tender !== null) return denied(`${nameOf(tend, tender)} tends ${named(ref)}: only its tender, or the Tendy whose garden its tender grows in, leaves it alone`)
   if (tending.garden === me) return { kind: "left", tending: leftNow(tending, untendedLeftWords(mine, why)), told: null }
   return denied(`nobody tends ${named(ref)}, and it is kept in ${nameOf(tend, tending.garden as TendyId)}'s garden: only the Tendy at its head leaves it alone`)
@@ -270,6 +246,8 @@ const mayWords = (act: string): string => `only its tender or the person's own p
 const recordedTender = async (tend: Tend, ref: PrRef): Promise<TendyId | null> =>
   (await known(tend)).filter((one) => sameRef(one.tending.pull, ref)).map((one) => tenderOf(tend, one.tending)).find((one) => one !== null) ?? null
 
+const keptGarden = async (tend: Tend, ref: PrRef): Promise<string | null> => (await known(tend)).find((one) => sameRef(one.tending.pull, ref))?.tending.garden ?? null
+
 export const actRefusal = async (tend: Tend, ref: PrRef, act: string): Promise<Refused | null> => {
   const acting = actingOf(tend)
   if (acting.kind === "person") return null
@@ -277,6 +255,8 @@ export const actRefusal = async (tend: Tend, ref: PrRef, act: string): Promise<R
   const me = acting.kind === "tendy" ? acting.tendy : null
   const tender = await recordedTender(tend, ref)
   if (me !== null && tender === me) return null
+  if (me !== null && tender !== null && tend.madeBy.kind === "listener" && getTendy(tend.roster(), tender)?.parent === me) return null
+  if (me !== null && tender === null && tend.madeBy.kind === "offered" && (await keptGarden(tend, ref)) === me) return null
   if (tender === null) return denied(`nobody tends ${named(ref)}, and ${mayWords(act)}: take it first with pr.take`)
   const name = nameOf(tend, tender)
   return denied(`${name} tends ${named(ref)}, and ${mayWords(act)}: write to ${name} with messages.mail`)
@@ -292,7 +272,7 @@ const backHome = async (tend: Tend, me: TendyId, ref: PrRef): Promise<Refused | 
   const tending = (await known(tend)).find((one) => sameRef(one.tending.pull, ref))?.tending ?? null
   const tender = tenderOf(tend, tending)
   const entry = tender === null ? null : getTendy(tend.roster(), tender)
-  if (tending === null || entry === null || (entry.id !== me && entry.parent !== me)) return null
+  if (tending === null || entry === null || (entry.id !== me && tendyAbove(entry) !== me)) return null
   if (tending.branch === null && (await standsOffAnyTake(tend, ref, entry.id))) return null
   const landing = await landingOf(tend, ref)
   if (landing.kind === "unread" && tending.branch === null) return { kind: "refused", refusing: "unreachable", why: `${named(ref)} is not left alone: ${landing.why}` }
@@ -306,7 +286,7 @@ export const LEAVE_FOR = "pr.leaveFor"
 
 const wroteOf = (answer: Answer): Wrote => (answer.kind === "done" ? wrote(answer.done as { readonly [field: string]: Json }) : { kind: "refused", refusing: refusingOf(answer), why: whyOf(answer) })
 
-const machinesBelow = (tend: Tend, me: TendyId): readonly string[] => [...new Set(tend.roster().entries.filter((one) => one.parent === me && one.machine !== tend.machine).map((one) => one.machine as string))]
+const machinesBelow = (tend: Tend, me: TendyId): readonly string[] => [...new Set(tend.roster().entries.filter((one) => tendyAbove(one) === me && one.machine !== tend.machine).map((one) => one.machine as string))]
 
 type Asked = { readonly machine: string; readonly answer: Answer }
 

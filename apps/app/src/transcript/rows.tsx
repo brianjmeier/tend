@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react"
 
-import { ABOUT_NOTHING, aboutKept, decodeWith, fileEdits, GIVE_CALL, isImage, isRecord, letterFrom, letterFromWords, longMessageOf, MAIL_CALL, NO_EDITS, onWords, receiptIn, roleNameOf, TendyId, type Called, type SentMail, type CardNaming, type KeptProgram, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type MailAbout, type CommentAbout, type On, type OpenItem, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
+import { aboutKept, decodeWith, fileEdits, GIVE_CALL, isFyi, isImage, isRecord, letterFrom, letterFromWords, longMessageOf, MAIL_CALL, NO_EDITS, onWords, receiptIn, roleNameOf, TendyId, type Called, type SentMail, type CardNaming, type KeptProgram, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type LetterFrom, type MailAbout, type CommentAbout, type On, type OpenItem, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
 import { routeWords } from "../composer/composer"
 import { ProgramMark } from "../kit/program-mark"
 import { cx, Icon, type IconName } from "../kit/icons"
@@ -36,10 +36,10 @@ const plainOf = (line: string): string => PLAIN_MARKS.reduce((text, [mark, kept]
 
 const gistOf = (body: string): string => plainOf(body.split("\n").find((line) => line.trim() !== "")?.trim() ?? "")
 
-function Party({ from, nameOf }: { readonly from: Hand; readonly nameOf: NameOf }) {
+function Party({ from, nameOf }: { readonly from: LetterFrom; readonly nameOf: NameOf }) {
   const { tendies } = useWords()
   if (from.kind === "tendy") return <TendyChip tendy={{ id: from.tendy, name: nameOf(from) }} open={tendies.open} stands="in words" />
-  return <span className="text-ink">{letterFromWords(letterFrom(from, ABOUT_NOTHING), { person: "you", tendy: (tendy) => nameOf({ kind: "tendy", tendy }) })}</span>
+  return <span className="text-ink">{letterFromWords(from, { person: "you", tendy: (tendy) => nameOf({ kind: "tendy", tendy }) })}</span>
 }
 
 const NO_CAPTION: Caption = { kind: "none" }
@@ -246,7 +246,7 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
       return action
     case "nothing":
       return (
-        <FoldedTurn icon="inbox" verb="Message from" party={<Party from={from} nameOf={nameOf} />} gist={gistOf(words)} action={action} open={open} onToggle={toggle}>
+        <FoldedTurn icon="inbox" verb="Message from" party={<Party from={letterFrom(from, shown)} nameOf={nameOf} />} gist={gistOf(words)} action={action} open={open} onToggle={toggle}>
           <Markdown text={words} drawnIn="row" />
         </FoldedTurn>
       )
@@ -274,8 +274,9 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
         </FoldedTurn>
       )
     case "fyi":
+    case "code":
       return (
-        <FoldedTurn icon="inbox" verb="FYI from" party={<Party from={from} nameOf={nameOf} />} gist={gistOf(words)} action={action} open={open} onToggle={toggle}>
+        <FoldedTurn icon="inbox" verb={isFyi(shown) ? "FYI from" : "Message from"} party={<Party from={letterFrom(from, shown)} nameOf={nameOf} />} gist={gistOf(words)} action={action} open={open} onToggle={toggle}>
           <Markdown text={words} drawnIn="row" />
         </FoldedTurn>
       )

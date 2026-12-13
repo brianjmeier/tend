@@ -104,7 +104,7 @@ const judged = (question) => new Promise((answer) => {
   }, PATIENCE_MS)
   try {
     accessSync(HOOK.command, constants.X_OK)
-    child = spawn(HOOK.command, HOOK.args, { stdio: ["pipe", "pipe", "pipe"] })
+    child = spawn(HOOK.command, HOOK.args, { cwd: RUN_FOLDER, stdio: ["pipe", "pipe", "pipe"] })
     child.stdout.on("data", (chunk) => { said += chunk })
     child.stderr.on("data", (chunk) => { complained += chunk })
     child.stdin.on("error", () => {})
@@ -117,7 +117,7 @@ const judged = (question) => new Promise((answer) => {
 })
 `
 
-export const addOn = (server: string, mcp: McpServer, hook: Hook, guidance: string, patienceMs: number): string => {
+export const addOn = (server: string, mcp: McpServer, hook: Hook, runFolder: string, guidance: string, patienceMs: number): string => {
   const reach = { command: mcp.command, args: mcp.args, env: Object.keys(mcp.env) }
   return [
     `import { spawn } from "node:child_process"`,
@@ -126,7 +126,8 @@ export const addOn = (server: string, mcp: McpServer, hook: Hook, guidance: stri
     `const SERVER = ${JSON.stringify(server)}`,
     `const MCP = ${JSON.stringify(reach)}`,
     `const HOOK = ${JSON.stringify({ command: hook.command, args: hook.args })}`,
-    `const OWN_TOOLS = ${JSON.stringify(`mcp__${server}__`)}`,
+    `const RUN_FOLDER = ${JSON.stringify(runFolder)}`,
+    `const OWN_TOOLS =${JSON.stringify(`mcp__${server}__`)}`,
     `const GATE_SAYS = ${JSON.stringify(GATE_SAYS)}`,
     `const PATIENCE_MS = ${JSON.stringify(patienceMs)}`,
     `const LAST_REPLY_KEY = ${JSON.stringify(LAST_REPLY_KEY)}`,
@@ -163,7 +164,7 @@ export const prepare = async (world: World, plan: LaunchPlan, hook: Hook, server
   if (fresh !== null) return fresh
   const extension = `${plan.folder}/${ADD_ON}`
   const guidance = renderGuidance(plan.guidance, toolsAt(server))
-  const wrote = await written(world, extension, addOn(server, plan.mcp, hook, guidance, ADD_ON_PATIENCE_MS))
+  const wrote = await written(world, extension, addOn(server, plan.mcp, hook, plan.folder, guidance, ADD_ON_PATIENCE_MS))
   if (wrote !== null) return wrote
   const skills: string[] = []
   for (const skill of plan.skills) {

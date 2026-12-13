@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
-import type { Garden } from "tend/testing"
+import { defineToolkit, doneAll } from "tend"
+import { garden, type Garden } from "tend/testing"
 
-import { answer, detail, detailOf, drive, ends, flush, head, heads, itemsOf, kindOf, listPage, ok, planted, pull, pulls, status, why } from "./fixtures"
+import { answer, detail, detailOf, drive, ends, flush, head, heads, itemsOf, kindOf, listPage, ok, picks, planted, pull, pulls, signedIn, status, why } from "./fixtures"
 import github from "./index"
 import { caughtUp, DETAIL_STALL_MS } from "./pulls"
 
@@ -29,7 +30,7 @@ describe("a pass", () => {
     expect(first.readAt).toBe("2026-01-05T09:00:00.000Z")
   })
 
-  test("the facts kept between passes sit under keys a build that reads no checks never opens", async () => {
+  test("a pass leaves no facts in the toolkit's durable state, so none can outlive their ten minutes there whether or not github.pulls runs again", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
     const http = g.world.http
@@ -38,10 +39,62 @@ describe("a pass", () => {
     answer(http, detail(2, 1))
     await pulls(tend)
 
-    const kept = (await g.keys("github")).filter((key) => key.includes("#"))
+    expect(await g.keys("github")).toEqual(["budget"])
+  })
 
-    expect(kept.filter((key) => key.startsWith("detail:"))).toEqual([])
-    expect(kept.length).toBe(2)
+  test("facts an earlier build kept in durable state are removed the first time a pass runs, for every repository", async () => {
+    const earlier = defineToolkit({
+      id: "github",
+      name: "GitHub",
+      needs: github.needs,
+      results: [],
+      settings: [],
+      secrets: [],
+      tools: {
+        pulls: {
+          says: "Kept facts as an earlier build did.",
+          input: { owner: "string", repo: "string" },
+          onlyReads: true,
+          call: async (tend) => {
+            await tend.store.put("facts:o/r#1", { listed: {}, at: 0, facts: {} })
+            await tend.store.put("facts:acme/kettle#7", { listed: {}, at: 0, facts: {} })
+            await tend.store.put("detail:acme/kettle#3", { listed: {}, at: 0, facts: {} })
+            return doneAll({ items: [], spent: 0 })
+          },
+        },
+      },
+      listens: [],
+      words: {}, publishes: {},
+      base: false,
+      supervises: null,
+      skills: [],
+      components: {},
+      ended: async () => {},
+    })
+    const g = garden({ toolkits: [earlier], roles: [picks("lander")] })
+    signedIn(g.world.processes, "t0ken")
+    const tend = g.wear("lander")
+    await pulls(tend)
+    expect(await g.keys("github")).toEqual(["detail:acme/kettle#3", "facts:acme/kettle#7", "facts:o/r#1"])
+    g.swap({ kind: "toolkit", toolkit: github })
+    answer(g.world.http, listPage([[1, 1]]))
+    answer(g.world.http, detail(1, 1))
+
+    expect(heads(itemsOf(await pulls(tend)))).toEqual([head(1, 1)])
+    expect(await g.keys("github")).toEqual(["budget"])
+  })
+
+  test("facts kept in one daemon's memory are not seen by another's", async () => {
+    const first = planted("t0ken")
+    answer(first.world.http, listPage([[1, 1]]))
+    answer(first.world.http, detail(1, 1))
+    await pulls(first.wear("lander"))
+    const second = planted("t0ken")
+    answer(second.world.http, listPage([[1, 1]]))
+    answer(second.world.http, detail(1, 1))
+
+    expect(heads(itemsOf(await pulls(second.wear("lander"))))).toEqual([head(1, 1)])
+    expect(second.world.http.sent().length).toBe(2)
   })
 
   test("an unchanged pull request whose detail is under ten minutes old is not read again", async () => {
@@ -93,6 +146,26 @@ describe("a pass", () => {
     await pulls(tend)
 
     expect(http.sent().length).toBe(2 + 2)
+  })
+
+  test("a detail ten minutes old whose fresh read fails is answered from the kept copy, read when that copy was read", async () => {
+    const g = planted("t0ken")
+    const tend = g.wear("lander")
+    const http = g.world.http
+    answer(http, listPage([[1, 1]]))
+    answer(http, detail(1, 1))
+    await pulls(tend)
+    g.clock.advance(10 * MINUTE)
+    answer(http, listPage([[1, 1]]))
+    answer(http, status(200, [], '{"data": {"repository": '))
+
+    const items = itemsOf(await pulls(tend))
+
+    expect(heads(items)).toEqual([head(1, 1)])
+    const kept = items[0]
+    if (kept?.item !== "read") throw new Error("the kept copy was not answered")
+    expect(kept.readAt).toBe("2026-01-05T09:00:00.000Z")
+    expect(caughtUp(kept, "2026-01-05T09:05:00.000Z")).toBe(false)
   })
 
   test("one pull request whose read fails is one failed item naming why, and the others are answered", async () => {

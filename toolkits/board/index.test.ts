@@ -33,6 +33,7 @@ const refusedListed = defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 
@@ -206,6 +207,7 @@ describe("board.draw", () => {
       supervises: null,
       skills: [],
       components: {},
+      results: [],
       ended: async () => {},
     })
     const g = garden({ toolkits: [board, lamp], roles: [role("blind", [])] })
@@ -327,6 +329,7 @@ describe("board.add and board.show", () => {
       supervises: null,
       skills: [],
       components: { kind: { params: ["kind"], regions: [{ id: "list", title: null, component: "bound-list", source: { name: "shelf.kept", params: { kind: "{kind}" } } }] } },
+      results: [],
       ended: async () => {},
     })
     const g = garden({ toolkits: [board, shelf], roles: [role("drawer", ["board.show"])] })
@@ -343,14 +346,14 @@ describe("board.add and board.show", () => {
   })
 
   test("show refuses a name nothing declares by listing the declared ones, at most twelve with a count of the rest, and tells a name with no toolkit the <toolkit>.<name> form", async () => {
-    const many = defineToolkit({ id: "many", name: "Many", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: Object.fromEntries(Array.from({ length: 14 }, (_, index) => [`c${String(index).padStart(2, "0")}`, []])), ended: async () => {} })
+    const many = defineToolkit({ id: "many", name: "Many", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: Object.fromEntries(Array.from({ length: 14 }, (_, index) => [`c${String(index).padStart(2, "0")}`, []])), results: [], ended: async () => {} })
     const g = garden({ toolkits: [board, many], roles: [role("drawer", ["board.show"])] })
     const drawer = g.wear("drawer")
     const unknown = await drawer.call("board.show", { region: "elsewhere", title: "Elsewhere", component: "board.hom" })
     const bare = await drawer.call("board.show", { region: "bare", title: "Bare", component: "home" })
     const declared = Object.keys(board.components).length + 14
     expect([whyOf(unknown), whyOf(bare)]).toEqual([
-      `The proposal does not apply: Region "elsewhere": no loaded toolkit declares the component "board.hom": the components declared are board.home, board.garden, board.blank, board.agent, board.code-tendy, board.lead, many.c00, many.c01, many.c02, many.c03, many.c04, many.c05, and ${declared - 12} more.`,
+      `The proposal does not apply: Region "elsewhere": no loaded toolkit declares the component "board.hom": the components declared are board.home, board.garden, board.blank, board.agent, board.code-tendy, board.lead, board.snoozed, many.c00, many.c01, many.c02, many.c03, many.c04, and ${declared - 12} more.`,
       'component "home" names no toolkit: a component a toolkit declares is written <toolkit>.<name>, as board.garden',
     ])
     expect(g.board(tendyOf(drawer.caller.who)).proposals).toEqual([])
@@ -648,6 +651,17 @@ describe("board.component", () => {
     expect([regionsOf(peer), whyOf(nobody)]).toEqual([g.board(tendyOf(blind.caller.who)).template.regions, "no Tendy you can see is called nobody-here: name one as garden.peers lists it, or yourself"] as never)
   })
 
+  test("the Backyard's Tendy reads the board of a garden sleeping in it, and the Tendy whose garden it grew in still does", async () => {
+    const g = planted()
+    const m = g.wear("drawer")
+    const yard = g.wear("drawer")
+    const sleeping = tendyOf(g.wear("blind").caller.who)
+    const entry = g.roster.roster().entries.find((one) => one.id === sleeping)!
+    g.roster.put({ ...entry, parent: tendyOf(yard.caller.who), snooze: { kind: "snoozed", until: "2026-12-14T09:00:00.000Z" as never, with: sleeping, grewIn: tendyOf(m.caller.who) } })
+    const shown = g.board(sleeping).template.regions
+    expect([regionsOf(await yard.call("board.component", { tendy: sleeping })), regionsOf(await m.call("board.component", { tendy: sleeping }))]).toEqual([shown, shown] as never)
+  })
+
   test("its words make it the call that reads a board's regions, and add and show send a Tendy there first", () => {
     const first = "Read your board's regions first with board.component, naming yourself: never guess a region's name."
     expect([board.tools.component.says.startsWith("Answers the regions of a board as it shows now: call it naming yourself before you propose a change to your own board."), [board.tools.add, board.tools.show].map((tool) => tool.says.includes(first))]).toEqual([true, [true, true]])
@@ -684,10 +698,10 @@ describe("admission", () => {
 })
 
 describe("the board toolkit's components", () => {
-  test("holds the five boards a Tendy starts from, each region for region the board main started it from, Home's and a garden's with the databases held in their tree below and Home's with the refused calls, and a lead's, whose regions are Home's and a canvas", () => {
+  test("holds the five boards a Tendy starts from, each region for region the board main started it from, Home's and a garden's with the databases held in their tree below and Home's with the refused calls, a lead's, whose regions are Home's and a canvas, and the Backyard's snoozed board", () => {
     const names = ["home", "garden", "blank", "agent", "code-tendy"] as const
     const held = { home: [DATABASES, SAFETY_ON], garden: [DATABASES], blank: [], agent: [], "code-tendy": [] } as const
-    expect(Object.keys(board.components)).toEqual([...names, "lead"])
+    expect(Object.keys(board.components)).toEqual([...names, "lead", "snoozed"])
     names.forEach((name) => expect([name, board.components[name]?.regions]).toEqual([name, [...MAIN_REGIONS[name], ...held[name]]] as never))
     const canvas = { id: "canvas", title: null, component: "canvas", source: { name: "garden.canvas", params: {} } }
     expect(board.components.lead?.regions).toEqual([...MAIN_REGIONS.home, DATABASES, SAFETY_ON, canvas] as never)
@@ -699,8 +713,8 @@ describe("the board toolkit's components", () => {
     expect(await leader.call("board.page", { region: "canvas", page: "sketch", markdown: "# Something random" })).toEqual(pagedAnswer("sketch", "canvas"))
   })
 
-  test("ships a template for Home, a lead and a garden, each a description the kit draws with no problems", () => {
-    expect(Object.keys(board.templates)).toEqual(["home", "garden", "lead"])
+  test("ships a template for Home, a lead, a garden and the Backyard, each a description the kit draws with no problems", () => {
+    expect(Object.keys(board.templates)).toEqual(["home", "garden", "lead", "snoozed"])
     Object.values(board.templates).forEach((text) => expect(problemsIn(text)).toEqual([]))
   })
 })
@@ -856,7 +870,7 @@ describe("board.note", () => {
     expect([kindOf(digit), digit.kind === "refused" && digit.refusal.why, text()]).toEqual(["invalid", 'the name "482-reads" is not a note\'s name: name a note with small letters and digits, its words joined by - and the first begun with a letter, as plan or pr-482-reads', before] as never)
   })
 
-  const GRAPH = 'Graph("Who reads the list", [["rule", "Read rule", "Only hosts read it", "", ""], ["page", "Event page", "", "", ""]], [["rule", "page", "used by"]])'
+  const GRAPH = 'Graph("Who reads the list", [["rule", "Read rule", "Only hosts read it", "", "", ""], ["page", "Event page", "", "", "", ""]], [["rule", "page", "used by"]])'
 
   test("draws single-line and multi-statement composed notes, auto-namespaces helpers, and unnote cleans up every helper", async () => {
     const { noter, text } = noting()
@@ -918,7 +932,7 @@ describe("board.note", () => {
     const chrome = await noter.call("board.note", { ...PLAN, statements: "Head([Strips()])" })
     const ascii = await noter.call("board.note", { ...PLAN, statements: 'Markdown("┌───┐\\n│ A │\\n└───┘")' })
     const named = await noter.call("board.note", { ...PLAN, statements: "page" })
-    const twice = await noter.call("board.note", { ...PLAN, statements: 'Graph("G", [["a", "A", "", "", ""], ["b", "B", "", "", ""]], [["a", "b", ""], ["a", "b", ""]])' })
+    const twice = await noter.call("board.note", { ...PLAN, statements: 'Graph("G", [["a", "A", "", "", "", ""], ["b", "B", "", "", "", ""]], [["a", "b", ""], ["a", "b", ""]])' })
     expect([
       [chrome, ascii, named, twice].map(kindOf),
       whyOf(chrome).includes("is not a note part"),

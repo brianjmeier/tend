@@ -33,7 +33,7 @@ test("the archive opened from Jump lists what tendies.archived answers, and Read
     head: [within(panel()).getByText("Archive", { selector: "[data-page-title]" }).textContent, within(panel()).getByText("4 archived").textContent],
     rows: rows.map((row) => [...row.querySelectorAll("[data-archive-why], [data-archive-meta], [data-archive-not-kept]")].map((line) => line.textContent)),
     presses: rows.map((row) => within(row).getAllByRole("button").map(glyphed)),
-    search: within(panel()).getByRole("textbox", { name: "Search the archive" }).getAttribute("placeholder"),
+    search: within(panel()).getByRole("searchbox", { name: "Search the archive" }).getAttribute("placeholder"),
     calls: callsTo("tendies.archived"),
   }).toEqual({
     tab: "Archive",

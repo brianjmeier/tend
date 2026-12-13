@@ -40,9 +40,9 @@ export const proposalTrouble = (name: string, link: string, rounds: number, prop
     {
       question: `Where should ${name} take the advisor's design?`,
       options: [
-        { label: "Here", consequence: `${name} builds the design on ${link} before it fixes anything more.`, lean: true, whole: null },
-        { label: "Later", consequence: `${name} lands ${link} as it is, and the design is work of its own after it.`, lean: false, whole: null },
-        { label: "Wider", consequence: "The design reaches past this pull request, and you take it up across the work it touches.", lean: false, whole: null },
+        { label: "Here", consequence: `${name} builds the design on ${link} before it fixes anything more.`, lean: true, whole: null, call: null },
+        { label: "Later", consequence: `${name} lands ${link} as it is, and the design is work of its own after it.`, lean: false, whole: null, call: null },
+        { label: "Wider", consequence: "The design reaches past this pull request, and you take it up across the work it touches.", lean: false, whole: null, call: null },
       ],
       several: false,
     },
@@ -344,5 +344,6 @@ export default defineToolkit({
   },
   skills: [],
   components: {},
+  results: [],
   ended,
 })

@@ -1,6 +1,6 @@
 import { decodeWith, defineRole, flag, isRecord, json, list, nullable, outcomeOf, refusal, struct, text, valueOf, whole, words, type Answer, type Decoder, type Got, type Json, type Outcome, type Tend } from "tend"
 
-const FIXING = `Treat every finding as a hypothesis: check it against the code before you change anything, then test and typecheck what you touched. Answer each where it was made, with \`pr.reply\` and its outcome: fixed, with the commit that fixed it; left as it is, with why it does not hold; or asked, when it is the person's call. Tend writes each reply's opening, so write only what follows it, in plain words. When every finding is answered, leave your result with \`garden.leaveResult\`: in its words the link, the head commit and what you changed.
+const FIXING = `Treat every finding as a hypothesis: check it against the code before you change anything, then test and typecheck what you touched. Answer each on your pull request where it was made, with \`pr.reply\` and its outcome: fixed, with the commit that fixed it; left as it is, with why it does not hold; or asked, when it is the person's call. Tend writes each reply's opening, so write only what follows it, in plain words. When every finding is answered, leave your result with \`garden.leaveResult\`: in its words the link, the head commit and what you changed.
 
 A round with nothing to change leaves the head as it is: no rebase, squash, amend or push. A squash the person asks for is a change. Rebase or force-push only for a conflict, a stacked base that moved, a rebase GitHub refused or a squash the person asks for, never because the branch is behind its base.`
 
@@ -19,6 +19,14 @@ export const TOLD = "fixer.told"
 export const ENDED_TOLD = "fixer.ended"
 
 export const NOTHING_TOLD = "fixer.toldNothing"
+
+export const LANDING_TOLD = "fixer.landing"
+
+export const LOOK_FROM = "fixer.lookFrom"
+
+export const LOOK_STARTS_WITHIN_MS = 20_000
+
+export const OPINIONS_TOLD = "fixer.opinions"
 
 type PullRequest = { readonly link: string; readonly owner: string; readonly repo: string; readonly number: number }
 
@@ -47,6 +55,22 @@ const mergedEnd = struct<Extract<Ended, { readonly kind: "merged" }>>({ kind: wo
 const closedEnd = struct<Extract<Ended, { readonly kind: "closed" }>>({ kind: words(["closed"]), at: nullable(text), toldByItsBlocks: flag })
 
 const ended: Decoder<Ended | null> = nullable({ decode: (value, where, refuse) => (isRecord(value) && value.kind === "closed" ? closedEnd.decode(value, where, refuse) : mergedEnd.decode(value, where, refuse)) })
+
+type Landing = { readonly kind: "lands" } | { readonly kind: "decision"; readonly why: string }
+
+const landsNow = struct<Extract<Landing, { readonly kind: "lands" }>>({ kind: words(["lands"]) })
+
+const decisionNow = struct<Extract<Landing, { readonly kind: "decision" }>>({ kind: words(["decision"]), why: text })
+
+const landing: Decoder<Landing | null> = nullable({ decode: (value, where, refuse) => (isRecord(value) && value.kind === "decision" ? decisionNow.decode(value, where, refuse) : landsNow.decode(value, where, refuse)) })
+
+type Approval = { readonly by: string; readonly head: string }
+
+type Dismissed = { readonly review: string; readonly of: string; readonly by: string; readonly was: "approval" | "change request" }
+
+type Opinions = { readonly approvals: readonly Approval[]; readonly dismissals: readonly Dismissed[] }
+
+const opinions = struct<Opinions>({ approvals: list(struct<Approval>({ by: text, head: text })), dismissals: list(struct<Dismissed>({ review: text, of: text, by: text, was: words(["approval", "change request"]) })) })
 
 const pullRequest = struct<PullRequest>({ link: text, owner: text, repo: text, number: whole })
 
@@ -102,10 +126,30 @@ const ownPullRequests = async (tend: Tend): Promise<readonly PullRequest[] | nul
   return tended.value.length === 0 ? null : tended.value
 }
 
+const fromFirst = (pulls: readonly PullRequest[], from: Json): readonly PullRequest[] => {
+  const at = pulls.findIndex((one) => one.link === from)
+  return at <= 0 ? pulls : [...pulls.slice(at), ...pulls.slice(0, at)]
+}
+
+const firstUnlooked = async (tend: Tend, order: readonly PullRequest[], outcomes: Outcome[]): Promise<PullRequest | null> => {
+  const clock = tend.world.clock
+  const started = clock.now()
+  const active = new Set(order.map((one) => one.link))
+  for (const [at, pull] of order.entries()) {
+    if (at > 0 && clock.now() - started >= LOOK_STARTS_WITHIN_MS) return pull
+    outcomes.push(await tellOwed(tend, pull, active))
+  }
+  return null
+}
+
 const tellAllOwed = async (tend: Tend, pulls: readonly PullRequest[]): Promise<Outcome> => {
+  const from = await tend.store.get(LOOK_FROM)
   const outcomes: Outcome[] = []
-  for (const pull of pulls) outcomes.push(await tellOwed(tend, pull))
-  return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED
+  const left = await firstUnlooked(tend, fromFirst(pulls, from), outcomes)
+  const next = left === null ? null : left.link
+  const kept = next === from ? null : await tend.store.put(LOOK_FROM, next)
+  const unkept: Outcome = { kind: "failed", refusal: refusal("unreachable", "the Fixer could not keep which pull request its next look starts at") }
+  return outcomes.find((outcome) => outcome.kind !== "settled") ?? (kept === null || kept.kind === "written" ? SETTLED : unkept)
 }
 
 const debtsOf = (owed: Json): Got<readonly Debt[]> => {
@@ -136,7 +180,7 @@ const named = (pull: PullRequest, told: readonly string[], now: readonly Finding
   return told.filter((entry) => !entry.startsWith(`${pull.link} `) || current.has(entry) || stands(pull, entry, standing))
 }
 
-const tellOnce = async <T extends Finding>(tend: Tend, pull: PullRequest, key: string, now: readonly T[], standing: readonly string[], tell: (untold: readonly T[]) => Promise<Answer>, unkept: string): Promise<Outcome> => {
+const tellOnce = async <T extends Finding>(tend: Tend, pull: PullRequest, active: ReadonlySet<string>, key: string, now: readonly T[], standing: readonly string[], tell: (untold: readonly T[]) => Promise<Answer>, unkept: string): Promise<Outcome> => {
   const told = await toldOf(tend, key)
   const still = named(pull, adopted(pull, told, now), now, standing)
   const untold = now.filter((one) => !still.includes(toldEntry(pull, one)))
@@ -145,11 +189,13 @@ const tellOnce = async <T extends Finding>(tend: Tend, pull: PullRequest, key: s
     const sent = await tell(untold)
     if (sent.kind !== "done") return outcomeOf(sent)
   }
-  const kept = await tend.store.put(key, [...still, ...untold.map((one) => toldEntry(pull, one))].slice(-TOLD_AT_MOST))
+  const all = [...still, ...untold.map((one) => toldEntry(pull, one))]
+  const keep = all.filter((line, at) => at >= all.length - TOLD_AT_MOST || active.has(line.slice(0, line.indexOf(" "))))
+  const kept = await tend.store.put(key, keep)
   return kept.kind === "written" ? SETTLED : { kind: "failed", refusal: refusal("unreachable", unkept) }
 }
 
-const tellOwed = async (tend: Tend, pull: PullRequest): Promise<Outcome> => {
+const tellOwed = async (tend: Tend, pull: PullRequest, active: ReadonlySet<string>): Promise<Outcome> => {
   if (tend.caller.who.kind !== "tendy") return SETTLED
   const asked = await tend.call("pr.owes", { owner: pull.owner, repo: pull.repo, number: pull.number })
   const owed = valueOf(asked, "owed", json)
@@ -164,12 +210,32 @@ const tellOwed = async (tend: Tend, pull: PullRequest): Promise<Outcome> => {
   const end = valueOf(asked, "ended", ended)
   const standing = valueOf(asked, "standing", list(text))
   if (standing.kind !== "value") return outcomeOf(standing)
+  const heard = valueOf(asked, "opinions", opinions)
+  if (heard.kind !== "value") return outcomeOf(heard)
   if (end.kind !== "value") return outcomeOf(end)
   if (end.value !== null) return tellEnded(tend, pull, end.value)
-  const letter = await tellDebts(tend, pull, head.value, debts.value, standing.value)
-  const quiet = read.value === null ? SETTLED : await tellNothing(tend, pull, read.value.readAsNothing, standing.value)
+  const lands = valueOf(asked, "landing", landing)
+  if (lands.kind !== "value") return outcomeOf(lands)
+  const letter = await tellDebts(tend, pull, active, head.value, debts.value, standing.value)
+  const said = await tellOpinions(tend, pull, active, head.value, heard.value)
+  const quiet = read.value === null ? SETTLED : await tellNothing(tend, pull, active, read.value.readAsNothing, standing.value)
+  const landed = debts.value.length === 0 && lands.value !== null ? await tellLanding(tend, pull, head.value, lands.value) : SETTLED
   if (handed !== null && handed.kind !== "done") return outcomeOf(handed)
-  return letter.kind === "settled" ? quiet : letter
+  return [letter, said, quiet, landed].find((outcome) => outcome.kind !== "settled") ?? SETTLED
+}
+
+const approvalTold = (pull: PullRequest, head: string, one: Approval): Finding =>
+  one.head === head
+    ? { id: `approved:${one.by}:${one.head}`, to: one.by, why: `${one.by} approved ${pull.link} at ${short(one.head)}.` }
+    : { id: `moved:${one.by}:${one.head}`, to: one.by, why: `${one.by} approved ${pull.link} at ${short(one.head)}, and its head has moved since.` }
+
+const dismissalTold = (pull: PullRequest, one: Dismissed): Finding => ({ id: `dismissed:${one.review}`, to: one.by, why: `${one.by} dismissed ${one.of}'s ${one.was} on ${pull.link}.` })
+
+const tellOpinions = async (tend: Tend, pull: PullRequest, active: ReadonlySet<string>, head: string, now: Opinions): Promise<Outcome> => {
+  if (tend.caller.who.kind !== "tendy") return SETTLED
+  const me = tend.caller.who.tendy
+  const heard = [...now.approvals.map((one) => approvalTold(pull, head, one)), ...now.dismissals.map((one) => dismissalTold(pull, one))]
+  return tellOnce(tend, pull, active, OPINIONS_TOLD, heard, [], (untold) => tend.call("messages.mail", { to: me, body: untold.map((one) => one.why).join("\n") }), "the Fixer was told who approved or dismissed a review on its pull request, and could not keep that it was told")
 }
 
 const atWords = (at: string | null): string => (at === null ? "" : ` at ${at}`)
@@ -190,16 +256,32 @@ const tellEnded = async (tend: Tend, pull: PullRequest, end: Ended): Promise<Out
   return written.kind === "written" ? SETTLED : { kind: "failed", refusal: refusal("unreachable", `the Fixer was told ${pull.link} ended, and could not keep that it was told`) }
 }
 
-const tellNothing = async (tend: Tend, pull: PullRequest, found: readonly Finding[], standing: readonly string[]): Promise<Outcome> => {
-  if (tend.caller.who.kind !== "tendy") return SETTLED
-  const me = tend.caller.who.tendy
-  return tellOnce(tend, pull, NOTHING_TOLD, found, standing, (untold) => tend.call("messages.fyi", { to: me, body: nothingFyi(pull, untold) }), "the Fixer was told what was read as needing nothing, and could not keep that it was told")
+const landingWords = (pull: PullRequest, head: string, lands: Landing): string => {
+  const opening = `Your pull request ${pull.link} at ${short(head)} owes nothing, and`
+  return lands.kind === "lands" ? `${opening} every gate to land it passes. Tend merges nothing by itself.` : `${opening} one thing that is not yours to clear stands before it lands: ${lands.why}.`
 }
 
-const tellDebts = async (tend: Tend, pull: PullRequest, head: string, debts: readonly Debt[], standing: readonly string[]): Promise<Outcome> => {
+const tellLanding = async (tend: Tend, pull: PullRequest, head: string, lands: Landing): Promise<Outcome> => {
+  if (tend.caller.who.kind !== "tendy") return SETTLED
+  const entry = `${pull.link} ${head} ${lands.kind}`
+  const told = await toldOf(tend, LANDING_TOLD)
+  if (told.includes(entry)) return SETTLED
+  const mailed = await tend.call("messages.mail", { to: tend.caller.who.tendy, body: landingWords(pull, head, lands) })
+  if (mailed.kind !== "done") return outcomeOf(mailed)
+  const written = await tend.store.put(LANDING_TOLD, [...told, entry].slice(-TOLD_AT_MOST))
+  return written.kind === "written" ? SETTLED : { kind: "failed", refusal: refusal("unreachable", `the Fixer was told where ${pull.link} stands for landing, and could not keep that it was told`) }
+}
+
+const tellNothing = async (tend: Tend, pull: PullRequest, active: ReadonlySet<string>, found: readonly Finding[], standing: readonly string[]): Promise<Outcome> => {
   if (tend.caller.who.kind !== "tendy") return SETTLED
   const me = tend.caller.who.tendy
-  return tellOnce(tend, pull, TOLD, debts, standing, async (untold) => tend.call("messages.mail", { to: me, body: await owedLetter(tend, pull, head, untold) }), "the Fixer was told what its pull request owes, and could not keep that it was told")
+  return tellOnce(tend, pull, active, NOTHING_TOLD, found, standing, (untold) => tend.call("messages.fyi", { to: me, body: nothingFyi(pull, untold) }), "the Fixer was told what was read as needing nothing, and could not keep that it was told")
+}
+
+const tellDebts = async (tend: Tend, pull: PullRequest, active: ReadonlySet<string>, head: string, debts: readonly Debt[], standing: readonly string[]): Promise<Outcome> => {
+  if (tend.caller.who.kind !== "tendy") return SETTLED
+  const me = tend.caller.who.tendy
+  return tellOnce(tend, pull, active, TOLD, debts, standing, async (untold) => tend.call("messages.mail", { to: me, body: await owedLetter(tend, pull, head, untold) }), "the Fixer was told what its pull request owes, and could not keep that it was told")
 }
 
 export default defineRole({
@@ -222,6 +304,7 @@ export default defineRole({
     "pr.askBot",
     "push.push",
     "push.squash",
+    "push.stand",
     "tunnels.tunnel",
     "tunnels.closeTunnel",
     "tunnels.list",
@@ -238,6 +321,9 @@ export default defineRole({
     "board.note",
     "board.erase",
     "board.kit",
+    "board.threads",
+    "board.reply",
+    "board.resolve",
     "messages.ask",
     "messages.revise",
     "messages.withdraw",
@@ -252,6 +338,7 @@ export default defineRole({
     "pr.merge",
     "pr.close",
     "pr.requestReview",
+    "pr.unblock",
     "pr.keepBlocks",
     "pr.train",
     "pr.trainAdd",

@@ -1,4 +1,4 @@
-import { actsFor, askedOn, closest, decodeWith, defineToolkit, doneAll, getTendy, list, refused, struct, text, words, type Answer, type Json, type Roster, type RosterEntry, type Tend, type TendyId, type View, type AskedFar } from "tend"
+import { actsFor, askedOn, closest, decodeWith, defineToolkit, doneAll, getTendy, list, refused, struct, tendyAbove, text, words, type Answer, type Json, type Roster, type RosterEntry, type Tend, type TendyId, type View, type AskedFar } from "tend"
 
 
 export const NAME_AT_MOST = 40
@@ -113,8 +113,9 @@ type Walked = { readonly kind: "walked"; readonly gardens: readonly RosterEntry[
 const walkedUp = (roster: Roster, from: TendyId, below: RosterEntry | null, seen: readonly TendyId[]): Walked => {
   const entry = getTendy(roster, from)
   if (entry === null) return { kind: "lost", why: below === null ? `${from}, the garden this read is for, is not on the roster` : `the garden above ${below.name}, ${from}, is not on the roster` }
-  if (entry.parent === null || seen.includes(entry.parent)) return { kind: "walked", gardens: [entry] }
-  const above = walkedUp(roster, entry.parent, entry, [...seen, from])
+  const up = tendyAbove(entry)
+  if (up === null || seen.includes(up)) return { kind: "walked", gardens: [entry] }
+  const above = walkedUp(roster, up, entry, [...seen, from])
   return above.kind === "walked" ? { kind: "walked", gardens: [entry, ...above.gardens] } : above
 }
 
@@ -348,6 +349,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async (tend, { tendy }) => {
     await tend.store.remove(tendy)
   },

@@ -19,7 +19,7 @@ export const coreSourceOf = (name: string): SourceCatalogue[string] | null => de
 
 const drawing = (name: string): SourceBinding => ({ name: "garden.drawing", params: { drawing: name } })
 
-export type BoardComponentName = "home" | "garden" | "blank" | "agent" | "code-tendy" | "lead"
+export type BoardComponentName = "home" | "garden" | "blank" | "agent" | "code-tendy" | "lead" | "snoozed"
 
 const HOME_REGIONS: readonly Region[] = [
   { id: "gardens", title: "Gardens", component: "gardens", source: own("garden.tendies") },
@@ -49,6 +49,11 @@ export const BOARD_COMPONENTS: Readonly<Record<BoardComponentName, readonly Regi
     { id: "decisions", title: "Decisions", component: "drawn", source: drawing("decisions") },
   ],
   lead: [...HOME_REGIONS, CANVAS_REGION],
+  snoozed: [
+    { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+    { id: "gardens", title: "Snoozed here", component: "tendies-started", source: own("garden.tendies") },
+    { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
+  ],
 }
 
 export const shippedBoard = (name: BoardComponentName): GardenBoard => lockedBoard(structuredClone({ id: `board.${name}`, regions: [...BOARD_COMPONENTS[name]] }))

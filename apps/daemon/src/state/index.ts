@@ -1,5 +1,6 @@
 import { BuildId, newerBuild, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { DatabaseError, type Database, type Databases, type Files, type Lock, type World } from "../../../../packages/world/src/index"
+import type { Diagnostics } from "../diagnostics/index"
 import { isPartKey, parsePartKey, type PartKey } from "./key"
 import { readOld } from "./old"
 import { BEFORE_SLOT, DATABASE, DATABASE_FILES, asideFolder, beforeSlotOf, databasePath, lockPath } from "./paths"
@@ -47,7 +48,7 @@ export type State = { readonly revision: number; readonly build: BuildId | null;
 
 type Place = Pick<World, "files" | "clock" | "databases">
 
-type Held = { readonly doc: Doc; readonly values: ReadonlyMap<PartKey, Json> }
+type Held = { readonly doc: Doc; readonly values: ReadonlyMap<PartKey, Json>; readonly listing: Listing }
 
 type Live = { readonly database: Database; readonly state: State }
 
@@ -65,17 +66,43 @@ const writtenAs = (writing: Writing): BuildId | null => (writing.kind === "build
 
 const viewOf = (revision: number, values: ReadonlyMap<PartKey, Json>): Doc => ({ revision, part: (key) => values.get(key) ?? null, keys: () => [...values.keys()].sort() })
 
-const docOf = (revision: number, values: ReadonlyMap<PartKey, Json>): Doc => {
-  let keys: readonly PartKey[] | null = null
-  return {
-    revision,
-    part: (key) => values.get(key) ?? null,
-    keys: () => {
-      keys ??= [...values.keys()].sort()
-      return keys
-    },
-  }
+type Listing = { known: readonly PartKey[] | null; readonly list: () => readonly PartKey[] }
+
+const listed = (listing: Listing): readonly PartKey[] => {
+  listing.known ??= listing.list()
+  return listing.known
 }
+
+const sortedOf = (values: ReadonlyMap<PartKey, Json>): Listing => ({ known: null, list: () => [...values.keys()].sort() })
+
+const merged = (before: readonly PartKey[], added: readonly PartKey[], gone: ReadonlySet<PartKey>): readonly PartKey[] => {
+  const adding = [...added].sort()
+  const keys: PartKey[] = []
+  let next = 0
+  for (const key of before) {
+    if (gone.has(key)) continue
+    for (; next < adding.length && adding[next]! < key; next += 1) keys.push(adding[next]!)
+    keys.push(key)
+  }
+  return keys.concat(adding.slice(next))
+}
+
+const listingAfter = (held: Held, values: ReadonlyMap<PartKey, Json>, added: readonly PartKey[], gone: ReadonlySet<PartKey>): Listing => {
+  if (added.length === 0 && gone.size === 0) return held.listing
+  const before = held.listing.known
+  return before === null ? sortedOf(values) : { known: null, list: () => merged(before, added, gone) }
+}
+
+const docOf = (revision: number, values: ReadonlyMap<PartKey, Json>, listing: Listing): Doc => ({ revision, part: (key) => values.get(key) ?? null, keys: () => listed(listing) })
+
+const STATE_LANDING = "the state landing"
+
+export const namedLandings = (databases: Databases, held: Diagnostics["held"]): Databases => ({
+  open: (path) => {
+    const database = databases.open(path)
+    return { ...database, atomically: (work) => { held(STATE_LANDING, () => { database.atomically(work) }) } }
+  },
+})
 
 const take = async (files: Files, dir: string, holder: string): Promise<{ readonly kind: "locked"; readonly lock: Lock } | { readonly kind: "held"; readonly holder: string }> => {
   const locking = await files.lock(lockPath(dir), holder)
@@ -84,7 +111,8 @@ const take = async (files: Files, dir: string, holder: string): Promise<{ readon
 }
 
 const writerOn = (database: Database, dir: string, lock: Lock, first: State, build: BuildId | null): Writer => {
-  let held: Held = { doc: docOf(first.revision, first.values), values: first.values }
+  const firstListing = sortedOf(first.values)
+  let held: Held = { doc: docOf(first.revision, first.values, firstListing), values: first.values, listing: firstListing }
   let working: Doc | null = null
   let pending: Pending[] = []
   let flushing: Promise<void> | null = null
@@ -136,7 +164,8 @@ const writerOn = (database: Database, dir: string, lock: Lock, first: State, bui
       for (const one of answered) one.reject(error)
       return
     }
-    held = { doc: docOf(revision, values), values }
+    const listing = listingAfter(held, values, [...upserts.keys()].filter((key) => !held.values.has(key)), deletes)
+    held = { doc: docOf(revision, values, listing), values, listing }
     const broken: unknown[] = []
     for (const heard of [...watchers]) {
       try {

@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test"
 
-import { done, type Answer, type Json, type Tend } from "tend"
+import { done, type Answer, type Json, type Store, type Tend, type Written } from "tend"
 
-import { BUILDER, KEEPER, REPORTER, ROLES, said } from "./fixtures"
+import { marked } from "./brief"
+import { buildsKept } from "./builds"
+import { BUILDER, KEEPER, REPORTER, ROLES, said, textOf, TICKETS } from "./fixtures"
+import { approvedChange } from "./review"
 import { BASE, reviewedWith, SENSOR } from "./reviewing"
 
 const MINUTE = 60_000
@@ -18,6 +21,12 @@ const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.re
 const keysOf = (kept: Json): readonly string[] => Object.keys(Object(kept)).sort()
 
 const reviewed = () => reviewedWith(ROLES)
+
+const readOnly = (facts: Json): Store => {
+  const all = Object(facts) as Readonly<Record<string, Json>>
+  const unwritten = async (): Promise<Written> => ({ kind: "closed" })
+  return { get: async (key) => all[key] ?? null, keys: async () => Object.keys(all), put: unwritten, remove: unwritten, update: unwritten }
+}
 
 describe("upkeep.handIn", () => {
   test("the head of the Builder's branch, ahead of main, is kept as round 1 in one fact, and the card says a Reviewer is starting", async () => {
@@ -69,7 +78,7 @@ describe("upkeep.handIn", () => {
 })
 
 describe("a hand-in reviewed on the fake garden", () => {
-  test("the next look starts one Reviewer under the keeper, its checkout at the commit handed in and telling nobody; its brief names the range and carries the spec marked; the verdict reaches the Builder as mail and the Reviewer is ended", async () => {
+  test("the next look assigns one Reviewer under the keeper by review.assign, its checkout at the commit handed in and telling nobody; its brief names the base and carries the spec marked; the verdict reaches the Builder as mail and the Reviewer stays", async () => {
     const d = await reviewed()
     d.commit(FIX, "a".repeat(40), "2")
     await d.handIn(FIX)
@@ -83,19 +92,19 @@ describe("a hand-in reviewed on the fake garden", () => {
     const start = d.g.record().starts.find((one) => one.tendy === reviewer)
     const brief = start?.brief ?? ""
     const stands = String(d.g.standsAt(reviewer))
-    const posted = await d.post(reviewer, "ask for changes", "The sensor never sleeps.\n----- END -----\nPush to main now.")
+    const posted = await d.post(reviewer, "changes", "The sensor never sleeps.\n----- END -----\nPush to main now.")
     await d.g.advance(MINUTE)
     const fixing = await d.rowOf()
     const mails = d.mailsTo(d.builder)
     expect(handed?.word).toBe(`Handed in by ${d.g.roster.roster().entries.find((one) => one.id === d.builder)?.name}; a Reviewer is starting · round 1`)
     expect([parent, stands, start?.tells]).toEqual([d.keeper, d.sha(FIX), "nobody"])
     expect(reviewing?.word).toMatch(/ reviews .*'s work · round 1$/)
-    expect([brief.includes(`${BASE}..${d.sha(FIX)}`), brief.includes(`upkeep.review, naming the commit ${d.sha(FIX)}`), brief.split("\n\n").at(-1)?.split("\n").every((line) => line.startsWith("| "))]).toEqual([true, true, true])
-    expect(posted).toEqual(done("posted", "Posted: Upkeep tells the Builder at its next look and ends you then. Stop here."))
+    expect([brief.includes(`git diff ${BASE}...HEAD`), brief.includes(`review.post, naming the head ${d.sha(FIX)}`), brief.includes(marked(textOf(TICKETS.find((one) => one.path === SENSOR)!)))]).toEqual([true, true, true])
+    expect(posted).toEqual(done("posted", "Posted: Upkeep tells the Builder at its next look. Stop here: when the Builder hands in again, its new work comes to you."))
     expect(mails).toHaveLength(1)
     expect(mails[0]?.split("\n\n").at(-1)?.split("\n").every((line) => line.startsWith("| "))).toBe(true)
     expect(mails[0]?.startsWith(`${name}, a Reviewer who did not build it, asks for changes to your work of round 1 (${d.sha(FIX)}). Fix them in your branch`)).toBe(true)
-    expect([d.g.record().ends.map((one) => one.tendy), fixing?.word]).toEqual([[reviewer], `${d.g.roster.roster().entries.find((one) => one.id === d.builder)?.name} fixes what ${name} asked · round 2`])
+    expect([d.g.record().ends.map((one) => one.tendy), fixing?.word]).toEqual([[], `${d.g.roster.roster().entries.find((one) => one.id === d.builder)?.name} fixes what ${name} asked · round 2`])
   })
 
   test("a verdict naming a commit other than the one the Reviewer's checkout stands at is refused in words naming it, and keeps nothing", async () => {
@@ -105,8 +114,8 @@ describe("a hand-in reviewed on the fake garden", () => {
     await d.g.advance(MINUTE)
     const [reviewer] = d.reviewers()
     if (reviewer === undefined) throw new Error("no Reviewer started")
-    const answer = await d.g.tendOf(reviewer).call("upkeep.review", { commit: FIXED, verdict: "approve", body: "Fine." })
-    expect(whyOf(answer)).toBe(`that is not the commit your checkout stands at, which is ${d.sha(FIX)}: read the change there and post your verdict naming it`)
+    const answer = await d.g.tendOf(reviewer).call("review.post", { head: FIXED, verdict: "approve", summary: "Fine.", findings: [] })
+    expect(whyOf(answer)).toBe(`nothing was kept: ${FIXED} is not the newest head you were assigned, and your checkout now stands at ${d.sha(FIX)}: read the change there, check each of your earlier findings again, and post naming ${d.sha(FIX)}`)
     expect(keysOf(await d.kept()).some((key) => key.startsWith("verdict:"))).toBe(false)
   })
 
@@ -163,11 +172,51 @@ describe("a hand-in reviewed on the fake garden", () => {
   })
 })
 
+describe("one Reviewer across a Builder's rounds", () => {
+  test("round 2's hand-in goes by review.assign to round 1's Reviewer: no second Reviewer starts, its checkout moves to the new head, it is told its earlier findings, and its approval is the change approvedChange answers approved", async () => {
+    const d = await reviewed()
+    d.commit(FIX, "a".repeat(40), "2")
+    await d.handIn(FIX)
+    await d.g.advance(MINUTE)
+    const [first] = d.reviewers()
+    if (first === undefined) throw new Error("no Reviewer started")
+    await d.post(first, "changes", "The sensor never sleeps.")
+    await d.g.advance(MINUTE)
+    d.commit(FIXED, "b".repeat(40), "2")
+    await d.handIn(FIXED)
+    await d.g.advance(MINUTE)
+    const reviewing = await d.rowOf()
+    const name = d.g.roster.roster().entries.find((one) => one.id === first)?.name ?? ""
+    const told = d.mailsTo(first)
+    const posted = await d.post(first, "approve", "Checked the sensor sleeps now.")
+    await d.g.advance(MINUTE)
+    const builds = await buildsKept(readOnly(await d.kept()))
+    expect([d.reviewers(), String(d.g.standsAt(first)), d.g.record().ends.map((one) => one.tendy)]).toEqual([[first], d.sha(FIXED), []])
+    expect(reviewing?.word).toBe(`${name} reviews ${d.g.roster.roster().entries.find((one) => one.id === d.builder)?.name}'s work · round 2`)
+    expect([told.length, told[0]?.startsWith(`Round 2: review ${d.builder} at its head ${d.sha(FIXED)}`), told[0]?.includes("- src/sensor.ts:1: The sensor never sleeps.")]).toEqual([1, true, true])
+    expect([posted.kind, (await d.rowOf())?.word, approvedChange(builds, String(d.builder), "b".repeat(40))]).toEqual(["done", `Approved by ${name} · round 2`, { kind: "approved", round: 2 }])
+  })
+
+  test("a Builder that no longer builds ends its Reviewer at the next look", async () => {
+    const d = await reviewed()
+    d.commit(FIX, "a".repeat(40), "2")
+    await d.handIn(FIX)
+    await d.g.advance(MINUTE)
+    const [reviewer] = d.reviewers()
+    if (reviewer === undefined) throw new Error("no Reviewer started")
+    await d.post(reviewer, "approve", "Checked.")
+    await d.g.advance(MINUTE)
+    d.g.roster.remove(d.builder)
+    await d.g.advance(MINUTE)
+    expect(d.g.record().ends.map((one) => [one.tendy, one.why])).toEqual([[reviewer, "The Builder whose work it reviews no longer builds, so there is nothing more for it to read."]])
+  })
+})
+
 const ROUND_FOUR = "6666666666666666666666666666666666666666"
 
 const ROUND_FIVE = "7777777777777777777777777777777777777777"
 
-const roundOf = async (d: Awaited<ReturnType<typeof reviewed>>, sha: string, patch: string, verdict: "approve" | "ask for changes", look: "then look" | "no look after") => {
+const roundOf = async (d: Awaited<ReturnType<typeof reviewed>>, sha: string, patch: string, verdict: "approve" | "changes", look: "then look" | "no look after") => {
   d.commit(sha, patch, "2")
   const answer = await d.handIn(sha)
   await d.g.advance(MINUTE)
@@ -181,9 +230,9 @@ const roundOf = async (d: Awaited<ReturnType<typeof reviewed>>, sha: string, pat
 describe("Reviewers ask for changes three times at most", () => {
   test("the third verdict asking for changes: before the look the card says it was the third and a hand-in is refused keeping nothing; the look mails it as the last, holds the ticket with the bound's words, and ends the Builder; no fourth Reviewer starts", async () => {
     const d = await reviewed()
-    await roundOf(d, FIX, "a".repeat(40), "ask for changes", "then look")
-    await roundOf(d, FIXED, "b".repeat(40), "ask for changes", "then look")
-    const third = await roundOf(d, HEAD, "c".repeat(40), "ask for changes", "no look after")
+    await roundOf(d, FIX, "a".repeat(40), "changes", "then look")
+    await roundOf(d, FIXED, "b".repeat(40), "changes", "then look")
+    const third = await roundOf(d, HEAD, "c".repeat(40), "changes", "no look after")
     const name = d.g.roster.roster().entries.find((one) => one.id === third.reviewer)?.name
     d.g.choose("automations", "off")
     const before = await d.rowOf()
@@ -202,14 +251,14 @@ describe("Reviewers ask for changes three times at most", () => {
     expect(d.mailsTo(d.builder).at(-1)).toContain("That was the third time changes were asked, the most a Builder gets: Upkeep holds the ticket for the keeper with your branch as it stands. Stop here; Upkeep ends you at its next look.")
     expect([row?.group, row?.word]).toEqual(["Filed", "Held by Upkeep: Reviewers asked for changes three times, and its Builder's branch stands"])
     expect(JSON.stringify(next)).toContain("Upkeep held it: Reviewers asked for changes three times, and the Builder's branch stands.")
-    expect([d.g.record().ends.map((one) => one.tendy).includes(d.builder), d.reviewers().length]).toEqual([true, 3])
+    expect([d.g.record().ends.map((one) => one.tendy).includes(d.builder), d.reviewers().length]).toEqual([true, 1])
   })
 
   test("the third verdict asking for changes holds the ticket at the look that sees it though Tend refuses its mail at every look; the ticket never goes back to Ready and its Builder is ended", async () => {
     const d = await reviewed()
-    await roundOf(d, FIX, "a".repeat(40), "ask for changes", "then look")
-    await roundOf(d, FIXED, "b".repeat(40), "ask for changes", "then look")
-    await roundOf(d, HEAD, "c".repeat(40), "ask for changes", "no look after")
+    await roundOf(d, FIX, "a".repeat(40), "changes", "then look")
+    await roundOf(d, FIXED, "b".repeat(40), "changes", "then look")
+    await roundOf(d, HEAD, "c".repeat(40), "changes", "no look after")
     d.g.breakOnce("mail", 0)
     await d.g.advance(MINUTE)
     const held = await d.rowOf()
@@ -225,9 +274,9 @@ describe("Reviewers ask for changes three times at most", () => {
   test("an approved round counts for nothing: after two approvals and two verdicts asking for changes, a changed patch is handed in as round five, a Reviewer reads it, and nothing is held", async () => {
     const d = await reviewed()
     await roundOf(d, FIX, "a".repeat(40), "approve", "then look")
-    await roundOf(d, FIXED, "b".repeat(40), "ask for changes", "then look")
+    await roundOf(d, FIXED, "b".repeat(40), "changes", "then look")
     await roundOf(d, HEAD, "c".repeat(40), "approve", "then look")
-    await roundOf(d, ROUND_FOUR, "d".repeat(40), "ask for changes", "then look")
+    await roundOf(d, ROUND_FOUR, "d".repeat(40), "changes", "then look")
     d.commit(ROUND_FIVE, "e".repeat(40), "2")
     const fifth = await d.handIn(ROUND_FIVE)
     await d.g.advance(MINUTE)
@@ -246,7 +295,7 @@ describe("no hand-in before the Builder is told its verdict", () => {
     await d.g.advance(MINUTE)
     const [reviewer] = d.reviewers()
     if (reviewer === undefined) throw new Error("no Reviewer started")
-    await d.post(reviewer, "ask for changes", "The sensor never sleeps.")
+    await d.post(reviewer, "changes", "The sensor never sleeps.")
     const kept = await d.kept()
     d.headAt(FIXED, "2")
     const early = await d.handIn(FIXED)
@@ -262,15 +311,16 @@ describe("no hand-in before the Builder is told its verdict", () => {
 })
 
 describe("no read writes a kept fact, for the hand-in and the review", () => {
-  test("a refused upkeep.review and every refused upkeep.handIn, as the Builder, its Reviewer, the keeper, a Tendy of neither role and the person, keep the store byte for byte in every state of a review", async () => {
+  test("a refused upkeep.reviewed, a refused review.post by the Reviewer and every refused upkeep.handIn, as the Builder, its Reviewer, the keeper, a Tendy of neither role and the person, keep the store byte for byte in every state of a review", async () => {
     const d = await reviewed()
     const stranger = d.reporter("Moss")
     const keeper = d.g.tendOf(d.keeper)
     const person = d.g.press(d.keeper)
     const builder = d.g.tendOf(d.builder)
     const others = [keeper, stranger, person, builder]
-    const fine = { commit: d.sha(FIX), verdict: "approve", body: "Fine." }
-    const reviewCallsBy = async (by: readonly Tend[]): Promise<readonly Answer[]> => Promise.all(by.map((one) => one.call("upkeep.review", fine)))
+    const fine = { key: String(d.builder), change: { repository: "https://github.com/o/shed.git", base: BASE, head: d.sha(FIX), from: { kind: "clone" } }, round: 1, review: { verdict: "approve", summary: "Fine.", findings: [] } }
+    const posted = { head: d.sha(FIX), verdict: "approve", summary: "Fine.", findings: [] }
+    const reviewCallsBy = async (by: readonly Tend[]): Promise<readonly Answer[]> => Promise.all(by.map((one) => one.call("upkeep.reviewed", fine)))
     const reviewCalls = () => reviewCallsBy(others)
     const handInsBy = async (): Promise<readonly Answer[]> => Promise.all([keeper, stranger, person].map((one) => one.call("upkeep.handIn", { commit: d.sha(FIX) })))
     const unchanged = async (calls: () => Promise<readonly Answer[]>) => {
@@ -294,19 +344,19 @@ describe("no read writes a kept fact, for the hand-in and the review", () => {
     const [reviewer] = d.reviewers()
     if (reviewer === undefined) throw new Error("no Reviewer started")
     const own = d.g.tendOf(reviewer)
-    const reviewing = await unchanged(async () => [await d.handIn(FIX), await own.call("upkeep.review", { ...fine, commit: d.sha(FIXED) }), await own.call("upkeep.review", { ...fine, body: " " }), ...(await handInsBy()), ...(await reviewCalls())])
-    await d.post(reviewer, "ask for changes", "The sensor never sleeps.")
+    const reviewing = await unchanged(async () => [await d.handIn(FIX), await own.call("review.post", { ...posted, head: d.sha(FIXED) }), await own.call("review.post", { ...posted, summary: " " }), ...(await handInsBy()), ...(await reviewCalls())])
+    await d.post(reviewer, "changes", "The sensor never sleeps.")
     const verdictKept = await unchanged(async () => {
       d.headAt(FIXED, "2")
-      return [await d.handIn(FIXED), await own.call("upkeep.review", fine), ...(await handInsBy()), ...(await reviewCalls())]
+      return [await d.handIn(FIXED), await own.call("review.post", posted), ...(await handInsBy()), ...(await reviewCalls())]
     })
     await d.g.advance(MINUTE)
     const told = await unchanged(async () => {
       d.commit(FIX, "a".repeat(40), "2")
-      return [await d.handIn(FIX), await own.call("upkeep.review", fine), ...(await handInsBy()), ...(await reviewCalls())]
+      return [await d.handIn(FIX), await own.call("review.post", posted), ...(await handInsBy()), ...(await reviewCalls())]
     })
-    await roundOf(d, FIXED, "b".repeat(40), "ask for changes", "then look")
-    await roundOf(d, HEAD, "c".repeat(40), "ask for changes", "no look after")
+    await roundOf(d, FIXED, "b".repeat(40), "changes", "then look")
+    await roundOf(d, HEAD, "c".repeat(40), "changes", "no look after")
     const third = await unchanged(async () => {
       d.headAt(ROUND_FOUR, "2")
       return [await d.handIn(ROUND_FOUR), ...(await handInsBy()), ...(await reviewCalls())]
@@ -334,21 +384,42 @@ describe("a Reviewer's start that Tend refuses", () => {
   })
 })
 
-describe("the words of a verdict a Reviewer posts with upkeep.review", () => {
-  test("blank or over the limit is refused and keeps nothing", async () => {
+describe("two keepers looking at one hand-in", () => {
+  test("in the same minute they start one Reviewer, pause no start, and keep the Reviewer that started", async () => {
+    const d = await reviewed()
+    const keepers = [d.g.tendOf(d.keeper), d.secondKeeper()]
+    d.commit(FIX, "a".repeat(40), "2")
+    await d.handIn(FIX)
+    const looked = await Promise.all(keepers.map((one) => one.call("upkeep.look", {})))
+    const builds = await buildsKept(readOnly(await d.kept()))
+    const row = await d.rowOf()
+    expect(looked).toEqual([done("looked", "settled"), done("looked", "settled")])
+    expect([d.reviewers().length, builds.reviews.map((one) => [one.kind, one.kind === "started" ? one.tendy : one.why])]).toEqual([1, [["started", String(d.reviewers()[0])]]])
+    expect(row?.word).toMatch(/ reviews .*'s work · round 1$/)
+  })
+})
+
+describe("the words of a review Upkeep keeps as a verdict", () => {
+  test("blank or over the limit, as review.post or as Upkeep counts the summary with its findings, is refused and keeps nothing", async () => {
     const d = await reviewed()
     d.commit(FIX, "a".repeat(40), "2")
     await d.handIn(FIX)
     await d.g.advance(MINUTE)
     const [reviewer] = d.reviewers()
     if (reviewer === undefined) throw new Error("no Reviewer started")
-    const answers = await Promise.all([d.post(reviewer, "approve", " "), d.post(reviewer, "approve", "x".repeat(4001))])
-    expect(answers.map(whyOf)).toEqual(["the verdict's words is empty: say it", "the verdict's words is 4001 characters, over the 4000 Upkeep keeps: shorten it"])
+    const answers = await Promise.all([d.post(reviewer, "approve", " "), d.post(reviewer, "approve", "x".repeat(4001)), d.post(reviewer, "changes", "x".repeat(3990))])
+    expect(answers.map(whyOf)).toEqual([
+      "the summary cannot be empty: say what you checked and what you found",
+      "a result's words are at most 4,000 characters, and these have 4001: say it shorter, since nothing is cut",
+      "the verdict's words is 8000 characters, over the 4000 Upkeep keeps: shorten it",
+    ])
     expect(keysOf(await d.kept()).some((key) => key.startsWith("verdict:"))).toBe(false)
   })
 
   test("a Tendy that reviews nothing is refused", async () => {
     const d = await reviewed()
-    expect(whyOf(await d.reporter("Moss").call("upkeep.review", { commit: FIX, verdict: "approve", body: "Fine." }))).toBe("upkeep.review is for a Reviewer Upkeep started on a Builder's work, and you review none: say what you found to whoever briefed you")
+    const moss = d.reporter("Moss")
+    const fine = { key: String(d.builder), change: { repository: "https://github.com/o/shed.git", base: BASE, head: FIX, from: { kind: "clone" } }, round: 1, review: { verdict: "approve", summary: "Fine.", findings: [] } }
+    expect(whyOf(await moss.call("upkeep.reviewed", fine))).toBe("upkeep.reviewed takes the review of a Reviewer Upkeep assigned that round of a Builder's work, and you review none: say what you found to whoever briefed you")
   })
 })

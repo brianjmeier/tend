@@ -33,7 +33,7 @@ export const atBoundWords = `${FIXERS_IN_A_ROW} Fixers in a row were started for
 
 export const toldTenderWords = (head: string, link: string, why: string): string => `${head} left ${link} alone, which you tended: ${why}. You no longer tend it, and nothing it owes is told to you.`
 
-export const leftByYouWords = (ref: PrRef, why: string): string => `${named(ref)} was left alone while you tended it (${why}), so you do not take it back: the person picks it up again with "${PICK_UP}" where it is listed`
+export const leftByYouWords = (ref: PrRef, why: string): string => `${named(ref)} was left alone while you tended it (${why}), so you do not take it back: the person picks it up again with "${PICK_UP}" under "${WAITS_ON_YOU}" on a Fixer’s Pull requests board on this machine`
 
 export const pickedUpWords = (ref: PrRef): string => `nobody tends ${named(ref)} again: the next look that finds it owing starts a Fixer for it`
 

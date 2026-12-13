@@ -1,5 +1,6 @@
-import { newerVersion, versionOfBuild } from "../../../../packages/protocol/src/index"
+import { newerVersion, versionOfBuild, type BuildId } from "../../../../packages/protocol/src/index"
 import type { IconName } from "../kit/icons"
+import type { StatusTone } from "../kit/status"
 
 export const UPDATE_STATE_EVENT = "tend://update-state"
 
@@ -192,6 +193,41 @@ export const updateLineOf = (snapshot: UpdateSnapshot): UpdateLine => {
     case "downloading":
     case "staging":
       return runningLineOf(snapshot)
+  }
+}
+
+export const versionWordsOf = (snapshot: UpdateSnapshot): string => `Tend ${releaseName(snapshot.currentVersion)}`
+
+export type MachineRunning = { readonly name: string; readonly build: BuildId | null }
+
+export const machinesRunningOf = (ours: BuildId | null, machines: readonly MachineRunning[]): string | null => {
+  if (ours === null) return null
+  const others = machines.flatMap((one) => (one.build === null || one.build === ours ? [] : [`${one.name} runs ${releaseName(versionOfBuild(one.build))}`]))
+  if (others.length > 0) return others.join(" · ")
+  return machines.every((one) => one.build !== null) ? "On every machine" : null
+}
+
+export type UpdateStatus = { readonly tone: StatusTone; readonly words: string }
+
+export const updateStatusOf = (snapshot: UpdateSnapshot): UpdateStatus => {
+  switch (snapshot.phase) {
+    case "idle":
+      return { tone: "fine", words: "up to date" }
+    case "staged":
+      return { tone: "needs", words: "update ready" }
+    case "waiting":
+      return { tone: "needs", words: "update waits" }
+    case "ready":
+    case "failed":
+      return { tone: "needs", words: "update failed" }
+    case "checking":
+    case "downloading":
+    case "staging":
+    case "installing":
+      return { tone: "off", words: "updating" }
+    case "unavailable":
+    case "incomplete":
+      return { tone: "off", words: "not checked" }
   }
 }
 

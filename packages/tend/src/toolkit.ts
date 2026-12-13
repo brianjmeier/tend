@@ -80,6 +80,7 @@ export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly components: Components
   readonly templates: Templates
   readonly redefines: Redefining | null
+  readonly results: readonly CallName[]
   ended(tend: Tend, ending: Ending): Promise<void>
 }
 
@@ -111,6 +112,7 @@ type ToolkitHeld<A extends ToolInputs, Ls extends readonly unknown[], Ss extends
   readonly supervises: SupervisingDeclaration<Ss> | null
   readonly skills: readonly ToolkitSkillDeclaration[]
   readonly components: ComponentsDeclaration
+  readonly results: readonly string[]
   readonly ended: (tend: Tend, ending: Ending) => Promise<void>
 }
 
@@ -142,10 +144,19 @@ export const defineToolkit = <const A extends ToolInputs, const Ls extends reado
     const templates = templatesOf(declaration.components, fault)
     const name = namedOf(declaration.name, fault)
     const needs = needsOf(declaration.needs, fault)
+    const results = resultsOf(declaration.results, id, names, fault)
     const redefines = "redefines" in declaration && declaration.redefines !== null ? redefiningOf(declaration.redefines, id, names, fault) : null
     if (names.length === 0 && listens.length === 0 && publishes.length === 0 && words.length === 0 && supervises === null && skills.length === 0 && Object.keys(components).length === 0) fault("tools", HOLDS_NOTHING)
-    return { id, name, needs, settings, secrets, tools: tools as Toolkit<A>["tools"], listens, publishes, words, base, supervises, skills, toolSkills, components, templates, redefines, ended: fn(declaration.ended, "ended", fault) }
+    return { id, name, needs, settings, secrets, tools: tools as Toolkit<A>["tools"], listens, publishes, words, base, supervises, skills, toolSkills, components, templates, redefines, results, ended: fn(declaration.ended, "ended", fault) }
   })
+
+const RESULTS_WORDS = "must list the tools whose call leaves the result its role's Tendy owes, as results: [\"handIn\"], or [] when no tool of it leaves one"
+
+const resultsOf = (declared: unknown, id: ToolkitId, names: readonly string[], fault: Fault): readonly CallName[] => {
+  if (!Array.isArray(declared) || !declared.every((one) => typeof one === "string")) return fault("results", RESULTS_WORDS)
+  once(declared, "results", fault)
+  return declared.map((tool) => (names.includes(tool) ? callName(id, spelledAs(ToolName, tool, "results", fault)) : fault("results", `names ${tool}, which is not one of this toolkit's tools`)))
+}
 
 const NAME_WORDS = 'must be the toolkit\'s name in the words a person reads, as name: "Pull requests" for a toolkit with the id pr'
 

@@ -257,6 +257,15 @@ describe("every key of the table, answered in the app", () => {
 })
 
 describe("one table, read three times", () => {
+  test("the shortcuts fold behind one closed row saying how many there are, and pressing it shows them grouped under their names", () => {
+    render(<KeyboardSection overlay={null} />)
+    const fold = document.querySelector<HTMLDetailsElement>("details[data-key-shortcuts]")!
+    const summary = fold.querySelector("summary")!
+    const closed = [fold.open, summary.textContent, [...document.querySelectorAll("[data-key-row]")].every((row) => row.closest("details") === fold)]
+    fireEvent.click(summary)
+    expect([closed, fold.open, [...fold.querySelectorAll("[data-card-divider]")].map((one) => one.textContent)]).toEqual([[false, `Keyboard shortcuts${KEY_ROWS.length}`, true], true, [...KEY_GROUPS]])
+  })
+
   test("the Keyboard section lists every row of the table, grouped, in the table's order", () => {
     render(<KeyboardSection overlay={null} />)
     for (const group of KEY_GROUPS) {
@@ -277,7 +286,7 @@ describe("one table, read three times", () => {
     const data = fixture()
     const home = homeOf(data)!
     const ran: string[] = []
-    const view = (query: string) => paletteView(query, { data, home, onScreen: home.id, history: { rows: [], picks: [] }, archived: [], now: FIXTURE_NOW, offered: WINDOW_REACH.offered, arrange: { split: true, window: true } })
+    const view = (query: string) => paletteView(query, { data, home, onScreen: home.id, history: { rows: [], picks: [] }, archived: [], now: FIXTURE_NOW, offered: WINDOW_REACH.offered, arrange: { split: true, window: true }, settings: [] })
     const drawn = render(<JumpPalette platform="other" view={view("> split")} query="> split" onQuery={() => {}} onRun={() => {}} onCommand={(command) => ran.push(JSON.stringify(command))} onClose={() => {}} />)
     const shell = drawn.getByRole("group", { name: "Shell" })
     const rows = [...shell.querySelectorAll('[role="option"]')].map((row) => [row.querySelector("span:nth-child(2)")!.textContent, row.querySelector("[data-row-keys]")!.textContent])
@@ -295,7 +304,7 @@ describe("one table, read three times", () => {
     const data = fixture()
     const home = homeOf(data)!
     const ran: string[] = []
-    const view = (query: string) => paletteView(query, { data, home, onScreen: home.id, history: { rows: [], picks: [] }, archived: [], now: FIXTURE_NOW, offered: WINDOW_REACH.offered, arrange: { split: true, window: true } })
+    const view = (query: string) => paletteView(query, { data, home, onScreen: home.id, history: { rows: [], picks: [] }, archived: [], now: FIXTURE_NOW, offered: WINDOW_REACH.offered, arrange: { split: true, window: true }, settings: [] })
     const drawn = render(<JumpPalette platform="other" view={view("> effort")} query="> effort" onQuery={() => {}} onRun={() => {}} onCommand={(command) => ran.push(JSON.stringify(command))} onClose={() => {}} />)
     const shell = drawn.getByRole("group", { name: "Shell" })
     const rows = [...shell.querySelectorAll('[role="option"]')].map((row) => [row.querySelector("span:nth-child(2)")!.textContent, row.querySelector("[data-row-keys]")!.textContent])
@@ -311,12 +320,12 @@ describe("one table, read three times", () => {
     mounted(null)
     await ready()
     await press(document.body, cmd("k"))
-    const field = body().getByRole("combobox", { name: "Jump to a garden or a Tendy" })
+    const field = body().getByRole("combobox", { name: "Jump to a garden, a Tendy or a setting" })
     await act(async () => void fireEvent.change(field, { target: { value: "Fern" } }))
     await press(field, cmd("Enter"))
     expect(panes().map(tabsIn)).toEqual([["Home"], ["Fern"]])
     await press(document.body, cmd("k"))
-    const again = body().getByRole("combobox", { name: "Jump to a garden or a Tendy" })
+    const again = body().getByRole("combobox", { name: "Jump to a garden, a Tendy or a setting" })
     await act(async () => void fireEvent.change(again, { target: { value: "Moss" } }))
     await key(again, "Enter")
     expect(panes().map(tabsIn)).toEqual([["Home"], ["Moss"]])

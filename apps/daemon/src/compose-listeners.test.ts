@@ -2,8 +2,7 @@ import { dataContract } from "../../../packages/view/src/contract"
 import { afterEach, describe, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
 import { cp, readFile, rm, writeFile } from "node:fs/promises"
-import { join, resolve } from "node:path"
-import { BuildId, isRecord, PageId, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type Json, type TendyLine, type TranscriptRow, list, text, struct, whole, json, nullable, at, answer as answerCodec, type Skill } from "../../../packages/protocol/src/index"
+import { BuildId, isRecord, PageId, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type Json, type TendyLine, type TranscriptRow, list, text, struct, whole, json, nullable, answer as answerCodec, type Skill } from "../../../packages/protocol/src/index"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram, type Step } from "../../../packages/programs/src/fake"
 import { done, doneAll, queued, refused } from "../../../packages/tend/src/answers"
@@ -18,7 +17,7 @@ import { installUnder } from "../../../packages/world/src/install"
 import { realWorld } from "../../../packages/world/src/real"
 import { compose, NO_MODEL_SETTINGS, START_PHASES } from "./compose"
 import { type Build } from "./loader/index"
-import { handedLinkCredential, link, mintLinkCredential } from "./link/index"
+import { handedLinkCredential, mintLinkCredential } from "./link/index"
 import type { ThisMachine } from "./machines/here"
 import { partKey } from "./runtime/stores"
 import { beforeSlotOf, keptWords, openBuildWriter, openWriter, parsePartKey, readState, type PartKey } from "./state/index"
@@ -31,8 +30,10 @@ import { fakeSecretStore } from "./settings/fake"
 import { fetchOver } from "./mcp-proxy/index"
 import { worktrees } from "./worktrees/index"
 import { finishedWords, idleReminder, idleTwiceWords } from "./finishing/index"
+import { landedLetter } from "../../../toolkits/review-loop/words"
 import { skillDescription } from "../../../packages/tend/src/role"
-import { ACCEPTANCE, APPROVAL, BUILD, BUILT_FROM, DONE_OUTPUT, FAKE_REPO, FAR_COMMAND, GARDEN_TOOL, GITHUB_GRAPHQL, HELPER, HOLDER, ISOLATE, LAMP_LARGE, LAMP_PROGRAMS, LAMP_SMALL, LOOKER, LOOK_LATE_MS, MESSAGES, OWN, PR_HEAD, PR_LINK, ROOT, SDK, SHELF, STAND_IN_LADDERS, START_LINE, TENDY_TOOL, THREAD, UNTOLD, WHEN, askingOn, automationsOn, boardBeside, buildersAtHome, buildersIn, cleanupScratch, composedAs, composedBy, daemonOf, diagnosed, doneWith, ended, errorOf, firstData, githubStandIn, helperStandIn, homeOf, homeStarted, imported, keptListingOf, kindOfBody, lampCard, lampListed, lastToken, launched, linesOf, linkedAs, linkedPair, linkedPairOn, listedOn, listingNear, mailRows, nameOn, partsOf, programmed, proposalsOf, realBuild, realRolesCode, roleOf, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, send, settleFor, shownPull, socketPipe, startBuilder, startOn, startUnder, started, stateValuesOf, tendyToken, until, yolo, type Daemon, type GitHubStandIn, type Pair, type Peer } from "./test-support/compose-harness"
+import type { CallName } from "../../../packages/tend/src/ids"
+import { ACCEPTANCE, APPROVAL, BUILD, BUILT_FROM, DONE_OUTPUT, FAKE_REPO, FAR_COMMAND, GARDEN_TOOL, GITHUB_GRAPHQL, HELPER, HOLDER, ISOLATE, LAMP_LARGE, LAMP_PROGRAMS, LAMP_SMALL, LOOKER, LOOK_LATE_MS, MESSAGES, PR_HEAD, PR_LINK, ROOT, SDK, SHELF, STAND_IN_LADDERS, START_LINE, TENDY_TOOL, THREAD, UNTOLD, askingOn, automationsOn, boardBeside, buildersAtHome, buildersIn, cleanupScratch, composedAs, composedBy, daemonOf, diagnosed, doneWith, errorOf, firstData, githubStandIn, helperStandIn, homeOf, homeStarted, imported, keptListingOf, kindOfBody, lampCard, lampListed, launched, linesOf, linkedAs, linkedPair, linkedPairOn, listedOn, listingNear, mailRows, nameOn, partsOf, stateValuesOf, programmed, proposalsOf, realBuild, realRolesCode, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, sayOf, scratch, send, settleFor, shownPull, socketPipe, startBuilder, startOn, startUnder, started, tendyToken, until, yolo, type Daemon, type GitHubStandIn, type Pair, type Peer } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
@@ -95,6 +96,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -270,7 +272,6 @@ describe("the composed daemon runs a toolkit's listeners once for each Tendy who
   const beats = list(struct<Beat>({ who: text, at: whole }))
 
   const MINUTE_MS = 60_000
-  const STEP_MS = 5_000
 
   const BEAT_TOOL = `import { defineToolkit, done, type Json } from "tend"
 
@@ -299,6 +300,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -385,7 +387,6 @@ describe("devbox runs the listeners of the Tendies it hosts, and the machine you
   const marks = list(struct<Mark>({ who: text, at: whole }))
 
   const MINUTE_MS = 60_000
-  const STEP_MS = 5_000
   const BROKEN = "Your role's listener breaker.break crashed: the shelf is gone"
 
   const MARK_TOOL = `import { defineToolkit, done, type Json } from "tend"
@@ -430,6 +431,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -668,7 +670,6 @@ describe("work is not handed to a role, through the daemon's socket", () => {
 })
 
 describe("a Builder writes a listener for itself, run in the real isolate, through the daemon's socket", () => {
-  const STEP_MS = 5_000
   const MINUTE_MS = 60_000
   const PICKS = `"shelf.put", "tendy.listen", "tendy.unlisten", "tendy.listeners"]`
   const WHEN = `async (tend) => {
@@ -958,7 +959,6 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
 })
 
 describe("a Tendy leaves a result and a listener another Tendy wrote reads it, through the daemon's socket", () => {
-  const STEP_MS = 5_000
   const MINUTE_MS = 60_000
   const LOOK_EVERY_MS = 90_000
   const PICKS = `"shelf.put", "tendy.listen", "messages.mail"]`
@@ -1152,9 +1152,9 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const parent = await startUnder(daemon, "builder", await homeOf(daemon))
     const parentName = (await linesOf(daemon)).find((one) => one.id === parent)!.name
     const child = await startChild(daemon, tendyToken(daemon, 0), parent, "Advisor B")
-    const reminded = await deliveredWith(daemon, idleReminder(parentName))
+    const reminded = await deliveredWith(daemon, idleReminder([], parentName))
     const told = await deliveredWith(daemon, idleTwiceWords("Advisor B"))
-    const toChild = await lettersTo(daemon, child, idleReminder(parentName))
+    const toChild = await lettersTo(daemon, child, idleReminder([], parentName))
     await daemon.stop()
     expect([reminded.length, told.length, toChild.length]).toEqual([1, 1, 1])
   })
@@ -1242,19 +1242,10 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
   })
 })
 
-describe("the review loop, kept in your folder and started by a head that carries it, through the daemon's socket with the real roles", () => {
+describe("the review loop ships with Tend, and Fixers take pull requests, through the daemon's socket with the real roles", () => {
   const STEP_MS = 10_000
-  const JUDGED_STEP_MS = 1_000
-  const LOOK_MS = 30_000
-  const OWN = resolve(ROOT, "tests/own")
-  const LOOP_LOOK_MS = 120_000
-  const BRIEF = "Review acme/shelf#7."
-  const ASKED_CHANGES = "finished: request-changes:"
-  const APPROVED = "finished: approve:"
 
   type Loop = Daemon & { readonly clock: RestingManual; readonly code: string; readonly home: TendyId; readonly github: GitHubStandIn }
-
-  type Looping = Loop & { readonly head: TendyId; readonly repo: FakeRepo }
 
   const servedShelf = (): FakeRepo => {
     const repo = fakeRepo()
@@ -1278,11 +1269,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
 
   const AS_FIXER: Holds = { kind: "role", opens: "You are a Fixer:" }
 
-  const AS_REVIEWER: Holds = { kind: "role", opens: "You are a Reviewer " }
-
-  const HOLDS_HANDING_IN: Holds = { kind: "skill", skill: "handing-in" }
-
-  const HOLDS_PULL_REQUESTS: Holds = { kind: "skill", skill: "pull-requests" }
+  const AS_GARDENER: Holds = { kind: "role", opens: "You are a Gardener:" }
 
   const held = (skill: Skill, by: Holds): boolean => (by.kind === "skill" ? String(skill.name) === by.skill : String(skill.name) === "role" && skillDescription(skill).startsWith(by.opens))
 
@@ -1290,29 +1277,23 @@ describe("the review loop, kept in your folder and started by a head that carrie
 
   const stepped = <T>(clock: RestingManual, look: () => Promise<T>, holds: (seen: T) => boolean, steps: number): Promise<T> => clock.until(steps * STEP_MS, look, holds)
 
-  const ownFolderLoaded = async (daemon: Daemon, clock: RestingManual): Promise<void> => {
-    const written = await rpc(daemon, "settings.writeHere", daemon.app, { id: "code.own", path: [], value: OWN })
-    if (kindOfBody(written.body) !== "done") throw new Error(JSON.stringify(written.body))
-    const loaded = await stepped(clock, async () => JSON.stringify((await rpc(daemon, "code.yours", daemon.app, { machine: "local" })).body), (seen) => seen.includes("\"Review loop\""), 3 * LOOK_MS / STEP_MS)
-    if (!loaded.includes("\"Review loop\"")) throw new Error(`your folder did not load the review loop: ${loaded}`)
-  }
+  type Heading = Loop & { readonly head: TendyId; readonly repo: FakeRepo }
 
-  const looping = (safety: "yolo" | "reviewing"): Promise<Looping> => loopingThrough(safety, (world) => world)
+  const heading = (safety: "yolo" | "reviewing"): Promise<Heading> => headingThrough(safety, (world) => world)
 
-  const loopingThrough = async (safety: "yolo" | "reviewing", served: (world: World) => World): Promise<Looping> => {
+  const headingThrough = async (safety: "yolo" | "reviewing", served: (world: World) => World): Promise<Heading> => {
     const code = await realRolesCode()
     const clock = restingManual(FAKE_START)
-    const github: GitHubStandIn = { shown: shownPull("SUCCESS", [APPROVAL], []), asked: [], opened: [] }
+    const github: GitHubStandIn = { shown: shownPull("SUCCESS", [APPROVAL], []), asked: [], opened: [], tips: new Map(), merged: [] }
     const repo = fakeRepo()
     repo.serve(ON_GITHUB)
     const daemon = await openThrough(repo, code, await scratch(), clock, served(clock.world(githubStandIn(helperStandIn(realWorld()), github))), NONE)
-    await ownFolderLoaded(daemon, clock)
     const home = await homeOf(daemon)
-    for (const [id, value] of [["gate.safety", safety], ["repository", ON_GITHUB], ["safety-rules.rules", []], ["roles.carry", [{ role: "builder", toolkit: "review-loop" }, { role: "fixer", toolkit: "review-loop" }]]] as const) {
+    for (const [id, value] of [["gate.safety", safety], ["repository", ON_GITHUB], ["safety-rules.rules", []], ["roles.carry", [{ role: "gardener", toolkit: "review-loop" }]]] as const) {
       const written = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id, path: [], value })
       if (kindOfBody(written.body) !== "done") throw new Error(JSON.stringify(written.body))
     }
-    const head = await startUnder(daemon, "builder", home)
+    const head = await startUnder(daemon, "gardener", home)
     await launched(daemon, 1)
     return { ...daemon, clock, code, home, github, head, repo }
   }
@@ -1324,90 +1305,17 @@ describe("the review loop, kept in your folder and started by a head that carrie
 
   const act: Act = async (daemon, holds, call, input) => await rpcAnswer(daemon, "tools.call", tokenOf(daemon, holds), { call, input })
 
-  const reviewersOn = async (daemon: Daemon): Promise<readonly TendyLine[]> => (await linesOf(daemon)).filter((one) => one.role === "reviewer")
-
   const lettersTo = async (daemon: Daemon, tendy: TendyId, words: string): Promise<readonly string[]> => (await mailRows(daemon, tendy)).flatMap((row) => (row.kind === "mail" && row.words.includes(words) ? [row.words] : []))
 
   const delivered = (daemon: Daemon, words: string): readonly string[] => daemon.program.deliveries().map((one) => one.text).filter((text) => text.includes(words))
 
-  const handsOn = (daemon: Daemon): boolean => daemon.program.launches().some((plan) => plan.skills.some((one) => String(one.name) === "handing-in"))
-
-  const startLoop = async (daemon: Looping, run: Act): Promise<TendyId> => {
-    const started = await run(daemon, HOLDS_PULL_REQUESTS, "review-loop.start", { brief: "Build the shelf.", key: "shelf" })
-    const builder = startedBy(started)
-    if (builder === null) throw new Error(JSON.stringify(started))
-    await stepped(daemon.clock, async () => handsOn(daemon), (seen) => seen, LOOK_MS / STEP_MS)
-    const opened = await run(daemon, HOLDS_HANDING_IN, "pr.open", { owner: "acme", repo: "shelf", head: "robin/shelf", base: "main", title: "Teach the shelf to hold jars", body: "" })
-    if (opened.kind !== "done") throw new Error(JSON.stringify(opened))
-    return builder
-  }
-
-  const reviewerStarted = async (daemon: Loop, before: readonly TendyId[]): Promise<TendyLine> => {
-    const listed = await stepped(daemon.clock, async () => (await reviewersOn(daemon)).filter((one) => !before.includes(one.id)), (seen) => seen.length > 0, 2 * LOOK_MS / STEP_MS)
-    await until(async () => delivered(daemon, BRIEF).length > before.length && daemon.program.launches().some((plan) => plan.skills.some((one) => held(one, AS_REVIEWER))), (seen) => seen)
-    return listed[0]!
-  }
-
-  const PULL_HEAD = parseRefName("refs/pull/7/head") as RefName
-
-  const headAt = (daemon: Looping): string => {
-    const offered = daemon.repo.offer(ON_GITHUB, PULL_HEAD, parseBranch("main") as Branch)
-    if (offered.kind !== "offered") throw new Error(JSON.stringify(offered))
-    daemon.github.shown = { ...(daemon.github.shown as { readonly [field: string]: Json }), headRefOid: offered.commit }
-    return offered.commit
-  }
-
-  const findings = "src/shelf.ts:4 drops the lid when the jar is full."
-
-  const reviewAt = (daemon: Daemon, run: Act, verdict: "approve" | "request-changes", commit: string): Promise<Answer> => run(daemon, AS_REVIEWER, "pr.review", { owner: "acme", repo: "shelf", number: 7, commit, verdict, body: findings, comments: [] })
-
-  const reviewersGone = (daemon: Loop): Promise<readonly TendyLine[]> => stepped(daemon.clock, () => reviewersOn(daemon), (seen) => seen.length === 0, 2 * LOOP_LOOK_MS / STEP_MS)
-
-  const wholeLoop = async (daemon: Looping, run: Act) => {
-    const builder = await startLoop(daemon, run)
-    const name = await nameOn(daemon, builder)
-    const first = headAt(daemon)
-    const firstIn = await run(daemon, HOLDS_HANDING_IN, "review-loop.handIn", { pullRequest: PR_LINK })
-    const reviewer = await reviewerStarted(daemon, [])
-    const brief = delivered(daemon, BRIEF)
-    const asked = await reviewAt(daemon, run, "request-changes", first)
-    const woken = await stepped(daemon.clock, () => lettersTo(daemon, builder, ASKED_CHANGES), (seen) => seen.length >= 1, 2 * LOOK_MS / STEP_MS)
-    const ended = await reviewersGone(daemon)
-    const second = headAt(daemon)
-    await run(daemon, HOLDS_HANDING_IN, "review-loop.handIn", { pullRequest: PR_LINK })
-    const again = await reviewerStarted(daemon, [reviewer.id])
-    const approved = await reviewAt(daemon, run, "approve", second)
-    const approvedLetters = await stepped(daemon.clock, () => lettersTo(daemon, builder, APPROVED), (seen) => seen.length >= 1, 2 * LOOK_MS / STEP_MS)
-    const gone = await reviewersGone(daemon)
-    return { builder, name, firstIn, reviewer, brief, asked, woken, ended, again, approved, approvedLetters, gone }
-  }
-
-  test("a head that carries the loop starts a Builder through it; its hand-in starts a Reviewer under it, briefed with the pull request and not the Builder's name; the review it posts on GitHub wakes the Builder once and the loop ends it; the next hand-in starts a new Reviewer at the new head, whose approval wakes the Builder, which takes the Fixer's role", async () => {
-    const daemon = await looping("yolo")
-    const seen = await wholeLoop(daemon, act)
-    const finalLines = await linesOf(daemon)
+  test("a head whose garden makes its role carry the loop Tend ships starts a Builder under itself with review-loop.start, and the same key and brief start none", async () => {
+    const daemon = await heading("yolo")
+    const first = await act(daemon, AS_GARDENER, "review-loop.start", { brief: "Build the shelf.", key: "shelf", waitsOn: [] })
+    const again = await act(daemon, AS_GARDENER, "review-loop.start", { brief: "Build the shelf.", key: "shelf", waitsOn: [] })
+    const builders = (await linesOf(daemon)).filter((one) => one.role === "builder").map((one) => [one.id, one.parent])
     await daemon.stop()
-    const builderLine = finalLines.find((one) => one.id === seen.builder)
-    expect([seen.firstIn.kind, seen.reviewer.parent, builderLine?.parent, seen.brief.length, seen.brief[0]?.includes(seen.name), seen.asked.kind, seen.approved.kind]).toEqual(["done", seen.builder, daemon.head, 1, false, "done", "done"] as never)
-    expect([seen.woken.length, seen.ended, seen.again.id !== seen.reviewer.id, seen.again.parent, seen.approvedLetters.length, seen.gone, builderLine?.role]).toEqual([1, [], true, seen.builder, 1, [], "fixer"] as never)
-  })
-
-  test("with reviewing chosen in Home's settings, the loop runs to the end: its listeners ask no check, and what a call does as its caller is judged as that caller's, so a hand-in's start of its Reviewer is the Builder's call", async () => {
-    const daemon = await looping("reviewing")
-    expect(kindOfBody((await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "gate.safety", path: [], value: "reviewing" })).body)).toBe("done")
-    const run = judging(daemon)
-    const builder = await startLoop(daemon, run)
-    const head = headAt(daemon)
-    await run(daemon, HOLDS_HANDING_IN, "review-loop.handIn", { pullRequest: PR_LINK })
-    await reviewerStarted(daemon, [])
-    const approved = await reviewAt(daemon, run, "approve", head)
-    const approvedLetters = await stepped(daemon.clock, () => lettersTo(daemon, builder, APPROVED), (seen) => seen.length >= 1, 2 * LOOK_MS / STEP_MS)
-    const gone = await reviewersGone(daemon)
-    const checked = checkedCalls(daemon)
-    const role = (await linesOf(daemon)).find((one) => one.id === builder)?.role
-    await daemon.stop()
-    expect([approved.kind, approvedLetters.length, gone, role]).toEqual(["done", 1, [], "fixer"] as never)
-    expect(checked).toEqual(["review-loop.start", "pr.open", "review-loop.handIn", "pr.tended", "pr.startReviewer", "pr.review"])
+    expect([first.kind, again, builders]).toEqual(["done", first, [[startedBy(first), daemon.head]]] as never)
   })
 
   const CHECK_ID = /The check's id:\n````\n(\S+)\n/
@@ -1449,13 +1357,151 @@ describe("the review loop, kept in your folder and started by a head that carrie
     }
   }
 
+  const AS_BUILDER: Holds = { kind: "role", opens: "You are a Builder:" }
+
+  const AS_REVIEWER: Holds = { kind: "role", opens: "You are a Reviewer " }
+
+  const LOOP_LOOK_MS = 120_000
+
+  const JUDGED_STEP_MS = 1_000
+
+  const reviewersOn = async (daemon: Daemon): Promise<readonly TendyLine[]> => (await linesOf(daemon)).filter((one) => one.role === "reviewer")
+
+  const launchedAs = (daemon: Daemon, holds: Holds): Promise<boolean> => until(async () => daemon.program.launches().some((plan) => plan.skills.some((one) => held(one, holds))), (seen) => seen)
+
+  const refusalOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
+
+  const pushedAt = (daemon: Heading, builder: TendyId): string => {
+    const offered = daemon.repo.offer(ON_GITHUB, parseRefName("refs/pull/7/head") as RefName, parseBranch("main") as Branch)
+    if (offered.kind !== "offered") throw new Error(JSON.stringify(offered))
+    daemon.github.tips.set(builder, offered.commit)
+    daemon.github.shown = { ...(daemon.github.shown as { readonly [field: string]: Json }), headRefOid: offered.commit }
+    return offered.commit
+  }
+
+  const SUMMARY = "Teach the shelf to hold jars"
+
+  const handOf = (builder: TendyId, head: string): Json => ({ branch: builder, head, summary: SUMMARY })
+
+  const builderStarted = async (daemon: Heading, run: Act): Promise<{ readonly builder: TendyId; readonly commit: string }> => {
+    const started = await run(daemon, AS_GARDENER, "review-loop.start", { brief: "Teach the shelf to hold jars.", key: "shelf", waitsOn: [] })
+    const builder = startedBy(started)
+    if (builder === null) throw new Error(JSON.stringify(started))
+    await launchedAs(daemon, AS_BUILDER)
+    daemon.github.shown = { ...(shownPull("FAILURE", [], []) as { readonly [field: string]: Json }), headRefName: builder, isDraft: true }
+    return { builder, commit: pushedAt(daemon, builder) }
+  }
+
+  const handingIn = async (daemon: Heading, run: Act) => {
+    const { builder, commit } = await builderStarted(daemon, run)
+    const builderCarries = await act(daemon, AS_BUILDER, "review-loop.flow", {})
+    const handedIn = await run(daemon, AS_BUILDER, "build.handIn", handOf(builder, commit))
+    const reviewers = await stepped(daemon.clock, () => reviewersOn(daemon), (seen) => seen.length > 0, 2 * LOOP_LOOK_MS / STEP_MS)
+    await launchedAs(daemon, AS_REVIEWER)
+    return { builder, commit, builderCarries, handedIn, reviewers }
+  }
+
+  const fixerOf = (daemon: Daemon & { readonly clock: RestingManual }, builder: TendyId): Promise<string | undefined> => stepped(daemon.clock, async () => (await linesOf(daemon)).find((one) => one.id === builder)?.role, (seen) => seen === "fixer", 2 * LOOP_LOOK_MS / STEP_MS)
+
+  const wholeRun = async (daemon: Heading, run: Act) => {
+    const { builder, commit, builderCarries, handedIn, reviewers } = await handingIn(daemon, run)
+    const posted = await run(daemon, AS_REVIEWER, "review.post", { head: commit, verdict: "approve", summary: "The shelf holds jars.", findings: [] })
+    const role = await fixerOf(daemon, builder)
+    await rpc(daemon, "tendies.say", daemon.app, { tendy: builder, words: "Where does the shelf stand?", id: sayOf("Where does the shelf stand?"), goes: "now", files: [], pointed: [] })
+    await launchedAs(daemon, AS_FIXER)
+    const fixerCarries = await act(daemon, AS_FIXER, "review-loop.flow", {})
+    const toHead = await mailRows(daemon, daemon.head)
+    return { builder, commit, handedIn, builderCarries, reviewers, posted, role, fixerCarries, toHead }
+  }
+
+  test("a head that carries the loop starts a Builder with it; the Builder's hand-in opens its pull request in its own call; the head's look assigns one Reviewer under the head at that head; its approval makes the Builder a Fixer; neither the Builder nor the Fixer carries the loop, and the head is mailed nothing", async () => {
+    const daemon = await heading("yolo")
+    const seen = await wholeRun(daemon, act)
+    await daemon.stop()
+    expect([seen.handedIn, daemon.github.opened.map((one) => one.sent.head), seen.reviewers.map((one) => one.parent), seen.posted.kind, seen.role, refusalOf(seen.builderCarries), refusalOf(seen.fixerCarries), seen.toHead]).toEqual([
+      { kind: "done", done: { number: 7, url: PR_LINK, opened: true } },
+      [seen.builder],
+      [daemon.head],
+      "done",
+      "fixer",
+      "denied",
+      "denied",
+      [],
+    ] as never)
+  })
+
+  test("with reviewing chosen, the loop runs to the end: the checked calls are, in order, start and the Builder's assignment inside it, the hand-in and the pull request it opens inside it, and the review; the head's look asks no check", async () => {
+    const daemon = await heading("reviewing")
+    const seen = await wholeRun(daemon, judging(daemon))
+    const checked = checkedCalls(daemon)
+    await daemon.stop()
+    expect([seen.posted.kind, seen.role]).toEqual(["done", "fixer"])
+    expect(checked).toEqual(["review-loop.start", "build.assign", "build.handIn", "pr.handedIn", "review.post"])
+  })
+
+  test("the daemon restarts between the hand-in and the review, and the loop finishes with the one Reviewer it assigned, whose approval makes the Builder a Fixer", async () => {
+    const first = await heading("yolo")
+    const { builder, commit, reviewers } = await handingIn(first, act)
+    await first.stop()
+    const second = { ...(await openOn(first.repo, first.code, first.under, first.clock, first.github, NONE)), clock: first.clock }
+    await rpc(second, "tendies.say", second.app, { tendy: reviewers[0]!.id, words: "Post your review.", id: sayOf("Post your review."), goes: "now", files: [], pointed: [] })
+    await stepped(second.clock, async () => second.program.launches().some((plan) => plan.skills.some((one) => held(one, AS_REVIEWER))), (seen) => seen, 2 * LOOP_LOOK_MS / STEP_MS)
+    const posted = await act(second, AS_REVIEWER, "review.post", { head: commit, verdict: "approve", summary: "The shelf holds jars.", findings: [] })
+    const role = await fixerOf(second, builder)
+    const reviewing = (await reviewersOn(second)).map((one) => one.id)
+    await second.stop()
+    expect([posted.kind, role, reviewing]).toEqual(["done", "fixer", reviewers.map((one) => one.id)] as never)
+  })
+
+  const FINDINGS = [{ path: "src/shelf.ts", line: 4, body: "drops the lid when the jar is full." }]
+
+  const ROUND_TWO = "Round 2: findings on your change."
+
+  const reviewedAgain = (daemon: Heading, head: string): Promise<readonly string[]> => stepped(daemon.clock, async () => delivered(daemon, `at its head ${head}`), (seen) => seen.length > 0, 2 * LOOP_LOOK_MS / STEP_MS)
+
+  test("a review that asks for changes sends its findings to the same Builder once; its next hand-in at a new head opens no second pull request and goes to the same Reviewer, which reads it at that head before its approval makes the Builder a Fixer", async () => {
+    const daemon = await heading("yolo")
+    const { builder, commit, reviewers } = await handingIn(daemon, act)
+    const asked = await act(daemon, AS_REVIEWER, "review.post", { head: commit, verdict: "changes", summary: "The shelf drops lids.", findings: FINDINGS })
+    const told = await stepped(daemon.clock, () => lettersTo(daemon, builder, ROUND_TWO), (seen) => seen.length > 0, 2 * LOOP_LOOK_MS / STEP_MS)
+    const second = pushedAt(daemon, builder)
+    const again = await act(daemon, AS_BUILDER, "build.handIn", handOf(builder, second))
+    await reviewedAgain(daemon, second)
+    const approval = { head: second, verdict: "approve", summary: "The shelf holds jars.", findings: [] }
+    const moved = await act(daemon, AS_REVIEWER, "review.post", approval)
+    const approved = await act(daemon, AS_REVIEWER, "review.post", approval)
+    const role = await fixerOf(daemon, builder)
+    const letters = await lettersTo(daemon, builder, ROUND_TWO)
+    const reviewing = (await reviewersOn(daemon)).map((one) => one.id)
+    await daemon.stop()
+    expect([asked.kind, told.length, letters.length, letters[0]?.includes(`src/shelf.ts:4: ${FINDINGS[0]!.body}`)]).toEqual(["done", 1, 1, true] as never)
+    expect([again, daemon.github.opened.length, refusalOf(moved), approved.kind, role, reviewing]).toEqual([{ kind: "done", done: { number: 7, url: PR_LINK, opened: false } }, 1, "invalid", "done", "fixer", reviewers.map((one) => one.id)] as never)
+  })
+
+  test("a Reviewer that goes idle owing its review is reminded once to leave it with review.post and the second time asks the person; given a second head while it is idle, it stands at that head when its letter comes, and no other Reviewer starts", async () => {
+    const daemon = await heading("yolo")
+    const { builder, commit, reviewers } = await handingIn(daemon, act)
+    const reviewer = reviewers[0]!
+    const asking = await stepped(daemon.clock, async () => (await linesOf(daemon)).find((one) => one.id === reviewer.id)?.state, (seen) => seen?.kind === "waitingOnYou", 2 * LOOP_LOOK_MS / STEP_MS)
+    if (asking?.kind !== "waitingOnYou") throw new Error(JSON.stringify(asking))
+    const reminded = delivered(daemon, idleReminder(["review.post" as CallName], null)).length
+    await rpc(daemon, "asks.dismiss", daemon.app, { ask: asking.ask })
+    await until(() => linesOf(daemon), (lines) => lines.find((one) => one.id === reviewer.id)?.state.kind === "idle")
+    const checkout = daemon.program.launches().filter((plan) => plan.skills.some((one) => held(one, AS_REVIEWER))).at(-1)!.cwd
+    const stoodFirst = daemon.repo.reading(checkout)?.commit
+    const second = pushedAt(daemon, builder)
+    await act(daemon, AS_BUILDER, "build.handIn", handOf(builder, second))
+    await reviewedAgain(daemon, second)
+    const stoodSecond = daemon.repo.reading(checkout)?.commit
+    const reviewing = (await reviewersOn(daemon)).map((one) => one.id)
+    await daemon.stop()
+    expect([reminded, stoodFirst, stoodSecond, reviewing]).toEqual([1, commit, second, [reviewer.id]] as never)
+  })
+
   test("with reviewing chosen, a Reviewer reads its peers asking no check, and its read of the pull request goes to its reviewer", async () => {
-    const daemon = await looping("reviewing")
+    const daemon = await heading("reviewing")
     const run = judging(daemon)
-    await startLoop(daemon, run)
-    headAt(daemon)
-    await run(daemon, HOLDS_HANDING_IN, "review-loop.handIn", { pullRequest: PR_LINK })
-    await reviewerStarted(daemon, [])
+    await handingIn(daemon, run)
     const before = checkedCalls(daemon)
     const peers = await act(daemon, AS_REVIEWER, "garden.peers", {})
     const unasked = checkedCalls(daemon)
@@ -1466,72 +1512,57 @@ describe("the review loop, kept in your folder and started by a head that carrie
     expect([viewed.kind, checked.slice(before.length)]).toEqual(["done", ["pr.view"]] as never)
   })
 
-  const OPENING = { owner: "acme", repo: "shelf", head: "robin/shelf", base: "main", title: "Teach the shelf to hold jars", body: "The shelf holds jars." }
+  const OPENING = { owner: "acme", repo: "shelf", head: "robin/shelf", base: "main", title: SUMMARY, body: "The shelf holds jars." }
 
-  const openAs = async (daemon: Daemon): Promise<Answer> => await act(daemon, HOLDS_PULL_REQUESTS, "pr.open", OPENING)
-
-  test("a Builder opens a draft pull request with pr.open and its own token, then leaves its result naming the link it answered; asked again for the same branch, it opens none and names that one", async () => {
-    const daemon = await looping("yolo")
-    const opened = await openAs(daemon)
-    const link = opened.kind === "done" ? String(opened.done.url) : ""
-    const left = await act(daemon, HOLDS_PULL_REQUESTS, "garden.leaveResult", { outcome: "done", words: `${link} at ${PR_HEAD.slice(0, 7)}: the shelf holds jars.` })
-    const again = await openAs(daemon)
-    const line = (await linesOf(daemon)).find((one) => one.id === daemon.head)
+  test("the Builder picks no pr.open; its hand-in opens a draft pull request from its branch with its own token inside its call; the same hand-in again opens none and answers the same pull request", async () => {
+    const daemon = await heading("yolo")
+    const { builder, commit } = await builderStarted(daemon, act)
+    const shipped = await act(daemon, AS_BUILDER, "pr.open", OPENING)
+    const first = await act(daemon, AS_BUILDER, "build.handIn", handOf(builder, commit))
+    const again = await act(daemon, AS_BUILDER, "build.handIn", handOf(builder, commit))
     await daemon.stop()
-    expect(opened).toEqual({ kind: "done", done: { number: 7, url: PR_LINK, head: PR_HEAD } } as never)
-    expect(daemon.github.opened).toEqual([{ authorization: "bearer made-up-github-token", sent: { title: OPENING.title, head: "robin/shelf", base: "main", body: OPENING.body, draft: true } }])
-    expect([left.kind, line?.result?.outcome]).toEqual(["done", "done"])
-    expect(again).toEqual(refused("invalid", `robin/shelf already has an open pull request, #7 ${PR_LINK}: nothing was sent`) as never)
+    expect(refusalOf(shipped)).toBe("denied")
+    expect([first, again]).toEqual([{ kind: "done", done: { number: 7, url: PR_LINK, opened: true } }, first] as never)
+    expect(daemon.github.opened.map((one) => [one.authorization, one.sent.head, one.sent["base"], one.sent["draft"]])).toEqual([["bearer made-up-github-token", builder, "main", true]] as never)
   })
 
-  test("with reviewing chosen in Home's settings, a Builder's pr.open waits for its reviewer, sends nothing while it waits, and runs once allowed; asked again, it is judged again and opens none", async () => {
-    const daemon = await looping("reviewing")
-    expect(kindOfBody((await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "gate.safety", path: [], value: "reviewing" })).body)).toBe("done")
+  type Pending = { answer: Answer | null }
+
+  const begun = (asking: Promise<Answer>): Pending => {
+    const pending: Pending = { answer: null }
+    asking.then((answer) => {
+      pending.answer = answer
+    })
+    return pending
+  }
+
+  const allowedOn = (daemon: Heading): ((pending: Pending) => Promise<Answer>) => {
     const allowChecks = checkAllower(daemon)
-    const begun = (): { answer: Answer | null } => {
-      const settled: { answer: Answer | null } = { answer: null }
-      void openAs(daemon).then((answer) => {
-        settled.answer = answer
-      })
-      return settled
-    }
-    const allowed = async (settled: { answer: Answer | null }): Promise<Answer> => {
-      while (settled.answer === null) {
+    return async (pending) => {
+      while (pending.answer === null) {
         await daemon.clock.rest()
         await allowChecks()
         await daemon.clock.rest()
-        if (settled.answer === null) await daemon.clock.passes(JUDGED_STEP_MS)
+        if (pending.answer === null) await daemon.clock.passes(JUDGED_STEP_MS)
       }
-      return settled.answer
+      return pending.answer
     }
-    const waiting = begun()
-    await stepped(daemon.clock, async () => checkedCalls(daemon), (seen) => seen.length > 0, LOOK_MS / STEP_MS)
+  }
+
+  test("with reviewing chosen, a Builder's hand-in waits for its reviewer and opens nothing while it waits, then opens its draft once allowed; the same hand-in again is judged again and opens none", async () => {
+    const daemon = await heading("reviewing")
+    const { builder, commit } = await builderStarted(daemon, judging(daemon))
+    const before = checkedCalls(daemon).length
+    const allowed = allowedOn(daemon)
+    const waiting = begun(act(daemon, AS_BUILDER, "build.handIn", handOf(builder, commit)))
+    await stepped(daemon.clock, async () => checkedCalls(daemon), (seen) => seen.length > before, 2 * LOOP_LOOK_MS / STEP_MS)
     const whileWaiting = [waiting.answer, daemon.github.opened.length]
     const first = await allowed(waiting)
-    const again = await allowed(begun())
-    const checked = checkedCalls(daemon)
+    const again = await allowed(begun(act(daemon, AS_BUILDER, "build.handIn", handOf(builder, commit))))
+    const checked = checkedCalls(daemon).slice(before)
     await daemon.stop()
     expect(whileWaiting).toEqual([null, 0])
-    expect([first.kind, kindOfBody(again), daemon.github.opened.length, checked]).toEqual(["done", "refused invalid", 1, ["pr.open", "pr.open"]] as never)
-  })
-
-  test("the daemon restarts between the hand-in and the review, and the loop finishes with one Reviewer", async () => {
-    const first = await looping("yolo")
-    const under = first.under
-    const builder = await startLoop(first, act)
-    const commit = headAt(first)
-    await act(first, HOLDS_HANDING_IN, "review-loop.handIn", { pullRequest: PR_LINK })
-    const reviewer = await reviewerStarted(first, [])
-    await first.stop()
-    const second = { ...(await openOn(first.repo, first.code, under, first.clock, first.github, NONE)), clock: first.clock, code: first.code, home: first.home, github: first.github }
-    await rpc(second, "tendies.say", second.app, { tendy: reviewer.id, words: "Post your review.", id: sayOf("Post your review."), goes: "now", files: [], pointed: [] })
-    await stepped(second.clock, async () => second.program.launches().some((plan) => plan.skills.some((one) => held(one, AS_REVIEWER))), (seen) => seen, 3 * LOOK_MS / STEP_MS)
-    const answered = await reviewAt(second, act, "approve", commit)
-    const gone = await reviewersGone(second)
-    const letters = await lettersTo(second, builder, APPROVED)
-    const role = (await linesOf(second)).find((one) => one.id === builder)?.role
-    await second.stop()
-    expect([answered.kind, gone, letters.length, role]).toEqual(["done", [], 1, "fixer"] as never)
+    expect([first, again, daemon.github.opened.length, checked]).toEqual([{ kind: "done", done: { number: 7, url: PR_LINK, opened: true } }, first, 1, ["build.handIn", "pr.handedIn", "build.handIn"]] as never)
   })
 
   const OWED_LOOK_MS = 120_000
@@ -1542,7 +1573,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
   const fixingWith = async (can: Capabilities): Promise<Loop & { readonly fixer: TendyId }> => {
     const code = await realRolesCode()
     const clock = restingManual(FAKE_START)
-    const github: GitHubStandIn = { shown: shownPull("SUCCESS", [APPROVAL], []), asked: [], opened: [] }
+    const github: GitHubStandIn = { shown: shownPull("SUCCESS", [APPROVAL], []), asked: [], opened: [], tips: new Map(), merged: [] }
     const daemon = await openLoop(code, await scratch(), clock, github, can)
     const home = await homeOf(daemon)
     for (const [id, value] of [["gate.safety", "yolo"], ["repository", SHELF]] as const) {
@@ -1568,7 +1599,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const advanced = repo.advance(ON_GITHUB, HEAD_BRANCH)
     if (advanced.kind !== "advanced") throw new Error("the stand-in remote did not take the head branch")
     const under = await scratch()
-    const github: GitHubStandIn = { shown: shownPull("SUCCESS", [], []), asked: [], opened: [] }
+    const github: GitHubStandIn = { shown: shownPull("SUCCESS", [], []), asked: [], opened: [], tips: new Map(), merged: [] }
     const daemon = await openOn(repo, await realRolesCode(), under, restingManual(FAKE_START), github, NONE)
     const home = await homeOf(daemon)
     for (const [id, value] of [["gate.safety", "yolo"], ["repository", ON_GITHUB]] as const) {
@@ -1591,18 +1622,6 @@ describe("the review loop, kept in your folder and started by a head that carrie
   })
 
   const TAKEN = { owner: "acme", repo: "shelf", number: 7 }
-
-  const approvedBuilder = async (shown: Json): Promise<Looping & { readonly builder: TendyId }> => {
-    const daemon = await looping("yolo")
-    const builder = await startLoop(daemon, act)
-    const commit = headAt(daemon)
-    await act(daemon, HOLDS_HANDING_IN, "review-loop.handIn", { pullRequest: PR_LINK })
-    await reviewerStarted(daemon, [])
-    daemon.github.shown = { ...(shown as { readonly [field: string]: Json }), headRefOid: commit }
-    await reviewAt(daemon, act, "approve", commit)
-    await reviewersGone(daemon)
-    return { ...daemon, builder }
-  }
 
   test("a reader the pull request toolkit starts for the Fixer with pr.read runs on the model roles.reader.models was set to, on the account of its accounts map", async () => {
     const daemon = await fixingWith({ ...NONE, holdsNone: true })
@@ -1653,46 +1672,71 @@ describe("the review loop, kept in your folder and started by a head that carrie
   })
 
   const STAYS = `Your pull request ${PR_LINK} stays a draft: `
-  const STACKED_WHY = "#7 does not leave draft, so it stays one: it is stacked on robin/base: it stays a draft until its base is main"
   const draftPull = (ci: "SUCCESS" | "PENDING", base: string): Json => ({ ...(shownPull("SUCCESS", [APPROVAL], []) as { readonly [field: string]: Json }), id: "PR_shelf_7", isDraft: true, baseRefName: base, commits: { nodes: [{ commit: { statusCheckRollup: { state: ci } } }] } })
-  const QUIET_MS = 200
-  const quietOn = (github: GitHubStandIn): Promise<boolean> => until(async () => {
-    const before = github.asked.length
-    await settleFor(QUIET_MS)
-    return github.asked.length === before
-  }, (quiet) => quiet)
   const readiesSent = (github: GitHubStandIn): number => github.asked.filter((asked) => JSON.stringify(asked) === JSON.stringify({ id: "PR_shelf_7" })).length
 
-  test("the join with the review loop: an approved Builder's draft pull request is not marked ready while its check runs, and is marked ready exactly once when it is green", async () => {
-    const daemon = await approvedBuilder(draftPull("PENDING", "main"))
+  const greenDraft = (daemon: Heading, builder: TendyId, commit: string, isDraft: boolean): void => {
+    daemon.github.shown = { ...(draftPull("SUCCESS", "main") as { readonly [field: string]: Json }), headRefOid: commit, headRefName: builder, isDraft }
+  }
+
+  test("an approved Builder's draft pull request is not marked ready while its check fails, and is marked ready exactly once when it turns green", async () => {
+    const daemon = await heading("yolo")
+    const { builder, commit } = await wholeRun(daemon, act)
     const askedBefore = daemon.github.asked.length
-    await stepped(daemon.clock, async () => daemon.github.asked.length, (asked) => asked >= askedBefore + 4, 8 * OWED_LOOK_MS / STEP_MS)
-    const whileRunning = readiesSent(daemon.github)
-    daemon.github.shown = draftPull("SUCCESS", "main")
-    const once = await stepped(daemon.clock, async () => readiesSent(daemon.github), (sent) => sent > 0, 2 * OWED_LOOK_MS / STEP_MS)
-    await quietOn(daemon.github)
-    await restingThrough(daemon.clock, 2 * OWED_LOOK_MS, async () => readiesSent(daemon.github))
-    const role = (await linesOf(daemon)).find((one) => one.id === daemon.builder)?.role
-    const letters = await lettersTo(daemon, daemon.builder, STAYS)
+    await stepped(daemon.clock, async () => daemon.github.asked.length, (asked) => asked >= askedBefore + 2, 4 * LOOP_LOOK_MS / STEP_MS)
+    const whileFailing = readiesSent(daemon.github)
+    greenDraft(daemon, builder, commit, true)
+    const once = await stepped(daemon.clock, async () => readiesSent(daemon.github), (sent) => sent > 0, 2 * LOOP_LOOK_MS / STEP_MS)
+    greenDraft(daemon, builder, commit, false)
+    await restingThrough(daemon.clock, 2 * LOOP_LOOK_MS, async () => readiesSent(daemon.github))
+    const role = (await linesOf(daemon)).find((one) => one.id === builder)?.role
     await daemon.stop()
-    expect([role, daemon.github.asked.length - askedBefore >= 4, whileRunning, once, readiesSent(daemon.github), letters]).toEqual(["fixer", true, 0, 1, 1, []] as never)
+    expect([role, whileFailing, once, readiesSent(daemon.github)]).toEqual(["fixer", 0, 1, 1] as never)
   })
 
-  test("an approved Builder's stacked draft stays a draft: it is woken once with why, in the refusal's words, and a restart of the daemon tells it nothing again", async () => {
-    const first = await approvedBuilder(draftPull("SUCCESS", "robin/base"))
-    const woken = await stepped(first.clock, async () => delivered(first, STAYS), (seen) => seen.length > 0, 8 * OWED_LOOK_MS / STEP_MS)
-    const later = await restingThrough(first.clock, 2 * OWED_LOOK_MS, async () => delivered(first, STAYS))
-    await quietOn(first.github)
-    await first.stop()
-    const second = await openOn(first.repo, first.code, first.under, first.clock, first.github, NONE)
-    await until(async () => JSON.stringify((await rpc(second, "code.yours", second.app, { machine: "local" })).body), (seen) => seen.includes("\"Review loop\""))
+  const approvedAt = (daemon: Heading, builder: TendyId, commit: string, base: string, isDraft: boolean): void => {
+    daemon.github.shown = { ...(draftPull("SUCCESS", base) as { readonly [field: string]: Json }), headRefOid: commit, headRefName: builder, isDraft, reviews: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [{ ...(APPROVAL as { readonly [field: string]: Json }), commit: { oid: commit } }] } }
+  }
+
+  test("an approved Builder's pull request, ready and green with a person's approval at its head, is merged by squash at that head once, from the head's look, and the head is told it landed once", async () => {
+    const daemon = await heading("yolo")
+    const { builder, commit } = await wholeRun(daemon, act)
+    approvedAt(daemon, builder, commit, "main", false)
+    const merged = await stepped(daemon.clock, async () => daemon.github.merged.length, (sent) => sent > 0, 4 * LOOP_LOOK_MS / STEP_MS)
+    await restingThrough(daemon.clock, 2 * LOOP_LOOK_MS, async () => daemon.github.merged.length)
+    const landed = await lettersTo(daemon, daemon.head, landedLetter(PR_LINK))
+    await daemon.stop()
+    expect([merged, daemon.github.merged, landed.length]).toEqual([1, [{ merge_method: "squash", sha: commit }], 1] as never)
+  })
+
+  test("an approved Builder's pull request whose Fixer ended, ready and green with a person's approval at its head, is not merged by the head's look; the person's Merge it on the ask it raised merges it by squash at that head once", async () => {
+    const daemon = await heading("yolo")
+    const { builder, commit } = await wholeRun(daemon, act)
+    await rpc(daemon, "tendies.end", daemon.app, { tendy: builder, why: "done with it" })
+    approvedAt(daemon, builder, commit, "main", false)
+    const merging = (seen: Awaited<ReturnType<typeof firstData>>) => seen.data.asks.find((one) => one.questions.some((question) => question.options.some((option) => option.label === "Merge it")))
+    const ask = merging(await stepped(daemon.clock, () => firstData(daemon), (seen) => merging(seen) !== undefined, 4 * LOOP_LOOK_MS / STEP_MS))!
+    const before = daemon.github.merged.length
+    const answered = await rpc(daemon, "asks.answer", daemon.app, { ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Merge it"], words: "" }] })
+    await restingThrough(daemon.clock, 2 * LOOP_LOOK_MS, async () => daemon.github.merged.length)
+    await daemon.stop()
+    expect([before, answered.status, daemon.github.merged]).toEqual([0, 200, [{ merge_method: "squash", sha: commit }]] as never)
+  })
+
+  test("an approved Builder's stacked draft stays a draft: approved at its head and green, it is neither marked ready nor merged, its Fixer is told nothing of it, and the looks after a restart of the daemon do the same", async () => {
+    const first = await heading("yolo")
+    const { builder, commit } = await wholeRun(first, act)
+    approvedAt(first, builder, commit, "robin/base", true)
     const askedBefore = first.github.asked.length
-    await stepped(first.clock, async () => first.github.asked.length, (asked) => asked >= askedBefore + 2, 8 * OWED_LOOK_MS / STEP_MS)
-    const looked = first.github.asked.length - askedBefore
-    const retold = delivered(second, STAYS)
-    const letters = await lettersTo(second, first.builder, STAYS)
+    await stepped(first.clock, async () => first.github.asked.length, (asked) => asked >= askedBefore + 4, 4 * LOOP_LOOK_MS / STEP_MS)
+    await first.stop()
+    const second = { ...(await openOn(first.repo, first.code, first.under, first.clock, first.github, NONE)), clock: first.clock }
+    const askedAgain = first.github.asked.length
+    await stepped(second.clock, async () => first.github.asked.length, (asked) => asked >= askedAgain + 4, 4 * LOOP_LOOK_MS / STEP_MS)
+    const letters = await lettersTo(second, builder, STAYS)
+    const role = (await linesOf(second)).find((one) => one.id === builder)?.role
     await second.stop()
-    expect([woken.length, later.length, woken[0]?.includes(`${STAYS}${STACKED_WHY}`), looked >= 2, retold, letters.length, readiesSent(first.github)]).toEqual([1, 1, true, true, [], 1, 0])
+    expect([first.github.asked.length - askedAgain >= 4, readiesSent(first.github), first.github.merged, letters, role]).toEqual([true, 0, [], [], "fixer"] as never)
   })
 
   type Paused = { readonly held: string[]; armed: boolean }
@@ -1708,26 +1752,20 @@ describe("the review loop, kept in your folder and started by a head that carrie
     },
   })
 
-  test("the join with the review loop: a daemon stop while the approved Builder's check of its pull request waits on GitHub settles nothing, and after the restart its next look marks it ready", async () => {
+  test("a daemon stop while the approved Builder's look waits on GitHub settles nothing, and after the restart its next look marks the pull request ready", async () => {
     const paused: Paused = { held: [], armed: false }
-    const daemon = await loopingThrough("yolo", (world) => pausedGraphql(world, paused))
-    const { clock, github, repo, code, under } = daemon
-    const builder = await startLoop(daemon, act)
-    const commit = headAt(daemon)
-    await act(daemon, HOLDS_HANDING_IN, "review-loop.handIn", { pullRequest: PR_LINK })
-    await reviewerStarted(daemon, [])
-    github.shown = { ...(draftPull("SUCCESS", "main") as { readonly [field: string]: Json }), headRefOid: commit }
-    await reviewAt(daemon, act, "approve", commit)
+    const daemon = await headingThrough("yolo", (world) => pausedGraphql(world, paused))
+    const { builder, commit } = await wholeRun(daemon, act)
+    greenDraft(daemon, builder, commit, true)
     paused.armed = true
-    const held = await stepped(clock, async () => paused.held.length, (seen) => seen > 0, 4 * OWED_LOOK_MS / STEP_MS)
+    const waiting = await stepped(daemon.clock, async () => paused.held.length, (seen) => seen > 0, 4 * LOOP_LOOK_MS / STEP_MS)
     await daemon.stop()
     paused.armed = false
-    const second = await openOn(repo, code, under, clock, github, NONE)
-    await until(async () => JSON.stringify((await rpc(second, "code.yours", second.app, { machine: "local" })).body), (seen) => seen.includes("\"Review loop\""))
-    const readied = await stepped(clock, async () => readiesSent(github), (sent) => sent > 0, 4 * OWED_LOOK_MS / STEP_MS)
+    const second = { ...(await openOn(daemon.repo, daemon.code, daemon.under, daemon.clock, daemon.github, NONE)), clock: daemon.clock }
+    const readied = await stepped(second.clock, async () => readiesSent(daemon.github), (sent) => sent > 0, 4 * LOOP_LOOK_MS / STEP_MS)
     const role = (await linesOf(second)).find((one) => one.id === builder)?.role
     await second.stop()
-    expect([held > 0, readied, role]).toEqual([true, 1, "fixer"] as never)
+    expect([waiting > 0, readied, role]).toEqual([true, 1, "fixer"] as never)
   })
 
   test("a Fixer the person started, with no review behind it, is never marked ready", async () => {
@@ -1769,6 +1807,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -2409,8 +2448,11 @@ describe("a Tendy forks itself, through the daemon's socket, with the real Build
     const daemon = await buildersIn(under, forks)
     await launched(daemon, 1)
     const token = tendyToken(daemon, 0)
-    const held = await until(async () => (await stateValuesOf(daemon)).get(`roster/tendies/${daemon.builder}`) ?? null, (record) => isRecord(record) && isRecord(record.conversation))
-    const conversation = isRecord(held) && isRecord(held.conversation) ? held.conversation.token : null
+    const starterKey = partKey(["roster", "tendies", daemon.builder])
+    const conversation = await until(async () => {
+      const kept = (await stateValuesOf(daemon)).get(starterKey)
+      return isRecord(kept) && isRecord(kept.conversation) ? kept.conversation.token : null
+    }, (seen) => typeof seen === "string")
     daemon.program.refuseDelivery("the stand-in hears nothing yet")
     const child = startedBy(await rpcAnswer(daemon, "tools.call", token, { call: "garden.fork", input: { name: "Check the second shelf", role: "builder", brief: "Check the second shelf.", place: "inside" } }))!
     await launched(daemon, 2)
@@ -2423,7 +2465,8 @@ describe("a Tendy forks itself, through the daemon's socket, with the real Build
     const name = (await rpcAnswer(again, "tendies.list", again.app, {})).find((one) => one.id === child)!.name
     await again.stop()
     const forked = before[1]!
-    expect([forked, told, after.filter((resume) => resume !== null), first?.startsWith(`You are ${name} now`)]).toEqual([{ kind: "fork", token: conversation }, 0, [forked], true] as never)
+    expect(conversation).toBe(forked?.token)
+    expect([forked?.kind, told, after.filter((resume) => resume !== null), first?.startsWith(`You are ${name} now`)]).toEqual(["fork", 0, [forked], true])
   })
 })
 

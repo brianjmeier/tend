@@ -1,4 +1,4 @@
-import { TEND_HAND, type WordsFound, type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
+import { TEND_HAND, PERSON_ZONE, zoneOr, type WordsFound, type YourFolder, type PluginLine, ABOUT_NOTHING, toldBy, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
 import { SEAL_VERSION } from "../../../packages/protocol/src/seal"
 import { programOf, programsFound, shownNamesOf, type Adapters, type Made } from "../../../packages/programs/src/adapters"
 import { NO_SIGNS } from "../../../packages/programs/src/spent"
@@ -69,7 +69,7 @@ import { runs, workFolder, type Helper } from "./runs/index"
 import { runtime as callRuntime, type Runtime } from "./runtime/index"
 import { outageGroups } from "./gate/outage"
 import { rosterLookup } from "./runtime/ports"
-import { callsOf, holding, programToolsFor, programToolsOf, roleHeld } from "../../../packages/tend/src/holding"
+import { callsOf, holding, programToolsFor, programToolsOf, resultsHeld, roleHeld } from "../../../packages/tend/src/holding"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
 import { finishing } from "./finishing/index"
@@ -83,7 +83,7 @@ import { ASKED, claimOf, claimed, doorOf, handOf, madeBy, procedure, reading, se
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
 import { chosenHere, declarationsOf, settingsOn, type Chosen as SettingChosen, type Declarations, type Moved, type SecretStore } from "./settings/index"
-import { APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
+import { SNOOZE_ROLE, SNOOZE_ROLE_SETTING, snoozeRoleOf, APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying, type SecretCarrier } from "./mcp-proxy/index"
 import { redefining } from "./mcp-proxy/redefined"
 import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
@@ -95,6 +95,7 @@ import { linesKept, NO_FOLDER_FOR_PLUGINS, pluginsOf, PLUGINS_WHERE_YOU_SIT, typ
 import { pluginsToolkit } from "./plugins/toolkit"
 import { derivedToolkit } from "../../../packages/tend/src/derived"
 import { moveToolkits } from "../../../packages/tend/src/moves"
+import { asItsTendy } from "../../../packages/tend/src/tend"
 import { settingsChanging, settingsToolkits, type Changing } from "./settings/change"
 import { secretHandles } from "./settings/handles"
 import { openProposals } from "./proposals/index"
@@ -104,10 +105,12 @@ import { deletionsProposed, namesProposed } from "./proposals/tendies"
 import { picksRead, roleRuns } from "./settings/roles"
 import { startsByTheTool } from "../../../packages/tend/src/starting"
 import { holderLine, holderWords, type Holder } from "./state/holder"
-import { fellBackWords, importedWords, keptWords, openBuildWriter, type PartKey } from "./state/index"
+import { fellBackWords, importedWords, keptWords, namedLandings, openBuildWriter, type PartKey } from "./state/index"
 import { openTendies, type Tendies } from "./tendies/index"
+import { snoozesShown } from "./tendies/snoozes"
 import { movesKept, movesOn } from "./tendies/moves"
 import { homeCopy } from "./tendies/home-copy"
+import { FAR_ZONE, zonesTold } from "./machines/zone"
 import { FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY, homeGated, homeMoves, homeWritesGate, unlinkMovingWords } from "./tendies/home-move"
 import { releaseMinutes, RELEASE_OPTIONS, releasing, NEVER_RELEASED } from "./tendies/release"
 import { routing, type Routing } from "./tendies/routing"
@@ -117,6 +120,7 @@ import { attached, sweepEvery as sweepFilesEvery } from "./attached/index"
 import { downloads, localSource, whenEnded, remoteSource, type Asking, type Changed } from "./downloads/index"
 import { gives } from "./gives/index"
 import { storedOn } from "./stored/index"
+import { SNOOZING, snoozesOn } from "./snoozes/index"
 import { worktreeActs } from "./worktrees/acts"
 import { fetchedRepo } from "./worktrees/fetched"
 import { faultWords, strays, sweepEvery, worktrees } from "./worktrees/index"
@@ -191,6 +195,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   CODE_OWN_SETTING,
   ...PHONE_SETTINGS,
   ...OVERLAY_SETTINGS,
+  SNOOZE_ROLE_SETTING,
 ]
 
 const KEY_BYTES = 16
@@ -270,7 +275,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   if ("kind" in trees) return { kind: "refused", why: trees.why }
   const state = `${under}/state`
   await steps.next("the state document")
-  const opened = await openHere(here, () => openBuildWriter(world, state, holderLine(holder), buildId), diagnostics.log, world.clock)
+  const opened = await openHere(here, () => openBuildWriter({ files: world.files, clock: world.clock, databases: namedLandings(world.databases, diagnostics.held) }, state, holderLine(holder), buildId), diagnostics.log, world.clock)
   if (opened.kind === "held") return { kind: "refused", why: `${state} is held by ${holderWords(opened.holder)}: another daemon runs on this folder` }
   if (opened.kind === "still-held") return { kind: "refused", why: `${state} is still held by ${holderWords(opened.holder)}, which was asked to stop and did not let go` }
   if (opened.kind === "newer") return { kind: "refused", why: `${state} was written by a newer daemon (state version ${opened.version})` }
@@ -335,7 +340,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return line.kind === "refused" ? { kind: "refused", why: line.why } : { kind: "served", toolkits: line.toolkits, roles: line.holds.roles, refused: line.refused }
   }
   const plugins = pluginsOf({ hashing, files: world.files, ids: world.ids, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env), GIT_TRANSPORTS), place: pluginPlace, held: pluginIdsHeld, carriers: (line) => carriersIn(registry(), roster.roster().entries.map((entry) => ({ entry, kept: keptIn(settings.items(entry.id, ROLES_CARRY)) })), line), served: pluginServed })
-  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying, redefined.route), pluginsToolkit(plugins), startsByTheTool((tend, input) => running.startBy(tend, input)), derivedToolkit("tendies.order", "Garden", "anyRole", (_tend, input) => roster.order(input)), ...moveToolkits(() => agreed), derivedToolkit("machines.held", "Garden", "anyRole", () => machinesListed(unrouting.signal)), ...settingsToolkits(() => changing), worktreesToolkit(() => unowned, machine), modelsToolkit(async (input) => linkWaited(outcomeIn(await asked("models.askAgain", input, PERSON)))), viewsToolkit(() => viewing)], loading.signal)
+  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying, redefined.route), pluginsToolkit(plugins), startsByTheTool((tend, input) => running.startBy(tend, input)), derivedToolkit("tendies.order", "Garden", "anyRole", (_tend, input) => roster.order(input)), derivedToolkit("tendies.snooze", "Garden", "anyRole", (tend, input) => asItsTendy(tend, SNOOZING, null, (by) => snoozing.act(input, by))), ...moveToolkits(() => agreed), derivedToolkit("machines.held", "Garden", "anyRole", () => machinesListed(unrouting.signal)), ...settingsToolkits(() => changing), worktreesToolkit(() => unowned, machine), modelsToolkit(async (input) => linkWaited(outcomeIn(await asked("models.askAgain", input, PERSON)))), viewsToolkit(() => viewing)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const pluginLines = linesKept(hashing)
   const pluginsIn = async (folders: readonly string[]): Promise<readonly PluginLine[]> => (folders[0] === undefined ? [] : pluginLines(folders[0]))
@@ -410,7 +415,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return chosen.kind === "chosen" ? programToolsRefusal(programToolsOf(registry(), role), programOf(adapters, made, chosen.entry)) : null
   }
   const bannedFor = (garden: TendyId): readonly ModelId[] => bannedIn(valueOf(settings.read(garden, MODELS_BANNED)))
-  const choices = models({ world, writer, ladders: laddersFor, banned: bannedFor, gardensAround: (garden) => [garden, ...showing.above(garden)], gardenOf: standing, usable, toolsRefusal, listings: keptCatalogs.listings, offered: (garden, program) => keptCatalogs.kept(garden, program)?.listed?.models ?? [], words: { here: () => machineWords(machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`), program: (garden, program) => shownNamesOf(adapters, programsIn(garden))(program) }, ...modelSettings })
+  const choices = models({ world, writer, ladders: laddersFor, banned: bannedFor, gardensAround: (garden) => [garden, ...showing.grownAbove(garden)], gardenOf: standing, usable, toolsRefusal, listings: keptCatalogs.listings, offered: (garden, program) => keptCatalogs.kept(garden, program)?.listed?.models ?? [], words: { here: () => machineWords(machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`), program: (garden, program) => shownNamesOf(adapters, programsIn(garden))(program) }, ...modelSettings })
   const reviewerProgram = (garden: TendyId): string | null => {
     const starts = choices.startsOn(standing(garden), SAFETY_REVIEWER)
     return starts.kind === "runs" ? starts.program : null
@@ -423,11 +428,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     ...choices,
     signedIn: async (account) => {
       await choices.signedIn(account)
-      following.released(account)
+      following.released()
     },
     removeAccount: async (account) => {
       const removed = await choices.removeAccount(account)
-      following.released(account)
+      following.released()
       return removed
     },
   }, scope: runtime.scope("programs"), report, key: () => unguessable(world) })
@@ -439,6 +444,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const handed = attached(world, `${under}/conversations`)
   const given = gives({ world, under: `${under}/conversations`, writer })
   const stored = storedOn(writer, world.clock)
+  const zones = zonesTold({ stored, link: (on) => machines.link(on), reaches: () => (here.kind === "dialing" ? machines.reaches() : []), ids: world.ids, report })
   await given.start()
   const talks = conversations(world, `${under}/conversations`, handed.prepare, (tendy) => roster.ready(tendy), { forking: (tendy) => roster.forking(tendy), signedOut: (on) => choices.signedOut(accountOf(on)), waitsFor:(tendy, why) => roster.waitsFor(tendy, why) }, callOf(registry), life.signal, changes.touch, async (tendy, to, handover) => {
     const moved = await ran.replace(tendy, to, handover)
@@ -491,6 +497,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       await settings.forget(tendy)
     },
     elsewhere: farEntries,
+    backyardsElsewhere: () => farListings.backyards().map((one) => one.garden),
     endedElsewhere: (tendy) => farListings.ended(tendy)?.name ?? null,
     unanswered: () => machines.reaches().filter((one) => !farListings.homeAnswered(one)),
     setAside: (tendy, by) => copy.setAside(tendy, by),
@@ -510,7 +517,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     dismissAsks: async (tendy) => {
       await asking?.dismissAll(tendy, SAID_INSTEAD)
     },
-    skills: { starting: (role, under) => held.starting(role, under).skills, held: (entry) => held.holds(entry).skills },
+    holding: held,
+    owes: (role, under) => resultsHeld(registry(), held.starting(role, under)).length > 0,
     holds: (entry) => heldShown(registry(), held.holds(entry), schedule === null ? [] : schedule.ran(entry.id), lookingFor(entry.id)),
     readings: readingsFor,
     knownBy: knownByNow,
@@ -555,7 +563,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       repositoryOf: (garden) => repositoryOf(garden, settings.one(garden, REPOSITORY)),
     }, own)
   }
-  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => showing.above(garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS, CODE_OWN, PHONE_ON, PHONE_RELAY, PHONE_RELAY_HERE, OVERLAY_ON, OVERLAY_KEYS], chosenElsewhere: here.kind === "linked" ? new Map([[CODE_OWN, `your folder is named on the machine you sit at, and handed to ${here.machine}: ask a Tendy there, such as Home's, to propose it`]]) : new Map(), gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
+  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => showing.grownAbove(garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS, CODE_OWN, PHONE_ON, PHONE_RELAY, PHONE_RELAY_HERE, OVERLAY_ON, OVERLAY_KEYS], chosenElsewhere: here.kind === "linked" ? new Map([[CODE_OWN, `your folder is named on the machine you sit at, and handed to ${here.machine}: ask a Tendy there, such as Home's, to propose it`]]) : new Map(), gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
     changes.touch()
     catalogued?.heard()
   }, report })
@@ -596,9 +604,17 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       const placed = placeOf(id)
       return placed.kind === "here" ? [{ id, name: placed.name }] : []
     })
-  const offers = toolkitOffers({ pick: (garden, toolkit, call, input) => running.pickOffered(garden, toolkit, call, input), alive: (tendy) => getTendy(roster.roster(), tendy) !== null, changed: (tendy) => proposals.changed(tendy) })
+  const personZone = (): string => {
+    const told = stored.read(PERSON_ZONE)
+    return zoneOr(told.kind === "read" ? told.answer.value : null, world.clock.zone())
+  }
+  const snoozing = snoozesOn({ clock: world.clock, ids: world.ids, writer, roster, joined: showing.roster, grownAbove: showing.grownAbove, zone: personZone, role: () => {
+    const home = roster.root()
+    return snoozeRoleOf(home === null ? null : settings.read(home, SNOOZE_ROLE))
+  }, fyi: (to, body) => letters.fyi(TEND_HAND, to, body, null), mail: toldByTend, own: (what, work) => ownTask(runtime.scope("runs"), what, report, work), proposed: (tendy) => proposals.later(tendy), report })
+  const offers = toolkitOffers({ pick: (garden, toolkit, call) => running.pickOffered(garden, toolkit, call), alive: (tendy) => getTendy(roster.roster(), tendy) !== null, changed: (tendy) => proposals.changed(tendy) })
   const proposals = openProposals({
-    sources: [deletionsProposed(roster), namesProposed(roster), (tendy) => changing.choices(tendy), regionsProposed(layouts, gardensHere), offers.source],
+    sources: [deletionsProposed(roster), namesProposed(roster), snoozing.proposals, (tendy) => changing.choices(tendy), regionsProposed(layouts, gardensHere), offers.source],
     asks: () => asking,
     tendies: () => roster.roster().entries.map((entry) => entry.id),
     tell: (tendy, words) => tell(tendy, words, null),
@@ -628,7 +644,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     pageWords: (tendy, region) => drawing.pageWords(tendy, region),
     program: (tendy, asked, answer) => talks.answer(tendy, asked, answer),
     programAsks,
+    wakes: (tendy) => snoozing.wakes(tendy),
     touched: changes.touch,
+    pick: (tendy, toolkit, call) => running.pickOffered(tendy, toolkit, call),
     inName: { proposal: proposals, safety: refusedHeld, reminder: refusedHeld },
     report,
     life: life.signal,
@@ -660,6 +678,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     kept: (tendy) => roster.finishing(tendy),
     keep: (tendy, kept) => roster.keepFinishing(tendy, kept),
     send: (to, words, key) => letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),
+    owes: (entry) => resultsHeld(registry(), held.holds(entry)),
+    raise: (tendy, trouble) => asks.raiseAs(tendy, trouble, "reminder"),
+    clock: world.clock,
     own: (what, work) => ownTask(runtime.scope("runs"), what, report, work),
     report,
   })
@@ -723,6 +744,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     archived: () => roster.archivedEntries(),
     above: (tendy, at) => roster.above(tendy, at),
     endedBy: (tendy) => roster.endedBy(tendy),
+    fate: (tendy) => roster.fate(tendy),
     resultOf: async (tendy) => {
       const listed = showing.host(tendy).kind === "away" ? farListings.tendies().find((one) => one.id === tendy) : undefined
       if (listed === undefined) return roster.resultOf(tendy)
@@ -730,8 +752,13 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
     setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
     items: (garden, id) => settings.items(garden, id),
-    mail: (from, to, body) => letters.send(from, to, body, null, ABOUT_NOTHING),
-    fyi: (from, to, body) => letters.fyi(from, to, body),
+    mail: (from, to, body, code) => letters.send(from, to, body, null, toldBy(code, "mail")),
+    assign: async (from, to, words) => {
+      const sent = await letters.send(from, to, words, null, ABOUT_NOTHING)
+      if (sent.kind !== "refused") finished.assigned(to)
+      return sent
+    },
+    fyi: (from, to, body, code) => letters.fyi(from, to, body, code),
     unfyi: (by, to, id) => letters.unfyi(by, to, id),
     told: async (tendy) => toldIn(outcomeIn(await asked("tendies.told", { tendy }, TEND_HAND))),
     ask: (by, ask) => asks.raise(by, ask),
@@ -758,6 +785,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     comments: commenting,
     held: diagnostics.held,
     listened: () => schedule?.changed(),
+    listening: (tendy) => (schedule === null ? [] : schedule.written(tendy)),
     automations: automationsFor,
     root: roster.root,
     onMachine: async (on, within, call, input, signal) => ranIn(outcomeIn(await askedIn("tools.run", { machine: on, within, call, input }, TEND_HAND, signal))),
@@ -766,7 +794,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       const entry = getTendy(roster.roster(), tendy)
       return entry === null ? refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept on ${machine}, so it gives nothing from here`) : given.give(tendy, entry.name, path, label)
     },
-    raiseOn: (owner, trouble) => asks.raiseAs(owner, trouble, "tendy"),
+    raiseOn: (toolkit, owner, trouble) => asks.raiseFor(toolkit, owner, trouble),
     offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
     offered: (toolkit, by) => offers.offered(toolkit, by),
     troubles: () => troubleGroups(),
@@ -796,7 +824,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     root: roster.root,
     hosting: (garden, about) => hostingOf(about, garden, { machine, host: showing.host, link: machines.link }),
     changeThere: async (input) => linkWaited(outcomeIn(await asked("settings.change", input, PERSON))),
-    above: (garden) => showing.above(garden),
+    above: (garden) => showing.grownAbove(garden),
     named: (garden) => getTendy(showing.roster(), garden)?.name ?? garden,
     gardens: () => showing.roster().entries,
     offered: (garden) => {
@@ -820,7 +848,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         const kept = settings.own(garden, MODELS_LADDERS)
         return Array.isArray(kept) ? kept : []
       },
-      around: (garden) => [garden, ...showing.above(garden)],
+      around: (garden) => [garden, ...showing.grownAbove(garden)],
       named: (garden) => (garden === roster.root() ? "Home" : (getTendy(showing.roster(), garden)?.name ?? garden)),
       programs: (garden) => programsIn(garden).map((entry) => ({ name: entry.name, machine: String(entry.machine) })),
       here: String(machine),
@@ -1051,6 +1079,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     procedure("tendies.move", "app", (input, as) => agreed.ask(handOf(as), input)),
     procedure("tendies.answerMove", "app", (input, as) => agreed.answer(handOf(as), input)),
     procedure("tendies.order", "app", (input) => roster.order(input)),
+    procedure("tendies.snooze", "app", (input, as) => snoozing.act(input, handOf(as))),
     reading("tendies.hosting", "app", async (input) => {
       const read = roster.hosting(input.tendy)
       if (read.kind === "hosting") return answered(read.hosting)
@@ -1128,6 +1157,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("settings.listHere", "app", async () => settings.listedHere()),
       procedure("settings.writeHere", "app", (input) => writeHere(input.id, input.path, input.value)),
       procedure("settings.secret", "app", (input) => settings.keepSecret(input.id, input.value)),
+      procedure("settings.removeSecret", "app", (input) => settings.removeSecret(input.id)),
       reading("palette.history", "app", async () => {
         const read = paletteRuns.read()
         return read.kind === "read" ? answered(read.history) : { kind: "refused", error: "invalid", why: read.why }
@@ -1365,6 +1395,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     [FAR_HOME]: async (_by, input) => ({ kind: "answered", value: await moves.take(input) }),
     [FAR_HOME_BACK]: async (_by, input, _signal, from) => ({ kind: "answered", value: await moves.callBack(input, from) }),
     [FAR_HOME_COPY]: async (_by, input) => ({ kind: "answered", value: await copy.keep(input) }),
+    [FAR_ZONE]: async (_by, input) => ({ kind: "answered", value: await zones.take(input) }),
     [FAR_LISTED]: async (_by, _input, _signal, from) => {
       const listed = listedAt()
       const entries = new Map(roster.roster().entries.map((entry) => [entry.id, entry]))
@@ -1373,7 +1404,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         return entry === undefined ? [] : [farLine(one, entry)]
       })
       const values = settings.listing(roster.roster().entries.map((entry) => entry.id))
-      const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), answered: asks.answered(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(heldIds()), views: viewing.asked(), roles: registry().roles(), offered: offeredIn(registry()), relayed: relayedTo(from), listed })
+      const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), answered: asks.answered(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(heldIds()), views: viewing.asked(), roles: registry().roles(), offered: offeredIn(registry()), relayed: relayedTo(from), backyard: roster.backyard(), snoozes: snoozesShown(roster.snoozes()), listed })
       return { kind: "answered", value: listing as unknown as Json }
     },
   }
@@ -1433,11 +1464,18 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   await proposals.resume()
   await steps.next("the revive")
   await shelf?.start()
+  await snoozing.wakeDue()
+  ownTask(runtime.scope("serve"), "waking snoozed gardens", report, (signal) => snoozing.follow(signal))
+  ownTask(runtime.scope("serve"), "giving the Backyard the role its setting chooses", report, (signal) => eachChange(changes, () => snoozing.roleFollows(), signal))
+  ownTask(runtime.scope("serve"), "dropping the parts no Tendy holds", report, () => roster.sweep())
   ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, automationsFor, world.clock, report, signal))
   ownTask(runtime.scope("serve"), "waking the Tendies whose words wait on a signed-out account", report, () => roster.wakeHeldForSignIn())
   ownTask(runtime.scope("serve"), "asking again the calls a link could not carry", report, (signal) => waits.follow(askedAgain(table, tableRoute), signal))
   ownTask(runtime.scope("serve"), "running again the toolkits' ended hooks that did not finish", report, (signal) => running.endAgain(machines.connected, signal))
   ownTask(runtime.scope("serve"), "moving Home on once the machine it moves to answers", report, (signal) => moves.follow(machines.connected, signal))
+  const zoneTold = (): void => ownTask(runtime.scope("serve"), "telling the linked machines the person's time zone", report, () => zones.connected())
+  machines.connected(zoneTold, farLife.signal)
+  ownTask(runtime.scope("serve"), "following the person's time zone for the linked machines", report, (signal) => zones.follow(signal))
   started = true
   keptCatalogs.start()
   changes.touch()

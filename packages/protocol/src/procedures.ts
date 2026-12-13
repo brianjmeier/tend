@@ -12,7 +12,8 @@ import type { BoardEdit } from "./garden-template"
 import { AskId, CheckId, LadderName, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId, ToolkitId } from "./ids"
 import { gardenPress } from "./described"
 import { WHY_AT_MOST, type After } from "./garden-tree"
-import { SECRETS_ASK_SAYS, secretsAsked, SETTINGS_CHANGE_SAYS, SETTINGS_READ_SAYS, settingsAsked, settingsChange } from "./settings-change"
+import { SNOOZE_SAYS, snoozing } from "./snooze"
+import { SECRETS_ASK_SAYS, secretsAsked, SETTINGS_CHANGE_SAYS, SETTINGS_READ_SAYS, SETTINGS_WITHDRAW_SAYS, settingsAsked, settingsChange } from "./settings-change"
 import { daemonReport, GIVE_UP_SAYS, reportAsked, worktreeGiveUp } from "./health"
 import { boardViewing, VIEW_SAYS, type BoardViewing } from "./board-view"
 import { landing } from "./landing"
@@ -20,7 +21,7 @@ import { againAnswer, boardAgain } from "./readings"
 import { wordsAsked, wordsFound } from "./live-words"
 import { fact, limitShown, type Fact, type LimitShown } from "./facts"
 import { machineLink, machinePress, machineReports, memoryFloor, programFound, programsOf, sshHosts, storageLine } from "./machines"
-import { listedSetting, rolesCarried, rolesStarted, secretGiving, settingAdded, settingChoice, settingHere } from "./settings"
+import { listedSetting, rolesCarried, rolesStarted, secretGiving, secretNamed, settingAdded, settingChoice, settingHere } from "./settings"
 import { mcpProxyClientSecret, mcpProxyLanding, mcpProxyOn, mcpProxyServerOn, mcpProxyServerRow, mcpProxySignInStarted, mcpProxyToolListed } from "./mcp-proxy"
 import { accountOn, accountSchedule, accountsOn, programAccounts, settingOn, signInCodeOn, signInKeyOn, signInOn, signInOpen, signInStanding, signInStarted } from "./accounts"
 import { yourFolder, yourFolderOn } from "./your-folder"
@@ -348,6 +349,8 @@ const caller = (): Address => ({ kind: "caller" })
 
 const itsTendy = (input: { readonly tendy: TendyId }): Address => ({ kind: "tendy", tendy: input.tendy })
 
+const itsGarden = (input: { readonly of: TendyId }): Address => ({ kind: "tendy", tendy: input.of })
+
 const itsMachine = (input: { readonly machine: string }): Address => ({ kind: "machine", machine: input.machine })
 
 const picksAddress = (input: PicksOf): Address => (input.kind === "tendy" ? itsTendy(input) : itsMachine(input))
@@ -370,11 +373,13 @@ export const PROCEDURES = {
   "settings.write": procedure(settingChoice, answer, itsTendy, "kept"),
   "settings.read": withTool(settingsAsked, answer, (input: { readonly garden: TendyId }): Address => ({ kind: "tendy", tendy: input.garden }), unkept, { calls: ["settings.read"], says: SETTINGS_READ_SAYS, onlyReads: true }),
   "settings.change": withTool(settingsChange, answer, (input: { readonly garden: TendyId }): Address => ({ kind: "tendy", tendy: input.garden }), unkept, { calls: ["settings.change"], says: SETTINGS_CHANGE_SAYS, onlyReads: false }),
+  "settings.withdraw": withTool(heldInput, answer, caller, unkept, { calls: ["settings.withdraw"], says: SETTINGS_WITHDRAW_SAYS, onlyReads: false }),
   "secrets.ask": withTool(secretsAsked, answer, (input: { readonly garden: TendyId }): Address => ({ kind: "tendy", tendy: input.garden }), unkept, { calls: ["secrets.ask"], says: SECRETS_ASK_SAYS, onlyReads: false }),
   "settings.add": procedure(settingAdded, answer, itsTendy, "refused"),
   "settings.listHere": procedure(noInput, list(listedSetting), daemon, unkept),
   "settings.writeHere": procedure(settingHere, answer, daemon, unkept),
   "settings.secret": procedure(secretGiving, answer, daemon, unkept),
+  "settings.removeSecret": procedure(secretNamed, answer, daemon, unkept),
   "palette.history": procedure(noInput, paletteHistory, daemon, unkept),
   "palette.record": procedure(paletteRun, doneCodec, daemon, unkept),
   "updates.commit": procedure(committing, answer, daemon, unkept),
@@ -466,6 +471,7 @@ export const PROCEDURES = {
   "tendies.move": withTool(moving, answer, itsTendy, "kept", { calls: ["garden.move"], says: MOVE_SAYS, onlyReads: false }),
   "tendies.answerMove": withTool(moveAnswering, answer, itsTendy, "kept", { calls: ["garden.answerMove"], says: ANSWER_MOVE_SAYS, onlyReads: false }),
   "tendies.order": withTool(ordering, answer, itsTendy, "kept", { calls: ["garden.order"], says: ORDER_SAYS, onlyReads: false }),
+  "tendies.snooze": withTool(snoozing, answer, itsGarden, "kept", { calls: ["garden.snooze"], says: SNOOZE_SAYS, onlyReads: false }),
   "tendies.startOver": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.bringBack": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.goBack": procedure(goingBack, answer, itsTendy, unkept),

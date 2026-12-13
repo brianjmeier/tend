@@ -77,6 +77,7 @@ export type Settings = {
   writeAll(at: Scope, chosen: readonly Chosen[], moved: Moved): Promise<Answer>
   add(at: Scope, id: SettingId, item: Json): Promise<Answer>
   keepSecret(id: SettingId, value: string): Promise<Answer>
+  removeSecret(id: SettingId): Promise<Answer>
   forget(garden: TendyId): Promise<void>
   secretsGiven(): readonly SecretGiven[]
 }
@@ -486,6 +487,19 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
       if (unstored !== null) return unstored
       const failed = await committed(`the secret ${id} is kept, but Tend could not record that, so it shows as it did before: do it again`, (doc) => new Map([[GIVEN_PART, [...givenIn(doc.part(GIVEN_PART)).filter((one) => one !== id), id]]]))
       return failed ?? done("kept", id)
+    },
+    removeSecret: async (id) => {
+      const declared = declarationsNow().get(id)
+      if (declared === undefined || declared.control.kind !== "secret") return refused("invalid", `nothing declares the secret ${id}`)
+      if (!given().includes(id)) return refused("invalid", `the secret ${id} is not kept, so there is nothing to remove`)
+      try {
+        await secrets.remove(id)
+      } catch (error) {
+        return refused("unreachable", `the secret ${id} was not removed: ${thrownWords(error)}`)
+      }
+      held.delete(id)
+      const failed = await committed(`the secret ${id} is removed, but Tend could not record that, so it still shows as kept: remove it again`, (doc) => new Map([[GIVEN_PART, givenIn(doc.part(GIVEN_PART)).filter((one) => one !== id)]]))
+      return failed ?? done("removed", id)
     },
     secretsGiven: () => given().flatMap((one) => {
       const declared = declarationsNow().get(SettingId.spelled(one))

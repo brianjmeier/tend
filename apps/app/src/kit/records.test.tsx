@@ -14,7 +14,7 @@ test("records are a named list: the name with what stands beside it, then a row 
       mark={null}
       head={<button type="button">Add a server</button>}
       rows={[
-        <RecordLine busy={false} key="notes" marks={{ "data-server": "notes" }} title="notes" from="set here" facts={null} ends={<button type="button">Remove</button>} under={<p>https://notes.example</p>} />,
+        <RecordLine busy={false} key="notes" marks={{ "data-server": "notes" }} title="notes" from={{ words: "set here", tone: "accent" }} facts={null} ends={<button type="button">Remove</button>} under={<p>https://notes.example</p>} />,
         <RecordOpen key="mail" marks={{ "data-server": "mail" }}>
           <p>editing mail</p>
         </RecordOpen>,
@@ -42,8 +42,8 @@ test("with no record it says so under its name", () => {
 
 test("a record's title keeps room for its own words: when its presses would leave it narrower than 180px they go to the next line", () => {
   const view = render(<Records name="Programs" mark={null} head={null} rows={[<RecordLine busy={false} key="one" marks={{ "data-one": "" }} title="one" from={null} facts={null} ends={<button type="button">Remove</button>} under={null} />]} empty={null} />)
-  const title = view.container.querySelector("[data-record-title]") as HTMLElement
-  expect(title.className.split(" ").filter((name) => name.startsWith("min-w-"))).toEqual(["min-w-[180px]"])
+  const head = view.container.querySelector("[data-record-title]")!.parentElement as HTMLElement
+  expect([head.hasAttribute("data-marked-head"), head.className.split(" ").filter((name) => name.startsWith("min-w-"))]).toEqual([true, ["min-w-[180px]"]])
 })
 
 test("a record's own presses are one group, so when there is no room they go to the next line together", () => {
@@ -57,4 +57,28 @@ test("a record's status stands apart from its presses, so on a narrow card it ca
   const status = view.getByText("signed in")
   const remove = view.getByRole("button", { name: "Remove north" })
   expect([status.closest("[data-record-facts]") !== null, status.closest("[data-record-ends]"), remove.closest("[data-record-ends]") !== null, view.getByRole("listitem").textContent]).toEqual([true, null, true, "northsigned inRemove north"])
+})
+
+test("a record's mark ends its title's line, apart from its presses, so when the presses wrap the mark stays beside the title", () => {
+  const view = render(
+    <Records
+      name="Rules"
+      mark={null}
+      head={null}
+      rows={[
+        <RecordLine busy={false} key="own" marks={{ "data-one": "own" }} title="own" from={{ words: "set here", tone: "accent" }} facts={null} ends={<button type="button">Remove own</button>} under={null} />,
+        <RecordLine busy={false} key="above" marks={{ "data-one": "above" }} title="above" from={{ words: "as Home", tone: "plain" }} facts={null} ends={null} under={null} />,
+      ]}
+      empty={null}
+    />,
+  )
+  const kind = (child: Element): string => (child.hasAttribute("data-marked-head") ? "head" : child.hasAttribute("data-source-mark") ? "mark" : child.hasAttribute("data-record-title") ? "title" : "presses")
+  const order = (one: string): readonly (readonly string[])[] => {
+    const line = view.container.querySelector(`[data-one="${one}"] > div`)!
+    return [[...line.children].map(kind), [...line.querySelector("[data-marked-head]")!.children].map(kind)]
+  }
+  expect([order("own"), order("above")]).toEqual([
+    [["head", "presses"], ["title", "mark"]],
+    [["head"], ["title", "mark"]],
+  ])
 })

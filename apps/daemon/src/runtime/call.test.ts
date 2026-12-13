@@ -1,7 +1,7 @@
 import { actsFor } from "../../../../packages/tend/src/ports"
 import { describe, expect, test } from "bun:test"
 
-import { AskId, BuildId, GARDENER, NOT_DESCRIBED, PageId, pressesOf, RegionId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type GateAnswer, type Raising, type Hand, type Json, type Maker, type RoleInfo, type View } from "../../../../packages/protocol/src/index"
+import { AskId, BuildId, GARDENER, NOT_DESCRIBED, PageId, pressesOf, RegionId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type At, type GateAnswer, type Raising, type Hand, type Json, type Maker, type RoleInfo, type View } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
@@ -12,6 +12,8 @@ import { defineToolkit, type Supervisor, type Toolkit } from "../../../../packag
 import { CallName, ListenerId, toolkitOf, ToolkitId } from "../../../../packages/tend/src/ids"
 import { holding, toolOfCall } from "../../../../packages/tend/src/holding"
 import { startersOf } from "../../../../packages/tend/src/helpers"
+import { endedKeyWords } from "../../../../packages/tend/src/once"
+import type { Fate } from "../worktrees/index"
 import type { Admit, ArchivedEntry, Gated, GatedCall, Ruling, RosterEntry } from "../../../../packages/tend/src/ports"
 import { COMMENTS_BY_A_TENDY, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, withTend, type Tend } from "../../../../packages/tend/src/tend"
 import type { Ending } from "../../../../packages/tend/src/toolkit"
@@ -48,6 +50,7 @@ type Control = {
   bySupervisor: (tend: Tend) => Promise<void>
   byTool: (tend: Tend, ending: Ending) => Promise<void>
   endedBy: (tendy: TendyId) => Hand | null
+  fate: (tendy: TendyId) => Fate
   archived: readonly ArchivedEntry[]
   root: TendyId | null
   drawn: View | null
@@ -62,6 +65,7 @@ const control = (): Control => ({
   bySupervisor: async () => {},
   byTool: async () => {},
   endedBy: () => null,
+  fate: () => "live",
   archived: [{ id: BUILDER, name: "Builder", role: RoleId.spelled("builder"), parent: HOME, endedAt: new Date(FAKE_START).toISOString(), endedBy: { kind: "person" }, why: null, result: null, deletion: null }],
   root: HOME,
   drawn: null,
@@ -114,6 +118,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async (tend, ending) => c.byTool(tend, ending),
   })
   const probe = defineToolkit({
@@ -188,6 +193,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
   const git = defineToolkit({
@@ -212,6 +218,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
   const look: Supervisor = {
@@ -244,6 +251,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     supervises: { covers: "owner", supervisors: [look], helpers: ["fixer"] },
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
   const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.stall", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.reply", "probe.resolve", "probe.threads", "probe.far", "probe.real", "git.push", "git.squash", "git.land", "git.move", "git.where"]
@@ -277,7 +285,7 @@ const entry = (id: TendyId, role: string, parent: TendyId | null, worktree: stri
   state: { kind: "idle" },
   helping: null,
   turns: 0,
-  result: null, runsOn: null,
+  result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing",
 })
 
 type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: FakeRoster; readonly acted: string[]; readonly starts: string[]; readonly ends: string[]; readonly mailed: string[]; readonly asked: string[] }
@@ -397,11 +405,16 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     archived: () => c.archived,
     above: async () => ({ kind: "none" }),
     endedBy: (tendy) => c.endedBy(tendy),
+    fate: (tendy) => c.fate(tendy),
     resultOf: async () => refused("unreachable", "no result is read on this bench"),
     setting: (garden, id) => (id === CHOSEN ? { chosen: garden === HOME ? "blue" : null, default: "grey" } : null),
     items: () => [],
     mail: async (from, to, body) => {
       mailed.push(`${handWords(from)} mailed ${to}: ${body}`)
+      return done("mailed", to)
+    },
+    assign: async (from, to, body) => {
+      mailed.push(`${handWords(from)} assigned ${to}: ${body}`)
       return done("mailed", to)
     },
     fyi: async (_from, to) => done("fyi", to),
@@ -463,6 +476,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     },
     held: (_name, work) => work(),
     listened: () => {},
+    listening: () => [],
     automations: () => "on",
     root: () => c.root,
     onMachine: async (machine, _within, call, input) => {
@@ -1034,6 +1048,17 @@ describe("where a worktree stands and moving it", () => {
     expect([kindOf(up), whyOf(up)]).toEqual(["denied", `${BUILDER} is not you nor a Tendy one level below you: a worktree is moved by its own Tendy or the Tendy one level above it`])
     expect(b.acted).toEqual([])
   })
+
+  test("while a garden sleeps in the Backyard, the Tendy it grew under still moves its worktree, and the Backyard's Tendy may not", async () => {
+    const b = await bench(asIs)
+    const yard = TendyId.spelled("t-yard")
+    b.roster.put(entry(yard, "gardener", null, null, localMachine()))
+    b.roster.put({ ...entry(CHILD, "fixer", yard, "/work/child", localMachine()), snooze: { kind: "snoozed", until: "2026-01-06T09:00:00.000Z" as At, with: CHILD, grewIn: BUILDER } })
+    const byYard = await b.calls.call(yard, "git.move", { tendy: CHILD, branch: "", leaving: "open" }, null)
+    const byBuilder = await call(b, "git.move", { tendy: CHILD, branch: "", leaving: "open" })
+    expect([kindOf(byYard), kindOf(byBuilder)]).toEqual(["denied", "done"])
+    expect(b.acted).toEqual([`move ${CHILD} onto its own branch leaving open live`])
+  })
 })
 
 describe("land", () => {
@@ -1088,6 +1113,14 @@ describe("startOnce", () => {
     const other = await call(after, "probe.start", { key: "review-1", role: "watch", brief: "fix it" })
     expect([first, again, b.starts]).toEqual([done("started", "t-started-1"), done("started", "t-started-1"), [`${BUILDER} started fixer under ${BUILDER}: fix it`]])
     expect([kindOf(other), whyOf(other)]).toEqual(["invalid", "the key review-1 already stands for another start: give this start a key of its own, or ask again with the same role, parent, name, brief, machine, route and reading"])
+  })
+
+  test("a start repeated under its key once this machine no longer keeps the Tendy it started answers that the Tendy ended, and starts nothing", async () => {
+    const b = await bench(asIs)
+    const first = await call(b, "probe.start", { key: "review-1", role: "fixer", brief: "fix it" })
+    b.c.fate = () => "unknown"
+    const again = await call(b, "probe.start", { key: "review-1", role: "fixer", brief: "fix it" })
+    expect([first, again, b.starts.length]).toEqual([done("started", "t-started-1"), doneAll({ started: "t-started-1", ended: endedKeyWords("review-1") }), 1])
   })
 
   test("two starts under one key at once start one Tendy", async () => {

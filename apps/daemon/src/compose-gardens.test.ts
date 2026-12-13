@@ -26,8 +26,9 @@ import type { SecretStore } from "./settings/index"
 import { fetchOver } from "./mcp-proxy/index"
 import { NO_SECRET_CARRIED } from "./mcp-proxy/fake-server"
 import { worktrees } from "./worktrees/index"
-import { answerEdited, SHELF, IDLE, IDLE_LABEL, idleOf, NINETY_MINUTES, SHED_ROWS, THREE_HOURS, ACCEPTANCE, ANSWERS, BUILD, BUILT_FROM, BUILT_THREE, FAKE_REPO, FAR_COMMAND, GITHUB_SHED, GIT_REPOS, HELPER, HOLDER, ISOLATE, KEEPER, KEEP_TOOL, LAMP_LADDERS, LAMP_LARGE, LAMP_SMALL, LAMP_TINY, LANDER, LARGE_NOW, LARGE_TARGET, ONE_OFF, OWN, POST_TOOL, REACH_TOOL, ROOT, SAT_AT, SDK, SETTINGS_PROPOSED, SHED, SHED_CARD, SMALL_NOW, SMALL_SET, SMALL_TARGET, STAND_IN_LADDERS, STAND_IN_PROGRAMS, THREE_ACCOUNTS, UNTOLD, WORK, answerCard, asking, automationsOn, bareRemote, boardBeside, chosen, cleanupScratch, clonesIn, composedAs, composedWith, daemonOf, diagnosed, doneWith, ended, errorOf, farBuilder, farGardenCode, firstData, folders, framed, git, helperStandIn, holding, homeOf, filesUnder, homeTendyIn, homeTendyOn, homeTendyOver, homeTendyWith, homeCallerOn, ownReviewers, imported, keeperCode, keeperDaemon, keeperDaemonOver, keeperPair, keptOn, kindOfBody, LEAP_BUDGET, LEAP_MS, lampCard, lampShed, lampShedOn, launched, leaping, linesOf, linkedAs, linkedPair, linkedPairOn, listedAsks, listedOf, listedOn, mailRows, missing, movedAgreed, nameOn, oneOffStart, partsOf, plainRole, postCode, pressCard, proposalsOf, raiseAsk, readRoles, realBuild, realRolesCode, restatedCard, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, settingsCard, settleFor, shedChosen, shedSet, socketPipe, startBuilder, startKeeper, startOn, startUnder, started, startedOnceRead, tendyToken, threeAccounts, toldOf, until, whyOfBody, yolo, type Daemon, type Kept, type Pair, type RolesRead, type Severable, type Shed } from "./test-support/compose-harness"
+import { answerEdited, SHELF, IDLE, IDLE_LABEL, idleOf, NINETY_MINUTES, SHED_ROWS, THREE_HOURS, ACCEPTANCE, ANSWERS, BUILD, BUILT_FROM, BUILT_THREE, FAKE_REPO, FAR_COMMAND, GITHUB_SHED, GIT_REPOS, HELPER, HOLDER, ISOLATE, KEEPER, KEEP_TOOL, LAMP_LADDERS, LAMP_LARGE, LAMP_SMALL, LAMP_TINY, LANDER, LARGE_NOW, LARGE_TARGET, ONE_OFF, OWN, POST_TOOL, REACH_TOOL, ROOT, SAT_AT, SDK, SETTINGS_PROPOSED, SHED, SHED_CARD, SMALL_NOW, SMALL_SET, SMALL_TARGET, STAND_IN_LADDERS, STAND_IN_PROGRAMS, THREE_ACCOUNTS, UNTOLD, WORK, answerCard, asking, automationsOn, bareRemote, boardBeside, chosen, cleanupScratch, clonesIn, composedAs, composedWith, daemonOf, diagnosed, doneWith, ended, errorOf, farBuilder, farGardenCode, firstData, folders, framed, git, helperStandIn, holding, homeOf, filesUnder, homeTendyIn, homeTendyOn, homeTendyOver, homeTendyWith, homeCallerOn, ownReviewers, imported, keeperCode, keeperDaemon, keeperDaemonOver, keeperPair, keptOn, kindOfBody, LEAP_BUDGET, LEAP_MS, lampCard, lampShed, lampShedOn, launched, leaping, linesOf, linkedAs, linkedPair, linkedPairOn, listedAsks, listedOf, listedOn, mailRows, missing, movedAgreed, nameOn, oneOffStart, partsOf, plainRole, postCode, pressCard, proposalsOf, raiseAsk, readRoles, realBuild, realRolesCode, restatedCard, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, settingsCard, settleFor, shedChosen, shedCode, shedSet,socketPipe, startBuilder, startKeeper, startOn, startUnder, started, startedOnceRead, tendyToken, threeAccounts, toldOf, until, whyOfBody, yolo, type Daemon, type Kept, type Pair, type RolesRead, type Severable, type Shed } from "./test-support/compose-harness"
 import { SHOWN_CHANGED } from "./proposals/index"
+import { NO_SET_WAITS, SETTINGS_WITHDRAWN } from "./settings/change"
 
 afterEach(cleanupScratch)
 
@@ -48,7 +49,7 @@ describe("the person's folder is named by asking Home's Tendy", () => {
     }, (seen) => JSON.stringify(seen).includes('"reviewers.desk"')))
     await daemon.stop()
     expect([machine?.settings.find((one) => one.id === "code.own")?.here, proposed]).toEqual([null, done("proposed", SETTINGS_PROPOSED)] as never)
-    expect([card.words, card.presses.map((one) => one.label), before, pressed.kind, after]).toEqual([["Change 1 setting on this machine (local)?", `Your folder of toolkits/ and roles/: none → \`${own}\`; it decides what code Tend loads and runs`], ["Change 1 setting", "Drop"], false, "done", true] as never)
+    expect([card.words, card.presses.map((one) => one.label), before, pressed.kind, after]).toEqual([["Change 1 setting on this machine (local)", `Your folder of toolkits/ and roles/: none → \`${own}\`; it decides what code Tend loads and runs`], ["Change 1 setting", "Drop"], false, "done", true] as never)
     expect([offered.includes('{"id":"reviewers","label":"Reviewers"}'), offered.includes('{"id":"reviewers.desk"')]).toEqual([true, true])
   })
 
@@ -80,7 +81,7 @@ describe("a garden's repository is proposed by asking its Tendy", () => {
     const pressed = await answerCard(daemon, daemon.home, ["Change 1 setting"])
     const chosen = await repositoryOf(daemon, shed)
     await daemon.stop()
-    expect([proposed, card.words[0], dropped?.[2], pressed.kind, chosen]).toEqual([done("proposed", SETTINGS_PROPOSED), `Change 1 setting in ${SHED}?`, false, "done", ["repository", ORCHARD, true]] as never)
+    expect([proposed, card.words[0], dropped?.[2], pressed.kind, chosen]).toEqual([done("proposed", SETTINGS_PROPOSED), `Change 1 setting in ${SHED}`, false, "done", ["repository", ORCHARD, true]] as never)
   })
 
   test("Home's repository, and a garden's that it already has, are the person's: a set naming either is refused and nothing waits", async () => {
@@ -105,7 +106,7 @@ describe("a garden's repository is proposed by asking its Tendy", () => {
     const chose = await call("garden.chooseRepository", { garden: inner, repository: ORCHARD })
     const card = await settingsCard(daemon, daemon.home)
     await daemon.stop()
-    expect([proposed, chose.kind === "refused" ? chose.refusal.why : chose.kind, card.presses]).toEqual([refused("denied", "Inner is neither your own garden nor one inside it: choose for your own garden or one inside it, so nothing was changed"), expect.stringContaining("names none of the Tendies one level down in your garden"), []] as never)
+    expect([proposed, chose.kind === "refused" ? chose.refusal.why : chose.kind, card.presses]).toEqual([refused("denied", "Inner is neither your own garden nor one inside it: choose for your own garden or one inside it, so nothing was changed"), expect.stringContaining(`Inner (${inner}) is not yours to choose a repository for: it stands one level down from ${SHED} (${shed}), who may choose one for it.`), []] as never)
   })
 })
 
@@ -146,7 +147,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     const card = await settingsCard(daemon, daemon.home)
     const pressed = await pressCard(daemon, daemon.home, card.presses[0]!)
     const after = await shedChosen(daemon, shed)
-    const told = await toldOf(daemon, daemon.home, "Change 4 settings in Shed reviews? → Change 4 settings")
+    const told = await toldOf(daemon, daemon.home, "Change 4 settings in Shed reviews → Change 4 settings")
     const cardAfter = await settingsCard(daemon, daemon.home)
     await daemon.stop()
     expect(proposed).toEqual(done("proposed", SETTINGS_PROPOSED) as never)
@@ -176,7 +177,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     const answered = await answerCard(daemon, daemon.home, ["Delete", "Keep", "Delete", "Change 4 settings"])
     const archived = (await rpcAnswer(daemon, "tendies.archived", daemon.app, {})).filter((one) => ended.includes(one.id)).map((one) => [one.name, one.deletion])
     const after = await shedChosen(daemon, shed)
-    await toldOf(daemon, daemon.home, "4. Change 4 settings in Shed reviews? → Change 4 settings")
+    await toldOf(daemon, daemon.home, "4. Change 4 settings in Shed reviews → Change 4 settings")
     const letters = (await rowsOf(daemon, daemon.home)).flatMap((row) => (row.kind === "mail" && row.words.startsWith("[tend answer]") ? [row.words] : []))
     const left = await proposalsOf(daemon, daemon.home)
     await daemon.stop()
@@ -197,7 +198,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
         "   nothing in it is needed again",
         "3. Delete Yarrow shelf for good? → Delete",
         "   nothing in it is needed again",
-        "4. Change 4 settings in Shed reviews? → Change 4 settings",
+        "4. Change 4 settings in Shed reviews → Change 4 settings",
         ...SHED_CARD.slice(1).map((line) => `   ${line}`),
       ].join("\n"),
     ])
@@ -210,7 +211,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     const ask = (await proposalsOf(daemon, daemon.home))!
     const dropped = await pressCard(daemon, daemon.home, card.presses.find((one) => one.label === "Drop")!)
     const after = await shedChosen(daemon, shed)
-    const told = await toldOf(daemon, daemon.home, "Change 4 settings in Shed reviews? → Drop")
+    const told = await toldOf(daemon, daemon.home, "Change 4 settings in Shed reviews → Drop")
     const cardAfter = await settingsCard(daemon, daemon.home)
     const again = await rpc(daemon, "asks.answer", daemon.app, { ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Change 4 settings"], words: "" }] })
     await daemon.stop()
@@ -232,7 +233,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     const after = await shedChosen(daemon, shed)
     await daemon.stop()
     expect([desk.kind, proposed, atHome]).toEqual(["done", done("proposed", SETTINGS_PROPOSED), null] as never)
-    expect([card.words, card.presses.map((one) => one.label), pressed?.kind]).toEqual([["Change 1 setting in Shed reviews?", "Automations: Off → On"], ["Change 1 setting", "Drop"], "done"] as never)
+    expect([card.words, card.presses.map((one) => one.label), pressed?.kind]).toEqual([["Change 1 setting in Shed reviews", "Automations: Off → On"], ["Change 1 setting", "Drop"], "done"] as never)
     expect([after.find(([id]) => id === "automations"), after.find(([id]) => id === "roles.board")]).toEqual([["automations", "on", true], ["roles.board", [{ role: "gardener", component: "reviewers.desk" }], true]] as never)
   })
 
@@ -249,7 +250,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     expect(letter).toEqual([
       [
         `[tend answer] ${ask.id} — asked ${ask.raisedAt.slice(11, 16)} UTC`,
-        "1. Change 2 settings in Shed reviews? → Change 2 settings",
+        "1. Change 2 settings in Shed reviews → Change 2 settings",
         `   ${IDLE_LABEL}: 2 h → 3 h`,
         "   Automations: Off → On",
         "   The person changed what you proposed before it was written:",
@@ -278,7 +279,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     const left = await settingsCard(daemon, daemon.home)
     await daemon.stop()
     expect([stray, twice]).toEqual([
-      refused("invalid", '"agents.sound" is not a setting "Change 2 settings in Shed reviews?" lets the person change before it is answered'),
+      refused("invalid", '"agents.sound" is not a setting "Change 2 settings in Shed reviews" lets the person change before it is answered'),
       refused("invalid", `"${IDLE}" is changed twice in one answer: change each setting once`),
     ] as never)
     expect([unfit.kind, after, left.presses.map((one) => one.label)]).toEqual(["refused", [[7_200_000, false], ["automations", "off", false]], ["Change 2 settings", "Drop"]] as never)
@@ -310,6 +311,25 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     await daemon.stop()
     expect(second).toEqual(done("proposed", `${SETTINGS_PROPOSED} Your earlier set for Shed reviews was still waiting for the person's answer: it is replaced, and nothing of it was written.`) as never)
     expect(card.presses.map((one) => one.label)).toEqual(["Change 1 setting", "Drop"])
+  })
+
+  test("a Tendy withdraws its own waiting set: nothing is written, an answer to the card as it was shown is refused, the deletion it proposed beside it stays, and a second withdraw finds no set", async () => {
+    const code = await shedCode()
+    const { daemon, call } = await homeCallerOn(code, fakeSecretStore())
+    const shed = startedBy(await call("garden.start", { role: "gardener", parent: daemon.home, name: SHED, brief: "Review the pull requests of o/shed.", machine: null, route: null, repository: null, once: null }))!
+    const clover = startedBy(await call("garden.start", { role: "gardener", parent: daemon.home, name: "Clover shelf", brief: "Check a shelf.", machine: null, route: null, repository: null, once: null }))!
+    await call("garden.end", { of: clover, why: "the shelf is checked" })
+    await call("garden.proposeDeletion", { of: clover, why: "nothing in it is needed again" })
+    await call("settings.change", shedSet(shed))
+    const shown = (await proposalsOf(daemon, daemon.home))!
+    const withdrawn = await call("settings.withdraw", {})
+    const stale = await rpc(daemon, "asks.answer", daemon.app, { ask: shown.id, version: shown.version, replies: [{ kind: "picked", labels: ["Delete"], words: "" }, { kind: "picked", labels: ["Change 4 settings"], words: "" }] })
+    const left = (await proposalsOf(daemon, daemon.home))?.questions.map((one) => one.question)
+    const after = await shedChosen(daemon, shed)
+    const again = await call("settings.withdraw", {})
+    await daemon.stop()
+    expect([withdrawn, stale.status === 200, left, again]).toEqual([done("withdrawn", SETTINGS_WITHDRAWN(SHED)), false, ["Delete Clover shelf for good?\nnothing in it is needed again"], refused("gone", NO_SET_WAITS)] as never)
+    expect(after).toEqual([["automations", "off", false], ["roles.carry", [], false], ["roles.board", [], false], ["reviewers.autoReview", false, false]] as never)
   })
 
   test("the card answered twice at once writes once: the second answer is refused, the card leaves, and the Tendy gets one letter", async () => {
@@ -350,7 +370,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     const card = await settingsCard(daemon, daemon.home)
     await daemon.stop()
     expect(card.words).toEqual([
-      "Change 2 settings in Shed reviews?",
+      "Change 2 settings in Shed reviews",
       `What the reviewer is told ordinary work looks like: none → \`Calm \\u0060work\\u0060.\\u000A\\u000A- **Safety**: Reviews each call\``,
       `The comment that asks the review bot to review a head, up to three times, 15 minutes apart: none → \`${ask.slice(0, 120)}…\` (300 characters in all)`,
     ])
@@ -486,6 +506,25 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
     expect(seen.includes(TYPED_KEY)).toBe(false)
   })
 
+  test("a press on the earlier settings card cannot save a replacement secret with the same label", async () => {
+    const secrets = fakeSecretStore()
+    const shed = await homeTendyWith(secrets)
+    const { daemon, call } = shed
+    const first = await typedOn(shed, shed.shed, TYPED_KEY)
+    await call("settings.change", secretSet(shed.shed, first))
+    const shown = (await proposalsOf(daemon, daemon.home))!
+    const replacement = await typedOn(shed, shed.shed, "second-example")
+    await call("settings.change", secretSet(shed.shed, replacement))
+    const current = (await proposalsOf(daemon, daemon.home))!
+    const stale = await rpc(daemon, "asks.answer", daemon.app, { ask: shown.id, version: shown.version, replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }] })
+    const before = await secrets.read(LINEAR as never)
+    const saved = await answerCard(daemon, daemon.home, ["Change 2 settings"])
+    const after = await secrets.read(LINEAR as never)
+    await daemon.stop()
+    expect([current.questions, stale.status === 200, before, saved.kind, after]).toEqual([shown.questions, false, null, "done", "second-example"] as never)
+    expect(current.version).toBeGreaterThan(shown.version)
+  })
+
   test("a set holding only a secret's handle writes nothing until it is answered, and left out on Change keeps nothing and tells the Tendy so", async () => {
     const shed = await homeTendyIn()
     const handle = await typedOn(shed, shed.shed, TYPED_KEY)
@@ -498,7 +537,7 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
     const again = await shed.call("settings.change", { garden: shed.shed, changes: [{ id: LINEAR, secret: handle }] })
     await shed.daemon.stop()
     expect([before, saved.kind, after]).toEqual([false, "done", [false, null]] as never)
-    expect(told).toContain("Change 1 setting in Shed reviews? → Change 1 setting\n   Linear API key: typed by you\n   Secrets:\n   - Linear API key: you left it out")
+    expect(told).toContain("Change 1 setting in Shed reviews → Change 1 setting\n   Linear API key: typed by you\n   Secrets:\n   - Linear API key: you left it out")
     expect(again).toEqual(refused("invalid", `${handle} was left out of the change by the person, so nothing was changed: ask the person for Linear API key again with secrets.ask`) as never)
   })
 
@@ -671,7 +710,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     const launched = await until(async () => shed.daemon.program.launches(), (all) => all.some((one) => String(one.route.model) === "lamp-small"))
     await shed.daemon.stop()
     expect([proposed, before, pressed.kind]).toEqual([done("proposed", SETTINGS_PROPOSED), LARGE_NOW, "done"] as never)
-    expect([card.words, rows]).toEqual([["Change 1 setting in Shed reviews?", "Builder's models: Lamp large · default effort → Lamp small · high effort"], { garden: shed.shed, rows: [{ kind: "setting", id: "models.ladders", value: [BUILDER_ON("model-1", "lamp-small", "high")], now: "a value only the settings page shows" }] }] as never)
+    expect([card.words, rows]).toEqual([["Change 1 setting in Shed reviews", "Builder's models: Lamp large · default effort → Lamp small · high effort"], { garden: shed.shed, rows: [{ kind: "setting", id: "models.ladders", value: [BUILDER_ON("model-1", "lamp-small", "high")], now: "a value only the settings page shows" }] }] as never)
     expect([runOf(read, "builder")?.models, runOf(read, "fixer")?.models]).toEqual([
       { id: "roles.builder.models", label: "Builder's models", now: [{ model: "lamp-small", effort: "high" }], words: "Lamp small · high effort", from: "Shed reviews", critical: "it changes what the role runs on and what it spends" },
       { id: "roles.fixer.models", label: "Fixer's models", now: LARGE_NOW, words: "Lamp large · default effort", from: "Home", critical: "it changes what the role runs on and what it spends" },
@@ -694,7 +733,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     await shed.daemon.stop()
     expect([proposed, before]).toEqual([done("proposed", SETTINGS_PROPOSED), LARGE_NOW] as never)
     expect(rows).toEqual([{ kind: "setting", id: "models.ladders", value: [BUILDER_ON("model-1", "lamp-small", null)], now: "a value only the settings page shows" }] as never)
-    expect(card.words).toEqual(["Change 1 setting in Shed reviews?", `Builder's models: Lamp large · default effort → Lamp small · default effort; the builder would try lamp · ${OWN}, then taper · ${OWN}, instead of lamp · ${OWN}, then wick · ${OWN}`])
+    expect(card.words).toEqual(["Change 1 setting in Shed reviews", `Builder's models: Lamp large · default effort → Lamp small · default effort; the builder would try lamp · ${OWN}, then taper · ${OWN}, instead of lamp · ${OWN}, then wick · ${OWN}`])
     expect([pressed.kind, after]).toEqual(["done", SMALL_NOW] as never)
     expect([launched.at(-1)?.route.program, launched.at(-1)?.route.credential]).toEqual([ProgramName.spelled("lamp"), { kind: "own" }] as never)
   })
@@ -712,7 +751,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     const after = runOf(await readRoles(shed), "builder")?.models.now
     await shed.daemon.stop()
     expect([rewritten.kind, stale, between]).toEqual(["done", refused("invalid", "What you answered changed since it was shown, so nothing was done: the card now shows it as it stands"), LARGE_NOW] as never)
-    expect(redrawn.words).toEqual(["Change 1 setting in Shed reviews?", `Builder's models: Lamp large · default effort → Lamp small · default effort; the builder would try lamp · ${OWN}, then wick · ${OWN}, then taper · ${OWN}, instead of lamp · ${OWN}, then wick · ${OWN}`])
+    expect(redrawn.words).toEqual(["Change 1 setting in Shed reviews", `Builder's models: Lamp large · default effort → Lamp small · default effort; the builder would try lamp · ${OWN}, then wick · ${OWN}, then taper · ${OWN}, instead of lamp · ${OWN}, then wick · ${OWN}`])
     expect([pressed.kind, after]).toEqual(["done", SMALL_NOW] as never)
   })
 
@@ -751,7 +790,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     const card = await settingsCard(shed.daemon, shed.daemon.home)
     const rows = (await heldOn(shed.daemon, shed.daemon.home))?.rows
     await shed.daemon.stop()
-    expect([proposed, card.words, rows]).toEqual([done("proposed", SETTINGS_PROPOSED), ["Change 1 setting in Shed reviews?", "Builder's models: Lamp large · default effort → Lamp small · default effort"], [{ kind: "setting", id: "models.ladders", value: [BUILDER_ON("small", "lamp-small", null)], now: "a value only the settings page shows" }]] as never)
+    expect([proposed, card.words, rows]).toEqual([done("proposed", SETTINGS_PROPOSED), ["Change 1 setting in Shed reviews", "Builder's models: Lamp large · default effort → Lamp small · default effort"], [{ kind: "setting", id: "models.ladders", value: [BUILDER_ON("small", "lamp-small", null)], now: "a value only the settings page shows" }]] as never)
   })
 
   test("an answer after the person changed another map the garden holds itself writes nothing and states the card again with their map beside the Tendy's, and Change on that card writes both", async () => {
@@ -784,7 +823,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     const written = await shedLadders(shed, 2)
     await shed.daemon.stop()
     expect([first, second]).toEqual([refused("invalid", SHOWN_CHANGED_WORDS), refused("invalid", "Builder's models changed since it was proposed, so nothing was changed: pick Drop for it")] as never)
-    expect(restated?.questions[0]?.question.split("\n")[0]).toBe("Change 1 setting in Shed reviews?")
+    expect(restated?.questions[0]?.question.split("\n")[0]).toBe("Change 1 setting in Shed reviews")
     expect(written).toEqual([FIXER_ON("lamp-small"), BUILDER_ON("mine", "lamp-large", "high")])
   })
 
@@ -831,7 +870,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     await shed.daemon.stop()
     expect(offersNone).toEqual(refused("invalid", "Builder's accounts cannot be stand-in · The machine's own sign-in: stand-in offers none of the builder's models (Lamp large · default effort), it offers nothing, so nothing was changed") as never)
     expect([proposed, before]).toEqual([done("proposed", SETTINGS_PROPOSED), own] as never)
-    expect(card.words).toEqual(["Change 1 setting in Shed reviews?", "Builder's accounts: lamp · The machine's own sign-in → wick · The machine's own sign-in, running Lamp large · default effort"])
+    expect(card.words).toEqual(["Change 1 setting in Shed reviews", "Builder's accounts: lamp · The machine's own sign-in → wick · The machine's own sign-in, running Lamp large · default effort"])
     expect(rows).toEqual([{ kind: "setting", id: "models.ladders", value: [{ kind: "accounts", name: "Builder", applies: { kind: "roles", roles: ["builder"] }, start: "account-1", cards: [{ id: "account-1", program: "wick", credential: { kind: "own" }, serves: [LARGE_TARGET], restore: true, at: { x: 0, y: 0 } }], lines: [] }], now: "a value only the settings page shows" }] as never)
     expect([pressed.kind, after?.now, after?.from]).toEqual(["done", moved, "Shed reviews"] as never)
     expect([launched.at(-1)?.route.program, launched.at(-1)?.route.credential, launched.at(-1)?.route.model]).toEqual([ProgramName.spelled("wick"), { kind: "own" }, ModelId.spelled("lamp-large")] as never)
@@ -945,7 +984,7 @@ describe("a garden's own repository is the one its Reviewer reviews", () => {
     await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "repository", path: [], value: GITHUB_SHED })
     const chose = await call("garden.chooseRepository", { garden: SHED, repository: GITHUB_SHED })
     await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "repository", path: [], value: "" })
-    const started = await rpcAnswer(daemon, "tools.call", shedToken, { call: "pr.startReviewer", input: { owner: "o", repo: "shed", number: 4, role: "reviewer", more: "", once: null } })
+    const started = await rpcAnswer(daemon, "tools.call", shedToken, { call: "pr.assignReview", input: { owner: "o", repo: "shed", number: 4, role: "reviewer", round: 1, reviewer: null, more: "", then: null } })
     const lines = await linesOf(daemon)
     const works = (await firstData(daemon)).data.repositories
     await daemon.stop()
@@ -977,7 +1016,7 @@ describe("a garden hosted on another machine is set up by asking Home's Tendy", 
     await pair.stop()
     const rows = read.kind === "done" ? (read.done.settings as readonly { readonly id: string; readonly here: Json }[]) : []
     expect([chose.kind, rows.find((one) => one.id === "automations")?.here, proposed]).toEqual(["done", null, done("proposed", SETTINGS_PROPOSED)] as never)
-    expect([card.words[0], card.presses.map((one) => one.label), before, pressed.kind]).toEqual([`Change 2 settings in ${ONE_OFF}?`, ["Change 2 settings", "Drop"], [["automations", "off", false], ["roles.carry", [], false]], "done"] as never)
+    expect([card.words[0], card.presses.map((one) => one.label), before, pressed.kind]).toEqual([`Change 2 settings in ${ONE_OFF}`, ["Change 2 settings", "Drop"], [["automations", "off", false], ["roles.carry", [], false]], "done"] as never)
     expect(after).toEqual([["automations", "on", true], ["roles.carry", [{ role: "gardener", toolkit: "shelf" }], true]] as never)
   })
 
@@ -2734,13 +2773,15 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
   test("a Builder's board.add proposes a region on its own board: a data frame follows with the proposal by the Builder, and the person's lock puts it on the template", async () => {
     const daemon = await openedAt(await drawingCode(), await scratch())
     const tendy = await startBuilder(daemon)
-    const boardIn = (data: Data) => data.tendies.find((one) => one.id === tendy)!.board
     const stream = await frames(daemon)
     const first = await stream.next()
     const answer = (await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "board.add", input: RUNNING_INPUT })).body
-    const waiting = await until(stream.next, (frame) => boardIn(frame.data).proposals.length > 0)
+    const boardIn = (data: Data) => data.tendies.find((one) => one.id === tendy)!.board
+    let waiting = await stream.next()
+    while (boardIn(waiting.data).proposals.length === 0) waiting = await stream.next()
     const locked = await rpc(daemon, "boards.lock", daemon.app, { board: { kind: "tendy", tendy } })
-    const after = await until(stream.next, (frame) => boardIn(frame.data).proposals.length === 0)
+    let after = await stream.next()
+    while (boardIn(after.data).proposals.length > 0) after = await stream.next()
     await stream.close()
     await daemon.stop()
     const proposals = boardIn(waiting.data).proposals

@@ -16,6 +16,7 @@
     "garden": "home",
     "changes": [{ "id": "automations", "value": "on", "was": null }, { "id": "tickets.linear.token", "secret": "secret-made-up" }]
   },
+  "settings.withdraw": {},
   "secrets.ask": { "garden": "home", "ids": ["tickets.linear.token"] },
   "settings.listHere": {},
   "settings.writeHere": {
@@ -28,6 +29,9 @@
   "settings.secret": {
     "id": "calendar.token",
     "value": "made-up-words"
+  },
+  "settings.removeSecret": {
+    "id": "calendar.token"
   },
   "palette.history": {},
   "palette.record": {
@@ -333,6 +337,14 @@
   "tendies.order": {
     "tendy": "t-builder-1",
     "after": "first"
+  },
+  "tendies.snooze": {
+    "of": "t-builder-1",
+    "until": {
+      "kind": "preset",
+      "preset": "tomorrowMorning"
+    },
+    "why": "the reviews wait on Friday's release"
   },
   "tendies.startOver": {
     "tendy": "t-builder-1"

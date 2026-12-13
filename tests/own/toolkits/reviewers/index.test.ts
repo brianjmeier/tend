@@ -1,25 +1,28 @@
 import { describe, expect, test } from "bun:test"
 
-import type { TendyId } from "tend"
-import type { Garden } from "tend/testing"
+import { defineRole, type TendyId } from "tend"
+import { garden, type Garden } from "tend/testing"
 
-import { answer, head, ok, status, TEND } from "../../../../toolkits/github/fixtures"
+import github from "../../../../toolkits/github/index"
+import { answer, ok, signedIn, status, TEND } from "../../../../toolkits/github/fixtures"
+import memory from "../../../../toolkits/memory/index"
+import pr from "../../../../toolkits/pr/index"
+import review from "../../../../toolkits/review/index"
+import { otherReviewWords } from "../../../../toolkits/review/index"
 import { commented } from "../../../../toolkits/garden/voice"
-import { reviewBrief } from "../../../../toolkits/pr/reviewing"
-import lookoutReviewer from "../../roles/lookout-reviewer"
-import { ALREADY_POSTED, briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, LOOK_MS, NOT_OPEN, UNKEPT } from "./index"
-import { asksForChanges, BOT, failing, headOf, oursAt, idOf, KIM, LINK, opened, planted, plantedOn, refusal, reviewerOn, REVIEWS, reviewOpenings, reviewsSent, shownAt, shownWith, SIGNED_IN } from "./fixtures"
+import reviewers, { ALREADY_POSTED, AUTO_REVIEW, briefOf, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, LOOK_MS, NOT_OPEN, REVIEWER_ROLE, UNKEPT, WATCH } from "./index"
+import { asksForChanges, BOT, leadOn, leave, lettersTo, lookerOn, roundLetter, failing, headOf, oursAt, idOf, KIM, LINK, opened, planted, plantedOn, refusal, REPOSITORY, reviewerOn, REVIEWS, reviewOpenings, reviewsSent, ROLES, shownAt, shownWith, SIGNED_IN } from "./fixtures"
 
-const briefAt = (g: Garden, version: number, posted: string | null): string => reviewBrief({ owner: "o", repo: "r", number: 7 }, { baseHead: head(0, 1), head: headOf(g, 7, version) }, lookoutReviewer.tools, briefOf(posted, false))
+const briefAt = (g: Garden, brief: string, version: number, posted: string | null): boolean => [LINK, headOf(g, 7, version), briefOf(posted, false), "review.post"].every((part) => brief.includes(part))
 
 describe("reviewers, carried by the Lookout of a garden, reviews what others open in its repository", () => {
-  test("a Reviewer it starts posts through reviewers.post alone: its own call of pr.review or pr.reply is refused, and its brief names neither", async () => {
+  test("a Reviewer it starts leaves its review with review.post alone: its own call of pr.review or pr.reply is refused, and its brief names neither", async () => {
     const { g, as, starts } = await reviewerOn()
     const ref = { owner: "o", repo: "r", number: 7 }
     const own = await as.call("pr.review", { ...ref, commit: headOf(g, 7, 1), verdict: "approve", body: "Fine.", comments: [] })
     const replied = await as.call("pr.reply", { ...ref, replies: [{ outcome: "comment", body: "Fine." }] })
     const brief = starts()[0]?.brief ?? ""
-    expect([refusal(own), refusal(replied), brief.includes("pr.review"), brief.includes("pr.reply"), brief.includes("reviewers.post")]).toEqual(["denied: lookout-reviewer does not pick pr.review", "denied: lookout-reviewer does not pick pr.reply", false, false, true] as never)
+    expect([refusal(own), refusal(replied), brief.includes("pr.review"), brief.includes("pr.reply"), brief.includes("review.post")]).toEqual(["denied: lookout-reviewer does not pick pr.review", "denied: lookout-reviewer does not pick pr.reply", false, false, true] as never)
   })
 
   test("with Auto Review on, a pull request nobody asked the owner to review starts none", async () => {
@@ -63,13 +66,13 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     expect([said(), starts()]).toEqual([[], []] as never)
   })
 
-  test("a pull request another login opened starts one Reviewer inside the Lookout's garden through pr.startReviewer, its checkout at the head, briefed on that pull request alone, once however often the listener looks", async () => {
+  test("a pull request another login opened starts one Reviewer inside the Lookout's garden through pr.assignReview, its checkout at the head, briefed on that pull request alone, once however often the listener looks", async () => {
     const { g, head, look, lookStarting, starts } = planted(true)
     await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)])
     await look([opened(7, 1, KIM)])
     await look([opened(7, 1, KIM)])
     const parents = starts().map((one) => g.roster.roster().entries.find((entry) => entry.id === one.tendy)?.parent ?? null)
-    expect([starts().map((one) => [one.brief, one.tells]), parents, starts().map((one) => g.standsAt(one.tendy))]).toEqual([[[briefAt(g, 1, null), "starter"]], [idOf(head)], [headOf(g, 7, 1)]] as never)
+    expect([starts().map((one) => [briefAt(g, one.brief, 1, null), one.tells]), parents, starts().map((one) => g.standsAt(one.tendy))]).toEqual([[[true, "nobody"]], [idOf(head)], [headOf(g, 7, 1)]] as never)
   })
 
   test("one the signed-in login opened, and one a bot opened, start none", async () => {
@@ -82,14 +85,25 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
 
   test("a moved head tells the living Reviewer the work changed and starts none; once that Reviewer has ended, the next moved head starts a new one, and the same head again starts no third", async () => {
     const { g, look, lookStarting, starts, living, reviewer } = await reviewerOn()
-    await look([opened(7, 2, KIM)])
-    const toldOnce = g.record().mails.filter((one) => one.to === reviewer).map((one) => one.body)
+    await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)])
+    const toldOnce = lettersTo(g, reviewer)
     await g.leave(reviewer, { kind: "tendy", tendy: g.home })
     await look([opened(7, 2, KIM)])
     const afterEnded = starts().length
     await lookStarting([opened(7, 3, KIM)], [opened(7, 3, KIM)])
     await look([opened(7, 3, KIM)])
-    expect([toldOnce, afterEnded, starts().length, living().length]).toEqual([[changedLetter], 1, 2, 1] as never)
+    expect([toldOnce, afterEnded, starts().length, living().length]).toEqual([[roundLetter(g, 2, 2)], 1, 2, 1] as never)
+  })
+
+  test("a pull request reviewed, closed and opened again at the same head gets a living Reviewer at the next look", async () => {
+    const { g, as, look, lookStarting, starts, living } = await reviewerOn()
+    shownAt(g, 1, "OPEN")
+    shownAt(g, 1, "OPEN")
+    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
+    expect((await leave(g, as, 1, "approve", "abc1234: ran the kettle tests.")).kind).toBe("done")
+    await look([{ ...opened(7, 1, KIM), state: "CLOSED" }])
+    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM), opened(7, 1, KIM)])
+    expect([starts().length, living().length]).toEqual([2, 1])
   })
 
   test("a merged or closed pull request starts none, and its living Reviewer is ended", async () => {
@@ -116,7 +130,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
     shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
-    const approved = await as.call("reviewers.post", { verdict: "approve", words: "abc1234: ran the kettle tests." })
+    const approved = await leave(g, as, 1, "approve", "abc1234: ran the kettle tests.")
     expect([g.standsAt(reviewer as TendyId), approved.kind, reviewsSent(g)]).toEqual([headOf(g, 7, 1), "done", [["APPROVE", headOf(g, 7, 1), "abc1234: ran the kettle tests."]]] as never)
     expect(reviewOpenings(g)).toEqual([`🌱 Tendy read \`${headOf(g, 7, 1).slice(0, 7)}\` and approves.`])
   })
@@ -128,15 +142,15 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     expect(reviewOpenings(g)).toEqual([`🌱 Tendy read \`${headOf(g, 7, 1).slice(0, 7)}\` and asks for changes.`])
   })
 
-  test("a second post at the same head and round is refused in words, and GitHub is not called", async () => {
+  test("a second, different review at the same head and round is refused in words, the same one again answers as before, and GitHub is called once", async () => {
     const { g, as } = await reviewerOn()
     g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
     shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
-    await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
-    shownAt(g, 1, "OPEN")
-    const again = await as.call("reviewers.post", { verdict: "ask for changes", words: "On second thought." })
-    expect([refusal(again), reviewsSent(g).map(([event]) => event)]).toEqual([`invalid: ${ALREADY_POSTED}`, ["APPROVE"]] as never)
+    const first = await leave(g, as, 1, "approve", "Fine.")
+    const again = await leave(g, as, 1, "changes", "On second thought.\nsrc/kettle.ts:1 boils dry.")
+    const same = await leave(g, as, 1, "approve", "Fine.")
+    expect([refusal(again), same, reviewsSent(g).map(([event]) => event)]).toEqual([`invalid: ${otherReviewWords(headOf(g, 7, 1), 1)}`, first, ["APPROVE"]] as never)
   })
 
   test("a post GitHub took whose record was not kept is not posted again on a retry: GitHub's own review at that commit refuses it", async () => {
@@ -145,10 +159,34 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
     g.breakOnce({ keep: "reviewers" }, 1)
-    const first = await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+    const first = await leave(g, as, 1, "approve", "Fine.")
     oursAt(g, 1)
-    const retried = await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+    const retried = await leave(g, as, 1, "approve", "Fine.")
     expect([refusal(first), refusal(retried), reviewsSent(g).length]).toEqual([`unreachable: ${UNKEPT}`, `invalid: ${ALREADY_POSTED}`, 1] as never)
+  })
+
+  test("a Lookout whose Reviewer of a pull request another assigner also holds has ended counts its next round from its own reviews, not the other's", async () => {
+    const g: Garden = garden({ toolkits: [reviewers, github, pr, review, memory], roles: [leadOn("board.garden"), defineRole({ id: "other", tools: ["pr.assignReview"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }), ...ROLES] })
+    signedIn(g.world.processes, "t0ken")
+    g.choose("repository", REPOSITORY)
+    g.choose(AUTO_REVIEW, true)
+    g.choose(WATCH, true)
+    const lead = g.wear("lead")
+    expect(g.carry(idOf(lead), "lead", "reviewers").kind).toBe("done")
+    const { look, lookStarting, detailed, starts } = lookerOn(g)
+    detailed(opened(7, 1, KIM))
+    expect((await g.wear("other").call("pr.assignReview", { owner: "o", repo: "r", number: 7, role: REVIEWER_ROLE, round: 5, reviewer: null, more: "", then: null })).kind).toBe("done")
+    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)])
+    const first = starts().at(-1)!.tendy
+    shownAt(g, 1, "OPEN")
+    shownAt(g, 1, "OPEN")
+    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
+    expect((await leave(g, g.tendOf(first), 1, "approve", "Fine.")).kind).toBe("done")
+    await look([{ ...opened(7, 1, KIM), state: "CLOSED" }])
+    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM), opened(7, 1, KIM)])
+    const second = starts().at(-1)!.tendy
+    await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)])
+    expect([starts().length, second === first, lettersTo(g, second).map((one) => [one.slice(0, one.indexOf(":")), one.endsWith(headOf(g, 7, 2))])]).toEqual([3, false, [["Round 3", true]]] as never)
   })
 
   test("a Reviewer started on a new head after the last one ended is briefed with the head of the last review posted", async () => {
@@ -156,16 +194,17 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     await asksForChanges(g, as, "abc1234\nsrc/kettle.ts:1 boils dry.")
     await g.leave(reviewer, { kind: "tendy", tendy: g.home })
     await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)])
-    expect(starts().map((one) => one.brief)).toEqual([briefAt(g, 1, null), briefAt(g, 2, headOf(g, 7, 1))])
+    expect(starts().map((one, at) => briefAt(g, one.brief, at + 1, at === 0 ? null : headOf(g, 7, 1)))).toEqual([true, true])
   })
 
   test("a review is posted only at the head its checkout stands at, and only while the pull request is open: a moved head puts its checkout there and posts nothing, and a merged one posts nothing", async () => {
     const { g, as, reviewer } = await reviewerOn()
     shownAt(g, 2, "OPEN")
-    const moved = await as.call("reviewers.post", { verdict: "approve", words: "Looks fine." })
+    shownAt(g, 2, "OPEN")
+    const moved = await leave(g, as, 1, "approve", "Looks fine.")
     const stands = g.standsAt(reviewer as TendyId)
     shownAt(g, 2, "MERGED")
-    const merged = await as.call("reviewers.post", { verdict: "approve", words: "Looks fine." })
+    const merged = await leave(g, as, 2, "approve", "Looks fine.")
     expect([refusal(moved), stands, refusal(merged), reviewsSent(g)]).toEqual([`invalid: ${headMovedWords(headOf(g, 7, 2))}`, headOf(g, 7, 2), `gone: ${NOT_OPEN}`, []] as never)
   })
 })

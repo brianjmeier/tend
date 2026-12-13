@@ -4,12 +4,11 @@ import { ok } from "../../../../toolkits/github/fixtures"
 import { commented } from "../../../../toolkits/garden/voice"
 import type { Json } from "tend"
 
-import { CHECKED_MS, changedLetter, headMovedWords, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER } from "./index"
+import { notTheNewestWords } from "../../../../toolkits/review/index"
+import { CHECKED_MS, headMovedWords, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER } from "./index"
 import { GROUPS } from "./board"
-import { ASKED_AGAIN_LETTER, conflictLine, failingLine, NOT_WANTED, AUTO_OFF, AUTO_REVIEW, CLEAR_LETTER, waitLetter, waitsWords } from "./index"
-import { askedAgain, deskRows, filesAt, headOf, judgeAll, startIt, planted, failing, KIM, LINK, opened, plantedOn, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith, shownWith } from "./fixtures"
-
-const lettersTo = (g: Parameters<typeof shownAt>[0], reviewer: string): readonly string[] => g.record().mails.filter((one) => one.to === reviewer).map((one) => one.body)
+import { conflictLine, failingLine, AUTO_OFF, AUTO_REVIEW, CLEAR_LETTER, waitLetter, waitsWords } from "./index"
+import { leave, lettersTo, roundLetter, askedAgain, deskRows, filesAt, headOf, judgeAll, startIt, planted, failing, KIM, LINK, opened, plantedOn, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith, shownWith } from "./fixtures"
 
 const pressStarted = async () => {
   const planting = plantedOn(false, "reviewers.desk")
@@ -31,11 +30,11 @@ describe("a review is posted only while one is still due", () => {
   test("a draft, a conflict or failing checks at post time refuse the post in words saying what it waits for, and nothing reaches GitHub", async () => {
     const { g, as } = await reviewerOn()
     shownAtWith(g, 1, { isDraft: true })
-    const draft = await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+    const draft = await leave(g, as, 1, "approve", "Fine.")
     shownAtWith(g, 1, { mergeable: "CONFLICTING" })
-    const conflicts = await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+    const conflicts = await leave(g, as, 1, "approve", "Fine.")
     shownAtWith(g, 1, failing(["lint", "unit"]))
-    const checks = await as.call("reviewers.post", { verdict: "ask for changes", words: "Fix it." })
+    const checks = await leave(g, as, 1, "changes", "Fix it.\nsrc/kettle.ts:1 boils dry.")
     expect([refusal(draft), refusal(conflicts), refusal(checks), reviewsSent(g)]).toEqual([
       `invalid: ${waitsWords("it is a draft")}`,
       `invalid: ${waitsWords("it conflicts with `main`")}`,
@@ -57,10 +56,10 @@ describe("a review is posted only while one is still due", () => {
     const { g, as } = await reviewerOn()
     g.choose(AUTO_REVIEW, false)
     shownAt(g, 1, "OPEN")
-    const off = await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+    const off = await leave(g, as, 1, "approve", "Fine.")
     g.choose(AUTO_REVIEW, true)
     posting(g)
-    const on = await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+    const on = await leave(g, as, 1, "approve", "Fine.")
     expect([refusal(off), on.kind, reviewsSent(g).map(([event]) => event)]).toEqual([`invalid: ${AUTO_OFF}`, "done", ["APPROVE"]] as never)
   })
 
@@ -73,21 +72,21 @@ describe("a review is posted only while one is still due", () => {
     if (reviewer === undefined) throw new Error("no Reviewer started")
     const as = g.tendOf(reviewer)
     posting(g)
-    const posted = await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+    const posted = await leave(g, as, 1, "approve", "Fine.")
     expect([posted.kind, reviewsSent(g).map(([event]) => event)]).toEqual(["done", ["APPROVE"]] as never)
   })
 
-  test("when the author asks again at the same head while its Reviewer lives, that Reviewer is told once to read again, and it posts once more", async () => {
-    const { g, as, look, reviewer, starts } = await reviewerOn()
+  test("when the author asks again at the same head while its Reviewer lives, that Reviewer is given the head again at the next round, and it posts once more", async () => {
+    const { g, as, look, lookStarting, reviewer, starts } = await reviewerOn()
     posting(g)
-    await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
-    await look([shownWith(opened(7, 1, KIM), askedAgain(g, 1))])
+    await leave(g, as, 1, "approve", "Fine.")
+    await lookStarting([shownWith(opened(7, 1, KIM), askedAgain(g, 1))], [shownWith(opened(7, 1, KIM), askedAgain(g, 1))])
     await look([shownWith(opened(7, 1, KIM), askedAgain(g, 1))])
     shownAtWith(g, 1, askedAgain(g, 1))
     shownAtWith(g, 1, askedAgain(g, 1))
     g.world.http.respond("POST", REVIEWS, ok({ id: 41, html_url: `${LINK}#pullrequestreview-41` }))
-    const again = await as.call("reviewers.post", { verdict: "approve", words: "Still fine." })
-    expect([starts().length, g.record().mails.filter((one) => one.to === reviewer).map((one) => one.body), again.kind, reviewsSent(g).map(([event]) => event)]).toEqual([1, [ASKED_AGAIN_LETTER], "done", ["APPROVE", "APPROVE"]] as never)
+    const again = await leave(g, as, 1, "approve", "Still fine.")
+    expect([starts().length, lettersTo(g, reviewer), again.kind, reviewsSent(g).map(([event]) => event)]).toEqual([1, [roundLetter(g, 2, 1)], "done", ["APPROVE", "APPROVE"]] as never)
   })
 
   test("with Auto Review off, when the head moves under a Reviewer the person started, it is told once not to post, the row offers Start again, and its post is refused in those words", async () => {
@@ -96,11 +95,12 @@ describe("a review is posted only while one is still due", () => {
     await look([opened(7, 2, KIM)])
     const rows = await deskRows(g, lead)
     shownAt(g, 2, "OPEN")
-    const moved = await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
     shownAt(g, 2, "OPEN")
-    const posted = await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+    const moved = await leave(g, as, 1, "approve", "Fine.")
+    shownAt(g, 2, "OPEN")
+    const posted = await leave(g, as, 2, "approve", "Fine.")
     expect([lettersTo(g, reviewer), rows.map((row) => [row.group, row.press?.label]), refusal(moved), refusal(posted), reviewsSent(g)]).toEqual([
-      [STOPPED_LETTER],
+      [STOPPED_LETTER, roundLetter(g, 2, 2)],
       [[GROUPS.notStarted, "Start its review"]],
       `invalid: ${headMovedWords(headOf(g, 7, 2))}`,
       `invalid: ${STOPPED}`,
@@ -109,17 +109,16 @@ describe("a review is posted only while one is still due", () => {
   })
 
   test("pressing Start again tells the same living Reviewer to read again, and it posts once at that head", async () => {
-    const { g, head: lead, look, reviewer, as, starts } = await pressStarted()
+    const { g, head: lead, look, lookStarting, reviewer, as, starts } = await pressStarted()
     await look([opened(7, 2, KIM)])
     await startIt(g, lead)
-    await look([opened(7, 2, KIM)])
-    shownAt(g, 2, "OPEN")
-    const moved = await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+    await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)])
+    const moved = await leave(g, as, 1, "approve", "Fine.")
     shownAt(g, 2, "OPEN")
     shownAt(g, 2, "OPEN")
     g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
-    const posted = await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
-    expect([starts().length, lettersTo(g, reviewer), refusal(moved), posted.kind, reviewsSent(g).map(([event, commit]) => [event, commit])]).toEqual([1, [STOPPED_LETTER, changedLetter], `invalid: ${headMovedWords(headOf(g, 7, 2))}`, "done", [["APPROVE", headOf(g, 7, 2)]]] as never)
+    const posted = await leave(g, as, 2, "approve", "Fine.")
+    expect([starts().length, lettersTo(g, reviewer), refusal(moved), posted.kind, reviewsSent(g).map(([event, commit]) => [event, commit])]).toEqual([1, [STOPPED_LETTER, roundLetter(g, 2, 2)], `invalid: ${notTheNewestWords(headOf(g, 7, 1), headOf(g, 7, 2))}`, "done", [["APPROVE", headOf(g, 7, 2)]]] as never)
   })
 
   test("with Auto Review off, the author asking again at the pressed head stops the Reviewer the same way, until the person presses again", async () => {
@@ -127,7 +126,7 @@ describe("a review is posted only while one is still due", () => {
     shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
     g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
-    await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+    await leave(g, as, 1, "approve", "Fine.")
     await look([shownWith(opened(7, 1, KIM), askedAgain(g, 1))])
     const rows = await deskRows(g, lead)
     expect([lettersTo(g, reviewer), rows.map((row) => [row.group, row.press?.label])]).toEqual([[STOPPED_LETTER], [[GROUPS.notStarted, "Start its review"]]] as never)
@@ -137,7 +136,7 @@ describe("a review is posted only while one is still due", () => {
     const { g, as } = await reviewerOn()
     shownAtWith(g, 1, { reviewRequests: { nodes: [] } })
     filesAt(g)
-    const asked = await as.call("reviewers.post", { verdict: "ask for changes", words: "abc1234\nsrc/kettle.ts:1 boils dry." })
+    const asked = await leave(g, as, 1, "changes", "abc1234\nsrc/kettle.ts:1 boils dry.")
     await judgeAll(g, ["needs-change"])
     shownAtWith(g, 1, { reviewRequests: { nodes: [] } })
     shownAtWith(g, 1, { reviewRequests: { nodes: [] } })
@@ -151,7 +150,7 @@ describe("a review is posted only while one is still due", () => {
     const { g, as, look, reviewer } = await reviewerOn()
     g.choose(AUTO_REVIEW, false)
     shownAt(g, 1, "OPEN")
-    await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+    await leave(g, as, 1, "approve", "Fine.")
     g.choose(AUTO_REVIEW, true)
     await look([opened(7, 1, KIM)])
     await look([opened(7, 1, KIM)])
@@ -162,7 +161,7 @@ describe("a review is posted only while one is still due", () => {
     const { g, as } = await reviewerOn()
     g.choose("repository", "https://github.com/o/elsewhere")
     shownAt(g, 1, "OPEN")
-    const posted = await as.call("reviewers.post", { verdict: "ask for changes", words: "Fix it." })
+    const posted = await leave(g, as, 1, "changes", "Fix it.\nsrc/kettle.ts:1 boils dry.")
     expect([refusal(posted), reviewsSent(g)]).toEqual([`invalid: ${REPOSITORY_MOVED}`, []] as never)
   })
 

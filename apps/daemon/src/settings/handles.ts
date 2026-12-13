@@ -5,7 +5,7 @@ export const HANDLE_HELD_MS = 3_600_000
 
 export type Typed = { readonly tendy: TendyId; readonly garden: TendyId; readonly id: SettingId }
 
-export type Gone = "used" | "dropped" | "replaced" | "left out" | "expired"
+export type Gone = "used" | "dropped" | "replaced" | "withdrawn" | "left out" | "expired"
 
 export type HandleRefusal = "unknown" | "tendy" | "garden" | "id" | "bound" | Gone
 

@@ -12,3 +12,8 @@ test("an Item has a title, says where it comes from, and holds only Presses", ()
   expect(said(inStack('Records("Servers", [Item("notes", "", [])])'))).toEqual([])
   expect(said(inStack('Records("Servers", [Item("notes", "default", [Text("x")])])'))).toEqual(["In root, Item holds only Press, so the Text put in it is left out"])
 })
+
+test("a record keeps the source and its presses in the positions saved boards use", () => {
+  expect(said(inStack('Records("Servers", [Item("notes", "set here", []), Item("mail", "as Home", []), Item("chat", "", [])])'))).toEqual([])
+  expect(said(inStack('Records("Servers", [Item("notes", ["here", "This garden"], [])])'))).not.toEqual([])
+})

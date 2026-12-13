@@ -54,7 +54,13 @@ export const reviewedWith = async (roles: Parameters<typeof plantedWith>[0]) => 
   }
   const reviewers = (): readonly TendyId[] => bench.g.record().starts.filter((one) => String(one.role) === "upkeep-reviewer").map((one) => one.tendy)
   const rowOf = async (): Promise<Row | undefined> => (await bench.board()).items.find((one) => one.title === SENSOR_TITLE)
-  const post = (reviewer: TendyId, verdict: "approve" | "ask for changes", body: string) => bench.g.tendOf(reviewer).call("upkeep.review", { commit: handedIn.commit, verdict, body })
+  const post = (reviewer: TendyId, verdict: "approve" | "changes", summary: string) =>
+    bench.g.tendOf(reviewer).call("review.post", { head: handedIn.commit, verdict, summary, findings: verdict === "changes" ? [{ path: "src/sensor.ts", line: 1, body: summary }] : [] })
+  const secondKeeper = () => {
+    const tend = bench.g.wear("upkeep")
+    if (tend.caller.kind === "tendy") bench.serveAt(`/worktrees/${tend.caller.who.tendy}`, repositoryOf(HEAD, ONLY_SENSOR, README_ORDER), [])
+    return tend
+  }
   const mailsTo = (tendy: TendyId): readonly string[] => bench.g.record().mails.filter((one) => one.to === tendy).map((one) => one.body)
-  return { ...bench, builder, sha: shaOf, headAt, commit, handIn, reviewers, rowOf, post, mailsTo }
+  return { ...bench, builder, sha: shaOf, headAt, commit, handIn, reviewers, rowOf, post, mailsTo, secondKeeper }
 }

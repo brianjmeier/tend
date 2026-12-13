@@ -102,16 +102,32 @@ const replyOne = async (tend: Tend, github: Client, ref: PrRef, facts: PrFacts, 
   return { kind: "item", item: { to, ok: true, posted: url, resolved: true } }
 }
 
+export const REPLIES_WITHIN_MS = 30_000
+
+const UNSENT = "not sent: the replies before it took the time pr.reply has; send this one again"
+
 export const reply = async (tend: Tend, ref: PrRef, replies: readonly ReplyItem[]): Promise<Wrote> => {
   if (replies.length === 0) return invalid("pr.reply needs at least one reply")
+  const clock = tend.world.clock
+  const until = clock.now() + REPLIES_WITHIN_MS
   const github = client(tend)
   const found = await fresh(github, ref)
   if (found.kind !== "found") return found
   const results: { readonly [field: string]: Json }[] = []
+  let stopped = false
   for (const item of replies) {
-    const answered = await replyOne(tend, github, ref, found.facts, item)
-    if (answered.kind === "stop") return answered.refused
-    results.push(answered.item)
+    const to = item.thread ?? "comment"
+    if (stopped || clock.now() >= until) {
+      results.push({ to, ok: false, why: stopped ? "not sent because GitHub refused an earlier reply" : UNSENT })
+    } else {
+      const answered = await replyOne(tend, github, ref, found.facts, item)
+      if (answered.kind === "item") results.push(answered.item)
+      else {
+        if (results.length === 0) return answered.refused
+        results.push({ to, ok: false, why: answered.refused.why })
+        stopped = true
+      }
+    }
   }
   return wrote({ posted: results.filter((one) => one.ok === true).length, of: results.length, results })
 }

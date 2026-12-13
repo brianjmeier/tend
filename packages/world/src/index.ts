@@ -6,6 +6,7 @@ export type Timers = {
 export type Clock = Timers & {
   now(): number
   monotonic(): number
+  zone(): string
 }
 
 export const stampOf = (ms: number): string => new Date(ms).toISOString()

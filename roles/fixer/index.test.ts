@@ -2,7 +2,8 @@ import { actsFor } from "../../packages/tend/src/ports"
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { garden } from "tend/testing"
+import type { Tend } from "tend"
+import { garden, type Garden } from "tend/testing"
 
 import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
 import { DERIVED_PROVIDED } from "../../apps/daemon/src/settings/test-support/provided"
@@ -12,16 +13,21 @@ import { isOpening, skillDescription } from "../../packages/tend/src/role"
 import { defineToolkit, done } from "../../packages/tend/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import github from "../../toolkits/github/index"
-import { answer, type Answered, compared, compareUrl, detailOf, GRAPHQL, head, ok, pull, signedIn, startOf, status, TEND } from "../../toolkits/github/fixtures"
-import { missingPull, opening, scriptOpen } from "../../toolkits/pr/fixtures"
+import { answer, type Answered, compared, compareUrl, detailOf, flush, GRAPHQL, head, ok, pull, type Pull, signedIn, startOf, status, TEND } from "../../toolkits/github/fixtures"
+import { missingPull, scriptOpen } from "../../toolkits/pr/fixtures"
 import { pipelineOf } from "../../toolkits/pr/pipeline"
 import { WATCH_LOOK_MS } from "../../toolkits/pr/watch"
 import pr from "../../toolkits/pr/index"
 import { moreLetter, READ_CLAIM_MS, READER_BRIEF } from "../../toolkits/pr/reading"
 import { READ_WITHIN_MS } from "../../toolkits/pr/owes"
+import { READ_STALL_MS } from "../../toolkits/pr/reads"
 import messagesToolkit from "../../toolkits/messages/index"
 import gardenToolkit from "../../toolkits/garden/index"
 import tendyToolkit from "../../toolkits/tendy/index"
+import boardToolkit from "../../toolkits/board/index"
+import databasesToolkit from "../../toolkits/databases/index"
+import pushToolkit from "../../toolkits/push/index"
+import buildToolkit from "../../toolkits/build/index"
 import builder from "../builder/index"
 import gardener from "../gardener/index"
 import reader from "../reader/index"
@@ -80,6 +86,11 @@ const PICKS = [
   "board.note",
   "board.erase",
   "board.kit",
+  "board.threads",
+  "board.reply",
+  "board.resolve",
+  "pr.unblock",
+  "push.stand",
   "pr.keepBlocks",
   "pr.train",
   "pr.trainAdd",
@@ -91,7 +102,6 @@ const PICKS = [
 const NOT_PICKED = [
   "pr.resolve",
   "pr.block",
-  "pr.unblock",
   "pr.proved",
   "pr.review",
   "pr.draft",
@@ -146,7 +156,7 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     expect(["garden.result", "reviewer", "approved", "what happens next"].filter((word) => words.includes(word))).toEqual([])
   })
 
-  test("it picks no merge rule, gate it sets or lifts, review, merge, draft, claim or board proposal", () => {
+  test("it picks no merge rule, block it sets, proof, review, draft, claim or board proposal; it lifts a block only through pr.unblock, whose own check lets it lift only what it set", () => {
     const picked: readonly string[] = fixer.tools
     expect(NOT_PICKED.filter((call) => picked.includes(call))).toEqual([])
   })
@@ -169,14 +179,63 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     expect(unpicked).toEqual([["role", []]])
   })
 
-  test("its fixing skill ends with the Builder's own words about findings, after its lead for the round it is handed", () => {
+  test("its fixing skill ends with the Builder's own words about findings, save how each leaves its result, after its lead for the round it is handed", () => {
     const builderFixing = builder.skills.find((skill) => skill.name === "fixing")?.body ?? ""
-    expect([fixing().startsWith("---"), fixing().includes("You are handed one fix round on a pull request."), fixing().endsWith(builderFixing.slice(builderFixing.indexOf("---\n\n") + 5))]).toEqual([true, true, true])
+    const shared = builderFixing.slice(builderFixing.indexOf("---\n\n") + 5, builderFixing.indexOf(" When every finding is answered")).replace(" A finding comes to you in a letter or on your pull request. Answer each that came in a letter in the summary of your next `build.handIn`: fixed, or left as it is, with why it does not hold.", "")
+    expect([fixing().startsWith("---"), fixing().includes("You are handed one fix round on a pull request."), fixing().includes(shared), fixing().endsWith(builderFixing.slice(builderFixing.lastIndexOf("\n\n")))]).toEqual([true, true, true, true])
   })
 
   test("garden.start, which it holds from the garden toolkit, writes no flow into a start", () => {
     const lower = PROCEDURES["tendies.start"].tool.says.toLowerCase()
     expect(["builder", "reviewer", "fixer", "lander", "gardener", "send it", "hand it", "report back", "report to"].filter((word) => lower.includes(word))).toEqual([])
+  })
+})
+
+describe("what a Fixer reaches beyond the round's reads and replies", () => {
+  const BLOCKED_DRAFT = detailOf({ ...pull(1, 1), id: "PR_node", isDraft: true }, { login: TEND })
+  const commented = (g: ReturnType<typeof garden>, times: number): void =>
+    Array.from({ length: times }).forEach((_, n) => g.world.http.respond("POST", `${REST}/issues/1/comments`, ok({ id: n + 1, html_url: `${LINK}#issuecomment-${n + 1}` })))
+  const nameIn = (g: ReturnType<typeof garden>, tendy: TendyId): string => g.roster.roster().entries.find((one) => one.id === tendy)!.name
+
+  test("pr.unblock lifts an action it is the doer of, and is refused one only the person marks done, so it never clears another's hold", async () => {
+    const g = garden({ toolkits: [github, pr, tendyToolkit, messagesToolkit], roles: [fixer] })
+    signedIn(g.world.processes, "t0ken")
+    const tend = g.wear("fixer")
+    const me = (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home) as TendyId
+    const person = g.press(g.home)
+    for (const by of [`${nameIn(g, me)}: rebase it`, "person: decide the naming"]) {
+      answer(g.world.http, BLOCKED_DRAFT)
+      commented(g, 1)
+      expect((await person.call("pr.block", { ...ONE_PR, by })).kind).toBe("done")
+    }
+    answer(g.world.http, BLOCKED_DRAFT)
+    commented(g, 1)
+    const own = await tend.call("pr.unblock", { ...ONE_PR, by: `${nameIn(g, me)}: rebase it` })
+    const persons = await tend.call("pr.unblock", { ...ONE_PR, by: "the person: decide the naming" })
+    expect([own.kind, persons.kind === "refused" ? [persons.refusal.kind.kind, persons.refusal.why] : persons.kind]).toEqual(["done", ["denied", 'only the person marks "the person: decide the naming" done']] as never)
+  })
+
+  test("push.stand puts its worktree on a branch, as a push refused for the wrong branch tells it to", async () => {
+    const g = garden({ toolkits: [github, pr, pushToolkit, tendyToolkit, messagesToolkit], roles: [fixer] })
+    const tend = g.wear("fixer")
+    if (tend.caller.who.kind !== "tendy") throw new Error("the garden wore no Tendy")
+    g.worktree(tend.caller.who.tendy, "https://github.com/o/r.git")
+    expect((await tend.call("push.stand", { branch: "fix/kettle-whistle" })).kind).toBe("done")
+    expect(g.record().moves.map((one) => one.to)).toEqual(["fix/kettle-whistle"] as never)
+  })
+
+  test("a comment the person leaves on its card reaches it, and it lists, answers and resolves that thread with the board's own tools", async () => {
+    const g = garden({ toolkits: [github, pr, boardToolkit, databasesToolkit, tendyToolkit, messagesToolkit], roles: [fixer] })
+    const tend = g.wear("fixer")
+    const me = (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home) as TendyId
+    const letter = { kind: "comments", to: me, comments: [{ about: { kind: "region", region: "canvas", on: { kind: "page" } }, body: "Which kettle?" }] }
+    expect((await g.comment(letter as never, "draft-1")).kind).toBe("done")
+    const thread = g.record().threads[0]!.id
+    const listed = await tend.call("board.threads", {})
+    const replied = await tend.call("board.reply", { thread, body: "The blue one." })
+    const resolved = await tend.call("board.resolve", { thread })
+    expect([listed.kind === "done" ? (listed.done.threads as readonly { readonly thread: string }[]).map((one) => one.thread) : listed, replied.kind, resolved.kind, (await tend.call("board.threads", {})).kind === "done"]).toEqual([[thread], "done", "done", true] as never)
+    expect(g.record().threads[0]!.resolved).not.toBeNull()
   })
 })
 
@@ -190,7 +249,7 @@ describe("the fixing skill's words", () => {
   })
 
   test("each finding is answered where it was made, with pr.reply and its outcome (AFTER-220)", () => {
-    expect(said()).toContain("Answer each where it was made, with `pr.reply` and its outcome: fixed, with the commit that fixed it; left as it is, with why it does not hold; or asked, when it is the person's call. Tend writes each reply's opening, so write only what follows it, in plain words.")
+    expect(said()).toContain("Answer each on your pull request where it was made, with `pr.reply` and its outcome: fixed, with the commit that fixed it; left as it is, with why it does not hold; or asked, when it is the person's call. Tend writes each reply's opening, so write only what follows it, in plain words.")
   })
 
   test("a round with nothing to change leaves the head exactly as it is, and a squash the person asks for is a change", () => {
@@ -221,9 +280,13 @@ const ONE_PR = { owner: "o", repo: "r", number: 1 }
 
 const RED = { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] }
 
+const QUIET: Pull = { reviews: startOf([]), reviewThreads: { nodes: [] } }
+
 const clean = (): Answered => detailOf(pull(1, 1), { login: TEND })
 
-const failing = (): Answered => detailOf({ ...pull(1, 1), commits: RED }, { login: TEND })
+const failing = (): Answered => detailOf({ ...pull(1, 1), ...QUIET, commits: RED }, { login: TEND })
+
+const approvedAndFailing = (): Answered => detailOf({ ...pull(1, 1), commits: RED }, { login: TEND })
 
 const failingAndAsked = (): Answered => detailOf({ ...pull(1, 1), commits: RED, reviews: startOf([]) }, { login: TEND })
 
@@ -233,11 +296,16 @@ const UNREAD_LOGS = "  its logs were not read: GitHub could not be reached: noth
 
 const CI_LETTER = `Your pull request ${LINK} at ${AT} owes:\n- fix, owed to CI: CI fails at the head\n${UNREAD_LOGS}`
 
-const THREAD_LINE = "- answer, owed to @ana: @ana's thread is unresolved"
+const LANDS_LETTER = (at: string): string => `Your pull request ${LINK} at ${at} owes nothing, and every gate to land it passes. Tend merges nothing by itself.`
 
-const conflicting = (): Answered => detailOf({ ...pull(1, 1), mergeable: "CONFLICTING" }, { login: TEND })
+const THREAD_LINE ="- answer, owed to @ana: @ana's thread is unresolved"
+const APPROVED_LETTER = `@ana approved ${LINK} at ${AT}.`
 
-const stackedBehind = (): Answered => detailOf({ ...pull(1, 1), baseRefName: "robin/base" }, { login: TEND })
+const conflicting = (): Answered => detailOf({ ...pull(1, 1), ...QUIET, mergeable: "CONFLICTING" }, { login: TEND })
+
+const conflictingAdr = (): Answered => detailOf({ ...pull(1, 1), ...QUIET, mergeable: "CONFLICTING", labels: { nodes: [{ name: "adr" }] } }, { login: TEND })
+
+const stackedBehind = (): Answered => detailOf({ ...pull(1, 1), ...QUIET, baseRefName: "robin/base" }, { login: TEND })
 
 const STACKED_LETTER = `Your pull request ${LINK} at ${AT} owes:\n- rebase, owed to robin/base: its base robin/base moved 2 commits ahead of it\n  Rebase it onto robin/base now, whatever reviews or checks are running, and do not ask the person when or whether. Resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched, and push with \`push.push\` under a lease, the head it had before the rebase. Ask the person only when no resolution keeps both sides' behaviour.`
 
@@ -266,6 +334,7 @@ const WARDEN = defineToolkit({
   supervises: { covers: "owner", supervisors: [{ id: "not-today", when: async (_tend, call) => (call.gated.kind === "tool" && refusing.calls.includes(call.gated.call) ? true : null), then: async () => ({ kind: "refuse", reason: "Not today.", stands: "until the person speaks" }) }], helpers: [] },
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 
@@ -277,7 +346,7 @@ const owedGarden = (wearing: "fixer" | "builder") => owedGardenOf(wearing, EVERY
 
 const owedGardenOf = (wearing: "fixer" | "builder", roles: typeof EVERY_ROLE) => {
   refusing.calls = []
-  const g = garden({ toolkits: [github, pr, tendyToolkit, messagesToolkit, WARDEN], roles })
+  const g = garden({ toolkits: [github, pr, tendyToolkit, messagesToolkit, WARDEN, buildToolkit], roles })
   signedIn(g.world.processes, "t0ken")
   const tend = g.wear(wearing)
   const me = (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home) as TendyId
@@ -293,6 +362,14 @@ const owedGardenOf = (wearing: "fixer" | "builder", roles: typeof EVERY_ROLE) =>
   const letters = (): readonly string[] => g.record().mails.filter((mail) => mail.to === me).map((mail) => mail.body)
   const asked = (): readonly Json[] => g.world.http.sent().filter((request) => request.url === GRAPHQL).map((request) => (JSON.parse(decoder.decode(request.body)) as { readonly variables: Json }).variables)
   return { g, tend, me, look, letters, asked }
+}
+
+const handsIn = async (g: Garden, tend: Tend, me: TendyId): Promise<void> => {
+  g.worktree(me, "https://github.com/o/r.git")
+  const at = g.commitIn(me)
+  answer(g.world.http, ok({ data: { repository: { defaultBranchRef: { name: "main" }, branch: { target: { oid: at } }, pullRequests: { nodes: [] } } } }))
+  scriptOpen(g, 1)
+  expect((await tend.call("build.handIn", { branch: me, head: at, summary: "PR 1" })).kind).toBe("done")
 }
 
 describe("which pull requests are a Fixer's own: those pr keeps it as holding, never the words of its result", () => {
@@ -318,28 +395,25 @@ describe("which pull requests are a Fixer's own: those pr keeps it as holding, n
     expect([asked(), g.record().mails]).toEqual([[], []])
   })
 
-  test("a Fixer alive when pr first kept a tender tends what its result names, until it tends one by record", async () => {
+  test("a Fixer whose result names pull requests tends none of them: it tends only the one it takes by record", async () => {
     const { tend, look, letters, asked } = owedGarden("fixer")
     await tend.leaveResult("fixed", `Pushed abc1234 to ${LINK}, stacked on https://github.com/o/r/pull/2; tests ran.`)
-    await look([failing()])
     await tend.call("pr.take", { owner: "o", repo: "r", number: 2 })
-    await look([detailOf({ ...pull(2, 1), commits: RED }, { login: TEND })])
-    expect([asked().map((sent) => (sent as { readonly number: number }).number), letters()]).toEqual([[1, 1, 2, 2], [CI_LETTER, `Your pull request https://github.com/o/r/pull/2 at ${head(2, 1).slice(0, 7)} owes:\n- fix, owed to CI: CI fails at the head\n${UNREAD_LOGS}`]])
+    await look([detailOf({ ...pull(2, 1), ...QUIET, commits: RED }, { login: TEND })])
+    expect([asked().map((sent) => (sent as { readonly number: number }).number), letters()]).toEqual([[2, 2], [`Your pull request https://github.com/o/r/pull/2 at ${head(2, 1).slice(0, 7)} owes:\n- fix, owed to CI: CI fails at the head\n${UNREAD_LOGS}`]])
   })
 
-  test("a pull request it opened as a Builder is its own: a Builder that opens one and becomes a Fixer hears what it owes", async () => {
-    const { g, tend, look, letters } = owedGarden("builder")
-    scriptOpen(g, 1)
-    await tend.call("pr.open", opening(1))
+  test("a pull request its hand-in opened as a Builder is its own: a Builder that hands in and becomes a Fixer hears what it owes", async () => {
+    const { g, tend, me, look, letters } = owedGarden("builder")
+    await handsIn(g, tend, me)
     await tend.takeRole("fixer")
     await look([failing()])
     expect(letters()).toEqual([CI_LETTER])
   })
 
-  test("a Builder that opened the same pull request hears nothing: the listener is the Fixer's", async () => {
-    const { g, tend, look, letters } = owedGarden("builder")
-    scriptOpen(g, 1)
-    await tend.call("pr.open", opening(1))
+  test("a Builder whose hand-in opened the same pull request hears nothing: the listener is the Fixer's", async () => {
+    const { g, tend, me, look, letters } = owedGarden("builder")
+    await handsIn(g, tend, me)
     await look([failing(), failing()])
     expect(letters()).toEqual([])
   })
@@ -379,15 +453,41 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
   test("every debt not yet told goes in the one letter, one per line, and follow-ups are not listed", async () => {
     const { tend, look, letters } = owedGarden("fixer")
     await tend.call("pr.take", ONE_PR)
-    await look([failingAndAsked(), failing()])
-    expect(letters()).toEqual([`${CI_LETTER}\n${THREAD_LINE}`])
+    await look([failingAndAsked(), approvedAndFailing()])
+    expect(letters()).toEqual([`${CI_LETTER}\n${THREAD_LINE}`, APPROVED_LETTER])
   })
 
-  test("a pull request that owes nothing sends nothing, its follow-ups included", async () => {
+  test("a pull request that owes nothing sends no debt, its follow-ups included: only its approval and, once, that every gate to land it passes", async () => {
     const { tend, look, letters, asked } = owedGarden("fixer")
     await tend.call("pr.take", ONE_PR)
     await look([clean(), clean()])
-    expect([letters(), asked().length]).toEqual([[], 2])
+    expect([letters(), asked().length]).toEqual([[APPROVED_LETTER, LANDS_LETTER(AT)], 2])
+  })
+
+  test("that it can land is told once per head, by a letter alone: nothing is merged, readied or dismissed", async () => {
+    const { g, tend, look, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    const moved = (): Answered => detailOf({ ...pull(1, 2), reviews: startOf([{ id: "R9", author: { __typename: "User", login: "ana" }, authorAssociation: "MEMBER", state: "APPROVED", body: "", commit: { oid: head(1, 2) } }]) }, { login: TEND })
+    await look([clean(), clean(), moved(), moved()])
+    const writes = g.world.http.sent().filter((request) => request.method !== "POST" || request.url !== GRAPHQL || decoder.decode(request.body).includes("mutation"))
+    expect([letters(), writes]).toEqual([[APPROVED_LETTER, LANDS_LETTER(AT), `@ana approved ${LINK} at ${head(1, 2).slice(0, 7)}.`, LANDS_LETTER(head(1, 2).slice(0, 7))], []])
+  })
+
+  test("when an older change request is all that stands, it is told once, naming it and who decides, and Tend dismisses nothing", async () => {
+    const { g, tend, look, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    const asked = { id: "R2", author: { __typename: "User", login: "kim" }, authorAssociation: "MEMBER", state: "CHANGES_REQUESTED", body: "", commit: { oid: head(1, 0) } }
+    const standing = (): Answered => detailOf({ ...pull(1, 1), reviews: startOf([asked, { id: "R1", author: { __typename: "User", login: "ana" }, authorAssociation: "MEMBER", state: "APPROVED", body: "", commit: { oid: head(1, 1) } }]) }, { login: TEND })
+    await look([standing(), standing()])
+    expect(letters()).toEqual([APPROVED_LETTER, `Your pull request ${LINK} at ${AT} owes nothing, and one thing that is not yours to clear stands before it lands: @kim requested changes: it stands until they approve or a person dismisses it.`])
+    expect(g.world.http.sent().some((request) => decoder.decode(request.body).includes("mutation"))).toBe(false)
+  })
+
+  test("a draft, a red head or a pull request blocked by anything is not told it can land", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    await look([detailOf({ ...pull(1, 1), isDraft: true }, { login: TEND }), detailOf({ ...pull(1, 1), isDraft: true }, { login: TEND })])
+    expect(letters()).toEqual([APPROVED_LETTER])
   })
 
   test("a pull request pr.owes answers as not found sends nothing, and the listener goes on looking", async () => {
@@ -470,7 +570,7 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
     const { g, tend, letters } = owedGarden("fixer")
     await tend.call("pr.take", ONE_PR)
     answer(g.world.http, failing())
-    answer(g.world.http, detailOf({ ...pull(1, 2), commits: RED }, { login: TEND }))
+    answer(g.world.http, detailOf({ ...pull(1, 2), ...QUIET, commits: RED }, { login: TEND }))
     g.world.http.respond("GET", `${REST}/commits/${head(1, 2)}/check-runs?per_page=100`, ok({ total_count: 1, check_runs: [checkRun(12, "e2e", "failure")] }))
     g.world.http.respond("GET", `${REST}/actions/jobs/12/logs`, status(200, [], "boom\n"))
     await g.advance(OWED_LOOK_MS)
@@ -505,16 +605,25 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
   test("a debt told and still standing is not mailed again when an approval sets it aside and is then dismissed", async () => {
     const { tend, look, letters } = owedGarden("fixer")
     await tend.call("pr.take", ONE_PR)
-    await look([failingAndAsked(), failing(), failingAndAsked()])
-    expect(letters()).toEqual([`${CI_LETTER}\n${THREAD_LINE}`])
+    await look([failingAndAsked(), approvedAndFailing(), failingAndAsked()])
+    expect(letters()).toEqual([`${CI_LETTER}\n${THREAD_LINE}`, APPROVED_LETTER])
   })
 
   test("a conflict told is not mailed again after one look GitHub answers its mergeability as UNKNOWN", async () => {
     const { tend, look, letters } = owedGarden("fixer")
     await tend.call("pr.take", ONE_PR)
-    const mergeable = (state: string): Answered => detailOf({ ...pull(1, 1), mergeable: state }, { login: TEND })
+    const mergeable = (state: string): Answered => detailOf({ ...pull(1, 1), ...QUIET, mergeable: state }, { login: TEND })
     await look([mergeable("CONFLICTING"), mergeable("UNKNOWN"), mergeable("CONFLICTING")])
     expect(letters().length).toBe(1)
+  })
+
+  test("an active pull larger than the history limit never mails an old debt again", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    const nodes = Array.from({ length: TOLD_AT_MOST + 1 }, (_, at) => ({ id: `C${at}`, author: { __typename: "User", login: "kim" }, body: "Check this", createdAt: "2026-01-05T00:00:00Z" }))
+    const many = ASKED(1, { nodes })
+    await look([many, many, many])
+    expect(letters()).toHaveLength(1)
   })
 
   test("the debts it told are kept in the Fixer's own store under fixer.told with their why, at most the 200 latest, and one its pull request no longer owes is dropped", async () => {
@@ -832,11 +941,10 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     ] as never)
   })
 
-  test("a Builder that opened the same pull request starts no reader: only the Fixer's look hands findings to be read", async () => {
+  test("a Builder whose hand-in opened the same pull request starts no reader: only the Fixer's look hands findings to be read", async () => {
     const owed = owedGarden("builder")
     owed.g.choose("pr.readFirst", true)
-    scriptOpen(owed.g, 1)
-    await owed.tend.call("pr.open", opening(1))
+    await handsIn(owed.g, owed.tend, owed.me)
     for (let at = 0; at < 3; at += 1) answer(owed.g.world.http, ASKED(1, NO_COMMENT))
     await owed.g.advance(3 * OWED_LOOK_MS)
     await owed.g.acted()
@@ -876,6 +984,7 @@ const CRASH = defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 
@@ -966,15 +1075,83 @@ describe("a Fixer is told when a pull request it tends is merged or closed", () 
     expect([byPress.kind, pressed.letters(), byItself.kind, itself.letters()]).toEqual(["done", [CI_LETTER, `${LINK} was closed without a merge at ${closedAt}.`], "done", []] as never)
   })
 
+  test("a look slowed by one pull request's read starts no other once its time is spent, and the next look starts at the first one it left, in order, mailing nothing twice", async () => {
+    const { g, tend, letters, asked } = owedGarden("fixer")
+    for (const number of [1, 2, 3]) await tend.call("pr.take", { owner: "o", repo: "r", number })
+    const red = (number: number): Answered => detailOf({ ...pull(number, 1), commits: RED }, { login: TEND })
+    g.world.http.respondNever("POST", GRAPHQL)
+    await g.advance(OWED_LOOK_MS)
+    await flush()
+    g.clock.advance(READ_STALL_MS)
+    await g.acted()
+    const firstLook = asked().map((sent) => (sent as { readonly number: number }).number)
+    for (const number of [2, 2, 3, 3, 1, 1]) answer(g.world.http, red(number))
+    for (const number of [2, 3, 1]) g.world.http.respond("GET", `${REST}/commits/${head(number, 1)}/check-runs?per_page=100`, ok({ total_count: 0, check_runs: [] }))
+    await g.advance(OWED_LOOK_MS - READ_STALL_MS)
+    await g.acted()
+    const told = letters().map((one) => one.split(" at ")[0])
+    expect([firstLook, told]).toEqual([[1], [`Your pull request https://github.com/o/r/pull/2`, `@ana approved https://github.com/o/r/pull/2`, `Your pull request https://github.com/o/r/pull/3`, `@ana approved https://github.com/o/r/pull/3`, `Your pull request ${LINK}`, `@ana approved ${LINK}`]])
+    expect(asked().map((sent) => (sent as { readonly number: number }).number).slice(1)).toEqual([2, 2, 3, 3, 1, 1])
+  })
+
   test("each pull request it holds is told once of its own end", async () => {
     const { g, tend, letters } = owedGarden("fixer")
     await tend.call("pr.take", ONE_PR)
     await tend.call("pr.take", { owner: "o", repo: "r", number: 2 })
     for (const merged of [[1], [1, 2], [1, 2]]) {
-      for (const number of [1, 2]) answer(g.world.http, detailOf({ ...pull(number, 1), ...(merged.includes(number) ? { state: "MERGED", mergedAt: "2026-01-06T10:00:00Z", mergedBy: { login: "moss" } } : {}) }, { login: TEND }))
+      for (const number of [1, 2]) answer(g.world.http, detailOf({ ...pull(number, 1), ...QUIET, ...(merged.includes(number) ? { state: "MERGED", mergedAt: "2026-01-06T10:00:00Z", mergedBy: { login: "moss" } } : {}) }, { login: TEND }))
       await g.advance(OWED_LOOK_MS)
       await g.acted()
     }
     expect([...letters()].sort()).toEqual([`${LINK} was merged at 2026-01-06T10:00:00Z by @moss.`, "https://github.com/o/r/pull/2 was merged at 2026-01-06T10:00:00Z by @moss."])
+  })
+})
+
+const approvedAt = (version: number, approved: number, by: string): Answered =>
+  detailOf({ ...pull(1, version), ...QUIET, reviews: startOf([{ id: "R1", author: { __typename: "User", login: by }, authorAssociation: "MEMBER", state: "APPROVED", body: "", commit: { oid: head(1, approved) } }]) }, { login: TEND })
+
+const dismissedAt = (version: number, by: string, was: string): Answered =>
+  detailOf({ ...pull(1, version), ...QUIET, reviews: startOf([{ id: "R1", author: { __typename: "User", login: "ana" }, authorAssociation: "MEMBER", state: "DISMISSED", body: "", commit: { oid: head(1, 1) } }]), timelineItems: startOf([{ actor: { __typename: "User", login: by }, previousReviewState: was, review: { id: "R1" } }]) }, { login: TEND })
+
+const dismissedBy = (by: string, was: string): Answered => dismissedAt(1, by, was)
+
+describe("a Fixer is told when a person approves or dismisses at its pull request", () => {
+  test("a person's approval at the head is told once, naming them and the head, and the next looks send none", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    await look([approvedAt(1, 1, "ana"), approvedAt(1, 1, "ana"), approvedAt(1, 1, "ana")])
+    expect(letters()).toEqual([APPROVED_LETTER, LANDS_LETTER(AT)])
+  })
+
+  test("a new head after an approval is told once, and the head moving again sends none", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    await look([approvedAt(1, 1, "ana"), approvedAt(2, 1, "ana"), approvedAt(2, 1, "ana"), approvedAt(3, 1, "ana")])
+    expect(letters()).toEqual([APPROVED_LETTER, LANDS_LETTER(AT), `@ana approved ${LINK} at ${AT}, and its head has moved since.`])
+  })
+
+  test("an approval Tend's own push dismissed as stale is told once as the head having moved past it, and not again once the approval was told so", async () => {
+    const pushedPast = owedGarden("fixer")
+    await pushedPast.tend.call("pr.take", ONE_PR)
+    await pushedPast.look([approvedAt(1, 1, "ana"), dismissedAt(2, TEND, "APPROVED"), dismissedAt(2, TEND, "APPROVED")])
+    const toldMovedFirst = owedGarden("fixer")
+    await toldMovedFirst.tend.call("pr.take", ONE_PR)
+    await toldMovedFirst.look([approvedAt(2, 1, "ana"), dismissedAt(2, TEND, "APPROVED")])
+    const moved = `@ana approved ${LINK} at ${AT}, and its head has moved since.`
+    expect([pushedPast.letters(), toldMovedFirst.letters()]).toEqual([[APPROVED_LETTER, LANDS_LETTER(AT), moved], [moved]])
+  })
+
+  test("a person's dismissal is told once, whose review it was and what it was", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    await look([dismissedBy("kim", "APPROVED"), dismissedBy("kim", "APPROVED")])
+    expect(letters()).toEqual([`@kim dismissed @ana's approval on ${LINK}.`])
+  })
+
+  test("an approval by Tend's own login, or a dismissal by it, sends none", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    await look([approvedAt(1, 1, TEND), dismissedBy(TEND, "CHANGES_REQUESTED")])
+    expect(letters()).toEqual([])
   })
 })

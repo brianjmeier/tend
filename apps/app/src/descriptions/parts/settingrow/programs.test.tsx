@@ -98,7 +98,7 @@ const programRow = (name: string): HTMLElement => document.querySelector(`[data-
 const press = (element: HTMLElement): Promise<void> => act(async () => void fireEvent.click(element))
 
 describe("Settings › Programs", () => {
-  test("each program is a row: its name, its kind in the words its machine's reading gives, machine and path, on or off as a switch, and one line of what it offers, why its last ask failed, or that it was never asked", async () => {
+  test("each program is a row: its name, then one line of its kind in the words its machine's reading gives, its path, and what it offers, why its last ask failed, or that it was never asked, with on or off as a switch", async () => {
     const { client } = daemon({ programs: [CLAUDE, PI, FAR], ladders: [] }, NOBODY)
     await opened(client)
     await waitFor(() => expect(programRow("far-pi").textContent).toContain("Not asked for its models yet"))
@@ -106,9 +106,11 @@ describe("Settings › Programs", () => {
     await waitFor(() => expect(within(programRow("claude")).getByText("/opt/claude")).toBeDefined())
     expect([within(programRow("work-pi")).getByText("/opt/pi"), within(programRow("far-pi")).getByText("/opt/pi")].length).toBe(2)
     expect(within(programRow("claude")).getByRole("switch", { name: "Claude Code is on" }).getAttribute("aria-checked")).toBe("true")
-    expect(within(programRow("claude")).getByRole("status").textContent).toBe("Offers 2 models · checked 5m ago")
-    expect(within(programRow("work-pi")).getByRole("status").textContent).toBe("Its last ask for models failed: pi is signed out")
-    expect(within(programRow("far-pi")).getByRole("status").textContent).toBe("Not asked for its models yet")
+    expect(["claude", "work-pi", "far-pi"].map((name) => [within(programRow(name)).getByRole("status").textContent, within(programRow(name)).getByRole("status").closest("[data-row-sub]") !== null, programRow(name).querySelectorAll("[data-row-sub]").length])).toEqual([
+      ["2 models · checked 5m ago", true, 1],
+      ["Its last ask for models failed: pi is signed out", true, 1],
+      ["Not asked for its models yet", true, 1],
+    ])
     expect([programRow("claude"), programRow("work-pi"), programRow("far-pi")].map((row) => within(row).queryAllByRole("textbox").length)).toEqual([0, 0, 0])
     expect(client.calls.filter((call) => call.name === "tendies.picks").map((call) => call.input)).toEqual(
       expect.arrayContaining([
@@ -345,10 +347,12 @@ describe("Settings › Programs", () => {
     ])
   })
 
-  test("Remove writes the programs without that one", async () => {
+  test("Remove, in the program's ⋯ menu, writes the programs without that one", async () => {
     const shown = daemon({ programs: [CLAUDE, PI], ladders: [] }, NOBODY)
     await opened(shown.client)
-    await press(within(programRow("claude")).getByRole("button", { name: "Remove Claude Code" }))
+    expect(within(programRow("claude")).queryByRole("button", { name: "Remove Claude Code" })).toBeNull()
+    await act(async () => openMenu(within(programRow("claude")).getByRole("button", { name: "Change Claude Code" })))
+    await press(await waitFor(() => within(document.body).getByRole("menuitem", { name: "Remove" })))
     expect(shown.writes().map((write) => write.value)).toEqual([[PI]])
   })
 })
@@ -398,8 +402,9 @@ describe("Settings › Fallbacks", () => {
 
   test("a map applies to the gardens Settings knows, Home first", async () => {
     const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
-    await opened(shown.client)
+    const view = await opened(shown.client)
     await waitFor(() => expect(mapRow("models", "agents")).not.toBeNull())
+    await fromMenu(view, within(mapRow("models", "agents")).getByRole("button", { name: "Change agents" }), "Applies to…")
     await press(within(mapRow("models", "agents")).getByRole("radio", { name: "Gardens" }))
     await waitFor(() => expect(within(mapRow("models", "agents")).getByRole("button", { name: "Home" })).toBeDefined())
     await press(within(mapRow("models", "agents")).getByRole("button", { name: "Home" }))
@@ -433,17 +438,17 @@ describe("Settings › Programs draws each program's mark", () => {
     expect(within(programRow("claude")).getByRole("switch", { name: "Claude Code is on" })).toBeDefined()
   })
 
-  test("a kept program's mark and its name are one unit in the row's title, so a narrow row never puts the mark on a line of its own", async () => {
+  test("a kept program's mark and its name are one line over its sub-line, so a narrow row never puts the mark on a line of its own and only the sub-line wraps", async () => {
     const { client } = daemon({ programs: [CLAUDE, PI], ladders: [] }, NOBODY)
     await opened(client)
     const units = ["claude", "work-pi"].map((name) => {
-      const title = programRow(name).querySelector("[data-record-title]") as HTMLElement
-      const mark = title.querySelector("svg") as SVGElement
-      return [title.children.length, mark.parentElement === title.firstElementChild, title.firstElementChild!.className.includes("flex-wrap")]
+      const label = programRow(name).querySelector("[data-row-label]") as HTMLElement
+      const line = label.parentElement as HTMLElement
+      return [line.querySelector("svg") !== null, line.className.includes("flex-wrap"), line.querySelector("[data-row-sub]"), line.nextElementSibling?.hasAttribute("data-row-sub")]
     })
     expect(units).toEqual([
-      [1, true, false],
-      [1, true, false],
+      [true, false, null, true],
+      [true, false, null, true],
     ])
   })
 

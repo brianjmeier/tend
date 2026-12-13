@@ -9,7 +9,7 @@ import { Tip } from "../../../kit/tip"
 import { Card } from "../../card"
 import { useLive } from "../../live"
 import { BadgeChip } from "../badge/badge"
-import { drawn, Framed, HELD_FRAME, Nothing, useFrameLook, useSizedBy } from "../drawing"
+import { drawn, Framed, HELD_FRAME, Nothing, READING_WIDE_IN_ITS_ROOM, useFrameLook, useSizedBy } from "../drawing"
 
 const stateOf = (branch: { readonly name: string; readonly state: unknown }) => {
   const parsed = diagramStateOf(branch.state, `of ${branch.name}`)
@@ -54,7 +54,7 @@ export const DrawnBranches = drawn(Branches, ({ props, kept }) => {
   const secondary = primary > 0 ? primary - 1 : Math.min(1, branches.length - 1)
   const compareLabel = comparing ? "Show one branch at a time" : "Compare two branches side by side"
   return (
-    <section data-branches={props.mode} data-wide="" className={cx(sizedBy === "its room" && "@container/branches", "flex w-full min-w-0 flex-col gap-2.5")}>
+    <section data-branches={props.mode} data-wide="" className={cx(sizedBy === "its room" && cx("@container/branches", READING_WIDE_IN_ITS_ROOM), "flex w-full min-w-0 flex-col gap-2.5")}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <h3 className="m-0 text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">{props.name}</h3>
         <Tip keys={null} text={compareLabel}>

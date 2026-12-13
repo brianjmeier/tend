@@ -4,7 +4,7 @@ import { done, isRecord, type Answer, type AskId, type Json, type Tend } from "t
 
 import { askKey } from "./asked"
 import { firstKey, holdKey, startKey } from "./builds"
-import { blobAt, idOf, planted, README_ORDER, repositoryOf, TICKETS, type Invented } from "./fixtures"
+import { blobAt, idOf, planted, README_ORDER, repositoryOf, SHED, TICKETS, type Invented } from "./fixtures"
 import {
   askOpenWords,
   ASKED,
@@ -374,7 +374,7 @@ describe("no read writes a kept fact", () => {
       ["handIn", { commit: "4".repeat(40) }],
       ["land", {}],
       ["hold", { reason: "x" }],
-      ["review", { commit: "4".repeat(40), verdict: "approve", body: "Fine." }],
+      ["reviewed", { key: "t-fennel", change: { repository: SHED, base: "3".repeat(40), head: "4".repeat(40), from: { kind: "clone" } }, round: 1, review: { verdict: "approve", summary: "Fine.", findings: [] } }],
     ]
     const answers = await Promise.all(callers.flatMap((caller) => [...reads, ...refusedCalls].map(([name, input]) => caller.call(`upkeep.${name}`, input))))
     await d.g.advance(MINUTE)

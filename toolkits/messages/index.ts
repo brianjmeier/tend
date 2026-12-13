@@ -1,4 +1,4 @@
-import { actsFor, ambiguousTendy, closest, defineToolkit, doneAll, findMailed, FYI_SAYS_SOMETHING, refused, seenBy, stampOf, type Answer, type Ask, type AskId, type Json, type Raising, type RegionId, type Tend, type TendyId } from "tend"
+import { actsFor, ambiguousTendy, closest, defineToolkit, doneAll, findMailed, FYI_SAYS_SOMETHING, refused, seenBy, seenFrom, stampOf, type Answer, type Ask, type AskId, type Json, type Raising, type RegionId, type Tend, type TendyId } from "tend"
 
 const FLOOR_MINUTES = 10
 
@@ -37,7 +37,7 @@ const NO_TENDIES = "your garden has no Tendy one level down to broadcast to: sta
 const broadcast = async (tend: Tend, body: string, as: Sent): Promise<Answer> => {
   if (body.trim() === "") return refused("invalid", as === "mail" ? "a broadcast needs a body: say what your Tendies should hear" : FYI_SAYS_SOMETHING)
   const own = actsFor(tend.caller)
-  const children = tend.roster().entries.filter((entry) => entry.parent === own && entry.helping === null)
+  const children = tend.roster().entries.filter((entry) => seenFrom(entry).includes(own) && entry.helping === null)
   if (children.length === 0) return refused("invalid", NO_TENDIES)
   const reached: Json[] = []
   const unreached: { readonly to: string; readonly why: string }[] = []
@@ -195,5 +195,6 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })

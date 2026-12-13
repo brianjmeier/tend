@@ -28,14 +28,6 @@ import { GlyphPress, glyphPressClass } from "../../../kit/glyph-press"
 
 const NOT_HERE = { words: "The garden in view is not here." }
 
-export function PageHead({ title }: { readonly title: ReactNode }) {
-  return (
-    <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-      <h1 className="m-0 min-w-0 text-garden-title text-ink [overflow-wrap:anywhere]">{title}</h1>
-    </header>
-  )
-}
-
 type Opened = { readonly word: string; readonly glyph: Glyph; readonly waits: number; readonly held: ReactNode }
 
 function MoreFor({ row, name, home, opens, answered, overflow }: { readonly row: TendyRowHead | null; readonly name: string; readonly home: boolean; readonly opens: readonly Opened[]; readonly answered: Opened; readonly overflow: readonly MenuItem[] }) {

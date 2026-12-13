@@ -2,8 +2,8 @@ import { stampOf, type Clock, type Ids } from "../../world/src/index"
 import { TEND_HAND, andJoined, letterFromWords, movedSettingLine, sameHand, type Answer, type Hand, type HeadsAbove, type MoveAnswering, type MoveBook, type MovedSetting, type MoveKept, type MoveOutcome, type MoveWaiting, type Moving, type TendyId, WHY_AT_MOST } from "../../protocol/src/index"
 import { done, queued, refused } from "./answers"
 import { derivedToolkit } from "./derived"
-import type { Trouble } from "./trouble"
-import { gardenCalled, gardensAbove, getTendy, type Roster } from "./ports"
+import type { CodeRaising } from "./trouble"
+import { gardenCalled, gardensAbove, getTendy, tendyAbove, type Roster } from "./ports"
 import { asItsTendy, type ItsTendyWords } from "./tend"
 import type { Toolkit } from "./toolkit"
 
@@ -19,7 +19,7 @@ export type MovePorts = {
   readonly write: (book: MoveBook) => Promise<void>
   readonly mail: (from: Hand, to: TendyId, body: string, key: string) => Promise<Answer>
   readonly fyi: (to: TendyId, body: string) => Promise<Answer>
-  readonly raise: (tendy: TendyId, trouble: Trouble) => Promise<Answer>
+  readonly raise: (tendy: TendyId, trouble: CodeRaising) => Promise<Answer>
   readonly report: (what: string, error: unknown) => void
   readonly life: AbortSignal
 }
@@ -35,7 +35,7 @@ type Turned<T> = { readonly answer: T; readonly told: readonly Told[] }
 type Told =
   | { readonly kind: "mail"; readonly from: Hand; readonly to: TendyId; readonly words: string; readonly key: string }
   | { readonly kind: "fyi"; readonly to: TendyId; readonly words: string }
-  | { readonly kind: "person"; readonly to: TendyId; readonly trouble: Trouble }
+  | { readonly kind: "person"; readonly to: TendyId; readonly trouble: CodeRaising }
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -63,7 +63,7 @@ const outcomeWords = (move: MoveWaiting, outcome: MoveOutcome, named: (tendy: Te
   return `The move of ${move.name} ${move.about}, ${asked}, was agreed, but the gardens changed before it landed: ${outcome.why}. Nothing moved: ask again if it still holds.`
 }
 
-const noticeOf = (move: MoveWaiting, words: string, now: number): Trouble => ({
+const noticeOf = (move: MoveWaiting, words: string, now: number): CodeRaising => ({
   key: `${move.id}-settled`,
   holdsUp: null,
   context: words,
@@ -108,7 +108,7 @@ export const agreedMoves = (ports: MovePorts): Moves => {
     return sameAbove(move.above, aboveOf(move.from, move.to)) ? null : `the gardens above ${named(move.from)} or ${named(move.to)} changed since the move was asked`
   }
 
-  const inside = (head: TendyId): readonly TendyId[] => ports.roster().entries.filter((entry) => entry.parent === head).map((entry) => entry.id)
+  const inside = (head: TendyId): readonly TendyId[] => ports.roster().entries.filter((entry) => tendyAbove(entry) === head).map((entry) => entry.id)
 
   const tell = async (told: readonly Told[]): Promise<void> => {
     for (const one of told) {

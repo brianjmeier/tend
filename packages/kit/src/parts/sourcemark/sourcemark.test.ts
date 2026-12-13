@@ -12,3 +12,8 @@ test("a SourceMark holds only Press, and says where the value comes from", () =>
   expect(said(inStack('SourceMark("Set here", [Text("Use the default")])'))).toEqual(["In root, SourceMark holds only Press, so the Text put in it is left out"])
   expect(said(inStack('SourceMark("", [])'))).toEqual(['In root, SourceMark "from": Too small: expected string to have >=1 characters'])
 })
+
+test("a saved source label needs no extra argument, and a list cannot take its place", () => {
+  expect(said(inStack('SourceMark("set here", [])', 'SourceMark("as Home", [])'))).toEqual([])
+  expect(said(inStack('SourceMark(["here", "This garden"], [])'))).not.toEqual([])
+})

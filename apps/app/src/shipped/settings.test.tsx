@@ -7,6 +7,7 @@ import { answered, type Script } from "../../../../packages/client/src/fake"
 import { ProgramName, REPOSITORY, SettingId, TendyId, type Control, type Json, type ListedSetting, type ProgramAccounts } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line"
+import { chooseForAccount, chooseIn } from "../../test-support/menus"
 import { HOME_RUNS } from "../../test-support/home-runs"
 import { frameShown, glyphed, jumpedTo, pageAs, pageOn } from "../../test-support/page"
 import { revealedSections } from "../../test-support/scrolled-sections"
@@ -36,6 +37,7 @@ const SETTINGS: Script = {
   "settings.list": () => answered([SAFETY, DECISIONS, TOKEN, ...HOME_RUNS]),
   "settings.change": (asked) => answered({ kind: "done", done: { changed: asked.changes.map((change) => change.id) } }),
   "settings.secret": (giving) => answered({ kind: "done", done: { written: giving.id } }),
+  "settings.removeSecret": (named) => answered({ kind: "done", done: { removed: named.id } }),
   "tendies.settings": () => answered([SAFETY]),
   "accounts.list": () => answered(ACCOUNTS),
   "machines.links": () => answered([]),
@@ -43,7 +45,7 @@ const SETTINGS: Script = {
 
 const page = () => within(document.body)
 const panel = (): HTMLElement => page().getByRole("tabpanel", { name: "Settings" })
-const headings = (): readonly string[] => [...panel().querySelectorAll("[data-settings-section] > h2")].map((one) => one.textContent!)
+const headings = (): readonly string[] => [...panel().querySelectorAll("[data-settings-section] h2")].map((one) => one.textContent!)
 const railWords = (): readonly string[] => within(within(panel()).getByRole("navigation", { name: "Settings sections" })).getAllByRole("button").map((one) => one.textContent!)
 const section = (name: string): HTMLElement => within(panel()).getByRole("region", { name })
 const gardenShown = (garden: TendyId): HTMLElement | null => panel().querySelector<HTMLElement>(`[data-garden-settings="${garden}"]`)
@@ -64,7 +66,7 @@ const settingsFromTheFoot = async (): Promise<HTMLElement> => {
 
 const kitPress = (): HTMLElement => within(section("Look and keys")).getByRole("button", { name: /^The kit/ })
 
-const sectionWords = (name: string): readonly string[] => [...section(name).querySelectorAll("h3, button, [role=radio]")].map((one) => one.textContent!.trim())
+const sectionWords = (name: string): readonly string[] => [...section(name).querySelectorAll("h3, button, [role=radio], summary")].map((one) => one.textContent!.replace(/\d+$/, "").trim())
 
 describe("Settings opened from the frame", () => {
   test("its foot press opens one page headed Settings: seven sections in order, named again down the side, and no tabs; without an updates port Updates is left out", async () => {
@@ -85,11 +87,11 @@ describe("Settings opened from the frame", () => {
     await settingsFromTheFoot()
     await waitFor(() => expect(section("Gardens").querySelector('[data-setting="gate.safety"]')).not.toBeNull())
     expect({
-      signins: sectionWords("Sign-ins").filter((words) => words.startsWith("Accounts on")),
+      signins: [...section("Sign-ins").querySelectorAll("[data-accounts]")].map((one) => one.getAttribute("data-accounts")),
       secrets: [...section("Secrets").querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting")),
       gardens: [...section("Gardens").querySelectorAll("h3")].map((one) => one.textContent),
-      machines: sectionWords("Machines").slice(0, 3),
-      phone: sectionWords("Phone"),
+      machines: [...section("Machines").querySelectorAll("[data-machine-row] [data-row-label]")].map((one) => one.firstChild?.textContent),
+      phone: [...section("Phone").querySelectorAll("[data-phone]")].map((one) => one.getAttribute("data-phone")),
       look: sectionWords("Look and keys"),
       listed: callsTo("settings.list").length - listedBefore,
       links: callsTo("machines.links").length > 0,
@@ -99,12 +101,12 @@ describe("Settings opened from the frame", () => {
       press: glyphed(kitPress()),
       kit: kitPress().parentElement!.textContent,
     }).toEqual({
-      signins: ["Accounts on this machine", "Accounts on devbox"],
+      signins: ["local", "devbox"],
       secrets: ["github.token"],
-      gardens: ["Home", "Models", "Safety rules", "Safety's reviewers"],
-      machines: ["Health of every machine", "devbox", "Move Home here"],
-      phone: ["This machine", "devbox"],
-      look: ["Light", "Dark", "System", "Shell17", "Garden15", "Composer15", "The kitK"],
+      gardens: ["Home", "Safety's reviewers"],
+      machines: ["This machine", "devbox"],
+      phone: ["local", "devbox"],
+      look: ["Light", "Dark", "System", "Keyboard shortcuts", "The kitK"],
       listed: 1,
       links: true,
       accounts: [{ machine: "local" }, { machine: "devbox" }],
@@ -131,13 +133,29 @@ describe("Settings opened from the frame", () => {
     await press(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }))
     await waitFor(() => expect(callsTo("settings.change")).toEqual([{ garden: JUNIPER, changes: [{ id: "gate.safety", value: "yolo", was: null }] }]))
     const token = section("Secrets").querySelector<HTMLElement>('[data-setting="github.token"]')!
-    await press(within(token).getByRole("button", { name: "Replace" }))
+    await press(within(token).getByRole("button", { name: "Replace GitHub token" }))
     const field = within(token).getByLabelText("GitHub token value") as HTMLInputElement
     expect(field.type).toBe("password")
     fireEvent.change(field, { target: { value: WORDS } })
-    await press(within(token).getByRole("button", { name: "Save" }))
+    await press(within(token).getByRole("button", { name: "Keep" }))
     await waitFor(() => expect(callsTo("settings.secret")).toEqual([{ id: "github.token", value: WORDS }]))
     expect([token.querySelector("input"), document.body.innerHTML.includes(WORDS), section("Gardens").querySelector('[data-setting="github.token"]')]).toEqual([null, false, null])
+  })
+
+  test("a kept secret under Secrets says it is kept and what uses it; its trash asks first, naming it and Home, Cancel sends nothing, and Remove sends settings.removeSecret by its id", async () => {
+    const { callsTo } = pageOn(fixture(), SETTINGS)
+    await settingsFromTheFoot()
+    const token = await waitFor(() => section("Secrets").querySelector<HTMLElement>('[data-setting="github.token"]')!)
+    const sub = token.querySelector("[data-row-sub]")?.textContent
+    await press(within(token).getByRole("button", { name: "Remove GitHub token" }))
+    const asked = page().getByRole("alertdialog")
+    const title = asked.getAttribute("aria-label")
+    await press(within(asked).getByRole("button", { name: "Cancel" }))
+    const cancelled = callsTo("settings.removeSecret")
+    await press(within(token).getByRole("button", { name: "Remove GitHub token" }))
+    await press(within(page().getByRole("alertdialog")).getByRole("button", { name: "Remove" }))
+    await waitFor(() => expect(callsTo("settings.removeSecret")).toEqual([{ id: "github.token" }]))
+    expect([sub?.endsWith("used by GitHub"), title, cancelled]).toEqual([true, "Remove GitHub token from Home?", []])
   })
 
   test("Health of every machine opens Health, and The kit under Look and keys opens the kit", async () => {
@@ -147,7 +165,7 @@ describe("Settings opened from the frame", () => {
     await press(kitPress())
     await waitFor(() => expect(page().queryByRole("tabpanel", { name: "The kit" })).not.toBeNull())
     await settingsFromTheFoot()
-    await press(within(panel()).getByRole("button", { name: "Health of every machine" }))
+    await chooseIn(panel().querySelector<HTMLElement>('[data-machine-row="local"]')!, "This machine", "Health of every machine")
     await waitFor(() => expect(page().queryByRole("tabpanel", { name: "Health" })).not.toBeNull())
   })
 
@@ -188,7 +206,7 @@ describe("what Settings keeps while it is open and when it opens again", () => {
     await act(async () => void client.show({ ...fixture(), automations: [] }))
     expect(gardenShown(WILLOW)).not.toBeNull()
     const program = await waitFor(() => panel().querySelector<HTMLElement>('[data-account-program="work-pi"]')!)
-    await press(within(program).getAllByRole("button", { name: "Add key tag" })[0]!)
+    await chooseForAccount(panel(), "work-pi", "Pi", "Add key tag")
     fireEvent.change(within(program).getByRole("textbox", { name: "New Pi key tag name" }), { target: { value: "night-shift" } })
     await act(async () => void client.show({ ...fixture(), automations: [] }))
     expect((within(program).getByRole("textbox", { name: "New Pi key tag name" }) as HTMLInputElement).value).toBe("night-shift")
@@ -210,7 +228,7 @@ describe("covers in Settings hand focus back to the press that opened them", () 
     pageOn(fixture(), SETTINGS)
     await settingsFromTheFoot()
     const program = await waitFor(() => panel().querySelector<HTMLElement>('[data-account-program="work-pi"]')!)
-    await press(within(program).getByRole("button", { name: "Set daily reset" }))
+    await chooseForAccount(panel(), "work-pi", "spare", "Set daily reset")
     const zone = within(program.querySelector<HTMLElement>("[data-account-schedule]")!).getByRole("button", { name: "UTC" })
     zone.focus()
     await press(zone)

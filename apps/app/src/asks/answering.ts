@@ -34,7 +34,9 @@ const carriedOver = (seen: AskView, ask: AskView, was: readonly Chosen[], at: nu
 
 export type Hold = (row: ProposedRow, value: Json) => void
 
-export type HeldDrawing = ComponentType<{ readonly settings: ProposedSettings; readonly chosen: Chosen; readonly onHold: Hold }>
+export type HeldFrame = "edge" | "boxed"
+
+export type HeldDrawing = ComponentType<{ readonly settings: ProposedSettings; readonly chosen: Chosen; readonly onHold: Hold; readonly frame: HeldFrame }>
 
 export type Answering = {
   readonly chosen: readonly Chosen[]
@@ -44,6 +46,7 @@ export type Answering = {
   readonly sent: readonly AskReply[] | null
   readonly choose: (at: number, label: string) => void
   readonly pick: (at: number, label: string) => void
+  readonly answerWith: (at: number, label: string, words: string) => void
   readonly write: (at: number, words: string) => void
   readonly writeUnder: (at: number, label: string, words: string) => void
   readonly entered: (at: number, label: string) => void
@@ -84,18 +87,25 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
     const question = ask.questions[at]
     if (question !== undefined) setChosen((was) => was.map((one, index) => (index === at ? chose(question, one, label) : one)))
   }
+  const sendPicked = (at: number, question: AskQuestionView, label: string, picking: (one: Chosen) => Chosen) => {
+    const key = question.options.find((option) => option.label === label)?.key ?? label
+    const picked = repliesOf(ask, chosen.map((one, index) => (index === at ? picking(one) : one)))
+    if (picked !== null) acting(key, { kind: "answer", ask: ask.ask, version: ask.version, replies: picked }, () => setSent(picked))
+  }
   const pick = (at: number, label: string) => {
     const question = ask.questions[at]
     if (question === undefined) return
     if (!ask.sendsOnPick) return choose(at, label)
-    const key = question.options.find((option) => option.label === label)?.key ?? label
-    const picked = repliesOf(ask, chosen.map((one, index) => (index === at ? chose(question, one, label) : one)))
-    if (picked !== null) acting(key, { kind: "answer", ask: ask.ask, version: ask.version, replies: picked }, () => setSent(picked))
+    sendPicked(at, question, label, (one) => chose(question, one, label))
+  }
+  const answerWith = (at: number, label: string, words: string) => {
+    const question = ask.questions[at]
+    if (question !== undefined) sendPicked(at, question, label, (one) => wroteUnder(one, label, words))
   }
   const write = (at: number, words: string) => setChosen((was) => was.map((one, index) => (index === at ? { ...one, words } : one)))
   const writeUnder = (at: number, label: string, words: string) => setChosen((was) => was.map((one, index) => (index === at ? wroteUnder(one, label, words) : one)))
   const entered = (at: number, label: string) => (ask.sendsOnPick ? pick(at, label) : send())
   const hold = (at: number, row: ProposedRow, value: Json) => setChosen((was) => was.map((one, index) => (index === at ? heldTo(one, row, value) : one)))
   const clear = () => acting("clear", ask.clear.act, () => {})
-  return { chosen, pressed, held, replies, sent, choose, pick, write, writeUnder, entered, hold, send, clear }
+  return { chosen, pressed, held, replies, sent, choose, pick, answerWith, write, writeUnder, entered, hold, send, clear }
 }

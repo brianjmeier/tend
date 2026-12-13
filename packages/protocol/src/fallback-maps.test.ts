@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { appliesClash, type AppliesNamer, fallbackItemCodec, isMapOfAKind, keptFallbacksOf, limitOf, limitsReportedBy, machineStartOf, modelRunBy, pairOfChain, pairOfLadder, refusalTakes, securityMoveOf, type AccountCondition, type AccountsMap, type FallbackItem, type KeptLadder, type ModelsMap } from "./fallback-maps"
+import { appliesClash, repeatsNearer, type AppliesNamer, fallbackItemCodec, isMapOfAKind, keptFallbacksOf, limitOf, limitsReportedBy, machineStartOf, modelRunBy, pairOfChain, pairOfLadder, refusalTakes, securityMoveOf, type AccountCondition, type AccountsMap, type FallbackItem, type KeptLadder, type ModelsMap } from "./fallback-maps"
 import { CardId, Effort, LadderName, ModelId, ProgramName, RoleId, TendyId } from "./ids"
 import { pickedCredential, REST, samePicked, type Picked, type PickedCredential } from "./picks"
 
@@ -224,6 +224,17 @@ describe("two maps of one kind applying to the same Tendies", () => {
       "the Models maps a and b both apply to everything: one map of a kind applies to everything",
       null,
     ])
+  })
+
+  test("a map kept further up is left out only where a nearer map repeats it whole: one that a fence or a pin by name may still reach stays", () => {
+    const builder = { kind: "roles", roles: ["builder"] }
+    const [farBuilder, farEverything] = kept(accounts("x", builder), accounts("z", { kind: "everything" }))
+    expect([
+      repeatsNearer(farBuilder!, kept(accounts("x", builder))),
+      repeatsNearer(farBuilder!, kept(accounts("a", builder))),
+      repeatsNearer(farEverything!, kept(accounts("a", { kind: "everything" }))),
+      repeatsNearer(farBuilder!, kept(models("x", builder))),
+    ]).toEqual([true, false, false, false])
   })
 })
 

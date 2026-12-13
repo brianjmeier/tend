@@ -5,9 +5,10 @@ import { garden, type Garden } from "tend/testing"
 
 import { startedBy } from "../../../../packages/protocol/src/index"
 import fixerRole from "../../../../roles/fixer/index"
+import build from "../../../../toolkits/build/index"
 import gardenToolkit from "../../../../toolkits/garden/index"
 import github from "../../../../toolkits/github/index"
-import { answer, detailOf, pull, signedIn, TEND } from "../../../../toolkits/github/fixtures"
+import { answer, detailOf, ok, pull, signedIn, TEND } from "../../../../toolkits/github/fixtures"
 import messages from "../../../../toolkits/messages/index"
 import pr from "../../../../toolkits/pr/index"
 import push from "../../../../toolkits/push/index"
@@ -38,7 +39,7 @@ const idOf = (tend: Tend): TendyId => {
 }
 
 const plantedWith = async (fixer: Role, fixers: number, reads: number) => {
-  const g: Garden = garden({ toolkits: [followUps, pr, github, push, gardenToolkit, tendyToolkit, messages], roles: [role("lead", [], "follow-ups.queue"), fixer, role("builder", [], "board.garden")] })
+  const g: Garden = garden({ toolkits: [followUps, pr, github, push, gardenToolkit, tendyToolkit, messages, build], roles: [role("lead", [], "follow-ups.queue"), fixer, role("builder", ["build.handIn", "build.stop"], "board.garden")] })
   signedIn(g.world.processes, "t0ken")
   const lead = g.wear("lead")
   expect(g.carry(idOf(lead), "fixer", "follow-ups").kind).toBe("done")
@@ -112,7 +113,7 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
     expect([first, left, builds().map((one) => one.lines), await open()]).toEqual([[linesOf(1, MOST)], [itemOf(MOST + 1)], [linesOf(1, MOST), [lineOf(MOST + 1)]], []] as never)
   })
 
-  for (const ending of ["the person ends it with no result", "it leaves a result that is not done and its garden ends it"] as const)
+  for (const ending of ["the person ends it with no result", "it stops with build.stop and its garden ends it"] as const)
     test(`a Builder that ends having fixed nothing gives its follow-ups back: when ${ending}, the ten are open again ahead of the eleventh, and the next look starts one Builder on all eleven`, async () => {
       const { g, lead, look, open, starts, builds } = await planted()
       await look(START_AT)
@@ -120,7 +121,7 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
       const first = starts()[0]!.tendy
       if (ending === "the person ends it with no result") await g.leave(first, { kind: "person" })
       else {
-        await g.tendOf(first).leaveResult("stuck", "The shelf's tests do not run here.")
+        expect((await g.tendOf(first).call("build.stop", { why: "The shelf's tests do not run here." })).kind).toBe("done")
         expect((await lead.end(first, "stuck")).kind).toBe("done")
       }
       const back = await open()
@@ -128,11 +129,14 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
       expect([back, builds().map((one) => one.lines), await open()]).toEqual([itemsOf(1, START_AT + 1), [linesOf(1, START_AT), linesOf(1, START_AT + 1)], []] as never)
     })
 
-  test("a Builder that leaves its result done and ends drops its batch: nothing comes back and no other Builder starts", async () => {
+  test("a Builder that hands in and ends drops its batch: nothing comes back and no other Builder starts", async () => {
     const { g, lead, look, open, starts } = await planted()
     await look(START_AT)
     const first = starts()[0]!.tendy
-    await g.tendOf(first).leaveResult("done", `${LINK} at abc1234: the ten follow-ups are fixed.`)
+    g.worktree(first, "https://github.com/o/r.git")
+    const head = g.commitIn(first)
+    answer(g.world.http, ok({ data: { repository: { defaultBranchRef: { name: "main" }, branch: { target: { oid: head } }, pullRequests: { nodes: [{ number: 1, url: LINK, isCrossRepository: false }] } } } }))
+    expect((await g.tendOf(first).call("build.handIn", { branch: first, head, summary: "The ten follow-ups are fixed." })).kind).toBe("done")
     expect((await lead.end(first, "done")).kind).toBe("done")
     await look(START_AT)
     expect([await open(), starts().length]).toEqual([[], 1] as never)

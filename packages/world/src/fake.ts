@@ -246,6 +246,7 @@ export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number
   const tracked: Clock = {
     now: () => clock.now(),
     monotonic: () => clock.monotonic(),
+    zone: () => clock.zone(),
     setTimeout: (callback, delayMs) => {
       order += 1
       const id = order
@@ -674,6 +675,7 @@ type Entry =
   | { readonly kind: "link"; readonly to: string }
 
 export type MemFiles = Files & {
+  dropLocks(): void
   link(original: string, link: string): void
   spare(bytes: number): void
   cut(): void
@@ -694,7 +696,7 @@ const within = (path: string, folder: string): boolean => path === folder || pat
 
 export const memFiles = (): MemFiles => {
   const entries = new Map<string, Entry>()
-  const held = new Map<string, string>()
+  let held = new Map<string, string>()
   const unflushed = new Set<string>()
   const unlisted = new Set<string>()
   let spared = MEM_FREE_BYTES
@@ -753,6 +755,9 @@ export const memFiles = (): MemFiles => {
   const missing = (path: string): FileError => new FileError("missing", path, "does not exist")
 
   const files: MemFiles = {
+    dropLocks: () => {
+      held = new Map()
+    },
     link: (original, link) => { put(link, { kind: "link", to: original }) },
     spare: (bytes) => { spared = bytes },
     peek: (path) => {
@@ -878,7 +883,8 @@ export const memFiles = (): MemFiles => {
       const by = held.get(file)
       if (by !== undefined) return { kind: "held", by }
       put(file, { kind: "file", bytes: new TextEncoder().encode(holder) })
-      held.set(file, holder)
+      const locks = held
+      locks.set(file, holder)
       let released = false
       return {
         kind: "locked",
@@ -886,7 +892,7 @@ export const memFiles = (): MemFiles => {
           release: async () => {
             if (released) return
             released = true
-            held.delete(file)
+            locks.delete(file)
           },
         },
       }

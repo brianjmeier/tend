@@ -42,6 +42,10 @@
     "kind": "done",
     "done": { "changed": ["automations"] }
   },
+  "settings.withdraw": {
+    "kind": "done",
+    "done": { "withdrawn": "Your set for Home is taken back from your proposals card, and nothing of it was written." }
+  },
   "secrets.ask": {
     "kind": "done",
     "done": { "asked": "ask-made-up" }
@@ -83,6 +87,12 @@
     "kind": "done",
     "done": {
       "kept": "calendar.token"
+    }
+  },
+  "settings.removeSecret": {
+    "kind": "done",
+    "done": {
+      "removed": "calendar.token"
     }
   },
   "palette.history": {
@@ -649,6 +659,12 @@
     "kind": "done",
     "done": {
       "after": "t-juniper"
+    }
+  },
+  "tendies.snooze": {
+    "kind": "done",
+    "done": {
+      "snoozed": "2026-01-06T09:00:00.000Z"
     }
   },
   "tendies.startOver": {

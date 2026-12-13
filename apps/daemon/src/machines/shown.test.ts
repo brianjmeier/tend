@@ -33,6 +33,8 @@ const far: Listed = {
   offered: () => null,
   keeping: () => null,
   relayable: () => null,
+  backyards: () => [],
+  snoozes: () => [],
 }
 
 const unread = (): never => {
@@ -50,7 +52,7 @@ const showing = () => {
   }
   const shows = shown({
     machine: "the shed" as MachineId,
-    tendies: { root: () => HOME, roster: unread, lines: unread, data: unread, known: () => true, placedOf },
+    tendies: { root: () => HOME, roster: unread, lines: unread, data: unread, known: () => true, placedOf, grewIn: () => null, snoozes: () => new Map(), backyard: () => null },
     far,
     elsewhere: unread,
     report: () => {},

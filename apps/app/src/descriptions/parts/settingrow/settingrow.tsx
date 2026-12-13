@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react"
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { SettingRow } from "../../../../../../packages/kit/src/parts/settingrow/settingrow"
 import { idRefusalWords, TendyId, type ListedSetting, type RoleId, type SettingId } from "../../../../../../packages/protocol/src/index"
@@ -9,7 +9,7 @@ import { mapRolesOf } from "../../../settings/fallbacks"
 import { gardensOf } from "../../../settings/gardens"
 import { machinesNamed, useMachineReads } from "../../../settings/machine-picks"
 import { KEPT_UNDER_SECRETS, useGardenSettings, type SettingsReaders } from "../../../settings/readers"
-import type { GardenRowAt } from "../../../settings/row-at"
+import type { GardenRowAt, HeldWas } from "../../../settings/row-at"
 import type { Edit } from "../../../settings/edits"
 import type { Notice } from "../../../kit/refusal"
 import type { DeclaredState } from "../../../settings/use-declared"
@@ -79,11 +79,11 @@ export function Refused({ why }: { readonly why: string }) {
 
 export const useRouted = (state: DeclaredState, at: GardenRowAt, routes: boolean) => useMachineReads(at.garden.readPicks, routes ? machinesNamed(at.facts.machines.map((one) => one.value), programItems(state.listing)) : [], state.listing)
 
-export type Held = { readonly edit: Edit; readonly onEdit: (edit: Edit) => void }
+export type Held = { readonly edit: Edit; readonly was: HeldWas; readonly onEdit: (edit: Edit) => void }
 
 const REVIEWER_ON_THE_PAGE = "A reviewer is chosen on the settings page: this card changes only the settings it proposes."
 
-const heldAt = (at: GardenRowAt, refuse: () => void): GardenRowAt => ({ ...at, garden: { ...at.garden, reviewer: { ...at.garden.reviewer, keep: async () => refuse() } } })
+const heldAt = (at: GardenRowAt, was: HeldWas, refuse: () => void): GardenRowAt => ({ ...at, drawn: { kind: "held", was }, garden: { ...at.garden, reviewer: { ...at.garden.reviewer, keep: async () => refuse() } } })
 
 const heldIn = (state: DeclaredState, id: string, held: Held, notes: ReadonlyMap<SettingId, Notice>, note: (id: SettingId, notice: Notice) => void): DeclaredState => ({
   ...state,
@@ -98,6 +98,7 @@ const heldIn = (state: DeclaredState, id: string, held: Held, notes: ReadonlyMap
     return null
   },
   replaceSecret: async () => false,
+  removeSecret: async () => false,
   refuse: (setting, why) => note(setting.id, { words: why, tone: "error" }),
 })
 
@@ -111,7 +112,7 @@ function RowIn({ at, garden, id, held }: { readonly at: SettingsAt; readonly gar
   const [notes, setNotes] = useState<ReadonlyMap<SettingId, Notice>>(new Map())
   const note = (one: SettingId, notice: Notice) => setNotes(new Map(notes).set(one, notice))
   const state = held === null ? live : heldIn(live, id, held, notes, note)
-  const rowAt = held === null ? at.places.rowAtOf(garden) : heldAt(at.places.rowAtOf(garden), () => note(id as SettingId, { words: REVIEWER_ON_THE_PAGE, tone: "error" }))
+  const rowAt = held === null ? at.places.rowAtOf(garden) : heldAt(at.places.rowAtOf(garden), held.was, () => note(id as SettingId, { words: REVIEWER_ON_THE_PAGE, tone: "error" }))
   const listed = listedIn(state, id)
   const picks = useRouted(state, rowAt, listed !== null && routesPicks(listed))
   const body = (): ReactNode => {
@@ -122,14 +123,24 @@ function RowIn({ at, garden, id, held }: { readonly at: SettingsAt; readonly gar
     if (!standsApart(listed)) return row
     return (
       <>
-        <span className="pt-2 text-ui font-semibold text-ink">{listed.setting.label}</span>
+        <span className="pt-2 text-row-title font-semibold text-ink">{listed.setting.label}</span>
         {row}
       </>
     )
   }
+  const shown = useRef<HTMLDivElement | null>(null)
+  const [follows, setFollows] = useState(false)
+  useLayoutEffect(() => {
+    const before = shown.current?.previousElementSibling
+    setFollows(before instanceof HTMLElement && before.dataset["settingGarden"] === garden)
+  })
   return (
-    <div data-setting-row={id} data-setting-garden={garden} className="flex w-full min-w-0 flex-col [&:last-child_[data-setting]]:border-b-0">
-      {held !== null || at.here === null || at.here === garden ? null : <p className="m-0 pt-1 break-words text-meta text-muted">{named.name}</p>}
+    <div ref={shown} data-setting-row={id} data-setting-garden={garden} className="flex w-full min-w-0 flex-col [&:last-child_[data-setting]]:border-b-0">
+      {held !== null || follows ? null : (
+        <p data-setting-garden-name="" className="m-0 pt-2 break-words text-eyebrow uppercase text-faint">
+          {named.name}
+        </p>
+      )}
       {body()}
     </div>
   )

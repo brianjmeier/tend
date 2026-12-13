@@ -156,6 +156,6 @@ describe("a field written as words alone, where a list is asked", () => {
   test("is refused in words a Tendy can act on, the same way for an Explain, a Table and a Graph", () => {
     expect(said(explain({ ...NONE, finding: '"Rows hang."' }))).toEqual(['In root, Explain "finding": is words alone, "Rows hang.", and is written as a list in brackets, as ["one sentence of what you found", "tested"]'])
     expect(said(inStack('Table("Tickets", "Ticket", [["KIT-1"]], false)'))).toEqual(['In root, Table "columns": is words alone, "Ticket", and is written as a list in brackets, as ["Ticket", "What happens"]'])
-    expect(said(inStack('Graph("Work", "cut", [])'))).toEqual(['In root, Graph "nodes": is words alone, "cut", and is written as a list in brackets, as [["cut", "Cut the branch", "", "", ""]]'])
+    expect(said(inStack('Graph("Work", "cut", [])'))).toEqual(['In root, Graph "nodes": is words alone, "cut", and is written as a list in brackets, as [["cut", "Cut the branch", "", "", "", ""]]'])
   })
 })

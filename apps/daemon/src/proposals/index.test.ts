@@ -20,7 +20,7 @@ afterEach(() => {
   reported.length = 0
 })
 
-const FERN: RosterEntry = { id: TendyId.spelled("t-fern"), name: "quiet fern", role: RoleId.spelled("builder"), parent: TendyId.spelled("t-home"), machine: MAC, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null }
+const FERN: RosterEntry = { id: TendyId.spelled("t-fern"), name: "quiet fern", role: RoleId.spelled("builder"), parent: TendyId.spelled("t-home"), machine: MAC, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing" }
 
 type Held = { readonly name: string; decided: boolean | null; refusal: string | null; readonly set: ProposedSettings | null; edits: readonly SettingEdit[] }
 
@@ -32,6 +32,7 @@ const choiceOf = (one: Held): Choice => ({
   question: one.set === null ? `Delete ${one.name} for good?` : `Change ${one.name}?`,
   yes: { label: one.set === null ? "Delete" : "Change", consequence: "Nothing of it stays." },
   no: { label: one.set === null ? "Keep" : "Drop", consequence: `${one.name} stays in the archive.` },
+  generation: null,
   tells: true,
   settings: one.set,
   decide: async (yes, edits): Promise<Decided> => {
@@ -82,7 +83,11 @@ const bench = async (names: readonly string[]): Promise<Bench> => {
     pageWords: () => null,
     program: async () => ({ kind: "taken" }),
     programAsks: (async function* () {})(),
+    wakes: () => null,
     touched: () => {},
+    pick: async () => {
+      throw new Error("no option on a proposals card names a tool")
+    },
     inName: { proposal: proposals, safety: proposals, reminder: proposals },
     report: (what) => {
       reported.push(what)

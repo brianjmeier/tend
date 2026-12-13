@@ -12,6 +12,8 @@ export const arrowStep = (shift: boolean): number => (shift ? 40 : 8)
 
 export const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-0"
 
+export const ROW_PRESS = cx("-mx-1.5 cursor-pointer rounded-row px-1.5 py-1 text-left hover:bg-hover", FOCUS_RING)
+
 export const FIELD_LINE_FOCUS = "outline-none focus-visible:border-accent"
 
 export const COMMENT_FIELD = `w-full rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink touch:min-h-11 touch:text-touch ${FIELD_LINE_FOCUS}`
@@ -58,18 +60,19 @@ export function Kbd({ children }: { readonly children: ReactNode }) {
   )
 }
 
-export type PressKind = "primary" | "quiet" | "ghost" | "danger"
+export type PressKind = "primary" | "quiet" | "ghost" | "well" | "danger"
 
 const PRESS_LOOK: Readonly<Record<PressKind, string>> = {
   primary: "bg-accent text-accent-foreground border-transparent",
   quiet: "bg-transparent text-ink border-line-strong enabled:hover:bg-hover",
   ghost: "bg-transparent text-muted border-transparent enabled:hover:bg-hover",
+  well: "bg-control text-ink border-transparent enabled:hover:bg-control-hover",
   danger: "bg-transparent text-red border-line-strong enabled:hover:bg-hover",
 }
 
 export const STANDING_OFF_RING = "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
 
-const PRESS_FOCUS: Readonly<Record<PressKind, string>> = { primary: STANDING_OFF_RING, quiet: FOCUS_RING, ghost: FOCUS_RING, danger: FOCUS_RING }
+const PRESS_FOCUS: Readonly<Record<PressKind, string>> = { primary: STANDING_OFF_RING, quiet: FOCUS_RING, ghost: FOCUS_RING, well: FOCUS_RING, danger: FOCUS_RING }
 
 export const pressClass = (kind: PressKind): string =>
   cx("press-feedback inline-flex cursor-pointer items-center gap-[6px] whitespace-nowrap border font-medium", "h-6 rounded-press px-2 text-ui touch:min-h-11 touch:px-3", PRESS_LOOK[kind], DISABLED, PRESS_FOCUS[kind])
@@ -89,13 +92,15 @@ export function Press({ kind, icon, children, onClick }: { readonly kind: PressK
 
 export type NavLevel = "window" | "page"
 
-const NAV_LEVEL: Readonly<Record<NavLevel, string>> = { window: "text-ink", page: "px-2 text-muted touch:px-3" }
+const NAV_LEVEL: Readonly<Record<NavLevel, string>> = { window: "min-h-8 py-1 text-ui text-ink", page: "min-h-7 px-2 py-1 text-row-title text-muted touch:px-3" }
 
 export const NAV_GLYPH = 14
 
-export const navRowClass = (level: NavLevel): string => cx("flex min-h-8 w-full min-w-0 cursor-pointer select-none items-center gap-x-2 rounded-row py-1 text-left text-ui aria-[current]:text-ink touch:min-h-11", NAV_LEVEL[level], FOCUS_RING)
+export const navRowClass = (level: NavLevel): string => cx("flex w-full min-w-0 cursor-pointer select-none items-center gap-x-2 rounded-row text-left aria-[current]:text-ink touch:min-h-11", NAV_LEVEL[level], FOCUS_RING)
 
-export const navGround = (current: boolean): string => (current ? "bg-selected font-semibold" : "hover:bg-hover hover:text-ink")
+const NAV_CURRENT: Readonly<Record<NavLevel, string>> = { window: "bg-selected font-semibold", page: "bg-card font-semibold" }
+
+export const navGround = (level: NavLevel, current: boolean): string => (current ? NAV_CURRENT[level] : "hover:bg-hover hover:text-ink")
 
 export const BREAKABLE_WORDS = "break-words"
 

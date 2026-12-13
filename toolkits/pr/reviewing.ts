@@ -1,4 +1,4 @@
-import { actsFor, branchRef, decodeWith, defineTool, getTendy, nullable, parseBranch, parseCommitId, parseRefName, refused, struct, succeeded, text, valueOf, whole, type Answer, type CallName, type ReadingAt, type Tend, type TendyId } from "tend"
+import { actsFor, branchRef, decodeWith, defineTool, doneAll, getTendy, json, list, nullable, parseBranch, parseCommitId, parseRefName, refused, struct, succeeded, text, valueOf, whole, type Answer, type Json, type ReadingAt, type Tend, type TendyId } from "tend"
 
 import { client } from "../github/client"
 import { handedToChildren } from "../github/sign-in"
@@ -8,7 +8,7 @@ import { short } from "./landing"
 import { fresh, repositoryIn, type PrRef } from "./reads"
 import { inputRefusal, review, type LineComment, type Verdict } from "./review"
 import { invalid, named, wrote, type Wrote } from "./send"
-import { PR, refOf, refusing } from "./tools/answers"
+import { answered, PR, refOf, refusing } from "./tools/answers"
 
 const NONE_TO_REVIEW = "has no repository chosen, so a Reviewer has none whose pull requests it reviews"
 
@@ -23,16 +23,7 @@ export const OWN_PULL = "posted as a comment that says the verdict, because GitH
 
 export const FORKED_PULL = "this pull request comes from a fork, so a Tendy does not read it in a checkout of its own: the person reviews it by hand"
 
-export type Briefed = Pick<PrFacts, "baseHead" | "head">
-
-export const reviewBrief = (ref: PrRef, facts: Briefed, picks: readonly CallName[], more: string): string => [reviewOf(ref, facts, picks), ...(more.trim() === "" ? [] : [more.trim()])].join("\n\n")
-
-const postsWith = (facts: Briefed, picks: readonly CallName[]): readonly string[] => (picks.includes("pr.review" as CallName) ? [` Post your review with pr.review, naming the commit ${facts.head}.`] : [])
-
-const reviewOf = (ref: PrRef, facts: Briefed, picks: readonly CallName[]): string =>
-  [`Review ${named(ref)}. Your checkout stands at its head, ${facts.head}, and holds its base at ${facts.baseHead}. Read the change with \`git diff ${facts.baseHead}...HEAD\` and \`git log ${facts.baseHead}..HEAD\`, read the code around it, and run its tests. Read its title, description and discussion with pr.view and its checks with pr.logs.`, ...postsWith(facts, picks)].join("")
-
-export const notYoursWords = (ref: PrRef): string => `nothing was posted on ${named(ref)}: it is not yours to review, as pr.startReviewer did not start you on it`
+export const notYoursWords = (ref: PrRef): string => `nothing was posted on ${named(ref)}: it is not yours to review, as pr.assignReview did not give it to you`
 
 const standsWords = (at: ReadingAt): string => (at.kind === "commit" ? at.commit : "the tip of the default branch")
 
@@ -43,41 +34,32 @@ export const headMovedWords = (ref: PrRef, now: string): string =>
 
 const unmovedWords = (ref: PrRef, now: string, why: string): string => `nothing was posted: ${named(ref)}'s head moved to ${short(now)}, and your checkout could not be put there: ${why}`
 
+export const headPassedWords = (ref: PrRef, now: string): string => `nothing was posted: ${named(ref)}'s head moved to ${short(now)}, past the commit you read, and the new head comes to you as your next round`
+
 const personMovedWords = (ref: PrRef, now: string, read: string): string =>
   `${named(ref)}'s head is ${short(now)} now, not ${short(read)} that you read, so this review is not posted: read it again with pr.view and pr.diff, then review the head you read`
 
-export const UNKEPT_REVIEWER = "the Reviewer started, but which pull request it reviews could not be kept, so it was ended and no Reviewer was left running: start it again"
-
-const NOT_A_TENDY = refused("denied", "a Reviewer is started by a Tendy's call to pr.startReviewer")
-
-const job = struct<PrRef>({ owner: text, repo: text, number: whole })
-
-const jobKey = (tendy: TendyId): string => `review/${tendy}`
-
-const jobOf = async (tend: Tend, tendy: TendyId): Promise<PrRef | null> => {
-  const kept = decodeWith(job, await tend.store.get(jobKey(tendy)))
-  return kept.kind === "decoded" ? kept.value : null
-}
+export const UNKEPT_REVIEWER = "the Reviewer was given the pull request, but that it reviews it could not be kept, so its review cannot post yet: assign it again with the same round, and the same Reviewer takes it"
 
 const originOf = async (tend: Tend, folder: string): Promise<string | null> => {
   const output = await tend.world.processes.run({ program: "git", args: ["-C", folder, "remote", "get-url", "origin"], cwd: folder, env: handedToChildren(tend.world.env), stdin: new Uint8Array() }, tend.signal)
   return succeeded(output) ? repositoryIn(new TextDecoder().decode(output.stdout)) : null
 }
 
-type Mine = { readonly kind: "mine"; readonly name: string }
+type Mine = { readonly kind: "mine"; readonly name: string; readonly chosen: string }
 
-const gardenRepository = async (tend: Tend): Promise<Mine | Answer> => {
+export const gardenRepository = async (tend: Tend): Promise<Mine | Answer> => {
   const works = valueOf(await tend.repositories(), "works", nullable(text))
   if (works.kind !== "value") return works
   const chosen = works.value?.trim() ?? ""
   if (chosen === "") return refused("invalid", unchosenWords(getTendy(tend.roster(), actsFor(tend.caller))?.parent === null))
   const name = repositoryIn(chosen) ?? (await originOf(tend, chosen))
-  return name === null ? refused("invalid", `The repository this garden works in is ${chosen}, which names no repository on GitHub, nor a checkout whose origin is one: choose another on the garden's board`) : { kind: "mine", name }
+  return name === null ? refused("invalid", `The repository this garden works in is ${chosen}, which names no repository on GitHub, nor a checkout whose origin is one: choose another on the garden's board`) : { kind: "mine", name, chosen }
 }
 
 const isMine = (found: Mine | Answer): found is Mine => found.kind === "mine"
 
-const readingAtHead = (ref: PrRef, facts: PrFacts): ReadingAt | string => {
+export const readingAtHead = (ref: PrRef, facts: Pick<PrFacts, "head" | "baseRef">): Extract<ReadingAt, { readonly kind: "commit" }> | string => {
   const commit = parseCommitId(facts.head)
   const pulled = parseRefName(`refs/pull/${ref.number}/head`)
   const base = parseBranch(facts.baseRef)
@@ -87,33 +69,143 @@ const readingAtHead = (ref: PrRef, facts: PrFacts): ReadingAt | string => {
   return { kind: "commit", commit, from: { kind: "remote", refs: [pulled, branchRef(base)] } }
 }
 
-export const startReviewer = defineTool({
-  says: "Starts a Tendy in role inside your garden to review a pull request of this garden's repository: its checkout stands at the pull request's head with the base beside it, it reads the change there itself, and it posts its review on GitHub with pr.review when role picks it. role must work in a reading. more is said to it after its brief, \"\" for nothing more. once names this start, so a start retried with the same once starts no second Tendy; null starts a new one each time.",
-  input: { ...PR, role: "string", more: "string", once: { type: "schema", schema: { anyOf: [{ type: "string" }, { type: "null" }] }, description: "A key naming this start, or null." } },
+type Reviewable = { readonly kind: "reviewable"; readonly ref: PrRef; readonly facts: PrFacts; readonly reads: Extract<ReadingAt, { readonly kind: "commit" }>; readonly chosen: string }
+
+const reviewable = async (tend: Tend, input: PrRef): Promise<Reviewable | Answer> => {
+  const mine = await gardenRepository(tend)
+  if (!isMine(mine)) return mine
+  const asked = `${input.owner}/${input.repo}`
+  if (asked.toLowerCase() !== mine.name.toLowerCase()) return refused("denied", notThisGarden(asked, mine.name))
+  const ref = refOf(input)
+  const found = await fresh(client(tend), ref)
+  if (found.kind !== "found") return refusing(found)
+  if (found.facts.state !== "open") return refused("gone", `${named(ref)} is ${found.facts.state}, so there is nothing to review`)
+  if (found.facts.fork) return refused("denied", FORKED_PULL)
+  const reads = readingAtHead(ref, found.facts)
+  if (typeof reads === "string" || reads.kind !== "commit") return refused("invalid", `${named(ref)} cannot be read: ${typeof reads === "string" ? reads : "it has no head"}`)
+  return { kind: "reviewable", ref, facts: found.facts, reads, chosen: mine.chosen }
+}
+
+const isReviewable = (found: Reviewable | Answer): found is Reviewable => found.kind === "reviewable"
+
+export const RECEIVER = "pr.reviewed"
+
+type Assigned = PrRef & { readonly reviewer: string; readonly more: string; readonly then: string | null }
+
+const assigned = struct<Assigned>({ owner: text, repo: text, number: whole, reviewer: text, more: text, then: nullable(text) })
+
+const assignedKey = (key: string): string => `assigned/${key}`
+
+const assignedAt = async (tend: Tend, key: string): Promise<Assigned | null> => {
+  const kept = decodeWith(assigned, await tend.store.get(assignedKey(key)))
+  return kept.kind === "decoded" ? kept.value : null
+}
+
+const reviewerKey = (tendy: TendyId): string => `reviewing/${tendy}`
+
+type Assignment = { readonly key: string; readonly to: Assigned }
+
+const assignmentOf = async (tend: Tend, ref: PrRef, reviewer: TendyId): Promise<Assignment | null> => {
+  const key = decodeWith(text, await tend.store.get(reviewerKey(reviewer)))
+  const to = key.kind === "decoded" ? await assignedAt(tend, key.value) : null
+  return key.kind === "decoded" && to !== null && to.reviewer === reviewer && sameRef(refOf(to), ref) ? { key: key.value, to } : null
+}
+
+export const notGivenWords = (reviewer: string, ref: PrRef): string => `${reviewer} was given no ${named(ref)} by pr.assignReview, so nothing was given: name null to give it to the Reviewer it holds for you`
+
+export const otherThenWords = (reviewer: string, then: string | null): string => `${reviewer} was given it with then ${then ?? "null"}, so nothing was given: name the same then to give it its next round, or name null as reviewer for a Reviewer of your own`
+
+const ownKey = async (tend: Tend, url: string): Promise<string> => {
+  if (tend.caller.kind !== "tendy") return url
+  const me = tend.caller.who.tendy
+  const own = `${url} for ${me}`
+  if ((await assignedAt(tend, own)) !== null) return own
+  const held = await assignedAt(tend, url)
+  const reviewer = held === null ? null : getTendy(tend.roster(), held.reviewer as TendyId)
+  return reviewer !== null && reviewer.parent !== me ? own : url
+}
+
+const keyFor = async (tend: Tend, found: Reviewable, reviewer: string | null, then: string | null): Promise<string | Answer> => {
+  if (reviewer === null) return ownKey(tend, found.facts.url)
+  const given = await assignmentOf(tend, found.ref, reviewer as TendyId)
+  if (given === null) return refused("invalid", notGivenWords(reviewer, found.ref))
+  return given.to.then === then ? given.key : refused("invalid", otherThenWords(reviewer, given.to.then))
+}
+
+const againstOf = (ref: PrRef, link: string, more: string): string => [`${named(ref)}, ${link}: read its title, description and discussion with pr.view and its checks with pr.logs.`, ...(more.trim() === "" ? [] : [more.trim()])].join("\n\n")
+
+const changeOf = (found: Reviewable): Json => ({ repository: found.chosen, base: found.facts.baseHead, head: found.facts.head, from: found.reads.from as unknown as Json })
+
+const assignOn = async (tend: Tend, found: Reviewable, given: string | null, role: string, round: number, more: string, then: string | null): Promise<Answer> => {
+  const key = await keyFor(tend, found, given, then)
+  if (typeof key !== "string") return key
+  const answer = await tend.call("review.assign", { key, role, change: changeOf(found), round, against: againstOf(found.ref, found.facts.url, more), then: then ?? RECEIVER })
+  const reviewer = valueOf(answer, "reviewer", text)
+  if (reviewer.kind !== "value") return answer
+  const assignedTo = doneAll({ reviewer: reviewer.value, key })
+  if (getTendy(tend.roster(), reviewer.value as TendyId) === null) return assignedTo
+  const kept = await tend.store.put(assignedKey(key), { ...found.ref, reviewer: reviewer.value, more, then })
+  const indexed = kept.kind === "written" ? await tend.store.put(reviewerKey(reviewer.value as TendyId), key) : kept
+  return indexed.kind === "written" ? assignedTo : refused("unreachable", UNKEPT_REVIEWER)
+}
+
+export const assignReview = defineTool({
+  says: "Gives a pull request of this garden's repository to a Reviewer in role: the first starts one under you, its checkout at the head with the base beside it, and the same head and round again answer the same Reviewer; a new head or a higher round goes to that Reviewer. reviewer names a Reviewer pr.assignReview gave this pull request, to give it its next round with the then it was given, or is null for the Reviewer it holds for you. more is said to it after the link, \"\" for nothing more. then names the tool that receives its review, or null to post it on the pull request. Its answer names the Reviewer and the key its reviews are kept under, which review.reviewed reads.",
+  input: { ...PR, role: "string", round: "number", reviewer: { type: "schema", schema: { type: ["string", "null"] }, description: "a Reviewer pr.assignReview gave this pull request, or null" }, more: "string", then: { type: "schema", schema: { type: ["string", "null"] }, description: "the tool that receives the review, or null to post it" } },
   onlyReads: false,
   call: async (tend, input) => {
-    const lead = callerOf(tend)
-    if (lead === null) return NOT_A_TENDY
-    const once = decodeWith(nullable(text), input.once)
-    if (once.kind !== "decoded") return refused("invalid", `once is a key or null: ${once.why}`)
-    const mine = await gardenRepository(tend)
-    if (!isMine(mine)) return mine
-    const asked = `${input.owner}/${input.repo}`
-    if (asked.toLowerCase() !== mine.name.toLowerCase()) return refused("denied", notThisGarden(asked, mine.name))
-    const ref = refOf(input)
+    const then = decodeWith(nullable(text), input.then)
+    if (then.kind !== "decoded") return refused("invalid", `then names the tool that receives the review, or is null: ${then.why}`)
+    const reviewer = decodeWith(nullable(text), input.reviewer)
+    if (reviewer.kind !== "decoded") return refused("invalid", `reviewer names a Reviewer pr.assignReview gave this pull request, or is null: ${reviewer.why}`)
+    const found = await reviewable(tend, input)
+    if (!isReviewable(found)) return found
+    return assignOn(tend, found, reviewer.value, input.role, input.round, input.more, then.value)
+  },
+})
+
+export const NOT_ASSIGNED_HERE = "pr assigned no review under this key, so there is nothing to post"
+
+export const notItsReviewerWords = (key: string): string => `only the Reviewer pr assigned ${key} posts its review`
+
+const VERDICT_OF: { readonly [verdict: string]: Verdict } = { approve: "approve", changes: "request-changes" }
+
+type Reviewed = { readonly verdict: string; readonly summary: string; readonly findings: readonly LineComment[] }
+
+const reviewedCodec = struct<Reviewed>({ verdict: text, summary: text, findings: list(struct<LineComment>({ path: text, line: whole, body: text })) })
+
+type Changed = { readonly repository: string; readonly base: string; readonly head: string; readonly from: Json }
+
+const changedCodec = struct<Changed>({ repository: text, base: text, head: text, from: json })
+
+const moveOn = async (tend: Tend, key: string, ref: PrRef, more: string, role: string, round: number, now: PrFacts): Promise<Answer> => {
+  const reads = readingAtHead(ref, now)
+  if (typeof reads === "string" || reads.kind !== "commit") return refused("invalid", unmovedWords(ref, now.head, typeof reads === "string" ? reads : "it has no head"))
+  const chosen = valueOf(await tend.repositories(), "works", nullable(text))
+  if (chosen.kind !== "value") return chosen
+  const moved = await tend.call("review.assign", { key, role, change: { repository: chosen.value ?? "", base: now.baseHead, head: now.head, from: reads.from as unknown as Json }, round, against: againstOf(ref, key, more), then: RECEIVER })
+  return refused("invalid", moved.kind === "refused" ? unmovedWords(ref, now.head, moved.refusal.why) : headMovedWords(ref, now.head))
+}
+
+export const reviewed = defineTool({
+  says: "Receives a review a Reviewer pr assigned leaves with review.post, inside that call, and posts it on the pull request: approve as an approval, changes as a request for changes, its findings as line comments.",
+  input: { key: "string", change: { type: "schema", schema: { type: "object" } }, round: "number", review: { type: "schema", schema: { type: "object" } } },
+  onlyReads: false,
+  call: async (tend, input) => {
+    const kept = await assignedAt(tend, input.key)
+    if (kept === null) return refused("denied", NOT_ASSIGNED_HERE)
+    if (callerOf(tend) !== kept.reviewer) return refused("denied", notItsReviewerWords(input.key))
+    const read = decodeWith(reviewedCodec, input.review)
+    const change = decodeWith(changedCodec, input.change)
+    if (read.kind !== "decoded") return refused("invalid", read.why)
+    if (change.kind !== "decoded") return refused("invalid", change.why)
+    const verdict = VERDICT_OF[read.value.verdict]
+    if (verdict === undefined) return refused("invalid", `${read.value.verdict} is no verdict pr posts: approve or changes`)
+    const ref = refOf(kept)
     const found = await fresh(client(tend), ref)
     if (found.kind !== "found") return refusing(found)
-    if (found.facts.state !== "open") return refused("gone", `${named(ref)} is ${found.facts.state}, so there is nothing to review`)
-    if (found.facts.fork) return refused("denied", FORKED_PULL)
-    const reads = readingAtHead(ref, found.facts)
-    if (typeof reads === "string") return refused("invalid", `${named(ref)} cannot be read: ${reads}`)
-    const started = await tend.start({ role: input.role, parent: lead, name: null, brief: reviewBrief(ref, found.facts, tend.startable().find((one) => one.role === input.role)?.picks ?? [], input.more), machine: null, route: null, repository: null, once: once.value, reads, tells: "starter" })
-    const reviewer = valueOf(started, "started", text)
-    if (reviewer.kind !== "value") return started
-    const kept = await tend.store.put(jobKey(reviewer.value as TendyId), ref)
-    if (kept.kind === "written") return started
-    await tend.end(reviewer.value as TendyId, UNKEPT_REVIEWER)
-    return refused("unreachable", UNKEPT_REVIEWER)
+    if (found.facts.head !== change.value.head) return moveOn(tend, input.key, ref, kept.more, getTendy(tend.roster(), kept.reviewer as TendyId)?.role ?? "", input.round, found.facts)
+    return answered(await posting(tend, ref, verdict, read.value.summary, read.value.findings, found.facts))
   },
 })
 
@@ -133,22 +225,23 @@ const byThePerson = async (tend: Tend, ref: PrRef, verdict: Verdict, body: strin
 }
 
 const byItsReviewer = async (tend: Tend, me: TendyId, ref: PrRef, verdict: Verdict, body: string, comments: readonly LineComment[], commit: string): Promise<Wrote> => {
-  const mine = await jobOf(tend, me)
-  if (mine === null || !sameRef(refOf(mine), ref)) return { kind: "refused", refusing: "denied", why: notYoursWords(ref) }
+  if ((await assignmentOf(tend, ref, me)) === null) return { kind: "refused", refusing: "denied", why: notYoursWords(ref) }
   const stands = tend.readingOf(me)
   if (stands.kind === "refused") return invalid(stands.why)
-  if (stands.kind !== "commit" || stands.commit !== commit) return invalid(notTheCommitWords(commit, standsWords(stands)))
+  const pinned = stands.kind === "commit" && stands.commit === commit
   const found = await fresh(client(tend), ref)
   if (found.kind !== "found") return found
-  if (found.facts.head !== commit) {
+  const live = found.facts.head
+  if (!pinned && live !== commit) return invalid(notTheCommitWords(commit, standsWords(stands)))
+  if (found.facts.fork) return { kind: "refused", refusing: "denied", why: FORKED_PULL }
+  if (live !== commit) return { kind: "refused", refusing: "gone", why: headPassedWords(ref, live) }
+  if (!pinned) {
     const reads = readingAtHead(ref, found.facts)
-    if (typeof reads === "string") return invalid(unmovedWords(ref, found.facts.head, reads))
+    if (typeof reads === "string") return invalid(unmovedWords(ref, live, reads))
     const moved = await tend.moveReading(me, reads)
-    return invalid(moved.kind === "refused" ? unmovedWords(ref, found.facts.head, moved.refusal.why) : headMovedWords(ref, found.facts.head))
+    return invalid(moved.kind === "refused" ? unmovedWords(ref, live, moved.refusal.why) : headMovedWords(ref, live))
   }
-  const posted = await posting(tend, ref, verdict, body, comments, found.facts)
-  if (posted.kind === "done") await tend.leaveResult(verdict, String(posted.done["url"]))
-  return posted
+  return posting(tend, ref, verdict, body, comments, found.facts)
 }
 
 export const reviewOnGitHub = async (tend: Tend, ref: PrRef, verdict: Verdict, body: string, comments: readonly LineComment[], commit: string): Promise<Wrote> => {
@@ -161,5 +254,7 @@ export const reviewOnGitHub = async (tend: Tend, ref: PrRef, verdict: Verdict, b
 }
 
 export const endReviewing = async (tend: Tend, tendy: TendyId): Promise<void> => {
-  await tend.store.remove(jobKey(tendy))
+  const key = decodeWith(text, await tend.store.get(reviewerKey(tendy)))
+  if (key.kind === "decoded" && (await assignedAt(tend, key.value))?.reviewer === tendy) await tend.store.remove(assignedKey(key.value))
+  await tend.store.remove(reviewerKey(tendy))
 }

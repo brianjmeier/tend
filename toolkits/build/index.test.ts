@@ -1,0 +1,386 @@
+import { describe, expect, test } from "bun:test"
+
+import { defineRole, defineToolkit, done, getTendy, refused, RESULT_WORDS_AT_MOST, type Answer, type Json, type Tend, type TendyId, type Toolkit } from "tend"
+import { garden, type Garden } from "tend/testing"
+
+import github from "../github/index"
+import { answer, kindOf, ok, signedIn, why } from "../github/fixtures"
+import pr from "../pr/index"
+import build, { EMPTY_SUMMARY, endedWords, HANDED_IN, notYourBranchWords, receivingWords, STOPPED, UNKEPT_BUILDER } from "./index"
+
+const REMOTE = "https://github.com/o/r.git"
+
+const PULLS = "https://api.github.com/repos/o/r/pulls"
+
+const received: { readonly input: Json; readonly by: Json }[] = []
+
+const refusing = { now: false }
+
+const findingFirst = { now: false }
+
+const SEAM = defineToolkit({
+  id: "seam",
+  name: "Seam",
+  needs: "Needs nothing beside it.",
+  settings: [],
+  secrets: [],
+  tools: {
+    go: { says: "Assigns work through build.", input: { key: "string", role: "string", work: { type: "schema", schema: {} }, then: { type: "schema", schema: {} } }, onlyReads: false, call: async (tend, input) => tend.call("build.assign", input as unknown as Json) },
+    give: { says: "Gives a Tendy more work by letter.", input: { to: "string", words: "string" }, onlyReads: false, call: async (tend, input) => tend.assign(input.to as TendyId, input.words) },
+    receive: {
+      says: "Receives a result.",
+      input: { key: "string", round: "number", result: { type: "schema", schema: {} } },
+      onlyReads: false,
+      call: async (tend, input) => {
+        if (refusing.now) return refused("invalid", "the seam is not ready")
+        if (findingFirst.now) {
+          findingFirst.now = false
+          const sent = await tend.call("build.assign", { key: input.key, role: "builder", work: { kind: "findings", findings: [{ path: "kettle.ts", line: 3, body: "The pitch is off." }] }, then: "seam.receive" })
+          if (sent.kind !== "done") return sent
+        }
+        received.push({ input: input as unknown as Json, by: tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null })
+        return done("received", input.round)
+      },
+    },
+  },
+  listens: [],
+  base: false,
+  supervises: null,
+  words: {},
+  publishes: {},
+  skills: [],
+  components: {},
+  results: [],
+  ended: async () => {},
+})
+
+const ALL: readonly Toolkit[] = [github, pr, build, SEAM]
+
+const role = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+
+const planted = (toolkits: readonly Toolkit[]): Garden => {
+  received.length = 0
+  refusing.now = false
+  findingFirst.now = false
+  const g = garden({ toolkits, roles: [role("builder", ["build.handIn", "build.stop", ...(toolkits.includes(pr) ? ["pr.tended"] : [])]), role("lead", ["seam.go", "seam.give", "build.handedIn"])] })
+  signedIn(g.world.processes, "t0ken")
+  return g
+}
+
+const idOf = (tend: Tend): TendyId => {
+  if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy")
+  return tend.caller.who.tendy
+}
+
+const doneOf = (answered: Answer): { readonly [field: string]: Json } => {
+  if (answered.kind !== "done") throw new Error(`not done: ${JSON.stringify(answered)}`)
+  return answered.done as { readonly [field: string]: Json }
+}
+
+const scriptHandIn = (g: Garden, branch: string, head: string, number: number): void => {
+  answer(g.world.http, ok({ data: { repository: { defaultBranchRef: { name: "main" }, branch: { target: { oid: head } }, pullRequests: { nodes: [] } } } }))
+  answer(g.world.http, ok({ data: { repository: { head: { name: branch }, base: { name: "main" }, pullRequests: { nodes: [] } } } }))
+  g.world.http.respond("POST", PULLS, ok({ number, html_url: `https://github.com/o/r/pull/${number}`, head: { sha: head } }))
+}
+
+const posts = (g: Garden): readonly Json[] => g.world.http.sent().filter((one) => one.method === "POST" && one.url === PULLS).map((one) => JSON.parse(new TextDecoder().decode(one.body)) as Json)
+
+const working = (g: Garden, tend: Tend): { readonly branch: string; readonly head: string } => {
+  g.worktree(idOf(tend), REMOTE)
+  return { branch: idOf(tend), head: g.commitIn(idOf(tend)) }
+}
+
+const assigned = async (g: Garden, lead: Tend, key: string, work: Json, then: string | null): Promise<Answer> => lead.call("seam.go", { key, role: "builder", work, then })
+
+const BRIEF = { kind: "brief", brief: "Teach the kettle to sing." }
+
+const builderOf = (g: Garden, answered: Answer): Tend => g.tendOf(String(doneOf(answered).started) as TendyId)
+
+describe("a Builder started by garden.start hands in, and a draft pull request opens from its branch", () => {
+  test("the hand-in opens a draft into the default branch, titled by the summary's first line, held by the Builder, and its answer names it", async () => {
+    const g = planted(ALL)
+    const builder = g.wear("builder")
+    const { branch, head } = working(g, builder)
+    scriptHandIn(g, branch, head, 7)
+    const handed = await builder.call("build.handIn", { branch, head, summary: "Teach the kettle to sing\n\nIt sings when the water boils." })
+    expect([doneOf(handed), posts(g), doneOf(await builder.call("pr.tended", {})).tended]).toEqual([
+      { number: 7, url: "https://github.com/o/r/pull/7", opened: true },
+      [{ title: "Teach the kettle to sing", head: branch, base: "main", body: "Teach the kettle to sing\n\nIt sings when the water boils.", draft: true }],
+      [{ owner: "o", repo: "r", number: 7, link: "https://github.com/o/r/pull/7" }],
+    ])
+    expect(getTendy(builder.roster(), idOf(builder))?.result?.outcome).toBe(HANDED_IN)
+  })
+
+  test("the same hand-in twice opens one pull request and answers the same; another summary on the same head is the next round and opens no second one", async () => {
+    const g = planted(ALL)
+    const builder = g.wear("builder")
+    const { branch, head } = working(g, builder)
+    scriptHandIn(g, branch, head, 7)
+    const first = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    const again = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    answer(g.world.http, ok({ data: { repository: { defaultBranchRef: { name: "main" }, branch: { target: { oid: head } }, pullRequests: { nodes: [{ number: 7, url: "https://github.com/o/r/pull/7", isCrossRepository: false }] } } } }))
+    const other = await builder.call("build.handIn", { branch, head, summary: "Hum." })
+    expect([again, posts(g).length, doneOf(other), doneOf(await g.wear("lead").call("build.handedIn", { of: idOf(builder) })).result]).toEqual([
+      first,
+      1,
+      { number: 7, url: "https://github.com/o/r/pull/7", opened: false },
+      { kind: "handedIn", round: 2, branch, head, summary: "Hum." },
+    ])
+  })
+
+  test("a branch its worktree does not hold, a head that is not a commit and an empty summary are each refused in words, and nothing is sent", async () => {
+    const g = planted(ALL)
+    const builder = g.wear("builder")
+    const { branch, head } = working(g, builder)
+    const answers = [await builder.call("build.handIn", { branch: "someone/else", head, summary: "Sing." }), await builder.call("build.handIn", { branch, head: "nope", summary: "Sing." }), await builder.call("build.handIn", { branch, head, summary: "  " })]
+    expect(answers.map((one) => [kindOf(one), why(one)])).toEqual([
+      ["invalid", notYourBranchWords("someone/else", branch)],
+      ["invalid", "nope is not a commit: hand in the full commit id of the branch's head"],
+      ["invalid", EMPTY_SUMMARY],
+    ])
+    expect(g.world.http.sent()).toEqual([])
+  })
+
+  test("a summary over the result's limit is refused in words before anything receives it, and a shorter one then hands in", async () => {
+    const g = planted(ALL)
+    const builder = g.wear("builder")
+    const { branch, head } = working(g, builder)
+    const long = await builder.call("build.handIn", { branch, head, summary: "s".repeat(RESULT_WORDS_AT_MOST + 1) })
+    const sentMeanwhile = g.world.http.sent().length
+    scriptHandIn(g, branch, head, 7)
+    const short = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    expect([kindOf(long), why(long).includes(`${RESULT_WORDS_AT_MOST + 1}`), sentMeanwhile, kindOf(short), posts(g).length, getTendy(builder.roster(), idOf(builder))?.result?.words]).toEqual(["invalid", true, 0, "done", 1, "Sing."])
+  })
+
+  test("a why over the result's limit is refused in words and leaves nothing", async () => {
+    const g = planted(ALL)
+    const builder = g.wear("builder")
+    const stopped = await builder.call("build.stop", { why: "w".repeat(RESULT_WORDS_AT_MOST + 1) })
+    expect([kindOf(stopped), why(stopped).includes(`${RESULT_WORDS_AT_MOST + 1}`), getTendy(builder.roster(), idOf(builder))?.result ?? null]).toEqual(["invalid", true, null])
+  })
+
+  test("the same hand-in twice at once opens one pull request: the second is told the first is still being received", async () => {
+    const g = planted(ALL)
+    const builder = g.wear("builder")
+    const { branch, head } = working(g, builder)
+    scriptHandIn(g, branch, head, 7)
+    const both = await Promise.all([builder.call("build.handIn", { branch, head, summary: "Sing." }), builder.call("build.handIn", { branch, head, summary: "Sing." })])
+    expect([both.map(kindOf).sort(), both.filter((one) => one.kind === "refused").map(why), posts(g).length]).toEqual([["done", "invalid"], [receivingWords(1)], 1])
+  })
+
+  test("in a garden without pull requests, a hand-in is kept and left as the result, and nothing is sent", async () => {
+    const g = planted([build, SEAM])
+    const builder = g.wear("builder")
+    const { branch, head } = working(g, builder)
+    const handed = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    expect([doneOf(handed), doneOf(await g.wear("lead").call("build.handedIn", { of: idOf(builder) })).result, getTendy(builder.roster(), idOf(builder))?.result?.outcome, g.world.http.sent()]).toEqual([{ [HANDED_IN]: "Sing." }, { kind: "handedIn", round: 1, branch, head, summary: "Sing." }, HANDED_IN, []])
+  })
+
+  test("build.stop leaves stopped and opens nothing", async () => {
+    const g = planted(ALL)
+    const builder = g.wear("builder")
+    const stopped = await builder.call("build.stop", { why: "The kettle has no speaker." })
+    expect([doneOf(stopped), getTendy(builder.roster(), idOf(builder))?.result?.outcome, g.world.http.sent()]).toEqual([{ [STOPPED]: "The kettle has no speaker." }, STOPPED, []])
+  })
+
+  test("garden.leaveResult from a Builder is refused in words naming both calls; the Gardener leaves one as before", async () => {
+    const g = planted(ALL)
+    const builder = g.wear("builder")
+    const left = await builder.leaveResult("done", "the link")
+    expect([kindOf(left), why(left), kindOf(await g.tendOf(g.home).leaveResult("done", "planned"))]).toEqual(["denied", "the result your work owes is left with build.handIn or build.stop, in that call, and no other way", "done"])
+  })
+})
+
+describe("build.assign gives a Builder its work under a key", () => {
+  test("a brief from a seam's code starts one Builder in the named role under the caller, telling nobody; the same key twice, and twice at once, start one", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const both = await Promise.all([assigned(g, lead, "kettle", BRIEF, null), assigned(g, lead, "kettle", BRIEF, null)])
+    const later = await assigned(g, lead, "kettle", BRIEF, null)
+    const started = doneOf(both[0]!).started as TendyId
+    const entry = getTendy(lead.roster(), started)
+    expect([doneOf(both[1]!).started, doneOf(later).started, entry?.parent, entry?.role, entry?.owing, lead.roster().entries.filter((one) => one.role === "builder").length]).toEqual([started, started, idOf(lead), "builder", "open", 1])
+  })
+
+  test("from a Tendy's own turn it is refused, as no role picks it, and no Builder starts", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const own = await lead.call("build.assign", { key: "kettle", role: "builder", work: BRIEF, then: null })
+    expect([kindOf(own), why(own), lead.roster().entries.filter((one) => one.role === "builder").length]).toEqual(["denied", "lead does not pick build.assign", 0])
+  })
+
+  test("a role that does not pick both build.handIn and build.stop is refused in words", async () => {
+    const g = planted(ALL)
+    const answered = await g.wear("lead").call("seam.go", { key: "kettle", role: "lead", work: BRIEF, then: null })
+    expect([kindOf(answered), why(answered)]).toEqual(["invalid", "lead is no role that hands in with build.handIn and stops with build.stop: name a role that picks both"])
+  })
+
+  test("findings to a live Builder mail it once, open its next round and start nothing; then receives the next hand-in with that round", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    const findings = await assigned(g, lead, "kettle", { kind: "findings", findings: [{ path: "kettle.ts", line: 3, body: "The pitch is off." }] }, "seam.receive")
+    const mails = g.record().mails.filter((one) => one.to === idOf(builder))
+    const owing = getTendy(lead.roster(), idOf(builder))?.owing
+    const next = g.commitIn(idOf(builder))
+    await builder.call("build.handIn", { branch, head: next, summary: "Sing in tune." })
+    expect([doneOf(findings), mails.length, mails[0]?.body.includes("kettle.ts:3: The pitch is off."), owing, lead.roster().entries.filter((one) => one.role === "builder").length, received.map((one) => (one.input as { readonly round: number }).round)]).toEqual([
+      { assigned: { builder: idOf(builder), round: 2 } },
+      1,
+      true,
+      "open",
+      1,
+      [1, 2],
+    ])
+  })
+
+  test("a Builder started whose key could not be kept is refused as unreachable; assigned again, the same Builder answers and keeps the result it handed in meanwhile, and findings reach it", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    g.breakOnce({ keep: "build" }, 1)
+    const first = await assigned(g, lead, "kettle", BRIEF, "seam.receive")
+    const builder = lead.roster().entries.find((one) => one.role === "builder")!.id
+    const { branch, head } = working(g, g.tendOf(builder))
+    scriptHandIn(g, branch, head, 7)
+    doneOf(await g.tendOf(builder).call("build.handIn", { branch, head, summary: "Sing." }))
+    const again = await assigned(g, lead, "kettle", BRIEF, "seam.receive")
+    const findings = await assigned(g, lead, "kettle", { kind: "findings", findings: [{ path: "kettle.ts", line: 3, body: "The pitch is off." }] }, "seam.receive")
+    expect([kindOf(first), why(first), doneOf(again).started, doneOf(await lead.call("build.handedIn", { of: builder })).result, kindOf(findings)]).toEqual(["unreachable", UNKEPT_BUILDER, builder, { kind: "handedIn", round: 1, branch, head, summary: "Sing." }, "done"])
+  })
+
+  test("the same findings sent again before the Builder's next result open no second round and mail it nothing; after its next result they open the next", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    const FINDINGS = { kind: "findings", findings: [{ path: "kettle.ts", line: 3, body: "The pitch is off." }] }
+    const first = await assigned(g, lead, "kettle", FINDINGS, "seam.receive")
+    const again = await assigned(g, lead, "kettle", FINDINGS, "seam.receive")
+    const mailed = g.record().mails.filter((one) => one.to === idOf(builder)).length
+    await builder.call("build.handIn", { branch, head: g.commitIn(idOf(builder)), summary: "Sing in tune." })
+    const next = await assigned(g, lead, "kettle", FINDINGS, "seam.receive")
+    expect([doneOf(first), doneOf(again), mailed, doneOf(next), g.record().mails.filter((one) => one.to === idOf(builder)).length]).toEqual([
+      { assigned: { builder: idOf(builder), round: 2 } },
+      { assigned: { builder: idOf(builder), round: 2 } },
+      1,
+      { assigned: { builder: idOf(builder), round: 3 } },
+      2,
+    ])
+  })
+
+  test("findings for a key whose Builder has ended are refused in words", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, null))
+    await g.leave(idOf(builder), { kind: "person" })
+    const answered = await assigned(g, lead, "kettle", { kind: "findings", findings: [{ path: "kettle.ts", line: 3, body: "Off." }] }, null)
+    expect([kindOf(answered), why(answered)]).toEqual(["gone", endedWords("kettle")])
+  })
+})
+
+describe("a named then receives the result inside the Builder's call", () => {
+  test("then receives { key, round, result } as the Builder, no pull request opens, and the Builder's call answers with then's words", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    const handed = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    expect([doneOf(handed), received, g.world.http.sent()]).toEqual([{ received: 1 }, [{ input: { key: "kettle", round: 1, result: { kind: "handedIn", round: 1, branch, head, summary: "Sing." } }, by: idOf(builder) }], []])
+  })
+
+  test("a refusal from then reaches the Builder and keeps nothing, and the next hand-in is received", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    refusing.now = true
+    const refusedNow = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    const keptMeanwhile = doneOf(await lead.call("build.handedIn", { of: idOf(builder) })).result
+    refusing.now = false
+    const again = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    expect([why(refusedNow), keptMeanwhile, kindOf(again), getTendy(lead.roster(), idOf(builder))?.result?.outcome]).toEqual(["the seam is not ready", null, "done", HANDED_IN])
+  })
+})
+
+describe("a Builder that answers more work after its hand-in hands in again as the next round", () => {
+  test("findings that reach it by letter, not by build.assign: a hand-in with a new head is received as round 2 and left as its result", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    const next = g.commitIn(idOf(builder))
+    const again = await builder.call("build.handIn", { branch, head: next, summary: "Sing in tune." })
+    expect([kindOf(again), received.map((one) => (one.input as { readonly round: number }).round), getTendy(lead.roster(), idOf(builder))?.result?.words, doneOf(await lead.call("build.handedIn", { of: idOf(builder) })).result]).toEqual([
+      "done",
+      [1, 2],
+      "Sing in tune.",
+      { kind: "handedIn", round: 2, branch, head: next, summary: "Sing in tune." },
+    ])
+  })
+
+  test("findings that leave nothing to change: the same head handed in again with what was checked is received as round 2, with no work reassigned", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    const owing = getTendy(lead.roster(), idOf(builder))?.owing
+    const again = await builder.call("build.handIn", { branch, head, summary: "Sing.\n\nThe pitch finding does not hold: the test plays an A." })
+    expect([owing, kindOf(again), received.map((one) => (one.input as { readonly round: number }).round)]).toEqual(["nothing", "done", [1, 2]])
+  })
+
+  test("findings assigned by then while it receives a hand-in keep their round: the next hand-in of the same head is received as that round", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    findingFirst.now = true
+    const first = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    const again = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    expect([kindOf(first), kindOf(again), received.map((one) => (one.input as { readonly round: number }).round), doneOf(await lead.call("build.handedIn", { of: idOf(builder) })).result]).toEqual([
+      "done",
+      "done",
+      [1, 2],
+      { kind: "handedIn", round: 2, branch, head, summary: "Sing." },
+    ])
+  })
+
+  test("work assigned through another toolkit reopens its round: the same head handed in again is received as round 2", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    await lead.call("seam.give", { to: idOf(builder), words: "Check the whistle once more." })
+    const owing = getTendy(lead.roster(), idOf(builder))?.owing
+    const again = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    expect([owing, kindOf(again), received.map((one) => (one.input as { readonly round: number }).round), getTendy(lead.roster(), idOf(builder))?.owing]).toEqual(["open", "done", [1, 2], "nothing"])
+  })
+})
+
+describe("build.handedIn reads a Builder's last result, typed", () => {
+  test("it answers null before the first, then the typed result with its round, also after the Builder ends", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const before = doneOf(await lead.call("build.handedIn", { of: idOf(builder) })).result
+    await builder.call("build.stop", { why: "No speaker." })
+    await g.leave(idOf(builder), { kind: "person" })
+    expect([before, doneOf(await lead.call("build.handedIn", { of: idOf(builder) })).result]).toEqual([null, { kind: "stopped", round: 1, why: "No speaker." }])
+  })
+
+  test("a key given to a new Builder after its first ended still answers the first Builder's last result by its id", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const first = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    await first.call("build.stop", { why: "No speaker." })
+    await g.leave(idOf(first), { kind: "person" })
+    const second = builderOf(g, await assigned(g, lead, "kettle", { kind: "brief", brief: "Teach the kettle to whistle." }, "seam.receive"))
+    const read = async (of: Tend): Promise<Json> => doneOf(await lead.call("build.handedIn", { of: idOf(of) })).result!
+    expect([idOf(second) !== idOf(first), await read(first), await read(second)]).toEqual([true, { kind: "stopped", round: 1, why: "No speaker." }, null])
+  })
+})

@@ -34,7 +34,7 @@ import { ACCEPTANCE, ANSWERED_AT, AROUND_TOOL, ASKING_TOOL, BOX2, BUILD, BUILT_F
 
 afterEach(cleanupScratch)
 
-describe("a tunnel opens on the machine the root runs on, whichever machine asks", () => {
+describe("a tunnel opens on the machine the person sits at, whichever machine asks", () => {
   const TUNNEL_CALLS = ["tunnels.tunnel", "tunnels.closeTunnel", "tunnels.list"]
 
   const tunnelCode = async (): Promise<string> => {
@@ -96,7 +96,7 @@ describe("a tunnel opens on the machine the root runs on, whichever machine asks
     await pair.stopFar()
     const fault = cut.kind === "refused" && cut.refusal.kind.kind === "machine" ? cut.refusal.kind.fault : null
     expect(near).toEqual({ kind: "done", done: { url: "http://localhost:4000" } })
-    expect([fault?.id, fault?.procedure, ran]).toEqual(["local", "tools.run", [["local", "4000"]]])
+    expect([fault?.id, fault?.procedure, ran]).toEqual(["local", "tools.run", [["local", "4000"], ["local", "ls"]]])
     expect(reported).toEqual([`What Tunnels does when ${named} ends did not finish, and Tend runs it again when a link connects: its tunnels stay up, because the link to the machine you sit at is down, so it got no answer`])
   })
 
@@ -1818,6 +1818,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `
@@ -1909,6 +1910,7 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 `

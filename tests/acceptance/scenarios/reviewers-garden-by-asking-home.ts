@@ -57,7 +57,7 @@ export const reviewersGardenByAskingHome: Scenario = {
     expect(await callAs(daemon, home, "settings.change", { garden: reviews, changes: SET })).toMatchObject({ kind: "done", done: { proposed: expect.any(String) } })
     expect([...(await chosenIn(daemon, reviews))].sort()).toEqual([["automations", false], ["roles.board", false], ["roles.carry", false]])
     const asked = await daemon.call("asks.list", {}, PERSON)
-    expect(asked.flatMap((ask) => ask.questions.map((one) => one.question.split("\n")[0]))).toEqual([`Change 3 settings in ${named}?`])
+    expect(asked.flatMap((ask) => ask.questions.map((one) => one.question.split("\n")[0]))).toEqual([`Change 3 settings in ${named}`])
 
     const card = asked[0]!
     program.play([{ kind: "say", text: "The reviews garden is set." }])

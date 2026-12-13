@@ -1,30 +1,51 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 
 import type { Call, Called } from "../../../../packages/client/src/index"
 import { machineStartWords, type BuildId, type MachineEntry, type MachineLink, type MachineVerb } from "../../../../packages/protocol/src/index"
 import { homeOf, isListed, type Data } from "../../../../packages/view/src/index"
 import { buildWords } from "../../../../packages/view/src/machines"
 import { Confirm } from "../kit/confirm"
-import { Icon, type IconName } from "../kit/icons"
-import { Press, type PressKind } from "../kit/primitives"
+import type { IconName } from "../kit/icons"
+import { MenuButton, menuGroups, type MenuEntry, type MenuItem } from "../kit/menu"
+import { Press } from "../kit/primitives"
 import { noticeOf, outcomeOf } from "../outcome"
 import { stoppedWords } from "../reach/away"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { linkOn, type MachineLinks } from "../use-machine-links"
 import type { HomeIs } from "./move-home"
 import { Note } from "./note"
-import { ROW } from "./row"
+import { RowLabel, subLine } from "./row-label"
+import type { StatusTone } from "../kit/status"
+import { StatusRow } from "./status-row"
 import { useMachineSignIn, type MachineSignInCalls, type SignInOffer } from "../reach/sign-in"
 
 export type DaemonPress = Extract<MachineVerb, "stop" | "start" | "restart" | "forceStop">
 
-export type DaemonView = { readonly words: string; readonly presses: readonly DaemonPress[]; readonly ownHandOff: string | null }
+export type DaemonStatus = { readonly tone: StatusTone; readonly words: string }
+
+export type DaemonView = { readonly words: string | null; readonly status: DaemonStatus; readonly presses: readonly DaemonPress[]; readonly ownHandOff: string | null }
+
+const RUNS: DaemonStatus = { tone: "fine", words: "running" }
+const STOPPED: DaemonStatus = { tone: "off", words: "stopped" }
+const MOVING: DaemonStatus = { tone: "off", words: "starting" }
+const HALTING: DaemonStatus = { tone: "off", words: "stopping" }
+const UNREACHED: DaemonStatus = { tone: "off", words: "out of reach" }
+const SIGNED_OUT: DaemonStatus = { tone: "needs", words: "signed out" }
+const STUCK: DaemonStatus = { tone: "needs", words: "not running" }
 
 export type AtWork = { readonly continues: readonly string[]; readonly waits: readonly string[]; readonly judging: number }
 
 export type DaemonFacts = { readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly home: HomeIs }
 
+export const reachStatusOf = (entry: MachineEntry | null): DaemonStatus | null => {
+  if (entry?.kind !== "notConnected") return null
+  if (entry.reach.kind === "stopped") return STOPPED
+  return entry.reach.kind === "signedOut" ? SIGNED_OUT : UNREACHED
+}
+
 const RUNNING: readonly DaemonPress[] = ["stop", "restart"]
+
+const LINKED = "Linked over ssh"
 
 const STARTING = new Set(["asking", "placing", "starting"])
 
@@ -32,19 +53,18 @@ const stateView = (machine: string, entry: MachineEntry | null, link: MachineLin
   const at = (instant: string): string => instantWords(Date.parse(instant), now, viewer)
   const offered = (presses: readonly DaemonPress[]): readonly DaemonPress[] => (link === null ? [] : presses)
   const start = link?.start ?? null
-  if (start?.kind === "stopping") return { words: "Stopping", presses: [] }
-  if (start !== null && STARTING.has(start.kind)) return { words: "Starting", presses: [] }
-  if (start?.kind === "stillHeld") return { words: machineStartWords(machine, start) ?? "", presses: offered(["forceStop", "start"]) }
-  if (entry?.kind === "notConnected" && entry.reach.kind === "stopped") return { words: stoppedWords(entry.reach.at, now, viewer), presses: offered(["start"]) }
-  if (start !== null && start.kind !== "steady") return { words: machineStartWords(machine, start) ?? "", presses: offered(start.kind === "failed" ? RUNNING : []) }
-  if (entry?.kind === "notConnected" && entry.reach.kind === "down") return { words: `Out of reach since ${at(entry.reach.since)}: ${entry.reach.cause}`, presses: offered(RUNNING) }
-  if (entry?.kind === "notConnected" && entry.reach.kind === "signedOut") return { words: `The sign-in to ${machine} has run out.`, presses: offered(RUNNING) }
-  if (entry?.kind === "notConnected") return { words: "Connecting", presses: offered(RUNNING) }
+  if (start?.kind === "stopping") return { words: "Stopping", status: HALTING, presses: [] }
+  if (start !== null && STARTING.has(start.kind)) return { words: "Starting", status: MOVING, presses: [] }
+  if (start?.kind === "stillHeld") return { words: machineStartWords(machine, start) ?? "", status: STUCK, presses: offered(["forceStop", "start"]) }
+  if (entry?.kind === "notConnected" && entry.reach.kind === "stopped") return { words: stoppedWords(entry.reach.at, now, viewer), status: STOPPED, presses: offered(["start"]) }
+  if (start !== null && start.kind !== "steady") return { words: machineStartWords(machine, start) ?? "", status: STUCK, presses: offered(start.kind === "failed" ? RUNNING : []) }
+  if (entry?.kind === "notConnected" && entry.reach.kind === "down") return { words: `since ${at(entry.reach.since)} · ${entry.reach.cause}`, status: UNREACHED, presses: offered(RUNNING) }
+  if (entry?.kind === "notConnected" && entry.reach.kind === "signedOut") return { words: `The sign-in to ${machine} has run out.`, status: SIGNED_OUT, presses: offered(RUNNING) }
+  if (entry?.kind === "notConnected") return { words: "Connecting", status: UNREACHED, presses: offered(RUNNING) }
   const build = link?.build ?? null
   const since = link?.seen ?? null
-  if (build === null) return { words: "Running", presses: offered(RUNNING) }
-  const runs = `Running Tend ${buildWords(build, here)}`
-  return { words: since === null ? runs : `${runs}, connected since ${at(since)}`, presses: offered(RUNNING) }
+  const facts = [link === null ? null : LINKED, build === null ? null : `Tend ${buildWords(build, here)}`, since === null ? null : `connected since ${at(since)}`]
+  return { words: subLine(facts), status: RUNS, presses: offered(RUNNING) }
 }
 
 export const daemonView = (machine: string, entry: MachineEntry | null, link: MachineLink | null, here: BuildId | null, now: number, viewer: ViewerClock): DaemonView => ({
@@ -97,11 +117,11 @@ export const daemonFactsOf = (data: Data, machine: string): DaemonFacts => {
   return { entry, atWork: atWorkOn(data, machine), home: homeIsOn(data, machine, entry) }
 }
 
-const LOOK: Readonly<Record<DaemonPress, { readonly label: string; readonly icon: IconName; readonly kind: PressKind }>> = {
-  stop: { label: "Stop", icon: "square", kind: "quiet" },
-  start: { label: "Start", icon: "play", kind: "quiet" },
-  restart: { label: "Restart", icon: "retry", kind: "quiet" },
-  forceStop: { label: "Force stop", icon: "square", kind: "danger" },
+const LOOK: Readonly<Record<DaemonPress, { readonly label: string; readonly icon: IconName; readonly danger: boolean }>> = {
+  stop: { label: "Stop", icon: "square", danger: false },
+  start: { label: "Start", icon: "play", danger: false },
+  restart: { label: "Restart", icon: "retry", danger: false },
+  forceStop: { label: "Force stop", icon: "square", danger: true },
 }
 
 type Asking = { readonly kind: "none" } | { readonly kind: "stop" } | { readonly kind: "forceStop"; readonly pid: number }
@@ -134,7 +154,9 @@ export const useBuildOn = (daemon: DaemonCalls, machine: string | null): BuildId
   return build
 }
 
-type DaemonRowProps = { readonly daemon: DaemonCalls; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock; readonly signIn: MachineSignInCalls | null }
+type MachineOnRow = { readonly label: string; readonly facts: readonly (string | null)[]; readonly items: readonly MenuItem[]; readonly under: ReactNode }
+
+type DaemonRowProps = { readonly daemon: DaemonCalls; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock; readonly signIn: MachineSignInCalls | null; readonly row: MachineOnRow }
 
 const NOT_OFFERED: SignInOffer = { press: null, panel: null, said: null }
 
@@ -148,7 +170,20 @@ function SigningIn(props: DaemonRowProps & { readonly calls: MachineSignInCalls 
   return <Row {...props} offering={useMachineSignIn(props.calls, props.name)} />
 }
 
-function Row({ daemon, links, ours, machine, name, entry, atWork, now, viewer, offering }: DaemonRowProps & { readonly offering: SignInOffer }) {
+export function MachineRow({ machine, label, facts, items, status, press, under }: { readonly machine: string; readonly label: string; readonly facts: readonly (string | null)[]; readonly items: readonly MenuEntry[]; readonly status: DaemonStatus | null; readonly press: ReactNode; readonly under: ReactNode }) {
+  return (
+    <StatusRow
+      marks={{ "data-machine-row": machine }}
+      title={<RowLabel label={label} sub={subLine(facts)} />}
+      status={status}
+      under={under}
+      press={press}
+      more={items.length === 0 ? null : <MenuButton items={items} label={`More for ${label}`} width={240} disabled={false} />}
+    />
+  )
+}
+
+function Row({ daemon, links, ours, machine, name, entry, atWork, now, viewer, offering, row }: DaemonRowProps & { readonly offering: SignInOffer }) {
   const link = linkOn(links, machine)
   const [refusal, setRefusal] = useState<string | null>(null)
   const [asking, setAsking] = useState<Asking>(ASKS_NOTHING)
@@ -169,53 +204,55 @@ function Row({ daemon, links, ours, machine, name, entry, atWork, now, viewer, o
   }
 
   const view = daemonView(name, entry, link, ours, now, viewer)
+  const verbs = view.presses.map((verb): MenuItem => ({ kind: LOOK[verb].danger ? "danger" : "glyph", label: LOOK[verb].label, icon: LOOK[verb].icon, onSelect: () => press(verb) }))
+  const shows = offering.panel !== null || view.ownHandOff !== null || refusal !== null || asking.kind !== "none" || row.under !== null
   return (
-    <section aria-label={`${name}'s daemon`} data-daemon-row={machine} className="pb-2">
-      <div className={ROW}>
-        <span className="text-muted">
-          <Icon name="machine" size={14} />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col py-1">
-          <span className="font-semibold">Daemon</span>
-          <span className="text-meta text-muted">{offering.said ?? view.words}</span>
-        </span>
-        {offering.press === null ? null : (
+    <MachineRow
+      machine={machine}
+      label={row.label}
+      facts={[offering.said ?? view.words, ...row.facts]}
+      items={menuGroups(verbs, row.items)}
+      status={view.status}
+      press={
+        offering.press === null ? null : (
           <Press kind="quiet" icon={offering.press.icon} onClick={offering.press.onPress}>
             {offering.press.label}
           </Press>
-        )}
-        {view.presses.map((verb) => (
-          <Press key={verb} kind={LOOK[verb].kind} icon={LOOK[verb].icon} onClick={() => press(verb)}>
-            {LOOK[verb].label}
-          </Press>
-        ))}
-      </div>
-      {offering.panel === null ? null : <div data-machine-sign-in={machine}>{offering.panel}</div>}
-      <Note notice={view.ownHandOff === null ? null : { words: view.ownHandOff, tone: "error" }} />
-      {refusal === null ? null : (
-        <p role="alert" className="m-0 py-1 text-meta text-red">
-          {refusal}
-        </p>
-      )}
-      {asking.kind === "stop" ? (
-        <Confirm title={`Stop ${name}'s daemon?`} verb="Stop daemon" icon="square" press="danger" onConfirm={() => void pressed("stop")} onCancel={() => setAsking(ASKS_NOTHING)}>
-          {stopLines(name, atWork).map((line) => (
-            <p key={line} className="m-0 pb-1">
-              {line}
-            </p>
-          ))}
-        </Confirm>
-      ) : null}
-      {asking.kind === "forceStop" ? (
-        <Confirm title={`Force stop ${name}'s daemon?`} verb={`Kill pid ${asking.pid}`} icon="square" press="danger" onConfirm={() => void pressed("forceStop")} onCancel={() => setAsking(ASKS_NOTHING)}>
-          <p className="m-0 pb-1">{`The daemon with pid ${asking.pid} did not stop when asked. Force stop kills it and everything it started, at once.`}</p>
-          {stopLines(name, atWork).map((line) => (
-            <p key={line} className="m-0 pb-1">
-              {line}
-            </p>
-          ))}
-        </Confirm>
-      ) : null}
-    </section>
+        )
+      }
+      under={
+        shows ? (
+          <>
+            {offering.panel === null ? null : <div data-machine-sign-in={machine}>{offering.panel}</div>}
+            <Note notice={view.ownHandOff === null ? null : { words: view.ownHandOff, tone: "error" }} />
+            {refusal === null ? null : (
+              <p role="alert" className="m-0 py-1 text-meta text-red">
+                {refusal}
+              </p>
+            )}
+            {row.under}
+            {asking.kind === "stop" ? (
+              <Confirm title={`Stop ${name}'s daemon?`} verb="Stop daemon" icon="square" press="danger" onConfirm={() => void pressed("stop")} onCancel={() => setAsking(ASKS_NOTHING)}>
+                {stopLines(name, atWork).map((line) => (
+                  <p key={line} className="m-0 pb-1">
+                    {line}
+                  </p>
+                ))}
+              </Confirm>
+            ) : null}
+            {asking.kind === "forceStop" ? (
+              <Confirm title={`Force stop ${name}'s daemon?`} verb={`Kill pid ${asking.pid}`} icon="square" press="danger" onConfirm={() => void pressed("forceStop")} onCancel={() => setAsking(ASKS_NOTHING)}>
+                <p className="m-0 pb-1">{`The daemon with pid ${asking.pid} did not stop when asked. Force stop kills it and everything it started, at once.`}</p>
+                {stopLines(name, atWork).map((line) => (
+                  <p key={line} className="m-0 pb-1">
+                    {line}
+                  </p>
+                ))}
+              </Confirm>
+            ) : null}
+          </>
+        ) : null
+      }
+    />
   )
 }

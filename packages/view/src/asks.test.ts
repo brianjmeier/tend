@@ -179,7 +179,7 @@ describe("the person's changes to a settings question outlast a restate while th
   const SOUND = SettingId.spelled("agents.sound")
   const IDLE = SettingId.spelled("agents.idle")
   const shown = (key: string, words: string, rows: readonly ProposedRow[] | null): AskQuestionView => ({ key, words, options: [], several: false, ownWords: "none", settings: rows === null ? null : { garden: MOSS, rows } })
-  const SET = shown("set", "Change 2 settings in Moss?", [
+  const SET = shown("set", "Change 2 settings in Moss", [
     { kind: "setting", id: SOUND, value: true, now: "Off" },
     { kind: "setting", id: IDLE, value: 10_800_000, now: "2 h" },
   ])
@@ -196,7 +196,7 @@ describe("the person's changes to a settings question outlast a restate while th
   })
 
   test("a newer set that proposes another value for a row drops the person's change to that row, and keeps the rest", () => {
-    const newer = shown("set", "Change 2 settings in Moss?", [
+    const newer = shown("set", "Change 2 settings in Moss", [
       { kind: "setting", id: SOUND, value: true, now: "Off" },
       { kind: "setting", id: IDLE, value: 3_600_000, now: "2 h" },
     ])
@@ -204,7 +204,7 @@ describe("the person's changes to a settings question outlast a restate while th
   })
 
   test("a row the newer set leaves out, or a set for another garden, keeps no change", () => {
-    const fewer = shown("set", "Change 1 setting in Moss?", [{ kind: "setting", id: SOUND, value: true, now: "Off" }])
+    const fewer = shown("set", "Change 1 setting in Moss", [{ kind: "setting", id: SOUND, value: true, now: "Off" }])
     const elsewhere: AskQuestionView = { ...SET, settings: { garden: TendyId.spelled("t-fern"), rows: SET.settings!.rows } }
     expect([editsKept([CHANGED], [SET], fewer), editsKept([CHANGED], [SET], elsewhere), editsKept([CHANGED], [SET], DELETION)]).toEqual([[{ id: SOUND, value: false }], [], []])
   })
@@ -243,6 +243,13 @@ describe("an ask's one line, what is being asked", () => {
     const [group] = viewsOf(holding([GROUP]), WREN)
     const [one] = viewsOf(holding([{ ...WORDS, questions: [question("Delete Clover for good?\nIts branch was merged.", ["Delete", "Keep"], false, "each option")] }]), WREN)
     expect([group?.title, group?.line, one?.title]).toEqual(["Two questions", "Which checks? And one more question.", "Delete Clover for good?"])
+  })
+
+  test("an ask for secrets is titled by the garden that needs them, the first line of its context, with no why beside it", () => {
+    const secrets = { ...WORDS, context: "Shed needs two secrets", field: { kind: "secret", signIn: null }, questions: [question("Linear API key", [], false, "masked"), question("GitHub token", [], false, "masked")] } as const
+    const [shown] = viewsOf(holding([secrets]), WREN)
+    const [typed] = viewsOf(holding([{ ...secrets, field: { kind: "choice" } }]), WREN)
+    expect([shown?.title, shown?.why, typed?.title]).toEqual(["Shed needs two secrets", null, "Two questions"])
   })
 })
 

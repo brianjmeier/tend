@@ -1,4 +1,4 @@
-import { ABOUT_NOTHING, decodedOr, moveBook, NO_MOVES, TEND_HAND, type Answer, type Hand, type Json, type MailAbout, type MoveBook, type TendyId } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, decodedOr, moveBook, NO_MOVES, TEND_HAND, type Answer, type Hand, type Json, type MailAbout, type MoveBook, type OwnCode, type TendyId } from "../../../../packages/protocol/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
 import { agreedMoves, type Moves } from "../../../../packages/tend/src/moves"
 import type { Roster, TendyLookup } from "../../../../packages/tend/src/ports"
@@ -31,7 +31,7 @@ export type MovesOn = {
   readonly settings: Settings
   readonly safety: (garden: TendyId) => Safety
   readonly book: MovesKept
-  readonly letters: { readonly send: (from: Hand, to: TendyId, body: string, key: string, about: MailAbout) => Promise<Answer>; readonly fyi: (from: Hand, to: TendyId, body: string) => Promise<Answer> }
+  readonly letters: { readonly send: (from: Hand, to: TendyId, body: string, key: string, about: MailAbout) => Promise<Answer>; readonly fyi: (from: Hand, to: TendyId, body: string, code: OwnCode | null) => Promise<Answer> }
   readonly asking: () => Asks | null
   readonly lookup: TendyLookup
   readonly report: Report
@@ -49,7 +49,7 @@ export const movesOn = ({ world, roster, tendies, settings, safety, book, letter
     move: tendies.move,
     ...book,
     mail: (from, to, body, key) => letters.send(from, to, body, key, ABOUT_NOTHING),
-    fyi: (to, body) => letters.fyi(TEND_HAND, to, body),
+    fyi: (to, body) => letters.fyi(TEND_HAND, to, body, null),
     raise: async (tendy, trouble) => {
       const asks = asking()
       return asks === null ? refused("unreachable", "the asks are not open yet") : asks.raiseAs(tendy, trouble, "reminder")

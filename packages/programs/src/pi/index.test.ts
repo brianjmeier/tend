@@ -569,7 +569,7 @@ describe("Tend's add-on, loaded as Pi loads it", () => {
       },
     })
     try {
-      await world.files.writeAtomic(path, new TextEncoder().encode(addOn("tend_00112233445566ff", { command: "/tend/bin/bun", args: ["mcp"], env: { TEND_PI_ADD_ON_UNSET: SECRET } }, HOOK, "Tend's guidance", 1000)))
+      await world.files.writeAtomic(path, new TextEncoder().encode(addOn("tend_00112233445566ff", { command: "/tend/bin/bun", args: ["mcp"], env: { TEND_PI_ADD_ON_UNSET: SECRET } }, HOOK, folder, "Tend's guidance", 1000)))
       const loaded = (await import(path)) as { readonly default: (pi: unknown) => void }
       loaded.default(api)
     } finally {

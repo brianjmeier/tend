@@ -6,7 +6,7 @@ import { SIGNED } from "./sourcemark.signature"
 
 export const SourceMark = part({
   name: "SourceMark",
-  description: "Where a value comes from, in words, and beside it at most one Press that sends the value back to where it would come from otherwise.",
+  description: "Where a value comes from, in words, and beside it at most one Press that sends the value back to where it would come from otherwise. The label \"set here\" highlights a value set in this garden.",
   props: z.object({ from: words, children: holdsOnly(Press) }),
   controls: {},
   signed: SIGNED,

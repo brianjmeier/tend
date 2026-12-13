@@ -40,6 +40,7 @@ export const derivedAsking = <N extends ToolProcedureName, A>(name: N, toolkitNa
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
   DERIVED.set(toolkit, carriedBy)

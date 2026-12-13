@@ -74,10 +74,10 @@ test("a worker's template draws each of its own questions as a kit Decision, and
   const free = opened("How many a minute?")
   fireEvent.change(free.getByRole("textbox"), { target: { value: "Ten" } })
   fireEvent.click(free.getByRole("button", { name: "Answer" }))
-  const secret = opened("The rate limiter's key?")
+  const secret = opened("Why The rate limiter's key?")
   expect(secret.getByText("https://keys.example.test/new")).toBeTruthy()
-  fireEvent.change(secret.getByLabelText(/hidden as you type/), { target: { value: "sk-1" } })
-  fireEvent.click(secret.getByRole("button", { name: "Answer" }))
+  fireEvent.change(secret.getByLabelText("The rate limiter's key?"), { target: { value: "sk-1" } })
+  fireEvent.click(secret.getByRole("button", { name: "Keep" }))
   fireEvent.click(opened("Let the tool run?").getByRole("button", { name: /^Clear without answering/ }))
   fireEvent.click(within(view.getByRole("alertdialog", { name: "Clear Linden's question?" })).getByRole("button", { name: "Clear" }))
   expect(seen.acts).toEqual([
@@ -166,22 +166,24 @@ test("a card a toolkit drew in the region named for it stands with the asks on a
   expect([within(asks).getByText("Automations").closest("[data-drawing-card]") !== null, presses.includes("Change 1 setting"), presses.includes("Drop"), presses.filter((one) => one === "Show what these run").length, asks.querySelector("[data-runs]")]).toEqual([true, true, true, 1, null])
 })
 
-test("a Tendy's ask for two secrets takes each hidden as it is typed, and the words leave the page only in the one answer", () => {
+test("a Tendy's ask for two secrets is titled by the garden that needs them, takes each hidden as it is typed beside its name, says the Tendy never hears the words, and sends them only in the one answer Keep gives", () => {
   const secrets: Ask = {
     ...asked("ask-secrets", "Linear API key", { options: [], ownWords: "masked" }, { kind: "secret", signIn: null }, "tendy"),
-    context: "Shed needs 2 secrets, kept for every garden once you pick Change",
+    context: "Shed needs 2 secrets",
     questions: [
       { question: "Linear API key", options: [], several: false, ownWords: "masked", settings: null },
       { question: "GitHub token", options: [], several: false, ownWords: "masked", settings: null },
     ],
   }
   const { view, seen } = drawnLiveAt(GARDEN_TEMPLATE, withAsks([secrets]), WREN)
-  const card = within(view.getByRole("region", { name: "Two questions" }))
-  const fields = card.getAllByLabelText(/hidden as you type/) as HTMLInputElement[]
-  expect(fields.map((field) => field.type)).toEqual(["password", "password"])
+  const card = within(view.getByRole("region", { name: "Shed needs 2 secrets" }))
+  const fields = [card.getByLabelText("Linear API key"), card.getByLabelText("GitHub token")] as HTMLInputElement[]
+  const keep = card.getByRole("button", { name: "Keep" }) as HTMLButtonElement
+  const unready = keep.disabled
+  expect([fields.map((field) => [field.type, field.placeholder]), unready, card.getByText(/hears that you typed them, never what they are\.$/) !== null]).toEqual([[["password", "Paste…"], ["password", "Paste…"]], true, true])
   fireEvent.change(fields[0]!, { target: { value: "lin_made_up" } })
   fireEvent.change(fields[1]!, { target: { value: "ghp_made_up" } })
   expect(view.container.textContent?.includes("made_up")).toBe(false)
-  fireEvent.click(card.getByRole("button", { name: "Answer" }))
+  fireEvent.click(keep)
   expect(seen.acts).toEqual([answering("ask-secrets", [{ kind: "words", words: "lin_made_up" }, { kind: "words", words: "ghp_made_up" }])])
 })

@@ -1,6 +1,6 @@
 import { list, nullable, struct, text, union, whole, words, type WorkState } from "tend"
 
-import { VERDICTS, wordsWith, type Finding, type Verdict } from "./findings"
+import { commentsOf, VERDICTS, type Finding, type Typed, type Verdict } from "./findings"
 import { notJudgedWithin, READER_ENDED, READER_IDLE, READER_REFUSED, READER_STOPPED } from "./words"
 
 export const JUDGMENTS = ["needs-change", "needs-answer", "nothing"] as const
@@ -19,7 +19,7 @@ export type Draft = {
   readonly head: string
   readonly round: number
   readonly verdict: Verdict
-  readonly opening: string
+  readonly summary: string
   readonly findings: readonly Checked[]
   readonly shown: number | null
   readonly checking: Checking
@@ -31,7 +31,7 @@ export const draft = struct<Draft>({
   head: text,
   round: whole,
   verdict: words<Verdict>(VERDICTS),
-  opening: text,
+  summary: text,
   findings: list(struct<Checked>({ words: text, path: text, line: whole, lines: text, judged: nullable(struct<Judged>({ verdict: words<Judgment>(JUDGMENTS), why: text })) })),
   shown: nullable(whole),
   checking: union<Checking>({ starting: { since: whole }, reading: { reader: text, since: whole }, held: { why: text } }),
@@ -42,7 +42,9 @@ export const CHECKED_WITHIN_MS = 15 * 60_000
 
 export type Reader = { readonly kind: "gone" } | { readonly kind: "living"; readonly state: WorkState; readonly turns: number }
 
-export type Due = { readonly kind: "post"; readonly words: string } | { readonly kind: "dropped"; readonly reasons: readonly { readonly finding: string; readonly why: string }[] } | { readonly kind: "hold"; readonly why: string } | { readonly kind: "wait" }
+export type Posting = { readonly summary: string; readonly comments: readonly Typed[] }
+
+export type Due = { readonly kind: "post"; readonly posting: Posting } | { readonly kind: "dropped"; readonly reasons: readonly { readonly finding: string; readonly why: string }[] } | { readonly kind: "hold"; readonly why: string } | { readonly kind: "wait" }
 
 export const nextOf = (draft: Draft): number | null => {
   const at = draft.findings.findIndex((one) => one.judged === null)
@@ -55,8 +57,8 @@ const isKept = (one: Checked): boolean => one.judged !== null && one.judged.verd
 
 const judgedDue = (draft: Draft): Due => {
   const kept = draft.findings.filter(isKept)
-  if (draft.verdict === "ask for changes" && kept.length === 0) return { kind: "dropped", reasons: draft.findings.flatMap((one) => (one.judged === null ? [] : [{ finding: one.words, why: one.judged.why }])) }
-  return { kind: "post", words: wordsWith(draft.opening, kept) }
+  if (draft.verdict === "changes" && kept.length === 0) return { kind: "dropped", reasons: draft.findings.flatMap((one) => (one.judged === null ? [] : [{ finding: one.words, why: one.judged.why }])) }
+  return { kind: "post", posting: { summary: draft.summary, comments: commentsOf(kept) } }
 }
 
 const failedWhy = (reader: Reader): string | null => {
@@ -76,8 +78,7 @@ export const dueOf = (draft: Draft, reader: Reader, now: number): Due => {
 }
 
 // A held draft posts what its check did not drop: what was kept, and what was never judged, for the person to read first.
-export const heldWords = (draft: Draft): string =>
-  wordsWith(
-    draft.opening,
-    draft.findings.filter((one) => one.judged === null || one.judged.verdict !== "nothing"),
-  )
+export const heldPosting = (draft: Draft): Posting => ({
+  summary: draft.summary,
+  comments: commentsOf(draft.findings.filter((one) => one.judged === null || one.judged.verdict !== "nothing")),
+})

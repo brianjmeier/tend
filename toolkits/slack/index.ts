@@ -134,6 +134,7 @@ export default defineToolkit({
   },
   skills: [],
   components: {},
+  results: [],
   ended: async (tend, { tendy }) => {
     await forgetSeen(tend, tendy)
     await forgetWaits(tend, tendy)

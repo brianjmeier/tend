@@ -9,6 +9,8 @@ export const HOME_BOARD = ComponentId.spelled("board.home")
 
 export const WORKER_BOARD = ComponentId.spelled("board.garden")
 
+export const SNOOZED_BOARD = ComponentId.spelled("board.snoozed")
+
 export const PALETTES = ["home", "role-1", "role-2", "role-3", "role-4", "role-5", "role-6"] as const
 
 export type RolePalette = (typeof PALETTES)[number]

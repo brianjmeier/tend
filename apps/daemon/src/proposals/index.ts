@@ -10,7 +10,7 @@ export type Decided = { readonly kind: "decided"; readonly said: readonly string
 
 export const decidedBy = (answer: Answer): Decided => (answer.kind === "refused" ? { kind: "refused", refusal: answer.refusal } : { kind: "decided", said: [] })
 
-export type Choice = { readonly question: string; readonly yes: Offer; readonly no: Offer; readonly tells: boolean; readonly settings: ProposedSettings | null; readonly decide: (yes: boolean, edits: readonly SettingEdit[]) => Promise<Decided> }
+export type Choice = { readonly generation: symbol | null; readonly question: string; readonly yes: Offer; readonly no: Offer; readonly tells: boolean; readonly settings: ProposedSettings | null; readonly decide: (yes: boolean, edits: readonly SettingEdit[]) => Promise<Decided> }
 
 export type Source = (tendy: TendyId) => Promise<readonly Choice[]>
 
@@ -72,11 +72,23 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
     field: { kind: "choice" },
   })
 
+  const shown = new Map<TendyId, readonly symbol[]>()
+
+  const generations = (choices: readonly Choice[]): readonly symbol[] => choices.flatMap((choice) => choice.generation === null ? [] : [choice.generation])
+
+  const matches = (tendy: TendyId, current: readonly symbol[]): boolean => {
+    const before = shown.get(tendy) ?? []
+    return before.length === current.length && before.every((token, at) => token === current[at])
+  }
+
   const stated = async (tendy: TendyId): Promise<void> => {
     const asks = options.asks()
     if (asks === null) return
     const choices = await choicesOf(tendy)
-    await asks.stateAs(tendy, PROPOSALS_KEY, choices.length === 0 ? null : statedOf(choices), "proposal")
+    const current = generations(choices)
+    await asks.stateAs(tendy, PROPOSALS_KEY, choices.length === 0 ? null : statedOf(choices), "proposal", matches(tendy, current) ? "keep" : "replace")
+    if (current.length === 0) shown.delete(tendy)
+    else shown.set(tendy, current)
   }
 
   const changed = (tendy: TendyId): Promise<void> => {
@@ -107,7 +119,7 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
 
   const answering = async (ask: Ask, chose: readonly Chose[]): Promise<Taken> => {
     const choices = await choicesOf(ask.from)
-    if (!statedSame(ask, statedOf(choices))) {
+    if (!matches(ask.from, generations(choices)) || !statedSame(ask, statedOf(choices))) {
       later(ask.from)
       return { kind: "refused", refusal: refusal("invalid", SHOWN_CHANGED) }
     }

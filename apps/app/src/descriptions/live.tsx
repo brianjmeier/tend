@@ -7,6 +7,7 @@ import { homeOf, isListed, listedAt, type Act, type AskView, type AskWho, type B
 import { boardOffered, type Offered } from "../../../../packages/view/src/offered"
 import { isWaiting, nameIn, tendyOfCall, waitingWords, waitsWords } from "../../../../packages/view/src/waiting"
 import { callsOf, stateCallWords } from "../../../../packages/view/src/calls"
+import { callsReach } from "../../../../packages/view/src/snooze"
 import type { Send } from "./acts"
 import { useWords, WordsContext } from "../transcript/markdown"
 import { useTendyRefs } from "../transcript/tendy-refs"
@@ -92,9 +93,9 @@ export const neededOfAsk = (ask: AskView): Needed => ({ key: ask.key, asker: ask
 
 const stepIn = (tendy: TendyId): Act => ({ kind: "open", subject: { kind: "tendy", tendy } })
 
-export const needsUnder = (live: Live, id: TendyId): readonly Needed[] => {
+const needsSeenFrom = (live: Live, id: TendyId, from: TendyId): readonly Needed[] => {
   const { data } = live
-  const inside = under(data, id).flatMap((one) => tendyIn(data, one) ?? [])
+  const inside = under(data, id).flatMap((one) => tendyIn(data, one) ?? []).filter((tendy) => callsReach(data, from, tendy.id))
   const called = inside.flatMap((tendy) => callsOf(data, tendy).map((call) => ({ tendy, call })))
   const asked = new Set(called.flatMap(({ call }) => (call.kind === "ask" ? [call.ask.id] : [])))
   const asks = data.asks.filter((ask) => asked.has(ask.id)).flatMap((ask) => askIn(live, ask.id) ?? [])
@@ -118,12 +119,14 @@ export const needsUnder = (live: Live, id: TendyId): readonly Needed[] => {
   return [...ownFirst.map(neededOfAsk), ...waits, ...links]
 }
 
+export const needsUnder = (live: Live, id: TendyId): readonly Needed[] => needsSeenFrom(live, id, live.here)
+
 export const waitsOnYou = (live: Live, id: TendyId): boolean => needsUnder(live, id).some((need) => need.on === "you")
 
 export const waitersIn = (live: Live): readonly TendyId[] => {
   const home = homeOf(live.data)
   if (home === null) return []
-  return [...new Set(needsUnder(live, home.id).flatMap((need) => (need.on === "you" ? [TendyId.spelled(need.asker)] : [])))]
+  return [...new Set(needsSeenFrom(live, home.id, home.id).flatMap((need) => (need.on === "you" ? [TendyId.spelled(need.asker)] : [])))]
 }
 
 export const callingRows = (live: Live): ReadonlySet<TendyId> => new Set(waitersIn(live).map((id) => listedAt(live.data, id)))

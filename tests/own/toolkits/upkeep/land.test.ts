@@ -106,7 +106,7 @@ describe("upkeep.land", () => {
     const reviewer = d.reviewers().at(-1)
     if (reviewer === undefined) throw new Error("no Reviewer started")
     const name = d.g.roster.roster().entries.find((one) => one.id === reviewer)?.name ?? ""
-    await d.post(reviewer, "ask for changes", "The sensor never sleeps.")
+    await d.post(reviewer, "changes", "The sensor never sleeps.")
     await d.g.advance(MINUTE)
     d.closing(fix, APPROVED, [SENSOR, README], closedText(fix))
     d.patchOnce(OTHER)
@@ -154,7 +154,7 @@ describe("upkeep.land", () => {
       await d.g.advance(MINUTE)
       const reviewer = d.reviewers().at(-1)
       if (reviewer === undefined) throw new Error("no Reviewer started")
-      await d.post(reviewer, "ask for changes", "The sensor still never sleeps.")
+      await d.post(reviewer, "changes", "The sensor still never sleeps.")
       if (at < 2) await d.g.advance(MINUTE)
     }
     d.g.choose("automations", "off")

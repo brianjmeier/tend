@@ -656,6 +656,19 @@ test("on the phone the bar of comments to send stands at the top of the open par
   expect([shown.view.container.querySelector<HTMLElement>("[data-canvas-send]")?.style.top, shown.view.container.querySelector("[data-canvas-send] [data-comment-bar]") !== null, cameraOn(shown).y - before]).toEqual(["12px", true, 44])
 })
 
+test("a board whose bar of comments moves to the top as it narrows to a phone shows its first card under the bar, never behind it", async () => {
+  const shown = await mounted(withThreads([threadAt("t-open", 20, 50, "2026-11-11T11:30:00.000Z")]), { card: { x: 0, y: 0, width: 340, height: 300 }, drawing: { x: 0, y: 40, width: 340, height: 260 } }, TOUCH_PIN)
+  const boxed = shown.scroll.boxOf
+  shown.scroll.boxOf = (element) => (element.hasAttribute("data-canvas-send") ? { x: 12, y: 12, width: 356, height: 44 } : boxed(element))
+  act(() => shown.scroll.resize())
+  const wide = cameraOn(shown).y
+  shown.scroll.wide = 380
+  shown.scroll.tall = 820
+  act(() => shown.scroll.resize())
+  const strip = shown.view.container.querySelector<HTMLElement>("[data-canvas-send]")
+  expect([strip?.style.top, strip?.querySelector("[data-comment-bar]") !== null, cameraOn(shown).y - wide]).toEqual(["12px", true, 44])
+})
+
 const bubbleOn = (shown: Mounted) => shown.view.container.querySelector<HTMLElement>("[data-bubble]")!
 
 const atHalf = (shown: Mounted) => {

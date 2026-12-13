@@ -1,4 +1,4 @@
-import { decodeWith, json, list, struct, text, whole, words, type Decoder, type Json, type Tend } from "tend"
+import { decodeWith, json, list, struct, tendyAbove, text, whole, words, type Decoder, type Json, type Tend } from "tend"
 
 import { client } from "../github/client"
 import { callerOf, tenderOf, linkOf, nameOf } from "./tender"
@@ -43,7 +43,7 @@ const train: Decoder<Train> = struct<Train>({
 
 export const trainGarden = (tend: Tend): string => {
   const me = callerOf(tend)
-  const heads = me !== null && tend.roster().entries.some((entry) => entry.parent === me && entry.helping === null)
+  const heads = me !== null && tend.roster().entries.some((entry) => tendyAbove(entry) === me && entry.helping === null)
   return heads ? me : tend.caller.garden
 }
 

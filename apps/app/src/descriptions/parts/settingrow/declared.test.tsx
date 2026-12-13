@@ -124,6 +124,20 @@ describe("a setting is drawn by what its value is", () => {
     await waitFor(() => expect(shown.written).toEqual([{ id: IDLE.id, value: 9_000_000 }]))
   })
 
+  test("a length of time is two short boxes followed by h and min with no step presses, and ArrowUp on the minutes writes one minute more", async () => {
+    const shown = home([IDLE], NO_HOSTS)
+    await opened(shown.client)
+    const row = await shownRow(IDLE.id)
+    const minutes = within(row).getByRole("textbox", { name: `Minutes: ${IDLE.label}` })
+    const steps = within(row).queryAllByRole("button", { name: /^(More|Less): / }).map((one) => one.getAttribute("aria-label"))
+    const units = [...row.querySelectorAll("[data-unit]")].map((one) => one.textContent)
+    await act(async () => void fireEvent.keyDown(minutes, { key: "ArrowUp" }))
+    await act(async () => void fireEvent.keyUp(minutes, { key: "ArrowUp" }))
+    await act(async () => void fireEvent.blur(minutes))
+    await waitFor(() => expect(shown.written).toEqual([{ id: IDLE.id, value: 7_260_000 }]))
+    expect([steps, units]).toEqual([[], ["h", "min"]])
+  })
+
   test("the hours and the minutes of a length of time wrap onto two lines where the row is too narrow for both", async () => {
     const shown = home([IDLE], NO_HOSTS)
     await opened(shown.client)
@@ -153,6 +167,25 @@ describe("a setting is drawn by what its value is", () => {
     await act(async () => void fireEvent.click(within(row).getByRole("button", { name: HOST.label })))
     const menu = await waitFor(() => document.querySelector(`[aria-label="${HOST.label}"][role="menu"]`) as HTMLElement)
     expect(menu.textContent).toBe("~/.ssh/config names no ssh host Tend can connect to.")
+  })
+
+  test("a role, a machine and an ssh host are picked from the same box with a chevron as any other one-of-many setting", async () => {
+    const ROLE: Kept = { id: "hours.role", label: "Who keeps the hours", control: { kind: "role", none: "Nobody" }, value: null }
+    const MACHINE: Kept = { id: "hours.machine", label: "Where the hours are kept", control: { kind: "machine" }, value: "" }
+    const SOUND: Kept = { id: "hours.sound", label: "Which sound plays", control: { kind: "select", options: ["Chime", "Bell", "Knock", "Whistle"].map((words) => ({ value: words.toLowerCase(), words })) }, value: "bell" }
+    const shown = home([ROLE, MACHINE, HOST, SOUND], NO_HOSTS)
+    await opened(shown.client)
+    const pressOf = async (kept: Kept): Promise<HTMLElement> => within(await shownRow(kept.id)).getByRole("button", { name: kept.label })
+    const sound = await pressOf(SOUND)
+    const drawn = async (kept: Kept): Promise<readonly [string, number, string | null]> => {
+      const press = await pressOf(kept)
+      return [press.className, press.children.length, press.firstElementChild!.textContent]
+    }
+    expect([await drawn(ROLE), await drawn(MACHINE), (await drawn(HOST)).slice(0, 2)]).toEqual([
+      [sound.className, sound.children.length, "Nobody"],
+      [sound.className, sound.children.length, "Choose a machine"],
+      [sound.className, sound.children.length],
+    ])
   })
 
   test("a machine, a role and a moment are drawn by their kind: a machine and a role are picked by the names people use, and a moment is a date and time on the viewer's clock", async () => {

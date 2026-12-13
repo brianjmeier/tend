@@ -200,7 +200,7 @@ describe("the procedures the acceptance run drives", () => {
     expect(["templates.list", "templates.write"].filter((name) => name in PROCEDURES)).toEqual([])
   })
 
-  test("a secret is replaced by its id and its words, never cleared with null, and answers as every call does", () => {
+  test("a secret is replaced by its id and its words, never cleared with null but removed by its id alone, and both answer as every call does", () => {
     const secret = PROCEDURES["settings.secret"]
     expect(decodes(decodeWith(secret.input, { id: "hours.token", value: "words" }))).toBe(true)
     expect(decodes(decodeWith(secret.input, { id: "hours.token", value: null }))).toBe(false)
@@ -208,6 +208,10 @@ describe("the procedures the acceptance run drives", () => {
     expect(decodes(decodeWith(secret.input, { id: "hours.token", value: 4 }))).toBe(false)
     expect(decodes(decodeWith(secret.input, { tendy: "t-home", id: "hours.token", value: "words" }))).toBe(false)
     expect(decodes(decodeWith(secret.answer, { kind: "done", done: { kept: "hours.token" } }))).toBe(true)
+    const removing = PROCEDURES["settings.removeSecret"]
+    expect([decodes(decodeWith(removing.input, { id: "hours.token" })), decodes(decodeWith(removing.input, { id: "hours.token", value: "words" })), decodes(decodeWith(removing.input, {}))]).toEqual([true, false, false])
+    expect(decodes(decodeWith(removing.answer, { kind: "done", done: { removed: "hours.token" } }))).toBe(true)
+    expect(KEPT_NAMES.includes("settings.removeSecret" as KeptName)).toBe(false)
   })
 
   test("a Tendy asks for secrets by a garden and their ids, and a set names a secret by the handle the person's answer gave, never by a value beside it; neither secrets.ask nor settings.secret is ever kept to be asked again", () => {
@@ -349,11 +353,13 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "settings.write": tendy("home"),
   "settings.read": tendy("home"),
   "settings.change": tendy("home"),
+  "settings.withdraw": CALLER,
   "secrets.ask": tendy("home"),
   "settings.add": tendy("home"),
   "settings.listHere": DAEMON,
   "settings.writeHere": DAEMON,
   "settings.secret": DAEMON,
+  "settings.removeSecret": DAEMON,
   "palette.history": DAEMON,
   "palette.record": DAEMON,
   "updates.commit": DAEMON,
@@ -445,6 +451,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tendies.move": tendy("t-builder-1"),
   "tendies.answerMove": tendy("t-builder-1"),
   "tendies.order": tendy("t-builder-1"),
+  "tendies.snooze": tendy("t-builder-1"),
   "tendies.startOver": tendy("t-builder-1"),
   "tendies.bringBack": tendy("t-builder-1"),
   "tendies.goBack": tendy("t-builder-1"),
@@ -566,6 +573,7 @@ describe("what a link that gives no answer means", () => {
     "tendies.move",
     "tendies.answerMove",
     "tendies.order",
+    "tendies.snooze",
     "tendies.pin",
     "tendies.unpin",
     "asks.answer",

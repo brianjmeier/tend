@@ -164,7 +164,11 @@ export function Framed({ children }: { readonly children: ReactNode }) {
 
 export const useFrameLook = (look: FrameLook): string => (useContext(InAFrame) ? look.flat : look.framed)
 
-export const useSizedBy = (): "its room" | "what it holds" => (useCanvasSeat() === null ? "its room" : "what it holds")
+export type SizedBy = "its room" | "what it holds"
+
+export const READING_WIDE_IN_ITS_ROOM = "[contain-intrinsic-inline-size:var(--container-reading)]"
+
+export const useSizedBy = (): SizedBy => (useCanvasSeat() === null ? "its room" : "what it holds")
 
 export function Named({ name, level, children, className }: { readonly name: string; readonly level: "h3" | "h4"; readonly children: ReactNode; readonly className: string }) {
   const id = useId()

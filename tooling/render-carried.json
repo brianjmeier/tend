@@ -9,8 +9,7 @@
     "apps/app/src/kit-page/box.tsx -> apps/app/src/descriptions/parts/overlay/covering.tsx",
     "apps/app/src/kit-page/box.tsx -> apps/app/src/descriptions/parts/press/press.tsx",
     "apps/app/src/kit-page/kit-page.tsx -> apps/app/src/descriptions/parts/press/press.tsx",
-    "apps/app/src/kit-page/kit-page.tsx -> apps/app/src/descriptions/parts/routefield/routefield.tsx",
-    "apps/app/src/overlay/overlay-settings.tsx -> apps/app/src/descriptions/parts/fields.tsx"
+    "apps/app/src/kit-page/kit-page.tsx -> apps/app/src/descriptions/parts/routefield/routefield.tsx"
   ],
   "host": [
     "apps/app/src/garden-app.tsx -> apps/app/src/archive/restore.ts",

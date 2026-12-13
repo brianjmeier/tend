@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { PageId, ProgramName, RegionId, TendyId } from "../../../../packages/protocol/src/index"
+import { PageId, ProgramName, RegionId, RoleId, TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import { CLOSES, handOffText, OPENS, rowText, type HandOffWhy } from "./hand-off"
 import type { TurnRow } from "./transcript"
 
@@ -110,6 +110,15 @@ describe("a letter in a hand-off", () => {
 
   test("from a Tendy that says it is about a page is named as that Tendy", () => {
     expect(rowText({ kind: "mail", from: { kind: "tendy", tendy: TendyId.spelled("t-peer") }, words: "the second layout", about: PAGE })).toBe("Mail from the Tendy t-peer: the second layout")
+  })
+
+  test("its own code sent it is named as that code, never as the Tendy itself", () => {
+    const self = { kind: "tendy" as const, tendy: TendyId.spelled("t-self") }
+    const rows = [
+      rowText({ kind: "mail", from: self, words: "the queue waits", about: { kind: "code", code: { kind: "toolkit", toolkit: ToolkitId.spelled("pr") }, told: "mail" } }),
+      rowText({ kind: "mail", from: self, words: "the shelf moved", about: { kind: "code", code: { kind: "role", role: RoleId.spelled("keeper") }, told: "fyi" } }),
+    ]
+    expect(rows).toEqual(["Mail from Tend, by the code of the toolkit pr: the queue waits", "FYI from Tend, by the code of the role keeper: the shelf moved"])
   })
 })
 

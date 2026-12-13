@@ -10,8 +10,10 @@ import { isHere, shownItems } from "./edits"
 import { textOf } from "./machine-picks"
 import { Opener, useFocusBack } from "./focus-back"
 import { ItemEntry, NO_EXTRA, NOTHING_FIXED, type ItemOffers } from "./item-entry"
+import { CardDivider } from "./group"
 import { Note } from "./note"
 import { RecordLine, RecordOpen, Records } from "../kit/records"
+import type { Mark } from "../kit/source-mark"
 import { GlyphPress } from "../kit/glyph-press"
 
 export const titleOf = (item: Json, field: string): string => {
@@ -59,7 +61,7 @@ export type ListItems = {
   readonly offers: ItemOffers
   readonly items: readonly ListItem[]
   readonly isOwn: (from: From) => boolean
-  readonly words: (from: From) => string | null
+  readonly words: (from: From) => Mark | null
   readonly write: (own: readonly Json[]) => void
   readonly save: (own: readonly Json[]) => Promise<Notice | null>
 }
@@ -107,7 +109,7 @@ export function ListRows({ label, titledBy, shows, starts, fields, offers, items
               title={
                 isOwn(item.from) ? (
                   <Opener name={`item:${at}`}>
-                    <button type="button" className={cx("min-w-0 cursor-pointer break-words border-0 bg-transparent p-0 text-left text-ui text-ink touch:min-h-11", FOCUS_RING)} onClick={() => setOpened({ kind: "editing", at })}>
+                    <button type="button" className={cx("min-w-0 cursor-pointer break-words border-0 bg-transparent p-0 text-left text-row-title font-semibold text-ink touch:min-h-11", FOCUS_RING)} onClick={() => setOpened({ kind: "editing", at })}>
                       {titleOf(item.value, titledBy)}
                     </button>
                   </Opener>
@@ -171,7 +173,7 @@ export function AddableRows({ listed, list, state, at, addLabel, emptyWords, gro
           )
         }
         rows={groups.flatMap((group) => [
-          ...(groups.length > 1 ? [<li key={`group-${group}`} data-group="" className="pt-3 pb-1 text-meta font-semibold text-muted">{group}</li>] : []),
+          ...(groups.length > 1 ? [<li key={`group-${group}`} data-group=""><CardDivider name={group} /></li>] : []),
           ...items.flatMap((item, index) => (groupOf(item) === group ? [<Fragment key={`${index}-${textOf(item.value, "name")}`}>{row({ item, at: isHere(item.from, at.here) ? index : null, own, save })}</Fragment>] : [])),
         ])}
         empty={emptyWords}

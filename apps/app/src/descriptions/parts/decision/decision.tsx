@@ -5,7 +5,7 @@ import { askPage, type AskReply } from "../../../../../../packages/protocol/src/
 import { answeredWords, heldWords, NOTHING_CHOSEN, type Chosen } from "../../../../../../packages/view/src/asks"
 import type { Act, AskQuestionView, AskView, ShownPage } from "../../../../../../packages/view/src/index"
 import { glyphOf, inHeldRows, tagOf, useAnswering, type Answering } from "../../../asks/answering"
-import { useClearAll, useClearOne } from "../../../asks/clear-all"
+import { useClearAll, useClearOne, type ClearingAll, type ClearingOne } from "../../../asks/clear-all"
 import { OptionWords, QuestionWords } from "../../../asks/question-words"
 import { AskStanding } from "../../../asks/standing"
 import { useShowWords } from "../../../asks/shown-page"
@@ -15,20 +15,23 @@ import { RoleChip } from "../../../kit/role-chip"
 import { cx, Icon } from "../../../kit/icons"
 import { ownAskIn, Reading, useLive, type Live } from "../../live"
 import { FOCUS_RING } from "../../../kit/primitives"
-import { CardFace } from "../card/card"
+import { FIELD } from "../../../kit/field"
+import { GlyphPress } from "../../../kit/glyph-press"
+import { menuGroups, MenuButton, type MenuItem } from "../../../kit/menu"
+import { CardFace, CardTitle } from "../card/card"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
 import { HeldSettings } from "../settingrow/held"
 import { noAsk, WaitsMark } from "../need/need"
 
-type Asked = { readonly view: AskView; readonly why: string; readonly signIn: string | null }
+type Asked = { readonly view: AskView; readonly why: string; readonly signIn: string | null; readonly secrets: boolean }
 
 type Answered = { readonly question: string; readonly words: string; readonly to: string }
 
 const askedOf = (live: Live, id: string): Asked | null => {
   const view = ownAskIn(live, id)
   const ask = live.data.asks.find((one) => one.id === id)
-  return view === null || ask === undefined ? null : { view, why: view.why ?? "", signIn: askPage(ask.field) }
+  return view === null || ask === undefined ? null : { view, why: view.why ?? "", signIn: askPage(ask.field), secrets: ask.field.kind === "secret" }
 }
 
 type ChoicesProps = {
@@ -48,7 +51,7 @@ function Choices({ at, view, question, chosen, held, pressed, onPick, answering 
   return (
     <div data-question={at} data-comment-element={`question ${at + 1}`} className="flex min-w-0 flex-col gap-2">
       {shown ? <p className="m-0 whitespace-pre-wrap text-ui font-medium text-ink">{words}</p> : null}
-      {question.settings === null ? null : <HeldSettings settings={question.settings} chosen={chosen} onHold={(row, value) => answering.hold(at, row, value)} />}
+      {question.settings === null ? null : <HeldSettings settings={question.settings} chosen={chosen} onHold={(row, value) => answering.hold(at, row, value)} frame="boxed" />}
       {question.options.length === 0 ? null : (
         <div role={question.several ? "group" : "radiogroup"} aria-label={question.words} className="grid min-w-0 grid-cols-1 gap-2 @min-[520px]/decision:grid-cols-[repeat(auto-fit,minmax(180px,1fr))]">
           {question.options.map((option) => {
@@ -142,6 +145,148 @@ function ShowPress({ shown, asker, live }: { readonly shown: ShownPage; readonly
   return <PressButton look="plain" glyph="file" tells={{ ...words, act: () => void live.act(shown.show) }} />
 }
 
+const proposesSettings = (view: AskView): boolean => {
+  const [only] = view.questions
+  return view.sendsOnPick && view.questions.length === 1 && only !== undefined && only.settings !== null && only.options.length === 2
+}
+
+const bylineOf = (view: AskView, own: boolean, verb: "proposed" | "asked"): string => (own ? `${verb} ${view.at} ago` : `${verb} by ${view.who.name} · ${view.at} ago`)
+
+const PROPOSAL = {
+  unwritten: "Nothing is written until you Save.",
+  save: "Save",
+  drop: "Drop",
+  words: "Add words",
+  field: "Your words",
+  more: "More for this proposal",
+  clear: "Clear without answering",
+} as const
+
+type ProposalProps = { readonly view: AskView; readonly own: boolean; readonly answering: Answering; readonly clearingOne: ClearingOne; readonly clearing: ClearingAll; readonly live: Live }
+
+function Proposal({ view, own, answering, clearingOne, clearing, live }: ProposalProps) {
+  const [words, setWords] = useState<string | null>(null)
+  const question = view.questions[0]!
+  const [change, drop] = question.options
+  const { chosen, pressed, held } = answering
+  const busy = held || pressed !== null
+  const answer = (label: string) => answering.answerWith(0, label, words ?? "")
+  const clears: readonly MenuItem[] = view.clearAll === null ? [] : [{ kind: "glyph", label: view.clearAll.press, icon: "close_all", onSelect: clearing.ask }]
+  const items = menuGroups([{ kind: "glyph", label: PROPOSAL.clear, icon: "x", onSelect: clearingOne.press }, ...clears])
+  const argument = view.argument
+  return (
+    <CardFace stop={false}>
+      <section aria-label={view.title} data-ask={view.key} className="flex w-full min-w-0 flex-col">
+        <CardTitle words={view.title} byline={bylineOf(view, own, "proposed")} />
+        <div className="pt-2 empty:hidden">
+          <AskStanding view={view} />
+        </div>
+        <div data-question={0} className="-mx-3.5 self-stretch">
+          {question.settings === null ? null : <HeldSettings settings={question.settings} chosen={chosen[0] ?? NOTHING_CHOSEN} onHold={(row, value) => answering.hold(0, row, value)} frame="edge" />}
+        </div>
+        {words === null ? null : (
+          <textarea
+            rows={1}
+            aria-label={PROPOSAL.field}
+            autoComplete="off"
+            autoFocus
+            placeholder={PROPOSAL.field}
+            disabled={busy}
+            className={cx(FIELD, "my-2.5 h-auto min-h-7 w-full resize-none py-1 field-sizing-content")}
+            value={words}
+            onChange={(event) => setWords(event.currentTarget.value)}
+          />
+        )}
+        {view.waitsFor === null ? null : <p className="m-0 pt-2 text-meta text-muted">Your answer waits for the link to {view.waitsFor}.</p>}
+        <div className="-mx-3.5 -mb-3.5 flex flex-wrap items-center gap-2 self-stretch border-t border-line px-3.5 py-2">
+          <p className="m-0 min-w-0 text-meta text-muted">{PROPOSAL.unwritten}</p>
+          {argument === null ? null : <ShowPress shown={argument} asker={view.who.name} live={live} />}
+          <span className="ml-auto flex flex-none items-center gap-2">
+            {words === null ? <GlyphPress glyph="pencil" words={PROPOSAL.words} keys={null} look="row" current={false} disabled={busy} onPress={() => setWords("")} /> : null}
+            <MenuButton items={items} label={PROPOSAL.more} width={240} disabled={busy} />
+            {drop === undefined ? null : <PressButton look="plain" glyph={pressed === drop.key ? "busy" : "x"} tells={{ word: PROPOSAL.drop, sentence: drop.consequence, act: () => answer(drop.label) }} data-stop="" aria-busy={pressed === drop.key || undefined} disabled={busy} />}
+            {change === undefined ? null : <PressButton look="primary" glyph={pressed === change.key ? "busy" : "check"} tells={{ word: PROPOSAL.save, sentence: change.consequence, act: () => answer(change.label) }} data-stop="" data-need="" aria-busy={pressed === change.key || undefined} disabled={busy} />}
+          </span>
+        </div>
+        {clearing.confirm}
+        {clearingOne.confirm}
+      </section>
+    </CardFace>
+  )
+}
+
+const SECRETS = { keep: "Keep", field: "Paste…", more: "More for this ask" } as const
+
+const heardWords = (who: string, count: number): string => (count === 1 ? `${who} hears that you typed it, never what it is.` : `${who} hears that you typed them, never what they are.`)
+
+function SecretLine({ at, question, chosen, held, answering, onEnter }: { readonly at: number; readonly question: AskQuestionView; readonly chosen: Chosen; readonly held: boolean; readonly answering: Pick<Answering, "write">; readonly onEnter: () => void }) {
+  const id = useId()
+  return (
+    <div data-question={at} className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-t border-line px-3.5 py-2 first:border-t-0">
+      <label htmlFor={id} className="flex min-w-[180px] flex-1 items-start gap-1.5 break-words text-row-title font-semibold text-ink">
+        <span className="mt-[calc(0.5lh-6.5px)] flex flex-none">
+          <Icon name="key" size={13} />
+        </span>
+        {question.words}
+      </label>
+      <input
+        id={id}
+        type="password"
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={SECRETS.field}
+        disabled={held}
+        className={cx(FIELD, "min-w-[200px] flex-1 font-mono text-fact placeholder:font-sans placeholder:text-ui placeholder:text-faint")}
+        value={chosen.words}
+        onChange={(event) => answering.write(at, event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.nativeEvent.isComposing) return
+          event.preventDefault()
+          onEnter()
+        }}
+      />
+    </div>
+  )
+}
+
+function SecretsAsk({ view, own, signIn, answering, clearingOne, clearing }: Omit<ProposalProps, "live"> & { readonly signIn: string | null }) {
+  const { chosen, pressed, held, replies, send } = answering
+  const sending = pressed === "send"
+  const busy = held || pressed !== null
+  const clears: readonly MenuItem[] = view.clearAll === null ? [] : [{ kind: "glyph", label: view.clearAll.press, icon: "close_all", onSelect: clearing.ask }]
+  const items = menuGroups([{ kind: "glyph", label: PROPOSAL.clear, icon: "x", onSelect: clearingOne.press }, ...clears])
+  return (
+    <CardFace stop={false}>
+      <section aria-label={view.title} data-ask={view.key} className="flex w-full min-w-0 flex-col">
+        <CardTitle words={view.title} byline={bylineOf(view, own, "asked")} />
+        <div className="pt-2 empty:hidden">
+          <AskStanding view={view} />
+        </div>
+        <div className="-mx-3.5 self-stretch">
+          {view.questions.map((question, at) => (
+            <SecretLine key={question.key} at={at} question={question} chosen={chosen[at] ?? NOTHING_CHOSEN} held={busy} answering={answering} onEnter={send} />
+          ))}
+        </div>
+        {signIn === null ? null : (
+          <p className="m-0 pb-2 text-ui text-ink">
+            {WORDS.signIn} <span className="font-mono text-fact [overflow-wrap:anywhere]">{signIn}</span>
+          </p>
+        )}
+        {view.waitsFor === null ? null : <p className="m-0 pb-2 text-meta text-muted">Your answer waits for the link to {view.waitsFor}.</p>}
+        <div className="-mx-3.5 -mb-3.5 flex flex-wrap items-center gap-2 self-stretch border-t border-line px-3.5 py-2">
+          <p className="m-0 min-w-0 flex-1 text-meta text-muted">{heardWords(view.who.name, view.questions.length)}</p>
+          <span className="ml-auto flex flex-none items-center gap-2">
+            <MenuButton items={items} label={SECRETS.more} width={240} disabled={busy} />
+            <PressButton look="primary" glyph={sending ? "busy" : "check"} word={SECRETS.keep} data-stop="" data-need="" aria-busy={sending || undefined} disabled={replies === null || busy} onPress={send} />
+          </span>
+        </div>
+        {clearing.confirm}
+        {clearingOne.confirm}
+      </section>
+    </CardFace>
+  )
+}
+
 function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly live: Live; readonly onAnswered: (answered: Answered) => void }) {
   const { view } = asked
   const heading = useId()
@@ -153,6 +298,8 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
   const sending = pressed === "send"
   const argument = view.argument
   if (sent !== null && !held) return <Done answered={answeredOf(view, sent)} gone={false} />
+  if (asked.secrets) return <SecretsAsk view={view} own={view.who.id === live.here} signIn={asked.signIn} answering={answering} clearingOne={clearingOne} clearing={clearing} />
+  if (proposesSettings(view)) return <Proposal view={view} own={view.who.id === live.here} answering={answering} clearingOne={clearingOne} clearing={clearing} live={live} />
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey || inHeldRows(event.target)) return
     const tag = tagOf(event.target)

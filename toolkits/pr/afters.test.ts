@@ -119,6 +119,7 @@ const refusingKeeps: Toolkit = defineToolkit({
   },
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 

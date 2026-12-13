@@ -18,7 +18,7 @@ afterEach(cleanup)
 const data = fixture()
 const home = homeOf(data)!
 
-const viewOf = (query: string): PaletteView => paletteView(query, { data, home, onScreen: home.id, history: NO_PALETTE_HISTORY, archived: [], now: FIXTURE_NOW, offered: WINDOW_REACH.offered, arrange: { split: true, window: true } })
+const viewOf = (query: string): PaletteView => paletteView(query, { data, home, onScreen: home.id, history: NO_PALETTE_HISTORY, archived: [], now: FIXTURE_NOW, offered: WINDOW_REACH.offered, arrange: { split: true, window: true }, settings: [] })
 
 function Harness({ ran, closed }: { readonly ran: string[]; readonly closed: string[] }) {
   const [query, setQuery] = useState("")
@@ -50,7 +50,7 @@ const shown = () => {
   const ran: string[] = []
   const closed: string[] = []
   const view = render(<Harness ran={ran} closed={closed} />)
-  const field = () => view.getByRole("combobox", { name: "Jump to a garden or a Tendy" })
+  const field = () => view.getByRole("combobox", { name: "Jump to a garden, a Tendy or a setting" })
   return { view, ran, closed, field }
 }
 
@@ -60,14 +60,14 @@ const selectedText = (): string | null => document.querySelector('[role="option"
 describe("the palette dialog", () => {
   test("opens on its title, with the field focused, its rows grouped under their section, and its foot naming its keys without the title again", async () => {
     const { view, field } = shown()
-    const dialog = view.getByRole("dialog", { name: "Jump to a garden or a Tendy" })
+    const dialog = view.getByRole("dialog", { name: "Jump to a garden, a Tendy or a setting" })
     expect(dialog.getAttribute("aria-modal")).toBe("true")
     await waitFor(() => expect(document.activeElement).toBe(field()))
     expect(within(view.getByRole("group", { name: "Actions" })).getAllByRole("option").map((row) => row.textContent)).toEqual(["Start a Tendyin Home", "ArchiveRestore or delete what was archived", "HealthEach machine's build, start and what went wrong", "Split rightHome in a second pane", "Open in its own windowHome in a window of its own"])
     expect(within(view.getByRole("group", { name: "Tendies" })).getAllByRole("option")[1]!.textContent).toBe("MossBuilder · in Home")
     expect((field() as HTMLInputElement).placeholder).toBe("A Tendy's name, or Start a Tendy")
     expect(dialog.textContent!.endsWith("↑↓ move↵ run⌘↵ open beside")).toBe(true)
-    expect(dialog.textContent!.split("Jump to a garden or a Tendy").length).toBe(2)
+    expect(dialog.textContent!.split("Jump to a garden, a Tendy or a setting").length).toBe(2)
   })
 
   test("on a touch screen its foot, which names keys, is not drawn", () => {
@@ -299,7 +299,7 @@ describe("closing returns focus to where it was", () => {
     draft.focus()
     fireEvent.click(view.getByRole("button", { name: "Open" }))
     draft.focus()
-    const field = view.getByRole("combobox", { name: "Jump to a garden or a Tendy" })
+    const field = view.getByRole("combobox", { name: "Jump to a garden, a Tendy or a setting" })
     field.focus()
     return { view, ran, draft, field }
   }

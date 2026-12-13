@@ -36,8 +36,14 @@ const openedCopy = async (world: Place, preparing: Preparing, copy: string): Pro
   return { kind: "opened", folders }
 }
 
+const compilerWords = (message: string): string => {
+  if (message.length <= MOST_MESSAGE) return message
+  const reason = message.slice(message.lastIndexOf("\n") + 1).trimStart()
+  return clipped(reason, MOST_MESSAGE)
+}
+
 const brokenWords = (broken: Broken): string =>
-  `${clipped(broken.file, MOST_MESSAGE)} (${errorsWords(broken.count)}, first ${broken.first.code} at ${broken.first.at}: ${clipped(broken.first.message, MOST_MESSAGE)})`
+  `${clipped(broken.file, MOST_MESSAGE)} (${errorsWords(broken.count)}, first ${broken.first.code} at ${broken.first.at}: ${compilerWords(broken.first.message)})`
 
 const moreWords = (broken: readonly Broken[]): string => (broken.length > MOST_NAMED ? `; and ${broken.length - MOST_NAMED} more files` : "")
 

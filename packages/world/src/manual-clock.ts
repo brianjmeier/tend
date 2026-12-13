@@ -4,6 +4,7 @@ export type ManualClock = Clock & {
   advance(ms: number): void
   hold(ms: number): void
   stepWall(ms: number): void
+  zoneTo(zone: string): void
   pending(): number[]
 }
 
@@ -15,6 +16,7 @@ export const manualClock = (startsAt: number): ManualClock => {
   let now = startsAt
   let wall = 0
   let order = 0
+  let zone = "UTC"
   const armed = new Map<number, Armed>()
   const earliest = (): Armed | null => {
     let found: Armed | null = null
@@ -26,6 +28,7 @@ export const manualClock = (startsAt: number): ManualClock => {
   return {
     now: () => now + wall,
     monotonic: () => now - startsAt,
+    zone: () => zone,
     setTimeout: (callback, delayMs) => {
       order += 1
       armed.set(order, { at: now + delayOf(delayMs), order, fire: callback })
@@ -47,6 +50,7 @@ export const manualClock = (startsAt: number): ManualClock => {
     },
     hold: (ms) => { now += delayOf(ms) },
     stepWall: (ms) => { wall += ms },
+    zoneTo: (to) => { zone = to },
     pending: () => [...armed.values()].map((entry) => entry.at - now).sort((a, b) => a - b),
   }
 }

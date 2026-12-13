@@ -3,9 +3,11 @@ import { garden, type Garden } from "tend/testing"
 
 import { KEEPERS_PASS } from "./backlog"
 import { FACT_PREFIXES } from "./builds"
+import { fillThen } from "./fill"
 import { HEARD } from "./heard"
 import upkeep from "./index"
 import reviewerRole from "../../roles/upkeep-reviewer"
+import review from "../../../../toolkits/review/index"
 
 export type Invented = { readonly path: string; readonly id: string | null; readonly status: string | null; readonly created: string; readonly title: string; readonly landed: string | null; readonly first: "fields" | "title" }
 
@@ -114,6 +116,8 @@ const PEEK_SAYS = "Answers what Upkeep keeps, for a test."
 
 const SEED_SAYS = "Keeps a fact as a test seeds it."
 
+const LOOK_SAYS = "Looks as the keeper's look does, at once, for a test."
+
 const BUILDER_SAYS = "Starts a Tendy in the Builder's role with no start Upkeep kept, for a test."
 
 const builderStarted = async (tend: Tend, name: string): Promise<Json> => {
@@ -128,6 +132,7 @@ export const peeking = {
     peek: { says: PEEK_SAYS, input: {}, onlyReads: true, call: async (tend: Tend) => done("kept", await factsIn(tend)) },
     seed: { says: SEED_SAYS, input: { key: "string", value: "string" } as const, onlyReads: false, call: async (tend: Tend, input: { readonly key: string; readonly value: string }) => done("seeded", (await tend.store.put(input.key, JSON.parse(input.value))).kind) },
     builder: { says: BUILDER_SAYS, input: { name: "string" } as const, onlyReads: false, call: async (tend: Tend, input: { readonly name: string }) => done("builder", await builderStarted(tend, input.name)) },
+    look: { says: LOOK_SAYS, input: {}, onlyReads: false, call: async (tend: Tend) => (tend.caller.kind === "tendy" ? done("looked", (await fillThen(tend, { keeper: tend.caller.who.tendy })).kind) : done("looked", "not a Tendy")) },
   },
 }
 
@@ -141,7 +146,7 @@ const CALLED: readonly (readonly [string, Json])[] = [
   ["upkeep.first", { ticket: "backlog/shelf-lights/issues/20-motion-sensor.md" }],
   ["upkeep.handIn", { commit: "4444444444444444444444444444444444444444" }],
   ["upkeep.land", {}],
-  ["upkeep.review", { commit: "4444444444444444444444444444444444444444", verdict: "approve", body: "Fine." }],
+  ["upkeep.reviewed", { key: "t-fennel", change: { repository: "https://github.com/o/shed.git", base: "3333333333333333333333333333333333333333", head: "4444444444444444444444444444444444444444", from: { kind: "clone" } }, round: 1, review: { verdict: "approve", summary: "Fine.", findings: [] } }],
 ]
 
 export const shed = defineToolkit({
@@ -157,13 +162,14 @@ export const shed = defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 
 export const ROLES = [KEEPER, REPORTER, BUILDER, REVIEWER] as const
 
 export const plantedWith = (roles: readonly Role[]) => {
-  const g: Garden = garden({ toolkits: [peeking, shed], roles: [...roles] })
+  const g: Garden = garden({ toolkits: [peeking, shed, review], roles: [...roles] })
   const keeper = idOf(g.wear("upkeep"))
   const checkout = `/worktrees/${keeper}`
   g.choose("repository", SHED)

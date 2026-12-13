@@ -4,7 +4,7 @@ import { SettingId, TendyId, type Answer, type Control, type From, type Json, ty
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import type { Tend } from "../../../../packages/tend/src/tend"
 import { bannedIn } from "./tend"
-import { changePort, ONLY_ON_THE_PAGE, readPort, settingsChanging, SETTINGS_PROPOSED, settingsToolkits, type ChangeOptions, type Changer, type Changing } from "./change"
+import { changePort, NO_SET_WAITS, ONLY_ON_THE_PAGE, readPort, settingsChanging, SETTINGS_PROPOSED, SETTINGS_WITHDRAWN, SHOWN_SET_GONE, settingsToolkits, WITHDRAW_IS_A_TENDYS, type ChangeOptions, type Changer, type Changing } from "./change"
 import { LADDERS_LIST } from "../models/ladders"
 import type { Hosting } from "../machines/route"
 import type { MachineId } from "../../../../packages/world/src/index"
@@ -33,6 +33,7 @@ const changeAs = async (tend: Tend): Promise<{ readonly changers: Changer[]; rea
       return done("changed", [])
     },
     askSecrets: async () => done("asked", "waits"),
+    withdraw: async () => done("withdrawn", ""),
     choices: async () => [],
   }
   const answer = await changePort(() => changing)(tend, SET)
@@ -82,7 +83,8 @@ describe("a Tendy's set with a setting the question says as code or not in words
   const SPENT = listedOf("models.spent", "Errors that mean a key is spent", { kind: "list", titledBy: "status", shows: [], starts: { status: 0, words: "" }, fields: [{ path: ["status"], label: "Status", control: { kind: "count", least: 100, most: 599 }, when: null }] }, SPENT_ERRORS, "Models", true, { kind: "chosen", at: HOME })
   const LIMITS = listedOf("hours.limits", "Limits", { kind: "duration", least: 0 }, 0, "Tend", false, { kind: "default" })
   const GARDENS = [{ id: HOME, name: "Home" }, { id: MOSS, name: "Moss" }, { id: FERN, name: "Fern" }]
-  const changingOf = (kept: ReadonlyMap<string, Json>): Changing => {
+  const changingOf = (kept: ReadonlyMap<string, Json>): Changing => withProposals(kept, async () => {})
+  const withProposals = (kept: ReadonlyMap<string, Json>, proposed: ChangeOptions["proposed"]): Changing => {
     const parts = new Map<PartKey, Json>()
     const doc = (): Doc => ({ revision: parts.size, part: (key) => parts.get(key) ?? null, keys: () => [...parts.keys()] })
     writtenHere.length = 0
@@ -120,7 +122,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
       offered: (garden: TendyId) => ({ roles: [], toolkits: garden === FERN ? [{ id: "fern-kit", name: "Fern kit", needs: "Needs nothing beside it." }] : [{ id: "lamp", name: "Lamp", needs: "Needs nothing beside it." }], boards: [] }),
       runs: { compose: async () => ({ kind: "composed", own: null, lines: [] }), read: async () => ({ runs: [], machines: machinesRead }), worded: async () => [], under: async () => [] },
       writer: { doc, commit: async (change) => { change(doc()).forEach((value, key) => (value === null ? parts.delete(key) : parts.set(key, value))); return doc() } },
-      proposed: async () => {},
+      proposed,
       handles: secretHandles(fakeWorld(0).world),
       ask: async () => done("asked", []),
       repositoryRefusal: () => null,
@@ -200,7 +202,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     const decided = await choice?.decide(true, [])
     expect([asked, choice?.question, choice?.settings, before, decided?.kind, writtenHere]).toEqual([
       done("proposed", SETTINGS_PROPOSED),
-      "Change 1 setting on this machine (local)?\nYour folder of toolkits/ and roles/: none → `/own`; it decides what code Tend loads and runs",
+      "Change 1 setting on this machine (local)\nYour folder of toolkits/ and roles/: none → `/own`; it decides what code Tend loads and runs",
       null,
       [],
       "decided",
@@ -272,7 +274,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     const [choice] = await changing.choices(HOME)
     expect(asked).toEqual(done("proposed", SETTINGS_PROPOSED) as never)
     expect([choice?.question, choice?.settings?.rows]).toEqual([
-      "Change 2 settings in Home?\nLimits: a new value only the settings page shows\nSound: Off → On",
+      "Change 2 settings in Home\nLimits: a new value only the settings page shows\nSound: Off → On",
       [
         { kind: "setting", id: SettingId.spelled("hours.limits"), value: "six hours", now: "a value only the settings page shows" },
         { kind: "setting", id: SettingId.spelled("agents.sound"), value: true, now: "Off" },
@@ -285,7 +287,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     const checkout = { envFile: ".env" }
     const asked = await changing.change(tendy, { garden: HOME, changes: [{ id: SettingId.spelled("databases.checkout"), value: checkout, was: null }] })
     const [choice] = await changing.choices(HOME)
-    expect([asked, choice?.question, choice?.settings?.rows]).toEqual([done("proposed", SETTINGS_PROPOSED), `Change 1 setting in Home?\nHow a checkout is seeded: \`null\` → \`${JSON.stringify(checkout)}\``, [{ kind: "setting", id: SettingId.spelled("databases.checkout"), value: checkout, now: "`null`" }]] as never)
+    expect([asked, choice?.question, choice?.settings?.rows]).toEqual([done("proposed", SETTINGS_PROPOSED), `Change 1 setting in Home\nHow a checkout is seeded: \`null\` → \`${JSON.stringify(checkout)}\``, [{ kind: "setting", id: SettingId.spelled("databases.checkout"), value: checkout, now: "`null`" }]] as never)
   })
 
   test("a Tendy's set that adds or changes a Fallbacks map naming a banned model is refused and nothing waits; a map beside one the person left naming it is still changed", async () => {
@@ -300,5 +302,73 @@ describe("a Tendy's set with a setting the question says as code or not in words
     const beside = await standing.change(tendy, fallbacks([...keptMaps, mapOf("Fixer", "lamp-small")], keptMaps))
     const refusal = (map: string) => refused("denied", `Fallbacks cannot take that change from a Tendy: the map ${map} names lamp-large, which is listed under Banned models, so only the person changes that map. Nothing was changed.`)
     expect([added, (await fresh.choices(HOME)).length, renamed, beside]).toEqual([refusal("Builder"), 0, refusal("Builders"), done("proposed", SETTINGS_PROPOSED)] as never)
+  })
+
+  const folder = (value: string): SettingsChange => ({ garden: HOME, changes: [{ id: SettingId.spelled("code.own"), value, was: null }] })
+  const sound: SettingsChange = { garden: MOSS, changes: [{ id: SettingId.spelled("agents.sound"), value: true, was: null }] }
+
+  test("a Tendy withdraws its own waiting set: nothing of it is written, its card holds no set, and another Tendy's waiting set stays", async () => {
+    const changing = changingOf(new Map())
+    await changing.change(tendy, folder("/own"))
+    await changing.change({ kind: "tendy", tendy: MOSS }, sound)
+    const withdrawn = await changing.withdraw(tendy)
+    const [home, moss] = await Promise.all([changing.choices(HOME), changing.choices(MOSS)])
+    expect([withdrawn, home, moss.map((one) => one.question), writtenHere]).toEqual([done("withdrawn", SETTINGS_WITHDRAWN("Home")), [], ["Change 1 setting in Moss\nSound: Off → On"], []] as never)
+  })
+
+  test("with no set of its own waiting, a Tendy's withdraw is refused, and the page withdraws nothing", async () => {
+    const changing = changingOf(new Map())
+    await changing.change({ kind: "tendy", tendy: MOSS }, sound)
+    const [none, page] = [await changing.withdraw(tendy), await changing.withdraw({ kind: "page" })]
+    expect([none, page, (await changing.choices(MOSS)).length]).toEqual([refused("gone", NO_SET_WAITS), refused("denied", WITHDRAW_IS_A_TENDYS), 1] as never)
+  })
+
+  test("an answer in progress can finish while the withdrawal waits to refresh its proposals", async () => {
+    const answering = Promise.withResolvers<void>()
+    const refreshing = Promise.withResolvers<void>()
+    let waiting = false
+    const changing = withProposals(new Map(), async () => {
+      if (waiting) {
+        refreshing.resolve()
+        await answering.promise
+      }
+    })
+    await changing.change(tendy, folder("/own"))
+    const [shown] = await changing.choices(HOME)
+    waiting = true
+    const takenBack = changing.withdraw(tendy)
+    await refreshing.promise
+    const result = await shown!.decide(true, [])
+    answering.resolve()
+    expect([result.kind, (await takenBack).kind, writtenHere]).toEqual(["refused", "done", []] as never)
+  })
+
+  test("an answer to a set shown before it was withdrawn writes nothing", async () => {
+    const changing = changingOf(new Map())
+    await changing.change(tendy, folder("/own"))
+    const [shown] = await changing.choices(HOME)
+    await changing.withdraw(tendy)
+    const decided = await shown?.decide(true, [])
+    expect([decided?.kind === "refused" ? decided.refusal.why : decided?.kind, writtenHere]).toEqual([SHOWN_SET_GONE, []] as never)
+  })
+
+  test("an answer in flight for a withdrawn set cannot apply an identical replacement", async () => {
+    const changing = changingOf(new Map())
+    const set = folder("/own")
+    await changing.change(tendy, set)
+    const [shown] = await changing.choices(HOME)
+    const [, , stale] = await Promise.all([changing.withdraw(tendy), changing.change(tendy, set), shown!.decide(true, [])])
+    expect([stale.kind, writtenHere, (await changing.choices(HOME)).length]).toEqual(["refused", [], 1] as never)
+  })
+
+  test("an answer to a set shown before a newer one replaced it writes nothing, and a Drop of it leaves the newer set waiting", async () => {
+    const changing = changingOf(new Map())
+    await changing.change(tendy, folder("/own"))
+    const [shown] = await changing.choices(HOME)
+    await changing.change(tendy, folder("/notes"))
+    const changed = await shown?.decide(true, [])
+    const dropped = await shown?.decide(false, [])
+    const [waiting] = await changing.choices(HOME)
+    expect([changed?.kind === "refused" ? changed.refusal.why : changed?.kind, dropped?.kind, waiting?.question.includes("/notes"), writtenHere]).toEqual([SHOWN_SET_GONE, "decided", true, []] as never)
   })
 })

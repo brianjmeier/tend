@@ -16,5 +16,6 @@ export default defineToolkit({
   supervises: null,
   skills: [],
   components: BOARD_COMPONENTS,
+  results: [],
   ended: async () => {},
 })

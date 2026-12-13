@@ -21,7 +21,7 @@ export function Note({ notice }: { readonly notice: Notice | null }) {
 
 const sentenceOf = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}${/[.!?]$/.test(words) ? "" : "."}`
 
-const LEAD = "m-0 flex min-h-[44px] items-center break-words py-2 text-meta"
+const LEAD = "m-0 flex min-h-[44px] items-center break-words py-2 text-meta row-inset"
 
 export type LeadTone = "error" | "info" | "quiet"
 

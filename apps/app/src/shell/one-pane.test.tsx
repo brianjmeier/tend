@@ -85,7 +85,7 @@ describe("one pane at a time", () => {
     expect(document.querySelector("[data-plots]")!.textContent).toContain(fixture().asks[0]!.questions[0]!.question)
     expect(view.queryByRole("tablist")).toBeNull()
     expect(document.querySelector("[data-pane-strip]")).toBeNull()
-    expect(within(shellIn()).queryByRole("button", { name: /Jump to a garden or a Tendy/ })).toBeNull()
+    expect(within(shellIn()).queryByRole("button", { name: /Jump to a garden, a Tendy or a setting/ })).toBeNull()
     for (const chrome of PANE_CHROME) expect(view.queryByRole("button", { name: chrome })).toBeNull()
     expect(within(shellIn()).queryByRole("button", { name: "Settings" })).toBeNull()
   })

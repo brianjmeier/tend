@@ -8,8 +8,9 @@ import { RegionId } from "../../../../packages/protocol/src/index"
 import { head, ok, status } from "../../../../toolkits/github/fixtures"
 import { commented } from "../../../../toolkits/garden/voice"
 import { heldCard } from "./hold"
-import { ALREADY_POSTED, APPROVAL_KEPT, BEING_POSTED, NOTHING_HELD, REPOSITORY_MOVED, ASK_INSTEAD, AUTO_OFF, POST_ASKS, AUTO_REVIEW, changedLetter, heldLine, HOLD_TAKEN, NO_REASON, ONLY_THE_PERSON, PRESS_MOVED } from "./index"
-import { asksForChanges, COMMENTS, failing, headOf, KIM, LINK, LOOKED, opened, oursAt, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith } from "./fixtures"
+import { ALREADY_POSTED, APPROVAL_KEPT, BEING_POSTED, NOTHING_HELD, REPOSITORY_MOVED, ASK_INSTEAD, AUTO_OFF, POST_ASKS, AUTO_REVIEW, APPROVAL_ALREADY_KEPT, heldLine, HOLD_TAKEN, NO_REASON, ONLY_THE_PERSON, PRESS_MOVED } from "./index"
+import { otherReviewWords } from "../../../../toolkits/review/index"
+import { leave, lettersTo, roundLetter, asksForChanges, COMMENTS, failing, headOf, KIM, LINK, LOOKED, opened, oursAt, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith } from "./fixtures"
 
 const CANVAS = RegionId.spelled("canvas")
 
@@ -34,6 +35,7 @@ const posting = (g: Garden): void => {
 const keeping = (g: Garden): void => {
   shownAt(g, 1, "OPEN")
   shownAt(g, 1, "OPEN")
+  shownAt(g, 1, "OPEN")
   g.world.http.respond("POST", COMMENTS, ok({ id: 90, html_url: `${LINK}#issuecomment-90` }))
 }
 
@@ -47,7 +49,7 @@ const held = async () => {
   const on = await reviewerOn()
   const hold = await on.as.call("reviewers.hold", { reasons: ["critical code", "not shown safe"], weakSpots: SPOTS })
   keeping(on.g)
-  const approved = await on.as.call("reviewers.post", { verdict: "approve", words: "Ran the refund tests; totals match on the three fixtures." })
+  const approved = await leave(on.g, on.as, 1, "approve", "Ran the refund tests; totals match on the three fixtures.")
   return { ...on, hold, approved }
 }
 
@@ -90,12 +92,11 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     expect(hold.kind === "done" ? hold.done : null).toEqual({ held: HOLD_TAKEN } as never)
   })
 
-  test("a second approve at the same held head tells the author nothing more", async () => {
+  test("a second approve at the same held head is refused in words and tells the author nothing more", async () => {
     const { g, as } = await held()
     shownAt(g, 1, "OPEN")
-    shownAt(g, 1, "OPEN")
-    await as.call("reviewers.post", { verdict: "approve", words: "Checked again." })
-    expect([said(g).length, reviewsSent(g)]).toEqual([1, []] as never)
+    const again = await leave(g, as, 1, "approve", "Checked again.")
+    expect([refusal(again), said(g).length, reviewsSent(g)]).toEqual([`invalid: ${APPROVAL_ALREADY_KEPT}`, 1, []] as never)
   })
 
   test("a hold then ask for changes posts the change request, the hold is dropped, and that head takes no second post", async () => {
@@ -103,8 +104,8 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     await as.call("reviewers.hold", { reasons: ["deploy step first"], weakSpots: ["1. The backfill order is not written down."] })
     const asked = await asksForChanges(g, as, "abc1234\nsrc/kettle.ts:1 say when the backfill runs.")
     posting(g)
-    const approved = await as.call("reviewers.post", { verdict: "approve", words: "The order is written down now." })
-    expect([asked.kind, refusal(approved), reviewsSent(g).map(([event]) => event), said(g)]).toEqual(["done", `invalid: ${ALREADY_POSTED}`, ["REQUEST_CHANGES"], []] as never)
+    const approved = await leave(g, as, 1, "approve", "The order is written down now.")
+    expect([asked.kind, refusal(approved), reviewsSent(g).map(([event]) => event), said(g)]).toEqual(["done", `invalid: ${otherReviewWords(headOf(g, 7, 1), 1)}`, ["REQUEST_CHANGES"], []] as never)
   })
 
   test("a hold with no reason, or with a reason not among the three, is refused in words and keeps nothing", async () => {
@@ -112,7 +113,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     const none = await as.call("reviewers.hold", { reasons: [], weakSpots: SPOTS })
     const other = await as.call("reviewers.hold", { reasons: ["large change"], weakSpots: SPOTS })
     posting(g)
-    const approved = await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+    const approved = await leave(g, as, 1, "approve", "Fine.")
     expect([refusal(none), other.kind, approved.kind, reviewsSent(g).map(([event]) => event)]).toEqual([`invalid: ${NO_REASON}`, "refused", "done", ["APPROVE"]] as never)
   })
 
@@ -145,12 +146,14 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     ] as never)
   })
 
-  test("after a kept approval, the Reviewer's ask for changes at the same head posts, drops the hold, and its board settles to Changes asked with no press", async () => {
-    const { g, as, reviewer, approved } = await held()
+  test("after a kept approval, the same Reviewer is given that head again at the next round, and its request for changes there posts, drops the hold, and its board settles to Changes asked with no press", async () => {
+    const { g, as, reviewer, approved, starts } = await held()
     const asked = await asksForChanges(g, as, "abc1234\nsrc/kettle.ts:1 cover the one-cent refund with a test first.")
     const rows = await heldRows(g, reviewer)
-    expect([approved.kind === "done" ? approved.done : null, asked.kind, reviewsSent(g).map(([event]) => event), rows.map((row) => [row.group, row.word, row.press]), headingsOn(cardOn(g, reviewer))]).toEqual([
+    expect([approved.kind === "done" ? approved.done : null, starts().length, lettersTo(g, reviewer), asked.kind, reviewsSent(g).map(([event]) => event), rows.map((row) => [row.group, row.word, row.press]), headingsOn(cardOn(g, reviewer))]).toEqual([
       { kept: APPROVAL_KEPT },
+      1,
+      [roundLetter(g, 2, 1)],
       "done",
       ["REQUEST_CHANGES"],
       [["Changes asked", "Posted on GitHub under your name.", null]],
@@ -165,12 +168,11 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
   })
 
   test("a press at a head that moved posts nothing, and the next look tells the Reviewer to read it again", async () => {
-    const { g, reviewer, look } = await held()
+    const { g, reviewer, lookStarting } = await held()
     shownAt(g, 2, "OPEN")
     const pressed = await approveIt(g, reviewer)
-    await look([opened(7, 2, KIM)])
-    const letters = g.record().mails.filter((one) => one.to === reviewer).map((one) => one.body)
-    expect([refusal(pressed), reviewsSent(g), letters]).toEqual([`invalid: ${PRESS_MOVED}`, [], [changedLetter]] as never)
+    await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)])
+    expect([refusal(pressed), reviewsSent(g), lettersTo(g, reviewer)]).toEqual([`invalid: ${PRESS_MOVED}`, [], [roundLetter(g, 2, 1), roundLetter(g, 3, 2)]] as never)
   })
 
   test("GitHub refusing Approve it gives the claim back: the row still offers Approve it, and the next press posts once", async () => {
@@ -252,7 +254,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     await as.call("reviewers.hold", { reasons: ["critical code"], weakSpots: SPOTS })
     g.choose(AUTO_REVIEW, false)
     keeping(g)
-    const approved = await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+    const approved = await leave(g, as, 1, "approve", "Fine.")
     expect([refusal(approved), said(g), reviewsSent(g)]).toEqual([`invalid: ${AUTO_OFF}`, [], []] as never)
   })
 
@@ -277,16 +279,18 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
   })
 
   test("a kept approval answers the Reviewer how to ask for changes if the person tells it what must change", () => {
-    expect(APPROVAL_KEPT).toBe('Your approval is kept for the person and not posted. If the person tells you what must change, post "ask for changes" with `reviewers.post`.')
+    expect(APPROVAL_KEPT).toBe('Your approval is kept for the person and not posted. If the person tells you what must change, leave "changes" with `review.post`.')
   })
 
-  test("when the head moves under a held approval, its board says it is out of date with no press, and once the Reviewer's checkout is put at the new head the canvas no longer shows the held card", async () => {
-    const { g, as, reviewer, look } = await held()
-    await look([opened(7, 2, KIM)])
+  test("when the head moves under a held approval, its board says it is out of date with no press, and once the Reviewer posts at the new head the canvas no longer shows the held card", async () => {
+    const { g, as, reviewer, lookStarting } = await held()
+    await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)])
     const rows = await heldRows(g, reviewer)
     const card = headingsOn(cardOn(g, reviewer)).length
     shownAt(g, 2, "OPEN")
-    await as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+    shownAt(g, 2, "OPEN")
+    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
+    await leave(g, as, 2, "approve", "Fine.")
     expect([rows.map((row) => [row.group, row.word, row.press]), card > 0, headingsOn(cardOn(g, reviewer)), g.standsAt(reviewer as never)]).toEqual([[["The held approval is out of date", "New commits came in after the review, so its Reviewer reads it again.", null]], true, [], headOf(g, 7, 2)] as never)
   })
 })

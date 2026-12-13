@@ -1,8 +1,8 @@
-import { done, refused, type Answer, type Store, type Tend } from "tend"
+import { decodeWith, done, getTendy, json, list, real, refused, struct, text, words, type Answer, type Json, type Store, type Tend } from "tend"
 
 import { gitRan } from "./backlog"
 import { CHANGES_ASKED_AT_MOST, VERDICT_CHARS } from "./bounds"
-import { buildsKept, handInKey, holdKey, verdictKey, type Bound, type Builds, type HandIn, type VerdictKind } from "./builds"
+import { buildsKept, handInKey, holdKey, verdictCodec, verdictKey, type Bound, type Builds, type HandIn, type Verdict, type VerdictKind } from "./builds"
 import { deskRead, type Desk } from "./desk"
 import { boardReads, type BeingBuilt } from "./shown"
 import { changesAskedOf, newestHandIn, verdictOn } from "./work"
@@ -19,6 +19,7 @@ import {
   noVerdictWords,
   noWorktreeWords,
   NOT_A_REVIEWER,
+  notTheHandInWords,
   NOT_AHEAD,
   notABuilderWords,
   notBuildingActWords,
@@ -26,13 +27,10 @@ import {
   NOTHING_HANDED_IN,
   notTheApprovedWords,
   NOTHING_KEPT,
-  notReviewedCommitWords,
   notToldWords,
   overWords,
   POSTED,
   POSTED_ALREADY,
-  REVIEW_GONE,
-  REVIEW_MAIN_UNREAD,
   changesSpentWords,
   unchangedWords,
   underReviewWords,
@@ -176,26 +174,19 @@ export const handIn = async (tend: Tend, input: { readonly commit: string }): Pr
   return kept.kind === "taken" ? refused("invalid", HANDED_ALREADY) : done("handedIn", handedInWords(round))
 }
 
-type Reviewing = { readonly kind: "reviewing"; readonly desk: Desk; readonly handIn: HandIn; readonly reviewer: string } | { readonly kind: "refused"; readonly answer: Answer }
+type Finding = { readonly path: string; readonly line: number; readonly body: string }
 
-const reviewingOf = async (tend: Tend): Promise<Reviewing> => {
-  if (tend.caller.kind !== "tendy") return { kind: "refused", answer: refused("denied", NOT_A_REVIEWER) }
-  const reviewer = String(tend.caller.who.tendy)
-  const review = (await buildsKept(tend.store)).reviews.find((one) => one.kind === "started" && one.tendy === reviewer)
-  if (review === undefined) return { kind: "refused", answer: refused("denied", NOT_A_REVIEWER) }
-  const read = await deskRead(tend)
-  if (read.kind === "unread") return { kind: "refused", answer: refused("unreachable", REVIEW_MAIN_UNREAD) }
-  const desk = read.desk
-  if (desk.builds.verdicts.some((one) => one.builder === review.builder && one.round === review.round)) return { kind: "refused", answer: refused("invalid", POSTED_ALREADY) }
-  const named = desk.building.find((one) => one.stage.kind === "reviewing" && String(one.stage.reviewer) === reviewer)
-  const handIn = named === undefined ? null : newestHandIn(desk.builds, String(named.tendy))
-  if (handIn === null || handIn.builder !== review.builder || handIn.round !== review.round) return { kind: "refused", answer: refused("gone", REVIEW_GONE) }
-  return { kind: "reviewing", desk, handIn, reviewer }
-}
+type Posted = { readonly verdict: "approve" | "changes"; readonly summary: string; readonly findings: readonly Finding[] }
 
-type Verdicted = "approve" | "ask for changes"
+const postedCodec = struct<Posted>({ verdict: words(["approve", "changes"]), summary: text, findings: list(struct<Finding>({ path: text, line: real, body: text })) })
 
-const VERDICT_OF: { readonly [Said in Verdicted]: VerdictKind } = { approve: "approved", "ask for changes": "changes asked" }
+type Change = { readonly repository: string; readonly base: string; readonly head: string; readonly from: Json }
+
+const changeCodec = struct<Change>({ repository: text, base: text, head: text, from: json })
+
+const VERDICT_OF: { readonly [Said in Posted["verdict"]]: VerdictKind } = { approve: "approved", changes: "changes asked" }
+
+const wordsOf = (posted: Posted): string => [posted.summary, ...posted.findings.map((one) => `- ${one.path}:${one.line}: ${one.body}`)].join("\n")
 
 const wordsWrong = (said: string): string | null => {
   const length = [...said].length
@@ -203,21 +194,30 @@ const wordsWrong = (said: string): string | null => {
   return said.trim() === "" ? blankWords("verdict's words") : null
 }
 
-export const review = async (tend: Tend, input: { readonly commit: string; readonly verdict: Verdicted; readonly body: string }): Promise<Answer> => {
-  const wrong = wordsWrong(input.body)
+const sameVerdict = (one: Verdict, other: Verdict): boolean => one.verdict === other.verdict && one.words === other.words && one.reviewer === other.reviewer && one.patch === other.patch
+
+export const reviewed = async (tend: Tend, input: { readonly key: string; readonly change: Json; readonly round: number; readonly review: Json }): Promise<Answer> => {
+  if (tend.caller.kind !== "tendy") return refused("denied", NOT_A_REVIEWER)
+  const reviewer = String(tend.caller.who.tendy)
+  const builds = await buildsKept(tend.store)
+  const handIn = builds.handIns.find((one) => one.builder === input.key && one.round === input.round)
+  const assigned = builds.reviews.some((one) => one.kind === "started" && one.builder === input.key && one.round === input.round && one.tendy === reviewer)
+  if (handIn === undefined || !assigned) return refused("denied", NOT_A_REVIEWER)
+  const change = decodeWith(changeCodec, input.change)
+  const posted = decodeWith(postedCodec, input.review)
+  if (change.kind === "refused") return refused("invalid", change.why)
+  if (posted.kind === "refused") return refused("invalid", posted.why)
+  if (change.value.head !== handIn.commit) return refused("invalid", notTheHandInWords(change.value.head, handIn.commit))
+  const said = wordsOf(posted.value)
+  const wrong = wordsWrong(said)
   if (wrong !== null) return refused("invalid", wrong)
-  const reviewing = await reviewingOf(tend)
-  if (reviewing.kind === "refused") return reviewing.answer
-  const { handIn, desk, reviewer } = reviewing
-  if (input.commit !== handIn.commit) return refused("invalid", notReviewedCommitWords(handIn.commit))
-  const name = desk.standing.reviewer(reviewer)?.name ?? reviewer
-  const verdict = { builder: handIn.builder, round: handIn.round, verdict: VERDICT_OF[input.verdict], words: input.body, reviewer, reviewerName: name, commit: handIn.commit, patch: handIn.patch, at: desk.now }
-  const won = { now: false }
+  const verdict: Verdict = { builder: handIn.builder, round: handIn.round, verdict: VERDICT_OF[posted.value.verdict], words: said, reviewer, reviewerName: getTendy(tend.roster(), tend.caller.who.tendy)?.name ?? reviewer, commit: handIn.commit, patch: handIn.patch, at: tend.world.clock.now() }
+  const kept: { verdict: Verdict | null } = { verdict: null }
   const written = await tend.store.update(verdictKey(handIn.builder, handIn.round), (stored) => {
-    if (stored !== null) return stored
-    won.now = true
-    return verdict
+    const read = decodeWith(verdictCodec, stored)
+    kept.verdict = read.kind === "decoded" ? read.value : verdict
+    return read.kind === "decoded" ? stored : (verdict as unknown as Json)
   })
-  if (written.kind === "closed") return refused("unreachable", NOTHING_KEPT)
-  return won.now ? done("posted", POSTED) : refused("invalid", POSTED_ALREADY)
+  if (written.kind === "closed" || kept.verdict === null) return refused("unreachable", NOTHING_KEPT)
+  return sameVerdict(kept.verdict, verdict) ? done("posted", POSTED) : refused("invalid", POSTED_ALREADY)
 }

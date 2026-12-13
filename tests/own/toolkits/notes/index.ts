@@ -28,5 +28,6 @@ export default defineToolkit({
       { id: "done", title: "Done", component: "notes.kind", params: { kind: "done" } },
     ],
   },
+  results: [],
   ended: async () => {},
 })

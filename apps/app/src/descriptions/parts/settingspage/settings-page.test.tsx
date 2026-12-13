@@ -1,5 +1,6 @@
 import { openMenu, ringOf } from "../../../../test-support/dom"
 
+import { chooseForAccount, chooseIn, offeredIn } from "../../../../test-support/menus"
 import { changedChoices, changedThrough } from "../../../../test-support/settings-change"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
@@ -139,6 +140,23 @@ const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
 
 const ALWAYS = (): null => null
 
+const soundIn = (garden: TendyId, own: boolean): readonly ListedSetting[] => {
+  const from: From = own ? { kind: "chosen", at: garden } : { kind: "chosen", at: HOME }
+  const row = (each: Declared, value: Json, at: From): ListedSetting => ({ setting: { id: SettingId.spelled(each.id), path: [], label: each.label, control: each.control, value }, heading: each.heading, chosen: at.kind === "chosen" && at.at === garden, from: at, above: { kind: "chosen", at: HOME }, critical: null, aboveValue: each.default, default: each.default, items: null })
+  return [row(SOUND, !own, from), row(PACE, "steady", { kind: "chosen", at: HOME })]
+}
+
+const plantedIn = (planted: ReadonlyMap<TendyId, boolean>): FakeClient => {
+  const sets = new Map(planted)
+  const write = (choice: SettingChoice): Frame => {
+    sets.set(choice.tendy, choice.value !== null)
+    return answered({ kind: "done", done: { written: choice.id } })
+  }
+  return fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered(soundIn(HOME, false)), "tendies.settings": ({ tendy }) => answered(soundIn(tendy, sets.get(tendy) ?? false)), "settings.change": changedThrough(write), "tendies.picks": NO_PICKS, "models.startsOn": NOT_SERVED } })
+}
+
+const gardensRead = (client: FakeClient): readonly TendyId[] => [...new Set(client.calls.filter((call) => call.name === "tendies.settings").map((call) => (call.input as { readonly tendy: TendyId }).tendy))].sort()
+
 const NO_PICKS = (): Frame => answered({ entries: [], ladders: [] })
 
 const NOT_SERVED = (): Frame => answered({ kind: "unserved" })
@@ -189,9 +207,16 @@ const openGardenOn = async (client: Client, name: string, machines: readonly Mac
 
 const openGarden = (client: Client, name: string): Promise<void> => openGardenOn(client, name, LOCAL)
 
-const row = (id: string): HTMLElement => [...document.querySelectorAll<HTMLElement>(`[data-setting="${id}"]`)].at(-1)!
+const row = (id: string): HTMLElement => document.querySelector<HTMLElement>(`[data-setting="${id}"]`)!
 
-const mark = (id: string): string => row(id).querySelector("[data-source-mark] > span")?.textContent ?? ""
+const mark = (id: string): string => row(id).querySelector("[data-source-mark]")?.textContent ?? ""
+
+const keptLine = (id: string): string | null => within(row(id)).queryByText(/^Kept/)?.textContent ?? null
+
+const unmarked = (node: Node | null): string => {
+  if (node === null || (node instanceof HTMLElement && node.hasAttribute("data-source-mark"))) return ""
+  return node.nodeType === Node.TEXT_NODE ? (node.textContent ?? "") : [...node.childNodes].map(unmarked).join("")
+}
 
 const PROGRAMS_DECLARED: Declared = { id: "programs", heading: "Tend", label: "Programs", control: { kind: "programs", list: { kind: "list", titledBy: "name", shows: [], starts: { name: "", kind: "claude", machine: "local", path: "", on: true }, fields: [] } }, default: [] }
 
@@ -204,11 +229,11 @@ const shownOn = async (first: FirstSection, client: Client, updates: UpdatesPort
 const CHOICES = 'button, [role="radio"], [role="switch"], input:not([type="hidden"]):not([aria-hidden="true"]), select, textarea'
 
 const shortOnAPhone = (page: HTMLElement): readonly string[] =>
-  [...page.querySelectorAll<HTMLElement>(CHOICES)].filter((one) => !one.className.split(/\s+/).includes("touch:min-h-11")).map((one) => `${one.tagName.toLowerCase()} ${one.getAttribute("role") ?? ""} ${one.getAttribute("aria-label") ?? one.textContent ?? ""}`.trim())
+  [...page.querySelectorAll<HTMLElement>(CHOICES)].filter((one) => !one.className.split(/\s+/).some((name) => name === "touch:min-h-11" || name === "touch:size-11")).map((one) => `${one.tagName.toLowerCase()} ${one.getAttribute("role") ?? ""} ${one.getAttribute("aria-label") ?? one.textContent ?? ""}`.trim())
 
 const shownGardens = (): readonly TendyId[] => [...document.querySelectorAll<HTMLElement>("[data-garden-settings]")].map((one) => one.dataset["gardenSettings"] as TendyId)
 
-const headings = (): readonly string[] => [...document.querySelectorAll("[data-settings-section] > h2")].map((one) => one.textContent ?? "")
+const headings = (): readonly string[] => [...document.querySelectorAll("[data-settings-section] h2")].map((one) => one.textContent ?? "")
 
 describe("the one page", () => {
   test("its sections run in order, Updates only with an update port, each named again on a press with a glyph down the side, and no tab anywhere", async () => {
@@ -227,7 +252,7 @@ describe("the one page", () => {
     ])
   })
 
-  test("the page opens scrolled to the section it is sent to, and a garden sent to opens Gardens with that garden shown", async () => {
+  test("the page opens scrolled to the section it is sent to, and a garden sent to opens Gardens with that garden shown first", async () => {
     const opened: (readonly string[])[] = []
     for (const first of ["look", "machines", "gardens", BUILDER] as const) {
       const scroll = await shownOn(first, atHome([SOUND], ALWAYS).client, null)
@@ -238,7 +263,7 @@ describe("the one page", () => {
       ["look", HOME],
       ["machines", HOME],
       ["gardens", HOME],
-      ["gardens", HOME, BUILDER],
+      ["gardens", BUILDER, HOME],
     ])
   })
 
@@ -358,24 +383,71 @@ describe("the one page", () => {
     expect(said).toEqual(["gardens", "machines", "signins", "look"])
   })
 
-  test("Gardens holds Home's settings, its programs, models and when a rested Tendy's program stops among them, then the garden it opened for with its own", async () => {
+  test("Gardens holds Home's settings, its programs, models and when a rested Tendy's program stops among them, with the garden it opened for first, with its own", async () => {
     const home = atHome([SOUND, RELEASE, PROGRAMS_DECLARED], ALWAYS)
     await openGarden(home.client, "builder 1")
     const ids = (garden: TendyId): readonly string[] => [...document.querySelectorAll(`[data-settings-section="gardens"] [data-garden-settings="${garden}"] [data-setting]`)].map((one) => one.getAttribute("data-setting") ?? "")
     await waitFor(() => expect(ids(HOME)).toContain("agents.sound"))
     await waitFor(() => expect(ids(BUILDER)).toContain("programs"))
-    expect(home.gardenLists()).toEqual([BUILDER])
+    expect(home.gardenLists()).toEqual([BUILDER, INNER])
     expect([ids(HOME), ids(BUILDER)]).toEqual([
       ["models.release", "programs", "agents.sound"],
       ["models.release", "programs", "agents.sound"],
     ])
   })
 
-  test("Gardens shows Home and the garden it opened for, read once, and draws no menu of gardens", async () => {
+  test("Gardens shows the garden it opened for first, then Home, each garden read once, and draws no menu of gardens", async () => {
     const home = atHome([SOUND], ALWAYS)
     await openGarden(home.client, "fixer 2")
     const gardens = section("Gardens")
-    expect([shownGardens(), home.gardenLists(), within(gardens).queryByRole("button", { name: "Garden" }), gardens.querySelector('[aria-haspopup="menu"]'), within(gardens).getByRole("heading", { name: "fixer 2" }).tagName]).toEqual([[HOME, INNER], [INNER], null, null, "H3"])
+    expect([shownGardens(), home.gardenLists(), within(gardens).queryByRole("button", { name: "Garden" }), gardens.querySelector('[aria-haspopup="menu"]'), within(gardens).getByRole("heading", { name: "fixer 2" }).tagName]).toEqual([[INNER, HOME], [INNER, BUILDER], null, null, "H3"])
+  })
+
+  test("Gardens lists Home, then every garden that sets something itself with only what it sets, in garden order, and a garden that sets nothing has no block", async () => {
+    const client = plantedIn(new Map([[INNER, true]]))
+    await shownOn("signins", client, null)
+    await waitFor(() => expect(gardensRead(client)).toEqual([BUILDER, INNER]))
+    await waitFor(() => expect(shownGardens()).toEqual([HOME, INNER]))
+    const inner = gardenShown(INNER)!
+    expect([[...inner.querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting")), inner.querySelector("[data-heading-note]")?.textContent, [...inner.querySelectorAll("[data-source-mark]")].map((one) => [one.textContent, one.getAttribute("data-tone")])]).toEqual([["agents.sound"], "1 more as Home", [["set here", "accent"]]])
+  })
+
+  test("a garden listed for what it sets keeps its block and row once its last own value is cleared on the page", async () => {
+    const client = plantedIn(new Map([[INNER, true]]))
+    await shownOn("signins", client, null)
+    const sound = await waitFor(() => within(gardenShown(INNER)!).getByRole("switch", { name: "Sound" }))
+    await press(sound)
+    await waitFor(() => expect(changedChoices(client.calls).map((one) => [one.tendy, one.value])).toEqual([[INNER, null]]))
+    await act(async () => {})
+    expect([shownGardens(), [...gardenShown(INNER)!.querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting"))]).toEqual([[HOME, INNER], ["agents.sound"]])
+  })
+
+  test("opened for a garden, Gardens shows that garden first, even when it sets nothing itself, then Home and every other garden that sets something", async () => {
+    const client = plantedIn(new Map([[INNER, true]]))
+    await drawnIn(dataOn("local", LOCAL), client, BUILDER, null, () => {})
+    await waitFor(() => expect(shownGardens()).toEqual([BUILDER, HOME, INNER]))
+    expect(within(section("Gardens")).getAllByRole("heading", { level: 3 }).map((one) => one.textContent)).toEqual(["builder 1", "Home", "fixer 2", "Safety's reviewers"])
+  })
+
+  test("a word only a garden other than Home sets says nothing matches only once that garden's settings have answered", async () => {
+    const TEMPO: Declared = { id: "agents.tempo", heading: "Agents", label: "Tempo", control: { kind: "toggle" }, default: false }
+    const tempo: ListedSetting = { setting: { id: SettingId.spelled(TEMPO.id), path: [], label: TEMPO.label, control: TEMPO.control, value: true }, heading: TEMPO.heading, chosen: true, from: { kind: "chosen", at: INNER }, above: { kind: "chosen", at: HOME }, critical: null, aboveValue: false, default: false, items: null }
+    const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered(soundIn(HOME, false)), "tendies.settings": ({ tendy }) => answered(tendy === INNER ? [...soundIn(INNER, true), tempo] : soundIn(tendy, false)), "tendies.picks": NO_PICKS, "models.startsOn": NOT_SERVED } })
+    const arrived = Promise.withResolvers<void>()
+    const held: Client = {
+      ...client,
+      call: async (name, input) => {
+        if (name === "tendies.settings" && (input as { readonly tendy: TendyId }).tendy === INNER) await arrived.promise
+        return client.call(name, input)
+      },
+    }
+    await shownOn("signins", held, null)
+    await waitFor(() => expect(shownGardens()).toEqual([HOME]))
+    const status = (): string | null => document.querySelector("[data-nothing-found]")?.textContent ?? null
+    await act(async () => void fireEvent.change(within(document.body).getByRole("searchbox", { name: "Search settings" }), { target: { value: "tempo" } }))
+    const reading = status()
+    await act(async () => arrived.resolve())
+    await waitFor(() => expect([reading, status(), [...document.querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting"))]).toEqual([null, null, ["agents.tempo"]]))
   })
 
   test("nothing on the page says internal, and no caption says who it is for", async () => {
@@ -391,7 +463,7 @@ describe("the one page", () => {
     for (const shown of document.querySelectorAll<HTMLElement>("[data-settings-section]")) {
       const name = shown.querySelector("h2")?.textContent ?? ""
       const headings = [...shown.querySelectorAll("h3")].map((one) => one.textContent ?? "")
-      const rows = [...shown.querySelectorAll("[data-settings-card] > div > *")]
+      const rows = [...shown.querySelectorAll("[data-settings-card] > div > :not(details), [data-settings-card] details [data-key-row]")]
       twice.push(...headings.filter((heading) => heading === name).map((heading) => `${name}: heading ${heading}`))
       twice.push(...rows.flatMap((row) => leaves(row).filter((words, at, all) => all.indexOf(words) !== at).map((words) => `${name}: ${words}`)))
     }
@@ -409,7 +481,7 @@ describe("the Phone section", () => {
 describe("appearance", () => {
   test("Light, Dark and System, with the kept choice checked, and a choice paints and is kept", async () => {
     const { view, edge } = await page(atHome([], ALWAYS).client)
-    const group = view.getByRole("radiogroup", { name: "Theme" })
+    const group = view.getByRole("radiogroup", { name: "Appearance" })
     expect(within(group).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["Light", "Dark", "System"])
     expect(view.getByRole("radio", { name: "System" }).getAttribute("aria-checked")).toBe("true")
     await press(view.getByRole("radio", { name: "Dark" }))
@@ -429,8 +501,8 @@ describe("Home's settings, as they are declared", () => {
       ["Builder", ["builder.mirror"]],
       ["Agents", ["agents.sound", "agents.pace"]],
     ])
-    expect([...document.querySelectorAll(`[data-garden-settings="${HOME}"] h3`)].map((one) => one.textContent)).toEqual(["Home", "Builder", "Agents"])
-    expect([...section("Gardens").querySelectorAll("h3")].map((one) => one.textContent)).toEqual(["Home", "Builder", "Agents", "Safety's reviewers"])
+    expect([...document.querySelectorAll(`[data-garden-settings="${HOME}"] h3, [data-garden-settings="${HOME}"] [data-card-divider]`)].map((one) => one.textContent)).toEqual(["Home", "Builder", "Agents"])
+    expect([...section("Gardens").querySelectorAll("h3")].map((one) => one.textContent)).toEqual(["Home", "Safety's reviewers"])
     expect(within(row("gate.safety")).getByText("Safety")).toBeDefined()
     expect(mark("gate.safety")).toBe("")
   })
@@ -560,7 +632,7 @@ describe("writing, per control", () => {
     const home = atHome([SAFETY], ALWAYS)
     await openHome(home.client)
     await press(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }))
-    await waitFor(() => expect(mark("gate.safety")).toBe("set here"))
+    await waitFor(() => expect(home.lists()).toBe(2))
     expect(home.writes()).toEqual([{ tendy: HOME, id: SettingId.spelled("gate.safety"), path: [], value: "yolo" }])
     expect(home.lists()).toBe(2)
   })
@@ -585,7 +657,7 @@ describe("writing, per control", () => {
     })
     const offered = items.map((item) => item.textContent)
     await press(items[2] as HTMLElement)
-    await waitFor(() => expect(mark("models.release")).toBe("set here"))
+    await waitFor(() => expect(home.writes().length).toBe(1))
     expect([shown, offered, home.writes()]).toEqual(["Never", ["Never", "After 5 minutes idle", "After 15 minutes idle", "After 30 minutes idle", "After 60 minutes idle"], [{ tendy: HOME, id: SettingId.spelled("models.release"), path: [], value: "15" }]])
   })
 
@@ -593,7 +665,7 @@ describe("writing, per control", () => {
     const home = atHome([SOUND], ALWAYS)
     await openHome(home.client)
     await press(within(row("agents.sound")).getByRole("switch", { name: "Sound" }))
-    await waitFor(() => expect(mark("agents.sound")).toBe("set here"))
+    await waitFor(() => expect(home.writes().length).toBe(1))
     expect(home.writes().map((write) => write.value)).toEqual([false])
     expect(within(row("agents.sound")).getByRole("switch").getAttribute("aria-checked")).toBe("false")
   })
@@ -605,11 +677,21 @@ describe("writing, per control", () => {
     fireEvent.change(field, { target: { value: "/srv/shelf.git" } })
     expect(home.writes()).toEqual([])
     await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
-    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("set here"))
+    await waitFor(() => expect(home.writes().length).toBe(1))
     fireEvent.change(field, { target: { value: "/srv/other.git" } })
     await act(async () => void fireEvent.blur(field))
     await waitFor(() => expect(home.writes().map((write) => write.value)).toEqual(["/srv/shelf.git", "/srv/other.git"]))
     expect((field as HTMLInputElement).value).toBe("/srv/other.git")
+  })
+
+  test("a setting kept as JSON folds its code behind a closed Show as JSON under its name, and pressing it opens the code", async () => {
+    const home = atHome([CHECKOUT], ALWAYS)
+    await openHome(home.client)
+    const shown = await waitFor(() => document.querySelector<HTMLElement>(`[data-setting="${CHECKOUT.id}"]`)!)
+    const fold = shown.querySelector<HTMLDetailsElement>("details")!
+    const closed = [fold.open, fold.querySelector("summary")?.textContent, shown.querySelector("code")?.closest("details") === fold]
+    await act(async () => void fireEvent.click(fold.querySelector("summary")!))
+    expect([closed, fold.open]).toEqual([[false, "Show as JSON", true], true])
   })
 
   test("JSON is never typed by hand: the Databases section draws its checkout as code, read only, with no box to type into", async () => {
@@ -623,10 +705,10 @@ describe("writing, per control", () => {
     const home = atHome([SAFETY], ALWAYS)
     await openHome(home.client)
     await press(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }))
-    await waitFor(() => expect(mark("gate.safety")).toBe("set here"))
+    await waitFor(() => expect(home.writes().length).toBe(1))
     expect(within(row("gate.safety")).queryByRole("button", { name: /^Use / })).toBeNull()
     await press(within(row("gate.safety")).getByRole("radio", { name: "Reviews each call" }))
-    await waitFor(() => expect(mark("gate.safety")).toBe(""))
+    await waitFor(() => expect(home.writes().length).toBe(2))
     expect(home.writes().at(-1)!.value).toBeNull()
     expect(within(row("gate.safety")).getByRole("radio", { name: "Reviews each call" }).getAttribute("aria-checked")).toBe("true")
   })
@@ -739,22 +821,28 @@ describe("each linked machine's daemon line", () => {
       },
     })
     const view = await pageOn(client, [{ value: "local", label: "the machine you sit at" }, { value: "devbox", label: "devbox" }, { value: "studio", label: "studio" }])
-    await waitFor(() => expect(view.getAllByText("Running Tend 0.1.18, another build than this computer (0.1.19)").length).toBe(2))
+    await waitFor(() => expect(view.getAllByText(/^Linked over ssh · Tend 0\.1\.18, another build than this computer \(0\.1\.19\)/).length).toBe(2))
     expect(client.calls.filter((call) => call.name === "daemon.report").map((call) => call.input)).toEqual([{ machine: "local" }])
   })
 })
 
 describe("Home's row on each linked machine", () => {
-  test("a linked machine Home is not on offers Move Home here in its group, and one Home runs on names it, never here", async () => {
+  test("a linked machine Home is not on offers Move Home here in its row's ⋯, and the one Home runs on says Home lives here and offers no move", async () => {
     const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "machines.links": () => answered([]) } })
     await drawnIn(homeOn("studio", dataOn("local", [{ value: "devbox", label: "devbox" }, { value: "studio", label: "studio" }])), client, "signins", null, () => {})
-    const group = (machine: string): HTMLElement => document.querySelector(`[data-machine-group="${machine}"]`) as HTMLElement
-    expect([within(group("devbox")).getByText("Home runs on studio, not on devbox.").textContent, within(group("devbox")).getByRole("button", { name: "Move Home here" }).textContent, within(group("studio")).getByText("Home runs on studio.").textContent, within(group("studio")).queryByRole("button", { name: "Move Home here" })]).toEqual([
-      "Home runs on studio, not on devbox.",
-      "Move Home here",
-      "Home runs on studio.",
-      null,
-    ])
+    const rowOn = (machine: string): HTMLElement => document.querySelector(`[data-machine-row="${machine}"]`) as HTMLElement
+    expect([await offeredIn(rowOn("devbox"), "devbox"), rowOn("studio").querySelector("[data-row-sub]")?.textContent, await offeredIn(rowOn("studio"), "studio")]).toEqual([["Move Home here"], "Home lives here", []])
+  })
+})
+
+describe("each machine is one row", () => {
+  test("a machine's row counts the Tendies at work on it in its sub-line, and says nothing of them when none are", async () => {
+    const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "machines.links": () => answered([]) } })
+    const data = dataOn("local", [{ value: "devbox", label: "devbox" }])
+    const working: Data = { ...data, tendies: data.tendies.map((one) => (one.id === HOME ? { ...one, machine: "devbox", state: { kind: "working", verb: "Writing" } } : one)) }
+    await drawnIn(working, client, "signins", null, () => {})
+    const sub = (machine: string) => document.querySelector(`[data-machine-row="${machine}"] [data-row-sub]`)?.textContent ?? null
+    expect([sub("devbox"), sub("local")]).toEqual(["Home lives here · 1 Tendy at work", null])
   })
 })
 
@@ -762,11 +850,12 @@ describe("Home's row for this machine", () => {
   test("with Home on a linked machine, Machines offers to move Home here first, and the move names this machine", async () => {
     const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "machines.links": () => answered([]), "tendies.moveHome": () => answered({ kind: "done", done: { moved: "local" } }) } })
     const { view } = await drawnIn(homeOn("devbox", dataOn("local", [{ value: "devbox", label: "devbox" }])), client, "signins", null, () => {})
-    const row = document.querySelector('[data-move-home="local"]') as HTMLElement
-    await press(within(row).getByRole("button", { name: "Move Home here" }))
+    const row = document.querySelector('[data-machine-row="local"]') as HTMLElement
+    const first = document.querySelector('[data-settings-section="machines"] [data-machine-row]')
+    await chooseIn(row, "This machine", "Move Home here")
     const titled = view.queryByRole("alertdialog", { name: "Move Home to this machine?" }) !== null
     await press(view.getByRole("button", { name: "Move Home" }))
-    expect([titled, within(row).getByText("Home runs on devbox, not on this machine.").textContent, client.calls.filter((one) => one.name === "tendies.moveHome").map((one) => one.input)]).toEqual([true, "Home runs on devbox, not on this machine.", [{ machine: "local" }]])
+    expect([first === row, titled, client.calls.filter((one) => one.name === "tendies.moveHome").map((one) => one.input)]).toEqual([true, true, [{ machine: "local" }]])
   })
 })
 
@@ -795,7 +884,7 @@ describe("the machines this one links to", () => {
 
   test("Add a machine is drawn as every other add press is, outlined and quiet", async () => {
     const { view } = await keptLinked(null, FAR)
-    expect(view.getByRole("button", { name: "Add a machine" }).className).toBe(pressClass("quiet"))
+    expect(view.getByRole("button", { name: "Add a machine" }).className.split(" ")).toEqual(expect.arrayContaining(pressClass("quiet").split(" ")))
   })
 
   test("each machine kept is a row with its name, its ssh host and the state of its link in words, a failed one saying why", async () => {
@@ -900,23 +989,23 @@ describe("a garden's settings", () => {
     })
   }
 
-  test("its listing is read once as the page opens at it, and never polled", async () => {
+  test("its listing is read once as the page opens at it, and never polled, as is each other garden's to see whether it sets anything", async () => {
     const shown = atHome([REPOSITORY], ALWAYS)
     await openGarden(shown.client, "builder 1")
     await act(async () => {})
-    expect(shown.gardenLists()).toEqual([BUILDER])
+    expect(shown.gardenLists()).toEqual([BUILDER, INNER])
   })
 
   const chosenAt = async (client: Client, at: TendyId, id: string, value: Json): Promise<void> => void (await client.call("settings.change", { garden: at, changes: [{ id: SettingId.spelled(id), value, was: null }] }))
 
-  const rowsOf = (garden: TendyId): readonly (readonly [string, string])[] => [...gardenShown(garden)!.querySelectorAll<HTMLElement>("[data-setting]")].map((one) => [one.querySelector("span")?.textContent ?? "", one.querySelector("[data-source-mark] > span")?.textContent ?? ""])
+  const rowsOf = (garden: TendyId): readonly (readonly [string, string])[] => [...gardenShown(garden)!.querySelectorAll<HTMLElement>("[data-setting]")].map((one) => [unmarked(one.querySelector("span")), one.querySelector("[data-source-mark]")?.textContent ?? ""])
 
   test("a garden holding Safety itself lists that one row, set here, and a press for the rest, which lists them, each as Home", async () => {
     const shown = atHome([SAFETY, REPOSITORY, SOUND], ALWAYS)
     await chosenAt(shown.client, BUILDER, SAFETY.id, "yolo")
     await shownOn(BUILDER, shown.client, null)
     const more = await waitFor(() => within(gardenShown(BUILDER)!).getByRole("button", { name: MORE_AS_HOME }))
-    const own = [rowsOf(BUILDER), more.textContent, more.querySelector("svg") !== null]
+    const own = [rowsOf(BUILDER), gardenShown(BUILDER)!.querySelector("[data-heading-note]")?.textContent, more.querySelector("svg") !== null]
     await press(more)
     expect([own, rowsOf(BUILDER), within(gardenShown(BUILDER)!).queryByRole("button", { name: MORE_AS_HOME })]).toEqual([
       [[["Safety", "set here"]], "2 more as Home", true],
@@ -944,12 +1033,13 @@ describe("a garden's settings", () => {
     expect([shown.client.calls.filter((call) => call.name === "settings.change").at(-1)?.input, within(row(SAFETY.id)).getByRole("radio", { name: "Lets every call through" }).getAttribute("aria-checked")]).toEqual([{ garden: BUILDER, changes: [{ id: SAFETY.id, value: null, was: "reviewing" }] }, "true"])
   })
 
-  test("each row says where its value comes from: nothing at Home's default, set here, as Home, or as the garden above by its name", async () => {
+  test("each row says where its value comes from: nothing on Home's rows, set here, as Home, or as the garden above by its name", async () => {
     const shown = atHome([REPOSITORY, SOUND], ALWAYS)
     await openHome(shown.client)
     expect(mark(REPOSITORY.id)).toBe("")
     await typeInto(REPOSITORY.id, "/srv/home.git")
-    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("set here"))
+    await waitFor(() => expect(shown.writes().length).toBe(1))
+    expect(mark(REPOSITORY.id)).toBe("")
     await openGarden(shown.client, "builder 1")
     expect([mark(REPOSITORY.id), fieldOf(REPOSITORY.id).value, mark(SOUND.id)]).toEqual(["as Home", "/srv/home.git", "as Home"])
     await typeInto(REPOSITORY.id, "/srv/builder.git")
@@ -958,11 +1048,36 @@ describe("a garden's settings", () => {
     expect([mark(REPOSITORY.id), fieldOf(REPOSITORY.id).value]).toEqual(["as builder 1", "/srv/builder.git"])
   })
 
+  test("a row's mark ends its label's line, apart from the control, so it stays beside the label when the control wraps, a field as wide as the row too", async () => {
+    const shown = atHome([REPOSITORY, SOUND], ALWAYS)
+    await openGarden(shown.client, "builder 1")
+    await waitFor(() => expect(mark(SOUND.id)).toBe("as Home"))
+    const kind = (child: Element): string => (child.hasAttribute("data-marked-head") ? "head" : child.hasAttribute("data-source-mark") ? "mark" : child.hasAttribute("data-row-label") ? "label" : "control")
+    const order = (id: string): readonly (readonly string[])[] => {
+      const line = row(id).firstElementChild!
+      return [[...line.children].map(kind), [...line.querySelector("[data-marked-head]")!.children].map(kind)]
+    }
+    expect([order(SOUND.id), order(REPOSITORY.id), row(REPOSITORY.id).querySelector("[data-row-label]")!.textContent]).toEqual([
+      [["head", "control"], ["label", "mark"]],
+      [["head", "control"], ["label", "mark"]],
+      REPOSITORY.label,
+    ])
+  })
+
+  test("a garden's own value is marked in the accent, one from above plainly", async () => {
+    const shown = atHome([REPOSITORY, SOUND], ALWAYS)
+    await chosenAt(shown.client, BUILDER, REPOSITORY.id, "/srv/builder.git")
+    await openGarden(shown.client, "builder 1")
+    const tone = (id: string): string | null => row(id).querySelector("[data-source-mark]")?.getAttribute("data-tone") ?? null
+    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("set here"))
+    expect([tone(REPOSITORY.id), mark(SOUND.id), tone(SOUND.id)]).toEqual(["accent", "as Home", "plain"])
+  })
+
   test("choosing in a garden writes to that garden's Tendy and leaves Home's as it was; typing Home's value back clears it, with no Use press anywhere", async () => {
     const shown = atHome([REPOSITORY], ALWAYS)
     await openHome(shown.client)
     await typeInto(REPOSITORY.id, "/srv/home.git")
-    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("set here"))
+    await waitFor(() => expect(shown.writes().length).toBe(1))
     await openGarden(shown.client, "builder 1")
     await typeInto(REPOSITORY.id, "/srv/builder.git")
     await waitFor(() => expect(mark(REPOSITORY.id)).toBe("set here"))
@@ -1006,37 +1121,37 @@ const secretField = (): HTMLInputElement => within(row(TOKEN.id)).getByLabelText
 const LINEAR_KEY: Declared = { id: "tickets.linear.token", heading: "Tickets", label: "Linear API key", control: { kind: "secret" }, default: null }
 
 describe("a secret", () => {
-  test("a kept one says where it is kept and offers Replace alone, and a missing one draws nothing: a Tendy asks for it", async () => {
+  test("a kept one says where it is kept and what uses it and offers Replace and Remove, and a missing one draws nothing: a Tendy asks for it", async () => {
     const shown = daemon([TOKEN, LINEAR_KEY], ALWAYS, ALWAYS, NO_PICKS, NOT_SERVED)
     await pageIn(shown.client, dataOn("devbox", LOCAL))
-    await waitFor(() => expect(within(row(TOKEN.id)).getByText("kept on this machine")).toBeDefined())
-    expect([within(row(TOKEN.id)).getAllByRole("button").map((one) => one.textContent), document.querySelector(`[data-setting="${LINEAR_KEY.id}"]`)]).toEqual([["Replace"], null])
+    await waitFor(() => expect(within(row(TOKEN.id)).getByText("Kept on this machine · used by GitHub")).toBeDefined())
+    expect([within(row(TOKEN.id)).getAllByRole("button").map((one) => one.getAttribute("aria-label")), document.querySelector(`[data-setting="${LINEAR_KEY.id}"]`)]).toEqual([["Replace GitHub token", "Remove GitHub token"], null])
   })
 
-  test("Replace opens a password field with Save and Cancel; Save sends it at once and closes the field, and the page holds it nowhere", async () => {
+  test("Replace opens a password field with Keep and Cancel; Keep sends it at once and closes the field, and the page holds it nowhere", async () => {
     const shown = daemon([TOKEN], ALWAYS, ALWAYS, NO_PICKS, NOT_SERVED)
     await openHome(shown.client)
-    expect(mark(TOKEN.id)).toBe("kept")
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace" }))
+    expect([mark(TOKEN.id), keptLine(TOKEN.id)]).toEqual(["", "Kept · used by GitHub"])
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace GitHub token" }))
     expect(secretField().type).toBe("password")
     fireEvent.change(secretField(), { target: { value: WORDS } })
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Save" }))
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Keep" }))
     await waitFor(() => expect(row(TOKEN.id).querySelector("input")).toBeNull())
-    expect([shown.secrets(), document.body.innerHTML.includes(WORDS), mark(TOKEN.id)]).toEqual([[{ id: SettingId.spelled(TOKEN.id), value: WORDS }], false, "kept"])
+    expect([shown.secrets(), document.body.innerHTML.includes(WORDS), keptLine(TOKEN.id)]).toEqual([[{ id: SettingId.spelled(TOKEN.id), value: WORDS }], false, "Kept · used by GitHub"])
   })
 
   test("Cancel closes the field and sends nothing; Enter in the field saves, Escape cancels", async () => {
     const shown = daemon([TOKEN], ALWAYS, ALWAYS, NO_PICKS, NOT_SERVED)
     await openHome(shown.client)
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace" }))
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace GitHub token" }))
     fireEvent.change(secretField(), { target: { value: WORDS } })
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Cancel" }))
     expect(row(TOKEN.id).querySelector("input")).toBeNull()
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace" }))
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace GitHub token" }))
     expect(secretField().value).toBe("")
     await act(async () => void fireEvent.keyDown(secretField(), { key: "Escape" }))
     expect([row(TOKEN.id).querySelector("input"), shown.secrets()]).toEqual([null, []])
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace" }))
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace GitHub token" }))
     fireEvent.change(secretField(), { target: { value: WORDS } })
     await act(async () => void fireEvent.keyDown(secretField(), { key: "Enter" }))
     await waitFor(() => expect(shown.secrets().map((giving) => giving.value)).toEqual([WORDS]))
@@ -1045,11 +1160,11 @@ describe("a secret", () => {
   test("a refused Replace puts the daemon's words under its row, keeps the field open and empty, and the page holds the secret nowhere", async () => {
     const shown = daemon([TOKEN], ALWAYS, () => refusedWrite("the secret github.token was not kept: the keychain is locked"), NO_PICKS, NOT_SERVED)
     await openHome(shown.client)
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace" }))
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace GitHub token" }))
     fireEvent.change(secretField(), { target: { value: WORDS } })
-    await press(within(row(TOKEN.id)).getByRole("button", { name: "Save" }))
+    await press(within(row(TOKEN.id)).getByRole("button", { name: "Keep" }))
     await waitFor(() => expect(within(row(TOKEN.id)).getByRole("alert").textContent).toBe("the secret github.token was not kept: the keychain is locked"))
-    expect([mark(TOKEN.id), secretField().value, document.body.innerHTML.includes(WORDS)]).toEqual(["kept", "", false])
+    expect([keptLine(TOKEN.id), secretField().value, document.body.innerHTML.includes(WORDS)]).toEqual(["Kept · used by GitHub", "", false])
   })
 })
 
@@ -1078,12 +1193,12 @@ describe("saving (ledger 240 #4)", () => {
     fireEvent.change(field, { target: { value: "/srv/shelf.git" } })
     await act(async () => void fireEvent.blur(field))
     await act(async () => gated.open())
-    await waitFor(() => expect(mark(REPOSITORY.id)).toBe("set here"))
+    await waitFor(() => expect(home.writes().length).toBe(2))
     expect(home.writes().map((write) => [write.id, write.value])).toEqual([
       ["gate.safety", "yolo"],
       [REPOSITORY.id, "/srv/shelf.git"],
     ])
-    expect(mark("gate.safety")).toBe("set here")
+    expect(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }).getAttribute("aria-checked")).toBe("true")
   })
 
   test("the page prints the edit while it is in flight, and the list read back takes it over", async () => {
@@ -1092,7 +1207,6 @@ describe("saving (ledger 240 #4)", () => {
     await openHome(gated.client)
     await press(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }))
     expect(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }).getAttribute("aria-checked")).toBe("true")
-    expect(mark("gate.safety")).toBe("set here")
     await act(async () => gated.open())
     await waitFor(() => expect(home.lists()).toBe(2))
     expect(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }).getAttribute("aria-checked")).toBe("true")
@@ -1112,7 +1226,7 @@ describe("a list", () => {
   const items = (id: string): readonly HTMLElement[] => within(row(id)).queryAllByRole("listitem")
 
   const seen = (id: string): readonly (readonly [string, string, boolean])[] =>
-    items(id).map((item) => [item.querySelector("[data-record-title]")?.textContent ?? "", item.querySelector("[data-source-mark] > span")?.textContent ?? "", within(item).queryByRole("button", { name: /^Remove / }) !== null])
+    items(id).map((item) => [unmarked(item.querySelector("[data-record-title]")), item.querySelector("[data-source-mark]")?.textContent ?? "", within(item).queryByRole("button", { name: /^Remove / }) !== null])
 
   const sent = (shown: Daemon, before: number): readonly Json[] => shown.writes().slice(before).map((write) => write.value)
 
@@ -1123,13 +1237,13 @@ describe("a list", () => {
     expect(items(DECISIONS.id)).toEqual([])
   })
 
-  test("the garden's own items are rows titled by the declared field, chosen here, each with Remove, and each opens to edit", async () => {
+  test("Home's own items are rows titled by the declared field, with no mark of where they come from, each with Remove, and each opens to edit", async () => {
     const shown = atHome([DECISIONS], ALWAYS)
     await chosenFirst(shown, HOME, DECISIONS.id, [RUN, READ])
     await openHome(shown.client)
     expect(seen(DECISIONS.id)).toEqual([
-      ["Run the tests.", "set here", true],
-      ["Read the docs.", "set here", true],
+      ["Run the tests.", "", true],
+      ["Read the docs.", "", true],
     ])
     expect(within(row(DECISIONS.id)).getByRole("button", { name: "Run the tests." })).toBeDefined()
   })
@@ -1552,7 +1666,8 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     })
     await openOn(client)
     await waitFor(() => expect(row(REPOSITORY.id)).not.toBeNull())
-    expect([...document.querySelectorAll('[data-settings-section="machines"] h3')].map((heading) => heading.textContent)).toEqual(["This machine", "Agents", "devbox", "Builder"])
+    const groups = [...document.querySelectorAll('[data-settings-section="machines"] [data-machine-group]')].map((group) => [group.querySelector("[data-machine-row] [data-row-label]")?.firstChild?.textContent, [...group.querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting"))])
+    expect([[...document.querySelectorAll('[data-settings-section="machines"] h3')].length, groups, [...document.querySelectorAll('[data-settings-section="machines"] [data-settings-card]')].length]).toEqual([0, [["This machine", ["agents.loud", "agents.sound"]], ["devbox", [REPOSITORY.id]]], 1])
   })
 
   test("one list of links answers the page: it is asked once a beat, and a linked machine's daemon row picks its own from it without asking again", async () => {
@@ -1575,8 +1690,8 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     await waitFor(() => expect(document.querySelector('[data-linked-machine="devbox"]')?.textContent).toContain("connected"))
     await act(async () => clock.advance(LINKS_EVERY_MS))
     await waitFor(() => expect(asked()).toBe(2))
-    const daemon = document.querySelector('[data-daemon-row="devbox"]') as HTMLElement
-    expect([within(daemon).getAllByRole("button").map((one) => one.textContent), asked()]).toEqual([["Stop", "Restart"], 2])
+    const daemon = document.querySelector('[data-machine-row="devbox"]') as HTMLElement
+    expect([await offeredIn(daemon, "devbox"), asked()]).toEqual([["Stop", "Restart", "Move Home here"], 2])
     await act(async () => clock.advance(LINKS_EVERY_MS))
     await waitFor(() => expect(asked()).toBe(3))
   })
@@ -1645,7 +1760,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     await waitFor(() => expect(shown.called("settings.writeOn")).toEqual([{ machine: "devbox", id: REPOSITORY.id, path: [], value: "/work/tend" }]))
     expect(mark(REPOSITORY.id)).toBe("")
     await waitFor(() => expect(document.querySelector('[data-account-program="far-pi"]')).not.toBeNull())
-    await press(view.getByRole("button", { name: "Add key tag" }))
+    await chooseForAccount(view.container, "far-pi", "Pi", "Add key tag")
     const field = view.getByRole("textbox", { name: "New Pi key tag name" })
     fireEvent.change(field, { target: { value: "night" } })
     await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
@@ -1680,7 +1795,16 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     const { view } = await openOn(linked("away").client)
     const waiting = await view.findByText("waiting")
     const row = waiting.closest("[data-machine-waiting]")!
-    expect([waiting.hasAttribute("title"), row.querySelectorAll("[title]").length, within(row as HTMLElement).getByText("the link to devbox is down, so settings.listOn got no answer") !== null, view.getByText("Its settings appear when it answers.").textContent, section("Machines").querySelector("[data-accounts]"), section("Machines").querySelector("[data-setting]")]).toEqual([false, 0, true, "Its settings appear when it answers.", null, null])
+    expect([waiting.hasAttribute("title"), row.querySelectorAll("[title]").length, within(row as HTMLElement).getByText("the link to devbox is down, so settings.listOn got no answer") !== null, view.getByText("Its settings appear when it answers.") !== null, section("Machines").querySelector("[data-accounts]"), section("Machines").querySelector("[data-setting]")]).toEqual([false, 0, true, true, null, null])
+  })
+  test("in Sign-ins a linked machine out of reach is one row saying so in the off tone, as Machines says it, and its accounts are not asked for", async () => {
+    const down = { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "down", since: "2026-11-11T09:12:00.000Z", cause: "no connection could be opened", alerting: false }, redials: true } as const
+    const away: Data = { ...WITH_DEVBOX, machines: WITH_DEVBOX.machines.map((one) => (one.machine === "devbox" ? down : one)) }
+    const { client, called } = linked("answers")
+    await drawnIn(away, client, "signins", null, () => {})
+    const row = await waitFor(() => section("Sign-ins").querySelector('[data-accounts-unreached="devbox"]') as HTMLElement)
+    const status = row.querySelector("[data-status]")!
+    expect([row.querySelector("[data-row-label]")?.firstChild?.textContent, status.textContent, status.getAttribute("data-tone"), within(section("Sign-ins")).queryByRole("alert"), called("accounts.list")]).toEqual(["devbox", "out of reach", "off", null, [{ machine: "local" }]])
   })
 })
 

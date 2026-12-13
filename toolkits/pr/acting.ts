@@ -14,7 +14,7 @@ export const actingOf = (tend: Tend): Acting => {
   if (caller.kind !== "person") return { kind: "code", hand: caller.who.kind }
   const made = tend.madeBy
   if (made.kind === "caller") return PERSON
-  if (made.kind === "offered") return String(made.toolkit) === PR_TOOLKIT ? PERSON : UNDRAWN
+  if (made.kind === "offered") return String(made.toolkit) === PR_TOOLKIT ? PERSON : { kind: "tendy", tendy: made.by }
   if (made.kind !== "pressed") return UNDRAWN
   const drawn = made.pressed.drawnBy
   if (drawn.kind === "tendy") return { kind: "tendy", tendy: drawn.tendy }

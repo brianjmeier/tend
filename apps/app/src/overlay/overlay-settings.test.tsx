@@ -3,6 +3,7 @@ import "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
+import { Timed } from "../../test-support/descriptions/seen"
 import { KeyboardSection } from "../settings/keyboard-section"
 import { keptOverlay, type OverlayChoice } from "./switch"
 
@@ -25,7 +26,11 @@ const switched = async (kept: OverlayChoice, shellSays: string | null) => {
     },
     onShown: () => {},
   })
-  const view = render(<KeyboardSection overlay={overlay} />)
+  const view = render(
+    <Timed>
+      <KeyboardSection overlay={overlay} />
+    </Timed>,
+  )
   const part = within(view.getByRole("region", { name: "Home's Tendy over your other windows" }))
   return { overlay, written, applied, part }
 }

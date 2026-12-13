@@ -242,14 +242,14 @@ test("free text is written and sent, with no option to pick", () => {
   expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "words", words: "Ten a minute" }] }])
 })
 
-test("a secret is typed into a masked field, and where to sign in is shown in full", () => {
+test("a secret is typed into a masked field beside its name, and where to sign in is shown in full", () => {
   const secret = (ask: Ask): Ask => ({ ...reshaped({ options: [], ownWords: "masked" })(ask), field: { kind: "secret", signIn: "https://accounts.example.test/keys/new?scope=rate-limiter" } })
   const { view, seen } = drawnLive(DECIDES, asking(secret))
-  const field = view.getByLabelText("Your answer, hidden as you type: Cap per endpoint, or per plan?")
+  const field = view.getByLabelText("Cap per endpoint, or per plan?")
   expect(field.getAttribute("type")).toBe("password")
   expect(view.getByText("https://accounts.example.test/keys/new?scope=rate-limiter")).toBeTruthy()
   typed(field, "sk-test-1234")
-  fireEvent.click(view.getByRole("button", { name: "Answer" }))
+  fireEvent.click(view.getByRole("button", { name: "Keep" }))
   expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "words", words: "sk-test-1234" }] }])
 })
 

@@ -8,8 +8,10 @@ import github from "../../../../toolkits/github/index"
 import { answer, detailOf, listed, ok, pull, signedIn, startOf, TEND } from "../../../../toolkits/github/fixtures"
 import memory from "../../../../toolkits/memory/index"
 import pr from "../../../../toolkits/pr/index"
+import review from "../../../../toolkits/review/index"
 import draftChecker from "../../roles/draft-checker"
 import lookoutReviewer from "../../roles/lookout-reviewer"
+import type { Verdict } from "./findings"
 import reviewers, { AUTO_REVIEW, CHECKED_MS, CHECKER_ROLE, LOOK_MS, REVIEWER_ROLE, WATCH } from "./index"
 
 export const LOOKED = 60_000
@@ -40,6 +42,14 @@ export const headOf = (g: Garden, number: number, version: number): CommitId => 
 }
 
 export const pullAt = (g: Garden, number: number, version: number): { readonly [field: string]: Json } => ({ ...(pull(number, version) as { readonly [field: string]: Json }), headRefOid: headOf(g, number, version) })
+
+export const roundLetter = (g: Garden, round: number, version: number): string => `Round ${round}: review ${LINK} at its head ${headOf(g, 7, version)}`
+
+export const lettersTo = (g: Garden, tendy: string): readonly string[] =>
+  g
+    .record()
+    .mails.filter((one) => one.to === tendy)
+    .map((one) => (one.body.startsWith("Round ") ? one.body.slice(0, one.body.indexOf(", against")) : one.body))
 
 export const KIM = { __typename: "User", login: "kim-okafor" }
 
@@ -107,7 +117,7 @@ export const lookerOn = (g: Garden) => {
 }
 
 export const plantedOn = (auto: boolean, board: string) => {
-  const g: Garden = garden({ toolkits: [reviewers, github, pr, memory], roles: [leadOn(board), ...ROLES] })
+  const g: Garden = garden({ toolkits: [reviewers, github, pr, review, memory], roles: [leadOn(board), ...ROLES] })
   signedIn(g.world.processes, "t0ken")
   g.choose("repository", REPOSITORY)
   g.choose(AUTO_REVIEW, auto)
@@ -151,9 +161,9 @@ const reviewBodies = (g: Garden) =>
   g.world.http
     .sent()
     .filter((one) => one.method === "POST" && one.url === REVIEWS)
-    .map((one) => JSON.parse(new TextDecoder().decode(one.body ?? new Uint8Array())) as { readonly event: string; readonly commit_id: string; readonly body: string })
+    .map((one) => JSON.parse(new TextDecoder().decode(one.body ?? new Uint8Array())) as { readonly event: string; readonly commit_id: string; readonly body: string; readonly comments?: readonly { readonly path: string; readonly line: number; readonly body: string }[] })
 
-export const reviewsSent = (g: Garden) => reviewBodies(g).map((body) => [body.event, body.commit_id, body.body.split("\n\n")[1] ?? ""])
+export const reviewsSent = (g: Garden) => reviewBodies(g).map((body) => [body.event, body.commit_id, [body.body.split("\n\n")[1] ?? "", ...(body.comments ?? []).map((one) => `${one.path}:${one.line} ${one.body}`)].join("\n")])
 
 export const reviewOpenings = (g: Garden): readonly string[] => reviewBodies(g).map((body) => body.body.split("\n\n")[0] ?? "")
 
@@ -182,11 +192,22 @@ export const lastReader = (g: Garden): TendyId => {
   return reader.tendy
 }
 
-// The Reviewer posts words with findings at the head it read: one read of the pull request, one of its files.
-export const drafting = async (g: Garden, as: Tend, verdict: "approve" | "ask for changes", words: string): Promise<Answer> => {
+const findingOf = (line: string): { readonly path: string; readonly line: number; readonly body: string } => {
+  const cited = /^(\S+):(\d+) (.*)$/.exec(line)
+  if (cited === null) throw new Error(`no path:line in ${line}`)
+  return { path: cited[1]!, line: Number(cited[2]), body: cited[3]! }
+}
+
+// Words read as the posted review reads: the summary, then one path:line finding a line.
+export const leave = (g: Garden, as: Tend, version: number, verdict: Verdict, words: string): Promise<Answer> => {
+  const [summary, ...findings] = words.split("\n").filter((line) => line.trim() !== "")
+  return as.call("review.post", { head: headOf(g, 7, version), verdict, summary: summary ?? "", findings: findings.map(findingOf) })
+}
+
+export const drafting = async (g: Garden, as: Tend, verdict: Verdict, words: string): Promise<Answer> => {
   shownAt(g, 1, "OPEN")
   filesAt(g)
-  return as.call("reviewers.post", { verdict, words })
+  return leave(g, as, 1, verdict, words)
 }
 
 export const judgeAll = async (g: Garden, verdicts: readonly string[]): Promise<readonly Answer[]> => {
@@ -210,7 +231,7 @@ export const checkedPosts = async (g: Garden): Promise<void> => {
 }
 
 export const asksForChanges = async (g: Garden, as: Tend, words: string): Promise<Answer> => {
-  const asked = await drafting(g, as, "ask for changes", words)
+  const asked = await drafting(g, as, "changes", words)
   await judgeAll(g, words.split("\n").slice(1).map(() => "needs-change"))
   await checkedPosts(g)
   return asked

@@ -42,7 +42,7 @@ const wordsOf = (said: string): readonly string[] => said.split(/\s+/).filter((w
 
 const shortWord = (word: string): string => (word.length > WORD_CHARS ? `${word.slice(0, WORD_CHARS - 1)}…` : word)
 
-const clipped = (said: string, most: number): string => {
+export const clipped = (said: string, most: number): string => {
   const all = wordsOf(said)
   const kept = all.length <= most ? all : [...all.slice(0, most - 1), `${all[most - 1]}…`]
   return kept.map(shortWord).join(" ")
@@ -105,7 +105,7 @@ const lineOf = (seen: readonly Seen[], one: Seen, names: Names): string => {
 export const drawTrain = (train: Train, seen: readonly Seen[], names: Names): Json => ({
   name: TRAIN_NAME,
   none: TRAIN_NONE,
-  nodes: seen.map((one) => [idOf(train, one.pull), titleOf(one), lineOf(seen, one, names), [...standsOf(seen, one)], ""]),
+  nodes: seen.map((one) => [idOf(train, one.pull), titleOf(one), lineOf(seen, one, names), [...standsOf(seen, one)], "", one.facts === null ? "" : one.facts.url]),
   edges: train.edges.map((one) => [idOf(train, one.from), idOf(train, one.to), one.kind === "stacked" ? "stacked" : ""]),
 })
 

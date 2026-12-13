@@ -52,8 +52,8 @@ import type { Supervisor } from "./toolkit"
 import type { Startable } from "./role"
 import type { ArchivedEntry, Caller, GatedCall, MadeBy, Over, RecentCall, RefusedCall, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
 import type { ListenerHeld, ListenerSource } from "./work"
-import type { Trouble } from "./trouble"
-import { foreignTool, OFFERED_BY_ITS_TOOLKIT, offersOnlyItsOwn, type Offered } from "./offer"
+import { callIsNeeded, callsOfTrouble, labelsOfTrouble, optionWithoutCall, RUNS_ONE_TOOL, runsOneTool, type Trouble } from "./trouble"
+import { callsOfOffered, callsRefusal, labelsOfOffered, OFFERED_BY_ITS_TOOLKIT, type Offered, type OfferedCall } from "./offer"
 import type { Describing } from "./describe"
 import type { Fetched } from "./fetched"
 import { REPOSITORY_BY_A_TENDY } from "./repository"
@@ -133,6 +133,9 @@ export type WorktreeLeaving = "landed" | "open"
 
 export const TOOLKIT_MOVES_OFF = "a toolkit's own code moves a worktree only off a branch, back onto its Tendy's own: a Tendy moves its worktree onto a branch, or the worktree of a Tendy one level below it"
 
+export const reservedBranchWords = (branch: Branch, holder: string): string =>
+  `Tend reserves ${branch} for ${holder} until it moves off that branch in Tend. Detaching HEAD in Git does not release it.`
+
 export const notHeldWords = (own: RefName, to: RefName): string =>
   `this worktree may push only ${own}, the branch it holds, not ${to}: put the worktree on that branch with push.stand first, then push again`
 
@@ -195,6 +198,7 @@ export type Tend = {
   withdraw(ask: AskId, why: string): Promise<Answer>
   close(ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   mail(to: TendyId, body: string): Promise<Answer>
+  assign(to: TendyId, words: string): Promise<Answer>
   draw(region: string, view: View, words: DrawnWords): Promise<Answer>
   fyi(to: TendyId, body: string): Promise<Answer>
   unfyi(to: TendyId, fyi: string): Promise<Answer>
@@ -256,20 +260,21 @@ export type Host = {
   above(tend: Tend, at: AboveAt | null): Promise<Above>
   takeRole(tend: Tend, by: TendyId, role: RoleId): Promise<Answer>
   changeRole(tend: Tend, by: TendyId, tendy: TendyId, role: RoleId): Promise<Answer>
-  leaveResult(tend: Tend, by: TendyId, outcome: string, words: string): Promise<Answer>
+  leaveResult(tend: Tend, within: ToolkitId | null, by: TendyId, outcome: string, words: string): Promise<Answer>
   resultOf(tend: Tend, tendy: TendyId): Promise<Answer>
   proposeName(tend: Tend, by: TendyId, name: string): Promise<Answer>
   stand(tend: Tend, by: TendyId, line: string): Promise<Answer>
   compact(tend: Tend, by: TendyId, keep: string): Promise<Answer>
   ask(tend: Tend, raising: Raising): Promise<Answer>
   revise(tend: Tend, revision: Revision): Promise<Answer>
-  trouble(tend: Tend, by: TendyId, trouble: Trouble): Promise<Answer>
+  trouble(tend: Tend, toolkit: ToolkitId, by: TendyId, trouble: Trouble): Promise<Answer>
   offer(tend: Tend, toolkit: ToolkitId, by: TendyId, choices: readonly Offered[]): Promise<Answer>
   offered(tend: Tend, toolkit: ToolkitId, by: TendyId): readonly Offered[]
   withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
   close(tend: Tend, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
-  mail(tend: Tend, to: TendyId, body: string): Promise<Answer>
-  fyi(tend: Tend, to: TendyId, body: string): Promise<Answer>
+  mail(tend: Tend, toolkit: ToolkitId | null, to: TendyId, body: string): Promise<Answer>
+  assign(tend: Tend, to: TendyId, words: string): Promise<Answer>
+  fyi(tend: Tend, toolkit: ToolkitId | null, to: TendyId, body: string): Promise<Answer>
   unfyi(tend: Tend, to: TendyId, fyi: string): Promise<Answer>
   draw(tend: Tend, toolkit: ToolkitId | null, region: RegionId, view: View): Promise<Answer>
   page(tend: Tend, toolkit: ToolkitId | null, region: RegionId, page: PageId, body: PageBody): Promise<Answer>
@@ -309,6 +314,7 @@ export type Host = {
   told(tendy: TendyId): Promise<Telling>
   refused(tend: Tend): readonly RefusedCall[]
   supervises(toolkit: ToolkitId): boolean
+  declares(call: CallName): boolean
   calls(tend: Tend, tendy: TendyId): CallsRead
   troubles(tend: Tend): readonly ReportedGroup[]
   openAsks(tend: Tend): readonly Ask[]
@@ -359,7 +365,11 @@ const WORDS_UNSAID = `a draw says whose words it draws, after its view: "own" wh
 
 export const NAMED_AFTER_THE_PLACE = "a start takes, after its place, the name the person will know the new Tendy by, or null for a word Tend gives it"
 
+export const OFFERED_SETTLES_NO_QUESTION = "a tool run from an option the person picked acts as the person, yet withdraws and closes no question: the answer settles the question it was picked on, and the person clears others on the card"
+
 export const TROUBLE_SHOWN_BY_ITS_TOOLKIT = "trouble is shown by a toolkit's code, as the Tendy that code acts as: a Tendy's agent asks the person itself, and the person and a supervisor show none"
+
+export const ASSIGNED_BY_A_TOOLKIT = "work is assigned by a toolkit's own code, which reopens the round its Tendy owes a result for: a Tendy mails, and the person says it"
 
 export const RESULT_LEFT_BY_ITS_TENDY = "a result is left by a Tendy, as its own and nobody else's: the person, a supervisor and a toolkit's own hand leave none"
 
@@ -377,7 +387,7 @@ export const RESULT_WORDS_AT_MOST = 4000
 
 const OUTCOME_WORDS = `an outcome is 1 to ${OUTCOME_AT_MOST} characters on one line, a label such as approved or changes wanted; say the rest in words`
 
-const resultRefusal = (outcome: string, words: string): string | null => {
+export const resultRefusal = (outcome: string, words: string): string | null => {
   const length = [...outcome].length
   if (outcome.trim() === "") return `${OUTCOME_WORDS}: this one is empty`
   if (/[\r\n]/.test(outcome)) return `${OUTCOME_WORDS}: this one runs over more than one line`
@@ -392,6 +402,8 @@ const unseenWords = (ref: TendyRef): string => `you see no Tendy called ${ref}: 
 const FOLDER_KEPT_BY_A_TOOLKIT = "only a toolkit's own code keeps a folder on a machine: a Tendy, a role and the person keep none of their own"
 
 export const PROXIED_BY_A_TOOLKIT = "only the code of a toolkit that redefines an MCP server calls that server's real tools: a Tendy, a role and the person call the tools they are shown"
+
+export const noToolWords = (call: string): string => `no tool is called ${call}`
 
 export const RUN_BY_A_TOOLKIT = "only a toolkit's own code runs one of its tools on a machine: a Tendy, a role and the person call a tool instead"
 
@@ -457,6 +469,10 @@ export const openTend = (opening: Opening): Opened => {
   const store = closedStore(opening.store, ending.signal)
   const act = (verb: () => Promise<Answer>): Promise<Answer> =>
     ending.signal.aborted ? Promise.resolve(refused("gone", CALL_ENDED)) : verb()
+  const ownCalls = (own: ToolkitId, calls: readonly OfferedCall[], labels: readonly (readonly string[])[], verb: () => Promise<Answer>): Promise<Answer> => {
+    const refusing = callsRefusal(own, calls, labels, (tool) => host.declares(tool as CallName))
+    return refusing !== null ? Promise.resolve(refusing) : act(verb)
+  }
   const spelled = <T>(kind: IdKind<T>, text: string, verb: (id: T) => Promise<Answer>): Promise<Answer> =>
     act(() => {
       const parsed = kind.parse(text)
@@ -490,7 +506,7 @@ export const openTend = (opening: Opening): Opened => {
     })
   const leaving = (outcome: string, words: string): Promise<Answer> => {
     const why = resultRefusal(outcome, words)
-    return why === null ? byATendy(refused("denied", RESULT_LEFT_BY_ITS_TENDY), (by) => host.leaveResult(tend, by, outcome, words)) : Promise.resolve(refused("invalid", why))
+    return why === null ? byATendy(refused("denied", RESULT_LEFT_BY_ITS_TENDY), (by) => host.leaveResult(tend, toolkit, by, outcome, words)) : Promise.resolve(refused("invalid", why))
   }
   const reading = (ref: TendyRef): Promise<Answer> => {
     const seen = inReach(host.roster(tend), caller.who)
@@ -546,22 +562,24 @@ export const openTend = (opening: Opening): Opened => {
     compact: (keep) => (keep.trim() === "" ? Promise.resolve(refused("invalid", KEEP_SAYS_SOMETHING)) : byATendy(refused("denied", COMPACTED_BY_ITS_TENDY), (by) => host.compact(tend, by, keep))),
     ask: (raising) => notThePerson(PERSON_ASKS_NOBODY, () => act(() => host.ask(tend, raising))),
     revise: (revision) => notThePerson(PERSON_ASKS_NOBODY, () => act(() => host.revise(tend, revision))),
-    trouble: (trouble) => (toolkit === null || caller.kind !== "tendy" ? Promise.resolve(refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT)) : act(() => host.trouble(tend, caller.who.tendy, trouble))),
-    offer: (choices) => {
-      if (toolkit === null || caller.kind !== "tendy") return Promise.resolve(refused("denied", OFFERED_BY_ITS_TOOLKIT))
-      const foreign = foreignTool(toolkit, choices)
-      return foreign !== null ? Promise.resolve(refused("denied", offersOnlyItsOwn(toolkit, foreign))) : act(() => host.offer(tend, toolkit, caller.who.tendy, choices))
+    trouble: (trouble) => {
+      if (toolkit === null || caller.kind !== "tendy") return Promise.resolve(refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT))
+      const uncalled = optionWithoutCall(trouble)
+      if (uncalled !== null) return Promise.resolve(refused("invalid", callIsNeeded(uncalled)))
+      return !runsOneTool(trouble) ? Promise.resolve(refused("invalid", RUNS_ONE_TOOL)) : ownCalls(toolkit, callsOfTrouble(trouble), labelsOfTrouble(trouble), () => host.trouble(tend, toolkit, caller.who.tendy, trouble))
     },
+    offer: (choices) => (toolkit === null || caller.kind !== "tendy" ? Promise.resolve(refused("denied", OFFERED_BY_ITS_TOOLKIT)) : ownCalls(toolkit, callsOfOffered(choices), labelsOfOffered(choices), () => host.offer(tend, toolkit, caller.who.tendy, choices))),
     offered: () => (toolkit === null || caller.kind !== "tendy" ? [] : host.offered(tend, toolkit, caller.who.tendy)),
-    withdraw: (ask, why) => act(() => host.withdraw(tend, ask, why)),
-    close: (ask, why, answeredElsewhere) => act(() => host.close(tend, ask, why, answeredElsewhere)),
-    mail: (to, body) => act(() => host.mail(tend, to, body)),
+    withdraw: (ask, why) => (madeBy.kind === "offered" ? Promise.resolve(refused("denied", OFFERED_SETTLES_NO_QUESTION)) : act(() => host.withdraw(tend, ask, why))),
+    close: (ask, why, answeredElsewhere) => (madeBy.kind === "offered" ? Promise.resolve(refused("denied", OFFERED_SETTLES_NO_QUESTION)) : act(() => host.close(tend, ask, why, answeredElsewhere))),
+    mail: (to, body) => act(() => host.mail(tend, toolkit, to, body)),
+    assign: (to, words) => (toolkit === null ? Promise.resolve(refused("denied", ASSIGNED_BY_A_TOOLKIT)) : act(() => host.assign(tend, to, words))),
     draw: (region, view, words) => {
       if (words === "own") return spelled(RegionId, region, (id) => host.draw(tend, toolkit, id, view))
       if (words === "caller") return inItsOwnName(() => spelled(RegionId, region, (id) => host.draw(tend, null, id, view)))
       return Promise.resolve(refused("invalid", WORDS_UNSAID))
     },
-    fyi: (to, body) => act(() => host.fyi(tend, to, body)),
+    fyi: (to, body) => act(() => host.fyi(tend, toolkit, to, body)),
     unfyi: (to, fyi) => act(() => host.unfyi(tend, to, fyi)),
     page: (region, page, body) => spelled(RegionId, region, (id) => spelled(PageId, page, (pageId) => host.page(tend, toolkit, id, pageId, body))),
     pageAsCaller: (region, page, body) => inItsOwnName(() => spelled(RegionId, region, (id) => spelled(PageId, page, (pageId) => host.page(tend, null, id, pageId, body)))),

@@ -8,7 +8,6 @@ const PHONE_SPEAKS = ["apps/app/src/phone/phone-app.tsx", "apps/app/src/garden-a
 
 const ABOUT_A_MAC = [
   "packages/protocol/src/overlay.ts: return SPELLED_OWN.has(spelled) ? `${spelled} is the Mac's own, so Tend will not take it from every app: pick a combination with another modifier or key` : null",
-  "apps/app/src/overlay/overlay-settings.tsx: <h3 className=\"m-0 text-row-title font-semibold text-ink\">On the Mac</h3>",
 ]
 
 const SCANNERS = { ts: new Bun.Transpiler({ loader: "ts" }), tsx: new Bun.Transpiler({ loader: "tsx" }) }

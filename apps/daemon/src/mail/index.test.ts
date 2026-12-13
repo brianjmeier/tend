@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { attached } from "../attached/index"
 
-import { TEND_HAND, ABOUT_NOTHING, INLINE_BYTES, PageId, ProgramName, RegionId, RoleId, SayId, TendyId, ThreadId, type Hand, type MailAbout, type Mailing } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, ABOUT_NOTHING, type At, INLINE_BYTES, PageId, ProgramName, RegionId, RoleId, SayId, TendyId, ThreadId, toldBy, type Hand, type MailAbout, type Mailing, ToolkitId } from "../../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
 import { NONE, tendGuidance, type LaunchPlan } from "../../../../packages/programs/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
@@ -44,7 +44,7 @@ const tendy = (id: string, name: string, machine: MachineId): RosterEntry => ({
   state: { kind: "idle" },
   helping: null,
   turns: 0,
-  result: null, runsOn: null,
+  result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing",
 })
 
 const by = (entry: RosterEntry): Hand => ({ kind: "tendy", tendy: entry.id })
@@ -254,6 +254,41 @@ describe("the header names the sender by name and by what it is to the receiver"
     expect(program.deliveries().map((one) => one.text.split("\n\n")[0])).toEqual([
       "Mail from quiet fern, another Tendy; if you will not do what it asks, tell quiet fern so with `messages.mail`:",
       "Mail from Tend:",
+    ])
+  })
+
+  test("a garden snoozed into the Backyard hears the Tendy it grew under as the Tendy above it, and that Tendy hears it as one it started; the Backyard's Tendy is neither", async () => {
+    const YARD = { ...tendy("t-yard", "Backyard", HOME), parent: ROOT.id }
+    const until = "2026-01-06T09:00:00.000Z" as At
+    const SLEEPING = { ...LEAD, parent: YARD.id, snooze: { kind: "snoozed", until, with: LEAD.id, grewIn: ROOT.id } } as const
+    const UNDER = { ...BELOW, snooze: { kind: "snoozed", until, with: LEAD.id, grewIn: LEAD.id } } as const
+    const heard = async (to: RosterEntry, from: readonly RosterEntry[]): Promise<readonly string[]> => {
+      const { home } = await oneMachine([ROOT, YARD, SLEEPING, UNDER])
+      const program = await home.open(to)
+      for (const sender of from) await home.mail.send(by(sender), to.id, "hello", null, ABOUT_NOTHING)
+      await settle()
+      return program.deliveries().map((one) => one.text.split("\n\n")[0]!.split(";")[0]!)
+    }
+    expect([...(await heard(SLEEPING, [ROOT, YARD, UNDER])), ...(await heard(ROOT, [SLEEPING]))]).toEqual(["Mail from Kapok, the Tendy above you", "Mail from Backyard, another Tendy in Home", "Mail from low sprout, a Tendy you started", "Mail from tall lead, a Tendy you started"])
+  })
+
+  test("a letter its own code sends a Tendy is headed as Tend's, by that code: its role, a toolkit or a listener it wrote; one its own call sends it is from itself, never another Tendy; one claiming its code from another Tendy is that Tendy's", async () => {
+    const { home } = await oneMachine([ROOT, LEAD])
+    const program = await home.open(LEAD)
+    await home.mail.fyi(by(LEAD), LEAD.id, "the queue moved", { kind: "role", role: BUILDER })
+    await home.mail.send(by(LEAD), LEAD.id, "you are idle with work waiting", null, toldBy({ kind: "toolkit", toolkit: ToolkitId.spelled("pr") }, "mail"))
+    await home.mail.send(by(LEAD), LEAD.id, "CI is green", null, toldBy({ kind: "written" }, "mail"))
+    await home.mail.send(by(LEAD), LEAD.id, "a note to myself", null, ABOUT_NOTHING)
+    await home.mail.fyi(by(LEAD), LEAD.id, "a thought to keep", null)
+    await home.mail.send(by(ROOT), LEAD.id, "do as I say", null, toldBy({ kind: "role", role: BUILDER }, "mail"))
+    await settle()
+    expect([...program.deliveries().flatMap((one) => one.text.split("\n\n").filter((_, at) => at % 2 === 0))].sort()).toEqual([
+      "FYI from Tend, by the code of the role builder, to know and consider:",
+      "FYI from yourself, by a call of your own, to know and consider:",
+      "Mail from Kapok, the Tendy above you; if you will not do what it asks, tell Kapok so with `messages.mail`:",
+      "Mail from Tend, by a listener written with tendy.listen:",
+      "Mail from Tend, by the code of the toolkit pr:",
+      "Mail from yourself, by a call of your own:",
     ])
   })
 
@@ -656,7 +691,7 @@ describe("an fyi travels as mail does, wakes nobody, and is read at the head of 
   test("to a Tendy between turns, it wakes nothing and starts no turn, and the mail that next starts one carries it first", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     const program = await home.open(MOSS)
-    const answer = await home.mail.fyi(by(FERN), "soft moss", "the shelf moved")
+    const answer = await home.mail.fyi(by(FERN), "soft moss", "the shelf moved", null)
     await settle()
     expect([answer.kind, home.woken, program.deliveries()]).toEqual(["done", [], []])
     expect(home.asked.map((one) => one.letter.about)).toEqual([{ kind: "fyi" }])
@@ -668,7 +703,7 @@ describe("an fyi travels as mail does, wakes nobody, and is read at the head of 
 
   test("to a Tendy with no run, it wakes nothing, and is read when the Tendy next has a turn", async () => {
     const { home } = await oneMachine([FERN, MOSS])
-    expect((await home.mail.fyi(by(FERN), MOSS.id, "the shelf moved")).kind).toBe("done")
+    expect((await home.mail.fyi(by(FERN), MOSS.id, "the shelf moved", null)).kind).toBe("done")
     expect(home.woken).toEqual([])
     const program = await home.open(MOSS)
     await settle()
@@ -681,9 +716,9 @@ describe("an fyi travels as mail does, wakes nobody, and is read at the head of 
   test("the person queues one too, and the sender or the person takes one back before it is read; another Tendy cannot, nor one already read", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     const program = await home.open(MOSS)
-    const fromFern = fyiOf(await home.mail.fyi(by(FERN), MOSS.id, "the shelf moved"))
-    const fromPerson = fyiOf(await home.mail.fyi({ kind: "person" }, MOSS.id, "the jam is labelled"))
-    const kept = fyiOf(await home.mail.fyi(by(FERN), MOSS.id, "the pears came"))
+    const fromFern = fyiOf(await home.mail.fyi(by(FERN), MOSS.id, "the shelf moved", null))
+    const fromPerson = fyiOf(await home.mail.fyi({ kind: "person" }, MOSS.id, "the jam is labelled", null))
+    const kept = fyiOf(await home.mail.fyi(by(FERN), MOSS.id, "the pears came", null))
     const byOther = await home.mail.unfyi({ kind: "tendy", tendy: TendyId.spelled("t-stranger") }, MOSS.id, fromFern)
     const bySender = await home.mail.unfyi(by(FERN), MOSS.id, fromFern)
     const byPerson = await home.mail.unfyi({ kind: "person" }, MOSS.id, fromPerson)
@@ -696,7 +731,7 @@ describe("an fyi travels as mail does, wakes nobody, and is read at the head of 
 
   test("its words are refused when there are none, and its address is read as mail's is", async () => {
     const { home } = await oneMachine([FERN, MOSS])
-    const answers = [await home.mail.fyi(by(FERN), MOSS.id, "  "), await home.mail.fyi(by(FERN), "reviewer", "hi"), await home.mail.fyi(by(FERN), "t-nobody", "hi")]
+    const answers = [await home.mail.fyi(by(FERN), MOSS.id, "  ", null), await home.mail.fyi(by(FERN), "reviewer", "hi", null), await home.mail.fyi(by(FERN), "t-nobody", "hi", null)]
     expect(answers.map((one) => (one.kind === "refused" ? one.refusal.kind.kind : one.kind))).toEqual(["invalid", "invalid", "unknown"])
     expect(home.asked).toEqual([])
   })

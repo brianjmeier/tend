@@ -4,6 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, within } from "@testing-library/react"
 
 import { drawnFrom, redrawnPressing } from "../../../../test-support/descriptions/seen"
+import { computedStyleOf, NARROW_LIGHT } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -40,6 +41,15 @@ test("the open tab stays open by its name when the Tendy reorders the tabs, and 
   expect([view.getByRole("tab", { selected: true }).textContent, view.getByRole("tabpanel").textContent]).toEqual(["Logs", "The Logs pane."])
   view.redraw(panes(["Plan", "Diff"]))
   expect([view.getByRole("tab", { selected: true }).textContent, view.getByRole("tabpanel").textContent]).toEqual(["Plan", "The Plan pane."])
+})
+
+test("Tabs on a note fill the note, so a folded table in a tab keeps every column, scrolling inside its own box instead of running past the note", () => {
+  const folded = 'Table("Tickets", ["Ticket", "What happens", "Owner", "When"], [["Kitchen", [["KIT-1", "Lands today after the morning review", "Fern", "Monday"], ["KIT-2", "Moves", "Moss", "Tue"]]]], true)'
+  const view = drawnFrom(`root = Stack("stack", [tabbed])\ntabbed = Card([Title("Tabbed"), Tabs("Views", [Tab("Folded", [${folded}]), Tab("Notes", [Text("Nothing yet.")])])])`)
+  const tabs = view.getByRole("tablist", { name: "Views" }).parentElement!
+  const box = view.getByRole("table").parentElement!
+  const headings = within(view.getByRole("table")).getAllByRole("columnheader").map((cell) => cell.textContent)
+  expect([computedStyleOf(tabs, NARROW_LIGHT).get("width"), computedStyleOf(box, NARROW_LIGHT).get("overflow-x"), headings]).toEqual(["100%", "auto", ["Ticket", "What happens", "Owner", "When"]])
 })
 
 test("a tab's panel that the keyboard reaches by Tab draws the app's one focus ring, and nothing takes it off", () => {

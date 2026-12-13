@@ -35,6 +35,7 @@ const pr = defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 
@@ -277,6 +278,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
       supervises: null,
       skills: [],
       components: {},
+      results: [],
       ended: async () => {},
     })
     const keeper = defineRole({ id: "builder", tools: [VIEW, "pr.tidy", "pr.keepBlocks"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })

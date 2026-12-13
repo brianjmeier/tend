@@ -819,7 +819,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     return made.text
   }
 
-  const begin = async (delivery: Delivery, since: number): Promise<Delivered> => {
+  const begin = async (delivery: Delivery, since: number, purpose: "work" | "handoff"): Promise<Delivered> => {
     const told = notice
     const reading = fyis
     const before = putBack
@@ -828,11 +828,17 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     const handOff = told.handOff ?? carried?.notice.handOff ?? null
     const lead = handOff === null ? [] : [await handedOff(handOff, again ? delivery.id : null)]
     const readied = await ready(tendy)
+    if (retiring !== null) {
+      if (purpose === "handoff") return refused({ kind: "invalid" }, UNSETTLED_CONTINUE)
+      queue.unshift(delivery)
+      return QUEUED
+    }
     const rode = carried === null ? [] : [...(carried.notice.words === null ? [] : [carried.notice.words]), ...carried.fyis.map((one) => one.words)]
     const tendSaid = [...(told.words === null ? [] : [told.words]), ...(readied === null ? [] : [readied])]
     const text = [...lead, ...rode, ...tendSaid, ...reading.map((one) => one.words), delivery.words].join("\n\n")
     const answer = await given(text, delivery.files, delivery.pointed, "prompt")
     if (answer.kind === "busy") {
+      if (purpose === "handoff") return refused({ kind: "invalid" }, UNSETTLED_CONTINUE)
       queue.unshift(delivery)
       return QUEUED
     }
@@ -900,7 +906,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     if (armed !== null) return compactArmed(armed)
     const next = queue.shift()
     if (next === undefined) return
-    const answer = await begin(next, stops)
+    const answer = await begin(next, stops, "work")
     if (answer.kind === "refused") queue.unshift(next)
   }
 
@@ -945,7 +951,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       await dispatch()
       return waiting()
     }
-    if (turn === null) return begin(delivery, since)
+    if (turn === null) return begin(delivery, since, "work")
     if (turn.aborted) {
       queue.push(delivery)
       return held("stopping")
@@ -1254,7 +1260,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
           return held("stopping")
         }
         if (turn !== null || closing || compacting || switching !== null || delivering > 0) return refused({ kind: "invalid" }, UNSETTLED_CONTINUE)
-        const answer = await begin(wake, stops)
+        const answer = await begin(wake, stops, "work")
         if (answer.kind === "refused") return answer
         stopped = false
         await dispatch()
@@ -1300,8 +1306,8 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
         if (rested || gone) return { kind: "unasked", why: "the conversation's program has ended" }
         if (stopped) return { kind: "unasked", why: "the conversation was stopped" }
         if (turn !== null || draining !== null || closing || compacting || switching !== null || delivering > 0 || queue.length > 0) return { kind: "unasked", why: UNSETTLED_CONTINUE }
-        const answer = await begin({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null }, stops)
-        if (answer.kind === "refused") return { kind: "unasked", why: answer.refusal.why }
+        const answer = await begin({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null }, stops, "handoff")
+        if (answer.kind !== "started") return { kind: "unasked", why: answer.kind === "refused" ? answer.refusal.why : UNSETTLED_CONTINUE }
         writing = { words: [], done: asked.resolve }
         return null
       })

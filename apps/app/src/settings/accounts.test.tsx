@@ -1,4 +1,4 @@
-import { ringOf } from "../../test-support/dom"
+import { openMenu, ringOf } from "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
@@ -123,12 +123,12 @@ const kept = (start: readonly ProgramAccounts[], signing: Signing) => {
 
 const shown = (calls: AccountCalls) => shownOn(calls, manualClock(0))
 
-const shownOn = async (calls: AccountCalls, clock: ManualClock) => {
+const shownClosed = async (calls: AccountCalls, clock: ManualClock) => {
   const view = await act(async () =>
     render(
       <WordsContext.Provider value={WORDS}>
         <TimersContext.Provider value={clock}>
-          <AccountsSection calls={calls} machine="devbox" where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />
+          <AccountsSection calls={calls} machine="devbox" on={null} where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />
         </TimersContext.Provider>
       </WordsContext.Provider>,
     ),
@@ -137,64 +137,126 @@ const shownOn = async (calls: AccountCalls, clock: ManualClock) => {
   return view
 }
 
+const opener = (name: string): HTMLElement | null => program(name).querySelector("[data-program-row] [aria-expanded]:not([aria-haspopup])")
+
+const openEvery = async (): Promise<void> => {
+  for (const one of [...document.querySelectorAll("[data-program-row] [aria-expanded='false']:not([aria-haspopup])")]) await act(async () => void fireEvent.click(one))
+}
+
+const shownOn = async (calls: AccountCalls, clock: ManualClock) => {
+  const view = await shownClosed(calls, clock)
+  await openEvery()
+  return view
+}
+
 const program = (name: string): HTMLElement => document.querySelector(`[data-account-program="${name}"]`) as HTMLElement
 
-const rowsOf = (name: string): readonly string[] => [...program(name).querySelectorAll("[data-account-row]")].map((one) => [...one.querySelectorAll("[data-said]")].map((part) => part.textContent).join(" | "))
+const wordsIn = (row: Element): readonly string[] => [...row.querySelectorAll("[data-row-label], [data-said], [data-status]")].flatMap((part) => (part.hasAttribute("data-row-label") ? [...part.childNodes].map((node) => node.textContent ?? "") : [part.textContent ?? ""]))
+
+const rowsOf = (name: string): readonly string[] => [...program(name).querySelectorAll("[data-account-row]")].map((one) => wordsIn(one).join(" | "))
+
+const programRowOf = (name: string): string => [...(program(name).querySelector("[data-program-row]") as HTMLElement).querySelectorAll("[data-row-label], [data-row-sub], [data-status]")].map((part) => part.textContent ?? "").join(" | ")
 
 const press = (element: HTMLElement): Promise<void> => act(async () => void fireEvent.click(element))
 
 const key = (element: HTMLElement, name: string): Promise<void> => act(async () => void fireEvent.keyDown(element, { key: name }))
+
+const menuOf = async (row: HTMLElement, name: string): Promise<HTMLElement> => {
+  await act(async () => openMenu(within(row).getByRole("button", { name: `More for ${name}` })))
+  return within(document.body).getByRole("menu", { name: `More for ${name}` })
+}
+
+const chosen = async (row: HTMLElement, name: string, item: string): Promise<void> => {
+  const menu = await menuOf(row, name)
+  await press(within(menu).getByRole("menuitem", { name: item }))
+}
 
 describe("a machine's accounts (from AccountSettings.tsx)", () => {
   test("a spent account with no end, a guessed one among them, says no end is known and names no time", () => {
     expect([spentWords({ window: "spend_limit", until: null, reason: null }, { now: 0, viewer: TEST_VIEWER }), spentWords({ window: "five_hour", until: null, reason: null }, { now: NOW, viewer: TEST_VIEWER })]).toEqual(["spend-limit limit · no end known", "five-hour window · no end known"])
   })
 
-  test("one part per program the machine lists, the machine's own sign-in first on each; a home says its state, a key tag its daily reset, a spent one what it is under, in the person's zone", async () => {
+  test("each program is one row: its name over its accounts' names, how they stand as one status, and its accounts only once the row is pressed", async () => {
+    await shownClosed(kept(STARTING, NO_SIGN_IN).calls, manualClock(0))
+    expect(["claude-code", "work-pi", "opencode"].map(programRowOf)).toEqual([
+      "Claude Code | night | signed out",
+      "Pi | team · spare | 1 needs you",
+      "OpenCode | Runs on the machine's own sign-in",
+    ])
+    expect([document.querySelectorAll("[data-account-row]").length, opener("claude-code")?.getAttribute("aria-expanded"), opener("opencode")]).toEqual([0, "false", null])
+    await press(opener("claude-code")!)
+    expect([rowsOf("claude-code"), opener("claude-code")?.getAttribute("aria-expanded")]).toEqual([["night | account | signed out"], "true"])
+    await press(opener("claude-code")!)
+    expect(rowsOf("claude-code")).toEqual([])
+  })
+
+  test("a program whose accounts are all fine says signed in, or ready for key tags, in the fine tone; two that need you are counted", async () => {
+    const fine: readonly ProgramAccounts[] = [
+      { ...STARTING[0]!, accounts: [{ kind: "own", spent: null }, { kind: "home", name: "day", home: "/tend/homes/claude-code/day", state: "signedIn", spent: null }] },
+      { ...STARTING[1]!, accounts: [{ kind: "own", spent: null }, { kind: "tag", name: "team", reset: null, spent: null }] },
+      { ...STARTING[0]!, program: ProgramName.spelled("two"), shown: "Two", accounts: [{ kind: "own", spent: { window: "signed_out", until: null, reason: null } }, { kind: "home", name: "dusk", home: "/tend/homes/two/dusk", state: "signedOut", spent: null }] },
+    ]
+    await shownClosed(kept(fine, NO_SIGN_IN).calls, manualClock(0))
+    const status = (name: string) => [program(name).querySelector("[data-program-row] [data-status]")?.textContent, program(name).querySelector("[data-program-row] [data-status]")?.getAttribute("data-tone")]
+    expect([status("claude-code"), status("work-pi"), status("two")]).toEqual([["signed in", "fine"], ["ready", "fine"], ["2 need you", "needs"]])
+  })
+
+  test("a program with several accounts counts the one signed out without naming it, and its row names the machine when the page holds several", async () => {
+    const two: readonly ProgramAccounts[] = [{ ...STARTING[0]!, accounts: [{ kind: "own", spent: null }, { kind: "home", name: "day", home: "/tend/homes/claude-code/day", state: "signedIn", spent: null }, { kind: "home", name: "night", home: "/tend/homes/claude-code/night", state: "signedOut", spent: null }] }]
+    await act(async () =>
+      render(
+        <WordsContext.Provider value={WORDS}>
+          <TimersContext.Provider value={manualClock(0)}>
+            <AccountsSection calls={kept(two, NO_SIGN_IN).calls} machine="devbox" on="devbox" where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />
+          </TimersContext.Provider>
+        </WordsContext.Provider>,
+      ),
+    )
+    await waitFor(() => expect(programRowOf("claude-code")).toBe("Claude Code | day · night · on devbox | 1 signed out"))
+  })
+
+  test("opened, a home is its name and its state, a key tag says so with its daily reset, a spent one what it is under, and the machine's own sign-in shows only once it needs you", async () => {
     await shown(kept(STARTING, NO_SIGN_IN).calls)
     expect([rowsOf("claude-code"), rowsOf("work-pi"), rowsOf("opencode")]).toEqual([
-      ["The machine's own sign-in", "night | /tend/homes/claude-code/night | Signed out · until you sign in"],
-      ["The machine's own sign-in", "team | key tag | Resets daily 09:00 Europe/Berlin", "spare | key tag | Set daily reset | budget · frees at 11:00 AM · budget exceeded"],
-      ["The machine's own sign-in"],
+      ["night | account | signed out"],
+      ["team | key tag · resets daily 09:00 Europe/Berlin", "spare | key tag · budget · frees at 11:00 AM | budget exceeded"],
+      [],
     ])
   })
 
-  test("a program that takes a home offers Add account, one that takes a key tag Add key tag, and one that takes none offers nothing and says it runs on its own sign-in", async () => {
+  test("a program that takes a home offers Add account in its ⋯, one that takes a key tag Add key tag, and one that takes none has no ⋯", async () => {
     const view = await shown(kept(STARTING, NO_SIGN_IN).calls)
-    expect([
-      within(program("claude-code")).getByRole("button", { name: "Add account" }),
-      within(program("work-pi")).getByRole("button", { name: "Add key tag" }),
-      within(program("opencode")).queryByRole("button", { name: /^Add/ }),
-      within(program("opencode")).getByText("OpenCode takes no accounts: it runs on the machine's own sign-in.").textContent,
-    ].map((one) => (one === null ? null : typeof one === "string" ? one : one.textContent))).toEqual(["Add account", "Add key tag", null, "OpenCode takes no accounts: it runs on the machine's own sign-in."])
-    expect(view.queryByRole("button", { name: "Remove The machine's own sign-in" })).toBeNull()
+    const items = async (name: string, shown: string) => [...(await menuOf(program(name).querySelector("[data-program-row]") as HTMLElement, shown)).querySelectorAll("[role=menuitem]")].map((one) => one.textContent)
+    expect([await items("claude-code", "Claude Code"), await items("work-pi", "Pi"), within(program("opencode")).queryByRole("button", { name: /^More for/ })]).toEqual([["Add account"], ["Add key tag"], null])
+    expect(view.queryByRole("button", { name: /^Add/ })).toBeNull()
   })
 
   test("Add's name field draws the app's one focus ring and nothing takes it off", async () => {
-    const fake = kept(STARTING, NO_SIGN_IN)
-    await shown(fake.calls)
-    await press(within(program("work-pi")).getByRole("button", { name: "Add key tag" }))
+    await shown(kept(STARTING, NO_SIGN_IN).calls)
+    await chosen(program("work-pi").querySelector("[data-program-row]") as HTMLElement, "Pi", "Add key tag")
     expect(ringOf(within(program("work-pi")).getByRole("textbox", { name: "New Pi key tag name" }))).toEqual([[], false])
   })
 
-  test("Add opens a name field: Enter adds and closes it, Escape closes it and sends nothing", async () => {
+  test("Add opens a name field under a closed program, opening it: Enter adds and closes the field, Escape closes it and sends nothing", async () => {
     const fake = kept(STARTING, NO_SIGN_IN)
-    await shown(fake.calls)
-    await press(within(program("work-pi")).getByRole("button", { name: "Add key tag" }))
+    await shownClosed(fake.calls, manualClock(0))
+    const head = program("work-pi").querySelector("[data-program-row]") as HTMLElement
+    await chosen(head, "Pi", "Add key tag")
     const field = within(program("work-pi")).getByRole("textbox", { name: "New Pi key tag name" })
+    expect(opener("work-pi")?.getAttribute("aria-expanded")).toBe("true")
     await key(field, "Escape")
     expect(within(program("work-pi")).queryByRole("textbox")).toBeNull()
-    await press(within(program("work-pi")).getByRole("button", { name: "Add key tag" }))
+    await chosen(head, "Pi", "Add key tag")
     const again = within(program("work-pi")).getByRole("textbox", { name: "New Pi key tag name" })
     fireEvent.change(again, { target: { value: "night-shift" } })
     await key(again, "Enter")
-    await waitFor(() => expect(rowsOf("work-pi").at(-1)).toBe("night-shift | key tag | Set daily reset"))
+    await waitFor(() => expect(rowsOf("work-pi").at(-1)).toBe("night-shift | key tag"))
     expect([fake.sent, within(program("work-pi")).queryByRole("textbox")]).toEqual([["add work-pi night-shift"], null])
   })
 
   test("a refused name is said in the daemon's words under the field, which stays open with what was typed", async () => {
     await shown(kept(STARTING, NO_SIGN_IN).calls)
-    await press(within(program("claude-code")).getByRole("button", { name: "Add account" }))
+    await chosen(program("claude-code").querySelector("[data-program-row]") as HTMLElement, "Claude Code", "Add account")
     const field = within(program("claude-code")).getByRole("textbox", { name: "New Claude Code account name" }) as HTMLInputElement
     fireEvent.change(field, { target: { value: "../away" } })
     await key(field, "Enter")
@@ -202,49 +264,40 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
     expect(field.value).toBe("../away")
   })
 
-  test("a home's folder stands beside its name in the row's title, a gap between them, and breaks only after a slash when it goes under the name", async () => {
-    await shown(kept(STARTING, NO_SIGN_IN).calls)
-    const title = rowOf("claude-code", "night").querySelector("[data-record-title]") as HTMLElement
-    const parts = [...title.querySelectorAll("[data-said]")]
-    const folder = parts[1] as HTMLElement
-    const breaks = [...folder.childNodes].flatMap((node, at, all) => (node.nodeName === "WBR" ? [all[at - 1]?.textContent ?? ""] : []))
-    expect([parts.map((part) => part.textContent), title.className.includes("gap-"), title.className.includes("flex-wrap")]).toEqual([["night", "/tend/homes/claude-code/night"], true, true])
-    expect(breaks.map((before) => before.endsWith("/"))).toEqual([true, true, true, true])
+  test("a home's folder is said in its ⋯ and nowhere on the page, and no trash press sits outside a menu", async () => {
+    const view = await shown(kept(STARTING, NO_SIGN_IN).calls)
+    const night = rowOf("claude-code", "night")
+    const before = [view.queryByText(/\/tend\/homes/), view.queryAllByRole("button", { name: /^Remove/ }).length]
+    const menu = await menuOf(night, "night")
+    expect([before, within(menu).getByText("/tend/homes/claude-code/night").textContent]).toEqual([[null, 0], "/tend/homes/claude-code/night"])
   })
 
-  test("a home's folder never breaks inside a part between two slashes, at a hyphen or anywhere else", async () => {
-    await shown(kept(STARTING, NO_SIGN_IN).calls)
-    const folder = rowOf("claude-code", "night").querySelectorAll("[data-record-title] [data-said]")[1] as HTMLElement
-    const parts = [...folder.querySelectorAll("[data-folder-part]")]
-    expect([parts.map((part) => part.textContent), parts.every((part) => part.className.includes("whitespace-nowrap")), folder.className.includes("overflow-wrap:anywhere")]).toEqual([["tend", "homes", "claude-code", "night"], true, false])
-  })
-
-  test("a home marked signed out says it once, with what it waits for; a home signed out with no mark says signed out once", async () => {
+  test("a home marked signed out and a home signed out with no mark each say signed out once, as a status that needs you", async () => {
     const start = STARTING.map((one) => (one.program === CLAUDE ? { ...one, accounts: [...one.accounts, { kind: "home" as const, name: "dawn", home: "/tend/homes/claude-code/dawn", state: "signedOut" as const, spent: null }] } : one))
     await shown(kept(start, NO_SIGN_IN).calls)
-    const said = (row: HTMLElement) => [...row.querySelectorAll("[data-said]")].map((part) => part.textContent ?? "").filter((words) => /signed out/i.test(words))
-    expect([said(rowOf("claude-code", "night")), said(rowOf("claude-code", "dawn"))]).toEqual([["Signed out · until you sign in"], ["signed out"]])
+    const said = (row: HTMLElement) => [...row.querySelectorAll("[data-said], [data-status]")].map((part) => [part.textContent ?? "", part.getAttribute("data-tone")]).filter(([words]) => /signed out/i.test(words ?? ""))
+    expect([said(rowOf("claude-code", "night")), said(rowOf("claude-code", "dawn"))]).toEqual([[["signed out", "needs"]], [["signed out", "needs"]]])
   })
 
-  test("a signed-out account in a folder of its own offers Sign in on its row, and no command to copy or sentence to run it by hand", async () => {
+  test("a signed-out account in a folder of its own offers Sign in on its row, with the key glyph, and no command to copy or sentence to run it by hand", async () => {
     const view = await shown(kept(STARTING, NO_SIGN_IN).calls)
-    const night = within(program("claude-code").querySelector(`[data-account-row="claude-code/night"]`) as HTMLElement)
-    expect(night.getByRole("button", { name: "Sign in" })).toBeDefined()
+    const night = within(rowOf("claude-code", "night"))
+    expect(night.getByRole("button", { name: "Sign in" }).querySelector("[data-glyph='key']")).not.toBeNull()
     expect([night.queryByRole("button", { name: "Copy" }), night.queryByText(/\/bin\/claude/), within(view.container).queryAllByText(/^To sign /).length]).toEqual([null, null, 0])
   })
 
-  test("the trash press removes an account and the list is read again", async () => {
+  test("Remove in an account's ⋯ removes it and the list is read again", async () => {
     const fake = kept(STARTING, NO_SIGN_IN)
     await shown(fake.calls)
-    await press(within(program("claude-code").querySelector(`[data-account-row="claude-code/night"]`) as HTMLElement).getByRole("button", { name: "Remove night" }))
-    await waitFor(() => expect(rowsOf("claude-code")).toEqual(["The machine's own sign-in"]))
+    await chosen(rowOf("claude-code", "night"), "night", "Remove")
+    await waitFor(() => expect(rowsOf("claude-code")).toEqual([]))
     expect(fake.sent).toEqual(["remove claude-code night"])
   })
 
-  test("a key tag's daily reset opens with its time and zone, Save sets it, No daily reset clears it, the time is picked as a time of day and the zone from the platform's zones, never typed", async () => {
+  test("a key tag's daily reset opens from its ⋯ with its time and zone, Save sets it, No daily reset clears it, the time is picked as a time of day and the zone from the platform's zones, never typed", async () => {
     const fake = kept(STARTING, NO_SIGN_IN)
     await shown(fake.calls)
-    await press(within(program("work-pi")).getByRole("button", { name: "Set daily reset" }))
+    await chosen(rowOf("work-pi", "spare"), "spare", "Set daily reset")
     const panel = within(program("work-pi").querySelector("[data-account-schedule]") as HTMLElement)
     expect(panel.getByText("Budget resets daily at")).toBeDefined()
     const at = panel.getByLabelText("spare resets daily at") as HTMLInputElement
@@ -258,16 +311,16 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
     await press(within(zones).getAllByRole("option")[0]!)
     expect([document.querySelector('[role="dialog"]'), Intl.supportedValuesOf("timeZone").includes("Asia/Tokyo"), panel.getByRole("button", { name: "Asia/Tokyo" }).textContent]).toEqual([null, true, "Asia/Tokyo"])
     await press(panel.getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(rowsOf("work-pi")[2]).toBe("spare | key tag | Resets daily 06:30 Asia/Tokyo | budget · frees at 11:00 AM · budget exceeded"))
-    await press(within(program("work-pi")).getByRole("button", { name: "Resets daily 09:00 Europe/Berlin" }))
+    await waitFor(() => expect(rowsOf("work-pi")[1]).toBe("spare | key tag · resets daily 06:30 Asia/Tokyo · budget · frees at 11:00 AM | budget exceeded"))
+    await chosen(rowOf("work-pi", "team"), "team", "Resets daily 09:00 Europe/Berlin")
     await press(within(program("work-pi").querySelector("[data-account-schedule]") as HTMLElement).getByRole("button", { name: "No daily reset" }))
-    await waitFor(() => expect(rowsOf("work-pi")[1]).toBe("team | key tag | Set daily reset"))
+    await waitFor(() => expect(rowsOf("work-pi")[0]).toBe("team | key tag"))
     expect(fake.sent).toEqual(["schedule work-pi spare 06:30 Asia/Tokyo", "schedule work-pi team none"])
   })
 
   test("a list the machine does not answer says why, as a sentence", async () => {
     const calls: AccountCalls = { ...kept(STARTING, NO_SIGN_IN).calls, list: async () => refusal("machine", "the link to devbox is down, so it got no answer") }
-    const view = await act(async () => render(<AccountsSection calls={calls} machine="devbox" where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />))
+    const view = await act(async () => render(<AccountsSection calls={calls} machine="devbox" on={null} where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />))
     await waitFor(() => expect(view.getByRole("alert").textContent).toBe("The link to devbox is down, so it got no answer."))
   })
 })
@@ -310,7 +363,10 @@ const SIGNING_IN: readonly ProgramAccounts[] = [
 
 const rowOf = (program: string, name: string): HTMLElement => document.querySelector(`[data-account-row="${program}/${name}"]`) as HTMLElement
 
-const signInPress = (program: string, name: string): HTMLElement | null => within(rowOf(program, name)).queryByRole("button", { name: "Sign in" })
+const signInPress = (program: string, name: string): HTMLElement | null => {
+  const row = rowOf(program, name)
+  return row === null ? null : within(row).queryByRole("button", { name: "Sign in" })
+}
 
 const pageCode = (started: SignInStarted["code"]): Signing["started"] => () => ({ key: "k-1", page: { kind: "anywhere", url: started.kind === "shown" ? DEVICE_PAGE : PAGE }, code: started })
 
@@ -346,7 +402,7 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
     expect([link.getAttribute("href"), link.getAttribute("target"), link.querySelector("svg") !== null]).toEqual([PAGE, "_blank", true])
     fireEvent.change(panel.getByLabelText("Code from the sign-in page"), { target: { value: "good-code" } })
     await press(panel.getByRole("button", { name: "Finish signing in" }))
-    await waitFor(() => expect(rowsOf("claude-code")[1]).toBe("night | /tend/homes/claude-code/night | signed in"))
+    await waitFor(() => expect(rowsOf("claude-code")[1]).toBe("night | account | signed in"))
     expect([fake.sent, panel.queryByRole("link"), signInPress("claude-code", "night")]).toEqual([["sign in claude-code night", "finish k-1 good-code"], null, null])
   })
 
@@ -391,7 +447,7 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
     expect([said, panel.queryByRole("textbox"), panel.queryByLabelText("Code from the sign-in page"), panel.getByRole("link", { name: "Open the sign-in page" }).getAttribute("href")]).toEqual(["Enter the code ABCD-12345 on that page; this row reads signed in once you have.", null, null, DEVICE_PAGE])
     finished = true
     await waited(clock)
-    await waitFor(() => expect(rowsOf("work-device")[1]).toBe("box | /tend/homes/work-device/box | signed in"))
+    await waitFor(() => expect(rowsOf("work-device")[0]).toBe("box | account | signed in"))
     expect(panel.queryByRole("link")).toBeNull()
   })
 
@@ -452,12 +508,13 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
       render(
         <WordsContext.Provider value={WORDS}>
           <TimersContext.Provider value={manualClock(0)}>
-            <AccountsSection calls={fake.calls} machine="devbox" where={{ kind: "here" }} now={NOW} viewer={TEST_VIEWER} />
+            <AccountsSection calls={fake.calls} machine="devbox" on={null} where={{ kind: "here" }} now={NOW} viewer={TEST_VIEWER} />
           </TimersContext.Provider>
         </WordsContext.Provider>,
       ),
     )
     await waitFor(() => expect(document.querySelector("[data-account-program]")).not.toBeNull())
+    await openEvery()
     await press(signInPress("claude-code", "night")!)
     expect(within(rowOf("claude-code", "night")).getByRole("link", { name: "Open the sign-in page" }).getAttribute("href")).toBe("http://127.0.0.1:54545/callback")
   })

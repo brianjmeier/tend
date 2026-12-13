@@ -1,10 +1,11 @@
-import { decodeWith, flag, list, nullable, outcomeOf, refusal, refusesNothing, struct, text, whole, words, type Json, type Outcome, type SettingDeclaration, type Tend } from "tend"
+import { decodeWith, filledSince, flag, list, nullable, outcomeOf, refusal, refusesNothing, struct, text, whole, words, type Json, type Outcome, type SettingDeclaration, type Tend } from "tend"
 
-import { client, type Client } from "../github/client"
+import { client, faultWords, type Client } from "../github/client"
 import { loginKey, sameLogin, tends, type Author, type CheckSeen, type PrFacts, type Review } from "../github/facts"
 import { reviewsBy } from "../github/pulls"
 import type { Tended } from "./tender"
 import { askedSince, BOT_NUDGE, short } from "./landing"
+import { madeSinceHead } from "./owes"
 import { fresh, readRefusal, type PrRef, type Refused } from "./reads"
 import { change, readRecord, type PrRecord } from "./record"
 import { blank, commentsPath, invalid, lost, sentOnce, urlOf, wrote, wroteRefusal, type Wrote } from "./send"
@@ -103,7 +104,8 @@ type Due = Omit<PrFacts, "comments" | "threads" | "reviews">
 
 type BotSeen = { readonly whole: boolean; readonly heads: readonly string[] }
 
-type Slot = { readonly at: number; readonly sent: boolean }
+type Uncertain = { readonly before: readonly string[]; readonly body: string }
+type Slot = { readonly at: number; readonly sent: boolean; readonly uncertain: Uncertain | null }
 
 export type Asks = { readonly head: string; readonly slots: readonly Slot[] }
 
@@ -111,7 +113,9 @@ const ASKS_PREFIX = "bot-asks:"
 
 const asksKey = (ref: PrRef): string => `${ASKS_PREFIX}${ref.owner.toLowerCase()}/${ref.repo.toLowerCase()}#${ref.number}`
 
-const keptAsks = nullable(struct<Asks>({ head: text, slots: list(struct<Slot>({ at: whole, sent: flag })) }))
+const uncertain = struct<Uncertain>({ before: list(text), body: text })
+const keptSlot = filledSince({ uncertain: null }, struct<Slot>({ at: whole, sent: flag, uncertain: nullable(uncertain) }))
+const keptAsks = nullable(struct<Asks>({ head: text, slots: list(keptSlot) }))
 
 type Moved<T> = { readonly kind: "moved"; readonly value: T } | Refused
 
@@ -142,7 +146,32 @@ const changeAsks = async <T>(tend: Pick<Tend, "store">, ref: PrRef, move: (asks:
 
 const slotsAt = (asks: Asks | null, head: string): readonly Slot[] => (asks !== null && asks.head === head ? asks.slots : [])
 
-const lastAskYoung = (slots: readonly Slot[], now: number): boolean => slots.length > 0 && now - (slots.at(-1)?.at ?? now) < RETRY_AFTER_MS
+const lastWaitedOn = (slots: readonly Slot[]): Slot | null => slots.filter((one) => one.uncertain === null).at(-1) ?? null
+
+const lastAskYoung = (slots: readonly Slot[], now: number): boolean => {
+  const last = lastWaitedOn(slots)
+  return last !== null && now - last.at < RETRY_AFTER_MS
+}
+
+const secondOf = (at: number): number => Math.floor(at / 1000) * 1000
+
+const seenSent = (asks: Asks | null, facts: PrFacts, ask: string): Asks | null => {
+  if (asks === null || asks.head !== facts.head || facts.tend === null) return asks
+  const evidence = facts.comments.filter((one) => tends(facts, one.by) && one.body.trim() === ask && madeSinceHead(facts, one.at))
+  const slots = asks.slots.map((slot, index): Slot => {
+    const pending = slot.uncertain
+    if (pending === null || pending.body !== ask) return slot
+    const next = asks.slots[index + 1]
+    const matched = evidence.find((comment) => {
+      if (comment.at === null || pending.before.includes(comment.id)) return false
+      const at = Date.parse(comment.at)
+      return at >= secondOf(slot.at) && (next === undefined || at < secondOf(next.at))
+    })
+    if (!matched || matched.at === null) return slot
+    return { at: Math.max(slot.at, Date.parse(matched.at)), sent: true, uncertain: null }
+  })
+  return { head: asks.head, slots }
+}
 
 const othersGreen = (checks: readonly CheckSeen[], bot: string): boolean => checks.every((one) => one.ci === "green" || (one.by !== null && sameLogin(one.by, bot)))
 
@@ -186,8 +215,10 @@ const theBot = (bot: string) => (one: Review): boolean => one.by.bot && sameLogi
 
 const botHeads = (reviews: readonly Review[], bot: string): readonly string[] => reviews.filter(theBot(bot)).flatMap((one) => (one.head === null ? [] : [one.head]))
 
+const BOT_REVIEWS_WITHIN_MS = 15_000
+
 const seenOf = async (github: Client, ref: PrRef, facts: PrFacts, bot: string): Promise<{ readonly kind: "seen"; readonly seen: BotSeen } | Refused> => {
-  const read = await reviewsBy(github, ref, ref.number, loginKey(bot))
+  const read = await github.within(BOT_REVIEWS_WITHIN_MS, (bounded) => reviewsBy(bounded, ref, ref.number, loginKey(bot)))
   if (read.kind === "fault") return readRefusal(ref, read.fault)
   return { kind: "seen", seen: { whole: read.value.whole && (read.value.reviews.some(theBot(bot)) || facts.whole), heads: botHeads([...read.value.reviews, ...facts.reviews], bot) } }
 }
@@ -206,8 +237,8 @@ const resolvingOf = (facts: PrFacts, record: PrRecord, resolve: string): boolean
 const botNext = (facts: PrFacts, seen: BotSeen, asks: Asks | null, bot: string, now: number, afterMs: number, resolving: boolean): BotNext => {
   if (seen.heads.includes(facts.head)) return { kind: "reviewed" }
   const slots = slotsAt(asks, facts.head)
-  const last = slots.at(-1)?.at ?? null
-  if (last !== null && lastAskYoung(slots, now)) return { kind: "young", asked: slots.length, ms: last + RETRY_AFTER_MS - now }
+  const last = lastWaitedOn(slots)
+  if (last !== null && lastAskYoung(slots, now)) return { kind: "young", asked: slots.length, ms: last.at + RETRY_AFTER_MS - now }
   if (slots.length >= MOST_ASKS) return resolving && resolveDue(facts, seen, asks, bot, now) ? { kind: "resolves", asked: slots.length } : { kind: "used", asked: slots.length }
   return { kind: "asks", asked: slots.length, stop: askGates(facts, seen, bot, now, afterMs) }
 }
@@ -222,7 +253,7 @@ export const botLookOf = async (tend: Tend, ref: PrRef, facts: PrFacts, record: 
   const afterMs = afterMsOf(tend)
   if (bot === null || afterMs === null) return null
   const asks = await readAsks(tend, ref)
-  return botLookAt(facts, record, bot, asks.kind === "moved" ? asks.value : null, tend.world.clock.now(), afterMs, settingOf(tend, BOT_NUDGE))
+  return botLookAt(facts, record, bot, asks.kind === "moved" ? seenSent(asks.value, facts, settingOf(tend, BOT_ASK)) : null, tend.world.clock.now(), afterMs, settingOf(tend, BOT_NUDGE))
 }
 
 export const settingOf = (tend: Tend, id: string): string => {
@@ -232,13 +263,15 @@ export const settingOf = (tend: Tend, id: string): string => {
 
 const nothing = (ref: PrRef, why: string): Wrote => wrote({ posted: null, done: `#${ref.number}: ${why}; nothing was posted` })
 
-const claimed = (asks: Asks | null, head: string, now: number): Asks => ({ head, slots: [...slotsAt(asks, head), { at: now, sent: false }] })
+const claimed = (asks: Asks | null, head: string, now: number): Asks => ({ head, slots: [...slotsAt(asks, head), { at: now, sent: false, uncertain: null }] })
 
-const sentAt = (slot: Slot, now: number): Slot => ({ at: slot.at, sent: slot.sent || slot.at === now })
-
-const marked = (asks: Asks | null, head: string, now: number): Asks | null => (asks !== null && asks.head === head ? { head, slots: asks.slots.map((one) => sentAt(one, now)) } : asks)
-
-const released = (asks: Asks | null, head: string, now: number): Asks | null => (asks !== null && asks.head === head ? { head, slots: asks.slots.filter((one) => one.at !== now) } : asks)
+const settledClaim = (asks: Asks | null, head: string, now: number, result: Slot | null): Asks | null => {
+  if (asks === null || asks.head !== head) return asks
+  const last = asks.slots.at(-1)
+  if (!last || last.at !== now || last.sent || last.uncertain !== null) return asks
+  const earlier = asks.slots.slice(0, -1)
+  return { head, slots: result === null ? earlier : [...earlier, result] }
+}
 
 const ASK_WHAT = "the comment asking the review bot for a review"
 
@@ -250,6 +283,8 @@ export const askBot = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   if (bot === null) return invalid(`${BOT_ASK} does not name one review bot with @; the person sets it in settings`)
   if (afterMs === null) return invalid(`the value chosen for ${NUDGE_AFTER} is not one of ${NUDGE_AFTER_MINUTES.join(", ")}; choose it again in settings`)
   const github = client(tend)
+  const snapshot = await readAsks(tend, ref)
+  if (snapshot.kind === "refused") return snapshot
   const before = await fresh(github, ref)
   if (before.kind !== "found") return before
   const facts = before.facts
@@ -258,7 +293,9 @@ export const askBot = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   const now = tend.world.clock.now()
   const stop = askGates(facts, seen.seen, bot, now, afterMs)
   if (stop !== null) return nothing(ref, stop)
-  const claim = await changeAsks(tend, ref, (asks) => {
+  const claim = await changeAsks(tend, ref, (kept) => {
+    if (JSON.stringify(snapshot.value) !== JSON.stringify(kept)) return { asks: kept, value: "the asks changed while this pull request was being read" }
+    const asks = seenSent(kept, facts, ask)
     const why = askCount(facts.head, slotsAt(asks, facts.head), now)
     return why === null ? { asks: claimed(asks, facts.head, now), value: null } : { asks, value: why }
   })
@@ -266,12 +303,17 @@ export const askBot = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   if (claim.value !== null) return nothing(ref, claim.value)
   const sent = await sentOnce(tend, github, (within) => within.rest("POST", commentsPath(ref), { body: ask }))
   if (sent.kind === "read") {
-    const sentMarked = await changeAsks(tend, ref, (asks) => ({ asks: marked(asks, facts.head, now), value: null }))
+    const sentMarked = await changeAsks(tend, ref, (asks) => ({ asks: settledClaim(asks, facts.head, now, { at: now, sent: true, uncertain: null }), value: null }))
     const done = `Asked the review bot for a review on #${ref.number} at ${short(facts.head)}`
     return wrote({ posted: urlOf(sent.value), done: sentMarked.kind === "refused" ? `${done}; it could not be kept as taken by GitHub, so it counts toward three asks and not toward the resolve` : done })
   }
-  if (lost(sent.fault)) return wroteRefusal(sent.fault, ref, ASK_WHAT)
-  const given = await changeAsks(tend, ref, (asks) => ({ asks: released(asks, facts.head, now), value: null }))
+  if (lost(sent.fault) || sent.fault.kind === "decode") {
+    const uncertain = { before: facts.comments.map((one) => one.id), body: ask }
+    const kept = await changeAsks(tend, ref, (asks) => ({ asks: settledClaim(asks, facts.head, now, { at: now, sent: false, uncertain }), value: null }))
+    if (kept.kind === "refused") return kept
+    return wrote({ posted: null, uncertain: `${faultWords(sent.fault)}, so ${ASK_WHAT} may or may not be on #${ref.number}. It counts toward three asks and starts no wait: the next ask looks for it on the pull request first, and posts again only if GitHub shows no such comment` })
+  }
+  const given = await changeAsks(tend, ref, (asks) => ({ asks: settledClaim(asks, facts.head, now, null), value: null }))
   return given.kind === "refused" ? given : wroteRefusal(sent.fault, ref, ASK_WHAT)
 }
 
@@ -283,7 +325,7 @@ const lookOf = async (tend: Tend, ref: PrRef, facts: PrFacts, bot: string): Prom
   const seen = await seenOf(client(tend), ref, facts, bot)
   if (seen.kind === "refused") return seen
   const asks = await readAsks(tend, ref)
-  return asks.kind === "refused" ? asks : { kind: "looked", seen: seen.seen, asks: asks.value }
+  return asks.kind === "refused" ? asks : { kind: "looked", seen: seen.seen, asks: seenSent(asks.value, facts, settingOf(tend, BOT_ASK)) }
 }
 
 const resolveOn = (facts: PrFacts, record: PrRecord, looked: Exclude<Looked, Refused>, bot: string, resolve: string, now: number): boolean =>

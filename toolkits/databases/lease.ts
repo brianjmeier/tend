@@ -176,7 +176,8 @@ export const asked = (before: Lease | null, ask: Ask): Lease => {
   const waiting: State = { kind: "asked", building: false, since: ask.at, lookedAt: ask.at, toldStuck: false }
   const fresh: Lease = { tendy: ask.tendy, needs: ask.needs, wanted: ask.wanted, built: null, block: null, workdir: ask.workdir, envFile: null, usedAt: ask.at, touchedAt: ask.at, kept: false, asking: null, askedTimes: 0, sparedUntil: 0, state: waiting }
   if (before === null) return fresh
-  if (before.state.kind === "failed" || before.state.kind === "leaving") return { ...fresh, built: before.built, block: before.block, workdir: before.workdir, envFile: before.envFile, kept: before.kept }
+  if (before.state.kind === "leaving") return before
+  if (before.state.kind === "failed") return { ...fresh, block: before.block, workdir: before.workdir, envFile: before.envFile, kept: before.kept }
   const same = before.wanted === ask.wanted && before.needs === ask.needs
   if (same && before.state.kind === "stopped") return { ...before, usedAt: ask.at, touchedAt: ask.at, asking: null, state: waiting }
   if (same) return before
@@ -269,7 +270,7 @@ const envWords = (env: EnvWrite): readonly string[] => {
 const seededWords = (seeded: readonly string[] | null): readonly string[] => (seeded === null ? [] : [`It is seeded with ${seeded.join(" ")}: do not seed it again.`])
 
 export const readyLetter = (connect: Connect, env: EnvWrite, seeded: readonly string[] | null): string =>
-  [`Your ${connect.needs} database is ready.\n${connectWords(connect)}`, [...envWords(env), ...seededWords(seeded)].join("\n"), "databases.held answers it again whenever you need it."].filter((part) => part !== "").join("\n\n")
+  [`Your ${connect.needs} database is ready.\n${connectWords(connect)}`, [...envWords(env), ...seededWords(seeded)].join("\n"), "Check any environment files you generated against these ports before using them. databases.held answers it again whenever you need it."].filter((part) => part !== "").join("\n\n")
 
 export type Mend = { readonly kind: "yours" } | { readonly kind: "the person's"; readonly machine: string }
 

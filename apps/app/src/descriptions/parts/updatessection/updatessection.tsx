@@ -1,25 +1,35 @@
 import { UpdatesSection } from "../../../../../../packages/kit/src/parts/updatessection/updatessection"
+import type { Choice } from "../../../../../../packages/view/src/index"
+import { useEvery } from "../../../kit/timers"
+import { useBuildOn } from "../../../settings/daemon-row"
 import { SettingsCard } from "../../../settings/group"
 import { UpdateSettings } from "../../../updates/update-settings"
-import type { UpdatesPort } from "../../../updates/updates"
+import { machinesRunningOf, type UpdatesPort } from "../../../updates/updates"
+import { useMachineLinks } from "../../../use-machine-links"
+import type { SectionCalls } from "../../settings-port"
 import { drawn } from "../drawing"
 import { InSettings } from "../settings/opened"
 import { SettingsSection } from "../settingspage/settingspage"
 
-function Updates({ port }: { readonly port: UpdatesPort }) {
+const HEARD_ONCE = (): boolean => false
+
+function Updates({ port, sections, machines, here }: { readonly port: UpdatesPort; readonly sections: SectionCalls; readonly machines: readonly Choice<string>[]; readonly here: string | null }) {
+  const { links } = useMachineLinks(sections.links, useEvery(), here, HEARD_ONCE)
+  const ours = useBuildOn(sections.daemon, here)
+  const nameOf = (machine: string): string => machines.find((one) => one.value === machine)?.label ?? machine
   return (
     <SettingsCard>
-      <UpdateSettings port={port} />
+      <UpdateSettings port={port} machines={machinesRunningOf(ours, links.map((one) => ({ name: nameOf(one.machine), build: one.build })))} />
     </SettingsCard>
   )
 }
 
 export const DrawnUpdatesSection = drawn(UpdatesSection, () => (
   <InSettings>
-    {({ port }) =>
+    {({ port, at, here }) =>
       port.updates === null ? null : (
-        <SettingsSection kind="updates">
-          <Updates port={port.updates} />
+        <SettingsSection kind="updates" named="seen" note={null}>
+          <Updates port={port.updates} sections={port.sections} machines={at.facts.machines} here={here} />
         </SettingsSection>
       )
     }

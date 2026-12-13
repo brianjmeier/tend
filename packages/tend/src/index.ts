@@ -19,14 +19,14 @@ export { expandToJsonSchema } from "./tool-schema"
 export type { Trouble } from "./trouble"
 export type { Offered, OfferedCall, OfferedOption } from "./offer"
 export type { BoardRead, CallsRead, ItsTendyWords, PublishedSource, CodeHere, DrawnWords, Host, ListenerText, Look, Opening, Opened, Place, ReadingHere, RefusedRead, SettingRead, StartAsked, SettingValue, Store, Tend, TroublesRead, WorktreeHere, WorktreeLeaving, WorktreeMove, Written } from "./tend"
-export { asItsTendy, BESIDE_NEEDS_A_TENDY, GIVEN_BY_A_TENDY, hear, HOME_STANDS_IN_NO_GARDEN, openTend, parsePlace, PLACES, placeWords, OUTCOME_AT_MOST, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, unseenBoardWords, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, RUN_BY_A_TOOLKIT, runRuling, runThen, runWhen, TOOL_DEADLINE_MS } from "./tend"
+export { asItsTendy, BESIDE_NEEDS_A_TENDY, GIVEN_BY_A_TENDY, hear, HOME_STANDS_IN_NO_GARDEN, openTend, parsePlace, PLACES, placeWords, OUTCOME_AT_MOST, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, resultRefusal, unseenBoardWords, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, RUN_BY_A_TOOLKIT, runRuling, runThen, runWhen, TOOL_DEADLINE_MS } from "./tend"
 export { runTool } from "./run"
 export { ToolName, CallName, callName, ListenerId, PublishedName, sourceName, ToolkitId, toolkitOf } from "./ids"
 export { briefNames } from "./work"
 export { admission, admit, listing, reachTendy } from "./admission"
 export type { Reach } from "./admission"
 export type { LastLook, ListenerHeld, ListenerSource } from "./work"
-export { actsFor, ambiguousTendy, FYI_SAYS_SOMETHING, callHash, coveredBy, findMailed, gardenCalled, findTendy, gardenHolds, gardensAbove, getTendy, inReach, nameKey, peersOf, personCaller, seenBy, standsIn, supervisorCaller, supervisorsOver, tendiesNamed, tendyCaller, toolkitCaller, treeBelow, weigh } from "./ports"
+export { tendyAbove, actsFor, ambiguousTendy, FYI_SAYS_SOMETHING, callHash, coveredBy, findMailed, gardenCalled, findTendy, gardenHolds, gardensAbove, getTendy, inReach, nameKey, peersOf, personCaller, seenBy, seenFrom, standsIn, supervisorCaller, supervisorsOver, tendiesNamed, tendyCaller, toolkitCaller, treeBelow, weigh } from "./ports"
 export type {
   Admission,
   Admit,

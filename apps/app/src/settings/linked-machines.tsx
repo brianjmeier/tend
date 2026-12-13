@@ -36,13 +36,13 @@ function StageWords({ stage }: { readonly stage: LinkStage | null }) {
 function StageLine({ stage }: { readonly stage: LinkStage | null }) {
   if (stage?.kind === "connecting")
     return (
-      <p role="status" className="m-0 break-words pb-1 pl-[24px] text-meta text-muted">
+      <p role="status" className="m-0 break-words pb-1 row-inset-6 text-meta text-muted">
         {stage.words}
       </p>
     )
   if (stage?.kind === "failed")
     return (
-      <p role="alert" className="m-0 break-words pb-1 pl-[24px] text-meta text-red">
+      <p role="alert" className="m-0 break-words pb-1 row-inset-6 text-meta text-red">
         {stage.words}
       </p>
     )
@@ -70,7 +70,7 @@ function MachineRow({ row, onRemove }: { readonly row: LinkedRow; readonly onRem
       </div>
       <StageLine stage={row.stage} />
       {row.handOff === null ? null : (
-        <p role="alert" className="m-0 break-words pb-1 pl-[24px] text-meta text-red">
+        <p role="alert" className="m-0 break-words pb-1 row-inset-6 text-meta text-red">
           {row.handOff}
         </p>
       )}

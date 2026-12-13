@@ -68,6 +68,26 @@ describe("whether a pull request may land", () => {
     ])
   })
 
+  test("a dismissal it cannot count says what the facts prove and the one way left, never that a person could still dismiss it", () => {
+    const reviews = [reviewed("R1", ana, "APPROVED", HEAD), reviewed("R2", kim, "DISMISSED", OLD_HEAD)]
+    const why = (by: Author | null): string => whyOf(handFacts({ reviews, dismissals: [dismissed("R2", by)] }), "changesAnswered")
+    expect([why(person(TEND)), why(bot("merge-bot")), why(null)]).toEqual([
+      `@kim's change request was dismissed as @${TEND}, the login Tend works as here, so Tend cannot tell that dismissal from its own and never counts it: Tend may not clear a change request for itself. A dismissed review cannot be dismissed again, so it stands until @kim approves`,
+      "@kim's change request was dismissed by the bot @merge-bot, not a person, so it stands until @kim approves",
+      "GitHub does not say who dismissed @kim's change request, so it stands until @kim approves",
+    ])
+    expect(why(person("lee"))).toBe("no change request stands")
+    const unknown = handFacts({ tend: null, reviews, dismissals: [dismissed("R2", person("lee"))] })
+    expect(whyOf(unknown, "changesAnswered")).toContain("GitHub did not identify Tend's login")
+  })
+
+  test("a change request never dismissed and one dismissed as Tend each say their own way out", () => {
+    const reviews = [reviewed("R1", ana, "APPROVED", HEAD), reviewed("R2", kim, "DISMISSED", OLD_HEAD), reviewed("R3", person("lee"), "CHANGES_REQUESTED", OLD_HEAD)]
+    expect(whyOf(handFacts({ reviews, dismissals: [dismissed("R2", person(TEND))] }), "changesAnswered")).toBe(
+      `@lee requested changes: it stands until they approve or a person dismisses it; @kim's change request was dismissed as @${TEND}, the login Tend works as here, so Tend cannot tell that dismissal from its own and never counts it: Tend may not clear a change request for itself. A dismissed review cannot be dismissed again, so it stands until @kim approves`,
+    )
+  })
+
   test("Tend's hand is told only by the login GitHub names as Tend's: a reviewer who is not that login counts", () => {
     expect(shut(handFacts({ tend: "another-agent", reviews: [reviewed("R1", person(TEND), "APPROVED", HEAD)] }))).toEqual([])
   })

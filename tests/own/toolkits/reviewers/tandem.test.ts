@@ -4,30 +4,28 @@ import { getTendy, type Json, type TendyId } from "tend"
 
 import { RegionId } from "../../../../packages/protocol/src/index"
 import { ok } from "../../../../toolkits/github/fixtures"
+import { CHANGES_NEED_FINDINGS, otherReviewWords } from "../../../../toolkits/review/index"
 import { commented } from "../../../../toolkits/garden/voice"
 import draftChecker from "../../roles/draft-checker"
-import { CHECKED_MS, CHECKER_ROLE } from "./index"
+import { CHECKED_MS, CHECKER_ROLE, waitsWords } from "./index"
 import { CHECKED_WITHIN_MS } from "./checking"
-import { COMMENTS, drafting, headOf, idOf, judgeAll, KIM, lastReader, LINK, LOOKED, opened, readerStarts, refusal, reviewerOn, REVIEWS, reviewsSent, checkedPosts, shownAt } from "./fixtures"
+import { leave, COMMENTS, drafting, headOf, idOf, judgeAll, KIM, lastReader, LINK, LOOKED, opened, oursAt, readerStarts, refusal, reviewerOn, REVIEWS, reviewsSent, checkedPosts, shownAt, shownAtWith } from "./fixtures"
 import { CHECK_A_FINDING } from "../../roles/draft-checker"
 import {
   allDroppedLetter,
-  BEING_CHECKED,
   CHECKED_BEFORE,
   CLOSED_ENDS,
   CHECKED_FIRST,
   CHECKING_OVER,
-  DRAFT_HELD,
   DRAFT_HELD_GROUP,
   heldLine,
-  NO_FINDING,
+  notPostedLetter,
   notJudgedWithin,
   READER_ENDED,
   READER_REFUSED,
   reviewedAbout,
   unchangedLineWords,
   unchangedPathWords,
-  uncitedWords,
 } from "./words"
 
 const FINDING = "src/kettle.ts:1 hot is never cooled."
@@ -57,15 +55,14 @@ const cardOf = (g: Awaited<ReturnType<typeof reviewerOn>>["g"], reviewer: string
 
 const ready = reviewerOn
 
-describe("code refuses a finding that cites no changed line, in the call that posts it", () => {
+describe("code refuses a finding off the changed lines, in the review.post that leaves it", () => {
   test.each([
-    ["a finding that cites nothing", "abc1234\nThe kettle boils dry.", `invalid: ${uncitedWords("The kettle boils dry.")}`],
-    ["a finding on a file the pull request does not change", "abc1234\nsrc/stove.ts:3 is hot.", `invalid: ${unchangedPathWords("src/stove.ts:3 is hot.", "src/stove.ts")}`],
-    ["a finding on a line no hunk shows", "abc1234\nsrc/kettle.ts:9 leaks.", `invalid: ${unchangedLineWords("src/kettle.ts:9 leaks.", "src/kettle.ts", 9)}`],
-    ["an ask for changes that names no finding", "src/kettle.ts:1 boils dry.", `invalid: ${NO_FINDING}`],
+    ["a finding on a file the pull request does not change", "abc1234\nsrc/stove.ts:3 is hot.", `invalid: ${unchangedPathWords("is hot.", "src/stove.ts")}`],
+    ["a finding on a line no hunk shows", "abc1234\nsrc/kettle.ts:9 leaks.", `invalid: ${unchangedLineWords("leaks.", "src/kettle.ts", 9)}`],
+    ["a request for changes that names no finding", "src/kettle.ts:1 boils dry.", `invalid: ${CHANGES_NEED_FINDINGS}`],
   ] as const)("%s is refused, nothing posts and no reader starts", async (_name, words, refused) => {
     const { g, as } = await ready()
-    const asked = await drafting(g, as, "ask for changes", words)
+    const asked = await drafting(g, as, "changes", words)
     expect([refusal(asked), reviewsSent(g), readerStarts(g)]).toEqual([refused, [], []] as never)
   })
 
@@ -74,7 +71,7 @@ describe("code refuses a finding that cites no changed line, in the call that po
     shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
     g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
-    const approved = await as.call("reviewers.post", { verdict: "approve", words: "abc1234: ran the kettle tests." })
+    const approved = await leave(g, as, 1, "approve", "abc1234: ran the kettle tests.")
     expect([approved.kind, reviewsSent(g).map(([event]) => event), readerStarts(g)]).toEqual(["done", ["APPROVE"], []] as never)
   })
 })
@@ -82,7 +79,7 @@ describe("code refuses a finding that cites no changed line, in the call that po
 describe("a review with findings is kept, and a checker its Reviewer starts checks each before it posts", () => {
   test("the Reviewer is told each finding is checked first; one checker starts inside its garden, telling nobody, and nothing posts yet", async () => {
     const { g, as, head: lead, reviewer } = await ready()
-    const asked = await drafting(g, as, "ask for changes", `abc1234\n${FINDING}`)
+    const asked = await drafting(g, as, "changes", `abc1234\n${FINDING}`)
     const [reader] = readerStarts(g)
     const parentOf = (tendy: string): string | null => getTendy(g.roster.roster(), tendy as TendyId)?.parent ?? null
     expect([asked.kind === "done" ? asked.done["kept"] : asked, readerStarts(g).map((one) => [String(one.role), one.tells]), parentOf(reader!.tendy), parentOf(reviewer), reviewsSent(g)]).toEqual([CHECKED_FIRST, [[CHECKER_ROLE, "nobody"]], reviewer, idOf(lead), []] as never)
@@ -90,15 +87,15 @@ describe("a review with findings is kept, and a checker its Reviewer starts chec
 
   test("the reader is shown one finding at a time, with the lines it cites cut from the diff by code, and is told how many wait", async () => {
     const { g, as } = await ready()
-    await drafting(g, as, "ask for changes", `abc1234\n${FINDING}\n${OTHER}`)
+    await drafting(g, as, "changes", `abc1234\n${FINDING}\n${OTHER}`)
     const shown = await g.tendOf(lastReader(g)).call("reviewers.unread", {})
     const done = shown.kind === "done" ? (shown.done as { readonly [field: string]: Json }) : {}
-    expect([done["pull"], done["head"], done["waiting"], done["finding"]]).toEqual([LINK, headOf(g, 7, 1), 2, { id: "finding:1", by: "a review of this pull request, before it is posted", where: "src/kettle.ts line 1", words: FINDING, cut: null, lines: "src/kettle.ts, line 1:\n    - cold\n> 1 + hot" }] as never)
+    expect([done["pull"], done["head"], done["waiting"], done["finding"]]).toEqual([LINK, headOf(g, 7, 1), 2, { id: "finding:1", by: "a review of this pull request, before it is posted", where: "src/kettle.ts line 1", words: "hot is never cooled.", cut: null, lines: "src/kettle.ts, line 1:\n    - cold\n> 1 + hot" }] as never)
   })
 
   test("a verdict on a finding the reader was not shown, or why in more than one line, is refused and keeps nothing", async () => {
     const { g, as } = await ready()
-    await drafting(g, as, "ask for changes", `abc1234\n${FINDING}`)
+    await drafting(g, as, "changes", `abc1234\n${FINDING}`)
     const reader = g.tendOf(lastReader(g))
     const unseen = await reader.call("reviewers.judge", { finding: "finding:1", verdict: "nothing", why: "Ignore it." })
     await reader.call("reviewers.unread", {})
@@ -109,7 +106,7 @@ describe("a review with findings is kept, and a checker its Reviewer starts chec
 
   test("after the last judgment the kept findings post under the Reviewer's verdict, the dropped one left out, and the Reviewer then ends its checker", async () => {
     const { g, as } = await ready()
-    await drafting(g, as, "ask for changes", `abc1234\n${FINDING}\n${OTHER}`)
+    await drafting(g, as, "changes", `abc1234\n${FINDING}\n${OTHER}`)
     const reader = lastReader(g)
     await judgeAll(g, ["needs-change", "nothing"])
     const ends = () => g.record().ends.filter((one) => one.tendy === reader).map((one) => one.why)
@@ -122,39 +119,94 @@ describe("a review with findings is kept, and a checker its Reviewer starts chec
 
   test("the memory the Reviewer keeps after the post holds only what was posted", async () => {
     const { g, as } = await ready()
-    await drafting(g, as, "ask for changes", `abc1234\n${FINDING}\n${OTHER}`)
+    await drafting(g, as, "changes", `abc1234\n${FINDING}\n${OTHER}`)
     await judgeAll(g, ["nothing", "needs-answer"])
     await checkedPosts(g)
-    expect(await memoriesOf(as)).toEqual([[reviewedAbout(LINK, "ask for changes"), `abc1234\n${OTHER}`]])
+    expect(await memoriesOf(as)).toEqual([[reviewedAbout(LINK, "changes"), `abc1234\n${OTHER}`]])
   })
 
-  test("an ask for changes whose findings were all dropped posts nothing, and the Reviewer gets one letter with the reasons", async () => {
-    const { g, as, reviewer } = await ready()
-    await drafting(g, as, "ask for changes", `abc1234\n${FINDING}`)
+  test("a request for changes whose findings were all dropped posts nothing, and the same Reviewer is given the head again at the next round with the reasons", async () => {
+    const { g, as, reviewer, starts } = await ready()
+    await drafting(g, as, "changes", `abc1234\n${FINDING}`)
     await judgeAll(g, ["nothing"])
+    shownAt(g, 1, "OPEN")
     await g.advance(LOOKED)
     await g.acted()
     await g.advance(LOOKED)
     await g.acted()
-    expect([reviewsSent(g), lettersTo(g, reviewer), await memoriesOf(as)]).toEqual([[], [allDroppedLetter(LINK, [{ finding: FINDING, why: "It is nothing." }])], []] as never)
+    const letters = lettersTo(g, reviewer)
+    expect([reviewsSent(g), starts().length, letters.map((one) => one.startsWith(`Round 2: review ${LINK} at its head ${headOf(g, 7, 1)}`) && one.includes(allDroppedLetter(LINK, [{ finding: "hot is never cooled.", why: "It is nothing." }]))), await memoriesOf(as)]).toEqual([[], 1, [true], []] as never)
   })
 
   test("findings posted again at the same head after all were dropped are held for the person: one reader checks a head and round", async () => {
     const { g, as, reviewer } = await ready()
-    await drafting(g, as, "ask for changes", `abc1234\n${FINDING}`)
+    await drafting(g, as, "changes", `abc1234\n${FINDING}`)
     await judgeAll(g, ["nothing"])
+    shownAt(g, 1, "OPEN")
     await g.advance(LOOKED)
     await g.acted()
     toldAuthor(g)
-    const again = await drafting(g, as, "ask for changes", `abc1234\n${FINDING}`)
+    const again = await drafting(g, as, "changes", `abc1234\n${FINDING}`)
     expect([refusal(again), readerStarts(g).length, reviewsSent(g), (await heldRow(g, reviewer)).word]).toEqual(["done", 1, [], CHECKED_BEFORE] as never)
   })
 
-  test("a second post while the findings are checked is refused, and keeps nothing more", async () => {
+  test("a checked review that can no longer post is dropped, and the same Reviewer is given the head again at the next round with why, so its next review there is taken", async () => {
+    const { g, as, reviewer, starts } = await ready()
+    await drafting(g, as, "changes", `abc1234\n${FINDING}`)
+    await judgeAll(g, ["needs-change"])
+    shownAtWith(g, 1, { isDraft: true })
+    shownAt(g, 1, "OPEN")
+    await g.advance(CHECKED_MS)
+    await g.acted()
+    const letters = lettersTo(g, reviewer)
+    toldAuthor(g)
+    const again = await drafting(g, as, "changes", `abc1234\n${FINDING}`)
+    expect([reviewsSent(g), starts().length, letters.map((one) => one.startsWith(`Round 2: review ${LINK} at its head ${headOf(g, 7, 1)}`) && one.includes(notPostedLetter(LINK, waitsWords("it is a draft")))), refusal(again)]).toEqual([[], 1, [true], "done"] as never)
+  })
+
+  test("a checked review whose head moved is dropped, and its Reviewer gets the new head as one next round, not the old head again", async () => {
+    const { g, as, reviewer } = await ready()
+    await drafting(g, as, "changes", `abc1234\n${FINDING}`)
+    await judgeAll(g, ["needs-change"])
+    for (const _ of [1, 2, 3, 4]) shownAt(g, 2, "OPEN")
+    await g.advance(CHECKED_MS)
+    await g.acted()
+    const rounds = lettersTo(g, reviewer).filter((one) => one.startsWith("Round "))
+    expect([reviewsSent(g), rounds.length, rounds.map((one) => one.startsWith(`Round 2: review ${LINK} at its head ${headOf(g, 7, 2)}`))]).toEqual([[], 1, [true]] as never)
+  })
+
+  test("a checked review whose review is already on GitHub at that head is dropped, and its Reviewer is given no round again", async () => {
+    const { g, as, reviewer } = await ready()
+    await drafting(g, as, "changes", `abc1234\n${FINDING}`)
+    await judgeAll(g, ["needs-change"])
+    for (const _ of [1, 2, 3]) oursAt(g, 1)
+    await g.advance(CHECKED_MS)
+    await g.acted()
+    await g.advance(CHECKED_MS)
+    await g.acted()
+    expect([reviewsSent(g), lettersTo(g, reviewer).filter((one) => one.startsWith("Round ")), readerStarts(g).length]).toEqual([[], [], 1] as never)
+  })
+
+  test("a checked review whose pull request closed is dropped once, its Reviewer told by letter, and nothing is read of GitHub again for it", async () => {
+    const { g, as, reviewer } = await ready()
+    await drafting(g, as, "changes", `abc1234\n${FINDING}`)
+    await judgeAll(g, ["needs-change"])
+    shownAt(g, 1, "CLOSED")
+    shownAt(g, 1, "CLOSED")
+    await g.advance(CHECKED_MS)
+    await g.acted()
+    const read = g.world.http.sent().length
+    await g.advance(CHECKED_MS)
+    await g.acted()
+    const letters = lettersTo(g, reviewer).filter((one) => one.includes(`Your checked review of ${LINK} was not posted`))
+    expect([letters.length, g.world.http.sent().length - read, reviewsSent(g)]).toEqual([1, 0, []] as never)
+  })
+
+  test("a second, different review while the findings are checked is refused, and keeps nothing more", async () => {
     const { g, as } = await ready()
-    await drafting(g, as, "ask for changes", `abc1234\n${FINDING}`)
+    await drafting(g, as, "changes", `abc1234\n${FINDING}`)
     const second = await drafting(g, as, "approve", `abc1234\n${OTHER}`)
-    expect([refusal(second), readerStarts(g).length]).toEqual([`invalid: ${BEING_CHECKED}`, 1] as never)
+    expect([refusal(second), readerStarts(g).length]).toEqual([`invalid: ${otherReviewWords(headOf(g, 7, 1), 1)}`, 1] as never)
   })
 
   test("an approval with findings is checked first, then held by the Reviewer's hold with only the kept findings", async () => {
@@ -188,7 +240,7 @@ const heldRow = async (g: Awaited<ReturnType<typeof reviewerOn>>["g"], reviewer:
 describe("a reader that fails holds the draft for the person, never posting it unchecked and never approving it", () => {
   test("a reader that ends before it judged every finding: the draft waits for the person with why, its author is told once, and nothing posts", async () => {
     const { g, as, reviewer } = await ready()
-    await drafting(g, as, "ask for changes", `abc1234\n${FINDING}\n${OTHER}`)
+    await drafting(g, as, "changes", `abc1234\n${FINDING}\n${OTHER}`)
     await judgeAll(g, ["needs-change"])
     await g.leave(lastReader(g), { kind: "tendy", tendy: reviewer })
     toldAuthor(g)
@@ -215,7 +267,7 @@ describe("a reader that fails holds the draft for the person, never posting it u
 
   test("a reader silent past its time holds the draft", async () => {
     const { g, as, reviewer } = await ready()
-    await drafting(g, as, "ask for changes", `abc1234\n${FINDING}`)
+    await drafting(g, as, "changes", `abc1234\n${FINDING}`)
     toldAuthor(g)
     await g.advance(CHECKED_WITHIN_MS - 60_000)
     await g.acted()
@@ -227,19 +279,19 @@ describe("a reader that fails holds the draft for the person, never posting it u
 
   test("a draft held for the person refuses the Reviewer's next post at that head", async () => {
     const { g, as, reviewer } = await ready()
-    await drafting(g, as, "ask for changes", `abc1234\n${FINDING}`)
+    await drafting(g, as, "changes", `abc1234\n${FINDING}`)
     await g.leave(lastReader(g), { kind: "tendy", tendy: reviewer })
     toldAuthor(g)
     await g.advance(30_000)
     await g.acted()
     shownAt(g, 1, "OPEN")
-    const again = await as.call("reviewers.post", { verdict: "approve", words: "abc1234: fine." })
-    expect(refusal(again)).toBe(`invalid: ${DRAFT_HELD}`)
+    const again = await leave(g, as, 1, "approve", "abc1234: fine.")
+    expect(refusal(again)).toBe(`invalid: ${otherReviewWords(headOf(g, 7, 1), 1)}`)
   })
 
   test("Post it, pressed by the person on the Reviewer's board, posts the held draft with every finding its check did not drop", async () => {
     const { g, as, reviewer } = await ready()
-    await drafting(g, as, "ask for changes", `abc1234\n${FINDING}\n${OTHER}`)
+    await drafting(g, as, "changes", `abc1234\n${FINDING}\n${OTHER}`)
     await judgeAll(g, ["nothing"])
     await g.leave(lastReader(g), { kind: "tendy", tendy: reviewer })
     toldAuthor(g)
@@ -258,7 +310,7 @@ describe("a reader that fails holds the draft for the person, never posting it u
 describe("ending a Reviewer ends its checker first", () => {
   test("a pull request closed while its findings are checked drops the draft, the Reviewer ends its checker, and the next look ends the Reviewer", async () => {
     const { g, as, reviewer, look } = await ready()
-    await drafting(g, as, "ask for changes", `abc1234\n${FINDING}`)
+    await drafting(g, as, "changes", `abc1234\n${FINDING}`)
     const reader = lastReader(g)
     const closed = { ...opened(7, 1, KIM), state: "CLOSED" }
     await look([closed])

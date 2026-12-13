@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react
 
 import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
 import { ProgramName, SettingId, TendyId, type Control, type From, type Json, type ListedSetting, type ProgramAccounts } from "../../../../../../packages/protocol/src/index"
+import { chooseForAccount } from "../../../../test-support/menus"
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
 import { drawnOnBoard } from "../../../../test-support/descriptions/seen-live"
 import { boardOf, drawnSettings, settingsData } from "../../../../test-support/settings-page"
@@ -53,6 +54,7 @@ const daemon = () =>
     script: {
       "settings.list": () => answered([listedOf("github.token", "GitHub token", { kind: "secret" }, null, { kind: "chosen", at: HOME }, null)]),
       "settings.secret": () => answered({ kind: "done", done: {} }),
+      "settings.removeSecret": () => answered({ kind: "done", done: {} }),
       "settings.listHere": () => answered([listedOf("files.editor", EDITOR, { kind: "text", trims: true }, "", { kind: "default" }, null), listedOf("machines.linked", "Linked machines", { kind: "json" }, { devbox: "tend-devbox" }, { kind: "machine" }, "it lets Tend reach and run on another machine")]),
       "settings.writeHere": (choice) => answered({ kind: "done", done: { written: choice.id } }),
       "settings.listOn": () => answered([]),
@@ -84,9 +86,9 @@ const replaced = async (container: HTMLElement): Promise<void> => {
     if (found === null) throw new Error("the secret is not drawn yet")
     return found
   })
-  await press(within(row).getByRole("button", { name: "Replace" }))
+  await press(within(row).getByRole("button", { name: "Replace GitHub token" }))
   fireEvent.change(within(row).getByLabelText("GitHub token value"), { target: { value: WORDS } })
-  await press(within(row).getByRole("button", { name: "Save" }))
+  await press(within(row).getByRole("button", { name: "Keep" }))
 }
 
 const typedEditor = async (container: HTMLElement): Promise<void> => {
@@ -108,6 +110,18 @@ test("on a board, Replace on a kept secret asks first in words naming the secret
   expect([asking.getAttribute("aria-label"), asking.textContent?.includes("Every garden reads the secrets kept here."), asking.textContent?.includes(WORDS), before]).toEqual(["Replace GitHub token in Home?", true, false, []])
 })
 
+test("on a board, Remove on a kept secret confirms as a critical row does, naming the secret and Home, and removes it only once Remove is pressed", async () => {
+  const client = daemon()
+  const { view } = await onBoard(client, "SecretsSection", null)
+  const row = await waitFor(() => view.container.querySelector<HTMLElement>('[data-setting="github.token"]')!)
+  await press(within(row).getByRole("button", { name: "Remove GitHub token" }))
+  const asking = await askedTitle(view)
+  const before = asked(client, "settings.removeSecret")
+  await press(within(asking).getByRole("button", { name: "Remove" }))
+  await waitFor(() => expect(asked(client, "settings.removeSecret")).toEqual([{ id: "github.token" }]))
+  expect([asking.getAttribute("aria-label"), before, view.queryAllByRole("alertdialog")]).toEqual(["Remove GitHub token from Home?", [], []])
+})
+
 test("on a board, Cancel on that ask keeps no secret", async () => {
   const client = daemon()
   const { view } = await onBoard(client, "SecretsSection", null)
@@ -119,7 +133,7 @@ test("on a board, Cancel on that ask keeps no secret", async () => {
 test("on a board, Remove on an account asks first naming the account, its program and the machine, and removes it only once Change is pressed", async () => {
   const client = daemon()
   const { view } = await onBoard(client, "SignInsSection", null)
-  await press(await waitFor(() => view.getByRole("button", { name: "Remove team" })))
+  await chooseForAccount(view.container, "work-pi", "team", "Remove")
   const asking = await askedTitle(view)
   const before = asked(client, "accounts.remove")
   await press(within(asking).getByRole("button", { name: "Change" }))
@@ -130,7 +144,7 @@ test("on a board, Remove on an account asks first naming the account, its progra
 test("on a board, Cancel on adding an account keeps the form open with the name typed, and adds nothing", async () => {
   const client = daemon()
   const { view } = await onBoard(client, "SignInsSection", null)
-  await press(await waitFor(() => view.getByRole("button", { name: "Add key tag" })))
+  await chooseForAccount(view.container, "work-pi", "Pi", "Add key tag")
   fireEvent.change(view.getByRole("textbox", { name: "New Pi key tag name" }), { target: { value: "night" } })
   await press(view.getByRole("button", { name: "Add" }))
   const title = (await askedTitle(view)).getAttribute("aria-label")
@@ -141,7 +155,7 @@ test("on a board, Cancel on adding an account keeps the form open with the name 
 test("on a board, Cancel on a daily reset keeps its editor open, and schedules nothing", async () => {
   const client = daemon()
   const { view } = await onBoard(client, "SignInsSection", null)
-  await press(await waitFor(() => view.getByRole("button", { name: "Set daily reset" })))
+  await chooseForAccount(view.container, "work-pi", "team", "Set daily reset")
   const editor = view.container.querySelector<HTMLElement>("[data-account-schedule]")!
   await press(within(editor).getByRole("button", { name: "Save" }))
   await press(within(await askedTitle(view)).getByRole("button", { name: "Cancel" }))
@@ -201,7 +215,7 @@ test("on the Settings page, Replace, Remove, a machine's setting and Refresh to 
   const installed: string[] = []
   const { view } = await onPage(client, updatesPort(installed))
   await replaced(view.container)
-  await press(await waitFor(() => view.getByRole("button", { name: "Remove team" })))
+  await chooseForAccount(view.container, "work-pi", "team", "Remove")
   await typedEditor(view.container)
   await press(await waitFor(() => view.getByRole("button", { name: "Refresh to install" })))
   await waitFor(() => expect([asked(client, "settings.secret").length, asked(client, "accounts.remove").length, asked(client, "settings.writeHere").length, installed]).toEqual([1, 1, 1, ["staged-86"]]))

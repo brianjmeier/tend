@@ -64,5 +64,6 @@ export default defineToolkit({
     reviews: startingWith("review", "Waiting on a review"),
     fixes: startingWith("fix", "Owe a fix"),
   },
+  results: [],
   ended: async () => {},
 })

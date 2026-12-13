@@ -1,4 +1,4 @@
-import { CARD_STEP_Y, credentialWords, isMapOfAKind, isRecord, LadderName, modelOfTarget, RoleId, sameCredential, type Json, type ModelsMap, type ModelTarget, type Pickable, type PickedCredential, type ProgramName, type TendyId } from "../../../../packages/protocol/src/index"
+import { CARD_STEP_X, credentialWords, isMapOfAKind, isRecord, LadderName, modelOfTarget, RoleId, sameCredential, type Json, type ModelsMap, type ModelTarget, type Pickable, type PickedCredential, type ProgramName, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Route } from "../../../../packages/programs/src/index"
 import type { AccountsMap, FallbackItem, NextStart, Serving } from "../models/index"
 import { laddersIn } from "../models/ladders"
@@ -274,7 +274,7 @@ export const roleRuns = (options: RunsOptions) => {
     return { kept, name: named === undefined ? null : named.name }
   }
 
-  const placed = (at: number) => ({ x: 0, y: at * CARD_STEP_Y })
+  const placed = (at: number) => ({ x: at * CARD_STEP_X, y: 0 })
 
   const modelsMapOf = (name: LadderName, role: RoleId, picks: readonly ModelPick[]): FallbackItem => {
     const ids = picks.map((_, at) => `model-${at + 1}`)

@@ -40,6 +40,7 @@ export const askerWords = (name: string): string => `${name} asks`
 const titleOf = (ask: Ask): string => {
   const [first, ...rest] = ask.questions
   if (first === undefined) return ask.context
+  if (ask.field.kind === "secret" && ask.context.trim() !== "") return firstLine(ask.context)
   return rest.length === 0 ? firstLine(first.question) : `${capitalised(countedWord(ask.questions.length))} questions`
 }
 

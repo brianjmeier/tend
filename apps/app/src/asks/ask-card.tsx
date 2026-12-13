@@ -56,7 +56,7 @@ function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPic
       {under === "" ? null : <p className="col-span-full m-0 mt-[2px] whitespace-pre-wrap break-words text-meta text-muted">{under}</p>}
       {question.settings === null || Rows === null ? null : (
         <div className="col-span-full mt-1">
-          <Rows settings={question.settings} chosen={chosen} onHold={(row, value) => answering.hold(at, row, value)} />
+          <Rows settings={question.settings} chosen={chosen} onHold={(row, value) => answering.hold(at, row, value)} frame="boxed" />
         </div>
       )}
       {question.several ? <p className="col-span-full m-0 mt-[2px] text-meta text-muted">Pick any that apply.</p> : null}

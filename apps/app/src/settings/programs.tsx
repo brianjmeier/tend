@@ -18,8 +18,10 @@ import { AddableRows, type Adding } from "./list-items"
 import { ItemEntry, NO_EXTRA, NOTHING_FIXED, useReadings } from "./item-entry"
 import { textOf, type MachinePicks } from "./machine-picks"
 import { Note } from "./note"
-import { RecordLine, RemovePress } from "../kit/records"
-import { MARK } from "./row"
+import { RecordLine } from "../kit/records"
+import { MenuButton } from "../kit/menu"
+import type { Mark } from "../kit/source-mark"
+import { LABEL, MARK, SUB } from "./row"
 
 export const countWords = (count: number): string => (count === 1 ? "1 model" : `${count} models`)
 
@@ -30,14 +32,14 @@ const stateWords = (picks: Picks | undefined, name: string, now: number): { read
   if (models === null) return { words: "Not asked for its models yet", failed: false }
   if (failedLast(models) && models.failed !== null) return { words: `Its last ask for models failed: ${models.failed.why}`, failed: true }
   const listed = models.listed
-  return listed === null ? { words: "Not asked for its models yet", failed: false } : { words: `Offers ${countWords(listed.models.length)} · checked ${ageOf(listed.at, now)} ago`, failed: false }
+  return listed === null ? { words: "Not asked for its models yet", failed: false } : { words: `${countWords(listed.models.length)} · checked ${ageOf(listed.at, now)} ago`, failed: false }
 }
 
 const machineName = (at: RowAt, machine: string): string => at.facts.machines.find((one) => one.value === machine)?.label ?? machine
 
 type Save = (own: readonly Json[]) => Promise<Notice | null>
 
-function ProgramRow({ item, at, own, picks, found, now, words, save }: { readonly item: ListItem; readonly at: number | null; readonly own: readonly Json[]; readonly picks: MachinePicks; readonly found: ReadonlyMap<string, ProgramsRead>; readonly now: number; readonly words: string | null; readonly save: Save }) {
+function ProgramRow({ item, at, own, picks, found, now, words, save }: { readonly item: ListItem; readonly at: number | null; readonly own: readonly Json[]; readonly picks: MachinePicks; readonly found: ReadonlyMap<string, ProgramsRead>; readonly now: number; readonly words: Mark | null; readonly save: Save }) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const name = textOf(item.value, "name")
   const kind = textOf(item.value, "kind")
@@ -54,9 +56,20 @@ function ProgramRow({ item, at, own, picks, found, now, words, save }: { readonl
     <RecordLine busy={false}
       marks={{ "data-program": name }}
       title={
-        <span className="flex min-w-0 items-center gap-2">
-          <ProgramMark kind={kind} size={14} />
-          <span className="min-w-0 break-words font-medium">{shown ?? READING_NAME}</span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 items-center gap-2">
+            <ProgramMark kind={kind} size={14} />
+            <span data-row-label="" className={LABEL}>
+              {shown ?? READING_NAME}
+            </span>
+          </span>
+          <span data-row-sub="" className={cx(SUB, "pl-[22px]")}>
+            <span>{[...(shown === called ? [] : [called]), textOf(item.value, "executable")].join(" · ")}</span>
+            {" · "}
+            <span role="status" className={state.failed ? "text-red" : ""}>
+              {state.words}
+            </span>
+          </span>
         </span>
       }
       from={at === null ? words : null}
@@ -64,19 +77,17 @@ function ProgramRow({ item, at, own, picks, found, now, words, save }: { readonl
       ends={
         at === null ? null : (
           <>
+            <MenuButton items={[{ kind: "danger", label: "Remove", icon: "trash", onSelect: () => void written(own.filter((_, index) => index !== at)) }]} label={`Change ${shown ?? "this program"}`} width={180} disabled={false} />
             <Switch label={`${shown ?? "This program"} is ${on ? "on" : "off"}`} on={on} onFlip={(next) => changed({ on: next })} />
-            <RemovePress name={shown ?? "this program"} onRemove={() => void written(own.filter((_, index) => index !== at))} />
           </>
         )
       }
       under={
-        <div className="flex min-w-0 flex-col gap-1 pl-[22px]">
-          <span className="break-words text-meta text-muted">{[...(shown === called ? [] : [called]), textOf(item.value, "executable")].join(" · ")}</span>
-          <p role="status" className={cx("m-0 text-meta", state.failed ? "text-red" : "text-faint")}>
-            {state.words}
-          </p>
-          <Note notice={notice} />
-        </div>
+        notice === null ? null : (
+          <div className="flex min-w-0 flex-col gap-1 pl-[22px]">
+            <Note notice={notice} />
+          </div>
+        )
       }
     />
   )
@@ -126,7 +137,7 @@ function ProgramOffers({ rowAt, kept, fields, adding }: { readonly rowAt: RowAt;
   }
   const add = async (entry: Json): Promise<void> => setNotice(await adding.onSave(entry))
   return (
-    <div ref={group} role="group" aria-label="Add a program" className="flex flex-col gap-2 border-b border-line py-2 pl-3" onKeyDown={onKeyDown}>
+    <div ref={group} role="group" aria-label="Add a program" className="flex flex-col gap-2 border-b border-line py-2 row-inset-3" onKeyDown={onKeyDown}>
       {shown.offers.length === 0 ? null : (
         <ul aria-label="Programs Tend can run" className="m-0 list-none p-0">
           {shown.offers.map((offer) => (
@@ -152,7 +163,7 @@ function ProgramOffers({ rowAt, kept, fields, adding }: { readonly rowAt: RowAt;
   )
 }
 
-export function ProgramRows({ listed, list, state, rowAt, picks, words }: { readonly listed: ListedSetting; readonly list: ListControl; readonly state: DeclaredState; readonly rowAt: GardenRowAt; readonly picks: MachinePicks; readonly words: (item: ListItem) => string | null }) {
+export function ProgramRows({ listed, list, state, rowAt, picks, words }: { readonly listed: ListedSetting; readonly list: ListControl; readonly state: DeclaredState; readonly rowAt: GardenRowAt; readonly picks: MachinePicks; readonly words: (item: ListItem) => Mark | null }) {
   const found = useReadings((listed.items ?? []).map((item) => textOf(item.value, "machine")), rowAt.calls.programsOn)
   const kept = shownItems(listed, state.edits.get(listed.setting.id), rowAt.here).map((item) => item.value)
   return (

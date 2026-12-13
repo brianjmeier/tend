@@ -5,7 +5,7 @@ import { refused } from "./answers"
 import { givenRoleRefusal, type Code } from "./holding"
 import type { ToolkitId } from "./ids"
 import type { Toolkit } from "./toolkit"
-import { getTendy, type Roster } from "./ports"
+import { getTendy, tendyAbove, type Roster } from "./ports"
 import { HOME_STANDS_IN_NO_GARDEN, PLACES, type Place, type Tend } from "./tend"
 
 export const NAMED_BY_A_TENDY = "name is what the person will know the new Tendy by: give the project or the piece of work it is for, not null"
@@ -19,8 +19,9 @@ export const tendyStartRefusal = (roster: Roster, code: Pick<Code, "role">, by: 
   const own = getTendy(roster, by)
   if (own === null) return refused("denied", `a Tendy starts another only while it stands on the roster, and ${by} does not`)
   if (input.brief.trim() === "") return refused("invalid", "a start needs a brief: say what the new Tendy should do")
-  const place = PLACES.find((one) => (one === "inside" ? own.id : own.parent) === input.parent)
-  if (place === undefined) return refused("denied", own.parent === null ? `${HOME_STANDS_IN_NO_GARDEN}, under its own id ${own.id}; ${input.parent} is not it` : `a Tendy starts another inside its own garden, under its own id ${own.id}, or beside itself in the garden it stands in, under ${own.parent}; ${input.parent} is neither`)
+  const above = tendyAbove(own)
+  const place = PLACES.find((one) => (one === "inside" ? own.id : above) === input.parent)
+  if (place === undefined) return refused("denied", above === null ? `${HOME_STANDS_IN_NO_GARDEN}, under its own id ${own.id}; ${input.parent} is not it` : `a Tendy starts another inside its own garden, under its own id ${own.id}, or beside itself in the garden it stands in, under ${above}; ${input.parent} is neither`)
   return givenRoleRefusal(code, own.role, input.role) ?? briefed(input.role, input.brief, input.parent) ?? place
 }
 

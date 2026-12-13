@@ -35,6 +35,7 @@ const SHELF = defineToolkit({
   supervises: null,
   skills: [],
   components: {},
+  results: [],
   ended: async () => {},
 })
 
@@ -406,7 +407,7 @@ describe("an old Safety ask clears up", () => {
 describe("only that exact call, by that Tendy, closes its Safety ask", () => {
   const OWL = TendyId.spelled("t-owl")
   const ELM = TendyId.spelled("t-elm")
-  const entry = (id: TendyId): RosterEntry => ({ id, name: id === OWL ? "Owl" : "Elm", role: RoleId.spelled("builder"), parent: null, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null })
+  const entry = (id: TendyId): RosterEntry => ({ id, name: id === OWL ? "Owl" : "Elm", role: RoleId.spelled("builder"), parent: null, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing" })
   const ROSTER = fakeRoster([entry(OWL), entry(ELM)])
   const edit = (content: string): Gated => ({ kind: "program", tool: "Edit", input: { file_path: "/repo/.env", new_string: content }, callKind: "edit", subject: "/repo/.env", cwd: "/repo" })
   const rm = (cwd: string): Gated => ({ kind: "command", line: "rm -r build", cwd })

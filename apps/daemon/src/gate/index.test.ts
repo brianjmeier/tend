@@ -20,7 +20,7 @@ const CALLER: MadeBy = { kind: "caller" }
 const LISTENER: MadeBy = { kind: "listener", listener: ListenerId.spelled("watch-ci") }
 const WRITTEN: MadeBy = { kind: "written", listener: ListenerId.spelled("watch-ci") }
 
-const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled(role), parent, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null})
+const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled(role), parent, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing"})
 
 const ENTRIES = [entry(HOME, "gardener", null), entry(BUILDER, "builder", HOME), entry(FIXER, "fixer", HOME), entry(PLANTER, "planter", HOME), entry(WORKER, "builder", PLANTER)]
 

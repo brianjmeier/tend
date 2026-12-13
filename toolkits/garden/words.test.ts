@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { tendGuidance } from "../../packages/programs/src/index"
 import { PROCEDURES, WHY_AT_MOST } from "../../packages/protocol/src/index"
 import board from "../board/index"
+import build from "../build/index"
 import databases from "../databases/index"
 import files from "../files/index"
 import github from "../github/index"
@@ -19,9 +20,9 @@ import values from "../values/index"
 import garden from "./index"
 import { WORDS } from "./words"
 
-const SHIPPED = [board, databases, files, garden, github, memory, messages, pr, push, safetyRules, saving, tendy, tickets, tunnels, values]
+const SHIPPED = [board, build, databases, files, garden, github, memory, messages, pr, push, safetyRules, saving, tendy, tickets, tunnels, values]
 
-const TOOLS = new Set([...SHIPPED.flatMap((toolkit) => Object.keys(toolkit.tools).map((tool) => `${toolkit.id}.${tool}`)), ...PROCEDURES["tendies.start"].tool.calls, ...PROCEDURES["machines.held"].tool.calls, ...PROCEDURES["tendies.move"].tool.calls, ...PROCEDURES["tendies.answerMove"].tool.calls, ...PROCEDURES["tendies.order"].tool.calls, ...PROCEDURES["settings.read"].tool.calls, ...PROCEDURES["settings.change"].tool.calls, ...PROCEDURES["secrets.ask"].tool.calls])
+const TOOLS = new Set([...SHIPPED.flatMap((toolkit) => Object.keys(toolkit.tools).map((tool) => `${toolkit.id}.${tool}`)), ...PROCEDURES["tendies.start"].tool.calls, ...PROCEDURES["machines.held"].tool.calls, ...PROCEDURES["tendies.move"].tool.calls, ...PROCEDURES["tendies.answerMove"].tool.calls, ...PROCEDURES["tendies.order"].tool.calls, ...PROCEDURES["settings.read"].tool.calls, ...PROCEDURES["settings.change"].tool.calls, ...PROCEDURES["secrets.ask"].tool.calls, ...PROCEDURES["tendies.snooze"].tool.calls])
 
 const named = (text: string): readonly string[] => [...text.matchAll(/`([a-z][a-z-]*)\.([a-zA-Z]+)`/g)].map((match) => `${match[1]}.${match[2]}`)
 
@@ -61,7 +62,7 @@ describe("the texts a Tendy reads about Tend", () => {
   })
 
   test("the glossary holds the words a Tendy meets, and none a tool's own description already says", () => {
-    expect(WORDS.map((one) => one.word)).toEqual(["Tend", "Tendy", "garden", "Gardener", "move", "board", "[tend selection]", "kit", "standing", "result", "memory", "ask", "mail", "role", "toolkit", "tool", "listener", "Automations", "settings", "program", "fallback", "fork", "Safety", "machine", "folder", "person's folder"])
+    expect(WORDS.map((one) => one.word)).toEqual(["Tend", "Tendy", "garden", "Gardener", "move", "snooze", "Backyard", "board", "[tend selection]", "kit", "standing", "result", "memory", "ask", "mail", "role", "toolkit", "tool", "listener", "Automations", "settings", "program", "fallback", "fork", "Safety", "machine", "folder", "person's folder"])
   })
 
   test("garden.about says when to call it and that a tool it names may not be the caller's", () => {
@@ -89,7 +90,7 @@ describe("the texts a Tendy reads about Tend", () => {
   })
 
   test("the result word says the Tendy that started one is woken by its result once, and garden.start says a starter is woken once, so it ends its turn rather than wait in it", () => {
-    expect(WORDS.find((one) => one.word === "result")?.says).toBe("What a Tendy leaves with `garden.leaveResult` when its work is finished: an outcome and a few words. The Tendy that started it is woken by it once; anyone reads it in `garden.peers` and `garden.result`.")
+    expect(WORDS.find((one) => one.word === "result")?.says).toBe("What a Tendy leaves when its work is finished: an outcome and a few words. It leaves it with `garden.leaveResult`, or, when its role holds a unit that owes one, with that unit's own call, such as `build.handIn`. The Tendy that started it is woken by it once; anyone reads it in `garden.peers` and `garden.result`.")
     expect([
       PROCEDURES["tendies.start"].tool.says.includes("You are woken once when it finishes: by the result it leaves, or by word that it went idle twice without one. So end your turn rather than wait in it; `garden.peers` shows its state meanwhile."),
       PROCEDURES["tendies.start"].tool.says.includes("You are not woken"),

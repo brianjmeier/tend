@@ -51,7 +51,7 @@ import type { World } from "../../../../packages/world/src/index"
 import type { Listing } from "../catalogs/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
-import { accountOf, endedBy, FIRST_GUESS_MS, freeAt, guessAfter, markOf, untilOf, sameAccount, SIGNED_OUT, stampOf, withMark, type Account, type CredentialSetup, type Evidence, type Ledger, type Mark, type Reset } from "./ledger"
+import { accountOf, endedBy, FIRST_GUESS_MS, freeAt, guessAfter, isFree, markOf, untilOf, sameAccount, SIGNED_OUT, stampOf, withMark, type Account, type CredentialSetup, type Evidence, type Ledger, type Mark, type Reset } from "./ledger"
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry"
 import { ANYTHING, crossesFence, crossingOfAccounts, decide as decideOn, fencedBy, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, onMachine, orderOf, pairOf, servingOf, type Serving, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
 
@@ -97,6 +97,10 @@ export type Placed = Omit<Standing, "warnedOff" | "wanted">
 
 export type Crossing = { readonly role: RoleId; readonly ladder: LadderName; readonly why: string }
 
+export type Unfree = { readonly kind: "limited"; readonly until: Until } | { readonly kind: "elsewhere" } | { readonly kind: "unserved" } | { readonly kind: "unled" }
+
+export type HeldOn = { readonly route: Route; readonly why: Unfree }
+
 const crossingWords = (crossing: Crossing): string =>
   `The Accounts map ${crossing.ladder} crosses the fence of the role ${crossing.role}: ${crossing.why}. Take the role off the map or change the card.`
 
@@ -121,6 +125,7 @@ export type Models = {
   pickRefusal(garden: TendyId, role: RoleId, picked: Picked, by: Hand): Refusal | null
   held(garden: TendyId, role: RoleId): string | null
   decide(tendy: TendyId, role: RoleId, standing: Placed, event: RoutingEvent): Decision
+  heldOn(tendy: TendyId, role: RoleId, on: Route): readonly HeldOn[]
   mark(account: Account, refusal: ModelRefusal): Promise<void>
   freeAt(account: Account): At | null
   pin(tendy: TendyId, role: RoleId, on: PinnedOn, by: Hand): Promise<Answer>
@@ -441,6 +446,21 @@ export const models = (options: ModelsOptions): Models => {
     return { kind: "move", to: picked, wanted: null, why: { kind: "pinned" } }
   }
 
+  const heldOn = (tendy: TendyId, role: RoleId, on: Route): readonly HeldOn[] => {
+    const walk = walkFor(tendy, role)
+    const now = ledger()
+    const runnable = orderOf(walk, kept(tendy).wanted)
+    const limited = (account: Account): Unfree => ({ kind: "limited", until: untilOf(freeAt(now, account), marksOf(account).some((mark) => mark.window === SIGNED_OUT), accountShown(account, (program) => words.program(gardenOf(tendy), program))) })
+    const onMap = walk.accounts.cards.filter((card, at, all) => !sameAccount(card, accountOf(on)) && all.findIndex((one) => sameAccount(one, card)) === at)
+    const others = onMap.map((card): HeldOn => {
+      const route: Route = { program: card.program, credential: card.credential, model: null, effort: null }
+      if (!card.usable) return { route, why: { kind: "elsewhere" } }
+      if (!runnable.some((one) => sameAccount(accountOf(one), card))) return { route, why: { kind: "unserved" } }
+      return { route, why: isFree(now, card) ? { kind: "unled" } : limited(card) }
+    })
+    return [{ route: on, why: limited(accountOf(on)) }, ...others]
+  }
+
   const markAccount = async (marked: Account, refused: ModelRefusal): Promise<void> => {
     const resets = setups().find((setup) => sameAccount(setup.account, marked))?.resets ?? []
     const window = refused.kind === "spent" ? refused.window : null
@@ -606,6 +626,7 @@ export const models = (options: ModelsOptions): Models => {
     pickRefusal,
     held: heldWhy,
     decide,
+    heldOn,
     mark: markAccount,
     freeAt: (wanted) => freeAt(ledger(), wanted)?.at ?? null,
     pin,

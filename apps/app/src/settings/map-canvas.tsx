@@ -3,13 +3,15 @@ import { useEffect, useId, useLayoutEffect, useMemo, useState, type ReactNode } 
 import type { CardId, Place } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "../kit/icons"
 import { following } from "../kit/follow"
-import type { Measure, Size } from "../kit/measure"
+import type { Measure } from "../kit/measure"
 import { MenuPress, type MenuEntry } from "../kit/menu"
 import { ARROW_WAYS, arrowStep, CARRY_SLOP, FOCUS_RING } from "../kit/primitives"
 import { CARD_HEIGHT, CARD_WIDTH, keptPlace, restoreSentence } from "./fallback-map"
-import { guttersOf, layout, stretchOf, type Measured } from "./map-layout"
+import { drawnAcross, keptAcross, layout, type Measured } from "./map-layout"
 
-const LIST_UNDER = 400
+const WELL_PAD = 12
+
+const START_PAD = 20
 
 export type CanvasCard = {
   readonly id: CardId
@@ -18,15 +20,22 @@ export type CanvasCard = {
   readonly face: ReactNode
   readonly menu: ((move: (() => void) | null) => readonly MenuEntry[]) | null
   readonly restore: readonly string[]
+  readonly proposed: boolean
 }
 
-export type CanvasLine = { readonly from: CardId; readonly to: CardId; readonly words: string; readonly press: string; readonly sentence: string; readonly open: (() => void) | null }
+export type CanvasLine = { readonly from: CardId; readonly to: CardId; readonly press: string; readonly sentence: string; readonly open: (() => void) | null; readonly proposed: boolean }
 
 export type Drawing = { readonly name: string; readonly start: CardId | null; readonly cards: readonly CanvasCard[]; readonly lines: readonly CanvasLine[] }
 
 export type DrawActs = { readonly place: (id: CardId, at: Place) => void; readonly connect: (from: CardId, to: CardId) => void } | null
 
-const CARD_BOX = "rounded-card border border-line bg-card px-2.5 py-2 shadow-card"
+const CARD_BOX = "flex min-h-[52px] items-center rounded-press border px-2 py-1.5"
+
+const padOf = (drawing: Drawing): number => (drawing.start === null ? WELL_PAD : START_PAD)
+
+const linesOf = (drawing: Drawing): readonly { readonly from: CardId; readonly to: CardId }[] => drawing.lines.map((line) => ({ from: line.from, to: line.to }))
+
+const toneOf = (card: CanvasCard): string => (card.proposed ? "border-board-accent bg-card bg-[linear-gradient(var(--color-board-accent-wash),var(--color-board-accent-wash))]" : "border-line-strong bg-card")
 
 const pressWords = (drawing: Drawing, card: CanvasCard): string => `${drawing.start === card.id ? "Starts here: " : ""}${card.words}`
 
@@ -43,11 +52,11 @@ function CardPress({ drawing, card, move }: { readonly drawing: Drawing; readonl
         {describedOf(drawing, card)}
       </span>
       {card.menu === null ? (
-        <div data-card={card.id} aria-describedby={described} className={cx(CARD_BOX, "w-full")}>
+        <div data-card={card.id} aria-describedby={described} className={cx(CARD_BOX, toneOf(card), "w-full")}>
           {card.face}
         </div>
       ) : (
-        <MenuPress items={card.menu(move)} label={pressWords(drawing, card)} menuLabel={`Card ${card.words}`} describedBy={described} width={220} className={cx(CARD_BOX, "flex w-full cursor-pointer hover:bg-hover", FOCUS_RING)}>
+        <MenuPress items={card.menu(move)} label={pressWords(drawing, card)} menuLabel={`Card ${card.words}`} describedBy={described} width={220} className={cx(CARD_BOX, toneOf(card), "w-full cursor-pointer hover:bg-hover", FOCUS_RING)}>
           {card.face}
         </MenuPress>
       )}
@@ -66,7 +75,7 @@ const useCarry = (shownOf: (card: CanvasCard) => Place, onPlace: (card: CanvasCa
     const from = { x: event.clientX, y: event.clientY }
     const shown = shownOf(card)
     const placed = (to: Pointer): Place => ({ x: shown.x + to.clientX - from.x, y: shown.y + to.clientY - from.y })
-    const kept = (to: Pointer): Place => keptPlace({ x: shown.x + to.clientX - from.x, y: card.at.y + to.clientY - from.y })
+    const kept = (to: Pointer): Place => keptPlace({ x: keptAcross(shown.x + to.clientX - from.x), y: card.at.y + to.clientY - from.y })
     const far = (to: Pointer): boolean => Math.hypot(to.clientX - from.x, to.clientY - from.y) >= CARRY_SLOP
     following(
       (moved) => {
@@ -90,7 +99,7 @@ function MovingCard({ moving, onMove, onDone }: { readonly moving: Moving; reado
       aria-label={`Moving ${words}`}
       tabIndex={0}
       ref={(element) => element?.focus()}
-      className={cx(CARD_BOX, "outline-2 outline-accent")}
+      className={cx(CARD_BOX, toneOf(moving.card), "outline-2 outline-accent")}
       onBlur={() => onDone(false)}
       onKeyDown={(event) => {
         const arrow = ARROW_WAYS[event.key]
@@ -107,39 +116,24 @@ function MovingCard({ moving, onMove, onDone }: { readonly moving: Moving; reado
   )
 }
 
-const LABEL = "block w-max max-w-42 rounded-press border border-line bg-paper px-1.5 py-0.5 text-center text-fact text-ink [overflow-wrap:anywhere]"
+const MARKER_TONES = { line: undefined, proposed: "text-board-accent", pointed: "text-ink" } as const
 
-function LineLabel({ line }: { readonly line: CanvasLine }) {
-  if (line.open === null)
-    return (
-      <span data-line-label="" data-label-words="" className={LABEL}>
-        {line.words}
-      </span>
-    )
-  return (
-    <button type="button" data-line-label="" data-label-words="" aria-label={line.press} className={cx(LABEL, "inline-flex cursor-pointer items-center justify-center gap-1 hover:bg-hover", FOCUS_RING)} onClick={line.open}>
-      <Icon name="pencil" size={10} />
-      {line.words}
-    </button>
-  )
+const toneOfLine = (line: CanvasLine, pointed: boolean): keyof typeof MARKER_TONES => {
+  if (pointed) return "pointed"
+  return line.proposed ? "proposed" : "line"
 }
 
-const RESTORE_LABEL = "flex h-full w-full items-center justify-center text-center text-fact text-muted"
+const lineTone = (line: CanvasLine): string => (line.proposed ? "text-board-accent" : "text-muted")
 
-type Sizes = { readonly cards: ReadonlyMap<CardId, number>; readonly words: ReadonlyMap<string, Size> }
+type Sizes = ReadonlyMap<CardId, number>
 
-const UNMEASURED: Sizes = { cards: new Map(), words: new Map() }
+const UNMEASURED: Sizes = new Map()
 
-const NO_SIZE: Size = { width: 0, height: 0 }
+const measuredOf = (sizes: Sizes): Measured => ({ tall: (id) => sizes.get(id) ?? CARD_HEIGHT })
 
-const measuredOf = (sizes: Sizes): Measured => ({ tall: (id) => sizes.cards.get(id) ?? CARD_HEIGHT, words: (text) => sizes.words.get(text) ?? NO_SIZE })
+const sizesIn = (frame: HTMLElement, measure: Measure): Sizes => new Map([...frame.querySelectorAll<HTMLElement>("[data-card-at]")].map((one) => [one.getAttribute("data-card-at") as CardId, measure.size(one).height]))
 
-const sizesIn = (frame: HTMLElement, measure: Measure): Sizes => ({
-  cards: new Map([...frame.querySelectorAll<HTMLElement>("[data-card-at]")].map((one) => [one.getAttribute("data-card-at") as CardId, measure.size(one).height])),
-  words: new Map([...frame.querySelectorAll<HTMLElement>("[data-label-words]")].map((one) => [one.textContent ?? "", measure.size(one)])),
-})
-
-const sameSizes = (a: Sizes, b: Sizes): boolean => JSON.stringify([[...a.cards], [...a.words]]) === JSON.stringify([[...b.cards], [...b.words]])
+const sameSizes = (a: Sizes, b: Sizes): boolean => JSON.stringify([...a]) === JSON.stringify([...b])
 
 const useSizes = (frame: HTMLDivElement | null, measure: Measure, cards: readonly CardId[]): Sizes => {
   const [sizes, setSizes] = useState<Sizes>(UNMEASURED)
@@ -158,39 +152,38 @@ const useSizes = (frame: HTMLDivElement | null, measure: Measure, cards: readonl
   return sizes
 }
 
+const HANDLE = "absolute touch-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100"
+
 const heldOf = (carry: Moving | null, moving: Moving | null, shownOf: (card: CanvasCard) => Place): { readonly id: CardId; readonly at: Place } | null => {
   if (carry !== null) return { id: carry.card.id, at: carry.at }
   if (moving === null) return null
   const shown = shownOf(moving.card)
-  return { id: moving.card.id, at: { x: shown.x + moving.at.x - moving.card.at.x, y: shown.y + moving.at.y - moving.card.at.y } }
+  return { id: moving.card.id, at: { x: shown.x + drawnAcross(moving.at.x - moving.card.at.x), y: shown.y + moving.at.y - moving.card.at.y } }
 }
 
-function MapCanvas({ drawing, width, acts, measure, onGutters }: { readonly drawing: Drawing; readonly width: number; readonly acts: DrawActs; readonly measure: Measure; readonly onGutters: (gutters: ReadonlyMap<CardId, number>) => void }) {
+function MapCanvas({ drawing, width, acts, measure }: { readonly drawing: Drawing; readonly width: number; readonly acts: DrawActs; readonly measure: Measure }) {
   const marker = useId()
   const [moving, setMoving] = useState<Moving | null>(null)
   const [frame, setFrame] = useState<HTMLDivElement | null>(null)
   const keptCards = drawing.cards.map((card) => ({ id: card.id, at: card.at }))
-  const laidLines = drawing.lines.map((line) => ({ from: line.from, to: line.to, words: line.words }))
-  const restores = drawing.cards.map((card) => ({ card: card.id, words: card.restore }))
+  const laidLines = linesOf(drawing)
   const sizes = useSizes(frame, measure, keptCards.map((card) => card.id))
   const measured = measuredOf(sizes)
-  const shape = JSON.stringify([keptCards, laidLines, restores, width, [...sizes.cards], [...sizes.words]])
-  const extra = useMemo(() => stretchOf(keptCards, laidLines, restores, width, measured), [shape])
-  const gutters = useMemo(() => guttersOf(restores, measured), [shape])
-  useEffect(() => onGutters(gutters), [gutters, onGutters])
-  const still = useMemo(() => layout(keptCards, laidLines, restores, width, null, extra, measured), [shape])
+  const shape = JSON.stringify([keptCards, laidLines, width, [...sizes]])
+  const still = useMemo(() => layout(keptCards, laidLines, width, null, measured), [shape])
   const shownOf = (card: CanvasCard): Place => still.cards.get(card.id) ?? card.at
   const { carry, lift } = useCarry(shownOf, (card, at) => acts?.place(card.id, at))
   const held = heldOf(carry, moving, shownOf)
-  const laid = held === null ? still : layout(keptCards, laidLines, restores, width, held, extra, measured)
+  const laid = held === null ? still : layout(keptCards, laidLines, width, held, measured)
   const shownAt = (card: CanvasCard): Place => laid.cards.get(card.id) ?? card.at
   const [pulling, setPulling] = useState<{ readonly from: Place; readonly to: Place } | null>(null)
+  const [pointed, setPointed] = useState<number | null>(null)
   const pull = (card: CanvasCard, event: Pointer): void => {
     if (event.button !== 0 || frame === null || acts === null) return
     const box = frame.getBoundingClientRect()
     const within = (at: Pointer): Place => ({ x: at.clientX - box.left, y: at.clientY - box.top })
     const shown = shownAt(card)
-    const from = { x: shown.x + CARD_WIDTH / 2, y: shown.y + measured.tall(card.id) }
+    const from = { x: shown.x + CARD_WIDTH, y: shown.y + measured.tall(card.id) / 2 }
     following(
       (moved) => setPulling({ from, to: within(moved) }),
       (landed) => {
@@ -207,27 +200,32 @@ function MapCanvas({ drawing, width, acts, measure, onGutters }: { readonly draw
   }
   const moveOf = (card: CanvasCard): (() => void) | null => (acts === null ? null : () => setMoving({ card, at: card.at }))
   return (
-    <div data-canvas-scroll="" className="overflow-x-auto">
+    <div data-canvas-scroll="" className="overflow-x-auto" style={{ padding: WELL_PAD, paddingLeft: padOf(drawing) }}>
       <div ref={setFrame} data-canvas="" role="group" aria-label={`Fallback map ${drawing.name}`} className="relative select-none" style={{ width: laid.width, height: laid.height }}>
-        <svg aria-hidden="true" className="pointer-events-none absolute inset-0 text-muted" width={laid.width} height={laid.height}>
+        <svg aria-hidden="true" className="pointer-events-none absolute inset-0 text-line-strong" width={laid.width} height={laid.height}>
           <defs>
-            <marker id={marker} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-              <path d="M 0 0 L 8 4 L 0 8 z" fill="currentColor" />
-            </marker>
-            <marker id={`${marker}-in`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
-              <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="currentColor" strokeWidth="1.5" />
-            </marker>
+            {(["line", "proposed", "pointed"] as const).map((tone) => (
+              <marker key={tone} id={`${marker}-${tone}`} viewBox="0 0 6 6" refX="5.5" refY="3" markerWidth="6" markerHeight="6" orient="auto-start-reverse" className={MARKER_TONES[tone]}>
+                <path d="M 0 0 L 6 3 L 0 6 z" fill="currentColor" />
+              </marker>
+            ))}
           </defs>
-          {laid.lines.map((one, at) => (one === null ? null : <path key={at} data-line={at} d={one.path} fill="none" stroke="currentColor" strokeWidth="1.5" markerEnd={`url(#${marker})`} />))}
-          {laid.restores.map((one) => (
-            <path key={`${one.card}-${one.words}`} data-restore={one.card} d={one.path} fill="none" stroke="currentColor" strokeWidth="1.5" markerEnd={`url(#${marker}-in)`} />
-          ))}
-          {pulling === null ? null : <path d={`M ${pulling.from.x} ${pulling.from.y} L ${pulling.to.x} ${pulling.to.y}`} fill="none" stroke="currentColor" strokeWidth="1.5" markerEnd={`url(#${marker})`} />}
+          {laid.lines.map((path, at) => {
+            if (path === null) return null
+            const line = drawing.lines[at]!
+            return (
+              <g key={at}>
+                <path data-line={at} data-proposed={line.proposed ? "" : undefined} d={path} fill="none" stroke="currentColor" strokeWidth="1.5" markerEnd={`url(#${marker}-${toneOfLine(line, pointed === at)})`} className={MARKER_TONES[toneOfLine(line, pointed === at)]} />
+                {line.open === null ? null : <path data-line-press={at} d={path} fill="none" stroke="transparent" strokeWidth="12" className="cursor-pointer" style={{ pointerEvents: "stroke" }} onClick={line.open} onPointerEnter={() => setPointed(at)} onPointerLeave={() => setPointed(null)} />}
+              </g>
+            )
+          })}
+          {pulling === null ? null : <path d={`M ${pulling.from.x} ${pulling.from.y} L ${pulling.to.x} ${pulling.to.y}`} fill="none" stroke="currentColor" strokeWidth="1.5" markerEnd={`url(#${marker}-line)`} />}
         </svg>
         {drawing.cards.map((card) => {
           const at = shownAt(card)
           return (
-            <div key={card.id} data-card-at={card.id} className="absolute" style={{ left: at.x, top: at.y, width: CARD_WIDTH }}>
+            <div key={card.id} data-card-at={card.id} data-proposed={card.proposed ? "" : undefined} className="group absolute" style={{ left: at.x, top: at.y, width: CARD_WIDTH }}>
               {moving !== null && moving.card.id === card.id ? (
                 <MovingCard
                   moving={moving}
@@ -240,33 +238,24 @@ function MapCanvas({ drawing, width, acts, measure, onGutters }: { readonly draw
               ) : (
                 <CardPress drawing={drawing} card={card} move={moveOf(card)} />
               )}
+              {drawing.start === card.id ? (
+                <span data-starts="" aria-hidden="true" className="absolute -left-[14px] top-1/2 flex -translate-y-1/2 text-accent">
+                  <Icon name="play" size={9} />
+                </span>
+              ) : null}
               {acts === null ? null : (
                 <>
-                  <span data-grip="" aria-hidden="true" className="absolute bottom-1 right-1 cursor-grab touch-none rounded-press p-0.5 text-faint hover:bg-hover" onPointerDown={(event) => lift(card, event)}>
+                  <span data-grip="" aria-hidden="true" className={cx(HANDLE, "-right-2 -top-2 cursor-grab rounded-full border border-line bg-paper p-0.5 text-muted hover:bg-hover")} onPointerDown={(event) => lift(card, event)}>
                     <Icon name="grip" size={12} />
                   </span>
-                  <span data-connect="" aria-hidden="true" className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 cursor-crosshair touch-none rounded-full border border-line bg-paper p-1 text-muted hover:bg-hover" onPointerDown={(event) => pull(card, event)}>
-                    <Icon name="down" size={10} />
+                  <span data-connect="" aria-hidden="true" className={cx(HANDLE, "-right-2.5 top-1/2 -translate-y-1/2 cursor-crosshair rounded-full border border-line bg-paper p-1 text-muted hover:bg-hover")} onPointerDown={(event) => pull(card, event)}>
+                    <Icon name="right" size={10} />
                   </span>
                 </>
               )}
             </div>
           )
         })}
-        {laid.restores.map((one) => (
-          <div key={`${one.card}-${one.words}`} data-label-at="" data-restore-label={one.card} className={cx("absolute", RESTORE_LABEL)} style={{ left: one.spot.x, top: one.spot.y, width: one.spot.width, height: one.spot.height }}>
-            <span data-label-words="" className="block w-max whitespace-nowrap px-1">
-              {one.words}
-            </span>
-          </div>
-        ))}
-        {laid.lines.map((one, at) =>
-          one === null ? null : (
-            <div key={at} data-label-at="" className="absolute" style={{ left: one.spot.x, top: one.spot.y, width: one.spot.width, height: one.spot.height }}>
-              <LineLabel line={drawing.lines[at]!} />
-            </div>
-          ),
-        )}
       </div>
     </div>
   )
@@ -282,22 +271,16 @@ function MapList({ drawing }: { readonly drawing: Drawing }) {
             .filter((line) => line.from === card.id)
             .map((line, at) =>
               line.open === null ? (
-                <p key={at} data-line-sentence="" className="m-0 pl-3 text-meta text-muted">
+                <p key={at} data-line-sentence="" data-proposed={line.proposed ? "" : undefined} className={cx("m-0 pl-3 text-meta", lineTone(line))}>
                   {line.sentence}
                 </p>
               ) : (
-                <button key={at} type="button" data-line-sentence="" aria-label={line.press} className={cx("ml-3 flex min-h-10 touch:min-h-11 cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-1 text-left text-meta text-muted hover:bg-hover", FOCUS_RING)} onClick={line.open}>
+                <button key={at} type="button" data-line-sentence="" data-proposed={line.proposed ? "" : undefined} aria-label={line.press} className={cx("ml-3 flex min-h-10 touch:min-h-11 cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-1 text-left text-meta hover:bg-hover hover:text-ink", lineTone(line), FOCUS_RING)} onClick={line.open}>
                   <Icon name="pencil" size={10} />
                   {line.sentence}
                 </button>
               ),
             )}
-          {card.restore.length === 0 ? null : (
-            <p data-restore-sentence="" className="m-0 flex items-center gap-1 pl-3 text-meta text-muted">
-              <Icon name="up" size={10} />
-              {restoreSentence(card.restore)}
-            </p>
-          )}
         </li>
       ))}
     </ol>
@@ -315,15 +298,21 @@ const useWidth = (measure: Measure): { readonly ref: (element: HTMLDivElement | 
   return { ref: setElement, width }
 }
 
-export function MapDrawing({ drawing, acts, measure, onGutters }: { readonly drawing: Drawing; readonly acts: DrawActs; readonly measure: Measure; readonly onGutters: (gutters: ReadonlyMap<CardId, number> | null) => void }) {
+const WELL = "min-w-0 rounded-row bg-paper bg-[radial-gradient(var(--color-line)_1px,transparent_1px)] bg-size-[14px_14px]"
+
+const fits = (drawing: Drawing, width: number): boolean => width - padOf(drawing) - WELL_PAD >= layout(drawing.cards.map((card) => ({ id: card.id, at: card.at })), linesOf(drawing), 0, null, measuredOf(UNMEASURED)).width
+
+export function MapDrawing({ drawing, acts, measure }: { readonly drawing: Drawing; readonly acts: DrawActs; readonly measure: Measure }) {
   const { ref, width } = useWidth(measure)
-  const listed = width < LIST_UNDER
-  useEffect(() => {
-    if (listed) onGutters(null)
-  }, [listed, onGutters])
   return (
-    <div ref={ref} className="pt-2">
-      {listed ? <MapList drawing={drawing} /> : <MapCanvas drawing={drawing} width={width} acts={acts} measure={measure} onGutters={onGutters} />}
+    <div ref={ref} data-canvas-well="" className={WELL}>
+      {fits(drawing, width) ? (
+        <MapCanvas drawing={drawing} width={width - padOf(drawing) - WELL_PAD} acts={acts} measure={measure} />
+      ) : (
+        <div style={{ padding: WELL_PAD }}>
+          <MapList drawing={drawing} />
+        </div>
+      )}
     </div>
   )
 }

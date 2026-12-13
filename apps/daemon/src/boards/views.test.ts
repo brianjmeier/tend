@@ -11,7 +11,7 @@ const fern = TendyId.spelled("t-fern")
 const moss = TendyId.spelled("t-moss")
 const sorrel = TendyId.spelled("t-sorrel")
 
-const entry = (id: TendyId, parent: TendyId | null) => ({ id, name: id, role: "gardener", parent, machine: "here", helping: null, turns: 0, result: null })
+const entry = (id: TendyId, parent: TendyId | null) => ({ id, name: id, role: "gardener", parent, machine: "here", helping: null, turns: 0, result: null, snooze: { kind: "awake" } })
 
 const ROSTER = { entries: [entry(home, null), entry(fern, home), entry(moss, home), entry(sorrel, moss)] } as unknown as Roster
 

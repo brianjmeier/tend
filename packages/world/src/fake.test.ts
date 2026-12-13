@@ -288,6 +288,15 @@ describe("a manual clock whose wall time is set back", () => {
   })
 })
 
+describe("a manual clock's time zone", () => {
+  test("is UTC until the test moves it, and reads the zone it was moved to after", () => {
+    const clock = manualClock(FAKE_START)
+    const before = clock.zone()
+    clock.zoneTo("Asia/Tokyo")
+    expect([before, clock.zone()]).toEqual(["UTC", "Asia/Tokyo"])
+  })
+})
+
 describe("a manual clock held", () => {
   test("moves on without running what came due, which runs late on the next advance", () => {
     const clock = manualClock(0)
@@ -475,6 +484,16 @@ describe("files in memory", () => {
     expect(await files.lock("/locks/one", "second")).toEqual({ kind: "held", by: "first" })
     if (taken.kind === "locked") await taken.lock.release()
     expect((await files.lock("/locks/one", "second")).kind).toBe("locked")
+  })
+
+  test("a restart drops process locks and an old release cannot release the new holder", async () => {
+    const files = memFiles()
+    const first = await files.lock("/locks/one", "builder")
+    if (first.kind !== "locked") throw new Error("the first lock was refused")
+    files.dropLocks()
+    expect((await files.lock("/locks/one", "builder")).kind).toBe("locked")
+    await first.lock.release()
+    expect(await files.lock("/locks/one", "other")).toEqual({ kind: "held", by: "builder" })
   })
 
   test("a released lock released again never frees the next holder's", async () => {

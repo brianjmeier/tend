@@ -11,7 +11,7 @@ export const DrawnLongText = drawn(LongText, ({ props, set }) => {
   const { held, write } = useField(told, props.value)
   const label = useId()
   return (
-    <div data-field="" className="min-w-0 border-b border-line py-2.5 last:border-b-0">
+    <div data-field="" className="min-w-0 border-b border-line py-2.5 last:border-b-0 row-inset">
       <div className="flex min-w-0 flex-col items-start gap-2">
         <span id={label} className="min-w-0 max-w-full break-words text-balance text-ui font-semibold text-ink">
           {told.word}

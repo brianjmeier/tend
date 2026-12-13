@@ -89,6 +89,7 @@ describe("pulls, one list of pull requests that two roles show", () => {
       supervises: null,
       skills: [],
       components: { merged: [{ id: "merged", title: null, component: "pulls.list", params: { which: "merged" } }] },
+      results: [],
       ended: async () => {},
     })
     const keeper = defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "shelf.merged", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })

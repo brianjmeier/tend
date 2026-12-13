@@ -111,7 +111,7 @@ const check = async (given: string, recipePath: string | null): Promise<number> 
   console.log(`  digest ${inspected.digest}`)
   try {
     await step(`writing ${workdir} in block ${BLOCK}`, () => prepare(world, worktree, workdir, project, BLOCK))
-    const first = await step("building a db database", () => bringUp(driver, workdir, project, "db"))
+    const first = await step("building a db database", () => bringUp(driver, workdir, project, "db", { kind: "fresh" }))
     console.log(`  connects with ${upWords(first)}`)
     if (first.kind !== "up") return 1
     const pointed = recipe === null ? true : await checkedOut(world, driver, worktree, recipe, first.connect)
@@ -122,7 +122,7 @@ const check = async (given: string, recipePath: string | null): Promise<number> 
     console.log(`  applied ${applied} of ${wanted}`)
     await step("writing a row to find again", () => answered(world, project, "create table databases_check (word text); insert into databases_check values ('kept')"))
     await step("stopping it, keeping its data", () => stopKeeping(driver, workdir))
-    const again = await step("starting it again", () => bringUp(driver, workdir, project, "db"))
+    const again = await step("starting it again", () => bringUp(driver, workdir, project, "db", { kind: "resume", forget: async () => {} }))
     console.log(`  connects with ${upWords(again)}`)
     const found = again.kind === "up" ? await step("reading the row back", () => answered(world, project, "select word from databases_check")) : ""
     console.log(`  the row reads ${JSON.stringify(found)}`)

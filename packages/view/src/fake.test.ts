@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { bindsSource, type WorkState } from "../../protocol/src/index"
 import { dataContract } from "./contract"
-import { CATALOGUE, FIXTURE_NOW, fixture, fixtureBodies, fromDevboxFixture, LEASES, linkDownFixture, waitingFixture } from "./fake"
+import { CATALOGUE, FIXTURE_NOW, fixture, fixtureBodies, fromDevboxFixture, LEASES, linkDownFixture, snoozedFixture, waitingFixture } from "./fake"
 import { homeOf } from "./index"
 import { startingBoard } from "../../protocol/test-support/garden-boards"
 
@@ -13,6 +13,8 @@ dataContract("the fixture with a wait of every kind", waitingFixture)
 dataContract("the fixture with the link to devbox down", linkDownFixture)
 
 dataContract("the fixture as devbox shows it, with the link to Home down", fromDevboxFixture)
+
+dataContract("the fixture with a garden snoozed in the Backyard", snoozedFixture)
 
 const STATES: readonly WorkState["kind"][] = ["working", "stalled", "waitingOnYou", "waits", "idle", "stoppedByDaemon"]
 

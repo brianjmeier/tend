@@ -1,0 +1,216 @@
+import { stampOf, type Trouble } from "tend"
+
+export const ROUNDS_AT_MOST = 3
+
+const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
+
+const shortOf = (head: string): string => head.slice(0, 7)
+
+export const reviewerGoneKey = (tendy: string): string => `reviewer-ended-${tendy}`
+
+export const reviewerGoneTrouble = (name: string, tendy: string, head: string, round: number, now: number): Trouble => ({
+  key: reviewerGoneKey(tendy),
+  holdsUp: `the review of ${name}'s work`,
+  context: `The Reviewer of ${name}'s work ended before it posted its review, so that work is not reviewed, and it does not land unreviewed.`,
+  questions: [
+    {
+      question: `What should ${name}'s work do?`,
+      options: [{ label: "Hand it in again", consequence: `A new Reviewer reads ${name}'s work at ${shortOf(head)}, round ${round}.`, lean: true, whole: null, call: { tool: "review-loop.reviewAgain", input: { tendy, head, round } } }],
+      several: false,
+    },
+  ],
+  wait: { kind: "blocks" },
+  answerBy: stampOf(now + ANSWER_WITHIN_MS),
+  field: { kind: "choice" },
+})
+
+export const roundsKey = (tendy: string): string => `rounds-used-up-${tendy}`
+
+export const roundsTrouble = (name: string, tendy: string, now: number): Trouble => ({
+  key: roundsKey(tendy),
+  holdsUp: `${name}'s work, which waits for another review`,
+  context: `${name} handed its work in again after ${ROUNDS_AT_MOST} rounds of review, and no fourth review starts by itself.`,
+  questions: [
+    {
+      question: `What should ${name} do?`,
+      options: [{ label: "Wait for me", consequence: `${name}'s work waits while you read it yourself, and it does not land unreviewed.`, lean: true, whole: null, call: null }],
+      several: false,
+    },
+  ],
+  wait: { kind: "blocks" },
+  answerBy: stampOf(now + ANSWER_WITHIN_MS),
+  field: { kind: "choice" },
+})
+
+export const roundsLetter = (name: string): string => `${name} handed its work in after ${ROUNDS_AT_MOST} rounds of review, and no more review starts by itself: the person is asked what comes next.`
+
+export const reviewerGoneLetter = (name: string): string => `The Reviewer of ${name}'s work ended before its review: the person is asked what comes next.`
+
+export const landedLetter = (url: string): string => `${url} landed.`
+
+export const landsByYouTrouble = (url: string, number: number, head: string, reasons: readonly string[], now: number): Trouble => ({
+  key: `lands-by-you-${number}-${head}`,
+  holdsUp: `${url}, which lands only once you act`,
+  context: [`${url} is approved at ${shortOf(head)}, and Tend does not merge it while one of these stands, as only you can clear it:`, ...reasons.map((one) => `- ${one}`)].join("\n"),
+  questions: [
+    {
+      question: `Who clears what holds ${url}?`,
+      options: [{ label: "I do it", consequence: `You clear each one, and Tend merges ${url} once nothing else holds it.`, lean: true, whole: null, call: null }],
+      several: false,
+    },
+  ],
+  wait: { kind: "blocks" },
+  answerBy: stampOf(now + ANSWER_WITHIN_MS),
+  field: { kind: "choice" },
+})
+
+const contextOf = (url: string, head: string, approvedAt: string, reasons: readonly string[]): string => {
+  if (head !== approvedAt) return `${url} moved to ${shortOf(head)} after it was approved at ${shortOf(approvedAt)}, and its Builder ended, so nobody reviews or merges it. Review it and merge it yourself at ${url}, or leave it.`
+  if (reasons.length === 0) return `${url} is approved at ${shortOf(head)} and nothing holds it, but its Builder ended, so Tend merges it only on your word.`
+  return [`${url} is approved at ${shortOf(head)}, but its Builder ended, so Tend does not merge it. Only you can clear what holds it:`, ...reasons.map((one) => `- ${one}`), `Clear them and merge it yourself at ${url}, or leave it.`].join("\n")
+}
+
+export const builderEndedKey = (number: number, head: string): string => `builder-ended-${number}-${head}`
+
+const LEAVE_IT = { label: "Leave it", consequence: "It stays open and unmerged, and Tend asks nothing more about it at this head.", lean: false, whole: null, call: null }
+
+export const builderEndedTrouble = (url: string, number: number, head: string, approvedAt: string, reasons: readonly string[], now: number): Trouble => ({
+  key: builderEndedKey(number, head),
+  holdsUp: `${url}, which nobody carries now`,
+  context: contextOf(url, head, approvedAt, reasons),
+  questions: [
+    {
+      question: `What becomes of ${url}?`,
+      options:
+        head === approvedAt && reasons.length === 0
+          ? [{ label: "Merge it", consequence: `Tend merges it at ${shortOf(head)} by squash, or joins the merge queue there, and the board reads it landed once GitHub has merged it.`, lean: true, whole: null, call: { tool: "review-loop.merge", input: { number, head } } }, LEAVE_IT]
+          : [{ ...LEAVE_IT, lean: true }],
+      several: false,
+    },
+  ],
+  wait: { kind: "blocks" },
+  answerBy: stampOf(now + ANSWER_WITHIN_MS),
+  field: { kind: "choice" },
+})
+
+export const MOVED_SINCE_ASKED = "the work moved since the person was asked, so nothing was done"
+
+export const HANDED_IN_AGAIN_WHY = "its work was handed in again since, so nothing waits on the Reviewer that ended"
+
+export const NO_REVIEW_WAITS_WHY = "its Builder ended or its pull request is no longer open, so nothing waits on the Reviewer that ended"
+
+export const PICKED_BY_THE_PERSON = "this runs on the person's word, picked on the loop's ask or called by them, never routed by a Tendy"
+
+export const STILL_DRAFT = "it is still a draft: mark it ready for review"
+
+export const HEAD_MOVED_WHY = "its head moved, so the ask about it that stands now is at its new head"
+
+export const MOVED_LINE = "moved after review, nobody carries it"
+
+export const tendedNowWhy = (name: string): string => `${name} tends it now, so it is not yours alone`
+
+export const HANDED_BACK_WHY = "its Builder ended, so Tend does not merge it: the ask about it that stands now names what holds it"
+
+export const BACK_TO_DRAFT = "it went back to draft after Tend readied it at this head: mark it ready yourself once it may land"
+
+export const notMergedLetter = (url: string, head: string, why: string): string => `GitHub did not merge ${url} at ${shortOf(head)}: ${why}. Tend tries the merge again at a new head, or once the person answers its ask.`
+
+export const githubNoReason = (why: string): string => `GitHub did not merge it: ${why}`
+
+export const DEQUEUED = "it left the merge queue at this head"
+
+export type Unlanded = "closed" | "ended" | "stopped" | "held" | "dropped"
+
+const NO_LANDING: { readonly [how in Unlanded]: string } = {
+  closed: "whose pull request closed without landing",
+  ended: "whose Builder ended before it opened a pull request",
+  stopped: "whose Builder stopped before it opened a pull request",
+  held: "which waits on a ticket that will not land",
+  dropped: "which was dropped",
+}
+
+export const waitClosedKey = (key: string): string => `waits-on-closed-${key}`
+
+export const waitClosedTrouble = (key: string, closed: string, how: Unlanded, now: number): Trouble => ({
+  key: waitClosedKey(key),
+  holdsUp: `the ticket ${key}`,
+  context: `${key} waits on ${closed}, ${NO_LANDING[how]}, so no Builder starts for ${key}.`,
+  questions: [
+    {
+      question: `What becomes of ${key}?`,
+      options: [{ label: "I do it", consequence: `${key} starts no Builder by itself: you tell this garden's Tendy to start it or drop it.`, lean: true, whole: null, call: null }],
+      several: false,
+    },
+  ],
+  wait: { kind: "blocks" },
+  answerBy: stampOf(now + ANSWER_WITHIN_MS),
+  field: { kind: "choice" },
+})
+
+export const unknownWaitWords = (key: string): string => `${key} is no ticket you started or that waits: start the tickets it waits on first, then this one`
+
+export const waitLoopWords = (key: string, on: string): string => `${key} cannot wait on ${on}, as ${on} already waits on ${key}: a ticket never waits on itself, nor round a loop`
+
+export const noWaitWords = (key: string): string => `${key} is no ticket that waits, so there is nothing to drop: only a ticket that waits is dropped`
+
+export const waitedOnWords = (key: string, by: string): string => `${by} waits on ${key}, so ${key} is not dropped: drop ${by} first`
+
+export const startingWords = (key: string): string => `${key} is starting its Builder already, so it is not dropped`
+
+export const droppedWhy = (key: string): string => `${key} was dropped, so it waits no more`
+
+export const startedWhy = (key: string): string => `${key} was started, so it waits no more`
+
+export const otherBriefWords = (key: string): string => `${key} waits already with another brief, so this one is not kept: give it another key`
+
+export const notBelowWords = (tendy: string): string => `${tendy} is not a Tendy one level down in your garden, so its work is not put in: name one you started`
+
+export const notTenderWords = (name: string, link: string): string => `${name} does not tend ${link}, so it is not put in: name the Tendy that tends it`
+
+export const otherPullWords = (name: string, link: string): string => `${name}'s work is in the loop on ${link} already, so no other is put in for it`
+
+export const START_SAYS = `Starts a Builder in your garden for one ticket of a plan the person agreed: call it once for each ticket they asked to build, with a key of that ticket's own and a brief that holds all the Builder needs, since it starts from that brief alone. Asked again with the same key and brief it answers the Builder it started and starts none. waitsOn names, by key, the tickets of the same plan it waits on, or none: a ticket that waits starts no Builder until the last one it waits on lands. Its work is reviewed when it hands it in, and approved work leaves draft once its checks pass and merges once nothing holds it, or the person is asked when only they can clear what does. Start a Builder with this, not \`garden.start\`, whose Builder nothing reviews; a Tendy already started that tends a pull request goes in with review-loop.take. After your last start, tell the person in one line that the Builders stand on your board's graph, where they speak to each one: do not relay what a Builder says.`
+
+export const DROP_SAYS = "Drops a ticket of yours that waits, by its key, once the person asks you to: it starts no Builder, leaves your board's graph, and the ask about it closes. A ticket another one waits on is dropped after that one."
+
+export const TAKE_SAYS = "Puts work already in progress in the loop: tendy is a Tendy one level down in your garden that tends the pull request owner/repo#number, such as a Fixer on one that already exists. It keeps its role, and a Reviewer is assigned that pull request now and at each new head it shows, posting its review on it."
+
+export const REVIEW_AGAIN_SAYS = "Runs when the person picks Hand it in again on the ask a Reviewer gone raised: a new Reviewer under your garden reads the work tendy handed in at head, round round. The same again answers the same Reviewer, and work that moved since is refused. It runs on the person's word only, never yours."
+
+export const MERGE_SAYS = "Runs when the person picks Merge it on the ask a Builder that ended raised: the approved pull request number of your garden is merged by squash at head through pr.merge, once nothing holds it. Merged already it answers so, and one that moved since, or that someone tends now, is refused. It runs on the person's word only, never yours."
+
+export const FLOW_NAME = "Who builds what"
+
+export const FLOW_PROPOSED = `${FLOW_NAME}: each Builder, its Reviewer and where it stands`
+
+export const NOTHING_STARTED = "No Builder yet: agree a plan with this garden's Tendy, and one Builder starts for each ticket."
+
+export const FLOW_SAYS = "Each change the loop holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its key, its line the round and the verdict, its state one of waiting, assigned, building, handed in, in review, changes asked, approved, ready, waits on you, in merge queue, landed, stalled or stopped, and its web address its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. The person reads the same graph, so do not tell them what it shows."
+
+export const leftOutName = (count: number): string => `${FLOW_NAME}, ${count} left out`
+
+export const roundLine = (round: number, verdict: string): string => (round === 0 ? "" : `round ${round} of ${ROUNDS_AT_MOST}${verdict === "" ? "" : `, ${verdict}`}`)
+
+export const waitsOnLine = (keys: readonly string[]): string => `waits on ${keys.join(", ")}`
+
+export const ROUNDS_DONE_LINE = `${ROUNDS_AT_MOST} rounds of review done`
+
+export const REVIEWER_ENDED_LINE = "its Reviewer ended before its review"
+
+export const CLOSED_LINE = "its pull request closed unmerged"
+
+export const ENDED_LINE = "its Tendy ended"
+
+export const PLAN_TO_BUILDERS = "from-a-plan-to-builders"
+
+export const PLAN_TO_BUILDERS_WHEN = "Read when the person agrees a plan of tickets, or asks you to build some of them: how one Builder is started for each ticket, and what you do after."
+
+export const PLAN_TO_BUILDERS_BODY = `When the person agrees a plan, start one Builder for each ticket with \`review-loop.start\`. When they ask for some tickets only, start those only. Start nothing before they agree, and nothing for a question about the plan: what is left, what a ticket means or how long it takes is answered in words.
+
+Each start takes:
+
+- key: that ticket's own name, as its id or a few words, and another ticket takes another key. The same key and brief again starts no second Builder.
+- brief: all the Builder needs to build that ticket alone, since it starts from the brief and not from this conversation: what the ticket asks and why, what done looks like, where in the code to begin, and what must not change.
+- waitsOn: the keys of the tickets it waits on, empty when it waits on none. Start those first. A ticket that waits starts its Builder by itself once the last one it waits on lands.
+
+Start every ticket asked for in one turn. After the starts your part is done. Each Builder hands its work to a Reviewer, and an approved pull request leaves draft by itself once its checks pass and merges once nothing holds it; when only the person can clear what holds it, they are asked. Tell the person in one line that the Builders stand on this garden's graph, then stop. Do not follow the Builders, do not relay what a Builder or Reviewer says, and do not answer for them: the person speaks to each one directly. When you need to know where each stands, read \`review-loop.flow\`.`

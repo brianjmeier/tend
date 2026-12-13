@@ -1,7 +1,7 @@
 import { closest, decodeWith, placeWordsOf, isRecord, list, struct, TendyId, text, union, whole, words, type Answer, type Json, type MoveChoice } from "../../../../packages/protocol/src/index"
 import { doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { sleep, stampOf, type Clock, type Files, type Ids, type MachineId } from "../../../../packages/world/src/index"
-import type { Trouble } from "../../../../packages/tend/src/trouble"
+import type { CodeRaising } from "../../../../packages/tend/src/trouble"
 import type { Asks } from "../asks/index"
 import type { Link } from "../link/index"
 import { startingWords, unservedWords } from "../machines/far"
@@ -110,7 +110,7 @@ export const NO_COPY_HERE = "No copy of Home is kept here, so Home cannot move h
 
 const ASIDE_ANSWER_MS = 7 * 24 * 60 * 60 * 1000
 
-const asideTrouble = (folder: string, now: number): Trouble => ({
+const asideTrouble = (folder: string, now: number): CodeRaising => ({
   key: `home-aside-${folder}`,
   holdsUp: null,
   context: `Home now runs here, from the copy of Home kept here. When the machine Home ran on answers again, what Home said there after that copy is set aside on it, in ${folder} in Tend's state folder.`,

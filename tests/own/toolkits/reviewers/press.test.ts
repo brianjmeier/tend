@@ -6,7 +6,7 @@ import type { Garden } from "tend/testing"
 import { RegionId } from "../../../../packages/protocol/src/index"
 import { ok } from "../../../../toolkits/github/fixtures"
 import { ONLY_ITS_OWN_PRESS } from "./index"
-import { COMMENTS, headOf, idOf, KIM, LINK, LOOKED, opened, plantedOn, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt } from "./fixtures"
+import { leave, COMMENTS, headOf, idOf, KIM, LINK, LOOKED, opened, plantedOn, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt } from "./fixtures"
 
 const CANVAS = RegionId.spelled("canvas")
 
@@ -20,7 +20,7 @@ const heldOn = async () => {
   shownAt(on.g, 1, "OPEN")
   shownAt(on.g, 1, "OPEN")
   on.g.world.http.respond("POST", COMMENTS, ok({ id: 90, html_url: `${LINK}#issuecomment-90` }))
-  await on.as.call("reviewers.post", { verdict: "approve", words: "Fine." })
+  await leave(on.g, on.as, 1, "approve", "Fine.")
   shownAt(on.g, 1, "OPEN")
   shownAt(on.g, 1, "OPEN")
   on.g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))

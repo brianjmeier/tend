@@ -55,6 +55,7 @@ const hours = (settings: readonly SettingDeclaration[]): Toolkit =>
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
 
@@ -373,6 +374,28 @@ describe("secrets", () => {
     await settings.keepSecret(TOKEN, "n3w-text")
     expect([settings.secret(TOKEN), listing(settings, HOME, TOKEN)?.chosen]).toEqual([{ chosen: "n3w-text", default: null }, true])
     expect(kindOf(await settings.keepSecret(ZONE, "local"))).toBe("refused invalid")
+  })
+
+  test("a kept secret is removed by its id: the store forgets it, it reads as not kept, and it lists as never given; one not kept, a setting, and one the store will not remove are refused", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const kept = fakeSecretStore()
+    const refusing = { now: false }
+    const store: SecretStore = { read: kept.read, keep: kept.keep, remove: async (at) => (refusing.now ? Promise.reject(new Error("the keychain is locked")) : kept.remove(at)) }
+    const writer = await writerOn(fake)
+    const settings = await settingsWith(writer, store, fixture, ALL_HERE)
+    const never = kindOf(await settings.removeSecret(TOKEN))
+    await settings.keepSecret(TOKEN, "s3cret-text")
+    refusing.now = true
+    const locked = kindOf(await settings.removeSecret(TOKEN))
+    const stillKept = settings.secret(TOKEN)
+    refusing.now = false
+    const removed = await settings.removeSecret(TOKEN)
+    const reopened = await settingsWith(writer, store, fixture, ALL_HERE)
+    expect([never, locked, stillKept]).toEqual(["refused invalid", "refused unreachable", { chosen: "s3cret-text", default: null }])
+    expect(removed).toEqual(done("removed", TOKEN))
+    expect([await kept.read(TOKEN), settings.secret(TOKEN), reopened.secret(TOKEN)]).toEqual([null, { chosen: null, default: null }, { chosen: null, default: null }])
+    expect(listing(settings, HOME, TOKEN)).toMatchObject({ chosen: false, from: { kind: "default" } })
+    expect([kindOf(await settings.removeSecret(TOKEN)), kindOf(await settings.removeSecret(ZONE))]).toEqual(["refused invalid", "refused invalid"])
   })
 
   test("an id that is not a declared secret reads nothing as a secret: an undeclared one, and a setting", async () => {
@@ -966,7 +989,7 @@ describe("what a garden's roles carry", () => {
 
 describe("which component a garden's boards start from", () => {
   const boardKit = (names: readonly string[]): Toolkit =>
-    defineToolkit({ id: "board", name: "Board", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: Object.fromEntries(names.map((name) => [name, []])), ended: async () => {} })
+    defineToolkit({ id: "board", name: "Board", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: Object.fromEntries(names.map((name) => [name, []])), results: [], ended: async () => {} })
   const then = registryOf([boardKit(["blank", "garden", "home", "desk"])], [role(GARDENER, [], []), builder()])
   const now = registryOf([boardKit(["blank", "garden", "home"])], [role(GARDENER, [], []), builder()])
   const opening = async (loaded: () => Registry) => {
@@ -1060,17 +1083,18 @@ describe("the board each role starts from, as the page picks it", () => {
       ["role", "role"],
       ["component", "component"],
     ])
-    const board = ["board", "Board", "tend", ["board.home", "board.garden", "board.blank", "board.agent", "board.code-tendy", "board.lead"]]
+    const board = ["board", "Board", "tend", ["board.home", "board.garden", "board.blank", "board.agent", "board.code-tendy", "board.lead", "board.snoozed"]]
     const memory = ["memory", "Memory", "tend", ["memory.near"]]
     const pr = ["pr", "Pull requests", "tend", ["pr.pull-request", "pr.train"]]
-    expect(kitsOf(rolesStartedOf(shipped, [], []))).toEqual([board, memory, pr])
+    const reviewLoop = ["review-loop", "Review loop", "tend", ["review-loop.flow", "review-loop.head"]]
+    expect(kitsOf(rolesStartedOf(shipped, [], []))).toEqual([board, memory, pr, reviewLoop])
     const kits = kitsOf(rolesStartedOf(both, yours, []))
     const declaringYours = both
       .toolkits()
       .filter((toolkit) => yours.includes(toolkit.id) && Object.keys(toolkit.components).length > 0)
       .map((toolkit) => toolkit.id)
     expect([kits.filter((kit) => kit[2] === "tend"), kits.filter((kit) => kit[2] === "yours").map((kit) => kit[0]), kits.find((kit) => kit[0] === GREETING)]).toEqual([
-      [board, memory, pr],
+      [board, memory, pr, reviewLoop],
       [...declaringYours].sort(),
       ["greeting", "Greeting", "yours", ["greeting.desk", "greeting.note", "greeting.wide", "greeting.tall"]],
     ])
@@ -1092,7 +1116,7 @@ describe("the board each role starts from, as the page picks it", () => {
     loaded = shipped
     const answer = rolesStartedOf(shipped, [], settings.listed(INNER))
     expect(written.map(kindOf)).toEqual(["done", "done"])
-    expect([kitsOf(answer).map(([kit]) => kit), answer.roles.some((one) => one.id === "greeter")]).toEqual([["board", "memory", "pr"], false])
+    expect([kitsOf(answer).map(([kit]) => kit), answer.roles.some((one) => one.id === "greeter")]).toEqual([["board", "memory", "pr", "review-loop"], false])
     expect(answer.started).toEqual([
       {
         role: "builder",
@@ -1115,7 +1139,7 @@ describe("the board each role starts from, as the page picks it", () => {
 
 describe("what each role carries in a garden, and where each comes from", () => {
   const kit = (id: string, name: string, base: boolean): Toolkit =>
-    defineToolkit({ id, name, needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { look: { says: "Looks", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], words: {}, publishes: {}, base, supervises: null, skills: [], components: {}, ended: async () => {} })
+    defineToolkit({ id, name, needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { look: { says: "Looks", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], words: {}, publishes: {}, base, supervises: null, skills: [], components: {}, results: [], ended: async () => {} })
   const keeper = (carries: readonly string[]): Role => defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries, worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
   const then = registryOf([hours([]), kit("tally", "Tally", false), kit("dusk", "Dusk", false)], [role(GARDENER, [], []), builder(), keeper([]), role("night-owl", [], [])])
   const now = registryOf([hours([]), kit("tally", "Tally", true), kit("clock", "Clock", true)], [role(GARDENER, [], []), builder(), keeper(["hours"])])

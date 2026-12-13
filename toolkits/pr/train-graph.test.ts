@@ -4,7 +4,7 @@ import { garden, type Garden } from "tend/testing"
 
 import { graphedOf } from "../../packages/view/src/graphed"
 import github from "../github/index"
-import { answer, detailOf, handFacts, pull, signedIn, TEND } from "../github/fixtures"
+import { answer, detailOf, flush, handFacts, pull, signedIn, TEND } from "../github/fixtures"
 import type { PrFacts } from "../github/facts"
 import pr from "./index"
 import { NONE } from "./asking"
@@ -48,17 +48,17 @@ const FIVE_SEEN: readonly Seen[] = [
 ]
 
 describe("the train is drawn (PULL-10)", () => {
-  test("the five pull requests of the map are drawn as a graph: each node says where it stands in a few words with its tone, under a line naming its tender and what blocks it; only what waits on the person takes the waits tone, and only a stacked edge is named", () => {
+  test("the five pull requests of the map are drawn as a graph: each node says where it stands in a few words with its tone, under a line naming its tender and what blocks it, and its title opens the pull request; only what waits on the person takes the waits tone, and only a stacked edge is named", () => {
     const drawn = drawTrain(FIVE, FIVE_SEEN, NAMES)
     expect(drawn).toEqual({
       name: TRAIN_NAME,
       none: TRAIN_NONE,
       nodes: [
-        ["pr-1", "#1 Add the tray API", "Fern tends", ["merged", "good"], ""],
-        ["pr-2", "#2 Rename the soil table", "Moss tends", ["ready to merge", "waits"], ""],
-        ["pr-3", "#3 Water on a timer", "Sage tends · blocked by #2", ["blocked by #2", "plain"], ""],
-        ["pr-4", "#4 Timer settings page", "Sage tends", ["stacked on #3", "plain"], ""],
-        ["pr-5", "#5 Tray API docs", "Fern tends", ["1st in queue", "good"], ""],
+        ["pr-1", "#1 Add the tray API", "Fern tends", ["merged", "good"], "", "https://github.com/o/r/pull/1"],
+        ["pr-2", "#2 Rename the soil table", "Moss tends", ["ready to merge", "waits"], "", "https://github.com/o/r/pull/2"],
+        ["pr-3", "#3 Water on a timer", "Sage tends · blocked by #2", ["blocked by #2", "plain"], "", "https://github.com/o/r/pull/3"],
+        ["pr-4", "#4 Timer settings page", "Sage tends", ["stacked on #3", "plain"], "", "https://github.com/o/r/pull/4"],
+        ["pr-5", "#5 Tray API docs", "Fern tends", ["1st in queue", "good"], "", "https://github.com/o/r/pull/5"],
       ],
       edges: [
         ["pr-1", "pr-3", ""],
@@ -100,7 +100,7 @@ describe("the train is drawn (PULL-10)", () => {
       ["waits on check", "plain"],
       ["needs 2 approvals", "plain"],
       ["blocked", "plain"],
-      ["pr-1", "o/r#1", "nobody tends", ["cannot be read", "warn"], ""],
+      ["pr-1", "o/r#1", "nobody tends", ["cannot be read", "warn"], "", ""],
     ])
   })
 
@@ -146,6 +146,8 @@ describe("the train on the head's board", () => {
     const kept = g.lock(g.home)
     shows(g, 1)
     shows(g, 2)
+    await g.advance(0)
+    await flush()
     await g.advance(5 * 60_000)
     const read = g.reading(g.home, "pr.train", {})
     const value = read !== null && read.kind === "read" ? read.value : null

@@ -6,6 +6,7 @@ import {
   Sun,
   AppWindow,
   Archive,
+  ArrowRightLeft,
   ArrowRightToLine,
   ArrowDown,
   ArrowDownRight,
@@ -28,6 +29,7 @@ import {
   Download,
   Ellipsis,
   ExternalLink,
+  Eye,
   File,
   FolderOpen,
   GripVertical,
@@ -40,6 +42,7 @@ import {
   List,
   ListX,
   MessageSquare,
+  Monitor,
   Minus,
   PanelLeft,
   Package,
@@ -118,6 +121,8 @@ const ICONS = {
   moon: Moon,
   sun: Sun,
   machine: Server,
+  monitor: Monitor,
+  eye: Eye,
   inbox: Inbox,
   pin: Pin,
   pin_off: PinOff,
@@ -158,6 +163,7 @@ const ICONS = {
   grow: Maximize2,
   shrink: Minimize2,
   fold: ArrowDownRight,
+  swap: ArrowRightLeft,
 } as const
 
 export type IconName = keyof typeof ICONS

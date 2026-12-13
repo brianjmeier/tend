@@ -6,7 +6,7 @@ export const PRESSES_KEPT = 200
 
 const kept = list(pressKept)
 
-export const pressedKey = (tendy: TendyId): PartKey => partKey(["pressed", tendy])
+const pressedKey = (tendy: TendyId): PartKey => partKey(["pressed", tendy])
 
 export const pressedIn = (doc: Doc, tendy: TendyId): readonly PressKept[] => decodedOr(kept, doc.part(pressedKey(tendy)), [])
 

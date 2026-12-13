@@ -475,13 +475,13 @@ const REJECT = { outcome: { outcome: "selected", optionId: "reject" } }
 const CANCELLED = { outcome: { outcome: "cancelled" } }
 
 describe("OpenCode's own permission asks, answered through the plan's hook", () => {
-  test("a command is put to the hook with its kind, in the working folder, with the hook's environment, and allowed once when the gate allows it", async () => {
+  test("a command is put to the hook with its kind and the working folder, from the run's own folder so a checkout made again never strands it, with the hook's environment, and allowed once when the gate allows it", async () => {
     const w = fake()
     w.processes.script(BUN, { kind: "ends", output: said(hookAnswer({ kind: "allow" }).stdout) })
     const bench = await launchedOn(w, plan({ hook: { ...HOOK, env: { TEND_TENDY_TOKEN: SECRET, TEND_HOOK_ONLY: "hook's own" } } }))
     expect(await asked(bench, 0, permission({}))).toEqual(ONCE)
     const hook = w.processes.ran().find((one) => one.program === BUN)!
-    expect([hook.args, hook.cwd, JSON.parse(new TextDecoder().decode(hook.stdin))]).toEqual([HOOK.args, "/work/tendy", { tool: "printf hi", kind: "execute", input: { command: "printf hi" }, cwd: "/work/tendy" }])
+    expect([hook.args, hook.cwd, JSON.parse(new TextDecoder().decode(hook.stdin))]).toEqual([HOOK.args, "/runs/run-1", { tool: "printf hi", kind: "execute", input: { command: "printf hi" }, cwd: "/work/tendy" }])
     expect(Object.fromEntries(hook.env)).toEqual({ PATH: "/usr/bin", HOME: "/Users/ana", GITHUB_TOKEN: "not-named-for-opencode", TEND_TENDY_TOKEN: SECRET, TEND_HOOK_ONLY: "hook's own" })
   })
 

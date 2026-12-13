@@ -6,13 +6,13 @@ import { sourceName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import type { Isolate, MadeBy, Roster, RosterEntry, TendyLookup } from "../../../../packages/tend/src/ports"
 import { keptWords, readSource, runThen, runWhen, TOOL_DEADLINE_MS, wordsOf, type Look, type Opening, type Tend } from "../../../../packages/tend/src/tend"
 import { heldAfter, mayReadAgain, nextReadAt, notShownWords, type HeldRead } from "../../../../packages/tend/src/source-reads"
-import type { ListenerSource } from "../../../../packages/tend/src/work"
+import type { ListenerHeld, ListenerSource } from "../../../../packages/tend/src/work"
 import { stampOf, within, type World } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
 import { toolkitsInUse, type Registry } from "../registry/index"
 import type { From } from "../runtime/index"
 import { partKey } from "../runtime/stores"
-import { lookPart, ranIn, ranJson, writtenBy, writtenRanPart, type Failed, type Ran } from "../runtime/written"
+import { lookPart, ranIn, ranJson, writtenBy, writtenHeld, writtenRanPart, type Failed, type Ran } from "../runtime/written"
 import type { Report } from "../scope/task"
 import type { Shown } from "../boards/index"
 import type { Doc, PartKey, Writer } from "../state/index"
@@ -45,6 +45,7 @@ export type Listeners = {
   published(): readonly PublishedLine[]
   readings(garden: TendyId, sources: readonly SourceBinding[]): readonly Reading[]
   ran(tendy: TendyId): readonly ListenerRan[]
+  written(tendy: TendyId): readonly ListenerHeld[]
   reload(): void
   changed(): void
   boardsChanged(): void
@@ -69,6 +70,10 @@ type Looked = { readonly kind: "looked"; readonly look: Look } | { readonly kind
 
 type Failing = { readonly why: string; readonly what: string }
 
+type Recent = { readonly due: number | null; readonly ran: Ran; readonly landed: number | null }
+
+const QUIET_LOOKS_LAND_EVERY_MS = 10 * 60_000
+
 const UNDECIDED = "Safety did not decide it in time"
 
 const KEPT_UNDER = { role: "roles", toolkit: "tools" } as const
@@ -76,8 +81,6 @@ const KEPT_UNDER = { role: "roles", toolkit: "tools" } as const
 const RAN = "ran"
 
 const toldAfter = (from: From): number => (from.kind === "written" ? 3 : 1)
-
-const KINDS = [KEPT_UNDER.role, KEPT_UNDER.toolkit, "picks", "written", "looks", "store", RAN]
 
 const stampedOr = (at: number | null): string | null => (at === null ? null : stampOf(at))
 
@@ -92,11 +95,6 @@ const ofUnit = (unit: Listening): ListenerOf => {
 const ranShown = (unit: Listening, ran: Ran): ListenerRan => ({ of: ofUnit(unit), every: unit.every, looked: stampedOr(ran.looked), acted: stampedOr(ran.acted), failed: failedShown(ran.failed) })
 
 const idOf = (from: Exclude<From, { readonly kind: "written" }>): string => (from.kind === "role" ? from.role : from.toolkit)
-
-export const listenerParts = (doc: Doc, tendy: TendyId): readonly PartKey[] => {
-  const prefixes = KINDS.map((kind) => `${partKey(["listeners", kind, tendy])}/`)
-  return doc.keys().filter((part) => prefixes.some((prefix) => part.startsWith(prefix)))
-}
 
 const listening = (entry: RosterEntry, from: Exclude<From, { readonly kind: "written" }>, listener: Listener): Listening => ({
   kind: "listener",
@@ -116,9 +114,11 @@ const isolated = async (isolate: Isolate, source: string, tend: Tend, args: read
   return ran.value
 }
 
+const writtenKey = (tendy: TendyId, source: ListenerSource): string => `written:${tendy}:${source.id}:${JSON.stringify([source.every, source.when, source.then])}`
+
 const writing = (entry: RosterEntry, source: ListenerSource, isolate: Isolate): Listening => ({
   kind: "listener",
-  key: `written:${entry.id}:${source.id}:${JSON.stringify([source.every, source.when, source.then])}`,
+  key: writtenKey(entry.id, source),
   named: source.id,
   looker: { kind: "tendy", entry, from: { kind: "written" } },
   every: source.every,
@@ -206,17 +206,36 @@ export const listeners = (options: ListenersOptions): Listeners => {
   const everyone = new Map<string, Kept>()
   const kept = new Map<string, Kept>()
   const unheard = new Set<string>()
+  const recent = new Map<string, Recent>()
   let stopped = false
 
-  const noted = (unit: Listening, change: (ran: Ran) => Ran): void => {
+  const ranOf = (unit: Pick<Listening, "key" | "ran">): Ran => recent.get(unit.key)?.ran ?? ranIn(writer.doc().part(unit.ran))
+
+  const dueOf = (unit: Pick<Listening, "key" | "part">): number | null => {
+    const kept = recent.get(unit.key)?.due ?? writer.doc().part(unit.part)
+    return typeof kept === "number" ? kept : null
+  }
+
+  const remember = async (unit: Listening, due: number | null, ran: Ran, lands: "now" | "after a quiet while"): Promise<boolean> => {
+    if (!units.has(unit.key)) return false
+    const at = clock.now()
+    const landed = recent.get(unit.key)?.landed ?? null
+    recent.set(unit.key, { due, ran, landed })
+    if (lands === "after a quiet while" && landed !== null && at - landed < QUIET_LOOKS_LAND_EVERY_MS) return false
     const kept = { now: false }
-    void writer
-      .commit((doc) => {
-        kept.now = units.has(unit.key)
-        return kept.now ? new Map([[unit.ran, ranJson(change(ranIn(doc.part(unit.ran))))]]) : new Map()
-      })
-      .then(() => {
-        if (kept.now) touched()
+    await writer.commit(() => {
+      kept.now = units.has(unit.key)
+      return kept.now ? new Map<PartKey, Json | null>([...(due === null ? [] : [[unit.part, due] as const]), [unit.ran, ranJson(ran)]]) : new Map()
+    })
+    const now = recent.get(unit.key)
+    if (kept.now && now !== undefined) recent.set(unit.key, { ...now, landed: at })
+    return kept.now
+  }
+
+  const noted = (unit: Listening, change: (ran: Ran) => Ran): void => {
+    void remember(unit, dueOf(unit), change(ranOf(unit)), "now")
+      .then((kept) => {
+        if (kept) touched()
       })
       .catch((error: unknown) => report(`the listener ${titleOf(unit)} could not keep what it last did`, error))
   }
@@ -329,18 +348,13 @@ export const listeners = (options: ListenersOptions): Listeners => {
       return
     }
     if (running.has(key)) {
-      await writer.commit(() => new Map([[unit.part, last]]))
+      await remember(unit, last, ranOf(unit), "after a quiet while")
       arm(key, last)
       return
     }
-    const at = clock.now()
-    const first = { looked: false }
-    await writer.commit((doc) => {
-      const was = ranIn(doc.part(unit.ran))
-      first.looked = was.looked === null
-      return new Map([[unit.part, last], [unit.ran, ranJson({ ...was, looked: at, looks: was.looks + 1 })]])
-    })
-    if (first.looked) touched()
+    const was = ranOf(unit)
+    await remember(unit, last, { ...was, looked: clock.now(), looks: was.looks + 1 }, "after a quiet while")
+    if (was.looked === null) touched()
     const on = openingOf(unit)
     const looked = await within(clock, TOOL_DEADLINE_MS, held(`the listener ${titleOf(unit)}`, () => runWhen(on, unit.listener.when)).then((look): Looked => ({ kind: "looked", look })), (): Looked => ({ kind: "late" }))
     if (stopped) return
@@ -435,6 +449,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     timers.delete(key)
     units.delete(key)
     since.delete(key)
+    recent.delete(key)
     throwing.delete(key)
   }
 
@@ -508,10 +523,12 @@ export const listeners = (options: ListenersOptions): Listeners => {
   return {
     published: () => [...everyone].flatMap(([name, one]): readonly PublishedLine[] => (one.held.read.kind === "failed" ? [] : [{ name, value: one.held.read.value, at: one.held.read.at }])),
     readings: readingsOf,
-    ran: (tendy) => {
-      const doc = writer.doc()
-      return [...units.values()].flatMap((unit) => (unit.kind === "listener" && unit.looker.entry.id === tendy ? [ranShown(unit, ranIn(doc.part(unit.ran)))] : []))
-    },
+    ran: (tendy) => [...units.values()].flatMap((unit) => (unit.kind === "listener" && unit.looker.entry.id === tendy ? [ranShown(unit, ranOf(unit))] : [])),
+    written: (tendy) =>
+      writtenBy(writer.doc(), tendy).map((source) => {
+        const unit = { key: writtenKey(tendy, source), ran: writtenRanPart(tendy, source.id), part: lookPart(tendy, source.id) }
+        return writtenHeld(source, ranOf(unit), dueOf(unit), automations(tendy) === "on")
+      }),
     reload,
     changed: () => follow(lookup.now()),
     boardsChanged: showing,

@@ -103,11 +103,24 @@ const PROJECT: Files = {
   "functions/hello/index.ts": "export default 1",
 }
 
+const published = (tendy: string): string[] => ["ps", "--filter", `label=com.supabase.cli.project=${projectOf(tendy)}`, "--format", "{{.Names}}\t{{.Ports}}"]
+
+const volumes = (tendy: string) => ["volume", "ls", "--filter", `label=com.supabase.cli.project=${projectOf(tendy)}`, "--format", "{{.Name}}"]
+
+const serve = (g: Planted, tendy: string, port: number): void => {
+  const project = projectOf(tendy)
+  const ports = `supabase_db_${project}\t0.0.0.0:${port}->5432/tcp\nsupabase_kong_${project}\t127.0.0.1:${port - 1}->8000/tcp\n`
+  g.world.processes.scriptArgs("docker", published(tendy), ends(0, ports, ""))
+  g.world.processes.scriptArgs("docker", volumes(tendy), ends(0, `supabase_db_${project}`, ""))
+  g.world.processes.scriptArgs("supabase", ["status", "-o", "json", "--workdir", workdirOf(tendy)], ends(0, STATUS.replace("55022", String(port)).replace("55021", String(port - 1)), ""))
+}
+
 const placed = async (g: Planted, tend: Tend, files: Files): Promise<TendyId> => {
   const tendy = idOf(tend)
   const entry = g.roster.roster().entries.find((one) => one.id === tendy)!
   g.roster.put({ ...entry, worktree: worktreeOf(tendy) })
   await writeProject(g, tendy, files)
+  serve(g, tendy, 55022)
   return tendy
 }
 
@@ -117,6 +130,8 @@ const scriptUp = (g: Planted): void => {
   processes.scriptArgs("supabase", ["start"], ends(0, "Started supabase local development setup.\n", ""))
   processes.scriptArgs("supabase", ["stop"], ends(0, "Stopped supabase local development setup.\n", ""))
   processes.scriptArgs("docker", ["ps"], ends(0, "c1\nc2\n", ""))
+  processes.scriptArgs("docker", ["container", "ls"], ends(0, "", ""))
+  processes.scriptArgs("docker", ["volume", "ls", "--filter"], ends(0, "", ""))
   processes.scriptArgs("docker", ["update"], ends(0, "c1\nc2\n", ""))
   processes.scriptArgs("docker", ["rm"], ends(0, "", ""))
   processes.scriptArgs("docker", ["volume", "ls"], ends(0, "v1\n", ""))
@@ -127,7 +142,7 @@ const scriptUp = (g: Planted): void => {
 
 const notUpOnce = (g: Planted, tendy: string): void => g.world.processes.scriptOnce("supabase", ["status", "-o", "json", "--workdir", workdirOf(tendy)], ends(1, "", "supabase start is not running.\n"))
 
-const PR_BOARD = defineToolkit({ id: "pr", name: "Pull requests", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: { "pull-request": pr.components["pull-request"]! }, ended: async () => {} })
+const PR_BOARD = defineToolkit({ id: "pr", name: "Pull requests", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: { "pull-request": pr.components["pull-request"]! }, results: [], ended: async () => {} })
 
 const planted = (roles: readonly Role[]) => {
   const g = garden({ toolkits: [databases, board, PR_BOARD], roles })
@@ -177,11 +192,18 @@ const outcomes = async (g: Planted): Promise<string> => JSON.stringify(await g.a
 
 const builtUp = (tendy: string, needs: "db" | "auth" | "full"): (readonly string[])[] => [
   ["supabase", "status", "-o", "json", "--workdir", workdirOf(tendy)],
+  ...leftovers(tendy),
   ["docker", "logs", "--follow", "--tail", "400", `supabase_db_${projectOf(tendy)}`],
   ["supabase", "start", "-x", excludedFor(needs).join(","), "--workdir", workdirOf(tendy)],
   ["docker", "ps", "-a", "-q", "--filter", `label=com.supabase.cli.project=${projectOf(tendy)}`],
   ["docker", "update", "--restart=no", "c1", "c2"],
   ["supabase", "status", "-o", "json", "--workdir", workdirOf(tendy)],
+  ["docker", ...published(tendy)],
+]
+
+const leftovers = (tendy: string) => [
+  ["docker", "container", "ls", "-aq", "--filter", `label=com.supabase.cli.project=${projectOf(tendy)}`],
+  ["docker", "volume", "ls", "--filter", `label=com.supabase.cli.project=${projectOf(tendy)}`, "-q"],
 ]
 
 const takenDown = (tendy: string): (readonly string[])[] => [
@@ -191,6 +213,7 @@ const takenDown = (tendy: string): (readonly string[])[] => [
   ["docker", "volume", "rm", "v1"],
   ["docker", "network", "ls", "-q", "--filter", `label=com.supabase.cli.project=${projectOf(tendy)}`],
   ["docker", "network", "rm", "n1"],
+  ...leftovers(tendy),
 ]
 
 type Row = Json
@@ -217,6 +240,111 @@ const readyOne = async (needs: "db" | "auth" | "full") => {
   await look(planting.g, BUILD_LOOK_MS)
   return planting
 }
+
+describe("the running stack is the authority on its ports", () => {
+  test("a vanished kept stack has no ready address and asking again rebuilds it", async () => {
+    const { g, tend, tendy } = await readyOne("db")
+    await tend.call("databases.keep", { tendy, kept: true })
+    g.world.processes.scriptArgs("docker", published(tendy), ends(0, "", ""))
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("failed")
+    expect(stateOf(await tend.call("databases.lease", { needs: "db" }))).toBe("building")
+    serve(g, tendy, 55022)
+    notUpOnce(g, tendy)
+    await look(g, BUILD_LOOK_MS)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
+  })
+
+  test("a neighbour on the advertised port never receives a seed or a ready letter", async () => {
+    const { g, tend, tendy } = await withRecipe(RECIPE)
+    notUpOnce(g, tendy)
+    g.world.processes.scriptArgs("docker", published(tendy), ends(0, `supabase_db_${projectOf(tendy)}\t0.0.0.0:55622->5432/tcp\nsupabase_kong_${projectOf(tendy)}\t0.0.0.0:55021->8000/tcp\n`, ""))
+    await tend.call("databases.lease", { needs: "auth" })
+    await look(g, BUILD_LOOK_MS)
+    expect([seeds(g).length, stateOf(await tend.call("databases.held", {})), mailsTo(g, tendy).some((letter) => letter.includes("is ready"))]).toEqual([0, "failed", false])
+  })
+
+  test("a failed port read refuses the answer and leaves the stack alone", async () => {
+    const { g, tend, tendy } = await readyOne("auth")
+    g.world.processes.scriptOnce("docker", published(tendy), ends(1, "", "engine busy"))
+    expect(why(await tend.call("databases.lease", { needs: "auth" }))).toContain("engine busy")
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
+  })
+
+  test("a fresh lease replaces a stack left running with the old migration", async () => {
+    const { g, tend, tendy } = await withBuilder(PROJECT)
+    await tend.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    const [status, ...start] = builtUp(tendy, "db")
+    expect(argsSince(g, 0)).toEqual([status!, ...takenDown(tendy), ...start.slice(2)])
+  })
+
+  test("the watch drops the address and frees capacity when the stack disappears", async () => {
+    const { g, tendy } = await readyOne("auth")
+    g.world.processes.scriptArgs("docker", published(tendy), ends(0, "", ""))
+    g.world.processes.scriptArgs("docker", ["exec"], ends(1, "", "no container"))
+    await look(g, IDLE_LOOK_MS * 2)
+    expect(rowsOn(g, g.home)?.find((one) => rowId(one) === tendy)).toMatchObject({ tone: "warn", address: null })
+  })
+
+  test("a stopped leftover volume is removed before a fresh start, and a failed removal stays visible", async () => {
+    const { g, tend, tendy } = await withBuilder(PROJECT)
+    notUpOnce(g, tendy)
+    g.world.processes.scriptOnce("docker", leftovers(tendy)[1]!.slice(1), ends(0, "v1", ""))
+    await tend.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    const commands = argsSince(g, 0).map((one) => one.slice(0, 3).join(" "))
+    expect(commands.indexOf("docker volume rm")).toBeGreaterThan(0)
+    expect(commands.indexOf("docker volume rm")).toBeLessThan(commands.indexOf("supabase start -x"))
+    g.world.processes.scriptArgs("docker", leftovers(tendy)[1]!.slice(1), ends(0, "v1", ""))
+    await tend.call("databases.release", {})
+    await look(g, BUILD_LOOK_MS)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("leaving")
+  })
+
+  test("a failed migration and cleanup cannot become ready on a retry without another start", async () => {
+    const { g, tend, tendy } = await withBuilder(PROJECT)
+    notUpOnce(g, tendy)
+    g.world.processes.scriptOnce("supabase", ["start"], ends(1, "", "migration failed"))
+    g.world.processes.scriptOnce("docker", ["rm"], ends(1, "", "engine busy"))
+    await tend.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("failed")
+    await tend.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect(argsSince(g, 0).filter((args) => args[1] === "start")).toHaveLength(2)
+  })
+
+  test("the first uncertain port check holds the running database until it can seed safely", async () => {
+    const { g, tend, tendy } = await withRecipe(RECIPE)
+    notUpOnce(g, tendy)
+    g.world.processes.scriptOnce("docker", published(tendy), ends(1, "", "engine busy"))
+    await tend.call("databases.lease", { needs: "auth" })
+    await look(g, BUILD_LOOK_MS)
+    expect(seeds(g)).toHaveLength(0)
+    await look(g, BUILD_LOOK_MS)
+    expect([seeds(g).length, stateOf(await tend.call("databases.held", {})), argsSince(g, 0).some((args) => args.includes("rm"))]).toEqual([1, "ready", false])
+  })
+
+  test("an uncertain port check after seeding retries without dropping the volume or running the seed twice", async () => {
+    const { g, tend, tendy } = await withRecipe(RECIPE)
+    notUpOnce(g, tendy)
+    g.world.processes.scriptOnce("docker", published(tendy), ends(0, `supabase_db_${projectOf(tendy)}\t0.0.0.0:55022->5432/tcp\nsupabase_kong_${projectOf(tendy)}\t0.0.0.0:55021->8000/tcp`, ""))
+    g.world.processes.scriptOnce("docker", published(tendy), ends(1, "", "engine busy"))
+    await tend.call("databases.lease", { needs: "auth" })
+    await look(g, BUILD_LOOK_MS)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("building")
+    await look(g, BUILD_LOOK_MS)
+    expect([seeds(g).length, stateOf(await tend.call("databases.held", {})), argsSince(g, 0).some((args) => args.includes("rm"))]).toEqual([1, "ready", false])
+  })
+
+  test("asking during release cannot cancel the removal or reuse old data", async () => {
+    const { g, tend } = await readyOne("db")
+    await tend.call("databases.release", {})
+    expect(stateOf(await tend.call("databases.lease", { needs: "db" }))).toBe("leaving")
+    await look(g, BUILD_LOOK_MS)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("none")
+  })
+})
 
 describe("databases.lease", () => {
   test("a caller that is no Tendy is refused, and nothing is kept", async () => {
@@ -296,12 +424,12 @@ describe("databases.lease", () => {
     expect(g.world.processes.ran()).toEqual([])
   })
 
-  test("the same ask again on a ready database changes nothing and builds nothing", async () => {
-    const { g, tend } = await readyOne("db")
+  test("the same ask again on a ready database checks the ports and builds nothing", async () => {
+    const { g, tend, tendy } = await readyOne("db")
     const before = ranCount(g)
     expect(stateOf(await tend.call("databases.lease", { needs: "db" }))).toBe("ready")
     await look(g, BUILD_LOOK_MS)
-    expect(argsSince(g, before)).toEqual([])
+    expect(argsSince(g, before)).toEqual([["docker", ...published(tendy)]])
   })
 
   test("a changed migration asks again: the old one is taken down without its data and the new one built", async () => {
@@ -388,7 +516,7 @@ describe("the build", () => {
     await tend.call("databases.lease", { needs: "auth" })
     await look(g, BUILD_LOOK_MS)
     const [first, ...rest] = builtUp(tendy, "auth")
-    expect(argsSince(g, 0)).toEqual([first!, ...takenDown(tendy), ...rest])
+    expect(argsSince(g, 0)).toEqual([first!, ...takenDown(tendy), ...rest.slice(2)])
     expect(leaseOf(await tend.call("databases.held", {}))).toEqual({
       kind: "ready",
       needs: "auth",
@@ -439,11 +567,13 @@ describe("the build", () => {
     const second = g.wear("builder")
     const ids = [await placed(g, first, PROJECT), await placed(g, second, PROJECT)]
     ids.forEach((tendy) => notUpOnce(g, tendy))
+    serve(g, ids[1]!, 55122)
     await first.call("databases.lease", { needs: "db" })
     await second.call("databases.lease", { needs: "db" })
     await look(g, BUILD_LOOK_MS)
     const ports = await Promise.all(ids.map(async (tendy) => /\[db\]\nport = (\d+)/.exec(await read(g, `${workdirOf(tendy)}/supabase/config.toml`))?.[1]))
     expect(ports).toEqual(["55022", "55122"])
+    expect(leaseOf(await second.call("databases.held", {}))).toMatchObject({ connect: { dbUrl: DB_URL.replace("55022", "55122") } })
   })
 
   test("at the most running, a third waits, saying so, and is built once one leaves", async () => {
@@ -471,6 +601,7 @@ describe("the build", () => {
 
   test("a port clash moves it to another block and builds there", async () => {
     const { g, tend, tendy } = await withBuilder(PROJECT)
+    serve(g, tendy, 55122)
     notUpOnce(g, tendy)
     notUpOnce(g, tendy)
     g.world.processes.scriptOnce("supabase", ["start"], ends(1, "", "failed to start docker container: Bind for 0.0.0.0:55022 failed: port is already allocated\n"))
@@ -558,7 +689,7 @@ describe("the build", () => {
     const cut = ranCount(g)
     g.world.processes.scriptArgs("supabase", ["start"], ends(0, "", ""))
     await g.acted()
-    expect(argsSince(g, cut)).toEqual([...builtUp(tendy, "db").slice(3), ...takenDown(tendy)])
+    expect(argsSince(g, cut)).toEqual([...builtUp(tendy, "db").slice(5), ...takenDown(tendy)])
     expect(stateOf(await tend.call("databases.held", {}))).toBe("building")
     expect(mailsTo(g, tendy)).toEqual([])
     const before = ranCount(g)
@@ -569,16 +700,29 @@ describe("the build", () => {
     expect(await read(g, `${workdirOf(tendy)}/supabase/migrations/20260101000000_init.sql`)).toBe("create table orders (id uuid);")
   })
 
-  test("a build cut off with the stack already up is taken as it is on the next look", async () => {
+  test("a build interrupted before status cannot claim a previous stack as its own", async () => {
+    const { g, tend, tendy } = await withBuilder(PROJECT)
+    g.world.processes.scriptOnce("supabase", ["status"], RUNS)
+    await tend.call("databases.lease", { needs: "db" })
+    await g.advance(BUILD_LOOK_MS)
+    g.restart()
+    notUpOnce(g, tendy)
+    const before = ranCount(g)
+    await look(g, BUILD_LOOK_MS)
+    expect(argsSince(g, before)).toEqual([...takenDown(tendy), ...builtUp(tendy, "db")])
+  })
+
+  test("a build cut off before start confirmed the migrations starts clean on the next look", async () => {
     const { g, tend, tendy } = await withBuilder(PROJECT)
     notUpOnce(g, tendy)
     g.world.processes.scriptOnce("supabase", ["start"], RUNS)
     await tend.call("databases.lease", { needs: "db" })
     await g.advance(BUILD_LOOK_MS)
     g.restart()
+    notUpOnce(g, tendy)
     const before = ranCount(g)
     await look(g, BUILD_LOOK_MS)
-    expect(argsSince(g, before)).toEqual([builtUp(tendy, "db")[0]!, ...builtUp(tendy, "db").slice(3)])
+    expect(argsSince(g, before)).toEqual([...takenDown(tendy), ...builtUp(tendy, "db")])
     expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
   })
 })
@@ -646,7 +790,7 @@ describe("taken back when unused", () => {
     await look(g, ANSWER_LIMIT_MS)
     await look(g, IDLE_LIMIT - IDLE_LOOK_MS)
     const reads = argsSince(g, before)
-    expect([reads[0], reads.length > 1, reads.every((one) => one[1] === "exec")]).toEqual([probe(tendy), true, true])
+    expect([reads[0], reads.length > 1, reads.every((one) => one[1] === "exec" || one[1] === "ps")]).toEqual([probe(tendy), true, true])
     expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
   })
 
@@ -674,7 +818,8 @@ describe("taken back when unused", () => {
     const before = ranCount(g)
     notUpOnce(g, tendy)
     await look(g, BUILD_LOOK_MS)
-    expect(argsSince(g, before)).toEqual(builtUp(tendy, "db"))
+    const [status, , , ...restart] = builtUp(tendy, "db")
+    expect(argsSince(g, before)).toEqual([status!, ["docker", ...volumes(tendy)], ...restart])
     expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
   })
 })
@@ -1045,6 +1190,7 @@ describe("where a database is kept", () => {
       supervises: null,
       skills: [],
       components: {},
+      results: [],
       ended: async () => {},
     })
     const g = garden({ toolkits: [before, board, PR_BOARD], roles: [defineRole({ id: "builder", tools: ["databases.lease"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })] })
@@ -1586,7 +1732,7 @@ describe("the seed", () => {
     notUpOnce(g, tendy)
     await tend.call("databases.lease", { needs: "auth" })
     await look(g, BUILD_LOOK_MS)
-    expect(argsSince(g, 0)).toEqual([...builtUp(tendy, "auth"), SEED])
+    expect(argsSince(g, 0)).toEqual([...builtUp(tendy, "auth"), SEED, ["docker", ...published(tendy)]])
     expect(seeds(g)).toEqual([
       {
         program: "bun",
@@ -1603,6 +1749,33 @@ describe("the seed", () => {
 
   test("with no env file chosen, it runs with the driver's environment alone", async () => {
     await readyWith({ ...RECIPE, envFile: "" }, "auth").then(({ g }) => expect(seeds(g).map((one) => one.env)).toEqual([[["PATH", "/usr/bin"], ["HOME", "/home/someone"]]]))
+  })
+
+  test("a seeded volume that disappeared during an idle stop gets its seed on the replacement", async () => {
+    const { g, tend, tendy } = await readyWith(RECIPE, "auth")
+    g.choose("databases.idleLimit", 3 * IDLE_LOOK_MS)
+    g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
+    await look(g, 4 * IDLE_LOOK_MS)
+    await tend.call("databases.lease", { needs: "auth" })
+    notUpOnce(g, tendy)
+    g.world.processes.scriptOnce("docker", volumes(tendy), ends(0, "other", ""))
+    await look(g, BUILD_LOOK_MS)
+    expect([stateOf(await tend.call("databases.held", {})), seeds(g).length]).toEqual(["ready", 2])
+  })
+
+  test("the old seed is forgotten before replacing a short stack, even if the next start is interrupted", async () => {
+    const { g, tend, tendy } = await readyWith(RECIPE, "auth")
+    g.choose("databases.idleLimit", 3 * IDLE_LOOK_MS)
+    g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
+    await look(g, 4 * IDLE_LOOK_MS)
+    g.world.processes.scriptOnce("supabase", ["status"], ends(0, DB_ONLY_2_105, ""))
+    g.world.processes.scriptOnce("supabase", ["start"], RUNS)
+    await tend.call("databases.lease", { needs: "auth" })
+    await g.advance(BUILD_LOOK_MS)
+    g.restart()
+    notUpOnce(g, tendy)
+    await look(g, BUILD_LOOK_MS)
+    expect([stateOf(await tend.call("databases.held", {})), seeds(g).length]).toEqual(["ready", 2])
   })
 
   test("is not run again for a database started again from stopped, nor for one found ready", async () => {
@@ -1657,7 +1830,7 @@ describe("the seed", () => {
     const before = ranCount(g)
     notUpOnce(g, tendy)
     await look(g, BUILD_LOOK_MS)
-    expect(argsSince(g, before)).toEqual([...builtUp(tendy, "auth"), SEED])
+    expect(argsSince(g, before)).toEqual([...builtUp(tendy, "auth"), SEED, ["docker", ...published(tendy)]])
     expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
   })
 
@@ -1672,7 +1845,7 @@ describe("the seed", () => {
     const before = ranCount(g)
     notUpOnce(g, tendy)
     await look(g, BUILD_LOOK_MS)
-    expect(argsSince(g, before)).toEqual([...takenDown(tendy), ...builtUp(tendy, "auth"), SEED])
+    expect(argsSince(g, before)).toEqual([...takenDown(tendy), ...builtUp(tendy, "auth"), SEED, ["docker", ...published(tendy)]])
     expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
     expect(await read(g, envPathOf(tendy))).toBe(`${ENV_BEFORE}${blockFor(AUTH_LINES)}\n`)
   })
@@ -1782,6 +1955,7 @@ const olderWrote = async (shape: (tendy: string) => Json) => {
     supervises: null,
     skills: [],
     components: {},
+    results: [],
     ended: async () => {},
   })
   const g = garden({ toolkits: [writer, board, PR_BOARD], roles: [roleWith("builder", ["databases.lease"])] })
@@ -1824,13 +1998,14 @@ describe("a lease another Tend wrote", () => {
 describe("a stack no lease names", () => {
   test("a port clash moves past every block a running stack holds, so orphans never stall a lease", async () => {
     const { g, tend, tendy } = await withBuilder(PROJECT)
+    serve(g, tendy, 55322)
     notUpOnce(g, tendy)
     notUpOnce(g, tendy)
     g.world.processes.scriptOnce("supabase", ["start"], ends(1, "", "failed to start docker container: Bind for 0.0.0.0:55022 failed: port is already allocated\n"))
     g.world.processes.scriptArgs("docker", ["ps", "--format"], ends(0, "0.0.0.0:55022->5432/tcp, 0.0.0.0:55021->8000/tcp\n0.0.0.0:55122->5432/tcp\n\n127.0.0.1:55222->5432/tcp\n0.0.0.0:54322->5432/tcp\n", ""))
     await tend.call("databases.lease", { needs: "db" })
     await look(g, BUILD_LOOK_MS)
-    expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
+    expect(leaseOf(await tend.call("databases.held", {}))).toMatchObject({ connect: { dbUrl: DB_URL.replace("55022", "55322") } })
     expect(await read(g, `${workdirOf(tendy)}/supabase/config.toml`)).toContain("port = 55322")
   })
 })
@@ -1857,6 +2032,22 @@ describe("stacks no lease names", () => {
     expect([sweptOf(g, orphan), ...kept.map((project) => sweptOf(g, project))]).toEqual([true, false, false, false, false])
     const swept = ((rowsOn(g, g.home) ?? []) as readonly { readonly group: string; readonly title: string; readonly word: string; readonly press: Json }[]).filter((row) => row.group === "Swept")
     expect(swept.map((row) => [row.title, row.word.startsWith("taken down: no lease named it for"), row.press])).toEqual([[orphan, true, null]])
+  })
+
+  test("a lease arriving while a previous project is being swept spares its stack", async () => {
+    const { g } = await withBuilder(PROJECT)
+    const second = g.wear("builder")
+    const id = await placed(g, second, PROJECT)
+    listing(g, [projectOf("t-gone"), projectOf(id)])
+    g.world.processes.scriptOnce("docker", takenDown("t-gone")[0]!.slice(1), RUNS)
+    await g.advance(30 * MINUTE)
+    notUpOnce(g, id)
+    await second.call("databases.lease", { needs: "db" })
+    await g.advance(BUILD_LOOK_MS * 6)
+    expect(stateOf(await second.call("databases.held", {}))).toBe("ready")
+    g.world.processes.scriptArgs("docker", takenDown("t-gone")[0]!.slice(1), ends(0, "", ""))
+    await g.acted()
+    expect([sweptOf(g, projectOf("t-gone")), sweptOf(g, projectOf(id))]).toEqual([true, false])
   })
 
   test("a stack its Tendy leases again inside the grace window is never taken down", async () => {

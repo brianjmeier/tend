@@ -2,11 +2,14 @@ import { expect, test } from "bun:test"
 
 import currentAnswers from "../../../../packages/protocol/fixtures/procedure-answers.json"
 import currentLive from "../../../../packages/protocol/fixtures/live-line.json"
-import { BuildId, PHONE_CALLS, type Health, type LiveLine, type Row } from "../../../../packages/protocol/src/index"
+import currentData from "../../../../packages/protocol/fixtures/data.json"
+import { appliedTo, BuildId, dataLine, decodeWith, KEPT_NAMES, PHONE_CALLS, refined, waitingCall, type Decoder, type Health, type LiveLine, type Lists, type Parts, type Row, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { THIS_WIRE, WIRE_MARK, WIRE_SHAPES, wireMarkOf, type WireParts } from "../../../../packages/protocol/src/wire"
 import type { Served } from "../../../../packages/world/src/index"
 import priorLive from "./test-support/wire-0-1-76/live-line.json"
 import priorAnswers from "./test-support/wire-0-1-76/procedure-answers.json"
+import priorData from "./test-support/wire-0-1-76/data.json"
+import priorKept from "./test-support/wire-0-1-76/kept-names.json"
 import priorPage from "./test-support/wire-0-1-76/transcript-page.json"
 import priorRow from "./test-support/wire-0-1-76/transcript-row.json"
 import { MARK_0_1_76, PROVEN_ON, WIRE_0_1_76 } from "./wire-0-1-76"
@@ -47,7 +50,7 @@ test("0.1.76's mark is worked out from 0.1.76's own fixtures on today's wire, so
   const prior: WireParts = {
     ...THIS_WIRE,
     calls: Object.fromEntries(Object.entries(THIS_WIRE.calls).map(([name, call]) => [name, { input: call.input, answer: answered[name] }])),
-    shapes: { ...WIRE_SHAPES, "live-line": priorLive, "transcript-page": priorPage, "transcript-row": priorRow },
+    shapes: { ...WIRE_SHAPES, data: priorData, "live-line": priorLive, "transcript-page": priorPage, "transcript-row": priorRow },
   }
   expect([wireMarkOf(prior), MARK_0_1_76]).toEqual(["36q4hnmhriyto", "36q4hnmhriyto"])
 })
@@ -55,7 +58,7 @@ test("0.1.76's mark is worked out from 0.1.76's own fixtures on today's wire, so
 test("the 0.1.76 answers are proven on exactly this wire: a phone that does not ask is served them only here, and any other wire serves its own to every phone", () => {
   const here = phoneWires(WIRE_MARK)
   const moved = phoneWires("aaaaaaaaaaaaa")
-  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "cstacmnl6vuky", true, false, true, false])
+  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "n6jqaehej3aug", true, false, true, false])
 })
 
 test("health on 0.1.76's wire names 0.1.76's mark and keeps the rest, and on this wire is the daemon's own", () => {
@@ -120,12 +123,51 @@ test("the rows above a fork on 0.1.76's wire lose what 0.1.76 cannot read, and a
   ])
 })
 
+const sequenced = (lines: readonly unknown[]): readonly unknown[] => lines.map((line, at) => ({ ...(line as object), sequence: at + 1 }))
+
+test("the data stream on 0.1.76's wire reads as 0.1.76's: a whole line without the parts it has no word for, and a change to them changes nothing, keeping its number", async () => {
+  const now = currentData[0]!
+  const lines = [{ kind: "whole", sequence: 1, data: now }, { kind: "changed", sequence: 2, parts: [{ part: "snoozes", length: 0, items: [] }] }, { kind: "changed", sequence: 3, parts: [{ part: "asks", length: 0, items: [] }, { part: "backyards", length: 0, items: [] }] }]
+  const then = priorData[0]!
+  expect(await linesRead(WIRE_0_1_76.served("/v1/data/stream", linesOf([ndjson(lines)])))).toEqual(sequenced([{ kind: "whole", data: then }, { kind: "changed", parts: [] }, { kind: "changed", parts: [{ part: "asks", length: 0, items: [] }] }]) as unknown[])
+})
+
+const OWN = { kind: "role", role: "fixer" }
+
+const mailRow = (n: number, about: unknown): unknown => ({ n, at: "2026-12-13T09:00:00.000Z", row: { kind: "mail", from: { kind: "tendy", tendy: "t-fern" }, words: `letter ${n}`, about } })
+
+test("mail a Tendy's own code sent it reaches 0.1.76 as the plain mail or fyi it read before, and other mail is left as it is", async () => {
+  const page = { rows: [mailRow(1, { kind: "code", code: OWN, told: "mail" }), mailRow(2, { kind: "code", code: OWN, told: "fyi" }), mailRow(3, { kind: "answer" })], older: null, newer: null }
+  const say = (about: unknown): unknown => ({ id: "say-1", from: { kind: "tendy", tendy: "t-fern" }, words: "again", about, files: [], pointed: [], waits: { kind: "queued" } })
+  const stand = { kind: "stand", epoch: "e-1", n: 0, page, open: [], queued: [say({ kind: "code", code: OWN, told: "fyi" })] }
+  const queued = { kind: "change", n: 1, change: { kind: "queued", queued: [say({ kind: "code", code: OWN, told: "mail" }), say({ kind: "nothing" })] } }
+  const answered = bodyOf(WIRE_0_1_76.served("/v1/rpc/tendies.transcript", whole(200, page))) as { readonly rows: readonly { readonly row: { readonly about: unknown } }[] }
+  const [standThen, queuedThen] = (await linesRead(WIRE_0_1_76.served("/v1/live", linesOf([ndjson([stand, queued])])))) as [{ readonly page: { readonly rows: readonly { readonly row: { readonly about: unknown } }[] }; readonly queued: readonly { readonly about: unknown }[] }, { readonly change: { readonly queued: readonly { readonly about: unknown }[] } }]
+  expect([answered.rows.map((one) => one.row.about), standThen.page.rows.map((one) => one.row.about), standThen.queued.map((one) => one.about), queuedThen.change.queued.map((one) => one.about)]).toEqual([
+    [{ kind: "nothing" }, { kind: "fyi" }, { kind: "answer" }],
+    [{ kind: "nothing" }, { kind: "fyi" }, { kind: "answer" }],
+    [{ kind: "fyi" }],
+    [{ kind: "nothing" }, { kind: "nothing" }],
+  ])
+})
+
+test("a call waiting on a link that a Tendy's own code sent reaches 0.1.76 as from the Tendy whose code it is, in a whole line and in a change, and other calls are left as they are", async () => {
+  const call = (id: string, from: unknown): unknown => ({ id, procedure: "mail.deliver", about: { kind: "tendy", tendy: "t-reed" }, machine: "devbox", at: "2026-12-13T09:00:00.000Z", hand: { kind: "tendy", tendy: "t-reed" }, from, refused: null })
+  const now = { ...currentData[0]!, waiting: [call("call-1", { kind: "code", code: OWN }), call("call-2", { kind: "person" })] }
+  const changed = { kind: "changed", sequence: 2, parts: [{ part: "waiting", length: 2, items: [{ at: 1, item: call("call-3", { kind: "code", code: { kind: "written" } }) }] }] }
+  const [wholeThen, changedThen] = (await linesRead(WIRE_0_1_76.served("/v1/data/stream", linesOf([ndjson([{ kind: "whole", sequence: 1, data: now }, changed])])))) as [{ readonly data: { readonly waiting: readonly { readonly from: unknown }[] } }, { readonly parts: readonly { readonly items: readonly { readonly item: { readonly id: string; readonly from: unknown } }[] }[] }]
+  expect([wholeThen.data.waiting.map((one) => one.from), changedThen.parts.flatMap((one) => one.items.map(({ item }) => [item.id, item.from]))]).toEqual([
+    [{ kind: "tendy", tendy: "t-reed" }, { kind: "person" }],
+    [["call-3", { kind: "tendy", tendy: "t-reed" }]],
+  ])
+})
+
 test("a refusal, a wait, and every other path or stream pass through as served", () => {
   const refused = whole(404, { error: { kind: "unknown", why: "no such Tendy" } })
   const waits = whole(202, { waits: { id: "w-1", machine: "devbox" } })
   const listed = whole(200, [])
   const stream = linesOf(["{\"kind\":\"anything\"}\n"])
-  expect([WIRE_0_1_76.served("/v1/rpc/tendies.transcript", refused), WIRE_0_1_76.served("/v1/rpc/tendies.above", waits), WIRE_0_1_76.served("/v1/rpc/tendies.list", listed), WIRE_0_1_76.served("/v1/data/stream", stream)]).toEqual([refused, waits, listed, stream])
+  expect([WIRE_0_1_76.served("/v1/rpc/tendies.transcript", refused), WIRE_0_1_76.served("/v1/rpc/tendies.above", waits), WIRE_0_1_76.served("/v1/rpc/tendies.list", listed), WIRE_0_1_76.served("/v1/stream/elsewhere", stream)]).toEqual([refused, waits, listed, stream])
 })
 
 test("an answer that does not read as this wire is never passed on to a 0.1.76 phone", async () => {
@@ -146,4 +188,78 @@ test("an answer that does not read as this wire is never passed on to a 0.1.76 p
   const stray = linesRead(WIRE_0_1_76.served("/v1/live", linesOf([ndjson([opened]), "{\"kind\":\"change\",\"n\":5,\"change\":{\"kind\":\"later\"}}\n"])))
   const cutShort = linesRead(WIRE_0_1_76.served("/v1/live", linesOf([JSON.stringify(opened)])))
   expect([thrown.length, await stray.then(() => "passed", () => "refused"), await cutShort.then(() => "passed", () => "refused")]).toEqual([4, "refused", "refused"])
+})
+
+const anything: Decoder<unknown> = { decode: (value) => value }
+
+const waitingThen: Decoder<WaitingCall> = refined(waitingCall, (call) => (!priorKept.includes(call.procedure) ? `0.1.76 has no word for ${call.procedure}` : call.from.kind === "code" ? "0.1.76 has no word for mail from a Tendy's own code" : null))
+
+const PARTS_THEN = { ...Object.fromEntries(Object.keys(priorData[0]!).map((part) => [part, anything])), waiting: waitingThen } as Parts<Lists>
+
+const phoneHolds = (lines: readonly unknown[]): readonly (readonly string[])[] => {
+  let held: Lists | null = null
+  return lines.map((line) => {
+    const read = decodeWith(dataLine, line)
+    if (read.kind === "refused") throw new Error(read.why)
+    const applied = appliedTo(held, read.value, PARTS_THEN)
+    if (applied.kind === "refused") throw new Error(applied.why)
+    held = applied.document
+    return held.waiting!.map((call) => (call as WaitingCall).id)
+  })
+}
+
+const call = (id: string, procedure: string): unknown => ({ ...currentData[0]!.waiting[0]!, id, procedure })
+
+const said = (id: string): unknown => call(id, "tendies.say")
+
+const snoozed = (id: string): unknown => call(id, "tendies.snooze")
+
+const wholeWaiting = (waiting: readonly unknown[]): unknown => ({ kind: "whole", sequence: 1, data: { ...currentData[0]!, waiting } })
+
+const waitingChanged = (sequence: number, length: number, items: readonly (readonly [number, unknown])[]): unknown => ({ kind: "changed", sequence, parts: [{ part: "waiting", length, items: items.map(([at, item]) => ({ at, item })) }] })
+
+test("a waiting call 0.1.76 has no word for never reaches it, and every later change keeps the length and places the phone holds", async () => {
+  const lines = [
+    wholeWaiting([said("c-1"), snoozed("s-1"), said("c-2")]),
+    waitingChanged(2, 4, [[3, said("c-3")]]),
+    waitingChanged(3, 3, [[1, said("c-2")], [2, said("c-3")]]),
+    waitingChanged(4, 4, [[0, snoozed("s-2")], [1, said("c-1")], [2, said("c-2")], [3, said("c-3")]]),
+    waitingChanged(5, 4, [[0, said("c-4")]]),
+    waitingChanged(6, 2, [[0, snoozed("s-3")], [1, said("c-3")]]),
+    waitingChanged(7, 1, [[0, said("c-5")]]),
+  ]
+  expect(phoneHolds(await linesRead(WIRE_0_1_76.served("/v1/data/stream", linesOf([ndjson(lines)]))))).toEqual([["c-1", "c-2"], ["c-1", "c-2", "c-3"], ["c-1", "c-2", "c-3"], ["c-1", "c-2", "c-3"], ["c-4", "c-1", "c-2", "c-3"], ["c-3"], ["c-5"]])
+})
+
+test("what one phone's data stream held back is its own: another stream read meanwhile changes nothing it sends", async () => {
+  let go: () => void = () => {}
+  const later = new Promise<void>((resolve) => {
+    go = resolve
+  })
+  const first = WIRE_0_1_76.served("/v1/data/stream", {
+    kind: "lines",
+    status: 200,
+    headers: [],
+    lines: (async function* () {
+      yield new TextEncoder().encode(ndjson([wholeWaiting([snoozed("s-1"), said("c-1")])]))
+      await later
+      yield new TextEncoder().encode(ndjson([waitingChanged(2, 2, [[1, said("c-2")]])]))
+    })(),
+  })
+  const reading = linesRead(first)
+  const second = await linesRead(WIRE_0_1_76.served("/v1/data/stream", linesOf([ndjson([wholeWaiting([said("c-9"), said("c-8"), said("c-7")])])])))
+  go()
+  expect([phoneHolds(await reading), phoneHolds(second)]).toEqual([[["c-1"], ["c-2"]], [["c-9", "c-8", "c-7"]]])
+})
+
+test("a data stream line that does not apply to what came before is never passed on to a 0.1.76 phone", async () => {
+  const outcome = (lines: readonly unknown[]): Promise<string> => linesRead(WIRE_0_1_76.served("/v1/data/stream", linesOf([ndjson(lines)]))).then(() => "passed", () => "refused")
+  expect(await Promise.all([outcome([waitingChanged(1, 1, [[0, said("c-1")]])]), outcome([wholeWaiting([]), { kind: "changed", sequence: 2, parts: [{ part: "later", length: 0, items: [] }] }]), outcome([wholeWaiting([]), waitingChanged(2, 2, [[1, said("c-1")]])]), outcome([wholeWaiting([call("w-1", "later.call")])])])).toEqual(["refused", "refused", "refused", "refused"])
+})
+
+test("of every call the daemon keeps waiting on a link, a 0.1.76 phone hears of exactly those it has a word for, whole and changed", async () => {
+  const calls = KEPT_NAMES.map((procedure, at) => call(`k-${at}`, procedure))
+  const ids = KEPT_NAMES.flatMap((procedure, at) => (priorKept.includes(procedure) ? [`k-${at}`] : []))
+  const lines = [wholeWaiting(calls), waitingChanged(2, calls.length, [...calls].reverse().map((one, at) => [at, one] as const))]
+  expect(phoneHolds(await linesRead(WIRE_0_1_76.served("/v1/data/stream", linesOf([ndjson(lines)]))))).toEqual([ids, [...ids].reverse()])
 })

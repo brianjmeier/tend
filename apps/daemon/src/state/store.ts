@@ -9,6 +9,8 @@ type Schema = {
 
 const VERSION = 1
 
+export const WAL_KEPT_BYTES = 1 << 20
+
 const built = new Kysely<Schema>({
   dialect: {
     createAdapter: () => new SqliteAdapter(),
@@ -69,6 +71,7 @@ export const readied = (database: Database): Readied => {
   database.run(sql`pragma journal_mode = wal`.compile(built))
   database.run(sql`pragma synchronous = full`.compile(built))
   database.run(sql`pragma fullfsync = 1`.compile(built))
+  database.run(sql`pragma journal_size_limit = ${sql.lit(WAL_KEPT_BYTES)}`.compile(built))
   if (versionOf(database) === 0) made(database)
   return inspected(database)
 }

@@ -8,8 +8,9 @@ import github from "../../../../toolkits/github/index"
 import { ok, signedIn } from "../../../../toolkits/github/fixtures"
 import memory from "../../../../toolkits/memory/index"
 import pr from "../../../../toolkits/pr/index"
+import review from "../../../../toolkits/review/index"
 import type { Script } from "../../../../packages/world/src/fake"
-import { asksForChanges, readerStarts, COMMENTS, FILES, headOf, idOf, KIM, LINK, leadOn, lookerOn, opened, refusal, REPOSITORY, REVIEWS, reviewsSent, ROLES, shownAt } from "./fixtures"
+import { leave, asksForChanges, lettersTo, readerStarts, roundLetter, COMMENTS, FILES, headOf, idOf, KIM, LINK, leadOn, lookerOn, opened, refusal, REPOSITORY, REVIEWS, reviewsSent, ROLES, shownAt } from "./fixtures"
 import reviewers, { AUTO_REVIEW, CLOSED_ENDS, GUARDIANS, TAKE_MS, WATCH } from "./index"
 import { askedWords, HELD_FOR_THE_PERSON, POSTED_ENDS, endedFirstWords, guardsWords, hereWords, lostWords, noWorktreeWords, refusedRowWords, refusedStartWords, reviewedAbout, staleWords, LOOKOUT_ENDS, wouldGuardWords } from "./words"
 
@@ -43,7 +44,7 @@ const scripted = (g: Garden, one: Worktree): void => {
 }
 
 const plantedAs = async (guarding: Guarding, role: GuardianRole) => {
-  const g: Garden = garden({ toolkits: [reviewers, github, pr, memory], roles: [leadOn("reviewers.desk"), ...ROLES, builder, bystander] })
+  const g: Garden = garden({ toolkits: [reviewers, github, pr, review, memory], roles: [leadOn("reviewers.desk"), ...ROLES, builder, bystander] })
   signedIn(g.world.processes, "t0ken")
   g.clone(REPOSITORY)
   g.choose(AUTO_REVIEW, true)
@@ -145,7 +146,7 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
     await look([opened(7, 1, KIM)])
     expect([asked, starts().map((one) => [parentOf(one.tendy), one.once]), (await row()).word]).toEqual([
       [0, { word: askedWords("Fern", REASON), opens: fern, group: "Being read" }],
-      [[fern, `reviewer of ${LINK} at ${headOf(g, 7, 1)} after 0 reviews there`]],
+      [[fern, `${LINK}#1`]],
       guardsWords("Fern", REASON),
     ] as never)
   })
@@ -158,7 +159,7 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
     const kept = recalled.kind === "done" ? (recalled.done["inFull"] as readonly { readonly about: string; readonly words: string; readonly paths: readonly string[]; readonly by: string }[]) : []
     expect([readerStarts(g).map((one) => one.by), parentOf(reviewer)]).toEqual([[{ kind: "tendy", tendy: reviewer }], fern] as never)
     expect([refusal(posted), reviewsSent(g)]).toEqual(["done", [["REQUEST_CHANGES", headOf(g, 7, 1), "abc1234\nsrc/kettle.ts:1 boils dry."]]] as never)
-    expect(kept.map((one) => [one.about, one.words, one.paths, one.by])).toEqual([[`Reviewed ${LINK}: ask for changes`, "abc1234\nsrc/kettle.ts:1 boils dry.", ["src/kettle.ts"], getTendy(g.roster.roster(), reviewer as TendyId)!.name]])
+    expect(kept.map((one) => [one.about, one.words, one.paths, one.by])).toEqual([[reviewedAbout(LINK, "changes"), "abc1234\nsrc/kettle.ts:1 boils dry.", ["src/kettle.ts"], getTendy(g.roster.roster(), reviewer as TendyId)!.name]])
   })
 
   test("an approval its Reviewer holds is kept for the person, whose press on that Reviewer's board posts it; the guardian's take then ends the Reviewer", async () => {
@@ -166,8 +167,9 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
     await as.call("reviewers.hold", { reasons: ["critical code"], weakSpots: [] })
     shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
+    shownAt(g, 1, "OPEN")
     g.world.http.respond("POST", COMMENTS, ok({ id: 90, html_url: `${LINK}#issuecomment-90` }))
-    const kept = await as.call("reviewers.post", { verdict: "approve", words: "Ran the kettle tests." })
+    const kept = await leave(g, as, 1, "approve", "Ran the kettle tests.")
     shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
     g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
@@ -178,6 +180,12 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
     const memories = recalled.kind === "done" ? (recalled.done["inFull"] as readonly { readonly about: string }[]).map((one) => one.about) : []
     await look([opened(7, 1, KIM)])
     expect([refusal(kept), refusal(pressed), reviewsSent(g).map(([event]) => event), g.record().ends.filter((one) => one.tendy === reviewer).map((one) => one.why), memories]).toEqual(["done", "done", ["APPROVE"], [POSTED_ENDS], [reviewedAbout(LINK, HELD_FOR_THE_PERSON)]] as never)
+  })
+
+  test("a moved head goes to the guardian's living Reviewer as its next round, and no Reviewer starts under the Lookout", async () => {
+    const { g, lookStarting, starts, reviewer } = await handedOver()
+    await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)])
+    expect([starts().map((one) => one.tendy), lettersTo(g, reviewer)]).toEqual([[reviewer], [roundLetter(g, 2, 2)]] as never)
   })
 
   test("once the pull request closes, the Lookout forgets it and the guardian's take ends its Reviewer", async () => {

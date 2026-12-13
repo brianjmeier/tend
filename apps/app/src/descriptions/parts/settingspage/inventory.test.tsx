@@ -1,5 +1,6 @@
 import { changedChoices, changedThrough } from "../../../../test-support/settings-change"
 import { everyRowOf } from "../../../../test-support/garden-settings"
+import { offeredIn } from "../../../../test-support/menus"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
@@ -95,7 +96,7 @@ const daemon = () => {
 
 const openAt = async (client: ReturnType<typeof daemon>["client"], first: FirstSection) => {
   const appearance = await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))
-  return act(async () => drawnShippedCalling(SETTINGS, ONE_MACHINE, client.call, { kind: "open", sections: sectionCallsOf(client.call), appearance, updates: null, overlay: null, opensAt: first, onShown: () => {}, garden: openedFor(first), critical: "writes at once" }).view)
+  return act(async () => drawnShippedCalling(SETTINGS, ONE_MACHINE, client.call, { kind: "open", sections: sectionCallsOf(client.call), appearance, updates: null, overlay: null, opensAt: first, lands: null, onShown: () => {}, garden: openedFor(first), critical: "writes at once" }).view)
 }
 
 const open = (client: ReturnType<typeof daemon>["client"]) => openAt(client, "signins")
@@ -107,8 +108,7 @@ const shownIds = (): readonly string[] => [...document.querySelectorAll("[data-s
 const inSection = (name: string): readonly string[] => [...document.querySelectorAll(`[data-settings-section="${name}"] [data-setting]`)].map((one) => one.getAttribute("data-setting") ?? "")
 
 const choose = async (id: string, words: string): Promise<void> => {
-  const rows = document.querySelectorAll(`[data-setting="${id}"]`)
-  await press(within(rows[rows.length - 1] as HTMLElement).getByRole("radio", { name: words }))
+  await press(within(document.querySelector<HTMLElement>(`[data-setting="${id}"]`)!).getByRole("radio", { name: words }))
 }
 
 describe("every row of the inventory can be read and set on the one page", () => {
@@ -124,14 +124,14 @@ describe("every row of the inventory can be read and set on the one page", () =>
       secrets: inSection("secrets"),
       gardens: inSection("gardens"),
       machines: inSection("machines"),
-      health: within(document.querySelector('[data-settings-section="machines"]') as HTMLElement).getByRole("button", { name: "Health of every machine" }) !== null,
+      health: (await offeredIn(document.querySelector('[data-settings-section="machines"] [data-machine-row="local"]') as HTMLElement, "This machine")).includes("Health of every machine"),
       phone: document.querySelector('[data-settings-section="phone"] [data-phone="local"]') !== null,
-      look: [within(document.querySelector('[data-settings-section="look"]') as HTMLElement).getByRole("radiogroup", { name: "Theme" }) !== null, document.querySelectorAll('[data-settings-section="look"] [data-key-row]').length, within(document.querySelector('[data-settings-section="look"]') as HTMLElement).getByRole("button", { name: /^The kit/ }) !== null],
+      look: [within(document.querySelector('[data-settings-section="look"]') as HTMLElement).getByRole("radiogroup", { name: "Appearance" }) !== null, document.querySelectorAll('[data-settings-section="look"] [data-key-row]').length, within(document.querySelector('[data-settings-section="look"]') as HTMLElement).getByRole("button", { name: /^The kit/ }) !== null],
     }).toEqual({
       tabs: 0,
       signins: true,
       secrets: ["github.token"],
-      gardens: ["gate.safety", "automations", "repository", "programs", "models.release", "roles.carry", "roles.board", "models.ladders", "safety-rules.rules", "safety-rules.decisions", "pr.followUps"],
+      gardens: ["gate.safety", "automations", "repository", "programs", "models.release", "roles.carry", "roles.board", "safety-rules.rules", "safety-rules.decisions", "pr.followUps", "models.ladders"],
       machines: ["machines.linked", "mcpProxy.servers", "code.own"],
       health: true,
       phone: true,
@@ -139,7 +139,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
     })
   })
 
-  test("Gardens seats the fallback maps in a section of their own, Accounts and Models each with its add, said once, and no ladder or rung anywhere", async () => {
+  test("Gardens seats the fallback maps in a section of their own, ending on one add for each kind of map, said once, and no ladder or rung anywhere", async () => {
     const shown = daemon()
     const view = await open(shown.client)
     await waitFor(() => expect(document.querySelector('[data-setting="models.ladders"]')).not.toBeNull())
@@ -149,11 +149,10 @@ describe("every row of the inventory can be read and set on the one page", () =>
       inGardens: seat.closest('[data-settings-section="gardens"]') !== null,
       inCard: seat.querySelector("[data-settings-card] [data-setting=\"models.ladders\"]") !== null,
       headings: within(seat).getAllByRole("heading").map((one) => one.textContent),
-      kinds: within(seat).getAllByRole("group").map((one) => one.getAttribute("aria-label")),
       adds: [within(seat).getAllByRole("button", { name: "Add an Accounts map" }).length, within(seat).getAllByRole("button", { name: "Add a Models map" }).length],
       saidOnce: words.split("Fallbacks").length - 1,
       ladder: /ladder|rung/i.test(words),
-    }).toEqual({ inGardens: true, inCard: true, headings: ["Fallbacks"], kinds: ["Accounts", "Models"], adds: [1, 1], saidOnce: 1, ladder: false })
+    }).toEqual({ inGardens: true, inCard: true, headings: ["Fallbacks"], adds: [1, 1], saidOnce: 1, ladder: false })
   })
 
   test("a garden's settings opened show every inherited row under Home's once the rest are listed, its own programs and models among them, and write to that garden; Home's writes go to Home", async () => {
@@ -171,7 +170,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
     await choose("automations", "On")
     await waitFor(() => expect(shown.writes().length).toBe(2))
     expect([shownInGarden, shown.writes().map((write) => [write.tendy, write.id, write.value])]).toEqual([
-      [...INHERITED.filter((row) => row.heading === "Tend" && row.id !== "models.ladders"), INHERITED.find((row) => row.id === "models.ladders")!, ...INHERITED.filter((row) => row.heading !== "Tend" && row.control.kind !== "secret")].map((row) => row.id),
+      [...INHERITED.filter((row) => row.heading === "Tend" && row.id !== "models.ladders"), ...INHERITED.filter((row) => row.heading !== "Tend" && row.control.kind !== "secret"), INHERITED.find((row) => row.id === "models.ladders")!].map((row) => row.id),
       [
         [HOME, "gate.safety", "yolo"],
         [BUILDER, "automations", "on"],

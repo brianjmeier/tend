@@ -44,6 +44,7 @@ const standingWith = (current: readonly AskNotice[], rows: readonly AskRow[], fr
 
 export type AskNoticesProps = {
   readonly asks: readonly Ask[]
+  readonly quiet: (ask: Ask) => boolean
   readonly connected: boolean
   readonly nameOf: (tendy: TendyId) => string
   readonly inView: ReadonlySet<TendyId>
@@ -54,17 +55,18 @@ export type AskNoticesProps = {
   readonly onOpenAll: () => void
 }
 
-export function AskNotices({ asks, connected, nameOf, inView, notifier, focus, still, onOpenTendy, onOpenAll }: AskNoticesProps) {
+export function AskNotices({ asks, quiet, connected, nameOf, inView, notifier, focus, still, onOpenTendy, onOpenAll }: AskNoticesProps) {
   const [notices, setNotices] = useState<readonly AskNotice[]>([])
   const known = useRef(new Set<string>())
   const pastTime = useRef(new Set<string>())
   const pastTimeTaken = useRef(false)
   const primed = useRef(false)
   const away = useRef<readonly AskRow[]>([])
-  const latest = useRef({ nameOf, inView, notifier, focus, onOpenTendy, onOpenAll })
-  latest.current = { nameOf, inView, notifier, focus, onOpenTendy, onOpenAll }
+  const latest = useRef({ quiet, nameOf, inView, notifier, focus, onOpenTendy, onOpenAll })
+  latest.current = { quiet, nameOf, inView, notifier, focus, onOpenTendy, onOpenAll }
 
   const viewing = [...inView].sort().join(" ")
+  const hushed = asks.filter(quiet).map((ask) => ask.id).join(" ")
 
   const drop = (keys: readonly string[]) => setNotices((current) => current.filter((notice) => !noticeKeys(notice).some((key) => keys.includes(key))))
 
@@ -74,12 +76,13 @@ export function AskNotices({ asks, connected, nameOf, inView, notifier, focus, s
       return
     }
     const now = latest.current
-    const rows = asks.map((ask): AskRow => ({ key: noticeKeyOf(ask), tendy: ask.from, name: now.nameOf(ask.from), ask }))
+    const all = asks.map((ask): AskRow => ({ key: noticeKeyOf(ask), tendy: ask.from, name: now.nameOf(ask.from), ask }))
+    const rows = all.filter((row) => !now.quiet(row.ask))
     const unknown = rows.filter((row) => !known.current.has(row.key))
-    rows.forEach((row) => known.current.add(row.key))
+    all.forEach((row) => known.current.add(row.key))
     const late = asks.filter((one) => one.overdue && !pastTime.current.has(one.id))
     late.forEach((one) => pastTime.current.add(one.id))
-    if (pastTimeTaken.current) late.forEach((one) => void now.notifier.notify(pastTimeNoteOf(now.nameOf(one.from), one)).catch(() => {}))
+    if (pastTimeTaken.current) late.filter((one) => !now.quiet(one)).forEach((one) => void now.notifier.notify(pastTimeNoteOf(now.nameOf(one.from), one)).catch(() => {}))
     pastTimeTaken.current = true
     if (!primed.current) {
       primed.current = true
@@ -90,12 +93,12 @@ export function AskNotices({ asks, connected, nameOf, inView, notifier, focus, s
     if (fresh.length === 0 || now.focus.focused()) return
     away.current = [...away.current, ...fresh]
     fresh.forEach((row) => void now.notifier.notify(askNoteOf(row.name, row.ask)).catch(() => {}))
-  }, [asks, connected, viewing])
+  }, [asks, connected, viewing, hushed])
 
   useEffect(
     () =>
       focus.onFocus(() => {
-        const held = away.current
+        const held = away.current.filter((row) => !latest.current.quiet(row.ask))
         away.current = []
         const [only] = held
         if (only === undefined) return

@@ -8,7 +8,8 @@ import { Banner } from "../../../kit/banner"
 import { Confirm } from "../../../kit/confirm"
 import { cx, Icon } from "../../../kit/icons"
 import { PressMenu } from "../../../kit/menu"
-import { BOX_FOCUS_RING, EmptyState, FOCUS_RING, pressClass } from "../../../kit/primitives"
+import { SearchBox } from "../../../kit/search-box"
+import { EmptyState, FOCUS_RING, pressClass } from "../../../kit/primitives"
 import { useLive } from "../../live"
 import { usePresses } from "../../presses"
 import { drawn, PageHead } from "../drawing"
@@ -81,17 +82,7 @@ function ArchivePage({ title, archive, data, now, onRead }: { readonly title: st
   return (
     <div className="flex min-h-0 flex-col">
       <PageHead title={title} sub={view === null ? "" : view.sub}>
-        <label className={cx("flex h-7 w-[180px] items-center gap-[6px] rounded-press border border-line px-2 text-meta text-faint touch:h-auto touch:min-h-11", BOX_FOCUS_RING)}>
-          <Icon name="search" size={13} />
-          <input
-            aria-label="Search the archive"
-            className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-meta text-ink outline-none placeholder:text-faint touch:min-h-11"
-            placeholder="Search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => onKey(event, true)}
-          />
-        </label>
+        <SearchBox label="Search the archive" placeholder="Search" width="w-[180px]" value={query} onChange={setQuery} onKeyDown={(event) => onKey(event, true)} />
         {surface.phase === "ready" && surface.lines.length > 0 ? (
           <MoreArchive busy={busy !== null} onClear={() => setConfirm({ kind: "clear", count: surface.lines.length })} />
         ) : null}

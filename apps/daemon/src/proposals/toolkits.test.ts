@@ -21,8 +21,8 @@ const bench = (answer: Answer) => {
   const pressed: Pressed[] = []
   const changed: TendyId[] = []
   const offers = toolkitOffers({
-    pick: async (garden, toolkit, call, input) => {
-      pressed.push({ garden, toolkit, call, input })
+    pick: async (garden, toolkit, call) => {
+      pressed.push({ garden, toolkit, call: call.tool, input: call.input })
       return answer
     },
     alive: (tendy) => tendy === FERN,

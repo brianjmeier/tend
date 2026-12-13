@@ -7,7 +7,7 @@ import type { Confirmed } from "../kit/confirm"
 import type { Notice } from "../kit/refusal"
 import { noticeOf } from "../outcome"
 import type { Edit, Edits } from "./edits"
-import { settingsStore, useHeld, type AsksFirst, type KeepSecret, type SettingsSource } from "./readers"
+import { settingsStore, useHeld, type AsksFirst, type SecretCalls, type SettingsSource } from "./readers"
 
 export type Listing = { readonly kind: "reading" } | { readonly kind: "read"; readonly listed: readonly ListedSetting[] } | { readonly kind: "refused"; readonly why: string }
 
@@ -24,15 +24,16 @@ export type DeclaredState = {
   readonly write: (setting: Setting, written: Written) => Promise<Notice | null>
   readonly save: (setting: Setting, value: Json) => Promise<Notice | null>
   readonly replaceSecret: (setting: Setting, value: string) => Promise<boolean>
+  readonly removeSecret: (setting: Setting, by: Confirmed) => Promise<boolean>
   readonly refuse: (setting: Setting, why: string) => void
 }
 
-export const secretKept =
-  (call: Call): KeepSecret =>
-  async (id, value) =>
-    noticeOf(await call("settings.secret", { id, value }))
+export const secretCallsOf = (call: Call): SecretCalls => ({
+  keep: async (id, value) => noticeOf(await call("settings.secret", { id, value })),
+  remove: async (id) => noticeOf(await call("settings.removeSecret", { id })),
+})
 
-export const useDeclared = (keep: KeepSecret, writeSetting: WriteSetting, name: string, readListing: ReadListing, asks: AsksFirst): DeclaredState => {
+export const useDeclared = (secrets: SecretCalls, writeSetting: WriteSetting, name: string, readListing: ReadListing, asks: AsksFirst): DeclaredState => {
   const [store] = useState(settingsStore)
   const source: SettingsSource = {
     key: name,
@@ -40,7 +41,7 @@ export const useDeclared = (keep: KeepSecret, writeSetting: WriteSetting, name: 
     read: async () => settingsAnswerOf(await readListing()),
     change: async ({ id, value, was }) => changeAnswerOf(await writeSetting(id, value, was)),
   }
-  return useHeld(store, source, readListing, keep, asks)
+  return useHeld(store, source, readListing, secrets, asks)
 }
 
 export const only = (state: DeclaredState, keeps: (listed: ListedSetting) => boolean): DeclaredState =>

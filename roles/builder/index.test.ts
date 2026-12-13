@@ -10,6 +10,7 @@ import { PROCEDURES, RoleId } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
 import { realWorld } from "../../packages/world/src/real"
 import databasesToolkit from "../../toolkits/databases/index"
+import buildToolkit from "../../toolkits/build/index"
 import githubToolkit from "../../toolkits/github/index"
 import messagesToolkit from "../../toolkits/messages/index"
 import prToolkit from "../../toolkits/pr/index"
@@ -126,13 +127,15 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect(builder.tools.includes(CallName.spelled("tendy.compact"))).toBe(true)
   })
 
-  test("it holds garden.leaveResult and garden.result as every Tendy does and picks neither itself; its skills say to leave its own result when its pull request is open and again when every finding is answered, and nothing of whose result to read or what follows", () => {
+  test("it holds garden.leaveResult and garden.result as every Tendy does and picks neither itself; its skills say to hand in with build.handIn once its change is pushed and again when every finding is answered, name garden.leaveResult nowhere, and say nothing of whose result to read or what follows", () => {
     const said = (name: string): string => (builder.skills.find((skill) => skill.name === name)?.body ?? "").replace(/\s+/g, " ")
     const words = builder.skills.map((skill) => skill.body).join("\n").toLowerCase()
     expect(["garden.leaveResult", "garden.result"].filter((call) => builder.tools.includes(call as never))).toEqual([])
-    expect(said("pull-requests")).toContain("Open it with `pr.open` and leave your result with `garden.leaveResult`: the outcome `done`, and in its words the link, the head commit and what the change does.")
-    expect(said("fixing")).toContain("When every finding is answered, leave your result with `garden.leaveResult`: in its words the link, the head commit and what you changed.")
-    expect(said("fixing")).toContain("Answer each where it was made, with `pr.reply` and its outcome: fixed, with the commit that fixed it; left as it is, with why it does not hold; or asked, when it is the person's call. Tend writes each reply's opening, so write only what follows it, in plain words.")
+    expect(said("pull-requests")).toContain("Commit it, push your branch with `push.push`, then hand it in with `build.handIn`: your branch, its head commit and a summary of what the change does, its first line a title.")
+    expect(said("fixing")).toContain("When every finding is answered and your branch is pushed, hand it in again with `build.handIn`: your branch, its head commit and what you changed.")
+    expect([words.includes("garden.leaveresult"), words.includes("pr.open"), said("role").includes("end with `build.stop` and why")]).toEqual([false, false, true])
+    expect(said("fixing")).toContain("Answer each that came in a letter in the summary of your next `build.handIn`: fixed, or left as it is, with why it does not hold.")
+    expect(said("fixing")).toContain("Answer each on your pull request where it was made, with `pr.reply` and its outcome: fixed, with the commit that fixed it; left as it is, with why it does not hold; or asked, when it is the person's call. Tend writes each reply's opening, so write only what follows it, in plain words.")
     expect(said("fixing")).toContain("A round with nothing to change leaves the head as it is: no rebase, squash, amend or push. A squash the person asks for is a change.")
     expect(said("fixing")).toContain("Rebase or force-push only for a conflict, a stacked base that moved, a rebase GitHub refused or a squash the person asks for, never because the branch is behind its base.")
     expect(["garden.result", "reviewer", "fixer", "approved", "changes wanted", "what happens next"].filter((word) => words.includes(word))).toEqual([])
@@ -180,7 +183,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
 
   test("its pull-requests skill's description says where its work ends, and its body keeps it from watching, timing, rebasing, readying, merging or ordering a pull request it opened unless the person asks in words, a file or its brief not counting", () => {
     const said = (builder.skills.find((skill) => skill.name === "pull-requests")?.body ?? "").replace(/\s+/g, " ")
-    expect([said.includes("Your work ends only when your pull request is open as a draft and your checks have run, never with a change left uncommitted"), said.includes("do not watch its checks or set a timer on it, rebase it because its base moved, mark it ready or a draft, merge it or lay out a merge order, unless the person asks you in words."), said.includes("A project file, a workflow or your brief is not the person asking.")]).toEqual([true, true, true])
+    expect([said.includes("Your work ends only when your change is pushed and handed in with build.handIn and your checks have run, never with a change left uncommitted"), said.includes("do not watch its checks or set a timer on it, rebase it because its base moved, mark it ready or a draft, merge it or lay out a merge order, unless the person asks you in words."), said.includes("A project file, a workflow or your brief is not the person asking.")]).toEqual([true, true, true])
   })
 
   test("garden.start, which it holds from the garden toolkit, writes no flow into a start", () => {
@@ -188,17 +191,11 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect(["builder", "reviewer", "fixer", "lander", "gardener", "send it", "hand it", "report back", "report to"].filter((word) => lower.includes(word))).toEqual([])
   })
 
-  test("it picks pr.open, its pull-requests skill says to open it with pr.open, and pr.open opens a branch already pushed; a Fixer and a Reviewer calling it are refused as a call their role does not pick", async () => {
-    const said = builder.skills.find((skill) => skill.name === "pull-requests")?.body ?? ""
-    const g = garden({ toolkits: [githubToolkit, prToolkit], roles: [builder, fixer, reviewer] })
-    const input = { owner: "o", repo: "r", head: "robin/kettle", base: "main", title: "Sing", body: "" }
-    const answers = await Promise.all(["builder", "fixer", "reviewer"].map((role) => g.wear(role).call("pr.open", input)))
-    expect([builder.tools.includes(CallName.spelled("pr.open")), said.includes("Open it with `pr.open`"), prToolkit.tools.open.says.includes("already pushed")]).toEqual([true, true, true])
-    expect(answers.map((one) => (one.kind === "refused" ? [one.refusal.kind.kind, one.refusal.why] : one.kind))).toEqual([
-      ["invalid", "the machine this runs on has no GitHub sign-in that gh or git can use: run gh auth login on it"],
-      ["denied", "fixer does not pick pr.open"],
-      ["denied", "reviewer does not pick pr.open"],
-    ])
+  test("it picks build.handIn and build.stop and not pr.open, so its own pr.open is refused as a call its role does not pick", async () => {
+    const g = garden({ toolkits: [githubToolkit, prToolkit, buildToolkit], roles: [builder] })
+    const opened = await g.wear("builder").call("pr.open", { owner: "o", repo: "r", head: "robin/kettle", base: "main", title: "Sing", body: "" })
+    expect([builder.tools.includes(CallName.spelled("build.handIn")), builder.tools.includes(CallName.spelled("build.stop")), builder.tools.includes(CallName.spelled("pr.open"))]).toEqual([true, true, false])
+    expect(opened.kind === "refused" ? [opened.refusal.kind.kind, opened.refusal.why] : opened.kind).toEqual(["denied", "builder does not pick pr.open"])
   })
 
   test("a Builder hands a piece of work to a Builder it starts, and writes to it by name", async () => {

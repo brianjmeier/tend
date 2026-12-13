@@ -40,9 +40,8 @@ export type Condition = AccountCondition | ModelCondition
 
 type ShownLine = LineOn<Condition>
 
-export const CARD_WIDTH = 216
-export const CARD_HEIGHT = 104
-const LANE = 48
+export const CARD_WIDTH = 160
+export const CARD_HEIGHT = 52
 
 export type ReadKept = ReturnType<typeof readKeptAs>
 
@@ -112,7 +111,7 @@ export const idsInOrder = (map: ShownItem): readonly CardId[] => {
   return [...reached, ...map.cards.map((one) => one.id).filter((id) => !reached.includes(id))]
 }
 
-const freeSpot = (cards: readonly Placed[]): Place => ({ x: CARD_STEP_X, y: cards.length === 0 ? 0 : Math.max(...cards.map((one) => one.at.y)) + CARD_STEP_Y })
+const freeSpot = (cards: readonly Placed[]): Place => (cards.length === 0 ? { x: 0, y: 0 } : { x: Math.max(...cards.map((one) => one.at.x)) + CARD_STEP_X, y: Math.min(...cards.map((one) => one.at.y)) })
 
 const freshId = (map: ShownItem, prefix: string): CardId => {
   for (let n = 1; ; n += 1) {
@@ -323,22 +322,32 @@ export const pairMoved = (map: ShownItem, from: CardId, to: CardId, step: -1 | 1
 
 const SNAP = 8
 
-const down = (value: number): number => Math.floor(value / SNAP) * SNAP
+const rowsOf = (map: ShownItem, levels: readonly (readonly CardId[])[]): ReadonlyMap<CardId, number> => {
+  const rows = new Map<CardId, number>()
+  levels.forEach((level, column) => {
+    const taken = new Set<number>()
+    level.forEach((id, at) => {
+      const parent = column === 0 ? undefined : levels[column - 1]!.find((from) => map.lines.some((line) => line.from === from && line.to === id))
+      let row = parent === undefined ? (column === 0 ? at : 0) : rows.get(parent)!
+      while (taken.has(row)) row += 1
+      taken.add(row)
+      rows.set(id, row)
+    })
+  })
+  return rows
+}
 
-const rowAcross = (row: readonly CardId[], gutterOf: (id: CardId) => number): readonly number[] =>
-  row.reduce<number[]>((xs, id, at) => [...xs, at === 0 ? 0 : xs[at - 1]! + CARD_WIDTH + LANE + gutterOf(id)], [])
-
-export const tidy = (map: ShownItem, gutterOf: (id: CardId) => number): ShownItem => {
+export const tidy = (map: ShownItem): ShownItem => {
   const reached = levelsOf(map)
-  const placed = new Set(reached.flat())
-  const left = map.cards.map((one) => one.id).filter((id) => !placed.has(id))
-  const rows = [...reached, ...(left.length === 0 ? [] : [left])]
-  const across = rows.map((row) => rowAcross(row, gutterOf))
-  const spans = across.map((xs) => xs.at(-1)! + CARD_WIDTH)
-  const widest = Math.max(0, ...spans)
-  const places = new Map(rows.flatMap((row, at) => row.map((id, column) => [id, { x: down((widest - spans[at]!) / 2) + across[at]![column]!, y: at * CARD_STEP_Y }] as const)))
-  const shift = Math.ceil(Math.max(0, ...[...places.entries()].map(([id, at]) => gutterOf(id) - at.x)) / SNAP) * SNAP
-  return withCards(map, (one) => ({ x: places.get(one.id)!.x + shift, y: places.get(one.id)!.y }))
+  const rows = rowsOf(map, reached)
+  const columns = new Map(reached.flatMap((level, column) => level.map((id) => [id, column] as const)))
+  const below = rows.size === 0 ? 0 : Math.max(...rows.values()) + 1
+  const left = map.cards.map((one) => one.id).filter((id) => !rows.has(id))
+  const places = new Map<CardId, Place>([
+    ...[...rows.entries()].map(([id, row]) => [id, { x: columns.get(id)! * CARD_STEP_X, y: row * CARD_STEP_Y }] as const),
+    ...left.map((id, column) => [id, { x: column * CARD_STEP_X, y: below * CARD_STEP_Y }] as const),
+  ])
+  return withCards(map, (one) => places.get(one.id)!)
 }
 
 export const keptPlace = (shown: Place): Place => ({ x: Math.max(0, Math.round(shown.x / SNAP) * SNAP), y: Math.max(0, Math.round(shown.y / SNAP) * SNAP) })
