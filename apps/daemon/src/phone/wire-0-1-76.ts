@@ -1,4 +1,4 @@
-import { above, dataLine, declaredIn, decodeWith, health, HEALTH_PATH, liveLine, transcriptPage, waitingCall, type Above, type Decoder, type Grown, type LiveChange, type LiveLine, type MailAbout, type OpenItem, type QueuedSay, type Row, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { above, appliedTo, dataLine, declaredIn, decodeWith, health, HEALTH_PATH, lineBetween, liveLine, textsOf, transcriptPage, waitingCall, type Above, type Decoder, type Grown, type KeptName, type Lists, type LiveChange, type LiveLine, type MailAbout, type OpenItem, type Parts, type QueuedSay, type Row, type Texts, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Served } from "../../../../packages/world/src/index"
 import type { PhoneWire } from "./wires"
@@ -68,11 +68,13 @@ const changeThen = (change: LiveChange): ChangeThen => {
 
 const lineThen = (line: LiveLine): LineThen => (line.kind === "stand" ? { ...line, page: pageThen(line.page), open: line.open.map(openThen), queued: line.queued.map(sayThen) } : { kind: "change", n: line.n, change: changeThen(line.change) })
 
-const readAs = <T>(decoder: Decoder<T>, what: string, text: string): T => {
-  const read = decodeWith(decoder, JSON.parse(text))
+const decodedAs = <T>(decoder: Decoder<T>, what: string, value: unknown): T => {
+  const read = decodeWith(decoder, value)
   if (read.kind === "refused") throw new Error(`${what} does not read as the wire 0.1.76's answers are worked out from: ${read.why}`)
   return read.value
 }
+
+const readAs = <T>(decoder: Decoder<T>, what: string, text: string): T => decodedAs(decoder, what, JSON.parse(text))
 
 const encoder = new TextEncoder()
 
@@ -89,22 +91,35 @@ const PARTS_SINCE: readonly (keyof Data)[] = ["snoozes", "backyards"]
 
 const readThen = (part: string): boolean => !PARTS_SINCE.some((one) => one === part)
 
-const waitingThen = (item: unknown): WaitingCall => {
-  const call = readAs(waitingCall, "a call waiting on a link", JSON.stringify(item))
-  return call.from.kind === "code" ? { ...call, from: call.hand } : call
+const KEPT_THEN: readonly KeptName[] = ["settings.write", "boards.propose", "boards.drop", "boards.keep", "tendies.end", "tendies.say", "tendies.takeRole", "tendies.rename", "tendies.move", "tendies.answerMove", "tendies.order", "tendies.pin", "tendies.unpin", "asks.answer", "asks.dismiss", "comments.send", "comments.reply", "comments.resolve", "comments.delete", "comments.clear", "mail.deliver"]
+
+const waitingThen = (item: unknown): readonly WaitingCall[] => {
+  const call = decodedAs(waitingCall, "a call waiting on a link", item)
+  if (!KEPT_THEN.includes(call.procedure)) return []
+  return [call.from.kind === "code" ? { ...call, from: call.hand } : call]
 }
 
 const WAITING: keyof Data = "waiting"
 
-const itemsThen = (part: string, items: readonly unknown[]): readonly unknown[] => (part === WAITING ? items.map(waitingThen) : items)
+const dataThen = (now: Lists): Lists => Object.fromEntries(Object.entries(now).flatMap(([part, items]) => (readThen(part) ? [[part, part === WAITING ? items.flatMap(waitingThen) : items]] : [])))
 
-const dataLineThen = (text: string): string => {
-  const line = readAs(dataLine, "a line of the data stream", text)
-  const then =
-    line.kind === "whole"
-      ? { ...line, data: Object.fromEntries(Object.entries(line.data).flatMap(([part, items]) => (readThen(part) ? [[part, itemsThen(part, items)]] : []))) }
-      : { ...line, parts: line.parts.flatMap((one) => (readThen(one.part) ? [{ ...one, items: one.items.map((change) => ({ ...change, item: itemsThen(one.part, [change.item])[0] })) }] : [])) }
-  return `${JSON.stringify(then)}\n`
+const anything: Decoder<unknown> = { decode: (value) => value }
+
+const partsOf = (parts: readonly string[]): Parts<Lists> => Object.fromEntries(parts.map((part) => [part, anything]))
+
+const dataLinesThen = (): ((text: string) => string) => {
+  let held: Lists | null = null
+  let sent: Texts | null = null
+  return (text) => {
+    const line = readAs(dataLine, "a line of the data stream", text)
+    const applied = appliedTo(held, line, partsOf(Object.keys(line.kind === "whole" ? line.data : (held ?? {}))))
+    if (applied.kind === "refused") throw new Error(`a line of the data stream does not apply to what it changes: ${applied.why}`)
+    const then = textsOf(dataThen(applied.document))
+    const said = lineBetween(line.kind === "whole" ? null : sent, then, line.sequence)
+    held = applied.document
+    sent = then
+    return `${said}\n`
+  }
 }
 
 const linesThen = async function* (lines: AsyncIterable<Uint8Array>, lineAs: (text: string) => string): AsyncGenerator<Uint8Array> {
@@ -120,18 +135,18 @@ const linesThen = async function* (lines: AsyncIterable<Uint8Array>, lineAs: (te
 }
 
 const streamThen =
-  (lineAs: (text: string) => string) =>
+  (linesAs: () => (text: string) => string) =>
   (served: Served): Served => {
     if (served.kind !== "lines") throw new Error("a stream 0.1.76 reads line by line came whole")
-    return { ...served, lines: linesThen(served.lines, lineAs) }
+    return { ...served, lines: linesThen(served.lines, linesAs()) }
   }
 
 const ANSWERED: Readonly<Record<string, (served: Served) => Served>> = {
   [HEALTH_PATH]: wholeThen((text) => ({ ...readAs(health, "the daemon's health", text), wire: MARK_0_1_76 })),
   "/v1/rpc/tendies.transcript": wholeThen((text) => pageThen(readAs(transcriptPage, "a page of a transcript", text))),
   "/v1/rpc/tendies.above": wholeThen((text) => aboveThen(readAs(above, "the rows above a fork", text))),
-  "/v1/live": streamThen(liveLineThen),
-  "/v1/data/stream": streamThen(dataLineThen),
+  "/v1/live": streamThen(() => liveLineThen),
+  "/v1/data/stream": streamThen(dataLinesThen),
 }
 
 export const WIRE_0_1_76: PhoneWire = {

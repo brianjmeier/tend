@@ -1,0 +1,23 @@
+[
+  "settings.write",
+  "boards.propose",
+  "boards.drop",
+  "boards.keep",
+  "tendies.end",
+  "tendies.say",
+  "tendies.takeRole",
+  "tendies.rename",
+  "tendies.move",
+  "tendies.answerMove",
+  "tendies.order",
+  "tendies.pin",
+  "tendies.unpin",
+  "asks.answer",
+  "asks.dismiss",
+  "comments.send",
+  "comments.reply",
+  "comments.resolve",
+  "comments.delete",
+  "comments.clear",
+  "mail.deliver"
+]
