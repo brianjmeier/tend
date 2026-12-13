@@ -22,7 +22,7 @@ import type { DeclaredState, Listing } from "./use-declared"
 import { ROW_LINE, SETTING, WIDE_FIELD } from "./row"
 import { addsToWords, SAFETY_RULES } from "./safety-row"
 import { ImportRules } from "./import-rules"
-import { fieldPlaceOf, offersOf, type GardenRowAt, type RowAt } from "./row-at"
+import { fieldPlaceOf, offersOf, type GardenRowAt, type HeldWas, type RowAt } from "./row-at"
 
 function TextField({ setting, control, value, onCommit }: { readonly setting: Setting; readonly control: DrawnControl; readonly value: string; readonly onCommit: (value: string) => Promise<Notice | null> }) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -82,7 +82,24 @@ const sourceOf = (from: From, at: RowAt): Mark | null => {
   return { words: asWords(from.kind === "chosen" ? at.nameOf(from.at) : HOME_NAME), tone: "plain" }
 }
 
-export const markOf = (from: From, at: RowAt): Mark | null => (at.marks === "garden" && at.drawn === "live" ? sourceOf(from, at) : null)
+export const markOf = (from: From, at: RowAt): Mark | null => (at.marks === "garden" && at.drawn.kind === "live" ? sourceOf(from, at) : null)
+
+export function Was({ was }: { readonly was: HeldWas }) {
+  return (
+    <>
+      {was.words === null ? null : <s>{was.words}</s>}
+      {was.changed ? <span className="font-semibold text-accent-text">{was.words === null ? CHANGED_BY_YOU : ` ${CHANGED_BY_YOU}`}</span> : null}
+    </>
+  )
+}
+
+const CHANGED_BY_YOU = "changed by you"
+
+function SettingLabel({ label, from, at }: { readonly label: string; readonly from: From; readonly at: RowAt }) {
+  if (at.marks === "machine" || at.drawn.kind === "live") return <MarkedLabel label={label} mark={markOf(from, at)} />
+  const { was } = at.drawn
+  return <RowLabel label={label} sub={was.words === null && !was.changed ? null : <Was was={was} />} />
+}
 
 const NOT_HEARD: Mark = { words: "not heard from", tone: "plain" }
 
@@ -129,12 +146,11 @@ export function SecretAway({ listed, at, machine }: { readonly listed: ListedSet
 export function ValueRow({ listed, control, state, at, below }: { readonly listed: ListedSetting; readonly control: DrawnControl; readonly state: DeclaredState; readonly at: RowAt; readonly below: ReactNode }) {
   const { setting } = listed
   const now = shown(listed, state.edits.get(setting.id), at.here)
-  const mark = markOf(now.from, at)
   const field = fieldOf({ listed, control, now, state, at })
   return (
     <div data-setting={setting.id} className={SETTING}>
       <div className={HEAD}>
-        <MarkedLabel label={setting.label} mark={mark} />
+        <SettingLabel label={setting.label} from={now.from} at={at} />
         {field.wide ? field.drawn : <End>{field.drawn}</End>}
       </div>
       {below}
@@ -167,7 +183,7 @@ export function ListRow({ listed, control, state, at }: { readonly listed: Liste
     return (
       <div data-setting={setting.id} className={SETTING}>
         <div className={HEAD}>
-          <MarkedLabel label={setting.label} mark={markOf(listed.from, at)} />
+          <SettingLabel label={setting.label} from={listed.from} at={at} />
           {own ? (
             <End>
               <Press kind="ghost" icon="trash" onClick={() => void state.write(setting, { kind: "default" })}>
@@ -208,7 +224,7 @@ export function FallbackSetting({ listed, state, at, picks }: { readonly listed:
   const { setting } = listed
   const kept = (items: readonly ListItem[]): readonly KeptMap[] => items.map((item) => ({ value: item.value, keptAbove: isHere(item.from, at.here) || item.from.kind === "default" ? null : (sourceOf(item.from, at) ?? NOT_HEARD) }))
   const maps = kept(shownItems(listed, state.edits.get(setting.id), at.here))
-  const was = at.drawn === "held" ? kept(shownItems(listed, undefined, at.here)) : null
+  const was = at.drawn.kind === "held" ? kept(shownItems(listed, undefined, at.here)) : null
   return (
     <div data-setting={setting.id}>
       <FallbackMaps maps={maps} was={was} offers={{ picks, machines: at.facts.machines, roles: at.facts.mapRoles, gardens: at.facts.gardens }} picker={at.calls.picker} measure={useScroll()} write={(own) => state.save(setting, own)} />

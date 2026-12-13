@@ -45,7 +45,11 @@ type RowShared = {
 
 export type MachineRowAt = RowShared & { readonly marks: "machine"; readonly here: { readonly kind: "machine" } }
 
-export type GardenRowAt = RowShared & { readonly marks: "home" | "garden"; readonly drawn: "live" | "held"; readonly here: { readonly kind: "chosen"; readonly at: TendyId }; readonly garden: GardenCalls }
+export type HeldWas = { readonly words: string | null; readonly changed: boolean }
+
+export type Drawn = { readonly kind: "live" } | { readonly kind: "held"; readonly was: HeldWas }
+
+export type GardenRowAt = RowShared & { readonly marks: "home" | "garden"; readonly drawn: Drawn; readonly here: { readonly kind: "chosen"; readonly at: TendyId }; readonly garden: GardenCalls }
 
 export type RowAt = MachineRowAt | GardenRowAt
 

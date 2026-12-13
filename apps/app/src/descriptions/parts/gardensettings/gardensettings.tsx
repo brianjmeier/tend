@@ -135,7 +135,7 @@ function OnBoard({ garden, shown, by }: { readonly garden: TendyId; readonly sho
   return (
     <div data-garden-settings={garden} className="flex min-w-0">
       <CardFace stop={false}>
-        <CardTitle words={`${shown.name}: ${shown.own ? "what's set here" : "every setting"}`} by={by} />
+        <CardTitle words={`${shown.name}: ${shown.own ? "what's set here" : "every setting"}`} byline={`drawn by ${by}`} />
         <Unheard words={shown.unheard} />
         {shown.rows === null ? null : <div className="w-full min-w-0">{shown.rows}</div>}
         {shown.rest === 0 ? null : (

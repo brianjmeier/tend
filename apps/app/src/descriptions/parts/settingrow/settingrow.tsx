@@ -9,7 +9,7 @@ import { mapRolesOf } from "../../../settings/fallbacks"
 import { gardensOf } from "../../../settings/gardens"
 import { machinesNamed, useMachineReads } from "../../../settings/machine-picks"
 import { KEPT_UNDER_SECRETS, useGardenSettings, type SettingsReaders } from "../../../settings/readers"
-import type { GardenRowAt } from "../../../settings/row-at"
+import type { GardenRowAt, HeldWas } from "../../../settings/row-at"
 import type { Edit } from "../../../settings/edits"
 import type { Notice } from "../../../kit/refusal"
 import type { DeclaredState } from "../../../settings/use-declared"
@@ -79,11 +79,11 @@ export function Refused({ why }: { readonly why: string }) {
 
 export const useRouted = (state: DeclaredState, at: GardenRowAt, routes: boolean) => useMachineReads(at.garden.readPicks, routes ? machinesNamed(at.facts.machines.map((one) => one.value), programItems(state.listing)) : [], state.listing)
 
-export type Held = { readonly edit: Edit; readonly onEdit: (edit: Edit) => void }
+export type Held = { readonly edit: Edit; readonly was: HeldWas; readonly onEdit: (edit: Edit) => void }
 
 const REVIEWER_ON_THE_PAGE = "A reviewer is chosen on the settings page: this card changes only the settings it proposes."
 
-const heldAt = (at: GardenRowAt, refuse: () => void): GardenRowAt => ({ ...at, drawn: "held", garden: { ...at.garden, reviewer: { ...at.garden.reviewer, keep: async () => refuse() } } })
+const heldAt = (at: GardenRowAt, was: HeldWas, refuse: () => void): GardenRowAt => ({ ...at, drawn: { kind: "held", was }, garden: { ...at.garden, reviewer: { ...at.garden.reviewer, keep: async () => refuse() } } })
 
 const heldIn = (state: DeclaredState, id: string, held: Held, notes: ReadonlyMap<SettingId, Notice>, note: (id: SettingId, notice: Notice) => void): DeclaredState => ({
   ...state,
@@ -111,7 +111,7 @@ function RowIn({ at, garden, id, held }: { readonly at: SettingsAt; readonly gar
   const [notes, setNotes] = useState<ReadonlyMap<SettingId, Notice>>(new Map())
   const note = (one: SettingId, notice: Notice) => setNotes(new Map(notes).set(one, notice))
   const state = held === null ? live : heldIn(live, id, held, notes, note)
-  const rowAt = held === null ? at.places.rowAtOf(garden) : heldAt(at.places.rowAtOf(garden), () => note(id as SettingId, { words: REVIEWER_ON_THE_PAGE, tone: "error" }))
+  const rowAt = held === null ? at.places.rowAtOf(garden) : heldAt(at.places.rowAtOf(garden), held.was, () => note(id as SettingId, { words: REVIEWER_ON_THE_PAGE, tone: "error" }))
   const listed = listedIn(state, id)
   const picks = useRouted(state, rowAt, listed !== null && routesPicks(listed))
   const body = (): ReactNode => {

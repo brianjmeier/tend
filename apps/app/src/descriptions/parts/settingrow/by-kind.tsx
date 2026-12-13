@@ -14,6 +14,10 @@ export const routesPicks = (listed: ListedSetting): boolean => listed.setting.co
 
 export const standsApart = (listed: ListedSetting): boolean => listed.setting.control.kind === "fallbacks"
 
+const DRAWN_APART: ReadonlySet<ListedSetting["setting"]["control"]["kind"]> = new Set(["programs", "fallbacks", "carried", "starts", "secret", "list"])
+
+export const drawnAsValue = (listed: ListedSetting): boolean => !DRAWN_APART.has(listed.setting.control.kind)
+
 export function PlainRow({ listed, control, state, at }: { readonly listed: ListedSetting; readonly control: Plain; readonly state: DeclaredState; readonly at: RowAt }): ReactNode {
   switch (control.kind) {
     case "secret":

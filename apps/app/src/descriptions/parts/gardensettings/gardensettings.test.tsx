@@ -47,7 +47,7 @@ test("GardenSettings of what a garden sets here is a card titled with what is se
   const { view } = drawnLiveCalling('root = Stack("stack", [GardenSettings("t-moss", "set here")])', fixture(), daemon().call)
   await waitFor(() => expect(ids(view.container)).toEqual(["agents.sound", "pr.land"]))
   const card = view.container.querySelector("[data-kit-card]")!
-  expect([view.getByRole("heading", { level: 2 }).textContent, card.querySelector("[data-drawn-by]")?.textContent, rest(card), marks(card), card.querySelectorAll("[data-card-divider]").length]).toEqual(["Moss: what's set here", "drawn by Home", "The other 2 are as Home has them.", ["set here", "set here"], 0])
+  expect([view.getByRole("heading", { level: 2 }).textContent, card.querySelector("[data-byline]")?.textContent, rest(card), marks(card), card.querySelectorAll("[data-card-divider]").length]).toEqual(["Moss: what's set here", "drawn by Home", "The other 2 are as Home has them.", ["set here", "set here"], 0])
   await act(async () => void fireEvent.click(view.getByRole("button", { name: "Show the 2 more as Home" })))
   expect([ids(view.container), rest(card), within(view.container).queryByRole("button", { name: /more as Home/ })]).toEqual([["agents.sound", "agents.pace", "pr.land", "pr.nudge"], null, null])
 })

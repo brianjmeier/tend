@@ -106,7 +106,7 @@ export const gardenPlaces = (calls: PlaceCalls, facts: PlaceFacts, readers: Sett
       here: { kind: "chosen", at: garden },
       name: nameOf(garden),
       marks: home ? "home" : "garden",
-      drawn: "live",
+      drawn: { kind: "live" },
       nameOf,
       facts: { machines: facts.machines, roles: facts.roles, mapRoles: facts.mapRoles, gardens: choices, secrets: facts.secrets, now: facts.now, viewer: facts.viewer },
       calls: { picker: calls.picker, hosts: calls.hosts, folders: calls.folders(garden, machine), programsOn: calls.programsOn },
