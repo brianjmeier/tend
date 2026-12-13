@@ -42,10 +42,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          [[ "$DISTRIBUTION" == "$GITHUB_REPOSITORY_OWNER/"* ]]
-          [[ "$DISTRIBUTION" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9][A-Za-z0-9._-]*$ ]]
-          [[ "$(gh api "repos/$DISTRIBUTION" --jq '.visibility')" == public ]]
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
+          [[ "$DISTRIBUTION" == "$GITHUB_REPOSITORY_OWNER/"* ]] || exit 1
+          [[ "$DISTRIBUTION" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || exit 1
+          [[ "$(gh api "repos/$DISTRIBUTION" --jq '.visibility')" == public ]] || exit 1
       - name: Set up build tools
         run: |
           rustup toolchain install 1.99.1 --profile minimal
@@ -56,7 +56,7 @@ jobs:
       - id: bundle
         run: |
           build=$(jq -er .build .cache/tend/release/built.json)
-          [[ "$build" =~ ^"${VERSION}"\+[0-9a-f]{12}$ ]]
+          [[ "$build" =~ ^"${VERSION}"\+[0-9a-f]{12}$ ]] || exit 1
           tar -czf "$RUNNER_TEMP/candidate.tar.gz" --no-mac-metadata .cache/tend/release/built.json ".cache/tend/build/$build/Tend.app"
           shasum -a 256 "$RUNNER_TEMP/candidate.tar.gz" | awk '{print "digest="$1}' >> "$GITHUB_OUTPUT"
       - id: upload
@@ -91,7 +91,7 @@ jobs:
         env:
           DIGEST: ${{ needs.package.outputs.digest }}
         run: |
-          [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
           echo "$DIGEST  $RUNNER_TEMP/candidate.tar.gz" | shasum -a 256 -c -
           bun install --frozen-lockfile --ignore-scripts
           tar -xzf "$RUNNER_TEMP/candidate.tar.gz"
@@ -107,7 +107,7 @@ jobs:
         run: |
           build=$(jq -er .build .cache/tend/release/built.json)
           daemon=".cache/tend/build/$build/Tend.app/Contents/MacOS/tend-daemon"
-          [[ "$("$daemon" --version)" == "$build" ]]
+          [[ "$("$daemon" --version)" == "$build" ]] || exit 1
           "$daemon" --prepare --under "$RUNNER_TEMP/unused-profile"
       - id: sign
         env:

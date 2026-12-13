@@ -9,14 +9,14 @@ umask 077
 : "${APPLE_API_PRIVATE_KEY:?Missing App Store Connect key}"
 : "${APPLE_API_KEY_ID:?Missing App Store Connect key ID}"
 : "${RUNNER_TEMP:?This step runs on a disposable release runner}"
-[[ "$APPLE_SIGNING_IDENTITY" == "Developer ID Application: "* ]]
-[[ "$APPLE_API_KEY_ID" =~ ^[A-Z0-9]+$ ]]
+[[ "$APPLE_SIGNING_IDENTITY" == "Developer ID Application: "* ]] || exit 1
+[[ "$APPLE_API_KEY_ID" =~ ^[A-Z0-9]+$ ]] || exit 1
 
 build=$(jq -er --arg sha "$GITHUB_SHA" --arg version "$VERSION" --arg repo "$DISTRIBUTION" \
   'select(.commit == $sha and .version == $version and .repository == $repo) | .build' .cache/tend/release/built.json)
-[[ "$build" =~ ^"${VERSION}"\+[0-9a-f]{12}$ ]]
+[[ "$build" =~ ^"${VERSION}"\+[0-9a-f]{12}$ ]] || exit 1
 app="$PWD/.cache/tend/build/$build/Tend.app"
-[[ "$(cd "$app" && pwd -P)" == "$app" ]]
+[[ "$(cd "$app" && pwd -P)" == "$app" ]] || exit 1
 
 tmp=$(mktemp -d "$RUNNER_TEMP/tend-sign.XXXXXXXX")
 keychain="$tmp/sign.keychain-db"
