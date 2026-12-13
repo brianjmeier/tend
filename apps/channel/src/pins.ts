@@ -10,6 +10,8 @@ export const PINS: readonly Pin[] = [
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/
 
+export const isReleaseVersion = (version: string): boolean => SEMVER.test(version)
+
 export const releaseSubject = (version: string): string => `chore(release): tend ${version}`
 
 export const releaseTag = (version: string): string => `v${version}`

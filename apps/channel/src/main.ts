@@ -1,11 +1,8 @@
 import { resolve } from "node:path"
 
-import { succeeded } from "../../../packages/world/src/index"
 import { realWorld } from "../../../packages/world/src/real"
-import { packApp } from "../../pack/src/app"
-import { hostTarget, pack } from "../../pack/src/index"
 import { channelOf, type ChannelAsked } from "./run"
-import { LOCAL_UPDATES_HOSTNAME, LOCAL_UPDATES_PORT, publish, recordLanded, testMode, uninstallServer, type Built } from "./index"
+import { LOCAL_UPDATES_HOSTNAME, LOCAL_UPDATES_PORT, madeApp, publish, recordLanded, testMode, uninstallServer, type Built } from "./index"
 import { listenLoopback, updatesServed } from "./server"
 
 const USAGE = "usage: bun run apps/channel/src/main.ts publish <version> [--full | --untested] | landed | serve --directory <folder> | serve --uninstall"
@@ -25,15 +22,8 @@ if (typeof channel === "string") {
 const [verb, ...args] = process.argv.slice(2)
 
 const build = async (): Promise<Built> => {
-  const page = await world.processes.run({ program: channel.bun, args: ["run", "build:page"], cwd: repo, env: channel.env, stdin: new Uint8Array() }, null)
-  if (!succeeded(page)) return { kind: "refused", why: `the page did not build: ${new TextDecoder().decode(page.stderr).trim().split("\n").slice(-12).join("\n")}` }
-  const packed = await pack(world, { repo, out: `${repo}/.cache/tend/build`, bun: channel.bun, dirty: false })
-  if (packed.kind === "refused") return packed
-  const target = hostTarget(process.platform, process.arch)
-  if (target === null) return { kind: "refused", why: `unsupported platform ${process.platform}-${process.arch}` }
-  const app = await packApp(world, packed, { repo, target: target.folder, cargo: Bun.which("cargo"), codesign: "/usr/bin/codesign" })
-  if (app.kind === "refused") return app
-  return { kind: "built", build: app.manifest.build, app: app.app }
+  const made = await madeApp(world, { repo, bun: channel.bun, env: channel.env, cargo: Bun.which("cargo"), codesign: "/usr/bin/codesign" }, { kind: "local" })
+  return made.kind === "refused" ? made : { kind: "built", build: made.build, app: made.app }
 }
 
 if (verb === "publish" && args[0] !== undefined) {

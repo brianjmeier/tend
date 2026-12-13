@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { BuildId } from "../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../packages/world/src/fake"
 import type { Command, Output, Processes } from "../../../packages/world/src/index"
-import { appBuildMetadata, appBundleName, appName, BUILD_FILE, BUILD_KEY, infoPlist, packApp, plistValue, SIGN, VERIFY, windowBuild, type AppAsked, type Built } from "./app"
+import { appBuildMetadata, appBundleName, appName, BUILD_FILE, BUILD_KEY, infoPlist, packApp, packAppFor, plistValue, SIGN, VERIFY, windowBuild, type AppAsked, type Built, type Updates } from "./app"
 import type { Manifest, PackWorld } from "./index"
 
 const REPO = "/checkout"
@@ -12,7 +12,11 @@ const CARGO = "/home/.cargo/bin/cargo"
 const CODESIGN = "/usr/bin/codesign"
 const APP = `${AT}/Tend.app`
 const ENV = [["PATH", "/usr/bin:/bin"], ["HOME", "/Users/someone"]] as const
+const LOCAL: Updates = { kind: "local" }
+const FEED = "https://github.com/someone/tend/releases/latest/download/latest.json"
+const RELEASE: Updates = { kind: "release", feed: FEED }
 const ASKED: AppAsked = { repo: REPO, target: "macos-arm64", cargo: CARGO, codesign: CODESIGN }
+const SMUGGLED = JSON.stringify({ plugins: { updater: { endpoints: ["http://evil.invalid/latest.json"] } } })
 const CONF = { name: "Tend", identifier: "dev.tend.window" }
 
 const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
@@ -63,7 +67,8 @@ const benched = async (fails: Fails = NONE): Promise<Bench> => {
       ran.push(cmd)
       if (cmd.program === CARGO) {
         if (fails.cargo) return said("error[E0425]: cannot find value `x`", 101)
-        await bench.files.writeProgram(`${REPO}/.cache/cargo/release/tend-window`, encoded("the window"))
+        const targetDir = cmd.args[cmd.args.indexOf("--target-dir") + 1]!
+        await bench.files.writeProgram(`${targetDir}/release/tend-window`, encoded(targetDir.endsWith("-release") ? "the release window" : "the window"))
         return said("")
       }
       if (cmd.args[0] === "--force") return fails.sign ? said("codesign: cannot sign", 1) : said("")
@@ -106,7 +111,26 @@ describe("the app the build command makes", () => {
     ])
     expect(SIGN).toEqual(["--force", "--deep", "--sign", "-"])
     expect(VERIFY).toEqual(["--verify", "--deep", "--strict"])
-    expect(windowBuild(REPO, CARGO, ENV).env).toEqual(ENV)
+    expect(windowBuild(REPO, CARGO, ENV, LOCAL).env).toEqual(ENV)
+  })
+
+  test("a release window is built into its own cargo folder, told only where its updates come from, over HTTPS; the key and policy stay the shell's own", async () => {
+    const { bench, world, ran } = await benched()
+    bench.env.set("TAURI_CONFIG", SMUGGLED)
+    expect((await packAppFor(world, BUILT, { ...ASKED, updates: RELEASE })).kind).toBe("packed")
+    const cargo = ran.find((one) => one.program === CARGO)!
+    expect(cargo.args).toEqual(["build", "--release", "--locked", "--manifest-path", `${REPO}/native/shell/Cargo.toml`, "--target-dir", `${REPO}/.cache/cargo-release`])
+    expect(cargo.env).toEqual([...ENV, ["TAURI_CONFIG", JSON.stringify({ plugins: { updater: { endpoints: [FEED], dangerousInsecureTransportProtocol: false } } })]])
+    expect(await read(bench, `${APP}/Contents/MacOS/tend-window`)).toBe("the release window")
+  })
+
+  test("the local window never takes a TAURI_CONFIG, not even one in the environment, and keeps its cargo folder", async () => {
+    const { bench, world, ran } = await benched()
+    bench.env.set("TAURI_CONFIG", SMUGGLED)
+    await packApp(world, BUILT, ASKED)
+    const cargo = ran.find((one) => one.program === CARGO)!
+    expect([cargo.args.at(-1), cargo.env]).toEqual([`${REPO}/.cache/cargo`, ENV])
+    expect(await read(bench, `${APP}/Contents/MacOS/tend-window`)).toBe("the window")
   })
 
   test("the manifest lists every file of the app with its size and hash, beside what was there", async () => {
@@ -198,6 +222,12 @@ describe("what stops the build command from making the app", () => {
   test("a signature codesign will not make, or will not verify, is refused with its words", async () => {
     expect((await refusalOf(ASKED, BUILT, { ...NONE, sign: true })).answer).toEqual({ kind: "refused", why: "Tend.app was not signed: codesign: cannot sign" })
     expect((await refusalOf(ASKED, BUILT, { ...NONE, verify: true })).answer).toEqual({ kind: "refused", why: "Tend.app was signed, and codesign --verify --deep --strict refused it: a sealed resource is missing or invalid" })
+  })
+
+  test("a release whose updates are not over HTTPS is refused, and nothing is built", async () => {
+    const { world, ran } = await benched()
+    const answer = await packAppFor(world, BUILT, { ...ASKED, updates: { kind: "release", feed: "http://127.0.0.1:5197/latest.json" } })
+    expect([answer, ran]).toEqual([{ kind: "refused", why: "A released Tend checks for updates over HTTPS, and http://127.0.0.1:5197/latest.json is not." }, []])
   })
 
   test("a shell configuration with no name is refused, naming the file", async () => {

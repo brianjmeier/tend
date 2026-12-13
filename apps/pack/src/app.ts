@@ -14,7 +14,9 @@ export const BUILD_FILE = "build.json"
 
 export const SHIPS = "ships"
 
-const CARGO_OUT = ".cache/cargo"
+export type Updates = { readonly kind: "local" } | { readonly kind: "release"; readonly feed: string }
+
+const CARGO_OUT: Readonly<Record<Updates["kind"], string>> = { local: ".cache/cargo", release: ".cache/cargo-release" }
 
 const MAC_ICON = "native/shell/icons/icon.icns"
 
@@ -55,6 +57,8 @@ export type AppAsked = {
   readonly codesign: string
 }
 
+export type Packing = AppAsked & { readonly updates: Updates }
+
 export type Built = { readonly at: string; readonly manifest: Manifest; readonly failed: readonly { readonly folder: string }[] }
 
 export type AppPacked = { readonly kind: "packed"; readonly app: string; readonly manifest: Manifest } | { readonly kind: "refused"; readonly why: string }
@@ -64,7 +68,7 @@ type EnvPairs = readonly (readonly [string, string])[]
 export type AppBundle = {
   readonly bundleName: (conf: Conf) => string
   readonly missingReason: (built: Built, conf: Conf) => string | null
-  readonly populate: (world: PackWorld, built: Built, asked: AppAsked, conf: Conf, app: string, env: EnvPairs) => Promise<string | null>
+  readonly populate: (world: PackWorld, built: Built, asked: Packing, conf: Conf, app: string, env: EnvPairs) => Promise<string | null>
 }
 
 export const appName = (conf: Conf): string => `${conf.name}.app`
@@ -167,13 +171,19 @@ export const appBuildMetadata = async (files: Pick<Files, "read">, app: string):
   }
 }
 
-export const windowBuild = (repo: string, cargo: string, env: readonly (readonly [string, string])[]): Command => ({
+export const releaseOverlay = (feed: string): string => JSON.stringify({ plugins: { updater: { endpoints: [feed], dangerousInsecureTransportProtocol: false } } })
+
+const overlaid = (updates: Updates): EnvPairs => (updates.kind === "release" ? [["TAURI_CONFIG", releaseOverlay(updates.feed)]] : [])
+
+export const windowBuild = (repo: string, cargo: string, env: EnvPairs, updates: Updates): Command => ({
   program: cargo,
-  args: ["build", "--release", "--locked", "--manifest-path", `${repo}/${SHELL}/Cargo.toml`, "--target-dir", `${repo}/${CARGO_OUT}`],
+  args: ["build", "--release", "--locked", "--manifest-path", `${repo}/${SHELL}/Cargo.toml`, "--target-dir", `${repo}/${CARGO_OUT[updates.kind]}`],
   cwd: repo,
-  env,
+  env: [...env, ...overlaid(updates)],
   stdin: new Uint8Array(),
 })
+
+const builtWindow = (asked: Packing): string => `${asked.repo}/${CARGO_OUT[asked.updates.kind]}/release/${WINDOW}`
 
 const signing = (codesign: string, app: string, args: readonly string[], env: readonly (readonly [string, string])[]): Command => ({ program: codesign, args: [...args, app], cwd: "/", env, stdin: new Uint8Array() })
 
@@ -209,7 +219,7 @@ const macBundle: AppBundle = {
   populate: async ({ files, processes }, { at, manifest }, asked, conf, app, env) => {
     const contents = `${app}/Contents`
     await files.writeAtomic(`${contents}/Info.plist`, encoded(infoPlist(conf, manifest.build)))
-    await files.writeProgram(`${contents}/MacOS/${WINDOW}`, await files.read(`${asked.repo}/${CARGO_OUT}/release/${WINDOW}`))
+    await files.writeProgram(`${contents}/MacOS/${WINDOW}`, await files.read(builtWindow(asked)))
     await files.writeProgram(`${contents}/MacOS/${PROGRAM}`, await files.read(`${at}/${MAC}/${PROGRAM}`))
     await files.writeAtomic(`${contents}/Resources/icon.icns`, await files.read(`${asked.repo}/${MAC_ICON}`))
     await files.writeAtomic(`${contents}/Resources/${PLACE}`, encoded(`${JSON.stringify(daemonPlace("macos"), null, 2)}\n`))
@@ -234,7 +244,7 @@ const linuxBundle = (target: Exclude<TargetFolder, "macos-arm64">): AppBundle =>
   },
   populate: async ({ files }, { at, manifest }, asked, conf, app) => {
     const share = `${app}/share/tend`
-    await files.writeProgram(`${app}/bin/${WINDOW}`, await files.read(`${asked.repo}/${CARGO_OUT}/release/${WINDOW}`))
+    await files.writeProgram(`${app}/bin/${WINDOW}`, await files.read(builtWindow(asked)))
     await files.writeProgram(`${app}/bin/${PROGRAM}`, await files.read(`${at}/${target}/${PROGRAM}`))
     await files.writeAtomic(`${share}/${BUILD_FILE}`, encoded(buildDocument(conf, manifest.build)))
     await files.writeAtomic(`${share}/${PLACE}`, encoded(`${JSON.stringify(daemonPlace("other"), null, 2)}\n`))
@@ -253,15 +263,16 @@ const BUNDLES: Readonly<Record<TargetFolder, AppBundle>> = {
 
 export const bundleFor = (target: TargetFolder): AppBundle => BUNDLES[target]
 
-export const packAppWith = async (world: PackWorld, built: Built, asked: AppAsked, bundle: AppBundle): Promise<AppPacked> => {
+export const packAppWith = async (world: PackWorld, built: Built, asked: Packing, bundle: AppBundle): Promise<AppPacked> => {
   const conf = await confOf(world.files, asked.repo)
   if (typeof conf === "string") return refused(conf)
   if ((await world.files.kind(`${asked.repo}/${BUILT_PAGE}/index.html`)).kind !== "file") return refused(`The page is not built at ${asked.repo}/${BUILT_PAGE}: run bun run build:page, or bun run build, which runs it first.`)
   if (asked.cargo === null) return refused(`No Rust toolchain: cargo is not on the PATH, and the window of ${conf.name} is built with it.`)
+  if (asked.updates.kind === "release" && !asked.updates.feed.startsWith("https://")) return refused(`A released ${conf.name} checks for updates over HTTPS, and ${asked.updates.feed} is not.`)
   const missing = bundle.missingReason(built, conf)
   if (missing !== null) return refused(missing)
   const env = handedOn(world.env, HANDED_ON)
-  const window = await world.processes.run(windowBuild(asked.repo, asked.cargo, env), null)
+  const window = await world.processes.run(windowBuild(asked.repo, asked.cargo, env, asked.updates), null)
   if (!succeeded(window)) return refused(`The window of ${conf.name} did not build: ${wordsOf(window)}`)
   const { at, manifest } = built
   const app = `${at}/${bundle.bundleName(conf)}`
@@ -275,4 +286,6 @@ export const packAppWith = async (world: PackWorld, built: Built, asked: AppAske
   return { kind: "packed", app, manifest: listed }
 }
 
-export const packApp = (world: PackWorld, built: Built, asked: AppAsked): Promise<AppPacked> => packAppWith(world, built, asked, bundleFor(asked.target))
+export const packAppFor = (world: PackWorld, built: Built, asked: Packing): Promise<AppPacked> => packAppWith(world, built, asked, bundleFor(asked.target))
+
+export const packApp = (world: PackWorld, built: Built, asked: AppAsked): Promise<AppPacked> => packAppFor(world, built, { ...asked, updates: { kind: "local" } })

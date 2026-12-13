@@ -1,7 +1,8 @@
 import { BuildId, manifestOf, notesOf, POKE_PATH, POKE_SOCKET, pokeHeard, versionOfBuild, type PokeHeard, type UpdateManifest } from "../../../packages/protocol/src/index"
-import { folderOf, nameOf, nowAt, outputWords, sleep, succeeded, thrownWords, type Clock, type Files, type Http, type Output, type Processes } from "../../../packages/world/src/index"
-import { appName, confOf, SHELL, type Conf } from "../../pack/src/app"
+import { folderOf, nameOf, nowAt, outputWords, sleep, succeeded, thrownWords, type Clock, type CommitId, type Files, type Http, type Output, type Processes } from "../../../packages/world/src/index"
+import { appName, confOf, packAppFor, SHELL, type Updates } from "../../pack/src/app"
 import { sourceDigest } from "../../pack/src/digest"
+import { built, planOf, type PackWorld } from "../../pack/src/index"
 import { daemonPlace } from "../../../packages/world/src/install"
 import { place, type Machine, type Say } from "../../install/src/index"
 import { minisignPublicKey, verifyMinisign } from "./minisign"
@@ -28,6 +29,22 @@ export type Built = { readonly kind: "built"; readonly build: BuildId; readonly 
 
 export type Build = () => Promise<Built>
 
+export type Made = { readonly kind: "made"; readonly build: BuildId; readonly commit: CommitId; readonly app: string; readonly failed: readonly string[] } | { readonly kind: "refused"; readonly why: string }
+
+export type Making = { readonly repo: string; readonly bun: string; readonly env: Pairs; readonly cargo: string | null; readonly codesign: string }
+
+export const madeApp = async (world: PackWorld, making: Making, updates: Updates): Promise<Made> => {
+  const page = await world.processes.run({ program: making.bun, args: ["run", "build:page"], cwd: making.repo, env: making.env, stdin: new Uint8Array() }, null)
+  if (!succeeded(page)) return { kind: "refused", why: `the page did not build: ${outputWords(page).split("\n").slice(-12).join("\n")}` }
+  const planned = await planOf(world, { repo: making.repo, out: `${making.repo}/${BUILDS}`, bun: making.bun, dirty: false })
+  if (planned.kind === "refused") return planned
+  const packed = await built(world, planned.plan)
+  if (packed.kind === "refused") return packed
+  const app = await packAppFor(world, packed, { repo: making.repo, target: "macos-arm64", cargo: making.cargo, codesign: making.codesign, updates })
+  if (app.kind === "refused") return app
+  return { kind: "made", build: app.manifest.build, commit: planned.plan.commit, app: app.app, failed: packed.failed.map((failed) => failed.folder) }
+}
+
 export type Started = { readonly kind: "started"; readonly version: string; readonly log: string } | { readonly kind: "refused"; readonly why: string }
 
 export type Published = { readonly installed: boolean; readonly line: string }
@@ -51,6 +68,8 @@ export const INSTALL_LOGS = ".cache/tend/install"
 export const SERVER_LOG = ".cache/tend/local-updates.log"
 
 export const STAGE = ".cache/tend/publish"
+
+export const BUILDS = ".cache/tend/build"
 
 export const CHANNEL_MAIN = "apps/channel/src/main.ts"
 
@@ -90,9 +109,9 @@ const ran = (context: Context, program: string, args: readonly string[], env: Pa
 
 const git = (context: Context, args: readonly string[]): Promise<Output> => ran(context, "git", args, context.channel.env)
 
-class Refusal extends Error {}
+export class Refusal extends Error {}
 
-const gitText = async (context: Context, args: readonly string[]): Promise<string> => {
+export const gitText = async (context: Context, args: readonly string[]): Promise<string> => {
   const output = await git(context, args)
   if (!succeeded(output)) throw new Refusal(`git ${args.join(" ")} failed in ${context.channel.repo}: ${outputWords(output)}`)
   return textOf(output.stdout)
@@ -141,11 +160,19 @@ const readText = async (files: Files, path: string): Promise<string | null> =>
     () => null,
   )
 
-export const signingOf = async (files: Files, home: string, env: Pairs): Promise<Pairs> => {
+export const isSigning = (name: string): boolean => SIGNING_VARIABLES.some((one) => one === name)
+
+export const signingIn = (env: Pairs): Pairs | null => {
   const named = new Map(env)
   const key = named.get(SIGNING_VARIABLES[0])
   const password = named.get(SIGNING_VARIABLES[1])
-  if (key !== undefined && key !== "" && password !== undefined && password !== "") return [[SIGNING_VARIABLES[0], key], [SIGNING_VARIABLES[1], password]]
+  if (key === undefined || key === "" || password === undefined || password === "") return null
+  return [[SIGNING_VARIABLES[0], key], [SIGNING_VARIABLES[1], password]]
+}
+
+export const signingOf = async (files: Files, home: string, env: Pairs): Promise<Pairs> => {
+  const given = signingIn(env)
+  if (given !== null) return given
   const read = async (path: string): Promise<string> => {
     const text = await readText(files, path)
     if (text === null) throw new Refusal(`${path} is missing; install:local signs the update with it`)
@@ -192,7 +219,7 @@ export const startInstall = async (world: ChannelWorld, channel: Channel, mode: 
       program: "/bin/sh",
       args: ["-c", 'exec "$@" >>"$TEND_INSTALL_LOG" 2>&1', "sh", channel.bun, `${channel.repo}/${CHANNEL_MAIN}`, "publish", chosen.version, ...modeArguments[mode]],
       cwd: channel.repo,
-      env: [...channel.env.filter(([name]) => !SIGNING_VARIABLES.some((one) => one === name)), ...signing, ["TEND_INSTALL_LOG", log]],
+      env: [...channel.env.filter(([name]) => !isSigning(name)), ...signing, ["TEND_INSTALL_LOG", log]],
       stdin: new Uint8Array(),
     })
     if (detached.kind !== "started") return { kind: "refused", why: `the publish of ${chosen.version} did not start: ${detached.kind === "other" ? detached.why : detached.kind}` }

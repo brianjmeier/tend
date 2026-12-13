@@ -67,7 +67,12 @@ bun run test
 bun run test:shell
 ```
 
-GitHub runs none of these: they run on the machine that makes the change.
+Run these locally before landing. [CI](.github/workflows/ci.yml) also checks
+pull requests and pushes to main. The Mac job runs the suite, window and
+seal tests after the Linux job checks types and dependencies.
+
+For a signed update over HTTPS, see [Preparing an update](docs/releasing.md).
+The local installer below serves a separate development channel.
 
 ### Installing
 

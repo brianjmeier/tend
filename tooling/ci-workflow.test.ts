@@ -57,10 +57,12 @@ describe("CI reads the repository and holds nothing it could leak", () => {
 })
 
 describe("CI runs every gate and suite on the Bun and Rust the repository names", () => {
-  test("Bun is pinned to 1.4.5, at or above the suite's own minimum, and installs from the frozen lockfile", () => {
+  test("Bun matches mise, meets the suite's minimum and installs from the frozen lockfile", () => {
     const versions = steps.filter((step) => step.uses === SETUP_BUN).map((step) => step.with?.["bun-version"])
-    expect(versions).toEqual(jobs.map(() => "1.4.5"))
-    expect(Bun.semver.order("1.4.5", MINIMUM_BUN_VERSION)).toBeGreaterThanOrEqual(0)
+    const pinned = /^bun = "([^"]+)"/m.exec(MISE)?.[1]
+    expect(pinned).toBeDefined()
+    expect(versions).toEqual(jobs.map(() => pinned))
+    expect(Bun.semver.order(pinned!, MINIMUM_BUN_VERSION)).toBeGreaterThanOrEqual(0)
     const installs = runs.filter((run) => run.startsWith("bun install"))
     expect(installs).toEqual(jobs.map(() => "bun install --frozen-lockfile"))
   })
