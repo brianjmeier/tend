@@ -107,10 +107,12 @@ export const dataContract = (name: string, make: () => Data): void => {
       })
     })
 
-    test("every ask, drawing, page and thread names a Tendy held", () => {
+    test("every ask, drawing, page, thread, snooze and Backyard names a Tendy held", () => {
       data.asks.forEach((each) => expect(tendies.has(each.from)).toBe(true))
       data.drawn.forEach((drawn) => expect(tendies.has(drawn.by)).toBe(true))
       data.pages.forEach((page) => expect(tendies.has(page.tendy)).toBe(true))
+      data.snoozes.forEach((one) => expect(tendies.has(one.garden)).toBe(true))
+      data.backyards.forEach((one) => expect(tendies.has(one.garden)).toBe(true))
       data.threads.forEach((each) => expect(each.about.kind !== "page" || data.pages.some((page) => page.tendy === each.tendy && page.page === (each.about.kind === "page" ? each.about.page : null))).toBe(true))
     })
 

@@ -1,4 +1,5 @@
 import { above, dataLine, declaredIn, decodeWith, health, HEALTH_PATH, liveLine, transcriptPage, type Above, type Decoder, type Grown, type LiveChange, type LiveLine, type OpenItem, type Row, type TranscriptPage, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import type { Data } from "../../../../packages/view/src/index"
 import type { Served } from "../../../../packages/world/src/index"
 import type { PhoneWire } from "./wires"
 
@@ -66,9 +67,9 @@ const wholeThen =
 
 const liveLineThen = (text: string): string => `${JSON.stringify(lineThen(readAs(liveLine, "a line of changes", text)))}\n`
 
-const PARTS_SINCE: readonly string[] = ["snoozes", "backyards"]
+const PARTS_SINCE: readonly (keyof Data)[] = ["snoozes", "backyards"]
 
-const readThen = (part: string): boolean => !PARTS_SINCE.includes(part)
+const readThen = (part: string): boolean => !PARTS_SINCE.some((one) => one === part)
 
 const dataLineThen = (text: string): string => {
   const line = readAs(dataLine, "a line of the data stream", text)

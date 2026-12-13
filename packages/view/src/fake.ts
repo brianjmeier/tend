@@ -535,7 +535,7 @@ export const HAZEL = TendyId.spelled("t-hazel")
 
 export const ASK_PACE = AskId.spelled("ask-pace")
 
-export const SNOOZE_ENDS: At = "2026-11-13T09:00:00.000Z" as At
+const SNOOZE_ENDS: At = "2026-11-13T09:00:00.000Z" as At
 
 const paceAsk = (): Ask => ({
   id: ASK_PACE,
