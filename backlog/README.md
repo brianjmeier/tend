@@ -789,8 +789,38 @@ are preserved; project grouping does not reclassify those outcomes.
 
 ## Upkeep
 
-Reports Brian and the daemons file from inside Tend, worked by an uplifter and
-landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts)).
+### Reports checked on 13 December 2026
+
+The devbox had 158 filings under 125 keys through revision 158. The Mac had no filings.
+Each key appears once below, with repeat counts and the correction on the database ticket.
+P0 covers isolation, incorrect CI decisions and stalled work across gardens. P1 blocks a task or leaves it unattended. P2 covers a usable workaround with extra steps.
+
+| Ticket | Priority | Type | Status |
+| --- | --- | --- | --- |
+| [UPK-520 — A lease gives out only ports served by its own running stack](upkeep/issues/520-database-ownership.md) | P0 | bug | ready-for-agent |
+| [UPK-521 — Release removes the right stack before the next build](upkeep/issues/521-database-release.md) | P0 | bug | ready-for-agent |
+| [UPK-522 — CI follows the latest run of each workflow at the head](upkeep/issues/522-ci-facts.md) | P0 | bug | ready-for-agent |
+| [UPK-523 — Independent writes settle while a slow command is pending](upkeep/issues/523-write-timeouts.md) | P0 | bug | ready-for-agent |
+| [PLUG-36 — A merge queue takes the checked head](toolkit-plugins/issues/36-pr-merge-adds-to-the-merge-queue-where-the-base-has-one.md) | P1 | feature | ready-for-agent |
+| [UPK-524 — A large pull request does not stall every Fixer look](upkeep/issues/524-pr-timeouts.md) | P0 | bug | ready-for-agent |
+| [UPK-525 — Review hand-ins reach a registered Reviewer and approvals advance the loop](upkeep/issues/525-review-loop-contract.md) | P1 | bug | ready-for-agent |
+| [UPK-526 — The next turn sees the new role and carried tools](upkeep/issues/526-role-refresh.md) | P1 | bug | ready-for-agent |
+| [UPK-527 — A completed follow-up gets no missing-result reminder](upkeep/issues/527-result-nudges.md) | P1 | bug | ready-for-agent |
+| [UPK-528 — A Reviewer can refresh a moved head without submitting a dummy review](upkeep/issues/528-review-head.md) | P1 | bug | ready-for-agent |
+| [UPK-529 — A review dismissed on GitHub has an unambiguous gate result](upkeep/issues/529-dismissals.md) | P1 | bug | ready-for-agent |
+| [UPK-530 — A Fixer hears when its last merge gate changes](upkeep/issues/530-fixer-gates.md) | P1 | bug | ready-for-agent |
+| [UPK-531 — A failed bot request does not spend a confirmed ask](upkeep/issues/531-bot-post.md) | P1 | bug | ready-for-agent |
+| [UPK-532 — A Fixer can clear its own block and reach its branch](upkeep/issues/532-fixer-tools.md) | P1 | bug | ready-for-agent |
+| [UPK-533 — Occupied ports and a short stack do not block new leases](upkeep/issues/533-lease-capacity.md) | P1 | bug | ready-for-agent |
+| [UPK-534 — A held Tendy can tell why no fallback ran](upkeep/issues/534-fallback-hold.md) | P1 | bug | ready-for-agent |
+| [UPK-535 — The gate can run after a checkout is recreated](upkeep/issues/535-gate-folder.md) | P1 | bug | ready-for-agent |
+| [UPK-536 — A tunnel opens on the intended machine and reports failure honestly](upkeep/issues/536-tunnel-origin.md) | P1 | bug | ready-for-agent |
+| [UPK-537 — Tables and stacked Branches stay readable on note cards](upkeep/issues/537-board-width.md) | P2 | bug | ready-for-agent |
+| [UPK-538 — A note author can answer comments and an advisor can illustrate a result](upkeep/issues/538-board-roles.md) | P2 | bug | ready-for-agent |
+| [UPK-539 — A proposer can withdraw its own pending settings](upkeep/issues/539-withdraw-settings.md) | P2 | feature | ready-for-agent |
+| [UPK-540 — A pull request description can be read before replacing it](upkeep/issues/540-pr-body.md) | P2 | bug | ready-for-agent |
+
+### Earlier reports
 
 | Ticket | Type | Status |
 | --- | --- | --- |

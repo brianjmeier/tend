@@ -3,6 +3,7 @@ Status: ready-for-agent
 Type: feature
 Created: 2026-12-09
 Project: toolkit-plugins
+Priority: P1
 Blocked by: none
 Spec: [Toolkits, roles and flows](../flows-spec.md), "Units: one way in, one typed result out"
 
@@ -23,3 +24,10 @@ Spec: [Toolkits, roles and flows](../flows-spec.md), "Units: one way in, one typ
 ## Comments
 
 - 2026-12-09: split from PLUG-33 so each slice lands on its own.
+
+### Reports checked on 13 December
+
+Devbox, 6 filings. Last revision and report key prefix for each group
+
+- 69 `31f712ddc56b` × 5
+- 70 `2cedf2b59c2c`

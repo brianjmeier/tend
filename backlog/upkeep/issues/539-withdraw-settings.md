@@ -1,0 +1,24 @@
+# UPK-539 — A proposer can withdraw its own pending settings
+
+ID: UPK-539
+Status: ready-for-agent
+Type: feature
+Created: 2026-12-13
+Project: upkeep
+Priority: P2
+
+## Why
+
+A superseded settings proposal stayed on the person’s card. The proposer had no way to take it back.
+
+## How it is proved
+
+Withdraw only the caller’s waiting set without applying it or dropping other proposals. Test a stale answer and absence of a waiting set.
+
+## Reports
+
+Devbox, 1 filing. Last revision and report key prefix for each group
+
+- 20 `51a68e485085`
+
+## Comments
