@@ -221,8 +221,11 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const read = decodeWith(settingsChange, options.writer.doc().part(heldKey(tendy)))
     return read.kind === "decoded" ? read.value : null
   }
+  const proposals = new Map<TendyId, symbol>()
   const hold = async (tendy: TendyId, set: SettingsChange | null): Promise<void> => {
     await options.writer.commit(() => new Map<PartKey, Json | null>([[heldKey(tendy), set as unknown as Json]]))
+    if (set === null) proposals.delete(tendy)
+    else proposals.set(tendy, Symbol())
   }
   let proposing: Promise<unknown> = Promise.resolve()
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
@@ -583,9 +586,9 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return secrets.length === 0 ? [] : ["Secrets:", ...secrets.map(lineOf)]
   }
 
-  const decided = async (tendy: TendyId, input: SettingsChange, yes: boolean, edits: readonly SettingEdit[]): Promise<Decided> => {
+  const decided = async (tendy: TendyId, input: SettingsChange, proposal: symbol | undefined, yes: boolean, edits: readonly SettingEdit[]): Promise<Decided> => {
     const secrets = secretsOf(input.changes)
-    if (!isWaiting(tendy, input)) return yes ? { kind: "refused", refusal: refusal("invalid", SHOWN_SET_GONE) } : { kind: "decided", said: [] }
+    if (proposals.get(tendy) !== proposal || !isWaiting(tendy, input)) return yes ? { kind: "refused", refusal: refusal("invalid", SHOWN_SET_GONE) } : { kind: "decided", said: [] }
     if (!yes) {
       await hold(tendy, null)
       forgotten(secrets, "dropped")
@@ -615,6 +618,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   const choices = async (tendy: TendyId): Promise<readonly Choice[]> => {
     const input = heldOf(tendy)
     if (input === null) return []
+    const proposal = proposals.get(tendy)
     const [lines, shown] = await Promise.all([shownLines(input), shownOf(tendy, input)])
     const many = settingsCounted(input.changes.length)
     const here = onMachine(input)
@@ -625,7 +629,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         no: { label: "Drop", consequence: "Nothing is written." },
         tells: true,
         settings: shown.kind === "shown" && !here ? { garden: input.garden, rows: rowsOf(input.garden, shown.changes) } : null,
-        decide: (yes, edits) => inTurn(() => decided(tendy, input, yes, edits)),
+        decide: (yes, edits) => inTurn(() => decided(tendy, input, proposal, yes, edits)),
       },
     ]
   }

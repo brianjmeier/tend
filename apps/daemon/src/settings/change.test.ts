@@ -352,6 +352,15 @@ describe("a Tendy's set with a setting the question says as code or not in words
     expect([decided?.kind === "refused" ? decided.refusal.why : decided?.kind, writtenHere]).toEqual([SHOWN_SET_GONE, []] as never)
   })
 
+  test("an answer in flight for a withdrawn set cannot apply an identical replacement", async () => {
+    const changing = changingOf(new Map())
+    const set = folder("/own")
+    await changing.change(tendy, set)
+    const [shown] = await changing.choices(HOME)
+    const [, , stale] = await Promise.all([changing.withdraw(tendy), changing.change(tendy, set), shown!.decide(true, [])])
+    expect([stale.kind, writtenHere, (await changing.choices(HOME)).length]).toEqual(["refused", [], 1] as never)
+  })
+
   test("an answer to a set shown before a newer one replaced it writes nothing, and a Drop of it leaves the newer set waiting", async () => {
     const changing = changingOf(new Map())
     await changing.change(tendy, folder("/own"))
