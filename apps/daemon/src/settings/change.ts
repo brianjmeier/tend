@@ -477,22 +477,26 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     await hold(changer.tendy, input)
     options.handles.bind(handlesOf(input.changes))
     if (earlier !== null) options.handles.forget(handlesOf(earlier.changes), "replaced")
-    await options.proposed(changer.tendy)
     return done("proposed", earlier === null ? SETTINGS_PROPOSED : `${SETTINGS_PROPOSED} ${replaced(nameOf(earlier.garden))}`)
   }
 
-  const change = (changer: Changer, input: SettingsChange): Promise<Answer> => (changer.kind === "tendy" ? inTurn(() => changed(changer, input)) : changed(changer, input))
+  const reviseProposal = async (tendy: TendyId, work: () => Promise<Answer>): Promise<Answer> => {
+    const result = await inTurn(work)
+    if (result.kind === "done") await options.proposed(tendy)
+    return result
+  }
+
+  const change = (changer: Changer, input: SettingsChange): Promise<Answer> => (changer.kind === "tendy" ? reviseProposal(changer.tendy, () => changed(changer, input)) : changed(changer, input))
 
   const withdrawn = async (tendy: TendyId): Promise<Answer> => {
     const waiting = heldOf(tendy)
     if (waiting === null) return refused("gone", NO_SET_WAITS)
     await hold(tendy, null)
     forgotten(secretsOf(waiting.changes), "withdrawn")
-    await options.proposed(tendy)
     return done("withdrawn", SETTINGS_WITHDRAWN(nameOf(waiting.garden)))
   }
 
-  const withdraw = (changer: Changer): Promise<Answer> => (changer.kind === "tendy" ? inTurn(() => withdrawn(changer.tendy)) : Promise.resolve(refused("denied", WITHDRAW_IS_A_TENDYS)))
+  const withdraw = (changer: Changer): Promise<Answer> => (changer.kind === "tendy" ? reviseProposal(changer.tendy, () => withdrawn(changer.tendy)) : Promise.resolve(refused("denied", WITHDRAW_IS_A_TENDYS)))
 
   const shownLines = async (input: SettingsChange): Promise<readonly string[]> => {
     const checked = await check({ kind: "page" }, input)

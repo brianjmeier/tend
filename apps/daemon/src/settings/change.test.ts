@@ -83,7 +83,8 @@ describe("a Tendy's set with a setting the question says as code or not in words
   const SPENT = listedOf("models.spent", "Errors that mean a key is spent", { kind: "list", titledBy: "status", shows: [], starts: { status: 0, words: "" }, fields: [{ path: ["status"], label: "Status", control: { kind: "count", least: 100, most: 599 }, when: null }] }, SPENT_ERRORS, "Models", true, { kind: "chosen", at: HOME })
   const LIMITS = listedOf("hours.limits", "Limits", { kind: "duration", least: 0 }, 0, "Tend", false, { kind: "default" })
   const GARDENS = [{ id: HOME, name: "Home" }, { id: MOSS, name: "Moss" }, { id: FERN, name: "Fern" }]
-  const changingOf = (kept: ReadonlyMap<string, Json>): Changing => {
+  const changingOf = (kept: ReadonlyMap<string, Json>): Changing => withProposals(kept, async () => {})
+  const withProposals = (kept: ReadonlyMap<string, Json>, proposed: ChangeOptions["proposed"]): Changing => {
     const parts = new Map<PartKey, Json>()
     const doc = (): Doc => ({ revision: parts.size, part: (key) => parts.get(key) ?? null, keys: () => [...parts.keys()] })
     writtenHere.length = 0
@@ -121,7 +122,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
       offered: (garden: TendyId) => ({ roles: [], toolkits: garden === FERN ? [{ id: "fern-kit", name: "Fern kit", needs: "Needs nothing beside it." }] : [{ id: "lamp", name: "Lamp", needs: "Needs nothing beside it." }], boards: [] }),
       runs: { compose: async () => ({ kind: "composed", own: null, lines: [] }), read: async () => ({ runs: [], machines: machinesRead }), worded: async () => [], under: async () => [] },
       writer: { doc, commit: async (change) => { change(doc()).forEach((value, key) => (value === null ? parts.delete(key) : parts.set(key, value))); return doc() } },
-      proposed: async () => {},
+      proposed,
       handles: secretHandles(fakeWorld(0).world),
       ask: async () => done("asked", []),
       repositoryRefusal: () => null,
@@ -320,6 +321,26 @@ describe("a Tendy's set with a setting the question says as code or not in words
     await changing.change({ kind: "tendy", tendy: MOSS }, sound)
     const [none, page] = [await changing.withdraw(tendy), await changing.withdraw({ kind: "page" })]
     expect([none, page, (await changing.choices(MOSS)).length]).toEqual([refused("gone", NO_SET_WAITS), refused("denied", WITHDRAW_IS_A_TENDYS), 1] as never)
+  })
+
+  test("an answer in progress can finish while the withdrawal waits to refresh its proposals", async () => {
+    const answering = Promise.withResolvers<void>()
+    const refreshing = Promise.withResolvers<void>()
+    let waiting = false
+    const changing = withProposals(new Map(), async () => {
+      if (waiting) {
+        refreshing.resolve()
+        await answering.promise
+      }
+    })
+    await changing.change(tendy, folder("/own"))
+    const [shown] = await changing.choices(HOME)
+    waiting = true
+    const takenBack = changing.withdraw(tendy)
+    await refreshing.promise
+    const result = await shown!.decide(true, [])
+    answering.resolve()
+    expect([result.kind, (await takenBack).kind, writtenHere]).toEqual(["refused", "done", []] as never)
   })
 
   test("an answer to a set shown before it was withdrawn writes nothing", async () => {
