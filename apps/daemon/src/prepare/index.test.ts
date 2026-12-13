@@ -134,20 +134,17 @@ describe("the dry run of a start (from apps/daemon/src/bootstrap/daemon-prepare.
     const RUNNING = "/Applications/Running.app/Contents/Resources/code"
     expect(prepareArgs(["--under", UNDER])).toEqual({ under: UNDER, against: { kind: "unnamed" } })
     expect(prepareArgs(["--under", UNDER, "--against", RUNNING])).toEqual({ under: UNDER, against: { kind: "against", code: RUNNING } })
+    const missingRoot = [[], ["--under", "tend"], ["--under"], ["--under", "tend", "--against", RUNNING], ["--against", RUNNING, "--under", UNDER]]
+    for (const args of missingRoot) expect(prepareArgs(args)).toBe(`tend-daemon --prepare needs an absolute --under <data folder>, not ${args.join(" ") || "nothing"}`)
     const wrong: readonly (readonly string[])[] = [
-      [],
-      ["--under", "tend"],
-      ["--under"],
       ["--under", UNDER, "--against"],
       ["--under", UNDER, "--against", "code"],
       ["--under", UNDER, "--against", ""],
-      ["--under", "tend", "--against", RUNNING],
-      ["--against", RUNNING, "--under", UNDER],
       ["--under", UNDER, "--code", RUNNING],
       ["--under", UNDER, "--against", RUNNING, "--against", RUNNING],
       ["--under", UNDER, UNDER],
     ]
-    for (const args of wrong) expect(prepareArgs(args)).toBe(`tend-daemon --prepare needs an absolute --under <data folder>, then an absolute --against <the running app's SDK> or nothing, not ${args.length === 0 ? "nothing" : args.join(" ")}`)
+    for (const args of wrong) expect(prepareArgs(args)).toBe(`tend-daemon --prepare accepts --against <absolute path to the running SDK> after the data folder, not ${args.slice(2).join(" ")}`)
   })
 
   test("the run says the sentence and exits 0 when the state opens, 1 when it is refused and 2 when it is asked wrong", async () => {
@@ -166,8 +163,8 @@ describe("the dry run of a start (from apps/daemon/src/bootstrap/daemon-prepare.
     expect(said).toEqual([
       `out: ${STATE} opens under build ${BUILD} as it is.\n`,
       `err: ${STATE} was written by a newer daemon (state version 3)\n`,
-      "err: tend-daemon --prepare needs an absolute --under <data folder>, then an absolute --against <the running app's SDK> or nothing, not --under\n",
-      "err: tend-daemon --prepare needs an absolute --under <data folder>, then an absolute --against <the running app's SDK> or nothing, not --under /home/someone/tend --against relative\n",
+      "err: tend-daemon --prepare needs an absolute --under <data folder>, not --under\n",
+      "err: tend-daemon --prepare accepts --against <absolute path to the running SDK> after the data folder, not --against relative\n",
     ])
   })
 })

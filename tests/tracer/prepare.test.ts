@@ -27,12 +27,12 @@ const bytesUnder = async (dir: string): Promise<ReadonlyMap<string, string>> => 
 
 type Ran = { readonly code: number; readonly out: string; readonly err: string }
 
-describe("the compiled tend-daemon --prepare (from apps/daemon/src/bootstrap/daemon-prepare.ts)", () => {
+describe("the compiled tend-daemon --prepare", () => {
   let root = ""
   let packed: Packed
-  const prepared = (under: string): Ran => {
+  const prepared = (under: string, ...comparison: string[]): Ran => {
     if (packed.kind !== "packed") throw new Error(packed.why)
-    const ran = Bun.spawnSync([`${packed.at}/${HOST.folder}/${PROGRAM}`, "--prepare", "--under", under], { env: { PATH, HOME: `${root}/home`, TMPDIR: `${root}/tmp` }, stdout: "pipe", stderr: "pipe" })
+    const ran = Bun.spawnSync([`${packed.at}/${HOST.folder}/${PROGRAM}`, "--prepare", "--under", under, ...comparison], { env: { PATH, HOME: `${root}/home`, TMPDIR: `${root}/tmp` }, stdout: "pipe", stderr: "pipe" })
     return { code: ran.exitCode, out: ran.stdout.toString().trim(), err: ran.stderr.toString().trim() }
   }
 
@@ -68,11 +68,13 @@ describe("the compiled tend-daemon --prepare (from apps/daemon/src/bootstrap/dae
     const before = await bytesUnder(under)
     const ran = prepared(under)
     expect(ran).toEqual({ code: 0, out: `${under}/state opens under build ${packed.kind === "packed" ? packed.manifest.build : ""} as it is.`, err: "" })
+    expect(prepared(under, "--against", `${root}/unused-sdk`)).toEqual(ran)
     expect(await bytesUnder(under)).toEqual(before)
     expect(await readdir(`${root}/tmp`)).toEqual([".keep"])
   })
 
   test("asked wrong it exits 2 and reads nothing", () => {
     expect(prepared("relative")).toEqual({ code: 2, out: "", err: "tend-daemon --prepare needs an absolute --under <data folder>, not --under relative" })
+    expect(prepared(`${root}/good`, "--against", "relative")).toEqual({ code: 2, out: "", err: "tend-daemon --prepare accepts --against <absolute path to the running SDK> after the data folder, not --against relative" })
   })
 })

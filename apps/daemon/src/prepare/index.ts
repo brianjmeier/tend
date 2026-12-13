@@ -88,10 +88,10 @@ const isAbsolute = (path: string | undefined): path is string => path !== undefi
 
 export const prepareArgs = (args: readonly string[]): Asked | string => {
   const [flag, under, againstFlag, against] = args
-  const isUnder = flag === "--under" && isAbsolute(under)
-  if (isUnder && args.length === 2) return { under, against: { kind: "unnamed" } }
-  if (isUnder && args.length === 4 && againstFlag === AGAINST_FLAG && isAbsolute(against)) return { under, against: { kind: "against", code: against } }
-  return `tend-daemon ${PREPARE_FLAG} needs an absolute --under <data folder>, then an absolute ${AGAINST_FLAG} <the running app's SDK> or nothing, not ${args.length === 0 ? "nothing" : args.join(" ")}`
+  if (flag !== "--under" || !isAbsolute(under)) return `tend-daemon ${PREPARE_FLAG} needs an absolute --under <data folder>, not ${args.join(" ") || "nothing"}`
+  if (args.length === 2) return { under, against: { kind: "unnamed" } }
+  if (args.length === 4 && againstFlag === AGAINST_FLAG && isAbsolute(against)) return { under, against: { kind: "against", code: against } }
+  return `tend-daemon ${PREPARE_FLAG} accepts ${AGAINST_FLAG} <absolute path to the running SDK> after the data folder, not ${args.slice(2).join(" ")}`
 }
 
 
