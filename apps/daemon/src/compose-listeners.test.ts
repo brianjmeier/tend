@@ -2,8 +2,7 @@ import { dataContract } from "../../../packages/view/src/contract"
 import { afterEach, describe, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
 import { cp, readFile, rm, writeFile } from "node:fs/promises"
-import { resolve } from "node:path"
-import { BuildId, isRecord, PageId, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type Json, type TendyLine, type TranscriptRow, list, text, struct, whole, json, nullable, at, answer as answerCodec, type Skill } from "../../../packages/protocol/src/index"
+import { BuildId, isRecord, PageId, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type Json, type TendyLine, type TranscriptRow, list, text, struct, whole, json, nullable, answer as answerCodec, type Skill } from "../../../packages/protocol/src/index"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram, type Step } from "../../../packages/programs/src/fake"
 import { done, doneAll, queued, refused } from "../../../packages/tend/src/answers"
@@ -18,7 +17,7 @@ import { installUnder } from "../../../packages/world/src/install"
 import { realWorld } from "../../../packages/world/src/real"
 import { compose, NO_MODEL_SETTINGS, START_PHASES } from "./compose"
 import { type Build } from "./loader/index"
-import { handedLinkCredential, link, mintLinkCredential } from "./link/index"
+import { handedLinkCredential, mintLinkCredential } from "./link/index"
 import type { ThisMachine } from "./machines/here"
 import { partKey } from "./runtime/stores"
 import { beforeSlotOf, keptWords, openBuildWriter, openWriter, parsePartKey, readState, type PartKey } from "./state/index"
@@ -34,7 +33,7 @@ import { finishedWords, idleReminder, idleTwiceWords } from "./finishing/index"
 import { landedLetter } from "../../../toolkits/review-loop/words"
 import { skillDescription } from "../../../packages/tend/src/role"
 import type { CallName } from "../../../packages/tend/src/ids"
-import { ACCEPTANCE, APPROVAL, BUILD, BUILT_FROM, DONE_OUTPUT, FAKE_REPO, FAR_COMMAND, GARDEN_TOOL, GITHUB_GRAPHQL, HELPER, HOLDER, ISOLATE, LAMP_LARGE, LAMP_PROGRAMS, LAMP_SMALL, LOOKER, LOOK_LATE_MS, MESSAGES, OWN, PR_HEAD, PR_LINK, ROOT, SDK, SHELF, STAND_IN_LADDERS, START_LINE, TENDY_TOOL, THREAD, UNTOLD, WHEN, askingOn, automationsOn, boardBeside, buildersAtHome, buildersIn, cleanupScratch, composedAs, composedBy, daemonOf, diagnosed, doneWith, ended, errorOf, firstData, githubStandIn, helperStandIn, homeOf, homeStarted, imported, keptListingOf, kindOfBody, lampCard, lampListed, lastToken, launched, linesOf, linkedAs, linkedPair, linkedPairOn, listedOn, listingNear, mailRows, nameOn, partsOf, stateValuesOf, programmed, proposalsOf, realBuild, realRolesCode, roleOf, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, send, settleFor, shownPull, socketPipe, startBuilder, startOn, startUnder, started, tendyToken, until, yolo, type Daemon, type GitHubStandIn, type Pair, type Peer } from "./test-support/compose-harness"
+import { ACCEPTANCE, APPROVAL, BUILD, BUILT_FROM, DONE_OUTPUT, FAKE_REPO, FAR_COMMAND, GARDEN_TOOL, GITHUB_GRAPHQL, HELPER, HOLDER, ISOLATE, LAMP_LARGE, LAMP_PROGRAMS, LAMP_SMALL, LOOKER, LOOK_LATE_MS, MESSAGES, PR_HEAD, PR_LINK, ROOT, SDK, SHELF, STAND_IN_LADDERS, START_LINE, TENDY_TOOL, THREAD, UNTOLD, askingOn, automationsOn, boardBeside, buildersAtHome, buildersIn, cleanupScratch, composedAs, composedBy, daemonOf, diagnosed, doneWith, errorOf, firstData, githubStandIn, helperStandIn, homeOf, homeStarted, imported, keptListingOf, kindOfBody, lampCard, lampListed, launched, linesOf, linkedAs, linkedPair, linkedPairOn, listedOn, listingNear, mailRows, nameOn, partsOf, stateValuesOf, programmed, proposalsOf, realBuild, realRolesCode, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, sayOf, scratch, send, settleFor, shownPull, socketPipe, startBuilder, startOn, startUnder, started, tendyToken, until, yolo, type Daemon, type GitHubStandIn, type Pair, type Peer } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
@@ -273,7 +272,6 @@ describe("the composed daemon runs a toolkit's listeners once for each Tendy who
   const beats = list(struct<Beat>({ who: text, at: whole }))
 
   const MINUTE_MS = 60_000
-  const STEP_MS = 5_000
 
   const BEAT_TOOL = `import { defineToolkit, done, type Json } from "tend"
 
@@ -389,7 +387,6 @@ describe("devbox runs the listeners of the Tendies it hosts, and the machine you
   const marks = list(struct<Mark>({ who: text, at: whole }))
 
   const MINUTE_MS = 60_000
-  const STEP_MS = 5_000
   const BROKEN = "Your role's listener breaker.break crashed: the shelf is gone"
 
   const MARK_TOOL = `import { defineToolkit, done, type Json } from "tend"
@@ -673,7 +670,6 @@ describe("work is not handed to a role, through the daemon's socket", () => {
 })
 
 describe("a Builder writes a listener for itself, run in the real isolate, through the daemon's socket", () => {
-  const STEP_MS = 5_000
   const MINUTE_MS = 60_000
   const PICKS = `"shelf.put", "tendy.listen", "tendy.unlisten", "tendy.listeners"]`
   const WHEN = `async (tend) => {
@@ -963,7 +959,6 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
 })
 
 describe("a Tendy leaves a result and a listener another Tendy wrote reads it, through the daemon's socket", () => {
-  const STEP_MS = 5_000
   const MINUTE_MS = 60_000
   const LOOK_EVERY_MS = 90_000
   const PICKS = `"shelf.put", "tendy.listen", "messages.mail"]`
