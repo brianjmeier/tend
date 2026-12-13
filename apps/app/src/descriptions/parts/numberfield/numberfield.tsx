@@ -9,7 +9,7 @@ export const DrawnNumberField = drawn(NumberField, ({ props, set }) => {
   return (
     <FieldRow told={told}>
       <span className="inline-flex min-w-0 max-w-full items-center pr-2">
-        <Counted key={props.value} label={props.name} value={held} least={props.least} most={props.most} digits={String(props.most).length} unit={props.unit} onCommit={write} />
+        <Counted key={props.value} label={props.name} value={held} least={props.least} most={props.most} digits={String(props.most).length} unit={props.unit} steppers onCommit={write} />
       </span>
     </FieldRow>
   )

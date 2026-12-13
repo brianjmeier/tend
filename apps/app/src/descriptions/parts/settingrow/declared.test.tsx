@@ -124,6 +124,20 @@ describe("a setting is drawn by what its value is", () => {
     await waitFor(() => expect(shown.written).toEqual([{ id: IDLE.id, value: 9_000_000 }]))
   })
 
+  test("a length of time is two short boxes followed by h and min with no step presses, and ArrowUp on the minutes writes one minute more", async () => {
+    const shown = home([IDLE], NO_HOSTS)
+    await opened(shown.client)
+    const row = await shownRow(IDLE.id)
+    const minutes = within(row).getByRole("textbox", { name: `Minutes: ${IDLE.label}` })
+    const steps = within(row).queryAllByRole("button", { name: /^(More|Less): / }).map((one) => one.getAttribute("aria-label"))
+    const units = [...row.querySelectorAll("[data-unit]")].map((one) => one.textContent)
+    await act(async () => void fireEvent.keyDown(minutes, { key: "ArrowUp" }))
+    await act(async () => void fireEvent.keyUp(minutes, { key: "ArrowUp" }))
+    await act(async () => void fireEvent.blur(minutes))
+    await waitFor(() => expect(shown.written).toEqual([{ id: IDLE.id, value: 7_260_000 }]))
+    expect([steps, units]).toEqual([[], ["h", "min"]])
+  })
+
   test("the hours and the minutes of a length of time wrap onto two lines where the row is too narrow for both", async () => {
     const shown = home([IDLE], NO_HOSTS)
     await opened(shown.client)

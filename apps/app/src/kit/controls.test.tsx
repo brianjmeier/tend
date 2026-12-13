@@ -47,7 +47,7 @@ describe("the settings controls", () => {
   })
 
   test("on a phone a NumberField's input is at least as tall as the foot's presses", () => {
-    const view = render(<NumberField label="Hours" value={2} least={0} most={24} digits={2} unit="hours" onCommit={() => {}} />, { wrapper: Timed })
+    const view = render(<NumberField label="Hours" value={2} least={0} most={24} digits={2} unit="hours" steppers onCommit={() => {}} />, { wrapper: Timed })
     const tokens = view.getByRole("textbox", { name: "Hours" }).className.split(/\s+/)
     expect(tokens).toContain("touch:min-h-11")
   })
@@ -58,7 +58,7 @@ describe("a glyph press on a row", () => {
     const view = render(
       <>
         <GlyphPress glyph="trash" words="Remove north" keys={null} look="row" current={false} disabled={false} onPress={() => {}} />
-        <NumberField label="Tendies running at once" value={2} least={1} most={8} digits={1} unit={null} onCommit={() => {}} />
+        <NumberField label="Tendies running at once" value={2} least={1} most={8} digits={1} unit={null} steppers onCommit={() => {}} />
       </>,
       { wrapper: Timed },
     )
