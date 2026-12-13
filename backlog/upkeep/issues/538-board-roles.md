@@ -23,3 +23,7 @@ Devbox, 2 filings. Last revision and report key prefix for each group
 - 103 `7a1546a1ae41`
 
 ## Comments
+
+13 December 2026, on `codex/upkeep-reports-dec13`. Fixers can read, reply to and resolve comment threads. The advisor can draw and read a diagram and inspect the regions its board tools use. Tests check the roles and read back a graph from the advisor’s own board.
+
+Proof in `tests/own/toolkits/step-back/index.test.ts`, `roles/fixer/index.test.ts`.

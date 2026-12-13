@@ -22,3 +22,7 @@ Devbox, 1 filing. Last revision and report key prefix for each group
 - 23 `aa5d303d3e1f`
 
 ## Comments
+
+13 December 2026, on `codex/upkeep-reports-dec13`. A hold names the mapped accounts and their reasons. Account recovery rechecks held routes. A failed launch leaves a spent route held, and a successful move retains the return timer. Tests prove a sign-in can free a fallback and a working account outside the map stays outside it.
+
+Proof in `apps/daemon/src/tendies/routing.test.ts`.

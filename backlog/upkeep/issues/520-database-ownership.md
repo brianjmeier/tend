@@ -52,3 +52,7 @@ Devbox, 37 filings. Last revision and report key prefix for each group
 - 158 `441bb71fd5d7`
 
 ## Comments
+
+13 December 2026, on `codex/upkeep-reports-dec13`. The driver checks the running project, service and host port before seeding, publishing a ready letter or returning the connection. A missing stack loses its address and frees capacity on the next watch. A new request can rebuild. An uncertain read preserves the volume. The ready letter warns about generated environment files. Verified with controlled Docker and Supabase answers, including a neighbouring database and a missing kept stack. The reports do not establish who removed every missing container.
+
+Proof in `toolkits/databases/index.test.ts`.

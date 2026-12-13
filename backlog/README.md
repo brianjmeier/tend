@@ -483,7 +483,7 @@ Asked on 27 November 2026, to be built after the redesign is installed and on Br
 | [PLUG-33 — The flow lands what it approved](toolkit-plugins/issues/33-the-flow-lands-what-it-approved.md) | feature | ready-for-agent |
 | [PLUG-34 — The flow's board shows each change from assigned to landed](toolkit-plugins/issues/34-the-flows-board-shows-each-change-from-assignment-to-landed.md) | feature | ready-for-agent |
 | [PLUG-35 — A Fixer is told when a person approves or dismisses at its head](toolkit-plugins/issues/35-a-fixer-is-told-when-a-person-approves-or-dismisses-at-its-head.md) | feature | ready-for-agent |
-| [PLUG-36 — pr.merge adds to the merge queue where the base has one](toolkit-plugins/issues/36-pr-merge-adds-to-the-merge-queue-where-the-base-has-one.md) | feature | ready-for-agent |
+| [PLUG-36 — pr.merge adds to the merge queue where the base has one](toolkit-plugins/issues/36-pr-merge-adds-to-the-merge-queue-where-the-base-has-one.md) | feature | done |
 | [PLUG-37 — A graph work node may open a web address](toolkit-plugins/issues/37-a-graph-work-node-may-open-a-web-address.md) | feature | ready-for-agent |
 | [PLUG-38 — The Lookout's Reviewers take changes by review.assign](toolkit-plugins/issues/38-the-lookouts-reviewers-take-changes-by-review-assign.md) | feature | ready-for-agent |
 | [PLUG-39 — Upkeep's Reviewer takes hand-ins by review.assign](toolkit-plugins/issues/39-upkeeps-reviewer-takes-hand-ins-by-review-assign.md) | feature | ready-for-agent |
@@ -791,9 +791,15 @@ are preserved; project grouping does not reclassify those outcomes.
 
 ### Reports checked on 13 December 2026
 
-The devbox had 158 filings under 125 keys through revision 158. The Mac had no filings.
-Each key appears once below, with repeat counts and the correction on the database ticket.
-P0 covers isolation, incorrect CI decisions and stalled work across gardens. P1 blocks a task or leaves it unattended. P2 covers a usable workaround with extra steps.
+The devbox held 158 filings under 125 keys through revision 158. The Mac had no local filings.
+The tickets below account for each key once. They include the repeat counts and a reporter’s correction on UPK-520.
+
+P0 covers database isolation, incorrect CI decisions and stalled work across gardens.
+P1 blocks a task or leaves it unattended. P2 covers problems with a workaround.
+
+The 21 new tickets have changes and regression tests on `codex/upkeep-reports-dec13`.
+Their Comments record the result and what still needs confirmation. They stay open pending landing.
+The merge-queue fix was already on main.
 
 | Ticket | Priority | Type | Status |
 | --- | --- | --- | --- |
@@ -801,7 +807,6 @@ P0 covers isolation, incorrect CI decisions and stalled work across gardens. P1 
 | [UPK-521 — Release removes the right stack before the next build](upkeep/issues/521-database-release.md) | P0 | bug | ready-for-agent |
 | [UPK-522 — CI follows the latest run of each workflow at the head](upkeep/issues/522-ci-facts.md) | P0 | bug | ready-for-agent |
 | [UPK-523 — Independent writes settle while a slow command is pending](upkeep/issues/523-write-timeouts.md) | P0 | bug | ready-for-agent |
-| [PLUG-36 — A merge queue takes the checked head](toolkit-plugins/issues/36-pr-merge-adds-to-the-merge-queue-where-the-base-has-one.md) | P1 | feature | ready-for-agent |
 | [UPK-524 — A large pull request does not stall every Fixer look](upkeep/issues/524-pr-timeouts.md) | P0 | bug | ready-for-agent |
 | [UPK-525 — Review hand-ins reach a registered Reviewer and approvals advance the loop](upkeep/issues/525-review-loop-contract.md) | P1 | bug | ready-for-agent |
 | [UPK-526 — The next turn sees the new role and carried tools](upkeep/issues/526-role-refresh.md) | P1 | bug | ready-for-agent |
@@ -815,6 +820,7 @@ P0 covers isolation, incorrect CI decisions and stalled work across gardens. P1 
 | [UPK-534 — A held Tendy can tell why no fallback ran](upkeep/issues/534-fallback-hold.md) | P1 | bug | ready-for-agent |
 | [UPK-535 — The gate can run after a checkout is recreated](upkeep/issues/535-gate-folder.md) | P1 | bug | ready-for-agent |
 | [UPK-536 — A tunnel opens on the intended machine and reports failure honestly](upkeep/issues/536-tunnel-origin.md) | P1 | bug | ready-for-agent |
+| [PLUG-36 — A merge queue takes the checked head](toolkit-plugins/issues/36-pr-merge-adds-to-the-merge-queue-where-the-base-has-one.md) | P1 | feature | done |
 | [UPK-537 — Tables and stacked Branches stay readable on note cards](upkeep/issues/537-board-width.md) | P2 | bug | ready-for-agent |
 | [UPK-538 — A note author can answer comments and an advisor can illustrate a result](upkeep/issues/538-board-roles.md) | P2 | bug | ready-for-agent |
 | [UPK-539 — A proposer can withdraw its own pending settings](upkeep/issues/539-withdraw-settings.md) | P2 | feature | ready-for-agent |

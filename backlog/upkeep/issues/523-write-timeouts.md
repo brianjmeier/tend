@@ -37,3 +37,7 @@ Devbox, 17 filings. Last revision and report key prefix for each group
 - 66 `47c268fe7bbd`
 
 ## Comments
+
+13 December 2026, on `codex/upkeep-reports-dec13`. A delayed roster commit no longer holds up another Tendy’s result or standing. A write still queued for the same Tendy after 30 seconds is refused before it starts and cannot run later. Tests exercise both cases and keep roster-wide changes ordered. The reports came from before the SQLite change in 03300189d6. No reproduction tied the entire December 9 incident to one cause. Leases use a different writer path. Keep this open for confirmation if cross-tool stalls recur.
+
+Proof in `apps/daemon/src/tendies/index.test.ts`.

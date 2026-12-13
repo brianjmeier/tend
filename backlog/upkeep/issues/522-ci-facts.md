@@ -25,3 +25,7 @@ Devbox, 4 filings. Last revision and report key prefix for each group
 - 110 `5da2db962ddb`
 
 ## Comments
+
+13 December 2026, on `codex/upkeep-reports-dec13`. The GitHub reader uses completion time and conclusion when a check still says in progress. It groups runs by workflow and event, keeps independent jobs distinct and clears a named block only when all surviving jobs with that name pass. Tests cover the cancelled matrix placeholder, queued checks, empty and partial pages and stacked pulls.
+
+Proof in `toolkits/github/facts.test.ts`.

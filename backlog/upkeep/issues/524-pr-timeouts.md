@@ -31,3 +31,7 @@ Devbox, 19 filings. Last revision and report key prefix for each group
 - 146 `50253dfb18fe`
 
 ## Comments
+
+13 December 2026, on `codex/upkeep-reports-dec13`. Pull and bot review reads have time limits. The Fixer resumes at the first pull it had no time to start and retains active findings beyond its history limit. Logs use a head-only query. Batch replies keep the URLs already posted and distinguish unanswered items from unsent ones. Controlled tests cover an interrupted comparison, a terminal failure after a post and 201 active findings across repeated checks.
+
+Proof in `roles/fixer/index.test.ts`, `toolkits/pr/index.test.ts`, `toolkits/pr/writes.test.ts`.

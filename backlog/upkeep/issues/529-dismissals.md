@@ -23,3 +23,7 @@ Devbox, 2 filings. Last revision and report key prefix for each group
 - 107 `af51ed256718`
 
 ## Comments
+
+13 December 2026, on `codex/upkeep-reports-dec13`. Kept the independent dismissal rule. GitHub identifies an account, so a shared login cannot prove which actor dismissed the review. The gate now explains that distinction and names the reviewer whose approval clears it. Tests also cover a different person, a bot and an unknown login.
+
+Proof in `toolkits/pr/gates.test.ts`.

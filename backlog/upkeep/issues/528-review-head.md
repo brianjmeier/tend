@@ -23,3 +23,7 @@ Devbox, 2 filings. Last revision and report key prefix for each group
 - 140 `508b8f1e17f5`
 
 ## Comments
+
+13 December 2026, on `codex/upkeep-reports-dec13`. When an assigned Reviewer names the live head and its pin is older, the call moves the checkout and asks for a fresh read. It posts nothing on that call. Tests cover a subsequent post, an unrelated commit, the wrong pull and a fork.
+
+Proof in `toolkits/pr/reviewing.test.ts`.

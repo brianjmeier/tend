@@ -32,3 +32,7 @@ Devbox, 23 filings. Last revision and report key prefix for each group
 - 153 `ff4cf8cf5d36` × 6
 
 ## Comments
+
+13 December 2026, on `codex/upkeep-reports-dec13`. The reference toolkit already calls pr.tended, starts a registered Reviewer and supplies the current start fields. The reviewers setup uses the repository field restored by 92a7797e44. The loop now accepts approve and approved, records the current verdict before changing roles and ends a superseded start. Tests exercise a second round and competing hand-ins. A stale copy in a personal folder still needs its own update. No personal copy was edited.
+
+Proof in `tests/own/toolkits/review-loop/index.test.ts`, `toolkits/pr/reviewing.test.ts`.

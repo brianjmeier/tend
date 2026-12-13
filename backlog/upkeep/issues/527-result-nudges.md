@@ -25,3 +25,7 @@ Devbox, 4 filings. Last revision and report key prefix for each group
 - 111 `3cf55db5c73e`
 
 ## Comments
+
+13 December 2026, on `codex/upkeep-reports-dec13`. A follow-up result cancels the pending reminder for that turn. Tests cover a second result and a genuinely unanswered turn. Background activity and waiting on children are already represented by 2dad842611 and d8b27d551a.
+
+Proof in `apps/daemon/src/finishing/index.test.ts`.

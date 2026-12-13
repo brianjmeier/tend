@@ -33,3 +33,7 @@ Devbox, 12 filings. Last revision and report key prefix for each group
 - 143 `6b03f8e9a439`
 
 ## Comments
+
+13 December 2026, on `codex/upkeep-reports-dec13`. Release now finishes before another request can use the project. A fresh start checks for leftover containers and volumes even when status says down. Build and seed completion are recorded for the retained volume only. The tests cover a changed migration, failed cleanup, interruption during replacement and a genuine idle restart. The older template and prune paths were removed in eb9815c87e.
+
+Proof in `toolkits/databases/index.test.ts`.

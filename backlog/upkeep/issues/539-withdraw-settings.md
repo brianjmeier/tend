@@ -22,3 +22,7 @@ Devbox, 1 filing. Last revision and report key prefix for each group
 - 20 `51a68e485085`
 
 ## Comments
+
+13 December 2026, on `codex/upkeep-reports-dec13`. settings.withdraw takes back the proposing Gardener’s own set. A stale press cannot apply even an identical replacement. The proposal refresh runs after the write queue is released. Tests cover simultaneous answers, other proposals remaining on the card and an empty withdrawal.
+
+Proof in `apps/daemon/src/settings/change.test.ts`, `apps/daemon/src/compose-gardens.test.ts`.

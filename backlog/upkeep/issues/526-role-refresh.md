@@ -24,3 +24,7 @@ Devbox, 3 filings. Last revision and report key prefix for each group
 - 89 `24cf296bba5a`
 
 ## Comments
+
+13 December 2026, on `codex/upkeep-reports-dec13`. Launches use the role’s full set of tools and skills, including carried toolkits. Tend checks again before a queued prompt or held retry reaches the program. A role change during a hold keeps the retry reachable. The tests cover changes before and after queueing, a linked parent and a reload with no changes.
+
+Proof in `apps/daemon/src/tendies/index.test.ts`.

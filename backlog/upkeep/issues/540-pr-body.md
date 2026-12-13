@@ -22,3 +22,7 @@ Devbox, 1 filing. Last revision and report key prefix for each group
 - 28 `a14b723f1912`
 
 ## Comments
+
+13 December 2026, on `codex/upkeep-reports-dec13`. The detail query returns the description in facts.body. Tests keep its line breaks and the empty case. Older saved rows still decode without a body.
+
+Proof in `toolkits/pr/index.test.ts`.

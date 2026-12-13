@@ -23,3 +23,7 @@ Devbox, 3 filings. Last revision and report key prefix for each group
 - 137 `d1ac57e0502d` × 2
 
 ## Comments
+
+13 December 2026, on `codex/upkeep-reports-dec13`. The Fixer now holds pr.unblock and push.stand. Existing ownership checks still apply. The checkout record remains authoritative, as the real repository contract requires. Detaching Git’s HEAD does not give a second Tendy the branch. Both the daemon and the test garden explain the reservation. The refusal for a pull left alone now locates Pick it up again under Waits on you on the Fixer’s board. Tests verify the person’s press and the detached reservation.
+
+Proof in `apps/daemon/src/worktrees/acts.test.ts`, `toolkits/pr/left.test.ts`, `roles/fixer/index.test.ts`.

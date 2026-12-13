@@ -1,5 +1,6 @@
 ID: PLUG-36
-Status: ready-for-agent
+Status: done
+Landed: 6559d81491
 Type: feature
 Created: 2026-12-09
 Project: toolkit-plugins
@@ -31,3 +32,10 @@ Devbox, 6 filings. Last revision and report key prefix for each group
 
 - 69 `31f712ddc56b` × 5
 - 70 `2cedf2b59c2c`
+
+
+13 December 2026. Verified the existing implementation on main. A queued base uses
+`enqueuePullRequest` with the checked head. The answer keeps the position, a
+repeat does not enqueue twice, and a base without a queue keeps the direct path.
+The tests in `toolkits/pr/landing.test.ts` exercise all three with controlled
+GitHub replies. No live pull request was changed.
