@@ -429,6 +429,27 @@ describe("the one page", () => {
     expect(within(section("Gardens")).getAllByRole("heading", { level: 3 }).map((one) => one.textContent)).toEqual(["builder 1", "Home", "fixer 2", "Safety's reviewers"])
   })
 
+  test("a word only a garden other than Home sets says nothing matches only once that garden's settings have answered", async () => {
+    const TEMPO: Declared = { id: "agents.tempo", heading: "Agents", label: "Tempo", control: { kind: "toggle" }, default: false }
+    const tempo: ListedSetting = { setting: { id: SettingId.spelled(TEMPO.id), path: [], label: TEMPO.label, control: TEMPO.control, value: true }, heading: TEMPO.heading, chosen: true, from: { kind: "chosen", at: INNER }, above: { kind: "chosen", at: HOME }, critical: null, aboveValue: false, default: false, items: null }
+    const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered(soundIn(HOME, false)), "tendies.settings": ({ tendy }) => answered(tendy === INNER ? [...soundIn(INNER, true), tempo] : soundIn(tendy, false)), "tendies.picks": NO_PICKS, "models.startsOn": NOT_SERVED } })
+    const arrived = Promise.withResolvers<void>()
+    const held: Client = {
+      ...client,
+      call: async (name, input) => {
+        if (name === "tendies.settings" && (input as { readonly tendy: TendyId }).tendy === INNER) await arrived.promise
+        return client.call(name, input)
+      },
+    }
+    await shownOn("signins", held, null)
+    await waitFor(() => expect(shownGardens()).toEqual([HOME]))
+    const status = (): string | null => document.querySelector("[data-nothing-found]")?.textContent ?? null
+    await act(async () => void fireEvent.change(within(document.body).getByRole("searchbox", { name: "Search settings" }), { target: { value: "tempo" } }))
+    const reading = status()
+    await act(async () => arrived.resolve())
+    await waitFor(() => expect([reading, status(), [...document.querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting"))]).toEqual([null, null, ["agents.tempo"]]))
+  })
+
   test("nothing on the page says internal, and no caption says who it is for", async () => {
     await page(atHome([], ALWAYS).client)
     expect(document.body.textContent).not.toMatch(/internal|For the whole app/)

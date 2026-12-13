@@ -189,6 +189,7 @@ export function GardenIfSet({ at, garden }: { readonly at: SettingsAt; readonly 
   const settings = useGardenSettings(at.readers, at.places.atOf(garden), at.moved, KEPT_UNDER_SECRETS)
   const [listed, setListed] = useState(false)
   if (!listed && setsAnything(settings, at.places.rowAtOf(garden))) setListed(true)
+  useFoundHere(!listed && settings.listing.kind === "reading" ? "reading" : 0)
   return listed ? <GardenIn at={at} garden={garden} shows="set here" face={PAGE} /> : null
 }
 
