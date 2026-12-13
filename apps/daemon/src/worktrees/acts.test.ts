@@ -264,13 +264,14 @@ describe("a Tendy's worktree moved onto a branch", () => {
     const ensured = await m.repo.ensure(ORIGIN, null)
     if (ensured.kind !== "ensured") throw new Error("the fake remote did not clone")
     await m.repo.addWorktree(ensured.dir, HEAD, HOLDER_AT, "kept-or-default")
+    m.repo.detach(HOLDER_AT)
     const taken = await m.acts.move(FIXER, onHead, "open", live())
     expect([dirty, stranded, main, absent, taken].map((one) => [kindOf(one), whyOf(one)])).toEqual([
       ["invalid", "Fennel's worktree has changes that are not committed, so it stays on t-fixer: commit them or drop them first"],
       ["denied", "t-fixer has 1 commit that is on no remote branch, so the worktree stays on t-fixer, and so does the commit"],
       ["denied", `main is the default branch of ${ORIGIN}, and a worktree is never moved onto it`],
       ["denied", `${ORIGIN} has no branch fix/nowhere`],
-      ["denied", "fix/shelf-7 is checked out in Sorrel's worktree, and a branch is checked out in one worktree at a time"],
+      ["denied", "Tend reserves fix/shelf-7 for Sorrel's worktree until it moves off that branch in Tend. Detaching HEAD in Git does not release it."],
     ])
     expect(await m.acts.here(FIXER)).toEqual({ kind: "worktree", remote: ORIGIN, branch: parseBranch("t-fixer") as Branch })
   })

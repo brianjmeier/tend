@@ -162,7 +162,7 @@ import {
   type Ruled,
 } from "../ports"
 import { findWords } from "../live-words"
-import { AUTOMATIONS_OFF, awayCallsWords, hear, notHeldWords, nobodyRuled, notItsOwnWords, notPinnedWords, notReadWords, openTend, pinnedByWords, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
+import { AUTOMATIONS_OFF, awayCallsWords, hear, notHeldWords, reservedBranchWords, nobodyRuled, notItsOwnWords, notPinnedWords, notReadWords, openTend, pinnedByWords, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { runTool, settleTool, UNWATCHED } from "../run"
 import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../own-acts"
 import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } from "../work"
@@ -1391,7 +1391,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (own.changed) return refused("invalid", `${worktreeName(tendy)}'s worktree has changes that are not committed, so it stays on ${own.branch}: commit them or drop them first`)
       if (target === FAKE_MAIN) return refused("denied", `${target} is the default branch of ${own.remote}, and a worktree is never moved onto it`)
       const holder = [...worktrees.entries()].find(([other, one]) => other !== tendy && one.remote === own.remote && one.branch === target)
-      if (holder !== undefined) return refused("denied", `${target} is checked out in ${worktreeName(holder[0])}'s worktree, and a branch is checked out in one worktree at a time`)
+      if (holder !== undefined) return refused("denied", reservedBranchWords(target, `${worktreeName(holder[0])}'s worktree`))
       const remoteLines = [mainTip(own.remote), ...pushedOn(own.remote).values()].flatMap(lineOf)
       const left = lineOf(own.head).filter((commit) => !remoteLines.includes(commit)).length
       if (to.kind === "make" && pushedOn(own.remote).has(target) && left > 0) return refused("denied", strandedOntoWords(own.branch, target, left))

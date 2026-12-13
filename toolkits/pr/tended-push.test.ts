@@ -107,7 +107,7 @@ describe("a Tendy that takes a pull request another opened pushes its branch", (
     shows(g, 2, { headRefName: "robin/shelf" })
     await first.call("pr.take", ONE)
     const refused = await second.call("pr.take", TWO)
-    expect([kindOf(refused), why(refused)]).toEqual(["denied", `o/r#2 is not taken: robin/shelf is checked out in ${nameOf(first)}'s worktree, and a branch is checked out in one worktree at a time`])
+    expect([kindOf(refused), why(refused)]).toEqual(["denied", `o/r#2 is not taken: Tend reserves robin/shelf for ${nameOf(first)}'s worktree until it moves off that branch in Tend. Detaching HEAD in Git does not release it.`])
     expect([await held(second), await standsOn(second), await standsOn(first)]).toEqual([[], idOf(second), "robin/shelf"])
     shows(g, 2, { headRefName: "robin/pr-2" })
     expect(doneOf(await second.call("pr.take", TWO))).toEqual({ tends: "https://github.com/o/r/pull/2", branch: "robin/pr-2" })
