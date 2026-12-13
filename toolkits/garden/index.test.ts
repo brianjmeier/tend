@@ -433,17 +433,32 @@ describe("garden.end", () => {
     expect([byName, byId, g.record().ends]).toEqual([done("ended", grandchild), done("ended", tendyOf(child)), [{ tendy: grandchild, why: "the jars are counted" }, { tendy: tendyOf(child), why: "the shelf is stocked" }]])
   })
 
-  test("a Tendy two levels down, one beside and one of another garden are none of the caller's, refused in words that list its own; nothing ends", async () => {
+  test("a Tendy two levels down and one beside are in sight but not the caller's, refused as denied naming the Tendy above it, who may end it, and listing the caller's own; one of another garden is unknown; nothing ends", async () => {
     const { g, lead, child, grandchild, peer } = await grown()
     const twoDown = await lead.call("garden.end", { of: grandchild, why: "tidy" })
-    const beside = await child.call("garden.end", { of: nameOf(g, tendyOf(peer)), why: "tidy" })
+    const beside = await lead.call("garden.end", { of: nameOf(g, tendyOf(peer)), why: "tidy" })
+    const elsewhere = await child.call("garden.end", { of: nameOf(g, tendyOf(peer)), why: "tidy" })
     const none = await peer.call("garden.end", { of: nameOf(g, tendyOf(child)), why: "tidy" })
-    expect([twoDown, beside, none].map((answer) => [kindOf(answer), whyOf(answer)])).toEqual([
-      ["unknown", `${grandchild} names none of the Tendies one level down in your garden, and they are ${nameOf(g, tendyOf(child))} (${tendyOf(child)})`],
-      ["unknown", `${nameOf(g, tendyOf(peer))} names none of the Tendies one level down in your garden, and they are ${nameOf(g, grandchild)} (${grandchild})`],
-      ["unknown", `${nameOf(g, tendyOf(child))} names none of the Tendies one level down in your garden, and you have none`],
+    const [childName, grandchildName, peerName] = [nameOf(g, tendyOf(child)), nameOf(g, grandchild), nameOf(g, tendyOf(peer))]
+    const home = getTendy(g.roster.roster(), tendyOf(peer))!.parent!
+    expect([twoDown, beside, elsewhere, none].map((answer) => [kindOf(answer), whyOf(answer)])).toEqual([
+      ["denied", `${grandchildName} (${grandchild}) is not yours to end: it stands one level down from ${childName} (${tendyOf(child)}), who may end it. The Tendies one level down in your garden are ${childName} (${tendyOf(child)}).`],
+      ["denied", `${peerName} (${tendyOf(peer)}) is not yours to end: it stands one level down from ${nameOf(g, home)} (${home}), who may end it. The Tendies one level down in your garden are ${childName} (${tendyOf(child)}).`],
+      ["unknown", `${peerName} names none of the Tendies one level down in your garden, and they are ${grandchildName} (${grandchild})`],
+      ["unknown", `${childName} names none of the Tendies one level down in your garden, and you have none`],
     ])
     expect(g.record().ends).toEqual([])
+  })
+
+  test("a name that Tendies in sight share, none of them the caller's, is refused naming them all, and one the caller's own shares picks its own", async () => {
+    const { g, lead, child, grandchild, peer } = await grown()
+    g.roster.put({ ...getTendy(g.roster.roster(), grandchild)!, name: nameOf(g, tendyOf(peer)) })
+    const twin = nameOf(g, tendyOf(peer))
+    const shared = await lead.call("garden.end", { of: twin, why: "tidy" })
+    g.roster.put({ ...getTendy(g.roster.roster(), grandchild)!, name: nameOf(g, tendyOf(child)) })
+    const own = await lead.call("garden.rename", { of: nameOf(g, tendyOf(child)), name: "shelf stocker" })
+    const [first, second] = [tendyOf(peer), grandchild].sort()
+    expect([kindOf(shared), whyOf(shared), own, nameOf(g, tendyOf(child))]).toEqual(["invalid", `${twin} names 2 Tendies you can see, none of them one level down in your garden: ${twin} (${first}) and ${twin} (${second}). Name one by its full id.`, done("name", "shelf stocker"), "shelf stocker"])
   })
 
   test("a name two Tendies one level down share is refused naming both, and a helper a toolkit started is none of the caller's", async () => {
@@ -484,10 +499,16 @@ describe("garden.rename", () => {
     expect([renamed, nameOf(g, grandchild), kindOf(taken), kindOf(empty)]).toEqual([done("name", "jar counter"), "jar counter", "invalid", "invalid"])
   })
 
-  test("one two levels down or beside is none of the caller's, and the name stays", async () => {
+  test("one two levels down is denied naming the Tendy above it, who may rename it, one out of sight is unknown, and the name stays", async () => {
     const { g, lead, child, grandchild } = await grown()
     const was = nameOf(g, grandchild)
-    expect([kindOf(await lead.call("garden.rename", { of: grandchild, name: "jars" })), kindOf(await child.call("garden.rename", { of: tendyOf(lead), name: "lead" })), nameOf(g, grandchild)]).toEqual(["unknown", "unknown", was])
+    const twoDown = await lead.call("garden.rename", { of: grandchild, name: "jars" })
+    const above = await child.call("garden.rename", { of: tendyOf(lead), name: "lead" })
+    expect([[kindOf(twoDown), whyOf(twoDown)], kindOf(above), nameOf(g, grandchild)]).toEqual([
+      ["denied", `${was} (${grandchild}) is not yours to rename: it stands one level down from ${nameOf(g, tendyOf(child))} (${tendyOf(child)}), who may rename it. The Tendies one level down in your garden are ${nameOf(g, tendyOf(child))} (${tendyOf(child)}).`],
+      "unknown",
+      was,
+    ])
   })
 })
 
@@ -501,9 +522,15 @@ describe("garden.changeRole", () => {
     expect([kindOf(misspelled), changed, roleOf(g, grandchild)]).toEqual(["unknown", done("role", "builder"), "builder" as RoleId])
   })
 
-  test("one two levels down or beside is none of the caller's, and the role stays", async () => {
+  test("one two levels down is denied naming the Tendy above it, who may change its role, one out of sight is unknown, and the role stays", async () => {
     const { g, lead, child, grandchild, peer } = await grown()
-    expect([kindOf(await lead.call("garden.changeRole", { of: grandchild, role: "bare" })), kindOf(await child.call("garden.changeRole", { of: tendyOf(peer), role: "bare" })), roleOf(g, grandchild)]).toEqual(["unknown", "unknown", "helper" as RoleId])
+    const twoDown = await lead.call("garden.changeRole", { of: grandchild, role: "bare" })
+    const elsewhere = await child.call("garden.changeRole", { of: tendyOf(peer), role: "bare" })
+    expect([[kindOf(twoDown), whyOf(twoDown)], kindOf(elsewhere), roleOf(g, grandchild)]).toEqual([
+      ["denied", `${nameOf(g, grandchild)} (${grandchild}) is not yours to change the role of: it stands one level down from ${nameOf(g, tendyOf(child))} (${tendyOf(child)}), who may change its role. The Tendies one level down in your garden are ${nameOf(g, tendyOf(child))} (${tendyOf(child)}).`],
+      "unknown",
+      "helper" as RoleId,
+    ])
   })
 
   test("its words say it changes the role of a Tendy one level down, and that Tendy is told who changed it", () => {
@@ -739,8 +766,28 @@ describe("a garden sleeping in the Backyard", () => {
       kindOf(await tend.call("garden.end", { of: sleeping, why: "the seeds are sorted" })),
     ]
     const byYard = await acts(yard)
-    expect([byYard, g.record().ends]).toEqual([["unknown", "unknown", "unknown", "unknown"], []])
+    expect([byYard, g.record().ends]).toEqual([["denied", "denied", "denied", "denied"], []])
     expect([await acts(m), g.record().ends]).toEqual([["done", "done", "done", "done"], [{ tendy: sleeping, why: "the seeds are sorted" }]])
+  })
+
+  test("the Backyard's Tendy naming it is denied in words that say whose it is, the Tendy whose garden it grew in, for each act", async () => {
+    const { g, m, yard, sleeping } = await asleep()
+    const [name, mName] = [getTendy(g.roster.roster(), sleeping)!.name, getTendy(g.roster.roster(), tendyOf(m))!.name]
+    const whys = [
+      whyOf(await yard.call("garden.end", { of: name, why: "the seeds are sorted" })),
+      whyOf(await yard.call("garden.rename", { of: name, name: "Seed shelf" })),
+      whyOf(await yard.call("garden.changeRole", { of: name, role: "builder" })),
+      whyOf(await yard.call("garden.chooseRepository", { garden: name, repository: ORCHARD })),
+      whyOf(await yard.call("garden.proposeDeletion", { of: name, why: "nothing in it is needed again" })),
+    ]
+    const stands = `it stands one level down from ${mName} (${tendyOf(m)}), who may`
+    expect(whys).toEqual([
+      `${name} (${sleeping}) is not yours to end: ${stands} end it. You have no Tendies one level down in your garden.`,
+      `${name} (${sleeping}) is not yours to rename: ${stands} rename it. You have no Tendies one level down in your garden.`,
+      `${name} (${sleeping}) is not yours to change the role of: ${stands} change its role. You have no Tendies one level down in your garden.`,
+      `${name} (${sleeping}) is not yours to choose a repository for: ${stands} choose one for it. You have no Tendies one level down in your garden.`,
+      `${name} (${sleeping}) is not yours to propose the deletion of: ${stands} propose its deletion. You have no ended Tendies one level down in your garden.`,
+    ])
   })
 
   test("once the Tendy whose garden it grew in ends it, that Tendy lists it among its ended and proposes its deletion, and the Backyard's Tendy does neither", async () => {

@@ -106,7 +106,7 @@ describe("a garden's repository is proposed by asking its Tendy", () => {
     const chose = await call("garden.chooseRepository", { garden: inner, repository: ORCHARD })
     const card = await settingsCard(daemon, daemon.home)
     await daemon.stop()
-    expect([proposed, chose.kind === "refused" ? chose.refusal.why : chose.kind, card.presses]).toEqual([refused("denied", "Inner is neither your own garden nor one inside it: choose for your own garden or one inside it, so nothing was changed"), expect.stringContaining("names none of the Tendies one level down in your garden"), []] as never)
+    expect([proposed, chose.kind === "refused" ? chose.refusal.why : chose.kind, card.presses]).toEqual([refused("denied", "Inner is neither your own garden nor one inside it: choose for your own garden or one inside it, so nothing was changed"), expect.stringContaining(`Inner (${inner}) is not yours to choose a repository for: it stands one level down from ${SHED} (${shed}), who may choose one for it.`), []] as never)
   })
 })
 

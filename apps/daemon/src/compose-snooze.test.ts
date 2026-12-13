@@ -235,7 +235,7 @@ describe("who sees a sleeping garden, and who acts on it", () => {
     const mSees = (await lists(byM)).some((one) => one.id === g)
     const mEnds = kind(await call(byM, "garden.end", { of: g, why: "its work is done" }))
     await daemon.stop()
-    expect([yardSees, yardActs, mSees, mEnds]).toEqual([[true, "done"], ["unknown", "unknown"], true, "done"])
+    expect([yardSees, yardActs, mSees, mEnds]).toEqual([[true, "done"], ["denied", "denied"], true, "done"])
   })
 })
 
