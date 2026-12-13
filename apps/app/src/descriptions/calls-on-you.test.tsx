@@ -3,6 +3,7 @@ import { cleanup } from "@testing-library/react"
 
 import { AskId, TendyId, type Revival } from "../../../../packages/protocol/src/index"
 import { asksCalling } from "../../../../packages/view/src/calls"
+import { callsReach } from "../../../../packages/view/src/snooze"
 import { ASK_PACE, BACKYARD, FIXTURE_NOW, fixture, snoozedFixture } from "../../../../packages/view/src/fake"
 import { fillBoard, gardenFactsOf, homePoseOf, tendyRowOf } from "../../../../packages/view/src/fill"
 import { boardOf, type Data, type ShapeViews } from "../../../../packages/view/src/index"
@@ -136,7 +137,7 @@ const alone = (data: Data): Data => ({ ...data, waiting: [], asks: data.asks.fil
 const neededOn = (data: Data, garden: TendyId) => needsYouOn(data, garden).asks.map((ask) => ask.ask)
 
 describe("a garden under the Backyard calls on no one until it wakes", () => {
-  test("an ask under a snoozed garden, its own or a nested child's, gives no row needs, no T stop, no notice and no line on Home's Needs you, while an awake Tendy's still calls", () => {
+  test("an ask under a snoozed garden, its own or a nested child's, gives no row needs, no T stop and no line on Home's Needs you, while an awake Tendy's still calls", () => {
     const data = snoozedFixture()
     expect([seen(data, QUIET_HERON), tendyRowOf(data, FIXTURE_NOW, CALM_MOTH)!.state, seen(data, TIDAL_WREN).state]).toEqual([{ state: "idle", look: "resting", told: null, why: null, stop: TIDAL_WREN }, "idle", "needs"])
     expect([seen(alone(data), QUIET_HERON).stop, seen(data, QUIET_HERON).stop]).toEqual([null, TIDAL_WREN])
@@ -151,6 +152,23 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
     const text = view.container.textContent ?? ""
     expect(view.container.querySelector("[data-asks]")?.textContent).toBe("Rowan asks: Ship the notes with the release, or a day after?Maple asks: Let Maple run bun install?")
     expect(text.indexOf("Rowan asks") < text.indexOf("Snoozed here")).toBe(true)
+  })
+
+  test("a sleeper's question that blocks comes before one that went ahead on the Backyard's board, even from a garden snoozed later", () => {
+    const data = snoozedFixture()
+    const went = data.asks.map((ask) => (ask.id === ASK_PACE ? { ...ask, wait: { kind: "assumption" as const, assumption: "with the release" } } : ask))
+    const reedAsk = { ...data.asks.find((ask) => ask.id === ASK_PACE)!, id: AskId.spelled("ask-reed"), from: REED, questions: [{ ...data.asks.find((ask) => ask.id === ASK_PACE)!.questions[0]!, question: "Keep the old shelf?" }] }
+    const reed = data.tendies.find((one) => one.id === REED)!
+    const later: Data = { ...data, waiting: [], asks: [...went, reedAsk], snoozes: [...data.snoozes, { garden: REED, until: data.snoozes[0]!.until }], tendies: [...data.tendies.filter((one) => one.id !== REED), { ...reed, parent: BACKYARD, state: { kind: "idle" } }] }
+    const { view } = drawnLiveAt(later.descriptions.find((one) => one.tendy === BACKYARD)!.text, later, BACKYARD)
+    const listed = view.container.querySelector("[data-asks]")?.textContent ?? ""
+    expect([listed.includes("Ship the notes"), listed.indexOf("Keep the old shelf?") < listed.indexOf("Ship the notes")]).toEqual([true, true])
+  })
+
+  test("one sleeper is not heard from inside another, and both are heard from the Backyard", () => {
+    const data = snoozedFixture()
+    const two: Data = { ...data, snoozes: [...data.snoozes, { garden: REED, until: data.snoozes[0]!.until }], tendies: data.tendies.map((one) => (one.id === REED ? { ...one, parent: BACKYARD } : one)) }
+    expect([callsReach(two, QUIET_HERON, REED), callsReach(two, QUIET_HERON, CALM_MOTH), callsReach(two, BACKYARD, REED), callsReach(two, REED, QUIET_HERON)]).toEqual([false, true, true, false])
   })
 
   test("a snoozed Tendy whose revival after a restart was refused gives its row no reason in the colour that waits, and the Backyard's board still lists the trouble", () => {

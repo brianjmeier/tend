@@ -29,7 +29,8 @@ const waitingIn = (live: Live, reach: Reach): Waiting | null => {
   if (tendy === null) return null
   const own = [tendy.id, ...helpersOf(live.data, tendy.id)]
   const asksOf = (ids: readonly TendyId[]) => ids.flatMap((id) => tendyAsks(live.data, id, live.now))
-  return { cards: toolkitCardsOf(live.data, tendy.id, live.now), own: asksOf(own), inside: reach === "inside" ? asksOf(insideOf(live.data, tendy.id, new Set(own)).filter((id) => callsReach(live.data, live.here, id))) : [] }
+  const inside = reach === "inside" ? asksOf(insideOf(live.data, tendy.id, new Set(own)).filter((id) => callsReach(live.data, live.here, id))) : []
+  return { cards: toolkitCardsOf(live.data, tendy.id, live.now), own: asksOf(own), inside: [...inside.filter((ask) => ask.wentAheadOn === null), ...inside.filter((ask) => ask.wentAheadOn !== null)] }
 }
 
 function Closed({ ask, own, onOpen, onAct }: { readonly ask: AskView; readonly own: boolean; readonly onOpen: () => void; readonly onAct: (act: Act) => Promise<void> | void }) {
