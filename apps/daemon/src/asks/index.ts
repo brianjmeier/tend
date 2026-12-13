@@ -144,7 +144,7 @@ export type Asks = {
   raise(by: Hand, asked: Raising): Promise<Answer>
   raiseAs(tendy: TendyId, raised: Trouble, by: RaisedAs): Promise<Answer>
   raiseSecrets(tendy: TendyId, asking: SecretsAsking): Promise<Answer>
-  stateAs(tendy: TendyId, key: string, raised: Stated | null, by: RaisedAs): Promise<void>
+  stateAs(tendy: TendyId, key: string, raised: Stated | null, by: RaisedAs, identical: "keep" | "replace"): Promise<void>
   revise(by: Hand, revision: Revision): Promise<Answer>
   answer(answering: Answering): Promise<AnswerRead>
   undo(ask: AskId): Promise<Refusal>
@@ -675,7 +675,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const revisedTo = (part: Part, revision: Revision): Promise<void> => changedTo(part, revised(part.ask, revision, nowAt(world.clock)))
 
-  const stateAs = (tendy: TendyId, key: string, raised: Stated | null, by: RaisedAs): Promise<void> =>
+  const stateAs = (tendy: TendyId, key: string, raised: Stated | null, by: RaisedAs, identical: "keep" | "replace"): Promise<void> =>
     serial(async () => {
       const part = openParts().find((one) => one.ask.from === tendy && one.ask.askedBy === by && one.ask.key === key)
       const questions = raised === null ? [] : raised.questions.map(statedQuestion)
@@ -684,7 +684,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
         return
       }
       if (raised === null) await settledBy(part, STATED_EMPTY)
-      else if (statedSame(part.ask, raised)) return
+      else if (identical === "keep" && statedSame(part.ask, raised)) return
       else await changedTo(part, restated(part.ask, { ...raised, questions, argument: { kind: "none" }, change: STATED_CHANGED }, nowAt(world.clock)))
     })
 

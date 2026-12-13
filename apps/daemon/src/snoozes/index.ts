@@ -294,6 +294,7 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
       question: asleep ? `Snooze ${name} until ${when(one.until!)}?${why}` : `Wake ${name} now?${why}`,
       yes: asleep ? { label: "Snooze", consequence: `${name} waits in this machine's Backyard until ${when(one.until!)}, working slowly, and goes back to its place when it wakes.` } : { label: "Wake", consequence: `${name} goes back to its place now.` },
       no: asleep ? { label: "Keep it awake", consequence: `${name} stays where it is.` } : { label: "Let it sleep", consequence: `${name} sleeps until its time.` },
+      generation: null,
       tells: true,
       settings: null,
       decide: async (yes: boolean) => decidedBy(await settle(one, yes)),

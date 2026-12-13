@@ -638,14 +638,14 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
   test("is raised once from what it holds, left as it is when stated the same, changed in place when what it holds changes, and closed, mailing nobody, when it holds nothing", async () => {
     const mail = recording()
     const b = await bench(mail.send)
-    await b.asks.stateAs(FERN.id, PROPOSALS, stated([DELETE]), "proposal")
+    await b.asks.stateAs(FERN.id, PROPOSALS, stated([DELETE]), "proposal", "keep")
     const first = b.asks.open().map((ask) => [ask.from, ask.askedBy, ask.key, ask.version, ask.questions.map((one) => one.question)])
-    await b.asks.stateAs(FERN.id, PROPOSALS, stated([DELETE]), "proposal")
+    await b.asks.stateAs(FERN.id, PROPOSALS, stated([DELETE]), "proposal", "keep")
     const same = b.asks.open().map((ask) => ask.version)
-    await b.asks.stateAs(FERN.id, PROPOSALS, stated([DELETE, KEEP]), "proposal")
+    await b.asks.stateAs(FERN.id, PROPOSALS, stated([DELETE, KEEP]), "proposal", "keep")
     const changed = b.asks.open().map((ask) => [ask.version, ask.questions.map((one) => one.question)])
     const id = b.asks.open()[0]!.id
-    await b.asks.stateAs(FERN.id, PROPOSALS, null, "proposal")
+    await b.asks.stateAs(FERN.id, PROPOSALS, null, "proposal", "keep")
     await settle()
     expect([first, same, changed]).toEqual([[[FERN.id, "proposal", PROPOSALS, 1, [DELETE.question]]], [1], [[2, [DELETE.question, KEEP.question]]]] as never)
     expect([b.asks.open(), b.asks.kept(id)?.waiting, mail.sent]).toEqual([[], false, []])
@@ -653,7 +653,7 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
 
   test("is answered by the person alone: its Tendy cannot withdraw it, and stated on an assumption it holds no turn of that Tendy", async () => {
     const b = await bench(recording().send)
-    await b.asks.stateAs(FERN.id, PROPOSALS, { ...stated([DELETE]), wait: { kind: "assumption", assumption: "nothing is done until answered" } }, "proposal")
+    await b.asks.stateAs(FERN.id, PROPOSALS, { ...stated([DELETE]), wait: { kind: "assumption", assumption: "nothing is done until answered" } }, "proposal", "keep")
     const id = b.asks.open()[0]!.id
     expect([await b.asks.withdraw(handOf(FERN), id, "not needed"), b.asks.waiting(FERN.id)]).toEqual([refused("denied", `${id} was raised by Tend in quiet fern's name, so only the person clears it`), null])
   })
@@ -664,11 +664,11 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
     const nudge = { question: "Change 1 setting in Home?", options: DELETE.options, several: false, settings: { garden: HOME_ID, rows: [{ kind: "setting" as const, id: SettingId.spelled("pr.botNudgeAfter"), value: 600_000, now: "10 minutes" }] } }
     const asStated = { ...askOf(FERN, BLOCKS), key: PROPOSALS, questions: [nudge] }
     const first = await opened(fake, roster, recording().send)
-    await first.asks.stateAs(FERN.id, PROPOSALS, asStated, "proposal")
+    await first.asks.stateAs(FERN.id, PROPOSALS, asStated, "proposal", "keep")
     await first.asks.stop()
     await first.writer.close()
     const second = await opened(fake, roster, recording().send)
-    await second.asks.stateAs(FERN.id, PROPOSALS, asStated, "proposal")
+    await second.asks.stateAs(FERN.id, PROPOSALS, asStated, "proposal", "keep")
     expect(second.asks.open().map((ask) => [ask.version, ask.changes.length])).toEqual([[1, 0]])
   })
 })

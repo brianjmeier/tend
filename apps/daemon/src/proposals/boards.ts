@@ -43,6 +43,7 @@ export const regionsProposed =
           const name = proposal.edit.kind === "add" ? regionWords(proposal.edit.region) : named(regionOf(proposal.edit))
           return {
             ...said(proposal, garden.name, name),
+            generation: null,
             tells: true,
             settings: null,
             decide: async (yes) => {

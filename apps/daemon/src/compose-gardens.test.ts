@@ -506,6 +506,25 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
     expect(seen.includes(TYPED_KEY)).toBe(false)
   })
 
+  test("a press on the earlier settings card cannot save a replacement secret with the same label", async () => {
+    const secrets = fakeSecretStore()
+    const shed = await homeTendyWith(secrets)
+    const { daemon, call } = shed
+    const first = await typedOn(shed, shed.shed, TYPED_KEY)
+    await call("settings.change", secretSet(shed.shed, first))
+    const shown = (await proposalsOf(daemon, daemon.home))!
+    const replacement = await typedOn(shed, shed.shed, "second-example")
+    await call("settings.change", secretSet(shed.shed, replacement))
+    const current = (await proposalsOf(daemon, daemon.home))!
+    const stale = await rpc(daemon, "asks.answer", daemon.app, { ask: shown.id, version: shown.version, replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }] })
+    const before = await secrets.read(LINEAR as never)
+    const saved = await answerCard(daemon, daemon.home, ["Change 2 settings"])
+    const after = await secrets.read(LINEAR as never)
+    await daemon.stop()
+    expect([current.questions, stale.status === 200, before, saved.kind, after]).toEqual([shown.questions, false, null, "done", "second-example"] as never)
+    expect(current.version).toBeGreaterThan(shown.version)
+  })
+
   test("a set holding only a secret's handle writes nothing until it is answered, and left out on Change keeps nothing and tells the Tendy so", async () => {
     const shed = await homeTendyIn()
     const handle = await typedOn(shed, shed.shed, TYPED_KEY)

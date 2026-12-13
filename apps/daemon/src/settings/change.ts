@@ -627,6 +627,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         question: [here ? `Change ${many} on this machine (${options.machine})?` : `Change ${many} in ${nameOf(input.garden)}?`, ...lines].join("\n"),
         yes: { label: `Change ${many}`, consequence: "Each is written as its row stands." },
         no: { label: "Drop", consequence: "Nothing is written." },
+        generation: proposal ?? null,
         tells: true,
         settings: shown.kind === "shown" && !here ? { garden: input.garden, rows: rowsOf(input.garden, shown.changes) } : null,
         decide: (yes, edits) => inTurn(() => decided(tendy, input, proposal, yes, edits)),

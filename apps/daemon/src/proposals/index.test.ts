@@ -32,6 +32,7 @@ const choiceOf = (one: Held): Choice => ({
   question: one.set === null ? `Delete ${one.name} for good?` : `Change ${one.name}?`,
   yes: { label: one.set === null ? "Delete" : "Change", consequence: "Nothing of it stays." },
   no: { label: one.set === null ? "Keep" : "Drop", consequence: `${one.name} stays in the archive.` },
+  generation: null,
   tells: true,
   settings: one.set,
   decide: async (yes, edits): Promise<Decided> => {

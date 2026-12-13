@@ -54,6 +54,7 @@ export const toolkitOffers = ({ pick, alive, changed }: ToolkitOffersOptions): T
     question: choice.question,
     yes: { label: choice.yes.label, consequence: choice.yes.consequence },
     no: { label: choice.no.label, consequence: choice.no.consequence },
+    generation: null,
     tells: false,
     settings: null,
     decide: async (yes) => {
