@@ -495,7 +495,7 @@ const keptWoken = async (daemon: Posted, g: TendyId, m: TendyId, id: string): Pr
 }
 
 describe("the wake notice", () => {
-  test("two decisions made alone and one question waiting inside G give one notice on G when it wakes, a reminder that says where it went back to", async () => {
+  test("two decisions made alone and one question waiting inside G give one notice on G when it wakes, a reminder that says where it went back to and leans on no option, since no Tendy wrote it", async () => {
     const { daemon, m, b, g } = await threeUnderM()
     const t = await startUnder(daemon, "builder", g)
     const [byG, byT] = [await tokenOf(daemon, g), await tokenOf(daemon, t)]
@@ -508,7 +508,7 @@ describe("the wake notice", () => {
     const lines = await linesOf(daemon)
     const named = (id: TendyId): string => lines.find((one) => one.id === id)!.name
     await daemon.stop()
-    expect(notices.map((one) => [one.key?.endsWith("-woke"), one.questions.map((question) => [question.question, question.options.map((option) => option.label)])])).toEqual([[true, [["Back from the Backyard: 2 decisions made alone, 1 question waiting.", ["Noted"]]]]])
+    expect(notices.map((one) => [one.key?.endsWith("-woke"), one.questions.map((question) => [question.question, question.options.map((option) => [option.label, option.lean])])])).toEqual([[true, [["Back from the Backyard: 2 decisions made alone, 1 question waiting.", [["Noted", false]]]]]])
     expect([notices[0]?.context, notices[0]?.wait, notices[0]?.askedBy]).toEqual([backInWords(named(m), named(b)), { kind: "nothing" }, "reminder"])
   })
 

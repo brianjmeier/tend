@@ -396,6 +396,7 @@ Each one is written into a slice above, and Brian may overrule any of them. The 
 | Q59 | Does a person's own Wake raise the notice too? | Yes: whoever wakes a garden, he learns what it did while it slept. The late line is left out, as for the Tendies: the owed entry keeps why it woke (asked, clock or start), and the late line reads it. |
 | Q60 | What about a garden that wakes back inside a garden that is still snoozed (4.10)? | It raises no notice of its own: its owed entry is cleared at once. It stands in the snoozed garden, so it is quiet, and the snoozed garden's own notice at its wake counts its open asks. One summary at the wake he sees (R8). |
 | Q61 | Is a notice raised as Tend starts notified? | No: like every ask raised while the page was not connected, it is on its card, on the garden's board and in Needs you, but makes no notification or corner card. A wake while Tend runs is notified once. |
+| Q62 | Does the notice's Noted lean, so its card says the Tendy "would take this one"? | Taken: no. No Tendy wrote the notice, and with one option there is nothing to lean between, so the card claimed a choice no one made. `noticeRaising` leans on no option, which also drops the line from a settled move's notice. |
 
 ## 8. Risks
 
