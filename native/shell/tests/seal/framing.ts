@@ -636,15 +636,18 @@ const drawPageOn = async (body: FramedBody, page: string, face: Face) => {
 
 const HOME_OPENING = openingOf([], { kind: "home" })
 
-const onScreenOf = (height: number) => ({ ...WINDOW, scroll: { ...browserScroll, under: roomOnScreen(() => height) } })
+const panePorts = (height: number): Ports => ({
+  ...portsIn(IN_THE_GARDEN, () => {}),
+  window: { ...WINDOW, scroll: { ...browserScroll, under: roomOnScreen(() => height) } },
+})
 
 const HOME_PANES = [{ width: 1440, height: 900 }, { width: 380, height: 820 }] as const
 
 const STEPS_SEEN = 6
 
-function HomeShell() {
+function HomeShell({ pane }: { readonly pane: Ports }) {
   const held = useTabs(HOME_OPENING, () => null, KIT_HERE, true, "panes", WINDOW_REACH.offered)
-  const ports: Ports = { ...portsIn(IN_THE_GARDEN, () => {}), seats: { ...KIT_SEATS, beside: { talk: (tendy: TendyId, shown: Shown) => createElement("div", { "data-seal-talk": tendy, style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minHeight: 0 } }, talking(`home ${shown.transcript}`, "nothing", shown.transcript)), drawn: () => () => {} } } }
+  const ports: Ports = { ...pane, seats: { ...KIT_SEATS, beside: { talk: (tendy: TendyId, shown: Shown) => createElement("div", { "data-seal-talk": tendy, style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minHeight: 0 } }, talking(`home ${shown.transcript}`, "nothing", shown.transcript)), drawn: () => () => {} } } }
   return createElement(GardenShell, {
     layout: "panes",
     held,
@@ -669,7 +672,8 @@ const measureHomeTendy = async (): Promise<readonly string[]> => {
     const holder = document.createElement("div")
     holder.style.cssText = `position: fixed; right: 0; bottom: 0; width: ${width}px; height: ${height}px; display: flex; z-index: 20; background: white`
     document.body.append(holder)
-    const root = drawnInto(holder, createElement(WindowGiven, { window: onScreenOf(height), children: createElement(HomeShell) }))
+    const pane = panePorts(height)
+    const root = drawnInto(holder, createElement(WindowGiven, { window: pane.window, children: createElement(HomeShell, { pane }) }))
     await settled(ROUNDS, () => holder.querySelector("[data-tendy-press]") !== null)
     await nextTask()
     const panel = holder.querySelector<HTMLElement>('[role="tabpanel"]')
@@ -720,12 +724,12 @@ const HOME_IN_PX = 32
 
 const EDGES = [{ width: 1440, height: 900 }, { width: 380, height: 820 }] as const
 
-function EdgedShell({ tab }: { readonly tab: "home" | "garden" }) {
+function EdgedShell({ tab, pane }: { readonly tab: "home" | "garden"; readonly pane: Ports }) {
   const held = useTabs(openingOf(tab === "home" ? [] : [MOSS_TAB], tab === "home" ? { kind: "home" } : MOSS_TAB), () => null, KIT_HERE, true, "panes", WINDOW_REACH.offered)
   return createElement(GardenShell, {
     layout: "panes",
     held,
-    drawnOf: (shown) => (shown.kind === "home" ? createElement("p", { "data-home-says": "" }, HOME_SAYS) : createElement(Surface, { text: EDGED, ports: portsIn(IN_THE_GARDEN, () => {}) })),
+    drawnOf: (shown) => (shown.kind === "home" ? createElement("p", { "data-home-says": "" }, HOME_SAYS) : createElement(Surface, { text: EDGED, ports: pane })),
     presses: PRESSES,
     ended: (_tendy, gone) => gone,
     onWindow: () => {},
@@ -744,7 +748,8 @@ const measureGardenEdges = async (): Promise<readonly string[]> => {
       const holder = document.createElement("div")
       holder.style.cssText = `position: fixed; right: 0; bottom: 0; width: ${width}px; height: ${height}px; display: flex; z-index: 20; background: white`
       document.body.append(holder)
-      const root = drawnInto(holder, createElement(WindowGiven, { window: onScreenOf(height), children: createElement(EdgedShell, { tab }) }))
+      const pane = panePorts(height)
+      const root = drawnInto(holder, createElement(WindowGiven, { window: pane.window, children: createElement(EdgedShell, { tab, pane }) }))
       await settled(ROUNDS, () => holder.querySelector(tab === "home" ? "[data-home-says]" : "[data-conversation]") !== null)
       await settled(ROUNDS, () => {
         const drawnGround = holder.querySelector<HTMLElement>("[data-conversation]")?.getBoundingClientRect()
