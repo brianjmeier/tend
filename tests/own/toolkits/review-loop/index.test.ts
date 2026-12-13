@@ -218,6 +218,15 @@ describe("review-loop.handIn, the Builder's pull request handed to a Reviewer", 
     expect([kindOf(closed).split(":")[0], kindOf(elsewhere).split(":")[0], reviewers(), stepIn(await flow(), built)]).toEqual(["gone", "denied", [], "building"] as never)
   })
 
+  test("competing hand-ins cannot both own the same round and leave a stray Reviewer", async () => {
+    const { start, opens, handIn, reviewers, entry } = loopGarden()
+    const built = await start("Build the shelf.")
+    await opens(built)
+    const replies = await Promise.all([handIn(built), handIn(built)])
+    expect(replies.filter((one) => one.kind === "done")).toHaveLength(1)
+    expect(reviewers().filter((one) => entry(one.tendy) !== null)).toHaveLength(1)
+  })
+
   test("a newer hand-in starts a new Reviewer at the new head and ends the one before it", async () => {
     const { g, entry, start, reviewerOf, reviewers, handIn } = loopGarden()
     const built = await start("Build the shelf.")

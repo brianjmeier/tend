@@ -102,13 +102,14 @@ const readOf = (raw: Json | null): Read => {
   return kept === null ? { kind: "unreadable" } : { kind: "loop", loop: kept }
 }
 
-const changed = async (tend: Tend, key: string, change: (now: Loop) => Loop): Promise<boolean> => {
+const changed = async (tend: Tend, key: string, change: (now: Loop) => Loop | null): Promise<boolean> => {
   const wrote = { now: false }
   const written = await tend.store.update(key, (raw) => {
     const now = loopIn(raw)
     if (now === null) return raw
-    wrote.now = true
-    return change(now)
+    const next = change(now)
+    wrote.now = next !== null
+    return next ?? raw
   })
   return written.kind === "written" && wrote.now
 }
@@ -142,15 +143,19 @@ const askOnce = async (tend: Tend, mine: Mine, kept: Loop): Promise<Answer> => {
   return raised
 }
 
-const reviewed = async (tend: Tend, mine: Mine, pull: PullRequest, before: string | null): Promise<Answer> => {
+const reviewed = async (tend: Tend, mine: Mine, pull: PullRequest, before: Loop): Promise<Answer> => {
   const started = await tend.call("pr.startReviewer", { owner: pull.owner, repo: pull.repo, number: pull.number, role: REVIEWER_ROLE, more: "", once: null })
   const reviewer = valueOf(started, "started", text)
   if (reviewer.kind !== "value") return started
-  if (!(await changed(tend, mine.key, (now) => ({ ...now, reviewer: reviewer.value, rounds: now.rounds + 1, pull, warned: null })))) {
+  const registered = await changed(tend, mine.key, (now) => {
+    if (now.reviewer !== before.reviewer || now.rounds !== before.rounds || now.approved !== null) return null
+    return { ...now, reviewer: reviewer.value, rounds: now.rounds + 1, pull, warned: null }
+  })
+  if (!registered) {
     await tend.end(reviewer.value as TendyId, UNKEPT_ENDS)
     return KEPT_NOTHING
   }
-  if (alive(tend, before)) await tend.end(before, REPLACED_ENDS)
+  if (alive(tend, before.reviewer)) await tend.end(before.reviewer, REPLACED_ENDS)
   return done("handedIn", handedInWords)
 }
 
@@ -166,7 +171,7 @@ const handIn = async (tend: Tend, said: string): Promise<Answer> => {
   if (notYours !== null) return notYours
   if (read.loop.approved !== null) return refused("invalid", APPROVED_ALREADY)
   if (read.loop.rounds >= ROUNDS_AT_MOST) return askOnce(tend, mine, read.loop)
-  return reviewed(tend, mine, pull, read.loop.reviewer)
+  return reviewed(tend, mine, pull, read.loop)
 }
 
 type Verdict = Mine & { readonly reviewer: TendyId; readonly outcome: string; readonly words: string }
@@ -174,24 +179,23 @@ type Verdict = Mine & { readonly reviewer: TendyId; readonly outcome: string; re
 const verdictOf = async (tend: Tend): Promise<Verdict | null> => {
   const mine = mineOf(tend)
   const kept = mine === null ? null : await keptAt(tend, mine.key)
-  if (mine === null || kept === null || !alive(tend, kept.reviewer) || kept.approved !== null || kept.posted === kept.rounds) return null
+  if (mine === null || kept === null || !alive(tend, kept.reviewer) || kept.posted === kept.rounds) return null
   const result = getTendy(tend.roster(), kept.reviewer)?.result ?? null
   return result === null ? null : { ...mine, reviewer: kept.reviewer, outcome: result.outcome, words: result.words }
 }
 
 const verdictThen = async (tend: Tend, seen: Verdict): Promise<Outcome> => {
-  const current = await keptAt(tend, seen.key)
-  if (current === null || current.reviewer !== seen.reviewer || current.approved !== null || current.posted === current.rounds) return SETTLED
   const approved = isApproval(seen.outcome)
-  if (approved) {
-    const fixing = await tend.takeRole(FIXER_ROLE)
-    if (fixing.kind !== "done") return outcomeOf(fixing)
-  }
   const taken = await changed(tend, seen.key, (now) => {
-    if (now.reviewer !== seen.reviewer) return now
+    if (now.reviewer !== seen.reviewer || now.posted === now.rounds) return null
+    if (now.approved !== null) return approved ? now : null
     return approved ? { ...now, approved: seen.words } : { ...now, posted: now.rounds }
   })
   if (!taken) return outcomeOf(KEPT_NOTHING)
+  if (approved && getTendy(tend.roster(), seen.builder)?.role !== FIXER_ROLE) {
+    const fixing = await tend.takeRole(FIXER_ROLE)
+    if (fixing.kind !== "done") return outcomeOf(fixing)
+  }
   return outcomeOf(await tend.end(seen.reviewer, POSTED_ENDS))
 }
 
@@ -216,6 +220,7 @@ const approvedPullRequest = async (tend: Tend): Promise<Approved | null> => {
   const mine = mineOf(tend)
   const kept = mine === null ? null : await keptAt(tend, mine.key)
   if (mine === null || kept === null || kept.approved === null || kept.pullEnded !== "open" || kept.pull === null) return null
+  if (getTendy(tend.roster(), mine.builder)?.role !== FIXER_ROLE) return null
   return { ...mine, pull: kept.pull, drafts: kept.drafts }
 }
 
