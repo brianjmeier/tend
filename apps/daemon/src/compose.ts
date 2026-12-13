@@ -1,4 +1,4 @@
-import { TEND_HAND, A_FREE_TURN, PERSON_ZONE, zoneOr, type WordsFound, type YourFolder, type PluginLine, ABOUT_NOTHING, toldBy, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
+import { TEND_HAND, PERSON_ZONE, zoneOr, type WordsFound, type YourFolder, type PluginLine, ABOUT_NOTHING, toldBy, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
 import { SEAL_VERSION } from "../../../packages/protocol/src/seal"
 import { programOf, programsFound, shownNamesOf, type Adapters, type Made } from "../../../packages/programs/src/adapters"
 import { NO_SIGNS } from "../../../packages/programs/src/spent"
@@ -119,7 +119,7 @@ import { downloads, localSource, whenEnded, remoteSource, type Asking, type Chan
 import { gives } from "./gives/index"
 import { storedOn } from "./stored/index"
 import { SNOOZING, snoozesOn } from "./snoozes/index"
-import { pacing, type Pacer } from "./snoozes/pace"
+import { pacedWords, pacing, type Pacer } from "./snoozes/pace"
 import { worktreeActs } from "./worktrees/acts"
 import { fetchedRepo } from "./worktrees/fetched"
 import { faultWords, strays, sweepEvery, worktrees } from "./worktrees/index"
@@ -547,7 +547,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     fenced: () => updating.fence(),
     proposed: (tendy) => proposals.later(tendy),
     pointedLines: (to, pointed) => commenting.pointedLines(to, pointed),
-    pacedWords: () => pacer?.waitsFor() ?? A_FREE_TURN,
+    pacedWords: () => pacer?.waitsFor() ?? pacedWords("free"),
     report,
   })
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
@@ -629,12 +629,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const home = roster.root()
     return snoozeRoleOf(home === null ? null : settings.read(home, SNOOZE_ROLE))
   }, fyi: (to, body) => letters.fyi(TEND_HAND, to, body, null), mail: toldByTend, own: (what, work) => ownTask(runtime.scope("runs"), what, report, work), proposed: (tendy) => proposals.later(tendy), report })
-  const atOnceAtHome = (): ReturnType<typeof atOnceOf> => {
-    const home = roster.root()
-    return atOnceOf(home === null ? null : settings.read(home, SNOOZE_AT_ONCE))
-  }
-  const paced = pacing({ backyard: () => roster.backyard(), placed: () => roster.lines(), atOnce: atOnceAtHome, talk: (tendy) => talks.of(tendy), live: (tendy) => ran.live(tendy) !== null, heldByProgram: (tendy) => asking?.waiting(tendy)?.program === true, wordsWaiting: (tendy) => talks.wordsWaiting(tendy), wake: (tendy) => roster.wake(tendy), report })
-  pacer = paced
   const offers = toolkitOffers({ pick: (garden, toolkit, call) => running.pickOffered(garden, toolkit, call), alive: (tendy) => getTendy(roster.roster(), tendy) !== null, changed: (tendy) => proposals.changed(tendy) })
   const proposals = openProposals({
     sources: [deletionsProposed(roster), namesProposed(roster), snoozing.proposals, (tendy) => changing.choices(tendy), regionsProposed(layouts, gardensHere), offers.source],
@@ -1549,6 +1543,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   await asks.resume()
   await proposals.resume()
   await steps.next("the revive")
+  const atOnceAtHome = (): ReturnType<typeof atOnceOf> => {
+    const home = roster.root()
+    return atOnceOf(home === null ? null : settings.read(home, SNOOZE_AT_ONCE))
+  }
+  const paced = pacing({ backyard: () => roster.backyard(), placed: () => roster.lines(), atOnce: atOnceAtHome, talk: (tendy) => talks.of(tendy), live: (tendy) => ran.live(tendy) !== null, heldByProgram: (tendy) => asking?.waiting(tendy)?.program === true, wordsWaiting: (tendy) => talks.wordsWaiting(tendy), wake: (tendy) => roster.wake(tendy), report })
+  pacer = paced
   await shelf?.start()
   await snoozing.wakeDue()
   ownTask(runtime.scope("serve"), "waking snoozed gardens", report, (signal) => snoozing.follow(signal))
