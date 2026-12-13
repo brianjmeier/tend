@@ -6,7 +6,7 @@ import { cx, Icon } from "../kit/icons"
 import { EmptyState, pressClass } from "../kit/primitives"
 import { Status } from "../kit/status"
 import { ROW } from "../settings/row"
-import { RowLabel } from "../settings/row-label"
+import { RowLabel, subLine } from "../settings/row-label"
 import { buildsShown, keptLineOf, progressOf, updateLineOf, updateStatusOf, versionWordsOf, type Builds, type UpdateLine, type UpdatePress, type UpdateSnapshot, type UpdatesPort } from "./updates"
 import { useBuildStanding } from "./use-build-standing"
 import { useUpdateSnapshot } from "./use-update-snapshot"
@@ -66,12 +66,9 @@ export function UpdateSlot({ port, daemon }: { readonly port: UpdatesPort; reado
   )
 }
 
-const subOf = (line: UpdateLine | null, progress: string | null): string | null => {
-  const words = [...(line === null || line.kind === "running" ? [] : [line.words]), ...(progress === null ? [] : [progress])]
-  return words.length === 0 ? null : words.join(" · ")
-}
+const newsOf = (line: UpdateLine | null): string | null => (line === null || line.kind === "running" ? null : line.words)
 
-export function UpdateSettings({ port }: { readonly port: UpdatesPort }) {
+export function UpdateSettings({ port, machines }: { readonly port: UpdatesPort; readonly machines: string | null }) {
   const { snapshot, failure, accept, fail } = useUpdateSnapshot(port)
   const line = snapshot === null ? null : updateLineOf(snapshot)
   const kept = snapshot === null ? null : keptLineOf(snapshot)
@@ -79,7 +76,7 @@ export function UpdateSettings({ port }: { readonly port: UpdatesPort }) {
   return (
     <section aria-label="Updates" className="text-ui text-ink">
       <div data-update-row="" className={cx(ROW, "flex-wrap")}>
-        <RowLabel label={snapshot === null ? "…" : versionWordsOf(snapshot)} sub={subOf(line, progress)} />
+        <RowLabel label={snapshot === null ? "…" : versionWordsOf(snapshot)} sub={subLine([newsOf(line), progress, machines])} />
         {snapshot === null ? null : <Status tone={updateStatusOf(snapshot).tone} words={updateStatusOf(snapshot).words} />}
         {line === null || line.kind !== "news" || line.press === null ? null : <UpdatePressButton port={port} press={line.press} accept={accept} fail={fail} />}
       </div>

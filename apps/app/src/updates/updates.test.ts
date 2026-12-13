@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
-import { buildsShown, buildStandingOf, decodeBuilds, decodeUpdateSnapshot, keptLineOf, progressOf, updateLineOf, updatesPortOf, type ShellCommands, type UpdateLine, type UpdatePress, type UpdateSnapshot } from "./updates"
+import { BuildId } from "../../../../packages/protocol/src/index"
+
+import { buildsShown, buildStandingOf, decodeBuilds, decodeUpdateSnapshot, keptLineOf, machinesRunningOf, progressOf, updateLineOf, updatesPortOf, type ShellCommands, type UpdateLine, type UpdatePress, type UpdateSnapshot } from "./updates"
 
 const idle: UpdateSnapshot = { revision: 1, phase: "idle", currentVersion: "0.0.1-alpha.85", version: null, token: null, downloaded: null, total: null, message: null, notes: null, staged: null, waiting: null, kept: null }
 const staged: UpdateSnapshot = { ...idle, phase: "staged", version: "0.0.1-alpha.86", token: "t", staged: { buildId: "0.0.1-alpha.86+cccccccccccc", untested: false } }
@@ -242,5 +244,19 @@ describe("the window's build and the daemon's", () => {
       { words: "This app runs Tend 0.1.1; the daemon it reached runs 0.1.1, the same version as this app but another build. Install the same Tend build on both, then open this app again.", restarts: false },
       { words: "This app runs Tend abc1234; the daemon it reached runs def5678-dirty. Install the same Tend build on both, then open this app again.", restarts: false },
     ])
+  })
+})
+
+describe("which machines run the build", () => {
+  test("says On every machine only when every linked machine is heard to run this machine's build, names each that runs another, and says nothing it has not heard", () => {
+    const ours = BuildId.spelled("0.0.1-alpha.85+aaaaaaaaaaaa")
+    const older = BuildId.spelled("0.0.1-alpha.84+bbbbbbbbbbbb")
+    expect([
+      machinesRunningOf(ours, []),
+      machinesRunningOf(ours, [{ name: "devbox", build: ours }]),
+      machinesRunningOf(ours, [{ name: "devbox", build: older }, { name: "studio", build: ours }]),
+      machinesRunningOf(ours, [{ name: "devbox", build: null }]),
+      machinesRunningOf(null, [{ name: "devbox", build: ours }]),
+    ]).toEqual(["On every machine", "On every machine", "devbox runs alpha.84", null, null])
   })
 })
