@@ -146,6 +146,24 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
     expect(grownOf({ data, now: FIXTURE_NOW, here: JUNIPER, inView: GARDEN_IN_VIEW, act: () => {} }, BACKYARD)!.word).toBe("Idle")
   })
 
+  test("a snoozed Tendy whose question waits says quietly that it waits for the wake on its sidebar row, its plot card and its header", () => {
+    const data = snoozedFixture()
+    const live = { data, now: FIXTURE_NOW, here: BACKYARD, inView: GARDEN_IN_VIEW, act: () => {} }
+    const grown = grownOf(live, QUIET_HERON)!
+    const { view } = drawnLive('root = Stack("stack", [Gardens("Gardens")])', data)
+    const row = view.container.querySelector<HTMLElement>(`[data-garden="${QUIET_HERON}"]`)!
+    expect([row.getAttribute("aria-label"), row.querySelector("[data-row-wake]")?.textContent, row.querySelector<HTMLElement>("[data-leaf]")!.dataset.look]).toEqual(["Rowan, waits for the wake", "waits for the wake", "resting"])
+    expect([grown.word, grown.pose, gardenFactsOf({ kind: "tendy", tendy: QUIET_HERON }, data, FIXTURE_NOW).header.facts[0], tendyRowOf(data, FIXTURE_NOW, QUIET_HERON)!.state]).toEqual(["Waits for the wake", "quiet", "waits for the wake", "idle"])
+  })
+
+  test("a snoozed Tendy with no question waiting shows its real state", () => {
+    const data = snoozedFixture()
+    const asked: Data = { ...data, asks: data.asks.filter((ask) => ask.from !== QUIET_HERON), tendies: data.tendies.map((one) => (one.id === QUIET_HERON ? { ...one, state: { kind: "working", verb: "writing" } } : one)) }
+    const { view } = drawnLive('root = Stack("stack", [Gardens("Gardens")])', asked)
+    const row = view.container.querySelector<HTMLElement>(`[data-garden="${QUIET_HERON}"]`)!
+    expect([row.getAttribute("aria-label"), row.querySelector("[data-row-wake]"), gardenFactsOf({ kind: "tendy", tendy: QUIET_HERON }, asked, FIXTURE_NOW).header.facts[0]]).toEqual(["Rowan", null, "working"])
+  })
+
   test("the snoozed asks are the first thing on the Backyard's board, the one that blocks before the one that went ahead", () => {
     const { view } = drawnLiveAt(snoozedFixture().descriptions.find((one) => one.tendy === BACKYARD)!.text, snoozedFixture(), BACKYARD)
     expect(neededOn(snoozedFixture(), BACKYARD)).toEqual([ASK_PACE, ASK_GATE])

@@ -157,7 +157,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
       aria-level={depth + 1}
       aria-current={here ? "page" : undefined}
       aria-expanded={fold === "leaf" ? undefined : fold === "open"}
-      aria-label={[name, ...(moving === null ? [] : [moving])].join(", ")}
+      aria-label={[name, ...[moving, row.wake].filter((words) => words !== null)].join(", ")}
       {...(told === null ? {} : { "aria-description": told })}
       tabIndex={stop ? 0 : -1}
       data-garden={row.id}
@@ -205,6 +205,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
           </NameInPlace>
         )}
         {moving === null ? null : <span className="text-meta font-normal text-muted">{moving}</span>}
+        {row.wake === null ? null : <span data-row-wake="" className="text-meta font-normal text-muted">{row.wake}</span>}
         {row.unrevived === null ? null : <span data-row-unrevived="" className="text-meta font-normal text-waits-text">{row.unrevived}</span>}
       </span>
       <HeldCalls row={row} />

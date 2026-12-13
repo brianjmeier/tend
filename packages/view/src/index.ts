@@ -150,6 +150,8 @@ const quiet = (word: string): Face => ({ state: "idle", dot: "none", pose: "quie
 
 const NEEDS: Face = { state: "needs", dot: "you", pose: "attentive", word: "needs you" }
 
+export const WAITS_FOR_THE_WAKE: Face = quiet("waits for the wake")
+
 export const faceOf = (state: WorkState, calls: boolean): Face => {
   if (calls) return NEEDS
   switch (state.kind) {
@@ -304,6 +306,7 @@ export type TendyRowHead = {
   readonly heard: string | null
   readonly callsHeld: readonly string[]
   readonly unrevived: string | null
+  readonly wake: string | null
   readonly moves: Moves
 }
 

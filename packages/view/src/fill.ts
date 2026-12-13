@@ -57,6 +57,7 @@ import {
 } from "../../protocol/src/index"
 import {
   faceOf,
+  WAITS_FOR_THE_WAKE,
   restingPose,
   type Pose,
   HOME_NAME,
@@ -95,7 +96,7 @@ import {
   type RowsRead,
 } from "./index"
 import { ageOf, whenWords } from "./age"
-import { callsOf, callsOnYou, faceIn, stateCallWords } from "./calls"
+import { callsOf, callsOnYou, faceIn, stateCallWords, waitsForTheWake } from "./calls"
 import { callsReach, snoozeOf } from "./snooze"
 import { piecesOf, presser, type PressedOn, type PressShown } from "./press"
 import { askLineOf, askViewOf } from "./asks"
@@ -247,6 +248,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
       heard: heardOf(tendy),
       callsHeld: waits.get(tendy.id) ?? [],
       unrevived: snoozeOf(data, tendy.id) === null ? unrevivedOf(tendy) : null,
+      wake: waitsForTheWake(data, tendy) ? WAITS_FOR_THE_WAKE.word : null,
       moves: movesOf(tendy),
     }
   }
