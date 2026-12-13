@@ -228,7 +228,21 @@ const failedOutcome = (why: string): Outcome => ({ kind: "failed", refusal: refu
 
 type Left = { readonly kind: "left alone" } | { readonly kind: "unremoved"; readonly words: string } | { readonly kind: "removed"; readonly cleared: string | null }
 
-const left = async (tend: Tend, tendy: string): Promise<Left> => {
+const withProject = async <T>(tend: Tend, project: string, busy: T, act: () => Promise<T>): Promise<T> => {
+  if (tend.folder.kind === "refused") throw new Error(tend.folder.why)
+  const name = new Bun.CryptoHasher("sha256").update(project).digest("hex")
+  const held = await tend.world.files.lock(`${tend.folder.path}/.locks/${name}`, project)
+  if (held.kind === "held") return busy
+  try {
+    return await act()
+  } finally {
+    await held.lock.release()
+  }
+}
+
+const left = (tend: Tend, tendy: string): Promise<Left> => withProject<Left>(tend, projectOf(tendy), { kind: "left alone" }, () => removeClaimed(tend, tendy))
+
+const removeClaimed = async (tend: Tend, tendy: string): Promise<Left> => {
   const at = tend.world.clock.now()
   const claimed = await change(tend, (leases) => {
     const now = leases[tendy] ?? null
@@ -272,7 +286,7 @@ const claim = (tendy: string, most: number, at: number) => (leases: Leases): rea
   const block = now.block ?? freeBlock(leases, tendy, [])
   if (block === null) return [leases, null]
   const built: Built = now.built !== null && sameBuild(now.built, now) ? now.built : { digest: now.wanted, needs: now.needs, seeded: null }
-  const next: Lease = { ...now, block, built, state: { ...now.state, building: true } }
+  const next: Lease = { ...now, block, state: { ...now.state, building: true } }
   return [withLease(leases, tendy, next), { lease: next, block, built, reuse: now.built !== null && sameBuild(now.built, now) }]
 }
 
@@ -366,10 +380,13 @@ const tell = async (tend: Tend, letter: string): Promise<Outcome> => {
   return told.kind === "refused" ? { kind: "failed", refusal: told.refusal } : SETTLED
 }
 
-const takenAsItIs = (own: Lease, recipe: Recipe): boolean => own.built === null || (sameBuild(own.built, own) && (recipe.seed.length === 0 || own.built.seeded !== null))
+const takenAsItIs = (own: Lease): boolean => {
+  if (own.built !== null) return sameBuild(own.built, own)
+  return own.state.kind === "asked" && !own.state.building
+}
 
-const takenDownFirst = async (tend: Tend, driver: Driver, own: Lease, recipe: Recipe): Promise<Outcome | null> => {
-  if (takenAsItIs(own, recipe)) return null
+const takenDownFirst = async (tend: Tend, driver: Driver, own: Lease): Promise<Outcome | null> => {
+  if (takenAsItIs(own)) return null
   const left = await tookDown(driver, own)
   if (left !== null) return failedOutcome(`your old database could not be taken down before the new one is built, and it is tried again on the next look: ${left}`)
   await change(tend, (leases) => {
@@ -386,16 +403,24 @@ const withEnvFile = (tendy: string, path: string) => (leases: Leases): readonly 
 
 const checkedOut = async (tend: Tend, driver: Driver, claimed: Claimed, recipe: Recipe, connect: Connect): Promise<CheckedOut> => {
   const built = claimed.built
-  const up: Up = { kind: "up", connect }
+  const up: Up = { kind: "up", connect, retained: claimed.reuse }
   const worktree = entryOf(tend, claimed.lease.tendy)?.worktree ?? null
   if (worktree === null) return { up: { kind: "failed", why: "the worktree it is built from is no longer known on this machine" }, env: NO_ENV, built }
   const env = await envWritten(tend, worktree, recipe, connect)
   if (env.kind === "written") await change(tend, withEnvFile(claimed.lease.tendy, env.path))
   if (recipe.seed.length === 0 || built.seeded !== null) return { up, env, built }
+  if (claimed.reuse) {
+    const pending = await change(tend, (all) => {
+      const own = all[claimed.lease.tendy] ?? null
+      if (own === null || own.state.kind !== "asked" || !sameBuild(built, own)) return [all, false]
+      return [withLease(all, own.tendy, { ...own, built: null }), true]
+    })
+    if (pending.kind !== "written" || !pending.value) return { up: { kind: "failed", why: CLOSED }, env, built }
+  }
   const seeded = await seed(driver, worktree, recipe.seed, envLinesOf(recipe, connect))
   if (seeded.kind === "failed") return { up: { kind: "failed", why: seeded.why }, env, built }
   const live = await serving(driver, projectOf(claimed.lease.tendy), connect)
-  if (live.kind === "unknown") return { up: { kind: "uncertain", why: live.why }, env, built: { ...built, seeded: recipe.seed } }
+  if (live.kind === "unknown") return { up: { kind: "uncertain", why: live.why, retained: true }, env, built: { ...built, seeded: recipe.seed } }
   if (live.kind !== "serving") return { up: { kind: "failed", why: live.why }, env, built }
   return { up, env, built: { ...built, seeded: recipe.seed } }
 }
@@ -403,17 +428,17 @@ const checkedOut = async (tend: Tend, driver: Driver, claimed: Claimed, recipe: 
 const failedTold = async (tend: Tend, why: string, path: string | null, mend: Mend): Promise<Outcome> => tell(tend, failedLetter(why, await blockCleared(tend, path), mend))
 
 const build = async (tend: Tend, own: Lease): Promise<Outcome> => {
-  const watch = watchOf(sweepsOf(await tend.store.get(SWEEPS)), tend.machine)
-  if (watch.removing === projectOf(own.tendy)) return SETTLED
   const driver = driverOf(tend)
   const recipe = settingOf(tend, CHECKOUT, recipeDecoder)
-  const first = await takenDownFirst(tend, driver, own, recipe)
+  const first = await takenDownFirst(tend, driver, own)
   if (first !== null) return first
   const claimed = await change(tend, claim(own.tendy, settingOf(tend, MOST, whole), tend.world.clock.now()))
   if (claimed.kind !== "written" || claimed.value === null) return SETTLED
   const up = await startedUp(tend, driver, claimed.value)
-  const wanted = up.kind === "up" && (await stillWanted(tend, claimed.value))
-  const checked: CheckedOut = wanted && up.kind === "up" ? await checkedOut(tend, driver, claimed.value, recipe, up.connect) : { up, env: NO_ENV, built: claimed.value.built }
+  const replaced = (up.kind === "up" || up.kind === "uncertain") && !up.retained
+  const actual = replaced ? { ...claimed.value, reuse: false, built: { ...claimed.value.built, seeded: null } } : claimed.value
+  const wanted = up.kind === "up" && (await stillWanted(tend, actual))
+  const checked: CheckedOut = wanted && up.kind === "up" ? await checkedOut(tend, driver, actual, recipe, up.connect) : { up, env: NO_ENV, built: actual.built }
   if (checked.up.kind === "uncertain") {
     await change(tend, (leases) => {
       const held = leases[own.tendy] ?? null
@@ -439,14 +464,16 @@ const work = async (tend: Tend, seen: Lease): Promise<Outcome> => {
   const own = (await leasesIn(tend))[seen.tendy] ?? null
   if (own === null) return SETTLED
   if (own.state.kind === "leaving") return removed(tend, own)
-  if (own.state.kind === "asked" && own.tendy === callerTendy(tend)) return build(tend, own)
+  if (own.state.kind === "asked" && own.tendy === callerTendy(tend)) return withProject<Outcome>(tend, projectOf(own.tendy), SETTLED, () => build(tend, own))
   return SETTLED
 }
 
 const sameReady = (held: Lease | null, seen: Lease): held is Lease => held !== null && held.state.kind === "ready" && held.built !== null && seen.built !== null && held.built.digest === seen.built.digest && held.block === seen.block
 
-const watch = async (tend: Tend, seen: Lease): Promise<Outcome> => {
-  if (seen.state.kind !== "ready") return SETTLED
+const watch = (tend: Tend, seen: Lease): Promise<Outcome> => withProject<Outcome>(tend, projectOf(seen.tendy), SETTLED, () => watchReady(tend, seen))
+
+const watchReady = async (tend: Tend, seen: Lease): Promise<Outcome> => {
+  if (seen.state.kind !== "ready" || !sameReady((await leasesIn(tend))[seen.tendy] ?? null, seen)) return SETTLED
   const driver = driverOf(tend)
   const counted = seen.state.counted
   const atRest = entryOf(tend, seen.tendy)?.state.kind === "idle"
@@ -552,7 +579,7 @@ const sweep = async (tend: Tend): Promise<Outcome> => {
     const sweeps = sweepsOf(kept)
     const watch = watchOf(sweeps, machine)
     won.unnamed = isDue(watch, now) ? watch.unnamed : null
-    return sweepsJson(won.unnamed === null ? sweeps : withWatch(sweeps, machine, { ...watch, lookedAt: now, removing: null }))
+    return sweepsJson(won.unnamed === null ? sweeps : withWatch(sweeps, machine, { ...watch, lookedAt: now }))
   })
   if (claimed.kind !== "written" || won.unnamed === null) return SETTLED
   const driver = driverOf(tend)
@@ -563,16 +590,12 @@ const sweep = async (tend: Tend): Promise<Outcome> => {
   const swept: Swept[] = []
   const failures: string[] = []
   for (const project of seen.due) {
-    const reserved = await tend.store.update(SWEEPS, (kept) => {
-      const sweeps = sweepsOf(kept)
-      return sweepsJson(withWatch(sweeps, machine, { ...watchOf(sweeps, machine), removing: project }))
-    })
-    if (reserved.kind !== "written") return SETTLED
     try {
-      if (!Object.values(await leasesIn(tend)).some((lease) => projectOf(lease.tendy) === project)) {
+      await withProject(tend, project, undefined, async () => {
+        if (Object.values(await leasesIn(tend)).some((lease) => projectOf(lease.tendy) === project)) return
         await takeDown(driver, project)
         swept.push({ project, machine, at: now, unnamedFor: now - seen.unnamed[project]! })
-      }
+      })
     } catch (error) {
       failures.push(`${project} could not be taken down: ${wordsOf(error)}`)
     }

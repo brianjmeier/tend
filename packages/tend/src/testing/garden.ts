@@ -1920,6 +1920,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       roster.put({ ...entry, turns: entry.turns + 1, state: { kind: "idle" } })
     },
     restart: () => {
+      fake.files.dropLocks()
       refusals.length = 0
       running.clear()
     },

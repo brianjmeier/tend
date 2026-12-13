@@ -371,6 +371,16 @@ describe("files in memory", () => {
     expect((await files.lock("/locks/one", "second")).kind).toBe("locked")
   })
 
+  test("a restart drops process locks and an old release cannot release the new holder", async () => {
+    const files = memFiles()
+    const first = await files.lock("/locks/one", "builder")
+    if (first.kind !== "locked") throw new Error("the first lock was refused")
+    files.dropLocks()
+    expect((await files.lock("/locks/one", "builder")).kind).toBe("locked")
+    await first.lock.release()
+    expect(await files.lock("/locks/one", "other")).toEqual({ kind: "held", by: "builder" })
+  })
+
   test("a released lock released again never frees the next holder's", async () => {
     const files = memFiles()
     const first = await files.lock("/locks/one", "first")

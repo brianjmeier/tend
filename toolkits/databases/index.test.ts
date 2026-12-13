@@ -298,6 +298,30 @@ describe("the running stack is the authority on its ports", () => {
     expect(stateOf(await tend.call("databases.held", {}))).toBe("leaving")
   })
 
+  test("a failed migration and cleanup cannot become ready on a retry without another start", async () => {
+    const { g, tend, tendy } = await withBuilder(PROJECT)
+    notUpOnce(g, tendy)
+    g.world.processes.scriptOnce("supabase", ["start"], ends(1, "", "migration failed"))
+    g.world.processes.scriptOnce("docker", ["rm"], ends(1, "", "engine busy"))
+    await tend.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("failed")
+    await tend.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect(argsSince(g, 0).filter((args) => args[1] === "start")).toHaveLength(2)
+  })
+
+  test("the first uncertain port check holds the running database until it can seed safely", async () => {
+    const { g, tend, tendy } = await withRecipe(RECIPE)
+    notUpOnce(g, tendy)
+    g.world.processes.scriptOnce("docker", published(tendy), ends(1, "", "engine busy"))
+    await tend.call("databases.lease", { needs: "auth" })
+    await look(g, BUILD_LOOK_MS)
+    expect(seeds(g)).toHaveLength(0)
+    await look(g, BUILD_LOOK_MS)
+    expect([seeds(g).length, stateOf(await tend.call("databases.held", {})), argsSince(g, 0).some((args) => args.includes("rm"))]).toEqual([1, "ready", false])
+  })
+
   test("an uncertain port check after seeding retries without dropping the volume or running the seed twice", async () => {
     const { g, tend, tendy } = await withRecipe(RECIPE)
     notUpOnce(g, tendy)
@@ -673,16 +697,29 @@ describe("the build", () => {
     expect(await read(g, `${workdirOf(tendy)}/supabase/migrations/20260101000000_init.sql`)).toBe("create table orders (id uuid);")
   })
 
-  test("a build cut off with the stack already up is taken as it is on the next look", async () => {
+  test("a build interrupted before status cannot claim a previous stack as its own", async () => {
+    const { g, tend, tendy } = await withBuilder(PROJECT)
+    g.world.processes.scriptOnce("supabase", ["status"], RUNS)
+    await tend.call("databases.lease", { needs: "db" })
+    await g.advance(BUILD_LOOK_MS)
+    g.restart()
+    notUpOnce(g, tendy)
+    const before = ranCount(g)
+    await look(g, BUILD_LOOK_MS)
+    expect(argsSince(g, before)).toEqual([...takenDown(tendy), ...builtUp(tendy, "db")])
+  })
+
+  test("a build cut off before start confirmed the migrations starts clean on the next look", async () => {
     const { g, tend, tendy } = await withBuilder(PROJECT)
     notUpOnce(g, tendy)
     g.world.processes.scriptOnce("supabase", ["start"], RUNS)
     await tend.call("databases.lease", { needs: "db" })
     await g.advance(BUILD_LOOK_MS)
     g.restart()
+    notUpOnce(g, tendy)
     const before = ranCount(g)
     await look(g, BUILD_LOOK_MS)
-    expect(argsSince(g, before)).toEqual([builtUp(tendy, "db")[0]!, ...builtUp(tendy, "db").slice(5)])
+    expect(argsSince(g, before)).toEqual([...takenDown(tendy), ...builtUp(tendy, "db")])
     expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
   })
 })

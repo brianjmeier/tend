@@ -1,4 +1,4 @@
-import { decodedOr, filledSince, nullable, dict, list, struct, text, whole, type Json } from "tend"
+import { decodedOr, dict, list, struct, text, whole, type Json } from "tend"
 
 import { MINUTE } from "./lease"
 import { SEED_LIMIT_MS, START_LIMIT_MS } from "./supabase"
@@ -11,15 +11,15 @@ const SWEPT_KEPT = 10
 
 export type Swept = { readonly project: string; readonly machine: string; readonly at: number; readonly unnamedFor: number }
 
-export type Watch = { readonly removing: string | null; readonly lookedAt: number; readonly unnamed: { readonly [project: string]: number } }
+export type Watch = { readonly lookedAt: number; readonly unnamed: { readonly [project: string]: number } }
 
 export type Sweeps = { readonly machines: { readonly [machine: string]: Watch }; readonly swept: readonly Swept[] }
 
 const NONE: Sweeps = { machines: {}, swept: [] }
 
-const UNWATCHED: Watch = { removing: null, lookedAt: 0, unnamed: {} }
+const UNWATCHED: Watch = { lookedAt: 0, unnamed: {} }
 
-const watchCodec = filledSince({ removing: null }, struct<Watch>({ removing: nullable(text), lookedAt: whole, unnamed: dict(text, whole) }))
+const watchCodec = struct<Watch>({ lookedAt: whole, unnamed: dict(text, whole) })
 
 const sweepsCodec = struct<Sweeps>({ machines: dict(text, watchCodec), swept: list(struct<Swept>({ project: text, machine: text, at: whole, unnamedFor: whole })) })
 
@@ -43,5 +43,5 @@ export const withWatch = (sweeps: Sweeps, machine: string, watch: Watch): Sweeps
 export const recorded = (sweeps: Sweeps, machine: string, unnamed: Watch["unnamed"], swept: readonly Swept[]): Sweeps => {
   const watch = watchOf(sweeps, machine)
   const left = Object.fromEntries(Object.entries(unnamed).filter(([project]) => !swept.some((one) => one.project === project)))
-  return { machines: { ...sweeps.machines, [machine]: { ...watch, removing: null, unnamed: left } }, swept: [...swept, ...sweeps.swept].slice(0, SWEPT_KEPT) }
+  return { machines: { ...sweeps.machines, [machine]: { ...watch, unnamed: left } }, swept: [...swept, ...sweeps.swept].slice(0, SWEPT_KEPT) }
 }

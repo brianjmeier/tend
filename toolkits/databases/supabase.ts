@@ -14,7 +14,7 @@ export type Activity = { readonly transactions: number; readonly connections: nu
 
 export type Missing = "program" | "runtime" | "denied" | "room"
 
-export type Up = { readonly kind: "uncertain"; readonly why: string } | { readonly kind: "up"; readonly connect: Connect } | { readonly kind: "port-taken"; readonly why: string } | { readonly kind: "failed"; readonly why: string } | { readonly kind: "missing"; readonly missing: Missing }
+export type Up = { readonly kind: "uncertain"; readonly why: string; readonly retained: boolean } | { readonly kind: "up"; readonly connect: Connect; readonly retained: boolean } | { readonly kind: "port-taken"; readonly why: string } | { readonly kind: "failed"; readonly why: string } | { readonly kind: "missing"; readonly missing: Missing }
 
 export type Inspected = { readonly kind: "inspected"; readonly digest: string } | { readonly kind: "refused"; readonly why: string }
 
@@ -444,7 +444,9 @@ export const bringUp = async (driver: Driver, workdir: string, project: string, 
   try {
     const before = await status(driver, workdir, needs)
     const resume = reuse && before.kind === "up"
-    if (!resume && (before.kind !== "down" || (!reuse && await hasResources(driver, project)))) await takeDown(driver, project)
+    const replaced = !resume && (before.kind !== "down" || (!reuse && await hasResources(driver, project)))
+    if (replaced) await takeDown(driver, project)
+    const retained = reuse && !replaced
     const started = resume ? null : await start(driver, workdir, project, needs)
     if (started !== null) return started
     const ids = await containersOf(driver, project)
@@ -452,8 +454,8 @@ export const bringUp = async (driver: Driver, workdir: string, project: string, 
     const after = await status(driver, workdir, needs)
     if (after.kind !== "up") return { kind: "failed", why: `the database started, but ${after.why}` }
     const live = await serving(driver, project, after.connect)
-    if (live.kind === "unknown") return { kind: "uncertain", why: live.why }
-    return live.kind === "serving" ? after : { kind: "failed", why: live.why }
+    if (live.kind === "unknown") return { kind: "uncertain", why: live.why, retained }
+    return live.kind === "serving" ? { ...after, retained } : { kind: "failed", why: live.why }
   } catch (error) {
     return { kind: "failed", why: thrownWords(error) }
   }
