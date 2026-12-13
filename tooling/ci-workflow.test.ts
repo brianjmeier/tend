@@ -57,6 +57,12 @@ describe("CI reads the repository and holds nothing it could leak", () => {
 })
 
 describe("CI runs every gate and suite on the Bun and Rust the repository names", () => {
+  test("the tracer reuses a built window instead of compiling it beside the other suites", () => {
+    const window = runs.findIndex((command) => command.startsWith("cargo build --release --locked --manifest-path native/shell/Cargo.toml"))
+    expect(window).toBeGreaterThan(runs.indexOf("bun run test:shell"))
+    expect(runs.indexOf("bun run test")).toBeGreaterThan(window)
+  })
+
   test("Bun matches mise, meets the suite's minimum and installs from the frozen lockfile", () => {
     const versions = steps.filter((step) => step.uses === SETUP_BUN).map((step) => step.with?.["bun-version"])
     const pinned = /^bun = "([^"]+)"/m.exec(MISE)?.[1]

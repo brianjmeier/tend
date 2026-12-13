@@ -11,6 +11,7 @@ import { readState } from "../../apps/daemon/src/state/index"
 import { done } from "../../packages/tend/src/answers"
 import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, waiting, type Waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
+import { WAITING } from "../../apps/daemon/src/machines/waiting"
 
 const ALIAS = "devbox-host"
 const LOOK_MS = 50
@@ -90,6 +91,8 @@ const exists = (path: string): Promise<boolean> => stat(path).then(() => true, (
 const listed = async (): Promise<readonly TendyLine[]> => (await running().send("tendies.list", {})) as readonly TendyLine[]
 
 const rowsOf = async (of: string): Promise<readonly TranscriptRow[]> => ((await running().send("tendies.transcript", { tendy: of, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
+
+const waitingAtHome = async (): Promise<unknown> => (await readState(realWorld(), `${homeUnder()}/state`))?.values.get(WAITING) ?? null
 
 const answeredBy = (of: string, holds: (rows: readonly TranscriptRow[]) => boolean): Promise<readonly TranscriptRow[]> => heard(`${of}'s answer`, () => rowsOf(of), holds)
 
@@ -211,7 +214,7 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
     await heard("the far Builder listed", listed, (seen) => seen.some((one) => one.id === farTendy))
   }, 60_000)
 
-  test("the far daemon killed reads down: words to its Builder wait for the link to devbox and Home still lists it; then Restart connects devbox again, with a new daemon running there", async () => {
+  test("the far daemon killed reads down: words to its Builder wait for the link to devbox and Home still lists it; then Restart connects devbox again, with a new daemon running there, and the words that waited reach the Builder and wait no more", async () => {
     process.kill(first, "SIGKILL")
     expect(await heard("devbox down", linkOf, (kind) => kind === "down")).toBe("down")
     const said = (await running().send("tendies.say", { tendy: farTendy, words: "are you there?", id: "say-212", goes: "now", files: [], pointed: [] })) as { readonly waits: { readonly machine: string } }
@@ -221,6 +224,8 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
     const daemons = farDaemons()
     expect([daemons.length, daemons[0]?.pid === first, alive(first)]).toEqual([1, false, false])
     first = daemons[0]?.pid ?? 0
+    expect(await heard("the words kept for devbox asked again", waitingAtHome, (calls) => calls === null)).toBeNull()
+    expect((await rowsOf(farTendy)).flatMap((row) => (row.kind === "person" ? [row.words] : []))).toContain("are you there?")
   }, 60_000)
 
   test("Home stopped leaves the far daemon running; Home started again on its folder replaces it, and devbox reads connected on the new credential", async () => {
@@ -253,7 +258,7 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
 
   test("Stop through Home ends devbox's daemon through the helper there: its folder's lock is free, no daemon runs there, and its row reads down and steady", async () => {
     expect(((await running().send("settings.write", { tendy, id: "automations", path: [], value: "on" })) as Answer).kind).toBe("done")
-    expect(((await running().send("tendies.say", { tendy: farTendy, words: "wait until stopped", id: "say-stop-1", goes: "now", files: [], pointed: [] })) as Answer).kind).toBe("done")
+    expect(await running().send("tendies.say", { tendy: farTendy, words: "wait until stopped", id: "say-stop-1", goes: "now", files: [], pointed: [] })).toMatchObject({ kind: "done" })
     expect((await heard("the far Builder at work", async () => (await running().send("tendies.state", { tendy: farTendy })) as WorkState, (state) => state.kind === "working")).kind).toBe("working")
     expect(await press("stop")).toEqual(done("stopped", "devbox"))
     expect([alive(first), await lockFree(), await heard("devbox no longer connected", linkOf, (kind) => kind !== "connected")]).toEqual([false, true, "down"])
