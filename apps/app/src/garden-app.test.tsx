@@ -1088,7 +1088,7 @@ describe("the garden shell on the daemon's data", () => {
       HTMLElement.prototype.getBoundingClientRect = real
     })
     const rowOf = (name: RegExp | string): HTMLElement => within(sideTree()).getByRole("treeitem", { name })
-    const wokenInto = async (woken: TendyId) => {
+    const droppedOnMoss = async (woken: TendyId, meanwhile: (client: ReturnType<typeof mounted>["client"]) => void) => {
       const { client } = mounted({ stream: [backyardsFixture()], script: { ...NO_TRANSCRIPT, "tendies.snooze": () => answered({ kind: "done", done: { woken } }), "tendies.move": () => answered({ kind: "done", done: { moved: FERN } }) } })
       await waitFor(() => rowOf("Backyard"))
       fireEvent.keyDown(rowOf("Backyard"), { key: "ArrowRight" })
@@ -1101,10 +1101,15 @@ describe("the garden shell on the daemon's data", () => {
       })
       const dialog = body().getByRole("alertdialog", { name: "Wake Fern and move it into Moss?" })
       await act(async () => void fireEvent.change(within(dialog).getByRole("textbox", { name: "Why" }), { target: { value: "the rounding work is back" } }))
+      await act(async () => meanwhile(client))
       await act(async () => {
         fireEvent.click(within(dialog).getByRole("button", { name: "Wake and move" }))
         await frame()
       })
+      return client
+    }
+    const wokenInto = async (woken: TendyId) => {
+      const client = await droppedOnMoss(woken, () => {})
       await waitFor(() => expect(callsTo(client, "tendies.snooze")).toHaveLength(1))
       return client
     }
@@ -1119,6 +1124,21 @@ describe("the garden shell on the daemon's data", () => {
       const client = await wokenInto(MOSS)
       await act(async () => frame())
       expect(callsTo(client, "tendies.move")).toEqual([])
+    })
+
+    test("asks no move when it woke back inside a garden that is still snoozed, and says where it woke and until when", async () => {
+      const client = await wokenInto(TendyId.spelled("t-quiet-heron"))
+      await waitFor(() => expect(strip()?.textContent).toContain("Fern woke back inside Rowan, which is snoozed until Fri 9:00."))
+      expect(callsTo(client, "tendies.move")).toEqual([])
+    })
+
+    test("only moves it when the wake came while the reason was being written", async () => {
+      const client = await droppedOnMoss(JUNIPER, (fake) => {
+        const woke = backyardsFixture()
+        fake.show({ ...woke, tendies: woke.tendies.map((one) => (one.id === FERN ? { ...one, parent: JUNIPER } : one)), snoozes: woke.snoozes.filter((one) => one.garden !== FERN) })
+      })
+      await waitFor(() => expect(callsTo(client, "tendies.move")).toHaveLength(1))
+      expect([callsTo(client, "tendies.snooze"), callsTo(client, "tendies.move")]).toEqual([[], [{ tendy: FERN, parent: MOSS, why: "the rounding work is back" }]])
     })
   })
 

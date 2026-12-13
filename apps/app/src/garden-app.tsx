@@ -3,7 +3,7 @@ import { namingIn } from "./comments/naming"
 import { useTouchBack } from "./screen/back"
 
 import { isWaits, type Client, type Refused, type Waits } from "../../../packages/client/src/index"
-import { REPOSITORY, SayId, startedBy, type Answer, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type SettingId, type Subject, TendyId } from "../../../packages/protocol/src/index"
+import { REPOSITORY, SayId, startedBy, whenWords, type Answer, type At, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type SettingId, type Subject, TendyId } from "../../../packages/protocol/src/index"
 import { onCanvas } from "../../../packages/kit/src/presses"
 import { fillBoard } from "../../../packages/view/src/fill"
 import { asksCalling } from "../../../packages/view/src/calls"
@@ -13,6 +13,7 @@ import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWor
 import { actOffered, boardOffered, DONE_ON_THE_COMPUTER } from "../../../packages/view/src/offered"
 import { boardOf, HOME_NAME, homeOf, offeredOn, shownNameOf, type Act, type Board, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords, waitsWords } from "../../../packages/view/src/waiting"
+import { isBackyard, snoozeOf } from "../../../packages/view/src/snooze"
 import { paletteView, type Arrange, type PaletteRow } from "../../../packages/view/src/palette"
 import { spawnRepositoryOf } from "../../../packages/view/src/repository"
 import type { Clock, Ids } from "../../../packages/world/src/index"
@@ -566,10 +567,16 @@ function Shell(props: ShellProps) {
   }
 
   const wakeInto = async (tendy: TendyId, parent: TendyId, why: string): Promise<void> => {
-    const woke = await client.call("tendies.snooze", { of: tendy, until: { kind: "awake" }, why: "" })
-    const outcome = outcomeOf(woke)
-    if (outcome.kind !== "answer" || outcome.answer.kind !== "done") return told("tendies.snooze", tendy)(woke)
-    if (outcome.answer.done["woken"] === parent) return
+    if (data.snoozes.some((one) => one.garden === tendy)) {
+      const woke = await client.call("tendies.snooze", { of: tendy, until: { kind: "awake" }, why: "" })
+      const outcome = outcomeOf(woke)
+      if (outcome.kind !== "answer" || outcome.answer.kind !== "done") return told("tendies.snooze", tendy)(woke)
+      const done = outcome.answer.done
+      const woken = data.tendies.find((one) => one.id === done["woken"])
+      if (woken?.id === parent) return
+      const holder = woken === undefined ? null : snoozeOf(data, woken.id)
+      if (woken !== undefined && holder !== null) return setNotice({ words: `${nameIn(data, tendy)} woke back inside ${woken.name}, which is snoozed until ${whenWords(holder.until, new Date(now).toISOString() as At, viewer.timeZone)}.`, tone: "info" })
+    }
     return client.call("tendies.move", { tendy, parent, why }).then(told("tendies.move", tendy))
   }
 
@@ -652,7 +659,7 @@ function Shell(props: ShellProps) {
     if (order.kind === "beside") return tendy === null ? undefined : openBeside({ kind: "tendy", tendy })
     if (order.kind === "rename") return renameHere(target)
     if (tendy === null) return
-    if (order.kind === "archive" && tendy !== home.id) void onAct({ kind: "archive", tendy })
+    if (order.kind === "archive" && tendy !== home.id && !isBackyard(data, tendy)) void onAct({ kind: "archive", tendy })
   }
   const startFrom = (noGarden: "home" | "nothing"): void => {
     const parent = foot ?? (noGarden === "home" ? home.id : null)
@@ -667,8 +674,8 @@ function Shell(props: ShellProps) {
   const renameHere = (target: EventTarget | null): void => {
     const row = rowTendyOf(target)
     const spot = target instanceof Element ? (target.closest("[data-name-spot]")?.getAttribute("data-name-spot") ?? null) : null
-    if (row !== null && spot !== null) return void onAct({ kind: "rename", tendy: row, spot })
-    if (board !== null) void onAct({ kind: "rename", tendy: board.of, spot: HEAD_SPOT })
+    if (row !== null && spot !== null) return isBackyard(data, row) ? undefined : void onAct({ kind: "rename", tendy: row, spot })
+    if (board !== null && !isBackyard(data, board.of)) void onAct({ kind: "rename", tendy: board.of, spot: HEAD_SPOT })
   }
   const gardenOpened = (tendy: TendyId): void => void onAct({ kind: "open", subject: tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy } })
   const nextThatNeedsYou = (target: EventTarget | null): void => {

@@ -3,7 +3,7 @@ import type { Data } from "./index"
 
 type Sleeping = Pick<Data, "tendies" | "snoozes" | "backyards">
 
-const isBackyard = (data: Pick<Data, "backyards">, garden: TendyId): boolean => data.backyards.some((one) => one.garden === garden)
+export const isBackyard = (data: Pick<Data, "backyards">, garden: TendyId): boolean => data.backyards.some((one) => one.garden === garden)
 
 export const snoozeOf = (data: Pick<Data, "tendies" | "snoozes">, tendy: TendyId): GardenSnooze | null => {
   const seen = new Set<TendyId>()

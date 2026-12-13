@@ -16,6 +16,7 @@ import { AnsweredHeld } from "../answered/answered"
 
 import { Head } from "../../../../../../packages/kit/src/parts/head/head"
 import { repositoryLineOf } from "../../../../../../packages/view/src/repository"
+import { isBackyard } from "../../../../../../packages/view/src/snooze"
 import { useMachineWords, useOffered } from "../../../kit/offered"
 import { RoleChip } from "../../../kit/role-chip"
 import { Reading, tendyIn, whoIn, type Live } from "../../live"
@@ -142,7 +143,7 @@ export const DrawnHead = drawn(Head, ({ props, held, kept }) => {
                 </span>
               )}
               <h1 aria-label={line.name} className="m-0 min-w-0 text-page-heading font-semibold tracking-tight text-ink [overflow-wrap:anywhere] touch:text-garden-title touch:leading-tight keyboard:text-pane-title">
-                {isName ? named(line.name) : line.name}
+                {isName && !isBackyard(live.data, tendy.id) ? named(line.name) : line.name}
               </h1>
               <span className="flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted">
                 {isName ? null : named(tendy.name)}
