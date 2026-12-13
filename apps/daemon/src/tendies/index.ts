@@ -775,13 +775,28 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return now !== "idle" && now !== "stoppedByDaemon"
   }
 
+  let starters: { readonly doc: Doc; readonly of: ReadonlyMap<TendyId, readonly TendyId[]> } | null = null
+
+  const startedBy = (tendy: TendyId): readonly TendyId[] => {
+    const doc = writer.doc()
+    if (starters?.doc !== doc) {
+      const of = new Map<TendyId, TendyId[]>()
+      for (const one of alive()) {
+        const part = finishingIn(doc, one.id)
+        if (part !== "none") of.set(part.starter, [...(of.get(part.starter) ?? []), one.id])
+      }
+      starters = { doc, of }
+    }
+    return starters.of.get(tendy) ?? []
+  }
+
   const waitsOn = (tendy: TendyId): WorkState | null => {
     if (conversations.of(tendy)?.background() === "running") return { kind: "waits", forStep: BACKGROUND_WORK }
-    const started = alive().filter((one) => {
-      const part = finishingIn(writer.doc(), one.id)
-      return part !== "none" && part.starter === tendy && unfinished(one.id)
+    const started = startedBy(tendy).flatMap((id) => {
+      const one = find(id)
+      return one !== null && one.kind === "live" && unfinished(id) ? [one.name] : []
     })
-    return started.length === 0 ? null : { kind: "waits", forStep: andJoined(started.map((one) => one.name)) }
+    return started.length === 0 ? null : { kind: "waits", forStep: andJoined(started) }
   }
 
   const state = (tendy: TendyId): WorkState => {
@@ -2003,7 +2018,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const entry = live(tendy)
     const conversation = conversations.of(tendy)
     if (!isLive(entry) || conversation === null || launching.has(tendy) || relaunching.has(tendy) || ending.has(tendy) || changing.has(tendy)) return
-    if (state(tendy).kind !== "idle" || !conversation.settled()) return
+    if (turnState(tendy).kind !== "idle" || conversation.background() === "running" || !conversation.settled()) return
     await leave(tendy, conversation.retire(), TEND_HAND, forNewRole)
   }
 

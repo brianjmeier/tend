@@ -1302,6 +1302,33 @@ describe("the roster is kept on the state document", () => {
 })
 
 describe("words relaunch a Tendy with no live run", () => {
+  test("a Tendy whose background work runs is not released, and a Tendy waiting only on a Tendy it started is released and still reads waits", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    b.fake.processes.script("/bun", { kind: "runs" })
+    const lead = await unbriefedUnder(b, b.roster.root()!)
+    const tell = (words: string): Promise<Answer> => b.roster.say({ tendy: lead, words, id: sayOf(words), goes: "now", files: [], pointed: [] }, [])
+    b.program.play([{ kind: "tell", event: { kind: "background", work: "running" } }, { kind: "say", text: "the tests run in the background" }])
+    await tell("run the tests")
+    while (b.roster.state(lead).kind !== "waits") await settle()
+    await b.roster.release(lead)
+    const withBackground = b.ran.live(lead) !== null
+    b.program.play([{ kind: "tell", event: { kind: "background", work: "none" } }, { kind: "say", text: "the tests passed" }])
+    await tell("are the tests done?")
+    await rested(b, lead)
+    const child = startedTendy(await b.roster.start({ name: null, role: BUILDER, parent: lead, brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "starter" }, { kind: "tendy", tendy: lead }, null))
+    const childName = b.roster.lines().find((one) => one.id === child)!.name
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await b.roster.say({ tendy: child, words: "peek at the shelf", id: sayOf("peek at the shelf"), goes: "now", files: [], pointed: [] }, [])
+    await working(b.roster, child)
+    await b.roster.release(lead)
+    await settle()
+    const released = [b.ran.live(lead), b.roster.state(lead)]
+    b.fake.processes.scriptArgs("/bun", [], ENDS)
+    await rested(b, child)
+    await b.stop()
+    expect([withBackground, ...released]).toEqual([true, null, { kind: "waits", forStep: childName }])
+  })
+
   test("a released Tendy's program is stopped and its record kept; its next words launch it again continuing its conversation; a Tendy that is not settled is not released", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.root()!)
