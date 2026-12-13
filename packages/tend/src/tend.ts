@@ -52,8 +52,8 @@ import type { Supervisor } from "./toolkit"
 import type { Startable } from "./role"
 import type { ArchivedEntry, Caller, GatedCall, MadeBy, Over, RecentCall, RefusedCall, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
 import type { ListenerHeld, ListenerSource } from "./work"
-import type { Trouble } from "./trouble"
-import { foreignTool, OFFERED_BY_ITS_TOOLKIT, offersOnlyItsOwn, type Offered } from "./offer"
+import { callsOfTrouble, labelsOfTrouble, RUNS_ONE_TOOL, runsOneTool, type Trouble } from "./trouble"
+import { callsOfOffered, callsRefusal, labelsOfOffered, OFFERED_BY_ITS_TOOLKIT, type Offered, type OfferedCall } from "./offer"
 import type { Describing } from "./describe"
 import type { Fetched } from "./fetched"
 import { REPOSITORY_BY_A_TENDY } from "./repository"
@@ -267,7 +267,7 @@ export type Host = {
   compact(tend: Tend, by: TendyId, keep: string): Promise<Answer>
   ask(tend: Tend, raising: Raising): Promise<Answer>
   revise(tend: Tend, revision: Revision): Promise<Answer>
-  trouble(tend: Tend, by: TendyId, trouble: Trouble): Promise<Answer>
+  trouble(tend: Tend, toolkit: ToolkitId, by: TendyId, trouble: Trouble): Promise<Answer>
   offer(tend: Tend, toolkit: ToolkitId, by: TendyId, choices: readonly Offered[]): Promise<Answer>
   offered(tend: Tend, toolkit: ToolkitId, by: TendyId): readonly Offered[]
   withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
@@ -314,6 +314,7 @@ export type Host = {
   told(tendy: TendyId): Promise<Telling>
   refused(tend: Tend): readonly RefusedCall[]
   supervises(toolkit: ToolkitId): boolean
+  declares(call: CallName): boolean
   calls(tend: Tend, tendy: TendyId): CallsRead
   troubles(tend: Tend): readonly ReportedGroup[]
   openAsks(tend: Tend): readonly Ask[]
@@ -363,6 +364,8 @@ export const FORKED_BY_ITS_TENDY = "a fork carries the conversation of the Tendy
 const WORDS_UNSAID = `a draw says whose words it draws, after its view: "own" when its toolkit made them from the input by its code, "caller" when they are its caller's`
 
 export const NAMED_AFTER_THE_PLACE = "a start takes, after its place, the name the person will know the new Tendy by, or null for a word Tend gives it"
+
+export const OFFERED_SETTLES_NO_QUESTION = "a tool run from an option the person picked acts as the person, yet withdraws and closes no question: the answer settles the question it was picked on, and the person clears others on the card"
 
 export const TROUBLE_SHOWN_BY_ITS_TOOLKIT = "trouble is shown by a toolkit's code, as the Tendy that code acts as: a Tendy's agent asks the person itself, and the person and a supervisor show none"
 
@@ -466,6 +469,10 @@ export const openTend = (opening: Opening): Opened => {
   const store = closedStore(opening.store, ending.signal)
   const act = (verb: () => Promise<Answer>): Promise<Answer> =>
     ending.signal.aborted ? Promise.resolve(refused("gone", CALL_ENDED)) : verb()
+  const ownCalls = (own: ToolkitId, calls: readonly OfferedCall[], labels: readonly (readonly string[])[], verb: () => Promise<Answer>): Promise<Answer> => {
+    const refusing = callsRefusal(own, calls, labels, (tool) => host.declares(tool as CallName))
+    return refusing !== null ? Promise.resolve(refusing) : act(verb)
+  }
   const spelled = <T>(kind: IdKind<T>, text: string, verb: (id: T) => Promise<Answer>): Promise<Answer> =>
     act(() => {
       const parsed = kind.parse(text)
@@ -555,15 +562,11 @@ export const openTend = (opening: Opening): Opened => {
     compact: (keep) => (keep.trim() === "" ? Promise.resolve(refused("invalid", KEEP_SAYS_SOMETHING)) : byATendy(refused("denied", COMPACTED_BY_ITS_TENDY), (by) => host.compact(tend, by, keep))),
     ask: (raising) => notThePerson(PERSON_ASKS_NOBODY, () => act(() => host.ask(tend, raising))),
     revise: (revision) => notThePerson(PERSON_ASKS_NOBODY, () => act(() => host.revise(tend, revision))),
-    trouble: (trouble) => (toolkit === null || caller.kind !== "tendy" ? Promise.resolve(refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT)) : act(() => host.trouble(tend, caller.who.tendy, trouble))),
-    offer: (choices) => {
-      if (toolkit === null || caller.kind !== "tendy") return Promise.resolve(refused("denied", OFFERED_BY_ITS_TOOLKIT))
-      const foreign = foreignTool(toolkit, choices)
-      return foreign !== null ? Promise.resolve(refused("denied", offersOnlyItsOwn(toolkit, foreign))) : act(() => host.offer(tend, toolkit, caller.who.tendy, choices))
-    },
+    trouble: (trouble) => (toolkit === null || caller.kind !== "tendy" ? Promise.resolve(refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT)) : !runsOneTool(trouble) ? Promise.resolve(refused("invalid", RUNS_ONE_TOOL)) : ownCalls(toolkit, callsOfTrouble(trouble), labelsOfTrouble(trouble), () => host.trouble(tend, toolkit, caller.who.tendy, trouble))),
+    offer: (choices) => (toolkit === null || caller.kind !== "tendy" ? Promise.resolve(refused("denied", OFFERED_BY_ITS_TOOLKIT)) : ownCalls(toolkit, callsOfOffered(choices), labelsOfOffered(choices), () => host.offer(tend, toolkit, caller.who.tendy, choices))),
     offered: () => (toolkit === null || caller.kind !== "tendy" ? [] : host.offered(tend, toolkit, caller.who.tendy)),
-    withdraw: (ask, why) => act(() => host.withdraw(tend, ask, why)),
-    close: (ask, why, answeredElsewhere) => act(() => host.close(tend, ask, why, answeredElsewhere)),
+    withdraw: (ask, why) => (madeBy.kind === "offered" ? Promise.resolve(refused("denied", OFFERED_SETTLES_NO_QUESTION)) : act(() => host.withdraw(tend, ask, why))),
+    close: (ask, why, answeredElsewhere) => (madeBy.kind === "offered" ? Promise.resolve(refused("denied", OFFERED_SETTLES_NO_QUESTION)) : act(() => host.close(tend, ask, why, answeredElsewhere))),
     mail: (to, body) => act(() => host.mail(tend, toolkit, to, body)),
     assign: (to, words) => (toolkit === null ? Promise.resolve(refused("denied", ASSIGNED_BY_A_TOOLKIT)) : act(() => host.assign(tend, to, words))),
     draw: (region, view, words) => {

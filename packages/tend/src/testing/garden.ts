@@ -168,8 +168,8 @@ import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../own-acts"
 import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } from "../work"
 import { heldAfter, mayReadAgain, nextReadAt, notShownWords, type HeldRead } from "../source-reads"
 import { boardRefusal, componentCatalogue, ROLES_BOARD_TITLE, startedBoard, startedFrom, startRefusal, startsOf, templateOf, publishedSources, toolkitSources, type KeptStart, type Starts } from "../starts"
-import type { Trouble } from "../trouble"
-import { sameOffered, type Offered } from "../offer"
+import { ANSWER_UNDER_WAY, raisingOf, type CodeRaising, type Trouble } from "../trouble"
+import { sameOffered, type Offered, type OfferedCall } from "../offer"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
 import { describedBy, keptText, pressFoundIn, type Describer, type Describing, type TendyKept } from "../describe"
@@ -565,13 +565,27 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const ownAsks = new Set<AskId>()
   const pageless = (tendy: TendyId, argument: Ask["argument"]): Answer | null => (argument.kind === "page" && (pagesShown.get(`${tendy}\u0000${argument.region}`) ?? null) === null ? refused("invalid", ARGUMENT_WITHOUT_PAGE(argument.region)) : null)
   const openKeyed = (tendy: TendyId, key: string): Ask | undefined => kept.asks.find((one) => one.from === tendy && one.key === key && openAsks.has(one.id) && ownAsks.has(one.id))
-  const raisedId = (tendy: TendyId, trouble: Trouble, askedBy: RaisedAs): AskId => {
+  const raisedId = (tendy: TendyId, raising: CodeRaising, askedBy: RaisedAs): AskId => {
     const id = `ask-${mint()}` as AskId
     openAsks.set(id, { kind: "tendy", tendy })
-    kept.asks.push({ ...trouble, questions: trouble.questions.map(raisedQuestion), argument: { kind: "none" }, id, from: tendy, askedBy, raisedAt: at(), version: 1, changes: [], overdue: false })
+    kept.asks.push({ ...raising, questions: raising.questions.map(raisedQuestion), argument: { kind: "none" }, id, from: tendy, askedBy, raisedAt: at(), version: 1, changes: [], overdue: false })
     return id
   }
-  const raiseAs = (tendy: TendyId, trouble: Trouble, askedBy: RaisedAs): Answer => queued("the person to answer", { kind: "asks", asks: [raisedId(tendy, trouble, askedBy)] })
+  const raiseAs = (tendy: TendyId, raising: CodeRaising, askedBy: RaisedAs): Answer => queued("the person to answer", { kind: "asks", asks: [raisedId(tendy, raising, askedBy)] })
+  type PicksRun = { readonly tendy: TendyId; readonly toolkit: ToolkitId; readonly calls: ReadonlyMap<string, OfferedCall | null> }
+  const picksRun = new Map<AskId, PicksRun>()
+  const answering = new Set<AskId>()
+  const raisedRunning = (tendy: TendyId, toolkit: ToolkitId, trouble: Trouble, askedBy: RaisedAs): AskId => {
+    const id = raisedId(tendy, raisingOf(trouble), askedBy)
+    picksRun.set(id, { tendy, toolkit, calls: new Map(trouble.questions.flatMap((one) => one.options.map((option) => [option.label, option.call] as const))) })
+    return id
+  }
+  const pickRan = async (ask: AskId, label: string): Promise<Answer | null> => {
+    const held = picksRun.get(ask)
+    const call = held?.calls.get(label) ?? null
+    if (held === undefined || call === null) return null
+    return openTend(opening(personCaller(held.tendy), { kind: "offered", toolkit: held.toolkit, by: held.tendy }, memStore(NEVER_BROKEN), null, machineOf(held.tendy))).tend.call(call.tool, call.input)
+  }
   const OFFER_ANSWERED_WITHIN_MS = 24 * 60 * 60 * 1000
   type OfferHeld = { readonly tendy: TendyId; readonly toolkit: ToolkitId; readonly choice: Offered }
   const offeredAsks = new Map<AskId, OfferHeld>()
@@ -580,7 +594,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     key: "proposals",
     holdsUp: null,
     context: "",
-    questions: [{ question: choice.question, options: [choice.yes, choice.no].map((one) => ({ label: one.label, consequence: one.consequence, lean: false, whole: null })), several: false }],
+    questions: [{ question: choice.question, options: [choice.yes, choice.no].map((one) => ({ label: one.label, consequence: one.consequence, lean: false, whole: null, call: one.call })), several: false }],
     wait: { kind: "nothing" },
     answerBy: stampOf(now() + OFFER_ANSWERED_WITHIN_MS),
     field: { kind: "choice" },
@@ -590,18 +604,11 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (sameOffered(held.map(([, one]) => one.choice), choices)) return done("offered", choices.length)
     for (const [ask] of held) {
       offeredAsks.delete(ask)
+      picksRun.delete(ask)
       openAsks.delete(ask)
     }
-    for (const choice of choices) offeredAsks.set(raisedId(tendy, offerTrouble(choice), "proposal"), { tendy, toolkit, choice })
+    for (const choice of choices) offeredAsks.set(raisedRunning(tendy, toolkit, offerTrouble(choice), "proposal"), { tendy, toolkit, choice })
     return done("offered", choices.length)
-  }
-  const offerAnswered = async (ask: AskId, label: string): Promise<Answer | null> => {
-    const held = offeredAsks.get(ask)
-    if (held === undefined) return null
-    const option = label === held.choice.yes.label ? held.choice.yes : held.choice.no
-    const answer = await openTend(opening(personCaller(held.tendy), { kind: "offered", toolkit: held.toolkit, by: held.tendy }, memStore(NEVER_BROKEN), null, machineOf(held.tendy))).tend.call(option.call.tool, option.call.input)
-    if (answer.kind !== "refused") offeredAsks.delete(ask)
-    return answer
   }
   const carryNow = (garden: TendyId, role: string, toolkit: string): Answer => {
     entryOf(garden)
@@ -920,6 +927,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   }
 
   const withdrawNow = (tend: Tend, ask: AskId): Answer => {
+    if (answering.has(ask)) return refused("invalid", ANSWER_UNDER_WAY)
     const raiser = openAsks.get(ask)
     if (raiser !== undefined && sameHand(raiser, tend.caller.who)) {
       openAsks.delete(ask)
@@ -1233,11 +1241,12 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.asks[kept.asks.indexOf(was)] = revised(was, revision, at())
       return queued("the person to answer the changed question", { kind: "asks", asks: [was.id] })
     },
-    trouble: async (_tend, by, trouble) => raiseAs(by, trouble, "tendy"),
+    trouble: async (_tend, toolkit, by, trouble) => queued("the person to answer", { kind: "asks", asks: [raisedRunning(by, toolkit, trouble, "tendy")] }),
     offer: async (_tend, toolkit, by, choices) => offerNow(by, toolkit, choices),
     offered: (_tend, toolkit, by) => offeredOf(by, toolkit).map(([, held]) => held.choice),
     withdraw: async (tend, ask) => withdrawNow(tend, ask),
     close: async (tend, ask, why, answeredElsewhere) => {
+      if (answering.has(ask)) return refused("invalid", ANSWER_UNDER_WAY)
       const raiser = openAsks.get(ask)
       const who = tend.caller.who
       const another = raiser !== undefined && raiser.kind === "tendy" && who.kind !== "tend" && !sameHand(raiser, who)
@@ -1469,6 +1478,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return refusals.filter((one) => seen.has(one.tendy))
     },
     supervises: (toolkit) => (toolkits.get(toolkit)?.supervises ?? null) !== null,
+    declares: (call) => toolAt(call) !== null,
     calls: readCalls,
     troubles: () => [...troubles],
     openAsks: () => kept.asks.filter((one) => openAsks.has(one.id)),
@@ -1788,9 +1798,13 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (!openAsks.has(ask)) return refused({ kind: "unknown", closest: closest(ask, openAsks.keys()) }, `no ask ${ask} is open`)
     const labels = ownLabels(ask)
     if (!labels.includes(label)) return refused("invalid", `${ask} offers ${labels.join(", ")}, not ${label}`)
-    const acted = await offerAnswered(ask, label)
+    if (answering.has(ask)) return refused("invalid", ANSWER_UNDER_WAY)
+    answering.add(ask)
+    const acted = await pickRan(ask, label).finally(() => answering.delete(ask))
     if (acted !== null && acted.kind === "refused") return acted
     openAsks.delete(ask)
+    picksRun.delete(ask)
+    offeredAsks.delete(ask)
     const raised = kept.asks.find((one) => one.id === ask)
     if (raised !== undefined) words.say(raised.from, { line: label, answered: null, at: at(), how: { kind: "answered", ask, context: raised.context, question: raised.questions[0]!.question, options: raised.questions[0]!.options.map((one) => ({ label: one.label, consequence: one.consequence })), picked: [label], words: "", page: raised.argument.kind === "page" ? { kind: "unkept", region: raised.argument.region } : { kind: "none" } } })
     return done("answered", ask)

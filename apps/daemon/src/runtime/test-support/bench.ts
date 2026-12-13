@@ -329,7 +329,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     life: life.signal,
   })
   const refusedHeld: InName = { answering: async (ask, chose) => takenOf(await refusals.answering(ask, chose.flatMap((one) => one.labels))), clearing: (ask) => refusals.cleared(ask), ended: () => {} }
-  const offers = toolkitOffers({ pick: (garden, toolkit, call, input) => calls.pickOffered(garden, toolkit, call, input), alive: (tendy) => getTendy(roster.roster(), tendy) !== null, changed: (tendy) => proposals.changed(tendy) })
+  const offers = toolkitOffers({ pick: (garden, toolkit, call) => calls.pickOffered(garden, toolkit, call), alive: (tendy) => getTendy(roster.roster(), tendy) !== null, changed: (tendy) => proposals.changed(tendy) })
   const proposals = openProposals({
     sources: [offers.source],
     asks: () => asking,
@@ -342,7 +342,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     report,
   })
   const typed = secretHandles(world)
-  const askOpening = await openAsks({ world, writer, lookup, mail: send, hold: (tendy, garden, id, words) => typed.hold({ tendy, garden, id }, words), picked: (tendy, picks, at) => talks.picked(tendy, picks, at), resume: (tendy) => roster.resume(tendy, PERSON), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, wakes: () => null, inName: { proposal: proposals, safety: refusedHeld, reminder: refusedHeld }, report, life: life.signal })
+  const askOpening = await openAsks({ world, writer, lookup, mail: send, hold: (tendy, garden, id, words) => typed.hold({ tendy, garden, id }, words), picked: (tendy, picks, at) => talks.picked(tendy, picks, at), resume: (tendy) => roster.resume(tendy, PERSON), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, wakes: () => null, pick: (tendy, toolkit, call) => calls.pickOffered(tendy, toolkit, call), inName: { proposal: proposals, safety: refusedHeld, reminder: refusedHeld }, report, life: life.signal })
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
   asking = asks
@@ -458,7 +458,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     onMachine: (_machine, within, call, input, signal) => calls.run(within, call, input, signal),
     proxied: async () => refused("unreachable", "no MCP server is proxied on this bench"),
     give: async () => refused("unreachable", "no file is given in this test"),
-    raiseOn: (owner, trouble) => asks.raiseAs(owner, trouble, "tendy"),
+    raiseOn: (toolkit, owner, trouble) => asks.raiseFor(toolkit, owner, trouble),
     offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
     offered: (toolkit, by) => offers.offered(toolkit, by),
     troubles: () => [...troubles],

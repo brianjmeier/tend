@@ -85,6 +85,9 @@ const bench = async (names: readonly string[]): Promise<Bench> => {
     programAsks: (async function* () {})(),
     wakes: () => null,
     touched: () => {},
+    pick: async () => {
+      throw new Error("no option on a proposals card names a tool")
+    },
     inName: { proposal: proposals, safety: proposals, reminder: proposals },
     report: (what) => {
       reported.push(what)

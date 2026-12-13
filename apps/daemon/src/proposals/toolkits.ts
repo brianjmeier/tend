@@ -1,7 +1,7 @@
-import type { Answer, Json, TendyId } from "../../../../packages/protocol/src/index"
+import type { Answer, TendyId } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
 import type { ToolkitId } from "../../../../packages/tend/src/ids"
-import { sameOffered, type Offered, type OfferedOption } from "../../../../packages/tend/src/offer"
+import { sameOffered, type Offered, type OfferedCall, type OfferedOption } from "../../../../packages/tend/src/offer"
 import { decidedBy, type Choice, type Source } from "./index"
 
 export type ToolkitOffers = {
@@ -11,7 +11,7 @@ export type ToolkitOffers = {
 }
 
 export type ToolkitOffersOptions = {
-  readonly pick: (garden: TendyId, toolkit: ToolkitId, call: string, input: Json) => Promise<Answer>
+  readonly pick: (garden: TendyId, toolkit: ToolkitId, call: OfferedCall) => Promise<Answer>
   readonly alive: (tendy: TendyId) => boolean
   readonly changed: (tendy: TendyId) => Promise<void>
 }
@@ -47,7 +47,7 @@ export const toolkitOffers = ({ pick, alive, changed }: ToolkitOffersOptions): T
 
   const ran = async (tendy: TendyId, toolkit: ToolkitId, option: OfferedOption): Promise<Answer> => {
     if (!alive(tendy)) return done("ended", tendy)
-    return pick(tendy, toolkit, option.call.tool, option.call.input)
+    return pick(tendy, toolkit, option.call)
   }
 
   const choiceOf = (tendy: TendyId, toolkit: ToolkitId, choice: Offered): Choice => ({

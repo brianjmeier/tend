@@ -1,15 +1,17 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { TEND_HAND, AskId, pickedReply, RegionId, RoleId, SettingId, TendyId, type Answer, type AnswerPick, type Answering, type Ask, type Hand, type Json, type KeptReply, type Revision } from "../../../../packages/protocol/src/index"
+import { PERSON, TEND_HAND, AskId, pickedReply, RegionId, RoleId, SettingId, TendyId, ToolkitId, type Answer, type AnswerPick, type AskOption, type Answering, type Ask, type Hand, type Json, type KeptReply, type Revision } from "../../../../packages/protocol/src/index"
 import { answerRefusal } from "../../../../packages/programs/src/asking"
 import { askedId, type AskAnswer, type Asked, type AskTaken, type TakenBack, type TendyTurnEvent } from "../../../../packages/programs/src/index"
-import { done, refused } from "../../../../packages/tend/src/answers"
+import { done, refusal, refused } from "../../../../packages/tend/src/answers"
+import type { OfferedCall } from "../../../../packages/tend/src/offer"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
+import { ANSWER_UNDER_WAY, type Trouble } from "../../../../packages/tend/src/trouble"
 import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import { openWriter, parsePartKey, type PartKey, type Writer } from "../state/index"
-import { ASKS_KEPT, hiddenAnswer, IN_THEIR_WORDS, openAsks, PAST_DEADLINE, SAID_INSTEAD, STARTED_AGAIN, TAKEN_BACK, takenOf, type Asks, type AsksOptions, type InName } from "./index"
+import { ASKS_KEPT, hiddenAnswer, type AnswerRead, IN_THEIR_WORDS, openAsks, PAST_DEADLINE, SAID_INSTEAD, STARTED_AGAIN, TAKEN_BACK, takenOf, type Asks, type AsksOptions, type InName } from "./index"
 
 const MAC = parseMachineId("mac") as MachineId
 const BUILDER = RoleId.spelled("builder")
@@ -97,6 +99,8 @@ type Bench = {
   readonly touches: () => number
   readonly kept: { readonly tendy: TendyId; readonly picks: readonly AnswerPick[] }[]
   readonly resumed: TendyId[]
+  readonly picked: { readonly tendy: TendyId; readonly toolkit: ToolkitId; readonly call: OfferedCall }[]
+  readonly runs: (() => Promise<Answer>)[]
 }
 
 const UNHELD: InName = { answering: async () => takenOf(null), clearing: () => {}, ended: () => {} }
@@ -110,9 +114,11 @@ const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["ma
   const kept: Bench["kept"] = []
   const resumed: TendyId[] = []
   const held: Bench["held"] = []
-  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, hold: (tendy, garden, id, words) => { held.push({ tendy, garden, id, words }); return `secret-${held.length}` }, picked: async (tendy, picks) => { kept.push({ tendy, picks }) }, resume: async (tendy) => { resumed.push(tendy); return done("resumed", tendy) }, holdsPage: (tendy, region) => tendy === FERN.id && region === "notes", pageWords: () => null, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, wakes, inName: { proposal: UNHELD, safety: UNHELD, reminder: UNHELD }, report: (what) => { reported.push(what) }, life: life.signal })
+  const picked: Bench["picked"] = []
+  const runs: (() => Promise<Answer>)[] = []
+  const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, hold: (tendy, garden, id, words) => { held.push({ tendy, garden, id, words }); return `secret-${held.length}` }, picked: async (tendy, picks) => { kept.push({ tendy, picks }) }, resume: async (tendy) => { resumed.push(tendy); return done("resumed", tendy) }, holdsPage: (tendy, region) => tendy === FERN.id && region === "notes", pageWords: () => null, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, wakes, pick: async (tendy, toolkit, call) => { picked.push({ tendy, toolkit, call }); return (runs.shift() ?? (async () => done("ran", call.tool)))() }, inName: { proposal: UNHELD, safety: UNHELD, reminder: UNHELD }, report: (what) => { reported.push(what) }, life: life.signal })
   if (made.kind === "refused") throw new Error(made.why)
-  return { fake, programs: heard, roster, writer: writing.writer, asks: made.asks, touches: () => touched, kept, resumed, held }
+  return { fake, programs: heard, roster, writer: writing.writer, asks: made.asks, touches: () => touched, kept, resumed, held, picked, runs }
 }
 
 const bench = async (mail: AsksOptions["mail"]): Promise<Bench> => opened(fakeWorld(FAKE_START), fakeRoster([FERN, MOSS]), mail)
@@ -724,6 +730,78 @@ describe("what is kept", () => {
     expect(second.asks.open().map((ask) => ask.id)).toEqual([open])
     expect([beforeResume, mail.sent.map((one) => [one.to, one.key])]).toEqual([0, [[MOSS.id, `ask-answer-${answeredId}`]]])
     expect(partOf(second.writer, answeredId)).toMatchObject({ state: { kind: "answered", letter: { handed: true } } })
+  })
+})
+
+describe("trouble a toolkit's code shows, whose options may run its own tools", () => {
+  const SHELF = ToolkitId.spelled("shelf")
+  const NIGHTLY: OfferedCall = { tool: "shelf.nightly", input: { at: "midnight" } }
+
+  const troubleOf = (from: RosterEntry): Trouble => {
+    const { id: _id, from: _from, askedBy: _askedBy, version: _version, changes: _changes, overdue: _overdue, argument: _argument, raisedAt: _raisedAt, questions, ...rest } = askOf(from, BLOCKS)
+    return { ...rest, questions: questions.map(({ ownWords: _ownWords, settings: _settings, ...one }) => ({ ...one, options: one.options.map((option, at) => ({ ...option, call: at === 0 ? NIGHTLY : null })) })) }
+  }
+
+  test("after a restart on the same state, the option the person picks runs its tool for the Tendy it was raised as; a refused run leaves the ask open saying why, and the answer then goes to the Tendy as any other", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const roster = fakeRoster([FERN, MOSS])
+    const first = await opened(fake, roster, recording().send)
+    const id = idOf(await first.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN)))
+    const listed = first.asks.open().map((ask) => ask.questions[0]!.options)
+    await first.asks.stop()
+    await first.writer.close()
+    const mailer = recording()
+    const second = await opened(fake, roster, mailer.send)
+    second.runs.push(async () => refused("invalid", "the shelf is jammed"))
+    const jammed = await second.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly", "")] })
+    const stillOpen = second.asks.open().map((ask) => ask.id)
+    const hourly = await second.asks.answer({ ask: id, version: 1, replies: [pickedReply("Hourly", "")] })
+    await settle()
+    const expected: [readonly (readonly AskOption[])[], AnswerRead, readonly AskId[], AnswerRead["kind"], Bench["picked"], readonly TendyId[]] = [
+      [askOf(FERN, BLOCKS).questions[0]!.options],
+      { kind: "refused", refusal: refusal("invalid", "the shelf is jammed") },
+      [id],
+      "answered",
+      [{ tendy: FERN.id, toolkit: SHELF, call: NIGHTLY }],
+      [FERN.id],
+    ]
+    expect([listed, jammed, stillOpen, hourly.kind, second.picked, mailer.sent.map((one) => one.to)]).toEqual(expected)
+  })
+
+  test("a picked tool that settles asks while it runs never waits on the answer it runs for: the ask it answers is settled by nobody else meanwhile, so the Tendy hears what the person picked", async () => {
+    const mailer = recording()
+    const b = await bench(mailer.send)
+    const id = idOf(await b.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN)))
+    const other = idOf(await b.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN)))
+    const meanwhile: (AnswerRead | Answer)[] = []
+    b.runs.push(async () => {
+      meanwhile.push(await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Hourly", "")] }))
+      meanwhile.push(await b.asks.close(handOf(MOSS), other, "the shelf is done", null))
+      meanwhile.push(await b.asks.withdraw(PERSON, id, ""))
+      meanwhile.push(await b.asks.close(handOf(MOSS), id, "the shelf is done", null))
+      return done("ran", "shelf.nightly")
+    })
+    const answered = await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly", "")] })
+    await settle()
+    const underWay = { kind: "refused", refusal: refusal("invalid", ANSWER_UNDER_WAY) }
+    expect([answered.kind, meanwhile, b.asks.open(), mailer.sent.map((one) => [one.to, one.key])]).toEqual([
+      "answered",
+      [underWay, done("closed", other), underWay, underWay],
+      [],
+      [
+        [FERN.id, `ask-closed-${other}`],
+        [FERN.id, `ask-answer-${id}`],
+      ],
+    ])
+  })
+
+  test("a pick after the Tendy it was raised as ended runs nothing", async () => {
+    const b = await bench(recording().send)
+    const id = idOf(await b.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN)))
+    b.roster.remove(FERN.id)
+    await settle()
+    const answered = await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly", "")] })
+    expect([answered.kind, b.picked]).toEqual(["refused", []])
   })
 })
 

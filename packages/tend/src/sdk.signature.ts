@@ -331,7 +331,7 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["Toolkit", 38, "61a05318b2844f47"],
   ["ToolkitDeclaration", 38, "83c38e1d8f1be096"],
   ["ToolkitId", 23, "bd6027a368779aa8"],
-  ["Trouble", 23, "516bc88ff8a9ffce"],
+  ["Trouble", 31, "200a4d6135759d91"],
   ["TroublesRead", 23, "07a9bd31688814ad"],
   ["View", 23, "8ed6fc676522044c"],
   ["Waiting", 23, "e41c1c490eaea5f6"],

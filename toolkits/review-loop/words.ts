@@ -14,8 +14,8 @@ export const reviewerGoneTrouble = (name: string, tendy: string, now: number): T
     {
       question: `What should ${name} do?`,
       options: [
-        { label: "Hand it in again", consequence: `${name} hands its work in again, and its Reviewer reads it.`, lean: true, whole: null },
-        { label: "Go on unreviewed", consequence: `${name} carries on, and no review starts.`, lean: false, whole: null },
+        { label: "Hand it in again", consequence: `${name} hands its work in again, and its Reviewer reads it.`, lean: true, whole: null, call: null },
+        { label: "Go on unreviewed", consequence: `${name} carries on, and no review starts.`, lean: false, whole: null, call: null },
       ],
       several: false,
     },
@@ -35,8 +35,8 @@ export const roundsTrouble = (name: string, tendy: string, now: number): Trouble
     {
       question: `What should ${name} do?`,
       options: [
-        { label: "Wait for me", consequence: `${name} waits while you read its work yourself.`, lean: true, whole: null },
-        { label: "Go on unreviewed", consequence: `${name} carries on, and no review starts.`, lean: false, whole: null },
+        { label: "Wait for me", consequence: `${name} waits while you read its work yourself.`, lean: true, whole: null, call: null },
+        { label: "Go on unreviewed", consequence: `${name} carries on, and no review starts.`, lean: false, whole: null, call: null },
       ],
       several: false,
     },
@@ -61,7 +61,7 @@ export const landsByYouTrouble = (url: string, number: number, head: string, rea
   questions: [
     {
       question: `Who clears what holds ${url}?`,
-      options: [{ label: "I do it", consequence: `You clear each one, and Tend merges ${url} once nothing else holds it.`, lean: true, whole: null }],
+      options: [{ label: "I do it", consequence: `You clear each one, and Tend merges ${url} once nothing else holds it.`, lean: true, whole: null, call: null }],
       several: false,
     },
   ],
@@ -86,8 +86,8 @@ export const builderEndedTrouble = (url: string, number: number, head: string, a
     {
       question: `What becomes of ${url}?`,
       options: [
-        { label: "I merge it", consequence: `You merge it at ${url}, and the board reads it landed once GitHub has merged it.`, lean: true, whole: null },
-        { label: "Leave it", consequence: `It stays open and unmerged, and Tend asks nothing more about it at this head.`, lean: false, whole: null },
+        { label: "I merge it", consequence: `You merge it at ${url}, and the board reads it landed once GitHub has merged it.`, lean: true, whole: null, call: null },
+        { label: "Leave it", consequence: `It stays open and unmerged, and Tend asks nothing more about it at this head.`, lean: false, whole: null, call: null },
       ],
       several: false,
     },
@@ -134,7 +134,7 @@ export const waitClosedTrouble = (key: string, closed: string, how: Unlanded, no
   questions: [
     {
       question: `What becomes of ${key}?`,
-      options: [{ label: "I do it", consequence: `${key} starts no Builder by itself: you tell this garden's Tendy to start it or drop it.`, lean: true, whole: null }],
+      options: [{ label: "I do it", consequence: `${key} starts no Builder by itself: you tell this garden's Tendy to start it or drop it.`, lean: true, whole: null, call: null }],
       several: false,
     },
   ],

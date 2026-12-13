@@ -612,7 +612,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const home = roster.root()
     return snoozeRoleOf(home === null ? null : settings.read(home, SNOOZE_ROLE))
   }, fyi: (to, body) => letters.fyi(TEND_HAND, to, body), mail: toldByTend, own: (what, work) => ownTask(runtime.scope("runs"), what, report, work), proposed: (tendy) => proposals.later(tendy), report })
-  const offers = toolkitOffers({ pick: (garden, toolkit, call, input) => running.pickOffered(garden, toolkit, call, input), alive: (tendy) => getTendy(roster.roster(), tendy) !== null, changed: (tendy) => proposals.changed(tendy) })
+  const offers = toolkitOffers({ pick: (garden, toolkit, call) => running.pickOffered(garden, toolkit, call), alive: (tendy) => getTendy(roster.roster(), tendy) !== null, changed: (tendy) => proposals.changed(tendy) })
   const proposals = openProposals({
     sources: [deletionsProposed(roster), namesProposed(roster), snoozing.proposals, (tendy) => changing.choices(tendy), regionsProposed(layouts, gardensHere), offers.source],
     asks: () => asking,
@@ -646,6 +646,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     programAsks,
     wakes: (tendy) => snoozing.wakes(tendy),
     touched: changes.touch,
+    pick: (tendy, toolkit, call) => running.pickOffered(tendy, toolkit, call),
     inName: { proposal: proposals, safety: refusedHeld, reminder: refusedHeld },
     report,
     life: life.signal,
@@ -793,7 +794,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       const entry = getTendy(roster.roster(), tendy)
       return entry === null ? refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept on ${machine}, so it gives nothing from here`) : given.give(tendy, entry.name, path, label)
     },
-    raiseOn: (owner, trouble) => asks.raiseAs(owner, trouble, "tendy"),
+    raiseOn: (toolkit, owner, trouble) => asks.raiseFor(toolkit, owner, trouble),
     offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
     offered: (toolkit, by) => offers.offered(toolkit, by),
     troubles: () => troubleGroups(),

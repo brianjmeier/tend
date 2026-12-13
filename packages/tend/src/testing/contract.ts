@@ -43,8 +43,9 @@ import {
 import { isRecord, INLINE_BYTES, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type AgainAnswer, type ThreadId, type View, type Erased, type CardPlace, ARGUMENT_WITHOUT_PAGE } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
-import { nobodyRuled, notPinnedWords, notReadWords, noWorktreeWords, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, ASSIGNED_BY_A_TOOLKIT, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords, unseenCommentWords } from "../tend"
-import { offersOnlyItsOwn, type Offered } from "../offer"
+import { nobodyRuled, notPinnedWords, notReadWords, noWorktreeWords, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, ASSIGNED_BY_A_TOOLKIT, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, OFFERED_SETTLES_NO_QUESTION, unseenBoardWords, unseenCommentWords } from "../tend"
+import { labelledTwiceWords, noSuchToolWords, offersOnlyItsOwn, type Offered } from "../offer"
+import { ANSWER_UNDER_WAY, RUNS_ONE_TOOL } from "../trouble"
 import { ROLES_CARRY_TITLE } from "../holding"
 import type { FakeHttp, FakeProcesses } from "../../../world/src/fake"
 import { TIP, type Branch, type CommitId, type Push, type ReadingAt, type RefName } from "../../../world/src/index"
@@ -2626,7 +2627,7 @@ export const handing = (make: MakeBench): void => {
       key: "locked-shelf",
       holdsUp: "the job on the shelf",
       context: "The job's shelf is locked.",
-      questions: [{ question: "Unlock the shelf?", options: [{ label: "Unlock it", consequence: "The job goes on.", lean: true, whole: null }, { label: "Leave it", consequence: "The job waits.", lean: false, whole: null }], several: false }],
+      questions: [{ question: "Unlock the shelf?", options: [{ label: "Unlock it", consequence: "The job goes on.", lean: true, whole: null, call: null }, { label: "Leave it", consequence: "The job waits.", lean: false, whole: null, call: null }], several: false }],
       wait: { kind: "blocks" },
       answerBy: "2030-01-01T00:00:00.000Z",
       field: { kind: "choice" },
@@ -2637,7 +2638,37 @@ export const handing = (make: MakeBench): void => {
       yes: { label: "Clear it", consequence: "The shelf is cleared.", call: { tool: "chore.clear", input: {} } },
       no: { label: "Leave it", consequence: "The shelf stays as it is.", call: { tool: "chore.leave", input: {} } },
     }
+    const CLUTTERED: Trouble = {
+      ...STUCK,
+      key: "cluttered-shelf",
+      context: "The shelf is cluttered.",
+      questions: [
+        {
+          question: "Clear the cluttered shelf?",
+          options: [
+            { label: "Clear it", consequence: "The shelf is cleared.", lean: true, whole: null, call: { tool: "chore.clear", input: {} } },
+            { label: "Jam it", consequence: "The shelf door jams.", lean: false, whole: null, call: { tool: "chore.jam", input: {} } },
+            { label: "Leave it", consequence: "The shelf stays as it is.", lean: false, whole: null, call: null },
+          ],
+          several: false,
+        },
+      ],
+    }
+    const JAMMED_SHELF = "the shelf door jammed, so nothing was cleared"
+    const SHUTTING: Trouble = {
+      ...STUCK,
+      key: "shut-shelf",
+      context: "The shelf is open.",
+      questions: [{ question: "Shut the shelf?", options: [{ label: "Shut it", consequence: "The shelf is shut, and this question with it.", lean: true, whole: null, call: { tool: "chore.shut", input: {} } }], several: false }],
+    }
+    const TWICE: Trouble = { ...CLUTTERED, key: "twice", questions: [CLUTTERED.questions[0]!, { ...CLUTTERED.questions[0]!, question: "And the top shelf?" }] }
+    const MISSING: Trouble = { ...CLUTTERED, key: "missing", questions: [{ ...CLUTTERED.questions[0]!, options: [{ ...CLUTTERED.questions[0]!.options[0]!, call: { tool: "chore.vanish", input: {} } }] }] }
+    const TWIN: Trouble = { ...CLUTTERED, key: "twin", questions: [{ ...CLUTTERED.questions[0]!, options: [CLUTTERED.questions[0]!.options[0]!, { ...CLUTTERED.questions[0]!.options[1]!, label: "Clear it" }] }] }
+    const WAITING: Trouble = { ...STUCK, key: "waiting-shelf", context: "The shelf is slow.", questions: [{ question: "Wait for the shelf?", options: [{ label: "Wait for it", consequence: "The shelf is waited for.", lean: true, whole: null, call: { tool: "chore.slow", input: {} } }, { label: "Leave it", consequence: "The shelf stays as it is.", lean: false, whole: null, call: null }], several: false }] }
+    const waiting = { entered: (): void => undefined, released: Promise.resolve() }
     const cleared: string[] = []
+    const shutting: AskId[] = []
+    const shut: Answer[] = []
 
     const chore = defineToolkit({
       id: "chore",
@@ -2656,6 +2687,38 @@ export const handing = (make: MakeBench): void => {
       tools: {
         trouble: { says: "Shows trouble to the caller.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(STUCK) },
         offer: { says: "Offers the person to clear the shelf.", input: {}, onlyReads: false, call: async (tend) => tend.offer([SHELF_CHOICE]) },
+        troubleRuns: { says: "Shows trouble whose options run the toolkit's own tools.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(CLUTTERED) },
+        troubleOthers: { says: "Shows trouble whose option runs a tool of another toolkit.", input: {}, onlyReads: false, call: async (tend) => tend.trouble({ ...CLUTTERED, questions: [{ ...CLUTTERED.questions[0]!, options: [{ ...CLUTTERED.questions[0]!.options[0]!, call: { tool: "crew.start", input: {} } }] }] }) },
+        jam: { says: "Jams the shelf door.", input: {}, onlyReads: false, call: async () => refused("invalid", JAMMED_SHELF) },
+        troubleShuts: { says: "Shows trouble whose option shuts the shelf and closes the question it was asked by.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(SHUTTING) },
+        troubleTwice: { says: "Shows trouble of two questions whose options run tools.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(TWICE) },
+        troubleSeveral: { says: "Shows trouble of several picks whose options run tools.", input: {}, onlyReads: false, call: async (tend) => tend.trouble({ ...CLUTTERED, key: "several", questions: [{ ...CLUTTERED.questions[0]!, several: true }] }) },
+        troubleMissing: { says: "Shows trouble whose option names a tool the toolkit lacks.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(MISSING) },
+        offerMissing: { says: "Offers the person a tool the toolkit lacks.", input: {}, onlyReads: false, call: async (tend) => tend.offer([{ ...SHELF_CHOICE, no: { ...SHELF_CHOICE.no, call: { tool: "chore.vanish", input: {} } } }]) },
+        troubleWaits: { says: "Shows trouble whose option runs a slow tool.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(WAITING) },
+        slow: {
+          says: "Waits on the shelf until the test lets it go.",
+          input: {},
+          onlyReads: false,
+          call: async () => {
+            waiting.entered()
+            await waiting.released
+            return done("waited", true)
+          },
+        },
+        troubleTwin: { says: "Shows trouble of two options labelled alike that run different tools.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(TWIN) },
+        offerTwin: { says: "Offers the person two options labelled alike.", input: {}, onlyReads: false, call: async (tend) => tend.offer([{ ...SHELF_CHOICE, no: { ...SHELF_CHOICE.no, label: SHELF_CHOICE.yes.label } }]) },
+        offerShut: { says: "Offers the person to shut the shelf.", input: {}, onlyReads: false, call: async (tend) => tend.offer([{ ...SHELF_CHOICE, question: "Shut the shelf?", yes: { ...SHELF_CHOICE.yes, call: { tool: "chore.shut", input: {} } } }]) },
+        shut: {
+          says: "Shuts the shelf, and closes the question it was asked by.",
+          input: {},
+          onlyReads: false,
+          call: async (tend) => {
+            for (const ask of shutting) shut.push(await tend.withdraw(ask, "the shelf is shut"))
+            cleared.push("shut")
+            return done("shut", true)
+          },
+        },
         offerOthers: { says: "Offers the person a tool of another toolkit.", input: {}, onlyReads: false, call: async (tend) => tend.offer([{ ...SHELF_CHOICE, yes: { ...SHELF_CHOICE.yes, call: { tool: "crew.start", input: {} } } }]) },
         held: { says: "Reads back what the toolkit offers the person.", input: {}, onlyReads: true, call: async (tend) => done("offered", tend.offered().map((one) => one.question)) },
         withdraw: { says: "Offers the person nothing.", input: {}, onlyReads: false, call: async (tend) => tend.offer([]) },
@@ -2672,7 +2735,15 @@ export const handing = (make: MakeBench): void => {
       },
     })
 
-    const roles = [plain("lead", ["chore.trouble", "chore.offer", "chore.offerOthers", "chore.held", "chore.withdraw"])]
+    const roles = [plain("lead", ["chore.trouble", "chore.troubleRuns", "chore.troubleOthers", "chore.troubleShuts", "chore.troubleTwice", "chore.troubleSeveral", "chore.troubleMissing", "chore.troubleTwin", "chore.troubleWaits", "chore.offer", "chore.offerOthers", "chore.offerMissing", "chore.offerShut", "chore.offerTwin", "chore.held", "chore.withdraw"])]
+    const answeredOf = async (tend: Tend): Promise<readonly string[] | string> => {
+      const told = await tend.told(tendyOf(tend))
+      return told.kind === "told" ? told.told.said.filter((line) => line.how.kind === "answered").map((line) => line.line) : told.refusal.why
+    }
+    const openOf = (tend: Tend): readonly AskId[] => {
+      const open = tend.openAsks()
+      return open.kind === "asks" ? open.asks.map((one) => one.ask) : []
+    }
     const turnsOf = (tend: Tend, tendy: TendyId): number | null => getTendy(tend.roster(), tendy)?.turns ?? null
 
     test("trouble a toolkit's code shows is raised as a question of the Tendy that code acts as, as its own, and waits on the person without waking that Tendy's agent or showing a row on its board", async () => {
@@ -2683,6 +2754,92 @@ export const handing = (make: MakeBench): void => {
       await b.advance(0)
       const raised = b.asks().filter((ask) => ask.context === STUCK.context).map((ask) => [ask.from, ask.askedBy])
       expect([answer.kind === "refused", raised, b.noted(tendyOf(lead)), turnsOf(lead, tendyOf(lead))]).toEqual([false, [[tendyOf(lead), "tendy"]], [], before])
+    })
+
+    test("an option of the trouble a toolkit's code shows may name one of that toolkit's own tools, which runs as the person, marked as offered, when the person picks it", async () => {
+      cleared.length = 0
+      const b = await make([chore], roles)
+      const lead = await b.wear("lead")
+      const shown = await lead.call("chore.troubleRuns", {})
+      await b.advance(0)
+      const asked = b.asks().filter((ask) => ask.context === CLUTTERED.context)
+      const picked = await b.answer(asked[0]!.id, "Clear it")
+      expect([shown.kind === "refused", asked.map((ask) => [ask.from, ask.askedBy]), picked.kind === "refused", cleared, await answeredOf(lead)]).toEqual([false, [[tendyOf(lead), "tendy"]], false, ["person offered"], ["Clear it"]])
+    })
+
+    test("a picked option's tool runs as the person yet clears no question, not even the one it answers, which the answer then settles: the same holds for an offered choice", async () => {
+      cleared.length = 0
+      shutting.length = 0
+      shut.length = 0
+      const b = await make([chore], roles)
+      const lead = await b.wear("lead")
+      await lead.call("chore.troubleShuts", {})
+      await lead.call("chore.offerShut", {})
+      await b.advance(0)
+      const trouble = b.asks().find((one) => one.context === SHUTTING.context)!.id
+      const offer = b.asks().find((one) => one.questions.some((question) => question.question === "Shut the shelf?") && one.id !== trouble)!.id
+      const answering = async (ask: AskId, label: string): Promise<Answer> => {
+        shutting.splice(0, shutting.length, ask)
+        return b.answer(ask, label)
+      }
+      const answered = [await answering(trouble, "Shut it"), await answering(offer, "Clear it")]
+      const open = openOf(lead).filter((one) => one === trouble || one === offer)
+      expect([answered.map((one) => one.kind), shut, cleared, open, await answeredOf(lead)]).toEqual([["done", "done"], [refused("denied", OFFERED_SETTLES_NO_QUESTION), refused("denied", OFFERED_SETTLES_NO_QUESTION)], ["shut", "shut"], [], ["Shut it", "Clear it"]])
+    })
+
+    test("while a picked option's tool runs, the question it answers takes no other answer and is closed by no Tendy, and then the answer settles it", async () => {
+      cleared.length = 0
+      const b = await make([chore], roles)
+      const lead = await b.wear("lead")
+      const other = await b.wear("lead")
+      await lead.call("chore.troubleWaits", {})
+      await b.advance(0)
+      const ask = b.asks().find((one) => one.context === WAITING.context)!.id
+      const entered = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<void>()
+      waiting.entered = entered.resolve
+      waiting.released = release.promise
+      const answering = b.answer(ask, "Wait for it")
+      await entered.promise
+      const meanwhile = [await b.answer(ask, "Leave it"), await other.close(ask, "the shelf is done", null)]
+      release.resolve()
+      expect([meanwhile, (await answering).kind, openOf(lead).includes(ask), await answeredOf(lead)]).toEqual([[refused("invalid", ANSWER_UNDER_WAY), refused("invalid", ANSWER_UNDER_WAY)], "done", false, ["Wait for it"]])
+    })
+
+    test("trouble and offered choices that run tools label each option once, so the person knows which tool a label runs", async () => {
+      const b = await make([chore], roles)
+      const lead = await b.wear("lead")
+      expect([await lead.call("chore.troubleTwin", {}), await lead.call("chore.offerTwin", {})]).toEqual([refused("invalid", labelledTwiceWords("Clear it")), refused("invalid", labelledTwiceWords("Clear it"))])
+    })
+
+    test("trouble whose options name tools asks one question of one pick, so an answer runs one tool or none", async () => {
+      const b = await make([chore], roles)
+      const lead = await b.wear("lead")
+      expect([await lead.call("chore.troubleTwice", {}), await lead.call("chore.troubleSeveral", {})]).toEqual([refused("invalid", RUNS_ONE_TOOL), refused("invalid", RUNS_ONE_TOOL)])
+    })
+
+    test("trouble and offered choices name only tools their toolkit declares, and a name it lacks is refused when shown, naming it", async () => {
+      const b = await make([chore], roles)
+      const lead = await b.wear("lead")
+      expect([await lead.call("chore.troubleMissing", {}), await lead.call("chore.offerMissing", {})]).toEqual([refused("invalid", noSuchToolWords("chore", "chore.vanish")), refused("invalid", noSuchToolWords("chore", "chore.vanish"))])
+    })
+
+    test("a picked option whose tool refuses leaves the trouble waiting on the person, saying why, and an option that names no tool runs nothing", async () => {
+      cleared.length = 0
+      const b = await make([chore], roles)
+      const lead = await b.wear("lead")
+      await lead.call("chore.troubleRuns", {})
+      await b.advance(0)
+      const ask = b.asks().find((one) => one.context === CLUTTERED.context)!.id
+      const jammed = await b.answer(ask, "Jam it")
+      const left = await b.answer(ask, "Leave it")
+      expect([jammed, left.kind === "refused", cleared]).toEqual([refused("invalid", JAMMED_SHELF), false, []])
+    })
+
+    test("trouble names only its toolkit's own tools on its options", async () => {
+      const b = await make([chore], roles)
+      const lead = await b.wear("lead")
+      expect(await lead.call("chore.troubleOthers", {})).toEqual(refused("denied", offersOnlyItsOwn("chore", "crew.start")))
     })
 
     test("choices a toolkit's code offers are asked of the person in the name of the Tendy that code acts as, and the option the person picks runs its tool as the person, marked as offered", async () => {

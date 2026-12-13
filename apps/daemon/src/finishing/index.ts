@@ -3,7 +3,7 @@ import type { TurnEvent, TurnEvents } from "../../../../packages/programs/src/in
 import { resultCallsWords } from "../../../../packages/tend/src/holding"
 import type { CallName } from "../../../../packages/tend/src/ids"
 import { getTendy, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
-import type { Trouble } from "../../../../packages/tend/src/trouble"
+import type { CodeRaising } from "../../../../packages/tend/src/trouble"
 import { stampOf, type Clock } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 import { isOver, type Finishing } from "../tendies/finishing"
@@ -16,7 +16,7 @@ export type FinishingOptions = {
   readonly keep: (tendy: TendyId, finishing: Finishing) => Promise<void>
   readonly send: (to: TendyId, words: string, key: string) => Promise<Answer>
   readonly owes: (entry: RosterEntry) => readonly CallName[]
-  readonly raise: (tendy: TendyId, trouble: Trouble) => Promise<Answer>
+  readonly raise: (tendy: TendyId, trouble: CodeRaising) => Promise<Answer>
   readonly clock: Pick<Clock, "now">
   readonly own: (what: string, work: (signal: AbortSignal) => Promise<void>) => void
   readonly report: Report
@@ -39,7 +39,7 @@ export const idleReminder = (calls: readonly CallName[], starter: string | null)
 
 const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
 
-export const missedTrouble = (name: string, calls: readonly CallName[], now: number): Trouble => ({
+export const missedTrouble = (name: string, calls: readonly CallName[], now: number): CodeRaising => ({
   key: `owes-result-${calls.join("-")}`,
   holdsUp: `the work ${name} was given, whose result is left with ${resultCallsWords(calls)}`,
   context: `${name}'s turns end without a result, and a reminder did not change that. Nobody who started it is waiting to hear.`,
@@ -62,7 +62,7 @@ type Ended = Extract<TurnEvent, { readonly kind: "ended" }>
 
 type Occasion = { readonly kind: "ended"; readonly ended: Ended } | { readonly kind: "settled" } | { readonly kind: "result" }
 
-type Mail = { readonly kind: "mail"; readonly to: TendyId; readonly words: string; readonly key: string } | { readonly kind: "raise"; readonly tendy: TendyId; readonly trouble: Trouble }
+type Mail = { readonly kind: "mail"; readonly to: TendyId; readonly words: string; readonly key: string } | { readonly kind: "raise"; readonly tendy: TendyId; readonly trouble: CodeRaising }
 
 type Judged = { readonly next: Finishing; readonly mail: Mail | null }
 

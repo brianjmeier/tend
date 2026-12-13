@@ -48,11 +48,11 @@ import { PART_KEY_LONGEST, type Claim, type PartKey, type Writer } from "../stat
 import type { WorktreeActs } from "../worktrees/acts"
 import { ASK_AGAIN_MS } from "../machines/waiting"
 import { briefRefusal, type ListenerHeld, type ListenerSource } from "../../../../packages/tend/src/work"
-import { givenRoleRefusal, notOnRoster, programToolRefusal, resultOwedRefusal, resultsHeld, stillHeld, type Forking, type Holding } from "../../../../packages/tend/src/holding"
+import { givenRoleRefusal, notOnRoster, programToolRefusal, resultOwedRefusal, resultsHeld, stillHeld, toolOfCall, type Forking, type Holding } from "../../../../packages/tend/src/holding"
 import { chooserRefusal, repositoryOf } from "../../../../packages/tend/src/repository"
 import type { Describing } from "../../../../packages/tend/src/describe"
 import type { Startable } from "../../../../packages/tend/src/role"
-import type { Offered } from "../../../../packages/tend/src/offer"
+import type { Offered, OfferedCall } from "../../../../packages/tend/src/offer"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, fieldsTaken, pageRefusal, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import { callsPicked } from "./ports"
 import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../../../../packages/tend/src/own-acts"
@@ -142,7 +142,7 @@ export type RuntimeOptions = {
   readonly onMachine: (machine: string, within: ToolkitId, call: CallName, input: Json, signal: AbortSignal) => Promise<Answer>
   readonly proxied: (toolkit: ToolkitId, tool: string, input: Json) => Promise<Answer>
   readonly give: (tendy: TendyId, path: string, label: string | null) => Promise<Answer>
-  readonly raiseOn: (owner: TendyId, trouble: Trouble) => Promise<Answer>
+  readonly raiseOn: (toolkit: ToolkitId, owner: TendyId, trouble: Trouble) => Promise<Answer>
   readonly offer: (toolkit: ToolkitId, by: TendyId, choices: readonly Offered[]) => Promise<Answer>
   readonly offered: (toolkit: ToolkitId, by: TendyId) => readonly Offered[]
   readonly troubles: () => readonly ReportedGroup[]
@@ -158,7 +158,7 @@ export type Runtime = {
   startBy(tend: Tend, input: TendyStart): Promise<Answer>
   call(tendy: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
   press(garden: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
-  pickOffered(garden: TendyId, toolkit: ToolkitId, call: string, input: Json): Promise<Answer>
+  pickOffered(garden: TendyId, toolkit: ToolkitId, call: OfferedCall): Promise<Answer>
   pressOn(board: Subject, sent: Sent, signal: AbortSignal | null): Promise<Answer>
   tellOn(board: Subject, region: RegionId, words: string): Promise<Answer>
   fields(tool: string): readonly InputField[] | null
@@ -527,7 +527,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     compact: async (_tend, by, keep) => compactItself(by, keep),
     ask: (tend, raised) => ask(tend.caller.who, raised),
     revise: (tend, revision) => revise(tend.caller.who, revision),
-    trouble: (_tend, by, trouble) => raiseOn(by, trouble),
+    trouble: (_tend, toolkit, by, trouble) => raiseOn(toolkit, by, trouble),
     offer: (_tend, toolkit, by, choices) => offer(toolkit, by, choices),
     offered: (_tend, toolkit, by) => offered(toolkit, by),
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
@@ -602,6 +602,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     told: (tendy) => told(tendy),
     refused: (tend) => refusedSeen(judged.refusals(), seenBy(lookup.now(), tend.caller.who)),
     supervises: (toolkit) => (registry().toolkit(toolkit)?.supervises ?? null) !== null,
+    declares: (call) => toolOfCall(registry(), call) !== null,
     calls: (tend, tendy): CallsRead => {
       const entry = getTendy(lookup.now(), tendy)
       if (entry === null || !reaches(lookup.now(), tend.caller.who, tendy)) return { kind: "refused", why: unseenCallsWords(tendy) }
@@ -771,9 +772,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       if (getTendy(roster, garden) === null) return Promise.resolve(refused({ kind: "unknown", closest: closest(garden, roster.entries.map((entry) => entry.id)) }, `no garden ${garden} is on the roster`))
       return called(personCaller(garden), null, call, input, { kind: "caller" }, signal)
     },
-    pickOffered: (garden, toolkit, call, input) => {
+    pickOffered: (garden, toolkit, call) => {
       if (getTendy(lookup.now(), garden) === null) return Promise.resolve(refused("gone", `no garden ${garden} is on the roster`))
-      return called(personCaller(garden), null, call, input, { kind: "offered", toolkit, by: garden }, null)
+      return called(personCaller(garden), null, call.tool, call.input, { kind: "offered", toolkit, by: garden }, null)
     },
     pressOn,
     tellOn,
