@@ -10,7 +10,11 @@ gradle.beforeSettings { settings ->
     settings.pluginManagement.repositories.gradlePluginPortal()
 }
 
-gradle.beforeProject { project ->
-    central(project.buildscript.repositories)
-    central(project.repositories)
+// The root script adds repositories to every child before those children
+// start their own evaluation. Establish the order before the root script.
+gradle.projectsLoaded { build ->
+    build.rootProject.allprojects { project ->
+        central(project.buildscript.repositories)
+        central(project.repositories)
+    }
 }
