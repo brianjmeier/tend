@@ -53,7 +53,12 @@ const screenOf = ({ width, height, touch }: Measured): Screen => {
   return TABLET
 }
 
-const keyboardUp = (measured: Measured): boolean => measured.touch && measured.seen.height < measured.height - KEYBOARD_LEAST
+const keyboardUp = (measured: Measured, root: HTMLElement): boolean => {
+  if (!measured.touch) return false
+  const native = root.dataset.androidKeyboard
+  if (native === "open" || native === "closed") return native === "open"
+  return measured.seen.height < measured.height - KEYBOARD_LEAST
+}
 
 type Room = { readonly across: string | null; readonly down: string | null }
 
@@ -95,16 +100,16 @@ const written = (root: HTMLElement, was: Marked, now: Marked): Marked => {
 export const screensOf = (window: ScreenWindow, root: HTMLElement): Screens => {
   const watchers = new Set<() => void>()
   const unmarked = window.measure()
-  const laid = written(root, UNMARKED, markOf(screenOf(unmarked), unmarked, keyboardUp(unmarked)))
+  const laid = written(root, UNMARKED, markOf(screenOf(unmarked), unmarked, keyboardUp(unmarked, root)))
   const first = window.measure()
   let screen = screenOf(first)
   let settled = first.settled
-  let keyboard = keyboardUp(first)
+  let keyboard = keyboardUp(first, root)
   let mark = written(root, laid, markOf(screen, first, keyboard))
   const changed = (): void => {
     const measured = window.measure()
     const next = screenOf(measured)
-    const opened = keyboardUp(measured)
+    const opened = keyboardUp(measured, root)
     mark = written(root, mark, markOf(next, measured, opened))
     if (opened && !keyboard) window.reveal()
     keyboard = opened
@@ -113,6 +118,7 @@ export const screensOf = (window: ScreenWindow, root: HTMLElement): Screens => {
     settled = measured.settled
     watchers.forEach((watcher) => watcher())
   }
+  root.addEventListener("tend-android-insets", changed)
   const unlisten = window.onChange(changed)
   return {
     now: () => (settled ? screen : null),
@@ -121,6 +127,7 @@ export const screensOf = (window: ScreenWindow, root: HTMLElement): Screens => {
       return () => watchers.delete(watcher)
     },
     stop: () => {
+      root.removeEventListener("tend-android-insets", changed)
       unlisten()
       watchers.clear()
       mark = written(root, mark, UNMARKED)

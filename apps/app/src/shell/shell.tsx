@@ -524,7 +524,7 @@ const treeRowAt = (target: Element): { readonly tendy: TendyId; readonly row: HT
   return parsed.kind === "id" ? { tendy: parsed.id, row } : null
 }
 
-export const SAFE_EDGES = `pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] ${SAFE_BOTTOM} pl-[env(safe-area-inset-left)]`
+export const SAFE_EDGES = `pt-[var(--safe-area-inset-top)] pr-[var(--safe-area-inset-right)] ${SAFE_BOTTOM} pl-[var(--safe-area-inset-left)]`
 
 function OnePane(props: ShellProps & { readonly shown: Subject }) {
   const { shown } = props

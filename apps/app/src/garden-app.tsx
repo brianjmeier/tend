@@ -1032,7 +1032,7 @@ const setUpAfter = (was: SetUp, event: SetUpEvent): SetUp => {
 
 function HomeElsewhere({ shown }: { readonly shown: HomeElsewhereWords }) {
   return (
-    <main data-app="" data-home-elsewhere="" className="flex h-full flex-col justify-center gap-3 bg-paper pt-[max(env(safe-area-inset-top),24px)] pr-[max(env(safe-area-inset-right),20px)] pb-[max(env(safe-area-inset-bottom),24px)] pl-[max(env(safe-area-inset-left),20px)] text-ink">
+    <main data-app="" data-home-elsewhere="" className="flex h-full flex-col justify-center gap-3 bg-paper pt-[max(var(--safe-area-inset-top),24px)] pr-[max(var(--safe-area-inset-right),20px)] pb-[max(var(--safe-area-inset-bottom),24px)] pl-[max(var(--safe-area-inset-left),20px)] text-ink">
       <h1 className="m-0 text-page-heading font-semibold">{shown.title}</h1>
       <p className="m-0 text-ui">{shown.words}</p>
     </main>

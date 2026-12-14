@@ -4,7 +4,7 @@ import { resolve } from "node:path"
 
 import { buildDocument } from "../../pack/src/app"
 import { installForHome, systemdUnitOf } from "../../../packages/world/src/install"
-import { realWorld } from "../../../packages/world/src/real"
+import { exchangeDirectories, realWorld } from "../../../packages/world/src/real"
 import { desktopEntryDocument, linuxDaemonArguments, placeLinux, removeLinux, systemdUnitDocument, type LinuxAsked } from "./linux"
 
 const REPO = resolve(import.meta.dir, "../../..")
@@ -87,7 +87,12 @@ exit 0
     const unit = systemdUnitOf(home)
     const placed = installForHome(home, "other")
     if (placed.kind === "refused") throw new Error(placed.why)
+    const parent = resolve(unit.appDir, "..")
+    await chmod(parent, 0o775)
+    await chmod(app, 0o775)
     const done = await placeLinux(realWorld(), asked, (line) => said.push(line), { app, build })
+    expect((await stat(parent)).mode & 0o022).toBe(0)
+    expect((await stat(unit.appDir)).mode & 0o022).toBe(0)
     expect(done).toEqual({ kind: "done" })
     expect(await readFile(`${unit.appDir}/share/tend/code/roles/builder.ts`, "utf8")).toBe("export default 1\n")
     expect(await readlink(unit.bin)).toBe(`${unit.appDir}/bin/tend-window`)
@@ -104,4 +109,28 @@ exit 0
     expect(calls).toContain(`--user enable --now ${unit.name}`)
     expect(calls).toContain(`--user disable --now ${unit.name}`)
   })
+})
+
+test("the rollback exchange keeps both directory trees at their original paths and fails without moving either", async () => {
+  const root = await realpath(await mkdtemp("/tmp/tend-swap-"))
+  const app = root + "/app"
+  const previous = app + ".previous"
+  const files = realWorld().files
+  try {
+    await mkdir(app)
+    await mkdir(previous)
+    await writeFile(app + "/build", "new")
+    await writeFile(previous + "/build", "old")
+    const builds = () => Promise.all([app, previous].map(path => readFile(path + "/build", "utf8")))
+    await exchangeDirectories(app, previous)
+    await files.flushFolder(root)
+    expect(await builds()).toEqual(["old", "new"])
+    await expect(exchangeDirectories(app, root + "/missing")).rejects.toThrow()
+    expect(await builds()).toEqual(["old", "new"])
+    await exchangeDirectories(app, previous)
+    await files.flushFolder(root)
+    expect(await builds()).toEqual(["new", "old"])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })

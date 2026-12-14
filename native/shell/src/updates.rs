@@ -2,7 +2,7 @@ use crate::builds::{Builds, builds_of};
 use crate::door::Door;
 use crate::update_checks::{Planned, UPDATE_CHECK_SOCKET, next_planned, start_checks};
 use crate::update_hold::{DaemonUpdatePermit, HOLD_KEEPALIVE, hold_when_idle};
-use crate::update_stager::{HEALTH_BOUND, MIB, Stager, is_build_identity, layout_of, running_build_id, system_stage_io};
+use crate::update_stager::{HEALTH_BOUND, MIB, Stager, build_document, is_build_identity, layout_of, running_build_id, system_stage_io};
 use crate::updater::{ARTIFACT_CAP, Asked, Backend, Build, Checked, Download, Hold, Holding, InstallFailure, Installing, NextCheck, Phase, Preparing, Progress, Snapshot, StageFailure, Updater, Waited, Work, is_newer_build};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -51,20 +51,6 @@ fn offered(running: &str, current: &semver::Version, version: &semver::Version, 
 }
 
 const BUILD_KEY: &str = "<key>TendBuild</key>";
-pub const BUILD_FILE: &str = "build.json";
-
-#[derive(serde::Deserialize)]
-struct BuildInfo {
-    build: String,
-}
-
-fn read_build_json(path: &Path) -> Result<String, String> {
-    let unread = || format!("{} names no build of Tend.", path.display());
-    let text = std::fs::read_to_string(path).map_err(|error| format!("{} could not be read: {error}", path.display()))?;
-    let parsed: BuildInfo = serde_json::from_str(&text).map_err(|_| unread())?;
-    let build = parsed.build.trim();
-    if is_build_identity(build) { Ok(build.to_owned()) } else { Err(unread()) }
-}
 
 pub fn window_build(application: &Path) -> Result<String, String> {
     let plist = application.join("Contents").join("Info.plist");
@@ -76,12 +62,9 @@ pub fn window_build(application: &Path) -> Result<String, String> {
     if is_build_identity(build) { Ok(build.to_owned()) } else { Err(unread()) }
 }
 
-pub fn linux_window_build(bin: &Path) -> Result<String, String> {
-    let app = bin.parent().ok_or_else(|| format!("{} is in no installed app folder.", bin.display()))?;
-    read_build_json(&app.join("share").join("tend").join(BUILD_FILE))
+pub fn linux_window_build(application: &Path) -> Result<String, String> {
+    build_document(application).map(|document| document.build)
 }
-
-pub const LINUX_UPDATES: &str = "On Linux this window does not update itself: install Tend again to update it.";
 
 fn words(error: tauri_plugin_updater::Error) -> String {
     match error {
@@ -117,14 +100,19 @@ impl<R: Runtime> Backend for PluginBackend<R> {
 
     fn check(&self) -> Work<Option<Checked<Update>>> {
         let app = self.app.clone();
-        let executable = self.stager.as_ref().map(|stager| stager.layout.executable.clone()).map_err(String::clone);
+        let stager = self.stager.clone();
         let running = self.running_build_id.clone();
         Box::pin(async move {
+            let executable = blocking("The update prerequisites could not be checked", move || {
+                let stager = stager?;
+                stager.check_restart()?;
+                Ok(stager.layout.executable.clone())
+            }).await?;
             let updater = app
                 .updater_builder()
                 .timeout(CHECK_TIMEOUT)
                 .version_comparator(move |current, release| offered(&running, &current, &release.version, release.notes.as_deref()))
-                .executable_path(executable?)
+                .executable_path(executable)
                 .build()
                 .map_err(words)?;
             match updater.check().await {
@@ -214,6 +202,7 @@ impl<R: Runtime> Backend for PluginBackend<R> {
         Box::pin(async move {
             tauri::async_runtime::spawn_blocking(move || {
                 let stager = stager.map_err(InstallFailure::Untouched)?;
+                stager.check_restart().map_err(InstallFailure::Untouched)?;
                 stager.install(&build, &download, |bytes| artifact.install(bytes).map_err(words))?;
                 Ok(permit)
             })
@@ -488,6 +477,44 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_newer_signed_linux_folder_is_checked_downloaded_staged_and_swapped_in() {
+        use sha2::Digest;
+        let id = "1.0.1+abcdefabcdef";
+        let bytes = linux_tarball(id);
+        let (pubkey, signature) = signed(&bytes);
+        let channel = serve("1.0.1", bytes.clone(), signature, Artifact::Signed);
+        let app = app(&channel, &pubkey, "1.0.0");
+        let world = World::linux();
+        *world.staged_id.lock().unwrap() = id.into();
+        let owner = owner_of(&app, &world);
+        owner.check(Asked::Person).await.unwrap();
+        let staged = settle(&owner, &[Phase::Staged, Phase::Ready, Phase::Failed, Phase::Idle]).await;
+        assert_eq!(staged.phase, Phase::Staged, "{staged:?}");
+        let tarball = world.staged(id).join("Tend-1.0.1.tar.gz");
+        assert_eq!(std::fs::read(&tarball).unwrap(), bytes);
+        let download = Download { tarball, bytes: bytes.len() as u64, sha256: sha2::Sha256::digest(&bytes).into() };
+        world.stager().install(&Build { id: id.into(), untested: false }, &download, |_| panic!("Linux never runs the plugin's installer")).unwrap();
+        assert_eq!(std::fs::read_to_string(&world.layout.executable).unwrap(), "new window");
+        assert_eq!(linux_window_build(&world.layout.application).unwrap(), id);
+        assert_eq!(std::fs::read_to_string(world.layout.application.with_extension("previous").join("bin/tend-window")).unwrap(), "running window");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_tampered_linux_folder_is_discarded_before_anything_is_unpacked() {
+        let bytes = linux_tarball("1.0.1+abcdefabcdef");
+        let (pubkey, signature) = signed(&bytes);
+        let channel = serve("1.0.1", bytes, signature, Artifact::Tampered);
+        let app = app(&channel, &pubkey, "1.0.0");
+        let world = World::linux();
+        let owner = owner_of(&app, &world);
+        owner.check(Asked::Person).await.unwrap();
+        let failed = settle(&owner, &[Phase::Staged, Phase::Ready, Phase::Failed]).await;
+        assert!(failed.message.as_deref().unwrap().contains("signature"), "{failed:?}");
+        assert!(!world.layout.data.join("installs").exists());
+        assert_eq!(std::fs::read_to_string(&world.layout.executable).unwrap(), "running window");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn an_equal_or_older_release_leaves_the_build_current() {
         let (pubkey, signature) = signed(b"unused");
         for version in ["1.0.0", "0.9.9", "1.0.0-alpha.9"] {
@@ -615,17 +642,19 @@ mod tests {
     }
 
     #[test]
-    fn the_linux_app_reads_its_build_from_share_tend_beside_its_bin_folder() {
+    fn the_linux_app_reads_its_build_from_its_share_tend_folder() {
         let root = tempfile::tempdir().unwrap();
-        let bin = root.path().join("app").join("bin");
-        let file = root.path().join("app").join("share").join("tend").join(BUILD_FILE);
-        std::fs::create_dir_all(&bin).unwrap();
-        assert!(linux_window_build(&bin).unwrap_err().starts_with(&format!("{} could not be read: ", file.display())));
+        let app = root.path().join("app");
+        let file = app.join("share").join("tend").join(crate::update_stager::BUILD_FILE);
+        std::fs::create_dir_all(app.join("bin")).unwrap();
+        assert!(linux_window_build(&app).unwrap_err().starts_with(&format!("{} could not be read: ", file.display())));
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(&file, r#"{"name":"Tend","build":"not a build"}"#).unwrap();
-        assert_eq!(linux_window_build(&bin).unwrap_err(), format!("{} names no build of Tend.", file.display()));
+        std::fs::write(&file, r#"{"name":"Tend","identifier":"dev.tend.window","version":"0.1.1","build":"not a build"}"#).unwrap();
+        assert_eq!(linux_window_build(&app).unwrap_err(), format!("{} names no build of Tend.", file.display()));
         std::fs::write(&file, r#"{"name":"Tend","build":"0.1.1+abcdef012345"}"#).unwrap();
-        assert_eq!(linux_window_build(&bin).unwrap(), "0.1.1+abcdef012345");
+        assert_eq!(linux_window_build(&app).unwrap_err(), format!("{} names no build of Tend.", file.display()));
+        std::fs::write(&file, r#"{"name":"Tend","identifier":"dev.tend.window","version":"0.1.1","build":"0.1.1+abcdef012345"}"#).unwrap();
+        assert_eq!(linux_window_build(&app).unwrap(), "0.1.1+abcdef012345");
     }
 
     #[cfg(target_os = "macos")]
@@ -636,8 +665,10 @@ mod tests {
 
     #[cfg(not(target_os = "macos"))]
     #[test]
-    fn a_linux_window_does_not_update_itself_and_says_how_to_update() {
-        assert_eq!(crate::platform::self_updating(World::new().layout.clone()).unwrap_err(), LINUX_UPDATES);
+    fn a_linux_window_in_its_own_folder_updates_itself_and_one_outside_an_app_folder_does_not() {
+        let world = World::linux();
+        assert!(crate::platform::self_updating(world.layout.clone()).is_ok());
+        assert!(crate::platform::self_updating(World::new().layout.clone()).unwrap_err().contains("is not the window of a Tend app folder"));
     }
 
     #[cfg(target_os = "macos")]

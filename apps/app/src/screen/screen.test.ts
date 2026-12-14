@@ -122,6 +122,24 @@ describe("the part of the screen the page may use", () => {
     expect(root.style.getPropertyValue("--screen-bottom")).toBe("")
   })
 
+  test("Android owns the keyboard lift even when a rotated WebView starts short, then restores the navigation inset", () => {
+    const root = rootOf()
+    const held = controlled({ ...PHONE, height: 410, seen: { height: 410, top: 0 } })
+    root.dataset.androidKeyboard = "open"
+    const screens = screensOf(held.window, root)
+    expect(root.style.getPropertyValue("--screen-height")).toBe("410px")
+    expect(root.style.getPropertyValue("--screen-bottom")).toBe("0px")
+    root.dataset.androidKeyboard = "closed"
+    held.measured = { ...PHONE, seen: { height: 500, top: 0 } }
+    root.dispatchEvent(new window.Event("tend-android-insets"))
+    expect(root.dataset.keyboard).toBeUndefined()
+    expect(root.style.getPropertyValue("--screen-bottom")).toBe("")
+    screens.stop()
+    root.dataset.androidKeyboard = "open"
+    root.dispatchEvent(new window.Event("tend-android-insets"))
+    expect(root.dataset.keyboard).toBeUndefined()
+  })
+
   test("when the keyboard comes up, the page shrinks above it, the home bar's room goes, and the field being written in is kept in view", () => {
     const held = controlled(PHONE)
     const root = rootOf()

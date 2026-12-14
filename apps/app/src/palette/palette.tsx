@@ -239,7 +239,7 @@ export function JumpPalette({
         pointerArmed.current = pointer.moved(event) !== null
       }}
     >
-      <div className="absolute left-1/2 top-[120px] -translate-x-1/2 touch:top-[max(env(safe-area-inset-top),20px)]">
+      <div className="absolute left-1/2 top-[120px] -translate-x-1/2 touch:top-[max(var(--safe-area-inset-top),20px)]">
         <Palette
           title={view.title}
           placeholder={view.placeholder}

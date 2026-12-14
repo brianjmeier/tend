@@ -1,4 +1,4 @@
-import { dirname, resolve } from "node:path"
+import { basename, dirname, resolve } from "node:path"
 
 import { thrownWords, type Files } from "../../../../packages/world/src/index"
 import { sdkDigest } from "../../../pack/src/index"
@@ -23,7 +23,13 @@ const decoder = new TextDecoder()
 
 const encoder = new TextEncoder()
 
-export const carriedBeside = (program: string, digest: string): HeldSdk => ({ kind: "carried", root: resolve(dirname(program), "../Resources/code"), digest })
+const bundledCode = (folder: string): string => {
+  if (basename(folder) === "bin") return resolve(folder, "../share/tend/code")
+  if (basename(folder) === "MacOS") return resolve(folder, "../Resources/code")
+  return resolve(folder, "code")
+}
+
+export const carriedBeside = (program: string, digest: string): HeldSdk => ({ kind: "carried", root: bundledCode(dirname(program)), digest })
 
 export const treeAbove = (entry: string): HeldSdk => ({ kind: "tree", root: resolve(entry, "../../../..") })
 

@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises"
 
 import { lines } from "../../packages/programs/src/lines"
 import { BuildId, type Json } from "../../packages/protocol/src/index"
-import { realWorld } from "../../packages/world/src/real"
+import { exchangeDirectories, realWorld } from "../../packages/world/src/real"
 import type { Output, Processes } from "../../packages/world/src/index"
 import { installForHome } from "../../packages/world/src/install"
 import { infoPlist } from "../../apps/pack/src/app"
@@ -94,7 +94,7 @@ describe("going back a build, end to end with two daemons from source (no launch
       env: [],
     }
     const out: string[] = []
-    const code = await rollback({ files: world.files, processes, http: world.http, clock: world.clock, databases: world.databases }, asked, ["--yes"], (to, line) => {
+    const code = await rollback({ files: { ...world.files, exchange: exchangeDirectories }, processes, http: world.http, clock: world.clock, databases: world.databases }, asked, ["--yes"], (to, line) => {
       out.push(`${to}: ${line}`)
     })
     expect({ code, errors: out.filter((line) => line.startsWith("err: ")) }).toEqual({ code: 0, errors: [] })

@@ -91,7 +91,7 @@ const health = async (http: Http, socket: string): Promise<Answered> => {
   }
 }
 
-const answering = async (world: Pick<InstallWorld, "http" | "clock">, socket: string, build: string): Promise<string | null> => {
+export const answering = async (world: Pick<InstallWorld, "http" | "clock">, socket: string, build: string): Promise<string | null> => {
   const started = world.clock.monotonic()
   while (true) {
     const heard = await health(world.http, socket)
@@ -155,13 +155,18 @@ export const placeLinux = async (world: InstallWorld, asked: LinuxAsked, say: Sa
   if (open !== null) return failed(open)
   if (await foreign(world.files, unit.appDir, conf)) return failed(`${unit.appDir} is not ${conf.name} (${conf.identifier}), so it was left as it is and nothing was installed.`)
   say(`Installing ${conf.name} ${packed.build} from ${packed.app}.`)
-  await stopLinuxDaemon(world, asked, unit, say)
   const parent = folderOf(unit.appDir)
+  if (await world.files.isSymlink(parent) || await world.files.isSymlink(packed.app)) return failed("A Linux install needs ordinary app and parent folders.")
   await world.files.createDirAll(parent)
+  const secured = await ran(world, asked.env, "chmod", ["go-w", parent])
+  if (!succeeded(secured)) return failed("Could not secure the install folder: " + outputWords(secured))
   const landing = `${parent}/.app.installing`
   await world.files.remove(landing)
   const copied = await ran(world, asked.env, asked.tools.cp, ["-a", packed.app, landing])
   if (!succeeded(copied)) return failed(`${packed.app} could not be copied to ${parent}: ${outputWords(copied)}`)
+  const protectedApp = await ran(world, asked.env, "chmod", ["-R", "go-w", landing])
+  if (!succeeded(protectedApp)) return failed("Could not secure the app: " + outputWords(protectedApp))
+  await stopLinuxDaemon(world, asked, unit, say)
   await world.files.remove(unit.appDir)
   await world.files.rename(landing, unit.appDir)
   await world.files.remove(unit.bin)

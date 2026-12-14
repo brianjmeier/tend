@@ -68,6 +68,14 @@ describe("the manifest on the channel (from tooling/release/local-channel.ts)", 
     expect(manifestOf(new TextEncoder().encode(JSON.stringify({ ...manifest, platforms: {} })))).toBeNull()
   })
 
+  test("the public channel carries both Linux architectures and the Mac together", () => {
+    const linux = { url: "https://example.org/tend.tar.gz", signature: "c2ln" }
+    const partial = { ...manifest.platforms, "linux-aarch64": linux }
+    const full = { ...manifest, platforms: { ...partial, "linux-x86_64": linux } }
+    expect(decodeWith(updateManifest, full)).toEqual({ kind: "decoded", value: full })
+    expect(decodeWith(updateManifest, { ...manifest, platforms: partial }).kind).toBe("refused")
+  })
+
   test("its notes hold the build's name, with untested after it when no tests ran", () => {
     expect(notesOf(named("0.1.4+0123456789ab"), "tested")).toBe("0.1.4+0123456789ab")
     expect(notesOf(named("0.1.4+0123456789ab"), "untested")).toBe("0.1.4+0123456789ab untested")

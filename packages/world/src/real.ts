@@ -421,6 +421,35 @@ const flockOf = (): Flock => {
   return found
 }
 
+export const exchangeDirectories = (one: string, two: string): Promise<void> => io(one, async () => exchangePaths(one, two))
+
+const exchangePaths = (one: string, two: string): void => {
+  if (one.includes("\0") || two.includes("\0")) throw new FileError("other", one, "NUL in exchange path")
+  const a = Buffer.from(one + "\0")
+  const b = Buffer.from(two + "\0")
+  const { i32, ptr, u32 } = FFIType
+  const refuse = () => new FileError("other", one, `cannot atomically exchange with ${two}`)
+  if (process.platform === "linux") {
+    const atFdcwd = -100
+    const renameExchange = 2
+    const libc = dlopen("libc.so.6", { renameat2: { args: [i32, ptr, i32, ptr, u32], returns: i32 } })
+    try {
+      if (libc.symbols.renameat2(atFdcwd, a, atFdcwd, b, renameExchange) !== 0) throw refuse()
+    } finally {
+      libc.close()
+    }
+    return
+  }
+  if (process.platform !== "darwin") throw refuse()
+  const renameSwap = 2
+  const libc = dlopen("/usr/lib/libSystem.B.dylib", { renamex_np: { args: [ptr, ptr, u32], returns: i32 } })
+  try {
+    if (libc.symbols.renamex_np(a, b, renameSwap) !== 0) throw refuse()
+  } finally {
+    libc.close()
+  }
+}
+
 const resolved = async (path: string): Promise<string> => {
   let at = path.startsWith("/") ? "/" : await realpath(".")
   for (const part of path.split("/").filter((piece) => piece !== "" && piece !== ".")) {

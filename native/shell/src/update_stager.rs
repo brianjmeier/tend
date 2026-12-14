@@ -12,6 +12,11 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+mod shape;
+mod swap;
+
+pub use shape::{BUILD_FILE, BuildDocument, LINUX_TOP, Shape, WINDOW, build_document, copy_tree, user_install};
+
 const BUILD_ID_BOUND: Duration = Duration::from_secs(60);
 pub const HEALTH_BOUND: Duration = Duration::from_secs(3);
 const PREPARE_BOUND: Duration = Duration::from_secs(10 * 60);
@@ -24,9 +29,21 @@ pub const MIB: u64 = 1024 * 1024;
 
 #[derive(Clone, Debug)]
 pub struct Layout {
+    pub shape: Shape,
     pub data: PathBuf,
     pub application: PathBuf,
     pub executable: PathBuf,
+}
+
+fn supervised_pid(unit: &Ran) -> Result<u32, String> {
+    if !unit.success {
+        return Err(format!("systemctl could not find the Tend user service: {}", said(&unit.stderr, &unit.stdout)));
+    }
+    if !unit.stdout.lines().any(|line| line == "Restart=always") {
+        return Err("The Tend user service needs Restart=always to start the new daemon.".into());
+    }
+    unit.stdout.lines().find_map(|line| line.strip_prefix("MainPID=")?.parse().ok()).filter(|pid| *pid > 0)
+        .ok_or_else(|| "The Tend user service has no running daemon.".to_string())
 }
 
 impl Layout {
@@ -34,7 +51,14 @@ impl Layout {
         self.data.join("installs").join("staged")
     }
     fn previous(&self) -> PathBuf {
-        self.data.join("installs").join("previous").join(APP)
+        match self.shape {
+            Shape::MacBundle => self.data.join("installs").join("previous").join(APP),
+            Shape::LinuxDirectory => {
+                let mut name = self.application.as_os_str().to_os_string();
+                name.push(".previous");
+                PathBuf::from(name)
+            }
+        }
     }
 }
 
@@ -49,6 +73,7 @@ pub type Run = Arc<dyn Fn(&Path, &[String], Duration) -> Result<Ran, String> + S
 pub type FreeBytes = Arc<dyn Fn(&Path) -> Result<u64, String> + Send + Sync>;
 pub type CloneBundle = Arc<dyn Fn(&Path, &Path) -> Result<(), String> + Send + Sync>;
 pub type RunningBuildId = Arc<dyn Fn() -> Result<String, RunningBuildFailure> + Send + Sync>;
+pub type Exchange = Arc<dyn Fn(&Path, &Path) -> Result<(), String> + Send + Sync>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RunningBuildFailure {
@@ -82,6 +107,8 @@ pub struct StageIo {
     pub clone_bundle: CloneBundle,
     pub run: Run,
     pub running_build_id: RunningBuildId,
+    pub exchange: Exchange,
+    pub process_executable: Arc<dyn Fn(u32) -> Result<PathBuf, String> + Send + Sync>,
 }
 
 pub struct Stager {
@@ -126,6 +153,21 @@ impl Stager {
         Self { layout, io }
     }
 
+    pub fn check_restart(&self) -> Result<(), String> {
+        if self.layout.shape == Shape::MacBundle {
+            return Ok(());
+        }
+        let args = ["--user", "show", "--no-pager", "--property=MainPID,Restart", "dev.tend.daemon.service"].map(String::from);
+        let status = (self.io.run)(Path::new("systemctl"), &args, HEALTH_BOUND)?;
+        let pid = supervised_pid(&status)?;
+        let supervised = (self.io.process_executable)(pid)?;
+        let expected = self.layout.shape.daemon(&self.layout.application);
+        if supervised != expected {
+            return Err(format!("The user service runs {}, not {}. Update Tend with its installer.", supervised.display(), expected.display()));
+        }
+        swap::check_exchange(&self.layout, &self.io.exchange)
+    }
+
     fn directory(&self, build: &Build) -> PathBuf {
         self.layout.staged_root().join(&build.id)
     }
@@ -142,8 +184,9 @@ impl Stager {
     fn write_into(&self, directory: &Path, version: &str, bytes: &[u8]) -> Result<Download, String> {
         let unwritable = |error: std::io::Error| format!("The download could not be kept on disk: {error}");
         std::fs::create_dir_all(directory).map_err(unwritable)?;
-        let tarball = directory.join(format!("Tend-{version}.app.tar.gz"));
-        let partial = directory.join(format!("Tend-{version}.app.tar.gz.partial"));
+        let name = self.layout.shape.tarball(version);
+        let tarball = directory.join(&name);
+        let partial = directory.join(format!("{name}.partial"));
         let mut file = File::create(&partial).map_err(unwritable)?;
         file.write_all(bytes).map_err(unwritable)?;
         file.sync_all().map_err(unwritable)?;
@@ -177,7 +220,7 @@ impl Stager {
 
     fn stage_verified(&self, build: &Build, tarball: &[u8]) -> Result<PathBuf, String> {
         let bundle = self.unpack(build, tarball)?;
-        let daemon = bundle.join("Contents").join("MacOS").join(DAEMON);
+        let daemon = self.layout.shape.daemon(&bundle);
         let identity = (self.io.run)(&daemon, &["--version".into()], BUILD_ID_BOUND)?;
         if !identity.success {
             return Err(said(&identity.stderr, "Its daemon did not say which build it is."));
@@ -191,6 +234,13 @@ impl Stager {
             return Err(format!("Its daemon is {staged}, which is not newer than the running {running}."));
         }
         self.prepare(&bundle)?;
+        if self.layout.shape == Shape::LinuxDirectory {
+            if build_document(&self.layout.application)?.build != running {
+                return Err("The installed folder and the running daemon have different builds. Restart Tend first.".into());
+            }
+            swap::check_exchange(&self.layout, &self.io.exchange)?;
+            return Ok(bundle);
+        }
         let previous = self.layout.previous();
         remove_tree(&previous)?;
         if let Some(parent) = previous.parent() {
@@ -201,10 +251,12 @@ impl Stager {
     }
 
     fn unpack(&self, build: &Build, tarball: &[u8]) -> Result<PathBuf, String> {
+        let shape = self.layout.shape;
         let directory = self.directory(build);
         let size = unpacked_size(tarball)?;
+        shape.check_archive(tarball)?;
         let unpacking = directory.join("unpacking");
-        let bundle = directory.join(APP);
+        let bundle = directory.join(shape.top());
         remove_tree(&unpacking)?;
         remove_tree(&bundle)?;
         let free = (self.io.free_bytes)(&self.layout.data)?;
@@ -228,17 +280,18 @@ impl Stager {
         let [application] = unpacked.as_slice() else {
             return Err("The download holds no single application.".into());
         };
-        if application.extension().is_none_or(|extension| extension != "app") || !application.is_dir() {
+        if !shape.is_top(application) {
             return Err("The download holds no single application.".into());
         }
         std::fs::rename(application, &bundle).map_err(|error| format!("The unpacked application could not be kept: {error}"))?;
         remove_tree(&unpacking)?;
+        shape.check_bundle(&bundle, build, &self.layout.application)?;
         Ok(bundle)
     }
 
     fn prepare(&self, bundle: &Path) -> Result<(), String> {
-        let daemon = bundle.join("Contents/MacOS").join(DAEMON);
-        let sdk = self.layout.application.join("Contents/Resources/code");
+        let daemon = self.layout.shape.daemon(bundle);
+        let sdk = self.layout.shape.sdk(&self.layout.application);
         let args = [
             "--prepare".into(),
             "--under".into(),
@@ -262,19 +315,24 @@ impl Stager {
     }
 
     pub fn kept(&self, current: &str) -> Option<String> {
-        let plist = std::fs::read_to_string(self.layout.previous().join("Contents").join("Info.plist")).ok()?;
-        let (_, after) = plist.split_once("<key>CFBundleShortVersionString</key>")?;
-        let value = after.trim_start().strip_prefix("<string>")?;
-        let version = value.split_once("</string>")?.0.trim();
-        is_newer_build(version, current).then(|| version.to_owned())
+        let slot = match self.layout.shape {
+            Shape::MacBundle => self.layout.previous(),
+            Shape::LinuxDirectory => swap::rollback_slot(&self.layout)?,
+        };
+        let version = self.layout.shape.kept_version(&slot)?;
+        is_newer_build(&version, current).then_some(version)
     }
 
-    pub fn install(&self, build: &Build, download: &Download, install: impl FnOnce(&[u8]) -> Result<(), String>) -> Result<(), InstallFailure> {
+    // The updater plugin replaces a Mac bundle; on Linux it knows only AppImage, deb and rpm, so Tend swaps its own folder.
+    pub fn install(&self, build: &Build, download: &Download, replace_mac_bundle: impl FnOnce(&[u8]) -> Result<(), String>) -> Result<(), InstallFailure> {
         let bytes = Self::read_staged(download).map_err(InstallFailure::Untouched)?;
         // Both the person's folder and the unpacked daemon can change between staging and Refresh.
         let bundle = self.unpack(build, &bytes).map_err(InstallFailure::Untouched)?;
         self.prepare(&bundle).map_err(InstallFailure::Untouched)?;
-        install(&bytes).map_err(InstallFailure::Incomplete)?;
+        match self.layout.shape {
+            Shape::MacBundle => replace_mac_bundle(&bytes).map_err(InstallFailure::Incomplete)?,
+            Shape::LinuxDirectory => swap::swap_in(&self.layout, &self.io.exchange, &bundle, build)?,
+        }
         if let Err(message) = remove_tree(&self.directory(build)) {
             eprintln!("[tend] the installed update's staged copy stays: {message}");
         }
@@ -417,6 +475,8 @@ pub fn system_stage_io(socket_path: PathBuf) -> StageIo {
         clone_bundle: Arc::new(clone_bundle),
         run: Arc::new(run_bounded),
         running_build_id: Arc::new(move || running_build_id(&socket_path, HEALTH_BOUND)),
+        process_executable: Arc::new(|pid| std::fs::read_link(format!("/proc/{pid}/exe")).map_err(|e| format!("Could not verify daemon {pid}: {e}"))),
+        exchange: Arc::new(crate::platform::exchange),
     }
 }
 
@@ -425,9 +485,9 @@ pub fn layout_of(data: &Path, executable: Result<PathBuf, std::io::Error>) -> Re
         return Err(format!("Tend could not tell where its data lives from {}.", data.display()));
     }
     let executable = executable.map_err(|error| format!("Tend could not tell where it is installed: {error}"))?;
-    let application = tauri_plugin_updater::extract_path_from_executable(&executable)
-        .map_err(|error| format!("Tend could not tell which application holds {}: {error}", executable.display()))?;
-    Ok(Layout { data: data.to_path_buf(), application, executable })
+    let shape = Shape::HOST;
+    let application = shape.application_of(&executable)?;
+    Ok(Layout { shape, data: data.to_path_buf(), application, executable })
 }
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, reason = "a test stops at the line whose setup failed")]
@@ -458,6 +518,73 @@ pub(crate) mod fixture {
         builder.into_inner().unwrap().finish().unwrap()
     }
 
+    pub const IDENTIFIER: &str = "dev.tend.window";
+
+    pub enum Entry<'a> {
+        Folder(&'a str),
+        File(&'a str, u32, &'a [u8]),
+        Link(&'a str, &'a str),
+        Escaping(&'a str),
+    }
+
+    pub fn tarball_of(entries: &[Entry]) -> Vec<u8> {
+        let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast()));
+        for entry in entries {
+            let mut header = tar::Header::new_gnu();
+            match entry {
+                Entry::Folder(path) => {
+                    header.set_entry_type(tar::EntryType::Directory);
+                    header.set_mode(0o755);
+                    header.set_size(0);
+                    header.set_cksum();
+                    builder.append_data(&mut header, path, std::io::empty()).unwrap();
+                }
+                Entry::File(path, mode, body) => {
+                    header.set_size(body.len() as u64);
+                    header.set_mode(*mode);
+                    header.set_cksum();
+                    builder.append_data(&mut header, path, *body).unwrap();
+                }
+                Entry::Link(path, target) => {
+                    header.set_entry_type(tar::EntryType::Symlink);
+                    header.set_mode(0o777);
+                    header.set_size(0);
+                    builder.append_link(&mut header, path, target).unwrap();
+                }
+                Entry::Escaping(path) => {
+                    header.as_old_mut().name[..path.len()].copy_from_slice(path.as_bytes());
+                    header.set_mode(0o644);
+                    header.set_size(0);
+                    header.set_cksum();
+                    builder.append(&header, std::io::empty()).unwrap();
+                }
+            }
+        }
+        builder.into_inner().unwrap().finish().unwrap()
+    }
+
+    pub fn build_json(identifier: &str, build: &str) -> String {
+        let version = build.split('+').next().unwrap();
+        serde_json::json!({ "name": "Tend", "identifier": identifier, "version": version, "build": build }).to_string()
+    }
+
+    pub fn linux_entries<'a>(document: &'a str, window: &'a [u8]) -> Vec<Entry<'a>> {
+        vec![
+            Entry::Folder("Tend"),
+            Entry::Folder("Tend/bin"),
+            Entry::File("Tend/bin/tend-window", 0o755, window),
+            Entry::File("Tend/bin/tend-daemon", 0o755, b"#!/bin/sh\n"),
+            Entry::Folder("Tend/share/tend"),
+            Entry::File("Tend/share/tend/build.json", 0o644, document.as_bytes()),
+            Entry::File("Tend/share/tend/code/sdk.ts", 0o644, b"export {}\n"),
+        ]
+    }
+
+    pub fn linux_tarball(build: &str) -> Vec<u8> {
+        let document = build_json(IDENTIFIER, build);
+        tarball_of(&linux_entries(&document, b"new window"))
+    }
+
     pub type Rewrite = (PathBuf, Vec<u8>);
 
     pub struct World {
@@ -478,8 +605,30 @@ pub(crate) mod fixture {
             std::fs::write(application.join("Contents").join("Info.plist"), "running").unwrap();
             let data = root.path().join("data");
             std::fs::create_dir_all(&data).unwrap();
+            let executable = application.join("Contents").join("MacOS").join("tend-window");
+            Self::of(root, Layout { shape: Shape::MacBundle, data, executable, application })
+        }
+
+        pub fn linux() -> Self {
+            let root = tempfile::tempdir().unwrap();
+            let home = root.path().canonicalize().unwrap().join("home");
+            let application = home.join(".local/lib/dev.tend/app");
+            std::fs::create_dir_all(application.join("bin")).unwrap();
+            std::fs::create_dir_all(application.join("share/tend/code")).unwrap();
+            for (program, body) in [(WINDOW, "running window"), (DAEMON, "#!/bin/sh\n")] {
+                std::fs::write(application.join("bin").join(program), body).unwrap();
+                std::fs::set_permissions(application.join("bin").join(program), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+            }
+            std::fs::write(application.join("share/tend").join(BUILD_FILE), build_json(IDENTIFIER, RUNNING_ID)).unwrap();
+            let data = home.join(".local/share/dev.tend");
+            std::fs::create_dir_all(&data).unwrap();
+            let executable = application.join("bin").join(WINDOW);
+            Self::of(root, Layout { shape: Shape::LinuxDirectory, data, executable, application })
+        }
+
+        fn of(root: tempfile::TempDir, layout: Layout) -> Self {
             Self {
-                layout: Layout { data, executable: application.join("Contents").join("MacOS").join("tend-window"), application },
+                layout,
                 root,
                 runs: Arc::new(Mutex::new(Vec::new())),
                 free: Arc::new(AtomicU64::new(u64::MAX)),
@@ -488,12 +637,24 @@ pub(crate) mod fixture {
                 rewrite_while_staging: Arc::new(Mutex::new(None)),
             }
         }
+
         pub fn stager(&self) -> Stager {
             let runs = self.runs.clone();
             let free = self.free.clone();
             let staged_id = self.staged_id.clone();
             let refuse_prepare = self.refuse_prepare.clone();
             let rewrite = self.rewrite_while_staging.clone();
+            let shape = self.layout.shape;
+            let daemon = shape.daemon(&self.layout.application);
+            let clone_bundle: CloneBundle = match shape {
+                Shape::MacBundle => Arc::new(|from: &Path, to: &Path| {
+                    std::fs::create_dir_all(to.join("Contents")).map_err(|error| error.to_string())?;
+                    std::fs::copy(from.join("Contents").join("Info.plist"), to.join("Contents").join("Info.plist"))
+                        .map(|_| ())
+                        .map_err(|error| error.to_string())
+                }),
+                Shape::LinuxDirectory => Arc::new(copy_tree),
+            };
             Stager::new(self.layout.clone(), StageIo {
                 free_bytes: Arc::new(move |_| {
                     if let Some((path, bytes)) = rewrite.lock().unwrap().take() {
@@ -501,14 +662,13 @@ pub(crate) mod fixture {
                     }
                     Ok(free.load(Ordering::SeqCst))
                 }),
-                clone_bundle: Arc::new(|from, to| {
-                    std::fs::create_dir_all(to.join("Contents")).map_err(|error| error.to_string())?;
-                    std::fs::copy(from.join("Contents").join("Info.plist"), to.join("Contents").join("Info.plist"))
-                        .map(|_| ())
-                        .map_err(|error| error.to_string())
-                }),
+                clone_bundle,
+                process_executable: Arc::new(move |_| Ok(daemon.clone())),
                 run: Arc::new(move |program, arguments, _| {
-                    assert!(program.ends_with("Tend.app/Contents/MacOS/tend-daemon") && program.is_file(), "{program:?}");
+                    if program == Path::new("systemctl") {
+                        return Ok(Ran { success: true, stdout: "Restart=always\nMainPID=1234".into(), stderr: String::new() });
+                    }
+                    assert!(program.ends_with(shape.daemon(Path::new(shape.top()))) && program.is_file(), "{program:?}");
                     runs.lock().unwrap().push(arguments.to_vec());
                     if arguments[0] == "--version" {
                         return Ok(Ran { success: true, stdout: format!("{}\n", staged_id.lock().unwrap()), stderr: String::new() });
@@ -519,6 +679,7 @@ pub(crate) mod fixture {
                     })
                 }),
                 running_build_id: Arc::new(|| Ok(RUNNING_ID.into())),
+                exchange: Arc::new(crate::platform::exchange),
             })
         }
         pub fn staged(&self, id: &str) -> PathBuf {
@@ -1018,6 +1179,294 @@ mod tests {
         assert_eq!((discarded.phase, discarded.message, discarded.token, discarded.staged), (Phase::Idle, None, None, None));
         assert!(!world.staged(STAGED_ID).exists());
         drop(world.root);
+    }
+
+    fn read(path: &Path) -> String {
+        std::fs::read_to_string(path).unwrap()
+    }
+
+    fn linux_staged(world: &World) -> (Stager, Download) {
+        let stager = world.stager();
+        let download = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", &linux_tarball(STAGED_ID)).unwrap();
+        (stager, download)
+    }
+
+    fn untouched(installed: Result<(), InstallFailure>) -> String {
+        match installed {
+            Err(InstallFailure::Untouched(message)) => message,
+            other => panic!("the install was not refused untouched: {other:?}"),
+        }
+    }
+
+    fn beside_the_app(world: &World) -> Vec<std::ffi::OsString> {
+        let parent = world.layout.application.parent().unwrap();
+        std::fs::read_dir(parent).unwrap().map(|entry| entry.unwrap().file_name()).collect()
+    }
+
+    #[test]
+    fn staging_linux_leaves_the_previous_install_intact_until_refresh() {
+        let world = World::linux();
+        let (stager, download) = linux_staged(&world);
+        assert_eq!(download.tarball, world.staged(STAGED_ID).join("Tend-0.0.1-alpha.90.tar.gz"));
+        let bundle = stager.stage(&build(STAGED_ID), &download).unwrap();
+        assert_eq!(bundle, world.staged(STAGED_ID).join(LINUX_TOP));
+        assert_eq!(read(&bundle.join("bin/tend-window")), "new window");
+        let application = &world.layout.application;
+        assert_eq!(read(&application.join("bin/tend-window")), "running window");
+        assert!(!world.layout.previous().exists());
+        let data = world.layout.data.to_string_lossy().into_owned();
+        let sdk = application.join("share/tend/code").to_string_lossy().into_owned();
+        assert_eq!(*world.runs.lock().unwrap(), [vec!["--version".to_string()], vec!["--prepare".into(), "--under".into(), data, "--against".into(), sdk]]);
+    }
+
+    #[test]
+    fn installing_a_linux_folder_swaps_it_in_whole_while_the_running_window_keeps_its_own_file() {
+        let world = World::linux();
+        let (stager, download) = linux_staged(&world);
+        stager.stage(&build(STAGED_ID), &download).unwrap();
+        let mut running = File::open(&world.layout.executable).unwrap();
+        stager.install(&build(STAGED_ID), &download, |_| panic!("the plugin's Linux installer asks for root and is never used")).unwrap();
+        assert_eq!(read(&world.layout.executable), "new window");
+        assert_eq!(build_document(&world.layout.application).unwrap().build, STAGED_ID);
+        let mut kept_open = String::new();
+        running.read_to_string(&mut kept_open).unwrap();
+        assert_eq!(kept_open, "running window");
+        let previous = world.layout.application.with_file_name("app.previous");
+        assert_eq!(read(&previous.join("bin/tend-window")), "running window");
+        assert_eq!(build_document(&previous).unwrap().build, RUNNING_ID);
+        assert!(!world.staged(STAGED_ID).exists());
+        assert_eq!(stager.kept("0.0.1-alpha.90").as_deref(), Some("0.0.1-alpha.89"));
+    }
+
+    #[test]
+    fn a_linux_download_that_is_not_one_tend_folder_of_plain_files_for_this_app_is_refused_before_anything_runs() {
+        let document = build_json(IDENTIFIER, STAGED_ID);
+        let foreign = build_json("dev.other.app", STAGED_ID);
+        let misnamed = build_json(IDENTIFIER, "0.0.1-alpha.90+dddddddddddd");
+        let with = |extra: Entry<'static>| {
+            let mut entries = linux_entries(&document, b"new window");
+            entries.push(extra);
+            tarball_of(&entries)
+        };
+        let without = |program: &str| tarball_of(&linux_entries(&document, b"new window").into_iter().filter(|entry| !matches!(entry, Entry::File(path, _, _) if path.ends_with(program))).collect::<Vec<_>>());
+        let cases = [
+            (with(Entry::File("Other/readme", 0o644, b"")), "outside one Tend folder"),
+            (tarball_of(&[Entry::File("Tend.app/Contents/MacOS/tend-daemon", 0o755, b"")]), "outside one Tend folder"),
+            (with(Entry::Link("Tend/bin/escape", "/usr/bin/env")), "as a link or a special file"),
+            (with(Entry::Escaping("Tend/../escape")), "with a path that leaves its folder"),
+            (with(Entry::File("Tend/bin/elevated", 0o4755, b"")), "with mode 4755"),
+            (with(Entry::File("Tend/share/tend/open", 0o666, b"")), "with mode 666"),
+            (without("tend-daemon"), "no runnable bin/tend-daemon"),
+            (tarball_of(&linux_entries(&foreign, b"new window")), "The download is dev.other.app, and this Tend is dev.tend.window."),
+            (tarball_of(&linux_entries(&misnamed, b"new window")), "build.json names 0.0.1-alpha.90+dddddddddddd"),
+        ];
+        for (tarball, said) in cases {
+            let world = World::linux();
+            let stager = world.stager();
+            let download = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", &tarball).unwrap();
+            let refusal = refused(stager.stage(&build(STAGED_ID), &download));
+            assert!(refusal.contains(said), "{said}: {refusal}");
+            assert_eq!(read(&world.layout.executable), "running window");
+            assert!(!world.layout.data.join("installs/previous").exists(), "{said}");
+            assert!(world.runs.lock().unwrap().is_empty(), "{said}");
+        }
+    }
+
+    #[test]
+    fn an_unsupported_file_system_is_reported_before_refresh() {
+        let world = World::linux();
+        let (mut stager, download) = linux_staged(&world);
+        stager.io.exchange = Arc::new(|_, _| Err("exchange unavailable".into()));
+        assert!(refused(stager.stage(&build(STAGED_ID), &download)).contains("exchange unavailable"));
+        assert_eq!(beside_the_app(&world), ["app"]);
+    }
+
+    #[test]
+    fn an_exchange_refusal_preserves_the_complete_earlier_rollback_copy() {
+        let world = World::linux();
+        let (mut stager, download) = linux_staged(&world);
+        stager.stage(&build(STAGED_ID), &download).unwrap();
+        let previous = world.layout.previous();
+        copy_tree(&world.layout.application, &previous).unwrap();
+        let prior = "0.0.1-alpha.88+bbbbbbbbbbbb";
+        std::fs::write(previous.join("share/tend/build.json"), build_json(IDENTIFIER, prior)).unwrap();
+        std::fs::write(previous.join("share/tend/code/precious"), "kept").unwrap();
+        std::fs::write(world.layout.application.join(".tend-rollback-from"), prior).unwrap();
+        stager.io.exchange = Arc::new(|_, _| Err("exchange refused".into()));
+        assert!(untouched(stager.install(&build(STAGED_ID), &download, |_| Ok(()))).contains("exchange refused"));
+        assert_eq!(read(&world.layout.executable), "running window");
+        assert_eq!(read(&previous.join("share/tend/code/precious")), "kept");
+        assert_eq!(stager.kept("0.0.1-alpha.89").as_deref(), Some("0.0.1-alpha.88"));
+    }
+
+    #[test]
+    fn interruption_after_the_live_exchange_leaves_a_discoverable_app_and_backup() {
+        let world = World::linux();
+        let (mut stager, download) = linux_staged(&world);
+        stager.stage(&build(STAGED_ID), &download).unwrap();
+        let previous = world.layout.previous();
+        std::fs::create_dir_all(previous.join("bin")).unwrap();
+        std::fs::write(previous.join("bin/tend-window"), "interrupted legacy delete").unwrap();
+        stager.io.exchange = Arc::new(|one, two| {
+            crate::platform::exchange(one, two)?;
+            panic!("simulated exit at the exchange");
+        });
+        let interrupted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| stager.install(&build(STAGED_ID), &download, |_| Ok(()))));
+        assert!(interrupted.is_err());
+        assert_eq!(read(&world.layout.executable), "new window");
+        assert_eq!(stager.kept("0.0.1-alpha.90").as_deref(), Some("0.0.1-alpha.89"));
+        let incoming = world.layout.application.with_file_name(".app.incoming");
+        assert_eq!(read(&incoming.join("bin/tend-window")), "running window");
+
+        let discard = world.layout.application.with_file_name(".app.discard");
+        std::fs::rename(&previous, &discard).unwrap();
+        std::fs::remove_file(discard.join("bin/tend-window")).unwrap();
+        assert_eq!(stager.kept("0.0.1-alpha.90").as_deref(), Some("0.0.1-alpha.89"));
+        swap::recover(&world.layout, &incoming).unwrap();
+        assert_eq!(read(&previous.join("bin/tend-window")), "running window");
+        assert_eq!(read(&world.layout.executable), "new window");
+        assert!(!discard.exists());
+        assert!(!incoming.exists());
+    }
+
+    #[test]
+    fn stale_partial_trees_are_never_used_as_backups_or_allowed_to_block_a_later_refresh() {
+        let world = World::linux();
+        let (stager, download) = linux_staged(&world);
+        stager.stage(&build(STAGED_ID), &download).unwrap();
+        let previous = world.layout.previous();
+        copy_tree(&world.layout.application, &previous).unwrap();
+        std::fs::write(previous.join("share/tend/build.json"), build_json(IDENTIFIER, "0.0.1-alpha.88+bbbbbbbbbbbb")).unwrap();
+        std::fs::remove_dir_all(previous.join("share/tend/code")).unwrap();
+        assert!(stager.kept("0.0.1-alpha.89").is_none());
+        for name in [".app.incoming", ".app.discard"] {
+            let partial = world.layout.application.with_file_name(name);
+            std::fs::create_dir_all(partial.join("bin")).unwrap();
+            std::fs::write(partial.join("bin/tend-window"), "partial").unwrap();
+        }
+        stager.install(&build(STAGED_ID), &download, |_| Ok(())).unwrap();
+        assert_eq!(read(&world.layout.executable), "new window");
+        assert_eq!(read(&previous.join("bin/tend-window")), "running window");
+        assert!(previous.join("share/tend/code").is_dir());
+        assert_eq!(beside_the_app(&world).len(), 2);
+    }
+
+    #[test]
+    fn a_linux_swap_the_file_system_refuses_leaves_the_running_folder_and_a_later_refresh_still_installs() {
+        let world = World::linux();
+        let (mut stager, download) = linux_staged(&world);
+        stager.stage(&build(STAGED_ID), &download).unwrap();
+        stager.io.exchange = Arc::new(|_, _| Err("cross-device".into()));
+        let refusal = untouched(stager.install(&build(STAGED_ID), &download, |_| Ok(())));
+        assert!(refusal.starts_with("The new Tend could not be swapped into"), "{refusal}");
+        assert_eq!(read(&world.layout.executable), "running window");
+        assert_eq!(beside_the_app(&world), ["app"]);
+        stager.io.exchange = Arc::new(crate::platform::exchange);
+        stager.install(&build(STAGED_ID), &download, |_| Ok(())).unwrap();
+        assert_eq!(read(&world.layout.executable), "new window");
+    }
+
+    #[test]
+    fn a_linux_swap_after_which_the_restart_path_is_not_the_new_window_is_undone() {
+        let world = World::linux();
+        let (mut stager, download) = linux_staged(&world);
+        stager.stage(&build(STAGED_ID), &download).unwrap();
+        stager.io.exchange = Arc::new(|_, _| Ok(()));
+        let refusal = untouched(stager.install(&build(STAGED_ID), &download, |_| Ok(())));
+        assert!(refusal.ends_with("was not the new window, so the running Tend was put back."), "{refusal}");
+        assert_eq!(read(&world.layout.executable), "running window");
+        assert_eq!(beside_the_app(&world), ["app"]);
+    }
+
+    #[test]
+    fn a_linux_folder_changed_after_staging_is_unpacked_and_checked_again_before_the_swap() {
+        let world = World::linux();
+        let (stager, download) = linux_staged(&world);
+        let bundle = stager.stage(&build(STAGED_ID), &download).unwrap();
+        std::fs::remove_file(bundle.join("bin/tend-daemon")).unwrap();
+        *world.refuse_prepare.lock().unwrap() = Some("Calendar no longer type-checks".into());
+        assert_eq!(untouched(stager.install(&build(STAGED_ID), &download, |_| Ok(()))), "Calendar no longer type-checks");
+        assert_eq!(read(&world.layout.executable), "running window");
+        *world.refuse_prepare.lock().unwrap() = None;
+        stager.install(&build(STAGED_ID), &download, |_| Ok(())).unwrap();
+        assert!(world.layout.application.join("bin/tend-daemon").is_file());
+        assert_eq!(read(&world.layout.executable), "new window");
+    }
+
+    #[test]
+    fn a_detached_daemon_cannot_be_stopped_for_a_linux_update() {
+        let unit = |text: &str| Ran { stdout: text.into(), stderr: String::new(), success: true };
+        assert_eq!(supervised_pid(&unit("MainPID=491\nRestart=always\n")), Ok(491));
+        assert!(supervised_pid(&unit("MainPID=491\nRestart=on-failure")).unwrap_err().contains("Restart=always"));
+        assert!(supervised_pid(&unit("MainPID=0\nRestart=always")).unwrap_err().contains("no running daemon"));
+        let world = World::linux();
+        let mut stager = world.stager();
+        stager.io.run = Arc::new(|_, _, _| Ok(Ran { success: false, stdout: String::new(), stderr: "No user bus".into() }));
+        assert!(stager.check_restart().unwrap_err().contains("No user bus"));
+        stager.io.run = Arc::new(|_, _, _| Err("systemctl missing".into()));
+        assert_eq!(stager.check_restart().unwrap_err(), "systemctl missing");
+    }
+
+    #[test]
+    fn only_a_window_in_its_own_users_app_folder_replaces_itself() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let world = World::linux();
+        let application = &world.layout.application;
+        let executable = &world.layout.executable;
+        let owner = std::fs::metadata(application).unwrap().uid();
+        user_install(application, executable, owner).unwrap();
+        assert!(user_install(application, executable, owner + 1).unwrap_err().contains("belongs to another user or to the system"));
+        assert!(user_install(application, &application.join("tend-window"), owner).unwrap_err().contains("is not the window of a Tend app folder"));
+        let linked = world.root.path().canonicalize().unwrap().join("linked");
+        std::os::unix::fs::symlink(application, &linked).unwrap();
+        assert!(user_install(&linked, &linked.join("bin/tend-window"), owner).unwrap_err().contains("is not the window of a Tend app folder"));
+        let parent = application.parent().unwrap();
+        for folder in [application, parent] {
+            std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o775)).unwrap();
+            assert!(user_install(application, executable, owner).unwrap_err().contains("other users can write"));
+            std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let read_only = user_install(application, executable, owner);
+        std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(read_only.unwrap_err().ends_with("belongs to another user or to the system. Update it the way it was installed."));
+    }
+
+    #[test]
+    fn a_linux_window_names_the_app_folder_above_its_bin() {
+        let shape = Shape::LinuxDirectory;
+        assert_eq!(shape.application_of(Path::new("/home/a/.local/lib/dev.tend/app/bin/tend-window")).unwrap(), PathBuf::from("/home/a/.local/lib/dev.tend/app"));
+        assert!(shape.application_of(Path::new("/home/a/tend/target/debug/tend-window")).unwrap_err().ends_with("it is not in an app folder's bin."));
+    }
+
+    #[test]
+    fn a_copied_tree_keeps_modes_and_links_and_never_lands_on_an_existing_folder() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = tempfile::tempdir().unwrap();
+        let from = directory.path().join("from");
+        std::fs::create_dir_all(from.join("bin")).unwrap();
+        std::fs::write(from.join("bin/run"), "program").unwrap();
+        std::fs::set_permissions(from.join("bin/run"), std::fs::Permissions::from_mode(0o750)).unwrap();
+        std::os::unix::fs::symlink("bin/run", from.join("run")).unwrap();
+        let to = directory.path().join("to");
+        copy_tree(&from, &to).unwrap();
+        assert_eq!(read(&to.join("bin/run")), "program");
+        assert_eq!(std::fs::metadata(to.join("bin/run")).unwrap().permissions().mode() & 0o777, 0o750);
+        assert_eq!(std::fs::read_link(to.join("run")).unwrap(), PathBuf::from("bin/run"));
+        assert!(copy_tree(&from, &to).unwrap_err().ends_with("it already exists."));
+    }
+
+    #[test]
+    fn two_folders_swap_in_one_step_and_a_missing_one_is_refused() {
+        let directory = tempfile::tempdir().unwrap();
+        let (one, other) = (directory.path().join("one"), directory.path().join("other"));
+        std::fs::create_dir(&one).unwrap();
+        std::fs::create_dir(&other).unwrap();
+        std::fs::write(one.join("is"), "one").unwrap();
+        std::fs::write(other.join("is"), "other").unwrap();
+        crate::platform::exchange(&one, &other).unwrap();
+        assert_eq!((read(&one.join("is")), read(&other.join("is"))), ("other".into(), "one".into()));
+        assert!(crate::platform::exchange(&one, &directory.path().join("missing")).unwrap_err().contains("could not be swapped"));
     }
 
     #[cfg(target_os = "macos")]

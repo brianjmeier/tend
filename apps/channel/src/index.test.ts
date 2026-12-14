@@ -180,7 +180,7 @@ describe("bun run install:local (from tooling/release/local-channel.ts)", () => 
       `launchctl bootstrap gui/${UID} ${launchAgentOf(HOME).plist}`,
     ])
     expect(text(await held.bench.files.read(SERVER_AGENT))).toBe(serverDocument([BUN, `${REPO}/${CHANNEL_MAIN}`, "serve", "--directory", UPDATES], `${REPO}/.cache/tend/local-updates.log`))
-    expect(commands(held.ran).filter((one) => one.startsWith("git tag") || one.startsWith("git push"))).toEqual(["git tag v0.1.1", "git push --quiet origin refs/tags/v0.1.1", "git push --quiet origin HEAD:refs/heads/t3/gardens"])
+    expect(commands(held.ran).filter((one) => one.startsWith("git tag") || one.startsWith("git push"))).toEqual(["git tag local/v0.1.1", "git push --quiet origin refs/tags/local/v0.1.1", "git push --quiet origin HEAD:refs/heads/t3/gardens"])
     expect(held.said.at(-1)).toBe(`Published 0.1.1+${FIXED_DIGEST} and pushed chore(release): tend 0.1.1 to origin/t3/gardens. Tend 0.1.1+${FIXED_DIGEST} is in ${APPS}, and its daemon answers.`)
     expect(commands(held.ran).filter((one) => one.startsWith("osascript"))).toEqual([`osascript -e display notification "${held.said.at(-1)}" with title "Tend install"`])
   })

@@ -72,7 +72,7 @@ const benched = async (): Promise<Bench> => {
   const bench = fakeWorld(FAKE_START)
   const signer = testSigner()
   const write = (path: string, body: string) => bench.files.writeAtomic(path, encoded(body))
-  await write(`${REPO}/native/shell/tauri.conf.json`, JSON.stringify({ productName: CONF.name, identifier: CONF.identifier, plugins: { updater: { pubkey: signer.pubkey } } }))
+  await write(`${REPO}/native/shell/tauri.conf.json`, JSON.stringify({ productName: CONF.name, identifier: CONF.identifier, plugins: { updater: { pubkey: testSigner().pubkey } } }))
   for (const [path, body] of PINNED) await write(`${REPO}/${path}`, body)
   bench.processes.scriptArgs("git", ["status", "--porcelain"], { kind: "ends", output: ended(0, "") })
   bench.processes.scriptArgs("git", ["rev-parse", "HEAD"], { kind: "ends", output: ended(0, `${SHA}\n`) })
@@ -104,18 +104,20 @@ type Shape = { readonly made: (made: Made & { readonly kind: "made" }) => Made; 
 
 const SHAPE: Shape = { made: (one) => one, window: (feed) => `the window, checking ${feed}`, daemon: `var TEND_BUILT_AS = "${BUILD}", TEND_FROM_AS = "${SHA}"`, plist: infoPlist(CONF, BUILD) }
 
-const made = (held: Bench, changed: Partial<Shape> = {}): Make => async (feed) => {
+const made = (held: Bench, changed: Partial<Shape> = {}): Make => async (feed, publicKey) => {
   const shape = { ...SHAPE, ...changed }
   held.feeds.push(feed)
   await held.bench.files.writeAtomic(`${APP}/Contents/Info.plist`, encoded(shape.plist))
-  await held.bench.files.writeAtomic(`${APP}/Contents/MacOS/tend-window`, encoded(shape.window(feed)))
+  await held.bench.files.writeAtomic(`${APP}/Contents/MacOS/tend-window`, encoded(shape.window(feed) + " " + publicKey))
   await held.bench.files.writeAtomic(`${APP}/Contents/MacOS/tend-daemon`, encoded(shape.daemon))
   return shape.made({ kind: "made", build: BUILD, commit: commitOf(SHA), app: APP, failed: [] })
 }
 
-const builtBy = async (held: Bench, make: Make = made(held), channel: Channel = BUILDING): Promise<boolean> => releaseBuild(held.world, channel, ASKED, make, (line) => held.said.push(line))
+const withPublicKey = (held: Bench, channel: Channel): Channel => ({ ...channel, env: [...channel.env, ["TEND_UPDATER_PUBLIC_KEY", held.signer.pubkey]] })
 
-const signedBy = async (held: Bench, channel: Channel = SIGNING): Promise<boolean> => releaseSign(held.world, channel, ASKED, TOOLS, (line) => held.said.push(line))
+const builtBy = async (held: Bench, make: Make = made(held), channel: Channel = BUILDING): Promise<boolean> => releaseBuild(held.world, withPublicKey(held, channel), ASKED, make, (line) => held.said.push(line))
+
+const signedBy = async (held: Bench, channel: Channel = SIGNING): Promise<boolean> => releaseSign(held.world, withPublicKey(held, channel), ASKED, TOOLS, "sign", (line) => held.said.push(line))
 
 const otherVersion = infoPlist(CONF, BUILD).replaceAll(`<string>${VERSION}</string>`, "<string>9.9.9</string>")
 
@@ -128,7 +130,7 @@ describe("what the release command is asked", () => {
   })
 
   test("anything else is refused before anything runs", () => {
-    const usage: ReleaseCommand = { kind: "refused", why: "usage: bun run apps/channel/src/release-main.ts build|sign <owner>/<repository> <commit> <version>" }
+    const usage: ReleaseCommand = { kind: "refused", why: "usage: bun run apps/channel/src/release-main.ts build|sign|sign-adhoc <owner>/<repository> <commit> <version>" }
     expect(releaseAskedOf([])).toEqual(usage)
     expect(releaseAskedOf(["publish", "someone/tend", SHA, VERSION])).toEqual(usage)
     expect(releaseAskedOf(["build", "someone/tend", SHA])).toEqual(usage)
@@ -190,8 +192,8 @@ describe("the build stage, which holds no signing key", () => {
 
   test("refuses when the head moved while it built", async () => {
     const held = await benched()
-    const moving: Make = async (feed) => {
-      const answer = await made(held)(feed)
+    const moving: Make = async (feed, publicKey) => {
+      const answer = await made(held)(feed, publicKey)
       held.bench.processes.scriptArgs("git", ["rev-parse", "HEAD"], { kind: "ends", output: ended(0, `${OTHER_SHA}\n`) })
       return answer
     }
@@ -200,7 +202,7 @@ describe("the build stage, which holds no signing key", () => {
   })
 })
 
-describe("the sign stage, which alone holds the key and signs only a notarized Developer ID app", () => {
+describe("the signing stages require a verified app and hold the updater key", () => {
   const signedAfterBuild = async (): Promise<Bench> => {
     const held = await benched()
     expect(await builtBy(held)).toBe(true)
@@ -208,6 +210,30 @@ describe("the sign stage, which alone holds the key and signs only a notarized D
     held.ran.length = 0
     return held
   }
+
+  test("only an explicit ad hoc Mac release accepts ad hoc code, still requiring a verified updater signature", async () => {
+    expect(releaseAskedOf(["sign-adhoc", "someone/tend", SHA, VERSION])).toEqual({ kind: "asked", stage: "sign-adhoc", asked: ASKED })
+    const adhoc = (held: Bench, channel: Channel) => releaseSign(held.world, withPublicKey(held, channel), ASKED, TOOLS, "sign-adhoc", (line) => held.said.push(line))
+    const app = await signedAfterBuild()
+    app.signed.said = "Signature=adhoc\nTeamIdentifier=not set\n"
+    app.signed.stapled = false
+    expect(await signedBy(app)).toBe(false)
+    expect(await adhoc(app, BUILDING)).toBe(false)
+    expect(await adhoc(app, SIGNING)).toBe(true)
+    const manifest = manifestOf(await app.bench.files.read(`${OUT}/latest.json`))!
+    const bytes = await app.bench.files.read(`${OUT}/${ASSET}`)
+    const signature = manifest.platforms["darwin-aarch64"].signature
+    const key = minisignPublicKey(app.signer.pubkey)!
+    expect(verifyMinisign(bytes, signature, key)).toBe(true)
+    expect(verifyMinisign(new Uint8Array([...bytes, 0]), signature, key)).toBe(false)
+    expect(JSON.parse(text(await app.bench.files.read(SIGNED_RECORD))).signedBy).toBe("adhoc")
+    expect(app.ran.some(command => command.program === TOOLS.xcrun)).toBe(false)
+    const invalid = await signedAfterBuild()
+    expect(await adhoc(invalid, SIGNING)).toBe(false)
+    invalid.signed.said = app.signed.said
+    invalid.signed.verified = false
+    expect(await adhoc(invalid, SIGNING)).toBe(false)
+  })
 
   test("checks the app, signs its tarball with the key the shell trusts, and writes the release's assets and latest.json pointing at them", async () => {
     const held = await signedAfterBuild()
@@ -312,4 +338,15 @@ describe("the sign stage, which alone holds the key and signs only a notarized D
     expect(await signedBy(moved)).toBe(false)
     expect([dirty.said, moved.said]).toEqual([[`Nothing was released: ${REPO} has changes or untracked files, and a release is built from its commit alone`], [`Nothing was released: ${REPO} is at ${OTHER_SHA}, not ${SHA}`]])
   })
+})
+
+test("a release refuses an unset verification key and the local development key, including re-encoded comments", async () => {
+  for (const key of ["", "bad", "local", "rewritten"]) {
+    const held = await benched()
+    const local = JSON.parse(text(await held.bench.files.read(`${REPO}/native/shell/tauri.conf.json`))).plugins.updater.pubkey
+    const rewritten = Buffer.from("untrusted comment: changed\n" + Buffer.from(local, "base64").toString().split("\n").slice(1).join("\n")).toString("base64")
+    const input = new Map([["local", local], ["rewritten", rewritten]]).get(key) ?? key
+    expect(await builtBy(held, made(held), { ...BUILDING, env: [...BUILDING.env, ["TEND_UPDATER_PUBLIC_KEY", input]] })).toBe(false)
+    expect(held.feeds).toEqual([])
+  }
 })

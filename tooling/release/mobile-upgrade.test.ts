@@ -1,0 +1,188 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { accessSync, chmodSync, constants, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+
+const script = resolve(import.meta.dir, "mobile-upgrade.sh")
+let root = ""
+let calls = ""
+
+const tool = (path: string, body: string) => {
+  mkdirSync(resolve(path, ".."), { recursive: true })
+  writeFileSync(path, `#!/bin/bash\nprintf '%s %s\\n' "$(basename "$0")" "$*" >> '${calls}'\n${body}\n`)
+  chmodSync(path, 0o755)
+}
+
+const run = (args: readonly string[], env: Record<string, string> = {}) => {
+  const done = Bun.spawnSync(["bash", script, ...args], {
+    env: { PATH: `${root}/bin:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: root, TMPDIR: `${root}/tmp`, ...env },
+    stdout: "pipe",
+    stderr: "pipe",
+  })
+  return { code: done.exitCode, said: `${done.stdout.toString()}${done.stderr.toString()}`, ran: readFileSync(calls, "utf8") }
+}
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "mobile-upgrade-test-"))
+  calls = join(root, "calls.log")
+  writeFileSync(calls, "")
+  mkdirSync(join(root, "tmp"))
+  mkdirSync(join(root, "bin"))
+})
+
+afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+describe("the request names a platform, two absolute builds and two increasing versions", () => {
+  test("anything but five arguments for android or ios is refused with the usage", () => {
+    for (const args of [[], ["android", "/a.apk", "/b.apk", "0.1.77"], ["web", "/a", "/b", "0.1.77", "0.1.78"]]) {
+      const { code, said } = run(args)
+      expect([code, said.includes("usage: bash tooling/release/mobile-upgrade.sh android|ios")]).toEqual([2, true])
+    }
+  })
+
+  test("a relative build path is refused", () => {
+    const { code, said } = run(["android", "old.apk", "/new.apk", "0.1.77", "0.1.78"])
+    expect([code, said]).toEqual([2, "mobile-upgrade refused: old.apk is not an absolute path\n"])
+  })
+
+  test("the same build twice is refused", () => {
+    const { code, said } = run(["android", "/same.apk", "/same.apk", "0.1.77", "0.1.78"])
+    expect([code, said]).toEqual([2, "mobile-upgrade refused: the old and new builds are the same file\n"])
+  })
+
+  test("a version that is not three numbers, or that does not increase, is refused", () => {
+    expect(run(["android", "/a.apk", "/b.apk", "v0.1.77", "0.1.78"]).said).toBe("mobile-upgrade refused: v0.1.77 is not a version like 0.1.77\n")
+    expect(run(["android", "/a.apk", "/b.apk", "0.1.77", "0.1.077"]).said).toBe("mobile-upgrade refused: 0.1.077 is not a version like 0.1.77\n")
+    for (const [old, next] of [["0.1.77", "0.1.77"], ["0.1.78", "0.1.77"], ["0.2.0", "0.1.99"], ["1.0.0", "0.9.9"]]) {
+      const { code, said } = run(["android", "/a.apk", "/b.apk", old!, next!])
+      expect([code, said]).toEqual([2, `mobile-upgrade refused: ${next} is not newer than ${old}\n`])
+    }
+  })
+})
+
+describe("android checks both builds and the machine before its own emulator starts", () => {
+  type Apk = { readonly name: string; readonly code: string; readonly version: string; readonly abis: string; readonly cert: string }
+  const good: Apk = { name: "dev.tend.window", code: "2", version: "0.1.77", abis: "'arm64-v8a' 'x86_64'", cert: "a".repeat(64) }
+  const next: Apk = { ...good, code: "3", version: "0.1.78" }
+  const sdk = () => join(root, "sdk")
+  const apk = (file: string, made: Apk) => {
+    const path = join(root, file)
+    writeFileSync(path, [
+      `package: name='${made.name}' versionCode='${made.code}' versionName='${made.version}' platformBuildVersionName='15'`,
+      `launchable-activity: name='${made.name}.MainActivity'  label='Tend' icon=''`,
+      `native-code: ${made.abis}`,
+    ].join("\n"))
+    writeFileSync(`${path}.cert`, made.cert)
+    return path
+  }
+  const sdkWith = (images: readonly string[]) => {
+    tool(join(sdk(), "emulator/emulator"), "exit 1")
+    tool(join(sdk(), "platform-tools/adb"), "exit 0")
+    tool(join(sdk(), "build-tools/35.0.0/aapt2"), 'cat "$3"')
+    tool(join(sdk(), "build-tools/35.0.0/apksigner"), 'printf "Signer #1 certificate SHA-256 digest: %s\\n" "$(cat "$3.cert")"')
+    for (const abi of images) {
+      mkdirSync(join(sdk(), "system-images/android-35/google_apis", abi), { recursive: true })
+      writeFileSync(join(sdk(), "system-images/android-35/google_apis", abi, "system.img"), "")
+    }
+    return { ANDROID_HOME: sdk() }
+  }
+  const upgrade = (old: Apk, made: Apk, env: Record<string, string>) => run(["android", apk("old.apk", old), apk("new.apk", made), "0.1.77", "0.1.78"], env)
+  const refusedWith = (old: Apk, made: Apk, words: string) => {
+    const { code, said, ran } = upgrade(old, made, sdkWith(["arm64-v8a", "x86_64"]))
+    expect([code, said, ran.includes("emulator ")]).toEqual([2, `mobile-upgrade refused: ${words}\n`, false])
+  }
+
+  test("without ANDROID_HOME", () => {
+    const { code, said } = upgrade(good, next, {})
+    expect([code, said]).toEqual([2, "mobile-upgrade refused: ANDROID_HOME must name the Android SDK\n"])
+  })
+
+  test("without build-tools 35.0.0", () => {
+    const env = sdkWith(["x86_64"])
+    rmSync(join(sdk(), "build-tools"), { recursive: true })
+    const { code, said } = upgrade(good, next, env)
+    expect([code, said]).toEqual([2, `mobile-upgrade refused: ${sdk()}/build-tools/35.0.0/aapt2 is missing: install build-tools;35.0.0\n`])
+  })
+
+  test("when the two builds are different apps", () => refusedWith(good, { ...next, name: "dev.other.app" }, "the new build is dev.other.app, not dev.tend.window"))
+
+  test("when a build's own version is not the one asked for", () => refusedWith(good, { ...next, version: "0.1.79" }, "the new build says it is 0.1.79, not 0.1.78"))
+
+  test("when the version code does not increase", () => refusedWith(good, { ...next, code: "2" }, "the new version code 2 is not above the old 2"))
+
+  test("when the builds are signed by different certificates", () => refusedWith(good, { ...next, cert: "b".repeat(64) }, "the two builds are not signed by the same certificate"))
+
+  test("when a build is not universal", () => refusedWith(good, { ...next, abis: "'arm64-v8a'" }, "the new build is not universal: it carries 'arm64-v8a', and needs both arm64-v8a and x86_64"))
+
+  test("without the Android 35 Google APIs image for this machine", () => {
+    const abi = ["arm64", "aarch64"].includes(Bun.spawnSync(["uname", "-m"]).stdout.toString().trim()) ? "arm64-v8a" : "x86_64"
+    const { code, said, ran } = upgrade(good, next, sdkWith([abi === "x86_64" ? "arm64-v8a" : "x86_64"]))
+    expect([code, said, ran.includes("emulator ")]).toEqual([2, `mobile-upgrade refused: install system-images;android-35;google_apis;${abi}\n`, false])
+  })
+
+  const kvm = (() => { try { accessSync("/dev/kvm", constants.R_OK | constants.W_OK); return true } catch { return false } })()
+  test.skipIf(process.platform === "linux" && !kvm)("an emulator that exits before booting fails the run and leaves nothing behind", () => {
+    const { code, said, ran } = upgrade(good, next, sdkWith(["arm64-v8a", "x86_64"]))
+    expect([code, said.includes("mobile-upgrade failed: the emulator exited before it booted"), ran.includes("emulator -avd tend-upgrade-")]).toEqual([1, true, true])
+    expect(ran).toContain("adb kill-server")
+    expect(readdirSync(join(root, "tmp"))).toEqual([])
+  })
+})
+
+describe.if(process.platform !== "darwin")("ios off a Mac", () => {
+  test("is refused", () => {
+    const { code, said } = run(["ios", "/old/Tend.app", "/new/Tend.app", "0.1.77", "0.1.78"])
+    expect([code, said]).toEqual([2, "mobile-upgrade refused: the iOS simulator needs macOS\n"])
+  })
+})
+
+describe.if(process.platform === "darwin")("ios is refused before any simulator is made", () => {
+  type App = { readonly id: string; readonly version: string; readonly platform: string; readonly families: readonly number[] }
+  const good: App = { id: "dev.tend.window", version: "0.1.77", platform: "iPhoneSimulator", families: [1, 2] }
+  const next: App = { ...good, version: "0.1.78" }
+  const app = (folder: string, made: App) => {
+    const path = join(root, folder, "Tend.app")
+    mkdirSync(path, { recursive: true })
+    writeFileSync(join(path, "Tend"), "")
+    writeFileSync(join(path, "Info.plist"), `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>${made.id}</string>
+<key>CFBundleShortVersionString</key><string>${made.version}</string>
+<key>CFBundleExecutable</key><string>Tend</string>
+<key>CFBundleSupportedPlatforms</key><array><string>${made.platform}</string></array>
+<key>UIDeviceFamily</key><array>${made.families.map((one) => `<integer>${one}</integer>`).join("")}</array>
+</dict></plist>`)
+    return path
+  }
+  const upgrade = (old: App, made: App) => {
+    tool(join(root, "bin/xcrun"), "exit 1")
+    return run(["ios", app("old", old), app("new", made), "0.1.77", "0.1.78"])
+  }
+  const refusedWith = (old: App, made: App, words: string) => {
+    const { code, said, ran } = upgrade(old, made)
+    expect([code, said, ran]).toEqual([2, `mobile-upgrade refused: ${words}\n`, ""])
+  }
+
+  test("when a build is not an app", () => {
+    tool(join(root, "bin/xcrun"), "exit 1")
+    const { code, said, ran } = run(["ios", join(root, "missing.app"), app("new", next), "0.1.77", "0.1.78"])
+    expect([code, said, ran]).toEqual([2, `mobile-upgrade refused: ${join(root, "missing.app")} is not an app with an Info.plist\n`, ""])
+  })
+
+  test("when the two builds are different apps", () => refusedWith(good, { ...next, id: "dev.other.app" }, "the new build is dev.other.app, not dev.tend.window"))
+
+  test("when a build's own version is not the one asked for", () => refusedWith({ ...good, version: "0.1.76" }, next, "the old build says it is 0.1.76, not 0.1.77"))
+
+  test("when a build is not made for the simulator", () => refusedWith(good, { ...next, platform: "iPhoneOS" }, "the new build is not made for the iOS simulator"))
+
+  test("when a build does not run on both iPhone and iPad", () => refusedWith(good, { ...next, families: [1] }, "the new build does not run on both iPhone and iPad"))
+
+  test("a helper that does not build fails the run and leaves nothing behind", () => {
+    tool(join(root, "bin/xcrun"), "exit 1")
+    const done = run(["ios", app("old", good), app("new", next), "0.1.77", "0.1.78"])
+    expect([done.code, done.said.includes("mobile-upgrade failed: the simulator helper did not build"), done.ran.startsWith("xcrun swiftc ")]).toEqual([1, true, true])
+    expect(done.ran).not.toContain("simctl")
+    expect(readdirSync(join(root, "tmp"))).toEqual([])
+  })
+})

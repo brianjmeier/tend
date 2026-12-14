@@ -14,7 +14,7 @@ export const BUILD_FILE = "build.json"
 
 export const SHIPS = "ships"
 
-export type Updates = { readonly kind: "local" } | { readonly kind: "release"; readonly feed: string }
+export type Updates = { readonly kind: "local" } | { readonly kind: "release"; readonly feed: string; readonly publicKey: string }
 
 const CARGO_OUT: Readonly<Record<Updates["kind"], string>> = { local: ".cache/cargo", release: ".cache/cargo-release" }
 
@@ -25,6 +25,8 @@ const LINUX_ICON = "native/shell/icons/icon.png"
 const MAC: TargetFolder = "macos-arm64"
 
 const LINUX: TargetFolder = "linux-x64"
+
+const MAC_SHIPS: readonly TargetFolder[] = [MAC, LINUX]
 
 const HANDED_ON = [
   "PATH",
@@ -171,9 +173,9 @@ export const appBuildMetadata = async (files: Pick<Files, "read">, app: string):
   }
 }
 
-export const releaseOverlay = (feed: string): string => JSON.stringify({ plugins: { updater: { endpoints: [feed], dangerousInsecureTransportProtocol: false } } })
+export const releaseOverlay = (feed: string, publicKey: string): string => JSON.stringify({ plugins: { updater: { pubkey: publicKey, endpoints: [feed], dangerousInsecureTransportProtocol: false } } })
 
-const overlaid = (updates: Updates): EnvPairs => (updates.kind === "release" ? [["TAURI_CONFIG", releaseOverlay(updates.feed)]] : [])
+const overlaid = (updates: Updates): EnvPairs => (updates.kind === "release" ? [["TAURI_CONFIG", releaseOverlay(updates.feed, updates.publicKey)]] : [])
 
 export const windowBuild = (repo: string, cargo: string, env: EnvPairs, updates: Updates): Command => ({
   program: cargo,
@@ -211,10 +213,10 @@ const copyCode = async (files: Files, at: string, dest: string, manifest: Manife
 const macBundle: AppBundle = {
   bundleName: appName,
   missingReason: (built, conf) => {
-    const missing = [MAC, LINUX].filter((system) => built.failed.some((failed) => failed.folder === system))
-    const hasLinuxX64 = built.manifest.archives.some((archive) => archive.system === LINUX)
-    if (missing.length === 0 && hasLinuxX64) return null
-    return `${appName(conf)} holds the Mac's ${PROGRAM} and the Linux archive, and ${missing.length > 0 ? missing.join(" and ") : LINUX} was not built.`
+    const isBuilt = (system: TargetFolder): boolean => !built.failed.some((failed) => failed.folder === system) && built.manifest.archives.some((archive) => archive.system === system)
+    const missing = MAC_SHIPS.filter((system) => !isBuilt(system))
+    if (missing.length === 0) return null
+    return `${appName(conf)} holds the Mac's ${PROGRAM} and the archives for ${MAC_SHIPS.join(" and ")}, and ${missing.join(" and ")} was not built.`
   },
   populate: async ({ files, processes }, { at, manifest }, asked, conf, app, env) => {
     const contents = `${app}/Contents`
@@ -224,8 +226,7 @@ const macBundle: AppBundle = {
     await files.writeAtomic(`${contents}/Resources/icon.icns`, await files.read(`${asked.repo}/${MAC_ICON}`))
     await files.writeAtomic(`${contents}/Resources/${PLACE}`, encoded(`${JSON.stringify(daemonPlace("macos"), null, 2)}\n`))
     await copyCode(files, at, `${contents}/Resources`, manifest)
-    const linuxArchives = manifest.archives.filter((archive) => archive.system.startsWith("linux-"))
-    await shipArchives(files, at, `${contents}/Resources/${SHIPS}`, manifest.build, linuxArchives)
+    await shipArchives(files, at, `${contents}/Resources/${SHIPS}`, manifest.build, manifest.archives)
     const signed = await processes.run(signing(asked.codesign, app, SIGN, env), null)
     if (!succeeded(signed)) return `${appName(conf)} was not signed: ${wordsOf(signed)}`
     const verified = await processes.run(signing(asked.codesign, app, VERIFY, env), null)

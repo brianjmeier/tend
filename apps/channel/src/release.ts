@@ -3,7 +3,7 @@ import { nowAt, outputWords, parseCommitId, succeeded, type CommitId, type Files
 import { appName, appPlistValue, BUILD_KEY, confOf, VERIFY, WINDOW } from "../../pack/src/app"
 import { DIGEST_LENGTH, isDigest } from "../../pack/src/digest"
 import { PROGRAM } from "../../pack/src/index"
-import { artifactOf, BUILDS, gitText, isSigning, LOCAL_UPDATES_ORIGIN, MANIFEST_NAME, placed, Refusal, signingIn, updaterAsset, type Channel, type ChannelWorld, type Made, type Pairs } from "./index"
+import { productionKey, artifactOf, BUILDS, gitText, isSigning, LOCAL_UPDATES_ORIGIN, MANIFEST_NAME, placed, Refusal, signingIn, updaterAsset, type Channel, type ChannelWorld, type Made, type Pairs } from "./index"
 import { isReleaseVersion, PINS, pinnedIn, releaseTag } from "./pins"
 import type { Say } from "../../install/src/index"
 
@@ -15,11 +15,13 @@ export type Repository = { readonly owner: string; readonly name: string }
 
 export type ReleaseAsked = { readonly repository: Repository; readonly commit: CommitId; readonly version: string }
 
-export type Stage = "build" | "sign"
+type SigningStage = "sign" | "sign-adhoc"
+
+export type Stage = "build" | SigningStage
 
 export type ReleaseCommand = { readonly kind: "asked"; readonly stage: Stage; readonly asked: ReleaseAsked } | { readonly kind: "refused"; readonly why: string }
 
-export type Make = (feed: string) => Promise<Made>
+export type Make = (feed: string, publicKey: string) => Promise<Made>
 
 export type ReleaseTools = { readonly codesign: string; readonly xcrun: string }
 
@@ -29,9 +31,9 @@ type BuiltRecord = Readonly<Record<(typeof RECORD_KEYS)[number], string>>
 
 const BUILT_RECORD = `${RELEASES}/built.json`
 
-const STAGES: readonly Stage[] = ["build", "sign"]
+const STAGES: readonly Stage[] = ["build", "sign", "sign-adhoc"]
 
-const USAGE = `usage: bun run ${RELEASE_MAIN} build|sign <owner>/<repository> <commit> <version>`
+const USAGE = `usage: bun run ${RELEASE_MAIN} build|sign|sign-adhoc <owner>/<repository> <commit> <version>`
 
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/
 
@@ -109,7 +111,10 @@ const appPlace = async (files: Files, repo: string, build: BuildId): Promise<str
 
 const bytesOf = (files: Files, path: string): Promise<Buffer> => files.read(path).then((bytes) => Buffer.from(bytes), () => Buffer.alloc(0))
 
-const isBound = async (files: Files, repo: string, place: string, asked: ReleaseAsked, build: BuildId): Promise<void> => {
+const releaseKey = ({ world, channel }: Context) =>
+  productionKey(world.files, channel.repo, channel.env.find(([name]) => name === "TEND_UPDATER_PUBLIC_KEY")?.[1] ?? "")
+
+const isBound = async (files: Files, repo: string, place: string, asked: ReleaseAsked, build: BuildId, publicKey: string): Promise<void> => {
   const app = `${repo}/${place}`
   const named = await appPlistValue(files, app, BUILD_KEY)
   if (named !== build) throw new Refusal(named === null ? `${place} names no build` : `${place} names build ${named}, not ${build}`)
@@ -122,6 +127,7 @@ const isBound = async (files: Files, repo: string, place: string, asked: Release
   const feed = feedOf(asked.repository)
   const window = await bytesOf(files, `${app}/Contents/MacOS/${WINDOW}`)
   if (!window.includes(feed)) throw new Refusal(`${place}/Contents/MacOS/${WINDOW} does not check for updates at ${feed}`)
+  if (!window.includes(publicKey)) throw new Refusal("The Mac window does not trust the production updater key.")
   if (window.includes(LOCAL_FEED)) throw new Refusal(`${place}/Contents/MacOS/${WINDOW} still names the local update channel ${LOCAL_FEED}`)
 }
 
@@ -145,14 +151,15 @@ export const releaseBuild = (world: ChannelWorld, channel: Channel, asked: Relea
     const record = `${channel.repo}/${BUILT_RECORD}`
     await world.files.remove(record)
     const feed = feedOf(asked.repository)
-    const made = await make(feed)
+    const publicKey = await releaseKey(context)
+    const made = await make(feed, publicKey)
     if (made.kind === "refused") throw new Refusal(made.why)
     if (made.failed.length > 0) throw new Refusal(`${made.failed.join(" and ")} did not build, and a release ships every target`)
     if (made.commit !== asked.commit) throw new Refusal(`the daemon says it was built from ${made.commit}, not ${asked.commit}`)
     const build = buildOfVersion(made.build, asked.version)
     const place = await appPlace(world.files, channel.repo, build)
     if (made.app !== `${channel.repo}/${place}`) throw new Refusal(`the build put its app at ${made.app}, not ${place}`)
-    await isBound(world.files, channel.repo, place, asked, build)
+    await isBound(world.files, channel.repo, place, asked, build, publicKey)
     await atCommit(context, asked)
     const built: BuiltRecord = { repository: repositoryText(asked.repository), commit: asked.commit, version: asked.version, build }
     await world.files.writeAtomic(record, encoded(built))
@@ -199,12 +206,17 @@ const developerIdIn = (said: string): string | null => {
   return isDeveloperId ? signer : null
 }
 
-const notarizedSigner = async (processes: Processes, tools: ReleaseTools, env: Pairs, repo: string, place: string): Promise<string> => {
+const macSigner = async (stage: SigningStage, processes: Processes, tools: ReleaseTools, env: Pairs, repo: string, place: string): Promise<string> => {
   const app = `${repo}/${place}`
   const run = (program: string, args: readonly string[]): Promise<Output> => processes.run({ program, args: [...args, app], cwd: "/", env, stdin: new Uint8Array() }, null)
   const verified = await run(tools.codesign, VERIFY)
   if (!succeeded(verified)) throw new Refusal(`${place} does not verify its signature: ${outputWords(verified)}`)
   const shown = await run(tools.codesign, DISPLAY)
+  if (stage === "sign-adhoc") {
+    const lines = outputWords(shown).split("\n")
+    if (!succeeded(shown) || !lines.includes("Signature=adhoc") || lines.some(line => line.startsWith("Authority="))) throw new Refusal(`${place} needs an ad hoc signature for this stage`)
+    return "adhoc"
+  }
   const signer = succeeded(shown) ? developerIdIn(outputWords(shown)) : null
   if (signer === null) throw new Refusal(`${place} is not signed with a Developer ID: ${outputWords(shown)}`)
   const stapled = await run(tools.xcrun, STAPLER)
@@ -212,7 +224,7 @@ const notarizedSigner = async (processes: Processes, tools: ReleaseTools, env: P
   return signer
 }
 
-export const releaseSign = (world: ChannelWorld, channel: Channel, asked: ReleaseAsked, tools: ReleaseTools, say: Say): Promise<boolean> =>
+export const releaseSign = (world: ChannelWorld, channel: Channel, asked: ReleaseAsked, tools: ReleaseTools, stage: SigningStage, say: Say): Promise<boolean> =>
   attempted(say, async () => {
     const signing = signingIn(channel.env)
     if (signing === null) throw new Refusal("the sign stage signs with TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD from its environment, and they are not both set; no key file is read")
@@ -228,10 +240,11 @@ export const releaseSign = (world: ChannelWorld, channel: Channel, asked: Releas
     if (`${record.repository} ${record.commit} ${record.version}` !== wanted) throw new Refusal(`${BUILT_RECORD} records ${record.repository} ${record.commit} ${record.version}, not ${wanted}`)
     const build = buildOfVersion(record.build, asked.version)
     const place = await appPlace(world.files, channel.repo, build)
+    const publicKey = await releaseKey(context)
     await isReachedDirectly(world.files, channel.repo, place)
-    await isBound(world.files, channel.repo, place, asked, build)
-    const signer = await notarizedSigner(world.processes, tools, env, channel.repo, place)
-    const artifact = await artifactOf(context, `${channel.repo}/${place}`, asked.version, signing)
+    await isBound(world.files, channel.repo, place, asked, build, publicKey)
+    const signer = await macSigner(stage, world.processes, tools, env, channel.repo, place)
+    const artifact = await artifactOf(context, `${channel.repo}/${place}`, asked.version, signing, { publicKey })
     const manifest: UpdateManifest = {
       version: asked.version,
       notes: notesOf(build, "tested"),
@@ -242,7 +255,8 @@ export const releaseSign = (world: ChannelWorld, channel: Channel, asked: Releas
     await placed(world.files, folder, artifact, manifest)
     const asset = `${folder}/${updaterAsset(asked.version)}`
     await world.files.writeAtomic(signed, encoded({ ...record, feed: feedOf(asked.repository), signedBy: signer, assets: [asset, `${asset}.sig`, `${folder}/${MANIFEST_NAME}`] }))
-    say(`Signed ${build} for ${releaseTag(asked.version)}; the app inside is notarized and signed by ${signer}`)
+    if (stage === "sign-adhoc") say(`Signed the update archive for ${build}. This Mac build has an ad hoc signature and no Apple notarization.`)
+    else say(`Signed ${build} for ${releaseTag(asked.version)}; the app inside is notarized and signed by ${signer}`)
     say(`Assets: ${folder}`)
     say(`Record: ${signed}`)
   })

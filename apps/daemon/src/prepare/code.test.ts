@@ -149,6 +149,30 @@ const NO_CLONE_WORDS = `Whether the running build has these errors too is unknow
 const unknownWords = (why: string): string => `whether the code in ${MINE} works under build ${BUILD} is unknown: ${why}. The current build keeps running; ask Home to look at ${MINE} with you, then try the update again.`
 
 describe("the compiler a dry run checks with is the staged program's own", () => {
+  for (const [layout, program, code] of [
+    ["Linux", "/tmp/.app.incoming/bin/tend-daemon", "/tmp/.app.incoming/share/tend/code"],
+    ["linked machine", "/tmp/peer/0.1.4+0123456789ab/tend-daemon", "/tmp/peer/0.1.4+0123456789ab/code"],
+  ] as const) {
+    test(`${layout} can check an edited toolkit using the SDK in the actual package`, async () => {
+      const here = await bench()
+      const { files } = here.fake
+      await wholeSdk(files, code)
+      await write(files, `${code}/tsconfig.json`, SDK_CONFIG_TEXT)
+      const digest = await sdkDigest(files, code)
+      if (digest.kind !== "digest") throw new Error(digest.why)
+      const from = parseCommitId("0123456789abcdef0123456789abcdef01234567")
+      if (typeof from !== "string") throw new Error(JSON.stringify(from))
+      const compiler = compilerOf({ kind: "compiled", file: program, build: BUILD, sdk: digest.digest, from })
+      const before = await bytesUnder(files, MINE)
+      const { seen, processes } = tsc(here.fake, ends(0, ""))
+      const checked = await preparedWith(here, processes, { compiler, against: NAMED })
+      expect(checked.kind).toBe("opens")
+      expect(seen[0]?.command.program).toBe(program)
+      expect(seen[0]?.command.args).toContain(`${code}/node_modules/typescript/lib/tsc.js`)
+      expect(await bytesUnder(files, MINE)).toEqual(before)
+    })
+  }
+
   test("compiled, it runs itself as Bun on the tsc in the SDK beside it; from source, the runtime and the tree's tsc", () => {
     const from = parseCommitId("0123456789abcdef0123456789abcdef01234567")
     if (typeof from !== "string") throw new Error(JSON.stringify(from))

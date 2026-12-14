@@ -122,3 +122,13 @@ describe("a failure is never swallowed and no suite is skipped", () => {
     expect(jobs.filter(([, job]) => !(job["timeout-minutes"] > 0)).map(([name]) => name)).toEqual([])
   })
 })
+
+test("the Linux gates check the release workflow and updater refusals before the Mac suites", () => {
+  const gates = jobRunning("check-types")![1].steps.map(step => step.run ?? "").join("\n")
+  expect(gates).toContain("sha256sum -c")
+  expect(gates).toContain("actionlint")
+  expect(gates).toContain("shellcheck tooling/release/*.sh")
+  expect(gates).toContain("tooling/release/workflow.test.ts")
+  expect(gates).toContain("tooling/release/protection.test.ts")
+  expect(gates).toContain("tooling/release/personal-upgrade.test.ts")
+})

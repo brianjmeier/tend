@@ -44,6 +44,16 @@ pub fn clone_bundle(from: &Path, to: &Path) -> Result<(), String> {
     Err(refused(error.to_string()))
 }
 
+pub fn exchange(one: &Path, other: &Path) -> Result<(), String> {
+    let refused = |detail: String| format!("{} and {} could not be swapped: {detail}", one.display(), other.display());
+    let one_name = CString::new(one.as_os_str().as_bytes()).map_err(|error| refused(error.to_string()))?;
+    let other_name = CString::new(other.as_os_str().as_bytes()).map_err(|error| refused(error.to_string()))?;
+    if unsafe { libc::renamex_np(one_name.as_ptr(), other_name.as_ptr(), libc::RENAME_SWAP) } == 0 {
+        return Ok(());
+    }
+    Err(refused(std::io::Error::last_os_error().to_string()))
+}
+
 pub fn daemon_path() -> String {
     DAEMON_PATH.to_owned()
 }
