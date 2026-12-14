@@ -144,6 +144,26 @@ describe("a lane is its own ssh", () => {
 })
 
 describe("ready, or a fault, once", () => {
+  test("a read error before the ready line ends the SSH child and clears its timer", async () => {
+    const { fake } = reaching()
+    const processes = fake.world.processes
+    const pipe = sshPipe({
+      ...fake.world,
+      processes: {
+        ...processes,
+        pipe: async command => {
+          const child = await processes.pipe(command)
+          if (child.kind !== "started") return child
+          const output = new ReadableStream<Uint8Array>({ start: controller => controller.error(new Error("read EIO")) })
+          return { ...child, piped: { ...child.piped, output } }
+        },
+      },
+    }, { ssh: "/usr/bin/ssh", host: () => HOST, remote: ["tend-far"] })
+    expect(await pipe.open(devbox, "control", null)).toEqual({ kind: "unreachable" })
+    expect(fake.processes.live()).toEqual([])
+    expect(fake.clock.pending()).toEqual([])
+  })
+
   const failedOpen = async (said: string, exit: Exit): Promise<unknown> => {
     const made = reaching()
     const opening = made.pipe.open(devbox, "control", null)
@@ -278,6 +298,18 @@ describe("letting go and stopping", () => {
 
     await expect(made.pipe.open(devbox, "control", gone.signal)).rejects.toBe("gone already")
     expect(made.fake.processes.ran()).toEqual([])
+  })
+
+  test("an abort during spawn stops the new SSH child before waiting for the ready line", async () => {
+    const made = reaching()
+    const stop = new AbortController()
+    const opening = made.pipe.open(devbox, "control", stop.signal)
+    stop.abort("stopped during spawn")
+
+    expect((await settles(opening)).settled).toBe(true)
+    await expect(opening).rejects.toBe("stopped during spawn")
+    expect(made.fake.processes.ran()).toHaveLength(1)
+    expect([made.fake.processes.live(), made.fake.clock.pending()]).toEqual([[], []])
   })
 
   test("an open aborted while it waits for the ready line rejects with the reason and kills its ssh", async () => {
