@@ -2,6 +2,8 @@ import { defineToolkit, doneAll, refused, type Answer, type Json, type Tend } fr
 
 import { ask, blocksOf, callerOf, countOf, forgetSeen, HOST, look, newsWords, saw, sawNews, whereWords, type Place } from "./conversation"
 import { forgetWaits, replies, unwatch, waitHere, waitingWords, watches, watchingWords } from "./waits"
+import { CHECKS } from "./read-state"
+import { activityInput, whatsNew } from "./whats-new"
 
 const ONLY_A_TENDY_SENDS = "only a Tendy sends to Slack through Tend: the person and a role write in Slack themselves"
 
@@ -105,6 +107,12 @@ export default defineToolkit({
       input: { channel_id: "string", message_ts: "string", ...PAGE },
       onlyReads: true,
       call: async (tend, input) => read(tend, "slack_read_thread", input.channel_id, given({ ...input, response_format: "detailed" })),
+    },
+    whats_new: {
+      says: `What's new in Slack? Find messages and replies in joined channels, DMs and group DMs from the last 24 hours. Set since (inclusive) or until (exclusive) using YYYY-MM-DD in the machine's zone or a timestamp with an offset. For read or unread status, set check_read_state to check up to ${CHECKS} active conversations or threads. Missing or unchecked markers give unknown. When coverage is more, pass next as the next call's input. Slack search can lag.`,
+      input: activityInput,
+      onlyReads: true,
+      call: whatsNew,
     },
     watch: {
       says: "Watches a Slack thread, or a whole channel when thread_ts is left out, that you did not write in: Tend looks there and in its channel every minute and mails you what is new until you call slack.unwatch. thread_ts is the ts of the thread's first message, or of a message whose replies you want to hear. The answer's since is what is there now that you were not shown.",
