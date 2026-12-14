@@ -248,3 +248,31 @@ test("a UI test failure cannot echo the captured one-time pairing URL into CI", 
   expect(result.log).not.toContain(privateLink)
   expect(readFileSync(join(root, "ui-test.log"), "utf8")).toContain(privateLink)
 })
+
+test("iOS waits for the original fixture garden, even if another text field remains", () => {
+  const testCase = readFileSync(resolve(import.meta.dir, "pairing/Pairing.swift"), "utf8")
+  expect(testCase).toContain('"Amber Grove"')
+  expect(testCase).toContain("originalGarden.waitForExistence(timeout: 15)")
+  expect(testCase).not.toContain("field.waitForNonExistence")
+})
+
+test("a failed original board check distinguishes a connected peer without exposing the UI transcript", () => {
+  const secret = "tend://pair?code=isolated-test"
+  const result = probe(`
+    scratch="$TMPDIR"
+    family=iPad
+    udid=fixture
+    mkdir -p "$scratch/tests/Build/Products" "$scratch/iPad"
+    touch "$scratch/tests/Build/Products/fixture.xctestrun"
+    printf paired >"$scratch/iPad/old.connected"
+    printf '#!/bin/bash\\nexit 0\\n' >"$scratch/mobile-ios"
+    chmod 700 "$scratch/mobile-ios"
+    start_peer() { :; }
+    bounded() { echo "${secret}" >&2; return 1; }
+    pair_ios
+  `)
+  expect(result.code).toBe(1)
+  expect(result.log).toContain("authenticated")
+  expect(result.log).toContain("Amber Grove")
+  expect(result.log).not.toContain(secret)
+})
