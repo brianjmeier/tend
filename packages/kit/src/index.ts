@@ -4,7 +4,7 @@ export { Do, drawnProblems, placedIn, pressedIn, withDone, withWord, type Done, 
 export { KIT_DESCRIBER } from "./describer"
 export { merged } from "./merge"
 export { actOf, type ActionKey, type Part } from "./part"
-export { problemPieces, problemWords, type Piece } from "./said"
+export { problemPieces, problemsGrouped, problemWords, type Grouped, type Piece } from "./said"
 export { KIT_VERSION } from "./version"
 export { LAYOUTS } from "./parts/stack/stack"
 export { diagramOf } from "./parts/diagram/diagram"

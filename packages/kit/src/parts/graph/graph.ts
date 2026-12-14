@@ -1,6 +1,6 @@
 import { z } from "zod/v4"
 
-import { all, given, isTone, isToned, isWords, longWordIn, NAME_WORDS, read, WORD_CHARS, statedOf, STATE_WORDS, TONE_NAMES, wordsIn, wrong, type Read, type State } from "../../given"
+import { all, thisOneIs, given, isTone, isToned, isWords, longWordIn, NAME_WORDS, read, WORD_CHARS, statedOf, STATE_WORDS, TONE_NAMES, wordsIn, wrong, type Read, type State } from "../../given"
 import { lines, part, words } from "../../part"
 import { SIGNED } from "./graph.signature"
 
@@ -37,7 +37,7 @@ const stateOf = (value: unknown, id: string): Read<State | null> => {
   if (isTone(value)) return wrong(`the state of ${id} is ${value}, which is a tone and says nothing alone: write the state in words, with its tone if it has one, as ["merged", "good"]`)
   if (isWords(value)) return statedOf(value, "plain", `of ${id}`, "the node's line")
   if (isToned(value)) return statedOf(value[0], value[1], `of ${id}`, "the node's line")
-  return wrong(`the state of ${id} is words, or words and a tone written ["merged", "good"] with a tone of ${TONE_NAMES}, and this one is ${JSON.stringify(value)}`)
+  return wrong(thisOneIs(`the state of ${id} is words, or words and a tone written ["merged", "good"] with a tone of ${TONE_NAMES}`, value))
 }
 
 const laneOf = (lane: string): string | null => (lane === "" ? null : lane)
@@ -47,7 +47,7 @@ const WEB = ["http:", "https:"]
 const addressOf = (value: unknown, id: string): Read<string | null> => {
   if (value === "") return read(null)
   if (isWords(value) && URL.canParse(value) && WEB.includes(new URL(value).protocol)) return read(value)
-  return wrong(`the web address of ${id} is an http or https address, or "" for none, and this one is ${JSON.stringify(value)}`)
+  return wrong(thisOneIs(`the web address of ${id} is an http or https address, or "" for none`, value))
 }
 
 const laneWrong = (lane: string, id: string): readonly string[] => {
@@ -73,7 +73,7 @@ const saidOf = (fourth: Fourth): string | null => (fourth.kind === "said" ? four
 
 const tendyOf = (value: readonly unknown[]): Read<Node> => {
   const fourth = fourthOf(value)
-  if (fourth.kind === "wrong" || !isSaid(value[1]) || !isWords(value[2])) return wrong(`a Tendy is written ${TENDY_WRITTEN}, and this one is ${JSON.stringify(value)}`)
+  if (fourth.kind === "wrong" || !isSaid(value[1]) || !isWords(value[2])) return wrong(thisOneIs(`a Tendy is written ${TENDY_WRITTEN}`, value))
   const line = saidOf(fourth)
   const reasons = [...idWrong(value[1]), ...laneWrong(value[2], value[1]), ...(line === null ? [] : lineWrong(line, value[1]))]
   return reasons.length > 0 ? wrong(...reasons) : read({ kind: "tendy", id: value[1], lane: laneOf(value[2]), line })
@@ -81,7 +81,7 @@ const tendyOf = (value: readonly unknown[]): Read<Node> => {
 
 const nodeOf = (value: unknown): Read<Node> => {
   if (Array.isArray(value) && value[0] === "tendy" && value.length !== 6) return tendyOf(value)
-  if (!Array.isArray(value) || value.length !== 6 || !isSaid(value[0]) || !isSaid(value[1]) || !isWords(value[2]) || !isWords(value[4])) return wrong(`a node is written ${NODE_WRITTEN}, and this one is ${JSON.stringify(value)}`)
+  if (!Array.isArray(value) || value.length !== 6 || !isSaid(value[0]) || !isSaid(value[1]) || !isWords(value[2]) || !isWords(value[4])) return wrong(thisOneIs(`a node is written ${NODE_WRITTEN}`, value))
   const [id, title, line, given, lane, web] = value as [string, string, string, unknown, string, unknown]
   if (wordsIn(title) > NODE_TITLE_WORDS) return wrong(`a node's title holds at most ${NODE_TITLE_WORDS} words, and the title of ${id} holds ${wordsIn(title)}`)
   if (wordsIn(line) > NODE_LINE_WORDS) return wrong(`a node's line holds at most ${NODE_LINE_WORDS} words, and the line of ${id} holds ${wordsIn(line)}`)
@@ -110,7 +110,7 @@ const reachedWrong = (reached: string | null, from: string, to: string): readonl
 
 const edgeOf = (value: unknown): Read<Edge> => {
   const fourth = Array.isArray(value) ? fourthOf(value) : ({ kind: "wrong" } as const)
-  if (!Array.isArray(value) || fourth.kind === "wrong" || !isSaid(value[0]) || !isSaid(value[1]) || !isWords(value[2])) return wrong(`an edge is written ${EDGE_WRITTEN}, and this one is ${JSON.stringify(value)}`)
+  if (!Array.isArray(value) || fourth.kind === "wrong" || !isSaid(value[0]) || !isSaid(value[1]) || !isWords(value[2])) return wrong(thisOneIs(`an edge is written ${EDGE_WRITTEN}`, value))
   const [from, to, said] = value as [string, string, string]
   const reached = saidOf(fourth)
   if (from === to) return wrong(`the edge from ${from} goes back to ${from}: an edge joins two nodes`)

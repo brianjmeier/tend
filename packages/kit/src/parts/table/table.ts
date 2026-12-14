@@ -1,6 +1,6 @@
 import { z } from "zod/v4"
 
-import { all, given, isToned, isWords, longWordIn, NAME_WORDS, quoted, WORD_CHARS, read, STATE_WORDS, statedOf, TONE_NAMES, wordsIn, wrong, type Read, type Tone } from "../../given"
+import { all, thisOneIs, given, isToned, isWords, longWordIn, NAME_WORDS, quoted, WORD_CHARS, read, STATE_WORDS, statedOf, TONE_NAMES, wordsIn, wrong, type Read, type Tone } from "../../given"
 import { lines, part, words } from "../../part"
 import { SIGNED } from "./table.signature"
 
@@ -32,11 +32,11 @@ const nameWrong = (said: string, what: string): readonly string[] => {
 const cellOf = (value: unknown, where: string): Read<Cell> => {
   if (isWords(value)) return cellWords(value, null, where)
   if (isToned(value)) return statedOf(value[0], value[1], `in ${where}`, "a cell without a tone")
-  return wrong(`a cell of ${where} is words, or a state of a few words and its tone written ["merged", "good"] with a tone of ${TONE_NAMES}, and this one is ${JSON.stringify(value)}`)
+  return wrong(thisOneIs(`a cell of ${where} is words, or a state of a few words and its tone written ["merged", "good"] with a tone of ${TONE_NAMES}`, value))
 }
 
 const rowOf = (value: unknown, where: string): Read<Row> => {
-  if (!Array.isArray(value) || value.length === 0) return wrong(`${where} is a list of cells, as ["KIT-1", "Ships Monday"], and this one is ${JSON.stringify(value)}`)
+  if (!Array.isArray(value) || value.length === 0) return wrong(thisOneIs(`${where} is a list of cells, as ["KIT-1", "Ships Monday"]`, value))
   const cells = all(value.map((cell) => cellOf(cell, where)))
   return cells.kind === "read" ? read({ where, cells: cells.value }) : cells
 }

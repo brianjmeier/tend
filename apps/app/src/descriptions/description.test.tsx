@@ -113,3 +113,25 @@ describe("a list a part takes", () => {
     expect(KIT_DRAWN.garden.toJSONSchema()).toBe(KIT_DRAWN.garden.toJSONSchema())
   })
 })
+
+describe("problems under a drawing", () => {
+  const broken = lines('root = Stack("stack", [first, second, t, Text("After")])', 'first = Graph("One", [["a", "A"], ["b", "B"], ["c", "C"]], [])', 'second = Graph("Two", [["d", "D"]], [])', "t = Title(3)")
+
+  test("start folded as one line that counts them, and open on a press of that line", () => {
+    const view = drawnFrom(broken)
+    const opened = () => view.container.querySelector("[data-problems] details")?.hasAttribute("open")
+    const line = view.getByRole("heading", { name: "5 things in this description are not drawn as written" })
+    expect([opened(), line.closest("summary") !== null, view.getByText("After") !== null]).toEqual([false, true, true])
+    line.closest("summary")?.click()
+    expect(opened()).toBe(true)
+  })
+
+  test("broken the same way, they say the rule once and list what broke it, under each statement", () => {
+    const view = drawnFrom(broken)
+    const rules = view.getAllByText((_, element) => element?.tagName === "LI" && (element.textContent ?? "").startsWith("In first and second, Graph"))
+    const [rule] = rules
+    expect([rules.length, (rule?.textContent ?? "").split("a node is written").length - 1]).toEqual([1, 1])
+    expect(within(rule ?? document.body).getAllByRole("listitem").map((item) => item.textContent)).toEqual(['first ["a","A"]', 'first ["b","B"]', 'first ["c","C"]', 'second ["d","D"]'])
+    expect(problemsOf(view)).toContain('In t, Title field "/words" expects string but got number')
+  })
+})
