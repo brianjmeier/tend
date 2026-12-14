@@ -38,6 +38,11 @@ Tag runs require the actual pinned version to advance.
 The desktop probe uses the old release's Tauri updater and staging code,
 driven by a test host alongside the running window. It redirects the
 download to a local fixture server. Ordinary checks use a disposable key.
+A separate disposable clone increments the candidate's patch once more.
+The Mac and both Linux builds then run the candidate's own updater and
+verify the next launch, saved settings, edited toolkit and linked conversation.
+This extra build never enters the download channel.
+
 The first Linux transition is special. Version 0.1.77 cannot update itself,
 so the new installer runs against the old profile from outside the app.
 Anyone on that version or the loopback development channel needs to install
@@ -77,8 +82,8 @@ still require verified production updater signatures, and the Android APK
 requires its normal release key. The five protected environments for
 release, Android and the three remote upgrade hosts remain mandatory.
 
-With `signed` or no value, signing, notarization and TestFlight must all pass.
-Other values fail. An Apple failure can never select the unsigned path.
+With `signed`, signing, notarization and TestFlight must all pass.
+Missing and unrecognized values fail. An Apple failure can never select the unsigned path.
 Review the release configuration and user-facing download instructions
 before moving to signed builds.
 

@@ -7,6 +7,10 @@ case "$TARGET" in
   *) exit 1 ;;
 esac
 export COPYFILE_DISABLE=1
+if [[ "$RELEASE" == true ]]; then
+  changes=$(git status --porcelain)
+  [[ -z "$changes" ]] || exit 1
+fi
 previous="$RUNNER_TEMP/current"
 [[ "$(git -C "$previous" rev-parse HEAD)" == "${BASELINE:?}" ]] || exit 1
 out="$RUNNER_TEMP/$TARGET"

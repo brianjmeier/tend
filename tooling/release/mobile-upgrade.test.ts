@@ -15,7 +15,7 @@ const tool = (path: string, body: string) => {
 
 const run = (args: readonly string[], env: Record<string, string> = {}) => {
   const done = Bun.spawnSync(["bash", script, ...args], {
-    env: { PATH: `${root}/bin:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: root, TMPDIR: `${root}/tmp`, ...env },
+    env: { PATH: `${root}/bin:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: root, OLD_NUMBER: "2", BUILD_NUMBER: "3", TMPDIR: `${root}/tmp`, ...env },
     stdout: "pipe",
     stderr: "pipe",
   })
@@ -110,6 +110,11 @@ describe("android checks both builds and the machine before its own emulator sta
 
   test("when the version code does not increase", () => refusedWith(good, { ...next, code: "2" }, "the new version code 2 is not above the old 2"))
 
+  test("a monotonic Android upgrade still has to use the exact old and new codes", () => {
+    refusedWith({ ...good, code: "1" }, next, "old Android build number 1 differs from 2")
+    refusedWith(good, { ...next, code: "4" }, "new Android build number 4 differs from 3")
+  })
+
   test("when the builds are signed by different certificates", () => refusedWith(good, { ...next, cert: "b".repeat(64) }, "the two builds are not signed by the same certificate"))
 
   test("when a build is not universal", () => refusedWith(good, { ...next, abis: "'arm64-v8a'" }, "the new build is not universal: it carries 'arm64-v8a', and needs both arm64-v8a and x86_64"))
@@ -137,9 +142,9 @@ describe.if(process.platform !== "darwin")("ios off a Mac", () => {
 })
 
 describe.if(process.platform === "darwin")("ios is refused before any simulator is made", () => {
-  type App = { readonly id: string; readonly version: string; readonly platform: string; readonly families: readonly number[] }
-  const good: App = { id: "dev.tend.window", version: "0.1.77", platform: "iPhoneSimulator", families: [1, 2] }
-  const next: App = { ...good, version: "0.1.78" }
+  type App = { readonly number: string; readonly id: string; readonly version: string; readonly platform: string; readonly families: readonly number[] }
+  const good: App = { number: "2", id: "dev.tend.window", version: "0.1.77", platform: "iPhoneSimulator", families: [1, 2] }
+  const next: App = { ...good, number: "3", version: "0.1.78" }
   const app = (folder: string, made: App) => {
     const path = join(root, folder, "Tend.app")
     mkdirSync(path, { recursive: true })
@@ -148,6 +153,7 @@ describe.if(process.platform === "darwin")("ios is refused before any simulator 
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>${made.id}</string>
+<key>CFBundleVersion</key><string>${made.number}</string>
 <key>CFBundleShortVersionString</key><string>${made.version}</string>
 <key>CFBundleExecutable</key><string>Tend</string>
 <key>CFBundleSupportedPlatforms</key><array><string>${made.platform}</string></array>
@@ -173,6 +179,11 @@ describe.if(process.platform === "darwin")("ios is refused before any simulator 
   test("when the two builds are different apps", () => refusedWith(good, { ...next, id: "dev.other.app" }, "the new build is dev.other.app, not dev.tend.window"))
 
   test("when a build's own version is not the one asked for", () => refusedWith({ ...good, version: "0.1.76" }, next, "the old build says it is 0.1.76, not 0.1.77"))
+
+  test("both iOS bundle versions must match the requested build numbers", () => {
+    refusedWith({ ...good, number: "1" }, next, "old iOS build number 1 differs from 2")
+    refusedWith(good, { ...next, number: "4" }, "new iOS build number 4 differs from 3")
+  })
 
   test("when a build is not made for the simulator", () => refusedWith(good, { ...next, platform: "iPhoneOS" }, "the new build is not made for the iOS simulator"))
 

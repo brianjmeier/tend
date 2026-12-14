@@ -1,0 +1,22 @@
+name: PairingGate
+options:
+  bundleIdPrefix: dev.tend.gate
+  deploymentTarget:
+    iOS: '16.0'
+settings:
+  base:
+    SWIFT_VERSION: 5.0
+    GENERATE_INFOPLIST_FILE: YES
+    TARGETED_DEVICE_FAMILY: '1,2'
+targets:
+  PairingTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Pairing.swift]
+schemes:
+  PairingGate:
+    build:
+      targets:
+        PairingTests: [test]
+    test:
+      targets: [PairingTests]

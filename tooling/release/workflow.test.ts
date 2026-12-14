@@ -135,3 +135,25 @@ test("the hosted upgrade checks exercise personal edits and exact release inputs
   expect(await script("desktop-package.sh")).toContain("https://github.com/$DISTRIBUTION/releases/latest/download/latest.json")
   expect(await script("remote-upgrade.sh")).toContain("personal_upgrade.py")
 })
+
+test("before accepting a candidate, launch it and prove it can itself install the next patch", async () => {
+  const packageSteps = runs("package")
+  expect(packageSteps.indexOf("probe-desktop.sh")).toBeGreaterThan(0)
+  expect(packageSteps.indexOf("probe-forward.sh")).toBeGreaterThan(packageSteps.indexOf("probe-desktop.sh"))
+  const forward = await Bun.file(root + "/tooling/release/probe-forward.sh").text()
+  expect(forward).toContain('git clone --quiet --local')
+  expect(forward).toContain('desktop-upgrade.py "$fixture/new"')
+  expect(forward).toContain('linked-upgrade.ts "$fixture/new"')
+  expect(forward).not.toMatch(/install:local|git push|TAURI_SIGNING|--untested/)
+})
+
+test("release jobs select their Apple mode explicitly and compare build IDs before using release keys", async () => {
+  expect(runs("plan")).toContain('${TEND_APPLE_DISTRIBUTION:?}')
+  const prepare = runs("sign")
+  expect(prepare).toContain("Tend/share/tend/build.json")
+  expect(prepare.indexOf("Tend/share/tend/build.json")).toBeLessThan(prepare.indexOf("notarize.sh"))
+  expect(prepare.indexOf("Tend/share/tend/build.json")).toBeLessThan(prepare.indexOf("sign-desktop.sh"))
+  const launch = await Bun.file(root + "/tooling/release/desktop-package.sh").text()
+  expect(launch).toContain("git status --porcelain")
+  expect(launch.indexOf("git status --porcelain")).toBeLessThan(launch.indexOf("desktop.ts linux"))
+})

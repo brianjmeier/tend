@@ -57,7 +57,7 @@ jobs:
           NOTARY_ID: ${{ vars.NOTARY_API_KEY_ID }}
           TESTFLIGHT_ID: ${{ vars.TESTFLIGHT_API_KEY_ID }}
         run: |
-          apple=${TEND_APPLE_DISTRIBUTION:-signed}
+          apple=${TEND_APPLE_DISTRIBUTION:?}
           if [[ "$apple" == signed ]]; then
             [[ -n "$NOTARY_ID" && -n "$TESTFLIGHT_ID" && "$NOTARY_ID" != "$TESTFLIGHT_ID" ]] || exit 1
           fi
@@ -105,6 +105,8 @@ jobs:
           bash tooling/release/prepare-source.sh
           bash tooling/release/desktop-package.sh
       - run: bash tooling/release/probe-desktop.sh
+      - name: Exercise the candidate updater on a second transition
+        run: bash tooling/release/probe-forward.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-${{ matrix.target }}
@@ -167,7 +169,7 @@ jobs:
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
       - run: |
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          sdkmanager "platforms;android-37" "build-tools;35.0.0" "ndk;27.2.12479018" emulator "system-images;android-35;google_apis;x86_64"
+          sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018" emulator "system-images;android-35;google_apis;x86_64"
           export NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
@@ -263,8 +265,13 @@ jobs:
           cp "$RUNNER_TEMP/macos-arm64/built.json" .cache/tend/release/
           build=$(jq -er .build .cache/tend/release/built.json)
           [[ "$build" =~ ^"${VERSION}"\+[0-9a-f]{12}$ ]] || exit 1
+          for target in linux-x64 linux-arm64; do
+            tar -xOzf "$RUNNER_TEMP/$target/new/update.tar.gz" Tend/share/tend/build.json |
+              jq -e --arg expected "$build" '.build == $expected'
+          done
           mkdir -p ".cache/tend/build/$build"
-          mv "$RUNNER_TEMP/macos-arm64/new/Tend.app" ".cache/tend/build/$build/"
+          tar -xzf "$RUNNER_TEMP/macos-arm64/new/update.tar.gz" -C ".cache/tend/build/$build/"
+          diff -qr "$RUNNER_TEMP/macos-arm64/new/Tend.app" ".cache/tend/build/$build/Tend.app"
       - id: notarize
         if: needs.plan.outputs.apple == 'signed'
         env:

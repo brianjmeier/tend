@@ -23,8 +23,11 @@ const secretSteps = (name: string) => stepsOf(name).filter((one) => JSON.stringi
 const verified = (name: string): boolean => name === "verify" || (jobs[name]?.needs !== undefined && verified(jobs[name].needs))
 
 describe("a phone beta is built only from the main commit that passed CI", () => {
-  test("the Android runner has the platform the generated project targets", () => {
-    expect(source).toContain('sdkmanager "platforms;android-37"')
+  test("signed and rehearsal builds share the supported integer Android platform", () => {
+    for (const build of [source, siblings]) {
+      expect(build).toContain('sdkmanager "platforms;android-36"')
+      expect(build).not.toContain('platforms;android-37"')
+    }
   })
 
   test("one manual request names the platform and its own build number", () => {
