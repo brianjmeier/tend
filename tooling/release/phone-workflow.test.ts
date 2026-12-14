@@ -104,3 +104,17 @@ test("the Android beta can opt into push with only its public Firebase applicati
   }
   expect(source).not.toContain("TEND_FCM_CREDENTIALS")
 })
+
+test("hosted Android builds resolve Kotlin and buildSrc from a runner-local mirror before the plugin portal", async () => {
+  for (const build of [source, siblings]) {
+    expect(build).toContain('cp tooling/release/maven-mirror.gradle "$GRADLE_USER_HOME/init.d/"')
+    expect(build).toContain('GRADLE_USER_HOME: ${{ runner.temp }}/android-gradle')
+    expect(build.indexOf("maven-mirror.gradle")).toBeLessThan(build.indexOf('sdkmanager "platforms;android-36"'))
+  }
+  const init = await Bun.file(resolve(import.meta.dir, "maven-mirror.gradle")).text()
+  expect(init).toContain("https://maven-central.storage-download.googleapis.com/maven2/")
+  expect(init).toContain("settings.pluginManagement.repositories")
+  expect(init).toContain("project.buildscript.repositories")
+  expect(init).toContain("project.repositories")
+  expect(init).toContain("gradlePluginPortal()")
+})
