@@ -13,7 +13,7 @@ export type Block =
   | Chart
   | { kind: "fragment"; text: string; ids: readonly string[] }
   | { kind: "page"; text: string; html: string }
-  | { kind: "title" | "text" | "code" | "markdown" | "html" | "badge"; text: string }
+  | { kind: "unread" | "title" | "text" | "code" | "markdown" | "html" | "badge"; text: string }
   | { kind: "table"; columns: readonly string[]; rows: readonly (readonly string[])[] }
 
 type NameOf = (id: string) => string
@@ -39,6 +39,8 @@ const words = (value: unknown): string => typeof value === "string" ? value : ""
 const list = (value: unknown): readonly unknown[] => Array.isArray(value) ? value : []
 const line = (value: unknown): string => list(value).map(String).join(" · ")
 
+const unread = (name: string, reasons: readonly string[]): Block[] => [{ kind: "unread", text: `Tend cannot draw ${name}. ${reasons.join(" ")}` }]
+
 const blocksOf = ({ part, props }: Placed, children: readonly Block[], nameOf: NameOf): readonly Block[] => {
   const name = words(props.name)
   switch (part) {
@@ -46,17 +48,17 @@ const blocksOf = ({ part, props }: Placed, children: readonly Block[], nameOf: N
       const kind = props.kind
       if (kind !== "flow" && kind !== "erd" && kind !== "map") return []
       const model = diagramOf(list(props.children), kind)
-      if (model.kind === "wrong") throw new Error(model.reasons.join(" "))
+      if (model.kind === "wrong") return unread(name, model.reasons)
       return [{ kind: "chart", title: name, model: model.value, nameOf }]
     }
     case "Graph": {
       const drawn = graphOf(props.nodes, props.edges)
-      if (drawn.kind === "wrong") throw new Error(drawn.reasons.join(" "))
+      if (drawn.kind === "wrong") return unread(name, drawn.reasons)
       return [graph(name, drawn.value, nameOf)]
     }
     case "Table": {
       const read = rowsOf(props.rows)
-      if (read.kind === "wrong") throw new Error(read.reasons.join(" "))
+      if (read.kind === "wrong") return unread(name, read.reasons)
       const sets = read.value.kind === "groups" ? read.value.groups : [{ name: "", rows: read.value.rows }]
       return [group([], name, sets.map((set) => group([], set.name, [{
         kind: "table", columns: list(props.columns).map(words), rows: set.rows.map((row) => row.cells.map((cell) => cell.words)),
@@ -108,7 +110,7 @@ export const descriptionBlocks = (description: string, nameOf: NameOf): readonly
   const visit = (value: unknown): readonly Block[] => {
     const placed = placedIn(value)
     if (placed === null) return []
-    const children = list(placed.props.children).flatMap(visit)
+    const children = placed.part === "Diagram" ? [] : list(placed.props.children).flatMap(visit)
     const blocks = blocksOf(placed, children, nameOf)
     if (blocks.length === 0 || placed.statement === null || placed.statement === "root") return blocks
     const names = [placed.statement]
@@ -130,30 +132,41 @@ const subset = (chart: Chart, ids: ReadonlySet<string>): Chart => {
   const kept = nodes.filter((node) => ids.has(node.id))
   const parents = new Set(kept.map((node) => node.group))
   for (const group of [...groups].reverse()) if (parents.has(group.id)) parents.add(group.parent)
-  const between = edges.filter((edge) => ids.has(edge.from) && ids.has(edge.to))
-  const targets = new Set([...ids, ...between.map((edge) => `${edge.from}->${edge.to}`)])
-  return { ...chart, model: { nodes: kept, edges: between, groups: groups.filter((g) => parents.has(g.id)), pins: pins.filter((pin) => targets.has(pin.target)) } }
+  const containers = groups.filter((g) => parents.has(g.id))
+  const targets = new Set(ids)
+  for (const group of containers) if (!nodes.some((node) => node.id === group.id)) targets.add(group.id)
+  const between = edges.filter((edge) => targets.has(edge.from) && targets.has(edge.to))
+  for (const edge of between) targets.add(`${edge.from}->${edge.to}`)
+  return { ...chart, model: { nodes: kept, edges: between, groups: containers, pins: pins.filter((pin) => targets.has(pin.target)) } }
 }
 
 type Selected = { kind: "selected"; blocks: readonly Block[] } | { kind: "refused"; why: string }
 
+const selected = (blocks: readonly Block[]): Selected => {
+  const check = (block: Block): string[] => {
+    if (block.kind === "group") return block.children.flatMap(check)
+    return block.kind === "unread" ? [block.text] : []
+  }
+  const [problem] = blocks.flatMap(check)
+  return problem ? { kind: "refused", why: problem } : { kind: "selected", blocks }
+}
+
 export const selectBlocks = (blocks: readonly Block[], elements: readonly string[] | null): Selected => {
   if (blocks.length === 0) return { kind: "refused", why: "Your board has no content to export." }
-  if (elements === null) return { kind: "selected", blocks }
+  if (elements === null) return selected(blocks)
   if (elements.length === 0) return { kind: "refused", why: "Name at least one element or omit elements for the whole board." }
   const named = new Map<string, Set<Block>>()
-  const titles = new Map<string, Set<Block>>()
-  const add = (index: Map<string, Set<Block>>, key: string, block: Block) => {
-    const matches = index.get(key) ?? new Set<Block>()
+  const add = (key: string, block: Block) => {
+    const matches = named.get(key) ?? new Set<Block>()
     matches.add(block)
-    index.set(key, matches)
+    named.set(key, matches)
   }
   const index = (block: Block) => {
     if (block.kind === "group" || block.kind === "chart") {
-      if (block.title) add(titles, block.title, block)
+      if (block.title) add(block.title, block)
     }
     if (block.kind === "group") {
-      for (const name of block.names) add(named, name, block)
+      for (const name of block.names) add(name, block)
       block.children.forEach(index)
     }
   }
@@ -166,9 +179,9 @@ export const selectBlocks = (blocks: readonly Block[], elements: readonly string
     parts.set(block, ids)
   }
   for (const element of elements) {
-    const at = titles.has(element) || named.has(element) ? -1 : element.search(/[/#]/)
+    const at = named.has(element) ? -1 : element.search(/[/#]/)
     const name = at === -1 ? element : element.slice(0, at)
-    const matches = named.get(name) ?? titles.get(name)
+    const matches = named.get(name)
     if (!matches || matches.size !== 1) return { kind: "refused", why: `${element} must identify one board element. Available names include ${[...named.keys()].slice(0, 40).join(", ")}.` }
     const match = [...matches][0]!
     if (at === -1) whole.add(match)
@@ -194,5 +207,5 @@ export const selectBlocks = (blocks: readonly Block[], elements: readonly string
     if (block.kind === "html") return [{ kind: "fragment", text: block.text, ids: [...ids] }]
     return block.kind === "chart" ? [subset(block, ids)] : []
   }
-  return { kind: "selected", blocks: blocks.flatMap(pick) }
+  return selected(blocks.flatMap(pick))
 }

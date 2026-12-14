@@ -464,6 +464,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const garden = standing(tendy)
     return routeNamesOf(shownNamesOf(adapters, programsIn(garden)), (program) => keptCatalogs.kept(garden, program))
   }
+  const exportsFolder = `${under}/board-exports`
   const handed = attached(world, `${under}/conversations`)
   const given = gives({ world, under: `${under}/conversations`, writer })
   const stored = storedOn(writer, world.clock)
@@ -510,6 +511,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       forget: async (tendy) => {
         await talks.forget(tendy)
         await given.forgotten(tendy)
+        await world.files.remove(`${exportsFolder}/${tendy}`)
       },
     },
     repinned: (tendy) => following.repinned(tendy),
@@ -816,7 +818,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     page: (tendy, region, page, body, made) => drawing.page(tendy, region, page, body, made),
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
     describe: describing.write,
-    exportBoard: (by, format, elements, signal) => exportBoard(world, `${under}/conversations`, joinedData(), drawing.pageIn, by, format, elements, signal),
+    exportBoard: (by, format, elements, signal) => exportBoard(world, exportsFolder, joinedData(), drawing.pageIn, by, format, elements, signal),
     erase: erasing,
     place: placing,
     described: describing.read,

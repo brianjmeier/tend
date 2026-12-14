@@ -26,8 +26,9 @@ th,td{padding:8px;border-bottom:1px solid #e2e7eb;vertical-align:top}
 th{background:#eff3f7}
 figure{display:grid;justify-items:center}
 svg{max-width:100%;height:auto}
-figure .labelBkg,figure .edgeLabel p{background:white!important}
-article>section>h2~h2{font-size:16px;color:#46645f}
+figure .labelBkg,figure .edgeLabel p{background:var(--edge-label,white)!important}
+main>figure{--edge-label:#f7f9fb}
+article>section>h2~h2,article>section>h2~section>h2{font-size:16px;color:#46645f}
 .page>*+*{margin-top:12px}
 @media print{article{break-inside:avoid}body{background:white}}
 `
@@ -38,6 +39,8 @@ export const documentOf = (title: string, content: string): string => `<!doctype
 <title>${escape(title)}</title><style>${css}</style></head><body><main>${content}</main></body></html>`
 
 const markdown = (Bun as typeof Bun & { markdown: { html(source: string): string } }).markdown
+
+export class MissingPageElement extends Error {}
 
 const page = async (view: WebView, source: string, ids: readonly string[]): Promise<Block> => {
   const safe = await view.evaluate(`(() => {
@@ -50,7 +53,7 @@ const page = async (view: WebView, source: string, ids: readonly string[]): Prom
     const ids = ${JSON.stringify(ids)}
     if (ids.length) {
       const chosen = Array.from(fragment.querySelectorAll("[id]")).filter(el => ids.includes(el.id))
-      if (chosen.length !== ids.length) throw new Error("An element is missing from the static page.")
+      for (const id of ids) if (chosen.filter(el => el.id === id).length !== 1) return id
       fragment.replaceChildren(...chosen.filter(el => !chosen.some(other => other !== el && other.contains(el))))
     }
     for (const el of Array.from(fragment.querySelectorAll("*"))) {
@@ -63,6 +66,7 @@ const page = async (view: WebView, source: string, ids: readonly string[]): Prom
     fragment.querySelectorAll("p,div,br,li,tr,td,th,h1,h2,h3,h4,h5,h6,text").forEach(el => el.append(" "))
     return [html, fragment.textContent.replace(/\\s+/g, " ").trim()]
   })()`)
+  if (typeof safe === "string") throw new MissingPageElement(`Element ${safe} must appear once in the static page. Scripts and form controls are left out.`)
   if (!Array.isArray(safe) || typeof safe[0] !== "string" || typeof safe[1] !== "string") throw new Error("The page could not be read.")
   return { kind: "page", html: safe[0], text: safe[1] || "Drawing" }
 }

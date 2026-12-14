@@ -23,6 +23,7 @@ export const mermaidRenderer = (view: WebView) => {
       mermaid.initialize({
         startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true, htmlLabels: true,
         maxTextSize: ${source.length}, theme: "base", look: "classic", fontFamily: "system-ui",
+        flowchart: { wrappingWidth: 180 },
         themeVariables: {
           primaryColor: "#edf6f2", primaryTextColor: "#152e2c", primaryBorderColor: "#65998a",
           lineColor: "#536b71", clusterBkg: "#f7f9fb", clusterBorder: "#ced9dd", edgeLabelBackground: "#ffffff"

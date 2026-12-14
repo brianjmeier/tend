@@ -59,3 +59,36 @@ test("arrows and pins may point at a whole group", () => {
   const packed = source.match(/subgraph (n\d+)\["Packing/)![1]
   expect(source).toContain(packed + " -->")
 })
+
+test("Mermaid keeps each value with its column when table headings wrap", () => {
+  const table = descriptionBlocks('root = Stack("stack", [Table("Crates", ["Fruit", "Cold storage", "Local delivery"], [["Apples", "3", "1"], ["Pears", "1", "2"]], false)])', nameOf)
+  const source = flowchart(table)
+  expect(source).toContain("Fruit · Apples<br/>Cold storage · 3<br/>Local delivery · 1")
+  expect(source).toContain("Fruit · Pears<br/>Cold storage · 1<br/>Local delivery · 2")
+})
+
+test("an unreadable older Graph only blocks an export that includes it", () => {
+  const parts = descriptionBlocks('root = Stack("stack", [title, plan])\ntitle = Title("Before")\nplan = Graph("Old plan", [["a", "Cut", "", "", ""]], [])', nameOf)
+  const selected = selectBlocks(parts, ["title"])
+  if (selected.kind !== "selected") throw new Error(selected.why)
+  expect(flowchart(selected.blocks)).toContain("Before")
+  expect(selectBlocks(parts, null).kind).toBe("refused")
+  expect(selectBlocks(parts, ["plan"]).kind).toBe("refused")
+})
+
+test("a title shared with another element's name cannot select the wrong content", () => {
+  const parts = descriptionBlocks('root = Stack("stack", [plans, other])\nplans = Card([Title("Draft"), Text("Private")])\nother = Card([Title("plans"), Text("Public")])', nameOf)
+  expect(selectBlocks(parts, ["plans"]).kind).toBe("refused")
+  expect(selectBlocks(parts, ["other"]).kind).toBe("selected")
+})
+
+test("a selection keeps pins and edges on the groups it retains", () => {
+  const grouped = descriptionBlocks('root = Stack("stack", [route])\nroute = Diagram("Delivery", "flow", [Group("g", "Packing", "same", [Node("a", "Start", [], "", "same")]), Node("b", "End", [], "", "same"), Edge("g", "b", "ships", "solid", "", "same"), Pin("g", "1", "By noon", "plain")])', nameOf)
+  const both = selectBlocks(grouped, ["route/a", "route/b"])
+  if (both.kind !== "selected") throw new Error(both.why)
+  expect(flowchart(both.blocks)).toContain("ships")
+  expect(flowchart(both.blocks)).toContain("By noon")
+  const one = selectBlocks(grouped, ["route/a"])
+  if (one.kind !== "selected") throw new Error(one.why)
+  expect(flowchart(one.blocks)).not.toContain("ships")
+})

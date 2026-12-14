@@ -30,7 +30,10 @@ export const flowchart = (blocks: readonly Block[]): string => {
   }
   const draw = (block: Block): void => {
     if (block.kind === "group") {
-      section(id(), block.title, () => block.children.forEach(draw))
+      const [only] = block.children
+      if (block.children.length === 1 && only && (only.kind === "group" || only.kind === "chart")) {
+        draw({ ...only, title: [block.title, only.title].filter(Boolean).join(" · ") })
+      } else section(id(), block.title, () => block.children.forEach(draw))
     } else if (block.kind === "chart") {
       const { nodes, edges, groups, pins } = block.model
       const ids = new Map(nodes.map((one) => [one.id, id()]))
@@ -55,7 +58,8 @@ export const flowchart = (blocks: readonly Block[]): string => {
         }
       })
     } else if (block.kind === "table") {
-      node(id(), [block.columns, ...block.rows].map((row) => row.join(" · ")).join("\n"))
+      const rows = block.rows.map((row) => row.map((cell, index) => `${block.columns[index]} · ${cell}`).join("\n"))
+      node(id(), rows.join("\n\n"))
     } else if (block.text.trim()) node(id(), block.text)
   }
   blocks.forEach(draw)
