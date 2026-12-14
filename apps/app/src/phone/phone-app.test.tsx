@@ -184,8 +184,11 @@ describe("the phone with no pairing", () => {
     field.focus()
     links.hand(daemon.link)
     act(() => links.front())
-    const dialog = await waitFor(() => body().getByRole("dialog", { name: "A pairing link arrived" }))
-    expect(document.activeElement).toBe(dialog)
+    const dialog = await waitFor(() => {
+      const arrived = body().getByRole("dialog", { name: "A pairing link arrived" })
+      expect(document.activeElement).toBe(arrived)
+      return arrived
+    })
     fireEvent.keyDown(dialog, { key: "Escape" })
     expect([offer(), fake.lines.dialed(), keep.text(), document.activeElement === field]).toEqual([null, [], null, true])
   })
