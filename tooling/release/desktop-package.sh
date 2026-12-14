@@ -26,7 +26,8 @@ if [[ "$PUBLISHED" == true ]]; then
   tar -xzf "$out/current.tar.gz" -C "$out/old"
   rm "$out/current.tar.gz" "$out/current.tar.gz.sig"
 else
-  (cd "$previous" && bun run build)
+  (cd "$previous" && bun run build > "$RUNNER_TEMP/fixture-build.log")
+  tail -n 1 "$RUNNER_TEMP/fixture-build.log"
   old=("$previous"/.cache/tend/build/"$CURRENT"+*)
   [[ ${#old[@]} == 1 && -d "${old[0]}/$app" ]] || exit 1
   mv "${old[0]}/$app" "$out/old/"
@@ -43,7 +44,8 @@ else
   echo "The rehearsal fixture has no public trust root. Exercising a first installation with data retained."
 fi
 if [[ "$RELEASE" != true ]]; then
-  bun run build
+  bun run build > "$RUNNER_TEMP/candidate-build.log"
+  tail -n 1 "$RUNNER_TEMP/candidate-build.log"
 elif [[ "$TARGET" == macos-arm64 ]]; then
   bun apps/channel/src/release-main.ts build "$DISTRIBUTION" "$GITHUB_SHA" "$VERSION"
   cp .cache/tend/release/built.json "$out/"

@@ -24,7 +24,8 @@ cp .cache/cargo/release/examples/upgrade "$dir/.cache/driver"
 (
   cd "$dir"
   git -c user.name='Upgrade rehearsal' -c user.email='ci@tend.invalid' -c commit.gpgsign=false commit --quiet -m "CI only: test leaving the candidate" -- packages/world/src/install.ts native/shell/Cargo.toml native/shell/Cargo.lock
-  bun run build
+  bun run build > "$RUNNER_TEMP/next-build.log"
+  tail -n 1 "$RUNNER_TEMP/next-build.log"
 )
 made=("$dir"/.cache/tend/build/"$next"+*)
 [[ ${#made[@]} == 1 && -d "${made[0]}/$app" ]] || exit 1
