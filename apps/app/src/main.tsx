@@ -26,6 +26,7 @@ import { storedOver, type Stored } from "./stored/stored"
 import { reportActivity } from "./asks/activity"
 import { QUIET_NOTIFIER, type Alerts, type WindowFocus } from "./asks/alerts"
 import { GardenApp } from "./garden-app"
+import { FirstWindow } from "./first-home"
 import { bindingsOf, type Bindings, type Shell } from "./shell-bridge"
 import { devPhoneShell } from "./phone/dev-shell"
 import { PAIRING_KEY, storageKeep } from "./phone/keep"
@@ -241,7 +242,8 @@ const machinePainted = (): void => paintedOn.paint(paintedOn.machineDark() ? "da
 const startWindow = (shell: Shell | null, reach: GardenReach): void => {
   const bindings = bindingsOf(shell, browserBindings(pageClient()), (why) => console.error(why))
   const commands = shell === null ? null : shellCommandsIn(window)
-  const main = shell !== null && boardOfQuery(window.location.search) === null
+  const primary = boardOfQuery(window.location.search) === null
+  const main = shell !== null && primary
   const updates = commands === null || !main ? null : updatesPortOf(commands)
   machinePainted()
   startDrawn(
@@ -258,7 +260,11 @@ const startWindow = (shell: Shell | null, reach: GardenReach): void => {
       const overlay = shell === null || !main ? null : await keptOverlay({ ...overlayKept(bindings.client.call), ...overlayShellWhile(shell, signal), onShown: (shown) => heldWhile(signal, () => shownIn(window, WINDOW_SHOWN)(shown)) })
       return { appearance, overlay, starts: await startsKept }
     },
-    ({ appearance, overlay, starts }) => garden({ ...bindings, client: hearing(bindings.client, appearance) }, openingFor(bindings.windows), appearance, starts, updates, overlay, reach, screensUnder(litIn(shell))),
+    ({ appearance, overlay, starts }) => (
+      <FirstWindow.Provider value={primary ? "main" : "board"}>
+        {garden({ ...bindings, client: hearing(bindings.client, appearance) }, openingFor(bindings.windows), appearance, starts, updates, overlay, reach, screensUnder(litIn(shell)))}
+      </FirstWindow.Provider>
+    ),
   )
 }
 

@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { namingIn } from "./comments/naming"
 import { useTouchBack } from "./screen/back"
 
 import { isWaits, type Client, type Refused, type Waits } from "../../../packages/client/src/index"
-import { REPOSITORY, SayId, startedBy, whenWords, type Answer, type At, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type SettingId, type Subject, TendyId } from "../../../packages/protocol/src/index"
+import { DIALING_MACHINE, REPOSITORY, SayId, startedBy, whenWords, type Answer, type At, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type SettingId, type Subject, TendyId } from "../../../packages/protocol/src/index"
 import { onCanvas } from "../../../packages/kit/src/presses"
 import { fillBoard } from "../../../packages/view/src/fill"
 import { asksCalling } from "../../../packages/view/src/calls"
@@ -70,6 +70,7 @@ import { HEAD_SPOT, type Renaming } from "./descriptions/name-in-place"
 import { foldersOnMachine } from "./kit/folder-picker"
 import { FirstPage } from "./first-page"
 import { AboveTheFrame, WindowRoom } from "./window-room"
+import { FirstHome, FirstWindow, NewHome, useFirstHome } from "./first-home"
 import { homeNeedsSetUp } from "./use-set-up"
 import type { ShellCommand } from "./shell/keys"
 import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands"
@@ -383,7 +384,13 @@ function Shell(props: ShellProps) {
       })
   }, [])
   const beside: Beside = { open: (tendy) => talkTo(tendy), talk: (tendy, asked) => conversation(tendy, asked), drawn: drawnBeside }
+  const fresh = useContext(NewHome)
   const [talkWanted, setTalkWanted] = useState<TendyId | null>(null)
+  useLayoutEffect(() => {
+    if (fresh === null) return
+    tabs.open(HOME)
+    setTalkWanted(fresh.home)
+  }, [fresh])
   const wantedTalk = talkWanted === null ? undefined : besides.get(talkWanted)
   useLayoutEffect(() => {
     if (wantedTalk === undefined) return
@@ -1145,15 +1152,18 @@ export function GardenApp(props: GardenAppProps) {
   const drafting = useDrafting(props.client.call, props.ids, data, draftsAt)
   const pages = usePageBook(props.client.call, props.reach.pages, data === null ? NO_PAGES : data.pages)
   const [setUp, setUpBy] = useReducer(setUpAfter, "unseen")
+  const firstWindow = useContext(FirstWindow)
+  const launch = useFirstHome(props.client)
+  const { attempt } = launch
   const homeId = listed === null ? null : (homeOf(listed)?.id ?? null)
   const known = data === null ? null : homeKnownOf(data)
   const returned = known?.kind === "home" && data !== null && data.homesAway.some((away) => away.home === known.home.id)
   useEffect(() => {
-    if (known?.kind === "place" && props.reach.homeElsewhere === null) setUpBy("needed")
+    if (firstWindow === "manual" && known?.kind === "place" && props.reach.homeElsewhere === null) setUpBy("needed")
     if (returned && setUp === "again") setUpBy("left")
-  }, [known?.kind, returned, setUp, props.reach.homeElsewhere])
+  }, [known?.kind, returned, setUp, props.reach.homeElsewhere, firstWindow])
   useEffect(() => {
-    if (homeId === null || setUp !== "unseen" || props.reach.homeElsewhere !== null) return
+    if (firstWindow !== "manual" || homeId === null || setUp !== "unseen" || props.reach.homeElsewhere !== null) return
     let live = true
     void homeNeedsSetUp(props.client).then((needs) => {
       if (live && needs) setUpBy("needed")
@@ -1161,7 +1171,7 @@ export function GardenApp(props: GardenAppProps) {
     return () => {
       live = false
     }
-  }, [homeId, setUp, props.client, props.reach.homeElsewhere])
+  }, [homeId, setUp, props.client, props.reach.homeElsewhere, firstWindow])
   const holding: Holding = useCallback(
     (tendy: TendyId) => (change: (held: Held) => Held) => setHolds((now) => new Map(now).set(tendy, change(now.get(tendy) ?? NOTHING_HELD))),
     [],
@@ -1197,6 +1207,12 @@ export function GardenApp(props: GardenAppProps) {
     const elsewhere = props.reach.homeElsewhere === null ? null : homeElsewhereShown(data, props.reach.homeElsewhere)
     if (elsewhere !== null) return <HomeElsewhere shown={elsewhere} />
     const first = <FirstPage client={props.client} data={data} now={now} every={props.every} onOpen={() => setUpBy("left")} />
+    if (known.kind === "place" && firstWindow === "board") return <div className={WAITING_FRAME}>Open the main window to start Home.</div>
+    const startingHere = known.kind === "place" || (known.kind === "home" && attempt.kind === "starting" && !returned)
+    if (firstWindow === "main" && props.reach.settings.kind === "every" && setUp === "unseen" && startingHere) {
+      const offered = daemon.kind === "ready" && data.machines.some((one) => one.kind === "here" && one.machine === DIALING_MACHINE && one.newHome.kind === "offered")
+      return <FirstHome client={props.client} launch={launch} offered={offered} manual={() => setUpBy("needed")} />
+    }
     if (known.kind === "place") return first
     const shown = shownOf(known, data, tabs.tabs.active)
     if (shown.kind === "out")
@@ -1217,7 +1233,12 @@ export function GardenApp(props: GardenAppProps) {
       )
     if ((setUp === "shown" || setUp === "again") && !returned) return first
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
-    return <Shell {...props} pages={pages} drafting={drafting} data={data} home={shown.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} ordering={ordering} layout={screen.layout} {...WALKING_ON[screen.kind]} />
+    const fresh = attempt.kind === "kept" && attempt.home === shown.home.id && !returned ? attempt : null
+    return (
+      <NewHome.Provider value={fresh}>
+        <Shell {...props} pages={pages} drafting={drafting} data={data} home={shown.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} ordering={ordering} layout={screen.layout} {...WALKING_ON[screen.kind]} />
+      </NewHome.Provider>
+    )
   }
   return (
     <ReachContext.Provider value={props.reach}>

@@ -82,6 +82,7 @@ import { starterOpener, useAbove } from "./above"
 import { useFolded, Widgets } from "./widgets"
 import { discarded, uploaded } from "./upload"
 import { beforeThePoint, EDIT_AFTER_RUN, NO_FORK, pointsOf, pressed, refusedBack, restoredOf, RESTORING, settledBack, unsettled, waited, wentBack, type GoingBack, type Point } from "./go-back"
+import { NewHome } from "../first-home"
 import { Banner } from "../kit/banner"
 import { MachineAwayBanner, retryOf, useMachineAway } from "../reach/away"
 import { machineSignInCalls } from "../reach/sign-in"
@@ -763,6 +764,9 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   }
   const nothingOnTheWay = sends.length === 0 && queued.length === 0 && unheld.length === 0 && !pending(going)
   const cutOff = lastRead(hosting)?.continues ?? false
+  const fresh = useContext(NewHome)
+  const firstTalk = fresh !== null && fresh.home === tendy.id && drawsTranscript === "shown"
+  const invited = firstTalk && fresh.failure === null && transcript.kind === "read" && rows.length === 0 && !history.earlier && !working && open.length === 0 && asks.length === 0 && nothingOnTheWay && !lost
   const offered = offers.continueTurns && cutOff && !working && asks.length === 0 && boxAnswer === null && nothingOnTheWay
   const carriedOn = carryOnOf({ going: goingOn, offered, press: () => void carryOn() })
 
@@ -818,6 +822,10 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
         <div className="flex min-h-0 flex-col">
           {away === null ? null : <MachineAwayBanner away={away} name={machineWords(tendy.machine)} retry={offers.reconnectMachines ? retryOf(client.call, data.machines, tendy.machine, (words) => notice({ words, tone: "error" })) : null} signIn={offers.signInMachines ? machineSignInCalls(client.call, tendy.machine) : null} />}
           {lost && away === null && tellsTheLine ? <Banner press={{ label: "Retry", icon: "retry", onPress: redial }}>{LOST_WORDS}</Banner> : null}
+          {firstTalk && fresh.failure !== null && rows.length === 0 ? (
+            <Banner press={{ label: "Open settings", icon: "settings", onPress: () => onSettings(tendy.id) }}>{fresh.failure}</Banner>
+          ) : null}
+          {invited && <p className="m-0 px-5 pt-5 text-body text-muted">What would you like to work on? Ask Tendy to help you set up Home.</p>}
           <WholesContext.Provider value={wholes}>
             <NotesContext.Provider value={notes}>
               <PlacesContext.Provider value={places}>
