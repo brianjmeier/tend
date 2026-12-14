@@ -215,7 +215,7 @@ const builtUp = (tendy: string, needs: "db" | "auth" | "full"): (readonly string
   ["docker", "update", "--restart=no", "c1", "c2"],
   ["supabase", "status", "-o", "json", "--workdir", workdirOf(tendy)],
   ["docker", ...published(tendy)],
-  ["docker", "exec", "-i", `supabase_db_${projectOf(tendy)}`, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"],
+  ["docker", "exec", "-i", `supabase_db_${projectOf(tendy)}`, "psql", "-X", "-w", "-q", "-v", "ON_ERROR_STOP=1", "-U", "supabase_admin", "-d", "postgres"],
   ["docker", "exec", "-i", `supabase_db_${projectOf(tendy)}`, "sh", "-c", LOGIN_CHECK],
 ]
 
@@ -346,6 +346,22 @@ describe("database lease isolation", () => {
     await look(g, BUILD_LOOK_MS)
     expect(seeds(g).length).toBe(1)
     expect(argsSince(g, 0).filter((one) => one.includes("psql") && one.includes("-i"))).toHaveLength(1)
+  })
+
+  test("only provisioning runs as the local Supabase administrator, and its secrets pass over stdin", async () => {
+    const { g, tend } = await readyOne("db")
+    const commands = g.world.processes.ran()
+    const admin = commands.filter((one) => one.args.includes("supabase_admin"))
+    expect(admin).toHaveLength(1)
+    expect(admin[0]!.args.slice(-4)).toEqual(["-U", "supabase_admin", "-d", "postgres"])
+    const login = new URL((leaseOf(await tend.call("databases.held", {})) as { connect: { dbUrl: string } }).connect.dbUrl)
+    expect(login.username).toMatch(/^tend_[a-f0-9]{32}$/)
+    const sql = new TextDecoder().decode(admin[0]!.stdin)
+    expect(sql).toContain(`CREATE ROLE ${login.username} LOGIN NOINHERIT`)
+    expect(sql).toContain("IN ROLE postgres")
+    expect(sql).not.toContain("supabase_admin")
+    expect(new TextDecoder().decode(commands.find((one) => one.args.includes(LOGIN_CHECK))!.stdin)).toBe(`${login.username}\n${login.password}\n`)
+    expect(commands.some((one) => one.args.join(" ").includes(login.password))).toBe(false)
   })
 
   test("a refused lease login publishes no address, runs no seed and leaves the volume intact", async () => {

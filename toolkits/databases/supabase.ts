@@ -478,7 +478,7 @@ COMMIT;
 }
 
 export const admitLease = async (driver: Driver, project: string, login: string): Promise<boolean> => {
-  const command = commandOf(driver, "docker", ["exec", "-i", `supabase_db_${project}`, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"])
+  const command = commandOf(driver, "docker", ["exec", "-i", `supabase_db_${project}`, "psql", "-X", "-w", "-q", "-v", "ON_ERROR_STOP=1", "-U", "supabase_admin", "-d", "postgres"])
   const input = encoder.encode(loginSql(login))
   const answer = await ranCommand(driver, { ...command, stdin: input }, ANSWER_LIMIT_MS, "the database did not confirm its lease login in time")
   return succeeded(answer)
