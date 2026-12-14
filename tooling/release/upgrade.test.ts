@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test"
-import { plan, previousRelease, publicManifest, type Input, type ReleaseFeed } from "./upgrade"
+import { baselineRef, plan, previousRelease, publicManifest, type Input, type ReleaseFeed } from "./upgrade"
+
+test("the first rehearsal uses the reviewed snapshot and later ones require published tags", () => {
+  expect(baselineRef("v0.1.77", false)).toMatch(/^[a-f0-9]{40}$/)
+  expect(() => baselineRef("v0.1.78", false)).toThrow()
+  expect(() => baselineRef("v0.1.77", true)).toThrow()
+  expect(baselineRef("v0.1.78", true)).toBe("refs/tags/v0.1.78")
+})
 
 const sha = "a".repeat(40)
 const base = "b".repeat(40)

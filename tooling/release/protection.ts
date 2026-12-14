@@ -55,12 +55,22 @@ export const checkProtection = ({ main, rules, environment, policies }: Protecti
   }
 }
 
-const phones = ["phone-android", "phone-ios"]
-const delivery = [...phones, "release", "deliver-ios", "upgrade-macos-arm64", "upgrade-linux-x64", "upgrade-linux-arm64"]
+export const requiredEnvironments = (purpose: string, mode: string) => {
+  if (purpose === "phones") {
+    if (mode === "both") return ["phone-android", "phone-ios"]
+    if (mode === "android" || mode === "ios") return ["phone-" + mode]
+  }
+  if (purpose === "release") {
+    const common = ["phone-android", "release", "upgrade-macos-arm64", "upgrade-linux-x64", "upgrade-linux-arm64"]
+    if (mode === "unsigned") return common
+    if (mode === "signed") return [...common, "phone-ios", "deliver-ios"]
+  }
+  throw new Error("Unknown delivery mode")
+}
 
 if (import.meta.main) {
-  const which = process.argv[2]
-  if (!["phones", "release"].includes(which ?? "") || process.env.GITHUB_REF !== "refs/heads/main") throw new Error("Signing requires main")
+  if (process.env.GITHUB_REF !== "refs/heads/main") throw new Error("Signing requires main")
+  const targets = requiredEnvironments(process.argv[2] ?? "", process.argv[3] ?? "")
   const repo = process.env.GITHUB_REPOSITORY
   const get = async (path: string) => {
     const response = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
@@ -74,7 +84,7 @@ if (import.meta.main) {
   if (main.commit.sha !== process.env.GITHUB_SHA) throw new Error("Main has moved since this run began")
   const sets: { id: number; target: string; enforcement: string }[] = await get("rulesets?per_page=100")
   const rules = await Promise.all(sets.filter(set => set.target === "tag" && set.enforcement === "active").map(set => get("rulesets/" + set.id)))
-  for (const name of which === "phones" ? phones : delivery) {
+  for (const name of targets) {
     const path = "environments/" + name
     console.log("Checking deployment protections for " + name)
     checkProtection({ main, rules, environment: await get(path), policies: await get(path + "/deployment-branch-policies") })

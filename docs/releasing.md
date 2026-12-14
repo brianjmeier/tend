@@ -17,7 +17,7 @@ fails. Every build and artifact transfer takes place in the trusted run.
 
 | Target | Upgrade check |
 | --- | --- |
-| Apple silicon Mac, Linux x64 and arm64 | Launch the current desktop window and daemon in a temporary home. Observe the page opening its authenticated stream, write a value through the daemon, download and verify the update, prepare the SDK and data, take the idle hold and install. A supervisor starts the replacement after the old daemon exits. The new window must connect to the exact build and the daemon must return the original value. |
+| Apple silicon Mac, Linux x64 and arm64 | Launch the current desktop window and daemon in a temporary home. Observe the page opening its authenticated stream, load an edited toolkit and write a value through the daemon, download and verify the update, prepare the SDK and data, take the idle hold and install. A supervisor starts the replacement after the old daemon exits. The new window must connect to the exact build and the daemon must return the original value. The toolkit must load with its edited name and both original source files byte for byte. |
 | Ubuntu 22.04, 24.04 and 26.04, Debian 12 and 13, Fedora 43, Nix and Arch Linux | Repeat the desktop test on both Linux architectures (x64 only for the official Arch image) under Xvfb and D-Bus. The [Nix filesystem](../tooling/release/nix-runtime.nix) starts from scratch with the locked nixpkgs loader, nix-ld and WebKit. These test user-installed folders with each runtime, without booting the distro or changing a system package. |
 | Linked Mac and Linux | Start the old Home and link an isolated account through a temporary loopback SSH server. Start a Tendy there. Upgrade Home, check that Tend replaced the peer daemon and archive and retired the old process, then read the old conversation and get a new reply. |
 | Android | On a fresh API 35 emulator, install and launch the old APK, verify the pairing page, update in place and launch again. Check both APKs, signer, installed bytes, version codes, first installation time, app user and saved data. |
@@ -27,7 +27,10 @@ fails. Every build and artifact transfer takes place in the trusted run.
 The baseline is the latest stable release in the public downloads repository.
 The manifest must name the same version and source commit as its source tag.
 The desktop binaries and signed APK come from that release. Before there is
-a public release, the baseline is the pinned source commit of `v0.1.77`.
+a public release, the checks use a [pinned source snapshot](../tooling/release/bootstrap.commit)
+of 0.1.77. Each repository pins its own commit. The public source history
+keeps a separately reviewed snapshot on a branch with no release tag.
+A checkout missing the exact pinned commit fails before packaging.
 The first APK pair uses the same signing identity. CI can exercise an
 unchanged version pin by incrementing the patch in its disposable checkout.
 Tag runs require the actual pinned version to advance.
@@ -56,6 +59,28 @@ stops its systemd user service, restores the previous app and its matching
 database, restarts the service and checks its build. If the newer daemon
 never migrated the database, the database stays in place. The displaced
 build and any newer database stay on disk.
+
+## While Apple enrollment is pending
+
+Branch checks build an unsigned iPhoneOS archive for a physical device
+after testing the simulator upgrade. They verify the architecture, bundle
+identifiers, version and build of the main app, widget and share extension.
+Only private runs outside pull requests retain the unsigned archive.
+An unsigned archive cannot go to TestFlight or directly onto a phone.
+
+For a manually tagged release without Apple distribution credentials,
+set the repository variable `TEND_APPLE_DISTRIBUTION` to `unsigned` before
+pushing the tag. This explicitly selects the ad hoc Mac package and omits
+TestFlight. Apple has not notarized that Mac app and Gatekeeper can stop it
+from opening. The release notes must say so. All three desktop archives
+still require verified production updater signatures, and the Android APK
+requires its normal release key. The five protected environments for
+release, Android and the three remote upgrade hosts remain mandatory.
+
+With `signed` or no value, signing, notarization and TestFlight must all pass.
+Other values fail. An Apple failure can never select the unsigned path.
+Review the release configuration and user-facing download instructions
+before moving to signed builds.
 
 ## Configure GitHub once
 
@@ -86,16 +111,18 @@ build and any newer database stay on disk.
    the bootstrap probe uses this new public key. Later releases must find
    the same key in the actual previous public window.
 
-   In `release`, set `APPLE_SIGNING_IDENTITY` to the full Developer ID
+   For signed Apple delivery, in `release` set `APPLE_SIGNING_IDENTITY` to the full Developer ID
    Application identity. Store the base64 PKCS#12 identity in
    `APPLE_CERTIFICATE` and its password in `APPLE_CERTIFICATE_PASSWORD`.
    Use a notarization-only credential with no TestFlight upload rights.
    Set distinct repository variables `NOTARY_API_KEY_ID` and
    `TESTFLIGHT_API_KEY_ID`. Set `NOTARY_API_ISSUER` and the PEM secret
-   `NOTARY_API_PRIVATE_KEY` in `release`. Give `TEND_RELEASE_TOKEN` contents
+   `NOTARY_API_PRIVATE_KEY` in `release`. In either mode give
+   `TEND_RELEASE_TOKEN` contents
    write access only to the downloads repository. Back up signing keys securely.
 4. Configure [phone signing and TestFlight](phone-betas.md) in
-   `phone-android`, `phone-ios` and `deliver-ios`. The phone build number
+   `phone-android` and, for signed Apple delivery, `phone-ios` and
+   `deliver-ios`. The phone build number
    is major × 1,000,000 + minor × 1,000 + patch. Minor and patch must each
    be below 1,000. Choose a version above existing distributed builds.
 5. Create `upgrade-macos-arm64`, `upgrade-linux-x64` and
@@ -109,7 +136,11 @@ Allow SSH from the hosted runners and execution in /tmp. The non-interactive
 PATH needs Bun 1.4.5, Git, Python 3, OpenSSH client and server, tar, gzip
 and standard Unix utilities. The Mac needs a logged-in GUI session able
 to open windows. Linux needs the Tend GTK/WebKit runtime, Xvfb, xauth
-and dbus-run-session. Each host runs both desktop versions and both sides
+and dbus-run-session. The Linux account needs a running systemd user
+manager with a user bus at `$XDG_RUNTIME_DIR/bus`, a mounted `/proc`,
+`systemd-run` and `systemctl`. The check creates a uniquely named
+transient service for the temporary app and verifies one automatic restart.
+Each host runs both desktop versions and both sides
 of its own linked-machine check. The remote account and runners do not
 receive the release signing keys.
 
@@ -124,11 +155,13 @@ git tag -a v0.1.78 <reviewed-commit> -m 'Tend 0.1.78'
 git push origin refs/tags/v0.1.78
 ```
 
-After the checks, CD notarizes the Mac app and signs each desktop archive
+After the checks, CD notarizes the Mac app in signed Apple mode.
+Both modes sign each desktop archive
 and the APK. The signed remote and Android checks must succeed before a
 GitHub draft is created. The workflow compares the downloaded draft to
-the tested bytes, validates and uploads the IPA, waits for TestFlight
-processing, checks the baseline and draft bytes again, and publishes the
+the tested bytes. Signed Apple delivery then validates and uploads the IPA
+and waits for TestFlight processing. Both paths check the baseline and
+draft bytes again and publish the
 draft as latest. The release contains three desktop archives with detached
 signatures, `latest.json`, `SHA256SUMS`, the APK and its checksum.
 

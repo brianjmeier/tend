@@ -17,7 +17,16 @@ export type Input = {
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 const COMMIT = /^[a-f0-9]{40}$/
 const BOOTSTRAP = "v0.1.77"
-const BOOTSTRAP_COMMIT = "6ff98afddfdb394321f36f07c0ddf78fb627f716"
+export const baselineRef = (current: string, published: boolean) => {
+  if (published) {
+    if (mobileCode(current.slice(1)) <= mobileCode(BOOTSTRAP.slice(1))) throw new Error("Expected a public release newer than the local baseline")
+    return `refs/tags/${current}`
+  }
+  if (current !== BOOTSTRAP) throw new Error("Missing release tag for a published build")
+  const pin = readFileSync(new URL("bootstrap.commit", import.meta.url), "utf8").trim()
+  if (!COMMIT.test(pin)) throw new Error("Expected a pinned bootstrap commit")
+  return pin
+}
 
 export const mobileCode = (version: string): number => {
   const parsed = SEMVER.exec(version)
@@ -116,9 +125,10 @@ const workflowPlan = async () => {
   if (tag && (git("rev-parse", "origin/main") !== sha || git("rev-parse", "--verify", `refs/tags/${tag}^{commit}`) !== sha)) throw new Error("Release requires a pushed tag at this commit")
   const distribution = tag ? needed("DISTRIBUTION") : process.env.DISTRIBUTION ?? ""
   const { current, published } = await fromChannel(distribution)
-  const baseline = git("rev-parse", "--verify", `refs/tags/${current}^{commit}`)
-  if (current === BOOTSTRAP && baseline !== BOOTSTRAP_COMMIT) throw new Error("The bootstrap tag moved")
-  if (current !== BOOTSTRAP) git("merge-base", "--is-ancestor", baseline, sha)
+  const ref = baselineRef(current, published)
+  const baseline = git("rev-parse", "--verify", `${ref}^{commit}`)
+  if (!published && baseline !== ref) throw new Error("The bootstrap must be a commit")
+  if (published) git("merge-base", "--is-ancestor", baseline, sha)
   if (tag) git("merge-base", "--is-ancestor", sha, "origin/main")
   const request = plan({ tag, current: current.slice(1), pinned: pinTexts(), sha, baseline, onMain: tag !== null })
   if (tag && process.env.EXPECT_CURRENT && process.env.EXPECT_CURRENT !== current) throw new Error("Release channel advanced during checks")

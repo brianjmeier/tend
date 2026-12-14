@@ -4,7 +4,7 @@ import { z } from "zod"
 
 const root = resolve(import.meta.dir, "../..")
 const source = await Bun.file(root + "/.github/workflows/update.yml").text()
-const step = z.looseObject({ id: z.string().optional(), uses: z.string().optional(), run: z.string().optional(), env: z.record(z.string(), z.string()).optional() })
+const step = z.looseObject({ if: z.string().optional(), id: z.string().optional(), uses: z.string().optional(), run: z.string().optional(), env: z.record(z.string(), z.string()).optional() })
 const job = z.looseObject({ strategy: z.looseObject({ matrix: z.record(z.string(), z.unknown()) }).optional(), needs: z.array(z.string()).optional(), if: z.string().optional(), uses: z.string().optional(), environment: z.string().optional(), steps: z.array(step).optional() })
 const workflow = z.looseObject({ on: z.record(z.string(), z.unknown()), permissions: z.record(z.string(), z.string()), concurrency: z.looseObject({ "cancel-in-progress": z.boolean() }), jobs: z.record(z.string(), job) }).parse(Bun.YAML.parse(source))
 const { jobs } = workflow
@@ -105,4 +105,33 @@ test("the Linux matrix requires Arch x64 alongside all dual-architecture distrib
   expect(matrix.distro).toEqual(["ubuntu-22.04", "ubuntu-24.04", "ubuntu-26.04", "debian-12", "debian-13", "fedora-43", "nix", "arch"])
   expect(matrix.exclude).toEqual([{ distro: "arch", target: "linux-arm64" }])
   expect(runs("linux")).toContain('linux-runtime.sh "${{ matrix.distro }}"')
+})
+
+test("unsigned Apple builds stay distinct from OTA signing and TestFlight, including a failed delivery", async () => {
+  expect(runs("ios")).toContain("bash tooling/release/ios-unsigned.sh")
+  expect(runs("ios")).toContain("aarch64-apple-ios ")
+  expect(runs("plan")).toContain("TEND_APPLE_DISTRIBUTION")
+  expect(source).toContain("needs.plan.outputs.apple == 'unsigned' && 'android' || 'both'")
+  expect(jobs.sign!.steps!.find(one => one.id === "notarize")!.if).toContain("needs.plan.outputs.apple == 'signed'")
+  expect(jobs.testflight!.if).toContain("needs.plan.outputs.apple == 'signed'")
+  const promote = jobs.publish!.if!
+  expect(promote).toContain("!cancelled()")
+  expect(promote).toContain("needs.draft.result == 'success'")
+  expect(promote).toContain("needs.plan.outputs.apple == 'unsigned' && needs.testflight.result == 'skipped'")
+  expect(promote).toContain("needs.plan.outputs.apple == 'signed' && needs.testflight.result == 'success'")
+  expect(runs("draft")).toContain("not notarized")
+  const signing = await Bun.file(root + "/tooling/release/sign-desktop.sh").text()
+  expect(signing).toContain("sign-adhoc")
+  expect(signing).toContain("desktop.ts assemble")
+})
+
+test("the hosted upgrade checks exercise personal edits and exact release inputs", async () => {
+  expect(runs("signed-android")).toContain("bun install --frozen-lockfile")
+  expect(jobs["signed-android"]!.steps!.some(one => one.uses?.startsWith("actions/setup-java@"))).toBeTrue()
+  const script = (name: string) => Bun.file(root + "/tooling/release/" + name).text()
+  const driver = await script("desktop-upgrade.py")
+  expect(driver).toContain("edited = edit_toolkit(")
+  expect(driver).toContain("require_edited_toolkit(edited,")
+  expect(await script("desktop-package.sh")).toContain("https://github.com/$DISTRIBUTION/releases/latest/download/latest.json")
+  expect(await script("remote-upgrade.sh")).toContain("personal_upgrade.py")
 })

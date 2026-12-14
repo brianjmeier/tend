@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { checkProtection, requestedVersion } from "./protection"
+import { requiredEnvironments, checkProtection, requestedVersion } from "./protection"
 
 const sha = "a".repeat(40)
 const source = "team/tend"
@@ -38,4 +38,15 @@ test("signing requires explicit evidence that administrators cannot bypass appro
   expect(can_admins_bypass).toBe(false)
   expect(() => checkProtection({ ...config, environment: omitted })).toThrow("bypass")
   expect(() => checkProtection({ ...config, environment: { ...omitted, can_admins_bypass: true } })).toThrow("bypass")
+})
+
+test("unsigned Apple mode still protects the Android key, updater and every remote target", () => {
+  const wanted = ["phone-android", "release", "upgrade-macos-arm64", "upgrade-linux-x64", "upgrade-linux-arm64"]
+  expect(requiredEnvironments("release", "unsigned")).toEqual(wanted)
+  expect(requiredEnvironments("phones", "android")).toEqual(["phone-android"])
+  expect(requiredEnvironments("phones", "ios")).toEqual(["phone-ios"])
+  expect(requiredEnvironments("phones", "both")).toEqual(["phone-android", "phone-ios"])
+  for (const expected of [...wanted, "deliver-ios", "phone-ios"]) expect(requiredEnvironments("release", "signed")).toContain(expected)
+  for (const mode of ["", "adhoc", "unknown", "false"]) expect(() => requiredEnvironments("release", mode)).toThrow()
+  expect(() => requiredEnvironments("phones", "unsigned")).toThrow()
 })

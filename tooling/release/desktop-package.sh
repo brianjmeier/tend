@@ -8,6 +8,7 @@ case "$TARGET" in
 esac
 export COPYFILE_DISABLE=1
 previous="$RUNNER_TEMP/current"
+[[ "$(git -C "$previous" rev-parse HEAD)" == "${BASELINE:?}" ]] || exit 1
 out="$RUNNER_TEMP/$TARGET"
 mkdir -p "$out/old" "$out/new"
 if [[ "$PUBLISHED" == true || "$RELEASE" == true ]]; then
@@ -31,6 +32,7 @@ else
   fi
 fi
 if [[ "$PUBLISHED" == true ]]; then
+  LC_ALL=C grep -Fa -q "https://github.com/$DISTRIBUTION/releases/latest/download/latest.json" "$out/old/$app/$bin/tend-window"
   LC_ALL=C grep -Fa -q -f "$out/old/pubkey" "$out/old/$app/$bin/tend-window"
 else
   [[ "$CURRENT" == 0.1.77 ]] || exit 1

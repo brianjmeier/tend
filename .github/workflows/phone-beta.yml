@@ -45,7 +45,8 @@ jobs:
         with: { bun-version: 1.4.5 }
       - env:
           CHANNEL_TOKEN: ${{ github.token }}
-        run: bun tooling/release/protection.ts phones
+          PLATFORM: ${{ inputs.platform }}
+        run: bun tooling/release/protection.ts phones "$PLATFORM"
 
   verify:
     needs: protections
