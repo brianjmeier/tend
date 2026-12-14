@@ -20,7 +20,6 @@ export type PaceParts = {
 
 export type Pacer = {
   paced(tendy: TendyId): boolean
-  waitsFor(): string
   follow(changes: Pick<Pulse, "sequence" | "after">, signal: AbortSignal): Promise<void>
 }
 
@@ -117,7 +116,6 @@ export const pacing = (parts: PaceParts): Pacer => {
 
   return {
     paced,
-    waitsFor: () => pacedWords(atOnce()),
     follow: async (changes, signal) => {
       await guarded("finding the snoozed turns held when Tend stopped", unopenedAtStart)
       await eachChange(changes, () => guarded("starting snoozed turns as turns came free", released), signal)

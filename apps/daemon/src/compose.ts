@@ -83,7 +83,7 @@ import { ASKED, claimOf, claimed, doorOf, handOf, madeBy, procedure, reading, se
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
 import { chosenHere, declarationsOf, settingsOn, type Chosen as SettingChosen, type Declarations, type Moved, type SecretStore } from "./settings/index"
-import { SNOOZE_AT_ONCE, SNOOZE_AT_ONCE_SETTING, atOnceOf, SNOOZE_ROLE, SNOOZE_ROLE_SETTING, snoozeRoleOf, APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
+import { SNOOZE_AT_ONCE, SNOOZE_AT_ONCE_SETTING, atOnceOf, type AtOnce, SNOOZE_ROLE, SNOOZE_ROLE_SETTING, snoozeRoleOf, APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying, type SecretCarrier } from "./mcp-proxy/index"
 import { redefining } from "./mcp-proxy/redefined"
 import { providedToolkits } from "./registry/provided"
@@ -299,6 +299,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   let asking: Asks | null = null
   let routed: Routing | null = null
   let pacer: Pacer | null = null
+  const atOnceNow = (): AtOnce => {
+    const home = roster.root()
+    return atOnceOf(home === null ? null : settings.read(home, SNOOZE_AT_ONCE))
+  }
   let catalogued: Catalogs | null = null
   let followed: Promise<void> = Promise.resolve()
   let strayed: Promise<void> = Promise.resolve()
@@ -547,7 +551,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     fenced: () => updating.fence(),
     proposed: (tendy) => proposals.later(tendy),
     pointedLines: (to, pointed) => commenting.pointedLines(to, pointed),
-    pacedWords: () => pacer?.waitsFor() ?? pacedWords("free"),
+    pacedWords: () => pacedWords(atOnceNow()),
     report,
   })
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
@@ -595,10 +599,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const paced = pacing({
     sleepers: () => roster.sleepers(),
     cut: () => new Set(roster.cut().map((one) => one.tendy)),
-    atOnce: () => {
-      const home = roster.root()
-      return atOnceOf(home === null ? null : settings.read(home, SNOOZE_AT_ONCE))
-    },
+    atOnce: atOnceNow,
     talk: (tendy) => talks.of(tendy),
     live: (tendy) => ran.live(tendy) !== null,
     heldByProgram: (tendy) => asking?.waiting(tendy)?.program === true,
