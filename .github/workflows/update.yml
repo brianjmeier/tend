@@ -194,8 +194,12 @@ jobs:
           if-no-files-found: error
 
   ios:
-    name: iPhone and iPad · in-place upgrade
+    name: ${{ matrix.family }} · in-place upgrade
     needs: [plan]
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [iPhone, iPad]
     runs-on: macos-26
     timeout-minutes: 120
     env: *phone
@@ -210,10 +214,18 @@ jobs:
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim
           command -v xcodegen >/dev/null || brew install xcodegen
           bash tooling/release/prepare-source.sh
+      - name: Exercise the installed pairing in a single simulator
+        env:
+          TEND_IOS_FAMILY: ${{ matrix.family }}
+        run: |
+          df -h "$RUNNER_TEMP"
+          vm_stat | sed -n '1,7p'
           BASE_DIR="$RUNNER_TEMP/current" bash tooling/release/ios-upgrade.sh
-          bash tooling/release/ios-unsigned.sh
+      - name: Verify the unsigned universal device build once
+        if: matrix.family == 'iPhone'
+        run: bash tooling/release/ios-unsigned.sh
       - name: Save the unsigned device archive for offline checks only
-        if: github.event_name != 'pull_request' && github.event.repository.private
+        if: matrix.family == 'iPhone' && github.event_name != 'pull_request' && github.event.repository.private
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-unsigned-${{ needs.plan.outputs.number }}

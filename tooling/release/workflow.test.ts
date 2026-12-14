@@ -157,3 +157,15 @@ test("release jobs select their Apple mode explicitly and compare build IDs befo
   expect(launch).toContain("git status --porcelain")
   expect(launch.indexOf("git status --porcelain")).toBeLessThan(launch.indexOf("desktop.ts linux"))
 })
+
+test("each Apple family gets a separate runner and both must pass before any release", () => {
+  const apple = jobs.ios!
+  expect(apple.strategy?.matrix).toEqual({ family: ["iPhone", "iPad"] })
+  expect(apple.strategy?.["fail-fast"]).toBe(false)
+  expect(jobs.ready!.needs).toContain("ios")
+  const upgrade = apple.steps!.find(step => step.run?.includes("ios-upgrade.sh"))!
+  expect(upgrade.env?.TEND_IOS_FAMILY).toBe("${{ matrix.family }}")
+  expect(upgrade.if).toBeUndefined()
+  expect(apple.steps!.filter(step => step.run?.includes("ios-unsigned.sh")).map(step => step.if)).toEqual(["matrix.family == 'iPhone'"])
+  expect(apple.steps!.find(step => step.uses?.includes("actions/upload-artifact"))?.if).toContain("matrix.family == 'iPhone'")
+})
