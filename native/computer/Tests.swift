@@ -4,9 +4,17 @@ import CoreGraphics
 @main
 enum Tests {
     static func main() throws {
-        let view = View(display: 1, bounds: CGRect(x: 0, y: 0, width: 2560, height: 1600), focus: "7")
+        let helper = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
+        let daemon = helper.deletingLastPathComponent().appendingPathComponent("tend-daemon")
+        precondition((try? claim(helper: helper, parent: URL(fileURLWithPath: "/bin/sh"))) == nil)
+        precondition((try? claim(helper: helper, parent: URL(fileURLWithPath: "/elsewhere/tend-daemon"))) == nil)
+        let lock = try claim(helper: helper, parent: daemon)
+        precondition((try? claim(helper: helper, parent: daemon)) == nil)
+        try lock.close()
+        try claim(helper: helper, parent: daemon).close()
+        let view = View(display: 1, bounds: CGRect(x: 0, y: 0, width: 2560, height: 1600), application: 7, window: "a")
         precondition(view.width == 1280 && view.height == 800)
-        let portrait = View(display: 2, bounds: CGRect(x: 0, y: 0, width: 1200, height: 1920), focus: "8")
+        let portrait = View(display: 2, bounds: CGRect(x: 0, y: 0, width: 1200, height: 1920), application: 8, window: "b")
         precondition(portrait.width == 800 && portrait.height == 1280)
         func events(_ action: String, _ fields: [String: Any], on screen: View) throws -> [CGEvent] {
             var value = fields
@@ -20,7 +28,7 @@ enum Tests {
         precondition(double.map(\.type) == [.mouseMoved, .rightMouseDown, .rightMouseUp, .rightMouseDown, .rightMouseUp])
         precondition(double.last!.getIntegerValueField(.mouseEventClickState) == 2)
         precondition(double.last!.location == CGPoint(x: 2559, y: 1599))
-        let other = View(display: 1, bounds: view.bounds, focus: "9")
+        let other = View(display: 1, bounds: view.bounds, application: 9, window: "a")
         precondition((try? events("click", click, on: other)) == nil)
         precondition((try? events("click", click, on: portrait)) == nil)
         precondition((try? events("move", ["x": 1280, "y": 0], on: view)) == nil)
@@ -53,6 +61,15 @@ enum Tests {
         }
         let text = "This is a long line🌱 and café\n👨‍👩‍👧‍👦"
         let typed = try events("type", ["text": text], on: view)
+        var sent: [CGEventType] = []
+        do {
+            try deliver(typed, check: {
+                try view.checkKeyboardFocus { sent.count < 2 ? view.application : other.application }
+            }, post: { sent.append($0.type) })
+            preconditionFailure("Typing must stop when the front application changes.")
+        } catch is Failure {
+            precondition(sent == [.keyDown, .keyUp])
+        }
         let chunks = typed.filter { $0.type == .keyDown }.map { event in
             var units = [UniChar](repeating: 0, count: 20)
             var length = 0

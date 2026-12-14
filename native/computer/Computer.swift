@@ -11,23 +11,41 @@ struct Failure: Error {
     static let event = Failure("macOS could not create the input event.")
 }
 
+func claim(helper: URL, parent: URL) throws -> FileHandle {
+    guard parent == helper.deletingLastPathComponent().appendingPathComponent("tend-daemon") else {
+        throw Failure("Computer use only runs from the Tend daemon.")
+    }
+    // Cancellation can return to the daemon before the previous helper releases a key or button.
+    let file = try FileHandle(forReadingFrom: helper)
+    guard flock(file.fileDescriptor, LOCK_EX | LOCK_NB) == 0 else {
+        throw Failure("The previous Mac action is still ending. Look again with computer.screen.")
+    }
+    return file
+}
+
 struct View: Equatable {
     let display: CGDirectDisplayID
     let bounds: CGRect
-    let focus: String
+    let application: pid_t
+    let window: String
     let width: Int
     let height: Int
 
-    init(display: CGDirectDisplayID, bounds: CGRect, focus: String) {
+    init(display: CGDirectDisplayID, bounds: CGRect, application: pid_t, window: String) {
         self.display = display
         self.bounds = bounds
-        self.focus = focus
+        self.application = application
+        self.window = window
         let scale = min(1, 1280 / max(bounds.width, bounds.height))
         width = Int((bounds.width * scale).rounded())
         height = Int((bounds.height * scale).rounded())
     }
 
-    var target: String { "\(display)/\(bounds)/\(focus)" }
+    var target: String { "\(display)/\(bounds)/\(application)/\(window)" }
+
+    func checkKeyboardFocus(_ focused: () throws -> pid_t) throws {
+        guard try focused() == application else { throw Failure.changed }
+    }
 
     func point(_ x: Int, _ y: Int) throws -> CGPoint {
         guard (0..<width).contains(x), (0..<height).contains(y) else { throw Failure.invalid }

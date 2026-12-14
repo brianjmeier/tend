@@ -14,8 +14,18 @@ A role definition can also include `"computer"` in `carries`, or pick just
 a build of Tend.app with the helper and a live desktop. macOS controls
 [screen recording](https://support.apple.com/guide/mac-help/mchld6aa7d23/mac)
 and [Accessibility](https://support.apple.com/guide/mac-help/mh43185/mac)
-separately under System Settings → Privacy & Security. The helper checks
-those grants without changing them.
+separately under System Settings → Privacy & Security. On first use the
+helper requests the missing grant. Only the person can approve it. Check
+the identity macOS displays for Tend or its daemon. A local ad hoc build
+may need fresh approval after an update.
+
+**Treat these as Mac permissions for the whole process tree.** macOS can
+attribute [child processes to their launcher](https://developer.apple.com/documentation/security/applying-launch-environment-and-library-constraints).
+A local program or shell launched by Tend may have the same access to
+screen contents or input through other macOS APIs, even if its role lacks
+this toolkit. Enable the grants only if all code running locally under
+Tend is trusted. Role settings and Safety govern Tend tool calls. They do
+not sandbox other programs.
 
 Only enable it where the desktop content can be shared with the Tendy,
 its program and its model provider. Screenshots include other visible
@@ -43,8 +53,9 @@ Every input takes the latest `frame` plus these arguments.
 The Mac daemon keeps a single frame ID and its display and foreground
 window metadata in memory. Another capture replaces it. It expires in
 two minutes and an input consumes it before the helper runs. The helper
-checks for a changed display, front app or foreground window. Content
-and focus can still change within a window. A posted event only confirms
+checks for a changed display, front app or foreground window. During
+typing it checks the focused app through Accessibility and addresses text
+to the original process. Content and focus can still change within a window. A posted event only confirms
 that the Mac sent the input. Take a fresh view to verify the outcome,
 especially after a link failure.
 
@@ -62,8 +73,10 @@ argument schemas on the wire are the same for all three.
 Tend's role checks and Safety apply as usual. A linked Tendy calls the
 same tool on `local` through `tend.onMachine`, even if Home runs elsewhere.
 A broken link fails the call. Only the Mac app bundles the
-[helper](../native/computer/Main.swift), beside the daemon. It takes a
-single JSON request on stdin, uses
+[helper](../native/computer/Main.swift), beside the daemon. It checks
+that its direct parent is the adjacent daemon and locks its executable
+until it exits, so a cancelled drag can release its button before another
+action starts. It takes a single JSON request on stdin, uses
 [ScreenCaptureKit](https://developer.apple.com/documentation/screencapturekit/scscreenshotmanager)
 and [Core Graphics events](https://developer.apple.com/documentation/coregraphics/cgevent),
 and exits. It opens no listener and writes no screenshot file.
@@ -74,11 +87,13 @@ and exits. It opens no listener and writes no screenshot file.
   exercises access, failure handling and two daemons exchanging a large
   image and input over a link with controlled Mac operations.
 - `bash native/computer/test.sh` on Apple silicon checks synthetic pixels,
-  Retina coordinates, Unicode, event ordering, changed focus and interruption
-  without capturing the desktop or posting events.
+  Retina coordinates, Unicode, event ordering, changed focus, interruption
+  and rejection of direct shell launches without capturing the desktop or
+  posting events.
 - A local protocol check on 14 December 2026 ran Tend's actual adapters with
   Claude Code 2.1.341, Pi 1.0.0 and OpenCode 2.5.1. A scripted model endpoint
-  requested a synthetic screenshot and a click. All three sent the JPEG and
-  frame back to the endpoint and reported the simulated click. This checks
+  requested each of the six inputs with a fresh synthetic screenshot over a
+  test link. All three sent each JPEG and frame back to the endpoint and
+  reported all six simulated actions on the Mac side. This checks
   delivery independently of a model's ability to locate a target. Live
   capture and application input under macOS privacy grants remain untested.
