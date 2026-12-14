@@ -300,6 +300,18 @@ describe("letting go and stopping", () => {
     expect(made.fake.processes.ran()).toEqual([])
   })
 
+  test("an abort during spawn stops the new SSH child before waiting for the ready line", async () => {
+    const made = reaching()
+    const stop = new AbortController()
+    const opening = made.pipe.open(devbox, "control", stop.signal)
+    stop.abort("stopped during spawn")
+
+    expect((await settles(opening)).settled).toBe(true)
+    await expect(opening).rejects.toBe("stopped during spawn")
+    expect(made.fake.processes.ran()).toHaveLength(1)
+    expect([made.fake.processes.live(), made.fake.clock.pending()]).toEqual([[], []])
+  })
+
   test("an open aborted while it waits for the ready line rejects with the reason and kills its ssh", async () => {
     const made = reaching()
     const stop = new AbortController()
