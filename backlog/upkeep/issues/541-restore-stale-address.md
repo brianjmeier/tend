@@ -17,17 +17,12 @@ A restore, seed or any other write resolves its address from the live lease at t
 
 ## Reports
 
-Devbox, 9 filings in revisions 164–172, all on builds carrying UPK-520 and UPK-521. Revision 168 is the overwrite. The lane moves each key to UPK-542 or UPK-543 where its filing is a teardown or a health report. Last revision, report key prefix and build for each group
+Devbox, 1 filing. Last revision, report key prefix and build for each group
 
-- 164 `54946ccfaa6d` (0.1.77)
-- 165 `197f29031c15` (0.1.77)
-- 166 `cbe7af482763` (0.1.77)
-- 167 `2e3c1bb90ea3` (0.1.77)
 - 168 `d2bc155b6555` (0.1.78)
-- 169 `086e639c0159` (0.1.78)
-- 170 `1e4697bc059c` (0.1.78)
-- 172 `9093c44cc35e` × 2, revisions 171 and 172 (0.1.78)
 
 ## Comments
 
 14 December 2026. Reserved for Codex's private Database lane, with UPK-542 and UPK-543. Nobody else held this work: the two Database sessions have been idle since 9 December. Disposable regressions only. No live data, recovery of the overwritten rows, SSH debugging, setup change or install in this lane. Recovery of the holder's rows is a separate decision for Brian.
+
+14 December 2026. The lane split the filings: 167 and the 171–172 group are teardowns (UPK-542), and 164–166 and 169–170 are health reports (UPK-543). The lane's regression shows the old address refused on a disposable PostgreSQL stack reused by another holder, with that holder's row unchanged. Its review is pending.

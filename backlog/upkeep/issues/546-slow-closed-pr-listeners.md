@@ -1,7 +1,7 @@
-# UPK-546 — A slow or closed pull request does not hold up its listener
+# UPK-546 — review-loop.look, pr.orphans and fixer.owed finish on long histories and stop once a pull request is closed
 
 ID: UPK-546
-Status: needs-triage
+Status: ready-for-agent
 Type: bug
 Created: 2026-12-14
 Project: upkeep
@@ -9,11 +9,11 @@ Priority: P0
 
 ## Why
 
-Revisions 173–175, on 0.1.78, report listeners stalled on slow or closed pull requests. 0.1.78 carries UPK-524 (landed e2fdc796cc), so its fix missed this case. Stalled work across gardens ranks P0.
+On 0.1.78, `review-loop.look` and `pr.orphans` timed out, and `fixer.owed` timed out on a pull request with a large history. The timeouts kept coming back after the only pull request was left and closed. 0.1.78 carries UPK-524 (landed e2fdc796cc), so its fix missed these reads. Stalled work across gardens ranks P0.
 
 ## How it is proved
 
-Triage from the filings, then write the outcome here and move the ticket to `ready-for-agent`. A slow read is bounded and never a false success, as UPK-524 required. A closed pull request leaves the listener's set instead of being read again.
+Each read is bounded within its tool budget on a long history and never turns a slow read into a false success, as UPK-524 required. A pull request that was left and closed leaves every listener's set, so no read of it recurs. Regressions with controlled answers: a long history for each of the three, and a closed, left pull request that is read no more.
 
 ## Reports
 
@@ -26,3 +26,5 @@ Devbox, 3 filings.
 ## Comments
 
 14 December 2026. Nobody held this. Codex takes it after UPK-545.
+
+14 December 2026, later. Triaged from the filings by Codex's lane, which holds UPK-541 to 546 as one lane.
