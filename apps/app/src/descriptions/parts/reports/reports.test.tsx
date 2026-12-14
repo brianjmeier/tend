@@ -31,6 +31,16 @@ test("Read again asks once more, and a machine out of reach is never asked", asy
   await waitFor(() => expect(seen.acts).toEqual([{ kind: "readLinks" }, { kind: "readReport", machine: "local" }, { kind: "readLinks" }, { kind: "readReport", machine: "local" }]))
 })
 
+test("a machine that reconnects while Health is open gets a report without polling on every redraw", async () => {
+  const { seen, movedTo } = drawnShipped('root = Stack("stack", [Reports("Health")])', linkDownFixture())
+  const reports = () => seen.acts.filter((act) => act.kind === "readReport" && act.machine === "devbox")
+  expect(reports()).toHaveLength(0)
+  await act(async () => movedTo(fixture(), FIXTURE_NOW))
+  expect(reports()).toHaveLength(1)
+  await act(async () => movedTo(fixture(), FIXTURE_NOW + 1000))
+  expect(reports()).toHaveLength(1)
+})
+
 test("a machine build id breaks after hyphens and dots rather than mid-word", async () => {
   const data = linkDownFixture()
   const client = fakeClient({

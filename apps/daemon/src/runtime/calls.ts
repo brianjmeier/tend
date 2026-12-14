@@ -85,7 +85,7 @@ const callsOf = (kept: readonly KeptTendyCalls[], tendy: TendyId): readonly Rece
 
 type Due = { readonly kind: "written" } | { readonly kind: "due"; readonly timer: unknown }
 
-export const openRecentCalls = (writer: Writer, timers: Timers, listed: (tendy: TendyId) => boolean, report: Report): RecentCalls => {
+export const openRecentCalls = (writer: Writer, timers: Timers, listed: () => Pick<ReadonlySet<TendyId>, "has">, report: Report): RecentCalls => {
   const sized = new WeakMap<RecentCall, number>()
   const bytesOf = (call: RecentCall): number => {
     const known = sized.get(call)
@@ -106,7 +106,8 @@ export const openRecentCalls = (writer: Writer, timers: Timers, listed: (tendy: 
 
   const write = (): Promise<void> => {
     due = { kind: "written" }
-    kept = kept.filter((one) => listed(one.tendy))
+    const current = listed()
+    kept = kept.filter((one) => current.has(one.tendy))
     return writer
       .commit(() => new Map<PartKey, Json | null>([[RECENT_CALLS, kept.length === 0 ? null : (kept as unknown as Json)]]))
       .then(

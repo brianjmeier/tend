@@ -1,4 +1,5 @@
 import { gardenSnooze, type GardenBackyard, type GardenSnooze, type GardenDescription, type ViewAsked, viewAsked, type MachineRoles, type RoleInfo, roleInfo, archivedLine, ask, answeredAsk, at, decodeGardenBoard, gardenDescription, listedComponent, reading, regionTrouble, standing, NO_STANDING, tendyHolds, decodeWith, filledSince, from, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type AnsweredAsk, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
+import { HAND_FLOOR_MS } from "../../../../packages/pipe/src/index"
 import { tendiesNamed, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
 import { sleep, type Ids, type MachineId, type Timers } from "../../../../packages/world/src/index"
@@ -271,8 +272,11 @@ export const listings = (options: ListingsOptions): Listings => {
     const mine = (begun.get(machine) ?? 0) + 1
     begun.set(machine, mine)
     const over = linkOf(machine).link
-    const forwarded = await link.request(ids.mint(), HOME_READS, FAR_LISTED, {}, signal).catch(() => null)
-    if (forwarded === null || forwarded.kind === "fault" || signal.aborted) return signal.aborted
+    const limit = new AbortController()
+    const reading = AbortSignal.any([signal, limit.signal])
+    const timer = clock.setTimeout(() => limit.abort(), HAND_FLOOR_MS)
+    const forwarded = await link.request(ids.mint(), HOME_READS, FAR_LISTED, {}, reading).catch(() => null).finally(() => clock.clearTimeout(timer))
+    if (forwarded === null || forwarded.kind === "fault" || reading.aborted) return signal.aborted
     const read = decodeWith(farListing, forwarded.value)
     if (read.kind === "refused") {
       report(`${machine} listed its Tendies in a shape this daemon does not read`, new Error(read.why))

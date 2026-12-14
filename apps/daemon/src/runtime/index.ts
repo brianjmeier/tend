@@ -288,7 +288,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const home = root()
     return home === null ? null : (getTendy(lookup.now(), home)?.machine ?? null)
   }
-  const recentCalls = openRecentCalls(writer, world.clock, (tendy) => getTendy(lookup.now(), tendy) !== null, report)
+  const recentCalls = openRecentCalls(writer, world.clock, () => new Set(lookup.now().entries.map((entry) => entry.id)), report)
 
   const answered = (answer: Answer): Settled => ({ kind: "answered", answer })
 

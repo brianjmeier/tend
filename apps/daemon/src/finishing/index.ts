@@ -137,13 +137,8 @@ export const finishing = ({ turns, roster, busy, kept, keep, send, owes, raise, 
     return waiting(entry.id, occasion, entries) ? null : idlePath(entry, part, starter)
   }
 
-  const judge = (tendy: TendyId, occasion: Occasion): void => {
-    const was = partOf(tendy)
-    if (was === "none") return
-    const entries = roster().entries
-    const entry = getTendy({ entries }, tendy)
-    if (entry === null) return
-    const starter = was.starter === null ? null : getTendy({ entries }, was.starter)
+  const judgeEntry = (entry: RosterEntry, occasion: Occasion, was: Finishing, starter: RosterEntry | null, entries: readonly RosterEntry[]): void => {
+    const tendy = entry.id
     if (occasion.kind === "ended" && occasion.ended.how === "stopped") return settle(tendy, was, closed(was), [])
     const part = reopened(tendy, was, occasion)
     const result = resultPath(entry, part, starter)
@@ -151,6 +146,25 @@ export const finishing = ({ turns, roster, busy, kept, keep, send, owes, raise, 
     const told = result?.next ?? part
     const idle = idleJudged(occasion, entry, told, starter, entries)
     settle(tendy, was, idle?.next ?? told, [result?.mail ?? null, idle?.mail ?? null].filter((mail): mail is Mail => mail !== null))
+  }
+
+  const judge = (tendy: TendyId, occasion: Occasion): void => {
+    const was = partOf(tendy)
+    if (was === "none") return
+    const now = roster()
+    const entry = getTendy(now, tendy)
+    if (entry !== null) judgeEntry(entry, occasion, was, was.starter === null ? null : getTendy(now, was.starter), now.entries)
+  }
+
+  const resume = (): void => {
+    const { entries } = roster()
+    const listed = new Map<TendyId, RosterEntry>()
+    for (const entry of entries) if (!listed.has(entry.id)) listed.set(entry.id, entry)
+    listed.forEach((entry) => {
+      if (entry.result === null) return
+      const was = partOf(entry.id)
+      if (was !== "none") judgeEntry(entry, { kind: "result" }, was, was.starter === null ? null : listed.get(was.starter) ?? null, entries)
+    })
   }
 
   const begun = (tendy: TendyId): void => {
@@ -176,7 +190,7 @@ export const finishing = ({ turns, roster, busy, kept, keep, send, owes, raise, 
       settle(tendy, was, nextRound(was), [])
     },
     follow: async (signal) => {
-      for (const entry of roster().entries) judge(entry.id, { kind: "result" })
+      resume()
       for await (const { tendy, event } of turns.subscribe(signal)) {
         try {
           heard(tendy, event)

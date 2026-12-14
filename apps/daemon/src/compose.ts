@@ -1534,14 +1534,16 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     [FAR_ZONE]: async (_by, input) => ({ kind: "answered", value: await zones.take(input) }),
     [FAR_LISTED]: async (_by, _input, _signal, from) => {
       const listed = listedAt()
-      const entries = new Map(roster.roster().entries.map((entry) => [entry.id, entry]))
+      const snapshot = roster.roster().entries
+      const entries = new Map(snapshot.map((entry) => [entry.id, entry]))
+      const ids = snapshot.map((entry) => entry.id)
       const live = roster.data().tendies.flatMap((one) => {
         const entry = entries.get(one.id)
         return entry === undefined ? [] : [farLine(one, entry)]
       })
-      const values = settings.listing(roster.roster().entries.map((entry) => entry.id))
-      const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), answered: asks.answered(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(heldIds()), views: viewing.asked(), roles: registry().roles(), offered: offeredIn(registry()), relayed: relayedTo(from), backyard: roster.backyard(), snoozes: snoozesShown(roster.snoozes()), listed })
-      return { kind: "answered", value: listing as unknown as Json }
+      const values = settings.listing(ids)
+      const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), answered: asks.answered(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(ids), views: viewing.asked(), roles: registry().roles(), offered: offeredIn(registry()), relayed: relayedTo(from), backyard: roster.backyard(), snoozes: snoozesShown(roster.snoozes()), listed })
+      return { kind: "snapshot", value: listing as unknown as Json }
     },
   }
   const readyAtOnce: Readonly<Record<string, Procedure>> = here.kind === "dialing" ? {} : { [FAR_BUILD]: async () => ({ kind: "answered", value: buildId }) }

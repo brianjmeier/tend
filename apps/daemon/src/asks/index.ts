@@ -130,7 +130,7 @@ export type Stated = Omit<CodeRaising, "questions"> & { readonly questions: read
 export type AsksOptions = {
   readonly world: Pick<World, "clock" | "ids">
   readonly writer: Writer
-  readonly lookup: Pick<TendyLookup, "get" | "watch">
+  readonly lookup: Pick<TendyLookup, "get" | "now" | "watch">
   readonly mail: (from: Hand, to: TendyId, body: string, key: string, about: MailAbout) => Promise<Answer>
   readonly hold: (tendy: TendyId, garden: TendyId, id: SettingId, words: string) => string
   readonly picked: (tendy: TendyId, picks: readonly AnswerPick[], at: At) => Promise<void>
@@ -502,8 +502,22 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   const askerNow = (part: Part): string => shownName(part.ask.from, part.asker)
   const named = (part: Part): Part => ({ ...part, asker: askerNow(part) })
   const parts = new Map<AskId, Part>()
+  let openParts: readonly Part[] = []
+  const waiting = new Map<TendyId, Waiting>()
+  const updateParts = (changed: readonly Part[], dropped: readonly Part[]): void => {
+    changed.forEach((part) => parts.set(part.ask.id, part))
+    dropped.forEach((part) => parts.delete(part.ask.id))
+    openParts = [...parts.values()].filter((part) => part.state.kind === "open").sort((a, b) => a.n - b.n)
+    waiting.clear()
+    openParts.forEach(({ ask }) => {
+      if (ask.wait.kind !== "blocks") return
+      const first = waiting.get(ask.from)
+      const program = ask.askedBy === "program"
+      if (first === undefined || (program && !first.program)) waiting.set(ask.from, { ask: ask.id, since: ask.raisedAt, program })
+    })
+  }
   try {
-    partsOf(writer.doc()).forEach((part) => parts.set(part.ask.id, part))
+    updateParts(partsOf(writer.doc()), [])
   } catch (error) {
     return { kind: "refused", why: thrownWords(error) }
   }
@@ -525,8 +539,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     const dropped = settled.slice(ASKS_KEPT)
     const unseen = [...changed.filter((part) => part.state.kind !== "open"), ...dropped].filter(onPage).map((part) => [seenKeyOf(part.ask.id), null] as const)
     await writer.commit(() => new Map<PartKey, Json | null>([...changed.map((part) => [keyOf(part.ask.id), asJson(part)] as const), ...dropped.map((part) => [keyOf(part.ask.id), null] as const), ...unseen]))
-    changed.forEach((part) => parts.set(part.ask.id, part))
-    dropped.forEach((part) => parts.delete(part.ask.id))
+    updateParts(changed, dropped)
     touched()
   }
 
@@ -657,7 +670,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       if (asked.deadlineMs !== null) deadlines.set(id, world.clock.setTimeout(() => pastDeadline(id), asked.deadlineMs))
     })
 
-  const programPart = (tendy: TendyId, id: string): Part | null => openParts().find((part) => part.ask.from === tendy && part.programId === id) ?? null
+  const programPart = (tendy: TendyId, id: string): Part | null => openParts.find((part) => part.ask.from === tendy && part.programId === id) ?? null
 
   const takenBack = (tendy: TendyId, id: string, because: TakenBack): Promise<void> =>
     serial(async () => {
@@ -708,7 +721,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   const raiseAs = (tendy: TendyId, raised: CodeRaising, by: RaisedAs): Promise<Answer> => serial(() => raisedByCode(tendy, { ...raised, questions: raised.questions.map(raisedQuestion) }, by, null))
 
   const retireReminders: Asks["retireReminders"] = (matches) => serial(async () => {
-    for (const part of openParts()) {
+    for (const part of openParts) {
       const { id, from, key, askedBy } = part.ask
       if (askedBy === "reminder" && key !== null && matches(from, key) && !answering.has(id)) await settledBy(part, STATED_EMPTY)
     }
@@ -746,7 +759,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const statedNow = (tendy: TendyId, key: string, raised: Stated | null, by: RaisedAs, identical: "keep" | "replace"): Promise<Stating> =>
     serial(async () => {
-      const part = openParts().find((one) => one.ask.from === tendy && one.ask.askedBy === by && one.ask.key === key)
+      const part = openParts.find((one) => one.ask.from === tendy && one.ask.askedBy === by && one.ask.key === key)
       const questions = raised === null ? [] : raised.questions.map(statedQuestion)
       if (part === undefined) {
         if (raised !== null) await raisedByCode(tendy, { ...raised, questions }, by, null)
@@ -769,7 +782,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const ownKeyed = (tendy: TendyId, key: string) => (part: Part): boolean => part.ask.from === tendy && part.raisedBy === "itself" && part.ask.key === key
 
-  const keyed = (tendy: TendyId, key: string): Part | null => openParts().find(ownKeyed(tendy, key)) ?? null
+  const keyed = (tendy: TendyId, key: string): Part | null => openParts.find(ownKeyed(tendy, key)) ?? null
 
   const noneOpen = (tendy: TendyId, key: string): Answer => {
     const last = [...parts.values()].filter(ownKeyed(tendy, key)).sort((a, b) => b.n - a.n)[0]
@@ -986,10 +999,8 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const dismissAll = (tendy: TendyId, why: string): Promise<void> =>
     serial(async () => {
-      for (const part of openParts().filter((one) => one.ask.from === tendy && one.ask.askedBy === "program")) await dismissNow(part, why)
+      for (const part of openParts.filter((one) => one.ask.from === tendy && one.ask.askedBy === "program")) await dismissNow(part, why)
     })
-
-  const openParts = (): Part[] => [...parts.values()].filter((part) => part.state.kind === "open").sort((a, b) => a.n - b.n)
 
   const settleAll = async (settling: readonly Part[], stateOf: (part: Part, at: At, order: number) => Settled): Promise<void> => {
     const now = nowAt(world.clock)
@@ -998,7 +1009,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   }
 
   const left = (roster: Roster): void => {
-    const gone = openParts().filter((part) => getTendy(roster, part.ask.from) === null)
+    const gone = openParts.filter((part) => getTendy(roster, part.ask.from) === null)
     if (gone.length === 0) return
     void serial(async () => {
       const still = gone.filter((part) => parts.get(part.ask.id)?.state.kind === "open")
@@ -1010,14 +1021,14 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   lookup.watch(left, life)
 
-  const stale = openParts().filter((part) => part.ask.askedBy === "program")
+  const stale = openParts.filter((part) => part.ask.askedBy === "program")
   if (stale.length > 0) await settleAll(stale, (_part, at, order) => ({ kind: "settled", at, why: STARTED_AGAIN, order }))
-  const optionless = openParts().filter((part) => part.ask.askedBy !== "program" && part.secrets === null && part.ask.questions.some((one) => one.options.length === 0))
+  const optionless = openParts.filter((part) => part.ask.askedBy !== "program" && part.secrets === null && part.ask.questions.some((one) => one.options.length === 0))
   if (optionless.length > 0) {
     const letter = (part: Part): Letter => ({ from: TEND_HAND, key: `ask-closed-${part.ask.id}`, body: closeBody(part.ask, TEND_NAME, ASKED_IN_WORDS, null), about: ABOUT_NOTHING, handed: false })
     await settleAll(optionless, (part, at, order) => ({ kind: "closed", at, why: ASKED_IN_WORDS, closer: TEND_NAME, order, letter: letter(part) }))
   }
-  openParts().forEach(timed)
+  openParts.forEach(timed)
   void following().catch((error: unknown) => report("the questions of programs were not followed", error))
   const disarm = (): void => {
     deadlines.forEach((deadline) => world.clock.clearTimeout(deadline))
@@ -1042,24 +1053,19 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       withdraw,
       close,
       cleared,
-      open: () => openParts().map((part) => part.ask),
+      open: () => openParts.map((part) => part.ask),
       answered: () => [...parts.values()].flatMap(answeredOf).sort((a, b) => b.order - a.order).map(({ order: _order, ...one }) => one),
       belongsTo: (id) => parts.get(id)?.ask.from ?? null,
       kept: (id) => {
         const part = parts.get(id)
         return part === undefined ? null : askKeptOf(part.ask, part.state.kind === "open")
       },
-      waiting: (tendy) => {
-        const mine = openParts().filter((part) => part.ask.from === tendy && part.ask.wait.kind === "blocks")
-        const first = mine.find((part) => part.ask.askedBy === "program") ?? mine[0]
-        return first === undefined ? null : { ask: first.ask.id, since: first.ask.raisedAt, program: first.ask.askedBy === "program" }
-      },
+      waiting: (tendy) => waiting.get(tendy) ?? null,
       keysOf: (tendy) => [...parts.values()].filter((part) => part.ask.from === tendy).map((part) => keyOf(part.ask.id)),
       took: (tendy) => {
-        partsOf(writer.doc()).filter((part) => part.ask.from === tendy).forEach((part) => {
-          parts.set(part.ask.id, part)
-          timed(part)
-        })
+        const taken = partsOf(writer.doc()).filter((part) => part.ask.from === tendy)
+        updateParts(taken, [])
+        taken.forEach(timed)
         touched()
       },
       gave: (tendy) => {
@@ -1068,15 +1074,19 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
           const deadline = deadlines.get(part.ask.id)
           if (deadline !== undefined) world.clock.clearTimeout(deadline)
           deadlines.delete(part.ask.id)
-          parts.delete(part.ask.id)
         })
+        updateParts([], given)
         touched()
       },
       resume: async () => {
         parts.forEach(send)
         if (writer.doc().part(PICKS_PASSED) !== null) return
-        for (const part of [...parts.values()].filter((one) => lookup.get(one.ask.from) !== null)) {
-          if (part.state.kind === "answered" || part.state.kind === "handed") await heardPicks(part.ask, part.state.replies, part.state.at, pageKept(part.ask))
+        const earlier = [...parts.values()].flatMap(({ ask, state }) => state.kind === "answered" || state.kind === "handed" ? [{ ask, state }] : [])
+        if (earlier.length > 0) {
+          const current = new Set(lookup.now().entries.map((entry) => entry.id))
+          for (const { ask, state } of earlier) {
+            if (current.has(ask.from)) await heardPicks(ask, state.replies, state.at, pageKept(ask))
+          }
         }
         await writer.commit(() => new Map<PartKey, Json | null>([[PICKS_PASSED, true]]))
       },

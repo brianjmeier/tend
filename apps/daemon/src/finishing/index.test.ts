@@ -49,10 +49,14 @@ const bench = (shape: Shape) => {
   const reported: string[] = []
   const owed = new Map<Tendy, readonly CallName[]>()
   const raised: { readonly tendy: Tendy; readonly key: string }[] = []
+  let snapshots = 0
   const open = () =>
     finishing({
       turns,
-      roster: () => ({ entries: [...entries.values()] }),
+      roster: () => {
+        snapshots += 1
+        return { entries: [...entries.values()] }
+      },
       busy: (tendy) => busy.has(tendy),
       kept: (tendy) => parts.get(tendy) ?? "none",
       keep: async (tendy, kept) => {
@@ -89,6 +93,7 @@ const bench = (shape: Shape) => {
     await following
   }
   return {
+    snapshots: () => snapshots,
     parts,
     busy,
     sent,
@@ -139,6 +144,19 @@ const family = (child: TendyResult | null) =>
 const DONE = resultOf("r-1", "done", "The shelf holds the jam.")
 
 describe("a Tendy started to tell its starter wakes it once when it finishes", () => {
+  test("startup delivers pending results from one roster and a later result sees the starter has left", async () => {
+    const b = bench({
+      parts: new Map([[CHILD, started(LEAD)], [GRAND, started(CHILD)], [LONE, started(LEAD)]]),
+      entries: [entry(LEAD, null, null, { kind: "idle" }), entry(CHILD, LEAD, DONE, { kind: "idle" }), entry(GRAND, CHILD, DONE, { kind: "idle" }), entry(LONE, LEAD, null, { kind: "idle" })],
+    })
+    await settle()
+    const startup = b.snapshots()
+    b.gone(LEAD)
+    await b.leave(LONE, DONE)
+    await b.stop()
+    expect([startup, b.snapshots(), b.sent.map((one) => one.to), b.parts.get(LONE)?.told]).toEqual([1, 2, [LEAD, CHILD], { kind: "result", id: DONE.id }])
+  })
+
   test("a result followed by a turn end mails the starter once, keyed by the result; a second end with the same result mails nothing", async () => {
     const b = family(DONE)
     await b.turn(CHILD, IDLE)

@@ -64,6 +64,7 @@ describe("the health page's words", () => {
         { name: "the socket", took: "12 ms" },
       ],
       trouble: [],
+      history: [],
     })
     expect(NOTHING_WRONG).toBe("Nothing has gone wrong since it started.")
   })
@@ -116,4 +117,24 @@ describe("the health page's words", () => {
     expect(out(stopped, [linkDown])).toEqual({ kind: "out", words: "Stopped by you at 21:40." })
     expect(out(stopped, [linkOf("devbox", { kind: "down", since: "2026-11-19T11:30:00.000Z" }, { kind: "starting" })])).toEqual({ kind: "out", words: "starting Tend on devbox" })
   })
+})
+
+test("a link starting and recovered file reads stay in history, while new or unrelated failures still count", () => {
+  const event = (kind: string, reason: string, subject: string, offset: number) => {
+    const at = new Date(NOW + offset).toISOString()
+    return { ...group(reason, subject, 1, at, at), kind, reason }
+  }
+  const started = event("link", "start", "greenhouse", -5000)
+  const down = event("downloads", "unreachable", "greenhouse", -3000)
+  const up = event("downloads", "reached", "greenhouse", -1000)
+  const again = event("downloads", "unreachable", "greenhouse", 0)
+  const offline = event("downloads", "unreachable", "shelf", -2000)
+  const blocked = event("blocked", "the main thread", "the roster", -2500)
+  const shown = (...events: ReportedGroup[]) => healthView([HERE], [], new Map([["local", read(report(events))]]), named, NOW, BERLIN)[0]!
+  const restored = shown(down, started, up)
+  expect(restored.standing).toEqual({ tone: "fine", words: "Healthy" })
+  if (restored.body.kind !== "report") throw new Error("No report")
+  expect(restored.body.history.map((line) => line.words)).toEqual(["reached", "unreachable", "start"])
+  expect(shown(offline, started, up, down, blocked).standing.words).toBe("Needs attention: 2 problems")
+  expect(shown(again, up, started).standing.words).toBe("Needs attention: 1 problem")
 })

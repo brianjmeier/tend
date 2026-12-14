@@ -754,6 +754,28 @@ describe("what is kept", () => {
     expect(kindOf(await b.asks.withdraw(handOf(FERN), ids[0]!, "again"))).toBe("unknown")
   })
 
+  test("resuming earlier answers uses one current roster and passes picks only to remaining Tendies", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await opened(fake, fakeRoster([FERN, MOSS]), recording().send)
+    for (const from of [FERN, MOSS, FERN]) {
+      const ask = await raised(first, from, BLOCKS)
+      await first.asks.answer({ ask, version: 1, replies: [pickedReply("Nightly", "")] })
+    }
+    await first.asks.stop()
+    await first.writer.close()
+    const remaining = fakeRoster([FERN])
+    let snapshots = 0
+    const roster = () => {
+      snapshots += 1
+      return remaining.roster()
+    }
+    const second = await opened(fake, { ...remaining, roster }, recording().send)
+    const before = snapshots
+    await second.asks.resume()
+    await second.asks.resume()
+    expect([snapshots - before, second.kept.map((one) => one.tendy)]).toEqual([1, [FERN.id, FERN.id]])
+  })
+
   test("after a restart on the same state an open ask is listed again, and an answer whose letter was not handed to mail is handed over once when it resumes", async () => {
     const fake = fakeWorld(FAKE_START)
     const roster = fakeRoster([FERN, MOSS])
@@ -820,9 +842,12 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
     const id = idOf(await b.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN)))
     const other = idOf(await b.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN)))
     const meanwhile: (AnswerRead | Answer)[] = []
+    const blocking: (AskId | undefined)[] = []
     b.runs.push(async () => {
+      blocking.push(b.asks.waiting(FERN.id)?.ask)
       meanwhile.push(await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Hourly", "")] }))
       meanwhile.push(await b.asks.close(handOf(MOSS), other, "the shelf is done", null))
+      blocking.push(b.asks.waiting(FERN.id)?.ask)
       meanwhile.push(await b.asks.withdraw(PERSON, id, ""))
       meanwhile.push(await b.asks.close(handOf(MOSS), id, "the shelf is done", null))
       return done("ran", "shelf.nightly")
@@ -830,6 +855,7 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
     const answered = await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly", "")] })
     await settle()
     const underWay = { kind: "refused" as const, refusal: refusal("invalid", ANSWER_UNDER_WAY) }
+    expect([blocking, b.asks.waiting(FERN.id)]).toEqual([[id, id], null])
     expect([answered.kind, meanwhile, b.asks.open(), mailer.sent.map((one) => [one.to, one.key])]).toEqual([
       "answered",
       [underWay, done("closed", other), underWay, underWay],
@@ -893,6 +919,24 @@ const fromProgram = async (b: Bench, by: RosterEntry, asked: Asked): Promise<Ask
 const repliesOf = (answer: AskAnswer): Answering["replies"] => (answer.kind === "replies" ? answer.replies.map((reply) => (reply.kind === "picked" ? { ...reply, words: "" } : reply)) : [])
 
 describe("a question a Tendy's program asks", () => {
+  test("waiting follows program priority, handoff, answers and withdrawal without changing other Tendies", async () => {
+    const b = await bench(recording().send)
+    expect(b.asks.waiting(FERN.id)).toBeNull()
+    const own = await raised(b, FERN, BLOCKS)
+    const other = await raised(b, MOSS, BLOCKS)
+    expect(b.asks.waiting(FERN.id)?.ask).toBe(own)
+    const program = await fromProgram(b, FERN, programAsked("toolu_priority", null))
+    expect(b.asks.waiting(FERN.id)?.ask).toBe(program)
+    b.asks.gave(FERN.id)
+    expect([b.asks.waiting(FERN.id), b.asks.waiting(MOSS.id)?.ask]).toEqual([null, other])
+    b.asks.took(FERN.id)
+    expect(b.asks.waiting(FERN.id)?.ask).toBe(program)
+    await b.asks.answer({ ask: program, version: 1, replies: repliesOf(FITS) })
+    expect(b.asks.waiting(FERN.id)?.ask).toBe(own)
+    await b.asks.withdraw(handOf(FERN), own, "found it")
+    expect([b.asks.waiting(FERN.id), b.asks.waiting(MOSS.id)?.ask]).toEqual([null, other])
+  })
+
   test("is kept as an ask from that Tendy, asked by its program, that blocks, due an hour after it was raised, and the Tendy waits on it before its own older ask", async () => {
     const b = await bench(recording().send)
     const own = await raised(b, FERN, BLOCKS)

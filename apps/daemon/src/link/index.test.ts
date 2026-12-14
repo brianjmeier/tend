@@ -5,7 +5,7 @@ import type { Json } from "../../../../packages/protocol/src/decode"
 import { TendyId } from "../../../../packages/protocol/src/ids"
 import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
 import { CLOUD_SIGN_IN } from "../../../../packages/pipe/src/ssh"
-import type { Lane, Outgoing, Pipe } from "../../../../packages/pipe/src/index"
+import { handMs, type Lane, type Outgoing, type Pipe } from "../../../../packages/pipe/src/index"
 import { FAKE_START, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import {
@@ -23,7 +23,6 @@ import {
   linkServing,
   mintLinkCredential,
   serveLink,
-  type Answer,
   type Away,
   type Forwarded,
   type Frame,
@@ -101,6 +100,7 @@ const far = (): Far => {
       heard.push({ id, by, procedure, input })
       signal.addEventListener("abort", () => aborted.push(procedure), { once: true })
       if (procedure === "fail") return { kind: "failed", why: "the worktree is held by t-birch" }
+      if (procedure === "roster") return { kind: "snapshot", value: input }
       if (procedure === "echo") return { kind: "answered", value: input }
       const value = await new Promise<Json>((resolve) => held.set(procedure, resolve))
       return { kind: "answered", value }
@@ -511,6 +511,20 @@ describe("a forwarded call carries the hand it was made in", () => {
     expect(farEnd.heard.map((each) => each.by)).toEqual([person, tendy, { kind: "tend" }])
   })
 
+  test("a split multi-byte character and a following call in the same chunk both arrive intact", async () => {
+    const b = await up()
+    const lane = await b.fake.open(devbox, "bulk", null)
+    if (lane.kind !== "opened") throw new Error("no lane")
+    const call = (input: string) => JSON.stringify({ kind: "call", id: nextId(), procedure: "echo", input, by: person, listed: SAID })
+    const first = "oak".repeat(1000) + "🌱"
+    const wire = encoder.encode([b.credential.line(), call(first), call("elm"), ""].join("\n"))
+    const split = wire.indexOf(0xf0) + 1
+    for (const part of [wire.subarray(0, 100), wire.subarray(100, split), wire.subarray(split)]) await lane.channel.outgoing.send(part)
+    await settle()
+    expect(b.far.heard.map(({ input }) => input)).toEqual([first, "elm"])
+    b.life.abort()
+  })
+
   test("a frame in no hand, or in a hand that does not read, is refused in words and nothing hears it", async () => {
     const b = await up()
     const none = await said(b, { kind: "call", id: "x-1", procedure: "echo", input: 1, by: null, listed: SAID })
@@ -682,7 +696,7 @@ describe("stopping", () => {
 
 type HomeHeard = { readonly from: MachineId; readonly procedure: string; readonly input: Json }
 
-type HomeProcedure = (from: MachineId, input: Json, signal: AbortSignal) => Promise<Answer>
+type HomeProcedure = (from: MachineId, input: Json, signal: AbortSignal) => ReturnType<Served["call"]>
 
 const servedOf = (serves: Readonly<Record<string, HomeProcedure>>): Served => ({
   call: (_id, _by, procedure, input, signal, from) => {
@@ -707,13 +721,14 @@ const homeEnd = (): HomeEnd => {
   const written: Json[] = []
   const held = new Map<string, (value: Json) => void>()
   const hold = (procedure: string): Promise<Json> => new Promise<Json>((resolve) => held.set(procedure, resolve))
-  const heardAs = (procedure: string, answer: (input: Json) => Promise<Answer>): HomeProcedure => async (from, input, signal) => {
+  const heardAs = (procedure: string, answer: (input: Json) => ReturnType<Served["call"]>): HomeProcedure => async (from, input, signal) => {
     heard.push({ from, procedure, input })
     signal.addEventListener("abort", () => aborted.push(procedure), { once: true })
     return answer(input)
   }
   return {
     serves: servedOf({
+      roster: heardAs("roster", async (input) => ({ kind: "snapshot", value: input })),
       echo: heardAs("echo", async (input) => ({ kind: "answered", value: input })),
       fail: heardAs("fail", async () => ({ kind: "failed", why: "the shelf is full" })),
       slow: heardAs("slow", async () => ({ kind: "answered", value: await hold("slow") })),
@@ -744,21 +759,75 @@ type UpBench = {
   readonly life: AbortController
 }
 
-const upBench = async (setUp: (fake: FakePipe) => void): Promise<UpBench> => {
+const upBench = async (over: (fake: FakePipe) => Pipe): Promise<UpBench> => {
   const clock = manualClock(FAKE_START)
   const fake = fakePipe()
-  const pipe = counted(fake)
+  const pipe = counted(over(fake))
   const credential = mintLinkCredential({ random: seededRandom(13n) })
   const home = homeEnd()
   const life = new AbortController()
   const toHome = farLink(fake.serve(devbox), laptop, credential, far().served, { clock }, report, life.signal).link
-  setUp(fake)
   const near = linkServing(devbox, pipe, credential, home.serves, { clock }, report, life.signal)
   await settle()
   return { clock, fake, pipe, home, near, toHome, life }
 }
 
-const upAnd = (): Promise<UpBench> => upBench(() => undefined)
+const upAnd = (): Promise<UpBench> => upBench((fake) => fake)
+
+const buffered = async (mode: "flush" | "silent" | "unreachable" | "no EOF") => {
+  const events: string[] = []
+  const queued: Uint8Array[] = []
+  let send: Outgoing["send"] | null = null
+  const bench = await upBench((fake) => ({
+    ...fake,
+    open: async (machine, lane, signal) => {
+      const opened = await fake.open(machine, lane, signal)
+      if (lane !== "bulk" || opened.kind !== "opened") return opened
+      const { outgoing, incoming } = opened.channel
+      send = outgoing.send
+      const remote = incoming.getReader()
+      let first = true
+      return {
+        kind: "opened",
+        channel: {
+          outgoing: {
+            send: async (bytes) => {
+              if (first) {
+                first = false
+                return outgoing.send(bytes)
+              }
+              if (mode === "unreachable") return { kind: "unreachable" }
+              queued.push(bytes)
+              return { kind: "sent" }
+            },
+            close: async () => {
+              events.push("closed")
+              await outgoing.close()
+            },
+          },
+          incoming: new ReadableStream<Uint8Array>({
+            pull: async (to) => {
+              const part = await remote.read()
+              if (!part.done) to.enqueue(part.value)
+              else if (mode !== "no EOF") to.close()
+            },
+            cancel: () => {
+              events.push("cancelled")
+              queued.length = 0
+              return remote.cancel()
+            },
+          }),
+        },
+      }
+    },
+  }))
+  const flush = async () => {
+    if (send === null) throw new Error("No bulk channel")
+    for (const bytes of queued.splice(0)) await send(bytes)
+    await settle()
+  }
+  return { ...bench, events, flush }
+}
 
 const homeFault = (procedure: string, reason: string, waitMs: number | null): Forwarded => ({ kind: "fault", fault: { machine: laptop, procedure, reason, waitMs } })
 
@@ -778,7 +847,7 @@ describe("a call from the far side to Home", () => {
 
   test("a name Home does not serve is refused in words, naming what it serves", async () => {
     const { home, toHome } = await upAnd()
-    expect(await toHome.request(nextId(), TEND_HAND, "tools.burn", null, null)).toEqual(homeFault("tools.burn", "the machine you sit at serves no tools.burn over its link to devbox: it serves echo, fail, slow, big, write", null))
+    expect(await toHome.request(nextId(), TEND_HAND, "tools.burn", null, null)).toEqual(homeFault("tools.burn", "the machine you sit at serves no tools.burn over its link to devbox: it serves roster, echo, fail, slow, big, write", null))
     expect(home.heard).toEqual([])
   })
 
@@ -824,6 +893,123 @@ describe("a call from the far side to Home", () => {
     const { pipe, toHome } = await upAnd()
     expect(await toHome.request(nextId(), TEND_HAND, "big", null, null)).toEqual(answered("y".repeat(BULK_AT)))
     expect(pipe.opens("bulk")).toBe(1)
+  })
+
+  test("a large reply can still be in the local pipe after write returns; the peer receives it before the lane closes", async () => {
+    const { toHome, life, clock, events, flush } = await buffered("flush")
+    const big = toHome.request(nextId(), TEND_HAND, "big", null, null)
+    await settle()
+    expect(events).toEqual([])
+    expect(await toHome.request(nextId(), TEND_HAND, "echo", "small", null)).toEqual(answered("small"))
+    await flush()
+    expect(await settled(big)).toEqual({ kind: "settled", value: answered("y".repeat(BULK_AT)) })
+    expect(events).toEqual(["closed"])
+    life.abort()
+    await settle()
+    expect(clock.pending()).toEqual([])
+  })
+
+  test("a failed bulk open answers the caller on the live control lane without running its call again", async () => {
+    const { fake, toHome, home, life } = await upAnd()
+    fake.refuse(devbox, { kind: "unreachable" })
+    const answer = toHome.request(nextId(), TEND_HAND, "big", null, null)
+    await settle()
+    expect(await settled(answer)).toMatchObject({ kind: "settled", value: { kind: "fault", fault: { procedure: "big" } } })
+    expect(home.heard).toHaveLength(1)
+    expect(await toHome.request(nextId(), TEND_HAND, "echo", "still", null)).toEqual(answered("still"))
+    life.abort()
+  })
+
+  test.each(["silent", "unreachable"] as const)("when the bulk lane is %s, a healthy control lane delivers a failure", async (mode) => {
+    const { clock, toHome, events, home, life } = await buffered(mode)
+    const reply = toHome.request(nextId(), TEND_HAND, "big", null, null)
+    await settle()
+    if (mode === "silent") {
+      await pass(clock, handMs(BULK_AT) - 1)
+      expect((await settled(reply)).kind).toBe("waiting")
+      await pass(clock, 1001)
+    }
+    expect(await settled(reply)).toMatchObject({ kind: "settled", value: { kind: "fault", fault: { procedure: "big" } } })
+    expect(events).toContain("closed")
+    expect(home.heard).toHaveLength(1)
+    expect(toHome.state().kind).toBe("connected")
+    life.abort()
+    await settle()
+    expect(clock.pending()).toEqual([])
+  })
+
+  test("a peer that receives the reply but never closes the lane gets its answer once and is given only a bounded drain", async () => {
+    const { toHome, events, clock, life, flush, home } = await buffered("no EOF")
+    const reply = toHome.request(nextId(), TEND_HAND, "big", null, null)
+    await settle()
+    await flush()
+    expect((await reply).kind).toBe("answered")
+    expect(events).toEqual(["closed"])
+    await pass(clock, PING_WAIT_MS)
+    expect(events).toEqual(["closed", "cancelled"])
+    expect(home.heard).toHaveLength(1)
+    expect(await toHome.request(nextId(), TEND_HAND, "echo", "still", null)).toEqual(answered("still"))
+    life.abort()
+    await settle()
+    expect(clock.pending()).toEqual([])
+  })
+
+  test("a repeat request while the previous bulk lane drains still gets the same reply without rerunning the call", async () => {
+    const { toHome, life, flush, home } = await buffered("no EOF")
+    const id = nextId()
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const reply = toHome.request(id, TEND_HAND, "big", null, null)
+      await settle()
+      await flush()
+      expect(await settled(reply)).toMatchObject({ kind: "settled", value: { kind: "answered" } })
+    }
+    expect(home.heard).toHaveLength(1)
+    life.abort()
+  })
+
+  test("each side replays the latest snapshot, refuses superseded data and still remembers other calls", async () => {
+    const { near, toHome, life } = await upAnd()
+    for (const side of [near, toHome]) {
+      const read = (id: string, input: string) => side.request(id, TEND_HAND, "roster", input, null)
+      const once = (input: string) => side.request("other", TEND_HAND, "echo", input, null)
+      expect(await once("original")).toEqual(answered("original"))
+      expect(await read("first", "oak")).toEqual(answered("oak"))
+      expect(await read("last", "birch")).toEqual(answered("birch"))
+      expect((await read("first", "ash")).kind).toBe("fault")
+      expect(await read("last", "ash")).toEqual(answered("birch"))
+      expect(await once("duplicate")).toEqual(answered("original"))
+    }
+    life.abort()
+  })
+
+  test("a control reconnect resends the buffered reply on the next lane without running its call again", async () => {
+    const { toHome, events, clock, life, flush, home, fake } = await buffered("flush")
+    const reply = toHome.request(nextId(), TEND_HAND, "big", null, null)
+    await settle()
+    fake.cut(devbox)
+    await settle()
+    await flush()
+    expect((await reply).kind).toBe("answered")
+    expect(home.heard).toHaveLength(1)
+    expect(events).toContain("closed")
+    life.abort()
+    await settle()
+    expect(clock.pending()).toEqual([])
+  })
+
+  test("cancelling an upward request ends its buffered reply without waiting for a deadline", async () => {
+    const { toHome, events, clock, life } = await buffered("silent")
+    const caller = new AbortController()
+    const reply = toHome.request(nextId(), TEND_HAND, "big", null, caller.signal)
+    await settle()
+    expect(events).toEqual([])
+    caller.abort()
+    expect((await settled(reply)).kind).toBe("rejected")
+    await settle()
+    expect(events).toContain("cancelled")
+    life.abort()
+    await settle()
+    expect(clock.pending()).toEqual([])
   })
 
   test("a large call its caller drops is cancelled at Home", async () => {

@@ -955,6 +955,38 @@ describe("a call waits until the listing its sender had made is read", () => {
     return { settled: () => settled, done }
   }
 
+  test("a lost listing on a healthy connection cannot strand new revisions or rewind a later reply", async () => {
+    const b = await benchHolding(() => false)
+    const first = Promise.withResolvers<void>()
+    b.far.listed = listedAs(at("i-devbox", 1))
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    expect(ids(b.listings)).toEqual(["t-a"])
+    b.far.held = first.promise
+    b.far.listed = listedAs(at("i-devbox", 2))
+    b.far.moved.touch()
+    await settle()
+    const waiting = caught(b, at("i-devbox", 2))
+    b.clock.advance(LISTED_WAIT_MS)
+    await settle()
+    expect(waiting.settled()).toBe(false)
+    expect(ids(b.listings)).toEqual(["t-a"])
+    b.far.listed = { ...liveOnly([tendy("t-recovered")]), listed: at("i-devbox", 3) }
+    b.far.held = Promise.resolve()
+    b.far.moved.touch()
+    for (let n = 0; n < 12; n++) {
+      b.clock.advance(5_000)
+      await settle()
+    }
+    expect(b.link.state().kind).toBe("connected")
+    expect(ids(b.listings)).toEqual(["t-recovered"])
+    expect(await b.listings.caughtUp(devbox, at("i-devbox", 3), b.life.signal)).toBe(true)
+    first.resolve()
+    await settle()
+    expect(ids(b.listings)).toEqual(["t-recovered"])
+    b.life.abort()
+  })
+
   test("a call from a listing at or below the one kept is answered at once, and asks nothing", async () => {
     const b = await benchHolding(() => false)
     b.far.listed = listedAs(at("i-devbox", 4))

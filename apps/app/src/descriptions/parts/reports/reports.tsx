@@ -51,7 +51,7 @@ function Body({ body, machine, again }: { readonly body: HealthBody; readonly ma
       <section aria-label="What went wrong" className="flex flex-col gap-1">
         <h3 className="m-0 text-meta font-semibold text-muted">What went wrong</h3>
         {body.trouble.length === 0 ? (
-          <p className="m-0 text-ui text-ink">{NOTHING_WRONG}</p>
+          <p className="m-0 text-ui text-ink">{body.history.length === 0 ? NOTHING_WRONG : "No current problems reported."}</p>
         ) : (
           <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
             {body.trouble.map((line) => (
@@ -66,6 +66,19 @@ function Body({ body, machine, again }: { readonly body: HealthBody; readonly ma
           </ul>
         )}
       </section>
+      {body.history.length > 0 && (
+        <details className="text-meta text-muted">
+          <summary className="cursor-pointer py-2 font-medium touch:min-h-11 touch:py-3">Connection history</summary>
+          <ul className="m-0 list-none divide-y divide-line p-0">
+            {body.history.map((line) => (
+              <li key={line.key} className="py-2">
+                <div className="text-ui text-ink">{line.words}</div>
+                {line.times}, {line.when}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-ui">
         <dt className="text-muted">Build</dt>
         <dd className={cx("m-0 min-w-0 font-mono text-ink", BREAKABLE_WORDS)}>
@@ -91,11 +104,11 @@ function Body({ body, machine, again }: { readonly body: HealthBody; readonly ma
 
 function Machine({ machine, again }: { readonly machine: MachineHealth; readonly again: () => void }) {
   return (
-    <section aria-label={machine.name} data-health-machine={machine.machine} className="flex flex-col gap-3 rounded-pane border border-line bg-surface p-4">
+    <section aria-label={machine.name} data-health-machine={machine.machine} className="flex min-w-0 flex-col gap-3 rounded-pane border border-line bg-surface p-4 [overflow-wrap:anywhere]">
       <div className="flex flex-col gap-1">
         <h2 className="m-0 flex items-center gap-2 text-ui font-semibold text-ink">
           <Icon name="machine" size={14} />
-          {machine.name}
+          <span className="min-w-0">{machine.name}</span>
         </h2>
         <Status tone={machine.standing.tone} words={machine.standing.words} />
       </div>

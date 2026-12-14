@@ -15,7 +15,7 @@ export type HealthBody =
   | { readonly kind: "reading" }
   | { readonly kind: "out"; readonly words: string }
   | { readonly kind: "refused"; readonly words: string }
-  | { readonly kind: "report"; readonly build: string; readonly since: string; readonly started: string; readonly phases: readonly PhaseLine[]; readonly trouble: readonly TroubleLine[] }
+  | { readonly kind: "report"; readonly build: string; readonly since: string; readonly started: string; readonly phases: readonly PhaseLine[]; readonly trouble: readonly TroubleLine[]; readonly history: readonly TroubleLine[] }
 
 export type Standing = { readonly tone: StatusTone; readonly words: string }
 
@@ -44,8 +44,7 @@ const outWords = (entry: Extract<MachineEntry, { readonly kind: "notConnected" }
 
 const troubleOf = (groups: readonly ReportedGroup[], now: number, viewer: ViewerClock): readonly TroubleLine[] => {
   const at = (instant: string): string => instantWords(Date.parse(instant), now, viewer)
-  return groups
-    .filter((group) => group.kind !== "start")
+  return [...groups]
     .sort((a, b) => Date.parse(b.lastSeen) - Date.parse(a.lastSeen))
     .map((group) => ({
       key: `${group.kind}:${group.reason}:${group.subject}`,
@@ -57,14 +56,27 @@ const troubleOf = (groups: readonly ReportedGroup[], now: number, viewer: Viewer
     }))
 }
 
-const reportBody = (report: DaemonReport, here: BuildId | null, now: number, viewer: ViewerClock): HealthBody => ({
-  kind: "report",
-  build: buildWords(report.build, here),
-  since: instantWords(Date.parse(report.startedAt), now, viewer),
-  started: `Started in ${ms(report.phases.reduce((total, phase) => total + phase.ms, 0))}`,
-  phases: report.phases.map((phase) => ({ name: phase.name, took: ms(phase.ms) })),
-  trouble: troubleOf(report.groups, now, viewer),
-})
+const reportBody = (report: DaemonReport, here: BuildId | null, now: number, viewer: ViewerClock): HealthBody => {
+  const restored = new Map(report.groups.filter((group) => group.kind === "downloads" && group.reason === "reached").map((group) => [group.subject, Date.parse(group.lastSeen)]))
+  const trouble: ReportedGroup[] = []
+  const history: ReportedGroup[] = []
+  for (const group of report.groups) {
+    const starting = group.kind === "link" && group.reason === "start"
+    const later = (restored.get(group.subject) ?? -Infinity) > Date.parse(group.lastSeen)
+    const recovered = group.kind === "downloads" && (group.reason === "reached" || (group.reason === "unreachable" && later))
+    if (starting || recovered) history.push(group)
+    else if (group.kind !== "start") trouble.push(group)
+  }
+  return {
+    kind: "report",
+    build: buildWords(report.build, here),
+    since: instantWords(Date.parse(report.startedAt), now, viewer),
+    started: `Started in ${ms(report.phases.reduce((total, phase) => total + phase.ms, 0))}`,
+    phases: report.phases.map((phase) => ({ name: phase.name, took: ms(phase.ms) })),
+    trouble: troubleOf(trouble, now, viewer),
+    history: troubleOf(history, now, viewer),
+  }
+}
 
 const bodyOf = (entry: MachineEntry, link: MachineLink | null, reading: Reading, here: BuildId | null, now: number, viewer: ViewerClock): HealthBody => {
   if (entry.kind === "notConnected") return { kind: "out", words: outWords(entry, link, now, viewer) }
