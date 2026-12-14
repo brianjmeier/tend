@@ -57,6 +57,15 @@ describe("CI reads the repository and holds nothing it could leak", () => {
 })
 
 describe("CI runs every gate and suite on the Bun and Rust the repository names", () => {
+  test("both Linux compilers are ready before the Mac suite starts packing concurrent daemons", () => {
+    const commands = jobRunning("test")![1].steps.map(step => step.run ?? "")
+    const warm = commands.findIndex(step => step.includes("bun build --compile --target=bun-linux-x64"))
+    expect(warm).toBeGreaterThan(commands.indexOf("bun install --frozen-lockfile"))
+    expect(warm).toBeLessThan(commands.indexOf("bun run test"))
+    expect(commands[warm]).toContain("bun build --compile --target=bun-linux-arm64")
+    expect(commands[warm]).not.toMatch(/&|\|\|/)
+  })
+
   test("the tracer reuses a built window instead of compiling it beside the other suites", () => {
     const window = runs.findIndex((command) => command.startsWith("cargo build --release --locked --manifest-path native/shell/Cargo.toml"))
     expect(window).toBeGreaterThan(runs.indexOf("bun run test:shell"))

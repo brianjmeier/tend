@@ -75,6 +75,14 @@ jobs:
           git config --global init.defaultBranch main
       - id: install
         run: bun install --frozen-lockfile
+      - name: Prepare both Linux Bun targets before concurrent packaging
+        run: |
+          set -eu
+          scratch=$(mktemp -d "$RUNNER_TEMP/tend-compile.XXXXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          printf 'export {}\n' > "$scratch/probe.ts"
+          bun build --compile --target=bun-linux-x64 --outfile "$scratch/x64" "$scratch/probe.ts"
+          bun build --compile --target=bun-linux-arm64 --outfile "$scratch/arm64" "$scratch/probe.ts"
       - run: bun run test:shell
       - name: Compile the window before starting the app tracer
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

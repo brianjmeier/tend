@@ -88,6 +88,7 @@ const builtOf = async (builds: string): Promise<readonly string[]> =>
 
 const placed = async (root: string, packed: Packed): Promise<string> => {
   if (packed.kind === "refused") throw new Error(packed.why)
+  if (packed.failed.length) throw new Error(packed.failed.map(({ folder, why }) => `${folder}: ${why}`).join("\n"))
   const work = `${root}/work`
   await mkdir(work, { recursive: true })
   await cp(`${packed.at}/${HOST.folder}/${PROGRAM}`, `${work}/${PROGRAM}`)
