@@ -41,7 +41,7 @@ const personMovedWords = (ref: PrRef, now: string, read: string): string =>
 
 export const UNKEPT_REVIEWER = "the Reviewer was given the pull request, but that it reviews it could not be kept, so its review cannot post yet: assign it again with the same round, and the same Reviewer takes it"
 
-const originOf = async (tend: Tend, folder: string): Promise<string | null> => {
+export const originOf = async (tend: Tend, folder: string): Promise<string | null> => {
   const output = await tend.world.processes.run({ program: "git", args: ["-C", folder, "remote", "get-url", "origin"], cwd: folder, env: handedToChildren(tend.world.env), stdin: new Uint8Array() }, tend.signal)
   return succeeded(output) ? repositoryIn(new TextDecoder().decode(output.stdout)) : null
 }

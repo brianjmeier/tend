@@ -289,6 +289,18 @@
     "kind": "resting",
     "until": "2026-11-11T11:40:00.000Z"
   },
+  "words.open": {
+    "kind": "plain"
+  },
+  "words.press": {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "gone"
+      },
+      "why": "The card changed"
+    }
+  },
   "words.find": {
     "found": [
       {

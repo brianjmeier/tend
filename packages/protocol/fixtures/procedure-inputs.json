@@ -143,6 +143,16 @@
       "database": "db-3"
     }
   },
+  "words.open": {
+    "garden": "home",
+    "said": "#12"
+  },
+  "words.press": {
+    "garden": "home",
+    "said": "#12",
+    "id": "81c02d662c29be3a47247edf9508ef2c368930e74b7802a9de4dab69bfde5fa7",
+    "body": null
+  },
   "words.find": {
     "garden": "home",
     "texts": [

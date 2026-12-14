@@ -1,4 +1,4 @@
-import { ComponentId, decodeWith, isRecord, KNOWN_BY, type LiveWord, knownByLines, paramsRefusal, writtenRegionFaults, RoleId, SHAPES, type Hand, type Json, type BoundRegion, type DeclaredComponent, type DeclaredRegion, type Params, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
+import { ComponentId, decodeWith, isRecord, KNOWN_BY, type LiveWord, type WordDetail, knownByLines, paramsRefusal, writtenRegionFaults, RoleId, SHAPES, type Hand, type Json, type BoundRegion, type DeclaredComponent, type DeclaredRegion, type Params, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
 import { declared, fn, listed, listensOf, often, once, oneLine, ownedBy, spelledAs, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
 import { callName, type CallName, ListenerId, PublishedName, ToolkitId, ToolName } from "./ids"
 import type { GatedCall, Ruling } from "./ports"
@@ -32,9 +32,11 @@ export type Published = {
 
 export type WordRead = (tend: Tend, said: string) => Promise<LiveWord | null>
 
-export type LiveWords = { readonly name: PublishedName; readonly pattern: RegExp; read: WordRead }
+type Detail = (tend: Tend, said: string) => Promise<WordDetail | null>
 
-export type WordsDeclaration = { readonly pattern: string; readonly read: WordRead }
+export type LiveWords = { readonly name: PublishedName; readonly pattern: RegExp; read: WordRead; readonly detail?: Detail }
+
+export type WordsDeclaration = { readonly pattern: string; readonly read: WordRead; readonly detail?: Detail }
 
 export type Components = { readonly [name: string]: DeclaredComponent }
 
@@ -335,7 +337,8 @@ const liveWordsOf = (declared: { readonly [name: string]: WordsDeclaration }, fa
     ? Object.keys(declared).map((name) => {
         const field = `words.${name}`
         const one = declared[name]!
-        return { name: spelledAs(PublishedName, name, field, fault), pattern: patternOf(one.pattern, `${field}.pattern`, fault), read: fn(one.read, `${field}.read`, fault) }
+        const detail = one.detail === undefined ? {} : { detail: fn(one.detail, `${field}.detail`, fault) }
+        return { name: spelledAs(PublishedName, name, field, fault), pattern: patternOf(one.pattern, `${field}.pattern`, fault), read: fn(one.read, `${field}.read`, fault), ...detail }
       })
     : fault("words", "must name each kind of word this toolkit can say more about, as words: {} for none")
 

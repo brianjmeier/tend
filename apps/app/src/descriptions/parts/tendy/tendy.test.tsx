@@ -3,6 +3,7 @@ import { tipSaid } from "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
+import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
@@ -14,6 +15,7 @@ import { MOSS_GARDEN, recordedPresses } from "../../../../test-support/descripti
 import { fakeScroll } from "../../../../test-support/scroll"
 import { manualClock } from "../../../../../../packages/world/src/fake"
 import type { Stashes } from "../../../composer/stash"
+import { GATHER_MS } from "../../../transcript/live-words"
 
 afterEach(cleanup)
 
@@ -37,7 +39,7 @@ const keptIn = (entries: Readonly<Record<string, string>>) => {
   return { stashes, writes }
 }
 
-const drawnKept = (width: number, tall: number, data: Data, stashes: Stashes, here: TendyId) => {
+const drawnKept = (width: number, tall: number, data: Data, stashes: Stashes, here: TendyId, call = UNSCRIPTED) => {
   const scroll = fakeScroll()
   scroll.wide = width
   scroll.tall = tall
@@ -60,7 +62,7 @@ const drawnKept = (width: number, tall: number, data: Data, stashes: Stashes, he
       }
     },
   }
-  const ports = { ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll, timers: clock, stashes }), seats: { ...SEEN_SEATS, beside } }
+  const ports = { ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recordedPresses(call).presses, () => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll, timers: clock, stashes }), seats: { ...SEEN_SEATS, beside } }
   const view = drawnWith(BARE, ports)
   return { view, scroll, talks, clock }
 }
@@ -106,6 +108,31 @@ test("the open header leaves the character on its corner button and keeps the na
   expect(tendyOf(view).querySelector("[data-sprite]")).not.toBeNull()
   expect(head.querySelector("[data-bubble-name]")?.textContent).toBe("Moss")
   expect(head.querySelectorAll("button")).toHaveLength(2)
+})
+
+test("the update's reference opens independently of the bubble and its disclosure", async () => {
+  const data = NOTHING_WAITS()
+  const line = "Finished (#12)"
+  const tendies = data.tendies.map(one => one.id === MOSS_GARDEN ? { ...one, standing: { kind: "set" as const, line, at: "2026-11-11T11:27:00.000Z" } } : one)
+  const client = fakeClient({ live: [], reachable: true, stream: [], script: {
+    "words.find": ({ texts }) => answered({ found: texts.some(text => text.includes("#12")) ? [{ said: "#12", chip: { words: "merged", tone: "ok" }, card: 'root = Stack("stack", [Text("Merged change")])' }] : [], plain: [] }),
+    "words.open": () => answered({ kind: "original" }),
+  } })
+  const { view, clock } = drawnKept(1000, 600, { ...data, tendies }, keptFolded().stashes, MOSS_GARDEN, client.call)
+  fireEvent.click(tendyOf(view))
+  await act(async () => clock.advance(GATHER_MS))
+  const header = bubbleOf(view)!.firstElementChild as HTMLElement
+  const chip = header.querySelector<HTMLElement>('[data-live-word="#12"]')
+  expect(chip).not.toBeNull()
+  expect(header.querySelector("button button")).toBeNull()
+  const toggle = within(header).getByRole("button", { name: "Moss's update" })
+  const size = sizeOf(view)
+  await act(async () => { fireEvent.click(chip!) })
+  expect([toggle.getAttribute("aria-expanded"), sizeOf(view), tendyOf(view).getAttribute("aria-expanded")]).toEqual(["false", size, "true"])
+  fireEvent.click(toggle)
+  expect(toggle.getAttribute("aria-expanded")).toBe("true")
+  expect(header.querySelector("[data-stands]")?.textContent).toContain("3m ago")
+  expect(header.querySelector("[data-state-words]")?.textContent).toContain("Working")
 })
 
 test("the Tendy's words show as a tooltip when it takes the keyboard's focus", async () => {

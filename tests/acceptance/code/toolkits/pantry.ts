@@ -43,6 +43,11 @@ export default defineToolkit({
   words: {
     jar: {
       pattern: String.raw`\bjar-\d+\b`,
+      detail: async (_tend, said) => ({
+        provider: "Pantry", reference: said, title: "Jar of jam", subtitle: "Top shelf", url: "https://example.com/pantry/" + said,
+        status: { words: "available", tone: "ok" }, revision: said, card: 'root = Stack("stack", [Text("Jam")])',
+        actions: [{ label: "Take jar", confirm: "Take a jar?", prompt: null, call: { tool: "pantry.take", input: {} } }],
+      }),
       read: async (_tend, said) => (Number(said.slice(4)) <= JARS ? { chip: { words: "on the shelf", tone: "ok" }, card: `root = Stack("stack", [Title(${JSON.stringify(said)})])` } : null),
     },
   },

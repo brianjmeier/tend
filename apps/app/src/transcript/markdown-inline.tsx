@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 
 import { Icon } from "../kit/icons"
 import { AUTOLINK_PATTERN, fileOf, hrefOf, opensAt, resolveAutolink, startsAutolink, type Autolink, type FileLink } from "./markdown-links"
-import { LiveText } from "./live-words"
+import { LiveLink, LiveText } from "./live-words"
 import { TendyChip, type TendyRefs } from "./tendy-refs"
 
 export type OpenLink = (href: string) => void
@@ -18,7 +18,7 @@ const INLINE_PATTERN = new RegExp(
 export const WEB = /^https?:/i
 
 function WebLink({ href, words, open }: { readonly href: string; readonly words: string; readonly open: OpenLink }) {
-  return (
+  const anchor = (
     <a
       href={href}
       target="_blank"
@@ -35,6 +35,7 @@ function WebLink({ href, words, open }: { readonly href: string; readonly words:
       {words}
     </a>
   )
+  return WEB.test(href) ? <LiveLink href={href}>{anchor}</LiveLink> : anchor
 }
 
 function FileAnchor({ href, words, file, open }: { readonly href: string; readonly words: string; readonly file: FileLink; readonly open: OpenFile }) {

@@ -10,7 +10,8 @@ import { Sprite } from "../../../face/sprite"
 import { cx } from "../../../kit/icons"
 import { useMachineWords, usePhoneApp } from "../../../kit/offered"
 import { FOCUS_RING } from "../../../kit/primitives"
-import { openGarden } from "../../../transcript/tendy-refs"
+import { LiveText } from "../../../transcript/live-words"
+import { NO_TENDY_REFS, openGarden } from "../../../transcript/tendy-refs"
 import { needsUnder, Reading, tendyIn, whoIn, type Live, type Needed } from "../../live"
 import { CardFace } from "../card/card"
 import { drawn } from "../drawing"
@@ -108,7 +109,11 @@ export function Grows({ grown, live, ties, as, needs, column }: { readonly grown
   return (
     <Face as={as}>
       <Identity grown={grown} as={as} live={live} column={column} />
-      {grown.standing === "" ? null : <p className={cx("m-0 min-w-0 max-w-full text-meta text-ink touch:text-ui [overflow-wrap:anywhere]", as === "row" ? "flex-1" : "")}>{grown.standing}</p>}
+      {grown.standing === "" ? null : (
+        <p className={cx("m-0 min-w-0 max-w-full text-meta text-ink touch:text-ui [overflow-wrap:anywhere] [&_[data-live-word]]:z-[1]", as === "row" && "flex-1")}>
+          <LiveText garden={grown.tendy.id} text={grown.standing} keyPrefix="plot" tendies={NO_TENDY_REFS} />
+        </p>
+      )}
       {lower ? (
         <div className={cx("flex w-full min-w-0 flex-col items-stretch gap-1", as === "card" && "self-stretch pt-1", mobile && "gap-1.5")}>
           {shown.slice(0, SHOWN_NEEDS).map((need) => (

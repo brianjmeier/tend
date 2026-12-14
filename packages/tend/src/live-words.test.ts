@@ -1,0 +1,136 @@
+import { expect, test } from "bun:test"
+
+import { BuildId, TendyId, WORD_BODY_LIMIT, type WordDetail } from "../../protocol/src/index"
+import { FAKE_START, fakeWorld } from "../../world/src/fake"
+import { FROM_UNKNOWN, localMachine } from "../../world/src/index"
+import { done } from "./answers"
+import { openWord, pressWord, type Words } from "./live-words"
+import type { OfferedCall } from "./offer"
+import { toolkitCaller } from "./ports"
+import type { Host, Store } from "./tend"
+import { defineToolkit } from "./toolkit"
+
+const asked = { garden: TendyId.spelled("t-fern"), said: "jar-1" }
+const chip = { words: "on the shelf", tone: "ok" } as const
+const card = 'root = Stack("stack", [Title("Jam")])'
+const take = { label: "Take jar", confirm: "Take a jar?", prompt: null, call: { tool: "pantry.take", input: { shelf: "top", jar: "1" } } }
+const offered: WordDetail = { provider: "Pantry", reference: "jar-1", title: "Jam", subtitle: "Top shelf", status: chip, card, url: "https://example.test/jars/1", revision: "v1", actions: [take] }
+
+const bench = (detail: (() => Promise<WordDetail | null>) | null) => {
+  const fake = fakeWorld(FAKE_START)
+  const host = new Proxy({} as Host, { get: (_, name) => { throw new Error(`Unexpected host call ${String(name)}`) } })
+  const store: Store = { get: async () => null, keys: async () => [], put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), update: async () => ({ kind: "written" }) }
+  const load = () => defineToolkit({
+    id: "pantry", name: "Pantry", needs: "Needs nothing beside it.",
+    words: { jar: { pattern: String.raw`jar-\d+`, read: async () => ({ chip, card }), ...(detail === null ? {} : { detail }) } },
+    tools: { take: { says: "Takes a jar.", input: { shelf: "string", jar: "string", body: { type: "string", optional: true } }, onlyReads: false, call: async () => done("taken", true) } },
+    settings: [], secrets: [], listens: [], publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {},
+  })
+  let current = load()
+  const words: Words = {
+    timers: fake.clock, toolkits: () => [current], report: () => {},
+    hand: toolkit => ({ host, caller: toolkitCaller(asked.garden), madeBy: { kind: "toolkit", toolkit }, machine: localMachine(), build: BuildId.spelled("test.1"), builtFrom: FROM_UNKNOWN, world: fake.world, folders: "/toolkits", store, toolkit }),
+  }
+  const picked: OfferedCall[] = []
+  const open = () => openWord(words, asked)
+  const id = async () => {
+    const opened = await open()
+    if (opened.kind !== "card") throw new Error("Expected a word card")
+    return opened.detail.actions[0]!.id
+  }
+  const submit = (id: string, body: string | null) => pressWord(words, { ...asked, id, body }, async (_, call) => {
+    picked.push(call)
+    return done("taken", true)
+  })
+  return { open, id, submit, press: (id: string) => submit(id, null), picked, reload: () => { current = load() } }
+}
+
+test("a passive-only provider keeps its original card, an explicit miss returns plain text", async () => {
+  expect(await bench(null).open()).toEqual({ kind: "original" })
+  expect(await bench(async () => null).open()).toEqual({ kind: "plain" })
+})
+
+test("reloading the toolkit while the press is being checked invalidates the old offer", async () => {
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  let checking = false
+  const gate = bench(async () => {
+    if (checking) {
+      started.resolve()
+      await release.promise
+    }
+    return offered
+  })
+  const id = await gate.id()
+  checking = true
+  const result = gate.press(id)
+  await started.promise
+  gate.reload()
+  release.resolve()
+  expect((await result).kind).toBe("refused")
+  expect(gate.picked).toEqual([])
+})
+
+test("unchanged action inputs compare by value regardless of JSON field order", async () => {
+  let current = offered
+  const gate = bench(async () => current)
+  const id = await gate.id()
+  current = { ...offered, actions: [{ ...take, call: { tool: "pantry.take", input: { jar: "1", shelf: "top" } } }] }
+  expect((await gate.press(id)).kind).toBe("done")
+  expect(gate.picked).toEqual([take.call])
+})
+
+test("a different id, revision, target or confirmation cannot dispatch the original action", async () => {
+  let current = offered
+  const gate = bench(async () => current)
+  const id = await gate.id()
+  expect((await gate.press("0".repeat(64))).kind).toBe("refused")
+  for (const change of [
+    { revision: "v2" },
+    { actions: [{ ...take, call: { ...take.call, input: { jar: "2", shelf: "top" } } }] },
+    { actions: [{ ...take, confirm: "Take two jars?" }] },
+  ]) {
+    current = { ...offered, ...change }
+    expect((await gate.press(id)).kind).toBe("refused")
+  }
+  expect(gate.picked).toEqual([])
+})
+
+test("provider exceptions stay out of the window's open and press answers", async () => {
+  const privateText = "failed to read /private/example/fixture"
+  let broken = false
+  const gate = bench(async () => {
+    if (broken) throw new Error(privateText)
+    return offered
+  })
+  const id = await gate.id()
+  broken = true
+  const opened = await gate.open()
+  const pressed = await gate.press(id)
+  expect([opened.kind, pressed.kind]).toEqual(["failed", "refused"])
+  expect(JSON.stringify([opened, pressed])).not.toContain(privateText)
+  expect(gate.picked).toEqual([])
+})
+
+test("a prompted action takes only the person's nonblank, bounded message beside its own fixed input", async () => {
+  const gate = bench(async () => ({ ...offered, actions: [{ ...take, prompt: "Note" }] }))
+  const id = await gate.id()
+  for (const body of [null, "   ", "x".repeat(WORD_BODY_LIMIT + 1)]) expect((await gate.submit(id, body)).kind).toBe("refused")
+  expect((await gate.submit(id, "  With care  ")).kind).toBe("done")
+  expect(gate.picked).toEqual([{ tool: take.call.tool, input: { ...take.call.input, body: "With care" } }])
+})
+
+test("a card can offer only its own declared tools and a credential-free HTTPS link", async () => {
+  let current = offered
+  const gate = bench(async () => current)
+  const id = await gate.id()
+  for (const change of [
+    ...["other.take", "pantry.missing"].map(tool => ({ actions: [{ ...take, call: { ...take.call, tool } }] })),
+    ...["http://example.test/", "https://user@example.test/", "file:///example", "not a URL"].map(url => ({ url })),
+  ]) {
+    current = { ...offered, ...change }
+    expect((await gate.open()).kind).toBe("failed")
+    expect((await gate.press(id)).kind).toBe("refused")
+  }
+  expect(gate.picked).toEqual([])
+})

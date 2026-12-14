@@ -440,9 +440,9 @@ test("a long update and the state share one age, and expanding the update keeps 
   const update = head.querySelector<HTMLElement>("[data-stands]")!
   expect(update.textContent).toBe(message)
   expect(head.querySelector("[data-state-words]")?.textContent).toContain("Working · ")
-  const disclosure = update.closest("button")!
+  const disclosure = within(head as HTMLElement).getByRole("button", { name: "Moss's update" })
   expect(disclosure.querySelector("svg")).not.toBeNull()
-  expect(disclosure.classList.contains("touch:min-h-11")).toBe(true)
+  expect(disclosure.closest('[class~="touch:min-h-11"]')).not.toBeNull()
   expect(disclosure.getAttribute("aria-expanded")).toBe("false")
   fireEvent.click(update)
   expect(disclosure.getAttribute("aria-expanded")).toBe("true")

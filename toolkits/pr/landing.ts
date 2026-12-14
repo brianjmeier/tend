@@ -11,7 +11,7 @@ import { madeSinceHead } from "./owes"
 import { fresh, isMissing, notOpen, repoPath, type PrRef, type Refused } from "./reads"
 import { change, NOT_BLOCKED, readRecord, type AnsweredNo, type Block, type Blocked, type PrRecord, type ProofKind, type SetBlock } from "./record"
 import { rulingsOf, type Rulings } from "./rulings"
-import { markStand } from "./stand"
+import { finishWord } from "./word-status"
 import { blank, BODY_LIMIT, clipped, commentsPath, denied, invalid, named, pullPath, sentOnce, urlOf, wrote, wroteRefusal, type Wrote } from "./send"
 import { actRefusal, callerOf, lookerOf } from "./tender"
 import { closedOf, howOf, type Closed } from "./tickets"
@@ -584,7 +584,7 @@ export const merge = async (tend: Tend, ref: PrRef, how: MergeHow, head: string)
   const sent = await sentOnce(tend, github, (within) => within.rest("PUT", `${pullPath(ref)}/merge`, { merge_method: how, sha: facts.head }))
   if (sent.kind === "fault") return mergeRefusal(sent.fault, ref, "the merge")
   const forgot = await change(tend, ref, (now) => ({ record: forgotten(now), value: null }))
-  await markStand(tend, ref, null)
+  await finishWord(tend, ref, record.tending, "merged")
   return wrote({ merged: ref.number, head: facts.head, how, ...(forgot.kind === "refused" ? { troubles: [`merged, but what blocked it was not forgotten: ${forgot.why}`] } : {}) })
 }
 
@@ -605,7 +605,7 @@ export const close = async (tend: Tend, ref: PrRef, comment: string | null): Pro
   if (closed.kind === "fault") return wroteRefusal(closed.fault, ref, "closing it")
   const closer = callerOf(tend)
   const forgot = await change(tend, ref, (now) => ({ record: { ...forgotten(now), claim: null, tending: closer !== null && now.tending?.tendy === closer ? null : now.tending }, value: null }))
-  await markStand(tend, ref, null)
+  await finishWord(tend, ref, kept.record.tending, "closed")
   const troubles: { readonly [field: string]: Json } = forgot.kind === "refused" ? { troubles: [`closed, but what blocked it was not forgotten: ${forgot.why}`] } : {}
   const url = urlOf(closed.value)
   if (comment === null || blank(comment)) return wrote({ closed: true, url, comment: null, ...troubles })

@@ -1,11 +1,14 @@
 import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { TendyId } from "../../../../packages/protocol/src/index"
 import type { Act } from "../../../../packages/view/src/index"
+import { manualClock } from "../../../../packages/world/src/fake"
 import type { Notice } from "../kit/refusal"
+import { TimersContext } from "../kit/timers"
+import { GATHER_MS, LiveWordsIn } from "./live-words"
 import { DIALING_MACHINE, type MachineLink } from "../../../../packages/protocol/src/index"
 import { couldNotOpen, fileMachineOf, Markdown, noHostFor, opensFromTheDesktop, WordsContext, type FileOpened, type MachineFile, type Words } from "./markdown"
 import { NO_TENDY_REFS, tendyRefsOf, type TendyRefs } from "./tendy-refs"
@@ -53,6 +56,40 @@ const codesOf = (container: HTMLElement): readonly { readonly language: string; 
   [...container.querySelectorAll("pre")].map((pre) => ({ language: pre.parentElement?.querySelector(":scope > div > span")?.textContent ?? "", code: pre.querySelector("code")?.textContent ?? "" }))
 
 describe("markdown links", () => {
+  test("named links and bare addresses keep their destinations and offer a separate card when matched", async () => {
+    const pull = "https://example.test/garden/rose/pull/12"
+    const ticket = "https://example.test/issue/LEAF-3"
+    const destination = `${pull}?view=files#diff`
+    const bare = `${ticket}#discussion`
+    const clock = manualClock(0)
+    const world = held(writes)
+    const asked: string[] = []
+    const find = async (texts: readonly string[]) => {
+      asked.push(...texts)
+      return { found: [pull, ticket].filter(href => texts.includes(href)).map(said => ({ said, chip: { words: "done", tone: "ok" as const }, card: `Details for ${said}` })), plain: [] }
+    }
+    const view = render(
+      <TimersContext.Provider value={clock}>
+        <WordsContext.Provider value={world.words}>
+          <LiveWordsIn find={find} draw={card => <p>{card}</p>}>
+            <Markdown text={`[The change](${destination}) and ${bare}. [Jump](#details) [Email](mailto:rose@example.test) \`https://example.test/code\``} drawnIn="row" />
+          </LiveWordsIn>
+        </WordsContext.Provider>
+      </TimersContext.Provider>,
+    )
+    await act(async () => clock.advance(GATHER_MS))
+    expect(asked.filter(word => /^(https?:|mailto:|#)/.test(word))).toEqual([pull, ticket])
+    expect(view.container.querySelector("a button, button a")).toBeNull()
+    const cards = [...view.container.querySelectorAll("[data-live-word]")]
+    expect(cards.map(chip => chip.getAttribute("data-live-word"))).toEqual([pull, ticket])
+    fireEvent.click(cards[0]!)
+    await waitFor(() => expect(document.body.textContent).toContain(`Details for ${pull}`))
+    expect(world.opened).toEqual([])
+    fireEvent.click(view.getByRole("link", { name: "The change" }))
+    fireEvent.click(view.getByRole("link", { name: bare }))
+    expect(world.opened).toEqual([destination, bare])
+  })
+
   test("hands a web address to the shell", () => {
     const { view, opened } = md("[Tend](https://tend.dev/docs)")
     expect(fireEvent.click(view.getByRole("link", { name: "Tend" }))).toBe(false)

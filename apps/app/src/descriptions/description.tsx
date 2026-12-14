@@ -10,7 +10,7 @@ import { DrawnFrom } from "./parts/drawing"
 import type { FoldersOn } from "../kit/folder-picker"
 import { CoveredIn, type Covered } from "./covered"
 import { FrameActsIn, FrameStateIn, OwnFrame, OwnFrameState, type FrameActs, type FrameScreen, type FrameState } from "./frame-state"
-import type { Presses } from "./acts"
+import type { Ask, Presses } from "./acts"
 import { GardensInWords, gardenInView, LiveData, useLive, type Moment } from "./live"
 import { PressesIn, usePresses } from "./presses"
 import { LiveWordsIn, type FindWords } from "../transcript/live-words"
@@ -171,10 +171,12 @@ function LiveWordsHere({ writer, onDo, children }: { readonly writer: Writer; re
   useEffect(() => {
     asking.current = ask
   }, [ask])
+  const stableAsk = useCallback<Ask>(question => asking.current(question), [])
+  const access = useMemo(() => ({ garden, ask: stableAsk }), [garden, stableAsk])
   const find = useMemo((): FindWords | null => (garden === null ? null : (texts) => asking.current({ kind: "findWords", garden, texts })), [garden])
   const draw = useCallback((card: string) => <Description text={card} writer={writer} onDo={onDo} />, [writer, onDo])
   return (
-    <LiveWordsIn find={find} draw={draw}>
+    <LiveWordsIn find={find} draw={draw} access={access}>
       {children}
     </LiveWordsIn>
   )

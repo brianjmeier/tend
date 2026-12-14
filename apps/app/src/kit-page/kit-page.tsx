@@ -286,6 +286,8 @@ const kitAnswers = (did: (words: string) => void): Answering => ({
   pressBoard: async ({ press }) => (did(`press "${press.label}"`), { kind: "ran" }),
   readFields: async () => ({ kind: "fields", fields: [] }),
   readAgain: async () => (did("read a source again"), { kind: "read" }),
+  openWord: async () => ({ kind: "original" }),
+  pressWord: async () => ({ kind: "refused", words: "This is a preview." }),
   findWords: async ({ texts }) => kitWords(texts),
   tellBoard: async ({ words }) => (did(`tell its Tendy: ${words}`), { kind: "sent", words }),
   setRepository: async ({ garden, value }) => (did(value === null ? `use the default repository for ${garden}` : `set the repository for ${garden} to ${value}`), { kind: "set" }),

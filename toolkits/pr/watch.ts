@@ -12,6 +12,7 @@ import { endStale, staleReadings, type Stale } from "./reading"
 import { rulingsOf } from "./rulings"
 import { markStand, standOf } from "./stand"
 import { waitsNow } from "./waits"
+import { finishWord } from "./word-status"
 
 export const WATCH_LOOK_MS = 15 * 60_000
 
@@ -34,7 +35,10 @@ const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
   const outcomes = [await asksOnClock(tend, tended, found.facts, kept.record), await askAgain(tend, tended, found.facts)]
   const now = await readRecord(tend, tended)
   const me = callerOf(tend)
-  if (now.kind === "kept" && me !== null) await markStand(tend, tended, standOf(me, tend.world.clock.now(), found.facts, ruled.rulings, await waitsNow(tend, tended, found.facts, now.record, ruled.rulings)))
+  if (now.kind === "kept" && me !== null) {
+    if (found.facts.state === "open") await markStand(tend, tended, standOf(me, tend.world.clock.now(), found.facts, ruled.rulings, await waitsNow(tend, tended, found.facts, now.record, ruled.rulings)))
+    else await finishWord(tend, tended, now.record.tending, found.facts.state)
+  }
   return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED
 }
 

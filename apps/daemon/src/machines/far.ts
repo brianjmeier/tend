@@ -17,6 +17,8 @@ const failed = (why: string): Answered => Promise.resolve({ kind: "failed", why 
 export const callerOf = (by: Hand, made: Made, claim: Claim | null): Caller => (by.kind === "person" ? { kind: "app", made, claim } : { kind: "runtime", hand: by, made, claim })
 
 const RELAYED_ONLY: Readonly<Record<string, (from: MachineId) => string>> = {
+  "words.open": (from) => `${from} tried to open a card outside the person's window`,
+  "words.press": (from) => `${from} sent a card action outside the person's window, so nothing was pressed`,
   "boards.press": (from) => `${from} sent a press in the person's hand, and a press is the person's only when the machine they sit at relays it from their window: nothing was pressed`,
   "gardens.press": (from) => `${from} sent a press in the person's hand, and a press is the person's only when the machine they sit at relays it from their window: nothing was told`,
   "tendies.stopMove": (from) => `${from} sent a stop of Home's move in the person's hand, and a stop is the person's only when the machine they sit at relays it from their window: nothing was stopped`,

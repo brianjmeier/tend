@@ -11,6 +11,7 @@ import { diff, find, fresh, logs, missing, notOpen, readRefusal, type Found, typ
 import { readRecord, type PrRecord } from "../record"
 import { rulingsOf, type Rulings } from "../rulings"
 import { waitsNow, waitsShownTo, type Wait } from "../waits"
+import { finishWord } from "../word-status"
 import { PR, refOf, refusing } from "./answers"
 
 const judged = async (tend: Tend, ref: PrRef, judge: (found: Extract<Found, { readonly kind: "found" }>, rulings: Rulings, record: PrRecord, waits: readonly Wait[]) => Answer, history: "all" | "open" = "all"): Promise<Answer> => {
@@ -19,6 +20,7 @@ const judged = async (tend: Tend, ref: PrRef, judge: (found: Extract<Found, { re
   const [kept, found] = await Promise.all([readRecord(tend, ref), fresh(client(tend), ref, history)])
   if (kept.kind === "refused") return refusing(kept)
   if (found.kind !== "found") return history === "open" && found.missingPull ? doneAll({ absent: true }) : refusing(found)
+  if (found.facts.state !== "open") await finishWord(tend, ref, kept.record.tending, found.facts.state)
   return judge(found, read.rulings, kept.record, waitsShownTo(tend, kept.record, await waitsNow(tend, ref, found.facts, kept.record, read.rulings)))
 }
 
