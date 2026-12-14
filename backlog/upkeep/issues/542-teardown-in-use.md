@@ -1,0 +1,24 @@
+# UPK-542 — A lease in use is never torn down
+
+ID: UPK-542
+Status: ready-for-agent
+Type: bug
+Created: 2026-12-14
+Project: upkeep
+Priority: P0
+
+## Why
+
+On 0.1.77 and 0.1.78 a lease's stack was torn down while its holder was still using it. The holder lost its database mid-task, and the freed ports could then be handed to someone else, which is how UPK-541 starts.
+
+## How it is proved
+
+Teardown happens only on the holder's release, or when the holder is known to have ended, never because of an uncertain or failed health read. Regression: a holder keeps its lease while health reads fail, then while the holder is busy; the stack and its volume survive both, and capacity is freed only after release.
+
+## Reports
+
+Devbox, among the revisions 164–172 listed on UPK-541. The lane moves the keys here from there.
+
+## Comments
+
+14 December 2026. Reserved for Codex's Database lane, with UPK-541 and UPK-543.

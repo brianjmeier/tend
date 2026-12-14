@@ -789,6 +789,21 @@ are preserved; project grouping does not reclassify those outcomes.
 
 ## Upkeep
 
+### Reports checked on 14 December 2026
+
+The devbox held 175 filings through revision 175, 17 of them new since revision 158, in 16 groups. The Mac had none.
+Revision 159 was filed on 0.1.76 and joins UPK-525. Revisions 160–175 were filed on 0.1.77 and 0.1.78, which already carry the 13 December fixes, so each is a new case.
+Main after 0.1.78, through 87852fcf96, holds no newer fix for these areas.
+
+| Ticket | Priority | Type | Status |
+| --- | --- | --- | --- |
+| [UPK-541 — A restore writes only through the lease it holds, never through an address a failed lease once had](upkeep/issues/541-restore-stale-address.md) | P0 | bug | ready-for-agent |
+| [UPK-542 — A lease in use is never torn down](upkeep/issues/542-teardown-in-use.md) | P0 | bug | ready-for-agent |
+| [UPK-543 — Health calls a lease failed only when its own stack is down](upkeep/issues/543-false-health-failure.md) | P1 | bug | ready-for-agent |
+| [UPK-544 — A listener keeps working credentials, and says so when they fail](upkeep/issues/544-listener-auth.md) | P1 | bug | needs-triage |
+| [UPK-545 — A superseded CI run or bot answer never decides a head](upkeep/issues/545-superseded-ci-bot.md) | P0 | bug | needs-triage |
+| [UPK-546 — A slow or closed pull request does not hold up its listener](upkeep/issues/546-slow-closed-pr-listeners.md) | P0 | bug | needs-triage |
+
 ### Reports checked on 13 December 2026
 
 The devbox held 158 filings under 125 keys through revision 158. The Mac had no local filings.
