@@ -71,12 +71,16 @@ const BRANCH: Ask = {
 }
 
 const noting = (first: Data, seeded: Held) => {
-  const client = fakeClient({ live: [stand, stand], reachable: true, script: { "tendies.draft": () => answered("") }, stream: [] })
+  const client = fakeClient({ live: [stand, stand], reachable: true, script: { "tendies.draft": () => answered(""), "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, stream: [] })
   const notices: Notice[] = []
   const holds: { current: ReadonlyMap<TendyId, Held> } = { current: new Map() }
   const switched: { current: (tendy: TendyId) => void } = { current: () => {} }
+  const shown = { current: (_data: Data) => {} }
+  const acted: string[] = []
   const stops = stopsOf()
   const Page = () => {
+    const [data, setData] = useState(first)
+    shown.current = setData
     const [tendy, setTendy] = useState(REED)
     const [held, setHeld] = useState<ReadonlyMap<TendyId, Held>>(new Map([[REED, seeded]]))
     holds.current = held
@@ -90,8 +94,8 @@ const noting = (first: Data, seeded: Held) => {
             key={tendy}
             client={client}
             ids={seqIds()}
-            data={first}
-            tendy={first.tendies.find((each) => each.id === tendy)!}
+            data={data}
+            tendy={data.tendies.find((each) => each.id === tendy)!}
            
             now={Date.parse("2026-11-11T12:00:00.000Z")}
             viewer={{ timeZone: "UTC", locale: "en-US" }}
@@ -105,7 +109,7 @@ const noting = (first: Data, seeded: Held) => {
             sendsAt={NOWHERE}
             readingAt={NOWHERE}
             boxes={NO_BOXES}
-            onAct={async () => {}}
+            onAct={async action => { acted.push(action.kind) }}
             files={pickingNothing}
           /></OnTheMac>
         </VisibilityContext.Provider></ScrollContext.Provider>
@@ -113,7 +117,7 @@ const noting = (first: Data, seeded: Held) => {
     )
   }
   render(<Page />)
-  return { client, notices, holds, switchTo: (tendy: TendyId) => act(() => switched.current(tendy)) }
+  return { client, notices, holds, acted, show: (data: Data) => act(() => shown.current(data)), switchTo: (tendy: TendyId) => act(() => switched.current(tendy)) }
 }
 
 const body = () => within(document.body)
@@ -242,61 +246,121 @@ const said = async (): Promise<void> => {
 describe("quoting the chat", () => {
   afterEach(() => act(() => document.getSelection()?.removeAllRanges()))
 
-  test("selecting words shows Comment; its note gathers with every selected line quoted, and moves into the draft", async () => {
-    noting(fixture(), { ...NOTHING_HELD, draft: "my draft" })
+  test("Comment puts the full selection above the existing message and only sends it with the reply", async () => {
+    const { client } = noting(fixture(), { ...NOTHING_HELD, draft: "my draft" })
     await said()
-    expect(commentPress()).toBeNull()
     selectIn(log(), "jars go left\nbread goes right")
     fireEvent.click(commentPress()!)
-    fireEvent.change(body().getByRole("textbox", { name: "Annotation" }), { target: { value: "why this order?" } })
-    fireEvent.click(body().getByRole("button", { name: "Add note" }))
-    changed()
-    expect([...listed().querySelectorAll("pre")].map((one) => one.textContent)).toEqual(["> jars go left\n> bread goes right\n\nwhy this order?"])
-    expect([body().queryByRole("textbox", { name: "Annotation" }), commentPress()]).toEqual([null, null])
-    fireEvent.click(within(listed()).getByRole("button", { name: "Add notes to draft" }))
-    await waitFor(() => expect(draftOf()).toBe("my draft\n\n> jars go left\n> bread goes right\n\nwhy this order?"))
+    const field = body().getByRole("textbox", { name: "Message" })
+    const quotes = body().getByRole("region", { name: "Quoted text" })
+    expect(quotes.querySelector("blockquote")?.textContent).toBe("jars go left\nbread goes right")
+    expect([document.activeElement === field, draftOf(), sends(client)]).toEqual([true, "my draft", 0])
+    expect([body().queryByRole("textbox", { name: "Annotation" }), body().queryByRole("region", { name: "Notes" }), commentPress()]).toEqual([null, null, null])
+    fireEvent.change(field, { target: { value: "my draft, with a reply" } })
+    fireEvent.click(body().getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(sends(client)).toBe(1))
+    expect(client.calls.find(call => call.name === "tendies.say")?.input).toMatchObject({ words: "> jars go left\n> bread goes right\n\nmy draft, with a reply" })
+    expect([draftOf(), body().queryByRole("region", { name: "Quoted text" })]).toEqual(["", null])
   })
 
-  test("M with words selected opens the note, and an empty note only quotes", async () => {
-    noting(fixture(), NOTHING_HELD)
+  test("M quotes a person's words once and removing the quote preserves the reply and files", async () => {
+    const files = [{ kind: "attached", key: "k-1", file: FILE }] as const
+    const { holds, client } = noting(fixture(), { ...NOTHING_HELD, files })
     await said()
-    selectIn(log(), "Shelf plan:")
-    fireEvent.keyDown(log(), { key: "m" })
-    const field = body().getByRole("textbox", { name: "Annotation" })
+    for (const words of ["put the jars away", "put the jars away", "Shelf plan:"]) {
+      selectIn(log(), words)
+      fireEvent.keyDown(log(), { key: "m" })
+    }
+    const field = body().getByRole("textbox", { name: "Message" })
     expect(document.activeElement).toBe(field)
-    fireEvent.keyDown(field, { key: "Enter", metaKey: true })
-    expect([...listed().querySelectorAll("pre")].map((one) => one.textContent)).toEqual(["> Shelf plan:"])
+    expect(draftOf()).toBe("")
+    fireEvent.change(field, { target: { value: "keep my words" } })
+    const quotes = body().getByRole("region", { name: "Quoted text" })
+    expect([...quotes.querySelectorAll("blockquote")].map(each => each.textContent)).toEqual(["put the jars away", "Shelf plan:"])
+    fireEvent.click(within(quotes).getByRole("button", { name: "Remove quote 1" }))
+    expect(holds.current.get(REED)?.draft).toBe("> Shelf plan:\n\nkeep my words")
+    fireEvent.click(within(quotes).getByRole("button", { name: "Remove quote 1" }))
+    expect([draftOf(), holds.current.get(REED)?.draft, holds.current.get(REED)?.files, sends(client)]).toEqual(["keep my words", "keep my words", files, 0])
+    expect(body().queryByRole("region", { name: "Quoted text" })).toBeNull()
   })
 
-  test("the person's own words quote too, and the note box shows what it quotes beside its field", async () => {
-    noting(fixture(), NOTHING_HELD)
-    await said()
-    selectIn(log(), "put the jars away")
-    fireEvent.click(commentPress()!)
-    const field = body().getByRole("textbox", { name: "Annotation" })
-    expect(document.getElementById(field.getAttribute("aria-describedby")!)?.textContent).toBe("> put the jars away")
-    fireEvent.keyDown(field, { key: "Enter", metaKey: true })
-    expect([...listed().querySelectorAll("pre")].map((one) => one.textContent)).toEqual(["> put the jars away"])
-  })
-
-  test("words in an opened thinking body quote like the rest", async () => {
-    noting(fixture(), NOTHING_HELD)
+  test("a quote stays in its own conversation when switching away and back", async () => {
+    const { switchTo } = noting(fixture(), NOTHING_HELD)
     await said()
     fireEvent.click(body().getByRole("button", { name: /Thinking/ }))
     selectIn(log(), "The shelf is full.")
     fireEvent.keyDown(log(), { key: "m" })
-    fireEvent.change(body().getByRole("textbox", { name: "Annotation" }), { target: { value: "make room" } })
-    fireEvent.click(body().getByRole("button", { name: "Add note" }))
-    expect([...listed().querySelectorAll("pre")].map((one) => one.textContent)).toEqual(["> The shelf is full.\n\nmake room"])
+    switchTo(MOSS)
+    expect(body().queryByRole("region", { name: "Quoted text" })).toBeNull()
+    switchTo(REED)
+    expect(body().getByRole("region", { name: "Quoted text" }).querySelector("blockquote")?.textContent).toBe("The shelf is full.")
   })
 
-  test("Esc puts the note away and keeps nothing", async () => {
+  test("a quote cannot replace the answer to a pending question", async () => {
+    const { client } = noting({ ...fixture(), asks: [...fixture().asks, BRANCH] }, { ...NOTHING_HELD, draft: "seedlings" })
+    await said()
+    selectIn(log(), "Shelf plan:")
+    fireEvent.keyDown(log(), { key: "m" })
+    expect([draftOf(), body().queryByRole("region", { name: "Quoted text" }), sends(client)]).toEqual(["seedlings", null, 0])
+  })
+
+  test("a question arriving while replying cannot take the quote as its answer", async () => {
+    const { client, show, acted, notices } = noting(fixture(), { ...NOTHING_HELD, draft: "keep this" })
+    await said()
+    selectIn(log(), "Shelf plan:")
+    fireEvent.click(commentPress()!)
+    show({ ...fixture(), asks: [...fixture().asks, BRANCH] })
+    fireEvent.keyDown(body().getByRole("textbox", { name: "Message" }), { key: "Enter" })
+    expect([acted, sends(client), draftOf()]).toEqual([[], 0, "keep this"])
+    expect(notices.at(-1)?.words).toContain("quote")
+  })
+
+  test("stashing and restoring a reply keeps its quote removable", async () => {
+    noting(fixture(), { ...NOTHING_HELD, draft: "still here" })
+    await said()
+    selectIn(log(), "Shelf plan:")
+    fireEvent.click(commentPress()!)
+    const stash = () => fireEvent.keyDown(body().getByRole("textbox", { name: "Message" }), { key: "s", ctrlKey: true })
+    stash()
+    expect(draftOf()).toBe("")
+    stash()
+    expect(draftOf()).toBe("still here")
+    fireEvent.click(body().getByRole("button", { name: "Remove quote 1" }))
+    expect(draftOf()).toBe("still here")
+  })
+
+  test("restoring a quote before typing keeps its reply field empty", async () => {
     const { holds } = noting(fixture(), NOTHING_HELD)
     await said()
-    selectIn(log(), "jars go left")
+    selectIn(log(), "jars go left\nbread goes right")
     fireEvent.click(commentPress()!)
-    fireEvent.keyDown(body().getByRole("textbox", { name: "Annotation" }), { key: "Escape" })
-    expect([body().queryByRole("textbox", { name: "Annotation" }), holds.current.get(REED)?.notes ?? []]).toEqual([null, []])
+    const field = body().getByRole("textbox", { name: "Message" })
+    fireEvent.keyDown(field, { key: "s", ctrlKey: true })
+    fireEvent.keyDown(field, { key: "s", ctrlKey: true })
+    expect(draftOf()).toBe("")
+    expect(body().getByRole("region", { name: "Quoted text" }).querySelector("blockquote")?.textContent).toBe("jars go left\nbread goes right")
+    fireEvent.change(field, { target: { value: "switch them" } })
+    expect(holds.current.get(REED)?.draft).toBe("> jars go left\n> bread goes right\n\nswitch them")
+  })
+
+  test("Tab with only a quote leaves the field without queuing a message", async () => {
+    const data = fixture()
+    const tendies = data.tendies.map(t => t.id === REED ? { ...t, state: { kind: "working" as const, verb: "working" } } : t)
+    const { client } = noting({ ...data, tendies }, NOTHING_HELD)
+    await said()
+    selectIn(log(), "Shelf plan:")
+    fireEvent.click(commentPress()!)
+    expect(fireEvent.keyDown(body().getByRole("textbox", { name: "Message" }), { key: "Tab" })).toBe(true)
+    expect(sends(client)).toBe(0)
+  })
+
+  test("an oversized quote leaves the reply and the selection intact", async () => {
+    const draft = "x".repeat(16 * 1024 - 4)
+    const { notices } = noting(fixture(), { ...NOTHING_HELD, draft })
+    await said()
+    selectIn(log(), "Shelf plan:")
+    fireEvent.click(commentPress()!)
+    expect([draftOf().length, document.getSelection()?.toString(), notices[0]?.tone]).toEqual([draft.length, "Shelf plan:", "error"])
   })
 
   test("Comment goes when the selection is cleared or lies outside the transcript, and M then does nothing", async () => {

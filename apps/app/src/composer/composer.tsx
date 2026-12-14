@@ -14,6 +14,8 @@ import type { SharedDraft, SharedFile } from "../phone/share"
 import { attachmentLabel, pastedFiles, type Slot } from "./attachments"
 import { commandRowsOf, completeCommand, slashQueryOf, type CommandRow } from "./commands"
 import { composerCommandOf, type ComposerCommand } from "./keys"
+import { useScroll } from "../transcript/scroll"
+import { quotePrefix } from "./quotes"
 import { applied, markdownSpans, markEdit, pastedLink, type Edit, type Look, type Range } from "./marks"
 import { completeMention, mentionQueryOf, mentionRowsOf, type Mentionable } from "./mentions"
 import type { PrintLine } from "./print-line"
@@ -54,10 +56,12 @@ export type Garden = { readonly move: (() => void) | null; readonly name: string
 
 export type Routing = { readonly open: boolean; readonly drops: (press: ReactElement) => ReactNode }
 
+type Reply = { readonly message: string; readonly quotes: readonly string[]; readonly remove: (at: number) => void }
+
 export type ComposerProps = {
   readonly shared: SharedDraft | null
   readonly placeholder: string
-  readonly draft: string
+  readonly draft: string | Reply
   readonly onDraft: (draft: string) => void
   readonly working: boolean
   readonly route: RouteShown
@@ -341,9 +345,28 @@ function ContinuePress({ carryOn }: { readonly carryOn: CarryOn }) {
   )
 }
 
+function Quotes({ reply }: { readonly reply: Reply }) {
+  const list = useRef<HTMLElement>(null)
+  const scroll = useScroll()
+  useLayoutEffect(() => {
+    if (list.current !== null && reply.quotes.length > 1) scroll.bottom(list.current)
+  }, [reply.quotes, scroll])
+  return (
+    <section ref={list} aria-label="Quoted text" className="mx-2 mt-2 max-h-[min(25vh,180px)] min-w-0 divide-y divide-line overflow-y-auto overscroll-contain rounded-press bg-turn">
+      {reply.quotes.map((words, index) => (
+        <div key={index} className="flex min-w-0 items-start gap-2 py-1 pl-2.5 pr-1">
+          <span className="mt-1.5 text-muted touch:hidden"><Icon name="comment" size={14} /></span>
+          <blockquote className="m-0 min-w-0 flex-1 whitespace-pre-wrap py-1 text-meta text-ink wrap-anywhere">{words}</blockquote>
+          <GlyphPress glyph="x" words={`Remove quote ${index + 1}`} look="row" keys={null} current={false} disabled={false} onPress={() => reply.remove(index)} />
+        </div>
+      ))}
+    </section>
+  )
+}
+
 export function Composer(props: ComposerProps) {
   const { shared, working, route, routing, routeRefusal, stop, carryOn, commands, tendies, own, onRestore, onDiscard, onStop, onAttach, onFiles, onPutBack, printLine, forks, garden, platform } = props
-  const { placeholder, draft, onDraft, onSend, onBox, stash, files, onRemove, cards } = shared === null ? props : {
+  const { placeholder, draft: writing, onDraft: editMessage, onSend, onBox, stash, files, onRemove, cards } = shared === null ? props : {
     placeholder: "Message…",
     draft: shared.text,
     onDraft: shared.edit,
@@ -354,7 +377,12 @@ export function Composer(props: ComposerProps) {
     onRemove: shared.remove,
     cards: [],
   }
-  const continues = shared === null && continueShows(carryOn, draft, files)
+  const reply = typeof writing === "string" ? null : writing
+  const message = typeof writing === "string" ? writing : writing.message
+  const prefix = reply === null ? "" : quotePrefix(reply.quotes)
+  const draft = message.slice(prefix.length)
+  const onDraft = (words: string): void => editMessage(prefix + words)
+  const continues = shared === null && continueShows(carryOn, message, files)
   const locked = shared !== null && (shared.busy || shared.delivered)
   const field = useRef<HTMLTextAreaElement>(null)
   const caret = useRef<Caret | null>(null)
@@ -362,7 +390,7 @@ export function Composer(props: ComposerProps) {
   const [at, setAt] = useState(draft.length)
   const [selected, setSelected] = useState(0)
   const [dismissed, setDismissed] = useState<string | null>(() => {
-    const query = slashQueryOf(draft)
+    const query = slashQueryOf(message)
     return query === null ? null : `/${query}`
   })
   useLayoutEffect(() => {
@@ -387,7 +415,7 @@ export function Composer(props: ComposerProps) {
   const menuOf = (): Menu | null => {
     if (shared !== null) return null
     if (forks.kind === "open") return { name: FORK_LIST, icon: "pencil", key: "fork", rows: forks.rows.map((row) => ({ key: row.key, label: row.label, sub: "", choose: row.choose })), foot: null, dismiss: forks.onClose }
-    const query = slashQueryOf(draft)
+    const query = slashQueryOf(message)
     if (query !== null) {
       const key = `/${query}`
       const rows = commandRowsOf(query, commands.tend, commands.program).map((row) => ({ key: row.id, label: `/${row.id}`, sub: row.description ?? "", choose: () => completeTo(completeCommand(row), "end") }))
@@ -455,6 +483,7 @@ export function Composer(props: ComposerProps) {
       <div className={COMPOSER_BOX}>
         {stash.length === 0 ? null : <StashChips stash={stash} onRestore={onRestore} onDiscard={onDiscard} />}
         {files.length === 0 && cards.length === 0 ? null : <BoxFiles locked={locked} files={files} onRemove={onRemove} cards={cards} onPutBack={onPutBack} />}
+        {reply !== null && <Quotes reply={reply} />}
         <div className="relative">
           <Highlight draft={draft} layer={layer} />
           <textarea
@@ -464,7 +493,7 @@ export function Composer(props: ComposerProps) {
             enterKeyHint="send"
             autoCapitalize="sentences"
             rows={1}
-            placeholder={placeholder}
+            placeholder={reply === null ? placeholder : "Reply…"}
             value={draft}
             onChange={(event) => {
               setAt(event.target.selectionStart)
@@ -515,7 +544,7 @@ export function Composer(props: ComposerProps) {
           {continues ? <ContinuePress carryOn={carryOn} /> : <GlyphPress glyph={shared?.delivered ? "check" : "up"} words={shared?.delivered ? "Clear sent share" : SEND} keys={printedForBox("send")} look="filled" current={false} disabled={shared?.busy === true} onPress={() => onSend("now")} />}
         </div>
       </div>
-      {shared === null && isLongMessage(draft.trim()) ? (
+      {shared === null && isLongMessage(message.trim()) ? (
         <p role="status" data-sent-as-file="" className="m-0 px-3 pt-[5px] text-meta text-muted">
           {SENT_AS_FILE}
         </p>

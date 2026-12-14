@@ -1,14 +1,15 @@
-import { createContext, useContext, useId, useRef, useState, type KeyboardEvent } from "react"
+import { createContext, useContext, useState, type KeyboardEvent } from "react"
 
 import type { FileEdit } from "../../../../packages/protocol/src/index"
+import { quoted } from "../composer/quotes"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { BOX_FOCUS_RING, FOCUS_RING, pressClass, type PressKind } from "../kit/primitives"
 
-export type NoteOn = { readonly kind: "line"; readonly file: string; readonly anchor: string | null } | { readonly kind: "chat" }
+export type NoteOn = { readonly kind: "line"; readonly file: string; readonly anchor: string | null }
 
 export type Note = { readonly on: NoteOn; readonly quote: string; readonly note: string }
 
-export type Notes = { readonly collect: (note: Note) => boolean }
+export type Notes = { readonly quote: ((words: string) => boolean) | null; readonly collect: (note: Note) => boolean }
 
 export const NotesContext = createContext<Notes | null>(null)
 
@@ -65,13 +66,10 @@ const sideLines = (diff: string): readonly DiffLine[] => linesIn(diff).map((text
 
 export const linesOf = (edit: FileEdit): readonly DiffLine[] => (edit.kind === "numbered" ? numberDiffLines(edit.diff) : sideLines(edit.diff))
 
-const headOf = (on: NoteOn): readonly string[] => (on.kind === "chat" ? [] : [on.anchor === null ? on.file : `${on.file}:${on.anchor}`, ""])
-
-export const quoted = (quote: string): string => quote.split("\n").map((line) => `> ${line}`).join("\n")
+const headOf = (on: NoteOn): string => on.anchor === null ? on.file : `${on.file}:${on.anchor}`
 
 export const noteText = (note: Note): string => {
-  const words = note.note.trim()
-  return [...headOf(note.on), quoted(note.quote), ...(words === "" ? [] : ["", words])].join("\n")
+  return [headOf(note.on), quoted(note.quote), note.note.trim()].join("\n\n")
 }
 
 const LINE_TONE: Readonly<Record<DiffLineTone, string>> = {
@@ -114,8 +112,6 @@ export function Diff({ file, lines }: { readonly file: string; readonly lines: r
             </div>
             {open === index && notes !== null ? (
               <NoteForm
-                empty="refused"
-                quote={null}
                 onCancel={() => setOpen(null)}
                 onCollect={(note) => {
                   const taken = notes.collect({ on: { kind: "line", file, anchor: line.anchor }, quote: line.text, note })
@@ -142,14 +138,10 @@ function FormPress({ kind, icon, disabled, onPress, children }: { readonly kind:
 
 type Collecting = "idle" | "collecting" | "failed"
 
-export type EmptyNote = "refused" | "quotes"
-
-export function NoteForm({ empty, quote, onCollect, onCancel }: { readonly empty: EmptyNote; readonly quote: string | null; readonly onCollect: (note: string) => boolean; readonly onCancel: () => void }) {
-  const about = useId()
-  const field = useRef<HTMLTextAreaElement | null>(null)
+function NoteForm({ onCollect, onCancel }: { readonly onCollect: (note: string) => boolean; readonly onCancel: () => void }) {
   const [words, setWords] = useState("")
   const [state, setState] = useState<Collecting>("idle")
-  const ready = (empty === "quotes" || words.trim() !== "") && state !== "collecting"
+  const ready = words.trim() !== "" && state !== "collecting"
   const collect = (): void => {
     if (!ready) return
     setState("collecting")
@@ -164,16 +156,9 @@ export function NoteForm({ empty, quote, onCollect, onCancel }: { readonly empty
         collect()
       }}
     >
-      {quote === null ? null : (
-        <pre id={about} className="m-0 max-h-32 overflow-y-auto whitespace-pre-wrap font-mono text-fact text-muted [overflow-wrap:anywhere]">
-          {quoted(quote)}
-        </pre>
-      )}
       <textarea
-        ref={field}
         className="w-full resize-y border-0 bg-transparent p-0 font-sans text-fact text-ink outline-none placeholder:text-faint"
         aria-label="Annotation"
-        aria-describedby={quote === null ? undefined : about}
         autoFocus
         rows={2}
         value={words}

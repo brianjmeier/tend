@@ -10,6 +10,7 @@ afterEach(cleanup)
 const collecting = (answer: boolean) => {
   const collected: Note[] = []
   const notes: Notes = {
+    quote: null,
     collect: (note) => {
       if (answer) collected.push(note)
       return answer
@@ -54,11 +55,6 @@ describe("the numbering rule", () => {
   test("a note reads file and anchor, a blank line, the quote, a blank line, the note trimmed", () => {
     expect(noteText({ on: { kind: "line", file: "a.ts", anchor: "-11" }, quote: "-old line", note: "  why?  " })).toBe("a.ts:-11\n\n> -old line\n\nwhy?")
     expect(noteText({ on: { kind: "line", file: "a.ts", anchor: null }, quote: "+y", note: "ok" })).toBe("a.ts\n\n> +y\n\nok")
-  })
-
-  test("a chat note quotes every line of what was selected, then the note, and an empty note only quotes", () => {
-    expect(noteText({ on: { kind: "chat" }, quote: "first line\nsecond line", note: " why? " })).toBe("> first line\n> second line\n\nwhy?")
-    expect(noteText({ on: { kind: "chat" }, quote: "just this", note: "  " })).toBe("> just this")
   })
 })
 
