@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { describedAnswer } from "../../tend/src/describe"
-import { DESCRIPTION_CHARS, merged } from "./merge"
+import { DESCRIPTION_CHARS, merged, refusedIn } from "./merge"
 import { said } from "./said"
 import { KIT_VERSION } from "./version"
 
@@ -103,4 +103,33 @@ test("the refusal of such a description is one sentence that says nothing was ke
     { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "The description was refused, so nothing was kept and your garden still shows what it did: In root, Archived belongs to Tend's own screens, so a garden's description cannot name it." } },
     ["In root, Archived belongs to Tend's own screens, so a garden's description cannot name it and it is left out"],
   ])
+})
+
+describe("repairing an old description in steps", () => {
+  const old = 'plan = Graph("The plan", [["a", "Cut", "", "", ""]], [])'
+  const text = ['root = Stack("stack", [title, plan])', 'title = Title("Before")', old].join("\n")
+
+  test("keeps the untouched part and names what still needs repair", () => {
+    const changed = merged(text, 'title = Title("After")')
+    expect(changed.kind).toBe("described")
+    if (changed.kind !== "described") return
+    expect(changed.text).toContain(old)
+    expect(changed.text).toContain('"After"')
+    expect(describedAnswer(changed)).toMatchObject({ done: { remaining: refusedIn(text) } })
+    const fixed = merged(changed.text, 'plan = Graph("The plan", [["a", "Cut", "", "", "", ""]], [])')
+    expect(fixed.kind).toBe("described")
+    expect(JSON.stringify(describedAnswer(fixed))).not.toContain("remaining")
+  })
+
+  test("no old problem can hide an invalid replacement, a new error, a repeated broken part or a repeated page", () => {
+    const writes = [
+      old.replace("The plan", "A new plan"),
+      'title = NoSuchPart("new")',
+      'root = Stack("stack", [title, plan, plan])',
+      'root = Stack("stack", [title, plan, Page("canvas"), Page("canvas")])',
+      'root = Stack("stack", [title, plan, missing])',
+      'root = null',
+    ]
+    for (const sent of writes) expect(merged(text, sent).kind).toBe("refused")
+  })
 })

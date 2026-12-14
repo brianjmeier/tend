@@ -61,7 +61,7 @@ const unreadWords = (reasons: readonly string[]): string =>
   [
     "Your garden's description no longer reads in this version of Tend, so what these name is not drawn and the person sees the problems under your board:",
     ...reasons.map((reason) => `- ${reason}`),
-    "Write those statements again with board.describe, in the shape each problem gives. Until all of them read, board.describe refuses every write to your garden.",
+    "Rewrite the named parts with board.describe in the shape shown, or use board.erase to remove a broken note. You can still edit other notes.",
   ].join("\n")
 
 export const descriptions = ({ describer, unread, writer, place, touched, tell, template, kept }: DescriptionsOptions): Descriptions => ({

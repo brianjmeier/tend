@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test"
 
 import { KIT_DESCRIBER, refusedIn } from "../../../../packages/kit/src/index"
-import { done } from "../../../../packages/tend/src/answers"
+import { done, doneAll } from "../../../../packages/tend/src/answers"
+import { eraser } from "../../../../packages/tend/src/erase"
 import { TendyId, type Answer } from "../../../../packages/protocol/src/index"
 import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
@@ -83,5 +84,39 @@ test("a description that reads, a template never written, and an ended Tendy are
   await kept(writer, REED, READS)
   await kept(writer, SAGE, FIVE_FIELDS)
   await describing.unreadTold([REED, SAGE, MOSS])
+  expect(told).toEqual([])
+})
+
+test("two old Graph notes do not block adding a note or erasing one note at a time", async () => {
+  const { describing, writer, told } = await opened()
+  const graph = 'Graph("Plan", [["a", "Cut", "", "", ""]], [])'
+  const old = ['root = Stack("stack", [first, second])', `first = Card([Title("First"), ${graph}])`, 'second = Card([Title("Second"), second__root])', `second__root = ${graph}`].join("\n")
+  await kept(writer, FERN, old)
+  const text = () => describing.shown([FERN])[0]!.text
+  const added = await describing.write(FERN, { kind: "note", name: "third", title: "Third", statements: 'Markdown("A new note")' })
+  expect(added.kind).toBe("done")
+  expect(added.kind === "done" && added.done.remaining).toEqual(refusedIn(old))
+  expect(text()).toContain("A new note")
+  expect(text()).toContain(graph)
+  const before = text()
+  expect((await describing.write(FERN, { kind: "note", name: "bad", title: "Bad", statements: graph })).kind).toBe("refused")
+  expect(text()).toBe(before)
+  const eraseCard = eraser({
+    describe: describing.write,
+    boards: { remove: async () => { throw new Error("a note is not a region") } },
+    draws: { erase: async () => { throw new Error("a note is not a drawing") } },
+    roster: () => ({ entries: [] }),
+    note: async () => {},
+  })
+  const erase = (name: string) => eraseCard(FERN, { kind: "note", name }, { kind: "person" })
+  expect(await erase("third")).toEqual(doneAll({ erased: FERN, remaining: refusedIn(old) }))
+  expect(text()).not.toContain("A new note")
+  expect((await erase("second")).kind).toBe("done")
+  expect(text()).not.toContain("second__root")
+  expect(text()).toContain("First")
+  expect(await erase("first")).toEqual(done("erased", FERN))
+  expect(refusedIn(text())).toEqual([])
+  expect(text()).not.toContain("Graph")
+  await describing.unreadTold([FERN])
   expect(told).toEqual([])
 })
