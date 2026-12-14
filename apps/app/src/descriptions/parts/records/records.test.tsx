@@ -22,6 +22,16 @@ test("Records with no Item says there is nothing here", () => {
   expect([view.queryAllByRole("listitem"), view.getByText("Nothing here.").textContent]).toEqual([[], "Nothing here."])
 })
 
+test("a long status can wrap below its title and use the whole row when there are no presses", () => {
+  const reason = "The reviewer was asked to look again after the latest changes to the planting calendar."
+  const view = drawnFrom(`root = Stack("stack", [Records("Status", [Item("Review requested", "${reason}", [])])])`)
+  const row = view.getByRole("listitem")
+  expect(row.querySelector("[data-record-ends]")).toBeNull()
+  expect(row.querySelector("[data-marked-head]")!.classList).toContain("flex-wrap")
+  expect(view.getByText("Review requested").classList).toContain("flex-auto")
+  expect(view.getByText(reason).classList).toContain("wrap-anywhere")
+})
+
 test("an Item's mark is green when it is set here and plain when it comes from above, as on the settings page", () => {
   const view = drawnFrom('root = Stack("stack", [Records("Servers", [Item("notes", "set here", []), Item("mail", "From Home", [])])])')
   const tone = (words: string): string | null | undefined => view.getByText(words).closest("[data-source-mark]")?.getAttribute("data-tone")

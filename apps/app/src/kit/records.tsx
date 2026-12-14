@@ -13,7 +13,7 @@ export function RecordLine({ marks, title, from, facts, ends, under, busy }: { r
     <li data-list-item="" {...marks} aria-busy={busy} className="@container/record border-b border-line row-inset">
       <div className={LINE}>
         <MarkedHead mark={from}>
-          <span data-record-title="" className="flex min-w-0 flex-1 flex-wrap items-center gap-2 break-words">
+          <span data-record-title="" className="flex min-w-0 flex-auto flex-wrap items-center gap-2 wrap-anywhere">
             {title}
           </span>
         </MarkedHead>
