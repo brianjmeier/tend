@@ -34,15 +34,17 @@ it can decide. Leave out what the Tendy can work out.
 2. **A word used across tools.** Add it to [the glossary](../../toolkits/garden/words.ts).
    [`garden.about`](../../toolkits/garden/index.ts) lists those words
    automatically. Its answer to `you` comes from the current garden.
-3. **Before the first action.** [Shared guidance](../../packages/programs/src/guidance.ts)
-   introduces Tend, points to the role and lists skills. Board and file
-   guidance depends on the tools the Tendy holds.
-4. **Judgment that takes more than a tool can teach.** Put it in
+3. **Judgment that takes more than a tool can teach.** Put it in
    `roles/<role>/skills.ts` for [one role](../../roles/builder/skills.ts)
    or beside the toolkit for everyone who needs it. Give each skill a
    one-line description saying when to read it. The one named `role`
-   opens the job. Its description also tells another Tendy when to start
-   that role. Keep the list of other skills out of the opening.
+   says how to do the job. Its description also tells another Tendy when
+   to start that role. The program lists the skills.
+
+Keep behavior out of the launch prompt. For example, [board.note](../../toolkits/board/index.ts)
+says when to draw first, [visual-kit](../../toolkits/board/visual-kit.ts)
+teaches composition, and [files.give](../../toolkits/files/index.ts) says
+when to deliver a file.
 
 ## How the words get there
 
@@ -60,14 +62,19 @@ can supply a brief of its own, such as the [Reader's assignment](../../toolkits/
 or [Safety's standing brief](../../toolkits/safety-rules/review.ts).
 Safety's reviewer has no opening skill.
 
-- With program tools, the launch points to `role` when present and lists
-  every other skill by name and description. The [SDK](../../packages/tend/src/role.ts)
+- With program tools and an opening skill, the only standing instruction
+  is “Read the `role` skill before your first action.” This keeps the opening
+  visible even in [a long native skill list](../../backlog/after-first-install/issues/91-what-a-tendy-reads-about-tend.md).
+  A role without that skill gets no such instruction. The [SDK](../../packages/tend/src/role.ts)
   formats the skill files. [Claude Code](../../packages/programs/src/claude-code/launch.ts),
   [Pi](../../packages/programs/src/pi/launch.ts) and [OpenCode](../../packages/programs/src/opencode/launch.ts)
   deliver them through their own launch mechanisms.
-- With `programTools: "none"`, the opening body follows the introduction
-  and all other skills appear in full after the brief. There are no files
-  to open. The shipped Reader works this way.
+- With `programTools: "none"`, the opening body comes first, followed by
+  the brief and the remaining skills in full. There are no files to open.
+  The shipped Reader works this way.
+
+Each adapter [adds its tool location](../../packages/programs/src/guidance.ts).
+The inspector shows what Tend hands the adapter before that step.
 
 A running Tendy can also get [mail](../../apps/daemon/src/mail/index.ts),
 [a new role](../../apps/daemon/src/tendies/index.ts) or

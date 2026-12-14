@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 
-import { tendGuidance } from "../packages/programs/src/index"
 import { isOpening, skillDescription, skillText } from "../packages/tend/src/role"
 import builder from "./builder/index"
 import fixer from "./fixer/index"
@@ -84,10 +83,9 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
     ])
   })
 
-  test("no description says to open it, since the first words of every Tendy whose role has one already say to open the skill role", () => {
-    const first = tendGuidance({ tools: [], opening: { kind: "open" }, skills: [] }).items.join("\n")
-    const said = [builder, fixer, gardener, reader, reviewer].map((role) => opening(role)!.description).filter((description) => /\bopen\b/i.test(description))
-    expect([said, first.includes("Before your first action, open your skill `role`")]).toEqual([[], true])
+  test("role descriptions leave the instruction to read the role to the launcher", () => {
+    const descriptions = [builder, fixer, gardener, reader, reviewer].map((role) => opening(role)!.description)
+    expect(descriptions.filter((description) => /\bopen\b|before your first action/i.test(description))).toEqual([])
   })
 
   test("the Reader's is its one skill: it is a Reader that pr.read starts, then how it reads and judges", () => {

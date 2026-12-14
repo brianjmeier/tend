@@ -25,7 +25,7 @@ test("each shipped role shows the actual launch instructions and the effective s
   for (const { id } of code.roles()) {
     const held = roleHeld(code, id)
     const launch = guidance(code, [id])
-    expect(launch).toContain("You are a Tendy")
+    expect(launch).not.toContain("You are a Tendy:")
     expect(launch).toContain("garden.start")
     for (const skill of held.skills) {
       expect(guidance(code, [id, skill.name])).toContain(skill.body)
@@ -33,13 +33,15 @@ test("each shipped role shows the actual launch instructions and the effective s
         expect(launch).toContain(skillText(skill))
         expect(launch).not.toMatch(/open your (?:skill|`visual-kit`)|open before your first `board.note`/i)
       } else if (isOpening(skill)) {
-        expect(launch).toContain("open your skill `role`")
+        expect(launch).toContain("Read the `role` skill before your first action.")
         expect(launch).not.toContain(skillText(skill))
       } else {
-        expect(launch.split(`\`${skill.name}\`: ${skillDescription(skill)}`)).toHaveLength(2)
+        expect(launch).not.toContain(skillDescription(skill))
+        expect(launch).not.toContain(skillText(skill))
       }
     }
   }
+  expect(guidance(code, ["safety-reviewer"])).toContain("No launch instructions")
   expect(guidance(code, ["builder"])).toContain("mcp_proxy.search")
   expect(guidance(code, ["reader"])).not.toContain("mcp_proxy.search")
   expect(guidance(code, ["review-loop", "from-a-plan-to-builders"])).toContain("review-loop.start")

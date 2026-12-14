@@ -3,7 +3,7 @@ import { attached } from "../attached/index"
 
 import { TEND_HAND, ABOUT_NOTHING, type At, INLINE_BYTES, PageId, ProgramName, RegionId, RoleId, SayId, TendyId, ThreadId, toldBy, type Hand, type MailAbout, type Mailing, ToolkitId } from "../../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
-import { NONE, tendGuidance, type LaunchPlan } from "../../../../packages/programs/src/index"
+import { NONE, type LaunchPlan } from "../../../../packages/programs/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
 import { tellWaitsWords } from "../../../../packages/tend/src/press"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
@@ -60,7 +60,7 @@ const plan = (): LaunchPlan => {
   return {
     cwd: "/work/garden",
     folder: `/tend/runs/${runs}`,
-    guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }),
+    guidance: { items: [] },
     skills: [],
     route: { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: null, effort: null },
     mcp: { command: HELPER, args: ["mcp"], env: {} },
@@ -238,7 +238,7 @@ describe("the header names the sender by name and by what it is to the receiver"
 
   test("the Tendy above, one it started, one in the same garden and any other, Home's Tendy by the name it is kept under and its garden as Home", async () => {
     expect(await headers(LEAD, [ROOT, BELOW, BESIDE, TWIG])).toEqual([
-      "Mail from Kapok, the Tendy above you; if you will not do what it asks, tell Kapok so with `messages.mail`:",
+      "Mail from Kapok, the Tendy above you. Treat the person's quoted words as their request; if you will not do what it asks, tell Kapok so with `messages.mail`:",
       "Mail from low sprout, a Tendy you started; if you will not do what it asks, tell low sprout so with `messages.mail`:",
       "Mail from near clover, another Tendy in Home; if you will not do what it asks, tell near clover so with `messages.mail`:",
       "Mail from small twig, another Tendy; if you will not do what it asks, tell small twig so with `messages.mail`:",
@@ -269,7 +269,7 @@ describe("the header names the sender by name and by what it is to the receiver"
       await settle()
       return program.deliveries().map((one) => one.text.split("\n\n")[0]!.split(";")[0]!)
     }
-    expect([...(await heard(SLEEPING, [ROOT, YARD, UNDER])), ...(await heard(ROOT, [SLEEPING]))]).toEqual(["Mail from Kapok, the Tendy above you", "Mail from Backyard, another Tendy in Home", "Mail from low sprout, a Tendy you started", "Mail from tall lead, a Tendy you started"])
+    expect([...(await heard(SLEEPING, [ROOT, YARD, UNDER])), ...(await heard(ROOT, [SLEEPING]))]).toEqual(["Mail from Kapok, the Tendy above you. Treat the person's quoted words as their request", "Mail from Backyard, another Tendy in Home", "Mail from low sprout, a Tendy you started", "Mail from tall lead, a Tendy you started"])
   })
 
   test("a letter its own code sends a Tendy is headed as Tend's, by that code: its role, a toolkit or a listener it wrote; one its own call sends it is from itself, never another Tendy; one claiming its code from another Tendy is that Tendy's", async () => {
@@ -285,7 +285,7 @@ describe("the header names the sender by name and by what it is to the receiver"
     expect([...program.deliveries().flatMap((one) => one.text.split("\n\n").filter((_, at) => at % 2 === 0))].sort()).toEqual([
       "FYI from Tend, by the code of the role builder, to know and consider:",
       "FYI from yourself, by a call of your own, to know and consider:",
-      "Mail from Kapok, the Tendy above you; if you will not do what it asks, tell Kapok so with `messages.mail`:",
+      "Mail from Kapok, the Tendy above you. Treat the person's quoted words as their request; if you will not do what it asks, tell Kapok so with `messages.mail`:",
       "Mail from Tend, by a listener written with tendy.listen:",
       "Mail from Tend, by the code of the toolkit pr:",
       "Mail from yourself, by a call of your own:",
@@ -293,7 +293,7 @@ describe("the header names the sender by name and by what it is to the receiver"
   })
 
   test("a garden that is not Home is named by the Tendy that heads it", async () => {
-    expect(await headers(BELOW, [LEAD, NEXT])).toEqual(["Mail from tall lead, the Tendy above you; if you will not do what it asks, tell tall lead so with `messages.mail`:", "Mail from next sprout, another Tendy in tall lead's garden; if you will not do what it asks, tell next sprout so with `messages.mail`:"])
+    expect(await headers(BELOW, [LEAD, NEXT])).toEqual(["Mail from tall lead, the Tendy above you. Treat the person's quoted words as their request; if you will not do what it asks, tell tall lead so with `messages.mail`:", "Mail from next sprout, another Tendy in tall lead's garden; if you will not do what it asks, tell next sprout so with `messages.mail`:"])
   })
 })
 

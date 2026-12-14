@@ -6,7 +6,7 @@ import { resolve } from "node:path"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { NO_STANDING, TEND_HAND, AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, ProgramName, RegionId, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Above, type AboveAt, type Answer, type At, type PressKept, type Hand, type Json, type LiveLine, type Picked, type QueuedSay, type Region, type SayWaits, type Until, SayId } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
-import { CredentialName, FILES_GIVE, NONE, programToolsRefusal, STOP_GRACE_MS, type Capabilities, type Delivered, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
+import { CredentialName, NONE, programToolsRefusal, STOP_GRACE_MS, type Capabilities, type Delivered, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
 import { fakeRepo, foldered, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -4776,7 +4776,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
     const lead = await builderUnder(b, root)
     const under = await builderUnder(b, lead)
     await b.stop()
-    const firsts = b.program.launches().map((plan) => plan.guidance.items[0])
+    const firsts = b.program.launches().map((plan) => plan.guidance.items.join("\n"))
     expect([firsts[0] === firsts[1], [lead, under].filter((tendy) => firsts.some((first) => first!.includes(nameIn(b, tendy))))]).toEqual([true, []])
   })
 
@@ -4785,12 +4785,12 @@ describe("a start sends the brief as the Tendy's first words", () => {
       const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry: changed(REGISTRY, BUILDER, (held) => ({ ...held, skills: role.skills })) })
       await builderUnder(b, b.roster.root()!)
       await b.stop()
-      return b.program.launches()[0]!.guidance.items[0]!
+      return b.program.launches()[0]!.guidance.items.join("\n")
     }
     const gardener = await firstWordsAs(realGardener)
     const builder = await firstWordsAs(realBuilder)
     const safety = await firstWordsAs(realSafetyReviewer)
-    const pointed = (words: string): boolean => words.includes("Before your first action, open your skill `role`")
+    const pointed = (words: string): boolean => words.includes("Read the `role` skill before your first action.")
     expect([gardener, builder, safety].map(pointed)).toEqual([true, true, false])
   })
 
@@ -4804,14 +4804,14 @@ describe("a start sends the brief as the Tendy's first words", () => {
     expect(b.program.launches().map((plan) => plan.guidance.items.filter((item) => item.includes("Sorrel") || item.includes("t-on-home")))).toEqual([[]])
   })
 
-  test("only a role that holds files.give is told to give the person files", async () => {
+  test("a file tool brings its own guidance without an extra launch instruction", async () => {
     const registry = changed(REGISTRY, REVIEWER, (role) => ({ ...role, tools: role.tools.filter((tool) => tool !== "files.give") }))
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry })
     const root = b.roster.root()!
     await builderUnder(b, root)
     startedTendy(await b.roster.start({ name: null, role: REVIEWER, parent: root, brief: "read the shelf", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null))
     await b.stop()
-    expect(b.program.launches().map((plan) => plan.guidance.items.includes(FILES_GIVE))).toEqual([true, false])
+    expect(b.program.launches().map((plan) => [plan.guidance.items.some((item) => item.includes("files.give")), plan.guidance.items.some((item) => item.includes("board.note"))])).toEqual([[false, false], [false, false]])
   })
 
   test("a start in a role no one is called is refused with every role the starter can start, one a line, with what its skill role says it is for or its name alone", async () => {

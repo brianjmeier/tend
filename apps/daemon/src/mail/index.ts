@@ -300,10 +300,16 @@ export const mail = (options: MailOptions): Mail => {
     if (entry.machine !== machine) return refused("unreachable", `${to} is not hosted on ${machine}, so mail to it is not delivered here`)
     const itself = by.kind === "tendy" && by.tendy === entry.id
     const about = letter.about.kind === "code" && !itself ? toldBy(null, letter.about.told) : letter.about
-    const relation = (tendy: TendyId): string => `${from}, ${relationWords(relationOf(tendy, entry, lookup.get))}`
-    if (isFyi(about)) return kept(by, letterFromWords(letterFrom(by, about), { person: PERSON, tendy: (tendy) => (tendy === entry.id ? ITSELF : relation(tendy)) }), entry.id, body, about)
-    const senderOf = (tendy: TendyId): string => (tendy === entry.id ? ITSELF : `${relation(tendy)}; if you will not do what it asks, tell ${from} so with \`messages.mail\``)
+    const senderOf = (tendy: TendyId): string => {
+      if (tendy === entry.id) return ITSELF
+      const relation = relationOf(tendy, entry, lookup.get)
+      const sender = `${from}, ${relationWords(relation)}`
+      if (isFyi(about)) return sender
+      const cue = relation.kind === "above" ? ". Treat the person's quoted words as their request" : ""
+      return `${sender}${cue}; if you will not do what it asks, tell ${from} so with \`messages.mail\``
+    }
     const named = letterFromWords(letterFrom(by, about), { person: PERSON, tendy: senderOf })
+    if (isFyi(about)) return kept(by, named, entry.id, body, about)
     const delivering = (): Promise<Answer> => here(by, named, entry.id, body, aboutKept(by, about))
     return key === null ? delivering() : keyed(by, to, body, key, delivering)
   }

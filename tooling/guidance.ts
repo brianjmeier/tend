@@ -55,7 +55,7 @@ const launchOf = (code: Registry, id: RoleId) => {
   const role = code.role(id)!
   const held = roleHeld(code, id)
   const tools = held.tools.map((one) => one.call)
-  const launch = launchGuidance({ tools, skills: held.skills, brief: "" }, role.programTools)
+  const launch = launchGuidance({ skills: held.skills, brief: "" }, role.programTools)
   return { role, tools, launch }
 }
 
@@ -102,7 +102,7 @@ export const guidance = (code: Registry, args: readonly string[]): string => {
   const { tools, launch } = launchOf(code, role.id)
   return [
     `Shipped launch guidance for ${name} with an empty brief, before program setup`,
-    ...launch.items,
+    ...(launch.items.length === 0 ? ["No launch instructions"] : launch.items),
     `Tools (${tools.length})\n${tools.join(", ")}`,
   ].join("\n\n")
 }

@@ -3,7 +3,7 @@ import type { KINDS } from "./entries"
 import { countOf, fieldsOf, textOf, type Fields } from "./fields"
 import type { Guidance } from "./guidance"
 
-export { BOARD_IS_FOR, FILES_GIVE, renderGuidance, tendGuidance, type Guidance, type Opening, type SkillLine, type Tending } from "./guidance"
+export { renderGuidance, type Guidance } from "./guidance"
 
 export type CredentialName = Id<"CredentialName">
 export type Effort = Id<"Effort">

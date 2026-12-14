@@ -3,7 +3,7 @@ import { NO_SIGNS } from "../spent"
 import type { Env, World } from "../../../world/src/index"
 import { realWorld } from "../../../world/src/real"
 import { programClauses, type ProgramSubject } from "../contract"
-import { tendGuidance, type LaunchPlan, type McpServer } from "../index"
+import { type LaunchPlan, type McpServer } from "../index"
 import { CLAUDE_CODE, claudeCode } from "./index"
 
 const STEERING = [
@@ -55,7 +55,7 @@ const lane = async (executable: string): Promise<number> => {
   const plan: LaunchPlan = {
     cwd: `${root}/work`,
     folder: `${root}/run`,
-    guidance: { items: [...tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }).items, ASKING] },
+    guidance: { items: [ASKING] },
     skills: [],
     route,
     mcp: helper(process.execPath, ["-e", NO_TOOLS_SERVER]),

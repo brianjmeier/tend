@@ -47,6 +47,7 @@ type Seen = {
   readonly safety: Sent
   readonly launches: readonly string[]
   readonly skill: string
+  readonly guidance: string
   readonly builder: Builder
   readonly fixer: Fixer
   readonly words: Sent
@@ -153,6 +154,7 @@ const ran = async (root: string): Promise<Seen> => {
       asked,
       safety,
       launches: (await readFile(`${work}/conversations`, "utf8")).trim().split("\n"),
+      guidance: args.slice(args.indexOf("--append-system-prompt") + 1, args.indexOf("--mcp-config")).join("\n"),
       skill: args.includes("--plugin-dir") ? await readFile(`${plugin}/skills/role/SKILL.md`, "utf8") : "",
       builder: {
         unchosen,
@@ -251,7 +253,8 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect(seen.launches.length).toBe(1)
   })
 
-  test("its launch carries the Gardener's skill role, where the program reads skills from", () => {
+  test("Home gets the role as a skill file and only its cue and the tool location in the system prompt", () => {
+    expect(seen.guidance).toMatch(/^Read the `role` skill before your first action\.\n\nTend's tools are at `mcp__tend_[0-9a-f]{16}__<tool>`\.\n$/)
     expect(seen.skill).toContain("You are a Gardener: you head a garden, and the person reaches every Tendy in it through you.")
   })
 

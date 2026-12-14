@@ -20,7 +20,7 @@ test("prints, for each shipped role, the tools it holds and the characters a Ten
     if (role === null) return []
     const listed = code.listing(info.id)
     const says = listed.reduce((sum, tool) => sum + tool.says.length, 0)
-    const guidance = launchGuidance({ tools: listed.map((one) => one.call), skills: roleHeld(code, info.id).skills, brief: "" }, role.programTools).items.join("\n\n").length
+    const guidance = launchGuidance({ skills: roleHeld(code, info.id).skills, brief: "" }, role.programTools).items.join("\n\n").length
     return [{ role: String(info.id), tools: listed.length, says, guidance, total: says + guidance }]
   })
   console.table(rows)

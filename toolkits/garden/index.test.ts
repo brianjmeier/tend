@@ -81,6 +81,7 @@ describe("garden.about", () => {
     const skill = await look("skill")
     expect(skill).toContain("`role`")
     expect(skill).toContain("in full")
+    expect(skill).not.toContain("Your first words")
     const ask = await look("ask")
     for (const word of ["blocks", "assumption", "lean", "recommendation"]) expect(ask).toContain(word)
   })

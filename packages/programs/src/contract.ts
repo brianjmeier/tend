@@ -10,7 +10,6 @@ import {
   sameHelper,
   sameRoute,
   shellLine,
-  tendGuidance,
   type AskAnswer,
   type Asked,
   type Delivery,
@@ -31,6 +30,8 @@ import {
 import { received, sameJson, type Recording } from "./record"
 
 export const WAIT_MS = 120_000
+
+export const CONTRACT_BRIEF = "Your brief: check the program adapter."
 
 export const RUN_A_COMMAND = "Run the shell command `true` once, then stop."
 
@@ -83,7 +84,7 @@ const skill = (): Skill => ({
 const planIn = (program: Program, route: Route, root: string): LaunchPlan => ({
   cwd: `${root}/work`,
   folder: `${root}/run`,
-  guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }),
+  guidance: { items: [CONTRACT_BRIEF] },
   skills: [skill()],
   route,
   mcp: mcp(),

@@ -2,10 +2,10 @@ import type { Hand, ProgramName, ProgramTools, Skill, TendyId } from "../../../.
 import { programOf, type Adapters } from "../../../../packages/programs/src/adapters"
 import type { SpentSign } from "../../../../packages/programs/src/spent"
 import { chosenEntry, type Here, type ProgramEntry } from "../../../../packages/programs/src/entries"
-import { gated, programToolsRefusal, sameRoute, tendGuidance, type Capabilities, type Handover, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits, type Opening, type Guidance } from "../../../../packages/programs/src/index"
+import { gated, programToolsRefusal, sameRoute, type Capabilities, type Handover, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits, type Guidance } from "../../../../packages/programs/src/index"
 import { liveRun, RunId, type Run, type RunEnd } from "../../../../packages/programs/src/run"
 import { serverName } from "../../../../packages/programs/src/server"
-import { isOpening, skillDescription, skillText } from "../../../../packages/tend/src/role"
+import { isOpening, skillText } from "../../../../packages/tend/src/role"
 import { nowAt, tokenOf, type Files, type World } from "../../../../packages/world/src/index"
 import type { DaemonScope } from "../scope/daemon-runtime"
 import { ownTask, type Report } from "../scope/task"
@@ -97,20 +97,16 @@ const CREDENTIAL_BYTES = 32
 
 const briefed = (brief: string): readonly string[] => (brief.trim() === "" ? [] : [`Your brief: ${brief}`])
 
-const openingOf = (skills: readonly Skill[], programTools: ProgramTools): Opening => {
-  const opening = skills.find(isOpening)
-  if (opening === undefined) return { kind: "none" }
-  return programTools === "none" ? { kind: "inline", body: skillText(opening) } : { kind: "open" }
-}
+export const opensRole = (skills: readonly Skill[], programTools: ProgramTools): boolean => programTools === "all" && skills.some(isOpening)
 
-export const opensRole = (skills: readonly Skill[], programTools: ProgramTools): boolean => openingOf(skills, programTools).kind === "open"
-
-const skillInWords = (skill: Skill): string => `Your skill ${skill.name}, in full: your role holds none of your program's own tools, so the skill reaches you here instead of as a file to open.\n\n${skill.body}`
-
-export const launchGuidance = (launching: Pick<Launching, "tools" | "skills" | "brief">, programTools: ProgramTools): Guidance => {
-  const others = launching.skills.filter((skill) => !isOpening(skill))
-  const guidance = tendGuidance({ tools: launching.tools, opening: openingOf(launching.skills, programTools), skills: programTools === "none" ? [] : others.map((skill) => ({ name: String(skill.name), description: skillDescription(skill) })) })
-  return { items: [...guidance.items, ...briefed(launching.brief), ...(programTools === "none" ? others.map(skillInWords) : [])] }
+export const launchGuidance = ({ skills, brief }: Pick<Launching, "skills" | "brief">, programTools: ProgramTools): Guidance => {
+  if (programTools === "all") {
+    const cue = opensRole(skills, programTools) ? ["Read the `role` skill before your first action."] : []
+    return { items: [...cue, ...briefed(brief)] }
+  }
+  const opening = skills.filter(isOpening).map(skillText)
+  const others = skills.filter((skill) => !isOpening(skill)).map((skill) => skill.body)
+  return { items: [...opening, ...briefed(brief), ...others] }
 }
 
 export const workFolder = (files: Pick<Files, "createDirAll">, under: string) =>

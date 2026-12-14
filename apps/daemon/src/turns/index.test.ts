@@ -6,7 +6,7 @@ import { attached } from "../attached/index"
 import { TEND_HAND, ModelId, ProgramName, RegionId, SayId, TendyId, type Hand, type KeptFile, type LiveLine, type QueuedSay, type SayWaits, type TurnEdge } from "../../../../packages/protocol/src/index"
 import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
-import { askedId, CONVERSATION_HANDED, CredentialName, gated, itemRef, NONE, nothingToPick, STOP_GRACE_MS, tendGuidance, type Capabilities, type LaunchPlan, type ProgramEvent, type Route, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
+import { askedId, CONVERSATION_HANDED, CredentialName, gated, itemRef, NONE, nothingToPick, STOP_GRACE_MS, type Capabilities, type LaunchPlan, type ProgramEvent, type Route, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
 import { localMachine, type Files } from "../../../../packages/world/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../../../packages/world/src/fake"
 import { CLOSES, HISTORY_FILE, NO_NOTICE, OPENS, type HandOffWhy } from "./hand-off"
@@ -44,7 +44,7 @@ const settle = (): Promise<void> => new Promise((resolve) => { setImmediate(reso
 const plan = (n: number, can: Capabilities): LaunchPlan => ({
   cwd: "/work/hours",
   folder: `/tend/runs/${n}`,
-  guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }),
+  guidance: { items: [] },
   skills: [],
   route: { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: null, effort: null },
   mcp: { command: HELPER, args: ["mcp"], env: {} },

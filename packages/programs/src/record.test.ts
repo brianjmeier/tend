@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { ModelId, ProgramName, type Json } from "../../protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../world/src/fake"
 import { fakeProgram } from "./fake"
-import { itemRef, NONE, prompt, tendGuidance, type LaunchPlan, type ProgramEvent } from "./index"
+import { itemRef, NONE, prompt, type LaunchPlan, type ProgramEvent } from "./index"
 import { REDACTED, SCENARIOS, difference, readEvent, readRecording, recorder, recordingBytes, replay, type Recorder } from "./record"
 
 const NAME = ProgramName.spelled("fake")
@@ -13,7 +13,7 @@ const TOKEN = "5f0c9e1d2b3a48767f6e5d4c3b2a1908"
 const plan = (): LaunchPlan => ({
   cwd: "/work/hours",
   folder: "/tend/runs/hours",
-  guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }),
+  guidance: { items: [] },
   skills: [],
   route: { program: NAME, credential: { kind: "own" }, model: ModelId.spelled("provider-a:large"), effort: null },
   mcp: { command: "/opt/tend/helper", args: ["mcp"], env: { TEND_TENDY_TOKEN: TOKEN } },

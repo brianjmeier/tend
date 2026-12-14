@@ -115,10 +115,11 @@ Put each fact on the first rung that fits.
 1. Leave it out when the Tendy can work it out.
 2. A tool's own `says`, answer or refusal.
 3. A word in `toolkits/garden/words.ts`, available through `garden.about`.
-4. Shared launch instructions in `packages/programs/src/guidance.ts`.
-5. A skill in `roles/<role>/skills.ts` or beside the toolkit that gives it.
-   The launch points to `role` when present and lists the other skills by
-   name and description. Roles without program tools get their skills in full.
+4. A skill in `roles/<role>/skills.ts` or beside the toolkit that gives it.
+   The program lists the skills. Tend points to `role` when there is one
+   to open. Roles without program tools get their skills in full.
+
+Keep behavior out of the launch prompt. The brief holds the assignment.
 
 ## Checks
 

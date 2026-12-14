@@ -26,8 +26,8 @@ export const skillFile = (folder: string | null): string | null => (folder !== n
 const lastLineOf = (text: string): string => text.trim().split("\n").at(-1) ?? ""
 
 export const skillSaid = (name: string, guidance: string, opened: string | null): string => {
-  const at = guidance.indexOf(`Your skill ${name}, in full:`)
-  const text = at < 0 ? opened : guidance.slice(at).split("\n\nYour skill ")[0]!.split("\n\nTend's tools are at")[0]!
+  const at = guidance.indexOf(`---\nname: ${name}\n`)
+  const text = at < 0 ? opened : guidance.slice(at).split("\n\n---\nname: ")[0]!.split("\n\nTend's tools are at")[0]!
   return text === null ? `I hold no tool that opens skills, so I did not read my skill ${name}.` : `My skill ${name} says: ${lastLineOf(text)}`
 }
 

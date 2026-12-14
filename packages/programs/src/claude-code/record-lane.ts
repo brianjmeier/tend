@@ -5,7 +5,7 @@ import { resolve } from "node:path"
 import { ModelId } from "../../../protocol/src/index"
 import { nowAt, type Env, type Input, type Processes, type World } from "../../../world/src/index"
 import { realWorld } from "../../../world/src/real"
-import { prompt, resumeToken, tendGuidance, type Interrupt, type LaunchPlan, type McpServer, type ProgramEvent, type Resume, type ResumeToken, type Running } from "../index"
+import { prompt, resumeToken, type Interrupt, type LaunchPlan, type McpServer, type ProgramEvent, type Resume, type ResumeToken, type Running } from "../index"
 import { recorder, SCENARIOS, type Scenario, type Traffic } from "../record"
 import { temporaryPaths, uncleanness } from "./clean"
 import { promptFrame } from "./frames"
@@ -108,7 +108,7 @@ const lane = async (scenario: Scenario, executable: string): Promise<number> => 
   const plan = (gate: string, resume: Resume | null): LaunchPlan => ({
     cwd: `${root}/work`,
     folder: `${root}/run`,
-    guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }),
+    guidance: { items: [] },
     skills: [],
     route: { program: CLAUDE_CODE, credential: { kind: "own" }, model: ModelId.spelled("haiku"), effort: null },
     mcp: helper(process.execPath, ["-e", STAND_IN_SERVER]),

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
 import { ADAPTERS } from "../../packages/programs/src/adapters"
-import { prompt, shellLine, tendGuidance, type LaunchPlan, type Program, type ProgramEvent, type Running } from "../../packages/programs/src/index"
+import { prompt, shellLine, type LaunchPlan, type Program, type ProgramEvent, type Running } from "../../packages/programs/src/index"
 import { ProgramName } from "../../packages/protocol/src/index"
 import { localMachine } from "../../packages/world/src/index"
 import { realWorld } from "../../packages/world/src/real"
@@ -25,7 +25,7 @@ afterEach(async () => {
 const planIn = (folder: string, server: string): LaunchPlan => ({
   cwd: folder,
   folder: `${folder}-run`,
-  guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }),
+  guidance: { items: [] },
   skills: [],
   route: { program: CLAUDE_CODE, credential: { kind: "own" }, model: null, effort: null },
   mcp: { command: process.execPath, args: [server], env: { TEND_TENDY_TOKEN: TOKEN } },

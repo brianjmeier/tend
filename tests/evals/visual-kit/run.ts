@@ -2,8 +2,6 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { tendGuidance } from "../../../packages/programs/src/index"
-import { VISUAL_KIT_SKILL } from "../../../toolkits/board/visual-kit"
 import { gradeTrial, type NoteAttempt, type TrialGrade } from "./grade"
 import { EVAL_SCENARIOS, type EvalScenario } from "./scenarios"
 
@@ -27,12 +25,7 @@ const BASELINE_GUIDANCE =
 
 const systemPromptFor = (cfg: Config, context: string): string => {
   if (cfg === "baseline") return `${BASELINE_GUIDANCE}\n\nContext for this garden:\n${context}`
-  const guidance = tendGuidance({
-    tools: ["board.note", "board.kit"],
-    opening: { kind: "none" },
-    skills: cfg === "full" ? [{ name: VISUAL_KIT_SKILL.name, description: `${VISUAL_KIT_SKILL.description} (call mcp__tend__open_visual_kit_skill to open it)` }] : [],
-  })
-  return `${guidance.items.join("\n\n").replaceAll("`board.note`", "`mcp__tend__board_note`").replaceAll("`board.kit`", "`mcp__tend__board_kit`")}\n\nContext for this garden:\n${context}`
+  return `Context for this garden:\n${context}`
 }
 
 type LogState = { readonly openedSkill: boolean; readonly calledKit: boolean; readonly attempts: readonly NoteAttempt[]; readonly finalBoardText: string }

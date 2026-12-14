@@ -7,7 +7,7 @@ import { FAKE_START, fakeWorld, type FakeWorld, type PipedProgram } from "../../
 import { realWorld } from "../../../world/src/real"
 import { lineBytes, lines } from "../lines"
 import { programContract } from "../contract"
-import { askedId, CredentialName, Effort, prompt, resumeToken, tendGuidance, type Asked, type Delivery, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
+import { askedId, CredentialName, Effort, prompt, resumeToken, type Asked, type Delivery, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
 import { FREEFORM } from "./asks"
 import { PI, pi } from "./index"
 import { addOn, TAG_VARIABLE } from "./launch"
@@ -28,7 +28,7 @@ const skill = (name: string): Skill => ({ name: SkillName.spelled(name), body: `
 const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   cwd: "/work/tendy",
   folder: "/runs/run-1",
-  guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }),
+  guidance: { items: ["Your brief: read the shelf"] },
   skills: [skill("review")],
   route: route("high"),
   mcp: { command: "/tend/bin/bun", args: ["/tend/helper/main.ts", "mcp", "--socket", installUnder("/under").socket], env: { TEND_TENDY_TOKEN: SECRET } },
@@ -280,7 +280,7 @@ describe("Pi launched through the world", () => {
     expect(flag(bench.args, "--mode")).toEqual(["rpc"])
     const first = await nextEvent(bench)
     if (first.kind !== "launched") throw new Error(`not launched first: ${JSON.stringify(first)}`)
-    for (const item of tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }).items) expect(first.launched.guidance).toContain(item)
+    for (const item of plan({}).guidance.items) expect(first.launched.guidance).toContain(item)
     expect(first.launched.guidance).toMatch(/`mcp__tend_[0-9a-f]{16}__<tool>`/)
     expect(new TextDecoder().decode(await bench.w.files.read("/runs/run-1/tend.ts"))).toContain(`const GUIDANCE = ${JSON.stringify(first.launched.guidance)}`)
     expect(flag(bench.args, "--thinking")).toEqual(["high"])

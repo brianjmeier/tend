@@ -72,7 +72,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "skill",
-    says: "Instructions from your role or a toolkit. If you have a skill named `role`, read it before your first action. Your first words say when to read each other skill. When your role has no tools of its program, the instructions are already there in full.",
+    says: "Instructions from your role or a toolkit. If you have a skill named `role`, read it before your first action. Your program lists the other skills. Their descriptions say when to read them. If your role has no program tools, Tend gives you the skills in full.",
   },
   {
     word: "toolkit",

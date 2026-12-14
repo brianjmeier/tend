@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
 import { lines } from "../lines"
-import { tendGuidance, type LaunchPlan } from "../index"
+import type { LaunchPlan } from "../index"
 import { CLAUDE_CODE } from "./index"
 import { launchArgs } from "./launch"
 
@@ -39,7 +39,7 @@ afterEach(async () => {
 const planIn = (folder: string, server: string): LaunchPlan => ({
   cwd: folder,
   folder: `${folder}-run`,
-  guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }),
+  guidance: { items: [] },
   skills: [],
   route: { program: CLAUDE_CODE, credential: { kind: "own" }, model: null, effort: null },
   mcp: { command: process.execPath, args: [server], env: { TEND_TENDY_TOKEN: TOKEN } },

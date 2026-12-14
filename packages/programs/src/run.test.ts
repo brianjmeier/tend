@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { ModelId, ProgramName, TendyId } from "../../protocol/src/index"
-import { resumeToken, tendGuidance, type LaunchPlan, type Resume } from "./index"
+import { resumeToken, type LaunchPlan, type Resume } from "./index"
 import { RunId, leftFolders, liveRun, type Run, type RunEnd } from "./run"
 
 const FERN = TendyId.spelled("t-fern")
@@ -10,7 +10,7 @@ const MOSS = TendyId.spelled("t-moss")
 const plan = (folder: string, resume: Resume | null): LaunchPlan => ({
   cwd: "/work/hours",
   folder,
-  guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }),
+  guidance: { items: [] },
   skills: [],
   route: { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: ModelId.spelled("provider-a:large"), effort: null },
   mcp: { command: "/tend/helper", args: ["mcp"], env: {} },

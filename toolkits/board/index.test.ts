@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test"
+import { roleHeld } from "../../packages/tend/src/holding"
+import { skillDescription } from "../../packages/tend/src/role"
 import { drawnAnswer, pagedAnswer } from "../../packages/tend/src/answers"
 
 import { COMPONENTS, decodeView, defineRole, defineToolkit, done, DRAWN_KINDS, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TYPE, unreadIn, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
@@ -994,6 +996,31 @@ describe("board.note", () => {
     const essay = await noter.call("board.note", { ...PLAN, statements: 'Explain(["Rows hang by number. Fern sees it.", "tested"], [], [["One.", "tested"], ["Two.", "tested"], ["Three.", "tested"], ["Four.", "tested"]], [], [], [], [], [], [])' })
     const why = whyOf(essay)
     expect([kindOf(essay), why.includes('Explain "finding": the finding is one sentence'), why.includes('Explain "context": context is at most 3 sentences, and this one holds 4'), text()]).toEqual(["invalid", true, true, before] as never)
+  })
+
+  test("either drawing tool gives the visual-kit skill once, even when the role has only board.describe", () => {
+    const held = (...tools: string[]) => {
+      const drawer = role("drawer", tools)
+      return roleHeld({ role: () => drawer, toolkit: (id) => (id === board.id ? board : null) }, drawer.id)
+    }
+    for (const tools of [["board.note"], ["board.describe"], ["board.note", "board.describe"]]) {
+      const { skills } = held(...tools)
+      expect(skills.map((skill) => String(skill.name))).toEqual(["visual-kit"])
+      const description = skillDescription(skills[0]!)
+      expect(description).toContain("before replying in chat")
+      expect(description).not.toContain("board.note")
+    }
+    expect(held("board.page").skills).toEqual([])
+    expect(board.tools.describe.says).toContain("visual-kit")
+  })
+
+  test("board.note tells a Tendy when to draw first and leaves composition recipes to the skill and board.kit", () => {
+    const says = board.tools.note.says
+    expect(says).toContain("without waiting to be asked")
+    expect(says).toContain("quick clarifications")
+    expect(says).toContain("visual-kit")
+    expect(says).toContain("board.kit")
+    expect(says).not.toContain("Diagram(name,")
   })
 
   test("their words: board.note names the Explain, its fields in order and its three marks, and says the chat then points in one line and repeats nothing", () => {

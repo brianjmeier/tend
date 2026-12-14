@@ -8,7 +8,7 @@ import { ModelId, SkillName } from "../../../protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type PipedProgram } from "../../../world/src/fake"
 import { realWorld } from "../../../world/src/real"
 import { programContract } from "../contract"
-import { askedId, CredentialName, prompt, tendGuidance, type Asked, type Delivery, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
+import { askedId, CredentialName, prompt, type Asked, type Delivery, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
 import { DISMISSED } from "./asks"
 import { CLAUDE_CODE, claudeCode } from "./index"
 import { lineBytes, lines } from "../lines"
@@ -24,7 +24,7 @@ const route = (model: string): Route => ({ program: CLAUDE_CODE, credential: { k
 const plan = (): LaunchPlan => ({
   cwd: "/work/tendy",
   folder: "/runs/run-1",
-  guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }),
+  guidance: { items: [] },
   skills: [],
   route: route("claude-haiku-5-5"),
   mcp: { command: "/tend/bin/bun", args: ["/tend/helper/main.ts", "mcp", "--socket", installUnder("/under").socket], env: { TEND_TENDY_TOKEN: SECRET } },

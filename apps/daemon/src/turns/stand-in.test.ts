@@ -7,7 +7,7 @@ import { resolve } from "node:path"
 
 import { ProgramName, TendyId } from "../../../../packages/protocol/src/index"
 import { ADAPTERS } from "../../../../packages/programs/src/adapters"
-import { tendGuidance, type LaunchPlan } from "../../../../packages/programs/src/index"
+import { type LaunchPlan } from "../../../../packages/programs/src/index"
 import { localMachine } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { conversations, routeNamesOf, type TurnRow } from "./index"
@@ -50,7 +50,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
     const plan: LaunchPlan = {
       cwd: `${folder}/work`,
       folder: `${folder}/run`,
-      guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }),
+      guidance: { items: [] },
       skills: [],
       route: { program: CLAUDE_CODE, credential: { kind: "own" }, model: null, effort: null },
       mcp: { command: process.execPath, args: [`${folder}/mcp.ts`], env: {} },
