@@ -497,6 +497,7 @@ describe("Always allow on a Safety ask of a Builder on the far machine keeps the
 
   test("with the link silent once Home has the send, Always allow on the far machine says Home's machine stopped answering so it may not have been kept, and Home has kept it", async () => {
     const { pair, ask } = await refusedOnFar()
+    await pair.clock.rest()
     pair.silenceAfter('"procedure":"settings.add"')
     const answering = rpc(pair.far(), "asks.answer", pair.far().app, { ask, version: 1, replies: [{ kind: "picked", labels: ["Always allow"], words: "" }] })
     const kept = await until(() => decisionsAt(pair.home), (seen) => patternsOf(seen).length === 1)
