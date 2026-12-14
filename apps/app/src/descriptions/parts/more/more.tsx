@@ -54,7 +54,7 @@ const listedShows = (live: Live, offered: Offered, region: string): boolean => {
 
 export const isHeldShown = (live: Live, offered: Offered, children: readonly unknown[], kept: <P extends Part>(children: readonly unknown[], child: P) => readonly Kept<P>[]): boolean => {
   const listed = kept(children, Listed)
-  return children.length > listed.length ||listed.some((one) => listedShows(live, offered, one.props.region))
+  return children.length > listed.length || listed.some((one) => listedShows(live, offered, one.props.region))
 }
 
 export function WaitsCount({ waits }: { readonly waits: number }) {

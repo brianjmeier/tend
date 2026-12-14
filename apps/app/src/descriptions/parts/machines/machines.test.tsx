@@ -1,7 +1,7 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, within } from "@testing-library/react"
+import { cleanup, fireEvent, within } from "@testing-library/react"
 
 import { fixture, linkDownFixture } from "../../../../../../packages/view/src/fake"
 import { drawnLive } from "../../../../test-support/descriptions/seen-live"
@@ -11,7 +11,10 @@ afterEach(cleanup)
 test("Machines as a line name only the machines out of reach", () => {
   expect(drawnLive('root = Stack("stack", [Machines("line")])', fixture()).view.container.textContent).toBe("")
   cleanup()
-  expect(drawnLive('root = Stack("stack", [Machines("line")])', linkDownFixture()).view.container.textContent).toBe("devbox out of reach")
+  const { view, seen } = drawnLive('root = Stack("stack", [Machines("line")])', linkDownFixture())
+  expect(view.container.textContent).toBe("devbox out of reach")
+  fireEvent.click(view.getByRole("button", { name: "devbox out of reach. Open Health" }))
+  expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "health" } }])
 })
 
 test("Machines as a list give each machine a row: in reach or not, when it was last heard, and how many Tendies run on it", () => {

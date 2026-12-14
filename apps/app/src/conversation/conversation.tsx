@@ -825,7 +825,12 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
           {firstTalk && fresh.failure !== null && rows.length === 0 ? (
             <Banner press={{ label: "Open settings", icon: "settings", onPress: () => onSettings(tendy.id) }}>{fresh.failure}</Banner>
           ) : null}
-          {invited && <p className="m-0 px-5 pt-5 text-body text-muted">What would you like to work on? Ask Tendy to help you set up Home.</p>}
+          {invited ? (
+            <div className="min-h-0 overflow-y-auto px-5 pt-5">
+              <h2 className="m-0 font-hand text-[30px] leading-tight font-semibold text-ink">What would you like to work on?</h2>
+              <p className="mt-1 mb-0 text-body text-muted">Ask Tendy to help you set up Home.</p>
+            </div>
+          ) : null}
           <WholesContext.Provider value={wholes}>
             <NotesContext.Provider value={notes}>
               <PlacesContext.Provider value={places}>

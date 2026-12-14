@@ -4,7 +4,8 @@ import { tendiesWords } from "../../../../../../packages/view/src/fill"
 import { isListed } from "../../../../../../packages/view/src/index"
 import { heardWords } from "../../../../../../packages/view/src/machines"
 import { cx, Icon } from "../../../kit/icons"
-import { useMachineWords } from "../../../kit/offered"
+import { useMachineWords, useOffered } from "../../../kit/offered"
+import { FOCUS_RING } from "../../../kit/primitives"
 import { Reading, type Live } from "../../live"
 import { BadgeChip } from "../badge/badge"
 import { CardFace } from "../card/card"
@@ -25,14 +26,24 @@ const factsOf = (live: Live, entry: MachineEntry): string =>
 function Line({ live }: { readonly live: Live }) {
   const placeOf = useMachineWords()(live.data)
   const words = lineOf(live, placeOf)
+  const { readHealth } = useOffered()
   if (words === "") return null
-  return (
-    <p className="m-0 flex min-w-0 basis-full items-center gap-2 text-meta text-muted">
+  const style = "m-0 flex min-w-0 basis-full items-center gap-2 text-meta text-muted"
+  const label = (
+    <>
       <span className="flex-none text-faint">
         <Icon name="machine" size={14} />
       </span>
       <span className="min-w-0">{words}</span>
-    </p>
+    </>
+  )
+  if (!readHealth) return <p className={style}>{label}</p>
+  return (
+    <button type="button" aria-label={`${words}. Open Health`} className={cx(style, "cursor-pointer rounded-press border-0 bg-transparent px-1 py-1 text-left hover:bg-hover touch:min-h-11", FOCUS_RING)}
+      onClick={() => void live.act({ kind: "open", subject: { kind: "health" } })}>
+      {label}
+      <Icon name="chevron_r" size={12} />
+    </button>
   )
 }
 

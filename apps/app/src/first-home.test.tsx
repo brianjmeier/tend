@@ -65,6 +65,7 @@ test("one local program starts Home once, waits for the data stream, and opens i
   expect(inputs("machines.hosts")).toEqual([])
   await act(async () => client.show(home))
   const conversation = await app.findByRole("region", { name: /Conversation with/ })
+  expect(within(conversation).getByRole("heading", { name: "What would you like to work on?" })).toBeDefined()
   expect(await within(conversation).findByText(/ask Tendy to help you set up Home/i)).toBeDefined()
   expect(within(conversation).getByRole("textbox", { name: "Message" }).textContent).toBe("")
   expect([...inputs("settings.write"), ...inputs("tendies.say")]).toEqual([])
@@ -133,7 +134,8 @@ test("a previously open Settings pane gives way to a new Home, once", async () =
 test("a Home that appears before program discovery returns cancels the proposed start", async () => {
   const pending = { ...bare, machines: [{ ...available, newHome: { kind: "waiting", machines: ["loft"] } as const }] }
   const { app, client, inputs, starts } = start(single, [pending])
-  await app.findByText(/Looking for agent programs/)
+  await app.findByText(/Checking for an existing Home/)
+  expect(app.getByRole("button", { name: "Review machines" })).toBeDefined()
   const release = client.holds()
   await act(async () => client.show(bare))
   expect(inputs("machines.programs")).toHaveLength(1)

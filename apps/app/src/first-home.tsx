@@ -84,7 +84,7 @@ export function FirstHome({ client, launch, manual, offered }: {
   const state = (): WelcomeState => {
     if (attempt.kind === "kept") return { kind: "starting", program: attempt.program }
     if (attempt.kind !== "discover") return attempt
-    return offered ? search : { kind: "looking" }
+    return offered ? search : { kind: "waiting" }
   }
   const pick = (adapter: string) => {
     if (search.kind !== "choose" || !offered) return

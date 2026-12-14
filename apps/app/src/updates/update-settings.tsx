@@ -8,7 +8,6 @@ import { Status } from "../kit/status"
 import { ROW } from "../settings/row"
 import { RowLabel, subLine } from "../settings/row-label"
 import { buildsShown, keptLineOf, progressOf, updateLineOf, updateStatusOf, versionWordsOf, type Builds, type UpdateLine, type UpdatePress, type UpdateSnapshot, type UpdatesPort } from "./updates"
-import { useIsShownInSettings, useShowingInSettings } from "./shown-in-settings"
 import { useBuildStanding } from "./use-build-standing"
 import { useUpdateSnapshot } from "./use-update-snapshot"
 
@@ -51,10 +50,9 @@ const slotLineOf = (snapshot: UpdateSnapshot | null, daemon: DaemonStanding): Up
 
 export function UpdateSlot({ port, daemon }: { readonly port: UpdatesPort; readonly daemon: DaemonStanding }) {
   const { snapshot, failure, accept, fail } = useUpdateSnapshot(port)
-  const inSettings = useIsShownInSettings(port)
   const line = slotLineOf(snapshot, daemon)
   const shown = line !== null && line.kind === "news" ? line : null
-  if (inSettings || (shown === null && failure === null)) return null
+  if (shown === null && failure === null) return null
   return (
     <div role="status" aria-label="Update" data-update-slot="" className={cx(STANDING_LOOK, "flex min-h-8 flex-none flex-wrap items-center gap-x-3 gap-y-1 py-1")}>
       {shown === null ? null : <span className="min-w-0 break-words">{shown.words}</span>}
@@ -72,7 +70,6 @@ const newsOf = (line: UpdateLine | null): string | null => (line === null || lin
 
 export function UpdateSettings({ port, machines }: { readonly port: UpdatesPort; readonly machines: string | null }) {
   const { snapshot, failure, accept, fail } = useUpdateSnapshot(port)
-  useShowingInSettings(port)
   const line = snapshot === null ? null : updateLineOf(snapshot)
   const kept = snapshot === null ? null : keptLineOf(snapshot)
   const progress = snapshot === null ? null : progressOf(snapshot)

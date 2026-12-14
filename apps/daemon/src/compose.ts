@@ -17,7 +17,7 @@ import { cannotTake, refusesNothing, type SettingDecl } from "../../../packages/
 import { gardenHolds, getTendy, standsIn, type Gated } from "../../../packages/tend/src/ports"
 import { appCredential, installUnder } from "../../../packages/world/src/install"
 import type { Data } from "../../../packages/view/src/index"
-import { nowAt, tokenOf, type BuiltFrom, type MachineId, type World } from "../../../packages/world/src/index"
+import { nowAt, thrownWords, tokenOf, type BuiltFrom, type MachineId, type World } from "../../../packages/world/src/index"
 import { HIDDEN_ANSWER, hiddenAnswer, openAsks, SAID_INSTEAD, takenOf, type Asks, type InName } from "./asks/index"
 import { alwaysAllowing, DECISIONS, HOME_STOPPED, HOME_UNREACHED, REFUSED, refusalAsks, toolWordsIn } from "./gate/asked"
 import { openPaletteRuns } from "./palette/index"
@@ -1351,8 +1351,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
           const answer = await roster.startHome(prepared.home, handOf(as))
           const id = startedBy(answer)
           if (id === null) return answer
-          const ready = await roster.wake(id)
-          return ready.kind === "awake" ? answer : doneAll({ started: id, launchFailure: ready.why })
+          try {
+            const ready = await roster.wake(id)
+            return ready.kind === "awake" ? answer : doneAll({ started: id, launchFailure: ready.why })
+          } catch (error) {
+            return doneAll({ started: id, launchFailure: thrownWords(error) })
+          }
         }
         const started = await roster.startHome(input.machine, handOf(as))
         return started.kind === "done" ? lettingThrough(started) : started

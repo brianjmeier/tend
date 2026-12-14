@@ -279,7 +279,7 @@ describe("the composer box", () => {
     const whole = press.querySelector("[data-route-model]") as HTMLElement
     const short = press.querySelector("[data-route-short]") as HTMLElement
     const narrow = (element: HTMLElement): string[] => [...element.classList].filter((one) => one.includes("/presses"))
-    expect([whole.textContent, short.textContent, narrow(whole), narrow(short), short.classList.contains("hidden"), [whole, short].some((one) => one.classList.contains("truncate"))]).toEqual(["the program's own choice", "default", ["@max-[320px]/presses:hidden", "touch:@max-[360px]/presses:hidden"], ["@max-[320px]/presses:inline", "touch:@max-[360px]/presses:inline"], true, false])
+    expect([whole.textContent, short.textContent, narrow(whole), narrow(short), short.classList.contains("hidden"), [whole, short].some((one) => one.classList.contains("truncate"))]).toEqual(["the program's own choice", "default", ["@max-[392px]/presses:hidden", "touch:@max-[460px]/presses:hidden"], ["@max-[392px]/presses:inline", "touch:@max-[460px]/presses:inline"], true, false])
     fireEvent.focus(press)
     expect((await view.findByRole("tooltip")).textContent).toBe("Choose the program and model. Runs on work-pi · the program's own choice.")
   })
@@ -306,6 +306,7 @@ describe("the composer box", () => {
     const quiet = row.filter((one) => one !== press && !one.classList.contains("bg-accent"))
     const send = view.getByRole("button", { name: "Send" })
     expect([press.classList.contains("flex-none"), press.classList.contains("min-w-0"), model.classList.contains("truncate"), model.classList.contains("whitespace-nowrap"), [...model.classList].some((one) => one.startsWith("max-w-")), model.textContent]).toEqual([false, true, false, true, false, "A Very Long Model Name That Goes On And On"])
+    expect(model.classList.contains("overflow-x-auto")).toBe(true)
     expect(quiet.map((one) => [one.classList.contains("flex-none"), one.classList.contains("shrink-[10000]"), one.classList.contains("min-w-6")])).toEqual(quiet.map(() => [false, true, true]))
     expect(send.classList.contains("flex-none")).toBe(true)
     expect(press.querySelector("[data-route-effort]")!.classList.contains("@max-[288px]/presses:hidden")).toBe(true)

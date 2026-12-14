@@ -55,7 +55,7 @@ describe("the words for a machine", () => {
 
 describe("where a new Tendy can run", () => {
   test("each machine the data names, the one the app is connected to first and marked so, the root's as the machine you sit at", () => {
-    expect(machineChoices(fixture(), FIXTURE_NOW)).toEqual([{ value: "local", label: "the machine you sit at · this machine" }, { value: "devbox", label: "devbox" }])
+    expect(machineChoices(fixture(), FIXTURE_NOW)).toEqual([{ value: "local", label: "This machine" }, { value: "devbox", label: "devbox" }])
     expect(machineChoices(fromDevboxFixture(), FIXTURE_NOW)).toEqual([{ value: "devbox", label: "devbox · this machine" }, { value: "local", label: "the machine you sit at · last heard 5m ago" }])
   })
 

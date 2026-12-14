@@ -6,7 +6,7 @@ import type { Client } from "../../../packages/client/src/index"
 import { SettingId, type Json, type Picked } from "../../../packages/protocol/src/index"
 import { linkedWith, linkedWithout, type LinkStage, type PlaceRow, type ProgramLine, type SetUp } from "../../../packages/view/src/set-up"
 import type { Data, Tendy } from "../../../packages/view/src/index"
-import { PICK_FIRST, reviewerLadders, SAFETY_QUESTION, SAFETY_SAYS, SKIPPED_WORDS } from "../../../packages/view/src/safety-setup"
+import { reviewerLadders, SAFETY_QUESTION, SAFETY_SAYS, SKIPPED_WORDS } from "../../../packages/view/src/safety-setup"
 import type { Every } from "./conversation/transcript"
 import { TendMark } from "./kit/wordmark"
 import { LastHeard } from "./kit/heard"
@@ -189,11 +189,6 @@ function ProgramsStep({ shown, onAdd, onNext, pressed }: {
   )
 }
 
-const setUpWhy = (chosen: Picked | null, ladders: LaddersRead): string | null => {
-  if (chosen === null) return PICK_FIRST
-  return ladders.kind === "reading" ? "Reading what Home keeps." : null
-}
-
 function SafetyStep({ picks, host, ladders, pressed, onSetUp, onSkip, onBack }: {
   readonly picks: Picks
   readonly host: PickerHost
@@ -204,20 +199,20 @@ function SafetyStep({ picks, host, ladders, pressed, onSetUp, onSkip, onBack }: 
   readonly onBack: () => void
 }) {
   const [chosen, setChosen] = useState<Picked | null>(null)
-  const why = setUpWhy(chosen, ladders)
+  const reading = ladders.kind === "reading"
   const busy = pressed.kind === "busy"
   return (
     <>
       <p className="m-0 text-ui text-ink">{SAFETY_SAYS}</p>
       <div className="flex flex-col gap-3 rounded-card border border-line bg-card px-3 py-3">
-        <span className="text-meta text-muted">The reviewer runs on</span>
+        {chosen === null ? null : <span className="text-meta text-muted">The reviewer runs on</span>}
         <ReviewerPick picks={picks} host={host} chosen={chosen} onChoose={setChosen} />
         <div className="flex flex-col items-start gap-2">
-          <button type="button" className={pressClass("primary")} disabled={busy || why !== null} onClick={() => (chosen !== null && ladders.kind === "read" ? onSetUp(chosen, ladders.ladders) : undefined)}>
+          <button type="button" className={pressClass("primary")} disabled={busy || chosen === null || reading} onClick={() => (chosen !== null && ladders.kind === "read" ? onSetUp(chosen, ladders.ladders) : undefined)}>
             <Icon name="check" size={14} />
             Set up Safety
           </button>
-          {why === null ? null : <p className="m-0 text-meta text-muted">{why}</p>}
+          {reading && chosen !== null ? <p className="m-0 text-meta text-muted">Reading what Home keeps.</p> : null}
         </div>
       </div>
       <div className="flex flex-col items-start gap-2">

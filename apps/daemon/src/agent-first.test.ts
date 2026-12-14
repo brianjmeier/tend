@@ -44,6 +44,19 @@ test("the first local Home is kept with the detected program, a reviewer and a r
   }
 })
 
+test("two primary windows racing to create Home leave one running Home", async () => {
+  const daemon = await fresh()
+  try {
+    const start = () => rpcAnswer(daemon, "tendies.startHome", daemon.app, { machine: "local", program: "claude-code" })
+    const answers = await Promise.all([start(), start()])
+    expect(answers.map((one) => one.kind).sort()).toEqual(["done", "refused"])
+    expect(await rpcAnswer(daemon, "tendies.list", daemon.app, {})).toHaveLength(1)
+    expect(daemon.program.launches()).toHaveLength(1)
+  } finally {
+    await daemon.stop()
+  }
+})
+
 test("a missing or unrecognized program, a supplied path and a remote target cannot create Home", async () => {
   const daemon = await fresh()
   try {
@@ -52,7 +65,7 @@ test("a missing or unrecognized program, a supplied path and a remote target can
       expect(answer.kind).toBe("refused")
     }
     expect((await rpc(daemon, "tendies.startHome", daemon.app, { machine: "local", program: "claude-code", path: "/something" })).status).toBe(400)
-    await rpc(daemon, "tendies.startHome", daemon.app, { machine: "remote", program: "claude-code" })
+    expect((await rpc(daemon, "tendies.startHome", daemon.app, { machine: "remote", program: "claude-code" })).status).toBe(400)
     expect(await rpcAnswer(daemon, "tendies.list", daemon.app, {})).toEqual([])
     expect(daemon.program.launches()).toHaveLength(0)
   } finally {

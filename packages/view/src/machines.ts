@@ -41,7 +41,9 @@ export const heardWords = (data: Data, machine: string, now: number): string | n
 }
 
 export const machineChoices = (data: Data, now: number): readonly Choice<string>[] =>
-  data.machines.map((one) => ({ value: one.machine, label: [machineWords(one.machine), one.kind === "here" ? "this machine" : "", heardWords(data, one.machine, now) ?? ""].filter((said) => said !== "").join(" · ") }))
+  data.machines.map((one) => ({ value: one.machine, label: one.kind === "here" && machineWords(one.machine) === SAT_AT_WORDS
+    ? machineHeadingOf(THIS_MACHINE_WORDS)
+    : [machineWords(one.machine), one.kind === "here" ? THIS_MACHINE_WORDS : "", heardWords(data, one.machine, now) ?? ""].filter((said) => said !== "").join(" · ") }))
 
 export const secretWords = (data: Data): string => (hereMachineOf(data) === null || data.machines.length < 2 ? "Kept" : `Kept on ${THIS_MACHINE_WORDS}`)
 

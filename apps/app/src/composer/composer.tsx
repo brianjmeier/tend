@@ -303,12 +303,12 @@ function RoutePress({ route, ...given }: { readonly route: RouteShown } & Omit<H
           </span>
         )}
         {drawn === null ? null : (
-          <span data-route-model="" className={cx("flex-none whitespace-nowrap text-left leading-[1.2]", drawn.short === null ? "" : "@max-[320px]/presses:hidden touch:@max-[360px]/presses:hidden")}>
+          <span data-route-model="" className={cx("min-w-0 overflow-x-auto whitespace-nowrap text-left leading-[1.2] [scrollbar-width:none]", drawn.short === null ? "" : "@max-[392px]/presses:hidden touch:@max-[460px]/presses:hidden")}>
             {drawn.model}
           </span>
         )}
         {drawn === null || drawn.short === null ? null : (
-          <span data-route-short="" className="hidden whitespace-nowrap @max-[320px]/presses:inline touch:@max-[360px]/presses:inline">
+          <span data-route-short="" className="hidden min-w-0 overflow-x-auto whitespace-nowrap [scrollbar-width:none] @max-[392px]/presses:inline touch:@max-[460px]/presses:inline">
             {drawn.short}
           </span>
         )}

@@ -681,6 +681,7 @@ describe("the garden shell on the daemon's data", () => {
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
     const release = client.holds()
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ })))
+    expect(body().getByText("Add the products test").tagName).toBe("P")
     const whileHeld = [body().getByRole("status", { name: "Starting Thistle" }).textContent, callsTo(client, "tendies.start").length, body().queryByText("Started Thistle in Home.")]
     await act(async () => release())
     expect([whileHeld, (await body().findByText("Started Thistle in Home.")).textContent]).toEqual([["Starting Thistle…", 1, null], "Started Thistle in Home."])
@@ -1544,7 +1545,7 @@ describe("the garden shell on the daemon's data", () => {
       const SAFETY_QUESTION = "Should Safety check each call?"
       const GO_ON = "Go on to Safety"
       const SAYS = "Safety checks each call a Tendy makes before it runs: first by your rules, then by a reviewer, a second Tendy that reads the call and allows or refuses it."
-      const SKIPPED = "Skipped, every call a Tendy makes runs unchecked. Safety can be turned on later in Settings › Gardens."
+      const SKIPPED = "If you skip Safety, Tendies can run calls without review. You can turn it on later in Settings › Gardens."
       const safetyQuestion = () => body().findByRole("heading", { name: SAFETY_QUESTION })
       const WRITTEN = (input: unknown) => answered({ kind: "done", done: { written: (input as { readonly id: string }).id } })
       const CALLED: Readonly<Record<string, string>> = { "claude-code": "Claude Code", opencode: "OpenCode", pi: "Pi" }
@@ -1618,8 +1619,8 @@ describe("the garden shell on the daemon's data", () => {
           expect(step.getAttribute("data-first-page")).toBe("safety")
           expect(step.querySelector('[data-wordmark][data-glyph-at="initial"] .sr-only')?.textContent).toBe("Tend")
           expect(within(step).getByText(SAYS).tagName).toBe("P")
-          expect(within(step).getByText("Nothing is chosen yet.")).toBeDefined()
-          expect([setUpPress().hasAttribute("disabled"), skipPress().hasAttribute("disabled"), body().getByText("Choose what the reviewer runs on first.").tagName]).toEqual([true, false, "P"])
+          expect(within(step).queryByText("Nothing is chosen yet.")).toBeNull()
+          expect([setUpPress().hasAttribute("disabled"), skipPress().hasAttribute("disabled"), body().queryByText("Choose what the reviewer runs on first.")]).toEqual([true, false, null])
           expect([setUpPress(), skipPress(), body().getByRole("button", { name: "Choose what the reviewer runs on" })].map((press) => press.querySelector("svg") !== null)).toEqual([true, true, true])
           expect([document.querySelectorAll('[aria-checked="true"], [aria-pressed="true"]').length, inputsOf(client.calls, "settings.write")]).toEqual([0, []])
         })
@@ -1945,7 +1946,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   test("with two it offers each machine, the parent's chosen at first, and the start goes to the machine chosen", async () => {
     const { client } = mounted({ stream: [fixture()], script: STARTED })
     const dialog = await spawnOnHome()
-    expect(await choose(dialog, "the machine you sit at · this machine", "devbox")).toEqual(["the machine you sit at · this machine", "devbox"])
+    expect(await choose(dialog, "This machine", "devbox")).toEqual(["This machine", "devbox"])
     await startWith(dialog)
     expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "devbox", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }])
   })
@@ -1964,7 +1965,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
     const why = "the link to devbox is down, so tendies.start got no answer"
     mounted({ script: { ...NO_TRANSCRIPT, "tendies.start": () => failed(503, "machine", why) }, stream: [linkDownFixture()] })
     const dialog = await spawnOnHome()
-    expect(await choose(dialog, "the machine you sit at · this machine", `devbox · ${LAST}`)).toEqual(["the machine you sit at · this machine", `devbox · ${LAST}`])
+    expect(await choose(dialog, "This machine", `devbox · ${LAST}`)).toEqual(["This machine", `devbox · ${LAST}`])
     await startWith(dialog)
     const again = await body().findByRole("region", { name: "Start a Tendy in Home" })
     await within(again).findByText(why)
@@ -2096,6 +2097,20 @@ describe("a question from a Tendy you are not looking at", () => {
     await frame()
     expect(selected()).toBe(fixture().tendies.find((one) => one.id === EMBER)!.name)
     expect(document.querySelector("[data-asks]")!.textContent).toContain("Which branch on devbox?")
+  })
+
+  test("an alert for the covered garden opens the question and leaves the new draft ready to resume", async () => {
+    const { show } = alerted(openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), mainAlerts)
+    fireEvent.click(await body().findByRole("button", { name: "New garden" }))
+    const field = await body().findByRole("textbox", { name: "What it is for" })
+    fireEvent.input(field, { target: { value: "Review receipts" } })
+    await show(askFrom(fixture(), MOSS, "ask-moss", "Which invoice?"))
+    expect(notices()).toHaveLength(1)
+    await act(async () => fireEvent.click(within(notices()[0]!).getByRole("button", { name: "Open" })))
+    expect(body().queryByRole("textbox", { name: "What it is for" })).toBeNull()
+    expect(body().getByRole("tabpanel", { name: "Moss" }).textContent).toContain("Which invoice?")
+    fireEvent.click(body().getByRole("button", { name: /^Resume / }))
+    expect((body().getByRole("textbox", { name: "What it is for" }) as HTMLTextAreaElement).value).toBe("Review receipts")
   })
 
   test("with the window away it posts to the system, and coming back to several opens Home, where Needs you lists them, a far Tendy's too", async () => {

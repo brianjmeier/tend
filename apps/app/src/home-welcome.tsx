@@ -6,6 +6,7 @@ import { ProgramMark } from "./kit/program-mark"
 import { TendMark } from "./kit/wordmark"
 
 export type WelcomeState =
+  | { readonly kind: "waiting" }
   | { readonly kind: "looking" }
   | { readonly kind: "starting"; readonly program: string }
   | { readonly kind: "choose"; readonly programs: readonly { readonly adapter: string; readonly called: string }[] }
@@ -26,6 +27,14 @@ function NextStep({ state, onPick, onRetry, onManual }: WelcomeProps) {
         <Loader />
         <span>{state.kind === "looking" ? "Looking for agent programs on this computer…" : `Starting Home with ${state.program}…`}</span>
       </p>
+    )
+  }
+  if (state.kind === "waiting") {
+    return (
+      <div className="flex flex-col items-center gap-4">
+        <p role="status" className="m-0 text-body text-muted">Checking for an existing Home before starting a new one…</p>
+        <Press kind="quiet" icon="machine" onClick={onManual}>Review machines</Press>
+      </div>
     )
   }
   if (state.kind === "choose") {

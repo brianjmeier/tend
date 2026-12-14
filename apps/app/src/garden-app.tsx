@@ -317,12 +317,12 @@ function Shell(props: ShellProps) {
   const offer = (notice: Notice, undo: Undo): void => setToast({ notice, undo })
   const downloads = useDownloadsFeed({ call: client.call, timers: clock, changed: data, reveal, told: setNotice, reads: offered.readDownloads })
   const setRefusal = (words: string | null): void => setNotice(words === null ? null : { words, tone: "error" })
-  const [starting, setStarting] = useState<{ readonly parent: TendyId; readonly unstarted: Unstarted | null; readonly name: string; readonly visible: boolean; readonly busy: boolean } | null>(null)
+  const [starting, setStarting] = useState<{ readonly parent: TendyId; readonly unstarted: Unstarted | null; readonly name: string; readonly visible: boolean; readonly pending: Draft | null } | null>(null)
   const [archiveSearch] = useState(keptSearch)
   const startInFlight = useRef(false)
   const hideDraft = (): void => setStarting((held) => held === null || !held.visible ? held : { ...held, visible: false })
   const openDraft = (parent: TendyId): void => {
-    setStarting((held) => held === null ? { parent, unstarted: null, name: "", visible: true, busy: false } : { ...held, visible: true })
+    setStarting((held) => held === null ? { parent, unstarted: null, name: "", visible: true, pending: null } : { ...held, visible: true })
   }
   const [renaming, setRenaming] = useState<Renaming | null>(null)
   const sendingName = useRef(false)
@@ -397,15 +397,19 @@ function Shell(props: ShellProps) {
     setTalkWanted(null)
     wantedTalk.open()
   }, [wantedTalk])
+  const openFromNotice = (tendy: TendyId): void => {
+    hideDraft()
+    tabs.open(tendy === home.id ? HOME : { kind: "tendy", tendy })
+  }
   const arrived = useSyncExternalStore(arrivals.watch, arrivals.next)
   useEffect(() => {
     if (arrived === null) return
     arrivals.taken(arrived)
     if (arrived.kind === "share") {
       setTalkWanted(home.id)
-      return tabs.open(HOME)
+      return openFromNotice(home.id)
     }
-    if (arrived.kind === "home") return tabs.open(HOME)
+    if (arrived.kind === "home") return openFromNotice(home.id)
     if (arrived.kind === "elsewhere") return setNotice({ words: ARRIVED_ELSEWHERE, tone: "info" })
     if (!data.tendies.some((one) => one.id === arrived.tendy)) return setNotice({ words: ARRIVED_GONE, tone: "info" })
     if (arrived.kind === "question") {
@@ -413,10 +417,11 @@ function Shell(props: ShellProps) {
       const ask = questions.length === 1 ? questions[0] : null
       if (ask) shows.want({ tendy: arrived.tendy, view: { kind: "question", ask: ask.id } })
     }
-    tabs.open(arrived.tendy === home.id ? HOME : { kind: "tendy", tendy: arrived.tendy })
+    openFromNotice(arrived.tendy)
   }, [arrived])
   const startingIn = starting === null ? null : (data.tendies.find((each) => each.id === starting.parent) ?? null)
   const draftingGarden = starting?.visible === true
+  const showingSettings = !draftingGarden && (layout === "panes" ? panesOf(tabs.tabs.workspace.panes).some((leaf) => leaf.active.kind === "settings") : tabs.tabs.active.kind === "settings")
   const draftTitle = starting?.name.trim() || NEW_TENDY
 
   const said = (called: Answer | Refused | Waits): void => setRefusal(noticeOf(called))
@@ -454,12 +459,12 @@ function Shell(props: ShellProps) {
             quiet={(ask) => !calling.has(ask.id)}
             connected={lost === null}
             nameOf={(tendy) => nameIn(data, tendy)}
-            inView={new Set(panesOf(tabs.tabs.workspace.panes).flatMap((leaf) => shownTendy(leaf.active, home.id)))}
+            inView={new Set(draftingGarden ? [] : panesOf(tabs.tabs.workspace.panes).flatMap((leaf) => shownTendy(leaf.active, home.id)))}
             notifier={alerts.notifier}
             focus={alertFocus}
             still={leaves.still()}
-            onOpenTendy={(tendy) => tabs.open(tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy })}
-            onOpenAll={() => tabs.open({ kind: "home" })}
+            onOpenTendy={openFromNotice}
+            onOpenAll={() => openFromNotice(home.id)}
           />
         )}
       </>
@@ -795,10 +800,7 @@ function Shell(props: ShellProps) {
       return null
     }
     const tendy = outcome.kind === "answer" ? startedBy(outcome.answer) : null
-    if (tendy === null) {
-      setRefusal("The daemon did not name the Tendy it started.")
-      return null
-    }
+    if (tendy === null) return { words: "Tend could not confirm the new garden. Check the sidebar before trying again.", tone: "error" }
     tabs.openStarted(tendy, name ?? NEW_TENDY)
     const where = nameIn(data, parent.id)
     offer({ words: name === null ? `Started a Tendy in ${where}.` : `Started ${name} in ${where}.`, tone: "info" }, { kind: "callBack", tendy })
@@ -808,14 +810,14 @@ function Shell(props: ShellProps) {
   const start = (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null, draft: Draft): void => {
     if (startInFlight.current) return
     startInFlight.current = true
-    setStarting((now) => now === null ? null : { ...now, busy: true })
+    setStarting((now) => now === null ? null : { ...now, pending: draft })
     void asked(
       () => started(parent, role, name, brief, machine, route, repository),
       (notice) => notice,
       (why): Notice => ({ words: `Nothing was started: ${FAILED}: ${why}`, tone: "error" }),
     ).then((notice) => {
       startInFlight.current = false
-      setStarting((now) => notice === null || now === null ? null : { ...now, unstarted: { draft, notice }, busy: false })
+      setStarting((now) => notice === null || now === null ? null : { ...now, unstarted: { draft, notice }, pending: null })
     })
   }
 
@@ -886,9 +888,12 @@ function Shell(props: ShellProps) {
 
   const draftPage = (): ReactNode => {
     if (starting === null) return null
-    if (starting.busy) return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-paper">
-        <p role="status" aria-label={`Starting ${draftTitle}`} className="text-pane-title font-semibold">{`Starting ${draftTitle}…`}</p>
+    if (starting.pending !== null) return (
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-paper px-5 py-6">
+        <div className="mx-auto my-auto flex w-full max-w-reading flex-col gap-5">
+          <p role="status" aria-label={`Starting ${draftTitle}`} className="m-0 text-center text-pane-title font-semibold wrap-anywhere">{`Starting ${draftTitle}…`}</p>
+          <p className="m-0 rounded-card border border-line bg-surface px-5 py-4 text-prose whitespace-pre-wrap wrap-anywhere">{starting.pending.brief}</p>
+        </div>
       </div>
     )
     if (startingIn === null) return (
@@ -898,59 +903,59 @@ function Shell(props: ShellProps) {
       </div>
     )
     return (
-        <SpawnComposer
-          location={{
-            parent: startingIn.id,
-            options: data.tendies.filter((one) => isListed(one) && !isBackyard(data, one.id)).map((one) => ({ value: one.id, label: nameIn(data, one.id) })),
-            change: (parent) => setStarting({ ...starting, parent, unstarted: null }),
-          }}
-          onName={(name) => setStarting((held) => held === null ? null : { ...held, name })}
-          onHide={hideDraft}
-          garden={startingIn.id === home.id ? HOME_NAME : startingIn.name}
-          rolesOf={(machine) => offeredOn(data, machine)}
-          machines={machineChoices(data, now)}
-          machine={startingIn.machine}
-          unstarted={starting?.unstarted ?? null}
-          readPicks={readStartPicks}
-          host={pickerHostOf(client.call)}
-          repositoryOf={(on) => spawnRepositoryOf(data, startingIn.id, on)}
-          foldersOn={(machine) => foldersOnMachine(client.call, machine, machineWords(machine))}
-          onSettings={() => {
-            hideDraft()
-            programsOf(startingIn.id)
-          }}
-          onStart={(role, name, brief, machine, route, repository, draft) => start(startingIn, role, name, brief, machine, route, repository, draft)}
-          onCancel={() => setStarting(null)}
-        />
+      <SpawnComposer
+        location={{
+          parent: startingIn.id,
+          options: data.tendies.filter((one) => isListed(one) && !isBackyard(data, one.id)).map((one) => ({ value: one.id, label: nameIn(data, one.id) })),
+          change: (parent) => setStarting({ ...starting, parent, unstarted: null }),
+        }}
+        onName={(name) => setStarting((held) => held === null ? null : { ...held, name })}
+        onHide={hideDraft}
+        garden={startingIn.id === home.id ? HOME_NAME : startingIn.name}
+        rolesOf={(machine) => offeredOn(data, machine)}
+        machines={machineChoices(data, now)}
+        machine={startingIn.machine}
+        unstarted={starting.unstarted}
+        readPicks={readStartPicks}
+        host={pickerHostOf(client.call)}
+        repositoryOf={(on) => spawnRepositoryOf(data, startingIn.id, on)}
+        foldersOn={(machine) => foldersOnMachine(client.call, machine, machineWords(machine))}
+        onSettings={() => {
+          hideDraft()
+          programsOf(startingIn.id)
+        }}
+        onStart={(role, name, brief, machine, route, repository, draft) => start(startingIn, role, name, brief, machine, route, repository, draft)}
+        onCancel={() => setStarting(null)}
+      />
     )
   }
   const gardens = (): ReactNode => (
     <>
       <div className={draftingGarden ? "hidden" : "contents"} hidden={draftingGarden}>
-                <GardenShell
-                  layout={layout}
-                  held={tabs}
-                  drawnOf={tabDrawn}
-                  presses={presses}
-                  onWindow={openWindow}
-                  onNotice={setRefusal}
-                  stepOf={stepOf}
-                  onCommand={(order) => command(order, null)}
-                  steps={steps}
-                  ended={(tendy, gone) => (
-                    <EndedOr
-                      key={tendy}
-                      client={client}
-                      tendy={tendy}
-                      gone={gone}
-                      shown={(line) => (
-                        <div role="tabpanel" aria-label={line.name} className="flex min-h-0 flex-1 flex-col">
-                          <EndedTalk client={client} line={line} data={data} now={now} viewer={viewer} onRestore={() => restoreFrom(line.id, line.name, () => {})} onAct={onAct} />
-                        </div>
-                      )}
-                    />
-                  )}
-                />
+        <GardenShell
+          layout={layout}
+          held={tabs}
+          drawnOf={tabDrawn}
+          presses={presses}
+          onWindow={openWindow}
+          onNotice={setRefusal}
+          stepOf={stepOf}
+          onCommand={(order) => command(order, null)}
+          steps={steps}
+          ended={(tendy, gone) => (
+            <EndedOr
+              key={tendy}
+              client={client}
+              tendy={tendy}
+              gone={gone}
+              shown={(line) => (
+                <div role="tabpanel" aria-label={line.name} className="flex min-h-0 flex-1 flex-col">
+                  <EndedTalk client={client} line={line} data={data} now={now} viewer={viewer} onRestore={() => restoreFrom(line.id, line.name, () => {})} onAct={onAct} />
+                </div>
+              )}
+            />
+          )}
+        />
       </div>
       <div className={draftingGarden ? "flex min-h-0 min-w-0 flex-1 flex-col" : "hidden"} hidden={!draftingGarden}>
         {draftPage()}
@@ -965,22 +970,22 @@ function Shell(props: ShellProps) {
     <WindowGiven window={windowPorts}>
     <div className={cx("relative flex h-full flex-col", layout === "panes" ? "" : SAFE_EDGES)} data-app="">
       <AboveTheFrame at={layout === "panes" ? "in the strip" : "in the page"}>
-        {updates === null ? null : (
+        {updates === null || showingSettings ? null : (
           <Guard name="The update line" given={[updates]} failing={IN_PLACE}>
             <UpdateSlot port={updates} daemon="up" />
           </Guard>
         )}
         {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={offered.reconnectMachines ? redial : null} signIn={offered.signInMachines ? (machine) => machineSignInCalls(client.call, machine) : null} onRefuse={setRefusal} /> : null}
       </AboveTheFrame>
-          <GardenDraft.Provider value={offered.startTendies ? {
-            open: () => openDraft(home.id),
-            draft: starting === null ? null : { title: draftTitle, busy: starting.busy, visible: starting.visible },
-          } : null}>
-            <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">
-              <Surface text={frame} ports={drawnOf("tend", { data, now, here: onScreen, inView }, NOTHING_TOLD, { ...seats, outlet: gardens }, IN_THE_WINDOW, NOTHING_COVERED, { kind: "shared", acts: frameActs, state: frameState }, frameListing, NO_SETTINGS)} />
-            </div>
-          </GardenDraft.Provider>
-            <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} outside={outside} notice={setNotice} opensFiles={offered.openFiles} />} />
+      <GardenDraft.Provider value={offered.startTendies ? {
+        open: () => openDraft(home.id),
+        draft: starting === null ? null : { title: draftTitle, busy: starting.pending !== null, visible: starting.visible },
+      } : null}>
+        <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">
+          <Surface text={frame} ports={drawnOf("tend", { data, now, here: onScreen, inView }, NOTHING_TOLD, { ...seats, outlet: gardens }, IN_THE_WINDOW, NOTHING_COVERED, { kind: "shared", acts: frameActs, state: frameState }, frameListing, NO_SETTINGS)} />
+        </div>
+      </GardenDraft.Provider>
+      <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} outside={outside} notice={setNotice} opensFiles={offered.openFiles} />} />
       {jumping === null ? null : (
         <JumpPalette
           platform={platform}

@@ -107,6 +107,13 @@ test("with nothing kept the bubble is open at reading size only on wide panes, a
   ]).toEqual([{ ...CLOSED, open: true }, { ...CLOSED, open: true }, CLOSED, CLOSED, CLOSED, true])
 })
 
+test("the last exchange has room for the header and composer even in a short desktop pane", () => {
+  const pane = { width: 680, height: 560 }
+  const first = stepOf({ open: true, width: 400 / 648, height: 0 }, pane).to
+  expect(pixelsOf(first, pane).height).toBeGreaterThanOrEqual(256)
+  expect(pixelsOf(stepOf(first, pane).to, pane).height).toBeGreaterThan(256)
+})
+
 test("on a moderately wide pane the step press skips a step that would change the bubble by less than 24 px", () => {
   const pane = { width: 760, height: 700 }
   const reading = { ...CLOSED, open: true }

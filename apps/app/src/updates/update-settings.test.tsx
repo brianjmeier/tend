@@ -7,6 +7,9 @@ import { manualClock } from "../../../../packages/world/src/fake"
 import { BUILDS_EVERY_MS, BuildsGate, UpdateSettings, UpdateSlot } from "./update-settings"
 import type { Builds, UpdateSnapshot, UpdatesPort } from "./updates"
 import { pressClass } from "../kit/primitives"
+import { mountedWith, NOWHERE_OUTSIDE } from "../../test-support/garden-app-harness"
+import { WINDOW_REACH } from "../kit/offered"
+import { openingOf } from "../shell/tabs"
 
 afterEach(cleanup)
 
@@ -140,22 +143,17 @@ test("the board's slot shows the row's words and stays empty while nothing waits
 test("a failed download offers one Retry: the Updates row's while Settings shows it, the board's slot's once Settings is gone", async () => {
   const failedDownload: UpdateSnapshot = { ...idle, phase: "failed", token: null, message: "Could not download alpha.86: the connection dropped." }
   const world = fixture(failedDownload)
-  const both = (settings: boolean) => (
-    <>
-      <UpdateSlot port={world.port} daemon="up" />
-      {settings ? <UpdateSettings port={world.port} machines={null} /> : null}
-    </>
-  )
-  const view = render(both(true))
+  const opening = openingOf([{ kind: "settings" }], { kind: "settings" })
+  const { view } = mountedWith({}, opening, { runs: [] }, world.port, "other", WINDOW_REACH, NOWHERE_OUTSIDE)
   await view.findByText("Tend alpha.85")
-  await waitFor(() => expect(view.getAllByRole("button", { name: "Retry" })).toHaveLength(1))
-  const updates = view.getByRole("region", { name: "Updates" })
+  expect(view.getAllByRole("button", { name: "Retry" })).toHaveLength(1)
+  const updates = view.getByRole("tabpanel", { name: "Settings" })
   expect([within(updates).getAllByRole("button", { name: "Retry" }).length, view.queryByRole("status", { name: "Update" }), view.getAllByText(failedDownload.message!).length]).toEqual([1, null, 1])
   expect(within(updates).getByRole("button", { name: "Retry" }).className).toBe(pressClass("primary"))
   fireEvent.click(view.getByRole("button", { name: "Retry" }))
   await waitFor(() => expect(world.calls).toEqual(["retry"]))
   world.emit(failedDownload)
-  view.rerender(both(false))
+  fireEvent.click(view.getByRole("button", { name: "Close Settings" }))
   const slot = await view.findByRole("status", { name: "Update" })
   expect([within(slot).getAllByRole("button", { name: "Retry" }).length, view.getAllByRole("button", { name: "Retry" }).length]).toEqual([1, 1])
 })

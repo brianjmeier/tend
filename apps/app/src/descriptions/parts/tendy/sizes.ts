@@ -18,6 +18,8 @@ export const GAP_PX = 8
 
 const COMPOSER_PX = 400
 
+const LAST_EXCHANGE_PX = 256
+
 const SIDE_ROOM_WIDTH = 600
 
 const SIDE_ROOM_HEIGHT = 360
@@ -66,7 +68,7 @@ const stepsIn = (pane: Size): readonly Share[] => {
   const reading = clamp(Math.max(COMPOSER_PX, room.width / 3) / room.width)
   return [
     { width: composer, height: 0 },
-    { width: composer, height: 0.4 },
+    { width: composer, height: Math.max(0.4, shareOf(LAST_EXCHANGE_PX, room.height)) },
     { width: reading, height: 1 },
     { width: Math.max(reading, 2 / 3), height: 1 },
     { width: 1, height: 1 },
