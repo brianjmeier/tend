@@ -82,6 +82,7 @@ import { placer } from "../../../packages/tend/src/place"
 import { ASKED, claimOf, claimed, doorOf, handOf, madeBy, procedure, reading, serve, type Caller, type Handler, type Read as Answered } from "./serve/index"
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
+import { firstHome } from "./settings/first-home"
 import { chosenHere, declarationsOf, settingsOn, type Chosen as SettingChosen, type Declarations, type Moved, type SecretStore } from "./settings/index"
 import { SNOOZE_AT_ONCE, SNOOZE_AT_ONCE_SETTING, atOnceOf, type AtOnce, SNOOZE_ROLE, SNOOZE_ROLE_SETTING, snoozeRoleOf, APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying, type SecretCarrier } from "./mcp-proxy/index"
@@ -1342,6 +1343,17 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("tendies.stopMove", "app", (input, _as, signal) => moves.stop(input.choice, signal)),
       procedure("tendies.claimHome", "app", () => moves.claim()),
       procedure("tendies.startHome", "app", (input, as) => fencedStart(async () => {
+        if ("program" in input) {
+          if (here.kind !== "dialing") return refused("invalid", "Start Home with a program on the computer you are using.")
+          const found = await programsFound(adapters, world.files, world.env.var("PATH"))
+          const prepared = firstHome(found, input.program)
+          if (prepared.kind === "refused") return refused("invalid", prepared.why)
+          const answer = await roster.startHome(prepared.home, handOf(as))
+          const id = startedBy(answer)
+          if (id === null) return answer
+          const ready = await roster.wake(id)
+          return ready.kind === "awake" ? answer : doneAll({ started: id, launchFailure: ready.why })
+        }
         const started = await roster.startHome(input.machine, handOf(as))
         return started.kind === "done" ? lettingThrough(started) : started
       })),

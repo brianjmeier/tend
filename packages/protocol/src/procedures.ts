@@ -164,9 +164,15 @@ const START_SAYS = "Starts a Tendy wearing the role named, with the brief you wr
 const heldInput = struct<NoInput>({})
 const MACHINES_SAYS = "The machines the person has linked, each by the name the person reads it by: whether it answers now, as answers with the repositories it holds as held, or silent with why; and yours true for the one you run on. machine is what garden.start takes for it. A garden stands on the machine that holds the repository its work names: read this before you start one, and start it there, asking nothing. When two machines hold that repository and nothing the person said picks one, or no machine holds it, start nothing and choose nothing: raise one ask that says what each machine holds. No machine is ever left out."
 
-export type HomeStart = { readonly machine: string }
+type PlacedHome = { readonly machine: string }
+type LocalHome = { readonly machine: "local"; readonly program: string }
+export type HomeStart = PlacedHome | LocalHome
 
-export const homeStart = struct<HomeStart>({ machine: text })
+const placedHome = struct<PlacedHome>({ machine: text })
+const localHome = struct<LocalHome>({ machine: words(["local"]), program: text })
+export const homeStart: Decoder<HomeStart> = {
+  decode: (value, where, refuse) => (isRecord(value) && Object.hasOwn(value, "program") ? localHome : placedHome).decode(value, where, refuse),
+}
 
 export type HomeMove = { readonly machine: string }
 
