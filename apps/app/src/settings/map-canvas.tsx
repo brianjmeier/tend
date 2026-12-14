@@ -1,7 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useState, type ReactNode } from "react"
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useState, type ReactNode } from "react"
 
 import type { CardId, Place } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "../kit/icons"
+import { Tip } from "../kit/tip"
 import { following } from "../kit/follow"
 import type { Measure } from "../kit/measure"
 import { MenuPress, type MenuEntry } from "../kit/menu"
@@ -29,7 +30,7 @@ export type Drawing = { readonly name: string; readonly start: CardId | null; re
 
 export type DrawActs = { readonly place: (id: CardId, at: Place) => void; readonly connect: (from: CardId, to: CardId) => void } | null
 
-const CARD_BOX = "flex min-h-[52px] items-center rounded-press border px-2 py-1.5"
+const CARD_BOX = "flex min-h-[52px] min-w-0 items-center rounded-press border px-2.5 py-2"
 
 const padOf = (drawing: Drawing): number => (drawing.start === null ? WELL_PAD : START_PAD)
 
@@ -261,6 +262,52 @@ function MapCanvas({ drawing, width, acts, measure }: { readonly drawing: Drawin
   )
 }
 
+export const isSequence = ({ cards, lines, start }: Drawing): boolean => {
+  const first = cards[0]
+  if (first === undefined || first.id !== start || cards.length < 2 || lines.length !== cards.length - 1) return false
+  const next = new Map(lines.map((line) => [line.from, line.to]))
+  return cards.slice(1).every((card, at) => next.get(cards[at]!.id) === card.id)
+}
+
+function StepArrow({ line, across }: { readonly line: CanvasLine; readonly across: boolean }) {
+  const arrow = <Icon name={across ? "right" : "down"} size={16} />
+  const look = cx("flex shrink-0 items-center justify-center", across ? "w-11" : "h-8 touch:min-h-11", lineTone(line))
+  if (line.open === null) return <span data-line="" aria-hidden="true" className={look}>{arrow}</span>
+  return (
+    <Tip text={line.press} keys={null}>
+      <button type="button" data-line="" data-line-press="" aria-label={line.press} onClick={line.open} className={cx(look, "cursor-pointer rounded-press border-0 bg-transparent p-0 hover:bg-hover hover:text-ink", FOCUS_RING)}>
+        {arrow}
+      </button>
+    </Tip>
+  )
+}
+
+function MapOrder({ drawing, width }: { readonly drawing: Drawing; readonly width: number }) {
+  const across = width >= drawing.cards.length * CARD_WIDTH + drawing.lines.length * 44
+  const outgoing = new Map(drawing.lines.map((line) => [line.from, line]))
+  return (
+    <div role="group" aria-label={`Fallback map ${drawing.name}`} className={cx("flex min-w-0", !across && "flex-col")}>
+      {drawing.cards.map((card) => {
+        const next = outgoing.get(card.id)
+        const first = card.id === drawing.start
+        return (
+          <Fragment key={card.id}>
+            <div data-card-at={card.id} className={cx("relative flex min-w-0", across && "flex-1", first && "[&>[aria-describedby]]:border-accent [&>[aria-describedby]]:bg-accent-wash")}>
+              <CardPress drawing={drawing} card={card} move={null} />
+              {first ? (
+                <span data-starts="" aria-hidden="true" className="pointer-events-none absolute -top-1.5 -left-1.5 flex size-4 items-center justify-center rounded-full bg-accent text-accent-foreground">
+                  <Icon name="play" size={10} />
+                </span>
+              ) : null}
+            </div>
+            {next === undefined ? null : <StepArrow line={next} across={across} />}
+          </Fragment>
+        )
+      })}
+    </div>
+  )
+}
+
 function MapList({ drawing }: { readonly drawing: Drawing }) {
   return (
     <ol data-map-list="" aria-label={`Fallback map ${drawing.name}`} className="m-0 flex list-none flex-col gap-2 p-0">
@@ -302,11 +349,19 @@ const WELL = "min-w-0 rounded-row bg-paper bg-[radial-gradient(var(--color-line)
 
 const fits = (drawing: Drawing, width: number): boolean => width - padOf(drawing) - WELL_PAD >= layout(drawing.cards.map((card) => ({ id: card.id, at: card.at })), linesOf(drawing), 0, null, measuredOf(UNMEASURED)).width
 
-export function MapDrawing({ drawing, acts, measure }: { readonly drawing: Drawing; readonly acts: DrawActs; readonly measure: Measure }) {
+export type MapView = "auto" | "order" | "map"
+
+export function MapDrawing({ drawing, acts, measure, view }: { readonly drawing: Drawing; readonly acts: DrawActs; readonly measure: Measure; readonly view: MapView }) {
   const { ref, width } = useWidth(measure)
+  if (view === "order")
+    return (
+      <div ref={ref} data-map-order="" className="min-w-0">
+        <MapOrder drawing={drawing} width={width} />
+      </div>
+    )
   return (
     <div ref={ref} data-canvas-well="" className={WELL}>
-      {fits(drawing, width) ? (
+      {view === "map" || fits(drawing, width) ? (
         <MapCanvas drawing={drawing} width={width - padOf(drawing) - WELL_PAD} acts={acts} measure={measure} />
       ) : (
         <div style={{ padding: WELL_PAD }}>

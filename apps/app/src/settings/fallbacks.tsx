@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react"
 
 import { accountCardWords, accountNamed, appliesClash, bannedPick, repeatsNearer, CONDITION_WORDS, credentialWords, duplicateMap, duplicateWords, LadderName, LIMIT_KINDS, MAP_KIND_WORDS, modelOfTarget, modelRunBy, sameTarget, SettingId, sameCredential, securityMoveOf, targetOf, type CardId, type Effort, type Json, type MapApplies, type ModelTarget, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type RoleInfo, type TendyId, roleNameOf, sameJson, type AppliesNamer } from "../../../../packages/protocol/src/index"
 import { machineHeadingOf } from "../../../../packages/view/src/machines"
@@ -50,10 +50,12 @@ import {
 } from "./fallback-map"
 import { Opener, useFocusBack } from "./focus-back"
 import { allPicks, type MachinePicks } from "./machine-picks"
-import { MapDrawing, type CanvasCard, type CanvasLine, type DrawActs, type Drawing } from "./map-canvas"
+import { isSequence, MapDrawing, type CanvasCard, type CanvasLine, type DrawActs, type Drawing, type MapView } from "./map-canvas"
 import { Eyebrow } from "./group"
 import { Note } from "./note"
 import { GlyphPress } from "../kit/glyph-press"
+
+export const FallbackView = createContext<"auto" | "order">("auto")
 
 export const MODELS_LADDERS = SettingId.spelled("models.ladders")
 
@@ -146,7 +148,7 @@ const everyModel = (program: ProgramName, entries: readonly PickEntry[]): readon
 
 const TITLE = "flex w-full min-w-0 items-center gap-1 text-meta font-semibold text-ink"
 
-const FACT = "text-fact text-muted [overflow-wrap:anywhere]"
+const FACT = "text-meta text-muted [overflow-wrap:anywhere]"
 
 function Meta({ said, reasons, proposed }: { readonly said: readonly string[]; readonly reasons: readonly Reason[]; readonly proposed: boolean }) {
   const marked = proposed ? <span className="font-medium text-board-accent">{reasons.length === 0 && said.length === 0 ? "proposed" : " · proposed"}</span> : null
@@ -182,7 +184,7 @@ function AccountFace({ card, seen, models, reasons, proposed }: { readonly card:
   const missing = missingAccounts(card.program, card.credential, seen.held, seen.machines)
   const runs = runsOf(card, models, seen.entries)
   return (
-    <span className="flex min-w-0 flex-col items-start text-left">
+    <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
       <span data-card-title="" className={TITLE}>
         <ProgramMark kind={kindIn(seen.entries, card.program)} size={12} />
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{accountTitle(card, seen)}</span>
@@ -219,7 +221,7 @@ function ModelFace({ card, seen, reasons, proposed }: { readonly card: ShownMode
   const banned = bannedOn(card.target, seen.picks)
   const said = [...(servedBy.length === 0 ? [] : [servedBy.map((one) => one.name).join(", ")]), ...(card.effort === null ? [] : [card.effort])]
   return (
-    <span className="flex min-w-0 flex-col items-start text-left">
+    <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
       <span data-card-title="" className={TITLE}>
         {marks.length === 0 ? null : (
           <span data-card-marks="" className="flex flex-none items-center gap-0.5">
@@ -707,6 +709,8 @@ const lowered = (words: string): string => `${words.charAt(0).toLowerCase()}${wo
 
 function MapRow({ row, shared, offers, picker, measure, seen, save }: RowProps) {
   const { map, at, before } = row
+  const view = useContext(FallbackView)
+  const [expanded, setExpanded] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
   const root = useRef<HTMLLIElement>(null)
@@ -908,34 +912,54 @@ function MapRow({ row, shared, offers, picker, measure, seen, save }: RowProps) 
     if (map.kind === "accounts" && !chains.some((chain) => chain.label !== null && chain.entries.some((entry) => entry.on))) return null
     return (
       <span data-map-add="" className="flex">
-        <GlyphPress glyph="plus" words={ADD_CARD_WORDS[map.kind]} keys={null} look="row" current={false} disabled={false} onPress={() => setPanel(map.kind === "models" ? { kind: "model", card: null } : { kind: "account", card: null, chain: "" })} />
+        <GlyphPress glyph="plus" words={ADD_CARD_WORDS[map.kind]} keys={null} look="action" current={false} disabled={false} onPress={() => setPanel(map.kind === "models" ? { kind: "model", card: null } : { kind: "account", card: null, chain: "" })} />
       </span>
     )
+  }
+  const tidyMap = (): void => {
+    setExpanded(true)
+    void written(tidied())
   }
   const mapMenu: readonly MenuEntry[] = [
     { kind: "glyph", label: "Rename…", icon: "pencil", onSelect: () => setPanel({ kind: "rename" }) },
     { kind: "glyph", label: "Applies to…", icon: "users", onSelect: () => setPanel({ kind: "applies" }) },
-    ...(map.cards.length < 2 ? [] : [{ kind: "glyph", label: "Tidy", icon: "shapes", onSelect: () => void written(tidied()) } as const]),
+    ...(map.cards.length < 2 ? [] : [{ kind: "glyph", label: "Tidy", icon: "shapes", onSelect: tidyMap } as const]),
     { kind: "danger", label: "Remove…", icon: "trash", onSelect: () => (map.cards.length === 0 ? void written(null) : setPanel({ kind: "remove" })) },
   ]
-  const chained = drawnChains.flatMap((chain) => {
+  const viewOf = (drawing: Drawing): MapView => {
+    if (view !== "order" || before.kind === "held" || !isSequence(drawing)) return "auto"
+    return expanded ? "map" : "order"
+  }
+  const drawings = drawnChains.map((chain) => {
     const sub = chainOf(map, chain)
-    return sub.cards.length > 1 ? sub.cards.map((card) => ({ card: card.id, restores: restoreOf(sub, card.id).length > 0 })) : []
+    const lift = liftOf(sub)
+    const drawing = drawingOf(sub, lift)
+    return { chain, lift, drawing, mode: viewOf(drawing) }
   })
+  const canOrder = drawings.some(({ mode }) => mode !== "auto")
+  const chained = drawings.flatMap(({ drawing }) => drawing.cards.length > 1 ? drawing.cards.map((card) => ({ card: card.id, restores: card.restore.length > 0 })) : [])
   const free = map.kind === "accounts" ? freeWords(chained.filter((one) => one.restores).map((one) => words(one.card)), chained.length) : null
   return (
-    <li ref={root} data-fallback-map={map.name} data-kind={map.kind} aria-labelledby={heading} className="flex min-w-0 flex-col gap-1.5 row-inset">
-      <div className="flex min-h-7 min-w-0 items-center gap-2">
-        <div className="min-w-0 flex-1">
+    <li ref={root} data-fallback-map={map.name} data-kind={map.kind} aria-labelledby={heading} className="flex min-w-0 flex-col gap-3 border-b border-line py-4 row-inset">
+      <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-[1_1_9rem]">
           <Eyebrow level="h4" id={heading} name={shared ? `${headingOf(map, offers)} · ${map.name}` : headingOf(map, offers)} note={null} press={null} />
         </div>
         <SourceChip mark={row.keptAbove} />
-        {addPress()}
-        {editable ? (
-          <span data-map-menu="" className="flex">
-            <MenuButton items={mapMenu} label={`Change ${map.name}`} width={220} disabled={false} />
-          </span>
-        ) : null}
+        <div className="ml-auto flex items-center gap-1">
+          {canOrder && editable ? (
+            <button type="button" className={pressClass("quiet")} aria-label={`Show ${expanded ? "order" : "map"} for ${map.name}`} onClick={() => setExpanded(!expanded)}>
+              <Icon name={expanded ? "list" : "shapes"} size={14} />
+              {expanded ? "Order" : "Map"}
+            </button>
+          ) : null}
+          {addPress()}
+          {editable ? (
+            <span data-map-menu="" className="flex">
+              <MenuButton items={mapMenu} label={`Change ${map.name}`} width={220} disabled={false} />
+            </span>
+          ) : null}
+        </div>
       </div>
       {changer}
       {adder}
@@ -944,14 +968,12 @@ function MapRow({ row, shared, offers, picker, measure, seen, save }: RowProps) 
       {row.clash === null ? null : <Note notice={{ tone: "error", words: row.clash }} />}
       {row.inexact === null ? null : <Note notice={{ tone: "info", words: `Read from the old fallback list ${map.name}: ${row.inexact}. Check it.` }} />}
       {row.apart === 0 ? null : <Note notice={{ tone: "info", words: apartWords(map.name, row.apart) }} />}
-      {drawnChains.map((chain) => {
-        const sub = chainOf(map, chain)
-        const lift = liftOf(sub)
+      {drawings.map(({ chain, drawing, lift, mode }) => {
         const acts: DrawActs = editable ? { place: (id, place) => void written(placeCard(map, id, { x: place.x, y: place.y + lift })), connect: (from, to) => connect(from, to) } : null
         return (
           <section key={chain.key} data-chain={chain.key} aria-label={chain.label ?? map.name} className="flex min-w-0 flex-col gap-1.5">
             {chain.label === null || drawnChains.length < 2 ? null : <p className="m-0 text-meta font-medium text-muted">{machineHeadingOf(chain.label)}</p>}
-            <MapDrawing drawing={drawingOf(sub, lift)} acts={acts} measure={measure} />
+            <MapDrawing drawing={drawing} view={mode} acts={acts} measure={measure} />
             {panelIn(chain)}
           </section>
         )
@@ -1125,7 +1147,7 @@ const rowKey = (row: MapRowData): string => `${row.map.kind} ${placeOf(row)} ${r
 function Group({ kind, rows, offers, picker, measure, seen, save }: { readonly kind: Kind; readonly rows: readonly MapRowData[]; readonly offers: MapOffers; readonly picker: PickerHost; readonly measure: Measure; readonly seen: Seen; readonly save: RowProps["save"] }) {
   const headings = rows.map((row) => headingOf(row.map, offers))
   return (
-    <ul aria-label={MAP_KIND_WORDS[kind]} className="m-0 flex list-none flex-col gap-4 p-0 py-3">
+    <ul aria-label={MAP_KIND_WORDS[kind]} className="m-0 flex list-none flex-col p-0">
       {rows.map((row, at) => (
         <MapRow key={rowKey(row)} row={row} shared={headings.filter((one) => one === headings[at]).length > 1} offers={offers} picker={picker} measure={measure} seen={seen} save={save} />
       ))}
@@ -1143,7 +1165,7 @@ function AddMaps({ offers, picker, seen, everythingTaken, add }: { readonly offe
   return (
     <div ref={root} data-map-adds="">
       {adding === null ? (
-        <div className="flex flex-wrap items-center gap-1 pb-2 row-inset">
+        <div className="flex flex-wrap items-center gap-2 py-4 row-inset">
           {(["accounts", "models"] as const).map((kind) => (
             <Opener key={kind} name={kind}>
               <Press kind="quiet" icon="plus" onClick={() => setAdding(kind)}>

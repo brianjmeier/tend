@@ -225,6 +225,7 @@ export function ListRow({ listed, control, state, at }: { readonly listed: Liste
   return (
     <div data-setting={setting.id}>
       <ListRows
+        actions={setting.id === SAFETY_RULES && at.marks === "home" ? <ImportRules own={(listed.items ?? []).filter((item) => isHere(item.from, at.here)).length} onImport={(value) => state.save(setting, value)} /> : null}
         label={setting.label}
         titledBy={control.titledBy}
         shows={control.shows}
@@ -237,7 +238,6 @@ export function ListRow({ listed, control, state, at }: { readonly listed: Liste
         write={(own) => void state.write(setting, ownEdit(own))}
         save={(own) => state.save(setting, own)}
       />
-      {setting.id === SAFETY_RULES && at.marks === "home" ? <ImportRules own={(listed.items ?? []).filter((item) => isHere(item.from, at.here)).length} onImport={(value) => state.save(setting, value)} /> : null}
       {replaced === null ? null : <p className="m-0 pb-1 text-meta text-muted">{replaced}</p>}
       {adds === null ? null : <p className="m-0 pb-1 text-meta text-muted">{adds}</p>}
       <RowNote setting={setting} state={state} />

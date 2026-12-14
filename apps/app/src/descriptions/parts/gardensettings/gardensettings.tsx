@@ -40,28 +40,34 @@ function Listed({ settings, name, children }: { readonly settings: DeclaredState
 
 type Divided = "by toolkit" | "plain"
 
-function GroupedRows({ listed, row, divided }: { readonly listed: readonly ListedSetting[]; readonly row: RowOf; readonly divided: Divided }) {
+type Frame = "card" | "bare"
+
+function GroupedRows({ listed, row, divided, frame }: { readonly listed: readonly ListedSetting[]; readonly row: RowOf; readonly divided: Divided; readonly frame: Frame }) {
   const groups = tendFirst(groupsOf(listed.filter((one) => !standsApart(one))))
   const named = divided === "by toolkit" && groups.length > 1
-  return groups.map((group) => (
-    <section key={group.name} aria-label={group.name} data-setting-group={group.name}>
-      {named && group.name !== TENDS_OWN ? <CardDivider name={group.name} /> : null}
-      {group.listed.map((listed) => (
-        <Fragment key={listed.setting.id}>{row(listed)}</Fragment>
-      ))}
-    </section>
-  ))
+  const sections = groups.map((group) => {
+    const title = named && group.name !== TENDS_OWN
+    const rows = group.listed.map((listed) => <Fragment key={listed.setting.id}>{row(listed)}</Fragment>)
+    if (frame === "card" && named)
+      return (
+        <section key={group.name} aria-label={group.name} data-setting-group={group.name} className={GROUP}>
+          {title ? <h4 data-card-divider="" className="m-0 break-words text-row-title font-semibold text-muted">{group.name}</h4> : null}
+          <SettingsCard>{rows}</SettingsCard>
+        </section>
+      )
+    return (
+      <section key={group.name} aria-label={group.name} data-setting-group={group.name}>
+        {title ? <CardDivider name={group.name} /> : null}
+        {rows}
+      </section>
+    )
+  })
+  if (frame === "bare") return <div className="flex min-w-0 flex-col [&>section:last-child>*:last-child]:border-b-0">{sections}</div>
+  return named ? sections : <SettingsCard>{sections}</SettingsCard>
 }
 
 export function SettingRows({ settings, name, row }: { readonly settings: DeclaredState; readonly name: string; readonly row: RowOf }) {
   return <Listed settings={settings} name={name}>{(listed) => tendFirst(groupsOf(listed)).flatMap((group) => group.listed).map((one) => <Fragment key={one.setting.id}>{row(one)}</Fragment>)}</Listed>
-}
-
-type Frame = "card" | "bare"
-
-function Framed({ frame, children }: { readonly frame: Frame; readonly children: ReactNode }) {
-  if (frame === "card") return <SettingsCard>{children}</SettingsCard>
-  return <div className="flex min-w-0 flex-col [&>section:last-child>*:last-child]:border-b-0">{children}</div>
 }
 
 function SettingGroups({ settings, name, row, divided, frame }: { readonly settings: DeclaredState; readonly name: string; readonly row: RowOf; readonly divided: Divided; readonly frame: Frame }) {
@@ -70,9 +76,7 @@ function SettingGroups({ settings, name, row, divided, frame }: { readonly setti
       {(listed) => (
         <div className={GROUPS}>
           {listed.some((one) => !standsApart(one)) ? (
-            <Framed frame={frame}>
-              <GroupedRows listed={listed} row={row} divided={divided} />
-            </Framed>
+            <GroupedRows listed={listed} row={row} divided={divided} frame={frame} />
           ) : null}
           {listed.filter(standsApart).map((one) => (
             <Group key={one.setting.id} level="h4" name={one.setting.label} note={null}>

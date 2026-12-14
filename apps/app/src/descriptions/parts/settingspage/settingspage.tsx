@@ -12,10 +12,11 @@ import { UpdatesSection } from "../../../../../../packages/kit/src/parts/updates
 import type { SettingId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { cx, Icon, type IconName } from "../../../kit/icons"
 import { useReach, type ThisPhone } from "../../../kit/offered"
-import { NAV_GLYPH, navGround, navRowClass } from "../../../kit/primitives"
+import { navRowClass } from "../../../kit/primitives"
 import { useShowsMore } from "../../../kit/shows-more"
 import { SearchBox } from "../../../kit/search-box"
 import { useTimers } from "../../../kit/timers"
+import { FallbackView } from "../../../settings/fallbacks"
 import { FindingContext, useFindingScope, useFindingTally } from "../../../settings/finding"
 import { ThisPhoneSection } from "../../../phone/this-phone"
 import { Eyebrow, GROUP, GROUPS, SettingsCard } from "../../../settings/group"
@@ -66,27 +67,25 @@ const inView = (scroll: Scroll, page: HTMLElement): NamedSection | null => {
 
 const LANDS = "scroll-mt-6 @max-[720px]/settings:scroll-mt-16 @max-[720px]/settings:touch:scroll-mt-19"
 
-const RAIL_COLUMN = "contents @min-[720px]/settings:block @min-[720px]/settings:border-r @min-[720px]/settings:border-line @min-[720px]/settings:pr-2 [grid-area:rail]"
+const RAIL_COLUMN = "contents @min-[720px]/settings:block [grid-area:rail]"
 
 const RAIL = cx(
   "sticky -top-6 z-[1] -mx-5 bg-ground px-5 py-1.5 [grid-area:rail]",
   "@min-[720px]/settings:top-0 @min-[720px]/settings:mx-0 @min-[720px]/settings:bg-transparent @min-[720px]/settings:p-0",
 )
 
-const RAIL_ROWS = "m-0 -mx-2 flex list-none gap-px overflow-x-auto scroll-px-8 px-0 py-0.5 shows-more-x [scrollbar-width:none] touch:-mx-3 @min-[720px]/settings:mx-0 @min-[720px]/settings:flex-col @min-[720px]/settings:overflow-visible @min-[720px]/settings:py-0"
+const RAIL_ROWS = "m-0 -mx-2 flex list-none gap-1 overflow-x-auto scroll-px-8 px-0 py-0.5 shows-more-x [scrollbar-width:none] touch:-mx-3 @min-[720px]/settings:mx-0 @min-[720px]/settings:flex-col @min-[720px]/settings:overflow-visible @min-[720px]/settings:py-0"
 
 const FRAMED = cx(
-  "grid grid-cols-[minmax(0,1fr)] gap-y-4 [grid-template-areas:'head'_'rail'_'body']",
-  "@min-[720px]/settings:grid-cols-[11rem_minmax(0,1fr)] @min-[720px]/settings:grid-rows-[auto_1fr] @min-[720px]/settings:gap-x-8 @min-[720px]/settings:[grid-template-areas:'rail_head'_'rail_body']",
+  "grid max-w-[1120px] grid-cols-[minmax(0,1fr)] gap-y-3 [grid-template-areas:'head'_'rail'_'body']",
+  "@min-[720px]/settings:grid-cols-[11rem_minmax(0,1fr)] @min-[720px]/settings:grid-rows-[auto_1fr] @min-[720px]/settings:gap-x-8 @min-[720px]/settings:gap-y-6 @min-[720px]/settings:[grid-template-areas:'rail_head'_'rail_body']",
 )
-
-const MEASURE = "min-w-0 @min-[780px]/settings:max-w-[780px]"
 
 export function SettingsSection({ kind, named, note, children }: { readonly kind: NamedSection; readonly named: "seen" | "unseen"; readonly note: string | null; readonly children: ReactNode }) {
   const heading = useId()
   const scope = useFindingScope()
   return (
-    <section aria-labelledby={heading} data-settings-section={kind} hidden={scope.hidden} className={cx("flex min-w-0 flex-col gap-1.5", LANDS)}>
+    <section aria-labelledby={heading} data-settings-section={kind} hidden={scope.hidden} className={cx(GROUP, LANDS)}>
       {named === "seen" ? (
         <Eyebrow level="h2" id={heading} name={sectionNamed(kind).words} note={note} press={null} />
       ) : (
@@ -111,18 +110,18 @@ function Rail({ sections, current, onGo }: { readonly sections: readonly NamedSe
   }, [current, scroll, row.seen])
   return (
     <div className={RAIL_COLUMN}>
-    <nav aria-label="Settings sections" className={RAIL}>
-      <ul ref={row.ref} className={RAIL_ROWS}>
-        {sections.map((kind) => (
-          <li key={kind} className="flex-none">
-            <button type="button" aria-current={kind === current ? "location" : undefined} className={cx(navRowClass("page"), navGround("page", kind === current))} onClick={() => onGo(kind)}>
-              <Icon name={sectionNamed(kind).icon} size={NAV_GLYPH} />
-              {sectionNamed(kind).words}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </nav>
+      <nav aria-label="Settings sections" className={RAIL}>
+        <ul ref={row.ref} className={RAIL_ROWS}>
+          {sections.map((kind) => (
+            <li key={kind} className="flex-none">
+              <button type="button" aria-current={kind === current ? "location" : undefined} className={cx(navRowClass("page"), "min-h-9 gap-2.5 px-3", kind === current ? "bg-selected font-semibold [&_svg]:text-accent-text" : "hover:bg-hover hover:text-ink")} onClick={() => onGo(kind)}>
+                <Icon name={sectionNamed(kind).icon} size={16} />
+                {sectionNamed(kind).words}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
     </div>
   )
 }
@@ -150,20 +149,20 @@ function FindField({ finding, onFind }: Find) {
     event.stopPropagation()
     onFind("")
   }
-  return <SearchBox label="Search settings" placeholder="Search settings" width="w-full @min-[720px]/settings:w-[240px]" value={finding} onChange={onFind} onKeyDown={cleared} />
+  return <SearchBox label="Search settings" placeholder="Search settings" width="w-full bg-card min-h-9 @min-[720px]/settings:w-[260px] touch:[&_input]:text-touch" value={finding} onChange={onFind} onKeyDown={cleared} />
 }
 
 function SettingsFrame({ title, sub, rail, watch, find, children }: { readonly title: string; readonly sub: string | null; readonly rail: ReactNode; readonly watch: Watch | null; readonly find: Find | null; readonly children: ReactNode }) {
   const touched = watch?.onTouched
   return (
     <div ref={watch?.page} data-settings="" className="relative min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings finds-settings" onScroll={watch?.onScroll} onWheel={touched} onTouchStart={touched} onPointerDown={touched} onKeyDown={touched}>
-      <div data-settings-top="" className={cx("scroll-mt-6", rail === null ? "flex flex-col gap-4" : FRAMED)}>
-        <div className={cx(MEASURE, "[grid-area:head]")}>
+      <div data-settings-top="" className={cx("mx-auto w-full scroll-mt-6", rail === null ? "flex max-w-reading flex-col gap-5" : FRAMED)}>
+        <div className="min-w-0 [grid-area:head]">
           <SettingsHead title={title} sub={sub} find={find === null ? null : <FindField {...find} />} />
         </div>
         {rail}
-        <div data-settings-measure="" className={cx(MEASURE, "flex flex-col gap-4 [grid-area:body]")}>
-          {children}
+        <div data-settings-measure="" className="flex min-w-0 flex-col gap-5 [grid-area:body]">
+          <FallbackView.Provider value="order">{children}</FallbackView.Provider>
         </div>
       </div>
     </div>

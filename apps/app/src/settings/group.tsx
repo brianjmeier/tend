@@ -1,12 +1,12 @@
 import { useId, type ReactNode } from "react"
 
-export const GROUP = "flex min-w-0 flex-col gap-1.5"
+export const GROUP = "flex min-w-0 flex-col gap-2"
 
-export const GROUPS = "flex min-w-0 flex-col gap-[18px]"
+export const GROUPS = "flex min-w-0 flex-col gap-6"
 
 export function SettingsCard({ children }: { readonly children: ReactNode }) {
   return (
-    <div data-settings-card="" className="min-w-0 overflow-hidden rounded-card border border-line bg-card rows-inset">
+    <div data-settings-card="" className="min-w-0 overflow-hidden rounded-card border border-line bg-card rows-inset phone:[--row-inset:0.875rem]">
       <div className="-mb-px">{children}</div>
     </div>
   )
@@ -15,12 +15,12 @@ export function SettingsCard({ children }: { readonly children: ReactNode }) {
 export function Eyebrow({ level, id, name, note, press }: { readonly level: "h2" | "h3" | "h4"; readonly id: string; readonly name: ReactNode; readonly note: string | null; readonly press: ReactNode }) {
   const Heading = level
   return (
-    <div className="flex min-w-0 items-baseline gap-3">
-      <Heading id={id} className={"m-0 min-w-0 flex-1 break-words text-eyebrow uppercase text-faint"}>
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+      <Heading id={id} className="m-0 min-w-0 flex-auto break-words text-pane-title font-semibold text-ink">
         {name}
       </Heading>
       {note === null ? null : (
-        <p data-heading-note="" className={"m-0 flex-none text-fact font-medium text-faint"}>
+        <p data-heading-note="" className="m-0 min-w-0 break-words text-meta text-muted">
           {note}
         </p>
       )}

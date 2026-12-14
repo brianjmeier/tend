@@ -507,6 +507,15 @@ describe("Home's settings, as they are declared", () => {
     expect(mark("gate.safety")).toBe("")
   })
 
+  test("groups each toolkit separately so adjacent settings have distinct cards and names", async () => {
+    await openHome(atHome([SAFETY, FOLDER, REPOSITORY, SOUND], ALWAYS).client)
+    const cardOf = (id: string) => row(id).closest("[data-settings-card]")
+    expect(cardOf(FOLDER.id)).toBe(cardOf(REPOSITORY.id))
+    expect(cardOf(FOLDER.id)).not.toBe(cardOf(SAFETY.id))
+    expect(cardOf(FOLDER.id)).not.toBe(cardOf(SOUND.id))
+    expect(within(section("Gardens")).getByRole("heading", { name: "Builder", level: 4 })).toBeDefined()
+  })
+
   test("a select shows the words it declares for each option, never the value it keeps", async () => {
     await openHome(atHome([SAFETY], ALWAYS).client)
     const choices = within(row("gate.safety")).getAllByRole("radio").map((radio) => radio.textContent)
@@ -1840,6 +1849,12 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
   const wideShown = (): readonly string[] => [...row("safety-rules.rules").querySelectorAll("[data-wide-allows] li")].map((one) => one.textContent ?? "")
   const wideGroups = (): readonly (readonly [string, readonly string[]])[] =>
     [...row("safety-rules.rules").querySelectorAll("[data-wide-allows] [data-wide-kind]")].map((group) => [group.querySelector("p")?.textContent ?? "", [...group.querySelectorAll("li")].map((one) => one.textContent ?? "")] as const)
+
+  test("the rules list keeps Import next to Add in the same header", async () => {
+    await opened()
+    const header = importPress()!.closest<HTMLElement>("[data-record-heading]")!
+    expect(within(header).getByRole("button", { name: "Add" })).toBeDefined()
+  })
 
   test("a picked file in the old shape shows what it holds and what it replaces, and only a second press writes it at Home", async () => {
     const home = await opened()

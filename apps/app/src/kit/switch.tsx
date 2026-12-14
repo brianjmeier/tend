@@ -6,15 +6,15 @@ export function Switch({ label, on, onFlip }: { readonly label: string; readonly
       checked={on}
       onCheckedChange={(next) => onFlip(next)}
       aria-label={label}
-      className="group relative inline-flex h-7 w-[30px] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 outline-none touch:min-h-11 touch:min-w-11 touch:rounded-press"
+      className="group relative inline-flex h-7 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 outline-none touch:min-h-11 touch:min-w-11 touch:rounded-press"
     >
       <span
         aria-hidden="true"
-        className="relative h-4 w-[30px] rounded-full bg-input-line touch:h-[26px] touch:w-11 transition-colors group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-accent group-data-checked:bg-accent motion-reduce:transition-none"
+        className="relative h-5 w-9 rounded-full bg-input-line touch:h-[26px] touch:w-11 transition-colors group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-accent group-data-checked:bg-accent motion-reduce:transition-none"
       >
         <BaseSwitch.Thumb
           aria-hidden="true"
-          className="absolute left-0.5 top-0.5 size-3 rounded-full bg-control-thumb shadow-thumb transition-transform data-checked:translate-x-3.5 touch:size-[22px] touch:data-checked:translate-x-[18px] motion-reduce:transition-none"
+          className="absolute left-0.5 top-0.5 size-4 rounded-full bg-control-thumb shadow-thumb transition-transform data-checked:translate-x-4 touch:size-[22px] touch:data-checked:translate-x-[18px] motion-reduce:transition-none"
         />
       </span>
     </BaseSwitch.Root>

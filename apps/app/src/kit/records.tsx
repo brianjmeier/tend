@@ -8,8 +8,6 @@ export type RecordMarks = { readonly [attribute: `data-${string}`]: string }
 
 const LINE = "flex min-h-[42px] touch:min-h-11 min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 py-[9px] text-row-title text-ink"
 
-export const UNDER_MARK = "row-inset-6.5"
-
 export function RecordLine({ marks, title, from, facts, ends, under, busy }: { readonly marks: RecordMarks; readonly title: ReactNode; readonly from: Mark | null; readonly facts: ReactNode; readonly ends: ReactNode; readonly under: ReactNode; readonly busy: boolean }) {
   return (
     <li data-list-item="" {...marks} aria-busy={busy} className="@container/record border-b border-line row-inset">
@@ -50,12 +48,14 @@ export function RecordOpen({ marks, children }: { readonly marks: RecordMarks; r
 export function Records({ name, mark, head, rows, empty }: { readonly name: string; readonly mark: ReactNode; readonly head: ReactNode; readonly rows: readonly ReactNode[]; readonly empty: string | null }) {
   return (
     <div data-records="" className="flex min-w-0 flex-col">
-      <div className={`${LINE} border-b border-line row-inset`}>
+      <div data-record-heading="" className="flex min-w-0 flex-wrap items-center gap-2 border-b border-line py-3 text-row-title text-ink row-inset">
         {mark}
-        <span className="min-w-[180px] flex-1 break-words font-semibold">{name}</span>
+        <div className="min-w-0 flex-[1_1_11rem] break-words">
+          <span className="font-medium">{name}</span>
+          {rows.length === 0 && empty !== null ? <p className="m-0 mt-0.5 text-meta text-muted">{empty}</p> : null}
+        </div>
         {head}
       </div>
-      {rows.length === 0 && empty !== null ? <p className={cx("m-0 border-b border-line py-2 text-meta text-muted", mark === null ? "row-inset" : UNDER_MARK)}>{empty}</p> : null}
       <ul aria-label={name} className={cx("m-0 list-none p-0", mark === null ? null : "[&>li]:row-inset-6.5")}>
         {rows}
       </ul>

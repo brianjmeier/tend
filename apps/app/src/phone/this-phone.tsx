@@ -7,7 +7,7 @@ import { Sprite } from "../face/sprite"
 import { cx, Icon } from "../kit/icons"
 import { pressClass } from "../kit/primitives"
 import { Switch } from "../kit/switch"
-import { FIELD, LABEL, ROW, SECTION_BODY } from "../settings/row"
+import { FIELD, ROW } from "../settings/row"
 import { useNative, type NativePhone, type ThisPhone } from "../kit/offered"
 import { pinnedPalette } from "./native"
 import type { Asked, Pin, PlatformKind, PushState, SurfaceAsk, SurfaceRead } from "./surface"
@@ -52,18 +52,20 @@ function TendyPick({ read, onAsk }: { readonly read: SurfaceRead; readonly onAsk
           if (chosen !== undefined) onAsk({ kind: "pin", id: chosen.id, name: chosen.name })
         }
         return (
-          <div className={ROW}>
-            <Sprite palette={pinnedPalette(read.pin === null ? HOME_NAME : read.pin.name)} pose="quiet" size="mark" ahead={null} />
-            <label htmlFor={field} className={LABEL}>
+          <div className={cx(ROW, "flex-wrap")}>
+            <label htmlFor={field} className="min-w-0 flex-[1_1_11rem] font-semibold">
               Tendy the widget and bubble open
             </label>
-            <select id={field} value={pickedIn(choices, read.pin)} onChange={(event) => pick(event.target.value)} className={cx(FIELD, "max-w-1/2")}>
-              {choices.map((one) => (
-                <option key={one.id} value={one.id}>
-                  {one.name}
-                </option>
-              ))}
-            </select>
+            <div className="flex min-w-0 flex-[1_1_10rem] items-center gap-2 tablet:max-w-xs">
+              <Sprite palette={pinnedPalette(read.pin === null ? HOME_NAME : read.pin.name)} pose="quiet" size="mark" ahead={null} />
+              <select id={field} value={pickedIn(choices, read.pin)} onChange={(event) => pick(event.target.value)} className={cx(FIELD, "min-w-0 flex-1")}>
+                {choices.map((one) => (
+                  <option key={one.id} value={one.id}>
+                    {one.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         )
       }}
@@ -120,18 +122,16 @@ export function ThisPhoneSection({ phone }: { readonly phone: ThisPhone }) {
     void phone.forget()
   }
   return (
-    <section aria-label={phone.words.title} data-this-phone="" className={SECTION_BODY}>
-      <div className={ROW}>
-        <span className="flex-none text-muted">Paired as</span>
-        <span className="min-w-0 flex-1 break-words font-semibold">{phone.name}</span>
-      </div>
-      <div className={ROW}>
-        <span className="flex-none text-muted">Through</span>
-        <span className="min-w-0 flex-1 break-all font-mono text-fact text-muted">{phone.relay}</span>
-      </div>
+    <section aria-label={phone.words.title} data-this-phone="">
+      <dl className="m-0 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2 border-b border-line py-4 text-row-title row-inset">
+        <dt className="text-muted">Paired as</dt>
+        <dd className="m-0 font-semibold wrap-anywhere">{phone.name}</dd>
+        <dt className="text-muted">Through</dt>
+        <dd className="m-0 font-mono text-meta text-muted wrap-anywhere">{phone.relay}</dd>
+      </dl>
       {native.kind === "native" ? <NativeRows native={native} /> : null}
-      <div className="flex flex-col gap-2 pt-6 pb-3">
-        <button type="button" disabled={leaving} className={cx(pressClass("danger"), "self-start touch:w-full touch:justify-center")} onClick={forget}>
+      <div className="flex flex-col gap-2 py-4 row-inset">
+        <button type="button" disabled={leaving} className={cx(pressClass("danger"), "self-start phone:w-full phone:justify-center")} onClick={forget}>
           <Icon name="trash" size={14} />
           Forget this pairing
         </button>

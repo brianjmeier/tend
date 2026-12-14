@@ -241,6 +241,19 @@
 }
 
 @utility finds-settings {
+  --text-page-heading: 24px;
+  & [data-segmented] {
+    align-self: center;
+    border-radius: var(--radius-press);
+    padding: 3px;
+    & [role="radio"] {
+      border-radius: calc(var(--radius-press) - 3px);
+      padding-block: 6px;
+    }
+    & [data-checked] {
+      color: var(--color-accent-text);
+    }
+  }
   & [hidden] {
     display: none;
   }
@@ -695,7 +708,7 @@
 }
 
 @utility rows-inset {
-  --row-inset: calc(var(--spacing) * 3);
+  --row-inset: calc(var(--spacing) * 4);
 }
 @utility row-inset {
   padding-inline: var(--row-inset, 0px);
