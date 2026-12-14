@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
 
 import { startedBy } from "../../../packages/protocol/src/index"
-import { ACCEPTANCE, cleanupScratch, composedAs, DEVBOX, firstData, imported, linkedThree, rpc, rpcAnswer, scratch, shaping, socketOf, until, UNTOLD } from "./test-support/compose-harness"
+import { ACCEPTANCE, cleanupScratch, composedAs, DEVBOX, firstData, imported, leapedUntil, linkedThree, rpc, rpcAnswer, scratch, shaping, socketOf, until, UNTOLD } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
@@ -26,8 +26,9 @@ for (const mode of ["after confirmation", "during placement"] as const) {
     const three = await withClaude(() => linkedThree(ACCEPTANCE, () => imported))
     const local = three.home()
     try {
-      const ready = await until(async () => (await firstData(local)).data.machines.some((one) => one.kind === "here" && one.newHome.kind === "offered"), Boolean)
-      expect(ready).toBe(true)
+      for (const daemon of [local, three.far(DEVBOX)]) {
+        await leapedUntil(three.clock, async () => (await firstData(daemon)).data.machines, (machines) => machines.some((one) => one.kind === "here" && one.newHome.kind === "offered"))
+      }
       three.holdListings()
       three.holdListingsTo(DEVBOX)
       const remote = rpcAnswer(local, "tendies.startHome", local.app, { machine: DEVBOX })
@@ -51,7 +52,7 @@ test("automatic Home discovers the program's models without another settings wri
     daemon.program.offer({ kind: "listed", models: [] })
     const id = startedBy(await rpcAnswer(daemon, "tendies.startHome", daemon.app, { machine: "local", program: "claude-code" }))
     if (id === null) throw new Error("Home did not start")
-    const picks = await rpcAnswer(daemon, "tendies.picks", daemon.app, { kind: "garden", garden: id, machine: "local" })
+    const picks = await until(() => rpcAnswer(daemon, "tendies.picks", daemon.app, { kind: "garden", garden: id, machine: "local" }), (read) => read.entries[0]?.models?.listed !== undefined)
     expect(picks.entries[0]?.models?.listed?.models).toEqual([])
   } finally {
     await daemon.stop()
