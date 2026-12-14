@@ -201,4 +201,7 @@ test("the scratch Nix root has a real session bus and can run the toolkit compil
   expect(nix).toContain('/run/current-system/sw/share/nix-ld/lib')
   expect(nix).toContain('env -i BUN_BE_BUN=1 /fixture/new/Tend/bin/tend-daemon')
   expect(nix).toContain('dbus-run-session --')
+  expect(nix).toContain('${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt')
+  expect(nix).toContain('export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt')
+  expect(nix).toContain('get_ca_certs()')
 })

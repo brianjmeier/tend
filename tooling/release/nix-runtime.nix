@@ -24,12 +24,13 @@ let
     gnutar gzip openssh gitMinimal python3 dbus xvfb-run xauth
   ];
 in pkgs.runCommand "tend-nix-runtime" {} ''
-  mkdir -p "$out"/{etc,lib,lib64,bin,usr/bin,tmp,run/current-system}
+  mkdir -p "$out"/{etc/ssl/certs,lib,lib64,bin,usr/bin,tmp,run/current-system}
   ln -s ${loader} "$out/run/current-system/sw"
   ln -s ${pkgs.nix-ld}/libexec/nix-ld "$out/${interpreter}"
   ln -s ${pkgs.bash}/bin/bash "$out/bin/sh"
   ln -s ${pkgs.makeDBusConf} "$out/etc/dbus-1"
   grep -q '<listen>' "$out/etc/dbus-1/session.conf"
+  ln -s ${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt "$out/etc/ssl/certs/ca-certificates.crt"
   ln -s ${pkgs.coreutils}/bin/env "$out/usr/bin/env"
   echo 112233445566778899aabbccddeeff00 > "$out/etc/machine-id"
   cat >"$out/bin/run" <<'SH'
@@ -41,6 +42,8 @@ in pkgs.runCommand "tend-nix-runtime" {} ''
   export GIO_MODULE_DIR=${pkgs.glib-networking}/lib/gio/modules
   export FONTCONFIG_FILE=${pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; }}
   export XDG_DATA_DIRS=${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.gtk3}/share
+  export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+  python3 -c 'import ssl, sys; sys.exit(0 if ssl.create_default_context().get_ca_certs() else "No trusted roots in the Nix fixture")'
   dbus-run-session -- true
   env -i BUN_BE_BUN=1 /fixture/new/Tend/bin/tend-daemon --version
   exec "$@"
