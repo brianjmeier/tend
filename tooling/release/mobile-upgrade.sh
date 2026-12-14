@@ -534,10 +534,15 @@ pair_ios() {
   [[ ${#spec[@]} == 1 && -f "${spec[0]}" ]] || fail "no single pairing UI test configuration"
   "$scratch/mobile-ios" prepare "${spec[0]}" "$peer/link" >"$scratch/prepare-test.log" 2>&1 ||
     fail "the pairing test environment was not written and verified"
-  bounded 180 xcodebuild test-without-building -xctestrun "${spec[0]}" -destination "platform=iOS Simulator,id=$udid" \
-    -parallel-testing-enabled NO -resultBundlePath "$scratch/$family.xcresult" >"$scratch/ui-test.log" 2>&1 ||
-    fail "the $family UI test did not accept the pairing"
+  if ! bounded 180 xcodebuild test-without-building -xctestrun "${spec[0]}" -destination "platform=iOS Simulator,id=$udid" \
+    -parallel-testing-enabled NO -resultBundlePath "$scratch/$family.xcresult" >"$scratch/ui-test.log" 2>&1; then
+    if [[ -s "$peer/old.connected" ]]; then
+      fail "the old $family app authenticated but the UI test did not confirm Amber Grove"
+    fi
+    fail "the $family UI test did not accept the pairing or open an authenticated board stream"
+  fi
   connected old
+  say "the original $family board displayed Amber Grove"
 }
 
 run_ios_device() {

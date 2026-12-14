@@ -14,11 +14,11 @@ import { realWorld } from "../../packages/world/src/real"
 
 export const upgradeBoard = (step: "old" | "new") => {
   const data = fixture()
-  if (step === "old") return data
+  const name = step === "old" ? "Amber Grove" : "Blue Orchard"
   const home = data.tendies.find(tendy => tendy.parent === null)
   const child = data.tendies.find(tendy => tendy.parent === home?.id)
   if (!home || !child) throw new Error("The upgrade fixture needs a garden under Home")
-  return { ...data, tendies: data.tendies.map(tendy => tendy === child ? { ...tendy, name: "Blue Orchard" } : tendy) }
+  return { ...data, tendies: data.tendies.map(tendy => tendy === child ? { ...tendy, name } : tendy) }
 }
 
 export const admittedDevice = (devices: readonly string[], expected: string | null): string => {

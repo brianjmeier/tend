@@ -6,7 +6,9 @@ final class PairingTests: XCTestCase {
     let app = XCUIApplication(bundleIdentifier: "dev.tend.window")
     continueAfterFailure = false
     app.activate()
-    let field = app.textFields.firstMatch
+    let page = app.webViews.firstMatch
+    let pairingInput = NSPredicate(format: "placeholderValue BEGINSWITH %@ OR label CONTAINS[c] %@", "tend://pair", "pairing link")
+    let field = page.textFields.matching(pairingInput).firstMatch
     XCTAssertTrue(field.waitForExistence(timeout: 20))
     field.tap()
     field.typeText(link)
@@ -17,6 +19,8 @@ final class PairingTests: XCTestCase {
     XCTAssertTrue(pair.waitForExistence(timeout: 15))
     pair.tap()
     XCTAssertTrue(pair.waitForNonExistence(timeout: 8))
-    XCTAssertTrue(field.waitForNonExistence(timeout: 15))
+    let title = NSPredicate(format: "label CONTAINS[c] %@", "Amber Grove")
+    let originalGarden = page.descendants(matching: .any).matching(title).firstMatch
+    XCTAssertTrue(originalGarden.waitForExistence(timeout: 15))
   }
 }

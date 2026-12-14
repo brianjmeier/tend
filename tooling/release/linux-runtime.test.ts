@@ -194,3 +194,11 @@ describe("the Nix runtime has its own loader, WebKit and libraries", () => {
     expect(result.ran).not.toContain("docker")
   })
 })
+
+test("the scratch Nix root has a real session bus and can run the toolkit compiler with a stripped environment", async () => {
+  const nix = await Bun.file(join(import.meta.dir, "nix-runtime.nix")).text()
+  expect(nix).toContain('${pkgs.makeDBusConf} "$out/etc/dbus-1"')
+  expect(nix).toContain('/run/current-system/sw/share/nix-ld/lib')
+  expect(nix).toContain('env -i BUN_BE_BUN=1 /fixture/new/Tend/bin/tend-daemon')
+  expect(nix).toContain('dbus-run-session --')
+})
