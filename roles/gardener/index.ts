@@ -4,7 +4,7 @@ import { SKILLS } from "./skills"
 
 export default defineRole({
   id: "gardener",
-  tools: ["messages.mail", "messages.fyi", "messages.unfyi", "messages.broadcast", "messages.ask", "messages.revise", "messages.withdraw", "files.give", "board.page", "board.scripted", "board.threads", "board.comment", "board.reply", "board.resolve", "board.reopen", "board.add", "board.sources", "board.show", "board.note", "board.erase", "board.kit", "board.move", "board.view", "pr.tended", "pr.leave", "pr.keepBlocks", "pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff", "pr.assignReview", "tendy.standing", "settings.read", "settings.change", "settings.withdraw", "secrets.ask", "models.askAgain", "databases.releaseFor", "databases.using"],
+  tools: ["messages.mail", "messages.fyi", "messages.unfyi", "messages.broadcast", "messages.ask", "messages.revise", "messages.withdraw", "files.give", "board.page", "board.scripted", "board.threads", "board.comment", "board.reply", "board.resolve", "board.reopen", "board.add", "board.sources", "board.show", "board.note", "board.erase", "board.kit", "board.export", "board.move", "board.view", "pr.tended", "pr.leave", "pr.keepBlocks", "pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff", "pr.assignReview", "tendy.standing", "settings.read", "settings.change", "settings.withdraw", "secrets.ask", "models.askAgain", "databases.releaseFor", "databases.using"],
   listens: [],
   skills: SKILLS,
   settings: [],

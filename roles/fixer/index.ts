@@ -324,6 +324,7 @@ export default defineRole({
     "board.note",
     "board.erase",
     "board.kit",
+    "board.export",
     "board.threads",
     "board.reply",
     "board.resolve",

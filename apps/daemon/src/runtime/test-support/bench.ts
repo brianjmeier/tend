@@ -444,6 +444,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     page: (tendy, region, page, body, made) => drawing.page(tendy, region, page, body, made),
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
     describe: describing.write,
+    exportBoard: async () => refused("unreachable", "The runtime bench has no board renderer."),
     erase: erasing,
     place: placing,
     described: describing.read,

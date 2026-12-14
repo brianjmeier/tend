@@ -127,6 +127,7 @@ export type RuntimeOptions = {
   readonly describe: (tendy: TendyId, describing: Describing) => Promise<Answer>
   readonly erase: (tendy: TendyId, card: Erased, by: Hand) => Promise<Answer>
   readonly place: (tendy: TendyId, place: CardPlace) => Promise<Answer>
+  readonly exportBoard: Host["exportBoard"]
   readonly described: (tendy: TendyId) => Described
   readonly board: (tendy: TendyId) => BoardRead
   readonly sources: () => readonly PublishedSource[]
@@ -553,6 +554,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     },
     propose: async (_tend, by, edit) => propose(by, edit),
     describe,
+    exportBoard: options.exportBoard,
     erase: (tendy, card) => erase(tendy, card, { kind: "tendy", tendy }),
     place,
     described,

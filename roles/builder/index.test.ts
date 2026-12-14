@@ -155,7 +155,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
 
   test("it pages its board, answers the person's comments on its pages, comments on another Tendy's cards, proposes changes with board.add and board.show, shows a one-off with board.note, erases it with board.erase and places a card with board.move, moves the person's view with board.view, reads a board as a component's text, and picks no lock, discard or drop", () => {
     const picked: readonly string[] = builder.tools
-    expect([picked.filter((call) => call.startsWith("board.")), picked.filter((call) => /\.(lock|discard|drop)/.test(call))]).toEqual([["board.page", "board.scripted", "board.threads", "board.comment", "board.reply", "board.resolve", "board.reopen", "board.add", "board.sources", "board.show", "board.note", "board.erase", "board.kit", "board.move", "board.view", "board.component"], []])
+    expect([picked.filter((call) => call.startsWith("board.")), picked.filter((call) => /\.(lock|discard|drop)/.test(call))]).toEqual([["board.page", "board.scripted", "board.threads", "board.comment", "board.reply", "board.resolve", "board.reopen", "board.add", "board.sources", "board.show", "board.note", "board.erase", "board.kit", "board.export", "board.move", "board.view", "board.component"], []])
   })
 
   test("it has five skills, and each names only calls the role picks or holds from the garden toolkit", () => {

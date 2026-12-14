@@ -1224,7 +1224,7 @@ export const fakeWorld = (startsAt: number): FakeWorld => {
   const lines = fakeLines()
   const http: FakeHttp = { ...scripted, send: (request, signal) => (request.socket === null ? scripted.send(request, signal) : sockets.send(request, signal)) }
   return {
-    world: { program: FAKE_PROGRAM, clock, gauges, ids: seqIds(), random: seededRandom(0n), crypto: cryptographyOf(seededRandom(1n)), env, processes, files, databases, http, sockets, lines },
+    world: { openWebView: () => { throw new Error("no browser in this world") }, program: FAKE_PROGRAM, clock, gauges, ids: seqIds(), random: seededRandom(0n), crypto: cryptographyOf(seededRandom(1n)), env, processes, files, databases, http, sockets, lines },
     clock,
     gauges,
     env,

@@ -1326,6 +1326,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return pagedAnswer(page, region)
     },
     describe: describeOn,
+    exportBoard: async () => refused("unreachable", "The test garden has no board renderer."),
     described: (tendy) => gardenShows(tendy),
     erase: (tendy, card) => erasedBy(tendy, card, { kind: "tendy", tendy }),
     place: placedOn,

@@ -1,0 +1,56 @@
+import { expect, test } from "bun:test"
+import { realWorld } from "../../../world/src/real"
+import { group, selectBlocks, text } from "./content"
+import { render } from "./render"
+
+test("HTML keeps the readable parts of pages, code and tables offline and inert", async () => {
+  const blocks = [group(["chosen"], "Review & results", [
+    { kind: "markdown", text: "## Today\n\n**Checked**" },
+    { kind: "html", text: '<p onclick="run()">Shown</p><script>never()</script><img src="https://example.invalid/beacon"><iframe srcdoc="private"></iframe><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="4"/></svg>' },
+    { kind: "code", text: "<script>example()</script>" },
+    { kind: "table", columns: ["Task", "State"], rows: [["Print", "Done"]] },
+  ])]
+  const files = await render(realWorld(), "Fern", blocks, "html", new AbortController().signal)
+  expect(files).toHaveLength(1)
+  const [file] = files
+  expect(file!.format).toBe("html")
+  expect(file!.image.startsWith("/9j/")).toBe(true)
+  for (const kept of ["Review &amp; results", "<strong>Checked</strong>", "<p>Shown</p>", "<circle", "&lt;script&gt;example()", "<td>Done</td>"]) expect(file!.source).toContain(kept)
+  for (const excluded of ["<script", "never()", "onclick", "beacon", "iframe", "private"]) expect(file!.source).not.toContain(excluded)
+})
+
+test("Mermaid alone renders escaped punctuation and contains only visible page words", async () => {
+  const files = await render(realWorld(), "Fern", [text('A "quote" & a pipe |'), { kind: "html", text: "<p>Public</p><script>never()</script>" }], "mermaid", new AbortController().signal)
+  expect(files).toHaveLength(1)
+  expect(files[0]!.format).toBe("mermaid")
+  expect(files[0]!.source).toContain("Public")
+  expect(files[0]!.source).not.toContain("never")
+  expect(files[0]!.image.startsWith("/9j/")).toBe(true)
+})
+
+test("cancelling a render closes its browser exactly once", async () => {
+  const controller = new AbortController()
+  let closes = 0
+  const openWebView = () => ({
+    navigate: async () => { controller.abort(); throw new Error("closed") },
+    evaluate: async () => { throw new Error("unexpected evaluation") },
+    screenshot: async () => { throw new Error("unexpected capture") },
+    resize: async () => {},
+    close: () => { closes++ },
+  })
+  await expect(render({ openWebView }, "Fern", [text("Work")], "both", controller.signal)).rejects.toThrow("closed")
+  expect(closes).toBe(1)
+})
+
+test("selecting page elements by id cannot include an adjacent sibling or count descendants twice", async () => {
+  const blocks = [group(["page"], "", [{ kind: "html", text: '<article id="chosen"><b id="first">First</b></article><p id="other">Other</p><p id="last">Last</p>' }])]
+  const part = selectBlocks(blocks, ["page#chosen", "page#first", "page#last"])
+  if (part.kind !== "selected") throw new Error(part.why)
+  const files = await render(realWorld(), "Fern", part.blocks, "both", new AbortController().signal)
+  for (const file of files) {
+    expect(file.source.match(/First/g)).toHaveLength(1)
+    expect(file.source).toContain("Last")
+    expect(file.source).not.toContain("Other")
+  }
+  expect(selectBlocks(blocks, ["page#missing"]).kind).toBe("refused")
+})

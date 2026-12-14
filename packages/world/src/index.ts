@@ -473,7 +473,16 @@ export class DatabaseError extends Error {
   }
 }
 
+export type WebView = {
+  navigate(url: string): Promise<unknown>
+  evaluate(expression: string): Promise<unknown>
+  resize(width: number, height: number): Promise<void>
+  screenshot(options: { format: "jpeg"; quality: number; encoding: "base64" }): Promise<string>
+  close(): void
+}
+
 export type World = {
+  readonly openWebView: (width: number, height: number) => WebView
   readonly program: string
   readonly clock: Clock
   readonly gauges: Gauges
